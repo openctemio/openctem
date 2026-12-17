@@ -171,8 +171,13 @@ type FileResult struct {
 	SkippedByPolicy      []importer.SkippedPath `json:"skipped_by_policy,omitempty"`
 	SkippedByPolicyTotal int                    `json:"skipped_by_policy_total,omitempty"`
 	// Candidates are the imported hosts the organization's scope does not
-	// cover: they wait for review and are never scanned.
-	Candidates int `json:"candidates,omitempty"`
+	// cover. CandidatesHeld says what happened to them: true, they wait
+	// for review outside the inventory (the organization keeps "Review
+	// discovered assets first") and their findings are tagged candidate;
+	// false, they joined the inventory as discovered. Either way no probe
+	// reaches them until a scope entry covers them.
+	Candidates     int  `json:"candidates,omitempty"`
+	CandidatesHeld bool `json:"candidates_held,omitempty"`
 	// Coverage is what the file proves about the findings it does not hold
 	// (filecoverage.go); nil for a format that says nothing.
 	Coverage *importer.ImportCoverage `json:"-"`
@@ -206,6 +211,9 @@ type Service struct {
 	// cover answers which imported hosts the organization's scope covers
 	// (bundle.go); nil: none is, and every host of a bundle is a candidate.
 	cover ScopeCover
+	// review reads the organization's "Review discovered assets first"
+	// switch (bundle.go); nil keeps the review gate.
+	review ScopeSettingsReader
 }
 
 // SetTempDir sets where the worker spools an uploaded archive ("" is the
@@ -404,7 +412,7 @@ func (s *Service) store(ctx context.Context, req Request, c Converted) FileResul
 		if len(fr.SkippedByPolicy) > MaxUnmappedListed {
 			fr.SkippedByPolicy = fr.SkippedByPolicy[:MaxUnmappedListed]
 		}
-		fr.Candidates = s.judgeScope(ctx, req.TenantID, res)
+		fr.Candidates, fr.CandidatesHeld = s.judgeScope(ctx, req.TenantID, res)
 	}
 
 	if !req.DryRun {

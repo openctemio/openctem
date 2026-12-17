@@ -59,9 +59,12 @@ type PasteAssets struct {
 	Create func(ctx context.Context, in CreateAssetInput) (*assetdom.Asset, error)
 	// Covered says which of the names the organization's scope covers.
 	Covered func(ctx context.Context, tenantID shared.ID, names []string) (map[string]bool, error)
-	// HoldCandidates records the created assets the scope does not cover as
-	// candidates: out of the inventory and never probed until a person decides.
-	HoldCandidates func(ctx context.Context, tenantID shared.ID, created []CreatedPasteAsset) error
+	// HoldCandidates records the created assets the scope does not cover. It
+	// follows the organization's "Review discovered assets first" switch:
+	// off, they join the inventory as discovered (held false); on, they are
+	// held as candidates out of the inventory (held true). Either way no
+	// probe reaches them until a scope entry covers them.
+	HoldCandidates func(ctx context.Context, tenantID shared.ID, created []CreatedPasteAsset) (held bool, err error)
 }
 
 // CreatedPasteAsset is an asset a paste created.

@@ -248,7 +248,7 @@
   "assetGroups.members.paste.apply": "Thêm vào nhóm",
   "assetGroups.members.paste.checkFailed": "Không thể kiểm tra danh sách",
   "assetGroups.members.paste.createDenied": "Tạo tài sản cần quyền ghi tài sản.",
-  "assetGroups.members.paste.createHelp": "Tên nằm trong phạm vi của bạn sẽ vào kho tài sản. Tên ngoài phạm vi chờ được xem xét như ứng viên và không bị quét.",
+  "assetGroups.members.paste.createHelp": "Tên nằm trong phạm vi của bạn sẽ vào kho tài sản. Tên ngoài phạm vi vào kho ở trạng thái đã phát hiện và chỉ được kiểm tra thụ động cho đến khi có mục phạm vi bao phủ; khi bật Xem xét tài sản phát hiện trước, chúng chờ được xem xét.",
   "assetGroups.members.paste.createMissing": "Tạo các tên còn thiếu thành tài sản",
   "assetGroups.members.paste.createdFailed": "Đã tạo nhóm nhưng không thể thêm danh sách",
   "assetGroups.members.paste.createdResult": "Đã thêm {added} từ danh sách, {missing} không tìm thấy, {rejected} bị từ chối",
