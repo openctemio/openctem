@@ -82,6 +82,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"/api/v1/users":                               {classSystem, "the caller's own account"},
 	"/api/v1/me":                                  {classSystem, "the caller's own permissions, groups and assets"},
 	"/api/v1/me/pins":                             {classScoped, "the caller's own sidebar pins; a saved view shows only while visible, view counts compiled as the caller"},
+	"/api/v1/rule-suggestions":                    {classScoped, "suggested rules for the add-rule forms: tag, crown jewel, criticality, asset group and license counts over the assets the caller may list (dataScopeCondAt); templates only when the scope cannot be resolved (docs/architecture/rule-suggestions.md)"},
 	"/api/v1/me/inbox":                            {classScoped, "the caller's own Inbox counts; each queue counted by its list's service as the caller (tenant, data scope, pentest rule), a queue without its permission left out (docs/architecture/my-work.md)"},
 	"/api/v1/ai":                                  {classScoped, "AI agents (tenant-bound service accounts with accountable owners) and their runs: a run is read only by a caller who can see its subject finding (404 out of scope; docs/architecture/ai-analysis.md)"},
 	"/api/v1/operations":                          {classScoped, "an operation is read by its creator only (tenant and creator bound, 404 otherwise); a bulk change by filter recompiles the filter as the caller (docs/architecture/operations.md)"},

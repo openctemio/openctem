@@ -17,6 +17,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSection } from '@/features/shared'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
   DEPENDENCY_SCOPES,
@@ -71,6 +72,8 @@ export function LicensePolicyForm({
   const start = useMemo(() => normalize(initial), [initial])
   const [form, setForm] = useState(start)
   const [submitting, setSubmitting] = useState(false)
+  // Add rule shows the suggested rules under the new row.
+  const [suggesting, setSuggesting] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(start)
 
   useEffect(() => {
@@ -370,17 +373,34 @@ export function LicensePolicyForm({
               variant="outline"
               size="sm"
               disabled={form.rules.length >= MAX_LICENSE_RULES}
-              onClick={() =>
+              onClick={() => {
+                setSuggesting(true)
                 setForm((f) => ({
                   ...f,
                   rules: [...f.rules, { match: '', action: 'deny', scopes: [] }],
                 }))
-              }
+              }}
             >
               <Plus className="me-1 h-4 w-4" aria-hidden />
               {t('licensePolicy.addRule', 'Add rule')}
             </Button>
           )}
+          {/* Use fills the newest empty rule, or adds one. */}
+          <RuleSuggestions<LicenseRule>
+            kind="license-policy"
+            enabled={canEdit && suggesting}
+            onUse={(sg) =>
+              setForm((f) => {
+                const rule = { ...sg.rule, scopes: sg.rule.scopes ?? [] }
+                const last = f.rules.length - 1
+                if (last >= 0 && f.rules[last].match.trim() === '') {
+                  return { ...f, rules: f.rules.map((r, n) => (n === last ? rule : r)) }
+                }
+                if (f.rules.length >= MAX_LICENSE_RULES) return f
+                return { ...f, rules: [...f.rules, rule] }
+              })
+            }
+          />
         </div>
       </SettingsSection>
     </form>
