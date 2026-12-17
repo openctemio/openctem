@@ -11,6 +11,8 @@
 // human-resolved findings are left alone). Any other sensor's unsolicited
 // report is quarantined when the tenant's mode is "quarantine", and applied
 // with the same limits, plus an audit entry and a metric, when it is "warn".
+// A tenant that never saved a mode applies its own trusted sensors' reports
+// (warn) and quarantines the others' (Policy.ModeFor).
 package sensorresult
 
 import (
@@ -35,8 +37,17 @@ const (
 	ModeQuarantine Mode = "quarantine"
 )
 
-// DefaultMode is the mode of a tenant with no stored policy.
+// DefaultMode is the mode of a tenant with no stored policy for a sensor
+// that is not trusted (a New sensor): its unsolicited reports wait for
+// review. The tenant's own trusted sensors get DefaultTrustedMode.
 const DefaultMode = ModeQuarantine
+
+// DefaultTrustedMode is the mode of a tenant with no stored policy for its
+// own trusted sensors (owner decision 2026-12-17, research note 549 N7): a
+// person promoted them, so their results are applied with the unsolicited
+// limits, audited and counted, instead of waiting in the quarantine. Saving
+// "quarantine" holds every unsolicited report again.
+const DefaultTrustedMode = ModeWarn
 
 // ParseMode validates a mode.
 func ParseMode(s string) (Mode, error) {
@@ -60,6 +71,20 @@ type Policy struct {
 	UpdatedAt             time.Time
 	// Stored is false when the tenant has no policy row: the defaults apply.
 	Stored bool
+}
+
+// ModeFor is the mode an unsolicited report of one sensor gets: a stored
+// policy applies exactly as saved; without one, the organization's own
+// trusted sensors get DefaultTrustedMode and every other sensor (New, or
+// not the organization's own) DefaultMode.
+func (p Policy) ModeFor(trustedOwnSensor bool) Mode {
+	if p.Stored {
+		return p.Mode
+	}
+	if trustedOwnSensor {
+		return DefaultTrustedMode
+	}
+	return DefaultMode
 }
 
 // DefaultPolicy is the policy of a tenant with no stored row.
