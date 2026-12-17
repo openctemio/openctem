@@ -2,7 +2,8 @@
 
 Status: shipped for scan approval rules, team scope rules, license policy
 rules, scan window policies, SLA policies, finding assignment rules,
-exceptions (suppression rules), priority rules and scope exclusions; the
+exceptions (suppression rules), priority rules, scope exclusions, CI gate
+policies and ticket routing rules; the
 other add-rule forms are planned (see "Coverage").
 
 When a person clicks **Add rule**, the form opens with a short **Suggested**
@@ -30,6 +31,8 @@ Two kinds, data first:
 | Finding assignment rules (the person picks the team) | Critical and high findings when such findings are open; findings on the asset types the organization has | Critical and high findings; findings on code repositories |
 | Exceptions (suppression rules) | A scanner rule (tool and rule id) with at least three findings closed as false positive, or accepted, and none fixed; the line says how many open findings of the rule it would hide | None |
 | Priority rules | P0 when known exploited findings are open on crown jewels or public assets, or likely exploited ones (EPSS 50% or more) on crown jewels, with the count | The same three P0 rules |
+| CI gate policies (repository) | Only when the organization's policy (saved, else built-in) is weaker than enforce, high and above, known exploited: a repository policy with those settings for the repositories with the most open critical or high findings and no policy of their own | The same policy for a repository the person picks |
+| Ticket routing rules (the person picks the project) | Critical and high findings; findings on external, cloud, partner, vendor or shadow assets; findings on critical assets; each with its open findings | Critical and high findings; findings on external assets |
 | Scope exclusions | "Not ours" for each domain, address or repository a person marked as not the organization's (a rejected attribution with a person's decision) | None |
 
 "Covered" means an existing rule already catches everything the suggestion
@@ -44,7 +47,10 @@ no path or asset condition that matches the tool and rule id (a rejected one
 is a decision against hiding them); for priority rules, a P0 rule, active or
 not, whose conditions are all among the suggestion's; for scope exclusions,
 a pending or active exclusion with the same pattern or an exclusion in effect
-that matches the name.
+that matches the name; for CI gate policies, an organization policy that is
+already as strict (`AtLeastAsStrictAs`), or the repository's own policy; for
+routing rules, a rule of the integration with exactly the same severity,
+scope and criticality conditions.
 
 ## Never weaken
 
@@ -76,6 +82,8 @@ kind's rules:
 | `GET /api/v1/rule-suggestions/suppression` | `findings:suppressions:read` |
 | `GET /api/v1/rule-suggestions/priority` | `ctem:priority_rules:read` and the priority rules module |
 | `GET /api/v1/rule-suggestions/scope-exclusion` | `attack_surface:scope:read` |
+| `GET /api/v1/rule-suggestions/ci-gate` | `scans:ci:read` |
+| `GET /api/v1/rule-suggestions/ticket-routing?integration_id=` | `integrations:read` (an integration of another organization, or not a ticketing one, answers 404) |
 
 The answer is `{kind, suggestions: [{id, source, tighten, text, params, rule}]}`:
 `text` is a message key the web turns into the line (en and vi,
@@ -104,9 +112,8 @@ Every web form where a person adds a rule, a policy, an exception, a window
 or a mapping is listed in `web/src/features/shared/components/__tests__/rule-suggestions-gate.test.ts`:
 wired (it renders the shared `RuleSuggestions`), pending, or not a rule form.
 A new add-rule form that is in none of the lists fails the test; the pending
-list only shrinks. Pending today: CI gate policies, ticket routing and
-field mappings, import mappings, content rules and the console's target
-mappings.
+list only shrinks. Pending today: ticket field mappings and resolution
+rules, import mappings, content rules and the console's target mappings.
 
 ## Key files
 
@@ -116,8 +123,11 @@ mappings.
   assignment rules.
 - `server/internal/app/rulesuggest/decisions.go`: exceptions, priority rules
   and scope exclusions.
+- `server/internal/app/rulesuggest/pipelines.go`: CI gate policies and ticket
+  routing rules.
 - `server/internal/infra/postgres/rule_suggestion_repository.go`,
-  `rule_suggestion_findings.go`, `rule_suggestion_decisions.go`: the counts.
+  `rule_suggestion_findings.go`, `rule_suggestion_decisions.go`,
+  `rule_suggestion_pipelines.go`: the counts.
 - `server/internal/infra/http/handler/rule_suggestion_handler.go`,
   `server/internal/infra/http/routes/rule_suggestions.go`: the routes.
 - `web/src/features/shared/components/rule-suggestions/index.tsx`: the shared

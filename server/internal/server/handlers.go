@@ -1208,6 +1208,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		suggest := rulesuggest.NewService(suggestStore, svc.Tenant, repos.AccessControl)
 		suggest.SetMoreKinds(suggestStore, repos.ScanWindowPolicy, repos.SLA, repos.AccessControl)
 		suggest.SetDecisionKinds(suggestStore, repos.Suppression, repos.ScopeExcl)
+		// The CI gate's built-in policy (warn until the gate judged the
+		// organization's pipelines) is read the way the gate reads it.
+		ciPolicies := cirunapp.NewService(cirunapp.Deps{Repo: repos.CIRun}, cirunapp.Config{}, log)
+		ciPolicies.SetBuiltinVerdicts(repos.CIRun)
+		suggest.SetPipelineKinds(suggestStore, ciPolicies, repos.Integration)
 		handlers.RuleSuggestion = handler.NewRuleSuggestionHandler(suggest, ds, log)
 	}
 	// Scan approval governance (RFC-073): settings, requests, the inbox and

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -36,6 +37,10 @@ func newRuleSuggestionHarness(t *testing.T) *authzPolicyHarness {
 	svc := rulesuggest.NewService(store, ts, acl)
 	svc.SetMoreKinds(store, postgres.NewScanWindowPolicyRepository(db), postgres.NewSLAPolicyRepository(db), acl)
 	svc.SetDecisionKinds(store, postgres.NewSuppressionRepository(db), postgres.NewScopeExclusionRepository(db))
+	ciRepo := postgres.NewCIRunRepository(db)
+	ci := cirunapp.NewService(cirunapp.Deps{Repo: ciRepo}, cirunapp.Config{}, log)
+	ci.SetBuiltinVerdicts(ciRepo)
+	svc.SetPipelineKinds(store, ci, postgres.NewIntegrationRepository(db))
 	h := handler.NewRuleSuggestionHandler(svc, enforcer, log)
 	cfg := &config.Config{}
 	cfg.Auth.Provider = config.AuthProviderLocal
@@ -157,5 +162,36 @@ func TestRuleSuggestions_Routes_DB(t *testing.T) {
 	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/priority", "", http.StatusOK)), ",")
 	if !strings.Contains(got, "template.kevCrownJewel") || strings.Contains(got, "data.") {
 		t.Fatalf("admin priority suggestions: %s", got)
+	}
+
+	// CI gate: scans:ci:read; the built-in policy with no verdict on record
+	// warns, so a repository with open critical findings gets a tighten.
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/ci-gate", "", http.StatusForbidden)
+	crit := uuid.NewString()
+	h.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, rule_id, message, severity, fingerprint, status)
+		VALUES ($1, $2, $3, 'sast', 'semgrep', 'rs-crit', 'm', 'critical', $4, 'new')`, crit, org, repo, "fp-"+crit)
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/ci-gate", "", http.StatusOK)), ",")
+	if !strings.Contains(got, "data.repository."+repo) {
+		t.Fatalf("admin ci-gate suggestions: %s", got)
+	}
+	if got = strings.Join(suggestionIDs(t, h.expect(otherAdmin, http.MethodGet, "/api/v1/rule-suggestions/ci-gate", "", http.StatusOK)), ","); strings.Contains(got, repo) {
+		t.Fatalf("other organization's ci-gate suggestions: %s", got)
+	}
+
+	// Ticket routing: integrations:read; another organization's integration
+	// and a non-ticketing one answer 404; a bad id 400.
+	jira, scm := uuid.NewString(), uuid.NewString()
+	h.exec(`INSERT INTO integrations (id, tenant_id, name, category, provider, auth_type, config)
+		VALUES ($1, $2, $3, 'ticketing', 'jira', 'api_key', '{"ticketing":{"routing":[{"project_key":"SEC","match":{"severity":["critical","high"]}}]}}')`,
+		jira, org, "rs-jira-"+jira[:8])
+	h.exec(`INSERT INTO integrations (id, tenant_id, name, category, provider, auth_type) VALUES ($1, $2, $3, 'scm', 'github', 'api_key')`,
+		scm, org, "rs-scm-"+scm[:8])
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/ticket-routing?integration_id="+jira, "", http.StatusForbidden)
+	h.expect(otherAdmin, http.MethodGet, "/api/v1/rule-suggestions/ticket-routing?integration_id="+jira, "", http.StatusNotFound)
+	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/ticket-routing?integration_id="+scm, "", http.StatusNotFound)
+	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/ticket-routing?integration_id=nope", "", http.StatusBadRequest)
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/ticket-routing?integration_id="+jira, "", http.StatusOK)), ",")
+	if strings.Contains(got, "urgent") || !strings.Contains(got, "template.external") {
+		t.Fatalf("admin ticket-routing suggestions: %s", got)
 	}
 }

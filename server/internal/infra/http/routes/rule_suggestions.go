@@ -26,5 +26,7 @@ func registerRuleSuggestionRoutes(router Router, h *handler.RuleSuggestionHandle
 		r.GET("/suppression", h.Suppression, middleware.Require(permission.SuppressionsRead))
 		r.GET("/scope-exclusion", h.ScopeExclusion, middleware.Require(permission.ScopeRead))
 		r.GET("/priority", h.Priority, priorityModule, middleware.Require(permission.PriorityRulesRead))
+		r.GET("/ci-gate", h.CIGate, middleware.Require(permission.CIRead))
+		r.GET("/ticket-routing", h.TicketRouting, middleware.Require(permission.IntegrationsRead))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }

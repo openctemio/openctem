@@ -62,7 +62,10 @@ const (
 	condAssetType   = "asset_type"
 )
 
-var errKindNotWired = fmt.Errorf("%w: rule kind not available", shared.ErrValidation)
+var (
+	errKindNotWired   = fmt.Errorf("%w: rule kind not available", shared.ErrValidation)
+	errObjectRequired = fmt.Errorf("%w: the rule list's id is required", shared.ErrValidation)
+)
 
 // ---------------------------------------------------------------------------
 // Scan windows
