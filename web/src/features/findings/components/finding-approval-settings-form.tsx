@@ -118,7 +118,7 @@ export function levelDescription(t: TFn, kind: ApprovalLevelKind): string {
   return kind === 'accept'
     ? t(
         'findingApprovals.acceptLevel.description',
-        'When accepting the risk of a finding needs a second person. Bulk changes, suppression rules, task exceptions, imports and automation always need one.'
+        'When accepting the risk of a finding needs a second person. The same level applies to suppression rules and task exceptions; bulk changes, imports and automation always need one.'
       )
     : t(
         'findingApprovals.fpLevel.description',

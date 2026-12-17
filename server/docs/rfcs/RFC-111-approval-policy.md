@@ -97,6 +97,13 @@ with the finding kinds (§7).
 - The accepted-risk floors bind the policy table; the organization's risk acceptance level (§15) gives
   `single` to a person's own request on one finding the same way the false-positive level does.
 - A rule or a task exception decides many findings, including future ones for a rule: never `single`.
+  *Amended 2026-12-17 (blocking rules off by default, research note 549 OD-6 and F22):* a rule follows the
+  same levels as single decisions (the false-positive level for a false-positive rule, the risk acceptance
+  level otherwise, judged on the worst finding it matches): where the level lets its requester decide alone
+  (they may approve rules, the rule was made by a person, they own no matched asset) the rule is stamped
+  `single` and approved at once by its requester, recorded as decided alone. An organization cell above the
+  platform default still raises it. Automation never approves its own rule, and the sole owner's own
+  approval keeps its reason and code. A task exception takes the highest member tier under the levels.
 - `single` is never available to a requester who owns the finding's asset (§4).
 
 ### 3.2 The organization's policy
