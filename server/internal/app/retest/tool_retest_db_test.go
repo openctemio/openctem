@@ -109,6 +109,8 @@ func TestRetestDB_ToolVerdictSettlesTheFinding(t *testing.T) {
 	fx := newFixture(t)
 	svc := fx.serviceWith(toolSensors{"nuclei": true})
 	ctx := context.Background()
+	// Saved off: a verified fix waits for a person.
+	fx.autoResolve(false)
 
 	// A bare "fixed" (no attempt evidence) is not reproduced: nothing moves.
 	bare := fx.newFinding(fx.asset, "confirmed", "tpl-bare")
