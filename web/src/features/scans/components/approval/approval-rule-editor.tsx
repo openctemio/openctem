@@ -46,10 +46,12 @@ import {
   activeConditions,
   addCondition,
   conditionLabel,
+  newRule,
   removeCondition,
   validClock,
   type ConditionKind,
 } from '@/features/scans/lib/approval-rules'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import type {
   ScanApprovalConditions,
   ScanApprovalOrigin,
@@ -109,6 +111,8 @@ export function ApprovalRuleEditor({ open, rule, onOpenChange, onSave }: Approva
   }, [groups, roles, accounts, zones])
 
   if (!draft) return null
+  // A rule the API has not saved yet (Add rule) has no id.
+  const isNew = !rule?.id
   const c = draft.conditions
   const q = draft.requirement
   const setC = (next: ScanApprovalConditions) => setDraft({ ...draft, conditions: next })
@@ -422,6 +426,14 @@ export function ApprovalRuleEditor({ open, rule, onOpenChange, onSave }: Approva
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
+          {/* Adding a rule starts from the suggestions; Use fills this form. */}
+          <RuleSuggestions<ScanApprovalRule>
+            kind="scan-approval"
+            enabled={open && isNew}
+            onUse={(s, text) =>
+              setDraft({ ...newRule(), ...s.rule, id: '', name: text.slice(0, 120) })
+            }
+          />
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
             <div className="space-y-1">
               <Label htmlFor={`${id}-name`}>{t('scans.ruleEditor.name', 'Name')}</Label>
