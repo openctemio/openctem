@@ -1648,7 +1648,7 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	if len(r.Targets) == 0 && r.InternalOutsideZones > 0 && r.Unconfirmed+r.WildcardOnly+r.ProviderHeld == 0 && r.Excluded == 0 {
 		return shared.NewDomainError("INTERNAL_TARGET_OUTSIDE_ZONES",
 			"This scan has only internal address targets outside every scan zone; nothing to scan. Add the ranges to a scan zone in Settings > Scan zones.",
-			shared.ErrValidation)
+			shared.ErrValidation).WithDetails(map[string]any{splitGroupRefused: zoneNoneRefusals(r.SkippedNames[SkipInternalNoZone])})
 	}
 	if len(r.Targets) == 0 && r.Excluded > 0 {
 		return shared.NewDomainError("ALL_TARGETS_EXCLUDED",

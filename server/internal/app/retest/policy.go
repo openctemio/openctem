@@ -18,7 +18,8 @@ type TenantPolicy struct {
 	Tenants TenantReader
 }
 
-// AutoResolve reports settings.retest.auto_resolve.
+// AutoResolve reports settings.retest.auto_resolve, on when never saved (the
+// closing mode still decides what a confirmed fix does).
 func (p TenantPolicy) AutoResolve(ctx context.Context, tenantID shared.ID) bool {
 	if p.Tenants == nil {
 		return false
@@ -27,5 +28,5 @@ func (p TenantPolicy) AutoResolve(ctx context.Context, tenantID shared.ID) bool 
 	if err != nil || t == nil {
 		return false
 	}
-	return t.TypedSettings().Retest.AutoResolve
+	return t.TypedSettings().Retest.EffectiveAutoResolve()
 }
