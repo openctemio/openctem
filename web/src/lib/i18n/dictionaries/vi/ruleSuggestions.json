@@ -52,6 +52,8 @@
   "ruleSuggestions.text.slaPolicy.kevData": "Khắc phục lỗ hổng đang bị khai thác trong 14 ngày (hiện có {count} đang mở)",
   "ruleSuggestions.text.suppression.acceptedRisk": "Ngoại lệ cho quy tắc {rule} của {tool}: {count} phát hiện đã được chấp nhận rủi ro, {open} còn mở",
   "ruleSuggestions.text.suppression.falsePositive": "Ngoại lệ cho quy tắc {rule} của {tool}: {count} phát hiện đã đóng là dương tính giả, {open} còn mở",
+  "ruleSuggestions.text.ticketMapping.defaultProject": "Ánh xạ trường cho {project}, dự án mặc định của {integration}, hiện chưa có ánh xạ trường",
+  "ruleSuggestions.text.ticketMapping.routedProject": "Ánh xạ trường cho {project}, nơi một quy tắc định tuyến của {integration} gửi phiếu tới, hiện chưa có ánh xạ trường",
   "ruleSuggestions.text.ticketRouting.criticalAssetsData": "Phiếu cho phát hiện trên tài sản có mức quan trọng cao nhất ({count} đang mở) chuyển tới dự án bạn chọn",
   "ruleSuggestions.text.ticketRouting.external": "Phiếu cho phát hiện trên tài sản bên ngoài chuyển tới dự án bạn chọn",
   "ruleSuggestions.text.ticketRouting.scope.cloud": "Phiếu cho phát hiện trên tài sản đám mây ({count} đang mở) chuyển tới dự án bạn chọn",

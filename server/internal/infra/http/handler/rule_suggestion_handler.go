@@ -203,6 +203,19 @@ func (h *RuleSuggestionHandler) ContentRule(w http.ResponseWriter, r *http.Reque
 	h.serve(w, r, rulesuggest.KindContentRule)
 }
 
+// TicketMapping handles GET /api/v1/rule-suggestions/ticket-mapping.
+// @Summary      Suggested ticket field mappings
+// @Description  Ready destinations for the new-mapping form: the Jira projects the organization's ticketing integrations already send findings to (the default project and every routing rule's project) that have no finding field mapping yet. The person picks the issue type. Read-only; needs integrations:read.
+// @Tags         Integrations
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/ticket-mapping [get]
+func (h *RuleSuggestionHandler) TicketMapping(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindTicketMapping)
+}
+
 func (h *RuleSuggestionHandler) serve(w http.ResponseWriter, r *http.Request, kind rulesuggest.Kind) {
 	h.serveReq(w, r, rulesuggest.Request{Kind: kind}, "Rule list")
 }

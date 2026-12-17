@@ -141,6 +141,8 @@ type Service struct {
 	// Set by SetContentKinds (content.go).
 	content      ContentStore
 	contentRules ContentRuleLister
+	// Set by SetTicketingKinds (ticketing.go).
+	ticketing TicketingStore
 }
 
 // NewService creates the service.
@@ -196,6 +198,8 @@ func (s *Service) Suggest(ctx context.Context, tenantID shared.ID, req Request) 
 		list, err = s.ticketRouting(ctx, tenantID, req)
 	case KindContentRule:
 		list, err = s.contentRule(ctx, tenantID, req)
+	case KindTicketMapping:
+		list, err = s.ticketMapping(ctx, tenantID, req)
 	default:
 		return nil, fmt.Errorf("%w: unknown rule kind", shared.ErrValidation)
 	}

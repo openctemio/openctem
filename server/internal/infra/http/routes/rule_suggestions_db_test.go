@@ -42,6 +42,7 @@ func newRuleSuggestionHarness(t *testing.T) *authzPolicyHarness {
 	ci.SetBuiltinVerdicts(ciRepo)
 	svc.SetPipelineKinds(store, ci, postgres.NewIntegrationRepository(db))
 	svc.SetContentKinds(store, postgres.NewTenantContentRuleRepository(db))
+	svc.SetTicketingKinds(store)
 	h := handler.NewRuleSuggestionHandler(svc, enforcer, log)
 	cfg := &config.Config{}
 	cfg.Auth.Provider = config.AuthProviderLocal
@@ -206,5 +207,15 @@ func TestRuleSuggestions_Routes_DB(t *testing.T) {
 	}
 	if got = strings.Join(suggestionIDs(t, h.expect(otherAdmin, http.MethodGet, "/api/v1/rule-suggestions/content-rule", "", http.StatusOK)), ","); strings.Contains(got, "data.") {
 		t.Fatalf("other organization's content-rule suggestions: %s", got)
+	}
+	// Ticket field mappings: integrations:read; the routed project SEC of
+	// this organization's Jira integration, never in another's answer.
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/ticket-mapping", "", http.StatusForbidden)
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/ticket-mapping", "", http.StatusOK)), ",")
+	if got != "data.project."+jira+"/SEC" {
+		t.Fatalf("admin ticket-mapping suggestions: %s", got)
+	}
+	if got = strings.Join(suggestionIDs(t, h.expect(otherAdmin, http.MethodGet, "/api/v1/rule-suggestions/ticket-mapping", "", http.StatusOK)), ","); got != "" {
+		t.Fatalf("other organization's ticket-mapping suggestions: %s", got)
 	}
 }

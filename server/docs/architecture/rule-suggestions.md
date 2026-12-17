@@ -3,7 +3,7 @@
 Status: shipped for scan approval rules, team scope rules, license policy
 rules, scan window policies, SLA policies, finding assignment rules,
 exceptions (suppression rules), priority rules, scope exclusions, CI gate
-policies, ticket routing rules and detection rules; the
+policies, ticket routing rules, detection rules and ticket field mappings; the
 other add-rule forms are planned (see "Coverage").
 
 When a person clicks **Add rule**, the form opens with a short **Suggested**
@@ -34,6 +34,7 @@ Two kinds, data first:
 | CI gate policies (repository) | Only when the organization's policy (saved, else built-in) is weaker than enforce, high and above, known exploited: a repository policy with those settings for the repositories with the most open critical or high findings and no policy of their own | The same policy for a repository the person picks |
 | Ticket routing rules (the person picks the project) | Critical and high findings; findings on external, cloud, partner, vendor or shadow assets; findings on critical assets; each with its open findings | Critical and high findings; findings on external assets |
 | Detection rules (sensitive information) | A rule that flags a page showing host names under each internal domain (the parent domain, three labels or more, of internal-scope domain assets), with the asset count | A rule for names under .internal, .corp, .local, .lan and .intranet (those no rule keys on yet) |
+| Ticket field mappings (the person picks the issue type) | The Jira projects a ticketing integration already sends findings to (its default project, each routing rule's project) that have no finding field mapping; read from the integration settings only, no finding data | None |
 | Scope exclusions | "Not ours" for each domain, address or repository a person marked as not the organization's (a rejected attribution with a person's decision) | None |
 
 "Covered" means an existing rule already catches everything the suggestion
@@ -52,7 +53,8 @@ that matches the name; for CI gate policies, an organization policy that is
 already as strict (`AtLeastAsStrictAs`), or the repository's own policy; for
 routing rules, a rule of the integration with exactly the same severity,
 scope and criticality conditions; for detection rules, an organization secret
-rule with a keyword on the same domain, or a rule with the same id.
+rule with a keyword on the same domain, or a rule with the same id; for
+ticket field mappings, a finding mapping of the same integration and project.
 
 ## Never weaken
 
@@ -86,6 +88,7 @@ kind's rules:
 | `GET /api/v1/rule-suggestions/scope-exclusion` | `attack_surface:scope:read` |
 | `GET /api/v1/rule-suggestions/ci-gate` | `scans:ci:read` |
 | `GET /api/v1/rule-suggestions/content-rule` | `scans:content:read` |
+| `GET /api/v1/rule-suggestions/ticket-mapping` | `integrations:read` |
 | `GET /api/v1/rule-suggestions/ticket-routing?integration_id=` | `integrations:read` (an integration of another organization, or not a ticketing one, answers 404) |
 
 The answer is `{kind, suggestions: [{id, source, tighten, text, params, rule}]}`:
@@ -115,8 +118,13 @@ Every web form where a person adds a rule, a policy, an exception, a window
 or a mapping is listed in `web/src/features/shared/components/__tests__/rule-suggestions-gate.test.ts`:
 wired (it renders the shared `RuleSuggestions`), pending, or not a rule form.
 A new add-rule form that is in none of the lists fails the test; the pending
-list only shrinks. Pending today: ticket field mappings and resolution
-rules, import mappings and the console's target mappings.
+list only shrinks. Pending today: the ticket mapping's resolution rules and
+the ticketing page's inbound status rows (they map a Jira resolution or
+status to a request that closes findings, which widens what is hidden, and
+the platform holds no decision record per Jira resolution to repeat yet),
+import mappings (the useful suggestions come from the uploaded sample, which
+the server does not keep) and the console's target mappings (a platform
+administrator route outside the tenant suggestion routes).
 
 ## Key files
 
@@ -129,6 +137,7 @@ rules, import mappings and the console's target mappings.
 - `server/internal/app/rulesuggest/pipelines.go`: CI gate policies and ticket
   routing rules.
 - `server/internal/app/rulesuggest/content.go`: detection rules.
+- `server/internal/app/rulesuggest/ticketing.go`: ticket field mappings.
 - `server/internal/infra/postgres/rule_suggestion_repository.go`,
   `rule_suggestion_findings.go`, `rule_suggestion_decisions.go`,
   `rule_suggestion_pipelines.go`: the counts.
