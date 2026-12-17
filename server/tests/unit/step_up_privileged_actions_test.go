@@ -248,16 +248,17 @@ func TestStepUp_PentestAndRetestLooseningNeedsRecentAuth(t *testing.T) {
 		t.Fatalf("an unchanged limit needs no step-up: %v", err)
 	}
 
-	rs := tenant.RetestSettings{AutoEnabled: true, IntervalHours: 24, DailyCap: 100, AutoResolve: true}
+	// Saving off first: turning it back on is a loosening.
+	rs := tenant.RetestSettings{AutoEnabled: true, IntervalHours: 24, DailyCap: 100, AutoResolve: &off}
+	if _, err := svc.UpdateRetestSettings(ctx, id, rs, actx); err != nil {
+		t.Fatalf("retest with auto-resolve off needs no step-up: %v", err)
+	}
+	rs.AutoResolve = &on
 	_, err = svc.UpdateRetestSettings(ctx, id, rs, actx)
 	wantStepUp(t, "turn on auto-resolve", err)
-	rs.AutoResolve = false
-	if _, err := svc.UpdateRetestSettings(ctx, id, rs, actx); err != nil {
-		t.Fatalf("retest without auto-resolve needs no step-up: %v", err)
-	}
 
 	gate.err = nil
-	rs.AutoResolve = true
+	rs.AutoResolve = &on
 	if _, err := svc.UpdateRetestSettings(ctx, id, rs, actx); err != nil {
 		t.Fatalf("inside the window: %v", err)
 	}
