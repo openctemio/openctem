@@ -185,7 +185,8 @@ func (t *Tenant) SecuritySettingsStrict() (SecuritySettings, error) {
 //
 // Decoding otherwise matches the former whole-blob json.Unmarshal: an empty
 // blob gives DefaultSettings(); in a non-empty blob an absent section keeps
-// its zero value, except risk_scoring, which falls back to the legacy formula.
+// its zero value, except risk_scoring, which falls back to the legacy formula,
+// and vuln_matching, which reads its default (on).
 func SettingsFromMapChecked(m map[string]any) (Settings, map[string]error) {
 	if len(m) == 0 {
 		return DefaultSettings(), nil
@@ -216,6 +217,12 @@ func SettingsFromMapChecked(m map[string]any) (Settings, map[string]error) {
 	}
 	if _, ok := m[SectionRiskScoring]; !ok {
 		settings.RiskScoring = DefaultRiskScoringPreset()
+	}
+	// An organization that never saved vulnerability matching gets it on,
+	// like a new one (research note 549 F23): the matches below the policy
+	// stay on the asset either way.
+	if _, ok := m[SectionVulnMatching]; !ok {
+		settings.VulnMatching = defaults.VulnMatching
 	}
 	return settings, errs
 }
