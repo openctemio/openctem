@@ -315,6 +315,10 @@ type CommandResponse struct {
 	StartedAt      *time.Time      `json:"started_at,omitempty"`
 	CompletedAt    *time.Time      `json:"completed_at,omitempty"`
 	Result         json.RawMessage `json:"result,omitempty"`
+	// Notices say what the platform dropped from the command instead of
+	// refusing it (for example out-of-band callbacks the organization has
+	// not enabled). Only on the create response.
+	Notices []string `json:"notices,omitempty"`
 }
 
 // commandResponseFor converts a command for a user-facing response. The
@@ -451,7 +455,10 @@ func (h *CommandHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// the private-range policy. While scan approval is On or Strict no scan
 	// command is accepted (409 SCAN_APPROVAL_REQUIRED): no approval covers
 	// a command, so scans go through Scans or an emergency run.
-	var targets []string
+	var (
+		targets []string
+		notices []string
+	)
 	if req.Type == string(commanddom.CommandTypeScan) {
 		gated, ok := h.gateScanCommand(w, r, tenantID, &input)
 		if !ok {
@@ -463,6 +470,7 @@ func (h *CommandHandler) Create(w http.ResponseWriter, r *http.Request) {
 		// them: the scanner's tier ceiling and the caller's act scope.
 		input.DispatchGate = &commanddom.DispatchGate{Tier: int(gated.Tier), ActScope: true, Actor: requestUserID(r.Context())}
 		targets = gated.Targets
+		notices = gated.Notices
 	} else if req.Type != string(commanddom.CommandTypeHealthCheck) && !middleware.IsAdmin(r.Context()) {
 		// collect makes a sensor run its collectors and ingest, config_update
 		// and cancel change what it does: like scan commands, sensor control
@@ -492,11 +500,16 @@ func (h *CommandHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if len(targets) > 0 {
 		event = event.WithMetadata("targets", auditTargetList(targets))
 	}
+	if len(notices) > 0 {
+		event = event.WithMetadata("notices", notices)
+	}
 	logRequestChange(h.audit, h.logger, r, event)
 
+	resp := commandResponseFor(r.Context(), cmd)
+	resp.Notices = notices
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(commandResponseFor(r.Context(), cmd))
+	json.NewEncoder(w).Encode(resp)
 }
 
 // requestUserID is the id of the user who makes the request ("" for none).

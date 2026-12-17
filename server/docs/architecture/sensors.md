@@ -2647,15 +2647,22 @@ and narrows dispatch:
   templates, to any sensor, whatever its own policy allows. Sensors without a
   local policy (legacy ceiling: both on, Q4 (a)) are therefore safe from this
   release without a host change. Where it applies:
-  - scan create and update refuse `allow_interactsh: true` (boolean or the
-    string `"true"`) and a non-empty `custom_template_ids` with
-    `SENSOR_OPT_IN_DISABLED` (400);
-  - trigger of an existing scan: `allow_interactsh` is removed for that run
-    (the stored scan is untouched; the run carries a warning), and a scan with
+  - out-of-band callbacks are never a reason to refuse a scan (a scan runs
+    what is supported): scan create and update keep `allow_interactsh` as
+    the author saved it, and every run of the scan removes it (the stored
+    scan is untouched; the run carries the warning "allow_interactsh was
+    removed for this run"); `POST /api/v1/commands` removes it from a scan
+    payload (`config`, `scanner_config`) and answers the same text in
+    `notices`, also recorded on the `command.created` audit entry. The
+    callbacks themselves stay off: target data would go to a callback
+    server;
+  - custom templates are refused while their switch is off: scan create and
+    update refuse a non-empty `custom_template_ids` with
+    `SENSOR_OPT_IN_DISABLED` (400), the trigger of an existing scan with
     custom templates is refused (running it without them would run the
-    scanner's default set, wider than what the author chose);
-  - `POST /api/v1/commands` refuses a scan payload asking for either (in
-    `config`, `scanner_config` or `custom_templates`);
+    scanner's default set, wider than what the author chose), and
+    `POST /api/v1/commands` refuses a scan payload carrying them
+    (`custom_template_ids` in a config, or `custom_templates`);
   - dispatch (`command.WithOptInPolicy`) withholds such commands from every
     sensor (claim by id: `ErrOptInDisabled`), the backstop for commands queued
     before the release; they expire. An unreadable setting withholds.
