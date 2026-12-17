@@ -7,7 +7,6 @@ package handler
 // be resolved the answer holds templates only (fail closed).
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
@@ -95,15 +94,10 @@ func (h *RuleSuggestionHandler) serve(w http.ResponseWriter, r *http.Request, ki
 		}
 	}
 	res, err := h.svc.Suggest(r.Context(), tid, req)
-	switch {
-	case err == nil:
-		writeJSON(w, http.StatusOK, res)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Group").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest("invalid rule suggestion request").WriteJSON(w)
-	default:
-		h.logger.Error("rule suggestions", "kind", string(kind), "error", logger.SanitizeError(err))
-		apierror.InternalServerError("could not build the rule suggestions").WriteJSON(w)
+	if err != nil {
+		// Not found is only a team of another organization (group-scope).
+		apierror.WriteServiceError(w, h.logger, err, "Group")
+		return
 	}
+	writeJSON(w, http.StatusOK, res)
 }
