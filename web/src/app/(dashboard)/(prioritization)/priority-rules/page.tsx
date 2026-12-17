@@ -52,6 +52,7 @@ import { Can, Permission } from '@/lib/permissions'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
 import type { PriorityClass } from '@/features/findings/types/finding.types'
 import { DryRunDialog, type DryRunRule } from './dry-run-dialog'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import { useTranslation } from '@/context/i18n-provider'
 import { nameOrUntitled } from '@/lib/display-name'
 import {
@@ -84,6 +85,12 @@ interface ListResponse {
 }
 
 const PRIORITY_CLASSES: PriorityClass[] = ['P0', 'P1', 'P2', 'P3']
+
+/** A suggested rule (always P0: a lower class could lower a finding). */
+interface PrioritySuggestion {
+  priority_class: PriorityClass
+  conditions: Condition[]
+}
 
 interface FormState {
   name: string
@@ -655,6 +662,20 @@ export default function PriorityRulesPage() {
 
           <DialogBody>
             <div className="grid gap-4 py-4">
+              {/* A new rule may start from a suggestion; Use fills the class
+                  and the conditions, saving it still shows what it changes. */}
+              <RuleSuggestions<PrioritySuggestion>
+                kind="priority"
+                enabled={isDialogOpen && !editingRule}
+                onUse={(sg, text) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    name: text.slice(0, 200),
+                    priority_class: sg.rule.priority_class,
+                    conditions: sg.rule.conditions.map((c) => ({ ...c })),
+                  }))
+                }
+              />
               <div className="grid gap-2">
                 <Label htmlFor="name">{t('prioritization.rules.form.name', 'Name *')}</Label>
                 <Input

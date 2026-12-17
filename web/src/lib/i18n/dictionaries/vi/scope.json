@@ -383,6 +383,7 @@
   "scope.exclusion.status.rejected.label": "Bị từ chối",
   "scope.exclusion.submitAdd": "Thêm loại trừ",
   "scope.exclusion.submitRequest": "Yêu cầu loại trừ",
+  "scope.exclusion.suggestedReason": "Đã đánh dấu không phải của chúng tôi trong danh sách tài sản.",
   "scope.exclusion.testingNeedsApprover": "Thay đổi cách một đường dẫn được kiểm thử cần quyền phê duyệt loại trừ.",
   "scope.exclusion.testingPill": "Kiểm thử: {mode}",
   "scope.exclusion.toast.excludedAgain": "Đã loại trừ lại {pattern}.",

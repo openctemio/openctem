@@ -815,7 +815,7 @@ func Register(
 	registerLicensePolicySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerBranchStateSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerScanGovernanceRoutes(router, h.ScanGovernance, authMiddleware, userSync)
-	registerRuleSuggestionRoutes(router, h.RuleSuggestion, authMiddleware, userSync)
+	registerRuleSuggestionRoutes(router, h.RuleSuggestion, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModulePriorityRules))
 	registerScanApprovalRoutes(router, h.Scan.Approvals(), authMiddleware, userSync)
 	registerAssetReconciliationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	// Finding evidence: masked proof per detection / retest + audited reveal.
