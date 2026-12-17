@@ -1139,7 +1139,7 @@
   "sensors.pair.scopeNote": "Nó chỉ quét những gì phạm vi của tổ chức bạn cho phép. Chủ máy chủ có thể thu hẹp thêm ngay trên máy chủ.",
   "sensors.pair.setup.ranges": "Các mạng sẽ quét",
   "sensors.pair.setup.rangesHint": "Các dải địa chỉ riêng, cách nhau bằng dấu phẩy hoặc dấu cách. Sensor được gán vào vùng quét có đúng các dải này, hoặc một vùng mới mang tên sensor.",
-  "sensors.pair.setup.rangesNeeded": "Nhập các mạng riêng mà sensor này quét, ví dụ 10.0.0.0/16. Khi phê duyệt, vùng quét của chúng được tạo để lần quét nội bộ đầu tiên chạy được; hoặc chọn một vùng có sẵn trong Tùy chọn khác.",
+  "sensors.pair.setup.rangesNeeded": "Nhập các mạng riêng mà sensor này quét, ví dụ 10.0.0.0/16. Khi phê duyệt, vùng quét của chúng được tạo để lượt quét nội bộ đầu tiên chạy được; hoặc chọn một vùng có sẵn trong Tùy chọn khác.",
   "sensors.pair.setup.rangesRequired": "cần cho quét nội bộ",
   "sensors.pair.setup.scope": "Đồng thời thêm các mạng này vào phạm vi",
   "sensors.pair.setup.scopeFailed": "Sensor đã được phê duyệt, nhưng không thêm được các mạng vào phạm vi. Hãy thêm chúng ở trang Phạm vi.",
