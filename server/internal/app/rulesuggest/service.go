@@ -10,6 +10,7 @@ package rulesuggest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -124,6 +125,11 @@ type Service struct {
 	store    Store
 	settings Settings
 	groups   GroupRules
+	// Set by SetMoreKinds (more.go).
+	findings    FindingStore
+	windows     ScanWindowLister
+	slas        SLALister
+	assignments AssignmentLister
 }
 
 // NewService creates the service.
@@ -157,6 +163,12 @@ func (s *Service) Suggest(ctx context.Context, tenantID shared.ID, req Request) 
 		list, err = s.groupScope(ctx, tenantID, req)
 	case KindLicensePolicy:
 		list, err = s.licensePolicy(ctx, tenantID, req)
+	case KindScanWindow:
+		list, err = s.scanWindow(ctx, tenantID, req)
+	case KindSLAPolicy:
+		list, err = s.slaPolicy(ctx, tenantID, req)
+	case KindAssignment:
+		list, err = s.assignment(ctx, tenantID, req)
 	default:
 		return nil, fmt.Errorf("%w: unknown rule kind", shared.ErrValidation)
 	}
@@ -166,18 +178,23 @@ func (s *Service) Suggest(ctx context.Context, tenantID shared.ID, req Request) 
 	return &Result{Kind: req.Kind, Suggestions: finish(list)}, nil
 }
 
-// finish puts data suggestions first, drops repeated ids and caps the list.
+// finish puts data suggestions first, drops repeated ids and any template
+// whose rule (its name aside) a data suggestion already offers, and caps the
+// list.
 func finish(list []Suggestion) []Suggestion {
 	sort.SliceStable(list, func(i, j int) bool {
 		return list[i].Source == SourceData && list[j].Source != SourceData
 	})
 	out := make([]Suggestion, 0, len(list))
 	seen := map[string]bool{}
+	offered := map[string]bool{}
 	for _, sg := range list {
-		if seen[sg.ID] {
+		key := ruleKey(sg.Rule)
+		if seen[sg.ID] || (sg.Source == SourceTemplate && offered[key]) {
 			continue
 		}
 		seen[sg.ID] = true
+		offered[key] = true
 		out = append(out, sg)
 		if len(out) == MaxSuggestions {
 			break
@@ -187,6 +204,21 @@ func finish(list []Suggestion) []Suggestion {
 }
 
 func n(v int) string { return strconv.Itoa(v) }
+
+// ruleKey identifies what a rule does: its JSON without the name.
+func ruleKey(rule any) string {
+	raw, err := json.Marshal(rule)
+	if err != nil {
+		return ""
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil {
+		return string(raw)
+	}
+	delete(m, "name")
+	out, _ := json.Marshal(m) // map keys marshal sorted
+	return string(out)
+}
 
 // Repeated values: the count parameter, the intrusive intensity and the
 // team-tag message.

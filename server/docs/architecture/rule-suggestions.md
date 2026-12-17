@@ -1,7 +1,8 @@
 # Suggested rules
 
-Status: shipped for scan approval rules, team scope rules and license policy
-rules; the other add-rule forms are planned (see "Coverage").
+Status: shipped for scan approval rules, team scope rules, license policy
+rules, scan window policies, SLA policies and finding assignment rules; the
+other add-rule forms are planned (see "Coverage").
 
 When a person clicks **Add rule**, the form opens with a short **Suggested**
 list on top. Each line is one rule in plain words and a **Use** button; Use
@@ -23,11 +24,18 @@ Two kinds, data first:
 | Scan approval rules | Production-like or regulated tags in use (`prod`, `production`, `prd`, `live`, `pci`, `pii`, `sox`, `hipaa`, `dmz`), with the asset count; crown jewels; high or critical assets | The rules of the Standard preset: intrusive scans, production tags, high criticality, crown jewels, more than 500 targets |
 | Team scope rules (assets a team owns) | The most used asset tags not yet matched by the team's rules, a tag that names the team first; the largest asset groups | A tag made from the team's name |
 | License policy rules | Copyleft, weak copyleft and proprietary licenses the organization's packages declare, with how many package links use each | Review strong copyleft in runtime dependencies, review weak copyleft, review proprietary, deny strong copyleft in runtime dependencies |
+| Scan window policies | A blackout on weekdays 08:00 to 18:00 for active scans of the production-like or regulated tags in use and of critical assets | No intrusive scans on weekdays 08:00 to 18:00; no active scans of production in that time |
+| SLA policies | A 14 day cap for known exploited vulnerabilities when such findings are open; critical within 7 days when critical findings are open | A common compliance baseline (critical and high 30 days, medium 90, low 180); the 14 day cap for known exploited vulnerabilities |
+| Finding assignment rules (the person picks the team) | Critical and high findings when such findings are open; findings on the asset types the organization has | Critical and high findings; findings on code repositories |
 
 "Covered" means an existing rule already catches everything the suggestion
 would: for scan approval, a rule with the same or a lower intensity and no
 narrower condition; for scope rules, a rule matching the same tag or asset
-group; for licenses, a rule with the same match (or the license's category).
+group; for licenses, a rule with the same match (or the license's category);
+for scan windows, an enabled blackout at the same or a lower tier whose
+selector is the same or wider; for SLA, an active policy whose windows are all
+as short or shorter; for assignment rules, a rule with the same severities or
+asset types.
 
 ## Never weaken
 
@@ -47,6 +55,9 @@ kind's rules:
 | `GET /api/v1/rule-suggestions/scan-approval` | `scans:read` |
 | `GET /api/v1/rule-suggestions/group-scope?group_id=` | `team:groups:read` (a team of another organization answers 404) |
 | `GET /api/v1/rule-suggestions/license-policy` | `settings:read` |
+| `GET /api/v1/rule-suggestions/scan-window` | `scans:read` |
+| `GET /api/v1/rule-suggestions/sla-policy` | `settings:sla:read` |
+| `GET /api/v1/rule-suggestions/assignment` | `team:assignment_rules:read` |
 
 The answer is `{kind, suggestions: [{id, source, tighten, text, params, rule}]}`:
 `text` is a message key the web turns into the line (en and vi,
@@ -60,7 +71,9 @@ kind's own shape. At most eight suggestions.
   (`rule_suggestion_repository_db_test.go`, `rule_suggestions_db_test.go`).
 - Counts cover only the assets the caller may list: every asset-bound count
   goes through the caller's data scope (`dataScopeCondAt`), so a restricted
-  member sees counts over their own assets only and a member with no scope
+  member sees counts over their own assets only (open findings are counted
+  on the assets in scope; pentest findings, which follow campaign
+  membership, are not counted) and a member with no scope
   row gets templates only. When the data scope cannot be resolved the answer
   holds templates only (fail closed).
 - No writes and no audit entry (reads only). Each count is capped (`LIMIT`)
@@ -72,16 +85,18 @@ Every web form where a person adds a rule, a policy, an exception, a window
 or a mapping is listed in `web/src/features/shared/components/__tests__/rule-suggestions-gate.test.ts`:
 wired (it renders the shared `RuleSuggestions`), pending, or not a rule form.
 A new add-rule form that is in none of the lists fails the test; the pending
-list only shrinks. Pending today: finding assignment rules, suppression
-rules, priority rules, SLA policies, scan windows, CI gate policies, ticket
-routing and field mappings, import mappings, content rules, scope
-exclusions and the console's target mappings.
+list only shrinks. Pending today: suppression rules, priority rules, CI
+gate policies, ticket routing and field mappings, import mappings, content
+rules, scope exclusions and the console's target mappings.
 
 ## Key files
 
 - `server/internal/app/rulesuggest/service.go`: kinds, templates, coverage
   checks, ordering.
-- `server/internal/infra/postgres/rule_suggestion_repository.go`: the counts.
+- `server/internal/app/rulesuggest/more.go`: scan windows, SLA policies and
+  assignment rules.
+- `server/internal/infra/postgres/rule_suggestion_repository.go`,
+  `rule_suggestion_findings.go`: the counts.
 - `server/internal/infra/http/handler/rule_suggestion_handler.go`,
   `server/internal/infra/http/routes/rule_suggestions.go`: the routes.
 - `web/src/features/shared/components/rule-suggestions/index.tsx`: the shared
