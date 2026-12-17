@@ -147,7 +147,8 @@ scans (T1). The narrower `collector:tenable_sc` profile allows syncs only.
   only from a command-bound report, of the same tool, on the same asset and
   identity, last seen no later than the mitigation, never `false_positive`,
   `accepted`, already resolved or from a human source.
-  `INGEST_SOURCE_RESOLVE=off|dry_run|enforce` (default `dry_run`).
+  `INGEST_SOURCE_RESOLVE=off|dry_run|enforce` (default `enforce`: the
+  organization's closing mode decides, method `source_reported`).
 - Absence never resolves: sync reports are `incremental` and their command type
   is not `scan`.
 
@@ -328,8 +329,8 @@ finding the connector reported (its asset), for example after a fix.
 - **Closing the finding**: nothing closes a finding directly. A completed,
   `full` rescan closes the findings it no longer reports through coverage
   auto-resolve, governed by `INGEST_COVERAGE_AUTO_RESOLVE` (default
-  `dry_run`: it only logs and audits what it would close; `enforce` closes
-  them). Its candidate rules apply (same tool, covered assets, findings last
+  `enforce`: the organization's closing mode decides; `dry_run` only logs
+  and audits what it would close). Its candidate rules apply (same tool, covered assets, findings last
   seen by a scan run of the same scan profile), so a finding only an import
   or a `connector_sync` reported is not closed by a rescan.
 

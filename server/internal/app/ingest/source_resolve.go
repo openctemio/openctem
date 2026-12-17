@@ -15,9 +15,12 @@ package ingest
 //   - the source's mitigation time is not older than the finding's last
 //     sighting.
 //
-// Mode (INGEST_SOURCE_RESOLVE): off, dry_run (the default: count and log,
-// no state change) or enforce. A mitigated row that matches no finding
-// creates nothing.
+// Mode (INGEST_SOURCE_RESOLVE): off, dry_run (count and log, no state
+// change) or enforce (the server's default). Under enforce the
+// organization's closing mode decides each finding (method source_reported,
+// closure_mode.go): off keeps it open, review records a Ready to close
+// proposal, auto closes it. A mitigated row that matches no finding creates
+// nothing.
 
 import (
 	"context"
@@ -27,6 +30,7 @@ import (
 	"github.com/openctemio/ctis/v2"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/closuremode"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	tooldom "github.com/openctemio/openctem/server/pkg/domain/tool"
@@ -72,8 +76,10 @@ const sourceMitigatedState = "mitigated"
 // sourceResolver is implemented by the postgres finding repository. Optional:
 // a repository without it (tests, mocks) disables the feature.
 type sourceResolver interface {
+	// ResolveSourceMitigated returns the open findings the items match; with
+	// dryRun false it resolves them, limited to only when only is not nil.
 	ResolveSourceMitigated(ctx context.Context, tenantID shared.ID, tool string,
-		items []vulnerability.SourceMitigation, dryRun bool) ([]shared.ID, error)
+		items []vulnerability.SourceMitigation, dryRun bool, only []shared.ID) ([]shared.ID, error)
 }
 
 // SetSourceResolveMode sets the source-asserted resolve mode.
@@ -124,7 +130,9 @@ func mitigatedAt(f *ctis.Finding, now time.Time) time.Time {
 }
 
 // applySourceMitigations resolves (or counts, in dry_run) the open findings
-// the report's source said are mitigated.
+// the report's source said are mitigated. Under enforce the organization's
+// closing mode sorts them first: only the findings it lets close are
+// resolved, the ones it sends to a person are proposed in Ready to close.
 func (p *FindingProcessor) applySourceMitigations(ctx context.Context, tenantID shared.ID, report *ctis.Report,
 	items []vulnerability.SourceMitigation, scope *alterScope, output *Output) {
 	if len(items) == 0 {
@@ -143,29 +151,59 @@ func (p *FindingProcessor) applySourceMitigations(ctx context.Context, tenantID 
 	if !ok {
 		return
 	}
-	ids, err := repo.ResolveSourceMitigated(ctx, tenantID, tool, items, mode != SourceResolveEnforce)
+	ids, err := repo.ResolveSourceMitigated(ctx, tenantID, tool, items, true, nil)
 	if err != nil {
 		p.logger.Warn("source-asserted resolve failed", "tenant_id", tenantID.String(), "tool", logValue(tool), "error", err)
 		addError(output, "source-asserted resolve failed")
 		return
 	}
-	output.SourceResolveIDs = append(output.SourceResolveIDs, ids...)
 	output.SourceResolveMode = mode
-	if mode == SourceResolveEnforce {
-		output.FindingsSourceResolved += len(ids)
-	} else {
+	if mode != SourceResolveEnforce {
+		output.SourceResolveIDs = append(output.SourceResolveIDs, ids...)
 		output.FindingsSourceWouldResolve += len(ids)
+		if len(ids) > 0 {
+			p.logger.Info("source-asserted resolve", "tenant_id", tenantID.String(), "tool", logValue(tool),
+				"mode", string(mode), "findings", len(ids), "mitigated_rows", len(items))
+		}
+		return
 	}
-	if len(ids) > 0 {
-		p.logger.Info("source-asserted resolve", "tenant_id", tenantID.String(), "tool", logValue(tool),
-			"mode", string(mode), "findings", len(ids), "mitigated_rows", len(items))
+	if len(ids) == 0 {
+		return
 	}
+	d := closuremode.Decider{Settings: p.closureSettings, Repo: p.repo, Log: p.logger}
+	closeIDs, propose, _ := d.Split(ctx, tenantID, ids, vulnerability.ClosureMethodSourceReported)
+	if len(propose) > 0 {
+		at := time.Now().UTC()
+		evidence := map[string]any{"source": "connector", evidenceTool: tool, "state": sourceMitigatedState,
+			"observed_at": at.Format(time.RFC3339)}
+		recs := make([]vulnerability.ClosureProposalRecord, len(propose))
+		for i, id := range propose {
+			recs[i] = vulnerability.ClosureProposalRecord{FindingID: id, Method: vulnerability.ClosureMethodSourceReported,
+				Evidence: evidence, EvidenceAt: at}
+		}
+		d.Record(ctx, tenantID, recs)
+		output.FindingsSourceProposed += len(propose)
+	}
+	var closed []shared.ID
+	if len(closeIDs) > 0 {
+		closed, err = repo.ResolveSourceMitigated(ctx, tenantID, tool, items, false, closeIDs)
+		if err != nil {
+			p.logger.Warn("source-asserted resolve failed", "tenant_id", tenantID.String(), "tool", logValue(tool), "error", err)
+			addError(output, "source-asserted resolve failed")
+			return
+		}
+	}
+	output.SourceResolveIDs = append(output.SourceResolveIDs, closed...)
+	output.FindingsSourceResolved += len(closed)
+	p.logger.Info("source-asserted resolve", "tenant_id", tenantID.String(), "tool", logValue(tool),
+		"mode", string(mode), "resolved", len(closed), "proposed", len(propose), "mitigated_rows", len(items))
 }
 
 // auditSourceResolve records, once per report, the findings source-asserted
-// resolve closed (enforce) or would have closed (dry_run).
+// resolve closed (enforce) or would have closed (dry_run), with the count the
+// organization's closing mode proposed to a person instead.
 func (s *Service) auditSourceResolve(ctx context.Context, tenantID shared.ID, binding Binding, tool string, out *Output) {
-	if len(out.SourceResolveIDs) == 0 || (s.auditSvc == nil && s.auditRepo == nil) {
+	if (len(out.SourceResolveIDs) == 0 && out.FindingsSourceProposed == 0) || (s.auditSvc == nil && s.auditRepo == nil) {
 		return
 	}
 	action := audit.ActionIngestSourceResolved
@@ -189,8 +227,8 @@ func (s *Service) auditSourceResolve(ctx context.Context, tenantID shared.ID, bi
 	event.Message = "source-asserted resolve: the source reported these findings mitigated"
 	event.Metadata = map[string]any{
 		"mode": string(out.SourceResolveMode), "tool_name": logValue(tool), "count": len(ids),
-		"mitigated_rows": out.FindingsSourceMitigated,
-		"finding_ids":    listed, "finding_ids_truncated": len(ids) > maxAuditedFindingIDs,
+		"mitigated_rows": out.FindingsSourceMitigated, "proposed": out.FindingsSourceProposed,
+		auditFindingIDs: listed, auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
 	}
 	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
 		s.logger.Warn("failed to write source-asserted resolve audit log", "error", err)

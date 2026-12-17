@@ -1481,10 +1481,10 @@ Each segment runs through the v1 pipeline with the v2 options:
   candidates are open findings of that tool on the touched assets, with no
   branch, not reported by this run, and last seen by a v2 run of the same
   scan profile (a v1 or imported sighting is never a candidate). The blinding
-  guard applies. `INGEST_COVERAGE_AUTO_RESOLVE` = `dry_run` (default: log,
+  guard applies. `INGEST_COVERAGE_AUTO_RESOLVE` = `dry_run` (log,
   `findings_coverage_auto_resolve_total{mode,result}` and an
   `ingest.coverage_auto_resolve_dry_run` audit entry listing the findings, no
-  state change), `enforce` or its alias `tenant` (applies each organization's
+  state change), `enforce` (the default) or its alias `tenant` (applies each organization's
   [closing mode](finding-verification-plan.md#closing-mode): closes the findings
   the tier rule allows as `auto_fixed`, `fixed` / `covered_scan`, audited as
   `ingest.coverage_auto_resolved`, and records the rest as proposals) or `off`.
@@ -1574,7 +1574,7 @@ compose and single-replica installs do.
 | `SENSOR_PROTOCOL_V2_RESULTS` | `true` | Mount `/api/v2/sensor`, process v2 jobs, advertise on the heartbeat. `false` unmounts it; v2 jobs already queued wait until it is on again. |
 | `SENSOR_V2_BLINDING_RATIO` | `0.5` | Blinding guard ratio. |
 | `SENSOR_V2_BLINDING_MIN_FINDINGS` | `100` | Blinding guard floor. |
-| `INGEST_COVERAGE_AUTO_RESOLVE` | `dry_run` | Platform ceiling of coverage-scoped auto-resolve of non-repository findings: `off`, `dry_run` or `enforce` (alias `tenant`: each organization's closing mode decides). Keep `dry_run`: enforcement is postponed until the closure evaluator ships (decision D-22); this path cannot see template, port or authentication coverage. |
+| `INGEST_COVERAGE_AUTO_RESOLVE` | `enforce` | Platform ceiling of coverage-scoped auto-resolve of non-repository findings: `enforce` (alias `tenant`: each organization's closing mode decides; critical, P0 and KEV findings are proposed, not closed), `dry_run` or `off` (the operator's opt-out: nothing closes). |
 | `INGEST_MAX_PENDING_PER_TENANT` | `100` | Queue depth per tenant. |
 | `INGEST_MAX_QUEUED_BYTES_PER_TENANT` | `1073741824` | Decoded payload bytes (`payload_bytes`) of a tenant's unfinished sensor jobs; a segment that would pass it gets `429 queue-full` with a drain-based `Retry-After` (a started report may go to twice it). Unreadable: `503`. `0` disables. |
 

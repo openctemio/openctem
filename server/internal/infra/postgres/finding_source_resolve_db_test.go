@@ -57,7 +57,7 @@ func TestResolveSourceMitigated_DB(t *testing.T) {
 		{Fingerprint: "fp-" + foreign.String(), AssetID: otherAsset, MitigatedAt: mitigatedAt},
 	}
 
-	ids, err := repo.ResolveSourceMitigated(ctx, f.tenant, "tenable_sc", items, true)
+	ids, err := repo.ResolveSourceMitigated(ctx, f.tenant, "tenable_sc", items, true, nil)
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
@@ -68,7 +68,17 @@ func TestResolveSourceMitigated_DB(t *testing.T) {
 		t.Fatalf("dry run changed the status to %q", got)
 	}
 
-	ids, err = repo.ResolveSourceMitigated(ctx, f.tenant, "tenable_sc", items, false)
+	// Limited to findings the closing mode lets close: a match outside the
+	// list stays open.
+	ids, err = repo.ResolveSourceMitigated(ctx, f.tenant, "tenable_sc", items, false, []shared.ID{shared.NewID()})
+	if err != nil {
+		t.Fatalf("enforce limited: %v", err)
+	}
+	if len(ids) != 0 || f.status(t, open) != "new" {
+		t.Fatalf("enforce limited to another id resolved %v (status %q), want nothing", ids, f.status(t, open))
+	}
+
+	ids, err = repo.ResolveSourceMitigated(ctx, f.tenant, "tenable_sc", items, false, []shared.ID{open})
 	if err != nil {
 		t.Fatalf("enforce: %v", err)
 	}
@@ -101,7 +111,7 @@ func TestResolveSourceMitigated_DB(t *testing.T) {
 	}
 
 	// Nothing to do: no items, or no tool.
-	if ids, err := repo.ResolveSourceMitigated(ctx, f.tenant, "", items, false); err != nil || len(ids) != 0 {
+	if ids, err := repo.ResolveSourceMitigated(ctx, f.tenant, "", items, false, nil); err != nil || len(ids) != 0 {
 		t.Fatalf("empty tool: %v %v", ids, err)
 	}
 }
