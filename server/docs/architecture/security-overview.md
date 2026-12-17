@@ -58,6 +58,25 @@ Every count is one query with `WHERE tenant_id = $1` on each table; the
 Postgres test `TestSecurityOverviewCounts_WindowsAndTenantIsolation` proves
 another tenant's rows never count and pins the 89 and 91 day edges.
 
+### Tightening switches
+
+Every rule that blocks work by policy is off by default; an organization that
+needs it tighter turns it on (owner decision 2026-12-17, research note 549).
+The overview's `switches` list is the one place that shows each such switch
+(`internal/app/securityoverview/switches.go`): id, group, the value in force
+(`state`), whether it is tighter than the default (`tightened`), the last
+audited change of the setting it lives in (`changed_by`, `changed_at`, read
+from `audit_logs` per action, tenant-scoped) and the console page that changes
+it (`link`). Switches: false-positive and risk acceptance levels, closing mode,
+critical auto-close, retest closes, version matching, scan approval, review
+before inventory, CI scope proof, custom templates, local policy for private
+targets, sensor results without a command, AI assistant scopes, API key
+lifetime, SSO join approval, end of external access, re-verification of
+sensitive actions. Switches are informational: they never change the score.
+Security floors (authentication, permissions, isolation, signatures) are not
+switches. The console lists them under "Rules you can tighten" on Settings >
+Security overview.
+
 ## Audit log export
 
 `GET /api/v1/audit-logs/export?format=csv|jsonl` has the gate of the list

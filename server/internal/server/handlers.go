@@ -1162,7 +1162,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if repos.SecurityOverview != nil {
 			counter = repos.SecurityOverview
 		}
-		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(securityoverview.NewService(tenants, counter), log)
+		overview := securityoverview.NewService(tenants, counter)
+		if repos.SecurityOverview != nil {
+			overview.SetSwitchSources(repos.SecurityOverview, repos.SecurityOverview)
+		}
+		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(overview, log)
 	}
 	if svc.IdleWorkspaces != nil {
 		handlers.IdleWorkspace = handler.NewIdleWorkspaceHandler(svc.IdleWorkspaces, log)
