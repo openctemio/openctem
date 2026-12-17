@@ -18,8 +18,11 @@ const SectionAPIKeys = "api_keys"
 const APIKeyLifetimeCeilingDays = 365
 
 // DefaultAPIKeyMaxLifetimeDays is the maximum lifetime of a new key in an
-// organization that never chose one.
-const DefaultAPIKeyMaxLifetimeDays = 90
+// organization that never chose one: the platform ceiling (owner decision
+// 2026-12-17, research note 549 U13), so an integration does not break
+// three months after it was set up. An organization may shorten it; the
+// expiry notices warn before any key ends.
+const DefaultAPIKeyMaxLifetimeDays = APIKeyLifetimeCeilingDays
 
 // APIKeySettings is the organization's API key policy.
 type APIKeySettings struct {

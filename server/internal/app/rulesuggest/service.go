@@ -130,6 +130,19 @@ type Service struct {
 	windows     ScanWindowLister
 	slas        SLALister
 	assignments AssignmentLister
+	// Set by SetDecisionKinds (decisions.go).
+	decisions    DecisionStore
+	suppressions SuppressionLister
+	exclusions   ExclusionLister
+	// Set by SetPipelineKinds (pipelines.go).
+	pipelines    PipelineStore
+	gates        GatePolicyReader
+	integrations IntegrationReader
+	// Set by SetContentKinds (content.go).
+	content      ContentStore
+	contentRules ContentRuleLister
+	// Set by SetTicketingKinds (ticketing.go).
+	ticketing TicketingStore
 }
 
 // NewService creates the service.
@@ -141,8 +154,12 @@ func NewService(store Store, settings Settings, groups GroupRules) *Service {
 // data scope and whether data suggestions may be read at all (false when
 // the caller's data scope could not be resolved: templates only).
 type Request struct {
-	Kind     Kind
-	GroupID  shared.ID
+	Kind    Kind
+	GroupID shared.ID
+	// ObjectID is the rule list's owner for kinds that need one (the
+	// ticketing integration of ticket-routing); one of another organization
+	// answers not found.
+	ObjectID shared.ID
 	Scope    *shared.DataScope
 	WithData bool
 }
@@ -169,6 +186,20 @@ func (s *Service) Suggest(ctx context.Context, tenantID shared.ID, req Request) 
 		list, err = s.slaPolicy(ctx, tenantID, req)
 	case KindAssignment:
 		list, err = s.assignment(ctx, tenantID, req)
+	case KindSuppression:
+		list, err = s.suppressionRules(ctx, tenantID, req)
+	case KindPriority:
+		list, err = s.priorityRules(ctx, tenantID, req)
+	case KindScopeExclusion:
+		list, err = s.scopeExclusions(ctx, tenantID, req)
+	case KindCIGate:
+		list, err = s.ciGate(ctx, tenantID, req)
+	case KindTicketRouting:
+		list, err = s.ticketRouting(ctx, tenantID, req)
+	case KindContentRule:
+		list, err = s.contentRule(ctx, tenantID, req)
+	case KindTicketMapping:
+		list, err = s.ticketMapping(ctx, tenantID, req)
 	default:
 		return nil, fmt.Errorf("%w: unknown rule kind", shared.ErrValidation)
 	}

@@ -40,23 +40,32 @@ const WIRED: Record<string, string> = {
     'src/features/scan-windows/components/policy-dialog.tsx',
   'src/features/access-control/components/assignment-rules-section.tsx':
     'src/features/access-control/components/assignment-rules-section.tsx',
+  'src/app/(dashboard)/(mobilization)/exceptions/page.tsx':
+    'src/features/exceptions/components/suppression-form-dialog.tsx',
+  'src/features/exceptions/components/suppression-form-dialog.tsx':
+    'src/features/exceptions/components/suppression-form-dialog.tsx',
+  'src/app/(dashboard)/(prioritization)/priority-rules/page.tsx':
+    'src/app/(dashboard)/(prioritization)/priority-rules/page.tsx',
+  'src/features/scope/components/scope-exclusion-dialog.tsx':
+    'src/features/scope/components/scope-exclusion-dialog.tsx',
+  'src/features/ci-runners/components/ci-gate-settings.tsx':
+    'src/features/ci-runners/components/ci-gate-settings.tsx',
+  'src/features/integrations/components/routing-rules-dialog.tsx':
+    'src/features/integrations/components/routing-rules-dialog.tsx',
+  'src/features/content-rules/components/content-rules-panel.tsx':
+    'src/features/content-rules/components/content-rule-dialog.tsx',
+  'src/features/content-rules/components/content-rule-dialog.tsx':
+    'src/features/content-rules/components/content-rule-dialog.tsx',
+  'src/features/ticket-mapping/components/mapping-list-view.tsx':
+    'src/features/ticket-mapping/components/create-mapping-dialog.tsx',
 }
 
 /** Add-rule surfaces whose suggestions are not built yet. Only shrinks. */
 const PENDING = [
-  'src/app/(dashboard)/(mobilization)/exceptions/page.tsx',
-  'src/app/(dashboard)/(prioritization)/priority-rules/page.tsx',
   'src/app/(dashboard)/settings/integrations/ticketing/page.tsx',
-  'src/features/ci-runners/components/ci-gate-settings.tsx',
-  'src/features/content-rules/components/content-rule-dialog.tsx',
-  'src/features/content-rules/components/content-rules-panel.tsx',
-  'src/features/exceptions/components/suppression-form-dialog.tsx',
   'src/features/import-mappings/components/import-mapping-editor.tsx',
   'src/features/import-mappings/components/import-mapping-list-view.tsx',
   'src/features/import-mappings/components/mapping-table.tsx',
-  'src/features/integrations/components/routing-rules-dialog.tsx',
-  'src/features/scope/components/scope-exclusion-dialog.tsx',
-  'src/features/ticket-mapping/components/mapping-list-view.tsx',
   'src/features/ticket-mapping/components/workflow-mapper.tsx',
   'console/src/app/(console)/scanning/target-mappings/page.tsx',
   'console/src/features/admin-console/components/target-mapping-dialog.tsx',

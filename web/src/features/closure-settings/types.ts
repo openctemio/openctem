@@ -3,10 +3,22 @@ export type ClosingMode = 'auto' | 'review' | 'off'
 
 export const CLOSING_MODES: ClosingMode[] = ['auto', 'review', 'off']
 
+/** How much proof a person needs to close a finding by hand. */
+export type ProofToClose = 'none' | 'critical' | 'high'
+
+export const PROOF_LEVELS: ProofToClose[] = ['none', 'critical', 'high']
+
+/** The proof level in force (never saved reads as none). */
+export function effectiveProof(s: Pick<ClosureSettings, 'proof_to_close'>): ProofToClose {
+  return s.proof_to_close ? s.proof_to_close : 'none'
+}
+
 export interface ClosureSettings {
   /** In force; empty (never saved) means auto, as for a new organization. */
   mode?: ClosingMode | ''
   critical_auto_close: boolean
+  /** Proof needed to close by hand; empty (never saved) means none. Applies at once. */
+  proof_to_close?: ProofToClose | ''
   /** A loosening chosen less than 24 hours ago, taking effect at pending_at. */
   pending_mode?: ClosingMode
   pending_critical_auto_close?: boolean

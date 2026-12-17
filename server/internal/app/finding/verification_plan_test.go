@@ -1,6 +1,8 @@
 package finding
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -8,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 func planMethod(t *testing.T, p VerificationPlan, kind string) VerificationMethod {
@@ -208,5 +211,89 @@ func TestBuildVerificationPlan_Evidence(t *testing.T) {
 	if p := critical(resolveEvidence{ChecklistExists: true, ChecklistIncomplete: []string{"evidence_attached"}}, bob); p.Evidence.Checklist.State != "in_progress" ||
 		len(p.Evidence.Checklist.Incomplete) != 1 {
 		t.Errorf("in-progress checklist = %+v", p.Evidence.Checklist)
+	}
+}
+
+// "Proof needed to close" (research note 549 OD-5): under none a critical or
+// high finding's plan asks for a note only; under critical a high finding
+// asks for a note and a critical one keeps the second-person rule; an
+// unread setting keeps the most proof.
+func TestBuildVerificationPlan_ProofToClose(t *testing.T) {
+	plan := func(sev vulnerability.Severity, level string) VerificationPlan {
+		return buildVerificationPlan(verificationPlanInput{Status: vulnerability.FindingStatusConfirmed, Source: "nuclei",
+			Severity: sev, ProofToClose: level})
+	}
+	if p := plan(vulnerability.SeverityCritical, "none"); p.Requirement != VerifyRequireNote || !p.ProofPresent || p.SecondPersonRequired {
+		t.Fatalf("critical under none: %+v", p)
+	}
+	if p := plan(vulnerability.SeverityHigh, "critical"); p.Requirement != VerifyRequireNote {
+		t.Fatalf("high under critical: %+v", p)
+	}
+	if p := plan(vulnerability.SeverityCritical, "critical"); p.Requirement != VerifyRequireSecondPersonOrRetest {
+		t.Fatalf("critical under critical: %+v", p)
+	}
+	if p := plan(vulnerability.SeverityHigh, ""); p.Requirement != VerifyRequireChecklistOrRetest {
+		t.Fatalf("high with the setting unread: %+v", p)
+	}
+}
+
+type proofClosureReader struct {
+	cs  *tenantdom.ClosureSettings
+	err error
+}
+
+func (r proofClosureReader) GetClosureSettings(context.Context, string) (*tenantdom.ClosureSettings, error) {
+	return r.cs, r.err
+}
+
+// A critical finding a person closes without proof, because the organization
+// lets them, gets a re-check queued; a standard one, a close with proof, or
+// a level that asks for proof queues nothing. The level is read from the
+// organization's closing policy; an unreadable policy asks for proof.
+func TestRecheckClosedWithoutProof(t *testing.T) {
+	ctx := context.Background()
+	var queued []shared.ID
+	s := &VulnerabilityService{logger: logger.NewNop()}
+	s.SetProofOfFixQueuer(func(_ context.Context, _ shared.ID, ids []shared.ID) int {
+		queued = append(queued, ids...)
+		return len(ids)
+	})
+	tenantID := shared.NewID()
+	f, err := vulnerability.NewFinding(tenantID, shared.NewID(), vulnerability.FindingSourceDAST, "nuclei", vulnerability.SeverityCritical, "exposed panel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attested := vulnerability.Fixed(vulnerability.VerificationAttested)
+	crit := vulnerability.TransitionFacts{Severity: vulnerability.SeverityCritical, ProofToClose: "none"}
+
+	s.recheckClosedWithoutProof(ctx, f, vulnerability.FindingStatusResolved, attested, crit)
+	if len(queued) != 1 || queued[0] != f.ID() {
+		t.Fatalf("critical closed without proof: queued %v", queued)
+	}
+	queued = nil
+	for name, c := range map[string]struct {
+		closure vulnerability.Closure
+		facts   vulnerability.TransitionFacts
+	}{
+		"standard tier":        {attested, vulnerability.TransitionFacts{Severity: vulnerability.SeverityLow, ProofToClose: "none"}},
+		"closed with a retest": {vulnerability.Fixed(vulnerability.VerificationRetest), crit},
+		"level asks for proof": {attested, vulnerability.TransitionFacts{Severity: vulnerability.SeverityCritical, ProofToClose: "critical"}},
+	} {
+		s.recheckClosedWithoutProof(ctx, f, vulnerability.FindingStatusResolved, c.closure, c.facts)
+		if len(queued) != 0 {
+			t.Fatalf("%s: queued %v", name, queued)
+		}
+	}
+
+	if got := s.proofToClose(ctx, tenantID); got != "" {
+		t.Fatalf("no reader: %q, want the most proof", got)
+	}
+	s.SetClosureSettings(proofClosureReader{cs: &tenantdom.ClosureSettings{}})
+	if got := s.proofToClose(ctx, tenantID); got != "none" {
+		t.Fatalf("never saved: %q, want none", got)
+	}
+	s.SetClosureSettings(proofClosureReader{err: errors.New("db down")})
+	if got := s.proofToClose(ctx, tenantID); got != "" {
+		t.Fatalf("unreadable: %q, want the most proof", got)
 	}
 }

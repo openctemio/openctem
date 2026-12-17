@@ -37,6 +37,8 @@ import {
   isClosureReasonOf,
 } from '@/features/findings/components/closure-reason-select'
 
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
+
 import { useCreateSuppression, useUpdateSuppression } from '../api/use-suppressions-api'
 import { suppressionTypeLabel, type SuppressionRule, type SuppressionType } from '../types'
 
@@ -54,6 +56,14 @@ interface SuppressionFormDialogProps {
 }
 
 const TYPE_OPTIONS: SuppressionType[] = ['false_positive', 'accepted_risk', 'wont_fix']
+
+/** A suggested exception: it repeats findings already closed the same way. */
+interface SuppressionSuggestion {
+  name: string
+  suppression_type: SuppressionType
+  tool_name: string
+  rule_id: string
+}
 
 /**
  * The closure reason catalog a rule's reason comes from: false-positive
@@ -279,6 +289,21 @@ export function SuppressionFormDialog({
 
         <DialogBody>
           <div ref={formRef} className="grid gap-4 py-2">
+            {/* A new exception may start from one that repeats a decision
+                already made; Use fills the match, the person still gives the
+                reason and the note, and it waits for approval. */}
+            <RuleSuggestions<SuppressionSuggestion>
+              kind="suppression"
+              enabled={open && !isEdit}
+              onUse={(sg) => {
+                setName(sg.rule.name.slice(0, 200))
+                changeType(sg.rule.suppression_type)
+                setToolName(sg.rule.tool_name)
+                setRuleId(sg.rule.rule_id)
+                setPathPattern('')
+                setNameError(null)
+              }}
+            />
             <div className="grid gap-2">
               <Label htmlFor="suppression-name">
                 {t('exceptions.form.name', 'Name')} <span className="text-destructive">*</span>

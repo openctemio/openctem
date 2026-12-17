@@ -167,9 +167,12 @@ type verificationPlanInput struct {
 	CoverageMode    string
 	// Closure is the organization's closing policy; it decides only when
 	// CoverageMode is enforce (an empty mode reads as auto).
-	Closure  tenantdom.ClosureSettings
-	Evidence resolveEvidence
-	CallerID shared.ID
+	Closure tenantdom.ClosureSettings
+	// ProofToClose is the organization's "Proof needed to close" level
+	// (TransitionFacts.ProofToClose: empty asks for the most proof).
+	ProofToClose string
+	Evidence     resolveEvidence
+	CallerID     shared.ID
 }
 
 // coverageProtectedSources are never closed by a covered scan (no scanner
@@ -190,12 +193,17 @@ func buildVerificationPlan(in verificationPlanInput) VerificationPlan {
 	retestProof := ev.RetestOutcome == "confirmed_fixed" && ev.RetestFresh
 	checklistProof := ev.ChecklistComplete && ev.ChecklistFresh
 
-	switch tier {
-	case vulnerability.RiskTierCritical:
+	switch {
+	case !vulnerability.ProofNeeded(in.ProofToClose, tier):
+		// The organization lets a person close this tier with a note; the
+		// close is recorded as without proof (and a re-check is queued).
+		p.Requirement = VerifyRequireNote
+		p.ProofPresent = true
+	case tier == vulnerability.RiskTierCritical:
 		p.Requirement = VerifyRequireSecondPersonOrRetest
 		p.SecondPersonRequired = !retestProof
 		p.ProofPresent = retestProof || (checklistProof && !ev.ChecklistCompletedBy.IsZero())
-	case vulnerability.RiskTierHigh:
+	case tier == vulnerability.RiskTierHigh:
 		p.Requirement = VerifyRequireChecklistOrRetest
 		p.ProofPresent = retestProof || checklistProof
 	default:
@@ -366,6 +374,7 @@ func (s *VulnerabilityService) GetVerificationPlan(ctx context.Context, tenantID
 		PriorityClass: priorityClassString(f), IsKEV: f.IsInKEV(), CoverageMode: s.coverageAutoResolveMode,
 	}
 	in.CallerID, _ = shared.IDFromString(callerID)
+	in.ProofToClose = s.proofToClose(ctx, tid)
 	if in.CoverageMode == "enforce" {
 		// No reader, or a read failure: review (an empty policy now reads
 		// auto, research note 549 OD-10, so it is not the fail-closed value).

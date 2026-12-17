@@ -135,6 +135,9 @@ func (s *Services) initScopeNames(cfg *config.Config, repos *Repositories, deps 
 	s.ScopeNames = scopenames.NewService(repos.PlatformSetting,
 		postgres.NewScopeNameExceptionRepository(&postgres.DB{DB: deps.DB}),
 		tenantNames{repo: repos.Tenant}, s.SettingRecorder, policy, envNames, cfg.App.ManagedService, log)
+	// An organization's own verified domain lifts the government rule for
+	// that domain (research note 549 S25).
+	s.ScopeNames.SetVerifiedDomains(postgres.NewVerifiedDomainRepository(&postgres.DB{DB: deps.DB}))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	s.ScopeNames.Start(ctx)

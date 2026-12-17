@@ -65,9 +65,9 @@ func (e *matchEnv) feedVector(r vm.Range, vector string) {
 func (e *matchEnv) tenant(name string, enabled bool) shared.ID {
 	e.t.Helper()
 	id := createTestTenant(e.t, e.pdb.DB, name)
-	// An organization with stored settings and no vuln_matching section
-	// (one created before the feature) has it off.
-	section := `{"general": {"timezone": "UTC"}}`
+	// An organization that saved matching off has it off (one that never
+	// saved it reads the default, on).
+	section := `{"general": {"timezone": "UTC"}, "vuln_matching": {"enabled": false}}`
 	if enabled {
 		section = `{"general": {"timezone": "UTC"}, "vuln_matching": {"enabled": true}}`
 	}
