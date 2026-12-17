@@ -2171,6 +2171,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	// approved, or accepted automatically, on an all-projects configuration
 	// that holds new projects, and never to be blocked (review R2 of #4126).
 	ciSvc.SetAllowRepositoryGate(cirunapp.NewApprovedRepositoryGate(repos.CIRun))
+	// The built-in gate policy is warn until the gate judged the
+	// organization's pipelines under its enforce mode.
+	ciSvc.SetBuiltinVerdicts(repos.CIRun)
 	if svc.Suppression != nil {
 		ciSvc.SetSuppressionRules(svc.Suppression)
 	}
