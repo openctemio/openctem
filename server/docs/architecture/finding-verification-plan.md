@@ -111,6 +111,15 @@ plan's `covered_scan` method uses the same rule. Confirming a `ci_default_branch
 records verification `covered_scan`; a `source_reported` one records `source_reported`; a
 `retest_verified` one records `retest`.
 
+## Proof needed to close
+
+`proof_to_close` in the same section (`none`, `critical`, `high`; empty is
+`none`) decides which tiers a person's resolve needs proof for
+(finding-status-lifecycle.md, "Evidence by risk"). The plan's `requirement`
+follows it: a tier the level does not cover asks for a note only. It applies
+at once; lowering it needs a recent authentication and tells the owners and
+administrators.
+
 ## Ready to close
 
 A `propose` decision is stored in `finding_closure_proposals` (tenant-scoped, one

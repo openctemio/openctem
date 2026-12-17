@@ -14,7 +14,7 @@ organization, so no tenant setting turns them off. Design: RFC-054 §8 and
 | Loopback, link-local and cloud metadata addresses, "this network", the whole address space | `DENY_LIST` | nobody (code) |
 | Public ranges wider than the caps | `CIDR_TOO_LARGE` | operator, environment (`SCOPE_MAX_PUBLIC_CIDR_V4/V6`) |
 | The operator's names and ranges | `DENY_LIST` | operator: `SCOPE_DENY_EXTRA` (always on), plus names a platform owner adds in the console |
-| Government and military names (`*.gov`, `*.mil`, `gov.<cc>`, `mil.<cc>`, `gouv`, `gob`, `go`, `govt` under a country code, `gc.ca`, ...) | `GOVERNMENT_NAME` | platform owner, console: on by default; per-organization exceptions |
+| Government and military names (`*.gov`, `*.mil`, `gov.<cc>`, `mil.<cc>`, `gouv`, `gob`, `go`, `govt` under a country code, `gc.ca`, ...) | `GOVERNMENT_NAME` | platform owner, console: on by default; per-organization exceptions, and the organization's own verified domain |
 
 Where they run:
 
@@ -48,6 +48,16 @@ the live exceptions. The server sets it as the platform's policy
   `include_subdomains`, reason, authorisation reference, granted by, granted
   at, expiry, revocation). One live exception per organization and name;
   organization deletion removes them (foreign key);
+- an organization's own **verified domain** (DNS proof, `verified_domains`
+  status `verified`) under a government suffix is an exception too, for that
+  organization, covering the domain and its subdomains, without a platform
+  owner (research note 549 S25). Every reload lists them
+  (`VerifiedDomainRepository.ListVerifiedGovernmentDomains`, the suffix lists
+  as one SQL pattern, each row checked with `NormalizeExceptionName`); a lapsed
+  proof drops out at the next reload. A scope entry the domain let in is
+  audited with `government_rule_lifted_by_verified_domain`
+  (`NamePolicy.GovernmentLiftedByDomain`). An unreadable list keeps the
+  platform's exceptions only;
 - after every change the replica reloads the snapshot at once; other replicas
   reload a snapshot older than 15 seconds on their next check. A failed reload
   keeps the last snapshot; at start-up the snapshot is the rule on with no

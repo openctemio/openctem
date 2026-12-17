@@ -63,6 +63,9 @@ type GroupExceptionPreviewResponse struct {
 	Members    []GroupExceptionMemberResponse `json:"members"`
 	Included   int                            `json:"included"`
 	Skipped    int                            `json:"skipped"`
+	// DecidedAlone: the organization's levels let the caller decide every
+	// member alone; requesting applies the exception at once.
+	DecidedAlone bool `json:"decided_alone"`
 }
 
 // ApprovalBatchResponse is a group exception.
@@ -153,6 +156,7 @@ func toGroupPreviewResponse(p *finding.GroupExceptionPreview) GroupExceptionPrev
 			MaxAcceptanceDays: int(res.MaxAcceptance / (24 * time.Hour)), DecideWithinDays: int(res.DecideWithin / (24 * time.Hour)),
 		},
 		Members: make([]GroupExceptionMemberResponse, 0, len(p.Members)), Included: p.Included, Skipped: p.Skipped,
+		DecidedAlone: p.DecidedAlone,
 	}
 	for _, m := range p.Members {
 		out.Members = append(out.Members, GroupExceptionMemberResponse{
@@ -213,6 +217,7 @@ func (h *RemediationTaskHandler) PreviewException(w http.ResponseWriter, r *http
 		h.handleError(w, err)
 		return
 	}
+	in.CanApprove = requesterMayDecideAlone(r.Context())
 	p, err := h.service.PreviewException(r.Context(), in)
 	if p == nil && err != nil {
 		h.handleError(w, err)
@@ -250,12 +255,22 @@ func (h *RemediationTaskHandler) RequestException(w http.ResponseWriter, r *http
 		h.handleError(w, err)
 		return
 	}
+	in.CanApprove = requesterMayDecideAlone(r.Context())
 	res, err := h.service.RequestException(r.Context(), in, h.auditContext(r))
 	if err != nil {
 		h.handleError(w, err)
 		return
 	}
 	out := toApprovalBatchResponse(res.Batch)
+	if res.DecidedAlone {
+		// Decided alone under the levels: say what it applied, as an approval does.
+		applied := res.Applied
+		out.Applied = &applied
+		out.Canceled = make([]string, 0, len(res.Canceled))
+		for _, c := range res.Canceled {
+			out.Canceled = append(out.Canceled, c.String())
+		}
+	}
 	writeJSON(w, http.StatusCreated, out)
 }
 
