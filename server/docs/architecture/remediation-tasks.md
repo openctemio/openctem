@@ -371,9 +371,16 @@ can read at least one finding of the task (`notificationScopeCond`). The tracker
   `justification` (the note), `expires_at` (accepted), `approved` (over the bulk ceiling). At most 500 open
   findings; one pending exception per task (409).
 - The preview lists each open finding with its tier and end; findings that cannot make the move or already
-  have a pending request are left out with the reason. The exception takes the **highest member tier** (never
-  below `peer`), the union of the members' exclusions (the owners of any member's asset) and only approvers
-  eligible for every member. Each member's acceptance ends at the requested end or **its own cap** when
+  have a pending request are left out with the reason. The exception takes the **highest member tier** under
+  the organization's levels (Settings > Approvals), the union of the members' exclusions (the owners of any
+  member's asset) and only approvers eligible for every member. When the levels let the requester decide
+  **every** member alone (a person's session with `findings:approve`, no member on an asset they own, never
+  automation or an AI agent), the preview says `decided_alone` with tier `single`, and the request applies at
+  once: the batch is recorded approved by its requester and each member is a single-person decision
+  (`single_person`, in the decided-alone digest and second look). The levels are judged again under the
+  batch lock; a member that now needs a second person cancels that batch and requests the group again for a
+  second person. One member that needs a second person makes the whole group wait for one (research note
+  549 F22). Each member's acceptance ends at the requested end or **its own cap** when
   shorter (`shortened`).
 - The request is one `approval_batches` row plus one pending finding request per member (`batch_id`), in one
   transaction; audit `remediation_task.exception_requested`; the eligible approvers are told in-app.
