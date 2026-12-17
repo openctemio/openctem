@@ -1,0 +1,93 @@
+/**
+ * Putting something out of scope may start from what a person already
+ * marked as not ours: Use fills the pattern, the kind and a reason; nothing
+ * is sent until the person saves it.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { SWRConfig } from 'swr'
+import type { ReactNode } from 'react'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
+vi.mock('@/lib/api/client', () => api)
+vi.mock('@/lib/permissions', async (orig) => {
+  const actual = await orig<typeof import('@/lib/permissions')>()
+  return {
+    ...actual,
+    useHasPermission: () => true,
+    usePermissions: () => ({ can: () => true, isOwner: () => false }),
+  }
+})
+vi.mock('@/context/tenant-provider', () => ({
+  useTenant: () => ({ currentTenant: { id: 't1', name: 'ORG' } }),
+}))
+vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'u-me' }) }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }))
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+const { ScopeExclusionDialog } = await import('../scope-exclusion-dialog')
+
+const wrap = (ui: ReactNode) =>
+  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>)
+
+beforeEach(() => {
+  api.get.mockReset()
+  api.post.mockReset()
+  api.get.mockImplementation(async (url: string) => {
+    if (url === '/api/v1/rule-suggestions/scope-exclusion')
+      return {
+        kind: 'scope-exclusion',
+        suggestions: [
+          {
+            id: 'data.notOurs.partner.example.org',
+            source: 'data',
+            tighten: false,
+            text: 'scopeExclusion.notOurs',
+            params: { name: 'partner.example.org' },
+            rule: { pattern: 'partner.example.org', kind: 'not_ours' },
+          },
+        ],
+      }
+    return { approval_policy: { entries_need_approval: false } }
+  })
+  api.post.mockResolvedValue({ status: 'active' })
+})
+
+describe('ScopeExclusionDialog suggestions', () => {
+  it('Use fills the pattern, the kind and the reason; saving sends them', async () => {
+    const user = userEvent.setup()
+    wrap(<ScopeExclusionDialog open onOpenChange={() => {}} />)
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Use: partner.example.org is not ours: you marked it so in the asset list',
+      })
+    )
+    expect(screen.getByLabelText('What')).toHaveValue('partner.example.org')
+    expect(screen.getByLabelText(/Reason/)).toHaveValue('Marked as not ours in the asset list.')
+    expect(api.post).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /exclusion|out of scope/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][1]).toMatchObject({
+      pattern: 'partner.example.org',
+      kind: 'not_ours',
+      reason: 'Marked as not ours in the asset list.',
+    })
+  })
+
+  it('a prefilled exclusion reads no suggestions', async () => {
+    wrap(
+      <ScopeExclusionDialog
+        open
+        onOpenChange={() => {}}
+        initial={{ pattern: '*.example.net', kind: 'retired' }}
+      />
+    )
+    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    expect(api.get).not.toHaveBeenCalledWith('/api/v1/rule-suggestions/scope-exclusion')
+  })
+})

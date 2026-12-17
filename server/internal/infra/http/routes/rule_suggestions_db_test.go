@@ -35,6 +35,7 @@ func newRuleSuggestionHarness(t *testing.T) *authzPolicyHarness {
 	acl := postgres.NewAccessControlRepository(db)
 	svc := rulesuggest.NewService(store, ts, acl)
 	svc.SetMoreKinds(store, postgres.NewScanWindowPolicyRepository(db), postgres.NewSLAPolicyRepository(db), acl)
+	svc.SetDecisionKinds(store, postgres.NewSuppressionRepository(db), postgres.NewScopeExclusionRepository(db))
 	h := handler.NewRuleSuggestionHandler(svc, enforcer, log)
 	cfg := &config.Config{}
 	cfg.Auth.Provider = config.AuthProviderLocal
@@ -122,4 +123,39 @@ func TestRuleSuggestions_Routes_DB(t *testing.T) {
 	}
 	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/sla-policy", "", http.StatusOK)
 	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/assignment", "", http.StatusOK)
+
+	// Exceptions, priority rules and exclusions: their own read permission;
+	// a decision of another organization never shows.
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/suppression", "", http.StatusForbidden)
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/priority", "", http.StatusForbidden)
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/scope-exclusion", "", http.StatusForbidden)
+	repo := uuid.NewString()
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`, repo, org, "rs-repo-"+repo[:8])
+	for range 3 {
+		id := uuid.NewString()
+		h.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, rule_id, message, severity, fingerprint, status, closure_reason)
+			VALUES ($1, $2, $3, 'sast', 'semgrep', 'rs-noise', 'm', 'low', $4, 'false_positive', 'detection_error')`, id, org, repo, "fp-"+id)
+	}
+	notOurs := uuid.NewString()
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'domain')`, notOurs, org, "rs-"+notOurs[:8]+".example.org")
+	h.exec(`INSERT INTO asset_attributions (asset_id, tenant_id, state, confidence, decided_by, decided_at) VALUES ($1, $2, 'rejected', 100, $3, now())`,
+		notOurs, org, admin.id)
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/suppression", "", http.StatusOK)), ",")
+	if got != "data.false_positive.semgrep.rs-noise" {
+		t.Fatalf("admin suppression suggestions: %s", got)
+	}
+	if got = strings.Join(suggestionIDs(t, h.expect(otherAdmin, http.MethodGet, "/api/v1/rule-suggestions/suppression", "", http.StatusOK)), ","); got != "" {
+		t.Fatalf("other organization's suppression suggestions: %s", got)
+	}
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/scope-exclusion", "", http.StatusOK)), ",")
+	if got != "data.notOurs.rs-"+notOurs[:8]+".example.org" {
+		t.Fatalf("admin exclusion suggestions: %s", got)
+	}
+	if got = strings.Join(suggestionIDs(t, h.expect(otherAdmin, http.MethodGet, "/api/v1/rule-suggestions/scope-exclusion", "", http.StatusOK)), ","); got != "" {
+		t.Fatalf("other organization's exclusion suggestions: %s", got)
+	}
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/priority", "", http.StatusOK)), ",")
+	if !strings.Contains(got, "template.kevCrownJewel") || strings.Contains(got, "data.") {
+		t.Fatalf("admin priority suggestions: %s", got)
+	}
 }

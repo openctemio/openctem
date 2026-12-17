@@ -117,6 +117,45 @@ func (h *RuleSuggestionHandler) Assignment(w http.ResponseWriter, r *http.Reques
 	h.serve(w, r, rulesuggest.KindAssignment, shared.ID{})
 }
 
+// Suppression handles GET /api/v1/rule-suggestions/suppression.
+// @Summary      Suggested suppression rules
+// @Description  Ready exceptions that repeat a decision the organization already made: scanner rules with at least three visible findings closed as false positive (or accepted) and none fixed, with how many open findings of the rule the exception would hide, minus rules an existing exception (pending, approved or rejected) already matches. No templates. Use only fills the form; the exception still needs a reason and approval. Read-only; needs suppressions read.
+// @Tags         Suppressions
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/suppression [get]
+func (h *RuleSuggestionHandler) Suppression(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindSuppression, shared.ID{})
+}
+
+// Priority handles GET /api/v1/rule-suggestions/priority.
+// @Summary      Suggested priority rules
+// @Description  Ready P0 priority rules (known exploited on a crown jewel or a public asset, EPSS of 50% or more on a crown jewel), first with the open findings each would match, minus what an existing P0 rule already covers. Only P0 is suggested: a lower class could lower a finding. Read-only; needs priority rules read.
+// @Tags         Findings
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/priority [get]
+func (h *RuleSuggestionHandler) Priority(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindPriority, shared.ID{})
+}
+
+// ScopeExclusion handles GET /api/v1/rule-suggestions/scope-exclusion.
+// @Summary      Suggested scope exclusions
+// @Description  Ready "not ours" exclusions for the domains, addresses and repositories a person already marked as not the organization's, minus what an exclusion already names or covers. No templates. Read-only; needs scope read.
+// @Tags         Scope
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/scope-exclusion [get]
+func (h *RuleSuggestionHandler) ScopeExclusion(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindScopeExclusion, shared.ID{})
+}
+
 func (h *RuleSuggestionHandler) serve(w http.ResponseWriter, r *http.Request, kind rulesuggest.Kind, groupID shared.ID) {
 	tid, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
 	if err != nil || tid.IsZero() {
