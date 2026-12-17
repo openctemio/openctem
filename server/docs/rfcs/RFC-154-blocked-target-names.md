@@ -75,6 +75,19 @@ manages belongs in the console.
     this installation. Your platform administrator can grant an exception."
     Nothing about other organizations' exceptions is ever shown to a tenant.
 
+11. **Amendment (2026-12-17, blocking rules off by default; research note
+    549 S25).** An organization's own **verified domain** (DNS proof, status
+    `verified`, any purpose) under a government suffix lifts the rule for
+    that domain and its subdomains, for that organization only, without a
+    platform owner. The platform policy loads them on every refresh
+    (`VerifiedDomainRepository.ListVerifiedGovernmentDomains`,
+    `scopenames.Service.SetVerifiedDomains`) as exceptions that cover
+    subdomains and last while the proof holds (rebuilt each refresh; a
+    lapsed proof drops out). The same name rules apply (never the suffix
+    itself). A scope entry the domain let in is audited with
+    `government_rule_lifted_by_verified_domain`. An unreadable list keeps
+    only the platform's exceptions (fail closed).
+
 ## 3. Threat model
 
 | Threat | Control |
@@ -87,6 +100,7 @@ manages belongs in the console.
 | A forgotten exception stays open | expiry required and bounded; judged at every check, also at dispatch |
 | The rule is switched off quietly | audited critical, every administrator e-mailed, a standing warning on the console page |
 | Tenants learn which organizations hold exceptions | the tenant refusal is generic; exceptions are console-only |
+| An organization claims someone else's government domain | only a verified domain lifts the rule: the DNS TXT proof shows the organization controls the zone; a lapsed proof stops lifting it at the next refresh; it lifts it for that organization only |
 
 ## 4. Simplest path
 
