@@ -334,7 +334,9 @@ func (s *Service) ListGatePolicies(ctx context.Context, tenantID shared.ID) ([]c
 
 // CreateGatePolicy adds a policy for a scope of the tenant (audited).
 func (s *Service) CreateGatePolicy(ctx context.Context, tenantID shared.ID, in GatePolicyInput, a Actor) (*cirun.GatePolicy, error) {
-	def := cirun.DefaultGatePolicy()
+	// A field the input leaves out starts as the organization's built-in
+	// value (the mode included: warn until the gate judged its pipelines).
+	def := s.BuiltinGatePolicy(ctx, tenantID)
 	now := s.now().UTC()
 	p := &cirun.GatePolicy{ID: shared.NewID(), TenantID: tenantID, ScopeType: in.ScopeType, ScopeID: in.ScopeID,
 		Enabled: true, Mode: def.Mode, FailOnSeverity: def.FailOnSeverity, NewFindingsOnly: def.NewFindingsOnly,
@@ -528,7 +530,7 @@ func (s *Service) inheritedPolicy(ctx context.Context, tenantID shared.ID, p *ci
 	case cirun.ScopeBusinessUnit:
 		ps, err = s.repo.ListGatePolicies(ctx, tenantID)
 	default:
-		return inherited{policy: cirun.DefaultGatePolicy(), locked: map[string]bool{}}, nil
+		return inherited{policy: s.BuiltinGatePolicy(ctx, tenantID), locked: map[string]bool{}}, nil
 	}
 	if err != nil {
 		return inherited{}, fmt.Errorf("load gate policies: %w", err)
@@ -541,7 +543,7 @@ func (s *Service) inheritedPolicy(ctx context.Context, tenantID shared.ID, p *ci
 		}
 		keep = append(keep, q)
 	}
-	res := cirun.Resolve(keep, s.now().UTC())
+	res := cirun.ResolveOn(s.builtinPolicy(ctx, tenantID, keep), keep, s.now().UTC())
 	out := inherited{policy: res.Policy, locked: map[string]bool{}}
 	for _, f := range res.Fields {
 		if f.LockedBy != "" {

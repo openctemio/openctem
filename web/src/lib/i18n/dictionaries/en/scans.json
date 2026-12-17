@@ -597,6 +597,7 @@
   "scans.ci.gatePolicy.baselineFirstRunSwitch": "Record the gate baseline on a repository’s first verified default-branch run",
   "scans.ci.gatePolicy.baselineSecretsSwitch": "Secrets in the baseline still block default-branch runs",
   "scans.ci.gatePolicy.builtIn": "Built-in default: no organization policy is set.",
+  "scans.ci.gatePolicy.builtInWarn": "Pipelines are not failed yet: the gate reports what would fail and lets them pass. To fail them, set the organization policy with mode Enforce.",
   "scans.ci.gatePolicy.businessUnit": "Business unit",
   "scans.ci.gatePolicy.businessUnitId": "Business unit ID",
   "scans.ci.gatePolicy.deleteReason": "Reason (required when this loosens the gate)",

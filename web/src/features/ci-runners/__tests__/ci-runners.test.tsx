@@ -44,6 +44,7 @@ let trust: unknown[] = []
 let perms: string[] = []
 let lastRunFilters: unknown
 let gatePolicies: unknown[] = []
+let defaultMode = 'enforce'
 let overrides: unknown[] = []
 let refusals: unknown[] = []
 let pipelines: unknown[] = []
@@ -75,7 +76,7 @@ vi.mock('../api/use-ci', async (importOriginal) => ({
       data: gatePolicies,
       default: {
         scope_type: 'default',
-        mode: 'enforce',
+        mode: defaultMode,
         fail_on_severity: 'high',
         new_findings_only: true,
         fail_on_kev: true,
@@ -1075,6 +1076,7 @@ describe('CIGateSettings (Gate tab)', () => {
   beforeEach(() => {
     perms = ['scans:ci:read', 'scans:ci:policy']
     gatePolicies = []
+    defaultMode = 'enforce'
     pipelines = []
     mockDeletePolicy.mockReset()
     mockSavePolicy.mockReset()
@@ -1113,6 +1115,27 @@ describe('CIGateSettings (Gate tab)', () => {
       })
     )
   }, 15_000)
+
+  it('says when the built-in policy only warns, and starts a new organization policy from it', async () => {
+    defaultMode = 'warn'
+    mockSavePolicy.mockResolvedValue(undefined)
+    render(<CIGateSettings />)
+    expect(screen.getByTestId('ci-gate-builtin-warn')).toHaveTextContent(
+      'reports what would fail and lets them pass'
+    )
+    expect(screen.getByText('Mode: warn (report, never fail)')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /set policy/i }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /^save/i }))
+    expect(mockSavePolicy).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ mode: 'warn' }) })
+    )
+  })
+
+  it('shows no warn note once the built-in policy enforces', () => {
+    render(<CIGateSettings />)
+    expect(screen.queryByTestId('ci-gate-builtin-warn')).not.toBeInTheDocument()
+  })
 
   it('names a repository policy by the repository, never its id, and asks before deleting', async () => {
     gatePolicies = [{ id: 'gp1', scope_type: 'repository', scope_id: 'repo-9', mode: 'enforce' }]
