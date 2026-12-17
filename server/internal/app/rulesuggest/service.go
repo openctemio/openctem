@@ -130,6 +130,10 @@ type Service struct {
 	windows     ScanWindowLister
 	slas        SLALister
 	assignments AssignmentLister
+	// Set by SetDecisionKinds (decisions.go).
+	decisions    DecisionStore
+	suppressions SuppressionLister
+	exclusions   ExclusionLister
 }
 
 // NewService creates the service.
@@ -169,6 +173,12 @@ func (s *Service) Suggest(ctx context.Context, tenantID shared.ID, req Request) 
 		list, err = s.slaPolicy(ctx, tenantID, req)
 	case KindAssignment:
 		list, err = s.assignment(ctx, tenantID, req)
+	case KindSuppression:
+		list, err = s.suppressionRules(ctx, tenantID, req)
+	case KindPriority:
+		list, err = s.priorityRules(ctx, tenantID, req)
+	case KindScopeExclusion:
+		list, err = s.scopeExclusions(ctx, tenantID, req)
 	default:
 		return nil, fmt.Errorf("%w: unknown rule kind", shared.ErrValidation)
 	}

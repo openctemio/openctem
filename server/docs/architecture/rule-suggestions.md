@@ -1,7 +1,8 @@
 # Suggested rules
 
 Status: shipped for scan approval rules, team scope rules, license policy
-rules, scan window policies, SLA policies and finding assignment rules; the
+rules, scan window policies, SLA policies, finding assignment rules,
+exceptions (suppression rules), priority rules and scope exclusions; the
 other add-rule forms are planned (see "Coverage").
 
 When a person clicks **Add rule**, the form opens with a short **Suggested**
@@ -27,6 +28,9 @@ Two kinds, data first:
 | Scan window policies | A blackout on weekdays 08:00 to 18:00 for active scans of the production-like or regulated tags in use and of critical assets | No intrusive scans on weekdays 08:00 to 18:00; no active scans of production in that time |
 | SLA policies | A 14 day cap for known exploited vulnerabilities when such findings are open; critical within 7 days when critical findings are open | A common compliance baseline (critical and high 30 days, medium 90, low 180); the 14 day cap for known exploited vulnerabilities |
 | Finding assignment rules (the person picks the team) | Critical and high findings when such findings are open; findings on the asset types the organization has | Critical and high findings; findings on code repositories |
+| Exceptions (suppression rules) | A scanner rule (tool and rule id) with at least three findings closed as false positive, or accepted, and none fixed; the line says how many open findings of the rule it would hide | None |
+| Priority rules | P0 when known exploited findings are open on crown jewels or public assets, or likely exploited ones (EPSS 50% or more) on crown jewels, with the count | The same three P0 rules |
+| Scope exclusions | "Not ours" for each domain, address or repository a person marked as not the organization's (a rejected attribution with a person's decision) | None |
 
 "Covered" means an existing rule already catches everything the suggestion
 would: for scan approval, a rule with the same or a lower intensity and no
@@ -35,15 +39,26 @@ group; for licenses, a rule with the same match (or the license's category);
 for scan windows, an enabled blackout at the same or a lower tier whose
 selector is the same or wider; for SLA, an active policy whose windows are all
 as short or shorter; for assignment rules, a rule with the same severities or
-asset types.
+asset types; for exceptions, a pending, approved or rejected exception with
+no path or asset condition that matches the tool and rule id (a rejected one
+is a decision against hiding them); for priority rules, a P0 rule, active or
+not, whose conditions are all among the suggestion's; for scope exclusions,
+a pending or active exclusion with the same pattern or an exclusion in effect
+that matches the name.
 
 ## Never weaken
 
 - A rule that holds, blocks or denies something that is not held today is
   marked **Tighten** and reads "Tighten: ...". Blocking policies stay off by
   default; a tighten suggestion is offered, never presented as required.
-- Nothing that lowers a protection is suggested: no allow rules, no wider
-  approvers, no exceptions.
+- Nothing that lowers a protection is suggested from a template: no allow
+  rules, no wider approvers. A rule that widens what is hidden or skipped (an
+  exception, a scope exclusion) is suggested only when it repeats a decision
+  the organization already made, never as a template, and keeps its own
+  safeguards: an exception still needs a reason, a note and approval.
+- Priority rules are suggested at P0 only: the first matching rule sets the
+  class, so a rule at a lower class could lower a finding the default engine
+  ranks higher.
 
 ## API
 
@@ -58,6 +73,9 @@ kind's rules:
 | `GET /api/v1/rule-suggestions/scan-window` | `scans:read` |
 | `GET /api/v1/rule-suggestions/sla-policy` | `settings:sla:read` |
 | `GET /api/v1/rule-suggestions/assignment` | `team:assignment_rules:read` |
+| `GET /api/v1/rule-suggestions/suppression` | `findings:suppressions:read` |
+| `GET /api/v1/rule-suggestions/priority` | `ctem:priority_rules:read` and the priority rules module |
+| `GET /api/v1/rule-suggestions/scope-exclusion` | `attack_surface:scope:read` |
 
 The answer is `{kind, suggestions: [{id, source, tighten, text, params, rule}]}`:
 `text` is a message key the web turns into the line (en and vi,
@@ -72,8 +90,9 @@ kind's own shape. At most eight suggestions.
 - Counts cover only the assets the caller may list: every asset-bound count
   goes through the caller's data scope (`dataScopeCondAt`), so a restricted
   member sees counts over their own assets only (open findings are counted
-  on the assets in scope; pentest findings, which follow campaign
-  membership, are not counted) and a member with no scope
+  on the assets in scope, closed findings behind exception suggestions the
+  same way; pentest findings, which follow campaign membership, are not
+  counted) and a member with no scope
   row gets templates only. When the data scope cannot be resolved the answer
   holds templates only (fail closed).
 - No writes and no audit entry (reads only). Each count is capped (`LIMIT`)
@@ -85,9 +104,9 @@ Every web form where a person adds a rule, a policy, an exception, a window
 or a mapping is listed in `web/src/features/shared/components/__tests__/rule-suggestions-gate.test.ts`:
 wired (it renders the shared `RuleSuggestions`), pending, or not a rule form.
 A new add-rule form that is in none of the lists fails the test; the pending
-list only shrinks. Pending today: suppression rules, priority rules, CI
-gate policies, ticket routing and field mappings, import mappings, content
-rules, scope exclusions and the console's target mappings.
+list only shrinks. Pending today: CI gate policies, ticket routing and
+field mappings, import mappings, content rules and the console's target
+mappings.
 
 ## Key files
 
@@ -95,8 +114,10 @@ rules, scope exclusions and the console's target mappings.
   checks, ordering.
 - `server/internal/app/rulesuggest/more.go`: scan windows, SLA policies and
   assignment rules.
+- `server/internal/app/rulesuggest/decisions.go`: exceptions, priority rules
+  and scope exclusions.
 - `server/internal/infra/postgres/rule_suggestion_repository.go`,
-  `rule_suggestion_findings.go`: the counts.
+  `rule_suggestion_findings.go`, `rule_suggestion_decisions.go`: the counts.
 - `server/internal/infra/http/handler/rule_suggestion_handler.go`,
   `server/internal/infra/http/routes/rule_suggestions.go`: the routes.
 - `web/src/features/shared/components/rule-suggestions/index.tsx`: the shared

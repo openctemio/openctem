@@ -1207,6 +1207,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		suggestStore := postgres.NewRuleSuggestionRepository(deps.DB)
 		suggest := rulesuggest.NewService(suggestStore, svc.Tenant, repos.AccessControl)
 		suggest.SetMoreKinds(suggestStore, repos.ScanWindowPolicy, repos.SLA, repos.AccessControl)
+		suggest.SetDecisionKinds(suggestStore, repos.Suppression, repos.ScopeExcl)
 		handlers.RuleSuggestion = handler.NewRuleSuggestionHandler(suggest, ds, log)
 	}
 	// Scan approval governance (RFC-073): settings, requests, the inbox and
