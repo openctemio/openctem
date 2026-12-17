@@ -422,16 +422,25 @@ written, so a refusal creates nothing:
   to a console expectation of the approver's organization
   (`TrustEligible`: reverse mode, created by a person, not an enrollment or
   instance token, not a re-pair; the view says `trust_eligible`), only for
-  profiles whose grant has no credentials and no push ingest
-  (`sensordom.TrustableAtApproval`: internal-network-scanner, easm-external,
-  scan-connector, ai-worker), and only with `sensors:grant:widen` through
+  profiles whose grant receives no credentials
+  (`sensordom.TrustableAtInteractiveApproval`: internal-network-scanner,
+  easm-external, scan-connector, ai-worker, and the collector, whose push
+  ingest only writes the organization's own asset reports in), and only with
+  `sensors:grant:widen` through
   `sensorgrant.AuthorizeTrust` and the widening approver. The approval's
   verified step-up proof is the recent re-authentication the approver asks
   for (`sensorgrant.Actor.StepUpVerified`). The grant is written Trusted in
   the approval transaction and audited after the commit as
   `sensor.grant_changed` (trust level widened, high, every administrator
   notified), as a promotion. A code the sensor printed (`/activate`) can be
-  phished; those requests always start New.
+  phished; those requests always start New. The console ticks the box by
+  default for an eligible request and profile (the approver compared the
+  code and the fingerprint and re-verified in the same form): unticking it
+  keeps the sensor New. Enrollment-token approvals (a leaked token must not
+  yield a trusted sensor) and profiles that receive credentials
+  (authenticated-scanner, endpoint-agent) always start New and are promoted
+  on the sensor's Grant. Creating a collector from the console's install
+  flow ticks "Trust this collector to push asset reports" the same way.
 - `ranges`: the private networks the sensor scans (`scanzone.ParseLANRanges`,
   RFC 1918 and ULA only), for profiles that scan zones, with
   `sensors:zones:write`. A non-default zone of the organization with exactly
