@@ -20,4 +20,4 @@
   changed; a host keeps refusing custom templates until its file says
   `allow_custom_templates: true` (render it again from Sensors > Install, or
   edit the line). To keep a host closed to them, leave or set it to `false`.
-- Docs: server/deploy/sensor/sensor-policy.example.yaml
+- Docs: server/docs/architecture/sensors.md
