@@ -546,6 +546,8 @@
   "serverText.settings.easm_loosened.title": "Attack-surface monitoring loosened",
   "serverText.settings.pentest_loosened.body": "{who} changed the pentest settings (tracker TLP limit or authorization before testing).",
   "serverText.settings.pentest_loosened.title": "Pentest policy loosened",
+  "serverText.settings.proof_to_close_lowered.body": "{who} lowered the proof a person needs to close a finding by hand.",
+  "serverText.settings.proof_to_close_lowered.title": "Proof needed to close lowered",
   "serverText.settings.scan_approval_lowered.body": "{who} changed scan approval from {from_mode} to {to_mode} (fewer scans wait for an approver).",
   "serverText.settings.scan_approval_lowered.title": "Scan approval lowered",
   "serverText.settings.scan_approval_mode.off": "off",

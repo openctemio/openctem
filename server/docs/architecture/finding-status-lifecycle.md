@@ -627,6 +627,19 @@ its by-filter form all answer the same):
 | high | severity high or priority P1 | the verification checklist complete, or a confirming retest |
 | standard | medium, low, info | a note (attested) |
 
+**Proof needed to close** (`settings.closure.proof_to_close`, Settings >
+Finding lifecycle; research note 549 OD-5) says which tiers the table above
+applies to: `none` (the default, also when never saved) lets a person close
+every tier with a note; `critical` keeps the rule for the critical tier only;
+`high` keeps it for critical and high. A critical or high finding closed
+without proof is recorded attested ("Closed without proof") and a re-check is
+queued through the proof-of-fix queue where one exists (retest or
+validation); a re-check or a later scan that still finds the issue reopens
+it. The engine reads the level as `TransitionFacts.ProofToClose`; an unread
+setting asks for the most proof (`high`). Lowering the level applies at once,
+needs a recent authentication, is audited high and tells the owners and
+administrators; raising it needs nothing.
+
 - A blocked move is reported by `GET /findings/{id}/transitions` and the bulk
   preview with the code `evidence_required` (critical) or
   `checklist_required` (high), so the web disables it with the reason instead
