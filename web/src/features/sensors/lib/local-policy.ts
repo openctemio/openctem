@@ -121,17 +121,18 @@ export function localPolicyFileHelp(name?: string): {
 /**
  * What a sensor without a local policy really allows, and who decides
  * (api research/25 §2.2). Sensor v0.9.x warns that custom templates and
- * interactsh "are allowed"; in practice custom templates are refused unless
- * SENSOR_TEMPLATE_SIGNING_KEYS is set on the host, interactsh runs only when
- * a job asks for it, and the platform sends neither unless the organization
- * turned it on. Shown next to the sensor's own warning.
+ * interactsh "are allowed"; in practice interactsh runs only when a job asks
+ * for it, custom templates run only when the job the platform
+ * signed names them (or, without signed jobs, with
+ * SENSOR_TEMPLATE_SIGNING_KEYS), and the platform sends neither unless the
+ * organization turned it on. Shown next to the sensor's own warning.
  */
 export function noLocalPolicyGuidance(tr?: Tr): string[] {
   const pick = (key: string, english: string) => (tr ? tr(key) : english)
   return [
     pick(
       'sensors.localPolicy.guidance.1',
-      'Custom templates: refused by the sensor unless SENSOR_TEMPLATE_SIGNING_KEYS is set on the host, and sent by the platform only when your organization allows custom templates.'
+      'Custom templates: run when the platform sends them, which it does only when your organization allows custom templates, and only the templates named in the job the platform signed. A sensor without signed jobs also needs SENSOR_TEMPLATE_SIGNING_KEYS on the host.'
     ),
     pick(
       'sensors.localPolicy.guidance.2',
@@ -139,7 +140,7 @@ export function noLocalPolicyGuidance(tr?: Tr): string[] {
     ),
     pick(
       'sensors.localPolicy.guidance.3',
-      'To decide on the host, install /etc/openctem/sensor-policy.yaml with allow_custom_templates and allow_interactsh (the Install tab renders one with both off).'
+      'To decide on the host, install /etc/openctem/sensor-policy.yaml with allow_custom_templates and allow_interactsh (the Install tab renders one where both follow the platform).'
     ),
   ]
 }

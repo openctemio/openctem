@@ -20,7 +20,9 @@ targets:
 checks:
   allow: [scan, validate, retest, refresh_content]
 
-allow_custom_templates: false
+# Custom templates follow the platform (only when the organization turned
+# them on, only those the signed job names); false never runs them here.
+allow_custom_templates: true
 allow_interactsh: false
 
 rate:
