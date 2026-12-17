@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
+import { EmptyState } from '@/features/shared/components/empty-state'
 import { useUpdateIntegrationApi } from '../api/use-integrations-api'
 import type { Integration } from '../types/integration.types'
 
@@ -194,12 +195,14 @@ export function RoutingRulesDialog({
               onUse={(sg) => addSuggested(sg.rule)}
             />
             {rules.length === 0 && (
-              <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
-                {t(
+              <EmptyState
+                card={false}
+                title={t('ticketingIntegration.routing.emptyTitle', 'No routing rules')}
+                description={t(
                   'ticketingIntegration.routing.empty',
-                  'No routing rules. Tickets use the default project. Add a rule to route by severity or asset.'
+                  'Tickets use the default project. Add a rule to route by severity or asset.'
                 )}
-              </p>
+              />
             )}
 
             {rules.map((rule, i) => (
