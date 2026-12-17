@@ -17,5 +17,8 @@ func registerRuleSuggestionRoutes(router Router, h *handler.RuleSuggestionHandle
 		r.GET("/scan-approval", h.ScanApproval, middleware.Require(permission.ScansRead))
 		r.GET("/group-scope", h.GroupScope, middleware.Require(permission.GroupsRead))
 		r.GET("/license-policy", h.LicensePolicy, middleware.Require(permission.SettingsRead))
+		r.GET("/scan-window", h.ScanWindow, middleware.Require(permission.ScansRead))
+		r.GET("/sla-policy", h.SLAPolicy, middleware.Require(permission.SLARead))
+		r.GET("/assignment", h.Assignment, middleware.Require(permission.AssignmentRulesRead))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }

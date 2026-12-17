@@ -1204,8 +1204,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if svc.DataScope != nil {
 			ds = svc.DataScope
 		}
-		handlers.RuleSuggestion = handler.NewRuleSuggestionHandler(rulesuggest.NewService(
-			postgres.NewRuleSuggestionRepository(deps.DB), svc.Tenant, repos.AccessControl), ds, log)
+		suggestStore := postgres.NewRuleSuggestionRepository(deps.DB)
+		suggest := rulesuggest.NewService(suggestStore, svc.Tenant, repos.AccessControl)
+		suggest.SetMoreKinds(suggestStore, repos.ScanWindowPolicy, repos.SLA, repos.AccessControl)
+		handlers.RuleSuggestion = handler.NewRuleSuggestionHandler(suggest, ds, log)
 	}
 	// Scan approval governance (RFC-073): settings, requests, the inbox and
 	// the scan list badge.

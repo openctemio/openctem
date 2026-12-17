@@ -30,6 +30,16 @@ const WIRED: Record<string, string> = {
     'src/features/access-control/components/group-detail-sheet/scope-rule-dialog.tsx',
   'src/features/license-policy/components/license-policy-form.tsx':
     'src/features/license-policy/components/license-policy-form.tsx',
+  'src/app/(dashboard)/settings/sla-policies/page.tsx':
+    'src/features/sla/components/sla-policy-dialog.tsx',
+  'src/features/sla/components/sla-policy-dialog.tsx':
+    'src/features/sla/components/sla-policy-dialog.tsx',
+  'src/features/scan-windows/components/scan-windows-panel.tsx':
+    'src/features/scan-windows/components/policy-dialog.tsx',
+  'src/features/scan-windows/components/policy-dialog.tsx':
+    'src/features/scan-windows/components/policy-dialog.tsx',
+  'src/features/access-control/components/assignment-rules-section.tsx':
+    'src/features/access-control/components/assignment-rules-section.tsx',
 }
 
 /** Add-rule surfaces whose suggestions are not built yet. Only shrinks. */
@@ -37,8 +47,6 @@ const PENDING = [
   'src/app/(dashboard)/(mobilization)/exceptions/page.tsx',
   'src/app/(dashboard)/(prioritization)/priority-rules/page.tsx',
   'src/app/(dashboard)/settings/integrations/ticketing/page.tsx',
-  'src/app/(dashboard)/settings/sla-policies/page.tsx',
-  'src/features/access-control/components/assignment-rules-section.tsx',
   'src/features/ci-runners/components/ci-gate-settings.tsx',
   'src/features/content-rules/components/content-rule-dialog.tsx',
   'src/features/content-rules/components/content-rules-panel.tsx',
@@ -47,10 +55,7 @@ const PENDING = [
   'src/features/import-mappings/components/import-mapping-list-view.tsx',
   'src/features/import-mappings/components/mapping-table.tsx',
   'src/features/integrations/components/routing-rules-dialog.tsx',
-  'src/features/scan-windows/components/policy-dialog.tsx',
-  'src/features/scan-windows/components/scan-windows-panel.tsx',
   'src/features/scope/components/scope-exclusion-dialog.tsx',
-  'src/features/sla/components/sla-policy-dialog.tsx',
   'src/features/ticket-mapping/components/mapping-list-view.tsx',
   'src/features/ticket-mapping/components/workflow-mapper.tsx',
   'console/src/app/(console)/scanning/target-mappings/page.tsx',

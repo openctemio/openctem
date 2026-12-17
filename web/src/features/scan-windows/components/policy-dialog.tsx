@@ -36,6 +36,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 
 import {
   createScanWindowPolicy,
@@ -57,6 +58,15 @@ import type { ScanWindowKind, ScanWindowPolicy, ScanWindowTier } from '../types'
 import { PolicyPreview } from './policy-preview'
 import { OneOffsEditor, SlotsEditor } from './schedule-editor'
 import { SelectorEditor } from './selector-editor'
+
+/** A suggested policy (the API's scan-window suggestion). */
+interface ScanWindowSuggestion {
+  kind: ScanWindowKind
+  min_tier: ScanWindowTier
+  tags?: string[]
+  criticalities?: string[]
+  slots: { days: number[]; start: string; end: string }[]
+}
 
 interface PolicyDialogProps {
   open: boolean
@@ -157,6 +167,27 @@ export function PolicyDialog({ open, onOpenChange, policy, sources }: PolicyDial
           }}
         >
           <DialogBody>
+            {/* A new policy starts from the suggestions; Use fills the form. */}
+            <RuleSuggestions<ScanWindowSuggestion>
+              kind="scan-window"
+              enabled={open && !editing}
+              className="mb-5"
+              onUse={(sg, text) =>
+                setForm({
+                  ...emptyPolicyForm(form.timezone || browserTimeZone()),
+                  name: text.slice(0, 200),
+                  kind: sg.rule.kind,
+                  minTier: sg.rule.min_tier,
+                  slots: sg.rule.slots,
+                  selector: {
+                    ...(sg.rule.tags?.length ? { tags: sg.rule.tags } : {}),
+                    ...(sg.rule.criticalities?.length
+                      ? { criticalities: sg.rule.criticalities }
+                      : {}),
+                  },
+                })
+              }
+            />
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
               <div className="min-w-0 space-y-5">
                 <div className="grid gap-4 sm:grid-cols-2">
