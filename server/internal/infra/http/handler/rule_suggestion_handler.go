@@ -190,6 +190,19 @@ func (h *RuleSuggestionHandler) TicketRouting(w http.ResponseWriter, r *http.Req
 	h.serveReq(w, r, rulesuggest.Request{Kind: rulesuggest.KindTicketRouting, ObjectID: id}, "Integration")
 }
 
+// ContentRule handles GET /api/v1/rule-suggestions/content-rule.
+// @Summary      Suggested detection rules
+// @Description  Ready sensitive-information rules that flag a web page showing the organization's internal host names: one per internal domain of the caller's assets, then one for names under .internal, .corp, .local, .lan or .intranet, minus what an organization rule already keys on. Every one is marked tighten. Read-only; needs content packs read.
+// @Tags         Detection rules
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/content-rule [get]
+func (h *RuleSuggestionHandler) ContentRule(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindContentRule)
+}
+
 func (h *RuleSuggestionHandler) serve(w http.ResponseWriter, r *http.Request, kind rulesuggest.Kind) {
 	h.serveReq(w, r, rulesuggest.Request{Kind: kind}, "Rule list")
 }

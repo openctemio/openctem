@@ -16,6 +16,8 @@
   "ruleSuggestions.text.assignment.urgentData": "Critical and high findings ({count} open now) go to the team you pick",
   "ruleSuggestions.text.ciGate.repository": "Fail pipelines of {repository} on high and above and on known exploited findings ({count} open critical or high now)",
   "ruleSuggestions.text.ciGate.strictRepository": "Fail pipelines of a repository you pick on high and above and on known exploited findings",
+  "ruleSuggestions.text.contentRule.internalHost": "Flag pages that show host names under {domain}, your internal domain ({count, plural, one {# asset} other {# assets}})",
+  "ruleSuggestions.text.contentRule.internalTLDs": "Flag pages that show internal host names ({names})",
   "ruleSuggestions.text.groupScope.assetGroup": "Assets in the group {group} belong to this team ({count, plural, one {# asset} other {# assets}})",
   "ruleSuggestions.text.groupScope.tag": "Assets tagged {tag} belong to this team ({count, plural, one {# asset} other {# assets}})",
   "ruleSuggestions.text.groupScope.teamTag": "Assets tagged {tag}, the team's own name, belong to this team ({count, plural, one {# asset} other {# assets}})",

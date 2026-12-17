@@ -41,6 +41,7 @@ func newRuleSuggestionHarness(t *testing.T) *authzPolicyHarness {
 	ci := cirunapp.NewService(cirunapp.Deps{Repo: ciRepo}, cirunapp.Config{}, log)
 	ci.SetBuiltinVerdicts(ciRepo)
 	svc.SetPipelineKinds(store, ci, postgres.NewIntegrationRepository(db))
+	svc.SetContentKinds(store, postgres.NewTenantContentRuleRepository(db))
 	h := handler.NewRuleSuggestionHandler(svc, enforcer, log)
 	cfg := &config.Config{}
 	cfg.Auth.Provider = config.AuthProviderLocal
@@ -193,5 +194,17 @@ func TestRuleSuggestions_Routes_DB(t *testing.T) {
 	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/ticket-routing?integration_id="+jira, "", http.StatusOK)), ",")
 	if strings.Contains(got, "urgent") || !strings.Contains(got, "template.external") {
 		t.Fatalf("admin ticket-routing suggestions: %s", got)
+	}
+	// Detection rules: content packs read; another organization's internal
+	// domain never shows.
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/content-rule", "", http.StatusForbidden)
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, scope) VALUES ($1, $2, $3, 'subdomain', 'internal')`,
+		uuid.NewString(), org, "app.c"+jira[:8]+".example.com")
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/content-rule", "", http.StatusOK)), ",")
+	if !strings.Contains(got, "data.internalHost.c"+jira[:8]+".example.com") {
+		t.Fatalf("admin content-rule suggestions: %s", got)
+	}
+	if got = strings.Join(suggestionIDs(t, h.expect(otherAdmin, http.MethodGet, "/api/v1/rule-suggestions/content-rule", "", http.StatusOK)), ","); strings.Contains(got, "data.") {
+		t.Fatalf("other organization's content-rule suggestions: %s", got)
 	}
 }
