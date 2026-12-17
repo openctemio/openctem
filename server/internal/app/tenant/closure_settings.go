@@ -45,13 +45,13 @@ func (s *TenantService) UpdateClosureSettings(
 	cs tenantdom.ClosureSettings,
 	actx auditapp.AuditContext,
 ) (*tenantdom.ClosureSettings, error) {
-	next := tenantdom.ClosureSettings{Mode: cs.Mode, CriticalAutoClose: cs.CriticalAutoClose}
+	next := tenantdom.ClosureSettings{Mode: cs.Mode, CriticalAutoClose: cs.CriticalAutoClose, ProofToClose: cs.ProofToClose}
 	if err := next.Validate(); err != nil {
 		return nil, err
 	}
 	now := time.Now()
 	var before tenantdom.ClosureSettings
-	loosened := false
+	loosened, proofLowered := false, false
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionClosure, func(t *tenantdom.Tenant) error {
 		stored := t.TypedSettings().Closure
 		before = stored.EffectiveAt(now)
@@ -61,7 +61,8 @@ func (s *TenantService) UpdateClosureSettings(
 			}
 		}
 		loosened = before.Loosens(next)
-		if loosened {
+		proofLowered = before.LowersProof(next)
+		if loosened || proofLowered {
 			if err := s.requireStepUpSensitive(ctx, actx.ActorID); err != nil {
 				return err
 			}
@@ -84,7 +85,17 @@ func (s *TenantService) UpdateClosureSettings(
 		WithMetadata("mode_after", string(next.EffectiveMode())).
 		WithMetadata("critical_auto_close_before", before.CriticalAutoClose).
 		WithMetadata("critical_auto_close_after", next.CriticalAutoClose).
-		WithMetadata("loosened", loosened)
+		WithMetadata("loosened", loosened).
+		WithMetadata("proof_to_close_before", string(before.EffectiveProofToClose())).
+		WithMetadata("proof_to_close_after", string(next.EffectiveProofToClose()))
+	if proofLowered {
+		// Less proof needed to close by hand: applies at once, audited high,
+		// the owners and administrators are told.
+		event = event.WithSeverity(audit.SeverityHigh).WithMetadata("proof_lowered", true)
+		s.notifyPolicyLoosenedCode(ctx, tenantID, actx, "settings.proof_to_close_lowered", "Proof needed to close lowered",
+			fmt.Sprintf("the proof a person needs to close a finding (now: %s)", notifymsg.Words(string(next.EffectiveProofToClose()))),
+			"/settings/finding-lifecycle")
+	}
 	if loosened && view.PendingAt != nil {
 		at := view.PendingAt.UTC().Format(time.RFC3339)
 		event = event.WithSeverity(audit.SeverityHigh).WithMetadata("takes_effect_at", at)

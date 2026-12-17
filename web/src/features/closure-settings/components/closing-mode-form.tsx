@@ -16,10 +16,13 @@ import { useTranslation } from '@/context/i18n-provider'
 import { cancelPendingClosureSettings, updateClosureSettings } from '../api'
 import {
   CLOSING_MODES,
+  PROOF_LEVELS,
   effectiveMode,
+  effectiveProof,
   loosens,
   type ClosingMode,
   type ClosureSettings,
+  type ProofToClose,
 } from '../types'
 
 export interface ClosingModeFormStatus {
@@ -66,10 +69,14 @@ export function ClosingModeForm({
   const inForce = { mode: effectiveMode(initial), critical_auto_close: initial.critical_auto_close }
   const [mode, setMode] = React.useState<ClosingMode>(inForce.mode)
   const [critical, setCritical] = React.useState(inForce.critical_auto_close)
+  const proofInForce = effectiveProof(initial)
+  const [proof, setProof] = React.useState<ProofToClose>(proofInForce)
   const [submitting, setSubmitting] = React.useState(false)
   const [canceling, setCanceling] = React.useState(false)
 
-  const dirty = mode !== inForce.mode || critical !== inForce.critical_auto_close
+  const dirty =
+    mode !== inForce.mode || critical !== inForce.critical_auto_close || proof !== proofInForce
+  const proofLowered = PROOF_LEVELS.indexOf(proof) < PROOF_LEVELS.indexOf(proofInForce)
   const willWait = dirty && loosens(inForce, { mode, critical_auto_close: critical })
   React.useEffect(() => {
     onStatusChange?.({ dirty, submitting })
@@ -83,7 +90,10 @@ export function ClosingModeForm({
     if (!dirty) return
     try {
       setSubmitting(true)
-      const saved = await updateClosureSettings({ mode, critical_auto_close: critical }, etag)
+      const saved = await updateClosureSettings(
+        { mode, critical_auto_close: critical, proof_to_close: proof },
+        etag
+      )
       toast.success(
         saved.pending_at
           ? t(
@@ -224,6 +234,41 @@ export function ClosingModeForm({
           onCheckedChange={setCritical}
           disabled={(!isOwner && !critical) || mode !== 'auto'}
         />
+      </SettingsSection>
+
+      <SettingsSection
+        id="closing-proof-choice"
+        title={t('settings.closing.proofTitle')}
+        description={t('settings.closing.proofHint')}
+      >
+        <RadioGroup
+          value={proof}
+          onValueChange={(v) => setProof(v as ProofToClose)}
+          aria-labelledby="closing-proof-choice"
+          className="gap-3"
+        >
+          {PROOF_LEVELS.map((p) => (
+            <div key={p} className="flex items-start gap-3">
+              <RadioGroupItem
+                id={`closing-proof-${p}`}
+                value={p}
+                className="mt-0.5"
+                aria-describedby={`closing-proof-${p}-desc`}
+              />
+              <div>
+                <Label htmlFor={`closing-proof-${p}`}>{t(`settings.closing.proof.${p}`)}</Label>
+                <p id={`closing-proof-${p}-desc`} className="text-sm text-muted-foreground">
+                  {t(`settings.closing.proofDesc.${p}`)}
+                </p>
+              </div>
+            </div>
+          ))}
+        </RadioGroup>
+        {proofLowered && (
+          <p className="text-sm text-muted-foreground" role="status">
+            {t('settings.closing.proofLowered')}
+          </p>
+        )}
       </SettingsSection>
 
       {willWait && (
