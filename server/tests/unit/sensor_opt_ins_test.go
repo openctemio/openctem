@@ -125,7 +125,10 @@ func optInCode(err error) string {
 	return ""
 }
 
-func TestOptIns_ScanCreateRefusedWhileOff(t *testing.T) {
+// While an opt-in is off: a scan asking for out-of-band callbacks is never
+// refused (it keeps the option as saved; each run drops it with a warning),
+// a scan asking for custom templates is.
+func TestOptIns_ScanCreateKeepsInteractshRefusesTemplates(t *testing.T) {
 	ctx := context.Background()
 	tenant := shared.NewID()
 	create := func(svc *scanservice.Service, cfg map[string]any) error {
@@ -133,26 +136,37 @@ func TestOptIns_ScanCreateRefusedWhileOff(t *testing.T) {
 			ScannerName: "nuclei", ScannerConfig: cfg, Targets: []string{"203.0.113.5"}})
 		return err
 	}
-	off, _ := newOptInScanService(fixedOptIns{})
+	off, deps := newOptInScanService(fixedOptIns{})
 	for name, cfg := range map[string]map[string]any{
 		"interactsh bool":   {"allow_interactsh": true},
 		"interactsh string": {"allow_interactsh": "true"},
-		"custom templates":  {"custom_template_ids": []any{shared.NewID().String()}},
 	} {
-		if err := create(off, cfg); optInCode(err) != "SENSOR_OPT_IN_DISABLED" {
-			t.Errorf("%s: err = %v, want SENSOR_OPT_IN_DISABLED", name, err)
+		if err := create(off, cfg); err != nil {
+			t.Errorf("%s: err = %v, want the scan created", name, err)
 		}
+	}
+	kept := 0
+	for _, sc := range deps.scanRepo.scans {
+		if sensor.ConfigAsksInteractsh(sc.ScannerConfig) {
+			kept++
+		}
+	}
+	if kept != 2 {
+		t.Errorf("scans keeping allow_interactsh as saved = %d, want 2", kept)
+	}
+	if err := create(off, map[string]any{"custom_template_ids": []any{shared.NewID().String()}}); optInCode(err) != "SENSOR_OPT_IN_DISABLED" {
+		t.Errorf("custom templates: err = %v, want SENSOR_OPT_IN_DISABLED", err)
 	}
 	if err := create(off, map[string]any{"allow_interactsh": false, "severity": "high"}); err != nil {
 		t.Errorf("a scan without opt-ins: %v", err)
 	}
-	on, _ := newOptInScanService(fixedOptIns{o: sensor.OptIns{AllowInteractsh: true}})
-	if err := create(on, map[string]any{"allow_interactsh": true}); err != nil {
-		t.Errorf("interactsh enabled: %v", err)
+	on, _ := newOptInScanService(fixedOptIns{o: sensor.OptIns{AllowInteractsh: true, AllowCustomTemplates: true}})
+	if err := create(on, map[string]any{"custom_template_ids": []any{shared.NewID().String()}}); err != nil {
+		t.Errorf("custom templates enabled: %v", err)
 	}
 	broken, _ := newOptInScanService(fixedOptIns{err: errors.New("db down")})
-	if err := create(broken, map[string]any{"allow_interactsh": true}); err == nil {
-		t.Error("unreadable opt-ins: scan created")
+	if err := create(broken, map[string]any{"custom_template_ids": []any{shared.NewID().String()}}); err == nil {
+		t.Error("unreadable opt-ins: a scan with custom templates was created")
 	}
 }
 
@@ -210,25 +224,53 @@ func TestOptIns_TriggerStripsInteractshAndRefusesTemplates(t *testing.T) {
 	}
 }
 
-func TestOptIns_CommandPayloadRefused(t *testing.T) {
+// A scan command asking for out-of-band callbacks the organization has not
+// enabled is sent without them and says so; custom templates are refused.
+func TestOptIns_CommandPayloadDropsInteractshRefusesTemplates(t *testing.T) {
 	ctx := context.Background()
 	tenant := shared.NewID()
 	svc, _ := newOptInScanService(fixedOptIns{})
 	for _, payload := range []string{
-		`{"scanner":"nuclei","target":"203.0.113.5","config":{"allow_interactsh":true}}`,
-		`{"scanner":"nuclei","target":"203.0.113.5","scanner_config":{"allow_interactsh":"true"}}`,
-		`{"scanner":"nuclei","target":"203.0.113.5","custom_templates":[{"id":"a"}]}`,
+		`{"scanner":"nuclei","target":"203.0.113.5","config":{"allow_interactsh":true,"severity":"high"}}`,
+		`{"scanner":"nuclei","target":"203.0.113.5","scanner_config":{"allow_interactsh":"true","severity":"high"}}`,
 	} {
-		if _, err := svc.GateCommandPayload(ctx, tenant, nil, json.RawMessage(payload)); err == nil ||
-			!errors.Is(err, shared.ErrValidation) {
-			t.Errorf("%s: err = %v, want a refusal", payload, err)
+		gated, err := svc.GateCommandPayload(ctx, tenant, nil, json.RawMessage(payload))
+		if err != nil {
+			t.Fatalf("%s: err = %v, want the command accepted", payload, err)
+		}
+		var p struct {
+			Config        map[string]any `json:"config"`
+			ScannerConfig map[string]any `json:"scanner_config"`
+		}
+		if err := json.Unmarshal(gated.Payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		if sensor.ConfigAsksInteractsh(p.Config) || sensor.ConfigAsksInteractsh(p.ScannerConfig) {
+			t.Errorf("%s: allow_interactsh reached the payload: %s", payload, gated.Payload)
+		}
+		if p.Config["severity"] != "high" && p.ScannerConfig["severity"] != "high" {
+			t.Errorf("%s: the rest of the config was lost: %s", payload, gated.Payload)
+		}
+		if len(gated.Notices) != 1 || !strings.Contains(gated.Notices[0], "allow_interactsh was removed") {
+			t.Errorf("%s: notices %v do not say interactsh was removed", payload, gated.Notices)
 		}
 	}
-	// A plain payload passes the opt-in check (it then meets the scope
-	// checks, which this service does not wire).
-	if _, err := svc.GateCommandPayload(ctx, tenant, nil, json.RawMessage(`{"scanner":"nuclei","target":"203.0.113.5"}`)); err != nil &&
-		strings.Contains(err.Error(), "turned off") {
-		t.Errorf("plain payload refused for an opt-in: %v", err)
+	if _, err := svc.GateCommandPayload(ctx, tenant, nil,
+		json.RawMessage(`{"scanner":"nuclei","target":"203.0.113.5","custom_templates":[{"id":"a"}]}`)); err == nil ||
+		!errors.Is(err, shared.ErrValidation) {
+		t.Errorf("custom templates: err = %v, want a refusal", err)
+	}
+	// Enabled: the option goes through untouched, with no notice.
+	on, _ := newOptInScanService(fixedOptIns{o: sensor.OptIns{AllowInteractsh: true}})
+	gated, err := on.GateCommandPayload(ctx, tenant, nil, json.RawMessage(`{"scanner":"nuclei","target":"203.0.113.5","config":{"allow_interactsh":true}}`))
+	if err != nil || len(gated.Notices) != 0 || !strings.Contains(string(gated.Payload), "allow_interactsh") {
+		t.Errorf("interactsh enabled: err=%v notices=%v payload=%s", err, gated.Notices, gated.Payload)
+	}
+	// Unreadable opt-ins refuse (fail closed).
+	broken, _ := newOptInScanService(fixedOptIns{err: errors.New("db down")})
+	if _, err := broken.GateCommandPayload(ctx, tenant, nil,
+		json.RawMessage(`{"scanner":"nuclei","target":"203.0.113.5","config":{"allow_interactsh":true}}`)); err == nil {
+		t.Error("unreadable opt-ins: command accepted")
 	}
 }
 
