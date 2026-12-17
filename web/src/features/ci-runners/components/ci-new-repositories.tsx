@@ -34,16 +34,22 @@ export function CINewRepositories({
   config,
   canWrite,
   onChanged,
+  ask: asked,
 }: {
   config: CITrustConfig
   canWrite: boolean
   /** The configuration's owners or repositories changed. */
   onChanged: () => void
+  /**
+   * A decision a refusal's one-click fix asks for: its confirmation opens
+   * at once (nothing is decided until it is confirmed).
+   */
+  ask?: { decision: Decision; kind: Kind; name: string }
 }) {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useNewRepositories(config.id ?? null)
   const { trigger, isMutating } = useDecideNewRepositories(config.id ?? null)
-  const [confirm, setConfirm] = useState<Pending>(null)
+  const [confirm, setConfirm] = useState<Pending>(canWrite && asked ? asked : null)
   const noWrite = t(
     'scans.ci.noWrite',
     'Only owners and administrators can change CI trust and the gate'
@@ -99,7 +105,7 @@ export function CINewRepositories({
             )
           : t(
               'scans.ci.newRepos.acceptedDescription',
-              'Projects seen for the first time are accepted automatically, bound to their project id, and listed here. Block any you do not trust. To approve each new project first, turn on "Hold new projects until an administrator approves them" in the connection\'s rules.'
+              'Projects seen for the first time are accepted automatically, bound to their project id, and listed here. Block any you do not trust. To approve each new project first, turn on "Tighten: hold new projects until an administrator approves them" in the connection\'s rules.'
             )}
       </p>
       {data.list_full && (
@@ -365,7 +371,14 @@ export function CINewRepositories({
                         {t(
                           'scans.ci.newRepos.refusedSoFar',
                           '{count, plural, one {# job was refused} other {# jobs were refused}} so far',
-                          { count: confirm.count ?? 0 }
+                          {
+                            count:
+                              confirm.count ??
+                              pending
+                                .flatMap((g) => g.projects ?? [])
+                                .find((p) => p.name === confirm.name)?.count ??
+                              0,
+                          }
                         )}
                       </span>
                     )}

@@ -22,6 +22,24 @@
   takes it out of scope. A project already waiting is accepted on its next
   run, bound to the ids it was first seen with. The administrators' notice
   for a new group says the project was accepted and how to block it.
+- A new connection of a self-managed GitLab accepts every job its tokens
+  verify for, with only the address filled in: the setup wizard and the form
+  start on "Every project on this GitLab, new projects accepted
+  automatically", every branch and tag. Naming groups or projects, branches,
+  "Tighten: protected branches and tags only" and "Tighten: hold new projects
+  until an administrator approves them" are optional tightening, off by
+  default. On a shared service (gitlab.com, github.com, Bitbucket Cloud and
+  the other hosted CI services) anyone can run pipelines, so the connection
+  still names the organization's own group or organization, and everything
+  inside it is accepted; the form and the wizard say so in one sentence.
+- A job refused because its project waits for approval
+  (`repository_pending_approval`), or is blocked (`repository_blocked`), now
+  reads in plain words in the connection's Health tab, with the fixes
+  "Approve this project" and "Approve its group" that open the decision in
+  New repositories. Such a refusal reads as allowed once the project or its
+  group is approved, or the connection accepts new projects. Every refusal
+  code the server records has a reason and a fix in both languages (a test
+  keeps it so).
 - The one-click "Allow branch" or "Allow pipeline file" fix of a refused job
   now works for a project the connection would accept but has not recorded
   yet; a blocked project or group never passes.
@@ -37,9 +55,10 @@
   "hold" for each connection whose administrator chose to hold new projects,
   so a saved choice is kept, and turns protected-only off where nobody ever
   chose it. To refuse unprotected
-  branches: Scanning > CI/CD > the connection > Edit, switch "Protected
-  branches and tags only". To hold new projects for approval: the same form >
-  More rules, switch "Hold new projects until an administrator approves them"
+  branches: Scanning > CI/CD > the connection > Edit, switch "Tighten:
+  protected branches and tags only". To hold new projects for approval: the
+  same form > More rules, switch "Tighten: hold new projects until an
+  administrator approves them"
   (`rules.new_repositories: hold`). The API field
   `admit_new_repositories` of `GET /ci/trust-configs/{id}/new-repositories`
   is replaced by `new_repositories` (`accept` or `hold`) and the new

@@ -114,7 +114,7 @@ func LegacyRefusalClaims(t TokenRefusal) (Claims, bool) {
 // ref is protected never was.
 func legacyRefusalHolds(code string, t TokenRefusal) bool {
 	switch code {
-	case RefuseRef, RefuseOwner, RefuseRepository, RefuseEvent, RefuseForkPullRequest:
+	case RefuseRef, RefuseOwner, RefuseRepository, RefuseEvent, RefuseForkPullRequest, RefuseRepositoryPending:
 		return true
 	case RefuseEnvironment, RefuseWorkflow:
 		return t.Issuer != ""
@@ -153,6 +153,7 @@ const (
 	ruleWorkflowRefs          = "workflow_refs"
 	ruleAllowForkPullRequests = "allow_fork_pull_requests"
 	ruleRequireProtectedRef   = "require_protected_ref"
+	ruleNewRepositories       = "new_repositories"
 )
 
 // Rejudge states.
@@ -185,12 +186,15 @@ type Rejudgement struct {
 }
 
 // rejudgeable are the refusal codes the trust rules decide, so a rule change
-// can remove them. Anything else (replay, missing claims, a run cap, an
-// approval) is never judged again.
+// can remove them: a project waiting for approval included (approved since by
+// its group or name, or the configuration accepts new projects now; blocks
+// and automatic acceptances live in the store and are read by the caller).
+// Anything else (replay, missing claims, a run cap, a block) is never judged
+// again.
 var rejudgeable = map[string]bool{
 	RefuseOwner: true, RefuseRepository: true, RefuseRef: true, RefuseEnvironment: true,
 	RefuseEvent: true, RefuseForkPullRequest: true, RefuseRefNotProtected: true, RefuseWorkflow: true,
-	RefuseOrganization: true,
+	RefuseOrganization: true, RefuseRepositoryPending: true,
 }
 
 // RejudgeRefusal judges a refused job again with the tenant's current
@@ -269,7 +273,13 @@ func RejudgeRefusal(t TokenRefusal, configs []TrustConfig, now time.Time) Rejudg
 		case onlyTried && !wasTried:
 			continue
 		}
-		if r := cfg.Rules.Admit(c); r != nil {
+		r := cfg.Rules.Admit(c)
+		if r == nil && cfg.Rules.HoldsNewRepositories() && !cfg.Rules.ApprovedRepository(c) {
+			// The exchange's next step: a project an all-projects
+			// configuration holding new projects has not approved waits.
+			r = &Refusal{Code: RefuseRepositoryPending}
+		}
+		if r != nil {
 			if !exact && !legacyRefusalHolds(r.Code, t) {
 				doubtful = true
 			}
@@ -339,6 +349,16 @@ func (r Rules) AdmittingRule(code string, c Claims) (rule, value string) {
 		return ruleAllowForkPullRequests, ""
 	case RefuseRefNotProtected:
 		return ruleRequireProtectedRef, ""
+	case RefuseRepositoryPending:
+		for _, p := range r.Repositories {
+			if repoMatch(p, c.Repository) {
+				return ruleRepositories, p
+			}
+		}
+		if slices.Contains(r.Owners, c.Owner()) {
+			return ruleOwners, c.Owner()
+		}
+		return ruleNewRepositories, NewRepositoriesAccept
 	}
 	return "", ""
 }

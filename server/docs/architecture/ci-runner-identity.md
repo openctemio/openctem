@@ -415,8 +415,27 @@ approved names as the connection's list (at least one is needed). "Hold new
 projects until an administrator approves them" (`new_repositories`) and
 "Tell administrators when a project of a new group appears"
 (`notify_new_groups`) are folded under More rules (opened when holding is
-on). The setup wizard preselects "Every branch, merge requests included" for
-GitLab, with "Only protected branches and tags" as the tighter choice. The
+on). A new connection of a self-managed GitLab accepts everything its
+tokens verify for: the setup wizard starts on "Every project on this GitLab,
+new projects accepted automatically" (only the address is needed) and
+"Every branch, merge requests included"; naming groups or projects ("Tighten:
+only groups or projects I name"), "Only protected branches and tags",
+"Tighten: protected branches and tags only" and "Tighten: hold new projects
+until an administrator approves them" are the tighter choices. On a shared
+issuer (gitlab.com, github.com, Bitbucket Cloud, the other hosted CI
+services) anyone can run pipelines, so a connection names the organization's
+own group or organization (a floor: `cirun.SharedIssuer`), and everything
+inside it is accepted; the wizard and the form say so in one sentence.
+
+A job refused as `repository_pending_approval` offers "Approve this project"
+and "Approve its group" in the Health tab, which open the confirmation in New
+repositories. The refusal is judged again (`RejudgeRefusal`, display only):
+it reads as allowed once the project or its group is listed or the
+connection accepts new projects, and the store adds what the rules cannot
+see (a project blocked since stays refused as `repository_blocked`; a
+project accepted automatically under a connection that now holds new
+projects reads as allowed). Every refusal code the server records has a web
+reason and fix in both languages (`refusal-codes-text.test.ts`). The
 API refuses the mode on a shared issuer whatever the form shows. The
 connection's sheet has a **New repositories** tab (CI write): pending
 projects by group, projects accepted automatically (with Block), blocked

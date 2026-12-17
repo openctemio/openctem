@@ -315,3 +315,27 @@ describe('private address help', () => {
     expect(privateAllowText(t, true)).not.toContain('OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS')
   })
 })
+
+describe('a project waiting in New repositories', () => {
+  const pending: CITokenRefusal = {
+    at: '',
+    reasons: ['repository_pending_approval'],
+    repository: 'Team-A/App',
+  }
+  const hold = { all_repositories: true, new_repositories: 'hold' } as FixRules
+
+  it('offers approving the project and its group', () => {
+    expect(refusalFixes(pending, hold)).toEqual([
+      { kind: 'approveProject', value: 'team-a/app' },
+      { kind: 'approveGroup', value: 'team-a' },
+    ])
+  })
+
+  it('reads as allowed once the project or group is listed, or new projects are accepted', () => {
+    expect(causesApplied(pending, hold)).toBe(false)
+    expect(causesApplied(pending, { ...hold, owners: ['team-a'] })).toBe(true)
+    expect(causesApplied(pending, { ...hold, repositories: ['team-a/app'] })).toBe(true)
+    expect(causesApplied(pending, { all_repositories: true } as FixRules)).toBe(true)
+    expect(refusalFixes(pending, { all_repositories: true } as FixRules)).toEqual([])
+  })
+})
