@@ -19,6 +19,12 @@ const (
 	KindTicketRouting Kind = "ticket-routing"
 )
 
+// Asset attributes OpenFindingsByAsset groups by.
+const (
+	AttrScope       = "scope"
+	AttrCriticality = "criticality"
+)
+
 // PipelineStore counts what CI gate and ticket routing suggestions read,
 // within the caller's data scope.
 type PipelineStore interface {
@@ -206,7 +212,7 @@ func (s *Service) ticketRouting(ctx context.Context, tenantID shared.ID, req Req
 			add("data.urgent", SourceData, "ticketRouting.urgentData", map[string]string{paramCount: n(nUrgent)},
 				RoutingDraft{Severity: urgent})
 		}
-		scopes, err := s.pipelines.OpenFindingsByAsset(ctx, tenantID, req.Scope, "scope", 10)
+		scopes, err := s.pipelines.OpenFindingsByAsset(ctx, tenantID, req.Scope, AttrScope, 10)
 		if err != nil {
 			return nil, err
 		}
@@ -216,7 +222,7 @@ func (s *Service) ticketRouting(ctx context.Context, tenantID shared.ID, req Req
 					RoutingDraft{Scope: []string{c.Value}})
 			}
 		}
-		crit, err := s.pipelines.OpenFindingsByAsset(ctx, tenantID, req.Scope, "criticality", 10)
+		crit, err := s.pipelines.OpenFindingsByAsset(ctx, tenantID, req.Scope, AttrCriticality, 10)
 		if err != nil {
 			return nil, err
 		}

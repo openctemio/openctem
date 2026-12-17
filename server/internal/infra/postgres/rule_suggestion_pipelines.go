@@ -51,7 +51,7 @@ func (r *RuleSuggestionRepository) namedCounts(ctx context.Context, what, q stri
 
 // assetAttributes are the asset columns OpenFindingsByAsset groups by: a
 // fixed list, never input.
-var assetAttributes = map[string]string{"scope": "a.scope", "criticality": "a.criticality"}
+var assetAttributes = map[string]string{rulesuggest.AttrScope: "a.scope", rulesuggest.AttrCriticality: "a.criticality"}
 
 // OpenFindingsByAsset counts the tenant's open visible findings per value of
 // an asset attribute (scope or criticality), most first.
