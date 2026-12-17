@@ -1361,6 +1361,7 @@
   "findings.importHistory.title": "Lịch sử nhập",
   "findings.importResults.assets": "Tài sản",
   "findings.importResults.candidates": "Máy chủ ngoài phạm vi",
+  "findings.importResults.candidatesDiscoveredNote": "{count} máy chủ nằm ngoài phạm vi của bạn. Chúng đã vào kho tài sản ở trạng thái đã phát hiện và chỉ được kiểm tra thụ động cho đến khi có mục phạm vi bao phủ.",
   "findings.importResults.candidatesNote": "{count} máy chủ nằm ngoài phạm vi của bạn. Chúng chờ rà soát, không bao giờ bị quét và các phát hiện của chúng được gắn thẻ candidate.",
   "findings.importResults.close": "Đóng",
   "findings.importResults.components": "Thành phần",

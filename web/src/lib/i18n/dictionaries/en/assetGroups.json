@@ -248,7 +248,7 @@
   "assetGroups.members.paste.apply": "Add to group",
   "assetGroups.members.paste.checkFailed": "The list could not be checked",
   "assetGroups.members.paste.createDenied": "Creating assets needs permission to write assets.",
-  "assetGroups.members.paste.createHelp": "Names your scope covers join the inventory. Names outside it wait for review as candidates and are not scanned.",
+  "assetGroups.members.paste.createHelp": "Names your scope covers join the inventory. Names outside it join as discovered and get passive checks only until a scope entry covers them; with Review discovered assets first on, they wait for review instead.",
   "assetGroups.members.paste.createMissing": "Create the missing names as assets",
   "assetGroups.members.paste.createdFailed": "The group was created but the list could not be added",
   "assetGroups.members.paste.createdResult": "{added} added from the list, {missing} not found, {rejected} rejected",
