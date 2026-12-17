@@ -70,3 +70,16 @@ func refusalError(refusals []scopedom.Refusal) error {
 		"You may not scan these targets: "+strings.Join(parts, "; "), shared.ErrValidation).
 		WithDetails(map[string]any{"refused": refusals})
 }
+
+// zoneNoneRefusals lists the internal targets a run refused for want of a
+// scan zone (a sample, bounded like every skipped list), each with the
+// add_zone fix, so the console can offer to create a zone for exactly these
+// ranges instead of a bare message. The tenant has no zone at all here, so
+// naming the targets back to the caller who saved them discloses nothing.
+func zoneNoneRefusals(targets []string) []scopedom.Refusal {
+	out := make([]scopedom.Refusal, 0, len(targets))
+	for _, t := range targets {
+		out = append(out, scopedom.NewRefusal(t, scopedom.RefusalZoneNone, nil, 0))
+	}
+	return out
+}

@@ -129,6 +129,13 @@ failing closed, as in api#555).
    with none online they wait in the zone. The scope check (dry run) answers the
    same two codes. The claim (grant) and the sensor (its switch and policy)
    still decide every job; this check only narrows what is sent.
+   An organization with no zone at all refuses a run whose only targets are
+   private addresses with `INTERNAL_TARGET_OUTSIDE_ZONES`; its
+   `details.refused` lists those targets (a sample) with code `zone_none`
+   and the `add_zone` fix. Every refusal panel of the console (run, quick
+   scan, scan create and edit) offers "Create a zone for these ranges" to a
+   person with `sensors:zones:write`: the zone dialog opens with exactly
+   those ranges, and the zone API decides as usual.
 7. Zone batches are never platform jobs (D14). Unzoned public batches keep the
    pre-zone platform/tenant rules.
 8. Every uncovered target is listed in the run's `dispatch_warnings` (with its
