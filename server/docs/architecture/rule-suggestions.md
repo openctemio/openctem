@@ -3,7 +3,7 @@
 Status: shipped for scan approval rules, team scope rules, license policy
 rules, scan window policies, SLA policies, finding assignment rules,
 exceptions (suppression rules), priority rules, scope exclusions, CI gate
-policies and ticket routing rules; the
+policies, ticket routing rules and detection rules; the
 other add-rule forms are planned (see "Coverage").
 
 When a person clicks **Add rule**, the form opens with a short **Suggested**
@@ -33,6 +33,7 @@ Two kinds, data first:
 | Priority rules | P0 when known exploited findings are open on crown jewels or public assets, or likely exploited ones (EPSS 50% or more) on crown jewels, with the count | The same three P0 rules |
 | CI gate policies (repository) | Only when the organization's policy (saved, else built-in) is weaker than enforce, high and above, known exploited: a repository policy with those settings for the repositories with the most open critical or high findings and no policy of their own | The same policy for a repository the person picks |
 | Ticket routing rules (the person picks the project) | Critical and high findings; findings on external, cloud, partner, vendor or shadow assets; findings on critical assets; each with its open findings | Critical and high findings; findings on external assets |
+| Detection rules (sensitive information) | A rule that flags a page showing host names under each internal domain (the parent domain, three labels or more, of internal-scope domain assets), with the asset count | A rule for names under .internal, .corp, .local, .lan and .intranet (those no rule keys on yet) |
 | Scope exclusions | "Not ours" for each domain, address or repository a person marked as not the organization's (a rejected attribution with a person's decision) | None |
 
 "Covered" means an existing rule already catches everything the suggestion
@@ -50,7 +51,8 @@ a pending or active exclusion with the same pattern or an exclusion in effect
 that matches the name; for CI gate policies, an organization policy that is
 already as strict (`AtLeastAsStrictAs`), or the repository's own policy; for
 routing rules, a rule of the integration with exactly the same severity,
-scope and criticality conditions.
+scope and criticality conditions; for detection rules, an organization secret
+rule with a keyword on the same domain, or a rule with the same id.
 
 ## Never weaken
 
@@ -83,6 +85,7 @@ kind's rules:
 | `GET /api/v1/rule-suggestions/priority` | `ctem:priority_rules:read` and the priority rules module |
 | `GET /api/v1/rule-suggestions/scope-exclusion` | `attack_surface:scope:read` |
 | `GET /api/v1/rule-suggestions/ci-gate` | `scans:ci:read` |
+| `GET /api/v1/rule-suggestions/content-rule` | `scans:content:read` |
 | `GET /api/v1/rule-suggestions/ticket-routing?integration_id=` | `integrations:read` (an integration of another organization, or not a ticketing one, answers 404) |
 
 The answer is `{kind, suggestions: [{id, source, tighten, text, params, rule}]}`:
@@ -113,7 +116,7 @@ or a mapping is listed in `web/src/features/shared/components/__tests__/rule-sug
 wired (it renders the shared `RuleSuggestions`), pending, or not a rule form.
 A new add-rule form that is in none of the lists fails the test; the pending
 list only shrinks. Pending today: ticket field mappings and resolution
-rules, import mappings, content rules and the console's target mappings.
+rules, import mappings and the console's target mappings.
 
 ## Key files
 
@@ -125,6 +128,7 @@ rules, import mappings, content rules and the console's target mappings.
   and scope exclusions.
 - `server/internal/app/rulesuggest/pipelines.go`: CI gate policies and ticket
   routing rules.
+- `server/internal/app/rulesuggest/content.go`: detection rules.
 - `server/internal/infra/postgres/rule_suggestion_repository.go`,
   `rule_suggestion_findings.go`, `rule_suggestion_decisions.go`,
   `rule_suggestion_pipelines.go`: the counts.

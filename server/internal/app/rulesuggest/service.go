@@ -138,6 +138,9 @@ type Service struct {
 	pipelines    PipelineStore
 	gates        GatePolicyReader
 	integrations IntegrationReader
+	// Set by SetContentKinds (content.go).
+	content      ContentStore
+	contentRules ContentRuleLister
 }
 
 // NewService creates the service.
@@ -191,6 +194,8 @@ func (s *Service) Suggest(ctx context.Context, tenantID shared.ID, req Request) 
 		list, err = s.ciGate(ctx, tenantID, req)
 	case KindTicketRouting:
 		list, err = s.ticketRouting(ctx, tenantID, req)
+	case KindContentRule:
+		list, err = s.contentRule(ctx, tenantID, req)
 	default:
 		return nil, fmt.Errorf("%w: unknown rule kind", shared.ErrValidation)
 	}
