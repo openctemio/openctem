@@ -28,9 +28,10 @@ targets:
   # SENSOR_ALLOW_PRIVATE_TARGETS=1: the policy only narrows.
   allow_private: true
 
-# Platform-supplied custom templates stay off unless the network owner turns
-# them on.
-allow_custom_templates: false
+# Custom templates follow the platform: they run only when the organization
+# turned them on, and only templates named in the job the platform signed.
+# Set to false to never run them on this sensor:
+allow_custom_templates: true
 
 # Out-of-band callbacks (nuclei interactsh) follow the platform: they run only
 # when the organization turned them on, and only with this sensor's own
