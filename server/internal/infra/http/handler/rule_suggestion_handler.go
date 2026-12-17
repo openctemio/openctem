@@ -78,6 +78,45 @@ func (h *RuleSuggestionHandler) GroupScope(w http.ResponseWriter, r *http.Reques
 	h.serve(w, r, rulesuggest.KindGroupScope, gid)
 }
 
+// ScanWindow handles GET /api/v1/rule-suggestions/scan-window.
+// @Summary      Suggested scan window policies
+// @Description  Ready blackouts for the new-policy form: business hours for the production-like tags and critical assets the caller may list, then templates (no intrusive scans in business hours, no active scans of production in business hours), minus what an existing blackout already covers. Every one is marked tighten. Read-only; needs scans:read.
+// @Tags         Scans
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/scan-window [get]
+func (h *RuleSuggestionHandler) ScanWindow(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindScanWindow, shared.ID{})
+}
+
+// SLAPolicy handles GET /api/v1/rule-suggestions/sla-policy.
+// @Summary      Suggested SLA policies
+// @Description  Ready windows for the new SLA policy form: a cap for known exploited vulnerabilities and shorter windows when such findings or critical findings are open, then a common compliance baseline, minus what an active policy already covers. Every one is marked tighten. Read-only; needs settings:sla:read.
+// @Tags         SLA
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/sla-policy [get]
+func (h *RuleSuggestionHandler) SLAPolicy(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindSLAPolicy, shared.ID{})
+}
+
+// Assignment handles GET /api/v1/rule-suggestions/assignment.
+// @Summary      Suggested finding assignment rules
+// @Description  Ready conditions for the new assignment rule form (the person picks the team): critical and high findings, and findings on the asset types the caller's assets have, minus conditions an existing rule already uses. Read-only; needs assignment rules read.
+// @Tags         Groups
+// @Produce      json
+// @Success      200  {object}  RuleSuggestionsResponse
+// @Failure      403  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /rule-suggestions/assignment [get]
+func (h *RuleSuggestionHandler) Assignment(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, rulesuggest.KindAssignment, shared.ID{})
+}
+
 func (h *RuleSuggestionHandler) serve(w http.ResponseWriter, r *http.Request, kind rulesuggest.Kind, groupID shared.ID) {
 	tid, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
 	if err != nil || tid.IsZero() {

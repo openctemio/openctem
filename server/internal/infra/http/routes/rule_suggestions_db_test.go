@@ -31,8 +31,11 @@ func newRuleSuggestionHarness(t *testing.T) *authzPolicyHarness {
 	enforcer := datascope.New(postgres.NewDataScopeRepository(db), func(ctx context.Context) datascope.Caller {
 		return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx)}
 	}, log)
-	h := handler.NewRuleSuggestionHandler(rulesuggest.NewService(postgres.NewRuleSuggestionRepository(db), ts,
-		postgres.NewAccessControlRepository(db)), enforcer, log)
+	store := postgres.NewRuleSuggestionRepository(db)
+	acl := postgres.NewAccessControlRepository(db)
+	svc := rulesuggest.NewService(store, ts, acl)
+	svc.SetMoreKinds(store, postgres.NewScanWindowPolicyRepository(db), postgres.NewSLAPolicyRepository(db), acl)
+	h := handler.NewRuleSuggestionHandler(svc, enforcer, log)
 	cfg := &config.Config{}
 	cfg.Auth.Provider = config.AuthProviderLocal
 	router := infrahttp.NewChiRouter()
@@ -107,4 +110,16 @@ func TestRuleSuggestions_Routes_DB(t *testing.T) {
 	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/group-scope?group_id=nope", "", http.StatusBadRequest)
 
 	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/license-policy", "", http.StatusOK)
+
+	// Scan windows read with scans:read; SLA and assignment rules need
+	// their own read permission.
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/scan-window", "", http.StatusOK)
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/sla-policy", "", http.StatusForbidden)
+	h.expect(reader, http.MethodGet, "/api/v1/rule-suggestions/assignment", "", http.StatusForbidden)
+	got = strings.Join(suggestionIDs(t, h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/scan-window", "", http.StatusOK)), ",")
+	if !strings.Contains(got, "data.tag.prod") || strings.Contains(got, "data.tag.live") {
+		t.Fatalf("admin scan-window suggestions: %s", got)
+	}
+	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/sla-policy", "", http.StatusOK)
+	h.expect(admin, http.MethodGet, "/api/v1/rule-suggestions/assignment", "", http.StatusOK)
 }
