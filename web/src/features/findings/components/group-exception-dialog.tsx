@@ -273,8 +273,8 @@ export function GroupExceptionDialog({
         ...(needsConfirm ? { approved: true } : {}),
       })
       if (batch.status === 'approved') {
-        toast.success(t('findingApprovals.group.applied', 'Exception applied'), {
-          description: t('findingApprovals.group.appliedDesc', undefined, {
+        toast.success(t('findingApprovals.group.appliedAlone'), {
+          description: t('findingApprovals.group.appliedAloneDesc', undefined, {
             count: batch.member_count,
           }),
         })
