@@ -87,3 +87,54 @@ func TestVerifiedDomainRepository_SSOClaimIsExclusive(t *testing.T) {
 		t.Fatal("claim_conflict must round-trip")
 	}
 }
+
+// The guardrails read every organization's verified domain under a
+// government suffix, each for its own organization; a pending domain, or one
+// outside the rule, is not listed. Requires DATABASE_URL.
+func TestVerifiedDomainRepository_ListVerifiedGovernmentDomains(t *testing.T) {
+	sqlDB := openSensorDB(t)
+	ctx := context.Background()
+	r := NewVerifiedDomainRepository(&DB{DB: sqlDB})
+	a := seedTestTenant(ctx, t, sqlDB)
+	b := seedTestTenant(ctx, t, sqlDB)
+	suffix := shared.NewID().String()[28:]
+	gov := "agency-" + suffix + ".gov.xx"
+	pending := "pending-" + suffix + ".gov.xx"
+	plain := "shop-" + suffix + ".example.com"
+
+	mk := func(tenant shared.ID, domain string, verified bool) {
+		t.Helper()
+		row, _ := verifieddomain.New(shared.NewID(), tenant, domain, "tok")
+		row.WithPurpose(verifieddomain.PurposeEASM)
+		if err := r.Create(ctx, row); err != nil {
+			t.Fatalf("create %s: %v", domain, err)
+		}
+		if verified {
+			row.MarkVerified(time.Now())
+			if err := r.Update(ctx, row); err != nil {
+				t.Fatalf("verify %s: %v", domain, err)
+			}
+		}
+	}
+	mk(a, gov, true)
+	mk(b, pending, false)
+	mk(b, plain, true)
+
+	got, err := r.ListVerifiedGovernmentDomains(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]shared.ID{}
+	for _, e := range got {
+		seen[e.Name] = e.TenantID
+	}
+	if seen[gov] != a {
+		t.Fatalf("verified government domain: listed for %v, want organization a", seen[gov])
+	}
+	if _, ok := seen[pending]; ok {
+		t.Fatal("a pending domain was listed")
+	}
+	if _, ok := seen[plain]; ok {
+		t.Fatal("a domain outside the rule was listed")
+	}
+}
