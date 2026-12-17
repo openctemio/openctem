@@ -318,6 +318,7 @@ const GROUP_OF: Record<string, FieldGroup> = {
   assigned_to: 'work',
   related_to: 'work',
   pending_approval: 'work',
+  decided_alone: 'work',
 }
 
 /** Fields that are not asked for in the picker: the page owns them or they are plumbing. */

@@ -1,5 +1,5 @@
 {
-  "findingApprovals.acceptLevel.all": "Luôn luôn (khuyến nghị)",
+  "findingApprovals.acceptLevel.all": "Luôn luôn",
   "findingApprovals.acceptLevel.allHelp": "Mọi rủi ro được chấp nhận đều cần người thứ hai phê duyệt.",
   "findingApprovals.acceptLevel.description": "Khi nào việc chấp nhận rủi ro của một phát hiện cần người thứ hai. Thay đổi hàng loạt, quy tắc loại trừ, ngoại lệ của công việc khắc phục, dữ liệu nhập và tự động hóa luôn cần người thứ hai.",
   "findingApprovals.acceptLevel.high_and_above": "Chỉ với phát hiện nghiêm trọng",
@@ -38,8 +38,10 @@
   "findingApprovals.evaluation.whoDual": "Hai người khác nhau phê duyệt, ít nhất một người trong nhóm bảo mật. Đủ điều kiện: {count} người phê duyệt, {pool} người trong nhóm bảo mật.",
   "findingApprovals.evaluation.whoPool": "Một người phê duyệt trong nhóm bảo mật quyết định. Số người đủ điều kiện trong nhóm: {count}.",
   "findingApprovals.evaluation.why": "Lý do: {reasons}.",
-  "findingApprovals.fpLevel.all": "Luôn luôn (khuyến nghị)",
+  "findingApprovals.fpLevel.all": "Luôn luôn",
   "findingApprovals.fpLevel.allHelp": "Mọi dương tính giả đều cần người thứ hai phê duyệt.",
+  "findingApprovals.fpLevel.defaultBody": "Tổ chức của bạn chưa chọn mức nào nên mức mặc định được áp dụng: ai có quyền duyệt đều tự quyết. Vẫn cần người thứ hai khi người đó sở hữu tài sản, và với yêu cầu do tự động hóa hoặc AI tạo. Mọi quyết định một người tự đưa ra đều được ghi nhật ký và có thể lọc bằng bộ lọc phát hiện \"Do một người tự quyết\". Chọn \"Luôn luôn\" hoặc \"Chỉ với phát hiện nghiêm trọng\" để yêu cầu người thứ hai.",
+  "findingApprovals.fpLevel.defaultTitle": "Chưa chọn: một người tự quyết",
   "findingApprovals.fpLevel.description": "Khi nào việc đánh dấu một phát hiện là dương tính giả cần người thứ hai.",
   "findingApprovals.fpLevel.high_and_above": "Chỉ với phát hiện nghiêm trọng",
   "findingApprovals.fpLevel.high_and_aboveHelp": "Người thứ hai phê duyệt dương tính giả trên phát hiện nghiêm trọng hoặc cao, lỗ hổng đã bị khai thác (KEV), P0 hoặc P1, khai thác đã được xác minh, hoặc tài sản trọng yếu hay lộ ra Internet. Người có quyền phê duyệt có thể tự quyết định các trường hợp còn lại.",

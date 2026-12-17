@@ -26,9 +26,10 @@ type FindingApprovalSettings struct {
 	// organization approves their own request (an advisor or auditor who is
 	// not a member). Empty: nobody outside is told.
 	BackupContactEmail string `json:"backup_contact_email,omitempty"`
-	// FPApproval is who decides a false positive: all (default; a second
-	// person always), high_and_above (a second person only for a material
-	// finding) or off (one person).
+	// FPApproval is who decides a false positive: all (a second person
+	// always), high_and_above (a second person only for a material finding)
+	// or off (one person). Empty: the organization never chose, and
+	// FPApprovalDefault (off) applies.
 	FPApproval string `json:"fp_approval,omitempty"`
 	// PendingFPApproval is a lower level chosen less than
 	// FPApprovalLoweringDelay ago; it takes effect at
@@ -36,8 +37,9 @@ type FindingApprovalSettings struct {
 	PendingFPApproval   string     `json:"pending_fp_approval,omitempty"`
 	PendingFPApprovalAt *time.Time `json:"pending_fp_approval_at,omitempty"`
 	// AcceptApproval is who decides an accepted risk, with the same levels
-	// and the same material classifier as FPApproval: all (default; a
-	// second person always), high_and_above or off. Suppression rules,
+	// and the same material classifier as FPApproval: all (a second person
+	// always), high_and_above or off. Empty: never chosen, FPApprovalDefault
+	// (off) applies. Suppression rules,
 	// group decisions and requests made by automation never follow it.
 	AcceptApproval string `json:"accept_approval,omitempty"`
 	// PendingAcceptApproval is a lower level chosen less than
@@ -124,7 +126,8 @@ func (s *FindingApprovalSettings) SetSecondLookPercent(p int, now time.Time) err
 }
 
 // EffectiveFPApproval is the level in force at now: a pending lower level
-// once its time has come, else the stored level (all when unset).
+// once its time has come, else the stored level (FPApprovalDefault when
+// the organization never chose one).
 func (s FindingApprovalSettings) EffectiveFPApproval(now time.Time) string {
 	return effectiveLevel(s.FPApproval, s.PendingFPApproval, s.PendingFPApprovalAt, now)
 }
@@ -145,8 +148,8 @@ func (s *FindingApprovalSettings) SetFPApproval(level string, now time.Time) err
 }
 
 // EffectiveAcceptApproval is the risk acceptance level in force at now: a
-// pending lower level once its time has come, else the stored level (all
-// when unset, so an organization that never chose keeps two people).
+// pending lower level once its time has come, else the stored level
+// (FPApprovalDefault when the organization never chose one).
 func (s FindingApprovalSettings) EffectiveAcceptApproval(now time.Time) string {
 	return effectiveLevel(s.AcceptApproval, s.PendingAcceptApproval, s.PendingAcceptApprovalAt, now)
 }
@@ -174,15 +177,28 @@ func (s FindingApprovalSettings) PendingAcceptApprovalIn(now time.Time) (string,
 }
 
 // effectiveLevel is a level in force at now: the pending one once its time
-// has come, else the stored one (all when unset).
+// has come, else the stored one (FPApprovalDefault when never chosen). A
+// saved level, "all" included, is kept exactly as saved.
 func effectiveLevel(stored, pending string, pendingAt *time.Time, now time.Time) string {
 	if pending != "" && pendingAt != nil && !now.Before(*pendingAt) {
 		return pending
 	}
 	if stored == "" {
-		return FPApprovalAll
+		return FPApprovalDefault
 	}
 	return stored
+}
+
+// FPApprovalChosen reports whether the organization saved a false-positive
+// level (false: the default applies).
+func (s FindingApprovalSettings) FPApprovalChosen() bool {
+	return s.FPApproval != "" || s.PendingFPApproval != ""
+}
+
+// AcceptApprovalChosen reports whether the organization saved a risk
+// acceptance level (false: the default applies).
+func (s FindingApprovalSettings) AcceptApprovalChosen() bool {
+	return s.AcceptApproval != "" || s.PendingAcceptApproval != ""
 }
 
 // setLevel answers the stored level, the pending level and its time after
@@ -200,8 +216,14 @@ func setLevel(current, next string, now time.Time) (stored, pending string, pend
 // acceptance levels, second look share, relaxing policy) so the values in force at now stay. A change
 // whose time has already come is in force and stays.
 func (s *FindingApprovalSettings) CancelPending(now time.Time) {
-	s.FPApproval = s.EffectiveFPApproval(now)
-	s.AcceptApproval = s.EffectiveAcceptApproval(now)
+	// A level never chosen stays unset (it keeps following the default);
+	// only a level with a waiting lowering is written down.
+	if s.PendingFPApproval != "" {
+		s.FPApproval = s.EffectiveFPApproval(now)
+	}
+	if s.PendingAcceptApproval != "" {
+		s.AcceptApproval = s.EffectiveAcceptApproval(now)
+	}
 	s.SecondLookPercent = s.EffectiveSecondLookPercent(now)
 	s.Policy = s.EffectivePolicy(now)
 	s.PendingFPApproval, s.PendingFPApprovalAt = "", nil
@@ -264,7 +286,7 @@ func (t *Tenant) UpdateFindingApprovalSettings(s FindingApprovalSettings) error 
 
 // Approval levels (false positive and risk acceptance), strictest first.
 const (
-	// FPApprovalAll: every false positive needs a second person (default).
+	// FPApprovalAll: every false positive needs a second person.
 	FPApprovalAll = "all"
 	// FPApprovalHighAndAbove: only a material finding needs a second person
 	// (FPFacts.Material); others one person may decide.
@@ -272,6 +294,15 @@ const (
 	// FPApprovalOff: one person may decide any false positive.
 	FPApprovalOff = "off"
 )
+
+// FPApprovalDefault is the level of an organization that never chose one,
+// for false positives and accepted risks alike: one person holding the
+// approve permission decides (a rule that blocks work is off until the
+// organization turns it on). The floors stay whatever the
+// level: a person who owns the asset, lacks the approve permission, or a
+// request made by automation or AI still needs a second person, and every
+// decision made alone is audited.
+const FPApprovalDefault = FPApprovalOff
 
 // FPApprovalLevelRank orders the levels: a higher rank asks for more
 // approvals. An unknown level ranks as the strictest.
@@ -285,15 +316,17 @@ func FPApprovalLevelRank(level string) int {
 	return 2
 }
 
-// ParseFPApprovalLevel validates a level ("" is the default, all).
+// ParseFPApprovalLevel validates a level ("" is FPApprovalDefault).
 func ParseFPApprovalLevel(s string) (string, error) {
 	return parseApprovalLevel("fp_approval", s)
 }
 
-// parseApprovalLevel validates the level of field ("" is the default, all).
+// parseApprovalLevel validates the level of field ("" is FPApprovalDefault).
 func parseApprovalLevel(field, s string) (string, error) {
 	switch strings.TrimSpace(s) {
-	case "", FPApprovalAll:
+	case "":
+		return FPApprovalDefault, nil
+	case FPApprovalAll:
 		return FPApprovalAll, nil
 	case FPApprovalHighAndAbove:
 		return FPApprovalHighAndAbove, nil

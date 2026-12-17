@@ -121,6 +121,12 @@ Fields added for the views: `pending_approval` (an approval request for the
 finding is pending), `acceptance_expires_at` (ranges; unset unless accepted)
 and the `closed` value of `state`.
 
+Field added for reviewing decisions made alone: `decided_alone` (boolean;
+the false positive or accepted risk the finding holds was decided by one
+person: its latest approved request for that status has `single_person` or
+`self_approved`; [finding-status-lifecycle.md](finding-status-lifecycle.md#approval-levels-false-positive-and-risk-acceptance)).
+The findings list offers it in Add filter as "Decided by one person".
+
 Fields added for the dashboard's closure quality widget
 ([dashboards](dashboards.md#closure-quality-campaigns-and-detection-quality)):
 `resolved_by` (`is_null` only: whether a person closed the finding, never
