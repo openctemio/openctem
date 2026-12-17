@@ -46,7 +46,7 @@ artifact, the job summary, and on a tag a release asset listed in the signed
 
 | Trigger | What is tested | Effect |
 |---|---|---|
-| Release tag (`release.yml` calls it) | the tag's own `openctem-compose` and `docs-snippets` archives (this run's `dist-*` artifacts) and the tag's images (it waits for `docker-publish.yml`) | **Gate**: `Create Release` needs it; a failure leaves the tag without a GitHub Release, feed or docs rebuild |
+| Release tag (`release.yml` calls it) | the tag's own `openctem-compose` and `docs-snippets` archives (this run's `dist-*` artifacts) and the tag's images (it waits for `docker-publish.yml` to publish them and, with `server/deploy/e2e/wait-signed.sh`, until each verifies with cosign as the installer checks it, for up to 40 minutes) | **Gate**: `Create Release` needs it; a failure leaves the tag without a GitHub Release, feed or docs rebuild |
 | Nightly on `develop` | the bundle and snippets built from `develop`, the newest release's images | report |
 | Pull request touching `server/deploy/**`, `server/configs/sensor-products/**`, `server/cmd/render-snippets/**` | the same from the PR's tree | report only (not a required check) |
 | By hand (`mode: release`) | a published release exactly as the docs give it, signature check included | report |

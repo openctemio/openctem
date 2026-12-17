@@ -779,12 +779,14 @@ func (h *TicketMappingHandler) Copy(w http.ResponseWriter, r *http.Request) {
 // Suggest handles POST /api/v1/integrations/ticket-mappings/{mapping_id}/suggest.
 //
 //	@Summary		Suggest mapping rows for unmapped fields
-//	@Description	By field name and type; never applied without the admin.
+//	@Description	By field name and type (English and Vietnamese words). Also returns the spec (the body's, else the stored draft) fitted to the live create screen: rows whose field is not on it left out with an info note, required fields filled where the meaning is clear, marked suggested. Nothing is saved.
 //	@Tags			Integrations
+//	@Accept			json
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			mapping_id	path	string	true	"Mapping profile ID"
-//	@Success		200	{object}	map[string]any
+//	@Param			body	body	SuggestTicketMappingRequest	false	"Optional unsaved spec"
+//	@Success		200	{object}	appticketmap.SuggestResult
 //	@Failure		400	{object}	apierror.Error
 //	@Failure		404	{object}	apierror.Error
 //	@Router			/integrations/ticket-mappings/{mapping_id}/suggest [post]
@@ -795,15 +797,24 @@ func (h *TicketMappingHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("mapping").WriteJSON(w)
 		return
 	}
-	rows, err := h.svc.Suggest(r.Context(), tid, id)
+	var req SuggestTicketMappingRequest
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxMappingBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	res, err := h.svc.Suggest(r.Context(), tid, id, req.Spec)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	if rows == nil {
-		rows = []ticketmap.Row{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+	writeJSON(w, http.StatusOK, res)
+}
+
+// SuggestTicketMappingRequest optionally carries the editor's unsaved spec.
+type SuggestTicketMappingRequest struct {
+	Spec *ticketmap.Spec `json:"spec,omitempty"`
 }
 
 type PreviewTicketMappingRequest struct {

@@ -202,3 +202,33 @@ export function normalizeSpec(spec: MappingSpec | undefined | null): MappingSpec
 export function templateSnippets(attrs: CatalogAttribute[]): string[] {
   return attrs.filter((a) => a.type !== 'table').map((a) => `{{ ${a.path} }}`)
 }
+
+/** Notes about a new draft (rows left out of a preset) kept from the create
+ *  response until the editor opens, which shows them beside its own check. */
+const fitNotes = new Map<string, ValidationIssue[]>()
+
+export function rememberFitNotes(profileId: string, issues: ValidationIssue[]): void {
+  const notes = issues.filter((i) => i.code === 'row_left_out')
+  if (notes.length > 0) fitNotes.set(profileId, notes)
+}
+
+export function fitNotesFor(profileId: string): ValidationIssue[] {
+  return fitNotes.get(profileId) ?? []
+}
+
+/** Forgets the notes once the draft is saved: the history note keeps them. */
+export function clearFitNotes(profileId: string): void {
+  fitNotes.delete(profileId)
+}
+
+/** Issue codes a one-click fix exists for in the problems list. */
+export const REMOVE_ROW_CODES = ['unknown_field', 'field_removed'] as const
+export const MAP_FIELD_CODES = ['required_unmapped', 'new_required_field'] as const
+
+/** The spec without the row an issue names (the "Remove this row" fix): by
+ *  row id, or every row writing the field when the issue names no row. */
+export function withoutIssueRow(spec: MappingSpec, issue: ValidationIssue): MappingSpec {
+  const drop = (r: MappingRow) =>
+    issue.row_id ? r.id === issue.row_id : !!issue.field_id && r.target.field_id === issue.field_id
+  return { ...spec, fields: spec.fields.filter((r) => !drop(r)) }
+}
