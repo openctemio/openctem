@@ -2639,9 +2639,15 @@ and narrows dispatch:
   sensor can only withhold jobs from itself, and the sensor keeps enforcing
   its own policy on whatever it receives. Failures to read the sensor or the
   tenant setting withhold (fail closed).
-- **Organization opt-ins, default off** (D3, D9). Security
-  settings `allow_sensor_interactsh` and `allow_sensor_custom_templates`
-  (`tenant.SecuritySettings`), off for existing and new organizations. The
+- **Organization opt-ins** (D3, D9). Security
+  settings `allow_sensor_interactsh` (off by default) and
+  `allow_sensor_custom_templates` (`tenant.SecuritySettings`; on by default
+  since 2026-12-17, research note 549 OD-9: the organization's own content,
+  still signed and bound by the tier ceiling. New organizations start with
+  it on; migration `custom_templates_never_chosen` turned it on for older
+  organizations unless an audit row `sensor.opt_in_changed`
+  (`setting = allow_sensor_custom_templates`, `to = false`) shows someone
+  turned it off). The
   platform-side layer (`managed`) of the pre-check: with a switch off the
   platform sends no job that turns out-of-band callbacks on or carries custom
   templates, to any sensor, whatever its own policy allows. Sensors without a
