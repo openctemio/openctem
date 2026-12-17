@@ -35,8 +35,12 @@ type FindingProcessor struct {
 	// complianceChecks stores compliance check states (compliance_checks.go).
 	complianceChecks ComplianceCheckRecorder
 	// sourceResolveMode is the source-asserted resolve mode
-	// (source_resolve.go); "" is dry_run.
+	// (source_resolve.go); "" is dry_run (a processor the server did not
+	// configure only counts).
 	sourceResolveMode SourceResolveMode
+	// closureSettings reads the organization's closing mode in front of
+	// source-asserted resolve (source_resolve.go); nil is review.
+	closureSettings ClosureSettingsReader
 	// vexMode is how a VEX not_affected statement acts (interop.go); "" is
 	// dry_run.
 	vexMode VEXMode

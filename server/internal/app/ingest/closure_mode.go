@@ -12,8 +12,9 @@ import (
 )
 
 // The organization's closing mode in front of the automatic closes of this
-// package: coverage auto-resolve (method covered_scan) and the default-branch
-// close (method ci_default_branch)
+// package: coverage auto-resolve (method covered_scan), the default-branch
+// close (method ci_default_branch) and source-asserted resolve (method
+// source_reported, source_resolve.go)
 // (docs/architecture/finding-verification-plan.md, "Closing mode"). The env
 // INGEST_COVERAGE_AUTO_RESOLVE is the platform ceiling for the first: only in
 // enforce (or its alias tenant) does the organization's mode decide, finding
@@ -24,8 +25,14 @@ import (
 type ClosureSettingsReader = closuremode.SettingsReader
 
 // SetClosureSettings wires the organization closing policy. Without it every
-// organization is in review: a covered scan proposes and closes nothing.
-func (s *Service) SetClosureSettings(r ClosureSettingsReader) { s.closureSettings = r }
+// organization is in review: a covered scan, and a source that reports a
+// finding mitigated, propose and close nothing.
+func (s *Service) SetClosureSettings(r ClosureSettingsReader) {
+	s.closureSettings = r
+	if s.findingProcessor != nil {
+		s.findingProcessor.closureSettings = r
+	}
+}
 
 // closureDecider is the shared closing-mode rule over this service's
 // settings reader and finding repository.

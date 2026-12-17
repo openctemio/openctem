@@ -484,7 +484,9 @@ into the definition catalog as `namespace: TENABLE` definitions with
   `findings_source_resolved`. Each report writes one audit entry
   (`ingest.source_resolved` / `ingest.source_resolve_dry_run`) with the
   finding ids, as `INGEST_COVERAGE_AUTO_RESOLVE` does. Enforce is an
-  installation opt-in after the dry-run numbers are reviewed.
+  installation opt-in after the dry-run numbers are reviewed. (Amended
+  2026-12-17: `enforce` is the default and passes the organization's closing
+  mode, method `source_reported`; `dry_run` is the operator's opt-out.)
 - **Reopen.** A cumulative row seen after a resolution reopens the finding by
   the existing rule (auto-reopen only from command-bound reports of the same
   tool, RFC-040 §5.3).

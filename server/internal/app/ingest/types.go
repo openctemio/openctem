@@ -318,6 +318,9 @@ type Output struct {
 	// FindingsSourceWouldResolve counts them instead.
 	FindingsSourceResolved     int `json:"findings_source_resolved,omitempty"`
 	FindingsSourceWouldResolve int `json:"findings_source_would_resolve,omitempty"`
+	// FindingsSourceProposed counts the ones the organization's closing
+	// mode sent to a person (Ready to close) instead of closing.
+	FindingsSourceProposed int `json:"findings_source_proposed,omitempty"`
 	// FindingsSourceMitigated counts the report's findings its source said
 	// are mitigated; they are never created or updated as sightings.
 	FindingsSourceMitigated int `json:"findings_source_mitigated,omitempty"`
