@@ -80,10 +80,14 @@ In `auto`:
 mode or method never closes.
 
 **Platform ceiling.** `INGEST_COVERAGE_AUTO_RESOLVE` stays the operator's switch:
-`off` and `dry_run` (default) close nothing, whatever the organization chose; `enforce`
-(alias `tenant`) applies the closing mode to coverage auto-resolve of non-repository
-findings. The ceiling does not govern the other automatic closes below, which always
-apply the organization's mode.
+`enforce` (the default, alias `tenant`) applies the closing mode to coverage auto-resolve
+of non-repository findings; `off` and `dry_run` close nothing, whatever the organization
+chose, and are the operator's opt-out. `INGEST_SOURCE_RESOLVE` is the same switch for a
+connector's "mitigated" (default `enforce`). The ceiling does not govern the other
+automatic closes below, which always apply the organization's mode. Under `enforce`
+nothing bypasses the rule: critical, P0 and KEV findings a plain covered scan no longer
+sees are proposed, not closed (unless `critical_auto_close`), and the blinding guard
+still holds a run that would close too many at once.
 
 **Every automatic close goes through the rule** (shared implementation in
 `internal/app/closuremode`): the writer reads the organization's policy once per run, the
@@ -97,6 +101,7 @@ open and records nothing; `review` proposes every close; `auto` closes per the t
 | a clean full default-branch scan (repository findings) | `ci_default_branch` | `evaluateRepoCoverage` |
 | a full-coverage upload (`coverage=full`) | `covered_scan` | `findingimport/coverage.go` (receipt `coverage.note = proposed` when it only proposed) |
 | the software matcher sees another installed version (`version_changed`) | `source_reported` | `vulnmatch/service.go` |
+| a connector reports the finding mitigated (Tenable.sc), under `INGEST_SOURCE_RESOLVE=enforce` | `source_reported` | `ingest/source_resolve.go` (output `findings_source_proposed`, audit `proposed`) |
 | a retest confirms the fix, with the retest setting `auto_resolve` on (the default when never saved) | `retest_verified` | `retest/closing_mode.go` (activity `closure_decision`) |
 
 The matcher's other kinds are not fix claims and stay outside the rule: `not_observed`

@@ -287,8 +287,8 @@ func (s *Service) auditVEX(ctx context.Context, tenantID shared.ID, binding Bind
 	event.Message = "VEX not_affected: the report stated these findings are not affected"
 	event.Metadata = map[string]any{
 		"mode": string(out.VEXMode), "tool_name": logValue(tool), "count": len(ids),
-		"statements":  out.FindingsVEXNotAffected,
-		"finding_ids": listed, "finding_ids_truncated": len(ids) > maxAuditedFindingIDs,
+		"statements":    out.FindingsVEXNotAffected,
+		auditFindingIDs: listed, auditFindingIDsTruncated: len(ids) > maxAuditedFindingIDs,
 	}
 	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
 		s.logger.Warn("failed to write vex audit log", "error", err)

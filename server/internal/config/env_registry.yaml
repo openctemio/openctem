@@ -1344,8 +1344,8 @@ vars:
     component: api
     group: "Ingest"
     type: string
-    default: "dry_run"
-    description: "Platform ceiling of coverage-scoped auto-resolve of non-repository findings: `off` and `dry_run` (log, metric and audit entry only) never close anything; `enforce` (alias `tenant`) acts per each organization's closing mode (auto, review, off) and the tier rule: in auto a covered scan closes standard and high findings and proposes critical, P0 and KEV ones; review proposes every close."
+    default: "enforce"
+    description: "Platform ceiling of coverage-scoped auto-resolve of non-repository findings: `off` and `dry_run` (log, metric and audit entry only) never close anything and are the operator's opt-out; `enforce` (the default, alias `tenant`) acts per each organization's closing mode (auto, review, off) and the tier rule: in auto a covered scan closes standard and high findings and proposes critical, P0 and KEV ones; review proposes every close."
   - name: INGEST_MAX_PENDING_PER_TENANT
     component: api
     group: "Ingest"
@@ -1386,14 +1386,14 @@ vars:
     component: api
     group: "Ingest"
     type: string
-    default: "dry_run"
-    description: "Resolve a finding when a connector source reports it mitigated: `off`, `dry_run` or `enforce`."
+    default: "enforce"
+    description: "Resolve a finding when a connector source reports it mitigated: `off`, `dry_run` (count and log only) or `enforce` (the default). Only an open finding last seen by the same connector tool closes; the organization's closing mode is not read on this path."
   - name: INGEST_VEX
     component: api
     group: "Ingest"
     type: string
-    default: "dry_run"
-    description: "How a VEX `not_affected` statement in a scan report acts on the matching open finding: `off`, `dry_run` or `enforce`. A false positive needs four-eyes, so `enforce` requests one (a pending approval by the actor `vex`, with the justification) that a person with `findings:approve` decides; it never sets the status itself."
+    default: "enforce"
+    description: "How a VEX `not_affected` statement in a scan report acts on the matching open finding: `off`, `dry_run` or `enforce` (the default). A statement never sets the status: `enforce` requests a false positive (a pending approval by the actor `vex`, with the justification) that a person with `findings:approve` decides."
   - name: INGEST_WORKERS
     component: api
     group: "Ingest"

@@ -388,22 +388,24 @@ type IngestConfig struct {
 	V2BlindingMinFindings int
 
 	// CoverageAutoResolve is the mode of coverage-scoped auto-resolve for
-	// non-repository findings: "off", "dry_run" (default: log, metric and a
-	// "would resolve" audit entry, no state change) or "enforce".
-	// INGEST_COVERAGE_AUTO_RESOLVE.
+	// non-repository findings: "off", "dry_run" (log, metric and a "would
+	// resolve" audit entry, no state change) or "enforce" (the default: the
+	// organization's closing mode and the tier rule decide; critical, P0 and
+	// KEV findings still wait for a person, the mass-close hold and the
+	// blinding guard stay). INGEST_COVERAGE_AUTO_RESOLVE.
 	CoverageAutoResolve string
 
 	// SourceResolve is the mode of source-asserted resolve: a connector
 	// source (Tenable.sc) reporting a finding as mitigated resolves the
-	// matching open finding (RFC-047 §7.6): "off", "dry_run" (default: count
-	// and log, no state change) or "enforce". INGEST_SOURCE_RESOLVE.
+	// matching open finding (RFC-047 §7.6): "off", "dry_run" (count and log,
+	// no state change) or "enforce" (the default). INGEST_SOURCE_RESOLVE.
 	SourceResolve string
 
 	// VEX is how a VEX not_affected statement in a report acts on the
-	// matching open finding (CTIS 1.4): "off", "dry_run" (default: count,
-	// log and audit, no state change) or "enforce" (a pending false-positive
-	// request by the actor "vex" that a person approves: a false positive
-	// needs four-eyes). INGEST_VEX.
+	// matching open finding (CTIS 1.4): "off", "dry_run" (count, log and
+	// audit, no state change) or "enforce" (the default: a pending
+	// false-positive request by the actor "vex" that a person decides; a
+	// statement never sets the status itself). INGEST_VEX.
 	VEX string
 }
 
@@ -1894,9 +1896,9 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 			V2Results:               getEnvBool("SENSOR_PROTOCOL_V2_RESULTS", true),
 			V2BlindingRatio:         getEnvFloat("SENSOR_V2_BLINDING_RATIO", 0.5),
 			V2BlindingMinFindings:   getEnvInt("SENSOR_V2_BLINDING_MIN_FINDINGS", 100),
-			CoverageAutoResolve:     getEnv("INGEST_COVERAGE_AUTO_RESOLVE", "dry_run"),
-			SourceResolve:           getEnv("INGEST_SOURCE_RESOLVE", "dry_run"),
-			VEX:                     getEnv("INGEST_VEX", "dry_run"),
+			CoverageAutoResolve:     getEnv("INGEST_COVERAGE_AUTO_RESOLVE", "enforce"),
+			SourceResolve:           getEnv("INGEST_SOURCE_RESOLVE", "enforce"),
+			VEX:                     getEnv("INGEST_VEX", "enforce"),
 		},
 		AccountPortalURL: getEnv("ACCOUNT_PORTAL_URL", ""),
 		InternalAPI: InternalAPIConfig{
