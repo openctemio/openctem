@@ -66,6 +66,7 @@ import {
 import type { Integration } from '@/features/integrations/types/integration.types'
 import { useAllSensors } from '@/lib/api/sensor-hooks'
 import { useTranslation } from '@/context/i18n-provider'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { CatalogSelect } from './catalog-select'
 
 const SEVERITIES = [
@@ -249,7 +250,9 @@ export function TenableConnectorDialog({
 
             {!editing && (
               <div className="space-y-2">
-                <Label>{t('tenableSc.dialog.placement.label', 'Where the connector runs')}</Label>
+                <p className="text-sm font-medium">
+                  {t('tenableSc.dialog.placement.label', 'Where the connector runs')}
+                </p>
                 <ChoiceGroup
                   label={t('tenableSc.dialog.placement.label', 'Where the connector runs')}
                   value={placement}
@@ -618,6 +621,7 @@ function PlatformFields({
   onMoreOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const required = <span className="text-destructive">*</span>
   return (
     <div className="space-y-4" data-testid="tsc-platform-fields">
@@ -630,7 +634,7 @@ function PlatformFields({
           type="url"
           inputMode="url"
           autoComplete="off"
-          placeholder="https://tenable.example.com"
+          placeholder={example('https://tenable.example.com')}
           value={value.baseUrl}
           onChange={(e) => onChange({ baseUrl: e.target.value })}
         />
@@ -677,7 +681,7 @@ function PlatformFields({
           id="tsc-repositories"
           inputMode="numeric"
           autoComplete="off"
-          placeholder="1, 2"
+          placeholder={example('1, 2')}
           value={value.repositories}
           onChange={(e) => onChange({ repositories: e.target.value })}
         />
