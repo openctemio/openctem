@@ -318,6 +318,10 @@ func registerIntegrationRoutes(
 		// List Notification integrations specifically
 		r.GET("/notifications", h.ListNotifications, middleware.Require(permission.IntegrationsRead))
 
+		// Where a Tenable.sc connector may run for this organization ("This
+		// platform" or a connector of its own).
+		r.GET("/tenable-sc/placement", h.TenableSCPlacement, middleware.Require(permission.IntegrationsRead))
+
 		// Create new integration
 		r.POST("/", h.Create, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive(), requireCredentialFactor())
 

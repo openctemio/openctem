@@ -114,6 +114,8 @@ type ScanPayload struct {
 	// ReimportScanResultID asks the sensor to import again a scan result
 	// whose import Tenable.sc Blocked, instead of scanning.
 	ReimportScanResultID int `json:"reimport_scan_result_id,omitempty"`
+	// Endpoint: an integration placed on this platform (platform.go).
+	Endpoint *EndpointPayload `json:"endpoint,omitempty"`
 }
 
 // PurgeRequest names the previous coverage batch whose addresses a purge
@@ -163,6 +165,11 @@ func (s *Service) connectorFor(ctx context.Context, tenantID shared.ID, sc ScanC
 	}
 	if err := s.ValidateConnector(ctx, tenantID, intg.Config()); err != nil {
 		return nil, cc, err
+	}
+	if cc.Platform() {
+		if err := platformScanAllowed(cc, sc); err != nil {
+			return nil, cc, err
+		}
 	}
 	cat := readState(intg).Catalog
 	if cat != nil {
@@ -215,19 +222,16 @@ func (s *Service) newScanCommand(ctx context.Context, tenantID shared.ID, cfg ma
 	if len(targets) > MaxScanTargets {
 		return nil, invalid(fmt.Sprintf("at most %d targets per Tenable.sc scan", MaxScanTargets))
 	}
-	_, cc, err := s.connectorFor(ctx, tenantID, sc)
+	intg, cc, err := s.connectorFor(ctx, tenantID, sc)
 	if err != nil {
 		return nil, err
 	}
-	sn, err := s.sensors.GetByTenantAndID(ctx, tenantID, cc.SensorID)
+	sn, err := s.connectorSensor(ctx, tenantID, cc)
 	if err != nil {
 		return nil, err
-	}
-	if !SensorRunsConnector(sn) {
-		return nil, ErrSensorUnavailable
 	}
 	payload, err := json.Marshal(ScanPayload{
-		Scanner: ToolName, Instance: cc.Instance, IntegrationID: sc.IntegrationID.String(),
+		Scanner: ToolName, Instance: instanceOf(cc), Endpoint: endpointOf(intg, cc), IntegrationID: sc.IntegrationID.String(),
 		Targets: slices.Clone(targets), PolicyID: sc.PolicyID, RepositoryID: sc.RepositoryID, ZoneID: sc.ZoneID,
 		MaxScanSeconds: sc.MaxScanSeconds, MinSeverity: cc.MinSeverity,
 		RunID: bk["run_id"], ScanID: bk["scan_id"], ScanRunID: bk["scan_run_id"],

@@ -2946,6 +2946,20 @@ func TestIntegration_TicketingInboundClosingTargetRefused(t *testing.T) {
 type stubTenableConnector struct {
 	sensors map[string]string // sensor id -> tenant id
 	calls   int
+	// platformErr is the answer to a platform placement; platformCalls
+	// counts them and platformCreds records the keys each was given.
+	platformErr   error
+	platformCalls int
+	platformCreds []*string
+}
+
+func (s *stubTenableConnector) ValidatePlatformPlacement(_ context.Context, _ shared.ID, baseURL string, creds *string) error {
+	s.platformCalls++
+	s.platformCreds = append(s.platformCreds, creds)
+	if err := tenablesc.ValidateEndpointURL(baseURL); err != nil {
+		return err
+	}
+	return s.platformErr
 }
 
 func (s *stubTenableConnector) ValidateConnector(_ context.Context, tenantID shared.ID, cfg map[string]any) error {
@@ -2953,6 +2967,9 @@ func (s *stubTenableConnector) ValidateConnector(_ context.Context, tenantID sha
 	cc, err := tenablesc.ParseConnectorConfigMap(cfg)
 	if err != nil {
 		return err
+	}
+	if cc.Platform() {
+		return nil
 	}
 	if s.sensors[cc.SensorID.String()] != tenantID.String() {
 		return fmt.Errorf("%w: sensor_id names no sensor of this organization", shared.ErrValidation)
@@ -3136,4 +3153,54 @@ func TestGetIntegration_OtherTenantIsNotFound(t *testing.T) {
 	if _, err := svc.GetIntegrationWithSCM(context.Background(), other, created.ID().String()); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("another tenant read an SCM integration by id: err = %v, want not found", err)
 	}
+}
+
+func tenablePlatformInput(tenantID string) integrationapp.CreateIntegrationInput {
+	in := validCreateInput(tenantID)
+	in.Name = "Tenable.sc (this platform)"
+	in.Provider = "tenable"
+	in.BaseURL = "https://sc.example.com"
+	in.Credentials = `{"access_key":"0123456789abcdef0123456789abcdef","secret_key":"fedcba9876543210fedcba9876543210"}`
+	in.Config = map[string]any{"engine": "tenable_sc", "execution_mode": "sensor", "placement": "platform", "repositories": []any{5.0}}
+	return in
+}
+
+// "This platform": the keys are stored (encrypted) and checked by the
+// connector service, the address is required and checked, and the server
+// refuses the placement when the installation has more than one
+// organization (the connector service's answer).
+func TestCreateIntegration_Tenable_ThisPlatform(t *testing.T) {
+	repo := newMockIntegrationRepo()
+	svc := newTestIntegrationService(repo, newMockSCMExtRepo(), nil)
+	conn := &stubTenableConnector{}
+	svc.SetTenableConnector(conn)
+	ctx := context.Background()
+	tenantID := shared.NewID().String()
+
+	created, err := svc.CreateIntegration(ctx, tenablePlatformInput(tenantID))
+	if err != nil {
+		t.Fatalf("platform placement: %v", err)
+	}
+	if created.CredentialsEncrypted() == "" || conn.platformCalls != 1 || conn.platformCreds[0] == nil {
+		t.Fatalf("keys stored %v, checked %d times", created.CredentialsEncrypted() != "", conn.platformCalls)
+	}
+	refuse := func(name string, mut func(*integrationapp.CreateIntegrationInput)) {
+		t.Helper()
+		in := tenablePlatformInput(tenantID)
+		in.Name = name
+		mut(&in)
+		if _, err := svc.CreateIntegration(ctx, in); err == nil {
+			t.Errorf("%s: must be refused", name)
+		}
+	}
+	refuse("no keys", func(in *integrationapp.CreateIntegrationInput) { in.Credentials = "" })
+	refuse("no address", func(in *integrationapp.CreateIntegrationInput) { in.BaseURL = "" })
+	refuse("plain http", func(in *integrationapp.CreateIntegrationInput) { in.BaseURL = "http://sc.example.com" })
+	refuse("loopback", func(in *integrationapp.CreateIntegrationInput) { in.BaseURL = "https://127.0.0.1" })
+	refuse("a sensor too", func(in *integrationapp.CreateIntegrationInput) { in.Config["sensor_id"] = shared.NewID().String() })
+	refuse("nessus pro", func(in *integrationapp.CreateIntegrationInput) { in.Config["engine"] = "nessus_pro" })
+
+	conn.platformErr = shared.NewDomainError("PLATFORM_CONNECTOR_UNAVAILABLE",
+		"this installation has more than one organization", shared.ErrConflict)
+	refuse("several organizations", func(*integrationapp.CreateIntegrationInput) {})
 }
