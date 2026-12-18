@@ -142,7 +142,7 @@ export function useMarkSuppressionReviewed(id: string) {
   const { currentTenant } = useTenant()
   return useSWRMutation(
     currentTenant && id ? `${SUPPRESSIONS_URL}/${id}/reviewed` : null,
-    (url: string, { arg }: { arg?: { self_approval_reason: string; totp_code: string } } = {}) =>
+    (url: string, { arg }: { arg?: { self_approval_reason: string; totp_code?: string } } = {}) =>
       post<SuppressionRule>(url, arg ?? {})
   )
 }
