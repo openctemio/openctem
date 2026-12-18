@@ -136,6 +136,7 @@
   "scanWindows.override.policy": "Windows to lift",
   "scanWindows.override.reason": "Reason",
   "scanWindows.override.reasonHint": "{min} to {max, plural, one {# character} other {# characters}}, kept in the audit log.",
+  "scanWindows.override.reverifyHint": "You confirm it is you before the override starts, with any way you sign in: a passkey or security key, a code from your authenticator app, or your password.",
   "scanWindows.override.setup": "Open account security",
   "scanWindows.override.started": "Scan windows overridden",
   "scanWindows.override.started_at": "Started {at}",

@@ -15,53 +15,39 @@ function fill() {
   fireEvent.change(screen.getByLabelText('Reason'), {
     target: { value: 'incident 4711 needs a rescan' },
   })
-  fireEvent.change(screen.getByLabelText('Authentication code'), {
-    target: { value: '123456' },
-  })
   fireEvent.click(screen.getByRole('button', { name: 'Override' }))
 }
 
 describe('OverrideDialog', () => {
-  it('sends the reason, duration and code for every policy', async () => {
+  it('sends the reason and duration for every policy; the re-verification is the shared dialog', async () => {
     const onOpenChange = vi.fn()
     createMock.mockResolvedValue({ id: 'o1' })
     render(<OverrideDialog open onOpenChange={onOpenChange} policies={[]} />)
+    // No authenticator-only field: any re-verification factor is accepted.
+    expect(screen.queryByLabelText('Authentication code')).toBeNull()
     fill()
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(createMock).toHaveBeenCalledWith({
       policy_id: undefined,
       reason: 'incident 4711 needs a rescan',
       duration_minutes: 60,
-      totp_code: '123456',
     })
   })
 
-  it('tells a member without an authenticator app to set one up', async () => {
+  it('shows a refusal in the dialog', async () => {
     createMock.mockImplementation(async () => {
-      throw new ApiClientError('no totp', 'WINDOW_OVERRIDE_NEEDS_TOTP', 403)
+      throw new ApiClientError(
+        'a bug-bounty window cannot be lifted',
+        'WINDOW_OVERRIDE_NOT_ALLOWED',
+        400
+      )
     })
     render(<OverrideDialog open onOpenChange={vi.fn()} policies={[]} />)
     fill()
-    const alert = await screen.findByTestId('override-error')
-    expect(alert.textContent).toContain('your account has none')
-    expect(screen.getByRole('link', { name: 'Open account security' })).toHaveAttribute(
-      'href',
-      '/account/security'
-    )
+    expect(await screen.findByTestId('override-error')).toBeInTheDocument()
   })
 
-  it('asks for the current code after a wrong one', async () => {
-    createMock.mockImplementation(async () => {
-      throw new ApiClientError('bad', 'WINDOW_OVERRIDE_INVALID_CODE', 403)
-    })
-    render(<OverrideDialog open onOpenChange={vi.fn()} policies={[]} />)
-    fill()
-    const alert = await screen.findByTestId('override-error')
-    expect(alert.textContent).toContain('That code is not valid')
-    expect((screen.getByLabelText('Authentication code') as HTMLInputElement).value).toBe('')
-  })
-
-  it('does not send without a reason and a code', () => {
+  it('does not send without a reason', () => {
     createMock.mockClear()
     render(<OverrideDialog open onOpenChange={vi.fn()} policies={[]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Override' }))

@@ -473,9 +473,11 @@ func (s *Service) verifySelfApproval(ctx context.Context, input ApproveRuleInput
 		return ErrSelfApprovalNeedsReason
 	}
 	code := strings.TrimSpace(input.TOTPCode)
-	if s.totp == nil || code == "" {
+	if s.totp == nil {
 		return ErrSelfApprovalBadCode
 	}
+	// No code: the verifier asks for a recent re-verification with any
+	// factor instead (research note 549 OD-11).
 	return s.totp.VerifyFreshTOTP(ctx, input.ApprovedBy.String(), code)
 }
 
