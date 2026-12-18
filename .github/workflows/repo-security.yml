@@ -425,6 +425,8 @@ jobs:
         run: bash .github/scripts/release/tests/test_release_preflight.sh
       - name: Early warning self-test
         run: bash .github/scripts/early-warning.test.sh
+      - name: Image guard OS gate self-test
+        run: bash .github/scripts/image-guard-os.test.sh
       - name: Release builds use no shared cache
         run: bash .github/scripts/check-release-no-cache.sh
 
