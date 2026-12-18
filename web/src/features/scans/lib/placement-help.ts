@@ -16,6 +16,7 @@ const FIX = {
   workflows: '/scans/workflows',
   tools: '/settings/scanning/tools',
   scannerAddresses: '/settings/scanning/proxies#scanner-addresses',
+  proxies: '/settings/scanning/proxies',
   // Retired import sources ("use this source again"), on the imports page.
   sources: '/findings/imports',
 } as const
@@ -121,6 +122,7 @@ export const PLACEMENT_FIX: Record<string, FixTarget | null> = {
   egress_validate_unsupported: 'sensors',
   sensor_overloaded: 'sensors',
   egress_host_direct: 'sensors',
+  egress_pool_quarantined: 'proxies',
   no_free_slot: null,
   source_retired: 'sources',
 }

@@ -56,6 +56,9 @@ type SensorPlacement struct {
 type EgressWait struct {
 	PoolID   string
 	PoolName string
+	// ResumesAt is when the first quarantined proxy of the pool comes
+	// back (egress_pool_quarantined only).
+	ResumesAt *time.Time
 }
 
 // ReasonCount is how many sensors one reason keeps the command from.
@@ -386,6 +389,9 @@ func (s *Service) egressWait(ctx context.Context, tenantID shared.ID, d egressDe
 		return nil
 	}
 	w := &EgressWait{PoolID: d.egress.PoolID}
+	if d.quarantined {
+		w.ResumesAt = d.egress.ResumesAt
+	}
 	if n, ok := s.egress.(PoolNamer); ok {
 		w.PoolName = n.PoolName(ctx, tenantID, d.egress.PoolID)
 	}

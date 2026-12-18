@@ -56,6 +56,16 @@ type Repository interface {
 	CloseCommandEgress(ctx context.Context, tenantID, commandID, sensorID shared.ID, leaseEpoch int, v TaskVerdict, at time.Time) (*CommandEgress, error)
 	// TaskSamples returns the verdicts on a pool's jobs since a time.
 	TaskSamples(ctx context.Context, tenantID, poolID shared.ID, since time.Time) ([]TaskSample, error)
+	// RecentJobs counts the tenant's pooled jobs that ended since a time,
+	// per pool (pools without such jobs are absent).
+	RecentJobs(ctx context.Context, tenantID shared.ID, since time.Time) (map[shared.ID]JobCounts, error)
+}
+
+// JobCounts is how many of a pool's jobs ended in a window, and how many of
+// them reported hosts the pool could not carry.
+type JobCounts struct {
+	Total   int
+	Faulted int
 }
 
 // CommandEgress is the proxy path the platform handed one command.
@@ -80,6 +90,14 @@ type JobEgress struct {
 	Strategy  string        `json:"strategy"`
 	AppliesTo string        `json:"applies_to"`
 	Endpoints []JobEndpoint `json:"endpoints"`
+
+	// AllQuarantined is set when the pool is enabled and has enabled
+	// endpoints, but every one of them is quarantined now: the platform
+	// holds the pool's jobs until the first quarantine ends (ResumesAt)
+	// instead of handing out an empty list a sensor would fail the job on.
+	// Neither is part of the payload a sensor receives.
+	AllQuarantined bool       `json:"-"`
+	ResumesAt      *time.Time `json:"-"`
 }
 
 // JobEndpoint is one endpoint of a JobEgress.
@@ -94,8 +112,10 @@ type JobEndpoint struct {
 
 // BuildJobEgress is the egress of a job on pool p: its enabled endpoints that
 // may carry traffic now, in priority order, with their weights. No endpoint
-// left (all quarantined) still yields the pool, with an empty list: the
-// sensor fails the job rather than going direct.
+// left still yields the pool, with an empty list, never direct: when every
+// enabled endpoint is quarantined the result says so (AllQuarantined,
+// ResumesAt) and the platform holds the job until one is back; a disabled
+// pool, or one without enabled endpoints, fails the job on the sensor.
 func BuildJobEgress(p *Pool, appliesTo string, now time.Time) JobEgress {
 	out := JobEgress{Mode: ModePool, PoolID: p.ID.String(), Revision: p.Revision, Strategy: p.Strategy,
 		AppliesTo: appliesTo, Endpoints: []JobEndpoint{}}
@@ -104,16 +124,27 @@ func BuildJobEgress(p *Pool, appliesTo string, now time.Time) JobEgress {
 		// the sensor (no usable endpoint), it never goes direct.
 		return out
 	}
+	enabled := 0
 	for _, e := range p.Endpoints {
 		if !e.Enabled {
 			continue
 		}
+		enabled++
 		w := e.Health.Weight(now)
 		if w <= 0 {
+			if u := e.Health.QuarantinedUntil; u != nil && (out.ResumesAt == nil || u.Before(*out.ResumesAt)) {
+				t := *u
+				out.ResumesAt = &t
+			}
 			continue
 		}
 		out.Endpoints = append(out.Endpoints, JobEndpoint{ID: e.ID.String(), Scheme: e.Scheme, Host: e.Host, Port: e.Port,
 			Weight: math.Round(w*10000) / 10000, Auth: e.HasCredentials()})
 	}
+	if len(out.Endpoints) > 0 || enabled == 0 {
+		out.ResumesAt = nil
+		return out
+	}
+	out.AllQuarantined = true
 	return out
 }
