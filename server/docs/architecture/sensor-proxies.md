@@ -71,7 +71,21 @@ Code: `pkg/domain/proxypool` (validation, paste list, health, job egress),
 | `DELETE /api/v1/proxy-pools/{id}` | `sensors:egress:delete` |
 
 Owner and admin hold all three; write and delete are admin-only (no custom
-role). Limits: 20 pools per organization, 64 endpoints per pool, a 64 KiB list.
+role).
+
+**Confirm your identity again.** Create, update, replace endpoints (or
+credentials), change one endpoint, set a sensor's network path and delete a pool
+all move where scan traffic goes, so each one asks the signed-in person to
+confirm their identity again (`403 STEP_UP_REQUIRED`; the console opens the
+confirmation dialog and sends the change again). This is part of the security
+floor: it is the critical step-up tier, which no organization setting turns
+off. Turning the organization default on or off is a `PATCH` of the pool
+(`is_default`) and is covered. Reads, the Test button (it sends a probe, not
+scan traffic) and the token-gated echo route never ask. Deleting a pool asks
+every time: the server cannot tell at the route whether the pool is the
+organization default, and removing the default changes the path of every
+sensor that inherits it (a pool still assigned to a sensor cannot be deleted
+at all). API keys and service accounts cannot make these changes. Limits: 20 pools per organization, 64 endpoints per pool, a 64 KiB list.
 
 **Paste list.** One `scheme://[user:pass@]host:port[#label]` per line; blank
 lines and lines starting with `#` are ignored; characters special in a URL
@@ -357,6 +371,7 @@ which it always receives:
 | A proxy widens what a job reaches | The forwarder checks the target (scope, pinned addresses, port and path limits) before the upstream dial and connects by the checked address; the proxy only carries an admitted connection. |
 | Compromised platform points scans at an attacker's proxy | The pool is in the signed payload; the sensor-local `SENSOR_SCAN_EGRESS=direct-only` and `SENSOR_SCAN_EGRESS_ALLOW` pin what a host accepts. A signer-ledger check of the pool is later work. |
 | Malicious or intercepting proxy | TLS to an `https://` proxy is verified; target TLS is unchanged (the tool decides). Third-party trust marking is later work. |
+| A stolen session reroutes scans through an attacker's proxy | Every change that moves scan traffic asks for step-up (critical tier, never off), on top of the permission check and the audit. |
 | Silent change | Audit on pool create/update/delete, endpoint list and credential changes, endpoint enable/disable/reset, sensor network path, quarantine. |
 | Unconfined sensor goes direct | Pool jobs only to sensors reporting `egress.upstream@1` and `net.confined@1`. |
 | Task verdicts poisoning another pool or endpoint | A job's verdict only charges the endpoints the platform recorded when it handed that job out (never an id from the result), once per lease epoch, for the sensor holding it; the record joins the command and the pool on the command's tenant. |
