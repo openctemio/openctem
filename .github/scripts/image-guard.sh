@@ -10,11 +10,13 @@
 #   2. non-root: the image config names a user that is not root;
 #   3. no setuid/setgid file anywhere in the filesystem;
 #   4. no HIGH/CRITICAL advisory with a fix in an OS package (trivy): a base
-#      image refresh fixes those. Advisories in application dependencies are
+#      image refresh fixes those. A fix not yet published for the image's own
+#      architecture only warns (image-guard-os.sh). Advisories in application dependencies are
 #      listed as warnings; govulncheck and npm audit gate them in API/Web CI.
 # Needs docker and trivy on PATH.
 # IMAGE_GUARD_REPORT=<file>: also append one JSON line per fixable HIGH/CRITICAL
-# advisory (OS and application) to the file, for early-warning.sh. The gates
+# advisory (OS and application) to the file, for early-warning.sh, with
+# fix_published (false: the fix is not yet published for the image's arch). The gates
 # above are unchanged by it.
 set -euo pipefail
 comp="$1" img="$2"
@@ -79,17 +81,15 @@ if [ "$db_ok" != 1 ]; then
   exit 1
 fi
 
-if [ -n "${IMAGE_GUARD_REPORT:-}" ]; then
-  for t in os library; do
-    trivy image --quiet --skip-db-update --scanners vuln --pkg-types "$t" --ignore-unfixed --severity HIGH,CRITICAL --format json "$img" |
-      jq -c --arg c "$comp" --arg k "$t" '.Results[]? | .Target as $t | .Vulnerabilities[]? | {component: $c, target: $t, pkg: .PkgName, installed: .InstalledVersion, fixed: .FixedVersion, id: .VulnerabilityID, severity: .Severity, kind: $k}' \
-      >>"$IMAGE_GUARD_REPORT" || true
-  done
+# OS packages: image-guard-os.sh fails only for fixes that exist for this
+# image's architecture (it also writes the OS lines of IMAGE_GUARD_REPORT).
+if ! bash "$(dirname "$0")/image-guard-os.sh" "$comp" "$img"; then
+  fail=1
 fi
-
-if ! trivy image --quiet --skip-db-update --scanners vuln --pkg-types os --ignore-unfixed \
-  --severity HIGH,CRITICAL --exit-code 1 --format table "$img"; then
-  bad "OS packages with fixable HIGH/CRITICAL advisories (refresh the base image)"
+if [ -n "${IMAGE_GUARD_REPORT:-}" ]; then
+  trivy image --quiet --skip-db-update --scanners vuln --pkg-types library --ignore-unfixed --severity HIGH,CRITICAL --format json "$img" |
+    jq -c --arg c "$comp" '.Results[]? | .Target as $t | .Vulnerabilities[]? | {component: $c, target: $t, pkg: .PkgName, installed: .InstalledVersion, fixed: .FixedVersion, id: .VulnerabilityID, severity: .Severity, kind: "library", fix_published: true}' \
+    >>"$IMAGE_GUARD_REPORT" || true
 fi
 lib=$(trivy image --quiet --skip-db-update --scanners vuln --pkg-types library --ignore-unfixed \
   --severity HIGH,CRITICAL --format json "$img" |
