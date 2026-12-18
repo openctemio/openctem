@@ -60,7 +60,7 @@ func TestSetPolicy_TightenNowRelaxLater(t *testing.T) {
 // lowering whose time has come is in force and stays.
 func TestCancelPending(t *testing.T) {
 	now := time.Now()
-	var s FindingApprovalSettings
+	s := FindingApprovalSettings{FPApproval: FPApprovalAll}
 	if err := s.SetFPApproval(FPApprovalOff, now); err != nil {
 		t.Fatal(err)
 	}

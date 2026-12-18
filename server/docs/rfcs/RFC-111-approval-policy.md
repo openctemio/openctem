@@ -97,6 +97,13 @@ with the finding kinds (§7).
 - The accepted-risk floors bind the policy table; the organization's risk acceptance level (§15) gives
   `single` to a person's own request on one finding the same way the false-positive level does.
 - A rule or a task exception decides many findings, including future ones for a rule: never `single`.
+  *Amended 2026-12-17 (blocking rules off by default, research note 549 OD-6 and F22):* a rule follows the
+  same levels as single decisions (the false-positive level for a false-positive rule, the risk acceptance
+  level otherwise, judged on the worst finding it matches): where the level lets its requester decide alone
+  (they may approve rules, the rule was made by a person, they own no matched asset) the rule is stamped
+  `single` and approved at once by its requester, recorded as decided alone. An organization cell above the
+  platform default still raises it. Automation never approves its own rule, and the sole owner's own
+  approval keeps its reason and code. A task exception takes the highest member tier under the levels.
 - `single` is never available to a requester who owns the finding's asset (§4).
 
 ### 3.2 The organization's policy
@@ -199,6 +206,10 @@ threshold), `exploit_validated`, `exposure_raised` (the asset became internet-ex
 - It creates one `approval_batches` row and one pending finding request per open primary member, linked by
   `batch_id`. Members that cannot make the move, or already have a pending request, are listed as skipped.
 - **Tier:** the highest member tier, never below `peer`; the exclusions are the union over members.
+  *Amended 2026-12-17 (blocking rules off by default):* the highest member tier under the organization's
+  levels: when every member may be decided alone by the requester (tier `single` for each, the requester
+  holds `findings:approve` through a person's session), the group is decided alone at once, each member a
+  single-person decision; otherwise `peer` or above as before.
 - **Per-member caps:** each member's end is the earlier of the requested end and that member's cap; the
   preview lists every member with its tier and end.
 - **One decision:** `POST /api/v1/approvals/batches/{id}/approve | reject | cancel`. Sign-offs are on the
@@ -305,13 +316,13 @@ Owner decision (2026-10-23): whether an accepted risk needs one or two people is
 with the same three levels and the same guardrails as the false-positive level, in one "Approval policy"
 setting. This replaces "four-eyes on an accepted risk can never be turned off".
 
-**Levels** (`finding_approvals.accept_approval`, default `all`):
+**Levels** (`finding_approvals.accept_approval`; default `all` until §16 made it `off`):
 
 | Level | Who decides an accepted risk on one finding |
 |---|---|
-| `all` (default; also unset or unknown) | a second person, by the policy table (§3.1) |
+| `all` (also an unknown value) | a second person, by the policy table (§3.1) |
 | `high_and_above` | the requester alone unless the finding is material: critical or high, KEV, P0 or P1, EPSS at or above the threshold, a validated exploit, or a crown-jewel or internet-exposed asset (the false-positive classifier, `MaterialForFalsePositive`) |
-| `off` | the requester alone |
+| `off` (default, also unset, since §16) | the requester alone |
 
 **What stays mandatory** when one person decides: the requester holds `findings:approve`, has the finding in
 their data scope and does not own its asset; a closure reason code and a note; an end within the
@@ -349,3 +360,24 @@ in the write transaction.
 Migration `003349_single_person_acceptance_review` extends the single-person review triggers to accepted
 risks and indexes the decisions one person made for the digest.
 
+## 16. Amendment (2026-12-17): one person decides by default
+
+Owner decision (2026-12-17): every rule that blocks work by policy is off by default; an organization
+that needs it tighter turns it on. For this policy:
+
+- An organization that never saved `fp_approval` or `accept_approval` reads `off` for it
+  (`tenant.FPApprovalDefault`). A saved level, `all` included, is kept exactly as saved. The default lives in
+  code: nothing is written for an organization that never chose, and there is no data migration.
+- What follows the two levels follows the default too: false positives, accepted risks, severity
+  downgrades, asset risk lowering, bulk dismissals, and accepting or dismissing a high or critical exposure
+  or leaked credential (which used to ask a second person whatever the level).
+- The floors of §15 do not change: the requester holds `findings:approve`, has the finding in their data scope
+  and does not own its asset; suppression rules, group exceptions, bulk status moves, imports, API keys, MCP
+  tokens and requests made by automation or AI still wait for a second person; the sole member's acceptance
+  still goes through self-approval; lowering a saved level still waits 24 hours and tells the approvers.
+- Recorded instead: the audit entry of a decision made alone carries `decided_alone`, `rule` and `policy`
+  (the level); exposure dispositions decided alone are `exposure.disposition_decided_alone` (High); the
+  findings list filter `decided_alone` lists the findings whose current false positive or accepted risk one
+  person decided.
+- Turn it on: Settings > Approvals > False positive or Risk acceptance, "Always" or "Only for serious
+  findings" (`PATCH /api/v1/organization/settings/finding-approvals`).

@@ -38,6 +38,11 @@ export interface GroupExceptionPreview {
   members: GroupExceptionPreviewMember[]
   included: number
   skipped: number
+  /**
+   * The organization's levels let the caller decide every member alone:
+   * requesting applies the exception at once (tier single).
+   */
+  decided_alone?: boolean
 }
 
 /** Body of the preview and of the request. */

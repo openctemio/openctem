@@ -58,14 +58,16 @@ func TestAllowInTrustConfig_RefusesAnUnapprovedRepository(t *testing.T) {
 	}
 }
 
-// The gate the server wires (SetAllowRepositoryGate(ApprovedRepositoryGate)):
-// a configuration naming its owners and repositories already admitted the
-// refused project; an all-projects configuration passes only a project it
-// has approved (owner or repository), never a pending, new or blocked one.
+// The store-less gate: a configuration naming its owners and repositories
+// already admitted the refused project; an all-projects configuration that
+// holds new projects passes only a project it has approved (owner or
+// repository); one that accepts new projects passes any project (its next
+// run is accepted anyway). Blocks are read by NewApprovedRepositoryGate.
 func TestApprovedRepositoryGate(t *testing.T) {
 	named := &cirun.TrustConfig{Rules: cirun.Rules{Owners: []string{"acme"}}}
-	all := &cirun.TrustConfig{Rules: cirun.Rules{AllRepositories: true,
+	all := &cirun.TrustConfig{Rules: cirun.Rules{AllRepositories: true, NewRepositories: cirun.NewRepositoriesHold,
 		Owners: []string{"acme"}, Repositories: []string{"data/api", "tools/**"}}}
+	accept := &cirun.TrustConfig{Rules: cirun.Rules{AllRepositories: true}}
 	cases := []struct {
 		name string
 		cfg  *cirun.TrustConfig
@@ -80,6 +82,8 @@ func TestApprovedRepositoryGate(t *testing.T) {
 		{"all projects: a stranger's project", all, "stranger/app", false},
 		{"all projects: another project of an unapproved group", all, "data/other", false},
 		{"all projects: no repository on the record", all, "", false},
+		{"accept new projects: a project not seen yet", accept, "stranger/app", true},
+		{"accept new projects: no repository on the record", accept, "", false},
 	}
 	for _, c := range cases {
 		got, err := ApprovedRepositoryGate(context.Background(), shared.NewID(), c.cfg, c.repo)
@@ -89,13 +93,14 @@ func TestApprovedRepositoryGate(t *testing.T) {
 	}
 }
 
-// With the server's gate wired, an all-projects configuration refuses the
-// one-click fix for a project it has not approved, before anything changes.
+// With the gate wired, an all-projects configuration that holds new projects
+// refuses the one-click fix for a project it has not approved, before
+// anything changes.
 func TestAllowInTrustConfig_ServerGateRefusesAStrangerOnAllProjects(t *testing.T) {
 	cfgID := shared.NewID()
 	repo := allowRepo{
 		cfg: cirun.TrustConfig{ID: cfgID, Issuer: "https://gitlab.example.com",
-			Rules: cirun.Rules{AllRepositories: true, Owners: []string{"acme"}}},
+			Rules: cirun.Rules{AllRepositories: true, NewRepositories: cirun.NewRepositoriesHold, Owners: []string{"acme"}}},
 		ref: cirun.TokenRefusal{Repository: "stranger/app", Ref: "refs/heads/evil", Issuer: "https://gitlab.example.com",
 			Configs: []cirun.RefusalConfig{{ID: cfgID.String(), Code: cirun.RefuseRef}}},
 	}

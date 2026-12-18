@@ -31,7 +31,7 @@ func TestClosureLoosenedParams(t *testing.T) {
 		t.Errorf("params = %+v", kv.Params)
 	}
 	unset := notificationdom.Msg("x", closureLoosenedParams(tenantdom.ClosureSettings{}, "t")...)
-	if m, _ := unset.Params["mode"].(*notificationdom.Message); m == nil || m.Code != "settings.closing_mode.review" {
+	if m, _ := unset.Params["mode"].(*notificationdom.Message); m == nil || m.Code != "settings.closing_mode.auto" {
 		t.Errorf("unset mode = %+v", unset.Params["mode"])
 	}
 }

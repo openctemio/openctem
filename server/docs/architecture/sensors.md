@@ -1481,10 +1481,10 @@ Each segment runs through the v1 pipeline with the v2 options:
   candidates are open findings of that tool on the touched assets, with no
   branch, not reported by this run, and last seen by a v2 run of the same
   scan profile (a v1 or imported sighting is never a candidate). The blinding
-  guard applies. `INGEST_COVERAGE_AUTO_RESOLVE` = `dry_run` (default: log,
+  guard applies. `INGEST_COVERAGE_AUTO_RESOLVE` = `dry_run` (log,
   `findings_coverage_auto_resolve_total{mode,result}` and an
   `ingest.coverage_auto_resolve_dry_run` audit entry listing the findings, no
-  state change), `enforce` or its alias `tenant` (applies each organization's
+  state change), `enforce` (the default) or its alias `tenant` (applies each organization's
   [closing mode](finding-verification-plan.md#closing-mode): closes the findings
   the tier rule allows as `auto_fixed`, `fixed` / `covered_scan`, audited as
   `ingest.coverage_auto_resolved`, and records the rest as proposals) or `off`.
@@ -1574,7 +1574,7 @@ compose and single-replica installs do.
 | `SENSOR_PROTOCOL_V2_RESULTS` | `true` | Mount `/api/v2/sensor`, process v2 jobs, advertise on the heartbeat. `false` unmounts it; v2 jobs already queued wait until it is on again. |
 | `SENSOR_V2_BLINDING_RATIO` | `0.5` | Blinding guard ratio. |
 | `SENSOR_V2_BLINDING_MIN_FINDINGS` | `100` | Blinding guard floor. |
-| `INGEST_COVERAGE_AUTO_RESOLVE` | `dry_run` | Platform ceiling of coverage-scoped auto-resolve of non-repository findings: `off`, `dry_run` or `enforce` (alias `tenant`: each organization's closing mode decides). Keep `dry_run`: enforcement is postponed until the closure evaluator ships (decision D-22); this path cannot see template, port or authentication coverage. |
+| `INGEST_COVERAGE_AUTO_RESOLVE` | `enforce` | Platform ceiling of coverage-scoped auto-resolve of non-repository findings: `enforce` (alias `tenant`: each organization's closing mode decides; critical, P0 and KEV findings are proposed, not closed), `dry_run` or `off` (the operator's opt-out: nothing closes). |
 | `INGEST_MAX_PENDING_PER_TENANT` | `100` | Queue depth per tenant. |
 | `INGEST_MAX_QUEUED_BYTES_PER_TENANT` | `1073741824` | Decoded payload bytes (`payload_bytes`) of a tenant's unfinished sensor jobs; a segment that would pass it gets `429 queue-full` with a drain-based `Retry-After` (a started report may go to twice it). Unreadable: `503`. `0` disables. |
 
@@ -2647,15 +2647,22 @@ and narrows dispatch:
   templates, to any sensor, whatever its own policy allows. Sensors without a
   local policy (legacy ceiling: both on, Q4 (a)) are therefore safe from this
   release without a host change. Where it applies:
-  - scan create and update refuse `allow_interactsh: true` (boolean or the
-    string `"true"`) and a non-empty `custom_template_ids` with
-    `SENSOR_OPT_IN_DISABLED` (400);
-  - trigger of an existing scan: `allow_interactsh` is removed for that run
-    (the stored scan is untouched; the run carries a warning), and a scan with
+  - out-of-band callbacks are never a reason to refuse a scan (a scan runs
+    what is supported): scan create and update keep `allow_interactsh` as
+    the author saved it, and every run of the scan removes it (the stored
+    scan is untouched; the run carries the warning "allow_interactsh was
+    removed for this run"); `POST /api/v1/commands` removes it from a scan
+    payload (`config`, `scanner_config`) and answers the same text in
+    `notices`, also recorded on the `command.created` audit entry. The
+    callbacks themselves stay off: target data would go to a callback
+    server;
+  - custom templates are refused while their switch is off: scan create and
+    update refuse a non-empty `custom_template_ids` with
+    `SENSOR_OPT_IN_DISABLED` (400), the trigger of an existing scan with
     custom templates is refused (running it without them would run the
-    scanner's default set, wider than what the author chose);
-  - `POST /api/v1/commands` refuses a scan payload asking for either (in
-    `config`, `scanner_config` or `custom_templates`);
+    scanner's default set, wider than what the author chose), and
+    `POST /api/v1/commands` refuses a scan payload carrying them
+    (`custom_template_ids` in a config, or `custom_templates`);
   - dispatch (`command.WithOptInPolicy`) withholds such commands from every
     sensor (claim by id: `ErrOptInDisabled`), the backstop for commands queued
     before the release; they expire. An unreadable setting withholds.
@@ -2688,7 +2695,10 @@ and narrows dispatch:
   wildcard entry as both the name and `*.name`; entries the sensor would
   refuse to load, such as loopback or metadata addresses, are left out and
   counted). Active network and name exclusions become `targets.deny` in both
-  cases. The scope part is read only for a caller with
+  cases. Custom templates and out-of-band callbacks follow the platform:
+  the template writes `allow_custom_templates: true` (the sensor reads an
+  absent key as false; `false` keeps them off on that host) and leaves
+  `allow_interactsh` commented out (absent follows the platform). The scope part is read only for a caller with
   `attack_surface:scope:read` (`handler.SensorPolicyPrefill`); others get the
   zones. Tools come from the sensor; custom templates and interactsh are off.
   The prefill is text a person reviews: the host writes the file and the

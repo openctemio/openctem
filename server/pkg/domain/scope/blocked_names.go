@@ -98,6 +98,10 @@ type NameException struct {
 	Name       string
 	Subdomains bool
 	ExpiresAt  time.Time
+	// VerifiedDomain: the exception is the organization's own verified
+	// domain (DNS proof), not a platform owner's grant (research note 549
+	// S25): it covers the domain and its subdomains while the proof holds.
+	VerifiedDomain bool
 }
 
 // covers reports whether e lifts the rule for host (a wildcard entry *.host
@@ -215,6 +219,52 @@ func (p *NamePolicy) governmentDenied(tenant shared.ID, host string, wildcard bo
 		}
 	}
 	return true
+}
+
+// GovernmentLiftedByDomain returns the organization's verified domain that
+// lifts the government rule for host, when one does (and no platform
+// exception already covers it). Used to record the domain proof next to the
+// scope change it allowed.
+func (p *NamePolicy) GovernmentLiftedByDomain(tenant shared.ID, host string) (string, bool) {
+	_, host = splitDomainWildcard(strings.ToLower(strings.TrimSpace(host)))
+	if p == nil || tenant.IsZero() || host == "" || governmentRoot(host) == "" {
+		return "", false
+	}
+	st := p.state()
+	if st.snap.GovernmentRuleOff {
+		return "", false
+	}
+	now := p.now()
+	for _, e := range st.byTenant[tenant] {
+		if now.Before(e.ExpiresAt) && !e.VerifiedDomain && e.covers(host, false) {
+			return "", false
+		}
+	}
+	for _, e := range st.byTenant[tenant] {
+		if now.Before(e.ExpiresAt) && e.VerifiedDomain && e.covers(host, false) {
+			return e.Name, true
+		}
+	}
+	return "", false
+}
+
+// PlatformNamePolicy returns the policy set at start-up, or nil.
+func PlatformNamePolicy() *NamePolicy { return platformNames.Load() }
+
+// GovernmentDomainSQLPattern is a PostgreSQL regular expression that matches
+// every domain the built-in rule may cover (a superset: callers check each
+// match with NormalizeExceptionName), built from the same suffix lists.
+func GovernmentDomainSQLPattern() string {
+	slds := make([]string, 0, len(governmentSLDs))
+	for s := range governmentSLDs {
+		slds = append(slds, s)
+	}
+	slices.Sort(slds)
+	names := make([]string, 0, len(deniedNames))
+	for _, n := range deniedNames {
+		names = append(names, strings.ReplaceAll(n, ".", `\.`))
+	}
+	return `(^|\.)(gov|mil)$|\.(` + strings.Join(slds, "|") + `)\.[a-z]{2}$|(^|\.)(` + strings.Join(names, "|") + `)$`
 }
 
 // operatorNames are the operator's console names (nil policy: none).

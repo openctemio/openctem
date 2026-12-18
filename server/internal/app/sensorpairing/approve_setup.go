@@ -10,8 +10,9 @@ package sensorpairing
 //   - Trusted: only for a request that attached to a console expectation of
 //     this organization (the admin made the code and put it in the command),
 //     never for a sensor-started code (/activate), an enrollment token, a
-//     shared sensor or a re-pair; only for profiles without credentials and
-//     push ingest (sensordom.TrustableAtApproval); needs sensors:grant:widen
+//     shared sensor or a re-pair; only for profiles without credentials
+//     (sensordom.TrustableAtInteractiveApproval: the scanners without
+//     credentials, the AI worker and the collector); needs sensors:grant:widen
 //     and the widening approver; the approval's verified step-up is the
 //     re-authentication. Audited as sensor.grant_changed, high, every
 //     administrator notified, like a promotion.
@@ -82,7 +83,7 @@ type zonePlan struct {
 
 // authorizeTrust checks a Trusted approval before anything is written.
 func (s *Service) authorizeTrust(ctx context.Context, actor Actor, p *sensordom.Pairing, profile string, stepUpVerified bool) error {
-	if s.hook == nil || !TrustEligible(p, actor.TenantID) || !sensordom.TrustableAtApproval(profile) {
+	if s.hook == nil || !TrustEligible(p, actor.TenantID) || !sensordom.TrustableAtInteractiveApproval(profile) {
 		return ErrTrustNotAllowed
 	}
 	return s.hook.AuthorizeTrust(ctx, grantActor(actor, stepUpVerified))

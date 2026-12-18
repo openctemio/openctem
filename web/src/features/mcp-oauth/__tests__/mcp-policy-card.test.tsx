@@ -1,6 +1,6 @@
 /**
  * The organization's AI policy: the TLP limit is shown and sent back on
- * save, the comment-adding write scope can be allowed, which applications
+ * save, the comment-adding write scope is allowed by default and can be taken away, which applications
  * may connect is not part of this form, and it is translated.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -74,8 +74,31 @@ describe('MCP policy card', () => {
     expect(sent).not.toHaveProperty('client_hosts')
   })
 
-  it('offers the comment scope, off by default, and sends it when allowed', async () => {
+  it('allows the comment scope by default and stores a narrower choice as listed', async () => {
     renderCard()
+    const comment = screen.getByRole('checkbox', {
+      name: /Add comments to findings, each one confirmed by you/,
+    })
+    expect(comment).toBeChecked()
+    // Taking the write scope away narrows the policy: it saves without asking.
+    fireEvent.click(comment)
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    expect((patch.mock.calls[0][1] as { scopes: string[] }).scopes).toEqual([
+      'mcp:findings.read',
+      'mcp:pentest.read',
+    ])
+  })
+
+  it('asks before giving a write scope back, and stores every scope as the empty list', async () => {
+    render(
+      <I18nProvider locale="en">
+        <McpPolicyCard
+          policy={{ ...policy, scopes: ['mcp:findings.read', 'mcp:pentest.read'] }}
+          canEdit
+        />
+      </I18nProvider>
+    )
     const comment = screen.getByRole('checkbox', {
       name: /Add comments to findings, each one confirmed by you/,
     })
@@ -87,11 +110,7 @@ describe('MCP policy card', () => {
     expect(patch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Save wider policy' }))
     await waitFor(() => expect(patch).toHaveBeenCalled())
-    expect((patch.mock.calls[0][1] as { scopes: string[] }).scopes).toEqual([
-      'mcp:findings.comment',
-      'mcp:findings.read',
-      'mcp:pentest.read',
-    ])
+    expect((patch.mock.calls[0][1] as { scopes: string[] }).scopes).toEqual([])
   })
 
   it('needs at least one read scope', () => {

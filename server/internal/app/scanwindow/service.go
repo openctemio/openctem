@@ -15,6 +15,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	swdom "github.com/openctemio/openctem/server/pkg/domain/scanwindow"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
@@ -83,6 +84,7 @@ type Service struct {
 	scope     DataScope
 	audit     AuditLogger
 	totp      TOTPVerifier
+	stepUp    shared.RecentAuthGate
 	admins    AdminDirectory
 	inApp     InAppNotifier
 	channels  ChannelEnqueuer
@@ -103,9 +105,14 @@ func (s *Service) SetAssets(a AssetPreview, scope DataScope) { s.assets, s.scope
 // SetAudit wires the audit log.
 func (s *Service) SetAudit(a AuditLogger) { s.audit = a }
 
-// SetTOTP wires the second factor of overrides (none: overrides are
-// refused).
+// SetTOTP wires the authenticator check of an override that sends a code.
 func (s *Service) SetTOTP(totp TOTPVerifier) { s.totp = totp }
+
+// SetStepUpGate wires the session re-verification an override without a
+// code needs (research note 549 OD-11): any factor the re-verification
+// dialog accepts (passkey, password with a code, a fresh sign-in). With
+// neither this nor SetTOTP every override is refused.
+func (s *Service) SetStepUpGate(g shared.RecentAuthGate) { s.stepUp = g }
 
 // SetNotifications wires who hears about overrides.
 func (s *Service) SetNotifications(admins AdminDirectory, inApp InAppNotifier, channels ChannelEnqueuer) {
@@ -493,6 +500,29 @@ func (s *Service) ListOverrides(ctx context.Context, tenantID shared.ID) ([]*swd
 	return s.overrides.ListRecent(ctx, tenantID, 50)
 }
 
+// proveOverride checks the caller proved it is them for this override: a
+// fresh authenticator code when one is sent, otherwise a re-verification of
+// the session at the critical tier with any factor the person has (research
+// note 549 OD-11; the console's re-verification dialog answers
+// STEP_UP_REQUIRED). Nothing configured: refused.
+func (s *Service) proveOverride(ctx context.Context, uid shared.ID, code string, actx auditapp.AuditContext) error {
+	if code != "" && s.totp != nil {
+		err := s.totp.VerifyFreshTOTP(ctx, uid.String(), code)
+		if errors.Is(err, swdom.ErrOverrideBadCode) {
+			s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionScanWindowOverrideRefused, auditdom.ResourceTypeScanWindowOverride, "", "invalid authenticator code").
+				WithMessage("Scan window override refused: the authenticator code is not valid"))
+		}
+		return err
+	}
+	if s.stepUp != nil {
+		return stepup.Require(ctx, s.stepUp, uid.String(), stepup.TierCritical)
+	}
+	if s.totp == nil {
+		return shared.NewDomainError("STEP_UP_UNAVAILABLE", "overrides are not available: no re-verification is configured", shared.ErrForbidden)
+	}
+	return swdom.ErrOverrideBadCode
+}
+
 // OverrideInput starts an override.
 type OverrideInput struct {
 	TenantID        shared.ID
@@ -531,17 +561,7 @@ func (s *Service) CreateOverride(ctx context.Context, in OverrideInput, actx aud
 	if err != nil {
 		return nil, err
 	}
-	if s.totp == nil {
-		return nil, shared.NewDomainError("STEP_UP_UNAVAILABLE", "overrides are not available: no second factor check is configured", shared.ErrForbidden)
-	}
-	if in.TOTPCode == "" {
-		return nil, swdom.ErrOverrideBadCode
-	}
-	if err := s.totp.VerifyFreshTOTP(ctx, uid.String(), in.TOTPCode); err != nil {
-		if errors.Is(err, swdom.ErrOverrideBadCode) {
-			s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionScanWindowOverrideRefused, auditdom.ResourceTypeScanWindowOverride, "", "invalid authenticator code").
-				WithMessage("Scan window override refused: the authenticator code is not valid"))
-		}
+	if err := s.proveOverride(ctx, uid, in.TOTPCode, actx); err != nil {
 		return nil, err
 	}
 	if err := s.overrides.Create(ctx, o); err != nil {

@@ -212,8 +212,12 @@ export function GroupExceptionDialog({
   }, [open, targetKey, status, reason, expiresIso, expiryValid])
 
   const evaluation = preview?.evaluation
-  // A group always waits for a second person, so its note is always required.
-  const minNote = noteMinLength({ can_decide_alone: false, material: true, evaluation })
+  // A group another person decides always needs a note; one the caller
+  // decides alone needs what its members ask for (none when not serious).
+  const decidedAlone = !!preview?.decided_alone
+  const minNote = decidedAlone
+    ? (evaluation?.min_note_length ?? 0)
+    : noteMinLength({ can_decide_alone: false, material: true, evaluation })
   const noteLength = note.trim().length
   const noteTooShort = noteLength > 0 && noteLength < minNote
   const included = preview?.included ?? 0
@@ -268,13 +272,21 @@ export function GroupExceptionDialog({
         ...(expiresIso ? { expires_at: expiresIso } : {}),
         ...(needsConfirm ? { approved: true } : {}),
       })
-      toast.success(t('findingApprovals.group.requested', 'Exception requested'), {
-        description: t(
-          'findingApprovals.group.requestedDesc',
-          '{count, plural, one {# finding waits} other {# findings wait}} for one decision ({tier}).',
-          { count: batch.member_count, tier: tierLabel(t, batch.tier) }
-        ),
-      })
+      if (batch.status === 'approved') {
+        toast.success(t('findingApprovals.group.appliedAlone'), {
+          description: t('findingApprovals.group.appliedAloneDesc', undefined, {
+            count: batch.member_count,
+          }),
+        })
+      } else {
+        toast.success(t('findingApprovals.group.requested', 'Exception requested'), {
+          description: t(
+            'findingApprovals.group.requestedDesc',
+            '{count, plural, one {# finding waits} other {# findings wait}} for one decision ({tier}).',
+            { count: batch.member_count, tier: tierLabel(t, batch.tier) }
+          ),
+        })
+      }
       reset()
       onOpenChange(false)
       await onCreated?.(batch)
@@ -521,7 +533,9 @@ export function GroupExceptionDialog({
             {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {needsConfirm
               ? t('findingApprovals.group.submitConfirmed', 'Confirm and request')
-              : t('findingApprovals.group.submit', 'Request exception')}
+              : decidedAlone
+                ? t('findingApprovals.group.submitAlone')
+                : t('findingApprovals.group.submit', 'Request exception')}
           </Button>
         </DialogFooter>
       </DialogContent>

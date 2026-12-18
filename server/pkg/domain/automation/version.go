@@ -270,7 +270,8 @@ var (
 func (r RiskClass) NeedsStepUp() bool { return r == RiskElevated || r == RiskHigh }
 
 // NeedsSecondApprover reports whether a version of this class goes live only
-// once a second person with the publish permission approves it.
+// once a second person with the publish permission approves it, when the
+// organization asks for one (WorkflowService.needsSecondApprover).
 func (r RiskClass) NeedsSecondApprover() bool { return r == RiskHigh }
 
 // String is for logs.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  branchChoices,
   branchRules,
   privateRangesInConsole,
   causesApplied,
@@ -70,8 +71,15 @@ describe('repoRules', () => {
   })
 })
 
+describe('branchChoices', () => {
+  it('offers every branch first (the default) for every provider', () => {
+    expect(branchChoices('gitlab')).toEqual(['all', 'protected', 'default'])
+    expect(branchChoices('github')).toEqual(['all', 'default'])
+  })
+})
+
 describe('branchRules', () => {
-  it('defaults to protected refs and maps the other choices', () => {
+  it('maps each choice to its rules', () => {
     expect(branchRules('protected', 'main')).toEqual({ refs: [], require_protected_ref: true })
     expect(branchRules('default', 'develop')).toEqual({
       refs: ['develop'],
@@ -305,5 +313,29 @@ describe('private address help', () => {
     expect(privateAllowText(t, false)).toContain('OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS')
     expect(privateAllowText(t, true)).toContain('platform console')
     expect(privateAllowText(t, true)).not.toContain('OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS')
+  })
+})
+
+describe('a project waiting in New repositories', () => {
+  const pending: CITokenRefusal = {
+    at: '',
+    reasons: ['repository_pending_approval'],
+    repository: 'Team-A/App',
+  }
+  const hold = { all_repositories: true, new_repositories: 'hold' } as FixRules
+
+  it('offers approving the project and its group', () => {
+    expect(refusalFixes(pending, hold)).toEqual([
+      { kind: 'approveProject', value: 'team-a/app' },
+      { kind: 'approveGroup', value: 'team-a' },
+    ])
+  })
+
+  it('reads as allowed once the project or group is listed, or new projects are accepted', () => {
+    expect(causesApplied(pending, hold)).toBe(false)
+    expect(causesApplied(pending, { ...hold, owners: ['team-a'] })).toBe(true)
+    expect(causesApplied(pending, { ...hold, repositories: ['team-a/app'] })).toBe(true)
+    expect(causesApplied(pending, { all_repositories: true } as FixRules)).toBe(true)
+    expect(refusalFixes(pending, { all_repositories: true } as FixRules)).toEqual([])
   })
 })

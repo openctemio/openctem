@@ -44,8 +44,20 @@ func newFindingApprovalHarness(t *testing.T, configure ...func(*finding.Vulnerab
 }
 
 // tenantWithFindings is a tenant whose findings, requests and timeline are
-// removed before the tenant itself.
+// removed before the tenant itself. It saved "Always" for both approval
+// levels (a second person decides false positives and accepted risks), the
+// organization these route tests were written for; a test of the
+// never-saved default uses tenantWithDefaultLevels.
 func (h *findingApprovalHarness) tenantWithFindings() string {
+	id := h.tenantWithDefaultLevels()
+	h.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{finding_approvals}',
+		'{"fp_approval":"all","accept_approval":"all"}'::jsonb) WHERE id = $1`, id)
+	return id
+}
+
+// tenantWithDefaultLevels is tenantWithFindings for an organization that
+// never saved an approval level (the default: one person decides).
+func (h *findingApprovalHarness) tenantWithDefaultLevels() string {
 	id := h.tenant()
 	h.t.Cleanup(func() {
 		ctx := context.Background()

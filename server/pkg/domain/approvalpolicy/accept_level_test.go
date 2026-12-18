@@ -56,18 +56,28 @@ func TestEvaluate_AcceptLevelGatesAcceptedRisk(t *testing.T) {
 	}
 }
 
-// No bypass: whatever the level, nothing but a person's own request on one
-// finding, by a holder of the approve permission who does not own the
-// asset, decides alone. Suppression rules, automation (actor) requests,
-// requesters without the permission, asset owners and group decisions keep
-// a second person.
+// No bypass: whatever the level, only a person's own request, by a holder
+// of the approve permission who does not own the asset, decides alone. A
+// suppression rule follows the same level (research note 549 OD-6), with the
+// same exceptions; automation (actor) requests, requesters without the
+// permission, asset owners and group decisions keep a second person.
 func TestEvaluate_AcceptLevelNoBypass(t *testing.T) {
 	people := ids(3)
 	for _, level := range []string{FPLevelOff, FPLevelHighAndAbove} {
 		rule := Evaluate(Policy{}, Request{Kind: KindRuleAccepted, Facts: low, RequesterID: people[0],
 			RequesterCanApprove: true, AcceptLevel: level, Approvers: pool(people)})
-		if rule.SinglePerson() || rule.Floor == TierSingle {
-			t.Fatalf("%s: an accepted-risk rule was decided alone", level)
+		if !rule.SinglePerson() || !hasReason(rule, ReasonRuleLevel) {
+			t.Fatalf("%s: an accepted-risk rule on a low finding must follow the level: tier %s", level, rule.Tier)
+		}
+		for name, r := range map[string]Request{
+			"no approve permission": {Kind: KindRuleAccepted, Facts: low, RequesterID: people[0], AcceptLevel: level, Approvers: pool(people)},
+			"automation":            {Kind: KindRuleAccepted, Facts: low, RequesterID: people[0], RequesterCanApprove: true, AutomationMade: true, AcceptLevel: level, Approvers: pool(people)},
+			"owns a matched asset":  {Kind: KindRuleAccepted, Facts: low, RequesterID: people[0], RequesterCanApprove: true, AssetOwners: people[:1], AcceptLevel: level, Approvers: pool(people)},
+			"level all":             {Kind: KindRuleAccepted, Facts: low, RequesterID: people[0], RequesterCanApprove: true, AcceptLevel: FPLevelAll, Approvers: pool(people)},
+		} {
+			if res := Evaluate(Policy{}, r); res.SinglePerson() {
+				t.Fatalf("%s, %s: an accepted-risk rule was decided alone", level, name)
+			}
 		}
 		actor := Evaluate(Policy{}, Request{Kind: KindAccepted, Facts: low, ActorMade: true,
 			AcceptLevel: level, Approvers: pool(people)})

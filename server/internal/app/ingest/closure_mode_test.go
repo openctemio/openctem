@@ -63,10 +63,10 @@ func TestEvaluateCommandCoverage_ClosingMode(t *testing.T) {
 			t.Fatalf("review: outcome %+v, repo resolved %v", out, repo.resolved)
 		}
 	})
-	t.Run("unset mode (existing organization) is review", func(t *testing.T) {
-		svc, repo, _, _ := closureCase(t, fixedClosure{})
+	t.Run("unset mode (never saved) is auto: the critical is proposed", func(t *testing.T) {
+		svc, repo, _, medium := closureCase(t, fixedClosure{})
 		out := svc.EvaluateCommandCoverage(ctx, shared.NewID(), shared.NewID())
-		if len(repo.resolved) != 0 || len(out.Proposed) != 2 {
+		if len(repo.resolved) != 1 || repo.resolved[0] != medium || len(out.Proposed) != 1 {
 			t.Fatalf("unset: outcome %+v", out)
 		}
 	})

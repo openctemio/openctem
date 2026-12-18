@@ -29,7 +29,7 @@ export function useClosureSettings(config?: SWRConfiguration) {
  * a change someone else made since the page loaded.
  */
 export async function updateClosureSettings(
-  payload: Pick<ClosureSettings, 'mode' | 'critical_auto_close'>,
+  payload: Pick<ClosureSettings, 'mode' | 'critical_auto_close' | 'proof_to_close'>,
   etag?: string
 ): Promise<ClosureSettings> {
   return put<ClosureSettings>(CLOSURE_SETTINGS_ENDPOINT, payload, {

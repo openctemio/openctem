@@ -93,6 +93,7 @@ import en_settings from './en/settings.json'
 import en_securityOverview from './en/securityOverview.json'
 import en_supportAccess from './en/supportAccess.json'
 import en_riskScore from './en/riskScore.json'
+import en_ruleSuggestions from './en/ruleSuggestions.json'
 import en_serverText from './en/serverText.json'
 import en_severity from './en/severity.json'
 import en_userMenu from './en/userMenu.json'
@@ -184,6 +185,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   programs: en_programs,
   reports: en_reports,
   riskScore: en_riskScore,
+  ruleSuggestions: en_ruleSuggestions,
   scanWindows: en_scanWindows,
   tenableSc: en_tenableSc,
   siemIntegration: en_siemIntegration,

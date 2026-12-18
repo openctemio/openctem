@@ -75,9 +75,11 @@ type PreviewResult struct {
 	Repository   string          `json:"repository_asset,omitempty"`
 	PipelineKey  string          `json:"pipeline_key,omitempty"`
 	ReplayKeyJTI bool            `json:"replay_key_from_jti"`
-	// PendingApproval: the configuration admits every project and this one
-	// is not approved yet; with admit_new_repositories its runs are admitted
-	// and it is listed for approval (not added to scope until approved).
+	// PendingApproval: the configuration admits every project and an
+	// administrator has not approved this one by hand; unless the
+	// configuration holds new projects it is accepted automatically on its
+	// first run (listed with a Block button and added to scope when the
+	// configuration manages scope).
 	PendingApproval bool `json:"pending_approval,omitempty"`
 }
 
@@ -150,12 +152,13 @@ func (s *Service) PreviewTrust(ctx context.Context, tenantID shared.ID, in Previ
 		out.Refusal = refusal
 		return out, nil
 	}
-	// An all-projects configuration admits only approved projects (the
-	// exchange's checkNewRepository). The draft's approvals are its owners
-	// and repositories; blocks and the ids of past sightings are not read.
+	// An all-projects configuration accepts a new project automatically, or
+	// holds it until approved (the exchange's checkNewRepository). The
+	// draft's approvals are its owners and repositories; blocks, automatic
+	// acceptances and the ids of past sightings are not read.
 	if cfg.Rules.AllRepositories {
 		if r := pendingRefusal(cfg, c); r != nil {
-			if !cfg.Rules.AdmitNewRepositories {
+			if cfg.Rules.HoldsNewRepositories() {
 				out.Refusal = &PreviewRefusal{Code: r.Code, Detail: r.Detail}
 				return out, nil
 			}

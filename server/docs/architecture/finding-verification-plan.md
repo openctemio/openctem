@@ -47,8 +47,8 @@ Each organization chooses how the platform closes findings without a person
 
 | `mode` | Meaning |
 |---|---|
-| `auto` | the platform closes per the tier rule below. New organizations start here |
-| `review` | every close the platform would make becomes a proposal for a person. An organization created before the setting existed has no mode and reads as `review` |
+| `auto` | the platform closes per the tier rule below. New organizations start here, and an organization that never saved a mode (created before the setting existed) reads as `auto` too (research note 549 OD-10) |
+| `review` | every close the platform would make becomes a proposal for a person. Also what applies when the policy cannot be read (fail closed) |
 | `off` | only a person closes findings |
 
 `critical_auto_close` (default false) lets a plain covered scan close critical, P0 and
@@ -80,10 +80,14 @@ In `auto`:
 mode or method never closes.
 
 **Platform ceiling.** `INGEST_COVERAGE_AUTO_RESOLVE` stays the operator's switch:
-`off` and `dry_run` (default) close nothing, whatever the organization chose; `enforce`
-(alias `tenant`) applies the closing mode to coverage auto-resolve of non-repository
-findings. The ceiling does not govern the other automatic closes below, which always
-apply the organization's mode.
+`enforce` (the default, alias `tenant`) applies the closing mode to coverage auto-resolve
+of non-repository findings; `off` and `dry_run` close nothing, whatever the organization
+chose, and are the operator's opt-out. `INGEST_SOURCE_RESOLVE` is the same switch for a
+connector's "mitigated" (default `enforce`). The ceiling does not govern the other
+automatic closes below, which always apply the organization's mode. Under `enforce`
+nothing bypasses the rule: critical, P0 and KEV findings a plain covered scan no longer
+sees are proposed, not closed (unless `critical_auto_close`), and the blinding guard
+still holds a run that would close too many at once.
 
 **Every automatic close goes through the rule** (shared implementation in
 `internal/app/closuremode`): the writer reads the organization's policy once per run, the
@@ -97,7 +101,8 @@ open and records nothing; `review` proposes every close; `auto` closes per the t
 | a clean full default-branch scan (repository findings) | `ci_default_branch` | `evaluateRepoCoverage` |
 | a full-coverage upload (`coverage=full`) | `covered_scan` | `findingimport/coverage.go` (receipt `coverage.note = proposed` when it only proposed) |
 | the software matcher sees another installed version (`version_changed`) | `source_reported` | `vulnmatch/service.go` |
-| a retest confirms the fix, with the retest setting `auto_resolve` on | `retest_verified` | `retest/closing_mode.go` (activity `closure_decision`) |
+| a connector reports the finding mitigated (Tenable.sc), under `INGEST_SOURCE_RESOLVE=enforce` | `source_reported` | `ingest/source_resolve.go` (output `findings_source_proposed`, audit `proposed`) |
+| a retest confirms the fix, with the retest setting `auto_resolve` on (the default when never saved) | `retest_verified` | `retest/closing_mode.go` (activity `closure_decision`) |
 
 The matcher's other kinds are not fix claims and stay outside the rule: `not_observed`
 only marks a finding stale, and `advisory_updated` reclassifies a finding as a detection
@@ -110,6 +115,15 @@ tiers cannot be read, nothing closes (review; tiers read as critical). The verif
 plan's `covered_scan` method uses the same rule. Confirming a `ci_default_branch` proposal
 records verification `covered_scan`; a `source_reported` one records `source_reported`; a
 `retest_verified` one records `retest`.
+
+## Proof needed to close
+
+`proof_to_close` in the same section (`none`, `critical`, `high`; empty is
+`none`) decides which tiers a person's resolve needs proof for
+(finding-status-lifecycle.md, "Evidence by risk"). The plan's `requirement`
+follows it: a tier the level does not cover asks for a note only. It applies
+at once; lowering it needs a recent authentication and tells the owners and
+administrators.
 
 ## Ready to close
 

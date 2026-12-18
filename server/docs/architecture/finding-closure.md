@@ -48,7 +48,7 @@ A completed scan command is evaluated once its reports are committed
 5. **Guard and mode.** The blinding guard holds a run that would close more
    than 100 findings and more than half of the tool's open findings on those
    assets. `INGEST_COVERAGE_AUTO_RESOLVE` decides what happens: `off`,
-   `dry_run` (default: logged, receipt and audit only) or `enforce`. With
+   `dry_run` (logged, receipt and audit only) or `enforce` (the default). With
    `enforce`, the organization's closing mode and the tier rule decide per
    finding (`closuremode.Split`, `DecideClosure`): close, propose to a person
    (Ready to close), or keep.
@@ -94,7 +94,9 @@ flowchart TD
   Every status a retest moves writes a `finding.status_changed` audit row in
   the settle transaction (high when it closes a critical, P0 or KEV finding).
 - A source's own "mitigated" state (`internal/app/ingest/source_resolve.go`,
-  operator switch `INGEST_SOURCE_RESOLVE`) does not read the closing mode yet.
+  operator switch `INGEST_SOURCE_RESOLVE`, default `enforce`) passes the
+  closing mode too (method `source_reported`): `auto` resolves, `review`
+  records a Ready to close proposal, `off` keeps the finding open.
 - A resolved finding that a later report sights again reopens to
   `confirmed` (to `new` if nobody had triaged it), unless it was closed as
   mitigated, a standing VEX statement says fixed, or the sighting is older

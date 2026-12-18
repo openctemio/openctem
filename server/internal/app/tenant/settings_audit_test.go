@@ -86,6 +86,21 @@ func TestSecurityChangeSeverity_AdminsTwoFactor(t *testing.T) {
 	}
 }
 
+// Turning off "high-risk automations need a second person" is a loosening
+// (audited high, the owners and administrators told); turning it on is not.
+func TestSecurityChangeSeverity_SecondApprover(t *testing.T) {
+	on, off := tenantdom.SecuritySettings{HighRiskSecondApprover: true}, tenantdom.SecuritySettings{}
+	if got := securityChangeSeverity(on, off); got != audit.SeverityHigh {
+		t.Errorf("second approver off: severity = %s, want high", got)
+	}
+	if got := securityChangeSeverity(off, on); got == audit.SeverityHigh || got == audit.SeverityCritical {
+		t.Errorf("second approver on: severity = %s, want normal", got)
+	}
+	if got := loosenedSummary(on, off); got == "" {
+		t.Error("the loosening notice must name the switch")
+	}
+}
+
 type recordedNotice struct {
 	params notificationdom.NotificationParams
 }

@@ -4,6 +4,7 @@ import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { useFindingApprovalSettings } from '@/features/findings/api/use-findings-api'
 import { FindingApprovalsForm } from '@/features/findings/components/finding-approvals-form'
+import { SecondApproverRow } from '@/features/organization/components/second-approver-row'
 import { Button } from '@/components/ui/button'
 import { SettingsPage, SettingsRow } from '@/features/shared'
 import { useScanGovernance } from '@/lib/api/scan-approval-hooks'
@@ -55,7 +56,12 @@ export default function ApprovalsSettingsPage() {
         settings={data}
         canEdit={canEdit}
         onSaved={(next) => void mutate(next, { revalidate: false })}
-        after={canSee(SCAN_APPROVAL) && <ScanApprovalRow />}
+        after={
+          <>
+            {canSee(SCAN_APPROVAL) && <ScanApprovalRow />}
+            <SecondApproverRow />
+          </>
+        }
       />
     </SettingsPage>
   )

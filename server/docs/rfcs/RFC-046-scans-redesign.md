@@ -442,6 +442,10 @@ Plan:
    exit-code fix. A later step (an administrator reviews the evaluator's dry-run counts, then
    enforces per tenant) replaces this step. No code, config or schedule
    switches it; `INGEST_COVERAGE_AUTO_RESOLVE` defaults to `dry_run`.
+   (Superseded 2026-12-17: the closing mode, the tier rule, Ready to close,
+   the template-release check and an explicit `coverage_type` shipped;
+   `INGEST_COVERAGE_AUTO_RESOLVE` now defaults to `enforce` and the
+   organization's closing mode decides.)
 4. Key on `last_seen_tool` (RFC-043 sightings later) instead of `tool_name`.
 5. With `partial` (P1.2): a test proves a partial run's failed tasks never
    resolve and its completed tasks resolve only their own targets (§3.3).

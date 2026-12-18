@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -19,20 +21,40 @@ import (
 // sourceResolveRepo records source-asserted resolve calls.
 type sourceResolveRepo struct {
 	stubFindingRepository
+	// The proposal methods a test does not override panic if called.
+	vulnerability.ClosureProposalRepository
 	calls   int
 	dryRuns []bool
 	tool    string
 	items   []vulnerability.SourceMitigation
 	tenant  shared.ID
 	match   []shared.ID
+	only    [][]shared.ID
+	// proposals are the Ready to close proposals the closing mode recorded.
+	proposals []vulnerability.ClosureProposalRecord
 }
 
 func (r *sourceResolveRepo) ResolveSourceMitigated(_ context.Context, tenantID shared.ID, tool string,
-	items []vulnerability.SourceMitigation, dryRun bool) ([]shared.ID, error) {
+	items []vulnerability.SourceMitigation, dryRun bool, only []shared.ID) ([]shared.ID, error) {
 	r.calls++
 	r.tenant, r.tool, r.items = tenantID, tool, items
 	r.dryRuns = append(r.dryRuns, dryRun)
-	return r.match, nil
+	r.only = append(r.only, only)
+	if dryRun || only == nil {
+		return r.match, nil
+	}
+	var out []shared.ID
+	for _, id := range r.match {
+		if slices.Contains(only, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (r *sourceResolveRepo) RecordClosureProposals(_ context.Context, _ shared.ID, recs []vulnerability.ClosureProposalRecord) (int, error) {
+	r.proposals = append(r.proposals, recs...)
+	return len(recs), nil
 }
 
 func tenableReport(mitigated bool) *ctis.Report {
@@ -53,11 +75,18 @@ func tenableReport(mitigated bool) *ctis.Report {
 	return &ctis.Report{Version: ctis.SchemaVersion, Tool: &ctis.Tool{Name: "tenable_sc"}, Findings: findings}
 }
 
+// runTenable runs the report for an organization whose closing mode is auto.
 func runTenable(t *testing.T, mode SourceResolveMode, scope *alterScope, report *ctis.Report, repo *sourceResolveRepo) *Output {
+	t.Helper()
+	return runTenableClosing(t, mode, fixedClosure{Mode: tenant.ClosingModeAuto}, scope, report, repo)
+}
+
+func runTenableClosing(t *testing.T, mode SourceResolveMode, closing ClosureSettingsReader, scope *alterScope, report *ctis.Report, repo *sourceResolveRepo) *Output {
 	t.Helper()
 	tenantID := shared.NewID()
 	p := NewFindingProcessor(repo, nil, nil, logger.NewNop())
 	p.sourceResolveMode = mode
+	p.closureSettings = closing
 	out := &Output{}
 	err := p.processBatch(context.Background(), newTestSensor(t, tenantID), tenantID, report,
 		map[string]shared.ID{"host-10.0.0.5": shared.NewID()}, branch.BranchTypeRules{}, out, map[string]shared.ID{}, false, scope,
@@ -104,20 +133,55 @@ func TestSourceResolve_MitigatedRowIsNotASighting(t *testing.T) {
 	assert.Equal(t, "187201", repo.created[0].RuleID())
 	assert.Equal(t, 1, out.FindingsSourceMitigated)
 	assert.Equal(t, 1, out.FindingsSourceResolved)
-	require.Equal(t, 1, repo.calls)
-	assert.Equal(t, []bool{false}, repo.dryRuns)
+	require.Equal(t, 2, repo.calls, "the candidates are read, then the ones the closing mode lets close are resolved")
+	assert.Equal(t, []bool{true, false}, repo.dryRuns)
+	assert.Equal(t, repo.match, repo.only[1], "only the findings the closing mode lets close are resolved")
 	assert.Equal(t, "tenable_sc", repo.tool)
 	require.Len(t, repo.items, 1)
 	assert.Equal(t, time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC), repo.items[0].MitigatedAt)
 	assert.NotEmpty(t, repo.items[0].Fingerprint, "matched by the server identity, not the sensor fingerprint")
 }
 
-func TestSourceResolve_DryRunIsTheDefault(t *testing.T) {
+// A processor the server did not configure only counts; the server's own
+// default (INGEST_SOURCE_RESOLVE unset) is enforce (internal/config).
+func TestSourceResolve_UnconfiguredProcessorOnlyCounts(t *testing.T) {
 	repo := &sourceResolveRepo{match: []shared.ID{shared.NewID()}}
 	out := runTenable(t, "", boundScope(), tenableReport(true), repo)
 	assert.Equal(t, []bool{true}, repo.dryRuns)
 	assert.Equal(t, 0, out.FindingsSourceResolved)
 	assert.Equal(t, 1, out.FindingsSourceWouldResolve)
+}
+
+// Under enforce the organization's closing mode decides: review proposes
+// every finding in Ready to close and closes none, off keeps them open and
+// proposes nothing, and an organization whose mode cannot be read (or that
+// is not wired) is review.
+func TestSourceResolve_EnforceFollowsTheClosingMode(t *testing.T) {
+	for name, closing := range map[string]ClosureSettingsReader{
+		"review":     fixedClosure{Mode: tenant.ClosingModeReview},
+		"unreadable": failingClosure{},
+		"not wired":  nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := shared.NewID()
+			repo := &sourceResolveRepo{match: []shared.ID{id}}
+			out := runTenableClosing(t, SourceResolveEnforce, closing, boundScope(), tenableReport(true), repo)
+			assert.Equal(t, []bool{true}, repo.dryRuns, "nothing is resolved")
+			assert.Equal(t, 0, out.FindingsSourceResolved)
+			assert.Equal(t, 1, out.FindingsSourceProposed)
+			require.Len(t, repo.proposals, 1)
+			assert.Equal(t, id, repo.proposals[0].FindingID)
+			assert.Equal(t, vulnerability.ClosureMethodSourceReported, repo.proposals[0].Method)
+			assert.Equal(t, "tenable_sc", repo.proposals[0].Evidence["tool"])
+		})
+	}
+
+	repo := &sourceResolveRepo{match: []shared.ID{shared.NewID()}}
+	out := runTenableClosing(t, SourceResolveEnforce, fixedClosure{Mode: tenant.ClosingModeOff}, boundScope(), tenableReport(true), repo)
+	assert.Equal(t, []bool{true}, repo.dryRuns, "off resolves nothing")
+	assert.Equal(t, 0, out.FindingsSourceResolved)
+	assert.Equal(t, 0, out.FindingsSourceProposed)
+	assert.Empty(t, repo.proposals, "off proposes nothing")
 }
 
 func TestSourceResolve_OffAndUnboundResolveNothing(t *testing.T) {

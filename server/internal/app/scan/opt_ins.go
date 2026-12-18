@@ -4,13 +4,16 @@ package scan
 // callbacks (interactsh) and custom templates in sensor jobs are off unless
 // an owner enabled them. With an opt-in off the platform:
 //
-//   - refuses a scan create or update whose scanner_config asks for it
-//     (allow_interactsh true, custom_template_ids not empty);
-//   - at trigger, strips allow_interactsh from an existing scan's config
-//     (the scan still runs, with a run warning) and refuses a scan with
-//     custom templates (running it without them would run the scanner's
-//     default set, which is wider than what the author chose);
-//   - refuses a POST /api/v1/commands scan payload that asks for either;
+//   - never refuses a scan for asking for out-of-band callbacks: a scan
+//     create or update keeps allow_interactsh as its author saved it, every
+//     run drops it (in memory) with a run warning, and a POST
+//     /api/v1/commands scan payload has it removed with a notice in the
+//     response and the audit entry (a scan runs what is supported; the
+//     callbacks would send target data to a third-party server, so they are
+//     not sent);
+//   - refuses a scan create or update, a trigger and a command payload that
+//     ask for custom templates (running without them would run the
+//     scanner's default set, which is wider than what the author chose);
 //   - never dispatches such a command (command.WithOptInPolicy, backstop).
 //
 // Everything here only narrows what reaches a sensor.
@@ -63,26 +66,28 @@ func optInDisabledError(what string) error {
 		what), shared.ErrValidation)
 }
 
-// refuseDisabledOptIns refuses a scanner config that asks for an opt-in
-// the tenant has not enabled (scan create and update).
+// refuseDisabledOptIns refuses a scanner config that asks for custom
+// templates the tenant has not enabled (scan create and update). A config
+// asking for out-of-band callbacks is never refused: it is kept as saved,
+// and each run drops the option while the opt-in is off
+// (applyOptInsAtTrigger).
 func (s *Service) refuseDisabledOptIns(ctx context.Context, tenantID shared.ID, cfg map[string]any) error {
-	asksInteractsh := sensordom.ConfigAsksInteractsh(cfg)
-	asksTemplates := len(customTemplateIDs(cfg)) > 0
-	if !asksInteractsh && !asksTemplates {
+	if len(customTemplateIDs(cfg)) == 0 {
 		return nil
 	}
 	o, err := s.optInsFor(ctx, tenantID)
 	if err != nil {
 		return err
 	}
-	if asksInteractsh && !o.AllowInteractsh {
-		return optInDisabledError("Out-of-band callbacks (allow_interactsh)")
-	}
-	if asksTemplates && !o.AllowCustomTemplates {
+	if !o.AllowCustomTemplates {
 		return optInDisabledError("Custom templates (custom_template_ids)")
 	}
 	return nil
 }
+
+// interactshDroppedNotice is the notice of a run or a command whose
+// out-of-band callbacks were dropped.
+const interactshDroppedNotice = "allow_interactsh was removed for this run: out-of-band callbacks are turned off for this organization (an owner can enable them in Settings → Security)"
 
 // applyOptInsAtTrigger narrows a scan about to run: allow_interactsh is
 // removed from its config (in memory only; the stored scan is unchanged)
@@ -105,15 +110,18 @@ func (s *Service) applyOptInsAtTrigger(ctx context.Context, sc *scan.Scan) (stri
 		cfg := maps.Clone(sc.ScannerConfig)
 		delete(cfg, "allow_interactsh")
 		sc.ScannerConfig = cfg
-		return "allow_interactsh was removed for this run: out-of-band callbacks are turned off for this organization (an owner can enable them in Settings → Security)", nil
+		return interactshDroppedNotice, nil
 	}
 	return "", nil
 }
 
-// refuseDisabledOptInPayload refuses a scan command payload (POST
-// /api/v1/commands) that asks for an opt-in the tenant has not enabled, in
-// any of the configuration objects a reader might use.
-func (s *Service) refuseDisabledOptInPayload(ctx context.Context, tenantID shared.ID, fields map[string]any) error {
+// applyOptInsToPayload narrows a scan command payload (POST
+// /api/v1/commands) to the tenant's opt-ins, in any of the configuration
+// objects a reader might use: out-of-band callbacks the tenant has not
+// enabled are removed from the payload (fields is changed in place) and the
+// notice to record is returned; custom templates the tenant has not enabled
+// refuse the command.
+func (s *Service) applyOptInsToPayload(ctx context.Context, tenantID shared.ID, fields map[string]any) (string, error) {
 	asksInteractsh, asksTemplates := false, false
 	for _, key := range []string{"config", "scanner_config"} {
 		if cfg, ok := fields[key].(map[string]any); ok {
@@ -127,19 +135,26 @@ func (s *Service) refuseDisabledOptInPayload(ctx context.Context, tenantID share
 		}
 	}
 	if !asksInteractsh && !asksTemplates {
-		return nil
+		return "", nil
 	}
 	o, err := s.optInsFor(ctx, tenantID)
 	if err != nil {
-		return err
-	}
-	if asksInteractsh && !o.AllowInteractsh {
-		return refused("out-of-band callbacks (allow_interactsh) are turned off for this organization")
+		return "", err
 	}
 	if asksTemplates && !o.AllowCustomTemplates {
-		return refused("custom templates are turned off for this organization")
+		return "", refused("custom templates are turned off for this organization")
 	}
-	return nil
+	if asksInteractsh && !o.AllowInteractsh {
+		for _, key := range []string{"config", "scanner_config"} {
+			if cfg, ok := fields[key].(map[string]any); ok && sensordom.ConfigAsksInteractsh(cfg) {
+				cfg = maps.Clone(cfg)
+				delete(cfg, "allow_interactsh")
+				fields[key] = cfg
+			}
+		}
+		return interactshDroppedNotice, nil
+	}
+	return "", nil
 }
 
 // OptInImpactScan is a scan that asks for a sensor opt-in.

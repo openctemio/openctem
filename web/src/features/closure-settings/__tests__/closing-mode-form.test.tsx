@@ -27,8 +27,9 @@ beforeEach(() => {
 })
 
 describe('closing mode rules', () => {
-  it('reads an unset mode as review and ranks loosening', () => {
-    expect(effectiveMode({ mode: '' })).toBe('review')
+  it('reads an unset mode as auto and ranks loosening', () => {
+    expect(effectiveMode({ mode: '' })).toBe('auto')
+    expect(effectiveMode({ mode: 'review' })).toBe('review')
     expect(
       loosens(
         { mode: 'off', critical_auto_close: false },
@@ -51,7 +52,7 @@ describe('closing mode rules', () => {
 })
 
 describe('ClosingModeForm', () => {
-  it('announces the 24-hour wait for a loosening and saves only mode and critical', async () => {
+  it('announces the 24-hour wait for a loosening and saves the mode, critical and proof', async () => {
     api.put.mockResolvedValue({
       mode: 'review',
       critical_auto_close: false,
@@ -73,11 +74,42 @@ describe('ClosingModeForm', () => {
     const form = document.getElementById('f') as HTMLFormElement
     form.requestSubmit()
     await waitFor(() => expect(api.put).toHaveBeenCalled())
-    expect(api.put.mock.calls[0][1]).toEqual({ mode: 'auto', critical_auto_close: false })
+    expect(api.put.mock.calls[0][1]).toEqual({
+      mode: 'auto',
+      critical_auto_close: false,
+      proof_to_close: 'none',
+    })
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('24 hours'))
     )
     expect(onSaved).toHaveBeenCalled()
+  })
+
+  it('starts with "a note is enough" and says when less proof is asked', async () => {
+    api.put.mockResolvedValue({
+      mode: 'auto',
+      critical_auto_close: false,
+      proof_to_close: 'critical',
+    })
+    const { unmount } = render(
+      <ClosingModeForm initial={{ mode: 'auto', critical_auto_close: false }} isOwner formId="f1" />
+    )
+    expect(screen.getByLabelText('A note is enough')).toBeChecked()
+    await userEvent.click(screen.getByLabelText('Proof for critical findings'))
+    ;(document.getElementById('f1') as HTMLFormElement).requestSubmit()
+    await waitFor(() => expect(api.put).toHaveBeenCalled())
+    expect(api.put.mock.calls[0][1]).toMatchObject({ proof_to_close: 'critical' })
+    unmount()
+
+    render(
+      <ClosingModeForm
+        initial={{ mode: 'auto', critical_auto_close: false, proof_to_close: 'high' }}
+        isOwner
+        formId="f2"
+      />
+    )
+    await userEvent.click(screen.getByLabelText('A note is enough'))
+    expect(screen.getByRole('status')).toHaveTextContent('sign in again')
   })
 
   it('shows a waiting change and cancels it', async () => {

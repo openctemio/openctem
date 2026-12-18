@@ -40,7 +40,7 @@ children reference parents by `(id, tenant_id)`.
 ```mermaid
 stateDiagram-v2
   [*] --> pending: create source
-  pending --> approved: approve (second person, or owner recorded as self-approval)
+  pending --> approved: approve (the author records a self-approval; a second person when the organization asks for one, owner excepted)
   pending --> rejected: reject
   approved --> disabled: disable (at once)
   disabled --> approved: approve
@@ -83,3 +83,13 @@ model call and the cited flags after.
 | `GET /api/v1/ai/runs/{id}` | unchanged; adds `retrieval_mode` and `knowledge[]` |
 
 All under the AI triage module gate. Audit actions `ai_knowledge.*`.
+
+## Who approves
+
+An author approving their own source or document versions is recorded as a
+self-approval (`self_approved` on the audit entry). The organization's switch
+`settings.security.high_risk_second_approver` (Settings > Approvals, "High-risk
+automations and AI knowledge need a second person"; off by default, research
+note 549 OD-7) makes a second person approve instead, the owner excepted. The
+prompt-injection quarantine (an approver acknowledges quarantined versions)
+and the refusal of secrets apply either way.

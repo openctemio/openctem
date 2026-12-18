@@ -69,8 +69,13 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 		claimable = s.fixAppliers(ctx, tenantID, a.UserID, findings)
 	}
 	taskOnly := s.taskOwnerOnly(ctx, tenantID, a, findings)
+	proof := ""
+	if target == "" || target == vulnerability.FindingStatusResolved {
+		proof = s.proofToClose(ctx, tenantID)
+	}
 	for _, f := range findings {
 		facts := transitionFactsOf(f)
+		facts.ProofToClose = proof
 		facts.TaskOwnerOnly = taskOnly[f.ID()]
 		facts.CanClaimFix = s.fixAppliers == nil || claimable[f.ID()]
 		if (target == "" || target == vulnerability.FindingStatusResolved) && s.db != nil {
@@ -81,6 +86,20 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 		out[f.ID()] = facts
 	}
 	return out, nil
+}
+
+// proofToClose is the organization's "Proof needed to close" level. No
+// reader wired, or a read failure, asks for the most proof ("high").
+func (s *VulnerabilityService) proofToClose(ctx context.Context, tenantID shared.ID) string {
+	if s.closureSettings == nil {
+		return ""
+	}
+	cs, err := s.closureSettings.GetClosureSettings(ctx, tenantID.String())
+	if err != nil || cs == nil {
+		s.logger.Warn("proof to close: could not read the closing policy, asking for proof", "tenant_id", tenantID.String(), "error", err)
+		return ""
+	}
+	return string(cs.EffectiveProofToClose())
 }
 
 // transitionFactsOf is the facts of a finding itself; the caller adds what
@@ -395,4 +414,27 @@ func readResolveEvidence(ctx context.Context, db *sql.DB, tenantID, findingID sh
 	}
 	ev.RetestFresh = fresh(ev.RetestCompletedAt)
 	return ev, nil
+}
+
+// recheckClosedWithoutProof queues a re-check of a critical or high finding
+// a person closed without proof because the organization lets them (Proof
+// needed to close below its tier; research note 549 OD-5): the close stays
+// marked attested ("closed without proof"), and a re-check that still
+// finds the issue reopens it, as a later covering scan would. Best effort,
+// where a re-check exists (the proof-of-fix queue picks the finding's
+// retest or validation).
+func (s *VulnerabilityService) recheckClosedWithoutProof(ctx context.Context, f *vulnerability.Finding, to vulnerability.FindingStatus,
+	closure vulnerability.Closure, facts vulnerability.TransitionFacts,
+) {
+	if to != vulnerability.FindingStatusResolved || closure.Verification != vulnerability.VerificationAttested || s.proofOfFix == nil {
+		return
+	}
+	tier := vulnerability.FindingRiskTier(facts.Severity, facts.PriorityClass, facts.IsKEV)
+	if tier == vulnerability.RiskTierStandard || vulnerability.ProofNeeded(facts.ProofToClose, tier) {
+		return
+	}
+	if n := s.proofOfFix(ctx, f.TenantID(), []shared.ID{f.ID()}); n > 0 {
+		s.logger.Info("re-check queued for a finding closed without proof",
+			"tenant_id", f.TenantID().String(), "finding_id", f.ID().String(), "tier", string(tier))
+	}
 }

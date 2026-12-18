@@ -130,7 +130,7 @@ func TestTransitionTimeline_AutomaticMovesAreRecorded(t *testing.T) {
 	// Source said mitigated.
 	mitigated, mfp := f.finding(t, "in_progress")
 	if _, err := f.repo.ResolveSourceMitigated(ctx, f.tenant, "tl-tool",
-		[]vulnerability.SourceMitigation{{Fingerprint: mfp, AssetID: f.asset, MitigatedAt: time.Now()}}, false); err != nil {
+		[]vulnerability.SourceMitigation{{Fingerprint: mfp, AssetID: f.asset, MitigatedAt: time.Now()}}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.wantOne(t, "source mitigated", mitigated, "auto_resolved", "auto", "in_progress", "resolved",

@@ -23,6 +23,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
+// builtinGatePolicies answers the organization's built-in gate policy (warn
+// until the gate judged its pipelines, enforce from then on).
+type builtinGatePolicies interface {
+	BuiltinGatePolicy(ctx context.Context, tenantID shared.ID) cirun.GatePolicy
+}
+
 // CIAdminService is what the CI administration endpoints need.
 type CIAdminService interface {
 	ListTrustConfigs(ctx context.Context, tenantID shared.ID) ([]cirun.TrustConfig, error)
@@ -134,8 +140,8 @@ type CITrustSigningKey struct {
 
 // AllRepositoriesWarning is the note on an all-projects configuration.
 const AllRepositoriesWarning = "This configuration accepts CI results from every project on this GitLab, including personal projects any of its users can create. " +
-	"A project seen for the first time is listed under New repositories and is not added to scope until you approve it; " +
-	"keep \"Protected branches and tags only\" on, and approve whole groups only when everyone who can create projects in them is trusted."
+	"A project seen for the first time is accepted automatically, bound to its project id and listed under New repositories, where you can block it or its group; " +
+	"turn on \"Tighten: hold new projects until an administrator approves them\" to approve each new project first, and \"Tighten: protected branches and tags only\" to refuse jobs on unprotected branches."
 
 // CITrustScopeEntry is one repository pattern a trust configuration claims.
 type CITrustScopeEntry struct {
@@ -484,8 +490,10 @@ func toCIPolicyResponse(p *cirun.GatePolicy) CIGatePolicyResponse {
 
 // CIGatePolicyListResponse lists the gate policies and the built-in default.
 type CIGatePolicyListResponse struct {
-	Data    []CIGatePolicyResponse `json:"data"`
-	Default CIGatePolicyResponse   `json:"default"`
+	Data []CIGatePolicyResponse `json:"data"`
+	// Default is the organization's built-in policy: mode warn until the
+	// gate judged its pipelines under it, enforce from then on.
+	Default CIGatePolicyResponse `json:"default"`
 	// OverrideCounts counts, per field, the active repository policies
 	// (among those the caller may see) that set it.
 	OverrideCounts map[string]int `json:"override_counts"`
@@ -933,7 +941,7 @@ func (h *CIAdminHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 
 // ListGatePolicies handles GET /api/v1/ci/gate-policies
 // @Summary      List CI gate policies
-// @Description  The organization's, business units' and repositories' gate policies, and the built-in default used when none applies.
+// @Description  The organization's, business units' and repositories' gate policies, and the built-in default used when none applies. The built-in default's mode is warn (report what would fail, never fail) for an organization the gate never judged under it, and enforce once it has.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -950,6 +958,9 @@ func (h *CIAdminHandler) ListGatePolicies(w http.ResponseWriter, r *http.Request
 		return
 	}
 	def := cirun.DefaultGatePolicy()
+	if b, ok := h.svc.(builtinGatePolicies); ok {
+		def = b.BuiltinGatePolicy(r.Context(), tenantID)
+	}
 	out := CIGatePolicyListResponse{Data: make([]CIGatePolicyResponse, 0, len(list)), Default: toCIPolicyResponse(&def),
 		OverrideCounts: map[string]int{}}
 	now := time.Now()

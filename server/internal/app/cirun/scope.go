@@ -71,8 +71,52 @@ func (s *Service) syncScope(ctx context.Context, tenantID shared.ID, c *cirun.Tr
 		Actor:     scopeapp.Actor{UserID: a.UserID, CanApprove: a.ScopeApprove},
 		MayCreate: a.ScopeWrite && a.UserID != ""}
 	if !wantNone {
-		in.Patterns = cirun.ScopePatterns(c)
+		patterns, err := s.scopePatterns(ctx, tenantID, c)
+		if err != nil {
+			s.log.Warn("ci trust scope not synced", "trust_config_id", c.ID.String(), "error", logger.SanitizeError(err))
+			return
+		}
+		in.Patterns = patterns
 	}
+	s.applyScope(ctx, tenantID, c, in, a)
+}
+
+// scopePatterns are the trust's scope patterns (cirun.ScopePatternsWith):
+// with the projects an all-projects configuration accepted automatically.
+// An error leaves scope as it is (never a sync that would retire them).
+func (s *Service) scopePatterns(ctx context.Context, tenantID shared.ID, c *cirun.TrustConfig) ([]string, error) {
+	if !c.Rules.AllRepositories || s.newRepos == nil || !c.Enabled || !c.ManageScope {
+		return cirun.ScopePatterns(c), nil
+	}
+	accepted, err := s.newRepos.AcceptedRepositories(ctx, tenantID, c.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list accepted repositories: %w", err)
+	}
+	return cirun.ScopePatternsWith(c, accepted), nil
+}
+
+// syncScopeAutomatic adds a project accepted automatically to scope, when
+// the configuration manages scope: no person is behind it, so the entry is
+// created as the platform on the organization's behalf (scope Actor
+// Automatic) under the organization's own scope approval rules (it waits
+// for its approvers when the organization asks for approvals). Only the
+// administrator who saved the configuration with "Trust and add to scope"
+// (scope write) chose this.
+func (s *Service) syncScopeAutomatic(ctx context.Context, tenantID shared.ID, c *cirun.TrustConfig) {
+	if s.scope == nil || c == nil || !c.ManageScope || !c.Enabled {
+		return
+	}
+	patterns, err := s.scopePatterns(ctx, tenantID, c)
+	if err != nil {
+		s.log.Warn("ci trust scope not synced", "trust_config_id", c.ID.String(), "error", logger.SanitizeError(err))
+		return
+	}
+	s.applyScope(ctx, tenantID, c, scopeapp.CITrustScope{TrustID: c.ID, TrustName: c.Name, Patterns: patterns,
+		Actor: scopeapp.Actor{Automatic: true}, MayCreate: true}, Actor{})
+}
+
+// applyScope runs one scope sync and audits what changed.
+func (s *Service) applyScope(ctx context.Context, tenantID shared.ID, c *cirun.TrustConfig, in scopeapp.CITrustScope, a Actor) {
 	out, err := s.scope.SyncCITrust(ctx, tenantID, in)
 	if err != nil {
 		s.log.Warn("ci trust scope not synced", "trust_config_id", c.ID.String(), "error", logger.SanitizeError(err))
@@ -114,8 +158,8 @@ func (s *Service) scopeSeen(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if s.scope == nil || cfg == nil || out == nil || out.Run == nil {
 		return
 	}
-	patterns := cirun.ScopePatterns(cfg)
-	if len(patterns) == 0 {
+	patterns, err := s.scopePatterns(ctx, tenantID, cfg)
+	if err != nil || len(patterns) == 0 {
 		return
 	}
 	ev := scopedom.CITrustEvidence{RunID: out.Run.ID, Repository: c.CanonicalRepository(), OwnerID: c.OwnerID, At: s.now().UTC()}

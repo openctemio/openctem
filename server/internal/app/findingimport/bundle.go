@@ -8,9 +8,12 @@ package findingimport
 //   - the file's own claim of what is "the target" (report.json) is never
 //     used for scope: the organization's scope entries decide, so a file
 //     cannot put a third party's domain in scope by naming it as its target;
-//   - every host the scope does not cover is a candidate: held for review
-//     (ingest.holdImportCandidates), never selected by a scan, never probed
-//     (the active-scan gate also refuses what no scope entry covers);
+//   - every host the scope does not cover follows the organization's
+//     "Review discovered assets first" switch, as discovery does: off (the
+//     default) it joins the inventory as discovered, on it is held for
+//     review as a candidate (ingest.holdImportCandidates, easm
+//     HoldImportCandidates). Either way it is never probed: the active-scan
+//     gate refuses what no scope entry covers;
 //   - the import is partial coverage: it never closes a finding, never marks
 //     a host gone, and a request declaring full coverage is refused;
 //   - endpoints land only under origins the uploader may change, with the
@@ -31,6 +34,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // ScopeCover answers which of the given names the organization's scope
@@ -43,8 +47,34 @@ type ScopeCover interface {
 // of a bundle is a candidate.
 func (s *Service) SetScopeCover(c ScopeCover) { s.cover = c }
 
+// ScopeSettingsReader reads the organization's scope settings
+// (*tenant.TenantService).
+type ScopeSettingsReader interface {
+	GetScopeSettings(ctx context.Context, tenantID string) (*tenant.ScopeSettings, error)
+}
+
+// SetScopeSettings wires the organization's "Review discovered assets
+// first" switch. Unwired, hosts outside the scope are held for review.
+func (s *Service) SetScopeSettings(r ScopeSettingsReader) { s.review = r }
+
+// reviewBeforeInventory reports whether the organization keeps the review
+// gate; no reader or a failed read keeps it (fail closed).
+func (s *Service) reviewBeforeInventory(ctx context.Context, tenantID shared.ID) bool {
+	if s.review == nil {
+		return true
+	}
+	ss, err := s.review.GetScopeSettings(ctx, tenantID.String())
+	if err != nil || ss == nil {
+		if err != nil {
+			s.logger.Warn("finding import: scope settings", "tenant_id", tenantID.String(), "error", err)
+		}
+		return true
+	}
+	return ss.ReviewBeforeInventory
+}
+
 // TagCandidate labels a finding on an imported host outside the
-// organization's scope.
+// organization's scope that waits for review.
 const TagCandidate = "candidate"
 
 // bundleFormat reports whether a format is a multi-file bundle.
@@ -63,14 +93,14 @@ func assetHost(a *ctis.Asset) string {
 
 // judgeScope sets extensions["io.openctem"].import_scope of every host asset
 // of the bundle
-// from the organization's scope and returns how many are candidates. The
-// importer's own verdict (relative to the file's claimed target) is
-// replaced: only the organization's scope entries make a host in_target. A
-// scope that cannot be read leaves every host a candidate (fail closed) and
-// says so in the issues.
-func (s *Service) judgeScope(ctx context.Context, tenantID shared.ID, res *importer.Result) int {
+// from the organization's scope and returns how many are outside it, and
+// whether they are held for review. The importer's own verdict (relative to
+// the file's claimed target) is replaced: only the organization's scope
+// entries make a host in_target. A scope that cannot be read leaves every
+// host outside (fail closed) and says so in the issues.
+func (s *Service) judgeScope(ctx context.Context, tenantID shared.ID, res *importer.Result) (int, bool) {
 	if res.Report == nil {
-		return 0
+		return 0, false
 	}
 	var hosts []string
 	seen := map[string]bool{}
@@ -89,7 +119,7 @@ func (s *Service) judgeScope(ctx context.Context, tenantID shared.ID, res *impor
 		var err error
 		if covered, err = s.cover.CoverOf(ctx, tenantID, hosts); err != nil {
 			s.logger.Warn("finding import: scope of bundle hosts", "tenant_id", tenantID.String(), "error", err)
-			res.Issues = append(res.Issues, importer.Issue{Message: "the organization's scope could not be read; every host is held for review"})
+			res.Issues = append(res.Issues, importer.Issue{Message: "the organization's scope could not be read; every host is treated as outside it"})
 			covered = nil
 		}
 	}
@@ -114,17 +144,22 @@ func (s *Service) judgeScope(ctx context.Context, tenantID shared.ID, res *impor
 			held[a.ID] = true
 		}
 	}
-	// A finding on a host outside the organization's scope stays visible
-	// everywhere, labeled with the tag "candidate" so a reader knows the
-	// host was not confirmed as theirs.
+	if candidates == 0 {
+		return 0, false
+	}
+	if !s.reviewBeforeInventory(ctx, tenantID) {
+		res.Issues = append(res.Issues, importer.Issue{Message: fmt.Sprintf("%d hosts are outside the organization's scope: they join the inventory as discovered and get passive checks only until a scope entry covers them", candidates)})
+		return candidates, false
+	}
+	// Held for review: a finding on such a host stays visible everywhere,
+	// labeled with the tag "candidate" so a reader knows the host was not
+	// confirmed as theirs.
 	for i := range res.Report.Findings {
 		f := &res.Report.Findings[i]
 		if held[f.AssetRef] && !slices.Contains(f.Tags, TagCandidate) {
 			f.Tags = append(f.Tags, TagCandidate)
 		}
 	}
-	if candidates > 0 {
-		res.Issues = append(res.Issues, importer.Issue{Message: fmt.Sprintf("%d hosts are outside the organization's scope and wait for review", candidates)})
-	}
-	return candidates
+	res.Issues = append(res.Issues, importer.Issue{Message: fmt.Sprintf("%d hosts are outside the organization's scope and wait for review", candidates)})
+	return candidates, true
 }

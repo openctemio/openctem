@@ -214,7 +214,7 @@ class is the highest of its steps.
 |---|---|
 | low | `automations:publish` and the permission of every step |
 | elevated | the same, plus a recent re-authentication (403 `STEP_UP_REQUIRED`; `step_up_at` is stored on the version) |
-| high | the same, and the version waits (`202`, `pending_approval`) until a second person with `automations:publish`, who re-authenticated and is not the publisher, approves it: `POST /workflows/{id}/versions/{versionId}/approve {"digest"}` |
+| high | the same; when the organization asks for a second person (`settings.security.high_risk_second_approver`, Settings > Approvals, off by default; research note 549 OD-7) the version waits (`202`, `pending_approval`) until a second person with `automations:publish`, who re-authenticated and is not the publisher, approves it: `POST /workflows/{id}/versions/{versionId}/approve {"digest"}`. Off, it goes live at once after the publisher's re-verification (audited with its risk class) |
 
 - A draft with blocking validate problems is refused (400 `WORKFLOW_INVALID`,
   the problems in `details.problems`).
@@ -362,7 +362,7 @@ cards.
   on date" and "Unpublished changes" (`draft_changed`). Simulate is one click
   (`PUT /workflows/{id}/mode`); live is reached only through publishing.
   "Before going live" lists the rule's risk class and what publishing needs
-  (step-up for elevated, step-up and a second publisher for high), the latest
+  (step-up for elevated, step-up and, when the organization asks for one, a second publisher for high), the latest
   validate result and the change cap. A step-up answer opens the shared
   re-authentication dialog and the publish is retried. A pending version shows
   who published it and an Approve button for another holder of

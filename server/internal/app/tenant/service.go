@@ -2152,6 +2152,9 @@ type UpdateSecuritySettingsInput struct {
 	// (RFC-060 §4.1).
 	ToolHTTPUserAgent     *string `json:"tool_http_user_agent"`
 	ForbidToolInsecureTLS *bool   `json:"forbid_tool_insecure_tls"`
+	// HighRiskSecondApprover: see tenantdom.SecuritySettings. Turning it off
+	// is a loosening (audited high, owners and administrators told).
+	HighRiskSecondApprover *bool `json:"high_risk_second_approver"`
 	// ToolHTTPHeaders replaces the organization's scan identification
 	// headers (nil: unchanged; empty: none).
 	ToolHTTPHeaders *[]scanident.Header `json:"tool_http_headers"`
@@ -2307,6 +2310,9 @@ func (s *TenantService) UpdateSecuritySettings(ctx context.Context, tenantID str
 		}
 		if input.ForbidToolInsecureTLS != nil {
 			security.ForbidToolInsecureTLS = *input.ForbidToolInsecureTLS
+		}
+		if input.HighRiskSecondApprover != nil {
+			security.HighRiskSecondApprover = *input.HighRiskSecondApprover
 		}
 		if input.ToolHTTPHeaders != nil {
 			security.ToolHTTPHeaders = scanident.Normalize(*input.ToolHTTPHeaders)
@@ -2841,7 +2847,7 @@ func (s *TenantService) UpdateRetestSettings(
 		before = t.TypedSettings().Retest
 		// Auto-resolve closes findings without a person: turning it on needs
 		// a recent sign-in.
-		if rs.AutoResolve && !before.AutoResolve {
+		if rs.EffectiveAutoResolve() && !before.EffectiveAutoResolve() {
 			if err := s.requireStepUpSensitive(ctx, actx.ActorID); err != nil {
 				return err
 			}
@@ -2862,9 +2868,10 @@ func (s *TenantService) UpdateRetestSettings(
 		WithMetadata("interval_hours_after", rs.IntervalHours).
 		WithMetadata("daily_cap_before", before.DailyCap).
 		WithMetadata("daily_cap_after", rs.DailyCap).
-		WithMetadata("auto_resolve_before", before.AutoResolve).
-		WithMetadata("auto_resolve_after", rs.AutoResolve)
-	if rs.AutoResolve && !before.AutoResolve {
+		WithMetadata("auto_resolve_before", before.EffectiveAutoResolve()).
+		WithMetadata("auto_resolve_after", rs.EffectiveAutoResolve()).
+		WithMetadata("auto_resolve_saved", rs.AutoResolve != nil)
+	if rs.EffectiveAutoResolve() && !before.EffectiveAutoResolve() {
 		event = event.WithSeverity(audit.SeverityHigh)
 		s.notifyPolicyLoosenedCode(ctx, tenantID, actx, "settings.auto_resolve_on", "Auto-resolve turned on",
 			"auto-retest now closes findings without a person", "/findings")

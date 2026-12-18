@@ -84,7 +84,6 @@
   "features/findings/components/finding-status-badge.tsx": 1,
   "features/import-mappings/components/sample-pane.tsx": 5,
   "features/import-mappings/components/save-dialogs.tsx": 1,
-  "features/integrations/components/routing-rules-dialog.tsx": 22,
   "features/integrations/components/scanners/scanner-imports-view.tsx": 13,
   "features/legal/templates.tsx": 52,
   "features/mcp-oauth/components/device-code-view.tsx": 1,
