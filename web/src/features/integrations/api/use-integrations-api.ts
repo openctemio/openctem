@@ -351,6 +351,29 @@ export function useSecurityIntegrationsApi(enabled = true) {
   })
 }
 
+/** Why "This platform" cannot be chosen for a Tenable.sc connector. */
+export type TenableScPlatformReason =
+  'not_installed' | 'not_enrolled' | 'offline' | 'several_organizations'
+
+/** GET /integrations/tenable-sc/placement: where a Tenable.sc connector may run. */
+export interface TenableScPlacement {
+  platform: { available: boolean; reason?: TenableScPlatformReason | string }
+}
+
+/**
+ * Whether the organization may place a Tenable.sc connector on this platform
+ * (integrations:read, never cached by the API). Pass `enabled=false` to skip.
+ */
+export function useTenableScPlacementApi(enabled = true) {
+  const { currentTenant } = useTenant()
+  const key = currentTenant && enabled ? `${BASE_URL}/tenable-sc/placement` : null
+  return useSWR<TenableScPlacement>(key, (url: string) => get<TenableScPlacement>(url), {
+    ...defaultConfig,
+    revalidateOnFocus: false,
+    onError: () => undefined,
+  })
+}
+
 /** The run a "scan now" started (the API's run response, the fields used here). */
 export interface ConnectorScanNowRun {
   id: string
