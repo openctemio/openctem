@@ -49,7 +49,7 @@ const (
 // nothing closes, whatever the mode.
 type ClosureSettings struct {
 	// Mode: empty (never saved) means auto, as for a new organization
-	// (owner decision 2026-12-17, research note 549 F9/OD-10); critical,
+	// (docs/architecture/finding-verification-plan.md); critical,
 	// P0 and KEV findings a plain scan no longer sees still wait for a
 	// person unless CriticalAutoClose. A saved mode is kept.
 	Mode ClosingMode `json:"mode,omitempty"`
