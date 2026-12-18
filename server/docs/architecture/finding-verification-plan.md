@@ -47,8 +47,8 @@ Each organization chooses how the platform closes findings without a person
 
 | `mode` | Meaning |
 |---|---|
-| `auto` | the platform closes per the tier rule below. New organizations start here |
-| `review` | every close the platform would make becomes a proposal for a person. An organization created before the setting existed has no mode and reads as `review` |
+| `auto` | the platform closes per the tier rule below. New organizations start here, and an organization that never saved a mode (created before the setting existed) reads as `auto` too (research note 549 OD-10) |
+| `review` | every close the platform would make becomes a proposal for a person. Also what applies when the policy cannot be read (fail closed) |
 | `off` | only a person closes findings |
 
 `critical_auto_close` (default false) lets a plain covered scan close critical, P0 and

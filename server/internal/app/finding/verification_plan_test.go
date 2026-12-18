@@ -122,7 +122,8 @@ func TestBuildVerificationPlan_Methods(t *testing.T) {
 			avail   bool
 			reason  string
 		}{
-			{"review (unset)", vulnerability.SeverityLow, false, tenantdom.ClosureSettings{}, false, VerifyReasonCoverageOrgReview},
+			{"review", vulnerability.SeverityLow, false, tenantdom.ClosureSettings{Mode: tenantdom.ClosingModeReview}, false, VerifyReasonCoverageOrgReview},
+			{"unset reads auto", vulnerability.SeverityLow, false, tenantdom.ClosureSettings{}, true, ""},
 			{"off", vulnerability.SeverityLow, false, tenantdom.ClosureSettings{Mode: tenantdom.ClosingModeOff}, false, VerifyReasonCoverageOrgOff},
 			{"auto, high", vulnerability.SeverityHigh, false, auto, true, ""},
 			{"auto, critical", vulnerability.SeverityCritical, false, auto, false, VerifyReasonCoverageCriticalReview},

@@ -27,8 +27,9 @@ beforeEach(() => {
 })
 
 describe('closing mode rules', () => {
-  it('reads an unset mode as review and ranks loosening', () => {
-    expect(effectiveMode({ mode: '' })).toBe('review')
+  it('reads an unset mode as auto and ranks loosening', () => {
+    expect(effectiveMode({ mode: '' })).toBe('auto')
+    expect(effectiveMode({ mode: 'review' })).toBe('review')
     expect(
       loosens(
         { mode: 'off', critical_auto_close: false },

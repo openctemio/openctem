@@ -14,7 +14,7 @@ export function effectiveProof(s: Pick<ClosureSettings, 'proof_to_close'>): Proo
 }
 
 export interface ClosureSettings {
-  /** In force; empty means review (organizations created before the setting). */
+  /** In force; empty (never saved) means auto, as for a new organization. */
   mode?: ClosingMode | ''
   critical_auto_close: boolean
   /** Proof needed to close by hand; empty (never saved) means none. Applies at once. */
@@ -25,9 +25,9 @@ export interface ClosureSettings {
   pending_at?: string
 }
 
-/** The mode in force (unset reads as review). */
+/** The mode in force (never saved reads as auto). */
 export function effectiveMode(s: Pick<ClosureSettings, 'mode'>): ClosingMode {
-  return s.mode ? s.mode : 'review'
+  return s.mode ? s.mode : 'auto'
 }
 
 const RANK: Record<ClosingMode, number> = { off: 0, review: 1, auto: 2 }

@@ -36,13 +36,15 @@ type Decider struct {
 // Settings loads the organization's policy. No reader or a read failure is
 // review: never closes, still records.
 func (d Decider) settings(ctx context.Context, tenantID shared.ID) tenant.ClosureSettings {
+	// Explicitly review, not the zero value: a never-saved mode reads auto
+	// (research note 549 OD-10), an unknown one must never close.
 	if d.Settings == nil {
-		return tenant.ClosureSettings{}
+		return tenant.ClosureSettings{Mode: tenant.ClosingModeReview}
 	}
 	cs, err := d.Settings.GetClosureSettings(ctx, tenantID.String())
 	if err != nil || cs == nil {
 		d.Log.Warn("closing mode: could not read the closing mode, using review", "tenant_id", tenantID.String(), "error", err)
-		return tenant.ClosureSettings{}
+		return tenant.ClosureSettings{Mode: tenant.ClosingModeReview}
 	}
 	return *cs
 }
