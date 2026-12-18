@@ -54,6 +54,10 @@ type Health struct {
 	LastFailureAt       *time.Time
 	QuarantinedUntil    *time.Time
 	StateChangedAt      time.Time
+	// LastQuarantinedAt is when the endpoint was last quarantined. It is
+	// kept across probation, promotion and resets, so the console can say
+	// that a proxy healthy now was out recently.
+	LastQuarantinedAt *time.Time
 }
 
 // NewHealth is the health of a new endpoint: probation, neutral score.
@@ -64,9 +68,9 @@ func NewHealth(now time.Time) Health {
 // Reset puts an endpoint back to a new endpoint's health, keeping its
 // totals (an administrator fixed it, or its credentials changed).
 func (h *Health) Reset(now time.Time) {
-	ok, fail := h.OKTotal, h.FailTotal
+	ok, fail, lastQ := h.OKTotal, h.FailTotal, h.LastQuarantinedAt
 	*h = NewHealth(now)
-	h.OKTotal, h.FailTotal = ok, fail
+	h.OKTotal, h.FailTotal, h.LastQuarantinedAt = ok, fail, lastQ
 }
 
 // Signal is one sensor's report on one endpoint for one job.
@@ -183,8 +187,9 @@ func (h *Health) quarantine(now time.Time) {
 	if backoff > quarantineMax || backoff <= 0 {
 		backoff = quarantineMax
 	}
-	until := now.Add(backoff)
+	until, at := now.Add(backoff), now
 	h.State, h.QuarantinedUntil, h.ProbationOK, h.StateChangedAt = StateQuarantined, &until, 0, now
+	h.LastQuarantinedAt = &at
 }
 
 func (h *Health) toProbation(now time.Time, ok int) {

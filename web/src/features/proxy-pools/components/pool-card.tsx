@@ -13,6 +13,7 @@ import { GatedButton } from '@/features/shared'
 import { summarizeEndpoints } from '../lib/health-summary'
 import type { ProxyPool } from '../types'
 import { EndpointTable } from './endpoint-table'
+import { ReliabilityNotes } from './reliability-notes'
 import { TestPoolButton } from './test-pool-button'
 
 interface PoolCardProps {
@@ -141,6 +142,7 @@ export function PoolCard({
       </CardHeader>
       {(children || pool.endpoints.length > 0) && (
         <CardContent className="space-y-4">
+          <ReliabilityNotes pool={pool} />
           {children}
           {pool.endpoints.length > 0 && (
             <EndpointTable poolId={pool.id} endpoints={pool.endpoints} canWrite={canWrite} />

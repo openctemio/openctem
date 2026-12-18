@@ -103,7 +103,8 @@ const CapabilityEgressValidate = "egress.validate@1"
 // SENSOR_SCAN_EGRESS=direct-only (sdk-go core.CapabilityEgressHostDirect):
 // it takes no pool and runs its scans direct. The platform treats it as a
 // sensor with a Direct path set on the host, not as one to upgrade, unless
-// the organization requires a proxy.
+// a pool is chosen for that sensor (or the dispatch's proxy requirement
+// hook, which no setting wires today, says so).
 const CapabilityEgressHostDirect = "egress.host-direct@1"
 
 // CapabilityProxyTest is the capability of a sensor that serves proxy_test

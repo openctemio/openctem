@@ -77,7 +77,7 @@ func (s *Service) ObserveJobVerdict(ctx context.Context, tenantID, commandID, se
 				continue
 			}
 			counts := pooldom.CountTasks(samples, id, e.Health.TaskWindowStart(now))
-			if e.Health.ApplyTasks(counts, v.Fault(), lastErr, now) && e.Health.State == pooldom.StateQuarantined {
+			if e.Health.ApplyTasks(counts, v, lastErr, now) && e.Health.State == pooldom.StateQuarantined {
 				quarantined = append(quarantined, change{addr: e.Address(), counts: counts, endpointID: id})
 			}
 		}

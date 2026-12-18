@@ -36,7 +36,7 @@ const proxyEndpointColumns = `id, tenant_id, pool_id, scheme, host, port, label,
 	credentials_encrypted, credentials_updated_at,
 	state, score, success_ewma, consecutive_failures, probation_ok, quarantine_count, ok_total, fail_total,
 	handshake_ms_p95, last_error, last_ok_at, last_failure_at, quarantined_until, state_changed_at,
-	created_at, updated_at`
+	created_at, updated_at, last_quarantined_at`
 
 // CreatePool inserts a pool (no endpoints).
 func (r *ProxyPoolRepository) CreatePool(ctx context.Context, p *proxypool.Pool) error {
@@ -209,13 +209,14 @@ func (r *ProxyPoolRepository) queryEndpoints(ctx context.Context, q proxyQueryer
 			score, ewma               float64
 			p95                       sql.NullInt64
 			lastOK, lastFail, qUntil  sql.NullTime
+			lastQ                     sql.NullTime
 			stateAt, created, updated time.Time
 		)
 		if err := rows.Scan(&id, &tid, &pid, &e.Scheme, &e.Host, &e.Port, &e.Label, &e.Priority, &e.Enabled,
 			&creds, &credsAt,
 			&e.Health.State, &score, &ewma, &e.Health.ConsecutiveFailures, &e.Health.ProbationOK, &e.Health.QuarantineCount,
 			&e.Health.OKTotal, &e.Health.FailTotal, &p95, &e.Health.LastError, &lastOK, &lastFail, &qUntil, &stateAt,
-			&created, &updated); err != nil {
+			&created, &updated, &lastQ); err != nil {
 			return nil, fmt.Errorf("scan proxy endpoint: %w", err)
 		}
 		e.ID, e.TenantID, e.PoolID = shared.MustIDFromString(id), shared.MustIDFromString(tid), shared.MustIDFromString(pid)
@@ -228,6 +229,7 @@ func (r *ProxyPoolRepository) queryEndpoints(ctx context.Context, q proxyQueryer
 		}
 		e.Health.LastOKAt, e.Health.LastFailureAt, e.Health.QuarantinedUntil = timePtr(lastOK), timePtr(lastFail), timePtr(qUntil)
 		e.Health.StateChangedAt, e.CreatedAt, e.UpdatedAt = stateAt, created, updated
+		e.Health.LastQuarantinedAt = timePtr(lastQ)
 		out = append(out, &e)
 	}
 	return out, rows.Err()
@@ -300,8 +302,9 @@ func upsertEndpoint(ctx context.Context, tx *sql.Tx, e *proxypool.Endpoint) erro
 		INSERT INTO proxy_endpoints (id, tenant_id, pool_id, scheme, host, port, label, priority, enabled,
 			credentials_encrypted, credentials_updated_at,
 			state, score, success_ewma, consecutive_failures, probation_ok, quarantine_count, ok_total, fail_total,
-			handshake_ms_p95, last_error, last_ok_at, last_failure_at, quarantined_until, state_changed_at, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+			handshake_ms_p95, last_error, last_ok_at, last_failure_at, quarantined_until, state_changed_at, created_at, updated_at,
+			last_quarantined_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
 		ON CONFLICT (id) DO UPDATE SET
 			scheme = EXCLUDED.scheme, host = EXCLUDED.host, port = EXCLUDED.port, label = EXCLUDED.label,
 			priority = EXCLUDED.priority, enabled = EXCLUDED.enabled,
@@ -312,13 +315,13 @@ func upsertEndpoint(ctx context.Context, tx *sql.Tx, e *proxypool.Endpoint) erro
 			handshake_ms_p95 = EXCLUDED.handshake_ms_p95, last_error = EXCLUDED.last_error,
 			last_ok_at = EXCLUDED.last_ok_at, last_failure_at = EXCLUDED.last_failure_at,
 			quarantined_until = EXCLUDED.quarantined_until, state_changed_at = EXCLUDED.state_changed_at,
-			updated_at = EXCLUDED.updated_at
+			updated_at = EXCLUDED.updated_at, last_quarantined_at = EXCLUDED.last_quarantined_at
 		WHERE proxy_endpoints.tenant_id = EXCLUDED.tenant_id AND proxy_endpoints.pool_id = EXCLUDED.pool_id`,
 		e.ID.String(), e.TenantID.String(), e.PoolID.String(), e.Scheme, e.Host, e.Port, e.Label, e.Priority, e.Enabled,
 		creds, nullTimePtr(e.CredentialsUpdatedAt),
 		h.State, h.Score, h.SuccessEWMA, h.ConsecutiveFailures, h.ProbationOK, h.QuarantineCount, h.OKTotal, h.FailTotal,
 		nullIntPtr(h.HandshakeMsP95), h.LastError, nullTimePtr(h.LastOKAt), nullTimePtr(h.LastFailureAt),
-		nullTimePtr(h.QuarantinedUntil), h.StateChangedAt, e.CreatedAt, e.UpdatedAt)
+		nullTimePtr(h.QuarantinedUntil), h.StateChangedAt, e.CreatedAt, e.UpdatedAt, nullTimePtr(h.LastQuarantinedAt))
 	return mapProxyPoolWriteError(err)
 }
 
@@ -348,12 +351,13 @@ func writeHealth(ctx context.Context, tx *sql.Tx, e *proxypool.Endpoint) error {
 		UPDATE proxy_endpoints SET enabled = $4,
 			state = $5, score = $6, success_ewma = $7, consecutive_failures = $8, probation_ok = $9,
 			quarantine_count = $10, ok_total = $11, fail_total = $12, handshake_ms_p95 = $13, last_error = $14,
-			last_ok_at = $15, last_failure_at = $16, quarantined_until = $17, state_changed_at = $18, updated_at = now()
+			last_ok_at = $15, last_failure_at = $16, quarantined_until = $17, state_changed_at = $18,
+			last_quarantined_at = $19, updated_at = now()
 		WHERE tenant_id = $1 AND pool_id = $2 AND id = $3`,
 		e.TenantID.String(), e.PoolID.String(), e.ID.String(), e.Enabled,
 		h.State, h.Score, h.SuccessEWMA, h.ConsecutiveFailures, h.ProbationOK, h.QuarantineCount, h.OKTotal, h.FailTotal,
 		nullIntPtr(h.HandshakeMsP95), h.LastError, nullTimePtr(h.LastOKAt), nullTimePtr(h.LastFailureAt),
-		nullTimePtr(h.QuarantinedUntil), h.StateChangedAt)
+		nullTimePtr(h.QuarantinedUntil), h.StateChangedAt, nullTimePtr(h.LastQuarantinedAt))
 	if err != nil {
 		return mapProxyPoolWriteError(err)
 	}

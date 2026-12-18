@@ -243,6 +243,18 @@ describe('egress holds', () => {
   })
 })
 
+describe('egress pool quarantined', () => {
+  it('has text and a fix in en and vi, and links the proxies page', () => {
+    const code = 'egress_pool_quarantined'
+    expect(PLACEMENT_FIX[code]).toBe('proxies')
+    for (const d of [en, vi]) {
+      expect(hasKey(d, `scans.placement.${code}.text`), code).toBe(true)
+      expect(hasKey(d, `scans.placement.${code}.fix`), code).toBe(true)
+    }
+    expect(placementHelp(code).href).toBe('/settings/scanning/proxies')
+  })
+})
+
 describe('gapReasonHelp', () => {
   it('a host that completes the handshake and resets every request is not "stopped answering"', () => {
     const h = gapReasonHelp('breaker_open', undefined, 'http_reset', 'expired')

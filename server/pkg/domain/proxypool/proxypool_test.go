@@ -1,6 +1,7 @@
 package proxypool
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -225,10 +226,46 @@ func TestBuildJobEgress(t *testing.T) {
 		t.Fatalf("disabled pool: %+v", eg)
 	}
 	p.Enabled = true
-	// All quarantined: an empty list, never no egress.
-	p.Endpoints = p.Endpoints[2:3]
-	if eg := BuildJobEgress(p, AppliesPublic, now); eg.Endpoints == nil || len(eg.Endpoints) != 0 || eg.Mode != ModePool {
+	if eg := BuildJobEgress(p, AppliesAll, now); eg.AllQuarantined || eg.ResumesAt != nil {
+		t.Fatalf("a pool with usable endpoints is not held: %+v", eg)
+	}
+	// All quarantined: an empty list, never no egress, and the platform is
+	// told to hold the jobs until the first quarantine ends.
+	sooner := now.Add(10 * time.Minute)
+	p.Endpoints = []*Endpoint{p.Endpoints[1], p.Endpoints[2],
+		{ID: shared.NewID(), Scheme: "http", Host: "10.0.0.9", Port: 3128, Enabled: true, Health: Health{State: StateQuarantined, QuarantinedUntil: &sooner}}}
+	eg = BuildJobEgress(p, AppliesPublic, now)
+	if eg.Endpoints == nil || len(eg.Endpoints) != 0 || eg.Mode != ModePool || !eg.AllQuarantined ||
+		eg.ResumesAt == nil || !eg.ResumesAt.Equal(sooner) {
 		t.Fatalf("%+v", eg)
+	}
+	// The hold is never part of what the sensor receives.
+	if b, _ := json.Marshal(eg); strings.Contains(string(b), "uarantined") || strings.Contains(string(b), "esumes") {
+		t.Fatalf("hold fields in the payload: %s", b)
+	}
+	// Disabled, or no enabled endpoint: not a hold, the job fails closed.
+	p.Enabled = false
+	if eg := BuildJobEgress(p, AppliesAll, now); eg.AllQuarantined {
+		t.Fatalf("disabled pool held: %+v", eg)
+	}
+	p.Enabled = true
+	p.Endpoints = p.Endpoints[:1]
+	if eg := BuildJobEgress(p, AppliesAll, now); eg.AllQuarantined || len(eg.Endpoints) != 0 {
+		t.Fatalf("pool without enabled endpoints held: %+v", eg)
+	}
+}
+
+func TestLastQuarantinedAtSurvivesRecoveryAndReset(t *testing.T) {
+	now := time.Now()
+	h := NewHealth(now)
+	h.quarantine(now)
+	if h.LastQuarantinedAt == nil || !h.LastQuarantinedAt.Equal(now) {
+		t.Fatalf("%+v", h)
+	}
+	h.toProbation(now.Add(time.Hour), 5)
+	h.Reset(now.Add(2 * time.Hour))
+	if h.LastQuarantinedAt == nil || !h.LastQuarantinedAt.Equal(now) || h.State != StateProbation {
+		t.Fatalf("lost after recovery and reset: %+v", h)
 	}
 }
 

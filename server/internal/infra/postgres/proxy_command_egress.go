@@ -97,3 +97,38 @@ func (r *ProxyPoolRepository) TaskSamples(ctx context.Context, tenantID, poolID 
 	}
 	return out, rows.Err()
 }
+
+// RecentJobs counts the tenant's pooled jobs whose verdict came at or after
+// since, per pool: all of them, and those that reported a proxy fault. One
+// range of idx_proxy_command_egress_window per pool (a tenant has at most
+// a few dozen pools).
+func (r *ProxyPoolRepository) RecentJobs(ctx context.Context, tenantID shared.ID, since time.Time) (map[shared.ID]proxypool.JobCounts, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT p.id::text, j.total, j.faulted FROM proxy_pools p
+		 CROSS JOIN LATERAL (
+			SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE e.verdict = $3) AS faulted FROM proxy_command_egress e
+			 WHERE e.tenant_id = p.tenant_id AND e.pool_id = p.id AND e.verdict IS NOT NULL AND e.verdict_at >= $2
+		 ) j
+		 WHERE p.tenant_id = $1 AND j.total > 0`,
+		tenantID.String(), since, proxypool.VerdictProxyFault)
+	if err != nil {
+		return nil, fmt.Errorf("count recent proxy jobs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[shared.ID]proxypool.JobCounts{}
+	for rows.Next() {
+		var (
+			pid string
+			c   proxypool.JobCounts
+		)
+		if err := rows.Scan(&pid, &c.Total, &c.Faulted); err != nil {
+			return nil, fmt.Errorf("scan recent proxy jobs: %w", err)
+		}
+		id, err := shared.IDFromString(pid)
+		if err != nil {
+			continue
+		}
+		out[id] = c
+	}
+	return out, rows.Err()
+}

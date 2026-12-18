@@ -25,10 +25,10 @@ A sensor whose owner set `SENSOR_SCAN_EGRESS=direct-only` reports the marker
 `egress.host-direct@1` (not `egress.upstream@1`). If it only inherits the
 organization default, the platform treats it as Direct: its scans run direct
 (no `egress` member is stamped) and the sensor page shows "Direct (set on the
-sensor host)". If a pool is assigned to it, or the organization requires a
-proxy (a hook in the dispatch decision, `command.WithProxyRequirement`, wired
-with the "Proxy required" switch later), its jobs wait: a pool the host
-refuses never turns into a direct scan.
+sensor host)". If a pool is assigned to it, its jobs wait: a pool the host refuses never
+turns into a direct scan. (The dispatch decision has a hook for an
+organization-wide "proxy required" rule, `command.WithProxyRequirement`, but
+no setting wires it: there is no such switch today.)
 
 A disabled organization default is off: the sensors that inherit it scan
 directly (it is the organization's "use proxies" switch). A disabled pool
@@ -201,9 +201,16 @@ nuclei re-verification; a probe never goes direct, and a failure of the proxy
 is never read as "the target is closed"); otherwise the poll leaves them
 pending (metric reason `egress_unsupported`) and a claim by id answers
 `command-claimed`. The sensor drawer's network path says which of these
-applies to a sensor. When every endpoint is quarantined the member
-still goes out with an empty list and the sensor fails the job
-(`egress_unavailable`); it never goes direct.
+applies to a sensor. When every enabled endpoint of the pool is quarantined,
+the scan, retest and validate jobs of a sensor that honors the pool wait
+(placement reason `egress_pool_quarantined`, metric reason
+`egress_pool_quarantined`; a claim by id answers a conflict) until the first
+quarantine ends: the run page says which pool and until when. They are never
+sent direct and, unlike before, never handed out with an empty list for the
+sensor to fail (which ended runs with every host as a gap). A job waits
+within its own deadline; past it, it expires like any job no sensor took. A
+disabled pool, or one with no enabled endpoint, still goes out with an
+empty list and the sensor fails the job (`egress_unavailable`).
 
 ## Sensor API
 
@@ -236,9 +243,19 @@ forwarder's dial hook: HTTP CONNECT, HTTPS (proxy certificate verified) and
 SOCKS5 tunnels, always to the address the forwarder already checked. `sticky`
 keeps each target host of a job on one endpoint by weighted rendezvous
 hashing (removing an endpoint moves only its hosts); `priority` follows the
-list. Only a proxy that is down fails over (at most once per endpoint); a
-proxy authentication failure takes the endpoint out for the job; a local
-breaker per endpoint opens after 3 consecutive failures. What does not use
+list. A connection the proxy failed to set up (refused, reset, a broken
+reply; not a target's answer, not our credentials, not a CONNECT reply that
+never came) is tried once more through the same endpoint after a random
+200 to 500 ms pause, and counts against the endpoint only when that retry
+fails too. Only a proxy that is down then fails over (at most once per
+endpoint); a proxy authentication failure takes the endpoint out for the
+job; a local breaker per endpoint opens after 3 consecutive failures, for
+30 s doubling to 10 min, or for 3 s doubling to 30 s when it is the pool's
+only usable endpoint (no other to fail over to). While every endpoint's
+breaker is open, a new connection waits for the first one due to half-open
+(at most 10 s, never past its own dial deadline) instead of failing at once;
+a proxy whose back-off has grown past that fails connections at once, and
+never direct. What does not use
 the pool: DNS (resolved and pinned on the sensor), UDP (the forwarder
 carries TCP only), content downloads and code-scan source fetches (content
 path); a naabu SYN scan, tools in process, an unconfined sandbox, CI runner
@@ -264,6 +281,17 @@ Target errors (CONNECT 502/504/403, SOCKS replies 2–6) never count against a
 proxy. The platform never probes a proxy itself (it cannot reach internal
 proxies and would become an SSRF tool). The numbers are internal defaults,
 not settings. Quarantining is audited (`proxy_pool.endpoint_quarantined`).
+
+The proxies page does not show the state alone, because the per-connection
+score averages connections and can read "healthy" while jobs end partial or
+the only proxy keeps cycling through quarantine. Each pool's response
+carries `recent_jobs` (its jobs that ended in the last 24 hours, and how many
+lost hosts to proxy faults, from the job ledger below), and each endpoint's
+health carries `last_quarantined_at` (kept across probation, promotion and
+resets). The pool card shows a warning when jobs lost hosts, when a proxy
+was quarantined in that window and is back, or when the pool has only one
+enabled proxy (no failover); an endpoint row says when it was last
+quarantined (7 days).
 
 ### Task-reported proxy faults
 
@@ -298,7 +326,13 @@ which it always receives:
   from no earlier than its current state began, or from the end of its
   quarantine's back-off): **5 faulted jobs, or more than half of at least 5
   jobs**, quarantine it with the usual back-off. After a back-off, the first
-  faulted job quarantines it again (doubled back-off). The score is capped at
+  faulted job quarantines it again (doubled back-off). A **transient** fault
+  never quarantines: a job that ended with some hosts as gaps (not one the
+  pool carried nothing for, `infra.egress.pool_exhausted`) while the
+  sensors' per-connection reports show the endpoint carrying tunnels since
+  the window began (`last_ok_at`). It still caps the score and shows on the
+  proxies page. A proxy that really fails is quarantined by the
+  per-connection reports, or here once it carried nothing for the window. The score is capped at
   the share of clean jobs. Task verdicts never promote an endpoint; only the
   per-connection report does.
 - **Shared endpoints.** When jobs of more than one sensor went through an
@@ -358,12 +392,12 @@ quarantine, exit-address verification. Designed: instance pools and offers, per-
 
 ## Not built yet
 
-Credentials sealed to the claiming sensor's key (today they travel in the
-clear inside the sensor's TLS connection, so a TLS-inspecting proxy on the
-sensor's control path can read them), one report per job, zone pools,
+One report per job, zone pools,
 tool rules (pool / direct / refuse), per-scan override,
 instance pools offered to tenants, per-job exit-IP attribution (exit addresses are learned by the Test only), per-endpoint echo tokens, `dns=proxy`, a reason
-on the sensor page when a sensor lacks proxy support, the "Proxy required"
-organization switch (the dispatch hook exists), and
+on the sensor page when a sensor lacks proxy support, an organization-wide
+"proxy required" switch (the dispatch hook exists, no setting wires it),
+the platform sending `max_conns` per endpoint (the sensor enforces it when
+sent), and
 pools for reach-probe jobs (the platform does not dispatch them yet; when
 it does, a probe must use the path the scans use).

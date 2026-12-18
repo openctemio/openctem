@@ -32,6 +32,9 @@ const (
 	// skipEgressUnsupported: the sensor's jobs use a proxy pool it cannot
 	// honor (egress.go).
 	skipEgressUnsupported = "egress_unsupported"
+	// skipEgressQuarantined: every proxy of the sensor's pool is
+	// quarantined; the jobs wait until one is back.
+	skipEgressQuarantined = "egress_pool_quarantined"
 )
 
 // claimSkipped counts the candidates one step of the poll left out.
