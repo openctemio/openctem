@@ -125,6 +125,11 @@ func Main() {
 	if len(os.Args) > 1 && os.Args[1] == "sensor-token" {
 		os.Exit(runSensorToken(os.Args[2:]))
 	}
+	// `bootstrap-admin connector-token`: the enrollment token of the
+	// installation's own Tenable.sc connector (connector_token.go).
+	if len(os.Args) > 1 && os.Args[1] == "connector-token" {
+		os.Exit(runConnectorToken(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// `bootstrap-admin invite -email=... -role=...`: invite an administrator
 	// from the host and print the set-password link once (invite.go).
 	if len(os.Args) > 1 && os.Args[1] == "invite" {

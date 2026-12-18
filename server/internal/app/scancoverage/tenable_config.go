@@ -23,6 +23,20 @@ const (
 	ExecutionModeDirect ExecutionMode = "direct"
 )
 
+// Placement is where the Tenable.sc connector of a sensor-mode integration
+// runs.
+type Placement string
+
+const (
+	// PlacementSensor (default): a connector the organization runs (a sensor
+	// of its own); the Tenable.sc keys stay in that connector's config.
+	PlacementSensor Placement = "sensor"
+	// PlacementPlatform: the connector the installation runs itself, for
+	// its single organization ("This platform"); the keys are entered in the
+	// console, stored encrypted and delivered sealed per job.
+	PlacementPlatform Placement = "platform"
+)
+
 // Engine identifies the Tenable product.
 type Engine string
 
@@ -61,6 +75,8 @@ const (
 type TenableConfig struct {
 	ExecutionMode ExecutionMode
 	Engine        Engine
+	// Placement is where the connector runs (sensor mode only).
+	Placement Placement
 
 	// CoverageEnabled opts this integration into automatic rolling coverage by
 	// the scheduler. It defaults to false so connecting an integration never
@@ -97,7 +113,15 @@ type TenableConfig struct {
 // ParseTenableConfig reads + normalizes a Tenable integration config map,
 // applying secure defaults (sensor + nessus_pro) and rejecting unknown values.
 func ParseTenableConfig(config map[string]any) (TenableConfig, error) {
-	c := TenableConfig{ExecutionMode: ExecutionModeSensor, Engine: EngineNessusPro}
+	c := TenableConfig{ExecutionMode: ExecutionModeSensor, Engine: EngineNessusPro, Placement: PlacementSensor}
+	if v := strings.ToLower(strings.TrimSpace(stringFromConfig(config, "placement"))); v != "" {
+		switch Placement(v) {
+		case PlacementSensor, PlacementPlatform:
+			c.Placement = Placement(v)
+		default:
+			return c, fmt.Errorf("invalid placement %q (want sensor|platform)", v)
+		}
+	}
 
 	if v := strings.ToLower(strings.TrimSpace(stringFromConfig(config, "execution_mode"))); v != "" {
 		switch ExecutionMode(v) {
@@ -180,6 +204,18 @@ func (c TenableConfig) EffectiveBatchSize() int {
 func ValidateTenableIntegration(cfg TenableConfig, hasCredentials bool, baseURL string) error {
 	switch cfg.ExecutionMode {
 	case ExecutionModeSensor:
+		if cfg.Placement == PlacementPlatform {
+			if cfg.Engine != EngineTenableSC {
+				return fmt.Errorf("placement platform is offered for Tenable.sc only")
+			}
+			if !hasCredentials {
+				return fmt.Errorf("a Tenable.sc integration placed on this platform needs its API keys")
+			}
+			if strings.TrimSpace(baseURL) == "" {
+				return fmt.Errorf("a Tenable.sc integration placed on this platform needs base_url (the Tenable.sc address)")
+			}
+			return nil
+		}
 		if hasCredentials {
 			return fmt.Errorf("sensor-mode Tenable integration must not store credentials in the control plane; configure them on the runner")
 		}

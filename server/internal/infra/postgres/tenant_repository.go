@@ -2299,3 +2299,14 @@ func (r *TenantRepository) ListSSOEnforcedTenantIDs(ctx context.Context, limit i
 	}
 	return out, rows.Err()
 }
+
+// CountOrganizations counts the installation's organizations, suspended ones
+// included (the system tenant is not one). "This platform" for a connector
+// is offered only while it is 1.
+func (r *TenantRepository) CountOrganizations(ctx context.Context) (int, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tenants WHERE id <> $1::uuid`, tenant.SystemTenantID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count organizations: %w", err)
+	}
+	return n, nil
+}

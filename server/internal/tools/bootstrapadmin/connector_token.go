@@ -1,0 +1,179 @@
+package bootstrapadmin
+
+// `bootstrap-admin connector-token` gives the installation's own Tenable.sc
+// connector ("This platform" in the integration dialog) its enrollment
+// token: a single-use organization enrollment token of the installation's
+// one organization, approved automatically in the name of its first owner,
+// with the scan connector grant. It records the token's id, so the sensor
+// that enrolls with it is designated as the installation's own connector
+// (an audited, trusted connector grant that may receive credentials; see
+// internal/app/bundledconnector). The token is printed once on stdout; the
+// installer hands it to the connector container (SENSOR_ENROLLMENT_TOKEN).
+//
+//	bootstrap-admin connector-token                 # mint, record, print
+//	bootstrap-admin connector-token -if-missing     # nothing when a connector is designated
+//
+// It refuses an installation with no organization yet (create it, then run
+// again) and one with more than one organization ("This platform" is for a
+// single organization; organizations use a connector of their own). It
+// needs DATABASE_URL (or DB_*) and the API's APP_ENCRYPTION_KEY (and
+// SENSOR_KEY_PEPPER when the API sets one).
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
+	"github.com/openctemio/openctem/server/internal/app/consolesetting"
+	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
+	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// Exit codes of connector-token besides 0, 1 and 2: the installation does
+// not fit "This platform" (no organization yet, or several).
+const exitConnectorNotApplicable = 3
+
+// toolLogLevel and toolLogFormat are the logging of the host tools.
+const toolLogLevel = "warn"
+
+const toolLogFormat = "text"
+
+// bundledConnectorProfile is the grant the token presets: Tenable.sc
+// connector jobs only (designation then trusts it and allows credentials).
+const bundledConnectorProfile = sensordom.ProfileScanConnector + ":tenable"
+
+func runConnectorToken(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("connector-token", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dbURL := fs.String("db", "", "Database URL (or set DATABASE_URL env)")
+	name := fs.String("name", "platform-tenable-sc", "Name of the token (the connector proposes its own name when it pairs)")
+	ttl := fs.Duration("ttl", 24*time.Hour, "Lifetime of the token, 1h to 720h")
+	ifMissing := fs.Bool("if-missing", false, "Print nothing and succeed when a connector is already designated")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	key := os.Getenv("APP_ENCRYPTION_KEY")
+	if key == "" {
+		fmt.Fprintln(stderr, "connector-token: APP_ENCRYPTION_KEY (the API's) is required")
+		return 2
+	}
+	databaseURL := firstNonEmpty(*dbURL, os.Getenv("DATABASE_URL"), databaseURLFromParts())
+	if databaseURL == "" {
+		fmt.Fprintln(stderr, "connector-token: database URL required (-db, DATABASE_URL or DB_* env vars)")
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := sql.Open("postgres", databaseURL)
+	if err != nil {
+		fmt.Fprintf(stderr, "connector-token: %v\n", err)
+		return 1
+	}
+	defer db.Close()
+	if err := db.PingContext(ctx); err != nil {
+		fmt.Fprintf(stderr, "connector-token: database: %v\n", err)
+		return 1
+	}
+	pdb := &postgres.DB{DB: db}
+	log := logger.New(logger.Config{Level: toolLogLevel, Format: toolLogFormat, Output: stderr})
+
+	tenantID, owner, rc := singleOrganization(ctx, pdb, stderr)
+	if rc != 0 {
+		return rc
+	}
+	settings := postgres.NewPlatformSettingRepository(pdb)
+	if *ifMissing {
+		cur, meta, err := consolesetting.NewStore[bundledconnector.Setting](settings, bundledconnector.SettingKey).Fresh(ctx)
+		if err != nil {
+			fmt.Fprintf(stderr, "connector-token: %v\n", err)
+			return 1
+		}
+		if meta.Stored && cur.TenantID == tenantID.String() && cur.SensorID != "" {
+			fmt.Fprintln(stderr, "connector-token: the installation's Tenable.sc connector is already enrolled; nothing to do.")
+			return 0
+		}
+	}
+
+	pepper, _ := sensorapp.SensorKeyPeppers(os.Getenv("SENSOR_KEY_PEPPER"), key)
+	pairings := postgres.NewSensorPairingRepository(pdb)
+	svc, err := sensorpairing.NewService(pairings, postgres.NewSensorRepository(pdb), key, pepper, log)
+	if err != nil {
+		fmt.Fprintf(stderr, "connector-token: %v\n", err)
+		return 1
+	}
+	svc.SetEnrollmentTokens(pairings)
+	svc.SetAudit(auditapp.NewAuditService(postgres.NewAuditRepository(pdb), log))
+	view, err := svc.CreateEnrollmentToken(ctx, sensorpairing.Actor{TenantID: tenantID, UserID: owner,
+		Email: "system: installer (bootstrap-admin connector-token)"}, sensorpairing.CreateEnrollmentTokenInput{
+		Name: *name, TTL: *ttl, MaxUses: 1, SensorType: sensordom.SensorTypeWorker, GrantProfile: bundledConnectorProfile,
+		Labels: map[string]string{"openctem.io/role": "bundled-connector"},
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "connector-token: %v\n", err)
+		return 1
+	}
+	tokID, err := shared.IDFromString(view.ID)
+	if err != nil {
+		fmt.Fprintf(stderr, "connector-token: %v\n", err)
+		return 1
+	}
+	if err := bundledconnector.RegisterToken(ctx, settings, tenantID, tokID, view.ExpiresAt); err != nil {
+		fmt.Fprintf(stderr, "connector-token: record the token: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stderr, "Tenable.sc connector enrollment token %s for the installation's organization, single use, valid until %s. Shown once:\n",
+		view.ID, view.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintln(stdout, view.Token)
+	return 0
+}
+
+// singleOrganization returns the installation's one organization and its
+// first active owner, or an exit code with the reason printed.
+func singleOrganization(ctx context.Context, pdb *postgres.DB, stderr io.Writer) (shared.ID, shared.ID, int) {
+	n, err := postgres.NewTenantRepository(pdb).CountOrganizations(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "connector-token: %v\n", err)
+		return shared.ID{}, shared.ID{}, 1
+	}
+	switch {
+	case n == 0:
+		fmt.Fprintln(stderr, "connector-token: no organization yet: create the organization, then run this again")
+		return shared.ID{}, shared.ID{}, exitConnectorNotApplicable
+	case n > 1:
+		fmt.Fprintln(stderr, "connector-token: this installation has more than one organization; \"This platform\" is for a single "+
+			"organization, so organizations connect Tenable.sc through a connector of their own")
+		return shared.ID{}, shared.ID{}, exitConnectorNotApplicable
+	}
+	var tid, uid string
+	err = pdb.QueryRowContext(ctx, `SELECT m.tenant_id, m.user_id FROM tenant_members m
+		JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
+		WHERE m.tenant_id <> $1::uuid AND ver.role = 'owner' AND m.status = 'active'
+		ORDER BY m.joined_at NULLS LAST, m.user_id LIMIT 1`, tenant.SystemTenantID).Scan(&tid, &uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		fmt.Fprintln(stderr, "connector-token: the organization has no active owner yet: finish its set-up, then run this again")
+		return shared.ID{}, shared.ID{}, exitConnectorNotApplicable
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "connector-token: %v\n", err)
+		return shared.ID{}, shared.ID{}, 1
+	}
+	t, err1 := shared.IDFromString(tid)
+	u, err2 := shared.IDFromString(uid)
+	if err1 != nil || err2 != nil {
+		fmt.Fprintln(stderr, "connector-token: unreadable organization or owner id")
+		return shared.ID{}, shared.ID{}, 1
+	}
+	return t, u, 0
+}

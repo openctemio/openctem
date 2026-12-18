@@ -767,6 +767,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			h := handler.NewIntegrationHandler(svc.Integration, v, log)
 			// A sync of a Tenable.sc connector queues connector_sync (RFC-047).
 			h.SetTenableSCConnector(svc.TenableSC)
+			// "This platform": the installation's own connector.
+			h.SetBundledConnector(svc.BundledConnector)
 			return h
 		}(),
 		DefectDojo: handler.NewDefectDojoHandler(svc.DefectDojoSync, log),

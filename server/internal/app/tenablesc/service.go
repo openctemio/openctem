@@ -104,6 +104,10 @@ type Service struct {
 	audit        *auditapp.AuditService
 	logger       *logger.Logger
 	now          func() time.Time
+	// bundled and decrypter serve integrations placed on this platform
+	// (platform.go); nil: such integrations are refused.
+	bundled   BundledConnector
+	decrypter Decrypter
 }
 
 // NewService creates the service. audit may be nil.
@@ -130,6 +134,8 @@ type SyncPayload struct {
 	Include       []string `json:"include"`
 	MinSeverity   int      `json:"min_severity"`
 	Repositories  []int    `json:"repositories,omitempty"`
+	// Endpoint: an integration placed on this platform (platform.go).
+	Endpoint *EndpointPayload `json:"endpoint,omitempty"`
 }
 
 // SyncState is the connector's state on the integration (metadata
@@ -285,25 +291,17 @@ func (s *Service) requestSync(ctx context.Context, intg *integration.Integration
 		}
 	}
 
-	sn, err := s.sensors.GetByTenantAndID(ctx, tenantID, cfg.SensorID)
+	sn, err := s.connectorSensor(ctx, tenantID, cfg)
 	if err != nil {
-		if errors.Is(err, shared.ErrNotFound) {
-			return RequestResult{}, invalid("sensor_id names no sensor of this organization")
-		}
 		return RequestResult{}, err
-	}
-	if sn.IsShared() || sn.TenantID == nil || *sn.TenantID != tenantID {
-		return RequestResult{}, ErrPlatformSensor
-	}
-	if !SensorRunsConnector(sn) {
-		return RequestResult{}, ErrSensorUnavailable
 	}
 
 	now := s.now().UTC()
 	mode, window := syncWindow(state, cfg, now)
 	payload, err := json.Marshal(SyncPayload{
 		Scanner:       ToolName,
-		Instance:      cfg.Instance,
+		Instance:      instanceOf(cfg),
+		Endpoint:      endpointOf(intg, cfg),
 		IntegrationID: intg.ID().String(),
 		Mode:          mode,
 		WindowDays:    window,
@@ -424,6 +422,9 @@ func (s *Service) ValidateConnector(ctx context.Context, tenantID shared.ID, cfg
 	}
 	if err := validateCoverageConfig(cfg); err != nil {
 		return err
+	}
+	if cc.Platform() {
+		return s.validatePlatform(ctx, tenantID)
 	}
 	sn, err := s.sensors.GetByTenantAndID(ctx, tenantID, cc.SensorID)
 	if err != nil {
