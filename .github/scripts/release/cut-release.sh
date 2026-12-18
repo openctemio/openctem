@@ -9,6 +9,17 @@
 #   --remote NAME   default origin;  --main BRANCH  default main
 #   --repo DIR      the clone to work in (default .)
 #   --no-refresh-latest  keep versions.yaml's "latest" values as they are
+#   --fragment-labels F  JSON from fragment-labels.py: the changelog section
+#                   gets the operator headings (migrations, identity, ...)
+#
+# The version commit also folds the release's changelog fragments into
+# server/CHANGELOG.md ("## vX.Y.Z (date)", changelog.py release --keep-fragments),
+# so the tag's own tree carries its section. The fragments stay in the tree
+# (they are what tells the next release, and the GitHub Release, which changes
+# shipped); the develop follow-up deletes them. A cut whose tree ends up
+# without the section is refused, and so is a train on a develop whose
+# CHANGELOG lacks the previous release's section (its follow-up PR is not
+# merged: the new section would sit on a changelog with a hole in it).
 #
 # A train's version commit also moves each first-party component's built-in
 # "latest" (versions.yaml: sensor products, sdk, ci) forward to its newest
@@ -59,6 +70,7 @@ REMOTE="origin"
 MAIN="main"
 REPO="."
 REFRESH=1
+LABELS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="$2"; shift ;;
@@ -70,6 +82,7 @@ while [[ $# -gt 0 ]]; do
     --main) MAIN="$2"; shift ;;
     --repo) REPO="$2"; shift ;;
     --no-refresh-latest) REFRESH=0 ;;
+    --fragment-labels) LABELS="$2"; shift ;;
     -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); if ($0 !~ /^shellcheck/) print; next } NR > 1 { exit }' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -116,6 +129,24 @@ refuse_cut() {
 # scripts may not know: use the tag's own copy (a train uses these scripts).
 checker="$HERE/sync-versions.sh"
 
+changelog_py() { rel_changelog_py "$@"; }
+CHANGELOG_PY="$REL_CHANGELOG_PY"
+
+# fold_changelog: write "## VERSION (today)" into the worktree's CHANGELOG.md from
+# the fragments this release ships (the tree's, minus the previous release's
+# tree), keeping the fragment files. A tree without server/CHANGELOG.md is not
+# this repository's layout: nothing to fold, nothing to check.
+fold_changelog() {
+  [[ -f "$worktree/$REL_CHANGELOG_FILE" ]] || { echo "note: no $REL_CHANGELOG_FILE in this tree; no changelog section" >&2; return 0; }
+  [[ -f "$CHANGELOG_PY" ]] || refuse_cut "cannot find $CHANGELOG_PY to fold the changelog"
+  local args=(release "$VERSION" --since-previous "$VERSION" --keep-fragments --date "$(date -u +%F)") out
+  [[ -z "$LABELS" ]] || args+=(--labels "$LABELS")
+  out="$(changelog_py "$worktree" "${args[@]}" 2>&1)" || refuse_cut "folding the changelog fragments of $VERSION failed: $out"
+  echo "cut-release: $out" >&2
+  changelog_py "$worktree" has-section "$VERSION" >&2 ||
+    refuse_cut "the release tree has no $REL_CHANGELOG_FILE section for $VERSION; a release is never published without its changelog"
+}
+
 # version_commit: commit server/deploy/VERSION = VERSION on the worktree's branch,
 # for a train with each component's built-in "latest" refreshed from its published
 # releases (refresh-latest.sh; --no-refresh-latest skips it) and copied to its
@@ -123,6 +154,7 @@ checker="$HERE/sync-versions.sh"
 version_commit() {
   mkdir -p "$worktree/$(dirname "$VERSION_FILE")"
   printf '%s\n' "$VERSION" >"$worktree/$VERSION_FILE"
+  fold_changelog
   if [[ $REFRESH -eq 1 && "$MODE" == train ]]; then
     bash "$HERE/refresh-latest.sh" --root "$worktree" ||
       refuse_cut "refresh-latest.sh failed on the release tree"
@@ -171,6 +203,14 @@ if [[ "$MODE" == train ]]; then
   for path in "${kept_deleted[@]}"; do
     echo "note: $path is on $MAIN, deleted on develop; the release removes it" >&2
   done
+
+  # The previous release's section must be on the develop being released: its
+  # follow-up PR (chore/post-release-$last) carries it, and without it the new
+  # section would sit on a changelog with a hole in it.
+  if [[ -n "$last" ]] && g cat-file -e "$SHA:$REL_CHANGELOG_FILE" 2>/dev/null &&
+    ! changelog_py "$(g rev-parse --show-toplevel)" has-section "$last" --ref "$SHA" >/dev/null 2>&1; then
+    die "$REL_CHANGELOG_FILE at ${SHA:0:12} has no section for the last release $last: merge its develop follow-up PR (chore/post-release-$last, or the changelog backfill) first"
+  fi
 
   g branch -f "$BRANCH" "$SHA" >/dev/null
   g worktree add --quiet "$worktree" "$BRANCH"
