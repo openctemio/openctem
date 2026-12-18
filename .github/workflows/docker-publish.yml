@@ -447,7 +447,7 @@ jobs:
     name: Sign + SBOM ${{ matrix.name }}
     needs: [prepare, merge, allinone-merge]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50 # signing, then up to 30 minutes waiting for the release
     permissions:
       contents: write
       packages: write
@@ -517,7 +517,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for _ in $(seq 1 30); do gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 10; done
+          # The Release workflow creates the release in parallel: wait for it (30 min at most).
+          bash src/.github/scripts/release/wait-for-release.sh "$GITHUB_REF_NAME"
           bash src/.github/scripts/release/gh-retry.sh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber sbom-*.spdx.json
 
   mirror-to-dockerhub:
@@ -568,7 +569,7 @@ jobs:
     needs: [prepare, sign]
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.environment == 'production')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # the export, then up to 30 minutes waiting for the release
     permissions:
       contents: write
       packages: read
@@ -612,7 +613,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.version }}
         run: |
-          for _ in $(seq 1 30); do gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 10; done
+          # The Release workflow creates the release in parallel: wait for it (30 min at most).
+          bash src/.github/scripts/release/wait-for-release.sh "$TAG"
           bash src/.github/scripts/release/gh-retry.sh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber "$archive"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -628,7 +630,7 @@ jobs:
     name: Offline bundle list
     needs: [prepare, offline-bundle]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40 # the release exists by now; the wait is a guard
     permissions:
       contents: write
       id-token: write
@@ -656,4 +658,5 @@ jobs:
           cosign verify-blob "$list" --bundle "${list}.sigstore.json" \
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/docker-publish.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          bash src/.github/scripts/release/wait-for-release.sh "$VERSION"
           bash src/.github/scripts/release/gh-retry.sh release upload "$VERSION" -R "$GITHUB_REPOSITORY" --clobber "$list" "${list}.sigstore.json"
