@@ -26,8 +26,10 @@ import (
 	"github.com/openctemio/contract/transfer/bundle"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/openctemio/openctem/server/internal/app/feedpin"
 	"github.com/openctemio/openctem/server/pkg/domain/cvecorpus"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/vulnbundle"
 )
 
@@ -264,8 +266,10 @@ func (im *Importer) fetcherV2() (*transfer.Fetcher, error) {
 }
 
 // fetcherV2For returns the fetcher of one local directory (the bundle
-// directory or the relay working directory: the only origin), or of the network origins
-// when dir is empty. Each is built once.
+// directory or the relay working directory: the only origin), or of the
+// network origins when dir is empty. Each is built once. The network one
+// reads the newest release ("latest"); a run downloads through
+// releaseFetcher instead.
 func (im *Importer) fetcherV2For(dir string) (*transfer.Fetcher, error) {
 	im.fetchMu.Lock()
 	defer im.fetchMu.Unlock()
@@ -275,39 +279,120 @@ func (im *Importer) fetcherV2For(dir string) (*transfer.Fetcher, error) {
 	if dir != "" && im.dirFetchers[dir] != nil {
 		return im.dirFetchers[dir], nil
 	}
-	var origins []transfer.Origin
 	if dir != "" {
-		origins = []transfer.Origin{{Dir: dir, Name: "local"}}
-	} else {
-		origins = append(origins, transfer.Origin{URL: im.cfg.BaseURL + "/latest/download"})
-		for _, u := range im.transfer.Mirrors {
-			origins = append(origins, transfer.Origin{URL: u})
+		f, err := im.newFetcher([]transfer.Origin{{Dir: dir, Name: "local"}})
+		if err != nil {
+			return nil, err
 		}
-	}
-	client := im.transfer.Client
-	if client == nil {
-		client = im.http
-	}
-	f, err := transfer.New(transfer.Config{Origins: origins, Client: client,
-		CacheDir: filepath.Join(im.transfer.CacheDir, "vulnfeed"), Logger: im.logger.Logger, UserAgent: "openctem-vulnfeed/1"})
-	if err != nil {
-		return nil, err
-	}
-	if dir != "" {
 		if im.dirFetchers == nil {
 			im.dirFetchers = map[string]*transfer.Fetcher{}
 		}
 		im.dirFetchers[dir] = f
 		return f, nil
 	}
-	if im.transfer.Registerer != nil && !im.fetcherMetrics {
-		im.fetcherMetrics = true
-		if err := f.Register(im.transfer.Registerer, "openctem", FeedV2); err != nil {
-			im.logger.Warn("vulnfeed: fetcher metrics not registered", "error", err)
-		}
+	f, err := im.newFetcher(im.networkOrigins())
+	if err != nil {
+		return nil, err
 	}
+	im.registerFetcherMetrics()
+	im.baseUntrack = im.meter.Track(f)
 	im.fetcher = f
 	return f, nil
+}
+
+// networkOrigins are the release's "latest" address, then the mirrors
+// (fetchMu held).
+func (im *Importer) networkOrigins() []transfer.Origin {
+	origins := make([]transfer.Origin, 0, 1+len(im.transfer.Mirrors))
+	origins = append(origins, transfer.Origin{URL: im.cfg.BaseURL + feedpin.LatestPath})
+	for _, u := range im.transfer.Mirrors {
+		origins = append(origins, transfer.Origin{URL: u})
+	}
+	return origins
+}
+
+// cacheDir is the fetchers' cache directory (verified chunks, shared by
+// digest across releases).
+func (im *Importer) cacheDir() string { return filepath.Join(im.transfer.CacheDir, "vulnfeed") }
+
+func (im *Importer) newFetcher(origins []transfer.Origin) (*transfer.Fetcher, error) {
+	client := im.transfer.Client
+	if client == nil {
+		client = im.http
+	}
+	return transfer.New(transfer.Config{Origins: origins, Client: client,
+		CacheDir: im.cacheDir(), Logger: im.logger.Logger, UserAgent: "openctem-vulnfeed/1"})
+}
+
+// registerFetcherMetrics registers the network fetchers' summed counters
+// once per process (fetchMu held).
+func (im *Importer) registerFetcherMetrics() {
+	if im.transfer.Registerer == nil || im.fetcherMetrics {
+		return
+	}
+	im.fetcherMetrics = true
+	if err := im.meter.Register(im.transfer.Registerer, "openctem", FeedV2); err != nil {
+		im.logger.Warn("vulnfeed: fetcher metrics not registered", "error", err)
+	}
+}
+
+// dropNetworkFetchers forgets the network fetchers after an origin change
+// (fetchMu held); their counters stay in the meter.
+func (im *Importer) dropNetworkFetchers() {
+	for _, release := range []func(){im.baseUntrack, im.pinnedUntrack} {
+		if release != nil {
+			release()
+		}
+	}
+	im.fetcher, im.baseUntrack = nil, nil
+	im.pinned, im.pinnedTag, im.pinnedUntrack = nil, "", nil
+}
+
+// releaseFetcher returns the fetcher of one network run: pinned to the
+// release the pointer in force names (key set, pointer, manifests, chunks
+// and side files all from that release), so a release published during
+// the run does not take the files away. The "latest" address and the
+// mirrors follow as fall-backs. Trust is unchanged: the consumer verifies
+// every file. When the pointer cannot be read here, the run uses base and
+// fails or succeeds exactly as before.
+func (im *Importer) releaseFetcher(ctx context.Context, base *transfer.Fetcher) *transfer.Fetcher {
+	raw, err := base.Small(ctx, bundle.PointerFile, feedpin.MaxPointerBytes)
+	if err != nil {
+		return base
+	}
+	seq, err := feedpin.PointerSequence(raw)
+	if err != nil {
+		im.logger.Warn("vulnfeed: release not pinned", "error", logger.SanitizeError(err))
+		return base
+	}
+	tag := feedpin.Tag(seq)
+	im.fetchMu.Lock()
+	defer im.fetchMu.Unlock()
+	if im.fetcher != base {
+		// The origins changed meanwhile: this run keeps the ones it began with.
+		return base
+	}
+	if im.pinned != nil && im.pinnedTag == tag {
+		return im.pinned
+	}
+	origins, ok := feedpin.Origins(im.networkOrigins(), tag)
+	if !ok {
+		return base
+	}
+	f, err := im.newFetcher(origins)
+	if err != nil {
+		im.logger.Warn("vulnfeed: release not pinned", "error", err)
+		return base
+	}
+	if im.pinnedUntrack != nil {
+		im.pinnedUntrack()
+	}
+	// The previous release's revalidation copies are never asked for again.
+	if err := feedpin.DropConditionalCache(im.cacheDir()); err != nil {
+		im.logger.Warn("vulnfeed: conditional cache not cleared", "error", err)
+	}
+	im.pinned, im.pinnedTag, im.pinnedUntrack = f, tag, im.meter.Track(f)
+	return f
 }
 
 // useV2 reports whether this run reads v2: the bundle directory holds a
@@ -357,6 +442,9 @@ func (im *Importer) runV2(ctx context.Context, cur state, dir string) (Result, e
 	f, err := im.fetcherV2For(dir)
 	if err != nil {
 		return res, im.fail(ctx, err)
+	}
+	if dir == "" {
+		f = im.releaseFetcher(ctx, f)
 	}
 	a := &chunkApplier{im: im}
 	c, err := bundle.NewConsumer(bundle.Config{Feed: FeedV2, Fetcher: f, Trust: im.trust(a, cur.KeySetVersion),
