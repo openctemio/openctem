@@ -47,9 +47,10 @@ const (
 )
 
 // registerClientErrorRoute registers POST /api/v1/client-errors: the web
-// console reports an error kind there for the operator's alerting. Public,
+// console reports an error there for the operator's alerting. Public,
 // because the worst web failures (a broken deploy) happen before sign-in;
-// it accepts only a kind from a fixed set and stores nothing.
+// it accepts only fixed-shape values (a kind and an error class from fixed
+// sets, a route template, a build version), logs them and stores nothing.
 func registerClientErrorRoute(router Router, h *handler.ClientErrorHandler, log *logger.Logger) {
 	if h == nil {
 		return

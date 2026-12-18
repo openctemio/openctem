@@ -46,6 +46,7 @@ import { cn } from '@/lib/utils'
 import { SEVERITY_BADGE_SOFT, type SeverityLevel } from '@/lib/severity-colors'
 import { AddNotificationDialog } from '@/features/notifications/components/add-notification-dialog'
 import { EditNotificationDialog } from '@/features/notifications/components/edit-notification-dialog'
+import { TemplateIssueNote } from '@/features/notifications/components/template-issue-note'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   IntegrationList,
@@ -349,6 +350,10 @@ export default function NotificationIntegrationsPage() {
             <div className="space-y-1">
               <IntegrationHealth status={integration.status} />
               <ConnectionNote integration={integration} className="max-w-[250px]" />
+              <TemplateIssueNote
+                issue={integration.notification_extension?.message_template_issue}
+                className="max-w-[250px]"
+              />
             </div>
           )
         },
@@ -584,6 +589,10 @@ export default function NotificationIntegrationsPage() {
                       <>
                         <IntegrationHealth status={integration.status} />
                         <ConnectionNote integration={integration} className="basis-full" />
+                        <TemplateIssueNote
+                          issue={integration.notification_extension?.message_template_issue}
+                          className="basis-full"
+                        />
                       </>
                     }
                   />

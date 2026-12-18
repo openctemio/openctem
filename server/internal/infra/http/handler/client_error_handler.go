@@ -4,14 +4,16 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// clientErrorMaxBody bounds a client error report. The report is one short
-// field; anything longer is not a report.
+// clientErrorMaxBody bounds a client error report. The report is a few
+// short fields; anything longer is not a report.
 const clientErrorMaxBody = 1024
 
 // clientErrorKind maps a reported kind to one of the fixed kinds; anything
@@ -30,14 +32,105 @@ func clientErrorKind(reported string) string {
 	}
 }
 
+// clientErrorClass maps a reported error class to one of the fixed class
+// names; anything else is "other". Like the kind, it returns a constant.
+func clientErrorClass(reported string) string {
+	switch reported {
+	case "Error", "TypeError", "ReferenceError", "SyntaxError", "RangeError",
+		"ChunkLoadError", "NetworkError":
+		return reported
+	case "":
+		return clientReportNone
+	default:
+		return "other"
+	}
+}
+
+// The value logged for a field the report left out (a page built before
+// the field), and for one that does not have the field's shape.
+const (
+	clientReportNone    = "none"
+	clientReportUnknown = "unknown"
+)
+
+// Limits of a reported route pattern. The deepest console route has five
+// segments and the longest is far below the length.
+const (
+	clientRouteMaxLen      = 160
+	clientRouteMaxSegments = 10
+)
+
+var (
+	// A static segment of a console route: lower-case letters and hyphens.
+	// No digits, so an id, a number or a token cannot pass as one.
+	clientRouteStatic = regexp.MustCompile(`^[a-z][a-z-]{0,39}$`)
+	// A dynamic segment, as written in the route tree: [id], [...slug].
+	clientRouteParam = regexp.MustCompile(`^\[(\.\.\.)?[a-z][a-z_]{0,30}\]$`)
+	// A build version: v1.2.3 with an optional pre-release and build part
+	// (v0.33.0, v0.33.0-dev+0a1b2c3d), or "dev".
+	clientBuildVersion = regexp.MustCompile(`^(dev|v?\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.-]{1,40})?(\+[0-9A-Za-z.-]{1,40})?)$`)
+)
+
+// clientRoutePattern returns the reported route pattern (the console's route
+// template such as /findings/[id]) when it has the shape of one, else
+// "unknown". A concrete address cannot pass: its ids, numbers and tokens are
+// not lower-case words, and a query or fragment is refused, so no
+// organization's data reaches the log. An absent route is "none" (a page
+// built before the field).
+func clientRoutePattern(reported string) string {
+	switch reported {
+	case "/":
+		return reported
+	case "":
+		return clientReportNone
+	}
+	if len(reported) > clientRouteMaxLen || !strings.HasPrefix(reported, "/") {
+		return clientReportUnknown
+	}
+	segs := strings.Split(reported[1:], "/")
+	if len(segs) > clientRouteMaxSegments {
+		return clientReportUnknown
+	}
+	for _, s := range segs {
+		if !clientRouteStatic.MatchString(s) && !clientRouteParam.MatchString(s) {
+			return clientReportUnknown
+		}
+	}
+	return reported
+}
+
+// clientWebVersion returns the reported web build version when it has the
+// shape of one, "none" when it is absent (a page built before the field),
+// else "unknown".
+func clientWebVersion(reported string) string {
+	if reported == "" {
+		return clientReportNone
+	}
+	if len(reported) > 64 || !clientBuildVersion.MatchString(reported) {
+		return clientReportUnknown
+	}
+	return reported
+}
+
 // ClientErrorReport is what the web console sends when it hits an error.
-// Only the kind is accepted: no message, stack, URL or user detail, so a
-// report can carry no personal or tenant data to the operator's alerts.
+// No message, stack, address, query or user detail is accepted, so a report
+// can carry no personal or organization data to the operator's log and
+// alerts: only fixed values and the route template of the page.
 type ClientErrorReport struct {
 	// Kind: chunk_load (a code chunk failed to load, typical after a
 	// deploy), render (an error boundary caught a render error),
 	// unhandled (an uncaught error or rejection), other.
 	Kind string `json:"kind" example:"chunk_load" enums:"chunk_load,render,unhandled,other"`
+	// ErrorClass is the class of the error; any other value is kept as
+	// "other". NetworkError is a request that could not reach the server.
+	ErrorClass string `json:"error_class,omitempty" example:"TypeError" enums:"Error,TypeError,ReferenceError,SyntaxError,RangeError,ChunkLoadError,NetworkError,other"`
+	// Route is the route template of the page (/findings/[id]), never its
+	// address: lower-case words and [param] segments only, at most 160
+	// characters. Anything else is kept as "unknown".
+	Route string `json:"route,omitempty" example:"/findings/[id]" maxLength:"160"`
+	// WebVersion is the web build version (v0.33.0, or dev). Anything else
+	// is kept as "unknown".
+	WebVersion string `json:"web_version,omitempty" example:"v0.33.0" maxLength:"64"`
 }
 
 // ClientErrorHandler counts errors browsers report, for the operator's
@@ -53,10 +146,10 @@ func NewClientErrorHandler(log *logger.Logger) *ClientErrorHandler {
 
 // Report counts one client error.
 // @Summary      Report a web client error
-// @Description  Counts an error the web console hit, by kind, for operator alerting. Public (errors happen before sign-in too), rate limited per client address and overall. Only the kind is kept.
+// @Description  Counts an error the web console hit, by kind, for operator alerting. Public (errors happen before sign-in too), rate limited per client address and overall, body at most 1 KiB. Only fixed values are kept: the kind (the metric label), the error class, the route template of the page (never its address) and the web build version (the last three are logged, not labels).
 // @Tags         Health
 // @Accept       json
-// @Param        body  body  ClientErrorReport  true  "The error kind"
+// @Param        body  body  ClientErrorReport  true  "The error kind, class, route template and web version"
 // @Success      204
 // @Failure      400  {object}  apierror.Error
 // @Failure      429  {object}  apierror.Error
@@ -68,7 +161,12 @@ func (h *ClientErrorHandler) Report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := clientErrorKind(req.Kind)
+	// Only the kind is a metric label (a fixed set); the route and version
+	// sets grow with the console, so they go to the log only.
 	metrics.WebClientErrorsTotal.WithLabelValues(kind).Inc()
-	h.logger.Warn("web client error reported", "kind", kind)
+	h.logger.Warn("web client error reported", "kind", kind,
+		"error_class", clientErrorClass(req.ErrorClass),
+		"route", clientRoutePattern(req.Route),
+		"web_version", clientWebVersion(req.WebVersion))
 	w.WriteHeader(http.StatusNoContent)
 }

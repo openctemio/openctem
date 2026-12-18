@@ -143,8 +143,8 @@ func hostileCard(t *testing.T, template string) notifymsg.Card {
 	in.Organization = hostile
 	card := notifymsg.Build(in)
 	if template != "" {
-		var ok bool
-		if card, ok = notifymsg.ApplyTemplate(card, template); !ok {
+		var err error
+		if card, err = notifymsg.ApplyTemplate(card, template); err != nil {
 			t.Fatalf("template refused: %q", template)
 		}
 	}

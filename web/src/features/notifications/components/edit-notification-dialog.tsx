@@ -46,6 +46,7 @@ import { EventTypeSelector } from './event-type-selector'
 import { cn } from '@/lib/utils'
 import { DETAIL_LEVELS, detailLevelOf } from '../lib/message-template'
 import { ChannelMessageSettings } from './channel-message-settings'
+import { TemplateIssueNote } from './template-issue-note'
 import { ChannelGroupingSettings, DEFAULT_GROUPING } from './channel-grouping-settings'
 import { SEVERITY_TEXT_COLORS, type SeverityLevel } from '@/lib/severity-colors'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -233,7 +234,9 @@ export function EditNotificationDialog({
         org_mail: metadata.org_mail === true,
       })
       // Open advanced section if any advanced settings are configured
-      setAdvancedOpen(!!(ext?.message_template || ext?.group_similar === false))
+      setAdvancedOpen(
+        !!(ext?.message_template || ext?.message_template_issue || ext?.group_similar === false)
+      )
     }
   }, [open, integration, ext, reset, defaultEventTypes, brand.name])
 
@@ -643,6 +646,11 @@ export function EditNotificationDialog({
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-4 pt-4">
+                {/* Said only while the stored layout is unchanged: once edited,
+                    the preview checks the new text. */}
+                {(watch('message_template') || '') === (ext?.message_template || '') && (
+                  <TemplateIssueNote issue={ext?.message_template_issue} className="text-sm" />
+                )}
                 <ChannelMessageSettings
                   idPrefix="edit"
                   detailLevel={watch('detail_level')}
