@@ -36,6 +36,13 @@ var stepUpCoreRoutes = map[string]string{
 	"POST /api/v1/tenants/{tenant}/settings/sso/changes/{changeId}/approve": "installs who can sign in",
 	"PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy":   "decides who may join and who must use SSO",
 	"PUT /api/v1/scim-tokens/group-mappings":                                "decides which role a directory group's members get",
+	// Where scan traffic goes: a pool is a possible interception point for all of it.
+	"POST /api/v1/proxy-pools/":                              "creates a pool every scan can be routed through",
+	"PATCH /api/v1/proxy-pools/{id}":                         "changes a pool or the organization default path",
+	"PUT /api/v1/proxy-pools/{id}/endpoints":                 "replaces a pool's proxies and credentials",
+	"PATCH /api/v1/proxy-pools/{id}/endpoints/{endpoint_id}": "turns a proxy on or off in a pool",
+	"PUT /api/v1/proxy-pools/assignments/{sensor_id}":        "sets the network path of a sensor's scans",
+	"DELETE /api/v1/proxy-pools/{id}":                        "removes a pool, which may be the default path",
 	// Members.
 	"DELETE /api/v1/organization/members/{member_id}/mfa":    "removes another member's second factor",
 	"POST /api/v1/organization/members/{member_id}/offboard": "strips a member's access",
