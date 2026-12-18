@@ -22,8 +22,12 @@
 # one that carries a fix develop lacks (picked from an open PR, or adapted
 # while backporting) brings it to develop here instead of dropping it.
 #
-# Then it folds the release's changelog fragments into server/CHANGELOG.md in a
-# second commit (server/scripts/changelog.py release --ref TAG --since-previous TAG).
+# Then it settles the release's changelog fragments in a second commit. A tag
+# cut by cut-release.sh already carries its "## vX.Y.Z" section (the merge
+# brings it), so only the fragments are deleted (changelog.py release
+# --if-missing). When the section is missing (a tag cut before that, or a
+# hotfix whose back-merge kept develop's tree with -s ours) it is folded now
+# (server/scripts/changelog.py release --ref TAG --since-previous TAG).
 #
 # Prints KEY=VALUE lines: BRANCH, HEAD, CHANGED (files the merge changed
 # against develop, not counting the fold), FOLDED (fragments folded). Exit 3 when the merge conflicts: nothing is pushed, CONFLICTS
@@ -137,7 +141,7 @@ while IFS= read -r path; do
   [[ "$path" == server/changelog.d/*.md ]] || continue
   heading="$(head -n 1 "$worktree/$path")"
   [[ "$heading" == "### "* ]] || continue
-  if g show "$dev_ref:$changelog" 2>/dev/null | grep -qxF -- "$heading"; then
+  if grep -qxF -- "$heading" < <(g show "$dev_ref:$changelog" 2>/dev/null); then
     w rm --quiet -f -- "$path"
     echo "note: $path is already in $changelog; not re-added" >&2
   fi
@@ -152,7 +156,8 @@ install version ($VERSION_FILE) and changelog fragments $DEVELOP already
 folded are not carried." || die "committing the merge of $VERSION failed"
 fi
 w merge-base --is-ancestor "refs/tags/$VERSION" HEAD || die "$VERSION is not an ancestor after the merge"
-CHANGED="$(w diff --name-only "$dev_ref" HEAD | paste -sd' ' -)"
+# The changelog section the tag carries is not a change to review.
+CHANGED="$(w diff --name-only "$dev_ref" HEAD | grep -vxF -- server/CHANGELOG.md | paste -sd' ' - || true)"
 
 # Fold the release's changelog fragments (in the tag's tree, not in the
 # previous release's) into server/CHANGELOG.md, in a commit of its own, so
@@ -164,8 +169,8 @@ if [[ -f "$cl" ]]; then
   tag_date="$(g log -1 --format=%cs "refs/tags/$VERSION^{commit}")"
   # A failed fold never blocks the back-merge: the branch is pushed without
   # it and the fragments wait (server/changelog.d/README.md, "At release").
-  if fold_out="$(python3 "$cl" release "$VERSION" --ref "refs/tags/$VERSION" --since-previous "$VERSION" --date "$tag_date" 2>&1)"; then
-    FOLDED="$(sed -n 's/^folded \([0-9]*\) fragment.*/\1/p' <<<"$fold_out")"
+  if fold_out="$(python3 "$cl" release "$VERSION" --ref "refs/tags/$VERSION" --since-previous "$VERSION" --date "$tag_date" --if-missing 2>&1)"; then
+    FOLDED="$(sed -n 's/^folded \([0-9]*\) fragment.*/\1/p; s/^section for .* is already in CHANGELOG.md; removed \([0-9]*\) fragment.*/\1/p' <<<"$fold_out")"
   else
     echo "warning: folding the changelog fragments of $VERSION failed; fold them by hand: $fold_out" >&2
     w checkout -- server/CHANGELOG.md server/changelog.d 2>/dev/null || true
