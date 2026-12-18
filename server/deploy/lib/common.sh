@@ -205,11 +205,11 @@ running_stack_dirs() {
 		--format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | sed '/^$/d' | sort -u
 }
 
-# guard_running_stack <project> <wanted COMPOSE_FILE> [droppable file]: stop,
+# guard_running_stack <project> <wanted COMPOSE_FILE> [droppable files]: stop,
 # naming the exact line to add to .env, when a stack of this project name
 # already exists in another directory, or was started with a compose file the
 # wanted set lacks (an `up` would silently drop that overlay), unless that
-# file is the one the operator asked to drop.
+# file is one the operator asked to drop (droppable: space-separated).
 guard_running_stack() {
 	local project="$1" wanted="$2" droppable="${3:-}" d f missing="" union
 	while IFS= read -r d; do
@@ -224,7 +224,7 @@ guard_running_stack() {
 	while IFS= read -r f; do
 		[[ -z "$f" ]] && continue
 		case ":$wanted:" in *":$f:"*) continue ;; esac
-		[[ -n "$droppable" && "$f" == "$droppable" ]] && continue
+		[[ -n "$droppable" && " $droppable " == *" $f "* ]] && continue
 		missing="$missing $f"
 		union="$union:$f"
 	done < <(running_stack_files "$project")
@@ -246,6 +246,8 @@ signing_identity() {
 	repo="${ref%:*}" tag="${ref##*:}"
 	[[ "$ref" == "$OC_RELEASE_REPO"* && "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || return 0
 	case "$repo" in
+	"${OC_RELEASE_REPO}connector-tenable")
+		printf 'https://github.com/openctemio/connector-tenable/.github/workflows/images.yml@refs/tags/%s' "$tag" ;;
 	"${OC_RELEASE_REPO}sensor")
 		tag="$(printf '%s' "$tag" | sed -E 's/-(default|standard|passive|relay|full|browser)$//')"
 		printf 'https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml@refs/tags/%s' "$tag" ;;

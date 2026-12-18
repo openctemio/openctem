@@ -1,0 +1,146 @@
+# The installation's own Tenable.sc connector: "This platform (no connector
+# to install)" in the Tenable.sc integration dialog
+# (docs/architecture/tenable-sc-connector.md, "This platform"). An overlay
+# that install.sh adds by default:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tenable-connector.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.tenable-connector.yml logs tenable-connector
+#
+# Why it is installed by default: it does nothing until an organization
+# chooses "This platform" for a Tenable.sc integration. It holds no Tenable.sc
+# keys at rest (each job brings the organization's keys sealed, for that job
+# only), opens no port, and idles in a few MB of memory. Leave it out with
+# ./install.sh --no-tenable-connector.
+#
+# - It is an organization sensor of the installation's one organization. An
+#   installation with more than one organization never uses it: the console
+#   does not offer "This platform" there and the API refuses it; each
+#   organization connects Tenable.sc through a connector of its own.
+# - Enrollment: setup.sh writes a single-use token into .env
+#   (TENABLE_CONNECTOR_ENROLLMENT_TOKEN, octe_ and 49 letters or digits).
+#   tenable-connector-enrollment registers its keyed hash once the
+#   installation has its organization (`bootstrap-admin connector-token
+#   -from-env`), at every `up`; before that it says so and succeeds. The
+#   connector enrolls with it, the platform records it as the installation's
+#   own connector (audited), and it ignores the token afterwards.
+#   Organization created after the install: run ./install.sh again (or
+#   `docker compose up -d` and `docker compose restart tenable-connector`).
+# - Network: the connector sits on its own bridge, tenable-connector-net
+#   (TENABLE_CONNECTOR_NET_PREFIX.0/24), and nowhere else. Only the gateway is
+#   attached to it, under the name OPENCTEM_HOSTNAME, so the connector reaches
+#   the platform at https://<OPENCTEM_HOSTNAME> like every other client. It
+#   cannot resolve or connect to postgres, redis, the signer, the api or the
+#   console service. Outbound it reaches what the host reaches: the
+#   organization's Tenable.sc.
+# - Refused addresses (TENABLE_SC_DENY_RANGES): the stack's own networks
+#   (OPENCTEM_NET_PREFIX.0/24 and the connector's) and
+#   TENABLE_CONNECTOR_DENY_EXTRA (comma-separated ranges or addresses, for
+#   example the host's own address). A Tenable.sc address an organization
+#   enters that resolves into one of them is refused before any connection;
+#   loopback, link-local, metadata and the like are always refused.
+# - TLS: like the bundled sensor, it trusts the gateway's internal CA
+#   (TENABLE_CONNECTOR_CA_CERT_FILE, default the exported ./ca root); set it
+#   empty for a publicly trusted certificate.
+# - Its identity and queued results are in the tenable-connector-data volume:
+#   back it up like a credential.
+services:
+  tenable-connector-enrollment:
+    image: ${API_IMAGE:-ghcr.io/openctemio/openctem-server}:${API_VERSION:-${OPENCTEM_VERSION:?OPENCTEM_VERSION is not set (run ./setup.sh, or set it in .env)}}
+    entrypoint: ["/app/bootstrap-admin"]
+    command:
+      - "connector-token"
+      - "-if-missing"
+      - "-optional"
+      - "-from-env"
+      - "TENABLE_CONNECTOR_ENROLLMENT_TOKEN"
+      - "-ttl=720h"
+      - "-name=platform-tenable-sc"
+    environment:
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USER: ${DB_USER:-openctem}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-openctem}
+      DB_SSLMODE: ${DB_SSLMODE:-require}
+      # The token is stored as the keyed hash the API checks.
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY is required (openssl rand -hex 32)}
+      SENSOR_KEY_PEPPER: ${SENSOR_KEY_PEPPER:-}
+      TENABLE_CONNECTOR_ENROLLMENT_TOKEN: ${TENABLE_CONNECTOR_ENROLLMENT_TOKEN:?TENABLE_CONNECTOR_ENROLLMENT_TOKEN is required (setup.sh writes it)}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - openctem
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  tenable-connector:
+    image: ${TENABLE_CONNECTOR_IMAGE:-ghcr.io/openctemio/connector-tenable}:${TENABLE_CONNECTOR_VERSION:-v0.3.0}
+    environment:
+      SENSOR_API_URL: https://${OPENCTEM_HOSTNAME:?OPENCTEM_HOSTNAME is required (DNS name or IP clients use)}
+      SENSOR_CA_CERT_FILE: ${TENABLE_CONNECTOR_CA_CERT_FILE-/ca/openctem-root-ca.crt}
+      SENSOR_NAME: platform-tenable-sc
+      SENSOR_ENROLLMENT_TOKEN: ${TENABLE_CONNECTOR_ENROLLMENT_TOKEN:?TENABLE_CONNECTOR_ENROLLMENT_TOKEN is required (setup.sh writes it)}
+      # The job signer's public key from the volume the API does not mount.
+      SENSOR_JOB_SIGNING_KEYS_FILE: /etc/openctem/signer-pub/signer.pub
+      SENSOR_STATE_DIR: /var/lib/openctem/state
+      SENSOR_OUTBOX_DIR: /var/lib/openctem/outbox
+      # Managed: every job names the organization's Tenable.sc and brings
+      # its keys sealed; the connector has no instance of its own.
+      TENABLE_SC_MANAGED: "1"
+      TENABLE_SC_DENY_RANGES: ${OPENCTEM_NET_PREFIX:-172.30.80}.0/24,${TENABLE_CONNECTOR_NET_PREFIX:-172.30.84}.0/24,${TENABLE_CONNECTOR_DENY_EXTRA:-}
+    depends_on:
+      tenable-connector-enrollment:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_healthy
+    networks:
+      - tenable-connector-net
+    restart: unless-stopped
+    volumes:
+      - tenable-connector-data:/var/lib/openctem
+      - signer-pub:/etc/openctem/signer-pub:ro
+      - ${OPENCTEM_CA_EXPORT_DIR:-./ca}:/ca:ro
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: ${TENABLE_CONNECTOR_MEMORY_LIMIT:-256m}
+          cpus: ${TENABLE_CONNECTOR_CPUS:-0.5}
+          pids: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  gateway:
+    networks:
+      tenable-connector-net:
+        aliases:
+          - ${OPENCTEM_HOSTNAME}
+
+networks:
+  tenable-connector-net:
+    driver: bridge
+    ipam:
+      config:
+        # Fixed so the connector can refuse it (TENABLE_SC_DENY_RANGES).
+        - subnet: ${TENABLE_CONNECTOR_NET_PREFIX:-172.30.84}.0/24
+
+volumes:
+  tenable-connector-data:
+  signer-pub:
