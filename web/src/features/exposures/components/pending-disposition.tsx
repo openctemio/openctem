@@ -72,8 +72,8 @@ export function PendingDispositionPanel({ exposure, onChanged }: PendingDisposit
   const mine = !!userId && pending.requested_by === userId
   const canSelfApprove = mine && canApprove && !!pending.self_approval_available
 
-  const selfApprove = async (reason: string, code: string) => {
-    const input = { reason, self_approve: true, totp_code: code }
+  const selfApprove = async (reason: string) => {
+    const input = { reason, self_approve: true }
     if (pending.requested_state === 'accepted') {
       await acceptExposure(exposure.id, input)
     } else {

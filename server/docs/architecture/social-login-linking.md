@@ -142,8 +142,17 @@ A recent sign-in or an open [step-up window](step-up-reauth.md) does not count,
 so these routes are not behind `requireStepUp`: the service checks the proof
 itself, and a closed window does not ask for a second, separate proof first.
 The proof authorizes only its request; it never opens a window on the session.
-Passkeys exist only for platform administrators (the admin console), so a
-tenant account never presents one here.
+
+Instead of a typed proof, a request that sends neither a code nor a password
+may be backed by a recent re-verification of the session at the critical tier
+with any factor the person has (passkey, security key, authenticator code,
+password; the console's re-verification dialog opens on `403 STEP_UP_REQUIRED`
+and sends the request again; research note 549 OD-11). The organization's
+critical-tier rule decides how recent it must be (never looser than every 10
+minutes), a typed proof that is sent is still checked as above, and the audit
+event records the factor as `reverify`. It is the same tier and the same live
+session check; an account that signs in only with a passkey or a provider can
+change its sign-in methods this way.
 
 Refusals: `403 LINK_PROOF_REQUIRED` (no proof of the kind the account needs),
 `403 LINK_PROOF_FAILED` (wrong, reused or recovery code, wrong password),

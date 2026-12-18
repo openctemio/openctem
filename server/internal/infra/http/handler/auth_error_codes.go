@@ -273,6 +273,11 @@ func lookupAuthError(err error) (authErrorEntry, bool) {
 // writeAuthTableError writes the coded answer for err and reports whether the
 // table knew it.
 func writeAuthTableError(w http.ResponseWriter, err error) bool {
+	// A sign-in method change backed by a session re-verification: the
+	// console's re-verification dialog asks, then sends the request again.
+	if writeStepUpError(w, err) {
+		return true
+	}
 	if writeAccountLocked(w, err) {
 		return true
 	}

@@ -212,12 +212,11 @@ export default function ExceptionsPage() {
   const selfApproveOpen = approveAsked && !approveChecking && !approveRefusal && approvingOwn
   const approveOpen = approveAsked && !selfApproveOpen
 
-  const confirmSelfApprove = async (reason: string, code: string) => {
+  const confirmSelfApprove = async (reason: string) => {
     if (!selectedRule) return
     await triggerApprove({
       reviewed_updated_at: selectedRule.updated_at,
       self_approval_reason: reason,
-      totp_code: code,
     })
     toast.success(t('confirm.suppression.approved', 'Exception approved.'))
     setDetailOpen(false)
@@ -293,9 +292,9 @@ export default function ExceptionsPage() {
     }
   }
 
-  const confirmSelfReview = async (reason: string, code: string) => {
+  const confirmSelfReview = async (reason: string) => {
     if (!selectedRule) return
-    await triggerReviewed({ self_approval_reason: reason, totp_code: code })
+    await triggerReviewed({ self_approval_reason: reason })
     toast.success(t('exceptions.page.reviewed', 'Marked as reviewed'))
     setDetailOpen(false)
     await mutate()

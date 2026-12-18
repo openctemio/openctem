@@ -13,11 +13,15 @@ package auth
 //     that just signed the person in cannot be replayed here;
 //   - otherwise a password account: its password.
 //
-// A recent sign-in or an open step-up window does not count, and an account
-// with neither TOTP nor a password (signs in only through a provider) cannot
-// change its sign-in methods until it turns on two-factor authentication.
-// Passkeys are only for platform administrators (the admin console), so a
-// tenant account never presents one here.
+// A request that sends neither a code nor a password may instead be backed by
+// a recent re-verification of the session at the critical tier with any
+// factor the person has (passkey, security key, code, password: the console's
+// re-verification dialog; STEP_UP_REQUIRED until then). The organization's
+// critical-tier rule still decides how recent it must be, never looser than
+// every 10 minutes. This also lets an account that signs in only with a
+// passkey or a provider change its sign-in methods. A typed code or password
+// that is sent is always checked as before, and a recent sign-in alone does
+// not count.
 //
 // A wrong code or password counts towards the account lockout exactly like a
 // failed sign-in (VerifyStepUp). The proof authorizes only the request that
@@ -32,7 +36,18 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 )
+
+// StepUpReverified is the factor recorded when a sign-in method change was
+// backed by a session re-verification instead of a typed proof.
+const StepUpReverified StepUpMethod = "reverify"
+
+// SetStepUpGate wires the session re-verification a sign-in method change
+// that carries no typed proof needs (research note 549 OD-11). Without it a
+// typed proof is always required.
+func (s *AuthService) SetStepUpGate(g shared.RecentAuthGate) { s.reverify = g }
 
 // Purposes of a sign-in method change, recorded in the audit event.
 const (
@@ -95,6 +110,9 @@ func (s *AuthService) VerifyLinkProof(ctx context.Context, actx auditapp.AuditCo
 		}
 		return stepUpNothingNeeded, err
 	}
+	if proof.TOTP == "" && proof.Password == "" && s.reverify != nil {
+		return s.verifyLinkReverify(ctx, actx, userID, purpose)
+	}
 	method, err := s.LinkProofMethod(ctx, userID)
 	if err != nil {
 		return stepUpNothingNeeded, err
@@ -128,4 +146,18 @@ func (s *AuthService) VerifyLinkProof(ctx context.Context, actx auditapp.AuditCo
 	default:
 		return method, err
 	}
+}
+
+// verifyLinkReverify accepts a change that carries no typed proof when the
+// session re-verified recently at the critical tier with any factor. The
+// gate's refusal (STEP_UP_REQUIRED) is returned as is so the console asks.
+func (s *AuthService) verifyLinkReverify(ctx context.Context, actx auditapp.AuditContext, userID, purpose string) (StepUpMethod, error) {
+	if err := stepup.Require(ctx, s.reverify, userID, stepup.TierCritical); err != nil {
+		return StepUpReverified, err
+	}
+	s.audit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionAuthStepUp, auditdom.ResourceTypeUser, userID).
+		WithMessage("Identity confirmed to change sign-in methods").
+		WithMetadata("method", string(StepUpReverified)).
+		WithMetadata("purpose", purpose))
+	return StepUpReverified, nil
 }

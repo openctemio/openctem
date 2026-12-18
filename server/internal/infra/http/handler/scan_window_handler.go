@@ -557,6 +557,10 @@ func (h *ScanWindowHandler) RevokeOverride(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *ScanWindowHandler) handleError(w http.ResponseWriter, err error) {
+	// An override without a code needs a recent re-verification.
+	if writeStepUpError(w, err) {
+		return
+	}
 	if writeUniqueConflict(w, err) {
 		return
 	}
