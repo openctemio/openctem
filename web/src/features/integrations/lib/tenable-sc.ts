@@ -161,6 +161,9 @@ function rotationOf(v: unknown): CoverageRotation {
   return r === 'aging' || r === 'purge' || r === 'recycle' ? r : 'off'
 }
 
+/** Where the connector runs: a sensor of the organization's own, or the platform's connector. */
+export type Placement = 'sensor' | 'platform'
+
 export interface ConnectorSettings {
   sensorId: string
   instance: string
@@ -233,11 +236,16 @@ const msg = (key: string, fallback: string): TenableMessage => ({
 })
 
 /** First problem with the settings, or null (the API checks the same rules). */
-export function connectorSettingsError(s: ConnectorSettings): TenableMessage | null {
-  if (!s.sensorId)
-    return msg('chooseSensor', 'Choose the sensor that runs the Tenable.sc connector')
-  if (!INSTANCE_NAME_RE.test(s.instance))
-    return msg('instance', "Instance: 1-63 lowercase letters, digits, '.', '_' or '-'")
+export function connectorSettingsError(
+  s: ConnectorSettings,
+  placement: Placement = 'sensor'
+): TenableMessage | null {
+  if (placement === 'sensor') {
+    if (!s.sensorId)
+      return msg('chooseSensor', 'Choose the sensor that runs the Tenable.sc connector')
+    if (!INSTANCE_NAME_RE.test(s.instance))
+      return msg('instance', "Instance: 1-63 lowercase letters, digits, '.', '_' or '-'")
+  }
   if (s.minSeverity < 0 || s.minSeverity > 4)
     return msg('minSeverity', 'Minimum severity must be 0 to 4')
   if (s.fullSyncDays < 1 || s.fullSyncDays > 90)
@@ -295,6 +303,161 @@ export function connectorConfig(
     else delete out[k]
   }
   return out
+}
+
+/**
+ * What "This platform" adds (api: the installation's own connector). The keys
+ * are write-only: they are typed once, sent once and never read back.
+ */
+export interface PlatformSettings {
+  baseUrl: string
+  accessKey: string
+  secretKey: string
+  /** Tenable ids, typed as a list ("1, 2"). */
+  repositories: string
+  caPem: string
+  allowScans: boolean
+  scanPolicies: string
+  scanRepositories: string
+  scanZones: string
+}
+
+export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
+  baseUrl: '',
+  accessKey: '',
+  secretKey: '',
+  repositories: '',
+  caPem: '',
+  allowScans: false,
+  scanPolicies: '',
+  scanRepositories: '',
+  scanZones: '',
+}
+
+/** The integration's placement (sensor unless its config says platform). */
+export function placementOf(integration: Integration | undefined): Placement {
+  return config(integration).placement === 'platform' ? 'platform' : 'sensor'
+}
+
+function idText(v: unknown): string {
+  return Array.isArray(v) ? v.filter((x) => typeof x === 'number').join(', ') : ''
+}
+
+/** The platform settings stored on an integration (never the keys: the API does not return them). */
+export function readPlatformSettings(integration: Integration | undefined): PlatformSettings {
+  const c = config(integration)
+  return {
+    ...DEFAULT_PLATFORM_SETTINGS,
+    baseUrl: integration?.base_url ?? '',
+    repositories: idText(c.repositories),
+    caPem: str(c.ca_pem) ?? '',
+    allowScans: c.allow_scans === true,
+    scanPolicies: idText(c.scan_policies),
+    scanRepositories: idText(c.scan_repositories),
+    scanZones: idText(c.scan_zones),
+  }
+}
+
+/**
+ * A list of Tenable ids from text ("1, 2 3"). Returns null when something is
+ * not a whole number; zero is kept only where `zeroOk` (zones: 0 is all).
+ */
+export function parseIdList(text: string, zeroOk = false): number[] | null {
+  const out: number[] = []
+  for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
+    if (!/^\d+$/.test(part)) return null
+    const n = Number(part)
+    if (!Number.isSafeInteger(n) || (n === 0 && !zeroOk)) return null
+    if (!out.includes(n)) out.push(n)
+  }
+  return out
+}
+
+const MAX_CA_PEM_BYTES = 64 * 1024
+
+/** The https address the API accepts: https://host[:port], no user, query or fragment. */
+export function isEndpointUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw.trim())
+    return (
+      u.protocol === 'https:' &&
+      u.hostname !== '' &&
+      !u.username &&
+      !u.password &&
+      !u.search &&
+      !u.hash
+    )
+  } catch {
+    return false
+  }
+}
+
+/** First problem with the platform settings, or null (the API checks the same rules). */
+export function platformSettingsError(
+  p: PlatformSettings,
+  editing: boolean
+): TenableMessage | null {
+  if (!isEndpointUrl(p.baseUrl))
+    return msg('platformUrl', 'Tenable.sc address: https://host or https://host:port')
+  if (!editing && (!p.accessKey.trim() || !p.secretKey.trim()))
+    return msg('platformKeys', 'Enter both the access key and the secret key')
+  if (editing && !!p.accessKey.trim() !== !!p.secretKey.trim())
+    return msg('platformKeysBoth', 'To replace the keys, enter both of them')
+  const repos = parseIdList(p.repositories)
+  if (!repos || repos.length === 0)
+    return msg('platformRepositories', 'Enter at least one repository id (whole numbers)')
+  if (p.caPem.trim()) {
+    if (!p.caPem.includes('-----BEGIN CERTIFICATE-----') || p.caPem.length > MAX_CA_PEM_BYTES)
+      return msg('platformCa', 'The CA certificate must be PEM text of at most 64 KiB')
+  }
+  const zones = parseIdList(p.scanZones, true)
+  if (!zones) return msg('platformZones', 'Scan zones: whole numbers, 0 for all zones')
+  const policies = parseIdList(p.scanPolicies)
+  const scanRepos = parseIdList(p.scanRepositories)
+  if (!policies || !scanRepos)
+    return msg('platformScanIds', 'Scan policies and scan repositories: whole numbers')
+  if (p.allowScans && (policies.length === 0 || scanRepos.length === 0))
+    return msg(
+      'platformScansNeed',
+      'Allowing scans needs at least one scan policy and one scan repository'
+    )
+  return null
+}
+
+/**
+ * The config of a platform placement: engine tenable_sc in sensor mode with
+ * placement platform. No sensor or instance (the API refuses them), so both
+ * are removed from an existing config.
+ */
+export function platformConnectorConfig(
+  s: ConnectorSettings,
+  p: PlatformSettings,
+  existing?: Record<string, unknown>
+): Record<string, unknown> {
+  const out = connectorConfig(s, existing)
+  delete out.sensor_id
+  delete out.instance
+  out.placement = 'platform'
+  out.repositories = parseIdList(p.repositories) ?? []
+  if (p.caPem.trim()) out.ca_pem = p.caPem.trim()
+  else delete out.ca_pem
+  out.allow_scans = p.allowScans
+  if (p.allowScans) {
+    out.scan_policies = parseIdList(p.scanPolicies) ?? []
+    out.scan_repositories = parseIdList(p.scanRepositories) ?? []
+    out.scan_zones = parseIdList(p.scanZones, true) ?? []
+  } else {
+    delete out.scan_policies
+    delete out.scan_repositories
+    delete out.scan_zones
+  }
+  return out
+}
+
+/** The write-only credentials value, or undefined when no new keys were typed (edit keeps the stored ones). */
+export function platformCredentials(p: PlatformSettings): string | undefined {
+  if (!p.accessKey.trim() || !p.secretKey.trim()) return undefined
+  return JSON.stringify({ access_key: p.accessKey.trim(), secret_key: p.secretKey.trim() })
 }
 
 export interface ConnectorSensorOption {

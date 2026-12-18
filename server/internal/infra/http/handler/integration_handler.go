@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
 	integrationapp "github.com/openctemio/openctem/server/internal/app/integration"
 	outboxapp "github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/app/tenablesc"
@@ -40,6 +41,7 @@ func (h *IntegrationHandler) SetTenableSCConnector(svc *tenablesc.Service) { h.c
 type IntegrationHandler struct {
 	service              *integrationapp.IntegrationService
 	connector            *tenablesc.Service
+	bundled              *bundledconnector.Service
 	validator            *validator.Validator
 	logger               *logger.Logger
 	testNotifRateLimiter *testNotificationRateLimiter

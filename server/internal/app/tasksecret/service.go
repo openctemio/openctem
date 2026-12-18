@@ -91,6 +91,16 @@ type ProxyPools interface {
 	TestCredentialsFor(ctx context.Context, c *commanddom.Command, poolID string) ([]proxypoolapp.Credential, error)
 }
 
+// ConnectorKeys decides and reads the connector key of a connector job of
+// an integration placed on this platform (*tenablesc.Service): the
+// integration id when the claiming sensor is the installation's designated
+// connector of the job's organization, and the stored key pair (or the
+// reason there is none), checked again at every fetch.
+type ConnectorKeys interface {
+	ConnectorKeyFor(ctx context.Context, cmd *commanddom.Command, sensorID shared.ID) (string, bool)
+	ConnectorKeyValue(ctx context.Context, cmd *commanddom.Command, sensorID shared.ID, integrationID string) (json.RawMessage, string)
+}
+
 // AuditLogger records audit events (*auditapp.AuditService).
 type AuditLogger interface {
 	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
@@ -107,6 +117,8 @@ type Service struct {
 	audit    AuditLogger
 	logger   *logger.Logger
 	now      func() time.Time
+	// connectorKeys serves connector_key refs (nil: none are listed).
+	connectorKeys ConnectorKeys
 
 	// refMu guards refWin: the secret.refused audit window of each
 	// (sensor, reason).
@@ -165,6 +177,10 @@ func NewService(grants dom.Repository, commands Commands, sensors SensorGrants, 
 		logger: log.With("service", "task_secrets"), now: time.Now}
 }
 
+// SetConnectorKeys wires the connector keys of integrations placed on this
+// platform.
+func (s *Service) SetConnectorKeys(k ConnectorKeys) { s.connectorKeys = k }
+
 // SetCommands sets the command reader (the command service, which itself
 // takes this service as its secrets granter).
 func (s *Service) SetCommands(c Commands) { s.commands = c }
@@ -212,6 +228,19 @@ func (s *Service) GrantSecrets(ctx context.Context, cmd *commanddom.Command, sen
 			set.Refs = append(set.Refs, secretref.Ref{
 				ID: "p1", Kind: secretref.KindEgressProxy, Class: secretref.ClassProvider, Ref: pool,
 				Audience: []string{secretref.AudiencePool}, Consumer: secretref.ConsumerForwarder,
+				Required: true, Local: secretref.LocalNever,
+			})
+		}
+	}
+	// A connector job of an integration placed on this platform, claimed
+	// by the installation's designated connector: its Tenable.sc keys
+	// (target class: the organization's own system; consumer the
+	// connector handler; only the job's endpoint). Never on a shared job.
+	if !sharedJob && s.connectorKeys != nil {
+		if id, ok := s.connectorKeys.ConnectorKeyFor(ctx, cmd, sensorID); ok {
+			set.Refs = append(set.Refs, secretref.Ref{
+				ID: "c1", Kind: secretref.KindConnectorKey, Class: secretref.ClassTarget, Ref: id,
+				Audience: []string{secretref.AudienceEndpoint}, Consumer: secretref.ConsumerConnector,
 				Required: true, Local: secretref.LocalNever,
 			})
 		}
@@ -546,6 +575,17 @@ func (s *Service) values(ctx context.Context, cmd *commanddom.Command, g *dom.Gr
 				return ans, nil, err
 			}
 			raw = b
+		case secretref.KindConnectorKey:
+			if s.connectorKeys == nil {
+				missing(r.ID, secretref.MissingNotTrusted)
+				continue
+			}
+			v, reason := s.connectorKeys.ConnectorKeyValue(ctx, cmd, g.SensorID, r.Ref)
+			if reason != "" {
+				missing(r.ID, reason)
+				continue
+			}
+			raw = v
 		case secretref.KindEgressProxy:
 			v, ok, err := s.poolValue(ctx, cmd, g.EgressEndpoints, r.Ref)
 			if err != nil {

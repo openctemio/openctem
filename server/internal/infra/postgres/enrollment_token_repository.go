@@ -158,6 +158,12 @@ func (r *SensorPairingRepository) GetEnrollmentTokenUnscoped(ctx context.Context
 		FROM sensor_enrollment_tokens WHERE id = $1`, id.String()))
 }
 
+// GetEnrollmentTokenByHash returns tenantID's token with that keyed hash.
+func (r *SensorPairingRepository) GetEnrollmentTokenByHash(ctx context.Context, tenantID shared.ID, tokenHash string) (*sensordom.EnrollmentToken, error) {
+	return scanEnrollmentToken(r.db.QueryRowContext(ctx, `SELECT `+enrollmentTokenColumns+`
+		FROM sensor_enrollment_tokens WHERE tenant_id = $1 AND token_hash = $2`, tenantID.String(), tokenHash))
+}
+
 // StartWithEnrollmentTokenUnscoped checks and spends the token and inserts
 // the request bound to its tenant, in one transaction (the token row is
 // locked, so concurrent starts cannot spend more uses than it has). A use
@@ -256,4 +262,24 @@ func (r *SensorPairingRepository) ListPendingForTenant(ctx context.Context, tena
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// SensorEnrolledWithToken returns the sensor of tenantID whose pairing was
+// approved through that organization enrollment token (nil: none yet).
+func (r *SensorPairingRepository) SensorEnrolledWithToken(ctx context.Context, tenantID, tokenID shared.ID) (*shared.ID, error) {
+	var sid string
+	err := r.db.QueryRowContext(ctx, `SELECT sensor_id FROM sensor_pairings
+		WHERE tenant_id = $1 AND enrollment_token_id = $2 AND sensor_id IS NOT NULL AND status IN ('approved', 'completed')
+		ORDER BY created_at DESC LIMIT 1`, tenantID.String(), tokenID.String()).Scan(&sid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sensor enrolled with token: %w", err)
+	}
+	id, err := shared.IDFromString(sid)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
 }

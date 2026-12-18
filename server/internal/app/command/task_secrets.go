@@ -39,10 +39,12 @@ func WithTaskSecrets(g SecretsGranter) Option {
 }
 
 // secretBound reports whether a command type may use secrets: the jobs
-// that reach targets (and so may run through a proxy pool), and the proxy
-// test, which uses its pool's credentials.
+// that reach targets (and so may run through a proxy pool), the proxy
+// test, which uses its pool's credentials, and the connector jobs, whose
+// connector may be the installation's own (its keys are a connector_key).
 func secretBound(t commanddom.CommandType) bool {
-	return egressBound(t) || t == commanddom.CommandTypeProxyTest
+	return egressBound(t) || t == commanddom.CommandTypeProxyTest ||
+		t == commanddom.CommandTypeConnectorSync || t == commanddom.CommandTypeConnectorScan
 }
 
 // stampSecrets sets the secrets member on copies of the commands sensorID
@@ -62,6 +64,12 @@ func (s *Service) stampSecrets(ctx context.Context, sensorID string, cmds []*com
 				return nil, fmt.Errorf("job secrets: %w", err)
 			}
 			set = &got
+			// A connector job carries the member only when it lists a key:
+			// released connectors decode their payload strictly and would
+			// refuse an unknown member.
+			if connectorJob(c.Type) && len(got.Refs) == 0 {
+				set = nil
+			}
 		}
 		// Always decoded, never a byte search: a key spelled with escapes
 		// ("\u0073ecrets") is the same member once decoded.
@@ -108,4 +116,8 @@ func withSecretsPayload(payload json.RawMessage, set *secretref.Set) (json.RawMe
 		fields[PayloadKeySecrets] = b
 	}
 	return json.Marshal(fields)
+}
+
+func connectorJob(t commanddom.CommandType) bool {
+	return t == commanddom.CommandTypeConnectorSync || t == commanddom.CommandTypeConnectorScan
 }
