@@ -282,11 +282,16 @@ type SecuritySettings struct {
 
 	// AllowSensorInteractsh and AllowSensorCustomTemplates are the
 	// organization's switches for out-of-band callbacks (interactsh) and
-	// custom templates in sensor jobs (research/25 D3). Off by default, for
-	// existing and new organizations: the platform then refuses scans that
-	// ask for them, strips allow_interactsh at trigger and never dispatches
-	// such a job, whatever the sensor's own policy allows. Turning one on is
-	// an owner action, audited at critical severity and alerted (D9).
+	// custom templates in sensor jobs (research/25 D3). Out-of-band
+	// callbacks are off by default (target data would reach a third-party
+	// server): the platform drops allow_interactsh from a scan that asks and
+	// says so. Custom templates are on by default (owner decision
+	// 2026-12-17, research note 549 OD-9: the organization's own content,
+	// still signed and bound by the tier ceiling): new organizations start
+	// with them on, and migration custom_templates_never_chosen turned them on
+	// for older organizations that never turned them off (an audit row
+	// sensor.opt_in_changed with to=false is a choice). Turning one on is an
+	// owner action, audited at critical severity and alerted (D9).
 	AllowSensorInteractsh      bool `json:"allow_sensor_interactsh,omitempty"`
 	AllowSensorCustomTemplates bool `json:"allow_sensor_custom_templates,omitempty"`
 
@@ -816,6 +821,9 @@ func DefaultSettings() Settings {
 			IPWhitelist:           []string{},
 			AllowedDomains:        []string{},
 			EmailVerificationMode: EmailVerificationAuto, // Smart: require iff SMTP configured
+			// The organization's own templates run unless it turns them off
+			// (research note 549 OD-9).
+			AllowSensorCustomTemplates: true,
 		},
 		Branding: BrandingSettings{
 			PrimaryColor: "#3B82F6", // Blue

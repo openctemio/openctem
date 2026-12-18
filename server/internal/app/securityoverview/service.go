@@ -224,8 +224,11 @@ func Evaluate(sec *tenant.SecuritySettings, c *Counts, now time.Time) *Overview 
 		add(CheckSCIMTokensUnused, GroupCredentials, st, intp(c.SCIMTokensUnused), "/settings/scim")
 	}
 	if sec != nil {
+		// Custom templates are the organization's own content and on by
+		// default (research note 549 OD-9); out-of-band callbacks send
+		// target data to a third-party server.
 		st := StatusPass
-		if sec.AllowSensorInteractsh || sec.AllowSensorCustomTemplates {
+		if sec.AllowSensorInteractsh {
 			st = StatusWarn
 		}
 		add(CheckSensorOptIns, GroupScanning, st, nil, linkSensorOptIns)

@@ -300,8 +300,10 @@ func TestOptIns_EnablingIsAudited(t *testing.T) {
 		t.Fatalf("an unrelated save recorded %d opt-in entries", n)
 	}
 	o, err := svc.SensorOptIns(ctx, tn.ID())
-	if err != nil || o.AllowInteractsh || o.AllowCustomTemplates {
-		t.Fatalf("default opt-ins %+v err %v, want both off", o, err)
+	// Out-of-band callbacks stay off; custom templates are on by default
+	// (research note 549 W6b).
+	if err != nil || o.AllowInteractsh || !o.AllowCustomTemplates {
+		t.Fatalf("default opt-ins %+v err %v, want interactsh off and custom templates on", o, err)
 	}
 
 	if _, err := svc.UpdateSecuritySettings(ctx, tn.ID().String(), tenantapp.UpdateSecuritySettingsInput{AllowSensorInteractsh: boolPtr(true)}, actx); err != nil {
@@ -311,7 +313,7 @@ func TestOptIns_EnablingIsAudited(t *testing.T) {
 	if len(got) != 1 || got[0].Severity() != audit.SeverityCritical || got[0].Metadata()["setting"] != "allow_sensor_interactsh" {
 		t.Fatalf("enable audit: %d entries %+v", len(got), got)
 	}
-	if o, _ := svc.SensorOptIns(ctx, tn.ID()); !o.AllowInteractsh || o.AllowCustomTemplates {
+	if o, _ := svc.SensorOptIns(ctx, tn.ID()); !o.AllowInteractsh || !o.AllowCustomTemplates {
 		t.Fatalf("after enabling interactsh: %+v", o)
 	}
 
