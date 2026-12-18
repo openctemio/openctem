@@ -617,6 +617,8 @@ create's target validator, exclusions, zone routing) in one call.
 | `PUT /api/v1/proxy-pools/assignments/{sensor_id}` | `sensors:egress:write` |
 | `DELETE /api/v1/proxy-pools/{id}` | `sensors:egress:delete` |
 
+> Every route above except the reads also asks for step-up (critical tier, never off).
+>
 > Seeded by migration `sensor_proxy_pools`: owner and admin only (a pool
 > decides where every scan's traffic exits and holds credentials);
 > `sensors:egress:write` and `:delete` are admin-only, so no custom role may
