@@ -19,7 +19,8 @@
 #      with what a restore needs besides the database (the keys in .env, the
 #      job signer's key, the CAs); you type back its 6-character check code
 #   8. the first platform administrator (bootstrap-admin, credentials shown once)
-#   9. the bundled sensor's enrollment, and a summary with the URLs
+#   9. the bundled sensor's enrollment, the installation's own Tenable.sc
+#      connector's enrollment, and a summary with the URLs
 #
 # docker-compose.override.yml: put your own Compose changes there. When that
 # file exists next to this script, it is added at the end of COMPOSE_FILE in
@@ -40,6 +41,13 @@
 #                                also create the first organization and its owner
 #   --sensor | --no-sensor       bundled shared sensor (OPENCTEM_INSTALL_SENSOR=yes|no;
 #                                default yes for a DNS name, no for an IP address)
+#   --tenable-connector | --no-tenable-connector
+#                                the installation's own Tenable.sc connector, for
+#                                "This platform" in the Tenable.sc integration
+#                                dialog (OPENCTEM_INSTALL_TENABLE_CONNECTOR=yes|no;
+#                                new install: yes for a DNS name, no for an IP
+#                                address; a rerun keeps what the install has). It
+#                                does nothing until the organization chooses it
 #   --credentials-file PATH      without a terminal: write the administrators'
 #                                one-time credentials to this new file (0600)
 #                                (OPENCTEM_INSTALL_CREDENTIALS_FILE)
@@ -94,6 +102,7 @@ backup_email="${OPENCTEM_INSTALL_BACKUP_ADMIN_EMAIL:-}"
 org_name="${OPENCTEM_INSTALL_ORG_NAME:-}"
 org_owner="${OPENCTEM_INSTALL_ORG_OWNER_EMAIL:-}"
 sensor="${OPENCTEM_INSTALL_SENSOR:-}"
+tconn="${OPENCTEM_INSTALL_TENABLE_CONNECTOR:-}"
 cred_file="${OPENCTEM_INSTALL_CREDENTIALS_FILE:-}"
 kit_out="${OPENCTEM_INSTALL_RECOVERY_KIT_OUT:-}"
 kit_pass_file="${OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE:-}"
@@ -113,6 +122,8 @@ while [[ $# -gt 0 ]]; do
 	--org-owner-email) need_arg "$@"; org_owner="$2"; shift ;;
 	--sensor) sensor=yes ;;
 	--no-sensor) sensor=no ;;
+	--tenable-connector) tconn=yes ;;
+	--no-tenable-connector) tconn=no ;;
 	--credentials-file) need_arg "$@"; cred_file="$2"; shift ;;
 	--recovery-kit-out) need_arg "$@"; kit_out="$2"; shift ;;
 	--recovery-passphrase-file) need_arg "$@"; kit_pass_file="$2"; shift ;;
@@ -138,6 +149,7 @@ done
 
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || die "--timeout must be a number of seconds"
 case "$sensor" in "" | yes | no) ;; y | Y | true | 1) sensor=yes ;; n | N | false | 0) sensor=no ;; *) die "OPENCTEM_INSTALL_SENSOR must be yes or no" ;; esac
+case "$tconn" in "" | yes | no) ;; y | Y | true | 1) tconn=yes ;; n | N | false | 0) tconn=no ;; *) die "OPENCTEM_INSTALL_TENABLE_CONNECTOR must be yes or no" ;; esac
 [[ -z "$version" || "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "'$version' is not a release such as v0.23.0"
 
 # Questions only with a person at a terminal, and never with --yes.
@@ -285,6 +297,17 @@ if [[ -n "$reuse" && -z "$sensor" ]]; then
 		sensor=yes
 	fi
 fi
+# The same for the installation's own Tenable.sc connector.
+tconn_explicit="$tconn"
+if [[ -n "$reuse" && -z "$tconn" ]]; then
+	tconn=no
+	existing="$(env_get "$env_file" COMPOSE_FILE)"
+	if [[ -n "$existing" ]]; then
+		[[ ":$existing:" == *":docker-compose.tenable-connector.yml:"* ]] && tconn=yes
+	elif running_stack_files "$(compose_project)" | grep -qx docker-compose.tenable-connector.yml; then
+		tconn=yes
+	fi
+fi
 
 state_done() { [[ -f "$state_file" ]] && grep -qx "$1=done" "$state_file"; }
 mark_done() { (umask 077 && printf '%s=done\n' "$1" >>"$state_file"); }
@@ -358,6 +381,11 @@ if [[ -z "$sensor" ]]; then
 fi
 [[ "$sensor" == no ]] || ! is_ipv4 "$host" ||
 	warn "the bundled sensor reaches the platform by its host name; with an IP address it works only when port 443 of $host is reachable from containers"
+# The Tenable.sc connector reaches the platform the same way (by its name).
+if [[ -z "$tconn" ]]; then
+	tconn=yes
+	is_ipv4 "$host" && tconn=no
+fi
 
 # The recovery kit: written after the stack is up (its keys exist then).
 # write: passphrase known; skipped: no terminal and no passphrase file (one
@@ -400,18 +428,21 @@ fi
 override_file="docker-compose.override.yml"
 compose_file="docker-compose.yml"
 [[ "$sensor" == yes ]] && compose_file="$compose_file:docker-compose.sensor.yml"
+[[ "$tconn" == yes ]] && compose_file="$compose_file:docker-compose.tenable-connector.yml"
 override_added=""
 if [[ -n "$reuse" ]]; then
 	existing="$(env_get "$env_file" COMPOSE_FILE)"
 	if [[ -n "$existing" ]]; then
-		# Keep the operator's overlays; add or drop only the sensor overlay.
+		# Keep the operator's overlays; add or drop only the sensor and the
+		# Tenable.sc connector overlays.
 		IFS=: read -r -a parts <<<"$existing"
 		compose_file="docker-compose.yml"
 		for f in "${parts[@]}"; do
-			[[ "$f" == docker-compose.yml || "$f" == docker-compose.sensor.yml || "$f" == "$override_file" ]] && continue
+			[[ "$f" == docker-compose.yml || "$f" == docker-compose.sensor.yml || "$f" == docker-compose.tenable-connector.yml || "$f" == "$override_file" ]] && continue
 			compose_file="$compose_file:$f"
 		done
 		[[ "$sensor" == yes ]] && compose_file="$compose_file:docker-compose.sensor.yml"
+		[[ "$tconn" == yes ]] && compose_file="$compose_file:docker-compose.tenable-connector.yml"
 		[[ -f "$here/$override_file" && ":$existing:" != *":$override_file:"* ]] && override_added=1
 	elif [[ -f "$here/$override_file" ]]; then
 		override_added=1
@@ -440,6 +471,7 @@ if [[ -n "$interactive" ]]; then
 	[[ -n "$admin_email" ]] && say "  Admins:    $admin_email, break-glass $backup_email"
 	[[ "$kit_mode" == write ]] && say "  Recovery:  kit written to $kit_out"
 	say "  Sensor:    $sensor"
+	say "  Tenable.sc connector: $tconn (used only if the organization chooses \"This platform\")"
 	say "  Directory: $here"
 	case "$(ask "Install now? Y/n" Y)" in y | Y | yes) ;; *) die "stopped; nothing was changed" ;; esac
 fi
@@ -533,10 +565,11 @@ host_checks() {
 host_checks
 
 # Before anything is written: a stack of this name elsewhere, or an overlay
-# the file set would drop, stops here with the line to add. The sensor overlay
-# may be dropped only on an explicit --no-sensor.
+# the file set would drop, stops here with the line to add. The sensor and
+# Tenable.sc connector overlays may be dropped only on an explicit --no-*.
 droppable=""
 [[ "$sensor_explicit" == no ]] && droppable=docker-compose.sensor.yml
+[[ "$tconn_explicit" == no ]] && droppable="${droppable:+$droppable }docker-compose.tenable-connector.yml"
 guard_running_stack "$project" "$compose_file" "$droppable"
 
 # ---------------------------------------------------------------------------
@@ -725,6 +758,40 @@ if [[ "$sensor" == yes ]]; then
 fi
 
 # ---------------------------------------------------------------------------
+# 9b. The installation's own Tenable.sc connector
+# ---------------------------------------------------------------------------
+# Its token was registered at `up` if the organization existed then. The
+# first organization is often created just above (bootstrap-admin
+# -org-name): register now, and restart the connector so it enrolls at once.
+tconn_state=""
+if [[ "$tconn" == yes ]]; then
+	reg="$(dc run --rm -T tenable-connector-enrollment 2>&1 >/dev/null)" || {
+		tconn_state="enrollment step failed: cd $here && docker compose run --rm tenable-connector-enrollment"
+		reg=""
+	}
+	if [[ "$reg" == *"registered the installer's"* ]]; then
+		dc restart tenable-connector >/dev/null 2>&1 || true
+	fi
+	if [[ -z "$tconn_state" ]]; then
+		case "$reg" in
+		*"no organization yet"* | *"no active owner yet"*)
+			tconn_state="idle until the organization exists; after creating it run ./install.sh again" ;;
+		*"more than one organization"*)
+			tconn_state="not used: this installation has more than one organization" ;;
+		*)
+			tconn_state="starting"
+			for _ in $(seq 1 12); do
+				if dc logs --no-log-prefix tenable-connector 2>/dev/null | grep -q "Enrolled"; then
+					tconn_state="enrolled"
+					break
+				fi
+				sleep 5
+			done ;;
+		esac
+	fi
+fi
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 admin_url="$(env_get "$env_file" OPENCTEM_ADMIN_PUBLIC_URL)"
@@ -759,6 +826,9 @@ esac
 if [[ "$sensor" == yes ]]; then
 	say "Bundled sensor: $sensor_state. It takes jobs once a super administrator turns on shared"
 	say "  sensors (Console > System > Platform scanning).$([[ "$sensor_state" == enrolled ]] || printf ' Logs: cd %s && docker compose logs sensor' "$here")"
+fi
+if [[ "$tconn" == yes ]]; then
+	say "Tenable.sc connector (\"This platform\" in the Tenable.sc integration dialog): $tconn_state."
 fi
 # The vulnerability feed: how the platform gets its signed releases decides
 # which outbound connections this install needs.
