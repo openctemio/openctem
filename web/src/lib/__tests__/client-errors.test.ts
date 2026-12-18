@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLIENT_ERRORS_ENDPOINT,
   classifyError,
+  errorClassOf,
   installClientErrorListeners,
   reportClientError,
   resetClientErrorThrottle,
+  routePatternOf,
+  setClientErrorRoute,
 } from '@/lib/client-errors'
 
 describe('client error reporting', () => {
@@ -41,11 +44,61 @@ describe('client error reporting', () => {
     expect(classifyError('plain string', 'unhandled')).toBe('unhandled')
   })
 
-  it('sends only the kind: no message, stack, URL or user detail', async () => {
-    reportClientError('render')
+  it('sends fixed values only: no message, stack, address or user detail', async () => {
+    setClientErrorRoute('/findings/[id]')
+    const err = new TypeError("Cannot read properties of undefined (reading 'alice@example.com')")
+    err.stack = 'at https://app.example.com/findings/0190a5b4?owner=alice'
+    reportClientError('render', err)
     expect(beacon).toHaveBeenCalledTimes(1)
     expect(beacon.mock.calls[0][0]).toBe(CLIENT_ERRORS_ENDPOINT)
-    expect(await sentBodies()).toEqual([{ kind: 'render' }])
+    const bodies = await sentBodies()
+    expect(bodies).toEqual([
+      { kind: 'render', error_class: 'TypeError', route: '/findings/[id]', web_version: 'dev' },
+    ])
+    expect(JSON.stringify(bodies)).not.toMatch(/alice|0190a5b4|example\.com/)
+  })
+
+  it('falls back to the address with every non-word segment replaced', async () => {
+    window.history.pushState({}, '', '/findings/0190a5b4-1c2d-7e3f-8a9b-0c1d2e3f4a5b?q=alice')
+    reportClientError('unhandled', 'a string')
+    expect(await sentBodies()).toEqual([
+      { kind: 'unhandled', error_class: 'other', route: '/findings/[param]', web_version: 'dev' },
+    ])
+    window.history.pushState({}, '', '/')
+  })
+
+  it('names the error class from the fixed list', () => {
+    expect(errorClassOf(new TypeError('x is undefined'))).toBe('TypeError')
+    expect(errorClassOf(new ReferenceError('y is not defined'))).toBe('ReferenceError')
+    expect(errorClassOf(new SyntaxError('bad'))).toBe('SyntaxError')
+    expect(errorClassOf(new RangeError('bad'))).toBe('RangeError')
+    expect(errorClassOf(new Error('plain'))).toBe('Error')
+    expect(errorClassOf(new TypeError('Failed to fetch'))).toBe('NetworkError')
+    expect(errorClassOf(new TypeError('Load failed'))).toBe('NetworkError')
+    expect(errorClassOf(new TypeError('NetworkError when attempting to fetch resource.'))).toBe(
+      'NetworkError'
+    )
+    expect(
+      errorClassOf(Object.assign(new Error('Loading chunk 9 failed.'), { name: 'ChunkLoadError' }))
+    ).toBe('ChunkLoadError')
+    expect(errorClassOf(Object.assign(new Error('x'), { name: 'alice@example.com' }))).toBe('other')
+    expect(errorClassOf('a string')).toBe('other')
+    expect(errorClassOf(undefined)).toBe('other')
+  })
+
+  it('turns an address into its route template', () => {
+    const id = '0190a5b4-1c2d-7e3f-8a9b-0c1d2e3f4a5b'
+    expect(routePatternOf('/')).toBe('/')
+    expect(routePatternOf(`/findings/${id}`, { id })).toBe('/findings/[id]')
+    expect(routePatternOf('/threat-intel/cve/CVE-2026-12345', { cve: 'CVE-2026-12345' })).toBe(
+      '/threat-intel/cve/[cve]'
+    )
+    expect(routePatternOf('/docs/a/b', { slug: ['a', 'b'] })).toBe('/docs/[...slug]')
+    // A lower-case dynamic value is still replaced when the params name it.
+    expect(routePatternOf('/teams/platform', { team: 'platform' })).toBe('/teams/[team]')
+    // Without params, anything that is not a plain word is replaced.
+    expect(routePatternOf(`/findings/${id}/edit?x=1#y`)).toBe('/findings/[param]/edit')
+    expect(routePatternOf('/users/alice%40example.com')).toBe('/users/[param]')
   })
 
   it('sends the CSRF header and survives a reload (keepalive)', () => {
@@ -57,23 +110,29 @@ describe('client error reporting', () => {
 
   it('throttles: one report per kind a minute, ten per page', () => {
     const t0 = 1_000_000
-    expect(reportClientError('render', t0)).toBe(true)
-    expect(reportClientError('render', t0 + 1_000)).toBe(false)
-    expect(reportClientError('render', t0 + 61_000)).toBe(true)
+    expect(reportClientError('render', undefined, t0)).toBe(true)
+    expect(reportClientError('render', undefined, t0 + 1_000)).toBe(false)
+    expect(reportClientError('render', undefined, t0 + 61_000)).toBe(true)
     for (let i = 0; i < 20; i++)
-      reportClientError(i % 2 ? 'unhandled' : 'other', t0 + 200_000 + i * 61_000)
+      reportClientError(i % 2 ? 'unhandled' : 'other', undefined, t0 + 200_000 + i * 61_000)
     expect(beacon.mock.calls.length).toBe(10)
   })
 
   it('reports uncaught errors and rejections, and stops after cleanup', async () => {
     const remove = installClientErrorListeners()
-    window.dispatchEvent(new ErrorEvent('error', { message: 'boom' }))
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'boom', error: new ReferenceError('boom') })
+    )
     const rejection = new Event('unhandledrejection') as PromiseRejectionEvent
     Object.defineProperty(rejection, 'reason', {
       value: new Error('Importing a module script failed.'),
     })
     window.dispatchEvent(rejection)
-    expect(await sentBodies()).toEqual([{ kind: 'unhandled' }, { kind: 'chunk_load' }])
+    const bodies = (await sentBodies()) as { kind: string; error_class: string }[]
+    expect(bodies.map((b) => [b.kind, b.error_class])).toEqual([
+      ['unhandled', 'ReferenceError'],
+      ['chunk_load', 'ChunkLoadError'],
+    ])
 
     remove()
     resetClientErrorThrottle()
@@ -86,5 +145,38 @@ describe('client error reporting', () => {
       throw new Error('offline')
     })
     expect(() => reportClientError('other')).not.toThrow()
+  })
+})
+
+describe('route templates the API accepts', () => {
+  // Mirrors the API's check (server/internal/infra/http/handler/client_error_handler.go,
+  // clientRoutePattern): a route the API does not accept is logged as "unknown".
+  const STATIC = /^[a-z][a-z-]{0,39}$/
+  const PARAM = /^\[(\.\.\.)?[a-z][a-z_]{0,30}\]$/
+
+  it('every page of the console has an acceptable route template', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const appDir = path.resolve(__dirname, '../../app')
+    const pages: string[] = []
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name)
+        if (e.isDirectory() && e.name !== '__tests__' && e.name !== 'api') walk(p)
+        else if (e.name === 'page.tsx') pages.push(path.relative(appDir, dir))
+      }
+    }
+    walk(appDir)
+    expect(pages.length).toBeGreaterThan(50)
+    const refused = pages.filter((p) => {
+      const segs = p.split(path.sep).filter((s) => s && !/^\(.*\)$/.test(s) && !s.startsWith('@'))
+      const route = '/' + segs.join('/')
+      return (
+        route.length > 160 ||
+        segs.length > 10 ||
+        segs.some((s) => !STATIC.test(s) && !PARAM.test(s.toLowerCase()))
+      )
+    })
+    expect(refused).toEqual([])
   })
 })

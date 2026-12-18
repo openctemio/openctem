@@ -3,11 +3,15 @@
  *
  * When the console hits an error (a code chunk that fails to load after a
  * deploy, a render error caught by an error boundary, an uncaught error or
- * rejection) it tells the API the error KIND, nothing else: no message,
- * stack, URL or user detail leaves the browser, so a report cannot carry
- * personal or organization data. The API counts the kinds and the operator
- * is alerted when they spike (server/docs/operations/monitoring.md,
- * WebClientErrors).
+ * rejection) it tells the API fixed values only: the error KIND, the error
+ * CLASS from a fixed list, the ROUTE TEMPLATE of the page (/findings/[id],
+ * never its address: ids and other dynamic values are replaced by their
+ * [param] names) and the web build VERSION. No message, stack, address,
+ * query or user detail leaves the browser, so a report cannot carry personal
+ * or organization data; the API checks every field's shape again. The API
+ * counts the kinds and the operator is alerted when they spike
+ * (server/docs/operations/monitoring.md, WebClientErrors); the log line
+ * with the route and version says where to look.
  *
  * Reports are throttled per page load (one per kind a minute, ten in all) and
  * sent with a keepalive fetch so they survive a reload; reporting never
@@ -15,9 +19,21 @@
  * to the web server needs (src/lib/server-auth-cookies.ts).
  */
 
+import { DEV_VERSION, getAppVersion } from '@/lib/app-version'
 import { csrfHeaders } from '@/lib/csrf-client'
 
 export type ClientErrorKind = 'chunk_load' | 'render' | 'unhandled' | 'other'
+
+/** The error classes a report may name; anything else is "other". */
+export type ClientErrorClass =
+  | 'Error'
+  | 'TypeError'
+  | 'ReferenceError'
+  | 'SyntaxError'
+  | 'RangeError'
+  | 'ChunkLoadError'
+  | 'NetworkError'
+  | 'other'
 
 export const CLIENT_ERRORS_ENDPOINT = '/api/v1/client-errors'
 
@@ -36,6 +52,91 @@ const CHUNK_LOAD_PATTERNS = [
   /error loading dynamically imported module/i,
 ]
 
+/** Messages of a request that could not reach the server, per browser. */
+const NETWORK_PATTERNS = [
+  /^Failed to fetch$/i,
+  /NetworkError when attempting to fetch resource/i,
+  /^Load failed$/i,
+  /^Network ?Error$/i,
+]
+
+const NAMED_CLASSES = new Set<ClientErrorClass>([
+  'Error',
+  'TypeError',
+  'ReferenceError',
+  'SyntaxError',
+  'RangeError',
+])
+
+/** errorClassOf names the class of an error from the fixed list. */
+export function errorClassOf(error: unknown): ClientErrorClass {
+  if (!(error instanceof Error)) return 'other'
+  const text = `${error.name} ${error.message}`
+  if (CHUNK_LOAD_PATTERNS.some((re) => re.test(text))) return 'ChunkLoadError'
+  if (error.name === 'NetworkError') return 'NetworkError'
+  if (error.name === 'TypeError' && NETWORK_PATTERNS.some((re) => re.test(error.message.trim())))
+    return 'NetworkError'
+  return NAMED_CLASSES.has(error.name as ClientErrorClass)
+    ? (error.name as ClientErrorClass)
+    : 'other'
+}
+
+/** A static segment of a console route: lower-case letters and hyphens. */
+const STATIC_SEGMENT = /^[a-z][a-z-]{0,39}$/
+
+function decodeSegment(seg: string): string {
+  try {
+    return decodeURIComponent(seg)
+  } catch {
+    return seg
+  }
+}
+
+/**
+ * routePatternOf turns the page's address into its route template
+ * (/findings/0190… becomes /findings/[id]): every segment that holds a
+ * dynamic value is replaced by its param name, and any other segment that
+ * is not a plain lower-case word (the console's static segments all are) by
+ * [param], so an id never leaves the browser even without the params.
+ */
+export function routePatternOf(
+  pathname: string,
+  params?: Record<string, string | string[] | undefined> | null
+): string {
+  const segs = (pathname.split(/[?#]/)[0] ?? '').split('/').filter(Boolean)
+  if (segs.length === 0) return '/'
+  const out: (string | null)[] = segs.map(() => null)
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value === undefined || !/^[a-z][a-z_]{0,30}$/i.test(key)) continue
+    const name = key.toLowerCase()
+    if (Array.isArray(value)) {
+      if (value.length === 0) continue
+      for (let i = 0; i + value.length <= segs.length; i++) {
+        if (value.every((v, j) => decodeSegment(segs[i + j]) === v)) {
+          out[i] = `[...${name}]`
+          for (let j = 1; j < value.length; j++) out[i + j] = ''
+          break
+        }
+      }
+    } else {
+      segs.forEach((seg, i) => {
+        if (out[i] === null && decodeSegment(seg) === value) out[i] = `[${name}]`
+      })
+    }
+  }
+  const parts = segs
+    .map((seg, i) => out[i] ?? (STATIC_SEGMENT.test(seg) ? seg : '[param]'))
+    .filter((p) => p !== '')
+  return '/' + parts.join('/')
+}
+
+let currentRoute = ''
+
+/** setClientErrorRoute records the route template of the page shown now. */
+export function setClientErrorRoute(pattern: string): void {
+  currentRoute = pattern
+}
+
 /** classifyError tells a chunk-load failure from any other error. */
 export function classifyError(error: unknown, fallback: ClientErrorKind): ClientErrorKind {
   const name = error instanceof Error ? error.name : ''
@@ -44,8 +145,16 @@ export function classifyError(error: unknown, fallback: ClientErrorKind): Client
   return CHUNK_LOAD_PATTERNS.some((re) => re.test(text)) ? 'chunk_load' : fallback
 }
 
-/** reportClientError sends one error kind to the API, throttled. */
-export function reportClientError(kind: ClientErrorKind, now: number = Date.now()): boolean {
+/**
+ * reportClientError sends one error report to the API, throttled: the kind,
+ * the class of `error` (errorClassOf), the route template of the page and
+ * the web build version.
+ */
+export function reportClientError(
+  kind: ClientErrorKind,
+  error?: unknown,
+  now: number = Date.now()
+): boolean {
   if (typeof window === 'undefined') return false
   if (sentThisPage >= MAX_REPORTS_PER_PAGE) return false
   const last = lastSent.get(kind)
@@ -54,10 +163,16 @@ export function reportClientError(kind: ClientErrorKind, now: number = Date.now(
   sentThisPage++
 
   try {
+    const report = {
+      kind,
+      error_class: errorClassOf(error),
+      route: currentRoute || routePatternOf(window.location.pathname),
+      web_version: getAppVersion().version ?? DEV_VERSION,
+    }
     void fetch(CLIENT_ERRORS_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
-      body: JSON.stringify({ kind }),
+      body: JSON.stringify(report),
       keepalive: true,
       credentials: 'same-origin',
     }).catch(() => {})
@@ -74,10 +189,10 @@ export function reportClientError(kind: ClientErrorKind, now: number = Date.now(
 export function installClientErrorListeners(): () => void {
   if (typeof window === 'undefined') return () => {}
   const onError = (event: ErrorEvent) => {
-    reportClientError(classifyError(event.error ?? event.message, 'unhandled'))
+    reportClientError(classifyError(event.error ?? event.message, 'unhandled'), event.error)
   }
   const onRejection = (event: PromiseRejectionEvent) => {
-    reportClientError(classifyError(event.reason, 'unhandled'))
+    reportClientError(classifyError(event.reason, 'unhandled'), event.reason)
   }
   window.addEventListener('error', onError)
   window.addEventListener('unhandledrejection', onRejection)
@@ -91,4 +206,5 @@ export function installClientErrorListeners(): () => void {
 export function resetClientErrorThrottle(): void {
   lastSent.clear()
   sentThisPage = 0
+  currentRoute = ''
 }

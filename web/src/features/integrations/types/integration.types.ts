@@ -145,6 +145,24 @@ export interface NotificationExtension {
   group_window_minutes?: number
   /** A critical or known-exploited alert is sent on its own at once. */
   urgent_at_once?: boolean
+  /**
+   * What is wrong with the stored message layout, worked out by the API
+   * from its text on every read; absent when it is fine.
+   */
+  message_template_issue?: MessageTemplateIssue
+}
+
+/**
+ * old_variables: the layout uses variables of earlier layouts; messages still
+ * use it, but it must be updated before it can be saved. unknown_variables
+ * and invalid: messages use the default layout until it is fixed.
+ */
+export interface MessageTemplateIssue {
+  code: 'old_variables' | 'unknown_variables' | 'invalid'
+  /** Variable names only, never other text of the layout. */
+  variables?: string[]
+  /** Messages use the default layout, not the stored one. */
+  default_layout: boolean
 }
 
 /**
