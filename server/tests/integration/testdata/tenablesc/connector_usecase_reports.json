@@ -1,0 +1,1087 @@
+{
+  "full": [
+    {
+      "version": "2.0",
+      "metadata": {
+        "id": "",
+        "generated_at": "2026-10-04T12:00:00Z",
+        "channel": "integration",
+        "source_refs": [
+          {
+            "system": "tenable_sc",
+            "id": "instance:sc-test"
+          }
+        ],
+        "coverage_type": "incremental",
+        "profiles": [
+          "core",
+          "discovery",
+          "vulnerability"
+        ]
+      },
+      "tool": {
+        "name": "tenable_sc",
+        "version": "6.4.0",
+        "vendor": "Tenable",
+        "techniques": [
+          "va"
+        ]
+      },
+      "assets": [
+        {
+          "id": "host:db01.example.com",
+          "type": "host",
+          "value": "db01.example.com",
+          "name": "db01.example.com",
+          "identity_hints": {
+            "fqdn": "db01.example.com"
+          },
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "host:web01.example.com",
+          "type": "host",
+          "value": "web01.example.com",
+          "name": "web01.example.com",
+          "identity_hints": {
+            "fqdn": "web01.example.com"
+          },
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.10",
+          "type": "ip_address",
+          "value": "10.44.0.10",
+          "name": "10.44.0.10"
+        },
+        {
+          "id": "ip:10.44.0.11",
+          "type": "ip_address",
+          "value": "10.44.0.11",
+          "name": "10.44.0.11"
+        },
+        {
+          "id": "ip:10.44.0.12",
+          "type": "ip_address",
+          "value": "10.44.0.12",
+          "name": "10.44.0.12",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.13",
+          "type": "ip_address",
+          "value": "10.44.0.13",
+          "name": "10.44.0.13",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.14",
+          "type": "ip_address",
+          "value": "10.44.0.14",
+          "name": "10.44.0.14",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.15",
+          "type": "ip_address",
+          "value": "10.44.0.15",
+          "name": "10.44.0.15",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.16",
+          "type": "ip_address",
+          "value": "10.44.0.16",
+          "name": "10.44.0.16",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.17",
+          "type": "ip_address",
+          "value": "10.44.0.17",
+          "name": "10.44.0.17",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "svc:10.44.0.12:443/tcp",
+          "type": "service",
+          "value": "10.44.0.12:443/tcp",
+          "name": "10.44.0.12:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.13:443/tcp",
+          "type": "service",
+          "value": "10.44.0.13:443/tcp",
+          "name": "10.44.0.13:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.14:443/tcp",
+          "type": "service",
+          "value": "10.44.0.14:443/tcp",
+          "name": "10.44.0.14:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.15:443/tcp",
+          "type": "service",
+          "value": "10.44.0.15:443/tcp",
+          "name": "10.44.0.15:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.16:443/tcp",
+          "type": "service",
+          "value": "10.44.0.16:443/tcp",
+          "name": "10.44.0.16:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.17:443/tcp",
+          "type": "service",
+          "value": "10.44.0.17:443/tcp",
+          "name": "10.44.0.17:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:db01.example.com:443/tcp",
+          "type": "service",
+          "value": "db01.example.com:443/tcp",
+          "name": "db01.example.com:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:web01.example.com:443/tcp",
+          "type": "service",
+          "value": "web01.example.com:443/tcp",
+          "name": "web01.example.com:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        }
+      ],
+      "findings": [
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150100",
+          "severity": "high",
+          "rule_id": "150100",
+          "rule_name": "Plugin 150100",
+          "asset_ref": "svc:web01.example.com:443/tcp",
+          "network": {
+            "host": "web01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.10:150100:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150100"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150100"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150101",
+          "severity": "medium",
+          "rule_id": "150101",
+          "rule_name": "Plugin 150101",
+          "asset_ref": "svc:web01.example.com:443/tcp",
+          "network": {
+            "host": "web01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.10:150101:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150101"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150101"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150102",
+          "severity": "critical",
+          "rule_id": "150102",
+          "rule_name": "Plugin 150102",
+          "asset_ref": "svc:db01.example.com:443/tcp",
+          "network": {
+            "host": "db01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "vulnerability": {
+            "ids": [
+              {
+                "type": "cve",
+                "id": "CVE-2024-0002"
+              }
+            ]
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.11:150102:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-09-24T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150102"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150102"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150103",
+          "severity": "low",
+          "rule_id": "150103",
+          "rule_name": "Plugin 150103",
+          "asset_ref": "svc:db01.example.com:443/tcp",
+          "network": {
+            "host": "db01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.11:150103:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150103"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150103"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150212",
+          "severity": "medium",
+          "rule_id": "150212",
+          "rule_name": "Plugin 150212",
+          "asset_ref": "svc:10.44.0.12:443/tcp",
+          "network": {
+            "host": "10.44.0.12",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.12:150212:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150212"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150212"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150213",
+          "severity": "medium",
+          "rule_id": "150213",
+          "rule_name": "Plugin 150213",
+          "asset_ref": "svc:10.44.0.13:443/tcp",
+          "network": {
+            "host": "10.44.0.13",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.13:150213:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150213"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150213"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150214",
+          "severity": "medium",
+          "rule_id": "150214",
+          "rule_name": "Plugin 150214",
+          "asset_ref": "svc:10.44.0.14:443/tcp",
+          "network": {
+            "host": "10.44.0.14",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.14:150214:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150214"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150214"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150215",
+          "severity": "medium",
+          "rule_id": "150215",
+          "rule_name": "Plugin 150215",
+          "asset_ref": "svc:10.44.0.15:443/tcp",
+          "network": {
+            "host": "10.44.0.15",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.15:150215:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150215"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150215"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150216",
+          "severity": "medium",
+          "rule_id": "150216",
+          "rule_name": "Plugin 150216",
+          "asset_ref": "svc:10.44.0.16:443/tcp",
+          "network": {
+            "host": "10.44.0.16",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.16:150216:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150216"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150216"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150217",
+          "severity": "medium",
+          "rule_id": "150217",
+          "rule_name": "Plugin 150217",
+          "asset_ref": "svc:10.44.0.17:443/tcp",
+          "network": {
+            "host": "10.44.0.17",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.17:150217:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150217"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150217"
+            }
+          ]
+        }
+      ],
+      "relationships": [
+        {
+          "type": "exposes",
+          "from_ref": "host:db01.example.com",
+          "to_ref": "svc:db01.example.com:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "svc:web01.example.com:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.12",
+          "to_ref": "svc:10.44.0.12:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.13",
+          "to_ref": "svc:10.44.0.13:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.14",
+          "to_ref": "svc:10.44.0.14:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.15",
+          "to_ref": "svc:10.44.0.15:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.16",
+          "to_ref": "svc:10.44.0.16:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.17",
+          "to_ref": "svc:10.44.0.17:443/tcp"
+        },
+        {
+          "type": "resolves_to",
+          "from_ref": "host:db01.example.com",
+          "to_ref": "ip:10.44.0.11"
+        },
+        {
+          "type": "resolves_to",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "ip:10.44.0.10"
+        }
+      ]
+    }
+  ],
+  "incremental": [
+    {
+      "version": "2.0",
+      "metadata": {
+        "id": "",
+        "generated_at": "2026-10-04T12:00:00Z",
+        "channel": "integration",
+        "source_refs": [
+          {
+            "system": "tenable_sc",
+            "id": "instance:sc-test"
+          }
+        ],
+        "coverage_type": "incremental",
+        "profiles": [
+          "core",
+          "discovery",
+          "vulnerability"
+        ]
+      },
+      "tool": {
+        "name": "tenable_sc",
+        "version": "6.4.0",
+        "vendor": "Tenable",
+        "techniques": [
+          "va"
+        ]
+      },
+      "assets": [
+        {
+          "id": "host:db01.example.com",
+          "type": "host",
+          "value": "db01.example.com",
+          "name": "db01.example.com",
+          "identity_hints": {
+            "fqdn": "db01.example.com"
+          },
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "host:web01.example.com",
+          "type": "host",
+          "value": "web01.example.com",
+          "name": "web01.example.com",
+          "identity_hints": {
+            "fqdn": "web01.example.com"
+          },
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.10",
+          "type": "ip_address",
+          "value": "10.44.0.10",
+          "name": "10.44.0.10"
+        },
+        {
+          "id": "ip:10.44.0.11",
+          "type": "ip_address",
+          "value": "10.44.0.11",
+          "name": "10.44.0.11"
+        },
+        {
+          "id": "ip:10.44.0.12",
+          "type": "ip_address",
+          "value": "10.44.0.12",
+          "name": "10.44.0.12",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.13",
+          "type": "ip_address",
+          "value": "10.44.0.13",
+          "name": "10.44.0.13",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.14",
+          "type": "ip_address",
+          "value": "10.44.0.14",
+          "name": "10.44.0.14",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.15",
+          "type": "ip_address",
+          "value": "10.44.0.15",
+          "name": "10.44.0.15",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.16",
+          "type": "ip_address",
+          "value": "10.44.0.16",
+          "name": "10.44.0.16",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.17",
+          "type": "ip_address",
+          "value": "10.44.0.17",
+          "name": "10.44.0.17",
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "svc:10.44.0.12:443/tcp",
+          "type": "service",
+          "value": "10.44.0.12:443/tcp",
+          "name": "10.44.0.12:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.13:443/tcp",
+          "type": "service",
+          "value": "10.44.0.13:443/tcp",
+          "name": "10.44.0.13:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.14:443/tcp",
+          "type": "service",
+          "value": "10.44.0.14:443/tcp",
+          "name": "10.44.0.14:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.15:443/tcp",
+          "type": "service",
+          "value": "10.44.0.15:443/tcp",
+          "name": "10.44.0.15:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.16:443/tcp",
+          "type": "service",
+          "value": "10.44.0.16:443/tcp",
+          "name": "10.44.0.16:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:10.44.0.17:443/tcp",
+          "type": "service",
+          "value": "10.44.0.17:443/tcp",
+          "name": "10.44.0.17:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:db01.example.com:443/tcp",
+          "type": "service",
+          "value": "db01.example.com:443/tcp",
+          "name": "db01.example.com:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:web01.example.com:443/tcp",
+          "type": "service",
+          "value": "web01.example.com:443/tcp",
+          "name": "web01.example.com:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        }
+      ],
+      "findings": [
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150100",
+          "severity": "high",
+          "rule_id": "150100",
+          "rule_name": "Plugin 150100",
+          "asset_ref": "svc:web01.example.com:443/tcp",
+          "network": {
+            "host": "web01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.10:150100:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150100"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150100"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150103",
+          "severity": "low",
+          "rule_id": "150103",
+          "rule_name": "Plugin 150103",
+          "asset_ref": "svc:db01.example.com:443/tcp",
+          "network": {
+            "host": "db01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.11:150103:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150103"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150103"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150212",
+          "severity": "medium",
+          "rule_id": "150212",
+          "rule_name": "Plugin 150212",
+          "asset_ref": "svc:10.44.0.12:443/tcp",
+          "network": {
+            "host": "10.44.0.12",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.12:150212:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150212"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150212"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150213",
+          "severity": "medium",
+          "rule_id": "150213",
+          "rule_name": "Plugin 150213",
+          "asset_ref": "svc:10.44.0.13:443/tcp",
+          "network": {
+            "host": "10.44.0.13",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.13:150213:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150213"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150213"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150214",
+          "severity": "medium",
+          "rule_id": "150214",
+          "rule_name": "Plugin 150214",
+          "asset_ref": "svc:10.44.0.14:443/tcp",
+          "network": {
+            "host": "10.44.0.14",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.14:150214:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150214"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150214"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150215",
+          "severity": "medium",
+          "rule_id": "150215",
+          "rule_name": "Plugin 150215",
+          "asset_ref": "svc:10.44.0.15:443/tcp",
+          "network": {
+            "host": "10.44.0.15",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.15:150215:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150215"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150215"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150216",
+          "severity": "medium",
+          "rule_id": "150216",
+          "rule_name": "Plugin 150216",
+          "asset_ref": "svc:10.44.0.16:443/tcp",
+          "network": {
+            "host": "10.44.0.16",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.16:150216:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150216"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150216"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150217",
+          "severity": "medium",
+          "rule_id": "150217",
+          "rule_name": "Plugin 150217",
+          "asset_ref": "svc:10.44.0.17:443/tcp",
+          "network": {
+            "host": "10.44.0.17",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.17:150217:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150217"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150217"
+            }
+          ]
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150101",
+          "severity": "medium",
+          "rule_id": "150101",
+          "rule_name": "Plugin 150101",
+          "asset_ref": "svc:web01.example.com:443/tcp",
+          "network": {
+            "host": "web01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.10:150101:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "status": "resolved",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150101"
+          },
+          "source_lifecycle": {
+            "last_fixed_at": "2026-10-03T12:00:00Z"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150101"
+            }
+          ],
+          "properties": {
+            "tenable_previously_mitigated": true
+          }
+        }
+      ],
+      "relationships": [
+        {
+          "type": "exposes",
+          "from_ref": "host:db01.example.com",
+          "to_ref": "svc:db01.example.com:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "svc:web01.example.com:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.12",
+          "to_ref": "svc:10.44.0.12:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.13",
+          "to_ref": "svc:10.44.0.13:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.14",
+          "to_ref": "svc:10.44.0.14:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.15",
+          "to_ref": "svc:10.44.0.15:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.16",
+          "to_ref": "svc:10.44.0.16:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "ip:10.44.0.17",
+          "to_ref": "svc:10.44.0.17:443/tcp"
+        },
+        {
+          "type": "resolves_to",
+          "from_ref": "host:db01.example.com",
+          "to_ref": "ip:10.44.0.11"
+        },
+        {
+          "type": "resolves_to",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "ip:10.44.0.10"
+        }
+      ]
+    }
+  ]
+}
