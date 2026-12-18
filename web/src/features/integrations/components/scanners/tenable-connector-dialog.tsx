@@ -704,7 +704,10 @@ function PlatformFields({
               id="tsc-ca"
               rows={4}
               spellCheck={false}
-              placeholder="-----BEGIN CERTIFICATE-----"
+              placeholder={t(
+                'tenableSc.dialog.platform.caPlaceholder',
+                '-----BEGIN CERTIFICATE-----'
+              )}
               value={value.caPem}
               onChange={(e) => onChange({ caPem: e.target.value })}
             />

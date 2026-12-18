@@ -118,6 +118,7 @@
   "tenableSc.dialog.platform.allowScansHint": "Cho phép trình kết nối này chạy quét Tenable.sc, chỉ với các chính sách và kho bên dưới.",
   "tenableSc.dialog.platform.ca": "Chứng chỉ CA (không bắt buộc)",
   "tenableSc.dialog.platform.caHint": "Để trống khi Tenable.sc dùng chứng chỉ được tin cậy công khai.",
+  "tenableSc.dialog.platform.caPlaceholder": "-----BEGIN CERTIFICATE-----",
   "tenableSc.dialog.platform.keysStored": "Khóa đã được lưu. Nhập khóa mới để thay thế.",
   "tenableSc.dialog.platform.more": "Tùy chọn khác",
   "tenableSc.dialog.platform.repositories": "Kho dữ liệu",
