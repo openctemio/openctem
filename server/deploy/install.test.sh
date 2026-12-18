@@ -426,7 +426,7 @@ check "lib: the code must be typed back (a wrong answer asks again)" bash -c "he
 # 30. The installation's own Tenable.sc connector.
 tc() { OPENCTEM_INSTALL_TENABLE_CONNECTOR="$1" run_install "${@:2}"; }
 d="$(fixture)"
-rc="$(OPENCTEM_INSTALL_TENABLE_CONNECTOR= run_install "$d" "${full_args[@]}" --credentials-file "$d/first-admin.txt" --org-name "Example Corp" --org-owner-email owner@example.com)"
+rc="$(OPENCTEM_INSTALL_TENABLE_CONNECTOR="" run_install "$d" "${full_args[@]}" --credentials-file "$d/first-admin.txt" --org-name "Example Corp" --org-owner-email owner@example.com)"
 check "connector: a new install with a DNS name gets it" bash -c "[ '$rc' = 0 ] && grep -qx 'COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml:docker-compose.tenable-connector.yml' '$d/deploy/.env'" || cat "$d/out"
 check "connector: setup.sh generated its token" grep -qE '^TENABLE_CONNECTOR_ENROLLMENT_TOKEN=octe_[A-Za-z0-9]{49}$' "$d/deploy/.env"
 check "connector: its image verified against the connector-tenable identity" grep -q "verify ghcr.io/openctemio/connector-tenable:v0.3.0 --certificate-identity https://github.com/openctemio/connector-tenable/.github/workflows/images.yml@refs/tags/v0.3.0" "$d/log"
