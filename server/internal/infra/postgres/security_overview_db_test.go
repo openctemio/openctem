@@ -178,3 +178,45 @@ func TestSecurityOverviewCounts_WindowsAndTenantIsolation(t *testing.T) {
 		t.Fatal("zero tenant must be refused")
 	}
 }
+
+// The last change of each switch's setting is the tenant's own latest
+// successful audit entry: another tenant's entry and a failed attempt never
+// show. Requires DATABASE_URL.
+func TestSecurityOverviewLastChanges_LatestAndTenantScoped(t *testing.T) {
+	sqlDB := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewSecurityOverviewRepository(&DB{DB: sqlDB})
+	a := seedTestTenant(ctx, t, sqlDB)
+	b := seedTestTenant(ctx, t, sqlDB)
+	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	insert := func(tenant shared.ID, actor, action, result string, at time.Time) {
+		t.Helper()
+		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO audit_logs (id, tenant_id, actor_email, action, resource_type, resource_id, resource_name, result, severity, message, logged_at)
+			VALUES ($1, $2, $3, $4, 'settings', 'r', 'n', $5, 'low', 'm', $6)`,
+			shared.NewID().String(), tenant.String(), actor, action, result, at); err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+	}
+	insert(a, "old@example.com", "tenant.settings_updated", "success", base)
+	insert(a, "new@example.com", "tenant.settings_updated", "success", base.Add(time.Minute))
+	insert(a, "failed@example.com", "tenant.settings_updated", "failure", base.Add(2*time.Minute))
+	insert(b, "other@example.com", "tenant.settings_updated", "success", base.Add(3*time.Minute))
+	insert(b, "other@example.com", "sensor.opt_in_changed", "success", base)
+
+	got, err := repo.LastChanges(ctx, a, []string{"tenant.settings_updated", "sensor.opt_in_changed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, ok := got["tenant.settings_updated"]
+	if !ok || c.Actor != "new@example.com" || !c.At.Equal(base.Add(time.Minute)) {
+		t.Fatalf("last change = %+v (%v), want new@example.com at %v", c, ok, base.Add(time.Minute))
+	}
+	if _, ok := got["sensor.opt_in_changed"]; ok {
+		t.Fatalf("another tenant's change showed: %+v", got)
+	}
+
+	stored, mode, err := repo.ResultPolicyMode(ctx, a)
+	if err != nil || stored {
+		t.Fatalf("no stored result policy: stored=%v mode=%q err=%v", stored, mode, err)
+	}
+}

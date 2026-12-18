@@ -2,8 +2,12 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/app/securityoverview"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -76,4 +80,42 @@ func (r *SecurityOverviewRepository) Counts(ctx context.Context, tenantID shared
 		return c, fmt.Errorf("security overview counts: %w", err)
 	}
 	return c, nil
+}
+
+// LastChanges returns, for each listed audit action, the last audited change
+// of the tenant (who, when). Tenant-scoped; one row per action.
+func (r *SecurityOverviewRepository) LastChanges(ctx context.Context, tenantID shared.ID, actions []string) (map[string]securityoverview.LastChange, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT ON (action) action, COALESCE(actor_email, ''), logged_at
+		FROM audit_logs
+		WHERE tenant_id = $1 AND action = ANY($2) AND result = 'success'
+		ORDER BY action, logged_at DESC`, tenantID.String(), pq.Array(actions))
+	if err != nil {
+		return nil, fmt.Errorf("read setting changes: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]securityoverview.LastChange, len(actions))
+	for rows.Next() {
+		var action string
+		var c securityoverview.LastChange
+		if err := rows.Scan(&action, &c.Actor, &c.At); err != nil {
+			return nil, fmt.Errorf("scan setting change: %w", err)
+		}
+		out[action] = c
+	}
+	return out, rows.Err()
+}
+
+// ResultPolicyMode returns whether the tenant stored a policy for sensor
+// results without a command, and its mode ("" stored false: the defaults).
+func (r *SecurityOverviewRepository) ResultPolicyMode(ctx context.Context, tenantID shared.ID) (bool, string, error) {
+	var mode string
+	err := r.db.QueryRowContext(ctx, `SELECT mode FROM sensor_result_policies WHERE tenant_id = $1`, tenantID.String()).Scan(&mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, "quarantine", nil
+	}
+	if err != nil {
+		return false, "", fmt.Errorf("read result policy: %w", err)
+	}
+	return true, mode, nil
 }
