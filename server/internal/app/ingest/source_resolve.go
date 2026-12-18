@@ -96,7 +96,10 @@ func (p *FindingProcessor) sourceResolve() SourceResolveMode {
 
 // isSourceMitigated reports whether a report finding is its source's
 // statement that the vulnerability is mitigated: a tool in
-// sourceResolveTools, status resolved, and tenable_state "mitigated".
+// sourceResolveTools, status resolved, and the source's fix time
+// (source_lifecycle.last_fixed_at, CTIS 2.0, what the connector sends) or
+// the property tenable_state "mitigated" (connector releases before CTIS
+// 2.0).
 func isSourceMitigated(report *ctis.Report, f *ctis.Finding) bool {
 	if report == nil || report.Tool == nil || f == nil {
 		return false
@@ -107,16 +110,22 @@ func isSourceMitigated(report *ctis.Report, f *ctis.Finding) bool {
 	if f.Status != ctis.FindingStatusResolved {
 		return false
 	}
+	if f.SourceLifecycle != nil && f.SourceLifecycle.LastFixedAt != nil && !f.SourceLifecycle.LastFixedAt.IsZero() {
+		return true
+	}
 	state, _ := f.Properties["tenable_state"].(string)
 	return strings.EqualFold(strings.TrimSpace(state), sourceMitigatedState)
 }
 
-// mitigatedAt is when the source says the finding was mitigated: the
-// tenable_last_mitigated property (RFC 3339), else its last sighting, else
-// now. Never in the future.
+// mitigatedAt is when the source says the finding was mitigated:
+// source_lifecycle.last_fixed_at, else the tenable_last_mitigated property
+// (RFC 3339, older connectors), else its last sighting, else now. Never in
+// the future.
 func mitigatedAt(f *ctis.Finding, now time.Time) time.Time {
 	t := now
-	if v, ok := f.Properties["tenable_last_mitigated"].(string); ok {
+	if f.SourceLifecycle != nil && f.SourceLifecycle.LastFixedAt != nil && !f.SourceLifecycle.LastFixedAt.IsZero() {
+		t = *f.SourceLifecycle.LastFixedAt
+	} else if v, ok := f.Properties["tenable_last_mitigated"].(string); ok {
 		if parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(v)); err == nil {
 			t = parsed
 		}
