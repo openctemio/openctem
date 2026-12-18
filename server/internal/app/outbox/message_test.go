@@ -3,6 +3,7 @@ package outbox
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -137,15 +138,58 @@ func TestBuildMessage_FactsErrorFallsBack(t *testing.T) {
 	}
 }
 
-// A stored template that no longer validates (the old presets) is not used:
-// nothing renders raw braces.
-func TestBuildMessage_LegacyTemplateFallsBackToTheDefaultLayout(t *testing.T) {
+// A stored template of the earlier presets is used with the variables'
+// current meanings: nothing renders raw braces, and the link and time lines
+// (which the channel adds itself) go.
+func TestBuildMessage_OldPresetTemplateStillRenders(t *testing.T) {
 	ext := integration.ReconstructNotificationExtension(shared.NewID(), "", "", nil, nil,
 		"{severity_emoji} [{severity}] {title}\n{body}\n{url}\nTimestamp: {timestamp}", "standard", 5)
 	intg := integration.NewIntegrationWithNotification(msgChannel("", "").Integration, ext)
 	m := (&Service{}).buildMessage(context.Background(), intg, exposureEntry(shared.NewID(), shared.NewID()), bountyprogram.Delivery{})
-	if strings.ContainsAny(m.Body, "{}") || m.Card.Custom != nil {
-		t.Fatalf("raw braces or legacy template used: %q", m.Body)
+	if strings.ContainsAny(m.Body, "{}") || strings.Contains(m.Body, "Timestamp") {
+		t.Fatalf("raw braces or an empty line kept: %q", m.Body)
+	}
+	if len(m.Card.Custom) != 1 || !strings.HasPrefix(m.Card.Custom[0], "[High] ") {
+		t.Fatalf("old template not used: %q", m.Card.Custom)
+	}
+}
+
+// A stored template that does not validate is not used, and the log says
+// why with fixed text and variable names only: at warn once per channel and
+// template, then at debug.
+func TestBuildMessage_UnusableTemplateLogsTheReasonOnce(t *testing.T) {
+	var logs strings.Builder
+	s := &Service{log: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	const secret = "acme-internal-runbook"
+	intg := msgChannel("", "")
+	ext := integration.ReconstructNotificationExtension(shared.NewID(), "", "", nil, nil,
+		"{title} see "+secret+" {owner}", "standard", 5)
+	intg = integration.NewIntegrationWithNotification(intg.Integration, ext)
+	for range 3 {
+		m := s.buildMessage(context.Background(), intg, exposureEntry(shared.NewID(), shared.NewID()), bountyprogram.Delivery{})
+		if m.Card.Custom != nil || strings.ContainsAny(m.Body, "{}") {
+			t.Fatalf("unusable template used: %q", m.Body)
+		}
+	}
+	out := logs.String()
+	if strings.Contains(out, secret) {
+		t.Fatalf("the log carries template text: %s", out)
+	}
+	if n := strings.Count(out, `"level":"WARN"`); n != 1 {
+		t.Fatalf("%d warnings, want 1: %s", n, out)
+	}
+	if n := strings.Count(out, `"level":"DEBUG"`); n != 2 {
+		t.Fatalf("%d debug lines, want 2: %s", n, out)
+	}
+	if !strings.Contains(out, "unknown variables: owner.") || !strings.Contains(out, intg.Integration.ID().String()) {
+		t.Fatalf("the log lacks the reason or the channel: %s", out)
+	}
+	// A changed template that is still unusable is reported again.
+	ext2 := integration.ReconstructNotificationExtension(shared.NewID(), "", "", nil, nil, "{title} {team}", "standard", 5)
+	s.buildMessage(context.Background(), integration.NewIntegrationWithNotification(intg.Integration, ext2),
+		exposureEntry(shared.NewID(), shared.NewID()), bountyprogram.Delivery{})
+	if n := strings.Count(logs.String(), `"level":"WARN"`); n != 2 {
+		t.Fatalf("a changed template was not reported again: %s", logs.String())
 	}
 }
 

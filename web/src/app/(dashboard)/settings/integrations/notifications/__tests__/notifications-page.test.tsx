@@ -158,3 +158,44 @@ describe('NotificationIntegrationsPage event-type summary', () => {
     expect(await screen.findByText(/^Other \(2\)$/)).toBeInTheDocument()
   })
 })
+
+describe('NotificationIntegrationsPage message layout issue', () => {
+  it('says under the channel when its stored layout is not used', async () => {
+    mockUseTenantEventTypes.mockReturnValue({
+      eventTypes: [],
+      categories: [],
+      defaultEnabled: [],
+      totalCount: 0,
+      isLoading: false,
+      error: undefined,
+      mutate: vi.fn(),
+    })
+    const c = channel([])
+    mockUseNotificationIntegrations.mockReturnValue({
+      data: {
+        data: [
+          {
+            ...c,
+            notification_extension: {
+              ...c.notification_extension,
+              message_template: '{title} {owner}',
+              message_template_issue: {
+                code: 'unknown_variables',
+                variables: ['owner'],
+                default_layout: true,
+              },
+            },
+          },
+        ],
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
+
+    render(<NotificationIntegrationsPage />)
+
+    const notes = await screen.findAllByTestId('template-issue-note')
+    expect(notes[0]).toHaveTextContent(/no longer valid.*\(owner\).*default layout/)
+  })
+})

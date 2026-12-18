@@ -103,8 +103,8 @@ func TestBuildGroup_NoIDsAndCapped(t *testing.T) {
 
 func TestApplyTemplateCount(t *testing.T) {
 	c := BuildGroup(groupInput(6, LevelStandard, "en"))
-	out, ok := ApplyTemplateCount(c, "{count} raised at {organization}", 6)
-	if !ok || len(out.Custom) != 1 || out.Custom[0] != "6 raised at Example Corp" {
+	out, err := ApplyTemplateCount(c, "{count} raised at {organization}", 6)
+	if err != nil || len(out.Custom) != 1 || out.Custom[0] != "6 raised at Example Corp" {
 		t.Fatalf("template %+v", out.Custom)
 	}
 	if !strings.Contains(out.Text(), "\n- ") {
