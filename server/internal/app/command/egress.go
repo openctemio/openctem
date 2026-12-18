@@ -33,6 +33,13 @@ var ErrEgressUnsupported = shared.NewDomainError("EGRESS_UNSUPPORTED",
 	"this sensor's jobs use a proxy pool, but the sensor does not support proxies (upgrade it and run it with network confinement)",
 	shared.ErrConflict)
 
+// ErrEgressPoolQuarantined refuses a job while every proxy of the sensor's
+// pool is quarantined: it waits for one to come back instead of running
+// partial, and never goes direct.
+var ErrEgressPoolQuarantined = shared.NewDomainError("EGRESS_POOL_QUARANTINED",
+	"every proxy of this sensor's proxy pool is quarantined; the job waits until one is back",
+	shared.ErrConflict)
+
 // EgressSource returns the egress a sensor's jobs get (nil: none).
 // Satisfied by the proxy pool service.
 type EgressSource interface {
@@ -84,6 +91,9 @@ type egressDecision struct {
 	// reason other than "upgrade the sensor": the organization requires a
 	// proxy, or named a pool for this sensor, and the host refuses pools.
 	hostDirect bool
+	// quarantined: with blocked, every proxy of the pool is quarantined;
+	// the jobs wait for one to come back (egress.ResumesAt).
+	quarantined bool
 }
 
 // holds reports whether the decision keeps command type t from the sensor.
@@ -104,6 +114,8 @@ func (d egressDecision) holdReason(t commanddom.CommandType) string {
 		return ""
 	case d.hostDirect:
 		return commanddom.PlacementEgressHostDirect
+	case d.quarantined:
+		return commanddom.PlacementEgressPoolQuarantined
 	case t == commanddom.CommandTypeValidate:
 		return commanddom.PlacementEgressValidateUnsupported
 	default:
@@ -172,6 +184,13 @@ func (s *Service) egressFor(ctx context.Context, tenantID shared.ID, sensorID st
 		slices.Contains(sn.Reported.Capabilities, sensordom.CapabilityEgressUpstream) &&
 		slices.Contains(sn.Reported.Capabilities, sensordom.CapabilityNetConfined)
 	validates := supported && slices.Contains(sn.Reported.Capabilities, sensordom.CapabilityEgressValidate)
+	if supported && eg.AllQuarantined {
+		// Every proxy of the pool is out for now: an empty list would fail
+		// the job on the sensor (never direct) and the run would end with
+		// gaps. The jobs wait for the first proxy to come back instead,
+		// within their own deadline.
+		return egressDecision{egress: eg, blocked: true, validateBlocked: true, quarantined: true}, nil
+	}
 	return egressDecision{egress: eg, blocked: !supported, validateBlocked: !validates}, nil
 }
 
@@ -202,7 +221,11 @@ func (d egressDecision) withoutEgressJobs(cmds []*commanddom.Command) []*command
 			out = append(out, c)
 		}
 	}
-	claimSkipped(skipEgressUnsupported, len(cmds), len(out))
+	reason := skipEgressUnsupported
+	if d.quarantined {
+		reason = skipEgressQuarantined
+	}
+	claimSkipped(reason, len(cmds), len(out))
 	return out
 }
 
@@ -258,6 +281,9 @@ func (s *Service) egressOne(ctx context.Context, sensorID string, cmd *commanddo
 		return nil, err
 	}
 	if d.holds(cmd.Type) {
+		if d.quarantined {
+			return nil, ErrEgressPoolQuarantined
+		}
 		return nil, ErrEgressUnsupported
 	}
 	out, err := d.stamp([]*commanddom.Command{cmd})

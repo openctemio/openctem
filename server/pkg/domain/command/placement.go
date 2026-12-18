@@ -100,9 +100,15 @@ const (
 	PlacementEgressValidateUnsupported = "egress_validate_unsupported"
 	// PlacementEgressHostDirect: the sensor's owner set it to run scans direct
 	// on its host (it reports egress.host-direct@1) and the job needs a pool
-	// (the organization requires a proxy, or named a pool for this sensor):
+	// (a pool is named for this sensor, or the proxy requirement hook, which
+	// no setting wires today, says so):
 	// the host refuses pools, so the job waits and never runs direct.
 	PlacementEgressHostDirect = "egress_host_direct"
+	// PlacementEgressPoolQuarantined: every enabled proxy of the pool the
+	// sensor's jobs go through is quarantined (it failed too often). The
+	// job waits until the first quarantine ends (SensorPlacement.Egress
+	// says when) rather than running partial, and is never sent direct.
+	PlacementEgressPoolQuarantined = "egress_pool_quarantined"
 	// PlacementGrantPrefix prefixes a refusal by the sensor's grant:
 	// "grant_" + the grant dimension (job_types, zones, tools, tier, ...).
 	PlacementGrantPrefix = "grant_"

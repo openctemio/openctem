@@ -98,27 +98,27 @@ func TestApplyTasksQuarantinesAtThreshold(t *testing.T) {
 	h := NewHealth(now.Add(-time.Hour))
 	h.State, h.Score = StateHealthy, 0.95
 	for i := 1; i <= 4; i++ {
-		if h.ApplyTasks(TaskCounts{Faulted: i, Total: 20}, true, "proxy down", now) {
+		if h.ApplyTasks(TaskCounts{Faulted: i, Total: 20}, faultVerdict, "proxy down", now) {
 			t.Fatalf("quarantined after %d faulted jobs", i)
 		}
 	}
 	if h.State != StateHealthy || h.LastFailureAt == nil || h.LastError != "proxy down" || h.Score > 0.81 {
 		t.Fatalf("after 4: %+v", h)
 	}
-	if !h.ApplyTasks(TaskCounts{Faulted: 5, Total: 20}, true, "proxy down", now) || h.State != StateQuarantined {
+	if !h.ApplyTasks(TaskCounts{Faulted: 5, Total: 20}, faultVerdict, "proxy down", now) || h.State != StateQuarantined {
 		t.Fatalf("not quarantined at 5: %+v", h)
 	}
 	// Late verdicts while quarantined change nothing.
-	if h.ApplyTasks(TaskCounts{Faulted: 6, Total: 20}, true, "", now.Add(time.Minute)) || h.QuarantineCount != 1 {
+	if h.ApplyTasks(TaskCounts{Faulted: 6, Total: 20}, faultVerdict, "", now.Add(time.Minute)) || h.QuarantineCount != 1 {
 		t.Fatalf("re-quarantined while out: %+v", h)
 	}
 	// After the back-off, the first faulted job quarantines it again with a
 	// doubled back-off; a clean one does not promote it.
 	later := h.QuarantinedUntil.Add(time.Second)
-	if h.ApplyTasks(TaskCounts{Total: 1}, false, "", later) || h.State != StateQuarantined {
+	if h.ApplyTasks(TaskCounts{Total: 1}, okVerdict, "", later) || h.State != StateQuarantined {
 		t.Fatalf("clean job moved an expired quarantine: %+v", h)
 	}
-	if !h.ApplyTasks(TaskCounts{Faulted: 1, Total: 1}, true, "", later) || h.QuarantineCount != 2 ||
+	if !h.ApplyTasks(TaskCounts{Faulted: 1, Total: 1}, faultVerdict, "", later) || h.QuarantineCount != 2 ||
 		h.QuarantinedUntil.Sub(later) != 2*quarantineBase {
 		t.Fatalf("re-probe failure: %+v", h)
 	}
@@ -129,10 +129,10 @@ func TestApplyTasksRatioRuleAndCleanJobs(t *testing.T) {
 	h := NewHealth(now.Add(-time.Hour))
 	h.State = StateHealthy
 	// A clean job never quarantines, even with faults in the window.
-	if h.ApplyTasks(TaskCounts{Faulted: 4, Total: 5}, false, "", now) || h.State != StateHealthy {
+	if h.ApplyTasks(TaskCounts{Faulted: 4, Total: 5}, okVerdict, "", now) || h.State != StateHealthy {
 		t.Fatalf("clean job quarantined: %+v", h)
 	}
-	if !h.ApplyTasks(TaskCounts{Faulted: 3, Total: 5}, true, "", now) || h.State != StateQuarantined {
+	if !h.ApplyTasks(TaskCounts{Faulted: 3, Total: 5}, faultVerdict, "", now) || h.State != StateQuarantined {
 		t.Fatalf("ratio rule: %+v", h)
 	}
 }
@@ -161,7 +161,7 @@ func TestSharedEndpointNeedsTwoSensors(t *testing.T) {
 	}
 	h := NewHealth(now.Add(-time.Hour))
 	h.State = StateHealthy
-	if h.ApplyTasks(shared, true, "x", now) || h.State != StateHealthy {
+	if h.ApplyTasks(shared, faultVerdict, "x", now) || h.State != StateHealthy {
 		t.Fatalf("quarantined on one sensor's reports: %+v", h)
 	}
 
@@ -170,16 +170,61 @@ func TestSharedEndpointNeedsTwoSensors(t *testing.T) {
 	if both.FaultedSensors != 2 || !both.Trips() {
 		t.Fatalf("two faulting sensors: %+v", both)
 	}
-	if !h.ApplyTasks(both, true, "x", now) || h.State != StateQuarantined {
+	if !h.ApplyTasks(both, faultVerdict, "x", now) || h.State != StateQuarantined {
 		t.Fatalf("not quarantined with quorum: %+v", h)
 	}
 
 	// The re-probe after a back-off also needs the quorum on a shared one.
 	later := h.QuarantinedUntil.Add(time.Second)
-	if h.ApplyTasks(TaskCounts{Faulted: 1, Total: 2, Sensors: 2, FaultedSensors: 1}, true, "", later) || h.QuarantineCount != 1 {
+	if h.ApplyTasks(TaskCounts{Faulted: 1, Total: 2, Sensors: 2, FaultedSensors: 1}, faultVerdict, "", later) || h.QuarantineCount != 1 {
 		t.Fatalf("re-quarantined on one sensor of a shared endpoint: %+v", h)
 	}
-	if !h.ApplyTasks(TaskCounts{Faulted: 2, Total: 2, Sensors: 2, FaultedSensors: 2}, true, "", later) || h.QuarantineCount != 2 {
+	if !h.ApplyTasks(TaskCounts{Faulted: 2, Total: 2, Sensors: 2, FaultedSensors: 2}, faultVerdict, "", later) || h.QuarantineCount != 2 {
 		t.Fatalf("re-probe with quorum: %+v", h)
+	}
+}
+
+var (
+	faultVerdict = TaskVerdict{Verdict: VerdictProxyFault, Faults: 1}
+	okVerdict    = TaskVerdict{Verdict: VerdictOK}
+)
+
+// A completed job with some hosts as gaps, while the sensors' reports show
+// the endpoint carrying tunnels in the window, is a transient fault: it
+// lowers the score but does not quarantine (UAT: the only proxy of a pool
+// quarantined 103 times for a 2 % error rate). A job the pool carried
+// nothing for still does, and so do partial jobs once the endpoint has
+// carried nothing for the window.
+func TestTransientTaskFaultsDoNotQuarantine(t *testing.T) {
+	now := time.Now()
+	recent := now.Add(-time.Minute)
+	h := Health{State: StateHealthy, Score: 0.9, StateChangedAt: now.Add(-time.Hour), LastOKAt: &recent}
+	partial := TaskVerdict{Verdict: VerdictProxyFault, Faults: 3}
+	if h.ApplyTasks(TaskCounts{Faulted: 9, Total: 12}, partial, "gaps", now) || h.State != StateHealthy {
+		t.Fatalf("transient faults quarantined: %+v", h)
+	}
+	if h.Score > 0.25+1e-9 || h.LastFailureAt == nil {
+		t.Fatalf("the faults were not recorded: %+v", h)
+	}
+	exhausted, _ := FailedVerdict(ClassPoolExhausted)
+	if !exhausted.Exhausted {
+		t.Fatal("pool exhaustion is not marked exhausted")
+	}
+	if !h.ApplyTasks(TaskCounts{Faulted: 9, Total: 12}, exhausted, "", now) || h.State != StateQuarantined {
+		t.Fatalf("an exhausted job did not quarantine: %+v", h)
+	}
+	// No tunnel carried in the window: partial jobs quarantine again.
+	stale := now.Add(-2 * TaskWindow)
+	g := Health{State: StateHealthy, Score: 0.9, StateChangedAt: now.Add(-time.Hour), LastOKAt: &stale}
+	if !g.ApplyTasks(TaskCounts{Faulted: 5, Total: 5}, partial, "", now) || g.State != StateQuarantined {
+		t.Fatalf("a proxy that carried nothing was not quarantined: %+v", g)
+	}
+	// After a quarantine's back-off, a tunnel carried since then makes a
+	// partial job's fault transient: no new quarantine.
+	until := now.Add(-time.Minute)
+	afterOK := now.Add(-30 * time.Second)
+	q := Health{State: StateQuarantined, QuarantinedUntil: &until, QuarantineCount: 1, StateChangedAt: now.Add(-time.Hour), LastOKAt: &afterOK}
+	if q.ApplyTasks(TaskCounts{Faulted: 1, Total: 1}, partial, "", now) || q.QuarantineCount != 1 {
+		t.Fatalf("re-quarantined despite tunnels carried after the back-off: %+v", q)
 	}
 }

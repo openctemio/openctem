@@ -11,6 +11,7 @@ import { get } from '@/lib/api/client'
 import { scanRunEndpoints } from '@/lib/api/endpoints'
 import type { RunTaskPlacement } from '@/lib/api/generated'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { exactTime } from '@/features/sensors/lib/format'
 
 import { placementHelp } from '../lib/placement-help'
 import type { Translate } from '../lib/translate'
@@ -129,6 +130,17 @@ export function egressSensorLine(s: PlacementSensor, t: Translate): string | nul
   if (reasons.includes('egress_host_direct')) {
     const sensor = toDisplayText(s.name)
     return t('scans.placement.egressHostDirectSensor', undefined, { sensor })
+  }
+  if (reasons.includes('egress_pool_quarantined')) {
+    const sensor = toDisplayText(s.name)
+    const pool = s.egress_pool?.name ? toDisplayText(s.egress_pool.name) : ''
+    const time = s.egress_pool?.resumes_at ? exactTime(s.egress_pool.resumes_at) : null
+    if (pool && time) {
+      return t('scans.placement.egressQuarantinedSensorUntil', undefined, { sensor, pool, time })
+    }
+    return pool
+      ? t('scans.placement.egressQuarantinedSensorPool', undefined, { sensor, pool })
+      : t('scans.placement.egressQuarantinedSensor', undefined, { sensor })
   }
   const validate = reasons.includes('egress_validate_unsupported')
   if (!validate && !reasons.includes('egress_unsupported')) return null
