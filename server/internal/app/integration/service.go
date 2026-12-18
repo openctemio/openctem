@@ -297,6 +297,11 @@ const tenableConnectorSyncMinutes = 360
 // a tenant (tenablesc.Service).
 type TenableConnectorValidator interface {
 	ValidateConnector(ctx context.Context, tenantID shared.ID, cfg map[string]any) error
+	// ValidatePlatformPlacement checks an integration placed on this
+	// platform: its address, its new API keys (nil: unchanged) and that the
+	// organization may use "This platform" (single organization, the
+	// installation's own connector enrolled).
+	ValidatePlatformPlacement(ctx context.Context, tenantID shared.ID, baseURL string, credentials *string) error
 }
 
 // SetTenableConnector wires the Tenable.sc connector validator; without it
@@ -359,6 +364,12 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 		}
 		if err := s.tenableConnector.ValidateConnector(ctx, tenantID, input.Config); err != nil {
 			return nil, err
+		}
+		if tcfg.Placement == scancoverage.PlacementPlatform {
+			creds := input.Credentials
+			if err := s.tenableConnector.ValidatePlatformPlacement(ctx, tenantID, input.BaseURL, &creds); err != nil {
+				return nil, err
+			}
 		}
 		if input.Config == nil {
 			input.Config = map[string]any{}
@@ -658,6 +669,14 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		// they change; rows stored before the connector keep loading.
 		if input.Config != nil && s.tenableConnector != nil {
 			if err := s.tenableConnector.ValidateConnector(ctx, tid, merged); err != nil {
+				return nil, err
+			}
+		}
+		// A platform placement's address and keys are checked whenever one
+		// of them, or the placement, changes.
+		if tcfg.Placement == scancoverage.PlacementPlatform && s.tenableConnector != nil &&
+			(input.Config != nil || input.BaseURL != nil || input.Credentials != nil) {
+			if err := s.tenableConnector.ValidatePlatformPlacement(ctx, tid, effURL, input.Credentials); err != nil {
 				return nil, err
 			}
 		}

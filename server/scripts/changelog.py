@@ -28,9 +28,19 @@ Usage:
   changelog.py notes [--labels F]   print the release notes body: the Upgrade
                                     notes block, then the categories
   changelog.py release VERSION [--labels F] [--date YYYY-MM-DD]
+                       [--keep-fragments] [--if-missing]
                                     fold the fragments into CHANGELOG.md under
                                     "## VERSION (date, default today)" and
-                                    delete them
+                                    delete them. --keep-fragments leaves the
+                                    files in place (the release cut writes the
+                                    section into the tag and keeps the
+                                    fragments, so the tag's tree still tells
+                                    which fragments the release shipped).
+                                    --if-missing: when the section is already
+                                    there, only delete the chosen fragments
+  changelog.py has-section VERSION [--ref REF]
+                                    exit 0 when CHANGELOG.md (the working tree,
+                                    or REF's) has a "## VERSION (date)" section
 
 preview, notes and release take the fragments to use from git as well:
   --ref REF      only fragments that exist at REF (a release tag: what shipped)
@@ -74,7 +84,10 @@ import re
 import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+# CHANGELOG_ROOT points the script at another checkout of the repository (the
+# release cut runs the current script on the tree it is building, which may be
+# an older tag's).
+ROOT = pathlib.Path(os.environ.get("CHANGELOG_ROOT") or pathlib.Path(__file__).resolve().parents[2]).resolve()
 API = ROOT / "server"
 CHANGELOG = API / "CHANGELOG.md"
 FRAGMENTS = API / "changelog.d"
@@ -426,12 +439,15 @@ def cmd_release(argv: list[str]) -> int:
     labels, argv = read_labels(argv)
     chosen, argv = select(argv)
     date, argv = pop_option(argv, "--date")
+    keep = "--keep-fragments" in argv
+    if_missing = "--if-missing" in argv
+    argv = [a for a in argv if a not in ("--keep-fragments", "--if-missing")]
     if date is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         print("--date must be YYYY-MM-DD", file=sys.stderr)
         return 2
     if not argv or not re.fullmatch(r"v\d+\.\d+\.\d+", argv[0]):
         print("usage: changelog.py release vX.Y.Z [--ref REF] [--since REF | --since-previous TAG] "
-              "[--date YYYY-MM-DD] [--labels F]", file=sys.stderr)
+              "[--date YYYY-MM-DD] [--labels F] [--keep-fragments] [--if-missing]", file=sys.stderr)
         return 2
     errors = validate()
     if errors:
@@ -447,18 +463,45 @@ def cmd_release(argv: list[str]) -> int:
     m = re.search(r"(?m)^## ", rest)
     older = rest[m.start():] if m else ""
     if f"\n## {argv[0]} (" in text:
-        print(f"server/CHANGELOG.md already has a section for {argv[0]}", file=sys.stderr)
-        return 1
+        if not if_missing:
+            print(f"server/CHANGELOG.md already has a section for {argv[0]}", file=sys.stderr)
+            return 1
+        if not keep:
+            for p in chosen:
+                p.unlink()
+        print(f"section for {argv[0]} is already in CHANGELOG.md; removed {0 if keep else len(chosen)} fragment(s)")
+        return 0
     date = date or _dt.date.today().isoformat()
     body = (operator_block(labels, chosen) + assemble(chosen)).rstrip() or "No notable changes."
     CHANGELOG.write_text(
         f"{head}\n\n{FRAGMENT_NOTE}\n\n## {argv[0]} ({date})\n\n{body}\n\n{older}".rstrip() + "\n",
         encoding="utf-8",
     )
-    for p in chosen:
-        p.unlink()
+    if not keep:
+        for p in chosen:
+            p.unlink()
     print(f"folded {len(chosen)} fragment(s) into CHANGELOG.md as {argv[0]}")
     return 0
+
+
+def cmd_has_section(argv: list[str]) -> int:
+    ref, argv = pop_option(argv, "--ref")
+    if not argv or not re.fullmatch(r"v\d+\.\d+\.\d+", argv[0]):
+        print("usage: changelog.py has-section vX.Y.Z [--ref REF]", file=sys.stderr)
+        return 2
+    if ref:
+        out = subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:server/CHANGELOG.md"],
+                             capture_output=True, text=True)
+        if out.returncode != 0:
+            print(f"cannot read server/CHANGELOG.md at {ref}: {out.stderr.strip()}", file=sys.stderr)
+            return 2
+        text = out.stdout
+    else:
+        text = CHANGELOG.read_text(encoding="utf-8")
+    if re.search(rf"(?m)^## {re.escape(argv[0])} \(", text):
+        return 0
+    print(f"server/CHANGELOG.md has no '## {argv[0]} (date)' section", file=sys.stderr)
+    return 1
 
 
 def cmd_archive(argv: list[str]) -> int:
@@ -491,7 +534,7 @@ def cmd_archive(argv: list[str]) -> int:
 
 def main(argv: list[str]) -> int:
     cmds = {"check": cmd_check, "preview": cmd_preview, "notes": cmd_notes, "release": cmd_release,
-            "archive": cmd_archive}
+            "archive": cmd_archive, "has-section": cmd_has_section}
     if not argv or argv[0] not in cmds:
         print(__doc__, file=sys.stderr)
         return 2

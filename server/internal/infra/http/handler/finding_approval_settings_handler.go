@@ -39,7 +39,7 @@ func (h *VulnerabilityHandler) SetFindingApprovalSettings(svc FindingApprovalSet
 // SelfApproveRequest is the body of POST /approvals/{id}/self-approve.
 type SelfApproveRequest struct {
 	Reason string `json:"reason" validate:"required,min=1,max=2000"`
-	Code   string `json:"code" validate:"required,min=6,max=8"`
+	Code   string `json:"code,omitempty" validate:"omitempty,min=6,max=8"`
 }
 
 // SelfApproveResponse is the approved request; end_shortened tells that the

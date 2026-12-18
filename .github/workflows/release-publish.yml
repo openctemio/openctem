@@ -240,7 +240,18 @@ jobs:
           if [ "$HAS_RELEASE_TOKEN" != true ]; then
             url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/develop...${branch}?expand=1"
             echo "Open the develop follow-up PR (title \`${title}\`; merge with the queue, never squash): $url" >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::Open the develop follow-up PR: $url"
+            # A notice in a run nobody reads is how v0.32.2, v0.33.0 and v0.33.1 were left without a
+            # follow-up PR (and their changelog sections off develop). An issue stays open until develop
+            # contains the tag (Back-merge Issues closes it), and the next train refuses to be cut before.
+            {
+              echo "Release Publish pushed \`${branch}\` (main merged back into develop, with the changelog fold) but has no RELEASE_TOKEN to open its pull request: a pull request opened with the workflow token starts no CI."
+              echo
+              echo "Open it (title \`${title}\`) and merge it with the queue (merge commit, never squash): $url"
+              echo
+              echo "Until develop contains ${VERSION}, the next release train is refused (its CHANGELOG would miss the ${VERSION} section). The Back-merge Issues workflow closes this issue once develop contains ${VERSION}."
+            } > "$RUNNER_TEMP/issue-pr.md"
+            issue="$(gh issue create --repo "$GITHUB_REPOSITORY" --title "Merge ${VERSION} back into develop (PR not opened)" --body-file "$RUNNER_TEMP/issue-pr.md" || true)"
+            echo "::warning::Open the develop follow-up PR: $url (issue: ${issue:-not created})"
             exit 0
           fi
           url="$(gh pr create --base develop --head "$branch" --title "$title" --body "$body")"

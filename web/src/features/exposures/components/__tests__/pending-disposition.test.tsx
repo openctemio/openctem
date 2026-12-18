@@ -95,19 +95,18 @@ describe('PendingDispositionPanel', () => {
     expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
   })
 
-  it('lets a lone owner approve their own request only with a reason and a code', async () => {
+  it('lets a lone owner approve their own request with a reason alone; the re-verification is the shared dialog', async () => {
     render(<PendingDispositionPanel exposure={exposure('me', 'accepted', true)} />)
     expect(screen.queryByRole('button', { name: /^Approve$/ })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: /Approve my own request/ }))
     const submit = screen.getByRole('button', { name: /^Approve$/ })
     expect(submit).toBeDisabled()
     await userEvent.type(screen.getByLabelText(/without a second person/), 'only member')
-    await userEvent.type(screen.getByLabelText(/authenticator app/), '123456')
+    expect(screen.queryByLabelText(/authenticator app/)).toBeNull()
     await userEvent.click(submit)
     expect(acceptExposure).toHaveBeenCalledWith('exp-1', {
       reason: 'only member',
       self_approve: true,
-      totp_code: '123456',
     })
   })
 

@@ -61,7 +61,8 @@ compose)
 			ghcr.io/openctemio/openctem-gateway ghcr.io/openctemio/migrations; do echo "$i:$v"; done
 		echo postgres:17
 		echo redis:7-alpine
-		case "$cf" in *sensor*) echo ghcr.io/openctemio/sensor:v0.41.0 ;; esac ;;
+		case "$cf" in *sensor*) echo ghcr.io/openctemio/sensor:v0.41.0 ;; esac
+		case "$cf" in *tenable-connector*) echo ghcr.io/openctemio/connector-tenable:v0.3.0 ;; esac ;;
 	pull | up) ;;
 	ps)
 		case "$*" in
@@ -71,6 +72,7 @@ compose)
 		esac
 		exit 0 ;;
 	logs) echo "Enrolled: shared sensor bundled-sensor" ;;
+	restart) ;;
 	run)
 		case "$*" in
 		*check-config*)
@@ -79,6 +81,14 @@ compose)
 			docker) echo "Error response from daemon: failed to set up container networking: Address already in use" >&2; exit 1 ;;
 			esac
 			echo "configuration valid: APP_ENV=production AUTH_PROVIDER=local SIGNUP_MODE=disabled" ;;
+		*tenable-connector-enrollment*)
+			case "${STUB_TCONN:-registered}" in
+			registered) echo "connector-token: registered the installer's Tenable.sc connector enrollment token 0190, single use, valid until 2027-01-17T00:00:00Z." >&2 ;;
+			noorg) echo "connector-token: no organization yet: create the organization, then run this again" >&2
+				echo "connector-token: nothing registered; the installation's Tenable.sc connector stays idle." >&2 ;;
+			several) echo "connector-token: this installation has more than one organization; \"This platform\" is for a single organization" >&2 ;;
+			fail) echo "connector-token: database: connection refused" >&2; exit 1 ;;
+			esac ;;
 		*bootstrap-admin*) echo "Temporary password: TEMPSECRET-0123456789" ;;
 		*recovery-kit\ help*)
 			[ -n "${STUB_NO_KIT:-}" ] && { echo 'exec: "/app/recovery-kit": stat /app/recovery-kit: no such file or directory' >&2; exit 127; }
@@ -110,11 +120,14 @@ STUB
 	echo "$d"
 }
 
-# run_install <fixture> [args...]: no terminal on stdin; prints rc.
+# run_install <fixture> [args...]: no terminal on stdin; prints rc. The
+# Tenable.sc connector is left out unless a test sets
+# OPENCTEM_INSTALL_TENABLE_CONNECTOR (its own tests at the end).
 run_install() {
 	local d="$1"
 	shift
 	(env PATH="$d/bin:$PATH" STUB_LOG="$d/log" STUB_ROOT="$d" STUB_DIGEST="$DIGEST" \
+		OPENCTEM_INSTALL_TENABLE_CONNECTOR="${OPENCTEM_INSTALL_TENABLE_CONNECTOR-no}" \
 		bash "$d/deploy/install.sh" "$@" </dev/null >"$d/out" 2>&1) && echo 0 || echo $?
 }
 
@@ -409,6 +422,36 @@ check "release without the command: finishes, says what to back up" bash -c "[ '
 
 check "lib: a typed check code is read the forgiving way" bash -c "here='$d/deploy'; . '$d/deploy/lib/common.sh'; . '$d/deploy/lib/recovery-kit.sh'; [ \"\$(rk_normalize ' k7q-2xm ')\" = K7Q2XM ] && [ \"\$(rk_normalize 'o1l')\" = 011 ]"
 check "lib: the code must be typed back (a wrong answer asks again)" bash -c "here='$d/deploy'; oc_prog=t; . '$d/deploy/lib/common.sh'; . '$d/deploy/lib/recovery-kit.sh'; rk_code=K7Q2XM; printf 'WRONG1\nk7q 2xm\n' | rk_show_and_confirm '$d/kit.age' 1 | grep -q 'recovery kit confirmed'"
+
+# 30. The installation's own Tenable.sc connector.
+tc() { OPENCTEM_INSTALL_TENABLE_CONNECTOR="$1" run_install "${@:2}"; }
+d="$(fixture)"
+rc="$(OPENCTEM_INSTALL_TENABLE_CONNECTOR="" run_install "$d" "${full_args[@]}" --credentials-file "$d/first-admin.txt" --org-name "Example Corp" --org-owner-email owner@example.com)"
+check "connector: a new install with a DNS name gets it" bash -c "[ '$rc' = 0 ] && grep -qx 'COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml:docker-compose.tenable-connector.yml' '$d/deploy/.env'" || cat "$d/out"
+check "connector: setup.sh generated its token" grep -qE '^TENABLE_CONNECTOR_ENROLLMENT_TOKEN=octe_[A-Za-z0-9]{49}$' "$d/deploy/.env"
+check "connector: its image verified against the connector-tenable identity" grep -q "verify ghcr.io/openctemio/connector-tenable:v0.3.0 --certificate-identity https://github.com/openctemio/connector-tenable/.github/workflows/images.yml@refs/tags/v0.3.0" "$d/log"
+check "connector: registered after the organization was created, then restarted" bash -c "b=\$(grep -n 'bootstrap-admin' '$d/log' | head -n1 | cut -d: -f1); r=\$(grep -n 'run --rm -T tenable-connector-enrollment' '$d/log' | cut -d: -f1); x=\$(grep -n 'restart tenable-connector' '$d/log' | cut -d: -f1); [ -n \"\$r\" ] && [ -n \"\$x\" ] && [ \"\$b\" -lt \"\$r\" ] && [ \"\$r\" -lt \"\$x\" ]"
+check "connector: summary says enrolled" grep -q 'Tenable.sc connector ("This platform" in the Tenable.sc integration dialog): enrolled.' "$d/out"
+check "connector: the token is never printed" bash -c "t=\$(sed -n 's/^TENABLE_CONNECTOR_ENROLLMENT_TOKEN=//p' '$d/deploy/.env'); ! grep -qF \"\$t\" '$d/out' && ! grep -qF \"\$t\" '$d/log'"
+rm -f "$d/log"
+rc="$(STUB_TCONN=noorg tc "" "$d" --yes)"
+check "connector: rerun keeps it; no organization yet: idle, says what to do" bash -c "[ '$rc' = 0 ] && grep -q 'docker-compose.tenable-connector.yml' '$d/deploy/.env' && grep -q 'idle until the organization exists' '$d/out' && ! grep -q 'restart tenable-connector' '$d/log'"
+rc="$(STUB_TCONN=several tc "" "$d" --yes)"
+check "connector: several organizations: not used, said so" bash -c "[ '$rc' = 0 ] && grep -q 'more than one organization' '$d/out'"
+rc="$(STUB_TCONN=fail tc "" "$d" --yes)"
+check "connector: a failed enrollment step does not fail the install, names the command" bash -c "[ '$rc' = 0 ] && grep -q 'docker compose run --rm tenable-connector-enrollment' '$d/out'"
+rc="$(tc no "$d" --yes)"
+check "connector: explicit --no-tenable-connector drops it" bash -c "[ '$rc' = 0 ] && grep -qx 'COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml' '$d/deploy/.env'"
+rc="$(tc "" "$d" --yes --tenable-connector)"
+check "connector: --tenable-connector adds it back on a rerun" bash -c "[ '$rc' = 0 ] && grep -qx 'COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml:docker-compose.tenable-connector.yml' '$d/deploy/.env'"
+d="$(fixture)"
+rc="$(tc "" "$d" --yes --host 192.0.2.10 --version v9.9.9)"
+check "connector: an IP host leaves it out by default" bash -c "[ '$rc' = 0 ] && grep -qx 'COMPOSE_FILE=docker-compose.yml' '$d/deploy/.env'"
+d="$(fixture)"
+running="$d/deploy/docker-compose.yml,$d/deploy/docker-compose.tenable-connector.yml"
+rc="$(STUB_PS_DIR="$d/deploy" STUB_PS_FILES="$running" tc "" "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor)"
+check "connector: a fresh .env next to a running connector keeps it" bash -c "[ '$rc' = 0 ] && grep -q '^COMPOSE_FILE=.*docker-compose.tenable-connector.yml' '$d/deploy/.env'"
+check "lib: guard drops only listed overlays" bash -c "here='$d/deploy'; oc_prog=t; . '$d/deploy/lib/common.sh'; running_stack_dirs() { :; }; running_stack_files() { printf 'docker-compose.sensor.yml\ndocker-compose.tenable-connector.yml\n'; }; (guard_running_stack p docker-compose.yml 'docker-compose.sensor.yml docker-compose.tenable-connector.yml') && ! (guard_running_stack p docker-compose.yml docker-compose.sensor.yml) 2>/dev/null"
 
 echo "${pass} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

@@ -114,8 +114,8 @@ jobs:
             echo "- [ ] Read the changelog preview below. A feature merged with a \`fix:\` title counts as a patch: override the version if needed."
             echo "- [ ] [Run Release Train](${run_url}) (\`dry_run\` first if you want to see the plan). Use the workflow from \`develop\` until a release has brought it to \`main\`."
             echo "- [ ] The release PR merges through the merge queue (merge commit, never squash)."
-            echo "- [ ] In the follow-up PR to develop run \`GH_TOKEN=\$(gh auth token) python3 .github/scripts/release/fragment-labels.py --out /tmp/labels.json\`, then \`python3 server/scripts/changelog.py release ${VERSION} --labels /tmp/labels.json\` (the labels add an Upgrade notes block for migrations, destructive migrations, identity and API contract changes), so every fragment in \`server/changelog.d/\` is folded into \`server/CHANGELOG.md\` and deleted."
-            echo "- [ ] Merge the follow-up PRs: develop (main merged back, no file change; trains only) and helm-charts (appVersion)."
+            echo "- [ ] Nothing to fold by hand: the release branch carries the \`## ${VERSION}\` section of \`server/CHANGELOG.md\` (the cut refuses a release without it); the follow-up PR to develop brings it to develop and deletes the fragments."
+            echo "- [ ] Merge the follow-up PRs: develop (main merged back; open it from the issue when Release Publish had no RELEASE_TOKEN, the next train is refused until it is merged) and helm-charts (appVersion)."
             echo "- [ ] Release notes or an upgrade page in openctemio/docs, if this release needs one."
             echo
             echo "This issue closes itself when the release is published (RFC-037)."

@@ -117,7 +117,8 @@ describe('ScopePendingEntry', () => {
     wrap(<ScopePendingEntry entryId="e1" />)
     await user.click(await screen.findByRole('button', { name: 'Approve as the only owner' }))
     expect(screen.getByRole('dialog', { name: 'Approve your own entry' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Code from your authenticator app')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Code from your authenticator app')).toBeNull()
+    expect(screen.getByLabelText(/without a second person/)).toBeInTheDocument()
     // Nobody to remind.
     expect(screen.queryByRole('button', { name: /Remind approvers/ })).toBeNull()
   })

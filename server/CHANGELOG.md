@@ -8,6 +8,806 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.33.2 (2026-12-18)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Behaviour change: custom templates in sensor jobs are on by default**: **production needs the owner's approval before this migration runs there** (data migration of organization settings). After it, organizations that never turned custom templates off may run scans with their own templates. To keep them off: Settings > Scanning > Sensor job safety, turn "Custom templates" off.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: self-approvals accept any re-verification factor (`any-reverification-factor-self-approval.md`)
+- Behaviour change: custom templates in sensor jobs are on by default (`custom-templates-on-by-default.md`)
+
+#### Database migrations
+
+- Behaviour change: custom templates in sensor jobs are on by default (`custom-templates-on-by-default.md`)
+
+#### Finding identity and fingerprint changes
+
+- Added: Tenable.sc from this platform, with no connector to install (`tenable-sc-this-platform.md`)
+
+#### API contract changes
+
+- Behaviour change: self-approvals accept any re-verification factor (`any-reverification-factor-self-approval.md`)
+- Added: Tenable.sc from this platform, with no connector to install (`tenable-sc-this-platform.md`)
+
+### Behaviour change: self-approvals accept any re-verification factor
+
+- An owner approving their own request (a finding decided alone, a group
+  exception, a suppression rule, a scope entry, an exposure disposition) no
+  longer needs a code from an authenticator app. The person confirms it is
+  them with any way they sign in (a passkey or security key, an authenticator
+  code, or their password), through the console's usual re-verification
+  dialog. People who sign in with a passkey only can now approve their own
+  request when they are the only approver.
+- Changing sign-in methods (linking, confirming a pending link, unlinking)
+  is unchanged, by design: each still needs explicit confirmation and a code
+  (or the password) entered at that moment; a recent sign-in or step-up does
+  not count.
+- API: `code` (finding self-approval), `totp_code` (scope entry, exposure,
+  suppression) are optional. Without one the
+  session needs a re-verification at the critical tier (`403 STEP_UP_REQUIRED`
+  until then). The scan window override answers `STEP_UP_REQUIRED` the same
+  way.
+- Unchanged: the same tier (the organization can ask every time or once per
+  10 minutes, never less), the same audit events, only the people who may
+  approve their own request, and a refusal when no re-verification is
+  configured.
+- Docs: server/docs/architecture/step-up-reauth.md,
+  finding-status-lifecycle.md
+
+### Behaviour change: custom templates in sensor jobs are on by default
+
+- The organization switch "Custom templates" (Settings > Scanning > Sensor
+  job safety; `allow_sensor_custom_templates`) is on for new organizations,
+  and migration `custom_templates_never_chosen` turns it on for existing
+  organizations that never turned it off. Scans that use the organization's
+  own templates are no longer refused. Templates stay signed, recorded in the
+  signer's ledger and bound by the tier ceiling; a sensor's own host policy
+  still decides on the host.
+- The migration reads the audit log once: an organization with an audit
+  entry `sensor.opt_in_changed` for this switch with `to = false` (someone
+  turned it off) keeps it off; organizations with empty settings already read
+  the default. It writes no audit entry, runs in batches of 500, is safe to
+  run again; its down changes nothing. The API does not need to stop.
+- Out-of-band callbacks (`allow_sensor_interactsh`) stay off by default.
+- The security overview no longer warns about custom templates being on.
+- **Upgrade note:** **production needs the owner's approval before this
+  migration runs there** (data migration of organization settings). After it,
+  organizations that never turned custom templates off may run scans with
+  their own templates. To keep them off: Settings > Scanning > Sensor job
+  safety, turn "Custom templates" off.
+- Docs: server/docs/architecture/sensors.md
+
+### Added: Tenable.sc from this platform, with no connector to install
+
+- A single-organization installation can run the Tenable.sc connector itself: a Tenable.sc integration with placement `platform` takes the Tenable.sc address, an optional CA, the repositories (and, for scans, policies, scan repositories and zones) and the API keys in the console. The keys are stored encrypted, are write-only, and reach only the installation's own connector, sealed per job as a `connector_key` secret. Syncs and scans carry the endpoint in the signed job.
+- The compose install runs the installation's own Tenable.sc connector by default for a host name (`docker-compose.tenable-connector.yml`; `./install.sh --no-tenable-connector` leaves it out). It sits on its own network with only the gateway: no route to postgres, redis, the api, the signer or the console, and the stack's own ranges are refused as a Tenable.sc address. It does nothing until the organization chooses "This platform". New `.env` setting `TENABLE_CONNECTOR_ENROLLMENT_TOKEN` (setup.sh generates it; an existing `.env` needs one added, see `.env.example`).
+- The installer generates the connector's enrollment token and registers it with `bootstrap-admin connector-token -from-env` once the organization exists (`-optional` succeeds with a notice before that, or with several organizations); `connector-token` without `-from-env` still mints and prints one. The sensor that enrolls with it is designated as the installation's own connector (Tenable.sc connector jobs only, trusted, may receive credentials), with a critical audit entry.
+- `GET /api/v1/integrations/tenable-sc/placement` says whether "This platform" is available, or why not (`not_installed`, `not_enrolled`, `offline`, `several_organizations`).
+- With more than one organization, "This platform" is refused on save, sync, scan and key delivery (`PLATFORM_CONNECTOR_UNAVAILABLE`); those installations use a connector of their own. No shared-sensor rule changed.
+- Connector jobs of a connector of the organization's own are unchanged and carry no `secrets` member.
+- Docs: server/docs/architecture/tenable-sc-connector.md, server/docs/deployment/docker.md, https://docs.openctem.io (Tenable.sc integration page)
+
+### Added: one place for every rule you can tighten
+
+- Settings > Security overview lists "Rules you can tighten": every rule that
+  blocks work and is off by default (approval levels, closing mode, retest
+  closes, scan approval, review before inventory, custom templates, sensor
+  results without a command, AI assistant scopes, API key lifetime and more),
+  with the value in force, whether it is tightened, who last changed it and a
+  link to its page.
+- `GET /api/v1/organization/security-overview` adds `switches`. They do not
+  change the security score.
+- Docs: server/docs/architecture/security-overview.md
+
+### Changed: a release carries its own changelog section
+
+- The release cut folds the release's changelog fragments into `server/CHANGELOG.md` as `## vX.Y.Z (date)` on the release branch (train and hotfix), keeping the fragment files; the develop follow-up pull request brings the section to develop and deletes them. The cut, and the tagging step, refuse a release tree without its section, and a train is refused while develop's CHANGELOG lacks the previous release's section. Release Publish opens an issue when it cannot open the follow-up pull request (no `RELEASE_TOKEN`).
+- Docs: server/changelog.d/README.md
+
+### Fixed: Tenable.sc mitigated results resolve findings again
+
+- Since the Tenable.sc connector reports CTIS 2.0, a mitigated result arrives as `status: resolved` with `source_lifecycle.last_fixed_at` and no `tenable_state` property. The platform recognised only the property, so it ignored every mitigated result: findings Tenable.sc had marked fixed stayed open, and no Ready to close proposal was made. Ingest now reads the CTIS 2.0 form (and still the older property), and uses `last_fixed_at` as the mitigation time. The organization's closing mode decides as before: `auto` closes, `review` proposes, `off` keeps.
+- Findings that stayed open this way resolve at the next sync whose window still covers their mitigation; a full sync reads mitigations of the last `full_mitigated_days` (default 30).
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+## v0.33.1 (2026-12-18)
+
+### Changed: an OS fix not yet published for the image's architecture warns instead of blocking the release
+
+- The image guard fails on a fixable HIGH/CRITICAL OS advisory only when the fixed package is available for the image's own architecture (the Alpine package index of that arch serves a different version than the installed one). Otherwise it prints a warning naming the package, the versions and the architecture. Anything it cannot decide keeps blocking. The report adds `fix_published`.
+- Docs: none (release pipeline only, no product behaviour change)
+
+## v0.33.0 (2026-12-18)
+
+This version was tagged but never published (no GitHub release); everything below shipped in v0.33.1, which was cut from it.
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Behaviour change: a scan window override accepts any re-verification factor**: no migration. Organizations that want every override to ask again each time: Settings > Sign-in, re-verification of critical actions "Every time".
+- **Behaviour change: a new API key may live up to a year by default**: no migration. To keep keys short: Settings > API keys, "Maximum key lifetime", for example 90 days (a shorter maximum applies at once and needs no re-verification).
+- **Behaviour change: CI connections accept every branch and new projects by default**: new connections accept every branch and accept new projects. Existing connections keep the "Protected branches and tags only" value they have stored. An existing all-projects connection that has never been saved with the new switch reads as accepting new projects; the migration `ci_connections_upgrade` (its own entry, same release) writes "hold" for each connection whose administrator chose to hold new projects, so a saved choice is kept, and turns protected-only off where nobody ever chose it. To refuse unprotected branches: Scanning > CI/CD > the connection > Edit, switch "Tighten: protected branches and tags only". To hold new projects for approval: the same form > More rules, switch "Tighten: hold new projects until an administrator approves them" (`rules.new_repositories: hold`). The API field `admit_new_repositories` of `GET /ci/trust-configs/{id}/new-repositories` is replaced by `new_repositories` (`accept` or `hold`) and the new `accepted` list.
+- **Behaviour change: existing CI connections move to the accept-by-default rules where nobody chose otherwise**: after the upgrade, untouched connections accept jobs on every branch and, for "every project on this GitLab" connections, new projects without approval (listed with a Block button in New repositories). To tighten again: Scanning > CI/CD > the connection > Edit, switch "Tighten: protected branches and tags only", and under More rules "Tighten: hold new projects until an administrator approves them". A form opened before the upgrade is refused on save (the connection changed) and shows the new values.
+- **Behaviour change: the CI gate warns by default until an organization turns enforce on**: no data changes. An organization with no enforce verdict on record from the built-in policy (new organizations, and those that never ran the gate step or always judged under their own saved policy) gets warn: pipelines that would fail now pass with "would fail". Every organization the built-in policy already failed or passed under enforce keeps enforce. To fail pipelines: Scanning > CI/CD > Gate > Set policy, mode "Enforce" (`POST /api/v1/ci/gate-policies` with `scope_type: tenant`, `mode: enforce`).
+- **Behaviour change: older organizations close findings in "auto" mode too**: no migration. To keep every automatic close as a proposal for a person: Settings > Finding lifecycle, "How findings close": "Review first" (applies at once; tightening never waits).
+- **Behaviour change: one person decides false positives and accepted risks unless the organization asks for a second**: on upgrade, organizations that never saved a false-positive or risk acceptance level on Settings > Approvals no longer ask a second person for false positives, risk acceptance, severity downgrades, asset risk lowering and high or critical exposure dispositions. Organizations that saved a level keep it. Requests already waiting stay pending for a second person (an approver may still decide them; the requester of a pending exposure disposition can now apply it alone). To ask a second person again, an owner or administrator opens Settings > Approvals > False positive (and Risk acceptance) and chooses "Always" or "Only for serious findings" (`PATCH /api/v1/organization/settings/finding-approvals` with `fp_approval` / `accept_approval`); raising takes effect at once.
+- **Behaviour change: internal scanning works on the first try**: nothing to do. Existing sensors and zones are unchanged; only the approval of a sensor installed with the "Internal networks" answer now asks for its networks.
+- **Behaviour change: pasted names and imported recon hosts join the inventory like discovered ones**: organizations that never turned on "Review discovered assets first" see their next pasted or imported names outside the scope in the inventory as discovered instead of waiting in review. Names held before the upgrade stay held. To hold them again, turn on Settings > Scope > "Review discovered assets first".
+- **Behaviour change: AI assistants may be given write scopes by default**: organizations whose stored scope list is empty (never saved the policy, or saved it with exactly every read scope ticked) now allow write scopes. Organizations that saved a narrower list keep it. To allow read scopes only, an owner or administrator opens Settings > AI assistants (MCP) > Policy, unticks the scopes under "Change" and saves.
+- **Behaviour change: closing a critical finding by hand needs only a note by default**: no migration; organizations read "A note is enough" until they choose. To ask for proof again: Settings > Finding lifecycle, "Proof needed to close": "Proof for high and critical findings".
+- **Behaviour change: intrusive retest checks follow the scan approval mode**: on upgrade, organizations whose scan approval is Off (the default) or On with no rule catching the check no longer need a second person to approve an intrusive retest check: the person who wrote it approves it from the finding's Retest check card. Organizations on Strict keep the second person. To ask for a second person again, an owner sets Settings > Scanning > "Scan approval" to Strict, or to On with a rule for intrusive scans (minimum intensity "intrusive").
+- **Behaviour change: a confirmed retest closes per the closing mode by default**: after the upgrade, organizations that never saved their retest settings close (auto mode) or propose (review mode) findings whose retest confirmed the fix. To keep every confirmed fix waiting for a person, save `auto_resolve: false` (`PUT /api/v1/organization/settings/retest`) or set the closing mode to "off" in Settings > Finding lifecycle.
+- **Behaviour change: scans close what they no longer find, by default**: on every install that did not set these variables, the first covered scan after the upgrade closes (or proposes, per the organization's closing mode) the findings it no longer sees, connector "mitigated" rows close or propose their findings, and VEX statements open false-positive requests. Installs that set a value keep it. To keep the old behaviour, set `INGEST_COVERAGE_AUTO_RESOLVE=dry_run`, `INGEST_SOURCE_RESOLVE=dry_run` and `INGEST_VEX=dry_run` (or `off`) on the API. An organization keeps findings open by setting its closing mode to "Off", or sends every close to a person with "Review".
+- **Behaviour change: a scan asking for out-of-band callbacks is no longer refused**: nothing to do. Scans and commands that used to be refused for `allow_interactsh` are now accepted and run without out-of-band callbacks, with a warning on each run. To let them use callbacks, an owner turns on Settings > Security > Sensor opt-ins > "Out-of-band callbacks" (`allow_sensor_interactsh`).
+- **Behaviour change: high-risk automations and AI knowledge no longer wait for a second person by default**: no migration. High-risk versions already waiting for approval keep waiting. To keep a second person: Settings > Approvals, turn on "High-risk automations and AI knowledge need a second person".
+- **Behaviour change: the host policy the console renders lets custom templates follow the platform**: policy files already installed on hosts are not changed; a host keeps refusing custom templates until its file says `allow_custom_templates: true` (render it again from Sensors > Install, or edit the line). To keep a host closed to them, leave or set it to `false`.
+- **Behaviour change: a sensor a person approves is trusted in the same step by default**: existing sensors keep their trust level; only new approvals change. An administrator who wants a new sensor to start New unticks "Trusted" in the approval form (or "Trust this collector" when creating a collector), and can lower a trusted sensor later on Sensors > the sensor > Grant.
+- **Behaviour change: suppression rules follow the approval levels**: organizations whose levels ask for a second person ("Always", or "Only for serious findings" on a serious match) see no change. To have every rule wait for a second person again: Settings > Approvals, set "False positive" and "Risk acceptance" to "Always".
+- **Behaviour change: task exceptions follow the approval levels**: organizations whose levels ask for a second person ("Always", or "Only for serious findings" on a serious member) see no change. To have every task exception wait for a second person: Settings > Approvals, set "False positive" and "Risk acceptance" to "Always".
+- **Behaviour change: results from your own trusted sensors are applied by default**: no migration. Organizations created since the result policy existed and that never saved it apply their trusted sensors' reports from now on. To hold every unsolicited report for review again: `PUT /api/v1/sensors/result-policy` with `{"mode":"quarantine"}` ("Quarantine every unsolicited result").
+- **Behaviour change: a verified domain lifts the government-name rule for its organization**: no migration. Organizations that already verified a government domain can add it to scope after the upgrade. There is no switch to undo this: the DNS proof is the organization's own authority over the domain. Removing the verified domain (Settings > Verified domains) puts the rule back for it.
+- **Behaviour change: vulnerability matching is on for older organizations too**: after the upgrade, older organizations that never saved the setting get findings from version matching on the next matching pass. Organizations that saved it keep their choice. To turn it off: Settings > Vulnerability matching, switch off "Create findings from version matches" and save.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: a scan window override accepts any re-verification factor (`any-reverification-factor.md`)
+- Behaviour change: a new API key may live up to a year by default (`api-key-lifetime-default-year.md`)
+- Behaviour change: CI connections accept every branch and new projects by default (`ci-accept-every-branch-and-new-projects.md`)
+- Behaviour change: existing CI connections move to the accept-by-default rules where nobody chose otherwise (`ci-connections-upgrade.md`)
+- Behaviour change: the CI gate warns by default until an organization turns enforce on (`ci-gate-warn-by-default.md`)
+- Behaviour change: older organizations close findings in "auto" mode too (`closing-mode-auto-for-older-orgs.md`)
+- Behaviour change: one person decides false positives and accepted risks unless the organization asks for a second (`findings-one-person-by-default.md`)
+- Behaviour change: internal scanning works on the first try (`internal-scan-first-try.md`)
+- Behaviour change: pasted names and imported recon hosts join the inventory like discovered ones (`manual-names-follow-review-setting.md`)
+- Behaviour change: AI assistants may be given write scopes by default (`mcp-write-scopes-by-default.md`)
+- Behaviour change: closing a critical finding by hand needs only a note by default (`proof-to-close-switch.md`)
+- Behaviour change: intrusive retest checks follow the scan approval mode (`retest-checks-follow-scan-approval.md`)
+- Behaviour change: a confirmed retest closes per the closing mode by default (`retest-closes-by-default.md`)
+- Behaviour change: scans close what they no longer find, by default (`scan-closing-enforce-by-default.md`)
+- Behaviour change: a scan asking for out-of-band callbacks is no longer refused (`scan-opt-ins-never-refuse.md`)
+- Behaviour change: high-risk automations and AI knowledge no longer wait for a second person by default (`second-approver-switch.md`)
+- Behaviour change: the host policy the console renders lets custom templates follow the platform (`sensor-policy-custom-templates-on.md`)
+- Behaviour change: a sensor a person approves is trusted in the same step by default (`sensor-trust-at-approval-default.md`)
+- Behaviour change: suppression rules follow the approval levels (`suppression-rules-follow-levels.md`)
+- Behaviour change: task exceptions follow the approval levels (`task-exceptions-follow-levels.md`)
+- Behaviour change: results from your own trusted sensors are applied by default (`trusted-sensor-results-applied.md`)
+- Behaviour change: a verified domain lifts the government-name rule for its organization (`verified-domain-lifts-government-rule.md`)
+- Behaviour change: vulnerability matching is on for older organizations too (`vuln-matching-on-for-older-orgs.md`)
+
+### Behaviour change: a scan window override accepts any re-verification factor
+
+- Overriding scan windows no longer needs a code from an authenticator app.
+  The person confirms it is them with any way they sign in (a passkey or
+  security key, an authenticator code, or their password), through the
+  console's usual re-verification dialog. People who sign in with a passkey
+  only can now override in an emergency.
+- `POST /api/v1/scan-window-overrides`: `totp_code` is optional. With a code
+  it is checked as before; without one the session needs a re-verification at
+  the critical tier (`403 STEP_UP_REQUIRED` until then).
+- The override stays limited to owners and administrators, needs a reason,
+  ends within 24 hours, never lifts bug-bounty program windows, is audited
+  high and notifies every owner and administrator.
+- **Upgrade note:** no migration. Organizations that want every override to
+  ask again each time: Settings > Sign-in, re-verification of critical actions
+  "Every time".
+- Docs: server/docs/architecture/scan-windows.md
+
+### Behaviour change: a new API key may live up to a year by default
+
+- The maximum lifetime of a new organization API key, for an organization
+  that never chose one, is now the platform ceiling (365 days) instead of 90
+  days. Integrations no longer break silently three months after they were
+  set up. The expiry notices before a key ends are unchanged.
+- An organization that saved a maximum keeps it; existing keys keep their
+  own end date.
+- **Upgrade note:** no migration. To keep keys short: Settings > API keys,
+  "Maximum key lifetime", for example 90 days (a shorter maximum
+  applies at once and needs no re-verification).
+- Docs: server/docs/architecture/api-keys.md
+
+### Behaviour change: CI connections accept every branch and new projects by default
+
+- "Protected branches and tags only" is no longer forced on. A connection
+  that accepts every project of a self-managed GitLab used to be saved with
+  it whatever the form sent, so merge request and feature branch pipelines
+  were refused (`ref_not_protected`). The server now saves the switch as
+  sent, and the setup wizard preselects "Every branch, merge requests
+  included" for GitLab. A finding seen only on a feature branch still stays
+  out of exposure views until a main or protected branch sees it, baselines
+  still come only from the default or a protected branch, and a run still
+  closes only what its own branch reported.
+- On a connection that accepts every project of its GitLab, a project seen
+  for the first time is accepted automatically instead of waiting in New
+  repositories (`repository_pending_approval`). It is recorded as approved
+  "automatically", bound to the project id it was first seen with (a later
+  job of another project under the same path is refused), audited as
+  `ci_trust_config.repository_auto_approved`, listed in the connection's New
+  repositories tab under "Accepted automatically" with a Block button, and,
+  when the connection adds its repositories to scope, added to scope as a
+  repository entry (code scanning only, never a network probe; created under
+  the organization's scope approval rules). Block refuses it at once and
+  takes it out of scope. A project already waiting is accepted on its next
+  run, bound to the ids it was first seen with. The administrators' notice
+  for a new group says the project was accepted and how to block it.
+- A new connection of a self-managed GitLab accepts every job its tokens
+  verify for, with only the address filled in: the setup wizard and the form
+  start on "Every project on this GitLab, new projects accepted
+  automatically", every branch and tag. Naming groups or projects, branches,
+  "Tighten: protected branches and tags only" and "Tighten: hold new projects
+  until an administrator approves them" are optional tightening, off by
+  default. On a shared service (gitlab.com, github.com, Bitbucket Cloud and
+  the other hosted CI services) anyone can run pipelines, so the connection
+  still names the organization's own group or organization, and everything
+  inside it is accepted; the form and the wizard say so in one sentence.
+- A job refused because its project waits for approval
+  (`repository_pending_approval`), or is blocked (`repository_blocked`), now
+  reads in plain words in the connection's Health tab, with the fixes
+  "Approve this project" and "Approve its group" that open the decision in
+  New repositories. Such a refusal reads as allowed once the project or its
+  group is approved, or the connection accepts new projects. Every refusal
+  code the server records has a reason and a fix in both languages (a test
+  keeps it so).
+- The one-click "Allow branch" or "Allow pipeline file" fix of a refused job
+  now works for a project the connection would accept but has not recorded
+  yet; a blocked project or group never passes.
+- Unchanged: OIDC token verification, issuer pinning, the project id binding
+  of every approved or accepted project, the owner pins, Block, the audit of
+  every acceptance and decision, tenant isolation, fork pull requests
+  refused, and "every project" refused on gitlab.com and every shared issuer.
+- **Upgrade note:** new connections accept every branch and accept new
+  projects. Existing connections keep the "Protected branches and tags only"
+  value they have stored. An existing all-projects connection that has never
+  been saved with the new switch reads as accepting new projects; the
+  migration `ci_connections_upgrade` (its own entry, same release) writes
+  "hold" for each connection whose administrator chose to hold new projects,
+  so a saved choice is kept, and turns protected-only off where nobody ever
+  chose it. To refuse unprotected
+  branches: Scanning > CI/CD > the connection > Edit, switch "Tighten:
+  protected branches and tags only". To hold new projects for approval: the
+  same form > More rules, switch "Tighten: hold new projects until an
+  administrator approves them"
+  (`rules.new_repositories: hold`). The API field
+  `admit_new_repositories` of `GET /ci/trust-configs/{id}/new-repositories`
+  is replaced by `new_repositories` (`accept` or `hold`) and the new
+  `accepted` list.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Behaviour change: existing CI connections move to the accept-by-default rules where nobody chose otherwise
+
+- Migration `ci_connections_upgrade` upgrades existing CI connections to the
+  defaults of a new one, keeping every value someone chose:
+  - a connection that accepts every project of its self-managed GitLab
+    accepts every branch ("Protected branches and tags only" off) and
+    accepts new projects automatically (`rules.new_repositories: accept`);
+  - a GitLab connection that names its groups or projects accepts every
+    branch; its groups and projects stay exactly as listed;
+  - a value stays as stored when an audited edit of the connection
+    (`ci_trust_config.updated`) changed it, apart from the protected-only
+    value the server used to force when an edit switched a connection to
+    every project; holding new projects stays (`new_repositories: hold`)
+    where an edit changed "Accept jobs of new projects before approval" and
+    left it off; a connection already saved with `new_repositories` is not
+    touched; GitHub and the other providers keep protected-only as stored.
+- It reads the audit log once, writes no audit entry, runs in batches of 500
+  connections and is safe to run again; the API does not need to stop. Its
+  down migration changes nothing: afterwards the old values cannot be told
+  apart from a choice. Measured on 20,000 connections and 700,000 audit rows:
+  under one second.
+- **Upgrade note:** after the upgrade, untouched connections accept jobs on
+  every branch and, for "every project on this GitLab" connections, new
+  projects without approval (listed with a Block button in New
+  repositories). To tighten again: Scanning > CI/CD > the connection > Edit,
+  switch "Tighten: protected branches and tags only", and under More rules
+  "Tighten: hold new projects until an administrator approves them". A form
+  opened before the upgrade is refused on save (the connection changed) and
+  shows the new values.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Behaviour change: the CI gate warns by default until an organization turns enforce on
+
+- The built-in gate policy (used when no saved policy sets the mode) now
+  reports what would fail and lets the pipeline pass ("warn") for an
+  organization the gate never failed under its built-in enforce mode. The
+  thresholds are unchanged (new findings of high severity and above, KEV,
+  live secrets), and every reason, the fail-closed ones included, is still
+  reported in the verdict, the job log and the pull request feedback.
+- Organizations whose pipelines already got an enforce verdict that did not
+  come from their own saved organization policy keep enforce. A saved mode
+  (organization, business unit or repository policy) always wins. A run
+  re-judged after a decision keeps the mode it was judged with.
+- The Gate tab shows the built-in mode and, under warn, says that pipelines
+  are not failed yet and how to fail them.
+- **Upgrade note:** no data changes. An organization with no enforce verdict
+  on record from the built-in policy (new organizations, and those that
+  never ran the gate step or always judged under their own saved policy)
+  gets warn: pipelines that would fail now pass with "would fail". Every
+  organization the built-in policy already failed or passed under enforce
+  keeps enforce. To fail pipelines: Scanning > CI/CD > Gate > Set policy,
+  mode "Enforce" (`POST /api/v1/ci/gate-policies` with `scope_type: tenant`,
+  `mode: enforce`).
+- Docs: server/docs/rfcs/RFC-077-ci-enforced-gate-and-pr-feedback.md
+
+### Behaviour change: older organizations close findings in "auto" mode too
+
+- Organizations created before the closing mode existed, and that never
+  saved it, read "auto" like new ones instead of "review": a fix a covered
+  scan, a confirmed retest or a version change proves is closed by the
+  platform instead of waiting in Ready to close. Critical, P0 and KEV findings
+  a plain scan no longer sees still wait for a person (unless "Let a covered
+  scan close critical findings without review" is on). A saved mode is kept.
+- When the closing policy cannot be read, the platform still uses "review"
+  (nothing closes on its own).
+- **Upgrade note:** no migration. To keep every automatic close as a
+  proposal for a person: Settings > Finding lifecycle, "How findings
+  close": "Review first" (applies at once; tightening never waits).
+- Docs: server/docs/architecture/finding-verification-plan.md
+
+### Behaviour change: one person decides false positives and accepted risks unless the organization asks for a second
+
+- An organization that never saved a level on Settings > Approvals now has
+  one person decide: anyone holding the approve permission marks a false
+  positive or accepts a risk alone. The same applies to everything that
+  follows those two levels: lowering a finding's severity, lowering an
+  asset's exposure, criticality or crown-jewel flag, bulk dismissals, and
+  accepting or dismissing a high or critical exposure or leaked credential
+  (which used to ask a second person whatever the organization chose).
+- A level the organization saved is kept exactly as saved, "Always"
+  included. The default lives in code; nothing is written for organizations
+  that never chose and there is no data migration.
+- Unchanged floors: a person who owns the asset, a member without the
+  approve permission, API keys, connected-app (MCP) tokens, suppression
+  rules, group exceptions, imports and requests made by automation or AI
+  still wait for a second person; lowering a saved level still waits 24
+  hours and tells the approvers.
+- Recorded instead: every decision made alone is audited with
+  `decided_alone`, the rule (`fp_approval` or `accept_approval`) and its
+  level (`policy`); exposure dispositions decided alone are audited High as
+  `exposure.disposition_decided_alone`. The findings list has a new filter,
+  "Decided by one person" (`decided_alone=true`). Settings > Approvals says
+  when the default applies, and "Always" is no longer labelled
+  "recommended".
+- **Upgrade note:** on upgrade, organizations that never saved a
+  false-positive or risk acceptance level on Settings > Approvals no longer
+  ask a second person for false positives, risk acceptance, severity
+  downgrades, asset risk lowering and high or critical exposure
+  dispositions. Organizations that saved a level keep it. Requests already
+  waiting stay pending for a second person (an approver may still decide
+  them; the requester of a pending exposure disposition can now apply it
+  alone). To ask a second person again, an owner or administrator opens
+  Settings > Approvals > False positive (and Risk acceptance) and chooses
+  "Always" or "Only for serious findings"
+  (`PATCH /api/v1/organization/settings/finding-approvals` with
+  `fp_approval` / `accept_approval`); raising takes effect at once.
+- Docs: server/docs/architecture/finding-status-lifecycle.md
+
+### Behaviour change: internal scanning works on the first try
+
+- Add sensor: after the answer "Internal networks" (or "Both"), the approval
+  form starts with the networks named there and, for an internal network
+  scanner, needs them (or an existing scan zone picked under More options)
+  before Approve is enabled. The approval then creates the scan zone with the
+  sensor in it, so the first scan of a private address runs. Approvals that
+  start elsewhere (the code page, the sensors list) keep the networks
+  optional.
+- A run refused because its only targets are private addresses and the
+  organization has no scan zone (`INTERNAL_TARGET_OUTSIDE_ZONES`) now lists
+  those targets in `details.refused` (code `zone_none`, fix `add_zone`). Every
+  refusal panel of the console (run, quick scan, scan create and edit)
+  offers "Create a zone for these ranges", which opens the zone dialog with
+  exactly those ranges, for people with `sensors:zones:write`.
+- The rules themselves stay: a private target is scanned only inside a scan
+  zone, and the host owner's consent line (`SENSOR_ALLOW_PRIVATE_TARGETS=1`)
+  is still in the install command.
+- **Upgrade note:** nothing to do. Existing sensors and zones are unchanged;
+  only the approval of a sensor installed with the "Internal networks"
+  answer now asks for its networks.
+- Docs: server/docs/architecture/sensor-pairing.md, server/docs/architecture/scan-zones.md
+
+### Behaviour change: pasted names and imported recon hosts join the inventory like discovered ones
+
+- Names pasted into an asset group (with "Create the missing names as
+  assets") and hosts of an imported recon directory that no scope entry
+  covers now follow the organization's "Review discovered assets first"
+  switch, as discovery already does. Off (the default) they join the
+  inventory as discovered and get passive checks only; their findings are
+  no longer tagged `candidate`. On, they are held as candidates outside the
+  inventory until a person decides, as before.
+- Unchanged: no active probe reaches such a name until a scope entry covers
+  it; a setting that cannot be read holds them for review; assets the
+  organization already had and a person's decision are never touched;
+  names from an unsolicited sensor report stay candidates whatever the
+  setting.
+- The paste result and the import file result carry `candidates_held`
+  (true when they wait for review).
+- **Upgrade note:** organizations that never turned on "Review discovered
+  assets first" see their next pasted or imported names outside the scope
+  in the inventory as discovered instead of waiting in review. Names held
+  before the upgrade stay held. To hold them again, turn on Settings >
+  Scope > "Review discovered assets first".
+- Docs: server/docs/architecture/smart-asset-groups.md
+
+### Behaviour change: AI assistants may be given write scopes by default
+
+- An organization that never narrowed its AI assistant (MCP) policy now lets
+  members grant every scope, write scopes included: adding comments,
+  proposing a false positive or an accepted risk, and drafting pentest
+  findings. Before, only read scopes could be granted unless the
+  organization listed the write ones.
+- Unchanged: an assistant asks for a write scope only when it needs it (an
+  `insufficient_scope` challenge), the member approves it on the consent
+  page, every write runs only after that person confirms the exact action
+  in the console, it acts only within that person's own permissions, a
+  proposal is still decided by another person, `oct_` API keys never run
+  write tools, and the TLP limit applies.
+- The policy card now stores a narrower choice as an explicit list; only
+  "every scope" is stored as the empty list.
+- **Upgrade note:** organizations whose stored scope list is empty (never
+  saved the policy, or saved it with exactly every read scope ticked) now
+  allow write scopes. Organizations that saved a narrower list keep it. To
+  allow read scopes only, an owner or administrator opens Settings > AI
+  assistants (MCP) > Policy, unticks the scopes under "Change" and saves.
+- Docs: server/docs/architecture/mcp-authorization.md
+
+### Behaviour change: closing a critical finding by hand needs only a note by default
+
+- New setting "Proof needed to close" in Settings > Finding lifecycle
+  (`proof_to_close` in `GET/PUT /api/v1/organization/settings/closure`):
+  "A note is enough" (`none`, the default), "Proof for critical findings"
+  (`critical`) or "Proof for high and critical findings" (`high`, the rule
+  before this change).
+- With the default, a person who may verify fixes closes a critical, P0, KEV,
+  high or P1 finding with a note. The close is recorded as "Closed without
+  proof" (attested), a re-check is queued where one exists, and a re-check
+  or later scan that still finds the issue reopens it. Before, such a close
+  needed a retest that confirmed the fix or a second person's checklist.
+- Permissions are unchanged: a close still needs "Verify findings" and a
+  note. The organization's closing mode, Ready to close and the automatic
+  closes are unchanged. Lowering the level asks for a recent sign-in, is
+  audited high and tells owners and administrators; raising it applies at
+  once.
+- **Upgrade note:** no migration; organizations read "A note is enough"
+  until they choose. To ask for proof again: Settings > Finding lifecycle,
+  "Proof needed to close": "Proof for high and critical findings".
+- Docs: server/docs/architecture/finding-status-lifecycle.md
+
+### Behaviour change: intrusive retest checks follow the scan approval mode
+
+- Who approves an intrusive (T2) retest check now follows the
+  organization's scan approval, as intrusive scope entries already did.
+  Under Off (the default) the author approves, and so runs, their own
+  check; under On the organization's scan approval rules decide (a check no
+  rule catches is the author's to approve; one a rule catches needs a
+  second person); under Strict a second person approves it, as before.
+- Unchanged: approving still needs `scope:approve` and the re-verification
+  the organization's step-up policy asks for, an approval is bound to the
+  exact content and reset by any edit, saving a check never approves it,
+  and an unreadable scan approval asks for a second person. Every approval
+  is audited with the rule that applied (`rule = scan_approval`, the mode
+  as `policy`, `second_person`, `decided_alone`, the matched rule).
+- **Upgrade note:** on upgrade, organizations whose scan approval is Off
+  (the default) or On with no rule catching the check no longer need a
+  second person to approve an intrusive retest check: the person who wrote
+  it approves it from the finding's Retest check card. Organizations on
+  Strict keep the second person. To ask for a second person again, an
+  owner sets Settings > Scanning > "Scan approval" to Strict, or to On with
+  a rule for intrusive scans (minimum intensity "intrusive").
+- Docs: server/docs/architecture/finding-retest-checks.md
+
+### Behaviour change: a confirmed retest closes per the closing mode by default
+
+- A retest that confirmed a fix now follows the organization's closing mode
+  when the organization never saved its retest settings: under "auto" the
+  finding is resolved (`fixed` / `retest`), under "review" it is proposed in
+  Ready to close, under "off" it stays open. Before, it always waited for a
+  person with `findings:verify`, although a confirmed retest is the strongest
+  proof the platform has. Critical, P0 and KEV findings follow the closing
+  mode's tier rule as for every other automatic close.
+- `settings.retest.auto_resolve` is now absent until someone saves it; absent
+  reads on. A saved `false` or `true` is kept exactly as saved.
+- Migration `retest_auto_resolve_never_chosen` removes the stored
+  `auto_resolve: false` that organization creation used to write, for every
+  organization with no `tenant.retest_updated` audit entry (nobody ever saved
+  the retest settings). Organizations that saved them keep their value. It
+  reads the audit log once, writes no audit entry, runs in batches of 500,
+  is safe to run again; its down changes nothing (the old value cannot be
+  told apart from a choice afterwards). The API does not need to stop.
+- **Upgrade note:** after the upgrade, organizations that never saved their
+  retest settings close (auto mode) or propose (review mode) findings whose
+  retest confirmed the fix. To keep every confirmed fix waiting for a person,
+  save `auto_resolve: false` (`PUT /api/v1/organization/settings/retest`) or
+  set the closing mode to "off" in Settings > Finding lifecycle.
+- Docs: server/docs/architecture/continuous-retest.md
+
+### Behaviour change: scans close what they no longer find, by default
+
+- `INGEST_COVERAGE_AUTO_RESOLVE`, `INGEST_SOURCE_RESOLVE` and `INGEST_VEX`
+  now default to `enforce` (they were `dry_run`, so on an install that did
+  not set them no finding was ever closed by a scan). The organization's
+  closing mode (Settings > Finding lifecycle, "Closing mode") then decides
+  each finding:
+  - a full, covered scan that no longer sees a finding closes it in `auto`;
+    critical, P0 and KEV findings are proposed in Ready to close instead
+    (unless the organization turned on closing them automatically); `review`
+    proposes every close; `off` keeps every finding open;
+  - a connector (Tenable.sc) that reports a finding mitigated now passes the
+    same closing mode (method `source_reported`): `auto` closes, `review`
+    proposes, `off` keeps. Before, under `enforce`, it closed without
+    reading the closing mode;
+  - a VEX `not_affected` statement opens a false-positive request that a
+    person with `findings:approve` decides; it never sets the status.
+- Unchanged: the guard that holds a run which would close too many findings
+  at once, the template-release and coverage checks, human-source findings
+  (pentest, manual, bug bounty, red team) never closing by absence, and the
+  audit entries (`ingest.coverage_auto_resolved`, `ingest.source_resolved`
+  with a new `proposed` count, `ingest.vex_applied`).
+- **Upgrade note:** on every install that did not set these variables, the
+  first covered scan after the upgrade closes (or proposes, per the
+  organization's closing mode) the findings it no longer sees, connector
+  "mitigated" rows close or propose their findings, and VEX statements open
+  false-positive requests. Installs that set a value keep it. To keep the
+  old behaviour, set `INGEST_COVERAGE_AUTO_RESOLVE=dry_run`,
+  `INGEST_SOURCE_RESOLVE=dry_run` and `INGEST_VEX=dry_run` (or `off`) on
+  the API. An organization keeps findings open by setting its closing mode
+  to "Off", or sends every close to a person with "Review".
+- Docs: server/docs/architecture/finding-verification-plan.md
+
+### Behaviour change: a scan asking for out-of-band callbacks is no longer refused
+
+- While an organization has out-of-band callbacks (interactsh) turned off,
+  a scan create or update that asks for them (`allow_interactsh` in
+  `scanner_config`) is saved instead of refused with
+  `SENSOR_OPT_IN_DISABLED`. The option is kept as the author saved it, and
+  every run removes it and says so in the run's warnings, as runs of
+  existing scans already did.
+- `POST /api/v1/commands` no longer refuses a scan payload asking for
+  out-of-band callbacks: the option is removed from `config` and
+  `scanner_config`, the response lists what was removed in `notices`, and
+  the `command.created` audit entry records it.
+- Unchanged: the callbacks themselves stay off until an owner turns them on
+  (target data would go to a callback server), no job carrying them is ever
+  dispatched while the switch is off, and custom templates are still
+  refused while their switch is off. An unreadable setting still refuses.
+- **Upgrade note:** nothing to do. Scans and commands that used to be
+  refused for `allow_interactsh` are now accepted and run without
+  out-of-band callbacks, with a warning on each run. To let them use
+  callbacks, an owner turns on Settings > Security > Sensor opt-ins >
+  "Out-of-band callbacks" (`allow_sensor_interactsh`).
+- Docs: server/docs/architecture/sensors.md
+
+### Behaviour change: high-risk automations and AI knowledge no longer wait for a second person by default
+
+- New switch "High-risk automations and AI knowledge need a second person"
+  (Settings > Approvals; `high_risk_second_approver` in the organization's
+  security settings), off by default.
+- Off: a high-risk automation version goes live as soon as its publisher,
+  who re-verified their sign-in, publishes it (audited with its risk class),
+  and the author of an AI knowledge source or document version may approve
+  it (recorded as a self-approval). Before, both always waited for a second
+  person (the owner excepted for AI knowledge).
+- On: a second person approves first, as before. Only the owner changes the
+  switch, with a recent sign-in; turning it off is audited high and tells the
+  owners and administrators. The re-verification for elevated and high-risk
+  automations, the prompt-injection quarantine and the secret refusal of AI
+  knowledge are unchanged.
+- **Upgrade note:** no migration. High-risk versions already waiting for
+  approval keep waiting. To keep a second person: Settings > Approvals, turn
+  on "High-risk automations and AI knowledge need a second person".
+- Docs: server/docs/architecture/automations.md
+
+### Behaviour change: the host policy the console renders lets custom templates follow the platform
+
+- The sensor host policy rendered on Sensors > Install (and the example
+  `deploy/sensor/sensor-policy.example.yaml`) now sets
+  `allow_custom_templates: true` instead of `false`, so a host installed
+  with it no longer refuses the organization's own custom templates once
+  the organization allows them. The sensor reads an absent
+  `allow_custom_templates` as false, so the line is written out with a
+  comment: set it to `false` to never run custom templates on that host.
+- Unchanged: the platform sends custom templates only when the organization
+  turned them on, every template must be named in the job the platform
+  signed (or, on a sensor without signed jobs, signed with the key in
+  `SENSOR_TEMPLATE_SIGNING_KEYS`), and the sensor's own content check still
+  refuses a template that could run code on the host. The shared relay's
+  policy, which runs no scan at all, still sets it false.
+- The console help for a sensor without a local policy no longer says
+  `SENSOR_TEMPLATE_SIGNING_KEYS` is always needed: a sensor with signed jobs
+  verifies templates without it.
+- **Upgrade note:** policy files already installed on hosts are not
+  changed; a host keeps refusing custom templates until its file says
+  `allow_custom_templates: true` (render it again from Sensors > Install, or
+  edit the line). To keep a host closed to them, leave or set it to `false`.
+- Docs: server/docs/architecture/sensors.md
+
+### Behaviour change: a sensor a person approves is trusted in the same step by default
+
+- When a person approves a pairing in the console (a code this
+  organization created, fingerprint compared, re-verified, with permission
+  to widen sensor grants), the "Trusted" box is now ticked by default for
+  profiles that receive no credentials: internal network scanner, EASM,
+  scanner connector, AI worker, and now the collector too. The sensor can
+  then run active checks (a collector: send its asset reports) at once.
+  Unticking keeps it New, as before.
+- The console's install flow for a collector ticks "Trust this collector to
+  push asset reports" by default as well.
+- Unchanged: sensors approved through an enrollment token, codes printed by
+  the sensor, re-pairs, and profiles that receive credentials
+  (authenticated scanner, endpoint agent) still start New and are promoted
+  on the sensor's Grant. Every trust is audited `sensor.grant_changed`
+  (high) and every administrator is notified, as a promotion.
+- **Upgrade note:** existing sensors keep their trust level; only new
+  approvals change. An administrator who wants a new sensor to start New
+  unticks "Trusted" in the approval form (or "Trust this collector" when
+  creating a collector), and can lower a trusted sensor later on Sensors >
+  the sensor > Grant.
+- Docs: server/docs/architecture/sensor-pairing.md
+
+### Behaviour change: suppression rules follow the approval levels
+
+- A suppression rule now follows Settings > Approvals like a decision on one
+  finding: the "False positive" level for a false-positive rule, the "Risk
+  acceptance" level for an accepted-risk or won't-fix rule, judged on the
+  worst open finding the rule matches. Where the level lets you decide alone
+  (you may approve suppression rules, you own no matched asset, the rule was
+  not made by automation or an AI agent), your rule is approved at once and
+  applies to the matching findings, recorded as decided alone. Before, every
+  rule waited for another person.
+- An organization tier set for rules above the platform default still asks
+  for a second person. The sole owner's own approval keeps its reason and
+  authenticator code. Rules made by automation always wait for a person.
+- Migration `suppression_rules_single_tier` widens the rule's required
+  approvals check to allow 0 (added NOT VALID; existing rows unchanged).
+- **Upgrade note:** organizations whose levels ask for a second person
+  ("Always", or "Only for serious findings" on a serious match) see no
+  change. To have every rule wait for a second person again: Settings >
+  Approvals, set "False positive" and "Risk acceptance" to "Always".
+- Docs: server/docs/architecture/suppression-rules.md
+
+### Behaviour change: task exceptions follow the approval levels
+
+- An exception on a remediation task (accept the risk of, or mark false, the
+  task's open findings) now follows Settings > Approvals like a decision on
+  one finding. When the levels let you decide every member alone (you hold
+  "Approve findings", no member is on an asset you own, the request is not
+  made by automation or an AI agent), the exception applies at once: the
+  preview says so, the button reads "Apply exception", and each finding is
+  recorded as decided by one person (audited, in the decided-alone digest).
+  Before, a task exception always waited for a second person.
+- As soon as one member needs a second person, the whole exception waits for
+  one, at the highest member tier, as before. The union of exclusions and
+  each member's acceptance cap are unchanged.
+- `POST /api/v1/remediation/tasks/{task_id}/exception/preview` adds
+  `decided_alone`; the request answers the batch with status `approved` and
+  tier `single` when it was decided alone.
+- **Upgrade note:** organizations whose levels ask for a second person
+  ("Always", or "Only for serious findings" on a serious member) see no
+  change. To have every task exception wait for a second person: Settings >
+  Approvals, set "False positive" and "Risk acceptance" to "Always".
+- Docs: server/docs/architecture/remediation-tasks.md
+
+### Behaviour change: results from your own trusted sensors are applied by default
+
+- A sensor report that names no command (a host CLI run, the sensor's own
+  schedule, a tool built on the SDK) from one of the organization's own
+  **trusted** sensors is now applied with the unsolicited limits (existing
+  assets and findings a person resolved are left alone), audited and counted,
+  in organizations that never saved a result policy. Before, it waited in the
+  results quarantine for a person.
+- New sensors, shared sensors and sensors of another organization keep the
+  quarantine; collectors and CI runners push as before. A saved policy
+  (`warn` or `quarantine`) applies exactly as saved. The output-type binding
+  of command-bound reports is unchanged.
+- `GET /api/v1/sensors/result-policy` adds `default_trusted_mode` (`warn`)
+  next to `default_mode` (`quarantine`, for sensors that are not trusted).
+- **Upgrade note:** no migration. Organizations created since the result
+  policy existed and that never saved it apply their trusted sensors'
+  reports from now on. To hold every unsolicited report for review again:
+  `PUT /api/v1/sensors/result-policy` with `{"mode":"quarantine"}`
+  ("Quarantine every unsolicited result").
+- Docs: server/docs/architecture/sensor-result-binding.md
+
+### Behaviour change: a verified domain lifts the government-name rule for its organization
+
+- Government and military names (`*.gov`, `*.mil`, `gov.<country>`, ...)
+  stay out of scope by default. An organization that has verified one of
+  those domains (Settings > Verified domains, DNS proof) may now add that domain and
+  its subdomains to its own scope without asking a platform owner for an
+  exception. Other organizations are not affected, and a domain whose proof
+  lapses stops lifting the rule within seconds.
+- A scope entry the verified domain let in is audited with
+  `government_rule_lifted_by_verified_domain` naming the domain.
+- Platform exceptions, the switch that turns the rule off, and the other
+  scope guardrails are unchanged.
+- **Upgrade note:** no migration. Organizations that already verified a
+  government domain can add it to scope after the upgrade. There is no
+  switch to undo this: the DNS proof is the organization's own authority
+  over the domain. Removing the verified domain (Settings > Verified domains) puts
+  the rule back for it.
+- Docs: server/docs/architecture/scope-guardrails.md
+
+### Behaviour change: vulnerability matching is on for older organizations too
+
+- Organizations created before vulnerability matching shipped had it off
+  until an administrator turned it on. Matching is now on for every
+  organization that never saved Settings > Vulnerability matching, like a new
+  one: matches that pass the policy (high and above by default; KEV and high
+  EPSS always) become findings, the others stay listed on the asset.
+- An absent `vuln_matching` section now reads the default (on). Migration
+  `vuln_matching_never_chosen` sets `enabled` to true where it was stored as
+  false and the organization has no `tenant.vuln_matching_updated` audit
+  entry (nobody chose it); the rest of the section stays. It reads the audit
+  log once, writes no audit entry, runs in batches of 500, is safe to run
+  again; its down changes nothing. The API does not need to stop.
+- **Upgrade note:** after the upgrade, older organizations that never saved
+  the setting get findings from version matching on the next matching pass.
+  Organizations that saved it keep their choice. To turn it off: Settings >
+  Vulnerability matching, switch off "Create findings from version matches" and save.
+- Docs: server/docs/architecture/vulnerability-matching.md
+
+### Added: suggested detection rules and ticket field mappings
+
+- Adding a detection rule now offers sensitive-information rules on top of the form: one that flags a web page showing host names under each internal domain of your assets (the parent domain of internal-scope names, with how many assets carry it), then one for names under .internal, .corp, .local, .lan or .intranet. Use fills the whole form; test it on a sample and save it yourself. Every one reads "Tighten: ...".
+- Adding a ticket field mapping now offers the Jira projects your ticketing integrations already send findings to (the default project and each routing rule's project) that have no field mapping yet; Use fills the site and the project, you pick the issue type.
+- A suggestion an organization rule (or an existing mapping) already covers is left out. Counts cover only the assets you may see.
+- New read-only routes `GET /api/v1/rule-suggestions/content-rule` (`scans:content:read`) and `GET /api/v1/rule-suggestions/ticket-mapping` (`integrations:read`).
+- Docs: server/docs/architecture/rule-suggestions.md
+
+### Added: suggested exceptions, priority rules and scope exclusions
+
+- Adding an exception (suppression rule), a priority rule or a scope exclusion now opens the form with suggestions on top, as the other add-rule forms do: Use fills the form, nothing is saved until you save it.
+- Exceptions repeat a decision your organization already made: a scanner rule with at least three findings you closed as false positive (or accepted as a risk) and none fixed, with how many open findings of that rule it would hide. There are no exception templates. The reason, the note and the approval are still yours.
+- Scope exclusions suggest only what a person already marked as not ours in the asset list. There are no exclusion templates.
+- Priority rules suggest P0 rules only (known exploited on a crown jewel or a public asset, likely exploited on a crown jewel), first with how many open findings each matches; a lower class could lower a finding, so none is suggested. Marked "Tighten".
+- A suggestion an existing exception (pending, approved or rejected), exclusion or P0 rule already covers is left out. Counts cover only the findings and assets you may see.
+- New read-only routes `GET /api/v1/rule-suggestions/{suppression,priority,scope-exclusion}`, gated by `findings:suppressions:read`, `ctem:priority_rules:read` (and the priority rules module) and `attack_surface:scope:read`.
+- Docs: server/docs/architecture/rule-suggestions.md
+
+### Added: suggested scan windows, SLA policies and finding assignment rules
+
+- Adding a scan window policy, an SLA policy or a finding assignment rule now opens the form with suggestions on top, as the scan approval, team scope and license policy forms already do: Use fills the form, nothing is saved until you save it.
+- Scan windows: a blackout on weekdays 08:00 to 18:00 for active scans of the production-like or regulated tags you use and of your critical assets, and no intrusive scans in those hours. Every one reads "Tighten: ...".
+- SLA policies: a 14 day cap for known exploited vulnerabilities (first when such findings are open), shorter windows for critical findings when they are open, and a common compliance baseline. Marked "Tighten".
+- Finding assignment rules: critical and high findings, and findings on the asset types you have; you pick the team.
+- A suggestion an existing policy or rule already covers is left out. Counts cover only the assets and findings you may see.
+- New read-only routes `GET /api/v1/rule-suggestions/{scan-window,sla-policy,assignment}`, gated by `scans:read`, `settings:sla:read` and `team:assignment_rules:read`.
+- Docs: server/docs/architecture/rule-suggestions.md
+
+### Added: suggested CI gate policies and ticket routing rules
+
+- Adding a repository or business unit gate policy now offers suggestions on top of the form when the organization's policy lets more through: a repository policy that fails on high and above and on known exploited findings, first for the repositories with the most open critical or high findings and no policy of their own. Every one reads "Tighten: ..."; when the organization's policy is already as strict, nothing is suggested.
+- The ticket routing rules of a ticketing integration now offer conditions to route by (critical and high findings, findings on external, cloud, partner, vendor or unmanaged assets, findings on critical assets), with the open findings each matches; Use adds the rule and you pick the project. A condition an existing rule already uses is left out.
+- The routing rules dialog is now translated (English and Vietnamese).
+- New read-only routes `GET /api/v1/rule-suggestions/ci-gate` (`scans:ci:read`) and `GET /api/v1/rule-suggestions/ticket-routing?integration_id=` (`integrations:read`; another organization's integration, or one that is not a ticketing integration, answers 404). Counts cover only the findings you may see.
+- Docs: server/docs/architecture/rule-suggestions.md
+
+### Added: suggested rules when you add a rule
+
+- Clicking Add rule now opens the form with a short "Suggested" list on top: each line is one rule in plain words with a Use button that fills the form below. Nothing is saved until you review the form and save it.
+- Suggestions come first from your organization's own data (production-like asset tags, crown jewels and high or critical assets for scan approval rules; the tags and asset groups of your assets for a team's scope rules, a tag that names the team first; the copyleft, weak copyleft and proprietary licenses your packages declare for the license policy), then from templates that fit most organizations. A rule an existing rule already covers is left out.
+- Rules that hold or block something new read "Tighten: ...": they are offered, never presented as required, and nothing is applied on its own. Allow rules and anything that would lower a protection are never suggested.
+- Shipped for scan approval rules, team scope rules and license policy rules; the other add-rule forms follow.
+- New read-only routes `GET /api/v1/rule-suggestions/{scan-approval,group-scope,license-policy}`, gated by the read permission of each rule kind (`scans:read`, `team:groups:read`, `settings:read`). Counts cover only the assets the caller may list; another organization's data never appears.
+- Docs: server/docs/architecture/rule-suggestions.md
+
+## v0.32.2 (2026-12-17)
+
+### Fixed: the release's first-day check waits until the images are signed
+
+- On a release tag the first-day path of the docs ran the installer as soon as the images were published, while `docker-publish.yml` was still signing them, so the installer refused an image ("signature does not verify") and the release was not created until a manual rerun. The job now waits, up to 40 minutes, until every image verifies with cosign against the tag's publishing workflow, printing which are still unsigned, and fails with a clear message at the limit. Pull request and nightly runs are unchanged.
+- Docs: server/docs/development/docs-path-e2e.md
+
+### Fixed: a ticket field mapping made from a preset fits the Jira project
+
+- A new ticket field mapping started from a preset no longer opens with errors for preset fields the project's create screen does not have (for example Priority, Labels, Due date, Assignee): those rows are left out and the problems list says which, as information.
+- Required Jira fields whose name makes the meaning clear are filled in automatically, matching English and Vietnamese names in any case, with or without accents (severity / "Mức độ" with its options matched to severity levels, location, source, tool, affected system / "Hệ thống bị ảnh hưởng", due date). Such rows are marked "Suggested" until accepted or changed, and still go through the check. A field nothing matches stays a problem.
+- The problems list offers "Remove this row" for a field that is not on the create screen and "Map this field" for a required field without a mapping; "Reload from Jira" fits the draft to the create screen again. The suggest endpoint accepts an optional unsaved `spec` and also returns the fitted spec and notes.
+- Docs: server/docs/how-to/configure-jira-ticketing.md
+
 ## v0.32.1 (2026-12-15)
 
 ### Changed: connection errors from integrations, program sync and content sources are reported in fixed words

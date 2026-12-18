@@ -60,6 +60,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ticketbridge"
 	"github.com/openctemio/openctem/server/internal/app/vulnfeedsources"
 
+	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	sourceretireapp "github.com/openctemio/openctem/server/internal/app/sourceretire"
 	"github.com/openctemio/openctem/server/internal/app/tenablesc"
@@ -811,6 +812,9 @@ type Services struct {
 	SensorContent *sensorapp.ContentService
 	// TenableSC queues and follows Tenable.sc connector syncs (RFC-047).
 	TenableSC *tenablesc.Service
+	// BundledConnector is the installation's own Tenable.sc connector
+	// ("This platform", single organization only).
+	BundledConnector *bundledconnector.Service
 	// SourceRetire stops and restarts the use of an import source.
 	SourceRetire *sourceretireapp.Service
 	// SensorPlatformHealth is the platform-health guard (RFC-035 D3): the
@@ -2723,6 +2727,16 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.TenableSC.SetSyncClaimer(repos.Integration)
 	s.TenableSC.SetGrantReader(repos.SensorGrant)
 	s.TenableSC.SetCoverageLedger(repos.ScanCoverage)
+	// "This platform": the installation's own connector, an organization
+	// sensor of its single organization designated by the installer's
+	// enrollment token; it alone receives the keys entered in the console,
+	// sealed per job.
+	if repos.PlatformSetting != nil {
+		s.BundledConnector = bundledconnector.NewService(repos.PlatformSetting, repos.SensorPairing, repos.Sensor,
+			repos.SensorGrant, repos.Tenant, s.Audit, log)
+		s.TenableSC.SetBundledConnector(s.BundledConnector, s.Encryptor)
+		s.TaskSecrets.SetConnectorKeys(s.TenableSC)
+	}
 	// Tenable integrations can be created only once the connector ships
 	// (integrationdom.TenableConnectorEnabled, owner decision D-14): without
 	// the validator the integration service refuses them.

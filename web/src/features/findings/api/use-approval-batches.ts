@@ -210,7 +210,7 @@ export const approvalBatchApi = {
    * The sole member approves their own group with a reason and a fresh code
    * from their authenticator app; every pending member is applied.
    */
-  selfApprove: (id: string, input: { reason: string; code: string }) =>
+  selfApprove: (id: string, input: { reason: string; code?: string }) =>
     post<ApprovalBatch>(`${BATCHES}/${encodeURIComponent(id)}/self-approve`, input),
   /**
    * Leave one member out: its request is rejected with the reason, the rest

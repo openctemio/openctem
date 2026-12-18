@@ -26,6 +26,7 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   }),
   useCreateIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),
   useUpdateIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),
+  useTenableScPlacementApi: () => ({ data: undefined }),
 }))
 vi.mock('@/lib/api/scan-coverage-hooks', () => ({
   useScanCoverage: () => ({ data: undefined, isLoading: false }),

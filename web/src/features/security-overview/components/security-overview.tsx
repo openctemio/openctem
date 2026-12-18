@@ -24,6 +24,7 @@ import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 
 import { useSecurityOverview } from '../api/use-security-overview'
+import { TighteningSwitches, type TighteningSwitch } from './tightening-switches'
 import {
   groupChecks,
   normalizeChecks,
@@ -224,6 +225,10 @@ export function SecurityOverview() {
           </div>
         </SettingsSection>
       )}
+
+      <TighteningSwitches
+        switches={((data as { switches?: TighteningSwitch[] } | undefined)?.switches ?? []).slice()}
+      />
 
       {/* When the checks ran: a caption at the end, not a row of its own
           above the score. */}

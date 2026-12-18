@@ -52,15 +52,27 @@ release's tree lacks (`changelog.py notes --ref vX.Y.Z --since-previous vX.Y.Z`)
 so hotfixes and a late fold never mix releases.
 
 - The GitHub Release carries them under "Changes in vX.Y.Z" (`.github/workflows/release.yml`).
-- Release Publish's develop follow-up pull request (the merge of main back)
-  folds them in a commit of its own (`.github/scripts/release/post-release.sh`):
-  `changelog.py release vX.Y.Z --ref vX.Y.Z --since-previous vX.Y.Z --date <tag date>`
-  writes `## vX.Y.Z (date)` under Unreleased and deletes those fragments.
+- The release cut (`.github/scripts/release/cut-release.sh`, run by Release Train for a
+  train and a hotfix alike) folds them into `server/CHANGELOG.md` as `## vX.Y.Z (date)` in
+  the release branch's version commit
+  (`changelog.py release vX.Y.Z --since-previous vX.Y.Z --keep-fragments`), so the tag's own
+  tree carries its section. The fragment files stay in the tag's tree: they are what tells the
+  next release, and the notes above, which changes shipped.
+- The cut is refused when the release tree ends up without its section, `tag-release.sh`
+  refuses to tag a tree without it, and a train is refused while develop's CHANGELOG lacks the
+  previous release's section (its follow-up pull request is not merged yet).
+- Release Publish's develop follow-up pull request (the merge of main back) brings the section to
+  develop and deletes the release's fragments in a commit of its own
+  (`.github/scripts/release/post-release.sh`: `changelog.py release vX.Y.Z --ref vX.Y.Z
+  --since-previous vX.Y.Z --if-missing`). When the section is missing there (a tag cut before this
+  existed, or a hotfix whose back-merge kept develop's tree) it is folded then. Without a
+  `RELEASE_TOKEN` secret the workflow cannot open that pull request: it pushes the branch and
+  opens the issue "Merge vX.Y.Z back into develop (PR not opened)" with the link; open and merge it.
   Fragments merged after the cut stay for the next release.
 
-The release branch itself is not changed, so its tree stays byte-for-byte equal
-to develop's. If a follow-up pull request was lost, run the same command for each
-missing release, oldest first. (Fragments shipped up to v0.11.0 were folded in one
+The release branch's tree is develop's plus the version commit (`server/deploy/VERSION`, the
+changelog section, the refreshed component versions). If a follow-up pull request was lost, run the
+same command for each missing release, oldest first. (Fragments shipped up to v0.11.0 were folded in one
 catch-up under `## v0.11.0 and earlier` with `changelog.py archive`; v0.15.6 to
 v0.21.0 were folded per release with the command above.)
 
