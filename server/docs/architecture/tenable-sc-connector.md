@@ -143,7 +143,9 @@ scans (T1). The narrower `collector:tenable_sc` profile allows syncs only.
 - Results are bound to the command and its tool (RFC-040 §5.3); a sync has no
   targets, so it never changes existing assets' flags and never reopens a
   finding a person resolved.
-- A mitigated row is never stored as a sighting. It resolves an open finding
+- A mitigated row (`status: resolved` with `source_lifecycle.last_fixed_at`;
+  from connectors before CTIS 2.0, `properties.tenable_state: mitigated`) is
+  never stored as a sighting. It resolves an open finding
   only from a command-bound report, of the same tool, on the same asset and
   identity, last seen no later than the mitigation, never `false_positive`,
   `accepted`, already resolved or from a human source.
@@ -151,6 +153,11 @@ scans (T1). The narrower `collector:tenable_sc` profile allows syncs only.
   organization's closing mode decides, method `source_reported`).
 - Absence never resolves: sync reports are `incremental` and their command type
   is not `scan`.
+- Tests: `tests/integration/tenable_sc_use_cases_test.go` ingests the
+  connector's own output for a full and an incremental sync
+  (`testdata/tenablesc/connector_usecase_reports.json`, produced by
+  openctemio/connector-tenable against its Tenable.sc mock) under each closing
+  mode, with a second organization holding the same findings.
 
 ## Scan launch (P1)
 

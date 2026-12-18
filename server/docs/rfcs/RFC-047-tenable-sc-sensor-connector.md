@@ -417,8 +417,8 @@ solved, by mapping a repository to a scan zone (question Q5).
 | `family`, `checkType`, plugin `type` | `category` = family (as the Nessus parser), and `properties.tenable_plugin_family`, `tenable_check_type`, `tenable_plugin_type` |
 | `pluginPubDate`, `patchPubDate`, `vulnPubDate`, `pluginModDate` | `properties.tenable_*_date` (RFC 3339) |
 | `acceptRisk`, `recastRisk` (+ rule comments, capped) | `properties.tenable_accept_risk`, `tenable_recast_risk`, `tenable_recast_severity` |
-| `hasBeenMitigated`, `lastMitigated` | `properties.tenable_previously_mitigated`, `tenable_last_mitigated` |
-| `sourceType` | `properties.tenable_state` = `open` or `mitigated`; mitigated rows also set `status: resolved` |
+| `hasBeenMitigated`, `lastMitigated` | `properties.tenable_previously_mitigated`, `source_lifecycle.last_fixed_at` (connectors before CTIS 2.0: `properties.tenable_last_mitigated`) |
+| `sourceType` | mitigated rows set `status: resolved` with `source_lifecycle.last_fixed_at` (connectors before CTIS 2.0: `properties.tenable_state` = `open` or `mitigated`) |
 | `repository`, `vulnUUID` | `properties.tenable_repository_id`, `tenable_vuln_uuid` |
 | — | `fingerprint` = `tenable_sc:<repository>:<ip>:<plugin>:<port>/<proto>`. Never the identity: today ingest ignores a non-hex sensor fingerprint (`isValidFingerprint`), and RFC-043 item 12 keeps converter fingerprints as sighting keys |
 
@@ -430,8 +430,9 @@ first-class CTIS fields above, so nothing is lost on the wire; persisting them
 as finding columns (family, exploit available, VPR as a display-only input,
 CVSS version, all CVEs, patch date) and as filters and group-by dimensions is
 separate follow-up work, shared with the `.nessus` path and not specific to this RFC.
-The mitigated state and its dates (`tenable_state`, `tenable_last_mitigated`)
-are what §7.6 acts on.
+The mitigated state and its date (`status: resolved` with
+`source_lifecycle.last_fixed_at`; from older connectors `tenable_state` and
+`tenable_last_mitigated`) are what §7.6 acts on.
 
 ### 7.3 Identity and dedup (RFC-043)
 
@@ -469,8 +470,9 @@ into the definition catalog as `namespace: TENABLE` definitions with
 
 ### 7.6 Resolve and reopen semantics
 
-- **Mitigated → resolved.** A finding reported with `tenable_state:
-  mitigated` resolves the matching OpenCTEM finding when all hold: the report
+- **Mitigated → resolved.** A finding reported mitigated (`status: resolved`
+  with `source_lifecycle.last_fixed_at`, or from an older connector
+  `tenable_state: mitigated`) resolves the matching OpenCTEM finding when all hold: the report
   is bound to a `connector_sync` or `connector_scan` command of tool
   `tenable_sc`; the finding is in an open state (`new`, `confirmed`,
   `in_progress`, `reopened`); it was last seen by `tenable_sc` (not only by

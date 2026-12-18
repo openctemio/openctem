@@ -233,3 +233,24 @@ func TestMitigatedAt(t *testing.T) {
 	assert.Equal(t, seen, mitigatedAt(&ctis.Finding{LastSeenAt: &seen}, now))
 	assert.Equal(t, now, mitigatedAt(&ctis.Finding{}, now))
 }
+
+// The connector's CTIS 2.0 mitigated row: status resolved and
+// source_lifecycle.last_fixed_at, no tenable_state property. A resolved row
+// with neither is not a mitigation statement, and another tool's row with a
+// fix time is not either.
+func TestIsSourceMitigated_CTIS2(t *testing.T) {
+	fixed := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
+	report := &ctis.Report{Tool: &ctis.Tool{Name: "tenable_sc"}}
+	ctis2 := &ctis.Finding{Status: ctis.FindingStatusResolved, SourceLifecycle: &ctis.SourceLifecycle{LastFixedAt: &fixed}}
+	assert.True(t, isSourceMitigated(report, ctis2))
+	assert.False(t, isSourceMitigated(report, &ctis.Finding{Status: ctis.FindingStatusResolved}), "no fix time, no state")
+	assert.False(t, isSourceMitigated(report, &ctis.Finding{SourceLifecycle: &ctis.SourceLifecycle{LastFixedAt: &fixed}}),
+		"an open row with a past fix time is a reopened vulnerability")
+	assert.False(t, isSourceMitigated(&ctis.Report{Tool: &ctis.Tool{Name: "nuclei"}}, ctis2))
+
+	now := fixed.Add(24 * time.Hour)
+	seen := fixed.Add(-time.Hour)
+	ctis2.LastSeenAt = &seen
+	ctis2.Properties = ctis.Properties{"tenable_last_mitigated": "2026-10-01T00:00:00Z"}
+	assert.Equal(t, fixed, mitigatedAt(ctis2, now), "last_fixed_at wins over the legacy property and the last sighting")
+}
