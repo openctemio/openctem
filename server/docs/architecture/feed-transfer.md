@@ -186,6 +186,24 @@ force; with `VULNFEED_BUNDLE_DIR` only that directory is read. The release
 base URL and the mirrors are a console setting
 ([Feed sources in the console](#feed-sources-in-the-console)).
 
+**One run, one release.** The collector publishes a release every hour, and
+`/latest/download` moves to it at once. A run that reads the pointer and
+then fetches hundreds of chunks for several minutes would otherwise find
+the chunks of its manifest gone from "latest" when a release is published
+meanwhile (HTTP 404, the run dropped). So a network run reads the pointer
+from "latest" once, takes its sequence (not yet verified: it only chooses
+where files come from) and fetches the key set, the pointer, the manifest,
+the chunks and the side manifests from that release's own address,
+`<base>/download/v1-<sequence>` (`internal/app/feedpin`). "Latest" and the
+mirrors follow as fall-backs, so a release already removed by retention
+reads as before. The consumer verifies every file as before, whatever
+origin served it: a wrong sequence can only name a release that is refused
+or missing. The program feed does the same for each of its URLs that ends
+in `/latest/download`. One fetcher is kept per release (its revalidation
+copies are dropped when the next release is pinned; chunks stay cached by
+digest), and the `openctem_transfer_*_total` counters sum every fetcher of
+the feed.
+
 ### KEV and EPSS (signed side manifest)
 
 The collector publishes the CISA KEV catalog and the EPSS scores next to
