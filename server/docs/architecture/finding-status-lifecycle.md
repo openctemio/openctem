@@ -1223,8 +1223,11 @@ only when nobody else in the organization holds every permission the route
 requires (counted as active owners, admins and members whose roles grant
 them), and never automatically: the owner's request stays pending like any
 other, and the owner approves it in a separate call to the same route with
-`self_approve: true`, a reason and a fresh `totp_code` from their
-authenticator app (a stolen session or password alone is not enough). The
+`self_approve: true`, a reason and proof it is them: a fresh `totp_code`
+from their authenticator app, or without a code a recent re-verification of
+the session at the critical tier with any factor (passkey, security key, code,
+password; `403 STEP_UP_REQUIRED` until then, and the console's re-verification
+dialog asks). A stolen session or password alone is not enough. The
 approval is audited Critical (`exposure.disposition_self_approved`); every
 refused attempt (not allowed, no reason, no code, a wrong or reused code) is
 audited High (`exposure.disposition_self_approval_refused`) and changes

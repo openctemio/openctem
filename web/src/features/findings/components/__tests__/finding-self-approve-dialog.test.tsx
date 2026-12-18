@@ -37,19 +37,21 @@ describe('FindingSelfApproveDialog', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('says what happens and needs a reason and a code before submitting', async () => {
+  it('says what happens and needs a reason, and asks for no authenticator-only code', async () => {
     render(<FindingSelfApproveDialog approval={approval} onOpenChange={vi.fn()} />)
     expect(screen.getByText(/recorded in the audit log/i)).toBeInTheDocument()
     expect(screen.getByText(/backup contact are told/i)).toBeInTheDocument()
     expect(screen.getByText(/within 7 days/i)).toBeInTheDocument()
     const submit = screen.getByRole('button', { name: 'Approve' })
     expect(submit).toBeDisabled()
+    // The re-verification (passkey, security key, code or password) is the
+    // shared dialog the client opens when the API asks; no code field here.
+    expect(screen.queryByLabelText(/authenticator app/i)).toBeNull()
     await userEvent.type(screen.getByLabelText(/second person/i), 'one-person company')
-    await userEvent.type(screen.getByLabelText(/authenticator app/i), '12 34 56')
     expect(submit).toBeEnabled()
   })
 
-  it('submits the reason and the code and tells when the end was shortened', async () => {
+  it('submits the reason alone and tells when the end was shortened', async () => {
     selfApprove.mockResolvedValue({ ...approval, status: 'approved', end_shortened: true })
     const onOpenChange = vi.fn()
     const onApproved = vi.fn()
@@ -61,26 +63,20 @@ describe('FindingSelfApproveDialog', () => {
       />
     )
     await userEvent.type(screen.getByLabelText(/second person/i), 'reviewed the trace')
-    await userEvent.type(screen.getByLabelText(/authenticator app/i), '123456')
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
-    expect(selfApprove).toHaveBeenCalledWith('a-1', {
-      reason: 'reviewed the trace',
-      code: '123456',
-    })
+    expect(selfApprove).toHaveBeenCalledWith('a-1', { reason: 'reviewed the trace' })
     expect(toastSuccess).toHaveBeenCalledWith(expect.stringMatching(/shortened/i))
     expect(onApproved).toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('shows the refusal and clears the code', async () => {
+  it('shows the refusal and keeps the reason', async () => {
     selfApprove.mockRejectedValue({ code: 'SELF_APPROVAL_INVALID_CODE', message: 'x' })
     render(<FindingSelfApproveDialog approval={approval} onOpenChange={vi.fn()} />)
     await userEvent.type(screen.getByLabelText(/second person/i), 'r')
-    const code = screen.getByLabelText(/authenticator app/i)
-    await userEvent.type(code, '000000')
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/wrong or was already used/i)
-    expect(code).toHaveValue('')
+    expect(screen.getByLabelText(/second person/i)).toHaveValue('r')
   })
 
   it('maps every refusal code, else the server message', () => {

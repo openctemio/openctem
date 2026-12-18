@@ -1479,6 +1479,10 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	}
 	// An owner's own approval without an authenticator code: the same.
 	wireSelfApprovalReverify(svc, gate)
+	if svc.Auth != nil {
+		// A sign-in method change without a typed proof: the same.
+		svc.Auth.SetStepUpGate(gate)
+	}
 	if handlers.CIAdmin != nil {
 		handlers.CIAdmin.SetStepUpGate(gate)
 	}

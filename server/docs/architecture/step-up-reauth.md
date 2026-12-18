@@ -418,3 +418,17 @@ calls `POST /auth/step-up`, and retries the original request once.
 - `internal/infra/http/handler/local_auth_stepup_handler.go`
 - `internal/infra/postgres/session_repository.go` (`MarkStepUp`, `RecentAuthAt`)
 - `internal/infra/http/routes/step_up_routes_test.go`, `step_up_db_test.go`
+
+## Own approvals and sign-in method changes without a code
+
+Four self-approvals (a finding decided alone, a suppression rule, a scope
+entry, an exposure disposition) and every change of sign-in methods (link,
+confirm a pending link, unlink) used to need a code typed into their dialog.
+When the request sends no code (or, for sign-in methods, no code and no
+password) the service now asks the gate for a recent re-verification at
+`TierCritical`, exactly as the scan window override does: `403 STEP_UP_REQUIRED`
+until the person confirmed with any factor they have, then the same request
+succeeds. A code that is sent is still checked as a code. The tier, the
+audit events and the refusals are unchanged; with no gate wired a missing
+code is refused as before. The console's dialogs ask only for a reason; the
+shared re-verification dialog does the rest.
