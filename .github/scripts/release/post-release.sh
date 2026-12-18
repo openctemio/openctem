@@ -141,7 +141,7 @@ while IFS= read -r path; do
   [[ "$path" == server/changelog.d/*.md ]] || continue
   heading="$(head -n 1 "$worktree/$path")"
   [[ "$heading" == "### "* ]] || continue
-  if g show "$dev_ref:$changelog" 2>/dev/null | grep -qxF -- "$heading"; then
+  if grep -qxF -- "$heading" < <(g show "$dev_ref:$changelog" 2>/dev/null); then
     w rm --quiet -f -- "$path"
     echo "note: $path is already in $changelog; not re-added" >&2
   fi
