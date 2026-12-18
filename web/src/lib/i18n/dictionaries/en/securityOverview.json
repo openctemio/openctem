@@ -66,6 +66,7 @@
   "securityOverview.status.warn": "Warning",
   "securityOverview.switch.access.api_key_lifetime": "Maximum API key lifetime (days)",
   "securityOverview.switch.access.external_access_end": "External access must have an end",
+  "securityOverview.switch.access.high_risk_second_approver": "High-risk automations and AI knowledge need a second person",
   "securityOverview.switch.access.mcp_scopes": "What AI assistants may be granted",
   "securityOverview.switch.access.sso_join_approval": "New single sign-on members wait for approval",
   "securityOverview.switch.access.step_up_sensitive": "Re-verification of sensitive actions",

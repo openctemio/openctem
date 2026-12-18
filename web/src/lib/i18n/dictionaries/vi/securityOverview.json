@@ -66,6 +66,7 @@
   "securityOverview.status.warn": "Cảnh báo",
   "securityOverview.switch.access.api_key_lifetime": "Thời hạn tối đa của API key (ngày)",
   "securityOverview.switch.access.external_access_end": "Quyền truy cập bên ngoài phải có ngày kết thúc",
+  "securityOverview.switch.access.high_risk_second_approver": "Tự động hóa và tri thức AI rủi ro cao cần người thứ hai duyệt",
   "securityOverview.switch.access.mcp_scopes": "Quyền có thể cấp cho trợ lý AI",
   "securityOverview.switch.access.sso_join_approval": "Thành viên SSO mới chờ phê duyệt",
   "securityOverview.switch.access.step_up_sensitive": "Xác minh lại cho hành động nhạy cảm",

@@ -40,6 +40,7 @@ const (
 	SwitchJoinApproval       = "access.sso_join_approval"
 	SwitchExternalAccessEnd  = "access.external_access_end"
 	SwitchStepUpSensitive    = "access.step_up_sensitive"
+	SwitchSecondApprover     = "access.high_risk_second_approver"
 )
 
 // Switch groups, in display order.
@@ -180,6 +181,11 @@ var switchSpecs = []switchSpec{
 	{SwitchExternalAccessEnd, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), "/settings/sign-in",
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			return onOff(s.Security.ExternalAccessEndRequired), s.Security.ExternalAccessEndRequired
+		}},
+	{SwitchSecondApprover, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), "/settings/approvals",
+		func(s tenant.Settings, _ time.Time) (string, bool) {
+			on := s.Security.HighRiskSecondApprover
+			return onOff(on), on
 		}},
 	{SwitchStepUpSensitive, SwitchGroupAccess, string(audit.ActionTenantStepUpPolicyChanged), "/settings/sign-in",
 		func(s tenant.Settings, _ time.Time) (string, bool) {

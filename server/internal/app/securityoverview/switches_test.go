@@ -43,12 +43,13 @@ func TestSwitches_DefaultsAndTightened(t *testing.T) {
 	tight.Security.AllowSensorCustomTemplates = false
 	tight.Scope.ReviewBeforeInventory = true
 	tight.APIKeys.MaxLifetimeDays = 90
+	tight.Security.HighRiskSecondApprover = true
 	at := now.Add(-time.Hour)
 	changes := map[string]LastChange{
 		string(audit.ActionFindingApprovalSettingsChanged): {Actor: "owner@example.com", At: at},
 	}
 	list := Switches(tight, true, "quarantine", changes, now)
-	for _, id := range []string{SwitchFPLevel, SwitchClosingMode, SwitchProofToClose, SwitchReviewBeforeInv, SwitchAPIKeyLifetime, SwitchResultsQuarantine} {
+	for _, id := range []string{SwitchFPLevel, SwitchClosingMode, SwitchProofToClose, SwitchReviewBeforeInv, SwitchAPIKeyLifetime, SwitchSecondApprover, SwitchResultsQuarantine} {
 		if !switchByID(t, list, id).Tightened {
 			t.Errorf("%s: want tightened", id)
 		}
