@@ -88,8 +88,9 @@ func (h *ScopeHandler) addApprovalStatus(r *http.Request, outs []*ScopeTargetRes
 type SelfApproveScopeTargetRequest struct {
 	// Reason is why the entry may take effect without a second person.
 	Reason string `json:"reason" validate:"required,max=1000"`
-	// TOTPCode is a fresh code from the caller's authenticator app.
-	TOTPCode string `json:"totp_code" validate:"required,max=16"`
+	// TOTPCode is optional: a fresh code from the caller's authenticator app,
+	// else the session needs a recent re-verification with any factor.
+	TOTPCode string `json:"totp_code,omitempty" validate:"omitempty,max=16"`
 }
 
 // SelfApproveTarget handles POST /api/v1/scope/targets/{id}/self-approve
