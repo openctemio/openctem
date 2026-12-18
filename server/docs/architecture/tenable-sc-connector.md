@@ -124,10 +124,39 @@ credentials, no push ingest, zone-bound like the internal scanner. A sensor at
 trust level New only receives syncs (T0); an administrator trusts it before
 scans (T1). The narrower `collector:tenable_sc` profile allows syncs only.
 
+## This platform (no connector to install)
+
+An installation with a **single organization** can run the connector
+itself, next to the platform: the integration's placement is `platform`
+("This platform" in the dialog) instead of a sensor of the organization's
+own. It is offered only while the installation has one organization; with
+more, the dialog shows the option disabled with its one-line reason and the
+API refuses it (`PLATFORM_CONNECTOR_UNAVAILABLE`, reason
+`several_organizations`), at save and at every sync, scan and key fetch.
+Organizations of a multi-organization installation use a connector of their
+own.
+
+| Step | What happens | Where |
+|---|---|---|
+| Install | The installer runs `bootstrap-admin connector-token` once the organization exists: a single-use organization enrollment token of that organization (approved automatically in its first owner's name, grant profile `scan-connector:tenable`), its id recorded in the platform setting `connector.tenable_sc_bundled`. The connector container (`TENABLE_SC_MANAGED=1`) enrolls with it. | `internal/tools/bootstrapadmin/connector_token.go` |
+| Designation | The sensor that enrolled with the recorded token becomes the installation's own connector: its grant becomes Tenable.sc connector jobs only, trusted, allowed to receive credentials; the organization's audit log gets a critical `sensor.grant_changed` row. A new token keeps the old connector designated until its successor enrolls. | `internal/app/bundledconnector` |
+| Availability | `GET /api/v1/integrations/tenable-sc/placement` (`integrations:read`): `available`, or the reason `not_installed`, `not_enrolled`, `offline`, `several_organizations`. It never names the sensor. | `IntegrationHandler.TenableSCPlacement` |
+| Save | `placement: platform`, `base_url` (https; private addresses allowed; literal loopback, link-local, metadata, CGNAT, multicast refused), `repositories` (required), optional `ca_pem`, `allow_scans` with `scan_policies`, `scan_repositories`, `scan_zones`; the API keys as `{"access_key", "secret_key"}`, stored encrypted, write-only. No `sensor_id`, no `instance`. | `tenablesc.ParseConnectorConfigMap`, `ValidatePlatformPlacement` |
+| Sync and scan | Pinned to the designated connector. The signed payload carries `endpoint` (URL, CA, allowed operations and lists) and no instance; never the keys. Rotation is refused (it needs an administrator key). | `tenablesc` (`platform.go`) |
+| Keys | At claim, the job lists `connector_key` `c1` (class target, consumer the connector handler, audience the job's endpoint, required, never local) only when the claiming sensor is the designated connector of the job's organization and the installation has one organization. The fetch checks it again and answers the decrypted pair sealed to the task's single-use key, or a missing reason. Other connector jobs carry no `secrets` member, so released connectors are unaffected. | `tasksecret` (`GrantSecrets`, `values`), `tenablesc.ConnectorKeyFor/Value` |
+
+The connector refuses the installation's own address ranges
+(`TENABLE_SC_DENY_RANGES`) before connecting and runs on its own container
+network with no route to the database, the cache or the API internals; it
+reaches the platform through its public URL like any sensor. No shared-sensor
+rule is involved: the connector is an organization sensor.
+
 ## Security rules (enforced and tested)
 
-- The platform never stores or sends Tenable credentials or the Tenable URL;
-  the command names an instance label only.
+- A connector of the organization's own: the platform never stores or sends
+  Tenable credentials or the Tenable URL; the command names an instance label
+  only. On this platform the keys are stored encrypted and reach only the
+  designated connector, sealed per job (above).
 - The command is pinned to the integration's sensor; routing hands it only to
   that sensor, and only while it reports the `tenable_sc` tool.
 - The sensor's grant must allow the command (`connector_sync` for syncs;

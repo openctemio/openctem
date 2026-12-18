@@ -257,3 +257,23 @@ func (r *SensorPairingRepository) ListPendingForTenant(ctx context.Context, tena
 	}
 	return out, rows.Err()
 }
+
+// SensorEnrolledWithToken returns the sensor of tenantID whose pairing was
+// approved through that organization enrollment token (nil: none yet).
+func (r *SensorPairingRepository) SensorEnrolledWithToken(ctx context.Context, tenantID, tokenID shared.ID) (*shared.ID, error) {
+	var sid string
+	err := r.db.QueryRowContext(ctx, `SELECT sensor_id FROM sensor_pairings
+		WHERE tenant_id = $1 AND enrollment_token_id = $2 AND sensor_id IS NOT NULL AND status IN ('approved', 'completed')
+		ORDER BY created_at DESC LIMIT 1`, tenantID.String(), tokenID.String()).Scan(&sid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sensor enrolled with token: %w", err)
+	}
+	id, err := shared.IDFromString(sid)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
