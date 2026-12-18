@@ -278,9 +278,11 @@ func (g *DispositionGate) checkSelfApproval(ctx context.Context, in DispositionI
 	if strings.TrimSpace(in.Reason) == "" {
 		return exposuredom.ErrDispositionSelfApprovalNeedsReason
 	}
-	if g.totp == nil || strings.TrimSpace(in.TOTPCode) == "" {
+	if g.totp == nil {
 		return exposuredom.ErrDispositionSelfApprovalBadCode
 	}
+	// No code: the verifier asks for a recent re-verification with any
+	// factor instead (research note 549 OD-11).
 	return g.totp.VerifyFreshTOTP(ctx, in.ActorID.String(), strings.TrimSpace(in.TOTPCode))
 }
 

@@ -1472,6 +1472,13 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 		// Widening automatic AI triage.
 		svc.TenantAI.SetStepUpGate(gate)
 	}
+	if svc.ScanWindow != nil {
+		// A scan window override without an authenticator code: any
+		// re-verification factor (research note 549 OD-11).
+		svc.ScanWindow.SetStepUpGate(gate)
+	}
+	// An owner's own approval without an authenticator code: the same.
+	wireSelfApprovalReverify(svc, gate)
 	if handlers.CIAdmin != nil {
 		handlers.CIAdmin.SetStepUpGate(gate)
 	}

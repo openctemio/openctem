@@ -111,8 +111,9 @@ flowchart TD
   intensity, depth), so a window that allows only lower tiers can defer or
   refuse a run whose runnable steps it would allow (`trigger.go`
   `checkWindows`, `windows.go`).
-- An override (`scan_windows:override`) needs a fresh TOTP code
-  (`internal/app/scanwindow/service.go`); overrides and policy changes call
+- An override (`scan_windows:override`) needs proof it is the caller: a
+  fresh TOTP code, or a recent re-verification with any factor
+  (`internal/app/scanwindow/service.go`, `proveOverride`); overrides and policy changes call
   `ReleaseWindowHolds` so held jobs are offered again.
 
 ## Enforcement
@@ -168,9 +169,14 @@ lease fence. A job back inside its windows has `window_closed_at` cleared.
 ## Overrides
 
 `POST /api/v1/scan-window-overrides` with `scans:windows:override` (owner and
-admin), `reason`, `duration_minutes` (15–1440), optional `policy_id` and a
-fresh TOTP code (`totp_code`, `VerifyFreshTOTP`; no authenticator:
-`WINDOW_OVERRIDE_NEEDS_TOTP`, wrong code: `WINDOW_OVERRIDE_INVALID_CODE`).
+admin), `reason`, `duration_minutes` (15–1440), optional `policy_id`, and
+proof it is the caller: either a fresh TOTP code (`totp_code`,
+`VerifyFreshTOTP`; no authenticator: `WINDOW_OVERRIDE_NEEDS_TOTP`, wrong
+code: `WINDOW_OVERRIDE_INVALID_CODE`) or, without a code, a re-verification
+of the session at the critical tier with any factor the person has (passkey
+or security key, authenticator code, password; `403 STEP_UP_REQUIRED` until
+then, and the console's re-verification dialog asks; research note 549
+OD-11). The console sends no code and relies on the re-verification.
 Program sources are never suspended. Audit `scan_window.override_started`
 (high) and `scan_window.override_revoked`; in-app notification to every owner
 and admin, and the security-alert channel. Creating or revoking releases the

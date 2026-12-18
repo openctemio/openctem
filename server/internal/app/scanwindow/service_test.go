@@ -417,3 +417,36 @@ func TestService_UnreadablePolicyIsNotEditedInPlace(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 }
+
+// reverify is a session re-verification gate: err until the person proved it.
+type reverify struct{ err error }
+
+func (r *reverify) RequireRecentAuth(context.Context, string) error { return r.err }
+
+// Without a code an override takes any re-verification factor the session
+// has (research note 549 OD-11): refused until the person re-verified, then
+// stored; a code that is sent is still checked as a code.
+func TestService_OverrideWithAnyReverificationFactor(t *testing.T) {
+	f := newSvcFixture()
+	gate := &reverify{err: errors.New("step up required")}
+	f.svc.SetStepUpGate(gate)
+	in := OverrideInput{TenantID: f.tenant, UserID: f.user.String(), Reason: "incident 4711 rescan now", DurationMinutes: 60}
+	if _, err := f.svc.CreateOverride(context.Background(), in, f.actx()); err == nil || err.Error() != "step up required" {
+		t.Fatalf("no code, not re-verified: %v", err)
+	}
+	if len(f.overrides.list) != 0 {
+		t.Fatal("an override was stored before the person re-verified")
+	}
+	gate.err = nil
+	if _, err := f.svc.CreateOverride(context.Background(), in, f.actx()); err != nil {
+		t.Fatalf("no code, re-verified (passkey, password, fresh sign-in): %v", err)
+	}
+	if len(f.overrides.list) != 1 {
+		t.Fatalf("overrides stored = %d, want 1", len(f.overrides.list))
+	}
+	in.TOTPCode = "000000"
+	f.totp.err = swdom.ErrOverrideBadCode
+	if _, err := f.svc.CreateOverride(context.Background(), in, f.actx()); !errors.Is(err, swdom.ErrOverrideBadCode) {
+		t.Fatalf("a wrong code is still refused: %v", err)
+	}
+}
