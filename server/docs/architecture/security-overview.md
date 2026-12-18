@@ -71,8 +71,8 @@ it (`link`). Switches: false-positive and risk acceptance levels, closing mode,
 critical auto-close, proof needed to close, retest closes, version matching, scan approval, review
 before inventory, CI scope proof, custom templates, local policy for private
 targets, sensor results without a command, AI assistant scopes, API key
-lifetime, SSO join approval, end of external access, re-verification of
-sensitive actions. Switches are informational: they never change the score.
+lifetime, SSO join approval, end of external access, a second person for
+high-risk automations and AI knowledge, re-verification of sensitive actions. Switches are informational: they never change the score.
 Security floors (authentication, permissions, isolation, signatures) are not
 switches. The console lists them under "Rules you can tighten" on Settings >
 Security overview.
