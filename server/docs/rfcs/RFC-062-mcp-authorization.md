@@ -308,7 +308,7 @@ administrator, with step-up):
 | `enabled` | on | off: every MCP request of the organization is refused and no consent can be given |
 | `clients` | `verified` | `verified`: only pre-registered clients and metadata documents whose host is in `client_hosts`; `any`: any client, unverified ones marked |
 | `client_hosts` | platform default list | host names allowed for metadata documents |
-| `scopes` | the four read scopes | the scopes the organization's users may grant |
+| `scopes` | every scope (amended 2026-12-17; it was the read scopes) | the scopes the organization's users may grant; a list narrows it |
 | `api_keys` | on | off: `oct_` keys are refused on the MCP endpoint (still usable on the REST API) |
 | `refresh_days` | 90 | absolute refresh lifetime, 1–90 |
 | `require_dpop` | off | on: token requests without DPoP are refused |
@@ -343,7 +343,8 @@ within 60 s, unused `jti`, access-token hash). An organization can require it.
 
 A write tool needs: a write scope (offered only through an
 `insufficient_scope` challenge, never up front), the organization policy
-listing that scope (read scopes only by default), a connection a person
+allowing that scope (every scope by default since 2026-12-17; the
+organization narrows it by listing scopes), a connection a person
 made (an OAuth token; `oct_` keys never run write tools), and a
 confirmation from that person **outside the AI client**.
 

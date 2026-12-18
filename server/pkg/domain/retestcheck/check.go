@@ -41,7 +41,7 @@ var (
 	ErrApprovalNotNeeded = shared.NewDomainError("RETEST_CHECK_APPROVAL_NOT_NEEDED",
 		"this check is not intrusive and needs no approval", shared.ErrConflict)
 	ErrAuthorCannotApprove = shared.NewDomainError("RETEST_CHECK_AUTHOR_CANNOT_APPROVE",
-		"the person who wrote this version of the check cannot approve it", shared.ErrConflict)
+		"the organization's scan approval asks a second person to approve an intrusive check: the person who wrote this version cannot approve it", shared.ErrConflict)
 )
 
 // Check is a finding's retest check.
@@ -94,10 +94,21 @@ func (c *Check) Calibrated(digest string) bool {
 // current version cannot approve it, and a check that is not intrusive
 // needs no approval.
 func (c *Check) Approve(actor shared.ID, digest string, now time.Time) error {
+	return c.approve(actor, digest, now, false)
+}
+
+// ApproveAlone records actor's approval of the content digest when the
+// organization's scan approval lets one person decide intrusive work (the
+// author included). A check that is not intrusive needs no approval.
+func (c *Check) ApproveAlone(actor shared.ID, digest string, now time.Time) error {
+	return c.approve(actor, digest, now, true)
+}
+
+func (c *Check) approve(actor shared.ID, digest string, now time.Time, alone bool) error {
 	if !c.NeedsApproval() {
 		return ErrApprovalNotNeeded
 	}
-	if c.AuthorID != nil && *c.AuthorID == actor {
+	if !alone && c.AuthorID != nil && *c.AuthorID == actor {
 		return ErrAuthorCannotApprove
 	}
 	c.ApprovedDigest, c.ApprovedBy, c.ApprovedAt = digest, &actor, &now

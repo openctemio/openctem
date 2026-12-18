@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
 )
@@ -164,6 +165,36 @@ func (r *VerifiedDomainRepository) ListSSOClaims(ctx context.Context, domain str
 	}
 	defer rows.Close()
 	return r.scanRows(rows)
+}
+
+// ListVerifiedGovernmentDomains returns every organization's verified domain
+// the government and military rule may cover (scopedom.GovernmentDomainSQLPattern,
+// checked again by the caller), as exceptions for that organization. It reads
+// across tenants on purpose: the scope guardrails' policy is platform-wide and
+// is never returned to a client. At most 10,000 rows.
+func (r *VerifiedDomainRepository) ListVerifiedGovernmentDomains(ctx context.Context) ([]scopedom.NameException, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT tenant_id, domain FROM verified_domains
+		WHERE status = $1 AND domain ~ $2
+		ORDER BY tenant_id, domain
+		LIMIT 10000`, string(verifieddomain.StatusVerified), scopedom.GovernmentDomainSQLPattern())
+	if err != nil {
+		return nil, fmt.Errorf("list verified government domains: %w", err)
+	}
+	defer rows.Close()
+	var out []scopedom.NameException
+	for rows.Next() {
+		var tenantID, domain string
+		if err := rows.Scan(&tenantID, &domain); err != nil {
+			return nil, fmt.Errorf("scan verified government domain: %w", err)
+		}
+		id, err := shared.IDFromString(tenantID)
+		if err != nil {
+			continue
+		}
+		out = append(out, scopedom.NameException{TenantID: id, Name: domain})
+	}
+	return out, rows.Err()
 }
 
 func (r *VerifiedDomainRepository) scanRows(rows *sql.Rows) ([]*verifieddomain.VerifiedDomain, error) {

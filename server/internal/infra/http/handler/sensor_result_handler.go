@@ -46,8 +46,13 @@ type SensorResultPolicyResponse struct {
 	// command assigned to the sensor (recorded as advisory, never changes the
 	// finding).
 	AllowAdvisoryEvidence bool `json:"allow_advisory_evidence"`
-	// DefaultMode is the mode of a tenant that never set one.
+	// DefaultMode is the mode of a tenant that never set one, for a sensor
+	// that is not trusted (New).
 	DefaultMode string `json:"default_mode"`
+	// DefaultTrustedMode is the mode of a tenant that never set one, for
+	// its own trusted sensors: their unsolicited reports are applied with
+	// the limits and audited. Saving "quarantine" holds every report.
+	DefaultTrustedMode string `json:"default_trusted_mode" enums:"warn,quarantine"`
 	// UpdatedAt / UpdatedBy are null while the tenant uses the defaults.
 	UpdatedAt *string `json:"updated_at"`
 	UpdatedBy *string `json:"updated_by"`
@@ -366,6 +371,7 @@ func resultUser(w http.ResponseWriter, r *http.Request) (shared.ID, bool) {
 func resultPolicyResponse(p sensorresult.Policy) SensorResultPolicyResponse {
 	resp := SensorResultPolicyResponse{
 		Mode: string(p.Mode), AllowAdvisoryEvidence: p.AllowAdvisoryEvidence, DefaultMode: string(sensorresult.DefaultMode),
+		DefaultTrustedMode: string(sensorresult.DefaultTrustedMode),
 	}
 	if p.Stored {
 		at := p.UpdatedAt.UTC().Format(time.RFC3339)

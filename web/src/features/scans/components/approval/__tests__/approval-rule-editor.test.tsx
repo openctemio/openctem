@@ -8,7 +8,11 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ScanApprovalRule } from '@/lib/api/scan-approval-hooks'
 
-const api = vi.hoisted(() => ({ test: vi.fn() }))
+const api = vi.hoisted(() => ({ test: vi.fn(), get: vi.fn() }))
+vi.mock('@/lib/api/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/client')>()),
+  get: api.get,
+}))
 vi.mock('@/lib/api/scan-approval-hooks', () => ({ testScanGovernanceRules: api.test }))
 vi.mock('@/features/access-control/api/use-groups', () => ({
   useGroups: () => ({ groups: [{ id: 'g1', name: 'Ops' }] }),
@@ -46,6 +50,61 @@ function rule(over: Partial<ScanApprovalRule> = {}): ScanApprovalRule {
 
 beforeEach(() => {
   api.test.mockReset()
+  api.get.mockReset()
+  api.get.mockResolvedValue({ kind: 'scan-approval', suggestions: [] })
+})
+
+describe('ApprovalRuleEditor suggestions', () => {
+  it('Add rule offers suggested rules; Use fills the form and saves nothing', async () => {
+    api.get.mockResolvedValue({
+      kind: 'scan-approval',
+      suggestions: [
+        {
+          id: 'data.tag.prod',
+          source: 'data',
+          tighten: true,
+          text: 'scanApproval.tag',
+          params: { tag: 'prod', count: '3' },
+          rule: {
+            id: '',
+            name: 'Active scans on assets tagged prod',
+            enabled: true,
+            conditions: { min_intensity: 'active', asset_tags: ['prod'] },
+            requirement: { approvals: 1 },
+          },
+        },
+      ],
+    })
+    const onSave = vi.fn()
+    const user = userEvent.setup()
+    const fresh: ScanApprovalRule = {
+      id: '',
+      name: '',
+      enabled: true,
+      conditions: { min_intensity: 'intrusive' },
+      requirement: { approvals: 1, validity: 'definition' },
+    }
+    render(<ApprovalRuleEditor open rule={fresh} onOpenChange={() => {}} onSave={onSave} />)
+    await user.click(await screen.findByRole('button', { name: /^Use: Tighten: Active scans/ }))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Name')).toHaveValue(
+      'Active scans of the 3 assets tagged prod need one approval'
+    )
+    await user.click(screen.getByRole('button', { name: 'Save rule' }))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: '',
+        conditions: { min_intensity: 'active', asset_tags: ['prod'] },
+      })
+    )
+  })
+
+  it('editing a saved rule shows no suggestions', async () => {
+    render(<ApprovalRuleEditor open rule={rule()} onOpenChange={() => {}} onSave={vi.fn()} />)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.get).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('rule-suggestions')).not.toBeInTheDocument()
+  })
 })
 
 describe('ApprovalRuleEditor', () => {

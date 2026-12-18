@@ -543,11 +543,11 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		}
 		unsolicitedWarned = warned
 	}
-	// An unsolicited report never auto-resolves in a tenant whose mode is
-	// quarantine (owner decision Q6 (a)); in warn mode it keeps the previous
-	// behavior until the tenant switches.
+	// An unsolicited report never auto-resolves when its mode is quarantine
+	// (owner decision Q6 (a)); in warn mode (saved, or the default for the
+	// tenant's own trusted sensors) it keeps the previous behavior.
 	unsolicitedMayResolve := binding.Kind != BindingEdge && (binding.Kind != BindingUnsolicited ||
-		s.ResultPolicy(ctx, tenantID).Mode == sensorresult.ModeWarn)
+		s.unsolicitedMode(ctx, agt, tenantID) == sensorresult.ModeWarn)
 	// Output-type binding (research/27 G12): a command-bound report may
 	// carry only the asset types its tool produces or takes.
 	sentFindings := len(report.Findings)

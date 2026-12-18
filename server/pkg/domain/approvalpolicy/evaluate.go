@@ -19,11 +19,14 @@ const (
 
 // Tier reason codes (besides the class reasons in facts.go).
 const (
-	ReasonPlatformFloor       = "platform_floor"
-	ReasonPlatformDefault     = "platform_default"
-	ReasonOrganizationPolicy  = "organization_policy"
-	ReasonFPLevel             = "fp_level"
-	ReasonAcceptLevel         = "accept_level"
+	ReasonPlatformFloor      = "platform_floor"
+	ReasonPlatformDefault    = "platform_default"
+	ReasonOrganizationPolicy = "organization_policy"
+	ReasonFPLevel            = "fp_level"
+	ReasonAcceptLevel        = "accept_level"
+	// ReasonRuleLevel: a suppression rule follows the organization's
+	// false-positive or risk acceptance level (research note 549 OD-6).
+	ReasonRuleLevel           = "rule_level"
 	ReasonRequesterCannotSelf = "requester_cannot_decide_alone"
 	ReasonRequesterOwnsAsset  = "requester_owns_asset"
 	// ReasonAutomationCannotSelf: an automation made the request; a person
@@ -182,6 +185,25 @@ func Evaluate(p Policy, r Request) Result {
 		tier = acceptedLevelTier(p, class)
 		res.Reasons = append(res.Reasons, ReasonAcceptLevel)
 	}
+	if r.Kind.IsRule() {
+		// A suppression rule follows the same levels as single decisions:
+		// the false-positive level for a false-positive rule, the risk
+		// acceptance level otherwise, judged on the worst finding it
+		// matches. Under a level that lets one person decide, the floor
+		// drops to single and only an organization cell above the platform
+		// default still applies. The requester checks below keep the
+		// floors: automation never approves its own rule, a requester who
+		// may not approve rules or owns a matched asset asks another person.
+		level := r.FPLevel
+		if r.Kind == KindRuleAccepted {
+			level = r.AcceptLevel
+		}
+		if !LevelNeedsSecond(level, MaterialForFalsePositive(r.Facts, threshold)) {
+			res.Floor = TierSingle
+			tier = ruleLevelTier(p, r.Kind, class)
+			res.Reasons = append(res.Reasons, ReasonRuleLevel)
+		}
+	}
 	tier = MaxTier(res.Floor, tier)
 
 	isOwner := func(id shared.ID) bool { return containsID(r.AssetOwners, id) }
@@ -259,6 +281,18 @@ func LevelNeedsSecond(level string, material bool) bool {
 func acceptedLevelTier(p Policy, class Class) Tier {
 	if p.cellSet(KindAccepted, class) {
 		if t := p.TierFor(KindAccepted, class); t.Rank() > Default(KindAccepted, class).Rank() {
+			return t
+		}
+	}
+	return TierSingle
+}
+
+// ruleLevelTier is the tier of a suppression rule the organization's level
+// lets one person decide: single, unless the organization's cell for the
+// kind and class sits above the platform default (an explicit tightening).
+func ruleLevelTier(p Policy, k Kind, class Class) Tier {
+	if p.cellSet(k, class) {
+		if t := p.TierFor(k, class); t.Rank() > Default(k, class).Rank() {
 			return t
 		}
 	}

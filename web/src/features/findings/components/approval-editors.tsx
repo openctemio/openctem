@@ -75,7 +75,7 @@ export function editorDescription(t: TFn, editor: ApprovalEditor): string {
     case 'suppression-rules':
       return t(
         'findingApprovals.editor.suppressionRulesDescription',
-        'A rule decides many findings, future ones too, so it always needs another person. Only choices at or above the platform minimum are offered.'
+        'A rule follows the false-positive and risk acceptance levels above: under "Never" the person who may approve rules applies their own rule at once, recorded as decided alone. Choices here raise the tier when a second person decides; only choices at or above the platform minimum are offered.'
       )
     case 'approvers':
       return t(
@@ -137,7 +137,8 @@ export function ApprovalEditorBody({
           <LevelSelector
             kind="fp"
             value={levels.fpLevel}
-            inForce={settings.fp_approval ?? 'all'}
+            inForce={settings.fp_approval ?? 'off'}
+            isDefault={settings.fp_approval_default === true}
             pending={settings.pending_fp_approval}
             pendingAt={settings.pending_fp_approval_at}
             changed={changed.fp}
@@ -208,7 +209,8 @@ export function ApprovalEditorBody({
           <LevelSelector
             kind="accept"
             value={levels.acceptLevel}
-            inForce={settings.accept_approval ?? 'all'}
+            inForce={settings.accept_approval ?? 'off'}
+            isDefault={settings.accept_approval_default === true}
             pending={settings.pending_accept_approval}
             pendingAt={settings.pending_accept_approval_at}
             changed={changed.accept}

@@ -428,8 +428,12 @@ func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2
 	// assets its command covers.
 	scoped := touched
 	if prov.CommandID == nil {
-		if s.ResultPolicy(ctx, tenantID).Mode != sensorresult.ModeWarn {
-			s.logger.Info("v2 commit: auto-resolve skipped, the report names no command (tenant mode quarantine)",
+		agt := &sensor.Sensor{ID: prov.SensorID, TenantID: &prov.TenantID}
+		if prov.SharedSensor {
+			agt.Scope = sensor.ScopeInstance
+		}
+		if s.unsolicitedMode(ctx, agt, tenantID) != sensorresult.ModeWarn {
+			s.logger.Info("v2 commit: auto-resolve skipped, the report names no command (mode quarantine)",
 				"sensor_id", prov.SensorID.String(), "report_id", prov.ReportID)
 			return res
 		}

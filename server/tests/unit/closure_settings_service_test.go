@@ -15,13 +15,18 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// closureSettingsCase is an organization (closing mode unset = review) with an owner
+// closureSettingsCase is an organization that saved closing mode review with an owner
 // and an admin, a step-up gate that refuses, and a recorded audit trail.
 func closureSettingsCase(t *testing.T) (svc *tenantapp.TenantService, tn *tenant.Tenant, owner, admin shared.ID, gate *recordingGate, auditRepo *mockAuditRepo) {
 	t.Helper()
 	auditRepo = newMockAuditRepo()
 	svc, repo := newTestTenantServiceWithOptions(tenantapp.WithTenantAuditService(auditsvc.NewAuditService(auditRepo, logger.NewNop())))
 	tn = seedTenant(repo, "Closure", "closure-"+shared.NewID().String()[:8])
+	// A never-saved mode reads auto (research note 549 OD-10); these tests
+	// start from a saved review.
+	if err := tn.UpdateClosureSettings(tenant.ClosureSettings{Mode: tenant.ClosingModeReview}); err != nil {
+		t.Fatal(err)
+	}
 	owner, admin = shared.NewID(), shared.NewID()
 	seedMembershipInRepo(repo, owner, tn.ID(), tenant.RoleOwner)
 	seedMembershipInRepo(repo, admin, tn.ID(), tenant.RoleAdmin)
@@ -48,7 +53,7 @@ func TestClosureSettings_LooseningNeedsStepUpAndIsAuditedHigh(t *testing.T) {
 	id := tn.ID().String()
 	actx := auditsvc.AuditContext{ActorID: admin.String(), TenantID: id}
 
-	// review (unset) -> auto without a recent sign-in: refused, unchanged.
+	// review -> auto without a recent sign-in: refused, unchanged.
 	_, err := svc.UpdateClosureSettings(ctx, id, tenant.ClosureSettings{Mode: tenant.ClosingModeAuto}, actx)
 	wantStepUp(t, "review to auto", err)
 	if cs, _ := svc.GetClosureSettings(ctx, id); cs.EffectiveMode() != tenant.ClosingModeReview {

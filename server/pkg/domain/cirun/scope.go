@@ -14,6 +14,15 @@ import (
 // scope, or a provider whose tokens name the code host per run (Azure
 // Pipelines, CircleCI, Jenkins) or name repositories by id (Bitbucket).
 func ScopePatterns(c *TrustConfig) []string {
+	return ScopePatternsWith(c, nil)
+}
+
+// ScopePatternsWith is ScopePatterns of an all-projects configuration plus
+// the projects it accepted automatically (accepted: full project paths),
+// which join scope like the projects an administrator approved. A
+// repository scope entry authorizes code scanning of that repository only,
+// never a network probe. accepted is ignored for any other configuration.
+func ScopePatternsWith(c *TrustConfig, accepted []string) []string {
 	if c == nil || !c.Enabled || !c.ManageScope {
 		return nil
 	}
@@ -48,6 +57,11 @@ func ScopePatterns(c *TrustConfig) []string {
 		}
 		for _, r := range c.Rules.Repositories {
 			if r = strings.Trim(r, "/"); r != "" && !strings.ContainsAny(r, "*?[") {
+				add(host + "/" + r)
+			}
+		}
+		for _, r := range accepted {
+			if r = strings.Trim(r, "/"); strings.Contains(r, "/") && !strings.ContainsAny(r, "*?[") {
 				add(host + "/" + r)
 			}
 		}

@@ -422,16 +422,25 @@ written, so a refusal creates nothing:
   to a console expectation of the approver's organization
   (`TrustEligible`: reverse mode, created by a person, not an enrollment or
   instance token, not a re-pair; the view says `trust_eligible`), only for
-  profiles whose grant has no credentials and no push ingest
-  (`sensordom.TrustableAtApproval`: internal-network-scanner, easm-external,
-  scan-connector, ai-worker), and only with `sensors:grant:widen` through
+  profiles whose grant receives no credentials
+  (`sensordom.TrustableAtInteractiveApproval`: internal-network-scanner,
+  easm-external, scan-connector, ai-worker, and the collector, whose push
+  ingest only writes the organization's own asset reports in), and only with
+  `sensors:grant:widen` through
   `sensorgrant.AuthorizeTrust` and the widening approver. The approval's
   verified step-up proof is the recent re-authentication the approver asks
   for (`sensorgrant.Actor.StepUpVerified`). The grant is written Trusted in
   the approval transaction and audited after the commit as
   `sensor.grant_changed` (trust level widened, high, every administrator
   notified), as a promotion. A code the sensor printed (`/activate`) can be
-  phished; those requests always start New.
+  phished; those requests always start New. The console ticks the box by
+  default for an eligible request and profile (the approver compared the
+  code and the fingerprint and re-verified in the same form): unticking it
+  keeps the sensor New. Enrollment-token approvals (a leaked token must not
+  yield a trusted sensor) and profiles that receive credentials
+  (authenticated-scanner, endpoint-agent) always start New and are promoted
+  on the sensor's Grant. Creating a collector from the console's install
+  flow ticks "Trust this collector to push asset reports" the same way.
 - `ranges`: the private networks the sensor scans (`scanzone.ParseLANRanges`,
   RFC 1918 and ULA only), for profiles that scan zones, with
   `sensors:zones:write`. A non-default zone of the organization with exactly
@@ -439,6 +448,15 @@ written, so a refusal creates nothing:
   created with the sensor assigned (`ScanZoneRepository.CreateWithSensorTx`)
   in the approval transaction, and the zone limit of the grant includes it.
   Audited as `scan_zone.created` and `scan_zone.sensor_assigned`.
+- The internal answer (research note 549, OD-16): when the person answered
+  "Internal networks" (or "Both") in Add sensor, the approval form starts
+  with the networks named there, and for the internal-network-scanner
+  profile it needs them (or an existing zone picked under More options)
+  before Approve is enabled. Private targets are scanned only inside a scan
+  zone, so an internal sensor approved without one could not run its first
+  internal scan. Other ways in (the code page, the sensors list) keep the
+  networks optional. The rule that a private target needs a zone, and the
+  host's consent line (`SENSOR_ALLOW_PRIVATE_TARGETS=1`), stay as they are.
 - Scope is never written by the approval. The console adds the ranges with
   `POST /api/v1/scope/targets/bulk` after it, so the scope service, its
   permission and its approvals decide as for any other entry.

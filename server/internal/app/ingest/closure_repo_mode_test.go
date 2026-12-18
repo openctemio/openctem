@@ -73,9 +73,9 @@ func TestEvaluateRepoCoverage_ClosingMode(t *testing.T) {
 			t.Fatalf("off: outcome %+v, recorded %v", out, rec.recs)
 		}
 	})
-	t.Run("review (and unset, no reader, unreadable): all proposed", func(t *testing.T) {
+	t.Run("review (and no reader, unreadable): all proposed", func(t *testing.T) {
 		for name, reader := range map[string]ClosureSettingsReader{
-			"review": fixedClosure{Mode: tenant.ClosingModeReview}, "unset": fixedClosure{}, "none": nil, "failing": failingClosure{},
+			"review": fixedClosure{Mode: tenant.ClosingModeReview}, "none": nil, "failing": failingClosure{},
 		} {
 			svc, rec, _, _ := repoCase(t, reader)
 			out := run(svc, rec)

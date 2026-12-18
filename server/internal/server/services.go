@@ -1611,10 +1611,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Exposure.SetSeverityStore(repos.Exposure)
 	s.Exposure.SetItemReader(repos.Exposure)
 	s.Exposure.SetAuditService(s.Audit)
-	// Four-eyes on accepting or dismissing a high or critical exposure or
-	// leaked credential (one gate for both routes).
+	// Accepting or dismissing a high or critical exposure or leaked
+	// credential (one gate for both routes).
 	exposureDispositions := exposure.NewDispositionGate(
 		postgres.NewExposureDispositionRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	// The gate follows the organization's false-positive and risk
+	// acceptance levels (one person decides under "off", the default).
+	exposureDispositions.SetApprovalLevels(s.Tenant)
 	s.Exposure.SetDispositionGate(exposureDispositions)
 	s.ThreatIntel = threat.NewIntelService(repos.ThreatIntel, log)
 	if s.FeedLimits != nil {
@@ -2793,6 +2796,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		stamper := easmapp.NewScanStamper(repos.Attribution, repos.VerifiedNames)
 		stamper.SetScopeJoin(s.ScopeJoin)
 		stamper.SetProgramAssigner(programRepo)
+		stamper.SetSettings(s.Tenant)
 		s.Ingest.SetScanAttributionStamper(stamper)
 		s.Ingest.SetImportCandidateHolder(stamper)
 	}
@@ -3004,7 +3008,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// A pasted list may create the assets it names that do not exist: the
 	// scope check decides which join the inventory and which wait for review
 	// as candidates (the same hold an import gets).
-	s.AssetGroup.SetPasteAssets(newPasteAssets(s.Asset, s.ActiveGate, easmapp.NewScanStamper(repos.Attribution, repos.VerifiedNames)))
+	pasteStamper := easmapp.NewScanStamper(repos.Attribution, repos.VerifiedNames)
+	pasteStamper.SetSettings(s.Tenant)
+	s.AssetGroup.SetPasteAssets(newPasteAssets(s.Asset, s.ActiveGate, pasteStamper, s.Tenant))
 	// RFC-065 §16.8: signed jobs for sensors that enforce scope limits carry
 	// the limits of port- and path-limited targets.
 	s.Command.SetScopeLimits(s.ActiveGate)
@@ -3554,6 +3560,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		apikey.NewHolderPermissions(repos.Tenant, rolePermissionSource{repos.Role}), s.DataScope,
 		aianalysis.SettingsConsent{Repo: repos.TenantAISettings}, s.Audit, log)
 	s.AIKnowledge = aiknowledge.New(repos.AIKnowledge, repos.AIAnalysis, s.Audit, log)
+	// A second person approves an author's knowledge only when the
+	// organization asks for one (research note 549 OD-7).
+	s.AIKnowledge.SetSecondApproverPolicy(s.Tenant)
 	if s.AIExecutor != nil {
 		s.AIExecutor.SetAIAgents(s.AIAnalysis)
 		s.AIExecutor.SetKnowledge(s.AIKnowledge)

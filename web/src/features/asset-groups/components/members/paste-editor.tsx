@@ -4,8 +4,9 @@
  * Paste a list of names, addresses, ranges and URLs (one per line). For a
  * group that exists, a dry run shows what matches, what is missing and which
  * lines are rejected before anything is added; "create missing" makes the
- * missing names through the scope check (names outside the scope wait for
- * review as candidates).
+ * missing names through the scope check (names outside the scope join as
+ * discovered, passive only, or wait for review when the organization keeps
+ * "Review discovered assets first").
  */
 
 import { useMemo, useState } from 'react'
@@ -137,7 +138,7 @@ export function PasteEditor({
             {canCreate
               ? t(
                   'assetGroups.members.paste.createHelp',
-                  'Names your scope covers join the inventory. Names outside it wait for review as candidates and are not scanned.'
+                  'Names your scope covers join the inventory. Names outside it join as discovered and get passive checks only until a scope entry covers them; with Review discovered assets first on, they wait for review instead.'
                 )
               : t(
                   'assetGroups.members.paste.createDenied',

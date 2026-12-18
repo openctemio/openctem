@@ -322,6 +322,11 @@ func (h *ScopeHandler) auditTarget(r *http.Request, action audit.Action, id stri
 	}
 	if after != nil {
 		a, name = auditSnapshot(toScopeTargetResponse(after)), after.Pattern()
+		// A government or military name the organization's own verified
+		// domain let in: the audit names the domain proof that lifted the rule.
+		if domain, ok := scopedom.PlatformNamePolicy().GovernmentLiftedByDomain(after.TenantID(), after.Pattern()); ok && a != nil {
+			a["government_rule_lifted_by_verified_domain"] = domain
+		}
 	}
 	auditResourceChange(h.audit, h.logger, r, action, audit.ResourceTypeScopeTarget, id, name, b, a)
 }

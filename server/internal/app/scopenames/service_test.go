@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 func TestSettingsDefaults(t *testing.T) {
@@ -57,5 +60,26 @@ func TestCheckRefAndState(t *testing.T) {
 	e.RevokedAt = &now
 	if e.State(now) != StateRevoked {
 		t.Fatal("revoked state")
+	}
+}
+
+// Only a domain an exception may name becomes one: under a government
+// suffix, never the suffix itself, never a name outside the rule, never
+// without an organization; each covers its subdomains, as a verified domain.
+func TestVerifiedExceptions(t *testing.T) {
+	now := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	org := shared.NewID()
+	got := verifiedExceptions([]scopedom.NameException{
+		{TenantID: org, Name: "Agency.Gov.XX"},
+		{TenantID: org, Name: "gov.xx"},
+		{TenantID: org, Name: "shop.example.com"},
+		{Name: "orphan.gov.xx"},
+	}, now)
+	if len(got) != 1 {
+		t.Fatalf("exceptions = %+v, want only agency.gov.xx", got)
+	}
+	e := got[0]
+	if e.TenantID != org || e.Name != "agency.gov.xx" || !e.Subdomains || !e.VerifiedDomain || !e.ExpiresAt.After(now) {
+		t.Fatalf("exception = %+v", e)
 	}
 }

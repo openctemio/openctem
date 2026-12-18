@@ -51,9 +51,29 @@ func (e *RulePolicyEvaluator) EvaluateRule(ctx context.Context, rule *suppressio
 	for _, id := range approvers {
 		cands = append(cands, approvalpolicy.Candidate{UserID: id, InSecurityPool: inPool[id]})
 	}
+	// The rule follows the organization's levels (research note 549 OD-6):
+	// its requester may decide it alone only when they may approve rules
+	// themselves (they are in the approver pool), the rule was made by a
+	// person (never an automation or an AI agent), and they own no matched
+	// asset (Evaluate).
+	requester := rule.RequestedBy()
 	return approvalpolicy.Evaluate(op.policy, approvalpolicy.Request{
 		Kind: suppression.KindOf(rule.SuppressionType()), Facts: approvalpolicy.WorstFacts(facts),
-		RequesterID: rule.RequestedBy(), AssetOwners: owners, Approvers: cands,
+		RequesterID: requester, AssetOwners: owners, Approvers: cands,
 		SecurityPoolConfigured: op.poolConfigured,
+		FPLevel:                op.fpLevel, AcceptLevel: op.acceptLevel,
+		RequesterCanApprove: !requester.IsZero() && containsApprover(approvers, requester),
+		AutomationMade:      requester.IsZero() || rule.RequestedByActor() != "",
 	}), nil
+}
+
+// containsApprover reports whether id is among the members who may approve
+// rules.
+func containsApprover(approvers []shared.ID, id shared.ID) bool {
+	for _, a := range approvers {
+		if a == id {
+			return true
+		}
+	}
+	return false
 }

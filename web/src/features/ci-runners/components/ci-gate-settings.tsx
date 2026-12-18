@@ -53,6 +53,7 @@ import {
 } from '../lib/gate-settings'
 import { Field, SwitchRow } from './ci-form-parts'
 import { CIRepositoryPicker } from './ci-repository-picker'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 
 const NO_WRITE = 'Only owners and administrators can change CI trust and the gate'
 
@@ -125,6 +126,14 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
                         'Built-in default: no organization policy is set.'
                       )}
                 </p>
+                {!tenantPolicy && data?.default?.mode === 'warn' && (
+                  <p className="text-sm text-muted-foreground" data-testid="ci-gate-builtin-warn">
+                    {t(
+                      'scans.ci.gatePolicy.builtInWarn',
+                      'Pipelines are not failed yet: the gate reports what would fail and lets them pass. To fail them, set the organization policy with mode Enforce.'
+                    )}
+                  </p>
+                )}
                 {shown && (
                   <div className="text-sm">
                     <PolicySummary p={shown} />
@@ -137,7 +146,9 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
                 size="sm"
                 variant="outline"
                 className="shrink-0 self-start"
-                onClick={() => setEditing(tenantPolicy ?? { scope_type: 'tenant' })}
+                onClick={() =>
+                  setEditing(tenantPolicy ?? { scope_type: 'tenant', mode: data?.default?.mode })
+                }
               >
                 {tenantPolicy
                   ? t('scans.ci.edit', 'Edit')
@@ -359,6 +370,16 @@ function PolicySummary({ p }: { p: CIGatePolicy }) {
   )
 }
 
+/** A suggested repository policy (the API's ci-gate suggestion). */
+interface GateSuggestion {
+  scope_type: string
+  scope_id?: string
+  mode: string
+  fail_on_severity: string
+  fail_on_kev: boolean
+  new_findings_only: boolean
+}
+
 /** The pipelines list filtered to repositories with their own gate settings. */
 export const OVERRIDES_LIST_HREF = '/ci-cd?overrides=1'
 
@@ -454,6 +475,21 @@ export function PolicyDialog({
         </DialogHeader>
         <DialogBody>
           <div className="space-y-3">
+            {/* A new repository policy may start from a suggestion: only
+                when the organization's policy lets more through. Use fills
+                the form; nothing is saved until Save. */}
+            <RuleSuggestions<GateSuggestion>
+              kind="ci-gate"
+              enabled={isNew && policy?.scope_type !== 'tenant'}
+              onUse={(sg) => {
+                setScopeType(sg.rule.scope_type)
+                setScopeId(sg.rule.scope_id ?? '')
+                setMode(sg.rule.mode)
+                setSeverity(sg.rule.fail_on_severity)
+                setKev(sg.rule.fail_on_kev)
+                setNewOnly(sg.rule.new_findings_only)
+              }}
+            />
             {isNew && scopeType !== 'tenant' && (
               <>
                 <Field label={t('scans.ci.gatePolicy.scope', 'Scope')} id="gp-scope">

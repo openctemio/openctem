@@ -122,6 +122,8 @@ export interface PasteGroupResult {
   added: number
   created: number
   candidates: number
+  /** true: the names outside the scope wait for review; false: they joined the inventory as discovered. */
+  candidates_held?: boolean
   skipped: number
   not_found: number
   missing_sample: PasteLineInfo[]

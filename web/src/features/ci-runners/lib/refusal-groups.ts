@@ -54,6 +54,7 @@ export const RULE_REFUSAL_CODES: readonly string[] = [
   'fork_pull_request',
   'workflow_not_allowed',
   'organization_mismatch',
+  'repository_pending_approval',
 ]
 
 /**

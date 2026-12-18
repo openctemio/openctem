@@ -93,6 +93,7 @@ import vi_settings from './vi/settings.json'
 import vi_securityOverview from './vi/securityOverview.json'
 import vi_supportAccess from './vi/supportAccess.json'
 import vi_riskScore from './vi/riskScore.json'
+import vi_ruleSuggestions from './vi/ruleSuggestions.json'
 import vi_serverText from './vi/serverText.json'
 import vi_severity from './vi/severity.json'
 import vi_userMenu from './vi/userMenu.json'
@@ -184,6 +185,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   programs: vi_programs,
   reports: vi_reports,
   riskScore: vi_riskScore,
+  ruleSuggestions: vi_ruleSuggestions,
   scanWindows: vi_scanWindows,
   tenableSc: vi_tenableSc,
   siemIntegration: vi_siemIntegration,

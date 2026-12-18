@@ -249,6 +249,26 @@ func TrustableAtApproval(profile string) bool {
 	return err == nil && !g.AllowCredentials && !g.AllowPushIngest
 }
 
+// TrustableAtInteractiveApproval reports whether a person approving a
+// pairing in the console (they compared the fingerprint and re-verified)
+// may make a sensor of profile Trusted in the same step: every profile
+// TrustableAtApproval allows, and a collector, whose push ingest only
+// writes the organization's own asset reports in (nothing secret goes
+// out). Profiles that receive credentials never are. An enrollment token's
+// approval never trusts (a leaked token must not yield a trusted sensor):
+// it does not use this.
+func TrustableAtInteractiveApproval(profile string) bool {
+	if TrustableAtApproval(profile) {
+		return true
+	}
+	base, _, _ := strings.Cut(profile, ":")
+	if base != ProfileCollector {
+		return false
+	}
+	g, err := NewGrantFromProfile(shared.ID{}, shared.ID{}, profile, nil)
+	return err == nil && !g.AllowCredentials
+}
+
 // ParameterisedProfile reports whether a profile takes a ":<name>" (the one
 // connector or tool the sensor runs).
 func ParameterisedProfile(base string) bool {

@@ -184,12 +184,18 @@ What the platform adds:
   CIDR counts), `unknown` (an uncovered address), `outside_target` (anything
   else). A file naming a victim's domain as its target gains nothing. If the scope
   cannot be read every host is a candidate.
-- **Candidates.** An asset the import creates whose verdict is not `in_target`
-  gets a `candidate` attribution record (`ingest.holdImportCandidates`): out of
-  the inventory, never selected by a scan, never probed (the active-scan gate
-  refuses what no scope entry covers). Assets the organization already had are
-  never touched. A person confirms or rejects a candidate in the attribution
-  review. Findings on such a host are not hidden: they carry the tag `candidate`.
+- **Hosts outside the scope.** An asset the import creates whose verdict is not
+  `in_target` follows the organization's "Review discovered assets first"
+  switch (`scope.review_before_inventory`), as discovery does
+  (`ingest.holdImportCandidates`, `easm.ScanStamper.HoldImportCandidates`):
+  off (the default) it gets a `discovered` attribution record, in the
+  inventory with passive checks only; on, or when the setting cannot be read,
+  a `candidate` record, out of the inventory until a person confirms or
+  rejects it in the attribution review, and findings on it carry the tag
+  `candidate` (never hidden). Either way the active-scan gate refuses every
+  probe until a scope entry covers it, and assets the organization already
+  had are never touched. The file result says which happened
+  (`candidates`, `candidates_held`).
 - **Endpoints.** The report's `endpoints[]` (source `import`) are admitted only
   under http_service origins the uploader may change (data scope), with the
   tenant's path exclusions applied; query values are never stored.
@@ -373,7 +379,7 @@ finding ids.
 | Cross-tenant write | tenant from the request; every query `tenant_id = $1` first; `TestFindingVEXDocument_DB`, `TestFindingImport_VEXDocument_DB` |
 | Out-of-scope write by a restricted member | ingest `Actor`; VEX candidates filtered by the data scope |
 | Forged VEX closing findings | operator opt-in (`enforce`) plus `findings:approve` to make the request; the request is pending until another person approves it under the approval policy (the actor `vex` needs one more sign-off); human-source findings never requested; audited with ids |
-| A recon directory naming someone else's hosts (or claiming their domain as its target) | scope verdict from the organization's scope entries; uncovered hosts are candidates, never scanned; endpoints only under origins the uploader may change |
+| A recon directory naming someone else's hosts (or claiming their domain as its target) | scope verdict from the organization's scope entries; uncovered hosts are discovered (passive only) or held as candidates per "Review discovered assets first", never probed until a scope entry covers them; endpoints only under origins the uploader may change |
 | A recon directory closing findings | partial coverage by nature; full coverage refused; `closeUncovered` skips bundles; `TestBundle_PartialNeverCloses` |
 | People and credential data in a recon directory | `osint/` never opened; `TestBundle_OsintNeverRead` |
 | A crafted scan file closing findings | closes only on the file's hosts in the uploader's visibility, of the file's tool, with `findings:verify`, under the guards (critical, known exploited, secrets, sensor sightings, human sources, mass-close guard); a close needs host, check and local-check proof; `TestNessusClose_*_DB` |

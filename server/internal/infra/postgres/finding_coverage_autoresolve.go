@@ -340,9 +340,11 @@ func (r *FindingRepository) ResolveCoverageStale(ctx context.Context, tenantID s
 // dryRun only returns the ones it would resolve. A finding qualifies only
 // when it is the tenant's, on the stated asset, under the stated key, open,
 // not from a human source, last seen by the same tool, and last seen no later
-// than the mitigation. Returns the ids resolved (or that would be).
+// than the mitigation. With only not nil, the resolve is limited to those
+// ids (the ones the organization's closing mode lets close). Returns the ids
+// resolved (or that would be).
 func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID shared.ID, tool string,
-	items []vulnerability.SourceMitigation, dryRun bool) ([]shared.ID, error) {
+	items []vulnerability.SourceMitigation, dryRun bool, only []shared.ID) ([]shared.ID, error) {
 	if len(items) == 0 || tool == "" {
 		return nil, nil
 	}
@@ -367,7 +369,18 @@ func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID
 			AND COALESCE(f.last_seen_tool, f.tool_name) = $2
 			AND COALESCE(f.last_seen_at, f.created_at) <= m.mitigated_at`
 	query := `SELECT id::text FROM (` + match + `) x`
+	args := []any{tenantID.String(), tool, pq.Array(fps), pq.Array(assets), pq.Array(ats)}
 	if !dryRun {
+		limit := ``
+		if only != nil {
+			onlyStrs := make([]string, len(only))
+			for i, id := range only {
+				onlyStrs[i] = id.String()
+			}
+			args = append(args, pq.Array(onlyStrs))
+			limit = `
+			AND f.id = ANY($6::uuid[])`
+		}
 		query = `
 		UPDATE findings f
 		SET status = 'resolved',
@@ -376,11 +389,11 @@ func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID
 			resolved_at = NOW(),
 			updated_at = NOW()
 		WHERE f.tenant_id = $1 AND f.id IN (` + match + `)
-			AND f.status IN ` + autoResolveFromSQL + `
+			AND f.status IN ` + autoResolveFromSQL + limit + `
 		RETURNING f.id::text`
 	}
 	out, err := r.db.queryIDsWithTransition(ctx, findingTransition{ActivityType: "auto_resolved", Source: "auto", Reason: "source_mitigated", ActorType: "integration",
-		ActorName: "system: source reported mitigated", Message: "Its source reported it mitigated", Changes: map[string]any{"scanner": tool}}, query, tenantID.String(), tool, pq.Array(fps), pq.Array(assets), pq.Array(ats))
+		ActorName: "system: source reported mitigated", Message: "Its source reported it mitigated", Changes: map[string]any{"scanner": tool}}, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("resolve source-mitigated findings: %w", err)
 	}

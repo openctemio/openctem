@@ -241,7 +241,7 @@ func TestCloseUncoveredClosingMode(t *testing.T) {
 	}{
 		{name: "off", settings: ClosureSettingsFixture{Mode: tenant.ClosingModeOff}, wantNote: "resolved"},
 		{name: "review", settings: ClosureSettingsFixture{Mode: tenant.ClosingModeReview}, proposed: 2, wantNote: noteProposed},
-		{name: "unset is review", proposed: 2, wantNote: noteProposed},
+		{name: "unset is auto: the critical is proposed", closed: 1, proposed: 1, wantNote: "resolved"},
 		{name: "unwired is review", unwired: true, proposed: 2, wantNote: noteProposed},
 		{name: "auto: the critical is proposed", settings: ClosureSettingsFixture{Mode: tenant.ClosingModeAuto}, closed: 1, proposed: 1, wantNote: "resolved"},
 		{name: "auto with critical opt-in", settings: ClosureSettingsFixture{Mode: tenant.ClosingModeAuto, CriticalAutoClose: true}, closed: 2, wantNote: "resolved"},

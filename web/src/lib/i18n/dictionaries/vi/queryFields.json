@@ -78,6 +78,7 @@
   "queryFields.findings.created_at": "Thời điểm tạo bản ghi",
   "queryFields.findings.cve_id": "Mã CVE, vd. cve=CVE-2024-3094",
   "queryFields.findings.cvss_score": "Điểm CVSS từ 0 đến 10, vd. cvss>=7",
+  "queryFields.findings.decided_alone": "Dương tính giả hoặc chấp nhận rủi ro do một người tự quyết",
   "queryFields.findings.description": "Đoạn chữ trong phần mô tả",
   "queryFields.findings.epss_score": "Xác suất bị khai thác từ 0 đến 1, vd. epss>=0.5",
   "queryFields.findings.exploit_available": "Đã có mã khai thác công khai",

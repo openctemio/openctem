@@ -180,6 +180,7 @@ func (s *VulnerabilityService) applySinglePerson(ctx context.Context, a *vulnera
 	if err := a.ApproveSinglePerson(a.RequestedBy); err != nil {
 		return nil, err
 	}
+	a.DecidedAloneLevel = d.Level
 	by := a.RequestedBy
 	accepted := vulnerability.FindingStatus(a.RequestedStatus) == vulnerability.FindingStatusAccepted
 	changes := map[string]any{

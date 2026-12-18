@@ -127,7 +127,9 @@ type ScanWindowOverrideRequest struct {
 	PolicyID        string `json:"policy_id,omitempty"`
 	Reason          string `json:"reason"`
 	DurationMinutes int    `json:"duration_minutes"`
-	TOTPCode        string `json:"totp_code"`
+	// TOTPCode is optional: without it the session needs a recent
+	// re-verification with any factor (STEP_UP_REQUIRED until then).
+	TOTPCode string `json:"totp_code,omitempty"`
 }
 
 // ScanWindowOverrideResponse is an override.
@@ -498,7 +500,7 @@ func (h *ScanWindowHandler) ListOverrides(w http.ResponseWriter, r *http.Request
 
 // CreateOverride handles POST /api/v1/scan-window-overrides
 // @Summary      Override scan windows
-// @Description  Emergency override: suspends one policy, or every policy of the organization, for 15 to 1440 minutes. Needs a reason and a current code from the caller's authenticator app (403 WINDOW_OVERRIDE_NEEDS_TOTP without one, 403 WINDOW_OVERRIDE_INVALID_CODE for a wrong code). Bug-bounty program windows are never suspended. Audited (high) and notified to every owner and administrator.
+// @Description  Emergency override: suspends one policy, or every policy of the organization, for 15 to 1440 minutes. Needs a reason and proof it is the caller: a current code from their authenticator app (totp_code; 403 WINDOW_OVERRIDE_INVALID_CODE for a wrong code), or without one a recent re-verification with any factor (403 STEP_UP_REQUIRED until then). Bug-bounty program windows are never suspended. Audited (high) and notified to every owner and administrator.
 // @Tags         Scan Windows
 // @Accept       json
 // @Produce      json

@@ -50,6 +50,19 @@ type CINewGroup struct {
 	Full bool `json:"full"`
 }
 
+// CIAcceptedProject is a project accepted automatically (the configuration
+// does not hold new projects). It is bound to the project id it was first
+// seen with; Block refuses it at once and takes it out of scope.
+type CIAcceptedProject struct {
+	Name       string     `json:"name"`
+	Group      string     `json:"group"`
+	FirstSeen  time.Time  `json:"first_seen"`
+	LastSeen   time.Time  `json:"last_seen,omitzero"`
+	Count      int64      `json:"count"`
+	ProjectID  string     `json:"project_id,omitempty"`
+	AcceptedAt *time.Time `json:"accepted_at,omitempty"`
+}
+
 // CIBlockedRepository is a blocked project or group.
 type CIBlockedRepository struct {
 	Kind      string     `json:"kind"`
@@ -63,12 +76,17 @@ type CIBlockedRepository struct {
 // groups, and the approved ones (the configuration's owners and
 // repositories).
 type CINewRepositoriesResponse struct {
-	AllRepositories      bool                  `json:"all_repositories"`
-	AdmitNewRepositories bool                  `json:"admit_new_repositories"`
-	Pending              []CINewGroup          `json:"pending"`
-	Blocked              []CIBlockedRepository `json:"blocked"`
-	ApprovedGroups       []string              `json:"approved_groups"`
-	ApprovedProjects     []string              `json:"approved_projects"`
+	AllRepositories bool `json:"all_repositories"`
+	// NewRepositories is what the configuration does with a project seen
+	// for the first time: accept (automatically, the default) or hold
+	// (until an administrator approves it).
+	NewRepositories string       `json:"new_repositories" enums:"accept,hold"`
+	Pending         []CINewGroup `json:"pending"`
+	// Accepted are the projects accepted automatically, by name.
+	Accepted         []CIAcceptedProject   `json:"accepted"`
+	Blocked          []CIBlockedRepository `json:"blocked"`
+	ApprovedGroups   []string              `json:"approved_groups"`
+	ApprovedProjects []string              `json:"approved_projects"`
 	// ListFull: the configuration holds the most pending projects it may
 	// (500); a new project is refused without being listed.
 	ListFull bool `json:"list_full"`
@@ -78,7 +96,7 @@ type CINewRepositoriesResponse struct {
 
 // ListNewRepositories handles GET /api/v1/ci/trust-configs/{id}/new-repositories
 // @Summary      List the new repositories of an all-projects CI trust
-// @Description  For a configuration that admits every project of a self-managed GitLab: the projects seen for the first time and waiting for approval, grouped by top-level group, with the verified project and namespace ids they were seen with; the blocked projects and groups; and the approved groups and projects. A group holds at most 25 pending projects and the configuration 500: full lists are named (full_groups, list_full) and a new project past them is refused without being listed. Empty lists for any other configuration.
+// @Description  For a configuration that admits every project of a self-managed GitLab: what it does with a project seen for the first time (new_repositories: accept, the default, or hold); the projects accepted automatically (accepted, bound to the project id they were first seen with); the projects seen for the first time and waiting for approval while new projects are held, grouped by top-level group, with the verified project and namespace ids they were seen with; the blocked projects and groups; and the approved groups and projects. A group holds at most 25 pending projects and the configuration 500: full lists are named (full_groups, list_full) and a new project past them is refused without being listed. Empty lists for any other configuration.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -109,14 +127,26 @@ func (h *CIAdminHandler) ListNewRepositories(w http.ResponseWriter, r *http.Requ
 
 func newRepositoriesResponse(list *cirunapp.NewRepositoryList) CINewRepositoriesResponse {
 	c := list.Config
-	resp := CINewRepositoriesResponse{AllRepositories: c.Rules.AllRepositories, AdmitNewRepositories: c.Rules.AdmitNewRepositories,
-		Pending: []CINewGroup{}, Blocked: []CIBlockedRepository{}, ApprovedGroups: append([]string{}, c.Rules.Owners...),
+	mode := cirun.NewRepositoriesAccept
+	if c.Rules.HoldsNewRepositories() {
+		mode = cirun.NewRepositoriesHold
+	}
+	resp := CINewRepositoriesResponse{AllRepositories: c.Rules.AllRepositories, NewRepositories: mode,
+		Pending: []CINewGroup{}, Accepted: []CIAcceptedProject{}, Blocked: []CIBlockedRepository{}, ApprovedGroups: append([]string{}, c.Rules.Owners...),
 		ApprovedProjects: append([]string{}, c.Rules.Repositories...), ListFull: list.ListFull,
 		FullGroups: append([]string{}, list.FullGroups...)}
 	index := map[string]int{}
 	for _, row := range list.Rows {
 		if row.State == cirun.NewRepoBlocked {
 			resp.Blocked = append(resp.Blocked, CIBlockedRepository{Kind: row.Kind, Name: row.Name, BlockedBy: row.DecidedBy, BlockedAt: row.DecidedAt})
+			continue
+		}
+		if row.Automatic() {
+			resp.Accepted = append(resp.Accepted, CIAcceptedProject{Name: row.Name, Group: row.Group, FirstSeen: row.FirstSeen,
+				LastSeen: row.LastSeen, Count: row.Count, ProjectID: row.ProjectID, AcceptedAt: row.DecidedAt})
+			continue
+		}
+		if row.State != cirun.NewRepoPending {
 			continue
 		}
 		i, ok := index[row.Group]

@@ -68,6 +68,10 @@ type reminderStore interface {
 // owner's own approval, the approval emails and the channels. Without a
 // directory no approver is named and self-approval is refused; without a
 // verifier self-approval is refused (fail closed).
+// SetSelfApprovalVerifier replaces the check of an owner's own approval
+// (wired again with the re-verification gate once it exists).
+func (s *Service) SetSelfApprovalVerifier(totp TOTPVerifier) { s.totp = totp }
+
 func (s *Service) SetApprovers(dir ApproverDirectory, totp TOTPVerifier, mail ApprovalMailer, channels ChannelNotifier, webBaseURL string) {
 	s.approvers, s.totp, s.mail, s.channels = dir, totp, mail, channels
 	s.webBaseURL = strings.TrimRight(webBaseURL, "/")
@@ -166,10 +170,9 @@ func (s *Service) SelfApproveTarget(ctx context.Context, targetID, tenantID stri
 	if s.totp == nil {
 		return nil, ErrStepUpNotWired
 	}
-	if strings.TrimSpace(code) == "" {
-		return nil, scopedom.ErrSelfApprovalBadCode
-	}
-	if err := s.totp.VerifyFreshTOTP(ctx, actor.UserID, code); err != nil {
+	// No code: the verifier asks for a recent re-verification with any
+	// factor instead (research note 549 OD-11).
+	if err := s.totp.VerifyFreshTOTP(ctx, actor.UserID, strings.TrimSpace(code)); err != nil {
 		return nil, err
 	}
 	before := ledgerEntryOf(t, now)

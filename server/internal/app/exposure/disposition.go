@@ -7,31 +7,48 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// DispositionGate is the four-eyes rule for accepting the risk of, or marking
-// a false positive, a high or critical exposure (leaked credentials
-// included). The first approver's call stores a pending request; a different
-// approver's call for the same disposition confirms it and the caller then
-// applies the state. The requester never confirms their own request, except
-// the organization owner when nobody else can approve: that is an explicit
-// call (SelfApprove) with a reason and a fresh code from the owner's
-// authenticator app, audited Critical; a refused attempt is audited High.
-// Nothing is ever approved automatically. Lower severities apply at once.
+// DispositionGate decides who sets the disposition of a high or critical
+// exposure (accepted risk or false positive; leaked credentials included).
+// It follows the organization's finding approval levels: the false-positive
+// level for a false positive, the risk acceptance level for an accepted
+// risk. A high or critical exposure is serious, so only the level "off"
+// (the default of an organization that never chose) lets one person decide
+// alone: the state applies at once and the decision is audited High as
+// decided alone, with the rule and the level. A person who owns the
+// exposure's asset never decides alone, and without a person (no actor)
+// nothing is decided.
 //
-// Threat model: a stolen session or password of a lone owner must not be
-// enough to hide a high or critical exposure; the fresh code proves the
-// owner is present. Approving one's own request when another approver
-// exists stays refused.
+// Under "all" or "high_and_above" the four-eyes rule applies: the first
+// approver's call stores a pending request; a different approver's call for
+// the same disposition confirms it and the caller then applies the state.
+// The requester never confirms their own request, except the organization
+// owner when nobody else can approve: that is an explicit call
+// (SelfApprove) with a reason and a fresh code from the owner's
+// authenticator app, audited Critical; a refused attempt is audited High.
+// Without the levels wired, or when they cannot be read, the four-eyes rule
+// applies (fail closed). Lower severities apply at once.
+//
+// Threat model: under a level that asks for a second person, a stolen
+// session or password of a lone owner must not be enough to hide a high or
+// critical exposure; the fresh code proves the owner is present. Approving
+// one's own request when another approver exists stays refused. Under the
+// level "off" the organization chose (or kept) one person: the route still
+// requires the approver permissions, and every decision made alone is
+// audited and listed.
 //
 // Design: server/docs/architecture/finding-status-lifecycle.md ("Four-eyes on
 // exposure dispositions").
 type DispositionGate struct {
 	repo   exposuredom.DispositionRepository
+	levels ApprovalLevelReader
 	totp   TOTPVerifier
 	audit  *auditapp.AuditService
 	logger *logger.Logger
@@ -56,6 +73,16 @@ type SelfApproval struct {
 	Requested bool
 	Code      string
 }
+
+// ApprovalLevelReader reads the organization's finding approval settings
+// (their false-positive and risk acceptance levels).
+type ApprovalLevelReader interface {
+	GetFindingApprovalSettings(ctx context.Context, tenantID string) (*tenantdom.FindingApprovalSettings, error)
+}
+
+// SetApprovalLevels wires the organization's approval levels. Without them
+// every high or critical disposition needs a second approver (fail closed).
+func (g *DispositionGate) SetApprovalLevels(r ApprovalLevelReader) { g.levels = r }
 
 // SetTOTP wires the authenticator check of an owner's own approval. Without
 // it an own approval is refused (fail closed).
@@ -83,6 +110,9 @@ type DispositionInput struct {
 type DispositionDecision struct {
 	// Apply: set the state now. False: a request is pending.
 	Apply bool
+	// DecidedAlone: one person decided under the organization's level
+	// (no request was stored; the audit row says so).
+	DecidedAlone bool
 	// Notes to record on the state change.
 	Notes string
 	// Request is the pending request (Apply false) or the one this call
@@ -112,19 +142,85 @@ func (g *DispositionGate) Decide(ctx context.Context, in DispositionInput) (Disp
 	if err != nil {
 		return DispositionDecision{}, err
 	}
+	if pending != nil && pending.RequestedState != in.State {
+		return DispositionDecision{}, exposuredom.ErrDispositionConflict
+	}
+	if !in.SelfApprove && (pending == nil || pending.IsRequestedBy(in.ActorID)) {
+		rule, level, alone, err := g.mayDecideAlone(ctx, in)
+		if err != nil {
+			return DispositionDecision{}, err
+		}
+		if alone {
+			return g.decideAlone(ctx, in, pending, rule, level)
+		}
+	}
 	if pending == nil {
 		if in.SelfApprove {
 			return DispositionDecision{}, exposuredom.ErrNoPendingDisposition
 		}
 		return g.request(ctx, in)
 	}
-	if pending.RequestedState != in.State {
-		return DispositionDecision{}, exposuredom.ErrDispositionConflict
-	}
 	if in.SelfApprove {
 		return g.selfApprove(ctx, in, pending)
 	}
 	return g.approve(ctx, in, pending)
+}
+
+// mayDecideAlone answers whether the actor sets this disposition alone
+// under the organization's level: the rule read (fp_approval or
+// accept_approval), its level in force, and the answer. A high or critical
+// exposure is serious, so only the level "off" lets one person decide; a
+// person who owns the exposure's asset never does. Not wired: no.
+func (g *DispositionGate) mayDecideAlone(ctx context.Context, in DispositionInput) (string, string, bool, error) {
+	if g.levels == nil {
+		return "", "", false, nil
+	}
+	settings, err := g.levels.GetFindingApprovalSettings(ctx, in.TenantID.String())
+	if err != nil {
+		return "", "", false, fmt.Errorf("read the organization's approval levels: %w", err)
+	}
+	if settings == nil {
+		return "", "", false, nil
+	}
+	now := time.Now()
+	rule, level := "fp_approval", settings.EffectiveFPApproval(now)
+	if in.State == exposuredom.StateAccepted {
+		rule, level = "accept_approval", settings.EffectiveAcceptApproval(now)
+	}
+	if approvalpolicy.LevelNeedsSecond(level, true) {
+		return rule, level, false, nil
+	}
+	if assetID := in.Event.AssetID(); assetID != nil && !assetID.IsZero() {
+		owner, err := g.repo.IsAssetOwner(ctx, in.TenantID, *assetID, in.ActorID)
+		if err != nil {
+			return "", "", false, err
+		}
+		if owner {
+			// A person never hides a risk on an asset they own alone.
+			return rule, level, false, nil
+		}
+	}
+	return rule, level, true, nil
+}
+
+// decideAlone applies the actor's disposition at once under the
+// organization's level. A pending request the actor made earlier (under a
+// stricter level) is decided with it, so it does not linger.
+func (g *DispositionGate) decideAlone(ctx context.Context, in DispositionInput, pending *exposuredom.DispositionRequest, rule, level string) (DispositionDecision, error) {
+	if pending != nil {
+		won, err := g.repo.Decide(ctx, in.TenantID, pending.ID, exposuredom.DispositionApproved, in.ActorID, in.Reason, false)
+		if err != nil {
+			return DispositionDecision{}, err
+		}
+		if !won {
+			return DispositionDecision{}, fmt.Errorf("%w: the request was decided by someone else", shared.ErrConflict)
+		}
+		pending.Status = exposuredom.DispositionApproved
+		by := in.ActorID
+		pending.DecidedBy = &by
+	}
+	g.recordAlone(ctx, in, pending, rule, level)
+	return DispositionDecision{Apply: true, Notes: in.Reason, Request: pending, DecidedAlone: true}, nil
 }
 
 // request stores a new pending request. It never applies: even a lone
@@ -182,9 +278,11 @@ func (g *DispositionGate) checkSelfApproval(ctx context.Context, in DispositionI
 	if strings.TrimSpace(in.Reason) == "" {
 		return exposuredom.ErrDispositionSelfApprovalNeedsReason
 	}
-	if g.totp == nil || strings.TrimSpace(in.TOTPCode) == "" {
+	if g.totp == nil {
 		return exposuredom.ErrDispositionSelfApprovalBadCode
 	}
+	// No code: the verifier asks for a recent re-verification with any
+	// factor instead (research note 549 OD-11).
 	return g.totp.VerifyFreshTOTP(ctx, in.ActorID.String(), strings.TrimSpace(in.TOTPCode))
 }
 
@@ -305,6 +403,38 @@ func (g *DispositionGate) recordRefusal(ctx context.Context, in DispositionInput
 		WithSeverity(auditdom.SeverityForAction(action))
 	if err := g.audit.LogEvent(ctx, actx, event); err != nil {
 		g.logger.Warn("failed to audit refused own approval", "error", err)
+	}
+}
+
+// recordAlone audits a disposition one person set alone, at High, with
+// decided_alone, the rule and its level (so an auditor sees nobody else
+// looked, and why).
+func (g *DispositionGate) recordAlone(ctx context.Context, in DispositionInput, req *exposuredom.DispositionRequest, rule, level string) {
+	if g.audit == nil {
+		return
+	}
+	actx := in.Audit
+	if actx.TenantID == "" {
+		actx.TenantID = in.TenantID.String()
+	}
+	if actx.ActorID == "" {
+		actx.ActorID = in.ActorID.String()
+	}
+	action := auditdom.ActionExposureDispositionDecidedAlone
+	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeExposure, in.Event.ID().String()).
+		WithResourceName(in.Event.Title()).
+		WithMessage("Disposition set by one person: the organization's level does not require a second person for it").
+		WithMetadata("requested_state", string(in.State)).
+		WithMetadata("severity", in.Event.Severity().String()).
+		WithMetadata("decided_alone", true).
+		WithMetadata("rule", rule).
+		WithMetadata("policy", level).
+		WithSeverity(auditdom.SeverityForAction(action))
+	if req != nil {
+		event = event.WithMetadata("request_id", req.ID.String())
+	}
+	if err := g.audit.LogEvent(ctx, actx, event); err != nil {
+		g.logger.Warn("failed to audit exposure disposition", "action", string(action), "error", err)
 	}
 }
 

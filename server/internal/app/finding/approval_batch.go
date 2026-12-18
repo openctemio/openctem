@@ -5,18 +5,28 @@ package finding
 // a remediation task, decided once.
 //
 // Threat model: a group must not smuggle a high-risk finding past the
-// approval it needs alone. The batch takes the highest member tier (never
-// below peer), the union of every member's exclusions (asset owners of any
-// member) and only approvers eligible for every member; each member keeps its
-// own acceptance cap (an end past a member's cap is shortened for that member
-// and shown in the preview). The caller must have every member in their data
-// scope to request, approve or reject. A member request is never approved
-// alone; an approver may leave one member out (reject it with a reason) while
-// the rest stays pending, and once applied each is an ordinary decision with
-// its own expiry and material-change check.
+// approval it needs alone. The batch takes the highest member tier under the
+// organization's levels, the union of every member's exclusions (asset owners
+// of any member) and only approvers eligible for every member; each member
+// keeps its own acceptance cap (an end past a member's cap is shortened for
+// that member and shown in the preview). The caller must have every member in
+// their data scope to request, approve or reject.
+//
+// Decided alone (owner decision 2026-12-17, research note 549 F22): when the
+// levels let the requester decide every member alone (a person's session
+// holding findings:approve, no member on an asset they own, never automation
+// or an AI agent; approvalpolicy.Evaluate), the group is decided alone too:
+// the batch is recorded with tier single, decided by its requester, and every
+// member is applied at once as a single-person decision (single_person, the
+// decided-alone digest and second look include them). As soon as one member
+// needs a second person, the whole group waits for one (peer or above) as
+// before; an approver may then leave one member out (reject it with a
+// reason) while the rest stays pending, and once applied each is an ordinary
+// decision with its own expiry and material-change check.
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -80,6 +90,9 @@ type GroupExceptionInput struct {
 	Justification   string
 	ExpiresAt       *time.Time
 	RequestedBy     shared.ID
+	// CanApprove: the requester holds findings:approve through a person's
+	// session; without it the group is never decided alone.
+	CanApprove bool
 }
 
 // Skip reasons of a member left out of a group exception.
@@ -111,6 +124,9 @@ type GroupExceptionPreview struct {
 	Members  []GroupExceptionMember
 	Included int
 	Skipped  int
+	// DecidedAlone: the levels let the requester decide every member alone;
+	// the request applies at once (Result.Tier is single).
+	DecidedAlone bool
 }
 
 // memberPlan is one included member with its evaluation.
@@ -191,7 +207,7 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 			preview.Members = append(preview.Members, m)
 			continue
 		}
-		ev, err := s.evaluateFindingRequest(ctx, f, kind, in.RequestedBy, false, false, in.RequestedBy)
+		ev, err := s.evaluateFindingRequest(ctx, f, kind, in.RequestedBy, false, in.CanApprove, in.RequestedBy)
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -212,7 +228,42 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 		return preview, nil, reason, fmt.Errorf("%w: no finding of this task can take this exception", shared.ErrValidation)
 	}
 	preview.Result = approvalpolicy.Combine(org.policy, org.poolConfigured, results)
+	if in.CanApprove && allDecidedAlone(plans) {
+		preview.DecidedAlone = true
+		preview.Result = decidedAloneResult(preview.Result, plans)
+	}
 	return preview, plans, reason, nil
+}
+
+// allDecidedAlone reports whether the requester may decide every member alone.
+func allDecidedAlone(plans []memberPlan) bool {
+	for _, p := range plans {
+		if !p.ev.result.SinglePerson() {
+			return false
+		}
+	}
+	return len(plans) > 0
+}
+
+// decidedAloneResult is the group result when every member is decided alone:
+// tier single, no approver, the longest note a member asks for.
+func decidedAloneResult(res approvalpolicy.Result, plans []memberPlan) approvalpolicy.Result {
+	res.Tier, res.Floor, res.Required = approvalpolicy.TierSingle, approvalpolicy.TierSingle, 0
+	res.SecurityPool, res.PoolFallback = false, false
+	res.Eligible, res.EligiblePool = nil, nil
+	res.MinNoteLength = 0
+	reasons := res.Reasons[:0:0]
+	for _, r := range res.Reasons {
+		if r != approvalpolicy.ReasonNoEligibleApprover && r != approvalpolicy.ReasonNotEnoughApprovers && r != approvalpolicy.ReasonPoolFallback {
+			reasons = append(reasons, r)
+		}
+	}
+	res.Reasons = reasons
+	for _, p := range plans {
+		res.MinNoteLength = max(res.MinNoteLength,
+			noteRequired(true, p.ev.facts, p.ev.org.policy.EPSS(), p.ev.result.MinNoteLength))
+	}
+	return res
 }
 
 // memberEnd is a member's acceptance end: the requested end (or the 90-day
@@ -247,6 +298,11 @@ func (s *VulnerabilityService) PreviewGroupException(ctx context.Context, in Gro
 type GroupExceptionResult struct {
 	Batch   *vulnerability.ApprovalBatch
 	Preview *GroupExceptionPreview
+	// DecidedAlone: the requester decided the group alone; Applied members
+	// moved at once, Canceled ones could no longer make the move.
+	DecidedAlone bool
+	Applied      int
+	Canceled     []shared.ID
 }
 
 // RequestGroupException creates a group exception: one pending batch and a
@@ -261,8 +317,13 @@ func (s *VulnerabilityService) RequestGroupException(ctx context.Context, in Gro
 		return nil, err
 	}
 	res := preview.Result
-	// A group is always decided by another person: it always needs a note.
-	if need := noteRequired(false, approvalpolicy.Facts{}, 0, res.MinNoteLength); noteLength(in.Justification) < need {
+	// A group another person decides always needs a note; one decided alone
+	// needs the longest note a member asks for (decidedAloneResult).
+	need := res.MinNoteLength
+	if !preview.DecidedAlone {
+		need = noteRequired(false, approvalpolicy.Facts{}, 0, res.MinNoteLength)
+	}
+	if noteLength(in.Justification) < need {
 		return nil, fmt.Errorf("%w: this exception needs a note of at least %d characters (%s)", shared.ErrValidation, need, strings.ToLower(res.Tier.Label()))
 	}
 	now := time.Now()
@@ -295,9 +356,120 @@ func (s *VulnerabilityService) RequestGroupException(ctx context.Context, in Gro
 	if err := store.CreateBatch(ctx, b, members); err != nil {
 		return nil, err
 	}
+	if preview.DecidedAlone {
+		return s.decideGroupAlone(ctx, store, in, b, plans, preview)
+	}
 	s.notifyBatchApprovers(ctx, b, res)
 	return &GroupExceptionResult{Batch: b, Preview: preview}, nil
 }
+
+// decideGroupAlone applies a group the requester may decide alone: the
+// batch is signed off by its requester (tier single, no other approval) and
+// every member is applied as a single-person decision in one transaction.
+// A member whose finding can no longer make the move is canceled; the
+// others still apply. The levels and the finding facts are evaluated again
+// under the batch's row lock: when a member now needs a second person,
+// nothing is written by the requester, the batch is canceled and the group
+// is requested again for another person to decide (the tier the policy
+// gives now).
+func (s *VulnerabilityService) decideGroupAlone(ctx context.Context, store batchStore, in GroupExceptionInput, b *vulnerability.ApprovalBatch,
+	plans []memberPlan, preview *GroupExceptionPreview,
+) (*GroupExceptionResult, error) {
+	requester := b.RequestedBy
+	kind, _ := kindOfStatus(b.RequestedStatus)
+	byFinding := make(map[shared.ID]memberPlan, len(plans))
+	findings := make([]*vulnerability.Finding, 0, len(plans))
+	for _, p := range plans {
+		byFinding[p.f.ID()] = p
+		findings = append(findings, p.f)
+	}
+	cands, err := s.lifecycleCandidates(ctx, b.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	finish := func(a *vulnerability.Approval) (*vulnerability.FindingActivity, bool, error) {
+		p, ok := byFinding[a.FindingID]
+		if !ok {
+			return nil, false, nil
+		}
+		// A finding that can no longer make the move is canceled, not an error.
+		if canMove := approvalMoveError(ctx, cands, p.f, requester, b.RequestedStatus) == nil; !canMove {
+			return nil, false, nil
+		}
+		if kind == approvalpolicy.KindAccepted {
+			if p.end == nil || !p.end.After(time.Now()) {
+				return nil, false, nil
+			}
+			a.ExpiresAt = p.end
+		}
+		a.DecisionFacts = factsJSON(p.ev.facts)
+		if err := a.ApproveSinglePerson(requester); err != nil {
+			return nil, false, err
+		}
+		level := p.ev.org.fpLevel
+		if kind == approvalpolicy.KindAccepted {
+			level = p.ev.org.acceptLevel
+		}
+		entry, err := vulnerability.NewFindingActivity(a.TenantID, a.FindingID, vulnerability.ActivityApprovalApproved,
+			&requester, vulnerability.ActorTypeUser, map[string]any{
+				secondLookApprovalKey: a.ID.String(), activityBatchIDKey: b.ID.String(), activityRequestedStatusKey: a.RequestedStatus,
+				activityApprovedByKey: requester.String(), activityTierKey: string(approvalpolicy.TierSingle),
+				"single_person": true, "level": level,
+			}, vulnerability.SourceAPI, nil)
+		return entry, err == nil, err
+	}
+	// Judged again under the row lock: the levels or a member's facts may
+	// have changed since the preview.
+	decide := func([]approvalpolicy.Signoff) (bool, error) {
+		for _, p := range plans {
+			ev, err := s.evaluateFindingRequest(ctx, p.f, kind, requester, false, true, requester)
+			if err != nil {
+				return false, err
+			}
+			if !ev.result.SinglePerson() {
+				return false, errGroupNoLongerAlone
+			}
+		}
+		return true, nil
+	}
+	out, applied, canceled, err := store.SignOffBatch(s.ticketSyncCtx(ctx, b.TenantID, findings), b.TenantID, b.ID, requester,
+		SignoffRecord{UserID: requester}, decide, finish)
+	if errors.Is(err, errGroupNoLongerAlone) {
+		// Raced with a raised level or a member that became material: a
+		// second person decides, as a normal group request.
+		if _, cerr := store.CloseBatch(ctx, b.TenantID, b.ID, requester, vulnerability.ApprovalStatusCanceled, ""); cerr != nil {
+			return nil, cerr
+		}
+		in.CanApprove = false
+		return s.RequestGroupException(ctx, in)
+	}
+	if err != nil {
+		return nil, err
+	}
+	moved := make([]*vulnerability.Finding, 0, len(findings))
+	for _, f := range findings {
+		if !slices.Contains(canceled, f.ID()) {
+			moved = append(moved, f)
+		}
+	}
+	if applied > 0 {
+		s.afterApplied(ctx, b.TenantID, requester.String(), moved, b.RequestedStatus)
+	}
+	return &GroupExceptionResult{Batch: out, Preview: preview, DecidedAlone: true, Applied: applied, Canceled: canceled}, nil
+}
+
+// Keys of an approval activity decided alone.
+const (
+	activityApprovedByKey = "approved_by"
+	activityBatchIDKey    = "batch_id"
+	activityTierKey       = "tier"
+	// activityRequestedStatusKey names the status asked for.
+	activityRequestedStatusKey = "requested_status"
+)
+
+// errGroupNoLongerAlone: a member of a group the requester was deciding
+// alone now needs a second person (internal; the group is requested again).
+var errGroupNoLongerAlone = errors.New("group exception: a member now needs a second person")
 
 // notifyBatchApprovers tells the people who may decide a group exception
 // (in-app; the task title and the count, never the note).

@@ -111,7 +111,47 @@ func (s *Service) ResolveRepositoryPolicy(ctx context.Context, tenantID, assetID
 	if err != nil {
 		return cirun.Resolution{}, fmt.Errorf("load gate policies: %w", err)
 	}
-	return cirun.Resolve(ps, s.now().UTC()), nil
+	return cirun.ResolveOn(s.builtinPolicy(ctx, tenantID, ps), ps, s.now().UTC()), nil
+}
+
+// BuiltinGatePolicy is the organization's built-in policy
+// (cirun.BuiltinGatePolicy): warn until the gate judged its pipelines under
+// the built-in mode, enforce from then on.
+func (s *Service) BuiltinGatePolicy(ctx context.Context, tenantID shared.ID) cirun.GatePolicy {
+	return cirun.BuiltinGatePolicy(s.judgedUnderBuiltin(ctx, tenantID))
+}
+
+// builtinPolicy is BuiltinGatePolicy for a resolution over ps: when the
+// organization's own policy sets the mode the built-in mode decides nothing
+// and the verdicts are not read.
+func (s *Service) builtinPolicy(ctx context.Context, tenantID shared.ID, ps []cirun.GatePolicy) cirun.GatePolicy {
+	for _, p := range ps {
+		if p.ScopeType == cirun.ScopeTenant && p.Enabled && p.Sets(cirun.FieldMode) {
+			return cirun.DefaultGatePolicy()
+		}
+	}
+	return s.BuiltinGatePolicy(ctx, tenantID)
+}
+
+// SetBuiltinVerdicts wires the reader that tells whether the gate judged an
+// organization under the built-in mode. Without it the built-in policy is
+// enforced for everyone (the behavior before warn became the default).
+func (s *Service) SetBuiltinVerdicts(r cirun.BuiltinVerdictReader) { s.builtinVerdicts = r }
+
+// judgedUnderBuiltin reports whether the gate judged the tenant's pipelines
+// under the built-in mode. Without a reader, or when it fails, the answer is
+// yes (enforce, the mode the organization had before): never a silent
+// switch to warn.
+func (s *Service) judgedUnderBuiltin(ctx context.Context, tenantID shared.ID) bool {
+	if s.builtinVerdicts == nil {
+		return true
+	}
+	judged, err := s.builtinVerdicts.GateJudgedUnderBuiltin(ctx, tenantID)
+	if err != nil {
+		s.log.Warn("ci gate built-in mode: verdicts not read, enforce kept", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		return true
+	}
+	return judged
 }
 
 // Evaluate judges the run against the policy and stores the verdict. A run

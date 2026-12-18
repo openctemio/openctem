@@ -32,7 +32,7 @@ The asset must be in the caller's data scope (404 otherwise); the findings count
 
 1. Nothing is lowered: applied as before.
 2. Lowered, and no open P0/P1 would drop: applied, no reason needed.
-3. Lowered, and an open P0/P1 would drop: a reason is required (400 without one). The approval policy is evaluated on the worst finding that would drop, with the organization's false-positive level (`all`, `high_and_above`, `off`, plus the policy's tiers, exclusions and security pool), exactly as for a false positive:
+3. Lowered, and an open P0/P1 would drop: a reason is required (400 without one). The approval policy is evaluated on the worst finding that would drop, with the organization's false-positive level (`all`, `high_and_above`, `off`, plus the policy's tiers, exclusions and security pool), exactly as for a false positive. An organization that never saved the level reads `off` ([finding-status-lifecycle.md](finding-status-lifecycle.md#approval-levels-false-positive-and-risk-acceptance)), so by default the caller who holds `findings:approve` and does not own the asset decides alone; a saved level is kept as saved:
    - the caller may decide alone (level allows it, they hold `findings:approve`, they do not own the asset): applied, audited as `asset_risk.lowered` at High severity with the reason and the impact;
    - otherwise the lowered fields are **not applied** and a pending request is stored (202, `pending_request` on the asset). The rest of the edit (name, description, a raised value) is applied. The people who may approve are told in-app. With no eligible approver the edit is refused (409) rather than left waiting for nobody.
 

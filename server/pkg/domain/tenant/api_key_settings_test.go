@@ -25,3 +25,15 @@ func TestAPIKeySettings(t *testing.T) {
 		t.Errorf("above the ceiling: %d", got)
 	}
 }
+
+// An organization that never chose a maximum gets the platform ceiling, so
+// a key made for an integration does not end three months later (research
+// note 549 U13); a shorter saved maximum is kept.
+func TestAPIKeySettings_NeverChosenIsTheCeiling(t *testing.T) {
+	if got := (APIKeySettings{}).EffectiveMaxLifetimeDays(); got != 365 {
+		t.Fatalf("never chosen: %d days, want the 365-day ceiling", got)
+	}
+	if got := (APIKeySettings{MaxLifetimeDays: 90}).EffectiveMaxLifetimeDays(); got != 90 {
+		t.Fatalf("saved 90: %d", got)
+	}
+}

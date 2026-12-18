@@ -12,6 +12,7 @@ package suppression
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -158,6 +159,49 @@ func (s *Service) approveUnderPolicy(ctx context.Context, rule *Rule, input Appr
 		Rule: rule, AppliedFindings: applied.Applied, Capped: applied.Capped,
 		Pending: !complete, ApprovalsCollected: collected, ApprovalsRequired: res.Required,
 	}, nil
+}
+
+// errRuleNoLongerAlone: the policy evaluated under the rule's lock no
+// longer lets its requester decide it alone (internal: the rule stays
+// pending for another person).
+var errRuleNoLongerAlone = errors.New("suppression rule: a second person now decides it")
+
+// approveAlone approves a new rule its requester may decide alone under the
+// organization's level (tier single): the policy is evaluated again under
+// the rule's lock, the requester's sign-off is recorded and the rule applies
+// to the open findings it matches, in one transaction, audited as decided
+// alone. When the policy now asks for a second person nothing is written and
+// the rule stays pending for one.
+func (s *Service) approveAlone(ctx context.Context, rule *Rule) error {
+	repo, ok := s.repo.(signoffRepository)
+	if !ok {
+		return nil
+	}
+	requester := rule.RequestedBy()
+	// The stored version (its updated_at as the database keeps it) is the
+	// one approved.
+	stored, err := s.repo.FindByID(ctx, rule.TenantID(), rule.ID())
+	if err != nil {
+		return err
+	}
+	details := map[string]any{"tier": string(approvalpolicy.TierSingle), "approvals_required": 0, "decided_alone": true}
+	_, _, _, err = repo.ApproveWithSignoff(ctx, rule, stored.UpdatedAt(), SignoffRecord{UserID: requester},
+		func([]approvalpolicy.Signoff) (bool, error) {
+			res, err := s.policy.EvaluateRule(ctx, rule)
+			if err != nil {
+				return false, err
+			}
+			if res.Tier != approvalpolicy.TierSingle {
+				return false, errRuleNoLongerAlone
+			}
+			return true, nil
+		},
+		func() error { return rule.Approve(requester) },
+		details, MaxFindingsAppliedOnApprove)
+	if errors.Is(err, errRuleNoLongerAlone) {
+		return nil
+	}
+	return err
 }
 
 // ApprovalRefusal tells, before anyone clicks, why viewer cannot approve the

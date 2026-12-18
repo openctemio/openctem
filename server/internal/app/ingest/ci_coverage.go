@@ -31,7 +31,11 @@ const (
 	evidenceBranch  = "branch"
 	evidenceScanner = "scanner"
 	evidenceTool    = "tool"
-	evidenceHeld    = "held"
+	// auditFindingIDs is the audit metadata key listing the finding ids.
+	auditFindingIDs = "finding_ids"
+	// auditFindingIDsTruncated says the listed ids were cut.
+	auditFindingIDsTruncated = "finding_ids_truncated"
+	evidenceHeld             = "held"
 )
 
 // CIRunCoverage is a judged CI run the CI service trusts to close findings.

@@ -152,10 +152,20 @@ type Request struct {
 	IP, UserAgent, Method, Path string
 }
 
+// VerifiedGovernmentDomains lists the organizations' verified domains the
+// government rule covers (every organization: the policy is platform-wide;
+// nothing of it reaches a client). An organization's own verified domain
+// lifts the rule for that domain and its subdomains, for that organization
+// only, while the DNS proof holds (research note 549 S25).
+type VerifiedGovernmentDomains interface {
+	ListVerifiedGovernmentDomains(ctx context.Context) ([]scopedom.NameException, error)
+}
+
 // Service reads and changes the policy.
 type Service struct {
 	store    *consolesetting.Store[Settings]
 	repo     Repository
+	verified VerifiedGovernmentDomains
 	tenants  TenantNamer
 	recorder *consolesetting.Recorder
 	policy   *scopedom.NamePolicy
@@ -177,6 +187,10 @@ func NewService(settings platformsetting.Repository, repo Repository, tenants Te
 		recorder: recorder, policy: policy, envNames: envNames, managed: managed, now: time.Now,
 		log: log.With("service", "scope_blocked_names")}
 }
+
+// SetVerifiedDomains wires the organizations' verified domains (nil: only
+// a platform owner's exceptions lift the rule).
+func (s *Service) SetVerifiedDomains(v VerifiedGovernmentDomains) { s.verified = v }
 
 // SetClock replaces the clock (tests).
 func (s *Service) SetClock(now func() time.Time) {
@@ -213,8 +227,38 @@ func (s *Service) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if s.verified != nil {
+		// An unreadable list keeps only the platform's exceptions (the rule
+		// stays on for those names: fail closed).
+		domains, err := s.verified.ListVerifiedGovernmentDomains(ctx)
+		if err != nil {
+			s.log.Warn("verified government domains unreadable; only the platform's exceptions apply", "error", logger.SanitizeError(err))
+		} else {
+			live = append(live, verifiedExceptions(domains, s.now())...)
+		}
+	}
 	s.policy.Set(scopedom.NameSnapshot{GovernmentRuleOff: !st.RuleOn(), Names: st.Names, Exceptions: live})
 	return nil
+}
+
+// verifiedDomainHorizon is how far ahead a verified domain's exception runs:
+// it holds while the proof does, and every refresh rebuilds it.
+const verifiedDomainHorizon = 24 * time.Hour
+
+// verifiedExceptions keeps the verified domains an exception may name (under
+// a government suffix, never the suffix itself) as exceptions for their
+// organization, covering their subdomains.
+func verifiedExceptions(domains []scopedom.NameException, now time.Time) []scopedom.NameException {
+	out := make([]scopedom.NameException, 0, len(domains))
+	for _, d := range domains {
+		name, err := scopedom.NormalizeExceptionName(d.Name)
+		if err != nil || d.TenantID.IsZero() {
+			continue
+		}
+		out = append(out, scopedom.NameException{TenantID: d.TenantID, Name: name, Subdomains: true,
+			ExpiresAt: now.Add(verifiedDomainHorizon), VerifiedDomain: true})
+	}
+	return out
 }
 
 // View is the policy as the console shows it.

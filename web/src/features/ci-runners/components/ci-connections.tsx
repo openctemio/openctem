@@ -47,7 +47,13 @@ import {
   useTrustRefusals,
 } from '../api/use-ci'
 import { PROVIDER_LABEL, joinList } from '../lib/ci'
-import { configNames, refusalsOf, type FixRules, type RefusalFix } from '../lib/connect'
+import {
+  configNames,
+  isNewRepositoryFix,
+  refusalsOf,
+  type FixRules,
+  type RefusalFix,
+} from '../lib/connect'
 import type { CITokenRefusal, CITrustConfig } from '../types'
 import { CIRequireOIDC } from './ci-require-oidc'
 import { CINewRepositories } from './ci-new-repositories'
@@ -197,7 +203,7 @@ export function CIConnections() {
           fix={fix}
           onFix={(f) => {
             setFix(f)
-            setSheetTab('rules')
+            setSheetTab(isNewRepositoryFix(f) ? 'newRepos' : 'rules')
           }}
           onClose={() => {
             setFix(null)
@@ -213,7 +219,7 @@ export function CIConnections() {
           onClose={() => setRefusedParam('')}
           onFix={(r, f) => {
             const c = targetOf(r)
-            if (c) openConfig(c, 'rules', f)
+            if (c) openConfig(c, isNewRepositoryFix(f) ? 'newRepos' : 'rules', f)
           }}
           canFix={(r) => !!targetOf(r)}
           rulesOf={(r) => targetOf(r)?.rules}
@@ -501,7 +507,21 @@ function TrustSheet({
           </p>
         )
       ) : shown === 'newRepos' ? (
-        <CINewRepositories config={config} canWrite={canWrite} onChanged={onChanged} />
+        <CINewRepositories
+          key={fix && isNewRepositoryFix(fix) ? `${fix.kind}:${fix.value}` : 'list'}
+          config={config}
+          canWrite={canWrite}
+          onChanged={onChanged}
+          ask={
+            fix && isNewRepositoryFix(fix)
+              ? {
+                  decision: 'approve',
+                  kind: fix.kind === 'approveGroup' ? 'group' : 'project',
+                  name: fix.value,
+                }
+              : undefined
+          }
+        />
       ) : shown === 'scope' ? (
         <div className="text-sm">
           <CITrustScopeEntries config={config} onChanged={onChanged} />
