@@ -12,10 +12,19 @@ package bootstrapadmin
 //
 //	bootstrap-admin connector-token                 # mint, record, print
 //	bootstrap-admin connector-token -if-missing     # nothing when a connector is designated
+//	bootstrap-admin connector-token -if-missing -optional \
+//	    -from-env TENABLE_CONNECTOR_ENROLLMENT_TOKEN -ttl 720h
+//	    # register the token the installer generated (the installers' form)
+//
+// With -from-env the token is the one the installer generated and gave the
+// connector container (octe_ and 49 letters or digits): its keyed hash is
+// stored, nothing is printed, and a run with the same value finds it stored
+// and changes nothing, so installers run it at every start.
 //
 // It refuses an installation with no organization yet (create it, then run
 // again) and one with more than one organization ("This platform" is for a
-// single organization; organizations use a connector of their own). It
+// single organization; organizations use a connector of their own); with
+// -optional it says so and succeeds, so an installer step does not fail. It
 // needs DATABASE_URL (or DB_*) and the API's APP_ENCRYPTION_KEY (and
 // SENSOR_KEY_PEPPER when the API sets one).
 
@@ -27,6 +36,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -61,8 +71,17 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 	name := fs.String("name", "platform-tenable-sc", "Name of the token (the connector proposes its own name when it pairs)")
 	ttl := fs.Duration("ttl", 24*time.Hour, "Lifetime of the token, 1h to 720h")
 	ifMissing := fs.Bool("if-missing", false, "Print nothing and succeed when a connector is already designated")
+	fromEnv := fs.String("from-env", "", "Register the token in this environment variable instead of minting one")
+	optional := fs.Bool("optional", false, "Succeed with a notice when the installation does not fit \"This platform\" (no organization yet, or several)")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	var given string
+	if *fromEnv != "" {
+		if given = strings.TrimSpace(os.Getenv(*fromEnv)); given == "" {
+			fmt.Fprintf(stderr, "connector-token: %s is empty\n", *fromEnv)
+			return 2
+		}
 	}
 	key := os.Getenv("APP_ENCRYPTION_KEY")
 	if key == "" {
@@ -90,6 +109,10 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 	log := logger.New(logger.Config{Level: toolLogLevel, Format: toolLogFormat, Output: stderr})
 
 	tenantID, owner, rc := singleOrganization(ctx, pdb, stderr)
+	if rc == exitConnectorNotApplicable && *optional {
+		fmt.Fprintln(stderr, "connector-token: nothing registered; the installation's Tenable.sc connector stays idle.")
+		return 0
+	}
 	if rc != 0 {
 		return rc
 	}
@@ -115,11 +138,25 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 	}
 	svc.SetEnrollmentTokens(pairings)
 	svc.SetAudit(auditapp.NewAuditService(postgres.NewAuditRepository(pdb), log))
-	view, err := svc.CreateEnrollmentToken(ctx, sensorpairing.Actor{TenantID: tenantID, UserID: owner,
-		Email: "system: installer (bootstrap-admin connector-token)"}, sensorpairing.CreateEnrollmentTokenInput{
+	actor := sensorpairing.Actor{TenantID: tenantID, UserID: owner, Email: "system: installer (bootstrap-admin connector-token)"}
+	in := sensorpairing.CreateEnrollmentTokenInput{
 		Name: *name, TTL: *ttl, MaxUses: 1, SensorType: sensordom.SensorTypeWorker, GrantProfile: bundledConnectorProfile,
 		Labels: map[string]string{"openctem.io/role": "bundled-connector"},
-	})
+	}
+	var view *sensorpairing.EnrollmentTokenView
+	if given != "" {
+		var existing bool
+		view, existing, err = svc.RegisterEnrollmentToken(ctx, actor, in, given)
+		if err != nil {
+			fmt.Fprintf(stderr, "connector-token: %v\n", err)
+			return 1
+		}
+		if existing {
+			return registeredAlready(ctx, settings, tenantID, view, stderr)
+		}
+	} else {
+		view, err = svc.CreateEnrollmentToken(ctx, actor, in)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "connector-token: %v\n", err)
 		return 1
@@ -133,10 +170,45 @@ func runConnectorToken(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "connector-token: record the token: %v\n", err)
 		return 1
 	}
+	if given != "" {
+		fmt.Fprintf(stderr, "connector-token: registered the installer's Tenable.sc connector enrollment token %s, single use, valid until %s.\n",
+			view.ID, view.ExpiresAt.Format(time.RFC3339))
+		return 0
+	}
 	fmt.Fprintf(stderr, "Tenable.sc connector enrollment token %s for the installation's organization, single use, valid until %s. Shown once:\n",
 		view.ID, view.ExpiresAt.Format(time.RFC3339))
 	fmt.Fprintln(stdout, view.Token)
 	return 0
+}
+
+// registeredAlready handles a -from-env token stored by an earlier run: it
+// is recorded again (the setting may have been replaced by a minted token
+// since), or, spent or expired without a connector, the operator is told to
+// generate a new value. The token's value is never printed.
+func registeredAlready(ctx context.Context, settings *postgres.PlatformSettingRepository, tenantID shared.ID,
+	view *sensorpairing.EnrollmentTokenView, stderr io.Writer) int {
+	switch {
+	case view.UseCount > 0:
+		// Spent (it may have expired since): the connector enrolled with it.
+		fmt.Fprintln(stderr, "connector-token: the installer's token was used; the connector enrolled with it.")
+		return 0
+	case view.State == sensordom.EnrollmentTokenActive:
+		tokID, err := shared.IDFromString(view.ID)
+		if err != nil {
+			fmt.Fprintf(stderr, "connector-token: %v\n", err)
+			return 1
+		}
+		if err := bundledconnector.RegisterToken(ctx, settings, tenantID, tokID, view.ExpiresAt); err != nil {
+			fmt.Fprintf(stderr, "connector-token: record the token: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stderr, "connector-token: the installer's token is registered and waits for the connector.")
+		return 0
+	default:
+		fmt.Fprintf(stderr, "connector-token: the installer's token is %s and was not used: put a new value "+
+			"(octe_ and 49 letters or digits) in the connector's enrollment token setting and run the installer again.\n", view.State)
+		return 1
+	}
 }
 
 // singleOrganization returns the installation's one organization and its
