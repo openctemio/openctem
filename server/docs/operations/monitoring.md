@@ -609,6 +609,23 @@ cached pages ask for assets the new build no longer has (a reload fixes it;
 many reports mean the deploy left the web in a bad state). `render` or
 `unhandled` are bugs in the web console.
 
+To find the bug, read the API log lines `web client error reported`. Each
+carries only fixed values, never a message, address, id or user detail:
+
+| Field | Values |
+|-------|--------|
+| `kind` | `chunk_load`, `render`, `unhandled`, `other` (also the metric label) |
+| `error_class` | `Error`, `TypeError`, `ReferenceError`, `SyntaxError`, `RangeError`, `ChunkLoadError`, `NetworkError` (a request that could not reach the server), `other`, or `none` |
+| `route` | the page's route template, such as `/findings/[id]` (never the address); `unknown` when the report did not have that shape, `none` when absent (a page built before the field) |
+| `web_version` | the web build, such as `v0.33.0`, or `dev`; `unknown` or `none` likewise |
+
+Group them by `route` and `web_version` (for example
+`docker logs <api> 2>&1 | grep 'web client error reported'`): several
+reports on one route from one build point at one bug; `NetworkError`
+reports spread over many routes point at the network or the API being
+unreachable, not at the console. The route and version are not metric
+labels, so the metric stays small.
+
 ### PostgresDown
 
 Postgres is unreachable (or refuses the exporter's login). `docker ps`,

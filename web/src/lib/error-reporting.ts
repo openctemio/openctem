@@ -2,8 +2,9 @@
  * Error Reporting Utility
  *
  * Errors are logged to the console in development and reported to the API
- * by kind only (`@/lib/client-errors`): no message, stack or user detail
- * leaves the browser. The operator is alerted when error kinds spike
+ * as fixed values only (`@/lib/client-errors`: kind, error class, route
+ * template, web version): no message, stack or user detail leaves the
+ * browser. The operator is alerted when error kinds spike
  * (server/docs/operations/monitoring.md, WebClientErrors).
  *
  * Usage:
@@ -60,7 +61,7 @@ export function reportError(error: Error | unknown, context?: ErrorContext): voi
   }
 
   if (level === 'error' || level === 'fatal') {
-    reportClientError(classifyError(error, 'other'))
+    reportClientError(classifyError(error, 'other'), error)
   }
 }
 
@@ -80,7 +81,7 @@ export function reportRouteError(
   if (process.env.NODE_ENV === 'development') {
     console.error(`[Route Error: ${route}]`, error)
   }
-  reportClientError(classifyError(error, 'render'))
+  reportClientError(classifyError(error, 'render'), error)
 }
 
 /**

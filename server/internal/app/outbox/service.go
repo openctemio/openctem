@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,6 +67,11 @@ type Service struct {
 	// groups holds grouped deliveries (group.go; nil: every event is sent
 	// on its own).
 	groups outboxdom.GroupRepository
+
+	// templateWarned remembers, per channel, the hash of the stored
+	// template last reported as unusable (template.go): the warning is
+	// logged once per channel and template, later messages log at debug.
+	templateWarned sync.Map
 }
 
 // SetClientFactory replaces how the provider client of one send is built

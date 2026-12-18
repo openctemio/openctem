@@ -6,6 +6,8 @@
  * messages, so what the dialog shows is what the channel gets.
  */
 
+import type { Translate } from '@/lib/api/error-message'
+
 export const DETAIL_LEVELS = ['minimal', 'standard', 'full'] as const
 export type DetailLevel = (typeof DETAIL_LEVELS)[number]
 export const DEFAULT_DETAIL_LEVEL: DetailLevel = 'standard'
@@ -33,6 +35,50 @@ export const TEMPLATE_PRESETS = [
 ] as const
 
 export type TemplatePresetId = (typeof TEMPLATE_PRESETS)[number]['id']
+
+/** A variable name as the API checks it; anything else is not shown. */
+const VARIABLE_NAME = /^[a-z0-9_]{1,40}$/
+
+/**
+ * The sentence that says what is wrong with a channel's stored layout, in
+ * the reader's language, and whether its messages fall back to the default
+ * layout (tone error) or still use it (tone muted). Null when it is fine.
+ */
+export function templateIssueNote(
+  issue: { code: string; variables?: string[]; default_layout?: boolean } | undefined,
+  t: Translate
+): { text: string; tone: 'error' | 'muted' } | null {
+  if (!issue) return null
+  const variables = (issue.variables ?? []).filter((v) => VARIABLE_NAME.test(v)).join(', ')
+  switch (issue.code) {
+    case 'old_variables':
+      return {
+        text: t(
+          'notificationTypes.message.issue.old',
+          'The message layout uses old variables: {variables}. Messages still use it. Update it before you save: use description in place of body; the link, severity marker and time are added for you.',
+          { variables }
+        ),
+        tone: 'muted',
+      }
+    case 'unknown_variables':
+      return {
+        text: t(
+          'notificationTypes.message.issue.unknown',
+          'The message layout is no longer valid: it uses variables that do not exist ({variables}). Messages use the default layout until you fix it.',
+          { variables }
+        ),
+        tone: 'error',
+      }
+    default:
+      return {
+        text: t(
+          'notificationTypes.message.issue.invalid',
+          'The message layout is no longer valid: it is too long, has too many lines or has a misplaced brace. Messages use the default layout until you fix it.'
+        ),
+        tone: 'error',
+      }
+  }
+}
 
 /** The preset a stored template matches, or custom. */
 export function presetOf(template: string | undefined): TemplatePresetId {
