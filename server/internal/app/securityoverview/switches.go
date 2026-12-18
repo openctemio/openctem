@@ -43,6 +43,13 @@ const (
 	SwitchSecondApprover     = "access.high_risk_second_approver"
 )
 
+// Console pages that hold more than one switch.
+const (
+	linkApprovals        = "/settings/approvals"
+	linkFindingLifecycle = "/settings/finding-lifecycle"
+	linkSignIn           = "/settings/sign-in"
+)
+
 // Switch groups, in display order.
 const (
 	SwitchGroupFindings = "findings"
@@ -100,32 +107,32 @@ func onOff(b bool) string {
 }
 
 var switchSpecs = []switchSpec{
-	{SwitchFPLevel, SwitchGroupFindings, string(audit.ActionFindingApprovalSettingsChanged), "/settings/approvals",
+	{SwitchFPLevel, SwitchGroupFindings, string(audit.ActionFindingApprovalSettingsChanged), linkApprovals,
 		func(s tenant.Settings, now time.Time) (string, bool) {
 			l := s.FindingApprovals.EffectiveFPApproval(now)
 			return l, l != approvalpolicy.FPLevelOff
 		}},
-	{SwitchAcceptLevel, SwitchGroupFindings, string(audit.ActionFindingApprovalSettingsChanged), "/settings/approvals",
+	{SwitchAcceptLevel, SwitchGroupFindings, string(audit.ActionFindingApprovalSettingsChanged), linkApprovals,
 		func(s tenant.Settings, now time.Time) (string, bool) {
 			l := s.FindingApprovals.EffectiveAcceptApproval(now)
 			return l, l != approvalpolicy.FPLevelOff
 		}},
-	{SwitchClosingMode, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), "/settings/finding-lifecycle",
+	{SwitchClosingMode, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), linkFindingLifecycle,
 		func(s tenant.Settings, now time.Time) (string, bool) {
 			m := s.Closure.EffectiveAt(now).EffectiveMode()
 			return string(m), m != tenant.ClosingModeAuto
 		}},
-	{SwitchCriticalAutoClose, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), "/settings/finding-lifecycle",
+	{SwitchCriticalAutoClose, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), linkFindingLifecycle,
 		// Off is the safer side and the default: listed, never "tightened".
 		func(s tenant.Settings, now time.Time) (string, bool) {
 			return onOff(s.Closure.EffectiveAt(now).CriticalAutoClose), false
 		}},
-	{SwitchProofToClose, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), "/settings/finding-lifecycle",
+	{SwitchProofToClose, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), linkFindingLifecycle,
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			p := s.Closure.EffectiveProofToClose()
 			return string(p), p != tenant.ProofNone
 		}},
-	{SwitchRetestAutoResolve, SwitchGroupFindings, string(audit.ActionTenantRetestUpdated), "/settings/finding-lifecycle",
+	{SwitchRetestAutoResolve, SwitchGroupFindings, string(audit.ActionTenantRetestUpdated), linkFindingLifecycle,
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			on := s.Retest.EffectiveAutoResolve()
 			return onOff(on), !on
@@ -174,20 +181,20 @@ var switchSpecs = []switchSpec{
 			d := s.APIKeys.EffectiveMaxLifetimeDays()
 			return itoa(d), d < tenant.DefaultAPIKeyMaxLifetimeDays
 		}},
-	{SwitchJoinApproval, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), "/settings/sign-in",
+	{SwitchJoinApproval, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), linkSignIn,
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			return onOff(s.Security.JITRequiresApproval), s.Security.JITRequiresApproval
 		}},
-	{SwitchExternalAccessEnd, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), "/settings/sign-in",
+	{SwitchExternalAccessEnd, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), linkSignIn,
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			return onOff(s.Security.ExternalAccessEndRequired), s.Security.ExternalAccessEndRequired
 		}},
-	{SwitchSecondApprover, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), "/settings/approvals",
+	{SwitchSecondApprover, SwitchGroupAccess, string(audit.ActionTenantSettingsUpdated), linkApprovals,
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			on := s.Security.HighRiskSecondApprover
 			return onOff(on), on
 		}},
-	{SwitchStepUpSensitive, SwitchGroupAccess, string(audit.ActionTenantStepUpPolicyChanged), "/settings/sign-in",
+	{SwitchStepUpSensitive, SwitchGroupAccess, string(audit.ActionTenantStepUpPolicyChanged), linkSignIn,
 		func(s tenant.Settings, _ time.Time) (string, bool) {
 			m := s.Security.EffectiveStepUp().Rule(stepup.TierSensitive).Mode
 			return string(m), m != stepup.ModeOff
