@@ -29,8 +29,10 @@ import (
 	"github.com/openctemio/contract/transfer/bundle"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/openctemio/openctem/server/internal/app/feedpin"
 	bp "github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
 	"github.com/openctemio/openctem/server/pkg/feedsign"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	feed "github.com/openctemio/openctem/server/pkg/programfeed"
 )
 
@@ -228,13 +230,30 @@ func (i *Importer) trust(a *chunkApplier) func(context.Context, []byte) (bundle.
 }
 
 // signedFetcher returns the fetcher of the signed stream (built once:
-// its circuit breakers and counters persist across runs).
+// its circuit breakers persist across runs). It reads the newest release;
+// a run downloads through pinnedFetcher.
 func (i *Importer) signedFetcher() (*transfer.Fetcher, error) {
 	i.fetchMu.Lock()
 	defer i.fetchMu.Unlock()
 	if i.fetcher != nil {
 		return i.fetcher, nil
 	}
+	f, err := i.newFetcher(i.signedOrigins())
+	if err != nil {
+		return nil, err
+	}
+	if i.transfer.Registerer != nil {
+		if err := i.meter.Register(i.transfer.Registerer, "openctem", FeedV2); err != nil {
+			i.log.Warn("program feed: fetcher metrics not registered", "error", err)
+		}
+	}
+	i.meter.Track(f)
+	i.fetcher = f
+	return f, nil
+}
+
+// signedOrigins are the release URLs, then the bundle directory.
+func (i *Importer) signedOrigins() []transfer.Origin {
 	origins := make([]transfer.Origin, 0, len(i.transfer.URLs)+1)
 	for _, u := range i.transfer.URLs {
 		origins = append(origins, transfer.Origin{URL: u})
@@ -242,18 +261,59 @@ func (i *Importer) signedFetcher() (*transfer.Fetcher, error) {
 	if dir, ok := i.source.(DirSource); ok && dir != "" {
 		origins = append(origins, transfer.Origin{Dir: string(dir), Name: "local"})
 	}
-	f, err := transfer.New(transfer.Config{Origins: origins, Client: i.transfer.Client,
-		CacheDir: filepath.Join(i.transfer.CacheDir, "programfeed"), Logger: i.slogger(), UserAgent: "openctem-programfeed/1"})
+	return origins
+}
+
+// cacheDir is the signed fetchers' cache directory (verified chunks,
+// shared by digest across releases).
+func (i *Importer) cacheDir() string { return filepath.Join(i.transfer.CacheDir, "programfeed") }
+
+func (i *Importer) newFetcher(origins []transfer.Origin) (*transfer.Fetcher, error) {
+	return transfer.New(transfer.Config{Origins: origins, Client: i.transfer.Client,
+		CacheDir: i.cacheDir(), Logger: i.slogger(), UserAgent: "openctem-programfeed/1"})
+}
+
+// pinnedFetcher returns the fetcher of one run: pinned to the release the
+// pointer in force names, so a release published during the run does not
+// take its files away (a release URL ending in /latest/download is read
+// from <base>/download/<tag>, then from latest as a fall-back; other
+// origins keep their place). Trust is unchanged: the consumer verifies
+// every file. When the pointer cannot be read here, the run uses base and
+// fails or succeeds exactly as before.
+func (i *Importer) pinnedFetcher(ctx context.Context, base *transfer.Fetcher) *transfer.Fetcher {
+	raw, err := base.Small(ctx, bundle.PointerFile, feedpin.MaxPointerBytes)
 	if err != nil {
-		return nil, err
+		return base
 	}
-	if i.transfer.Registerer != nil {
-		if err := f.Register(i.transfer.Registerer, "openctem", FeedV2); err != nil {
-			i.log.Warn("program feed: fetcher metrics not registered", "error", err)
-		}
+	seq, err := feedpin.PointerSequence(raw)
+	if err != nil {
+		i.log.Warn("program feed: release not pinned", "error", logger.SanitizeError(err))
+		return base
 	}
-	i.fetcher = f
-	return f, nil
+	tag := feedpin.Tag(seq)
+	i.fetchMu.Lock()
+	defer i.fetchMu.Unlock()
+	if i.pinned != nil && i.pinnedTag == tag {
+		return i.pinned
+	}
+	origins, ok := feedpin.Origins(i.signedOrigins(), tag)
+	if !ok {
+		return base
+	}
+	f, err := i.newFetcher(origins)
+	if err != nil {
+		i.log.Warn("program feed: release not pinned", "error", err)
+		return base
+	}
+	if i.pinnedUntrack != nil {
+		i.pinnedUntrack()
+	}
+	// The previous release's revalidation copies are never asked for again.
+	if err := feedpin.DropConditionalCache(i.cacheDir()); err != nil {
+		i.log.Warn("program feed: conditional cache not cleared", "error", err)
+	}
+	i.pinned, i.pinnedTag, i.pinnedUntrack = f, tag, i.meter.Track(f)
+	return f
 }
 
 // useV2 reports whether the signed stream reads v2: always when release
@@ -297,6 +357,7 @@ func (i *Importer) importV2(ctx context.Context) (*Result, error) {
 		if ferr != nil {
 			return nil, ferr
 		}
+		f = i.pinnedFetcher(ctx, f)
 		if c, err = i.newConsumer(f, a, i.trust(a), nil); err != nil {
 			return nil, err
 		}
