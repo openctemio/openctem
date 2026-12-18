@@ -108,7 +108,7 @@ export function ReasonConfirmDialog({
                 id="reason-confirm-reason"
                 rows={3}
                 maxLength={maxLength}
-                required
+                aria-required="true"
                 autoFocus
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
