@@ -28,11 +28,6 @@ func TestSelfApprovalPathsAnswerStepUpRequired(t *testing.T) {
 		"scan window override": func(w http.ResponseWriter) {
 			(&ScanWindowHandler{logger: logger.NewNop()}).handleError(w, refusal)
 		},
-		"sign-in method change": func(w http.ResponseWriter) {
-			if !writeAuthTableError(w, refusal) {
-				t.Error("the auth error table did not answer a re-verification refusal")
-			}
-		},
 	}
 	for name, run := range paths {
 		t.Run(name, func(t *testing.T) {

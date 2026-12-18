@@ -106,10 +106,6 @@ func ssoEnforcementDenied(method sessiondom.AuthMethod, role string, ssoEnforced
 
 // AuthService handles authentication operations.
 type AuthService struct {
-	// reverify is the session re-verification a sign-in method change takes
-	// when no code or password is sent (link_proof.go). Nil: a typed proof
-	// is always needed.
-	reverify shared.RecentAuthGate
 	// presets applies the starting set picked when an organization is
 	// created (optional).
 	presets ModulePresetApplier
