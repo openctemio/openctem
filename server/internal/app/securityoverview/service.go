@@ -114,6 +114,10 @@ type Overview struct {
 	Score       int          `json:"score"`
 	Counts      StatusCounts `json:"counts"`
 	Checks      []Check      `json:"checks"`
+	// Switches are the organization's tightening switches (switches.go):
+	// each blocking rule that is off by default, its state, the last change
+	// of its setting and where to change it.
+	Switches []Switch `json:"switches"`
 }
 
 // StatusCounts is how many checks have each status.
@@ -128,7 +132,15 @@ type StatusCounts struct {
 type Service struct {
 	tenants TenantReader
 	counter Counter
+	changes ChangeReader
+	results ResultPolicyReader
 	now     func() time.Time
+}
+
+// SetSwitchSources wires the last-change reader and the sensor result
+// policy reader of the switches (nil: listed without them).
+func (s *Service) SetSwitchSources(changes ChangeReader, results ResultPolicyReader) {
+	s.changes, s.results = changes, results
 }
 
 // NewService returns the service. A nil dependency omits the checks that
@@ -144,13 +156,14 @@ func (s *Service) Get(ctx context.Context, tenantID shared.ID) (*Overview, error
 	}
 	now := s.now().UTC()
 	var sec *tenant.SecuritySettings
+	var settings *tenant.Settings
 	if s.tenants != nil {
 		t, err := s.tenants.GetTenant(ctx, tenantID.String())
 		if err != nil {
 			return nil, fmt.Errorf("load organization: %w", err)
 		}
-		v := t.TypedSettings().Security
-		sec = &v
+		all := t.TypedSettings()
+		settings, sec = &all, &all.Security
 	}
 	var counts *Counts
 	if s.counter != nil {
@@ -160,7 +173,28 @@ func (s *Service) Get(ctx context.Context, tenantID shared.ID) (*Overview, error
 		}
 		counts = &c
 	}
-	return Evaluate(sec, counts, now), nil
+	out := Evaluate(sec, counts, now)
+	out.Switches = []Switch{}
+	if settings != nil {
+		var changes map[string]LastChange
+		if s.changes != nil {
+			c, err := s.changes.LastChanges(ctx, tenantID, switchActions())
+			if err != nil {
+				return nil, fmt.Errorf("read setting changes: %w", err)
+			}
+			changes = c
+		}
+		stored, mode := false, ""
+		if s.results != nil {
+			st, m, err := s.results.ResultPolicyMode(ctx, tenantID)
+			if err != nil {
+				return nil, fmt.Errorf("read result policy: %w", err)
+			}
+			stored, mode = st, m
+		}
+		out.Switches = Switches(*settings, stored, mode, changes, now)
+	}
+	return out, nil
 }
 
 func intp(n int) *int { return &n }
