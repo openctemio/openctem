@@ -37,6 +37,9 @@ const SCORE_TONE: Record<ProxyHealthState, MeterTone> = {
   quarantined: 'destructive',
 }
 
+/** How long a proxy that came back still shows when it was last quarantined. */
+const RECENT_QUARANTINE_MS = 7 * 24 * 3_600_000
+
 interface EndpointTableProps {
   poolId: string
   endpoints: ProxyEndpoint[]
@@ -134,6 +137,16 @@ export function EndpointTable({ poolId, endpoints, canWrite }: EndpointTableProp
                     : undefined
                 }
               />
+              {e.enabled &&
+                h.state !== 'quarantined' &&
+                h.last_quarantined_at &&
+                now - Date.parse(h.last_quarantined_at) < RECENT_QUARANTINE_MS && (
+                  <p className="text-xs text-muted-foreground" data-testid="proxy-last-quarantined">
+                    {t('proxyPools.lastQuarantined', 'Quarantined {ago}', {
+                      ago: agoShort(h.last_quarantined_at, now, t),
+                    })}
+                  </p>
+                )}
               {h.last_error && (
                 <p
                   className="max-w-[18rem] break-words text-xs text-muted-foreground"
