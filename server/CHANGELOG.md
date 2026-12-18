@@ -8,6 +8,67 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.33.3 (2026-12-18)
+
+### Upgrade notes
+
+#### Database migrations
+
+- Fixed: scans wait for a quarantined proxy pool instead of losing hosts (`proxy-pool-hold-and-truth.md`)
+- Added: the proxies page shows recent job faults and quarantines (`proxy-pool-hold-and-truth.md`)
+- Fixed: the "Proxy required" wording describes what is built (`proxy-pool-hold-and-truth.md`)
+
+#### API contract changes
+
+- Fixed: an unusable notification template and web console errors can be traced (`diagnosable-template-and-client-errors.md`)
+- Security: changing a proxy pool asks you to confirm your identity again (`proxy-pool-changes-need-step-up.md`)
+- Fixed: scans wait for a quarantined proxy pool instead of losing hosts (`proxy-pool-hold-and-truth.md`)
+- Added: the proxies page shows recent job faults and quarantines (`proxy-pool-hold-and-truth.md`)
+- Fixed: the "Proxy required" wording describes what is built (`proxy-pool-hold-and-truth.md`)
+
+### Security: changing a proxy pool asks you to confirm your identity again
+
+- Creating or updating a proxy pool, turning the organization default on or off, replacing its endpoints or credentials, changing one endpoint, setting a sensor's network path and deleting a pool now ask the signed-in person to confirm their identity again (`403 STEP_UP_REQUIRED`, then the console's confirmation dialog). A stolen session can no longer send every scan through a proxy of its own.
+- Always on, part of the security floor (the critical step-up tier): no organization setting turns it off. Reads, the Test button and the proxy test echo are unchanged. API keys cannot make these changes.
+- Docs: server/docs/architecture/sensor-proxies.md (also server/docs/architecture/step-up-reauth.md and server/docs/architecture/authorization-matrix.md)
+
+### Added: the proxies page shows recent job faults and quarantines
+
+- Each pool card warns when jobs in the last 24 hours lost hosts to proxy faults ("10 of 30 jobs ..."), when a proxy was quarantined in that time and is back, and when the pool has only one enabled proxy and so no failover. A proxy's row says when it was last quarantined. The pool API returns `recent_jobs` and `health.last_quarantined_at`, for the caller's own organization only.
+- Docs: server/docs/architecture/sensor-proxies.md
+
+### Fixed: an unusable notification template and web console errors can be traced
+
+- A notification channel whose message template was saved before the variable set was closed (the earlier presets with `{severity_emoji}`, `{body}`, `{url}`, `{timestamp}`) uses its template again: `{body}` reads as `{description}`, the other three render empty because the channel adds the severity marker, link and time itself. Read time only; stored templates are not changed. Saving still asks for the current variables and the error names the replacement.
+- A template that is still unusable keeps the default layout, and the log line `notification template not valid; default layout used` now gives the reason (fixed text plus variable names, never the template text), at warn once per channel and template, then at debug.
+- The channel list and the edit dialog say when a channel's template is not used or uses old variables (`message_template_issue` on the channel's `notification_extension`).
+- `POST /api/v1/client-errors` also accepts the error class (fixed list), the page's route template (such as `/findings/[id]`, never the address) and the web build version; the API checks their shape and logs them with the kind. The metric keeps the kind as its only label; body limit and rate limits are unchanged.
+- Docs: server/docs/architecture/notification-system.md, server/docs/operations/monitoring.md
+
+### Fixed: feed imports no longer fail when a new release is published mid-run
+
+- A vulnerability feed or program feed import read its chunks from the
+  newest ("latest") release. When the publisher released again during a
+  multi-minute import, the chunks named by the manifest already read were
+  gone from "latest" (HTTP 404) and the whole import was dropped until the
+  next run. A run now downloads every file from the release its pointer
+  names (`<base>/download/v1-<sequence>`), with "latest" and the mirrors as
+  fall-backs. Signature and content-hash checks are unchanged; the address
+  is never trusted.
+- Docs: server/docs/architecture/feed-transfer.md
+
+### Fixed: scans wait for a quarantined proxy pool instead of losing hosts
+
+- When every enabled proxy of a sensor's pool is quarantined, its scan, retest and validate jobs now wait until the first quarantine ends (placement reason `egress_pool_quarantined`, shown on the run page with the pool and the time) instead of going out with no proxy and failing. They are still never sent direct.
+- A proxy is no longer quarantined for transient faults: a job that ended with a few hosts as gaps, while the sensors' reports show the proxy carrying connections, lowers its score but does not take it out. A job the pool carried nothing for still quarantines it, and so do the per-connection reports of a proxy that really fails. On one test install a one-proxy pool had been quarantined about a hundred times in seven weeks this way, ending a third of its scans partial.
+- Migration `20261218151010_proxy_endpoint_last_quarantined` adds a nullable column `proxy_endpoints.last_quarantined_at` and fills it for endpoints quarantined now (no lock beyond the column add; the API need not stop).
+- Docs: server/docs/architecture/sensor-proxies.md, server/docs/architecture/placement.md
+
+### Fixed: the "Proxy required" wording describes what is built
+
+- The run page's explanation of a sensor set to scan direct no longer mentions an organization "proxy required" setting, which does not exist.
+- Docs: server/docs/architecture/sensor-proxies.md
+
 ## v0.33.2 (2026-12-18)
 
 ### Upgrade notes
