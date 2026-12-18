@@ -71,7 +71,8 @@ const NAMED_CLASSES = new Set<ClientErrorClass>([
 /** errorClassOf names the class of an error from the fixed list. */
 export function errorClassOf(error: unknown): ClientErrorClass {
   if (!(error instanceof Error)) return 'other'
-  const text = `${error.name} ${error.message}`
+  // Matched against fixed patterns only; never sent or shown.
+  const text = [error.name, error.message].join(' ')
   if (CHUNK_LOAD_PATTERNS.some((re) => re.test(text))) return 'ChunkLoadError'
   if (error.name === 'NetworkError') return 'NetworkError'
   if (error.name === 'TypeError' && NETWORK_PATTERNS.some((re) => re.test(error.message.trim())))
