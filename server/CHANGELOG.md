@@ -8,6 +8,13 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.33.1 (2026-12-18)
+
+### Changed: an OS fix not yet published for the image's architecture warns instead of blocking the release
+
+- The image guard fails on a fixable HIGH/CRITICAL OS advisory only when the fixed package is available for the image's own architecture (the Alpine package index of that arch serves a different version than the installed one). Otherwise it prints a warning naming the package, the versions and the architecture. Anything it cannot decide keeps blocking. The report adds `fix_published`.
+- Docs: none (release pipeline only, no product behaviour change)
+
 ## v0.32.1 (2026-12-15)
 
 ### Changed: connection errors from integrations, program sync and content sources are reported in fixed words
