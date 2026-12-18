@@ -20,6 +20,9 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   useDeleteIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),
   useCreateIntegrationApi: () => ({ trigger: mockCreate, isMutating: false }),
   useUpdateIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),
+  useTenableScPlacementApi: () => ({
+    data: { platform: { available: false, reason: 'not_installed' } },
+  }),
   useSyncIntegrationApi: () => ({ trigger: mockSync, isMutating: false }),
   useResumeCoverageRotationApi: () => ({ trigger: vi.fn(), isMutating: false }),
   invalidateIntegrationsCache: vi.fn(),
