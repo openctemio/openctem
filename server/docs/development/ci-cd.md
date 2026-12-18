@@ -895,7 +895,7 @@ and never fail a build (`continue-on-error`, no required check):
 `GH_TOKEN=$(gh auth token) REPO=openctemio/openctem bash .github/scripts/release-preflight.sh`)
 lists what would stop the next release: alerts on `develop` absent from `main`
 (high and critical block, medium warns), the image advisories of the newest
-`image-guard-report` (OS packages block, application dependencies warn), and the
+`image-guard-report` (OS packages block unless the fix is not yet published for the image's architecture, which warns; application dependencies warn), and the
 migration numbers added since the last tag (a duplicate or a number below that
 tag's highest blocks, through `check-migration-versions.sh`). It exits 1 on a
 blocker. The Release Train *Plan* job runs it on the chosen commit and shows it
