@@ -11,8 +11,10 @@
 # Refuses unless: the version is vX.Y.Z and greater than every existing
 # release tag, the tag does not exist (locally or on the remote), the commit
 # is on main, the commit's tree is exactly the release branch's tree (what
-# CI tested is what gets the tag), and its server/deploy/VERSION says vX.Y.Z (the
-# tag's checkout installs its own version). Then creates an annotated tag and, with
+# CI tested is what gets the tag), its server/deploy/VERSION says vX.Y.Z (the
+# tag's checkout installs its own version) and its server/CHANGELOG.md has the
+# "## vX.Y.Z (date)" section (cut-release.sh writes it: a release is never
+# tagged without its changelog). Then creates an annotated tag and, with
 # --push, pushes only that tag.
 set -euo pipefail
 
@@ -63,6 +65,10 @@ g merge-base --is-ancestor "$COMMIT" "refs/remotes/$REMOTE/$MAIN" || die "$COMMI
 said="$(g show "$COMMIT:$VERSION_FILE" 2>/dev/null | tr -d '[:space:]' || true)"
 [[ "$said" == "$VERSION" ]] ||
   die "$VERSION_FILE at $COMMIT says '$said', not $VERSION; the tag's checkout would install another version (cut-release.sh writes it)"
+if g cat-file -e "$COMMIT:$REL_CHANGELOG_FILE" 2>/dev/null; then
+  rel_changelog_py "$(g rev-parse --show-toplevel)" has-section "$VERSION" --ref "$COMMIT" ||
+    die "$REL_CHANGELOG_FILE at $COMMIT has no section for $VERSION; a release is never tagged without its changelog (cut-release.sh writes it into the release branch)"
+fi
 
 g -c user.name="${GIT_AUTHOR_NAME:-openctem-release}" -c user.email="${GIT_AUTHOR_EMAIL:-release@openctem.invalid}" \
   tag -a "$VERSION" "$COMMIT" -m "OpenCTEM $VERSION"

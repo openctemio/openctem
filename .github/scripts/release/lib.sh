@@ -25,6 +25,18 @@ rel_latest_tag() {
   git -C "${1:-.}" tag -l 'v*' | grep -E "$REL_VERSION_RE" | sort -V | tail -n 1 || true
 }
 
+# The changelog tool of the checkout these scripts live in, and the file it
+# writes. rel_changelog_py ROOT ARGS...: run it on another checkout (the cut
+# builds a tree that may be an older tag's, whose own copy may be too old).
+# shellcheck disable=SC2034 # read by the scripts that source this file
+REL_CHANGELOG_FILE="server/CHANGELOG.md"
+REL_CHANGELOG_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/server/scripts/changelog.py"
+rel_changelog_py() {
+  local root="$1"
+  shift
+  CHANGELOG_ROOT="$root" python3 "$REL_CHANGELOG_PY" "$@"
+}
+
 # rel_bump_kind: reads commit messages on stdin, each terminated by an ASCII
 # record separator (git log --format='%B%x1e'), and prints the strongest change among them:
 #   breaking  a "type!:" / "type(scope)!:" subject or a BREAKING CHANGE footer
