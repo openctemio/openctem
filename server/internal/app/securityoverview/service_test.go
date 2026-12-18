@@ -50,7 +50,7 @@ func TestSettingsChecks(t *testing.T) {
 		{"allowlist set", tenant.SecuritySettings{IPWhitelist: []string{"192.0.2.0/24"}}, CheckIPAllowlist, StatusPass},
 		{"opt-ins off", tenant.SecuritySettings{}, CheckSensorOptIns, StatusPass},
 		{"interactsh on", tenant.SecuritySettings{AllowSensorInteractsh: true}, CheckSensorOptIns, StatusWarn},
-		{"templates on", tenant.SecuritySettings{AllowSensorCustomTemplates: true}, CheckSensorOptIns, StatusWarn},
+		{"templates on (the default)", tenant.SecuritySettings{AllowSensorCustomTemplates: true}, CheckSensorOptIns, StatusPass},
 		{"private rule off", tenant.SecuritySettings{}, CheckPrivateTargetRule, StatusInfo},
 		{"private rule on", tenant.SecuritySettings{RequireSensorLocalPolicyForPrivateTargets: true}, CheckPrivateTargetRule, StatusPass},
 	}

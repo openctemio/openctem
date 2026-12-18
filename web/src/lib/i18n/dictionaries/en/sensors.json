@@ -1059,7 +1059,7 @@
   "sensors.optInBanner.settingsLink": "Settings, Scanning, Sensor job safety",
   "sensors.optInBanner.title": "Some scans ask for sensor features your organization has turned off",
   "sensors.optIns.audited": "Turning it on is audited and alerted.",
-  "sensors.optIns.customTemplates.help": "Scan jobs may carry custom templates. Off by default: scans with custom templates are refused when they start. On: they go only to sensors whose local policy allows custom templates and that pin your template signing key.",
+  "sensors.optIns.customTemplates.help": "Scan jobs may carry your organization's custom templates. On by default: they go only to sensors whose local policy allows custom templates, signed and bound by the scan's tier. Off: scans with custom templates are refused when they start.",
   "sensors.optIns.customTemplates.label": "Custom templates",
   "sensors.optIns.interactsh.help": "Scan jobs may use out-of-band callbacks to the interaction server set on the sensor, never a public one. Off by default: scans that ask for them run without them. A sensor without its own interaction server, or whose local policy turns them off, also runs the job without them, and the run says why.",
   "sensors.optIns.interactsh.label": "Out-of-band callbacks",

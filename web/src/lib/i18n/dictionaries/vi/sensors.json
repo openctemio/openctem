@@ -1059,7 +1059,7 @@
   "sensors.optInBanner.settingsLink": "Cài đặt, Quét, An toàn tác vụ của sensor",
   "sensors.optInBanner.title": "Một số lượt quét yêu cầu tính năng sensor mà tổ chức của bạn đã tắt",
   "sensors.optIns.audited": "Việc bật được ghi nhật ký kiểm toán và cảnh báo.",
-  "sensors.optIns.customTemplates.help": "Tác vụ quét có thể mang mẫu tùy chỉnh. Mặc định tắt: lượt quét dùng mẫu tùy chỉnh bị từ chối khi bắt đầu. Bật: chúng chỉ đến sensor có chính sách cục bộ cho phép mẫu tùy chỉnh và đã ghim khóa ký mẫu của bạn.",
+  "sensors.optIns.customTemplates.help": "Tác vụ quét có thể mang mẫu tùy chỉnh của tổ chức bạn. Mặc định bật: chúng chỉ đến sensor có chính sách cục bộ cho phép mẫu tùy chỉnh, được ký và giới hạn theo mức của lượt quét. Tắt: lượt quét dùng mẫu tùy chỉnh bị từ chối khi bắt đầu.",
   "sensors.optIns.customTemplates.label": "Mẫu tùy chỉnh",
   "sensors.optIns.interactsh.help": "Tác vụ quét có thể dùng gọi lại ngoài băng tới máy chủ tương tác được cấu hình trên sensor, không bao giờ tới máy chủ công khai. Mặc định tắt: lượt quét yêu cầu gọi lại sẽ chạy mà không có chúng. Sensor không có máy chủ tương tác riêng, hoặc có chính sách cục bộ tắt gọi lại, cũng chạy tác vụ mà không có chúng, và lần chạy ghi rõ lý do.",
   "sensors.optIns.interactsh.label": "Gọi lại ngoài băng",
