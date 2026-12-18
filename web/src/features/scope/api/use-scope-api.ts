@@ -531,9 +531,10 @@ export function approveScopeTarget(id: string) {
 /**
  * POST /scope/targets/{id}/self-approve (scope:approve): an owner approves
  * their own pending entry when no other approver exists, with a reason and a
- * fresh authenticator code (RFC-054 §7).
+ * re-verification of the session with any factor (403 STEP_UP_REQUIRED until
+ * then; an authenticator code may still be sent, RFC-054 §7).
  */
-export function selfApproveScopeTarget(id: string, input: { reason: string; totp_code: string }) {
+export function selfApproveScopeTarget(id: string, input: { reason: string; totp_code?: string }) {
   return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/self-approve`, input)
 }
 

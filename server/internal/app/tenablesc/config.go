@@ -55,7 +55,33 @@ type ConnectorConfig struct {
 	// (research/117). Default true; "assets_in_scope": false turns it off
 	// (entries already added stay and are listed on the Scope page).
 	AssetsInScope bool
+
+	// Placement is where the connector runs: an organization's own sensor
+	// (SensorID, Instance) or this installation's bundled connector
+	// (placement platform: SensorID and Instance are not used; the
+	// endpoint, its CA and the allow-lists below travel in each signed job,
+	// the keys as the job's sealed connector_key).
+	Placement scancoverage.Placement
+	// CAPEM is the Tenable.sc CA (PEM) of a platform placement; empty: the
+	// system roots. TLS verification is always on.
+	CAPEM string
+	// AllowScans, ScanPolicies, ScanRepositories, ScanZones: what a platform
+	// placement lets scans use (the allow-lists a connector host's file
+	// holds otherwise).
+	AllowScans       bool
+	ScanPolicies     []int
+	ScanRepositories []int
+	ScanZones        []int
 }
+
+// Platform reports whether the connector is this installation's own.
+func (c ConnectorConfig) Platform() bool { return c.Placement == scancoverage.PlacementPlatform }
+
+// Bounds of a platform placement's settings.
+const (
+	maxCAPEMBytes  = 64 << 10
+	maxEndpointIDs = 100
+)
 
 // ErrNotConnector: the integration is not a Tenable.sc sensor connector.
 var ErrNotConnector = shared.NewDomainError("NOT_A_CONNECTOR",
@@ -91,22 +117,28 @@ func ParseConnectorConfigMap(cfg map[string]any) (ConnectorConfig, error) {
 		return ConnectorConfig{}, invalid("only the Tenable.sc sensor connector is supported: engine must be tenable_sc and execution_mode sensor (the Tenable credentials stay on the sensor)")
 	}
 
-	var out ConnectorConfig
-	if tc.SensorID == "" {
-		return out, invalid("sensor_id is required: the sensor that runs the Tenable.sc connector")
-	}
-	id, err := shared.IDFromString(tc.SensorID)
-	if err != nil {
-		return out, invalid("sensor_id is not a valid id")
-	}
-	out.SensorID = id
+	out := ConnectorConfig{Placement: tc.Placement}
+	if out.Platform() {
+		if err := parsePlatformPlacement(cfg, &out); err != nil {
+			return out, err
+		}
+	} else {
+		if tc.SensorID == "" {
+			return out, invalid("sensor_id is required: the sensor that runs the Tenable.sc connector")
+		}
+		id, err := shared.IDFromString(tc.SensorID)
+		if err != nil {
+			return out, invalid("sensor_id is not a valid id")
+		}
+		out.SensorID = id
 
-	out.Instance = strings.TrimSpace(stringValue(cfg["instance"]))
-	if out.Instance == "" {
-		out.Instance = "default"
-	}
-	if !instanceNameRE.MatchString(out.Instance) {
-		return out, invalid("instance must be 1-63 lowercase letters, digits, '.', '_' or '-'")
+		out.Instance = strings.TrimSpace(stringValue(cfg["instance"]))
+		if out.Instance == "" {
+			out.Instance = "default"
+		}
+		if !instanceNameRE.MatchString(out.Instance) {
+			return out, invalid("instance must be 1-63 lowercase letters, digits, '.', '_' or '-'")
+		}
 	}
 
 	out.FullSyncDays = DefaultFullSyncDays
@@ -138,24 +170,75 @@ func ParseConnectorConfigMap(cfg map[string]any) (ConnectorConfig, error) {
 		out.AssetsInScope = v
 	}
 
-	if raw, present := cfg["repositories"]; present && raw != nil {
-		list, ok := raw.([]any)
+	repos, err := idListValue(cfg, "repositories", MaxRepositories, false)
+	if err != nil {
+		return out, err
+	}
+	out.Repositories = repos
+	if out.Platform() && len(out.Repositories) == 0 {
+		return out, invalid("repositories is required on this platform: list the Tenable.sc repositories the connector may read")
+	}
+	return out, nil
+}
+
+// parsePlatformPlacement reads what a platform placement adds: no sensor or
+// instance, the CA, and the scan allow-lists.
+func parsePlatformPlacement(cfg map[string]any, out *ConnectorConfig) error {
+	if strings.TrimSpace(stringValue(cfg["sensor_id"])) != "" {
+		return invalid("sensor_id is not used on this platform: the installation's own connector runs it")
+	}
+	if ca := strings.TrimSpace(stringValue(cfg["ca_pem"])); ca != "" {
+		if len(ca) > maxCAPEMBytes || !strings.Contains(ca, "-----BEGIN CERTIFICATE-----") {
+			return invalid("ca_pem must be a PEM certificate of at most 64 KiB")
+		}
+		out.CAPEM = ca
+	}
+	if raw, present := cfg["allow_scans"]; present && raw != nil {
+		v, ok := raw.(bool)
 		if !ok {
-			return out, invalid("repositories must be a list of Tenable repository ids")
+			return invalid("allow_scans must be true or false")
 		}
-		if len(list) > MaxRepositories {
-			return out, invalid(fmt.Sprintf("at most %d repositories", MaxRepositories))
+		out.AllowScans = v
+	}
+	var err error
+	if out.ScanPolicies, err = idListValue(cfg, "scan_policies", maxEndpointIDs, false); err != nil {
+		return err
+	}
+	if out.ScanRepositories, err = idListValue(cfg, "scan_repositories", maxEndpointIDs, false); err != nil {
+		return err
+	}
+	if out.ScanZones, err = idListValue(cfg, "scan_zones", maxEndpointIDs, true); err != nil {
+		return err
+	}
+	if out.AllowScans && (len(out.ScanPolicies) == 0 || len(out.ScanRepositories) == 0) {
+		return invalid("scans on this platform need scan_policies and scan_repositories")
+	}
+	return nil
+}
+
+// idListValue reads a list of Tenable ids (zero allowed for zones: "all").
+func idListValue(cfg map[string]any, key string, limit int, zeroOK bool) ([]int, error) {
+	raw, present := cfg[key]
+	if !present || raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, invalid(key + " must be a list of Tenable ids")
+	}
+	if len(list) > limit {
+		return nil, invalid(fmt.Sprintf("at most %d %s", limit, key))
+	}
+	var out []int
+	seen := map[int]bool{}
+	for _, item := range list {
+		v, ok, err := intValue(item)
+		if err != nil || !ok || v < 0 || (v == 0 && !zeroOK) {
+			return nil, invalid(key + " must be positive Tenable ids")
 		}
-		seen := map[int]bool{}
-		for _, item := range list {
-			v, ok, err := intValue(item)
-			if err != nil || !ok || v <= 0 {
-				return out, invalid("repositories must be positive Tenable repository ids")
-			}
-			if !seen[v] {
-				seen[v] = true
-				out.Repositories = append(out.Repositories, v)
-			}
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
 		}
 	}
 	return out, nil

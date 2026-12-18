@@ -144,6 +144,47 @@ func (s *Service) CreateEnrollmentToken(ctx context.Context, actor Actor, in Cre
 	if err != nil {
 		return nil, err
 	}
+	return s.storeEnrollmentToken(ctx, actor, t, token)
+}
+
+// RegisterEnrollmentToken stores an organization enrollment token the
+// installer generated (octe_ and 49 letters or digits), so the connector
+// the installation runs can be given it before the organization exists.
+// Not reachable over HTTP: bootstrap-admin connector-token only. A token
+// already stored for the tenant is returned as it is (existing true), so the
+// installer may run again; the same value stored for another tenant is
+// refused.
+func (s *Service) RegisterEnrollmentToken(ctx context.Context, actor Actor, in CreateEnrollmentTokenInput, token string) (v *EnrollmentTokenView, existing bool, err error) {
+	if s.tokens == nil {
+		return nil, false, ErrNotFound
+	}
+	if !wellFormedInstanceToken(token) {
+		return nil, false, fmt.Errorf("%w: the token must be %s followed by %d letters or digits", shared.ErrValidation,
+			sensorkey.PrefixEnrollmentToken, instanceTokenBodyLen)
+	}
+	hash := s.enrollmentTokenHash(token)
+	cur, err := s.tokens.GetEnrollmentTokenByHash(ctx, actor.TenantID, hash)
+	switch {
+	case err == nil:
+		return s.tokenView(cur), true, nil
+	case !errors.Is(err, sensordom.ErrPairingNotFound):
+		return nil, false, err
+	}
+	t, err := s.validateTokenInput(ctx, actor, in)
+	if err != nil {
+		return nil, false, err
+	}
+	v, err = s.storeEnrollmentToken(ctx, actor, t, token)
+	if err != nil {
+		return nil, false, err
+	}
+	v.Token = ""
+	return v, false, nil
+}
+
+// storeEnrollmentToken stores t under token's keyed hash, audits it and
+// tells the organization's administrators.
+func (s *Service) storeEnrollmentToken(ctx context.Context, actor Actor, t *sensordom.EnrollmentToken, token string) (*EnrollmentTokenView, error) {
 	t.TokenHash, t.TokenHint = s.enrollmentTokenHash(token), token[len(token)-4:]
 	if err := s.tokens.CreateEnrollmentToken(ctx, t); err != nil {
 		return nil, err

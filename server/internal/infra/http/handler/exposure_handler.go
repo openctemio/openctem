@@ -291,6 +291,10 @@ func (h *ExposureHandler) handleValidationError(w http.ResponseWriter, err error
 
 // handleServiceError converts service errors to API errors and writes response.
 func (h *ExposureHandler) handleServiceError(w http.ResponseWriter, err error) {
+	// A self-approval without a code needs a recent re-verification.
+	if writeStepUpError(w, err) {
+		return
+	}
 	if writeDispositionError(w, err) {
 		return
 	}

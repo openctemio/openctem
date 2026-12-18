@@ -230,7 +230,7 @@ describe('Approvals', () => {
     expect(toast.success).toHaveBeenCalledWith('Reminded 1 approver')
   })
 
-  it('lets the only owner approve their own entry with a reason and a code', async () => {
+  it('lets the only owner approve their own entry with a reason alone (the re-verification is the shared dialog)', async () => {
     routeGets(
       [
         {
@@ -249,12 +249,11 @@ describe('Approvals', () => {
     await rowAction(user, 'mine.net', /Approve as the only owner/)
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText(/without a second person/), 'single owner')
-    await user.type(within(dialog).getByLabelText(/authenticator app/), '123456')
+    expect(within(dialog).queryByLabelText(/authenticator app/)).toBeNull()
     await user.click(within(dialog).getByRole('button', { name: /^Approve$/ }))
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/v1/scope/targets/e2/self-approve', {
         reason: 'single owner',
-        totp_code: '123456',
       })
     )
   })

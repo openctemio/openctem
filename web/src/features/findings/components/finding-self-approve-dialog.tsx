@@ -4,18 +4,16 @@
  * The sole member of an organization approves their own finding request
  * (server/docs/architecture/finding-status-lifecycle.md, "Sole member"). The
  * API decides whether it is allowed (`self_approval_available` on the list);
- * the dialog asks for a reason and a fresh code from the authenticator app.
+ * the dialog asks for a reason and the shared re-verification dialog confirms
+ * it is them with any way they sign in (passkey, security key, code, password).
  * It is audited, announced on the organization's channels and emailed to the
  * backup contact. The same dialog approves the sole member's own group
- * exception (`batch`): one code and one reason apply every pending member.
+ * exception (`batch`): one confirmation and one reason apply every pending member.
  */
 
-import { useId, useState } from 'react'
 import { toast } from 'sonner'
-import { StepUpDialog } from '@/components/security'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import { ReasonConfirmDialog } from '@/features/shared/components/reason-confirm-dialog'
 import { selfApproveFindingApproval } from '../api/use-findings-api'
 import { approvalBatchApi, type ApprovalBatch } from '../api/use-approval-batches'
 import { waitingMemberCount } from '../lib/group-exception-count'
@@ -67,15 +65,13 @@ export function FindingSelfApproveDialog({
   onApproved,
 }: FindingSelfApproveDialogProps) {
   const { t } = useTranslation()
-  const reasonId = useId()
-  const [reason, setReason] = useState('')
 
   if (!approval && !batch) return null
   // The members still waiting (a member left out is not applied).
   const count = batch ? waitingMemberCount(batch) : 0
 
   return (
-    <StepUpDialog
+    <ReasonConfirmDialog
       open
       onOpenChange={onOpenChange}
       title={
@@ -95,7 +91,11 @@ export function FindingSelfApproveDialog({
               'Nobody else in your organization can decide this request. As its only member and owner you may approve it yourself.'
             )
       }
-      ready={!!reason.trim()}
+      reasonLabel={t(
+        'findingApprovals.selfApprove.reasonLabel',
+        'Why may it take effect without a second person?'
+      )}
+      maxLength={MAX_REASON}
       submitLabel={
         batch
           ? t(
@@ -105,9 +105,8 @@ export function FindingSelfApproveDialog({
             )
           : t('findingApprovals.selfApprove.submit', 'Approve')
       }
-      onSubmit={async (proof) => {
-        if (proof.kind !== 'totp') return
-        const input = { reason: reason.trim(), code: proof.code }
+      onSubmit={async (reason) => {
+        const input = { reason }
         if (batch) {
           const res = await approvalBatchApi.selfApprove(batch.id, input)
           toast.success(
@@ -161,23 +160,6 @@ export function FindingSelfApproveDialog({
           )}
         </li>
       </ul>
-      <div className="space-y-2">
-        <Label htmlFor={reasonId}>
-          {t(
-            'findingApprovals.selfApprove.reasonLabel',
-            'Why may it take effect without a second person?'
-          )}
-        </Label>
-        <Textarea
-          id={reasonId}
-          rows={3}
-          maxLength={MAX_REASON}
-          required
-          autoFocus
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </div>
-    </StepUpDialog>
+    </ReasonConfirmDialog>
   )
 }

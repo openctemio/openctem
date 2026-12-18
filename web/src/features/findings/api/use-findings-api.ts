@@ -691,7 +691,7 @@ export interface SelfApproveResponse extends ApiApproval {
  * (POST /api/v1/approvals/{id}/self-approve) with a reason and a fresh code
  * from their authenticator app. The server decides whether it is allowed.
  */
-export function selfApproveFindingApproval(id: string, input: { reason: string; code: string }) {
+export function selfApproveFindingApproval(id: string, input: { reason: string; code?: string }) {
   return post<SelfApproveResponse>(
     `/api/v1/approvals/${encodeURIComponent(id)}/self-approve`,
     input

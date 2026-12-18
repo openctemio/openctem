@@ -125,6 +125,9 @@ type EnrollmentTokenRepository interface {
 	// with its presets, in one transaction. It returns the token (nil when
 	// unknown) and why it was refused (EnrollmentOK when p was inserted).
 	StartWithEnrollmentTokenUnscoped(ctx context.Context, tokenHash string, p *Pairing, now time.Time) (*EnrollmentToken, EnrollmentRefusal, error)
+	// GetEnrollmentTokenByHash returns the tenant's token with that keyed
+	// hash, or ErrPairingNotFound.
+	GetEnrollmentTokenByHash(ctx context.Context, tenantID shared.ID, tokenHash string) (*EnrollmentToken, error)
 	// GetEnrollmentTokenUnscoped returns a token by id.
 	GetEnrollmentTokenUnscoped(ctx context.Context, id shared.ID) (*EnrollmentToken, error)
 	// ListPendingForTenant returns the tenant's open, revealed requests
