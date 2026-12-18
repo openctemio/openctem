@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	_ "github.com/lib/pq"
 
@@ -85,6 +86,7 @@ func newPPHarness(t *testing.T) *ppHarness {
 			var c ppCaller
 			_ = json.Unmarshal([]byte(r.Header.Get("X-Test-Caller")), &c)
 			ctx := context.WithValue(r.Context(), middleware.UserIDKey, h.admin.String())
+			ctx = context.WithValue(ctx, middleware.SessionIDKey, "pp-session")
 			ctx = context.WithValue(ctx, middleware.TenantIDKey, c.Tenant.String())
 			ctx = context.WithValue(ctx, middleware.IsAdminKey, c.Perms == nil)
 			perms := make([]string, 0, len(c.Perms))
@@ -106,6 +108,10 @@ func newPPHarness(t *testing.T) *ppHarness {
 		}
 		return []proxypoolapp.PlatformEgress{{Addresses: []string{"192.0.2.0/24", "not-an-address"}}}, nil
 	})
+	// The test callers have just signed in, so step-up passes.
+	prevStepUp := stepUpChecker
+	stepUpChecker = recentAuthFunc(time.Now)
+	t.Cleanup(func() { stepUpChecker = prevStepUp })
 	registerProxyPoolRoutes(router, handler.NewProxyPoolHandler(svc, log), auth, nil)
 	registerProxyTestEchoRoute(router, handler.NewProxyTestEchoHandler(svc))
 	h.srv = httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
