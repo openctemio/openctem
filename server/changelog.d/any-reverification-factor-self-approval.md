@@ -1,4 +1,4 @@
-### Behaviour change: self-approvals and sign-in method changes accept any re-verification factor
+### Behaviour change: self-approvals accept any re-verification factor
 
 - An owner approving their own request (a finding decided alone, a group
   exception, a suppression rule, a scope entry, an exposure disposition) no
@@ -7,12 +7,12 @@
   code, or their password), through the console's usual re-verification
   dialog. People who sign in with a passkey only can now approve their own
   request when they are the only approver.
-- Changing the sign-in method (linking, confirming a pending link or
-  unlinking a provider) takes the same re-verification when the request sends
-  neither a code nor a password. A code or password that is sent is still
-  checked as before.
+- Changing sign-in methods (linking, confirming a pending link, unlinking)
+  is unchanged, by design: each still needs explicit confirmation and a code
+  (or the password) entered at that moment; a recent sign-in or step-up does
+  not count.
 - API: `code` (finding self-approval), `totp_code` (scope entry, exposure,
-  suppression) and `step_up` (sign-in methods) are optional. Without one the
+  suppression) are optional. Without one the
   session needs a re-verification at the critical tier (`403 STEP_UP_REQUIRED`
   until then). The scan window override answers `STEP_UP_REQUIRED` the same
   way.
@@ -20,5 +20,5 @@
   10 minutes, never less), the same audit events, only the people who may
   approve their own request, and a refusal when no re-verification is
   configured.
-- Docs: server/docs/architecture/step-up-reauth.md, social-login-linking.md,
+- Docs: server/docs/architecture/step-up-reauth.md,
   finding-status-lifecycle.md
