@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/contract/transfer"
 	"github.com/openctemio/contract/transfer/bundle"
 
+	"github.com/openctemio/openctem/server/internal/app/feedpin"
 	"github.com/openctemio/openctem/server/internal/app/feedstatus"
 	"github.com/openctemio/openctem/server/pkg/domain/advisory"
 	"github.com/openctemio/openctem/server/pkg/domain/cvecorpus"
@@ -114,9 +115,16 @@ type Importer struct {
 	// sources answers the release base URL and the mirrors in force (the
 	// console setting over the environment); nil: the configuration's.
 	sources Sources
-	// fetcherMetrics: the network fetcher's counters were registered (once
-	// per process; a fetcher rebuilt after a source change is not).
+	// fetcherMetrics: the network fetchers' summed counters (meter) were
+	// registered (once per process).
 	fetcherMetrics bool
+	meter          feedpin.Meter
+	baseUntrack    func()
+	// pinned is the fetcher pinned to release pinnedTag (one per release,
+	// rebuilt when the pointer names a newer one).
+	pinned        *transfer.Fetcher
+	pinnedTag     string
+	pinnedUntrack func()
 }
 
 // Sources answers where the feed is fetched from in direct mode: the
@@ -165,7 +173,8 @@ func (im *Importer) refreshOrigins(ctx context.Context) {
 	if base == im.cfg.BaseURL && slices.Equal(clean, im.transfer.Mirrors) {
 		return
 	}
-	im.cfg.BaseURL, im.transfer.Mirrors, im.fetcher = base, clean, nil
+	im.cfg.BaseURL, im.transfer.Mirrors = base, clean
+	im.dropNetworkFetchers()
 	im.logger.Info("vulnfeed: feed origins changed", "mirrors", len(clean))
 }
 
