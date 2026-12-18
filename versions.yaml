@@ -62,7 +62,7 @@ sensor:
 # The Tenable.sc connector (openctemio/connector-tenable).
 connector-tenable:
   product: openctemio-connector-tenable
-  latest: v0.2.0
+  latest: v0.3.0
   min: v0.2.0
   image: ghcr.io/openctemio/connector-tenable
   install: connector-tenable

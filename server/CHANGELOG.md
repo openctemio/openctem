@@ -8,6 +8,113 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.33.2 (2026-12-18)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Behaviour change: custom templates in sensor jobs are on by default**: **production needs the owner's approval before this migration runs there** (data migration of organization settings). After it, organizations that never turned custom templates off may run scans with their own templates. To keep them off: Settings > Scanning > Sensor job safety, turn "Custom templates" off.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: self-approvals accept any re-verification factor (`any-reverification-factor-self-approval.md`)
+- Behaviour change: custom templates in sensor jobs are on by default (`custom-templates-on-by-default.md`)
+
+#### Database migrations
+
+- Behaviour change: custom templates in sensor jobs are on by default (`custom-templates-on-by-default.md`)
+
+#### Finding identity and fingerprint changes
+
+- Added: Tenable.sc from this platform, with no connector to install (`tenable-sc-this-platform.md`)
+
+#### API contract changes
+
+- Behaviour change: self-approvals accept any re-verification factor (`any-reverification-factor-self-approval.md`)
+- Added: Tenable.sc from this platform, with no connector to install (`tenable-sc-this-platform.md`)
+
+### Behaviour change: self-approvals accept any re-verification factor
+
+- An owner approving their own request (a finding decided alone, a group
+  exception, a suppression rule, a scope entry, an exposure disposition) no
+  longer needs a code from an authenticator app. The person confirms it is
+  them with any way they sign in (a passkey or security key, an authenticator
+  code, or their password), through the console's usual re-verification
+  dialog. People who sign in with a passkey only can now approve their own
+  request when they are the only approver.
+- Changing sign-in methods (linking, confirming a pending link, unlinking)
+  is unchanged, by design: each still needs explicit confirmation and a code
+  (or the password) entered at that moment; a recent sign-in or step-up does
+  not count.
+- API: `code` (finding self-approval), `totp_code` (scope entry, exposure,
+  suppression) are optional. Without one the
+  session needs a re-verification at the critical tier (`403 STEP_UP_REQUIRED`
+  until then). The scan window override answers `STEP_UP_REQUIRED` the same
+  way.
+- Unchanged: the same tier (the organization can ask every time or once per
+  10 minutes, never less), the same audit events, only the people who may
+  approve their own request, and a refusal when no re-verification is
+  configured.
+- Docs: server/docs/architecture/step-up-reauth.md,
+  finding-status-lifecycle.md
+
+### Behaviour change: custom templates in sensor jobs are on by default
+
+- The organization switch "Custom templates" (Settings > Scanning > Sensor
+  job safety; `allow_sensor_custom_templates`) is on for new organizations,
+  and migration `custom_templates_never_chosen` turns it on for existing
+  organizations that never turned it off. Scans that use the organization's
+  own templates are no longer refused. Templates stay signed, recorded in the
+  signer's ledger and bound by the tier ceiling; a sensor's own host policy
+  still decides on the host.
+- The migration reads the audit log once: an organization with an audit
+  entry `sensor.opt_in_changed` for this switch with `to = false` (someone
+  turned it off) keeps it off; organizations with empty settings already read
+  the default. It writes no audit entry, runs in batches of 500, is safe to
+  run again; its down changes nothing. The API does not need to stop.
+- Out-of-band callbacks (`allow_sensor_interactsh`) stay off by default.
+- The security overview no longer warns about custom templates being on.
+- **Upgrade note:** **production needs the owner's approval before this
+  migration runs there** (data migration of organization settings). After it,
+  organizations that never turned custom templates off may run scans with
+  their own templates. To keep them off: Settings > Scanning > Sensor job
+  safety, turn "Custom templates" off.
+- Docs: server/docs/architecture/sensors.md
+
+### Added: Tenable.sc from this platform, with no connector to install
+
+- A single-organization installation can run the Tenable.sc connector itself: a Tenable.sc integration with placement `platform` takes the Tenable.sc address, an optional CA, the repositories (and, for scans, policies, scan repositories and zones) and the API keys in the console. The keys are stored encrypted, are write-only, and reach only the installation's own connector, sealed per job as a `connector_key` secret. Syncs and scans carry the endpoint in the signed job.
+- The compose install runs the installation's own Tenable.sc connector by default for a host name (`docker-compose.tenable-connector.yml`; `./install.sh --no-tenable-connector` leaves it out). It sits on its own network with only the gateway: no route to postgres, redis, the api, the signer or the console, and the stack's own ranges are refused as a Tenable.sc address. It does nothing until the organization chooses "This platform". New `.env` setting `TENABLE_CONNECTOR_ENROLLMENT_TOKEN` (setup.sh generates it; an existing `.env` needs one added, see `.env.example`).
+- The installer generates the connector's enrollment token and registers it with `bootstrap-admin connector-token -from-env` once the organization exists (`-optional` succeeds with a notice before that, or with several organizations); `connector-token` without `-from-env` still mints and prints one. The sensor that enrolls with it is designated as the installation's own connector (Tenable.sc connector jobs only, trusted, may receive credentials), with a critical audit entry.
+- `GET /api/v1/integrations/tenable-sc/placement` says whether "This platform" is available, or why not (`not_installed`, `not_enrolled`, `offline`, `several_organizations`).
+- With more than one organization, "This platform" is refused on save, sync, scan and key delivery (`PLATFORM_CONNECTOR_UNAVAILABLE`); those installations use a connector of their own. No shared-sensor rule changed.
+- Connector jobs of a connector of the organization's own are unchanged and carry no `secrets` member.
+- Docs: server/docs/architecture/tenable-sc-connector.md, server/docs/deployment/docker.md, https://docs.openctem.io (Tenable.sc integration page)
+
+### Added: one place for every rule you can tighten
+
+- Settings > Security overview lists "Rules you can tighten": every rule that
+  blocks work and is off by default (approval levels, closing mode, retest
+  closes, scan approval, review before inventory, custom templates, sensor
+  results without a command, AI assistant scopes, API key lifetime and more),
+  with the value in force, whether it is tightened, who last changed it and a
+  link to its page.
+- `GET /api/v1/organization/security-overview` adds `switches`. They do not
+  change the security score.
+- Docs: server/docs/architecture/security-overview.md
+
+### Changed: a release carries its own changelog section
+
+- The release cut folds the release's changelog fragments into `server/CHANGELOG.md` as `## vX.Y.Z (date)` on the release branch (train and hotfix), keeping the fragment files; the develop follow-up pull request brings the section to develop and deletes them. The cut, and the tagging step, refuse a release tree without its section, and a train is refused while develop's CHANGELOG lacks the previous release's section. Release Publish opens an issue when it cannot open the follow-up pull request (no `RELEASE_TOKEN`).
+- Docs: server/changelog.d/README.md
+
+### Fixed: Tenable.sc mitigated results resolve findings again
+
+- Since the Tenable.sc connector reports CTIS 2.0, a mitigated result arrives as `status: resolved` with `source_lifecycle.last_fixed_at` and no `tenable_state` property. The platform recognised only the property, so it ignored every mitigated result: findings Tenable.sc had marked fixed stayed open, and no Ready to close proposal was made. Ingest now reads the CTIS 2.0 form (and still the older property), and uses `last_fixed_at` as the mitigation time. The organization's closing mode decides as before: `auto` closes, `review` proposes, `off` keeps.
+- Findings that stayed open this way resolve at the next sync whose window still covers their mitigation; a full sync reads mitigations of the last `full_mitigated_days` (default 30).
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
 ## v0.33.1 (2026-12-18)
 
 ### Changed: an OS fix not yet published for the image's architecture warns instead of blocking the release
