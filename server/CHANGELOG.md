@@ -8,6 +8,30 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.33.4 (2026-12-19)
+
+### Changed: provider shared address ranges refreshed
+
+- The built-in list of provider shared front-end ranges (CDN and edge, shared cloud services) is rebuilt from the providers' published lists of 2026-12-19 (dataset version `2026-12-19.1`): small additions and removals, mostly in CDN edge ranges. Scope answers already given keep their dataset version.
+- A weekly job now opens an issue when the list on develop is more than 21 days old, before the 30-day age test starts failing every test run.
+- Docs: server/docs/architecture/provider-shared-addresses.md
+
+### Fixed: a short-choice label no longer runs over the next option
+
+- In a two-to-four-option choice (for example "Where the connector runs" in the Connect Tenable.sc dialog), a long label was drawn over the next option and the dialog scrolled sideways. Each option now fills its own column, and when a label does not fit its share of the row (a narrow dialog, a longer translation) the options stack, one row each, as on a phone. Applies to every such choice: the Tenable.sc connector placement, scan intensity, scan coverage, dynamic address ranges, CI signing keys, bulk dismiss and SLA policy scope.
+- The cause was a page-wide text rule that centred a muted, centred box with auto side margins; it no longer applies to buttons, links, tabs, radios, menu items or table cells, so none of them shrinks to its text inside a grid any more.
+- The Tenable.sc placement options are now "My own connector" and "This platform", with the detail in the hint under them.
+- Docs: web/docs/ui-style-contract.md (Forms, "Short choice")
+
+### Fixed: five dialogs and cards no longer run past their edges
+
+- New report schedule (phone): the Report type and Format selects no longer overflow the dialog or scroll it sideways. A select field never grows past its box, and the dialog's selects fill their column.
+- The person picker (finding assignee) no longer scrolls its sheet sideways by 4 px on a phone, and its list is no longer cut at the edge on a desktop. The cause was a negative side margin on the divider line shared by every command list.
+- The activity composer's "Internal" and "Visible to client" toggles are as high as the Send button in the same row.
+- Edit asset group: the environment choice is the shared short-choice control (stacked rows on a phone), so "Development" no longer runs out of its tile. The new group form uses the same control.
+- Platform console overview (Vietnamese): a status such as "Chưa đăng ký sensor nào" wraps inside its tile instead of running out of it.
+- Docs: none (layout fixes, no behaviour, request or API change)
+
 ## v0.33.3 (2026-12-18)
 
 ### Upgrade notes
