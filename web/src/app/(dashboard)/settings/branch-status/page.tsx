@@ -25,7 +25,7 @@ export default function BranchStatusSettingsPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('settings.item.branch-status', 'Branch status')}
           description={t(

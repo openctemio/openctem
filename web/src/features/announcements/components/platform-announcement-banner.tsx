@@ -63,7 +63,7 @@ export function PlatformAnnouncementBanner() {
 
   return (
     <div
-      className="space-y-1.5 px-3 pt-1.5 sm:space-y-2 sm:px-4 sm:pt-2"
+      className="space-y-1.5 pt-1.5 sm:space-y-2 sm:pt-2"
       role="region"
       aria-label={t('announcements.region', 'Announcements')}
     >

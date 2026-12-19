@@ -852,7 +852,7 @@ export function HowScoringWorksSection({ weighted }: { weighted: boolean }) {
       id="risk-how"
       title={t('riskScore.settings.how.title', 'How scoring works')}
     >
-      <div className="max-w-[68ch] space-y-2 text-dense text-muted-foreground text-pretty">
+      <div className="max-w-measure space-y-2 text-dense text-muted-foreground text-pretty">
         {!weighted ? (
           <>
             <p>

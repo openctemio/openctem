@@ -288,7 +288,7 @@ export function ContentPolicySettings() {
       description={description}
       readOnly={!canWrite && t('sensors.contentPolicy.needsAdmin')}
       banners={
-        <Alert className="max-w-settings">
+        <Alert>
           <Info className="size-4" aria-hidden />
           <AlertDescription>
             <p>

@@ -5,7 +5,7 @@
  */
 
 export { Header } from './app-header'
-export { Main, MainRegion } from './main'
+export { Main, MainRegion, PAGE_GUTTER, ShellNoticeFrame } from './main'
 export { TopNav, type TopNavLink } from './top-nav'
 export { AppSidebar } from './app-sidebar'
 export { NavGroup } from './nav-group'

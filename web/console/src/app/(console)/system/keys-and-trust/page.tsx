@@ -144,7 +144,7 @@ export default function KeysAndTrustPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('admin.nav.keysAndTrust', 'Keys and trust')}
           description={t(

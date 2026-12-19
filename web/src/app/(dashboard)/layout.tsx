@@ -48,7 +48,10 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
             <SidebarProvider defaultOpen={defaultOpen}>
               <SkipToMain />
               <AppSidebar />
+              {/* The page root: the shell's notices follow the width the page
+                  declares (globals.css, "Page widths"). */}
               <SidebarInset
+                data-page-root=""
                 className={cn(
                   // Set content container, so we can use container queries
                   '@container/content',
@@ -89,7 +92,7 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                         {/* Platform support can read this organization's data now (RFC-063). */}
                         <SupportAccessBanner />
                         {/* An organization created for this account waits for it to accept ownership. */}
-                        <OwnershipInvitationBanner className="mx-4 mt-2" />
+                        <OwnershipInvitationBanner className="mt-2" />
                       </ShellBannerSlot>
                       {children}
                       {/* The platform's vulnerability data is out of date: every user is

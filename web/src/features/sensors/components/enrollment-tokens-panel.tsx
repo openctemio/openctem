@@ -94,7 +94,7 @@ export function EnrollmentTokensPanel() {
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
           <div className="min-w-0 space-y-1">
             <CardTitle className="text-base">{t('sensors.tokens.title')}</CardTitle>
-            <p className="max-w-2xl text-sm text-muted-foreground">{t('sensors.tokens.intro')}</p>
+            <p className="text-sm text-muted-foreground">{t('sensors.tokens.intro')}</p>
           </div>
           {canApprove && (
             <Button size="sm" onClick={() => setCreateOpen(true)}>

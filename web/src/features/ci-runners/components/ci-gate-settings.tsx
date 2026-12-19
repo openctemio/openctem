@@ -196,7 +196,7 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
             ))}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="max-w-2xl text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {others.length === 0
                 ? t(
                     'scans.ci.gatePolicy.none',

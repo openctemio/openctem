@@ -21,7 +21,7 @@ export default function SoftwareUpdatesPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('admin.nav.softwareUpdates', 'Software updates')}
           description={t(

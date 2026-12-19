@@ -38,8 +38,11 @@ const DIVIDER = 'border-t border-border-subtle'
  */
 export const SETTINGS_ROW_BESIDE = 'flex flex-wrap items-start justify-between gap-x-4 gap-y-3'
 
-/** The text box of a row: grows, and keeps 13rem beside a control on a phone. */
-export const SETTINGS_ROW_TEXT = 'min-w-0 max-w-[58ch] flex-[1_1_13rem]'
+/**
+ * The text box of a row: grows, and keeps 13rem beside a control on a phone.
+ * Its hint wraps at the one reading measure (globals.css), like every hint.
+ */
+export const SETTINGS_ROW_TEXT = 'min-w-0 flex-[1_1_13rem]'
 
 export interface SettingsRowProps {
   /** What the setting is. A string is drawn as the row label. */
@@ -87,7 +90,7 @@ export function SettingsRow({
         className
       )}
     >
-      <div className={besideOnPhone ? SETTINGS_ROW_TEXT : 'min-w-0 max-w-[58ch]'}>
+      <div className={besideOnPhone ? SETTINGS_ROW_TEXT : 'min-w-0'}>
         <div id={labelId} className="text-body font-medium">
           {label}
         </div>

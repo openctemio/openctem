@@ -23,7 +23,7 @@ export default function CreateTeamPage() {
   return (
     <>
       <Main>
-        <PageStack>
+        <PageStack width="form">
           <PageHeader title={t('settings.createTeam.title', 'Create organization')} />
 
           <div className="flex justify-center">
