@@ -294,7 +294,12 @@ export function MetricStrip({
                       // Tight tracking is for the figure itself: set in em at
                       // 32 px it is inherited as px, so a status pill inside
                       // (12 px) ran its words together ("Allanswering").
-                      'text-lg font-semibold tabular-nums tracking-tight sm:text-kpi [&_*]:tracking-normal',
+                      // A state pill (one-line by default) takes the tile's width
+                      // and wraps its words under the icon when they do not fit,
+                      // never running out of the tile or ending in an ellipsis
+                      // ("Chưa đăng ký sensor nào" ran 11 px out of a phone tile).
+                      'max-w-full min-w-0 text-lg font-semibold tabular-nums tracking-tight sm:text-kpi [&_*]:tracking-normal',
+                      '[&_[data-slot=health-status]]:items-start [&_[data-slot=health-status]]:whitespace-normal [&_[data-slot=health-status]>span:last-child]:overflow-visible [&_[data-slot=health-status]>span:last-child]:text-clip [&_[data-slot=health-status]>span:last-child]:whitespace-normal',
                       zero && 'text-muted-foreground',
                       alarming && 'text-destructive',
                       warning && 'text-warning'

@@ -16,23 +16,23 @@
 @custom-variant focus-visible {
   &:focus-visible:not(
       :where(
-          [data-input='pointer']
-            :not(
-              textarea,
-              [contenteditable]:not([contenteditable='false']),
-              input:not(
-                  [type='checkbox'],
-                  [type='radio'],
-                  [type='range'],
-                  [type='button'],
-                  [type='submit'],
-                  [type='reset'],
-                  [type='file'],
-                  [type='color'],
-                  [type='image']
-                )
+        [data-input='pointer']
+          :not(
+            textarea,
+            [contenteditable]:not([contenteditable='false']),
+            input:not(
+              [type='checkbox'],
+              [type='radio'],
+              [type='range'],
+              [type='button'],
+              [type='submit'],
+              [type='reset'],
+              [type='file'],
+              [type='color'],
+              [type='image']
             )
-        )
+          )
+      )
     ) {
     @slot;
   }
@@ -47,16 +47,16 @@
       textarea,
       [contenteditable]:not([contenteditable='false']),
       input:not(
-          [type='checkbox'],
-          [type='radio'],
-          [type='range'],
-          [type='button'],
-          [type='submit'],
-          [type='reset'],
-          [type='file'],
-          [type='color'],
-          [type='image']
-        )
+        [type='checkbox'],
+        [type='radio'],
+        [type='range'],
+        [type='button'],
+        [type='submit'],
+        [type='reset'],
+        [type='file'],
+        [type='color'],
+        [type='image']
+      )
     ) {
     outline: none;
   }
@@ -174,12 +174,31 @@
   ) {
     max-width: var(--measure);
   }
-  /* Centred text centres its capped box too, not only its lines. */
+  /* Centred text centres its capped box too, not only its lines. Never a
+     control, a cell or a one-line text: auto side margins take a grid item's
+     stretch away, so a muted, centred choice segment (a button with a
+     one-line label) shrank to its text, grew past its column and was drawn
+     over the next one (owner report 2026-12-19, Connect Tenable.sc). */
   :where(
     p.text-center,
     .text-center > p,
     .text-muted-foreground.text-center,
     .text-center > .text-muted-foreground
+  ):where(
+    :not(
+      a,
+      button,
+      [role='button'],
+      [role='link'],
+      [role='radio'],
+      [role='tab'],
+      [role='menuitem'],
+      [role='option'],
+      td,
+      th,
+      .truncate,
+      .line-clamp-1
+    )
   ) {
     margin-inline: auto;
   }
@@ -212,6 +231,43 @@
   input::-webkit-date-and-time-value {
     min-height: 1.25rem;
     text-align: start;
+  }
+
+  /* Page widths (web/docs/ui-style-contract.md, "Page widths"). A page is
+     full width unless its outer PageStack declares a width (`data-page-width`):
+     then it is one centred column of that width, its header, banners and
+     blocks sharing the column's two edges. The shell's notices
+     (`data-slot="page-notice-frame"`, inside the page root) line up with the
+     same column, so a notice under a settings form ends where the form ends.
+     The breakpoint is --page-wide-from (88rem) of the main area (the
+     `content` container): a container query cannot read a variable, and
+     sizes-doc.test.ts holds the two equal. */
+  [data-page-width='form'],
+  [data-page-width='wide'],
+  [data-page-width='prose'],
+  [data-slot='page-notice-frame'] {
+    width: 100%;
+    margin-inline: auto;
+  }
+  [data-page-width='form'],
+  [data-page-root]:has([data-page-width='form']) [data-slot='page-notice-frame'] {
+    max-width: var(--page-form);
+  }
+  [data-page-width='wide'],
+  [data-page-root]:has([data-page-width='wide']) [data-slot='page-notice-frame'] {
+    max-width: var(--page-wide);
+  }
+  [data-page-width='prose'],
+  [data-page-root]:has([data-page-width='prose']) [data-slot='page-notice-frame'] {
+    max-width: var(--page-prose);
+  }
+  @container content (min-width: 88rem) {
+    /* A wide main area: the form column grows by a heading column (the
+       section grid is in the utilities layer below). */
+    [data-page-width='form'],
+    [data-page-root]:has([data-page-width='form']) [data-slot='page-notice-frame'] {
+      max-width: var(--page-wide);
+    }
   }
 
   /* Override Radix scroll locking for sticky headers */
@@ -639,6 +695,46 @@
 [data-motion='off'] .animate-ring-draw {
   animation: none;
   stroke-dasharray: none;
+}
+
+@layer utilities {
+  @container content (min-width: 88rem) {
+    /* Page widths (base layer above): on a wide main area each settings
+       section of a form page stands its heading beside its rows (the rows
+       keep the form width, so a switch stays near its label). In this layer
+       so it wins over the rows' own border and padding utilities. */
+    /* Not a section inside another section's rows, nor a group of an index
+       page (IndexGroups lays its groups side by side on its own). */
+    [data-page-width='form']
+      :is([data-slot='settings-section'], [data-slot='danger-zone']):has(
+        > [data-slot='settings-section-head'] + [data-slot='settings-section-body']
+      ):not([data-slot='settings-section-body'] *, [data-slot='index-groups'] *) {
+      display: grid;
+      grid-template-columns: var(--page-form-aside) minmax(0, 1fr);
+      column-gap: var(--sp-8);
+      align-items: start;
+    }
+    [data-page-width='form']
+      :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
+        [data-slot='settings-section-body'] *,
+        [data-slot='index-groups'] *
+      )
+      > [data-slot='settings-section-head'] {
+      padding-bottom: 0;
+    }
+    /* The first row starts level with the heading: the section's own
+       hairline is above both columns, so the row draws no second one. */
+    [data-page-width='form']
+      :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
+        [data-slot='settings-section-body'] *,
+        [data-slot='index-groups'] *
+      )
+      > [data-slot='settings-section-body']
+      > :first-child {
+      border-top-width: 0;
+      padding-top: 0;
+    }
+  }
 }
 
 /* A dim list row (DataTable rowTone, the finding phone card): low-priority or

@@ -354,9 +354,7 @@ export function SensorInstallFlow({
   )
 
   const inDialog = variant === 'dialog'
-  const intro = (
-    <p className="max-w-prose text-sm text-muted-foreground">{t('sensors.installFlow.intro')}</p>
-  )
+  const intro = <p className="text-sm text-muted-foreground">{t('sensors.installFlow.intro')}</p>
 
   return (
     <div

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useBootstrapPending } from '@/context/bootstrap-provider'
 import { getCookie } from '@/lib/cookies'
 import { env } from '@/lib/env'
+import { PAGE_GUTTER } from './main'
 
 const KEY_PREFIX = 'openctem.shellBannerHeight.'
 
@@ -65,9 +66,12 @@ export function ShellBannerSlot({ children }: { children: ReactNode }) {
     <div
       ref={ref}
       data-slot="shell-banners"
+      className={PAGE_GUTTER}
       style={pending && reserved > 0 ? { minHeight: reserved } : undefined}
     >
-      {children}
+      {/* The page's gutter and column: a banner lines up with the page under
+          it (a settings form's column, or the whole width of a list). */}
+      <div data-slot="page-notice-frame">{children}</div>
     </div>
   )
 }

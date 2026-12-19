@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { ChoiceGroup } from '@/components/ui/choice-group'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -27,10 +28,6 @@ import {
   AlertCircle,
   Info,
   MinusCircle,
-  Server,
-  TestTube,
-  Code,
-  FlaskConical,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
@@ -43,37 +40,8 @@ interface BasicInfoStepProps {
   onChange: (data: Partial<CreateGroupFormData>) => void
 }
 
-const ENVIRONMENTS: {
-  value: Environment
-  labelKey: string
-  icon: typeof Server
-  color: string
-}[] = [
-  {
-    value: 'production',
-    labelKey: 'assetGroups.environment.production',
-    icon: Server,
-    color: 'text-foreground border-border bg-muted',
-  },
-  {
-    value: 'staging',
-    labelKey: 'assetGroups.environment.staging',
-    icon: FlaskConical,
-    color: 'text-foreground border-border bg-muted',
-  },
-  {
-    value: 'development',
-    labelKey: 'assetGroups.environment.development',
-    icon: Code,
-    color: 'text-foreground border-border bg-muted',
-  },
-  {
-    value: 'testing',
-    labelKey: 'assetGroups.environment.testing',
-    icon: TestTube,
-    color: 'text-foreground border-border bg-muted',
-  },
-]
+/** The environments of a group, in the order they are offered. */
+const ENVIRONMENTS: readonly Environment[] = ['production', 'staging', 'development', 'testing']
 
 const CRITICALITIES: {
   value: Criticality
@@ -223,28 +191,15 @@ export function BasicInfoStep({ data, onChange }: BasicInfoStepProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {ENVIRONMENTS.map((env) => {
-              const Icon = env.icon
-              const isSelected = data.environment === env.value
-              return (
-                <button
-                  key={env.value}
-                  type="button"
-                  onClick={() => onChange({ environment: env.value })}
-                  className={cn(
-                    'flex flex-col items-center gap-1.5 rounded-lg border-2 p-3 transition-all',
-                    isSelected
-                      ? cn(env.color, 'border-current ring-1 ring-current/20')
-                      : 'border-muted bg-muted/30 hover:bg-muted/50 text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <Icon className={cn('h-5 w-5', isSelected && 'text-foreground')} />
-                  <span className="text-xs font-medium">{t(env.labelKey)}</span>
-                </button>
-              )
-            })}
-          </div>
+          <ChoiceGroup
+            label={t('assetGroups.bulk.environment', 'Environment')}
+            value={data.environment}
+            onValueChange={(environment) => onChange({ environment })}
+            options={ENVIRONMENTS.map((value) => ({
+              value,
+              label: t(`assetGroups.environment.${value}`),
+            }))}
+          />
         </CardContent>
       </Card>
 

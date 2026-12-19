@@ -3,7 +3,11 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
-import { SETTINGS_SECTION_FRAME, SETTINGS_SECTION_HEAD } from './settings-section'
+import {
+  SETTINGS_SECTION_BODY,
+  SETTINGS_SECTION_FRAME,
+  SETTINGS_SECTION_HEAD,
+} from './settings-section'
 
 interface DangerZoneProps {
   /** Defaults to "Danger zone". */
@@ -36,19 +40,19 @@ export function DangerZone({
   const { t } = useTranslation()
   return (
     <section id={id} data-slot="danger-zone" className={cn(SETTINGS_SECTION_FRAME, className)}>
-      <div className={SETTINGS_SECTION_HEAD}>
+      <div data-slot="settings-section-head" className={SETTINGS_SECTION_HEAD}>
         <div className="min-w-0">
           <Heading className="text-section">
             {title ?? t('common.dangerZone', 'Danger zone')}
           </Heading>
           {description && (
-            <p className="max-w-[58ch] text-dense text-muted-foreground text-pretty">
-              {description}
-            </p>
+            <p className="text-dense text-muted-foreground text-pretty">{description}</p>
           )}
         </div>
       </div>
-      {children}
+      <div data-slot="settings-section-body" className={SETTINGS_SECTION_BODY}>
+        {children}
+      </div>
     </section>
   )
 }
@@ -67,7 +71,7 @@ export function DangerZoneItem({ title, description, action }: DangerZoneItemPro
       data-slot="danger-zone-item"
       className="flex min-w-0 flex-col gap-3 border-t border-border-subtle py-3.5 @[45rem]:flex-row @[45rem]:items-center @[45rem]:justify-between @[45rem]:gap-8"
     >
-      <div className="min-w-0 max-w-[58ch]">
+      <div className="min-w-0">
         <p className="text-body font-medium">{title}</p>
         {description && (
           <p className="mt-0.5 text-cap text-muted-foreground text-pretty">{description}</p>

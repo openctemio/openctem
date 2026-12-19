@@ -11,7 +11,7 @@ export default function FindingLifecycleSettingsPage() {
   const { t } = useTranslation()
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('settings.item.finding-lifecycle', 'Finding lifecycle')}
           description={t(

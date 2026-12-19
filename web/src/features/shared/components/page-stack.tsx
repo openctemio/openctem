@@ -25,10 +25,33 @@ import { cn } from '@/lib/utils'
  * A list section shown in one step (`ListSettle`) is transparent: its blocks
  * follow these rules as if they were the stack's own children.
  */
-export function PageStack({ className, ...props }: ComponentProps<'div'>) {
+/**
+ * The width of a page (web/docs/ui-style-contract.md, "Page widths"):
+ *
+ * - `full` (the default): the whole main area. Lists, tables, queues,
+ *   dashboards, graphs, overviews and record pages; wide screens show more
+ *   of them.
+ * - `form`: one centred column (`--page-form`) for settings and a single
+ *   record's form. From a main area of `--page-wide-from` it is `--page-wide`
+ *   and each settings section's heading stands beside its rows.
+ * - `wide`: a centred `--page-wide` column for an editor or a wizard that
+ *   has its own side column.
+ * - `prose`: a reading page (`--page-prose`).
+ *
+ * Only a page's outer stack declares a width. The rules live in globals.css
+ * ("Page widths"), so the shell's notices line up with the same column.
+ */
+export type PageWidth = 'full' | 'form' | 'wide' | 'prose'
+
+export function PageStack({
+  className,
+  width = 'full',
+  ...props
+}: ComponentProps<'div'> & { width?: PageWidth }) {
   return (
     <div
       data-slot="page-stack"
+      data-page-width={width === 'full' ? undefined : width}
       className={cn(
         'flex min-w-0 flex-col gap-page',
         '[&>*]:my-0!',

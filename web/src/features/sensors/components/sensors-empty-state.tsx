@@ -70,7 +70,7 @@ export function SensorsEmptyState({
             </span>
             <div className="min-w-0 space-y-1.5">
               <h2 className="text-lg font-semibold">{t('sensors.empty.title')}</h2>
-              <p className="max-w-2xl text-sm text-muted-foreground">{t('sensors.empty.what')}</p>
+              <p className="text-sm text-muted-foreground">{t('sensors.empty.what')}</p>
             </div>
           </div>
 

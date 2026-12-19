@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from '@/components/link'
 import { ArrowUpCircle, ShieldAlert, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ShellNoticeFrame } from '@/components/layout/main'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { useVersionCheck } from '../api/use-version-check'
@@ -50,7 +51,7 @@ export function VersionCheckBanner() {
   if (data.advisories.length > 0) {
     const severity = data.severity ?? 'high'
     return (
-      <div className="px-4 pt-2">
+      <ShellNoticeFrame className="pt-2">
         <Alert variant="destructive" data-testid="version-check-security">
           <ShieldAlert />
           <AlertTitle>
@@ -79,14 +80,14 @@ export function VersionCheckBanner() {
             </Link>
           </AlertDescription>
         </Alert>
-      </div>
+      </ShellNoticeFrame>
     )
   }
 
   if (!data.update_available || !data.latest || dismissed === data.latest) return null
   const latest = data.latest
   return (
-    <div className="px-4 pt-2">
+    <ShellNoticeFrame className="pt-2">
       <Alert data-testid="version-check-update">
         <ArrowUpCircle />
         <AlertTitle className="pe-8">
@@ -117,6 +118,6 @@ export function VersionCheckBanner() {
           <X className="size-4" />
         </Button>
       </Alert>
-    </div>
+    </ShellNoticeFrame>
   )
 }

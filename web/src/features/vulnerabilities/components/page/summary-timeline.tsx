@@ -56,7 +56,7 @@ export function SummaryCard({ vuln, exposure }: { vuln?: Vulnerability; exposure
       </CardHeader>
       <CardContent className="grid gap-4 text-sm">
         {description ? (
-          <p className="max-w-[80ch] whitespace-pre-wrap">{description}</p>
+          <p className="whitespace-pre-wrap">{description}</p>
         ) : (
           <p className="text-muted-foreground">
             {exposure.in_catalog
@@ -75,7 +75,7 @@ export function SummaryCard({ vuln, exposure }: { vuln?: Vulnerability; exposure
             <h3 className="text-xs text-muted-foreground">
               {t('vulnPage.summary.remediation', 'Remediation')}
             </h3>
-            <p className="mt-1 max-w-[80ch] whitespace-pre-wrap">{vuln.remediation}</p>
+            <p className="mt-1 whitespace-pre-wrap">{vuln.remediation}</p>
           </div>
         )}
         {cwes.length > 0 && (

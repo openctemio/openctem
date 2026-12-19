@@ -39,9 +39,13 @@ export interface SettingsPageProps {
 
 /**
  * The frame of a settings page (web/docs/ui-style-contract.md, "Settings
- * pages"): the title and description, then one column of sections at the one
- * settings width (`--settings-col`) for every page, form or list, 16px apart,
- * each divided from the next by a hairline. A page never sets its own width. Loading, load-failed and view-only look the same on every page.
+ * pages"): the title and description, then one column of sections, 16px
+ * apart, each divided from the next by a hairline. The page is the form
+ * width (`PageStack width="form"`, "Page widths"): one centred column for
+ * every page, form or list, whose header, banners and sections share its
+ * edges; on a wide main area each section's heading stands beside its rows.
+ * A page never sets its own width. Loading, load-failed and view-only look
+ * the same on every page.
  */
 export function SettingsPage({
   title,
@@ -56,14 +60,14 @@ export function SettingsPage({
   className,
 }: SettingsPageProps) {
   const { t } = useTranslation()
-  const column = 'flex min-w-0 max-w-settings flex-col gap-section'
+  const column = 'flex min-w-0 flex-col gap-section'
   const message = state === 'error' && error ? describeApiError(error, t, '').message : ''
   return (
     <Main>
-      <PageStack className={className}>
-        {/* The header shares the column's width, so its actions end where
-            the sections end. */}
-        <PageHeader title={title} description={description} className="w-full max-w-settings">
+      <PageStack width="form" className={className}>
+        {/* The header, the banners and the sections share the column, so the
+            header's actions end where the sections end. */}
+        <PageHeader title={title} description={description}>
           {actions}
         </PageHeader>
         {state === 'loading' && (
@@ -88,7 +92,7 @@ export function SettingsPage({
           </div>
         )}
         {state === 'error' && (
-          <Alert variant="destructive" className="max-w-settings">
+          <Alert variant="destructive">
             <AlertCircle aria-hidden />
             <AlertTitle>
               {t('settings.page.loadFailed', "Couldn't load {page}", { page: title })}
@@ -111,7 +115,6 @@ export function SettingsPage({
         )}
         {state === 'ready' && readOnly && (
           <ReadOnlyNotice
-            className="max-w-settings"
             reason={
               typeof readOnly === 'string'
                 ? readOnly
@@ -125,7 +128,7 @@ export function SettingsPage({
         {/* A banner that renders nothing (no pending transfer) must not leave an
             empty box that takes its own gap. */}
         {state === 'ready' && banners && (
-          <div data-slot="settings-banners" className="max-w-settings empty:hidden">
+          <div data-slot="settings-banners" className="empty:hidden">
             {banners}
           </div>
         )}

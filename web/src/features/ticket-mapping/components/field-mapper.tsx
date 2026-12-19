@@ -493,7 +493,7 @@ function MappingRowCard({
   return (
     <li
       id={`tm-row-${row.id}`}
-      className={cn('rounded-lg border p-3 2xl:max-w-4xl', hasError && 'border-destructive')}
+      className={cn('rounded-lg border p-3', hasError && 'border-destructive')}
     >
       {row.suggested && (
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">

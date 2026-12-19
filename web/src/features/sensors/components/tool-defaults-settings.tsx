@@ -91,7 +91,7 @@ export function ToolDefaultsSettings() {
       description={description}
       readOnly={!canWrite && t('sensors.toolDefaults.readOnly')}
       banners={
-        <Alert className="max-w-settings">
+        <Alert>
           <Info className="size-4" aria-hidden />
           <AlertDescription>{t('sensors.toolDefaults.layersNote')}</AlertDescription>
         </Alert>
