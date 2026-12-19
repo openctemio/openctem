@@ -156,11 +156,15 @@ export function TenableConnectorDialog({
   const placementOptions: ChoiceOption<Placement>[] = [
     {
       value: 'sensor',
-      label: t('tenableSc.dialog.placement.sensor', 'A connector of your own (a sensor you run)'),
+      label: t('tenableSc.dialog.placement.sensor', 'My own connector'),
+      hint: t(
+        'tenableSc.dialog.placement.sensorHint',
+        'A sensor you run next to Tenable.sc. The Tenable.sc API keys stay in its config.'
+      ),
     },
     {
       value: 'platform',
-      label: t('tenableSc.dialog.placement.platform', 'This platform (no connector to install)'),
+      label: t('tenableSc.dialog.placement.platform', 'This platform'),
       hint: t(
         'tenableSc.dialog.placement.platformHint',
         "The platform's own connector reaches your Tenable.sc from this installation. Your API keys are stored encrypted and sent only to that connector, for each job."

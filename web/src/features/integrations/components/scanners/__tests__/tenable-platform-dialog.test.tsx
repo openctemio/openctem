@@ -65,6 +65,13 @@ describe('Tenable.sc dialog, "This platform"', () => {
     expect(screen.getByText(new RegExp(text))).toBeInTheDocument()
   })
 
+  it('names the two places in a few words and puts the detail in the hint', () => {
+    open()
+    expect(screen.getByRole('radio', { name: 'My own connector' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'This platform' })).toBeInTheDocument()
+    expect(screen.getByText(/A sensor you run next to Tenable.sc/)).toBeInTheDocument()
+  })
+
   it('keeps the sensor flow by default', () => {
     open()
     expect(screen.getByLabelText(/Instance name/)).toBeInTheDocument()

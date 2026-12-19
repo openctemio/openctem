@@ -1688,6 +1688,12 @@ The shared pieces are in `src/features/shared/components/forms/`.
   (`aria-describedby`, `aria-invalid`, `aria-required`); the error is a live `role="alert"`. A group of controls
   (radio cards, checkboxes) is `FormField group`: a fieldset named by its legend. The react-hook-form kit
   (`components/ui/form.tsx`) has the same type and gaps.
+- **Short choice.** Two to four options with short labels are a `ChoiceGroup` (`components/ui/choice-group.tsx`):
+  equal segments in one row from `sm`, the chosen option's hint on one line under it. A label is a few plain
+  words ("My own connector", "This platform"); the detail goes in the hint. A label is never cut and never drawn
+  over the next segment: each segment fills its column, and when the widest label does not fit its equal share
+  of the row (a narrow dialog, a longer translation) the group stacks, one full-width row per option, as on a
+  phone. Longer descriptions per option are radio cards (`OptionCards`).
 - **Wizard.** `WizardFrame` is a dialog (`xl`, 56rem; a full-height sheet on a phone) with ONE height for every
   step, so the header, the step strip and the footer never move while a person goes through the steps. The strip
   (`WizardSteps`) is a navigation landmark with an ordered list of buttons, drawn as the tab strip: every step
