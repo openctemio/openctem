@@ -335,11 +335,13 @@ export async function findBreaks(
       // its own control (owner report 2026-12-19, Connect Tenable.sc at
       // 1440: a choice segment, a button, was as wide as its one-line label,
       // grew past its grid column and covered the next segment; its own
-      // overflow clip cut nothing, so no text was "cut" and no text box sat
-      // on a text box of another layer). Two side-by-side buttons, radios,
-      // tabs or links may touch, never share more than 2 px both ways. A
-      // field's own buttons (Clear, Show password) sit inside it by design,
-      // and a stretched card link covers its card on purpose.
+      // overflow clip cut nothing). A drawn control (a background, a border
+      // or a shadow) may touch another control, never share more than 2 px
+      // both ways with it; two undrawn ones are only hit areas (a 44 px
+      // touch target reaching under a neighbour is invisible) and inline
+      // links that wrap are measured by their text above. A field's own
+      // buttons (Clear, Show password) sit inside it by design, and a
+      // stretched card link covers its card on purpose.
       const SEGMENTS =
         'button,a[href],[role=button],[role=radio],[role=tab],[role=switch],[role=checkbox],[role=menuitem]'
       const boxes = roots
@@ -355,9 +357,18 @@ export async function findBreaks(
         .map((el) => {
           // What the frames around it leave visible (its own clip included).
           const r = intersect(el.getBoundingClientRect(), clipOf(el))
-          return r && { el, layer: layerOf(el), r }
+          const cs = getComputedStyle(el)
+          const seen = (c: string) => !/^(transparent|rgba\(.*,\s*0\))$/.test(c)
+          const drawn =
+            seen(cs.backgroundColor) ||
+            cs.boxShadow !== 'none' ||
+            (parseFloat(cs.borderTopWidth) > 0 && seen(cs.borderTopColor))
+          return r && { el, layer: layerOf(el), r, drawn, inline: cs.display === 'inline' }
         })
-        .filter((c): c is { el: Element; layer: Element; r: DOMRect } => !!c)
+        .filter(
+          (c): c is { el: Element; layer: Element; r: DOMRect; drawn: boolean; inline: boolean } =>
+            !!c
+        )
       const nameOf = (el: Element) =>
         short(el.getAttribute('aria-label') || el.textContent || el.getAttribute('title'), 30)
       for (let i = 0; i < boxes.length; i++) {
@@ -365,6 +376,7 @@ export async function findBreaks(
           const a = boxes[i]
           const b = boxes[j]
           if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue
+          if ((!a.drawn && !b.drawn) || a.inline || b.inline) continue
           const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
           const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
           if (x > 2 && y > 2)
@@ -385,10 +397,13 @@ export async function findBreaks(
             continue
           const rg = document.createRange()
           rg.selectNodeContents(n)
+          // What is drawn of it: a truncating box inside the control cuts it.
+          const clip = clipOf(n.parentElement)
           const out = Math.max(
             0,
             ...Array.from(rg.getClientRects())
-              .filter((t) => t.width > 1)
+              .map((t) => intersect(t, clip))
+              .filter((t): t is DOMRect => !!t && t.width > 1)
               .map((t) => Math.max(t.right - own.right, own.left - t.left))
           )
           if (out > 2) {

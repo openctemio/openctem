@@ -118,4 +118,17 @@ test.describe('layout-break detector: a choice and a dialog body', { tag: ['@she
     )
     expect((await findBreaks(page)).overlaps).toEqual([])
   })
+
+  test('is quiet for two undrawn hit areas that overlap (a touch target under its neighbour)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.setContent(
+      `<!doctype html><html><body><main style="width:340px;font:14px sans-serif"><div style="display:flex;align-items:center">
+        <button style="background:none;border:0;padding:0 20px 0 8px">Score 65 of 100</button>
+        <button aria-label="Actions" style="background:none;border:0;width:44px;height:44px;margin-left:-12px">...</button>
+      </div></main></body></html>`
+    )
+    expect((await findBreaks(page)).overlaps).toEqual([])
+  })
 })
