@@ -89,12 +89,17 @@ export function RoleCapabilities({ permissions, adminBypass }: RoleCapabilitiesP
                       open.has(feature.id) && 'rotate-90'
                     )}
                   />
-                  <span className={cn('flex-1 text-sm', none && 'text-muted-foreground')}>
+                  <span
+                    className={cn(
+                      'min-w-0 flex-1 break-words text-sm',
+                      none && 'text-muted-foreground'
+                    )}
+                  >
                     {feature.title}
                   </span>
                   <Badge
                     variant={all ? 'default' : none ? 'outline' : 'secondary'}
-                    className="font-normal tabular-nums"
+                    className="shrink-0 font-normal tabular-nums"
                   >
                     {t('org.roleCaps.actionsOf', '{allowed} of {total} actions', {
                       allowed: allowedRoutes,
@@ -103,28 +108,38 @@ export function RoleCapabilities({ permissions, adminBypass }: RoleCapabilitiesP
                   </Badge>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <div className="space-y-1 px-10 pb-3">
-                    <p className="text-xs text-muted-foreground">{feature.description}</p>
+                  <div className="min-w-0 space-y-1 pb-3 ps-9 pe-3">
+                    <p className="break-words text-xs text-muted-foreground">
+                      {feature.description}
+                    </p>
                     <ul className="space-y-1 pt-1">
                       {feature.permissions.map((p) => {
                         const has = held.includes(p)
                         return (
-                          <li key={p} className="flex items-center gap-2 text-sm">
+                          <li
+                            key={p}
+                            data-testid="role-capability-permission"
+                            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"
+                          >
                             {has ? (
                               <Check
-                                className="h-3.5 w-3.5 text-success"
+                                className="h-3.5 w-3.5 shrink-0 text-success"
                                 aria-label={t('org.roleCaps.held', 'Held')}
                               />
                             ) : (
                               <Minus
-                                className="h-3.5 w-3.5 text-muted-foreground"
+                                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                                 aria-label={t('org.roleCaps.notHeld', 'Not held')}
                               />
                             )}
-                            <span className={cn(!has && 'text-muted-foreground')}>
+                            <span
+                              className={cn('min-w-0 break-words', !has && 'text-muted-foreground')}
+                            >
                               {names.get(p) ?? p}
                             </span>
-                            <code className="text-xs text-muted-foreground">{p}</code>
+                            <code className="min-w-0 break-all text-xs text-muted-foreground">
+                              {p}
+                            </code>
                           </li>
                         )
                       })}
