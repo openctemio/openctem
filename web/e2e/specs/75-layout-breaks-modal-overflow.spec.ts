@@ -45,6 +45,11 @@ const ROW = 'grid-auto-columns:minmax(0,1fr);grid-auto-flow:column'
 const ONE_LINE = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
 /** What the page-wide centred-text rule gave a muted, centred segment. */
 const AUTO_MARGINS = 'margin-inline:auto'
+/**
+ * The labels' one-line width as measured in the app (about 270 px in Inter),
+ * fixed so the case does not hang on the fonts of the machine that runs it.
+ */
+const LABEL_WIDTH = 'min-width:270px'
 
 async function breaks(p: Page, html: string) {
   await p.setViewportSize({ width: 1440, height: 900 })
@@ -56,7 +61,7 @@ test.describe('layout-break detector: a choice and a dialog body', { tag: ['@she
   test('flags the old segments: one over the other, and the body scrolling sideways', async ({
     page,
   }) => {
-    const found = await breaks(page, dialog(`${ONE_LINE};${AUTO_MARGINS}`, ROW))
+    const found = await breaks(page, dialog(`${ONE_LINE};${AUTO_MARGINS};${LABEL_WIDTH}`, ROW))
     expect(found.overlaps.join('\n')).toMatch(
       /control "A connector of your own.*" over control "This platform/
     )
