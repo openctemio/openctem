@@ -1,0 +1,64 @@
+name: Edge Address Dataset Age
+
+# The address classifier's built-in dataset (server/pkg/domain/edgeaddr/
+# dataset.json) carries its build date in `version`. TestEdgeaddr_DatasetAge
+# fails every API test run once it is more than 30 days old, which on the day
+# it expires blocks every pull request and every release at once. This job
+# reads the date on develop each week and opens one issue when the dataset is
+# more than 21 days old, so it is refreshed (server/scripts/edgeaddr-dataset.py)
+# before the test starts failing. It closes that issue again once develop has
+# a fresh dataset. No write to the repository.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edgeaddr-dataset-age
+  cancel-in-progress: true
+
+jobs:
+  age:
+    name: Warn before the dataset expires
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or close the refresh issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WARN_DAYS: "21"
+          LIMIT_DAYS: "30"
+        run: |
+          set -euo pipefail
+          title="Refresh the edge address dataset"
+          version="$(gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/${REPO}/contents/server/pkg/domain/edgeaddr/dataset.json?ref=develop" | jq -r .version)"
+          day="${version%%.*}"
+          if ! built="$(date -u -d "$day" +%s 2>/dev/null)"; then
+            echo "::error::dataset version ${version} does not start with a date"; exit 1
+          fi
+          age=$(( ( $(date -u +%s) - built ) / 86400 ))
+          echo "dataset ${version} is ${age} days old (warn after ${WARN_DAYS}, CI fails after ${LIMIT_DAYS})"
+          open="$(gh issue list -R "$REPO" --state open --search "in:title \"${title}\"" \
+            --json number,title --jq ".[] | select(.title == \"${title}\") | .number" | head -n1)"
+          if [ "$age" -gt "$WARN_DAYS" ]; then
+            if [ -z "$open" ]; then
+              left=$(( LIMIT_DAYS - age ))
+              body="The address classifier's built-in dataset on develop (version ${version}) is ${age} days old. TestEdgeaddr_DatasetAge fails every API test run after ${LIMIT_DAYS} days (in ${left} days), which blocks every pull request and release.
+
+          Refresh it: \`python3 -I server/scripts/edgeaddr-dataset.py fetch <empty dir>\`, then \`python3 -I server/scripts/edgeaddr-dataset.py build <that dir> server/pkg/domain/edgeaddr/dataset.json\`, review the diff and open a pull request. This issue closes by itself once develop has a fresh dataset."
+              gh issue create -R "$REPO" --title "$title" --body "$body"
+            else
+              echo "issue #${open} is already open"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -R "$REPO" --comment "develop now has dataset ${version} (${age} days old)."
+          fi

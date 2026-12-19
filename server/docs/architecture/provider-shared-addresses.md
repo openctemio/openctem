@@ -127,7 +127,11 @@ platform itself never downloads them). Its tests pin:
   an address with a zone is never shared; a NAT64 form is not read as its
   embedded address yet;
 - `TestEdgeaddr_DatasetAge` fails once the dataset's `version` date is more
-  than 30 days old, so CI asks for a refresh at least monthly.
+  than 30 days old, so CI asks for a refresh at least monthly. The weekly
+  workflow `.github/workflows/edgeaddr-dataset-age.yml` opens the issue
+  "Refresh the edge address dataset" once the dataset on develop is more
+  than 21 days old, so the refresh lands before the test blocks pull
+  requests and releases, and closes it after the refresh.
 
 ## Tenant isolation
 
