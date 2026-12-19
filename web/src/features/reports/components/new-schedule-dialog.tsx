@@ -208,7 +208,7 @@ export function NewScheduleDialog({ onCreate }: NewScheduleDialogProps) {
               <div className="space-y-2">
                 <Label>{t('reports.dialog.reportType', 'Report type')}</Label>
                 <Select value={reportType} onValueChange={(v) => setReportType(v as ReportType)}>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -223,7 +223,7 @@ export function NewScheduleDialog({ onCreate }: NewScheduleDialogProps) {
               <div className="space-y-2">
                 <Label>{t('reports.dialog.format', 'Format')}</Label>
                 <Select value="html" disabled>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -242,7 +242,7 @@ export function NewScheduleDialog({ onCreate }: NewScheduleDialogProps) {
                   value={cadence}
                   onValueChange={(v) => setCadence(v as keyof typeof CRON_PRESETS)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -271,7 +271,7 @@ export function NewScheduleDialog({ onCreate }: NewScheduleDialogProps) {
               <div className="space-y-2">
                 <Label>{t('reports.dialog.dayOfWeek', 'Day of week')}</Label>
                 <Select value={weekday} onValueChange={setWeekday}>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -325,7 +325,7 @@ export function NewScheduleDialog({ onCreate }: NewScheduleDialogProps) {
             <div className="space-y-2">
               <Label>{t('reports.dialog.timezone', 'Timezone')}</Label>
               <Select value={timezone} onValueChange={setTimezone}>
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

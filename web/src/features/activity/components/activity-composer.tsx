@@ -180,7 +180,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
                 onClick={() => setInternal((v) => !v)}
                 title="Internal: only people in your organization see it. Never sent to Jira or other integrations."
                 className={cn(
-                  'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  'inline-flex h-control-dense items-center gap-1 rounded-full border px-2.5 text-xs font-medium max-md:h-control-touch-dense transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                   internal
                     ? 'border-warning/50 bg-warning/15 text-warning'
                     : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
@@ -201,7 +201,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
                 )}
                 data-testid="composer-client-visible"
                 className={cn(
-                  'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  'inline-flex h-control-dense items-center gap-1 rounded-full border px-2.5 text-xs font-medium max-md:h-control-touch-dense transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                   clientVisible
                     ? 'border-info/50 bg-info/15 text-info'
                     : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
