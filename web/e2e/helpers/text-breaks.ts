@@ -8,7 +8,9 @@ import type { Page, Route } from '@playwright/test'
  * squeezed "IP Address" to "IP Addres / s" and ran under the Risk score).
  * Each detector returns short, readable findings; an empty list is a pass.
  *
- *   overlaps    a text box drawn over another text box or a control
+ *   overlaps    a text box drawn over another text box or a control, a
+ *               control (button, radio, tab, link) drawn over its neighbour,
+ *               and a label that runs out of its own control
  *   brokenWords a word of letters split over two lines (only tokens such as
  *               hashes, URLs and keys may break anywhere)
  *   clipped     text cut by an overflow clip with no ellipsis or line clamp,
@@ -18,7 +20,8 @@ import type { Page, Route } from '@playwright/test'
  *               at its edge on load, and a
  *               one-line strip (a toolbar's tokens, chips) that scrolls
  *               sideways with controls out of view (owner report 2026-11-20:
- *               "Last 7 d..." faded at the edge read as hidden buttons)
+ *               "Last 7 d..." faded at the edge read as hidden buttons),
+ *               and a dialog, sheet or drawer (or its body) that scrolls sideways
  *   mixedRows   controls of different heights side by side in one row
  *               (clipped and mixedRows skip the nodes of a zoomable canvas;
  *               a link-styled button, `data-variant=link`, is text)
@@ -328,6 +331,72 @@ export async function findBreaks(
           }
         }
       }
+      // (a2) a control drawn over its neighbour, and a label running out of
+      // its own control (owner report 2026-12-19, Connect Tenable.sc at
+      // 1440: a choice segment, a button, was as wide as its one-line label,
+      // grew past its grid column and covered the next segment; its own
+      // overflow clip cut nothing, so no text was "cut" and no text box sat
+      // on a text box of another layer). Two side-by-side buttons, radios,
+      // tabs or links may touch, never share more than 2 px both ways. A
+      // field's own buttons (Clear, Show password) sit inside it by design,
+      // and a stretched card link covers its card on purpose.
+      const SEGMENTS =
+        'button,a[href],[role=button],[role=radio],[role=tab],[role=switch],[role=checkbox],[role=menuitem]'
+      const boxes = roots
+        .flatMap((root) => Array.from(root.querySelectorAll(SEGMENTS)))
+        .filter(
+          (el) =>
+            shown(el) &&
+            !hiddenByAncestor(el) &&
+            !el.matches('[class*="after:absolute"],[class*="after:inset"]') &&
+            !el.parentElement?.closest('input,textarea,[role=combobox]') &&
+            !inCanvas(el)
+        )
+        .map((el) => {
+          // What the frames around it leave visible (its own clip included).
+          const r = intersect(el.getBoundingClientRect(), clipOf(el))
+          return r && { el, layer: layerOf(el), r }
+        })
+        .filter((c): c is { el: Element; layer: Element; r: DOMRect } => !!c)
+      const nameOf = (el: Element) =>
+        short(el.getAttribute('aria-label') || el.textContent || el.getAttribute('title'), 30)
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]
+          const b = boxes[j]
+          if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue
+          const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
+          const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
+          if (x > 2 && y > 2)
+            push(`control "${nameOf(a.el)}" over control "${nameOf(b.el)}" by ${Math.round(x)}px`)
+        }
+      }
+      for (const c of boxes) {
+        const cs = getComputedStyle(c.el)
+        if (/hidden|clip/.test(cs.overflowX)) continue
+        const own = c.el.getBoundingClientRect()
+        const w = document.createTreeWalker(c.el, NodeFilter.SHOW_TEXT)
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          if (
+            !(n.textContent ?? '').trim() ||
+            !n.parentElement ||
+            hiddenByAncestor(n.parentElement)
+          )
+            continue
+          const rg = document.createRange()
+          rg.selectNodeContents(n)
+          const out = Math.max(
+            0,
+            ...Array.from(rg.getClientRects())
+              .filter((t) => t.width > 1)
+              .map((t) => Math.max(t.right - own.right, own.left - t.left))
+          )
+          if (out > 2) {
+            push(`label runs out of its control by ${Math.round(out)}px: "${nameOf(c.el)}"`)
+            break
+          }
+        }
+      }
 
       // (c) clipped without an ellipsis, text past the screen, sideways scroll.
       for (const root of roots) {
@@ -472,6 +541,36 @@ export async function findBreaks(
                 )
             }
           }
+        }
+      }
+      // (c4) a dialog, sheet or drawer whose body scrolls sideways. The body
+      // is the one part of a modal that scrolls, and only up and down: a
+      // field, a choice or a paragraph wider than it is a defect even when
+      // no control is cut at its edge (owner report 2026-12-19: the Connect
+      // Tenable.sc body had a sideways scrollbar). A code block or a table
+      // inside it scrolls on its own and does not widen the body.
+      const MODALS =
+        '[role=dialog],[role=alertdialog],[data-slot="sheet-content"],[data-slot="drawer-content"]'
+      const modalParts = new Set<Element>()
+      for (const root of roots) {
+        for (const m of [
+          ...(root.matches(MODALS) ? [root] : []),
+          ...Array.from(root.querySelectorAll(MODALS)),
+          ...(root.closest(MODALS) ? [root.closest(MODALS)!] : []),
+        ]) {
+          modalParts.add(m)
+          m.querySelectorAll('[data-slot$="-body"]').forEach((b) => modalParts.add(b))
+        }
+      }
+      for (const m of modalParts) {
+        if (!shown(m) || hiddenByAncestor(m)) continue
+        const cs = getComputedStyle(m)
+        if (/hidden|clip/.test(cs.overflowX) && !/auto|scroll/.test(cs.overflowX)) continue
+        const by = m.scrollWidth - m.clientWidth
+        // Even 1 px draws a scrollbar along the bottom of the body.
+        if (by >= 1 && m.clientWidth > 0) {
+          const slot = m.getAttribute('data-slot') || m.getAttribute('role') || 'dialog'
+          out.clipped.push(`${slot} scrolls sideways by ${by}px`)
         }
       }
       const vw = document.documentElement.clientWidth

@@ -72,6 +72,8 @@ type Variant = {
   sidebar?: 'open' | 'closed'
 }
 type Overlay = 'rowmenu' | 'filters' | 'detail' | 'dialog'
+/** A matrix dialog variant: which of the page's dialog triggers it opens. */
+type DialogPick = { nth?: number }
 
 const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1440, height: 900 }
@@ -726,6 +728,37 @@ const OVERLAYS: Record<Overlay, string> = {
   dialog: 'main [data-slot="page-header"] button:not([aria-haspopup]):visible',
 }
 
+/**
+ * The matrix opens every dialog a page offers, not only the first header
+ * action (owner report 2026-12-19: /settings/integrations/scanners opened
+ * "Import .nessus", its first header button, and never "Connect Tenable.sc",
+ * whose choice was broken at 1440): each header button and each button that
+ * declares a dialog (`aria-haspopup="dialog"`), in page order, up to
+ * MAX_DIALOGS, skipping buttons whose name says they act at once.
+ */
+const DIALOG_TRIGGERS =
+  'main [data-slot="page-header"] button:not([aria-haspopup]):visible, main button[aria-haspopup="dialog"]:visible'
+const MAX_DIALOGS = 6
+const ACTS_AT_ONCE =
+  /^(refresh|reload|sync|export|download|delete|remove|làm mới|tải lại|đồng bộ|xuất|tải xuống|xóa|gỡ)\b/i
+
+/** The dialog triggers the matrix opens, in page order (their indexes in DIALOG_TRIGGERS). */
+async function dialogTriggers(page: Page): Promise<number[]> {
+  const names = await page
+    .locator(DIALOG_TRIGGERS)
+    .evaluateAll((els) =>
+      els.map((e) =>
+        (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || '').trim()
+      )
+    )
+    .catch(() => [] as string[])
+  return names
+    .map((name, i) => ({ name, i }))
+    .filter((t) => !ACTS_AT_ONCE.test(t.name))
+    .map((t) => t.i)
+    .slice(0, MAX_DIALOGS)
+}
+
 function variants(): Variant[] {
   const v: Variant[] = [
     { tag: 'p-en', ...PHONE, lang: 'en', theme: 'light', scen: 'rich' },
@@ -868,9 +901,15 @@ async function settle(page: Page) {
   await page.waitForTimeout(300)
 }
 
-/** Opens the overlay; null when the page has none of that kind. */
-async function openOverlay(page: Page, overlay: Overlay): Promise<string | null> {
-  const trigger = page.locator(OVERLAYS[overlay]).first()
+/**
+ * Opens the overlay; null when the page has none of that kind. `nth`: the
+ * matrix's dialog trigger to open (an index in DIALOG_TRIGGERS).
+ */
+async function openOverlay(page: Page, overlay: Overlay, nth?: number): Promise<string | null> {
+  const trigger =
+    nth === undefined
+      ? page.locator(OVERLAYS[overlay]).first()
+      : page.locator(DIALOG_TRIGGERS).nth(nth)
   if (!(await trigger.count())) return null
   // A phone card opens its detail from its own surface: its centre can be a
   // link or a button of its own (the run card's findings link), so the
@@ -1616,7 +1655,8 @@ export function layoutSignedOut(options: Options, routes: string[]) {
  * One test per route and width. Each width runs light and dark in en and vi;
  * from 1024 to 1280 px with the sidebar expanded and collapsed (the stored
  * preference); at 390 and 1440 px also empty and one-row data and the main
- * overlays. `[id]` takes the first row of the matching list. Every variant is
+ * overlays, the dialog overlay once per dialog the page offers (DIALOG_TRIGGERS:
+ * `ov-dialog`, `ov-dialog-2`, ...). `[id]` takes the first row of the matching list. Every variant is
  * screenshotted to <dir>/<route-slug>/<tag>.png, and the findings of the
  * spec-75 detectors and the v2 detectors go to <dir>/<route-slug>/w<width>.json.
  * LAYOUT_MATRIX=ci runs the reduced widths 390, 1024, 1440 and 1920.
@@ -1643,7 +1683,7 @@ export function layoutMatrix({ session = 'tenant', data, ...options }: MatrixOpt
           if (as) await signInAs(page, as)
           const url = signedOut ? statePath(route) : await resolveRoute(page, statePath(route))
           t.skip(!url, `no row to open for ${route}`)
-          const vs: (Variant & { sidebar?: 'open' | 'closed' })[] = []
+          const vs: (Variant & DialogPick & { sidebar?: 'open' | 'closed' })[] = []
           for (const theme of ['light', 'dark'] as const)
             for (const lang of ['en', 'vi'] as const)
               for (const sidebar of !signedOut && SIDEBAR_WIDTHS.includes(size.width)
@@ -1736,8 +1776,20 @@ export function layoutMatrix({ session = 'tenant', data, ...options }: MatrixOpt
               }
               scope = stateLayer
             }
+            if (v.overlay === 'dialog' && v.nth === undefined) {
+              // Every dialog of the page: this variant opens the first, and one
+              // variant per further trigger joins the list (same width and data).
+              const picks = await dialogTriggers(page)
+              if (!picks.length) {
+                report[v.tag] = 'no such overlay'
+                continue
+              }
+              v.nth = picks[0]
+              for (const [k, nth] of picks.slice(1).entries())
+                vs.push({ ...v, tag: `${v.tag}-${k + 2}`, nth })
+            }
             if (v.overlay) {
-              const layer = await openOverlay(page, v.overlay)
+              const layer = await openOverlay(page, v.overlay, v.nth)
               if (!layer) {
                 report[v.tag] = 'no such overlay'
                 continue
