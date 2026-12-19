@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
+import { BreakText } from '@/features/shared/components/break-text'
 import { useTranslation } from '@/context/i18n-provider'
 import { featureCapabilities, useAuthzReference } from '../lib/authz-reference'
 
@@ -137,8 +138,8 @@ export function RoleCapabilities({ permissions, adminBypass }: RoleCapabilitiesP
                             >
                               {names.get(p) ?? p}
                             </span>
-                            <code className="min-w-0 break-all text-xs text-muted-foreground">
-                              {p}
+                            <code className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                              <BreakText>{p}</BreakText>
                             </code>
                           </li>
                         )

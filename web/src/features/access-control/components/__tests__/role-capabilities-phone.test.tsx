@@ -40,7 +40,7 @@ describe('RoleCapabilities on a phone', () => {
     const row = screen.getByTestId('role-capability-permission')
     expect(row.className).toContain('flex-wrap')
     expect(row.className).toContain('min-w-0')
-    expect(screen.getByText(LONG).className).toContain('break-all')
+    expect(screen.getByText(LONG).className).toContain('[overflow-wrap:anywhere]')
     expect(screen.getByText('Reveal sensitive attachment contents').className).toContain(
       'break-words'
     )
