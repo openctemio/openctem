@@ -122,8 +122,9 @@ export function ChoiceGroup<V extends string>({
             aria-describedby={o.disabled && o.disabledReason ? `${id}-why` : undefined}
             data-slot="choice-segment"
             className={cn(
-              // w-full: a button's auto width is its content's, not its track's,
-              // so a long one-line label grew past its column over the next one.
+              // w-full: a segment fills its column whatever margins it is given
+              // (auto side margins from a global text rule once shrank it to its
+              // one-line label, which then grew past the column over the next one).
               // Stacked rows (a phone, or labels too long for one row) are 36
               // px high and wrap a label that is longer than the row.
               'min-h-9 w-full min-w-0 rounded-md px-3 py-1 text-center text-dense font-medium text-balance break-words text-muted-foreground transition-colors outline-none',
