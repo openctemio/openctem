@@ -838,11 +838,31 @@ the action are always rendered by the channel.
 - Validated on save (`POST /integrations/notifications`, `PUT
   /integrations/{id}/notification`): an unknown variable is refused with 400
   naming it, as are a stray brace, more than 2,000 characters or more than
-  20 lines. A template stored before the set was closed (the old presets
-  used `{severity_emoji}`, `{url}`, `{body}`, `{timestamp}`) is not used:
-  the channel gets the default layout and a warning is logged, so no
-  message shows raw braces.
-- A line whose variables are all empty is dropped.
+  20 lines.
+- Templates stored before the set was closed. Until 2026-11-05 a template was
+  free text, and the console presets used `{severity_emoji}`, `{body}`,
+  `{url}` and `{timestamp}`, which the closed set does not have, so those
+  channels stopped using their template. A stored template is now read with
+  these four names in their current meaning (read time only; the stored
+  text is not changed): `{body}` is `{description}`, and the other three
+  render empty because the channel adds the severity marker, the link and
+  the time itself (so a `View details: {url}` line is dropped). Saving still
+  refuses them, with a hint naming the replacement.
+- A stored template that is still unusable (another unknown variable, a
+  stray brace such as JSON text, over a limit) is not used: the channel gets
+  the default layout, so no message shows raw braces. The operator log says
+  why (`notification template not valid; default layout used`, with
+  `integration_id` and `reason`: fixed text plus variable names, never the
+  template text), at warn once per channel and template and at debug after
+  that.
+- The organization sees it too: the channel's `notification_extension`
+  carries `message_template_issue` (`code`: `old_variables`,
+  `unknown_variables` or `invalid`; `variables`; `default_layout`), worked
+  out from the stored text on every read, with no stored state. The console
+  shows it under the channel's status in the list and above the template in
+  the edit dialog.
+- A line whose variables are all empty is dropped, and a line that starts
+  with an empty variable loses its leading spaces.
 - Preview: `POST /api/v1/integrations/notifications/preview`
   (`integrations:manage`) renders sample data with the same code, for a
   level, a template, an event type and a language. It reads no organization

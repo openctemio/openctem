@@ -28,6 +28,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -1291,6 +1292,30 @@ type NotificationExtensionResponse struct {
 	// UrgentAtOnce: a critical or known-exploited alert is sent on its own
 	// at once (a few per window); the rest are grouped.
 	UrgentAtOnce bool `json:"urgent_at_once" example:"true"`
+	// MessageTemplateIssue says what is wrong with the stored template,
+	// worked out from its text on every read; absent when it is fine.
+	MessageTemplateIssue *MessageTemplateIssueResponse `json:"message_template_issue,omitempty"`
+}
+
+// MessageTemplateIssueResponse is what is wrong with a channel's stored
+// message template (notifymsg.CheckStoredTemplate). Code old_variables: the
+// template uses variables of earlier templates; messages still use it, but
+// it must be updated before it can be saved. unknown_variables and invalid:
+// messages use the default layout until the template is fixed.
+type MessageTemplateIssueResponse struct {
+	Code string `json:"code" example:"unknown_variables" enums:"old_variables,unknown_variables,invalid"`
+	// Variables are the variable names concerned (never other template text).
+	Variables []string `json:"variables,omitempty" example:"[\"url\"]"`
+	// DefaultLayout: messages use the default layout, not the template.
+	DefaultLayout bool `json:"default_layout" example:"true"`
+}
+
+func toMessageTemplateIssue(template string) *MessageTemplateIssueResponse {
+	issue := notifymsg.CheckStoredTemplate(template)
+	if issue == nil {
+		return nil
+	}
+	return &MessageTemplateIssueResponse{Code: issue.Code, Variables: issue.Variables, DefaultLayout: issue.DefaultLayout}
 }
 
 // IntegrationWithNotificationResponse represents an integration with notification extension.
@@ -1321,16 +1346,17 @@ func toIntegrationWithNotificationResponse(iwn *integration.IntegrationWithNotif
 		}
 
 		resp.NotificationExtension = &NotificationExtensionResponse{
-			ChannelID:          iwn.Notification.ChannelID(),
-			ChannelName:        iwn.Notification.ChannelName(),
-			EnabledSeverities:  enabledSeverities,
-			EnabledEventTypes:  enabledEventTypes,
-			MessageTemplate:    iwn.Notification.MessageTemplate(),
-			DetailLevel:        string(iwn.Notification.DetailLevel()),
-			MinIntervalMinutes: iwn.Notification.MinIntervalMinutes(),
-			GroupSimilar:       iwn.Notification.Grouping().Enabled,
-			GroupWindowMinutes: iwn.Notification.Grouping().WindowMinutes,
-			UrgentAtOnce:       iwn.Notification.Grouping().UrgentAtOnce,
+			ChannelID:            iwn.Notification.ChannelID(),
+			ChannelName:          iwn.Notification.ChannelName(),
+			EnabledSeverities:    enabledSeverities,
+			EnabledEventTypes:    enabledEventTypes,
+			MessageTemplate:      iwn.Notification.MessageTemplate(),
+			DetailLevel:          string(iwn.Notification.DetailLevel()),
+			MinIntervalMinutes:   iwn.Notification.MinIntervalMinutes(),
+			GroupSimilar:         iwn.Notification.Grouping().Enabled,
+			GroupWindowMinutes:   iwn.Notification.Grouping().WindowMinutes,
+			UrgentAtOnce:         iwn.Notification.Grouping().UrgentAtOnce,
+			MessageTemplateIssue: toMessageTemplateIssue(iwn.Notification.MessageTemplate()),
 		}
 	}
 

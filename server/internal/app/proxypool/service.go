@@ -93,6 +93,21 @@ func (s *Service) ListPools(ctx context.Context, tenantID string) ([]*pooldom.Po
 	return s.repo.ListPools(ctx, tid)
 }
 
+// RecentJobsWindow is how far back RecentJobs counts a pool's jobs.
+const RecentJobsWindow = 24 * time.Hour
+
+// RecentJobs counts each of the tenant's pools' jobs that ended in the last
+// RecentJobsWindow, and those that lost hosts to proxy faults: what the
+// proxies page shows next to the per-proxy health, which averages
+// connections and can read healthy while jobs end partial.
+func (s *Service) RecentJobs(ctx context.Context, tenantID string) (map[shared.ID]pooldom.JobCounts, error) {
+	tid, err := parseTenant(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.RecentJobs(ctx, tid, s.now().UTC().Add(-RecentJobsWindow))
+}
+
 // GetPool returns one pool of the tenant.
 func (s *Service) GetPool(ctx context.Context, tenantID, poolID string) (*pooldom.Pool, error) {
 	tid, err := parseTenant(tenantID)

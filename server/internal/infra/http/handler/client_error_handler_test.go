@@ -75,3 +75,52 @@ func TestClientErrorReportRefusesAMalformedOrOversizedBody(t *testing.T) {
 		}
 	}
 }
+
+// The route template, error class and web version reach the log only in
+// their fixed shapes: a concrete address, an id, a query, an e-mail or an
+// unknown class never does.
+func TestClientErrorReportLogsOnlyFixedShapes(t *testing.T) {
+	rec, logs := postClientError(t, `{"kind":"unhandled","error_class":"TypeError","route":"/findings/[id]","web_version":"v0.33.0-dev+0a1b2c3d"}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	for _, want := range []string{`"error_class":"TypeError"`, `"route":"/findings/[id]"`, `"web_version":"v0.33.0-dev+0a1b2c3d"`} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("log lacks %s: %s", want, logs)
+		}
+	}
+
+	for name, c := range map[string]struct{ body, leak, want string }{
+		"concrete id":  {`{"kind":"unhandled","route":"/findings/0190a5b4-1c2d-7e3f-8a9b-0c1d2e3f4a5b"}`, "0190a5b4", `"route":"unknown"`},
+		"cve id":       {`{"kind":"unhandled","route":"/threat-intel/cve/CVE-2026-12345"}`, "CVE-2026", `"route":"unknown"`},
+		"query":        {`{"kind":"unhandled","route":"/assets?owner=alice@example.com"}`, "alice", `"route":"unknown"`},
+		"full url":     {`{"kind":"unhandled","route":"https://app.example.com/findings"}`, "app.example.com", `"route":"unknown"`},
+		"email path":   {`{"kind":"unhandled","route":"/users/alice@example.com"}`, "alice", `"route":"unknown"`},
+		"too long":     {`{"kind":"unhandled","route":"/` + strings.Repeat("a/", 90) + `a"}`, strings.Repeat("a/", 20), `"route":"unknown"`},
+		"no route":     {`{"kind":"unhandled"}`, "", `"route":"none"`},
+		"class":        {`{"kind":"unhandled","error_class":"alice@example.com"}`, "alice", `"error_class":"other"`},
+		"version":      {`{"kind":"unhandled","web_version":"alice@example.com"}`, "alice", `"web_version":"unknown"`},
+		"control char": {`{"kind":"unhandled","route":"/findings\n/[id]"}`, "", `"route":"unknown"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, logs := postClientError(t, c.body)
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204", rec.Code)
+			}
+			if c.leak != "" && strings.Contains(logs, c.leak) {
+				t.Fatalf("the log carries reported content %q: %s", c.leak, logs)
+			}
+			if !strings.Contains(logs, c.want) {
+				t.Fatalf("log lacks %s: %s", c.want, logs)
+			}
+		})
+	}
+}
+
+func TestClientRoutePatternAcceptsConsoleRoutes(t *testing.T) {
+	for _, r := range []string{"/", "/findings", "/findings/[id]", "/settings/integrations/notifications", "/threat-intel/cve/[cve]", "/docs/[...slug]"} {
+		if got := clientRoutePattern(r); got != r {
+			t.Errorf("clientRoutePattern(%q) = %q", r, got)
+		}
+	}
+}

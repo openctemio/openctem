@@ -2,7 +2,9 @@ package command
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/proxypool"
@@ -102,5 +104,66 @@ func TestEgressDecision_HostDirectHoldReason(t *testing.T) {
 	}
 	if got := d.holdReason(commanddom.CommandTypeCollect); got != "" {
 		t.Errorf("a non-job command has a hold reason: %q", got)
+	}
+}
+
+type quarantinedEgress struct {
+	fakeEgress
+	until time.Time
+}
+
+func (f quarantinedEgress) JobEgress(context.Context, shared.ID, shared.ID) (*proxypool.JobEgress, error) {
+	u := f.until
+	return &proxypool.JobEgress{Mode: proxypool.ModePool, PoolID: f.pool, Endpoints: []proxypool.JobEndpoint{},
+		AllQuarantined: true, ResumesAt: &u}, nil
+}
+
+// Every proxy of the pool quarantined: scan, retest and validate jobs wait
+// with their own reason and the time the first proxy comes back, instead
+// of going out with an empty list the sensor fails; a claim by id is
+// refused, never sent direct. A sensor that cannot honor pools keeps the
+// more basic reason.
+func TestEgressHoldsWhileEveryProxyIsQuarantined(t *testing.T) {
+	tenant := shared.NewID()
+	capable, old := shared.NewID(), shared.NewID()
+	until := time.Now().Add(20 * time.Minute)
+	svc := &Service{
+		sensors: fakeSensors{
+			capable: {Name: "edge-1", Reported: sensordom.CapabilityReport{Capabilities: []string{
+				sensordom.CapabilityEgressUpstream, sensordom.CapabilityNetConfined, sensordom.CapabilityEgressValidate}}},
+			old: {Name: "edge-0"},
+		},
+		egress: quarantinedEgress{fakeEgress: fakeEgress{tenant: tenant, pool: "pool-1", name: "EU exit"}, until: until},
+	}
+	for _, typ := range []commanddom.CommandType{commanddom.CommandTypeScan, commanddom.CommandTypeRetest, commanddom.CommandTypeValidate} {
+		cmd := &commanddom.Command{Type: typ, TenantID: tenant}
+		d, err := svc.egressFor(context.Background(), tenant, capable.String(), []*commanddom.Command{cmd})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := d.holdReason(typ); got != commanddom.PlacementEgressPoolQuarantined {
+			t.Fatalf("%s: reason %q", typ, got)
+		}
+		if left := d.withoutEgressJobs([]*commanddom.Command{cmd}); len(left) != 0 {
+			t.Fatalf("%s: delivered while every proxy is quarantined", typ)
+		}
+		w := svc.egressWait(context.Background(), tenant, d)
+		if w == nil || w.PoolName != "EU exit" || w.ResumesAt == nil || !w.ResumesAt.Equal(until) {
+			t.Fatalf("%s: wait %+v", typ, w)
+		}
+		if _, err := svc.egressOne(context.Background(), capable.String(), cmd); !errors.Is(err, ErrEgressPoolQuarantined) {
+			t.Fatalf("%s: claim by id: %v", typ, err)
+		}
+	}
+	// Other commands are not held.
+	other := &commanddom.Command{Type: commanddom.CommandTypeProxyTest, TenantID: tenant}
+	d, _ := svc.egressFor(context.Background(), tenant, capable.String(), []*commanddom.Command{
+		{Type: commanddom.CommandTypeScan}, other})
+	if d.holdReason(other.Type) != "" {
+		t.Fatal("a proxy test was held")
+	}
+	d, err := svc.egressFor(context.Background(), tenant, old.String(), []*commanddom.Command{{Type: commanddom.CommandTypeScan}})
+	if err != nil || d.holdReason(commanddom.CommandTypeScan) != commanddom.PlacementEgressUnsupported {
+		t.Fatalf("unsupported sensor: %q %v", d.holdReason(commanddom.CommandTypeScan), err)
 	}
 }

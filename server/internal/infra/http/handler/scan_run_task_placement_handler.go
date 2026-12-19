@@ -60,6 +60,9 @@ type RunTaskPlacementSensor struct {
 type RunTaskEgressPool struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// ResumesAt is when the first quarantined proxy of the pool comes back
+	// (egress_pool_quarantined only).
+	ResumesAt *time.Time `json:"resumes_at,omitempty"`
 }
 
 // RunTaskHostHolder is a task of the organization that holds hosts the
@@ -200,7 +203,7 @@ func placementResponse(p *commandapp.Placement, withSensors bool) RunTaskPlaceme
 			rs := RunTaskPlacementSensor{ID: s.SensorID.String(), Name: s.Name,
 				Eligible: s.Eligible, Busy: s.Busy, Yields: s.Yields, Reasons: reasons}
 			if s.Egress != nil {
-				rs.EgressPool = &RunTaskEgressPool{ID: s.Egress.PoolID, Name: s.Egress.PoolName}
+				rs.EgressPool = &RunTaskEgressPool{ID: s.Egress.PoolID, Name: s.Egress.PoolName, ResumesAt: s.Egress.ResumesAt}
 			}
 			resp.Sensors = append(resp.Sensors, rs)
 		}

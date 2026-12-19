@@ -1523,6 +1523,7 @@ proxy_endpoints.credentials_updated_at
 proxy_endpoints.handshake_ms_p95
 proxy_endpoints.last_failure_at
 proxy_endpoints.last_ok_at
+proxy_endpoints.last_quarantined_at
 proxy_endpoints.quarantined_until
 proxy_pools.created_by
 proxy_sensor_assignments.pool_id

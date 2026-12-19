@@ -44,6 +44,9 @@ type ProxyEndpointHealthResponse struct {
 	LastOKAt            *time.Time `json:"last_ok_at"`
 	LastFailureAt       *time.Time `json:"last_failure_at"`
 	QuarantinedUntil    *time.Time `json:"quarantined_until"`
+	// LastQuarantinedAt is when the proxy was last quarantined, also after
+	// it came back.
+	LastQuarantinedAt *time.Time `json:"last_quarantined_at"`
 }
 
 // ProxyEndpointResponse is one endpoint of a pool, without credentials.
@@ -74,6 +77,17 @@ type ProxyPoolResponse struct {
 	Endpoints       []ProxyEndpointResponse `json:"endpoints"`
 	CreatedAt       time.Time               `json:"created_at"`
 	UpdatedAt       time.Time               `json:"updated_at"`
+	// RecentJobs is the pool's jobs that ended in the last WindowHours,
+	// and how many of them lost hosts to proxy faults. Absent when it
+	// could not be read.
+	RecentJobs *ProxyPoolRecentJobsResponse `json:"recent_jobs,omitempty"`
+}
+
+// ProxyPoolRecentJobsResponse counts a pool's recently ended jobs.
+type ProxyPoolRecentJobsResponse struct {
+	WindowHours int `json:"window_hours"`
+	Total       int `json:"total"`
+	Faulted     int `json:"faulted"`
 }
 
 // ProxyPoolListResponse is the tenant's pools.
@@ -141,7 +155,8 @@ func toProxyPoolResponse(p *proxypool.Pool) ProxyPoolResponse {
 			CredentialsUpdatedAt: e.CredentialsUpdatedAt,
 			Health: ProxyEndpointHealthResponse{State: h.State, Score: h.Score, ConsecutiveFailures: h.ConsecutiveFailures,
 				OKTotal: h.OKTotal, FailTotal: h.FailTotal, HandshakeMsP95: h.HandshakeMsP95, LastError: h.LastError,
-				LastOKAt: h.LastOKAt, LastFailureAt: h.LastFailureAt, QuarantinedUntil: h.QuarantinedUntil}})
+				LastOKAt: h.LastOKAt, LastFailureAt: h.LastFailureAt, QuarantinedUntil: h.QuarantinedUntil,
+				LastQuarantinedAt: h.LastQuarantinedAt}})
 	}
 	return out
 }
@@ -163,9 +178,10 @@ func (h *ProxyPoolHandler) List(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err)
 		return
 	}
+	jobs := h.recentJobs(r)
 	out := ProxyPoolListResponse{Items: make([]ProxyPoolResponse, 0, len(pools))}
 	for _, p := range pools {
-		out.Items = append(out.Items, toProxyPoolResponse(p))
+		out.Items = append(out.Items, withRecentJobs(toProxyPoolResponse(p), p.ID, jobs))
 	}
 	writeScanZoneJSON(w, http.StatusOK, out)
 }
@@ -188,7 +204,29 @@ func (h *ProxyPoolHandler) Get(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err)
 		return
 	}
-	writeScanZoneJSON(w, http.StatusOK, toProxyPoolResponse(p))
+	writeScanZoneJSON(w, http.StatusOK, withRecentJobs(toProxyPoolResponse(p), p.ID, h.recentJobs(r)))
+}
+
+// recentJobs reads the caller's organization's recent pooled jobs per pool;
+// nil (logged) when they cannot be read: the pools are still listed.
+func (h *ProxyPoolHandler) recentJobs(r *http.Request) map[shared.ID]proxypool.JobCounts {
+	jobs, err := h.service.RecentJobs(r.Context(), buildScanZoneAuditContext(r).TenantID)
+	if err != nil {
+		h.logger.Warn("failed to count recent proxy pool jobs", "error", err)
+		return nil
+	}
+	return jobs
+}
+
+// withRecentJobs sets out's recent job counts from jobs (none: zero counts).
+func withRecentJobs(out ProxyPoolResponse, id shared.ID, jobs map[shared.ID]proxypool.JobCounts) ProxyPoolResponse {
+	if jobs == nil {
+		return out
+	}
+	c := jobs[id]
+	out.RecentJobs = &ProxyPoolRecentJobsResponse{WindowHours: int(proxypoolapp.RecentJobsWindow / time.Hour),
+		Total: c.Total, Faulted: c.Faulted}
+	return out
 }
 
 // Create handles POST /api/v1/proxy-pools

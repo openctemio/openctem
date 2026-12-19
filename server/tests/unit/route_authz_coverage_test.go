@@ -43,7 +43,7 @@ var gateFuncs = map[string]bool{
 // source, with {param} placeholders). Adding a route here is a SECURITY-
 // sensitive change — it declares a route public/self/machine-scoped.
 var routeAuthzAllowlist = map[string]string{
-	"POST /api/v1/client-errors":      "public on purpose: the web console reports an error kind (fixed set, nothing else accepted or stored) for operator alerting, also before sign-in; per-address and overall rate limits",
+	"POST /api/v1/client-errors":      "public on purpose: the web console reports an error kind and class (fixed sets), the route template and the web build version (shape-checked; never an address, message or user detail; nothing stored) for operator alerting, also before sign-in; per-address and overall rate limits",
 	"GET /api/v1/announcements":       "any signed-in user (authMiddleware): the platform operator's active notices for the banner; plain text, no tenant data",
 	"GET /api/v1/licenses":            "any signed-in user (authMiddleware): third-party notices for About > Open-source licenses; no tenant data, not public so exact dependency versions are not handed to anonymous clients",
 	"GET /api/v1/version":             "any signed-in user (authMiddleware): build identity for Help > About; no tenant data, and kept off the public /health",

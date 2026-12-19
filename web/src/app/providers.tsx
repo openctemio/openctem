@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { useParams, usePathname } from 'next/navigation'
 import { ThemeProvider } from '@/context/theme-provider'
 import { DirectionProvider } from '@/context/direction-provider'
 import { I18nProvider } from '@/context/i18n-provider'
@@ -9,7 +10,11 @@ import type { Brand } from '@/lib/brand'
 import { SWRProvider } from '@/lib/swr-config'
 import { AppToaster } from '@/components/app-toaster'
 import { config as zodConfig } from 'zod/v4/core'
-import { installClientErrorListeners } from '@/lib/client-errors'
+import {
+  installClientErrorListeners,
+  routePatternOf,
+  setClientErrorRoute,
+} from '@/lib/client-errors'
 import { installDeploymentSkewGuard } from '@/lib/deployment-skew'
 import { installInputModality } from '@/lib/input-modality'
 
@@ -40,8 +45,14 @@ export function Providers({
   brand: Brand
 }) {
   // Count uncaught errors and chunk-load failures for operator alerting
-  // (kind only; see src/lib/client-errors.ts).
+  // (fixed values only; see src/lib/client-errors.ts). The report names the
+  // page by its route template (/findings/[id]), never its address.
   useEffect(() => installClientErrorListeners(), [])
+  const pathname = usePathname()
+  const params = useParams()
+  useEffect(() => {
+    setClientErrorRoute(routePatternOf(pathname ?? '/', params))
+  }, [pathname, params])
 
   // A tab left open across a deploy calls server actions that no longer exist:
   // reload once with a notice (src/lib/deployment-skew.ts).

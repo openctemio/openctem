@@ -55,6 +55,9 @@ type TaskVerdict struct {
 	// Faults counts the hosts or targets the pool could not carry (1 for
 	// a job that failed with pool exhaustion).
 	Faults int
+	// Exhausted: the job failed because its pool carried none of its
+	// connections (not a job that ended with some hosts as gaps).
+	Exhausted bool
 }
 
 // Fault reports whether the job charged the pool with a fault.
@@ -118,7 +121,7 @@ func CompletedVerdict(result json.RawMessage) TaskVerdict {
 // says nothing about the pool (the job is then not counted at all).
 func FailedVerdict(failureClass string) (TaskVerdict, bool) {
 	if failureClass == ClassPoolExhausted {
-		return TaskVerdict{Verdict: VerdictProxyFault, Faults: 1}, true
+		return TaskVerdict{Verdict: VerdictProxyFault, Faults: 1, Exhausted: true}, true
 	}
 	return TaskVerdict{}, false
 }
@@ -202,6 +205,12 @@ func CountTasks(samples []TaskSample, endpointID string, start time.Time) TaskCo
 	return c
 }
 
+// carriedSince reports whether a sensor's per-connection report showed the
+// endpoint carrying a tunnel at or after start.
+func (h *Health) carriedSince(start time.Time) bool {
+	return h.LastOKAt != nil && !h.LastOKAt.Before(start)
+}
+
 func containsID(ids []string, id string) bool {
 	for _, v := range ids {
 		if v == id {
@@ -212,14 +221,35 @@ func containsID(ids []string, id string) bool {
 }
 
 // ApplyTasks folds the job verdicts that charge the endpoint into its health
-// after a job ended (fault: that job reported a proxy fault). The score is
-// capped by the share of clean jobs; the endpoint is quarantined when the
-// counts trip the rule, or at the first faulted job after a quarantine's
-// back-off (the re-probe failed), in both cases only when an endpoint shared
-// by several sensors has faults from at least two of them (Quorum). Task verdicts never promote an endpoint:
-// only the sensor's per-connection report can. Returns true when the state
-// changed.
-func (h *Health) ApplyTasks(c TaskCounts, fault bool, lastError string, now time.Time) bool {
+// after a job ended (v: that job's verdict). The score is capped by the
+// share of clean jobs; the endpoint is quarantined when the counts trip the
+// rule, or at the first faulted job after a quarantine's back-off (the
+// re-probe failed), in both cases only when an endpoint shared by several
+// sensors has faults from at least two of them (Quorum).
+//
+// A fault that is transient does not quarantine: the job ended with some
+// hosts as gaps (it was not exhausted) while the sensors' own reports show
+// the endpoint carrying tunnels since the window began (LastOKAt). A proxy
+// that drops a small share of connections is not a dead one, and taking the
+// only proxy of a pool out for it stops every job of the pool. A proxy
+// that really fails is still quarantined: by the per-connection reports
+// (Apply), or here once it has carried nothing for the window. Task
+// verdicts never promote an endpoint: only the sensor's per-connection
+// report can. Returns true when the state changed.
+func (h *Health) ApplyTasks(c TaskCounts, v TaskVerdict, lastError string, now time.Time) bool {
+	fault := v.Fault()
+	if fault && !v.Exhausted && h.carriedSince(h.TaskWindowStart(now)) {
+		fault = false
+		t := now
+		h.LastFailureAt = &t
+		if lastError != "" {
+			h.LastError = SanitizeError(lastError)
+		}
+		if c.Total > 0 && c.Faulted > 0 {
+			h.Score = min(h.Score, clamp01(1-float64(c.Faulted)/float64(c.Total)))
+		}
+		return false
+	}
 	if fault {
 		t := now
 		h.LastFailureAt = &t
