@@ -65,7 +65,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<'div'>) 
       className={cn(
         // Block flow, not grid: as a grid every text run and inline element
         // (<strong>, <code>, links) became its own row, splitting sentences.
-        'col-start-2 max-w-(--field-max-multiline) space-y-1 text-sm [&_p]:leading-relaxed',
+        'col-start-2 max-w-(--field-max-multiline) space-y-1 text-body [&_p]:leading-relaxed',
         className
       )}
       {...props}
