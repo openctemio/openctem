@@ -45,7 +45,7 @@ export function ProgramLocked({ program: p, onAccepted }: ProgramLockedProps) {
   }
 
   return (
-    <section className="max-w-3xl space-y-4 rounded-md border p-4">
+    <section className="space-y-4 rounded-md border p-4">
       <div className="flex items-start gap-3">
         <Lock className="text-muted-foreground mt-0.5 h-5 w-5 shrink-0" aria-hidden />
         <div className="space-y-1">

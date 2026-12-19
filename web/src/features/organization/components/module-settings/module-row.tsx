@@ -155,7 +155,7 @@ export function ModuleRow({
         </div>
         <div id={detailId} className="mt-0.5 space-y-0.5">
           {description && (
-            <p className="max-w-[58ch] text-cap text-muted-foreground text-pretty">{description}</p>
+            <p className="text-cap text-muted-foreground text-pretty">{description}</p>
           )}
           {requires.length > 0 && (
             <p className="text-cap text-muted-foreground">

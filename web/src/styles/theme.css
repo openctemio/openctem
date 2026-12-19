@@ -260,14 +260,28 @@
   --sp-8: 2rem;
   --sp-section: 1rem;
   --sp-page: 1.5rem;
-  /* The settings column: sections of a settings page at a reading width
-     (SettingsPage), forms and lists alike. One value, so the family changes in one place. */
-  --settings-col: 64rem;
+  /* Page widths (web/docs/ui-style-contract.md, "Page widths"; the rules
+     are in globals.css under "Page widths"). A page is full width unless its
+     PageStack declares another width:
+     - form: one centred column (settings, single-record forms). From a main
+       area of --page-wide-from it is --page-wide, the section headings
+       standing in a --page-form-aside column beside their rows;
+     - wide: an editor or a wizard with its own side column, centred;
+     - prose: a reading page (legal text).
+     --page-wide = --page-form-aside + --sp-8 + --page-form (a test holds it). */
+  --page-form: 64rem;
+  --page-form-aside: 18rem;
+  --page-wide: 84rem;
+  --page-wide-from: 88rem;
+  --page-prose: 45rem;
+  /* The settings column is the form width (SettingsPage, the account pages). */
+  --settings-col: var(--page-form);
   /* Wide-screen caps (globals.css, base layer): a paragraph or description
-     stops at a reading measure, a one-line field and a multi-line field at a
-     sensible width, however wide the window. Tables and lists keep the full
-     width. */
-  --measure: 75ch;
+     stops at one reading measure whatever its text size (a rem value, not
+     ch, so a 12 px hint and a 14 px paragraph end at the same edge), a
+     one-line field and a multi-line field at a sensible width, however wide
+     the window. Tables and lists keep the full width. */
+  --measure: 40rem;
   --field-max: 40rem;
   --field-max-multiline: 60rem;
 
@@ -669,8 +683,13 @@
   --spacing-page: var(--sp-page);
   --spacing-page-tight: var(--sp-section);
   --spacing-section: var(--sp-section);
-  /* max-w-settings: the settings column (SettingsPage). */
+  /* max-w-settings: the settings column (SettingsPage). max-w-page-*: the
+     page widths, max-w-measure: the reading measure. */
   --container-settings: var(--settings-col);
+  --container-page-form: var(--page-form);
+  --container-page-wide: var(--page-wide);
+  --container-page-prose: var(--page-prose);
+  --container-measure: var(--measure);
 
   /* Entry pages (no app shell): the width of the one card (max-w-entry) and
      of an entry page that lists things (max-w-entry-wide). */

@@ -275,7 +275,7 @@ function AccessDenied({
 
   return (
     <MainRegion className="p-4 sm:p-6" data-route-denied="">
-      <PageStack className="mx-auto w-full max-w-2xl">
+      <PageStack width="form">
         <AccessNotice
           kind={kind}
           title={pageTitle}

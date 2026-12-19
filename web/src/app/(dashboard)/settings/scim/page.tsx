@@ -518,7 +518,7 @@ export default function ScimTokensPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={tr('settings.scim.title', 'Directory sync (SCIM)')}
           description={tr(

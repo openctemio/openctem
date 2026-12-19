@@ -86,7 +86,7 @@ export default function MCPSettingsPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('mcp.page.title', 'AI assistants (MCP)')}
           description={t(

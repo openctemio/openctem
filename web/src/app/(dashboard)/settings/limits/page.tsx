@@ -13,7 +13,7 @@ export default function UsageAndLimitsPage() {
   const { t } = useTranslation()
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('settings.item.limits', 'Usage and limits')}
           description={t(

@@ -133,7 +133,7 @@ export default function ThreatIntelFeedsPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('admin.nav.threatIntel', 'Threat intelligence')}
           description={t(

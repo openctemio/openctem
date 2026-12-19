@@ -335,7 +335,7 @@ export function TriageDecisionPanel({
         </Button>
       </div>
       {/* A reading measure: on a wide card the note would run 1000 px on one line. */}
-      <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         {t(
           'findings.triageMode.policyNote',
           'Decisions follow the same rules as on the finding page.'

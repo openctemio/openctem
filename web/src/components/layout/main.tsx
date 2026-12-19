@@ -31,6 +31,30 @@ import { cn } from '@/lib/utils'
 
 const InsideMainLandmark = createContext(false)
 
+/**
+ * The page's side gutter. The shell's notices use it too, so their frame
+ * (`data-slot="page-notice-frame"`) starts and ends where the page's blocks
+ * do (web/docs/ui-style-contract.md, "Page widths").
+ */
+export const PAGE_GUTTER = 'px-4 sm:px-6'
+
+/**
+ * The frame of a notice the shell draws above or below the page (a platform
+ * notice, an update, an emergency session): the page's gutter and the page's
+ * column, so the notice lines up with the page it sits on.
+ */
+export function ShellNoticeFrame({
+  className,
+  children,
+  ...props
+}: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cn(PAGE_GUTTER, className)} {...props}>
+      <div data-slot="page-notice-frame">{children}</div>
+    </div>
+  )
+}
+
 interface MainProps extends HTMLAttributes<HTMLElement> {
   /**
    * Whether the main content should have fixed height
@@ -60,7 +84,8 @@ export const Main = forwardRef<HTMLElement, MainProps>(
           // The bottom padding grows by the room a bulk-action bar takes
           // while it shows (BulkActionBar sets --bulk-bar-space), so the last
           // row and the pager scroll clear of it.
-          'px-4 pt-6 pb-[calc(1.5rem+var(--bulk-bar-space,0px))] overflow-x-clip sm:px-6',
+          PAGE_GUTTER,
+          'pt-6 pb-[calc(1.5rem+var(--bulk-bar-space,0px))] overflow-x-clip',
           fixed && 'flex flex-col flex-grow overflow-hidden',
           !fluid && 'w-full mx-auto',
           className

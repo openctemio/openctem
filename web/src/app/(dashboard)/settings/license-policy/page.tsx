@@ -34,7 +34,7 @@ export default function LicensePolicySettingsPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('settings.item.license-policy', 'License policy')}
           description={t(

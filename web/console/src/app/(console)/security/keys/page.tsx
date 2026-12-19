@@ -10,7 +10,7 @@ export default function AdminSecurityKeysPage() {
   const { t } = useTranslation()
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('admin.keys.title', 'My security keys')}
           description={t(
@@ -18,9 +18,7 @@ export default function AdminSecurityKeysPage() {
             'Security keys and passkeys are the preferred way to sign in to this console and to confirm sensitive actions.'
           )}
         />
-        <div className="max-w-3xl">
-          <SecurityKeysPanel />
-        </div>
+        <SecurityKeysPanel />
       </PageStack>
     </Main>
   )

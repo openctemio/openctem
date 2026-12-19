@@ -10,7 +10,7 @@ export default function WordlistsSettingsPage() {
   const { t } = useTranslation()
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('settings.item.wordlists', 'Wordlists')}
           description={t(

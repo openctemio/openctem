@@ -111,7 +111,7 @@ export default function AISettingsPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('settings.ai.title', 'AI')}
           description={t(

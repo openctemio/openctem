@@ -69,9 +69,9 @@ export function CIGitHubCallback() {
   const tone = state.kind === 'done' ? 'ok' : state.kind === 'error' ? 'danger' : 'info'
 
   return (
-    <PageStack data-testid="ci-github-callback">
+    <PageStack width="form" data-testid="ci-github-callback">
       <PageHeader title={t('scans.ci.callback.title', 'GitHub App installation')} />
-      <div className="flex max-w-xl flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <EntryBanner tone={tone}>
           <p className="flex items-center gap-2">
             {state.kind === 'working' && (

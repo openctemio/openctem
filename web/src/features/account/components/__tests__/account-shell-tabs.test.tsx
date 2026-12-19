@@ -18,6 +18,7 @@ vi.mock('@/components/brand-logo', () => ({ BrandMark: () => null, usesBuiltInLo
 vi.mock('@/assets/logo', () => ({ LogoFull: () => null }))
 vi.mock('@/components/layout', () => ({
   MainRegion: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  PAGE_GUTTER: 'px-4 sm:px-6',
 }))
 vi.mock('@/components/skip-to-main', () => ({ SkipToMain: () => null }))
 vi.mock('@/components/step-up-dialog', () => ({ StepUpDialogHost: () => null }))

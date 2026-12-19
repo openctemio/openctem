@@ -325,7 +325,7 @@ export function ImportMappingEditor({ id }: { id?: string }) {
   if (!isNew && isLoading) {
     return (
       <Main>
-        <PageStack>
+        <PageStack width="wide">
           <Skeleton className="h-10 w-72" />
           <Skeleton className="h-96 w-full" />
         </PageStack>
@@ -335,7 +335,7 @@ export function ImportMappingEditor({ id }: { id?: string }) {
   if (!isNew && (error || !detail)) {
     return (
       <Main>
-        <PageStack>
+        <PageStack width="wide">
           <ErrorState
             title={t('importMappings.editor.loadFailed', 'Could not load the mapping')}
             error={error}
@@ -351,7 +351,7 @@ export function ImportMappingEditor({ id }: { id?: string }) {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="wide">
         <DetailPageHeader
           title={title}
           parent={{

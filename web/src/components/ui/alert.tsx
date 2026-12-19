@@ -3,11 +3,14 @@ import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
 
-// From 1536 px a notice stops at 56rem: its sentences use the box's width
-// (globals.css), and a box as wide as a 2560 px page made them one line of
-// 1500 px.
+// A notice is as wide as the column it sits in, at every width: its edges
+// line up with the blocks above and below it (web/docs/ui-style-contract.md,
+// "Page widths"). A page that should be narrower declares a page width. Its
+// sentences use the box's width up to --field-max-multiline (60rem), the
+// widest line a wide screen allows, so they never run 1500 px in a list
+// page's notice.
 const alertVariants = cva(
-  'relative w-full 2xl:max-w-4xl rounded-lg border px-4 py-3 text-body grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current',
+  'relative w-full rounded-lg border px-4 py-3 text-body grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current',
   {
     variants: {
       variant: {
@@ -46,7 +49,10 @@ function AlertTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-title"
-      className={cn('col-start-2 min-h-4 font-medium tracking-tight', className)}
+      className={cn(
+        'col-start-2 min-h-4 max-w-(--field-max-multiline) font-medium tracking-tight',
+        className
+      )}
       {...props}
     />
   )
@@ -59,7 +65,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<'div'>) 
       className={cn(
         // Block flow, not grid: as a grid every text run and inline element
         // (<strong>, <code>, links) became its own row, splitting sentences.
-        'col-start-2 space-y-1 text-sm [&_p]:leading-relaxed',
+        'col-start-2 max-w-(--field-max-multiline) space-y-1 text-body [&_p]:leading-relaxed',
         className
       )}
       {...props}

@@ -81,6 +81,7 @@ describe('the Sizes section of the UI style contract', () => {
     'Control heights',
     'Sidebar navigation',
     'Spacing',
+    'Page widths',
     'Row density',
     'Radii',
   ]) {
@@ -95,6 +96,21 @@ describe('the Sizes section of the UI style contract', () => {
       }
     })
   }
+
+  it('"Page widths": the wide column is the heading column, the gap and the form column', () => {
+    const w = (t: string) => px(root[t], root)
+    expect(w('--page-wide')).toBe(w('--page-form-aside') + w('--sp-8') + w('--page-form'))
+    // The wide column fits the main area it switches at, with the page's
+    // gutters (24 px each side from 640 px, Main's sm:px-6).
+    expect(w('--page-wide-from')).toBeGreaterThanOrEqual(w('--page-wide') + 48)
+    // A container query cannot read a variable: globals.css writes the
+    // breakpoint as a number, and it must be --page-wide-from.
+    const globals = readFileSync(path.resolve(__dirname, '../../app/globals.css'), 'utf8')
+    const queries = [...globals.matchAll(/@container content \(min-width: ([\d.]+)rem\)/g)]
+    expect(queries.length).toBeGreaterThan(0)
+    for (const q of queries) expect(Number(q[1]) * 16).toBe(w('--page-wide-from'))
+    expect(root['--settings-col']).toBe('var(--page-form)')
+  })
 
   it('"Top bar icons" matches header-controls.ts', () => {
     const controls = readFileSync(
