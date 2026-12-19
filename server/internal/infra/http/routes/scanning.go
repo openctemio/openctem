@@ -282,22 +282,22 @@ func registerProxyPoolRoutes(
 		r.GET("/", h.List, middleware.Require(permission.SensorEgressRead))
 		// Before /{id} so chi does not read "assignments" as an id.
 		r.GET("/assignments", h.ListAssignments, middleware.Require(permission.SensorEgressRead))
-		r.PUT("/assignments/{sensor_id}", h.SetAssignment, middleware.Require(permission.SensorEgressWrite))
+		r.PUT("/assignments/{sensor_id}", h.SetAssignment, middleware.Require(permission.SensorEgressWrite), requireStepUp())
 		// The addresses scans leave from, to allowlist at a WAF (only
 		// addresses the platform observed itself).
 		r.GET("/scanner-addresses", h.ScannerAddresses, middleware.Require(permission.SensorEgressRead))
 		r.GET("/{id}", h.Get, middleware.Require(permission.SensorEgressRead))
 
-		r.POST("/", h.Create, middleware.Require(permission.SensorEgressWrite))
-		r.PATCH("/{id}", h.Update, middleware.Require(permission.SensorEgressWrite))
-		r.PUT("/{id}/endpoints", h.ReplaceEndpoints, middleware.Require(permission.SensorEgressWrite))
-		r.PATCH("/{id}/endpoints/{endpoint_id}", h.UpdateEndpoint, middleware.Require(permission.SensorEgressWrite))
+		r.POST("/", h.Create, middleware.Require(permission.SensorEgressWrite), requireStepUp())
+		r.PATCH("/{id}", h.Update, middleware.Require(permission.SensorEgressWrite), requireStepUp())
+		r.PUT("/{id}/endpoints", h.ReplaceEndpoints, middleware.Require(permission.SensorEgressWrite), requireStepUp())
+		r.PATCH("/{id}/endpoints/{endpoint_id}", h.UpdateEndpoint, middleware.Require(permission.SensorEgressWrite), requireStepUp())
 		// The Test button: sensors test the endpoints (the platform never
 		// connects to a proxy); one test per pool per minute.
 		r.POST("/{id}/test", h.Test, middleware.Require(permission.SensorEgressWrite))
 		r.GET("/{id}/tests", h.TestResults, middleware.Require(permission.SensorEgressRead))
 
-		r.DELETE("/{id}", h.Delete, middleware.Require(permission.SensorEgressDelete))
+		r.DELETE("/{id}", h.Delete, middleware.Require(permission.SensorEgressDelete), requireStepUp())
 	}, tenantMiddlewares...)
 }
 

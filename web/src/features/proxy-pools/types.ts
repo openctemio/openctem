@@ -21,6 +21,8 @@ export interface ProxyEndpointHealth {
   last_ok_at: string | null
   last_failure_at: string | null
   quarantined_until: string | null
+  /** When the proxy was last quarantined, also after it came back. */
+  last_quarantined_at?: string | null
 }
 
 export interface ProxyEndpoint {
@@ -49,6 +51,15 @@ export interface ProxyPool {
   updated_at: string
   endpoints_text: string
   endpoints: ProxyEndpoint[]
+  /** The pool's jobs that ended in the last window_hours; absent when unknown. */
+  recent_jobs?: ProxyPoolRecentJobs
+}
+
+/** A pool's recently ended jobs, and those that lost hosts to proxy faults. */
+export interface ProxyPoolRecentJobs {
+  window_hours: number
+  total: number
+  faulted: number
 }
 
 export interface ProxyPoolList {

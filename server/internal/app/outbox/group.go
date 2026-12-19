@@ -349,10 +349,9 @@ func (s *Service) buildGroupMessage(ctx context.Context, intg *integration.Integ
 		URL: deliveryLink(s.linkBase, entry), Count: count, Severities: counts, Entries: entries,
 	})
 	if ext != nil && ext.MessageTemplate() != "" {
-		var ok bool
-		if card, ok = notifymsg.ApplyTemplateCount(card, ext.MessageTemplate(), count); !ok {
-			s.logWarn("notification template no longer valid; default layout used",
-				"integration_id", intg.Integration.ID().String())
+		var err error
+		if card, err = notifymsg.ApplyTemplateCount(card, ext.MessageTemplate(), count); err != nil {
+			s.reportUnusableTemplate(intg.ID(), ext.MessageTemplate(), err)
 		}
 	}
 	card = card.Map(func(v string) string { return delivery.Scrub(id, v) })

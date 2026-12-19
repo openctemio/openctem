@@ -2,6 +2,7 @@ package outbox
 
 import (
 	"context"
+	"hash/fnv"
 
 	notificationclient "github.com/openctemio/openctem/server/internal/infra/notifier"
 	"github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
@@ -63,10 +64,9 @@ func (s *Service) buildMessage(ctx context.Context, intg *integration.Integratio
 		Facts:         s.eventFacts(ctx, entry, level, lang),
 	})
 	if ext != nil && ext.MessageTemplate() != "" {
-		var ok bool
-		if card, ok = notifymsg.ApplyTemplate(card, ext.MessageTemplate()); !ok {
-			s.logWarn("notification template no longer valid; default layout used",
-				"integration_id", intg.Integration.ID().String())
+		var err error
+		if card, err = notifymsg.ApplyTemplate(card, ext.MessageTemplate()); err != nil {
+			s.reportUnusableTemplate(intg.ID(), ext.MessageTemplate(), err)
 		}
 	}
 	id := intg.ID()
@@ -82,6 +82,28 @@ func (s *Service) buildMessage(ctx context.Context, intg *integration.Integratio
 		OccurredAt:     entry.CreatedAt(),
 		Card:           &card,
 	}
+}
+
+// reportUnusableTemplate logs why a channel's stored template was not used
+// (the default layout was). The reason is notifymsg.ValidationMessage: fixed
+// text plus the variable names, never the template text. It is logged at
+// warn once per channel and template (the console shows it to the
+// organization on the channel, see notifymsg.CheckStoredTemplate), then at
+// debug, so a channel that sends often does not flood the log.
+func (s *Service) reportUnusableTemplate(integrationID shared.ID, template string, err error) {
+	if s.log == nil {
+		return
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(template))
+	sum := h.Sum64()
+	key := integrationID.String()
+	args := []any{"integration_id", key, "reason", notifymsg.ValidationMessage(err)}
+	if prev, loaded := s.templateWarned.Swap(key, sum); loaded && prev == sum {
+		s.log.Debug("notification template not valid; default layout used", args...)
+		return
+	}
+	s.log.Warn("notification template not valid; default layout used", args...)
 }
 
 func (s *Service) logWarn(msg string, args ...any) {

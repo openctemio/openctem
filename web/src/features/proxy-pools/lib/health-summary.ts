@@ -56,3 +56,49 @@ export function poolHasHealth(pool: Pick<ProxyPool, 'enabled' | 'endpoints'>, st
   if (!pool.enabled) return false
   return pool.endpoints.some((e) => e.enabled && e.health.state === state)
 }
+
+/**
+ * What the per-proxy health alone hides about a pool's reliability: the
+ * health averages connections, so a pool can read "healthy" while jobs lose
+ * hosts or its only proxy keeps being quarantined.
+ */
+export interface ReliabilityNotes {
+  /** Jobs in the recent window that lost hosts to proxy faults (0: none or unknown). */
+  faultedJobs: number
+  /** Jobs that ended in the recent window. */
+  totalJobs: number
+  /** The recent window in hours. */
+  windowHours: number
+  /** Enabled proxies, not quarantined now, that were quarantined in the window. */
+  recentlyQuarantined: number
+  /** The pool carries traffic through one enabled proxy only: no failover. */
+  singleProxy: boolean
+}
+
+/** The default window when the API did not say (hours). */
+const DEFAULT_WINDOW_HOURS = 24
+
+/** The reliability notes of an enabled pool; null when there is nothing to say. */
+export function reliabilityNotes(
+  pool: Pick<ProxyPool, 'enabled' | 'endpoints' | 'recent_jobs'>,
+  now: number
+): ReliabilityNotes | null {
+  if (!pool.enabled) return null
+  const enabled = pool.endpoints.filter((e) => e.enabled)
+  const windowHours = pool.recent_jobs?.window_hours || DEFAULT_WINDOW_HOURS
+  const since = now - windowHours * 3_600_000
+  const recentlyQuarantined = enabled.filter((e) => {
+    if (e.health.state === 'quarantined' || !e.health.last_quarantined_at) return false
+    const at = Date.parse(e.health.last_quarantined_at)
+    return Number.isFinite(at) && at >= since
+  }).length
+  const notes: ReliabilityNotes = {
+    faultedJobs: pool.recent_jobs?.faulted ?? 0,
+    totalJobs: pool.recent_jobs?.total ?? 0,
+    windowHours,
+    recentlyQuarantined,
+    singleProxy: enabled.length === 1,
+  }
+  if (notes.faultedJobs === 0 && notes.recentlyQuarantined === 0 && !notes.singleProxy) return null
+  return notes
+}

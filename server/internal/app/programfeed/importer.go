@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/contract/transfer"
 
+	"github.com/openctemio/openctem/server/internal/app/feedpin"
 	bp "github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -61,10 +62,15 @@ type Importer struct {
 	now      func() time.Time
 
 	// chunks and transfer enable bundle format v2 (WithChunks).
-	chunks             ChunkStore
-	transfer           Transfer
-	fetchMu            sync.Mutex
-	fetcher            *transfer.Fetcher
+	chunks   ChunkStore
+	transfer Transfer
+	fetchMu  sync.Mutex
+	fetcher  *transfer.Fetcher
+	// pinned is the fetcher pinned to release pinnedTag (one per release).
+	pinned             *transfer.Fetcher
+	pinnedTag          string
+	pinnedUntrack      func()
+	meter              feedpin.Meter
 	consumerRegistered bool
 }
 

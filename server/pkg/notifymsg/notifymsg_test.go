@@ -80,8 +80,8 @@ func TestMinimalCardCarriesNoObjectDetails(t *testing.T) {
 		t.Fatalf("minimal card: %+v", c)
 	}
 	// A template cannot reach above the level.
-	c, ok := ApplyTemplate(c, "{asset}\n{what}\n{description}\n{title} for {organization}")
-	if !ok || strings.Join(c.Custom, "|") != "New exposure for Example Corp" {
+	c, err := ApplyTemplate(c, "{asset}\n{what}\n{description}\n{title} for {organization}")
+	if err != nil || strings.Join(c.Custom, "|") != "New exposure for Example Corp" {
 		t.Fatalf("template on minimal: %q", c.Custom)
 	}
 }
