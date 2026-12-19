@@ -16,23 +16,23 @@
 @custom-variant focus-visible {
   &:focus-visible:not(
       :where(
-          [data-input='pointer']
-            :not(
-              textarea,
-              [contenteditable]:not([contenteditable='false']),
-              input:not(
-                  [type='checkbox'],
-                  [type='radio'],
-                  [type='range'],
-                  [type='button'],
-                  [type='submit'],
-                  [type='reset'],
-                  [type='file'],
-                  [type='color'],
-                  [type='image']
-                )
+        [data-input='pointer']
+          :not(
+            textarea,
+            [contenteditable]:not([contenteditable='false']),
+            input:not(
+              [type='checkbox'],
+              [type='radio'],
+              [type='range'],
+              [type='button'],
+              [type='submit'],
+              [type='reset'],
+              [type='file'],
+              [type='color'],
+              [type='image']
             )
-        )
+          )
+      )
     ) {
     @slot;
   }
@@ -47,16 +47,16 @@
       textarea,
       [contenteditable]:not([contenteditable='false']),
       input:not(
-          [type='checkbox'],
-          [type='radio'],
-          [type='range'],
-          [type='button'],
-          [type='submit'],
-          [type='reset'],
-          [type='file'],
-          [type='color'],
-          [type='image']
-        )
+        [type='checkbox'],
+        [type='radio'],
+        [type='range'],
+        [type='button'],
+        [type='submit'],
+        [type='reset'],
+        [type='file'],
+        [type='color'],
+        [type='image']
+      )
     ) {
     outline: none;
   }
@@ -174,12 +174,31 @@
   ) {
     max-width: var(--measure);
   }
-  /* Centred text centres its capped box too, not only its lines. */
+  /* Centred text centres its capped box too, not only its lines. Never a
+     control, a cell or a one-line text: auto side margins take a grid item's
+     stretch away, so a muted, centred choice segment (a button with a
+     one-line label) shrank to its text, grew past its column and was drawn
+     over the next one (owner report 2026-12-19, Connect Tenable.sc). */
   :where(
     p.text-center,
     .text-center > p,
     .text-muted-foreground.text-center,
     .text-center > .text-muted-foreground
+  ):where(
+    :not(
+      a,
+      button,
+      [role='button'],
+      [role='link'],
+      [role='radio'],
+      [role='tab'],
+      [role='menuitem'],
+      [role='option'],
+      td,
+      th,
+      .truncate,
+      .line-clamp-1
+    )
   ) {
     margin-inline: auto;
   }
