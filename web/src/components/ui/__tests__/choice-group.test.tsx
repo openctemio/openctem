@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
@@ -5,10 +8,12 @@ import { ChoiceGroup, choiceLabelsOverflow } from '../choice-group'
 
 /**
  * Owner report (Connect Tenable.sc dialog, desktop): a long segment label was
- * drawn over the next segment and the dialog body scrolled sideways. A
- * segment is a button, whose auto width is its content's: with a one-line
- * label it grew past its grid column. Segments now fill their column, and the
- * group stacks when the widest label does not fit its share of the row.
+ * drawn over the next segment and the dialog body scrolled sideways. The
+ * global "centred text centres its box" rule (app/globals.css) gave the
+ * muted, centred segment button auto side margins, which take a grid item's
+ * stretch away: the button shrank to its one-line label and grew past its
+ * column. The rule now leaves controls alone, segments fill their column, and
+ * the group stacks when the widest label does not fit its share of the row.
  */
 
 const LONG = [
@@ -91,7 +96,7 @@ describe('ChoiceGroup', () => {
     expect(screen.getByRole('radiogroup').className).toMatch(/sm:grid-flow-col/)
   })
 
-  it('makes every segment fill its column (a button is otherwise as wide as its label)', () => {
+  it('makes every segment fill its column', () => {
     fakeLayout(462)
     render(<ChoiceGroup label="Intensity" value="light" options={SHORT} onValueChange={() => {}} />)
     for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveClass('w-full', 'min-w-0')
@@ -104,5 +109,16 @@ describe('ChoiceGroup', () => {
     expect(
       screen.getByRole('radio', { name: 'A connector of your own (a sensor you run)' })
     ).toBeInTheDocument()
+  })
+})
+
+describe('the centred-text rule in app/globals.css', () => {
+  it("never gives a control auto side margins (they take a grid item's stretch away)", () => {
+    const css = readFileSync(path.resolve(__dirname, '../../../app/globals.css'), 'utf8')
+    const at = css.indexOf('.text-muted-foreground.text-center')
+    expect(at).toBeGreaterThan(-1)
+    const rule = css.slice(at, css.indexOf('margin-inline: auto', at))
+    for (const control of ['button', "[role='radio']", "[role='tab']", 'a,'])
+      expect(rule).toContain(control)
   })
 })
