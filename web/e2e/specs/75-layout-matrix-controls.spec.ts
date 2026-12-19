@@ -663,3 +663,78 @@ test.describe('layout matrix detector: page dead room', { tag: ['@shell'] }, () 
     expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
   })
 })
+
+/**
+ * Page widths (owner report 2026-12-19, Settings > Scan approval at 1920 px):
+ * a declared narrow page is not dead room; a framed block capped short of its
+ * column (edgeDisagree) and a shell notice wider than the page's column
+ * (noticeOffColumn) are.
+ */
+test.describe('layout matrix detector: page widths', { tag: ['@shell'] }, () => {
+  const formPage = (attrs: string, inner: string, notice = '') =>
+    `<main style="padding:0 24px"><div data-slot="page-stack" ${attrs} style="max-width:1024px;margin:0 auto">
+      <div data-slot="page-header"><h1>Scan approval</h1></div>
+      <div data-slot="settings-column">${inner}</div>
+    </div>${notice}</main>`
+  const section = (style = '') =>
+    `<section style="border-top:1px solid #ccc;height:240px;${style}">Mode</section>`
+
+  test('a declared form page is not dead room; the same page undeclared is', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(doc(formPage('data-page-width="form"', section())))
+    expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
+    await page.setContent(
+      doc(
+        `<main><div data-slot="page-stack" style="width:1800px"><div data-slot="page-header"><h1>Scan approval</h1></div><div style="max-width:1024px">${section()}</div></div></main>`
+      )
+    )
+    expect((await findMatrixBreaks(page)).pageDeadRoom.join('\n')).toMatch(/content ends at/)
+  })
+
+  test('flags a framed block that ends short of its column', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setContent(
+      doc(
+        formPage(
+          'data-page-width="form"',
+          section() +
+            `<div role="status" style="border:1px solid #c90;max-width:600px;height:40px">Notice</div>`
+        )
+      )
+    )
+    expect((await findMatrixBreaks(page)).edgeDisagree.join('\n')).toMatch(
+      /"div "Notice"" ends 422 px before its column \(602 of 1024 px\)/
+    )
+  })
+
+  test('is quiet for blocks that run to the column end and for short text', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setContent(
+      doc(
+        formPage(
+          'data-page-width="form"',
+          section() +
+            `<p style="max-width:640px">A hint that wraps at the reading measure.</p>` +
+            `<div role="status" style="border:1px solid #c90;height:40px">Notice</div>`
+        )
+      )
+    )
+    expect((await findMatrixBreaks(page)).edgeDisagree).toEqual([])
+  })
+
+  test('flags a shell notice wider than the page column, and not one aligned with it', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    const notice = (frame: string) =>
+      `<div data-slot="shell-notice" style="padding:0 24px"><div data-slot="page-notice-frame" style="${frame}"><div role="alert" style="border:1px solid #c90;height:36px">Vulnerability data has not been loaded yet.</div></div></div>`
+    await page.setContent(doc(formPage('data-page-width="form"', section(), notice(''))))
+    expect((await findMatrixBreaks(page)).noticeOffColumn.join('\n')).toMatch(
+      /notice "Vulnerability data has not bee" spans 48\.\.1872 px, the page 448\.\.1472 px/
+    )
+    await page.setContent(
+      doc(formPage('data-page-width="form"', section(), notice('max-width:1024px;margin:0 auto')))
+    )
+    expect((await findMatrixBreaks(page)).noticeOffColumn).toEqual([])
+  })
+})

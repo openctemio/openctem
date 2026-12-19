@@ -248,8 +248,30 @@ import { findTextClasses, type TextClassBreaks } from './text-classes'
  *                    attention at 2000 px, owner 2026-12-01). A page whose
  *                    only block is an empty state is not counted. A line
  *                    reads `content ends at N% of the page (X of Y px)`
- * The ones from unfilledPlaceholder to bareCounts, and pageDeadRoom, are
- * reported only for now (MATRIX_REPORT_ONLY), and so are the kinds of
+ *                    A page that declares a narrower width (`PageStack
+ *                    width="form" | "wide" | "prose"`, data-page-width) is
+ *                    measured by edgeDisagree instead: its column is narrow
+ *                    on purpose (web/docs/ui-style-contract.md, "Page widths")
+ *   edgeDisagree     from 1440 px, a framed block (a border or a fill: a
+ *                    card, a notice, a table, a section's hairline) in one
+ *                    column of the page (the page stack, a settings column,
+ *                    a settings section's rows) that ends more than 16 px
+ *                    before the column's end: one block capped by its own
+ *                    max-width beside blocks that run to the column's edge
+ *                    (a 56rem notice under a full-width list, owner
+ *                    2026-12-19). Text is not measured: a paragraph wraps
+ *                    at the reading measure by design. A line reads
+ *                    `"<block>" ends N px before its column (X of Y px)`
+ *   noticeOffColumn  from 1024 px, a notice the shell draws (a platform
+ *                    notice, support access, the vulnerability data notice,
+ *                    the console's update and emergency notices) whose box
+ *                    does not start and end with the page's column within
+ *                    2 px: over a settings form it ran the whole window
+ *                    (owner 2026-12-19). A line reads
+ *                    `notice "<text>" spans X..Y px, the page X..Y px`
+ * The ones from unfilledPlaceholder to bareCounts, pageDeadRoom,
+ * edgeDisagree and noticeOffColumn are reported only for now
+ * (MATRIX_REPORT_ONLY), and so are the kinds of
  * helpers/text-classes.ts (actionOverlap, tinyText, rawI18n, blankName,
  * brokenTokens, ungroupedNumber).
  */
@@ -300,6 +322,8 @@ export type MatrixBreaks = TextClassBreaks & {
   unlabelledField: string[]
   controlDeadRoom: string[]
   pageDeadRoom: string[]
+  edgeDisagree: string[]
+  noticeOffColumn: string[]
 }
 
 export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
@@ -355,6 +379,8 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'stripNoCue',
   'bareCounts',
   'pageDeadRoom',
+  'edgeDisagree',
+  'noticeOffColumn',
   'cutBesideName',
   'actionOverlap',
   'tinyText',
@@ -1102,6 +1128,8 @@ export async function findMatrixBreaks(
       unlabelledField: [] as string[],
       controlDeadRoom: [] as string[],
       pageDeadRoom: [] as string[],
+      edgeDisagree: [] as string[],
+      noticeOffColumn: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
     if (!roots.length) return out
@@ -3626,7 +3654,9 @@ export async function findMatrixBreaks(
     // ---- pageDeadRoom: from 1440 px, the page's content ends in one corner.
     if (scope === 'main' && vw >= 1440) {
       const stack = document.querySelector('[data-slot=page-stack]')
-      if (stack && shown(stack)) {
+      // A declared narrow page is narrow on purpose: edgeDisagree and
+      // noticeOffColumn measure it against its own column.
+      if (stack && shown(stack) && !stack.hasAttribute('data-page-width')) {
         const sb = stack.getBoundingClientRect()
         const SKIP = new Set(['page-header', 'page-tabs', 'tabs'])
         const blocks = Array.from(stack.children).filter(
@@ -3680,6 +3710,77 @@ export async function findMatrixBreaks(
               `content ends at ${Math.round(used * 100)}% of the page (${Math.round(right - sb.left)} of ${Math.round(sb.width)} px)`
             )
           }
+        }
+      }
+    }
+
+    // What draws a frame: a border on a side or the top, or a fill.
+    const paintsFrame = (el: Element) => {
+      const cs = getComputedStyle(el)
+      if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent')
+        return true
+      return ['top', 'right', 'left'].some(
+        (side) =>
+          parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0 &&
+          cs.getPropertyValue(`border-${side}-style`) !== 'none'
+      )
+    }
+    const blockLabel = (el: Element) =>
+      el.getAttribute('data-slot') || `${el.tagName.toLowerCase()} "${short(el.textContent, 30)}"`
+
+    // ---- edgeDisagree: from 1440 px, a framed block short of its column's end.
+    if (scope === 'main' && vw >= 1440) {
+      const columns = Array.from(
+        document.querySelectorAll(
+          '[data-slot=page-stack], [data-slot=settings-column], [data-slot=settings-section-body]'
+        )
+      ).filter(shown)
+      for (const col of columns) {
+        const cb = col.getBoundingClientRect()
+        for (const child of Array.from(col.children)) {
+          if (!shown(child)) continue
+          const cs = getComputedStyle(child)
+          if (cs.display.startsWith('inline') || cs.position === 'fixed') continue
+          // A paragraph wraps at the reading measure by design, fill or not.
+          if (child.matches('button, a, p, [data-slot=page-header], [data-slot=empty-state]'))
+            continue
+          // The block itself, or the one box a wrapper holds.
+          const only = child.children.length === 1 ? child.children[0] : null
+          const frame = paintsFrame(child)
+            ? child
+            : only && shown(only) && paintsFrame(only)
+              ? only
+              : null
+          if (!frame) continue
+          const r = frame.getBoundingClientRect()
+          const short_ = cb.right - r.right
+          if (r.width >= 160 && short_ > 16)
+            out.edgeDisagree.push(
+              `"${blockLabel(frame)}" ends ${Math.round(short_)} px before its column (${Math.round(r.right - cb.left)} of ${Math.round(cb.width)} px)`
+            )
+        }
+      }
+    }
+
+    // ---- noticeOffColumn: from 1024 px, a shell notice off the page's column.
+    if (scope === 'main' && vw >= 1024) {
+      const stack = document.querySelector('[data-slot=page-stack]')
+      if (stack && shown(stack)) {
+        const sb = stack.getBoundingClientRect()
+        const notices = Array.from(
+          document.querySelectorAll(
+            '[data-slot=shell-notice], [data-slot=shell-banners], [data-slot=page-notice-frame]'
+          )
+        ).flatMap((host) =>
+          Array.from(host.querySelectorAll('[role=alert], [role=status], [data-slot=alert]'))
+        )
+        for (const n of new Set(notices)) {
+          if (!shown(n) || !paintsFrame(n) || stack.contains(n)) continue
+          const r = n.getBoundingClientRect()
+          if (Math.abs(r.left - sb.left) > 2 || Math.abs(r.right - sb.right) > 2)
+            out.noticeOffColumn.push(
+              `notice "${short(n.textContent, 30)}" spans ${Math.round(r.left)}..${Math.round(r.right)} px, the page ${Math.round(sb.left)}..${Math.round(sb.right)} px`
+            )
         }
       }
     }
