@@ -173,7 +173,7 @@ export function MappingListView() {
                         </div>
                       </div>
                       <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-                        <span className="hidden sm:inline">
+                        <span>
                           {can(Permission.IntegrationsManage)
                             ? t('ticketMapping.list.edit', 'Edit')
                             : t('ticketMapping.list.open', 'Open')}
