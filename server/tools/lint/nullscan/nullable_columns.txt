@@ -2156,6 +2156,7 @@ tenant_trusts.home_tenant_id
 tenant_trusts.requested_by
 tenant_wordlists.created_by
 tenant_wordlists.updated_by
+tenants.ci_builtin_enforce
 tenants.created_by
 tenants.deletion_due_at
 tenants.deletion_requested_at

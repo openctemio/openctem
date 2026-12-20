@@ -72,7 +72,7 @@ Per tenant (`ci_trust_configs`, migration 001077):
 | `audience` | What the job asks its provider for; default `openctem:tenant:<tenant id>`, so a token minted for one organization is useless to another. Azure Pipelines: always `api://AzureADTokenExchange`. Every other provider: must contain the tenant id. GitHub and GitLab configurations saved earlier with another audience were moved to the default by migration `ci_tenant_bound_audience`; their old audience (`legacy_audience`) is accepted for 90 days, and only for a pipeline that existed before and has not yet exchanged a token with the new audience (`ci_pipelines.audience_upgraded_at`); otherwise `legacy_audience` is refused |
 | `rules.owners` | GitHub organizations or users, GitLab top-level groups (exact) |
 | `rules.repositories` | `owner/name`, `owner/*` (one level), `owner/**` (any depth); the owner can never be a wildcard |
-| `rules.refs` | Branches or tags (`main`, `release/*`, `refs/tags/v*`); for a pull request, its source branch |
+| `rules.refs` | Branches or tags (`main`, `release/*`, `refs/tags/v*`); a GitHub pull request is matched as `pull/<number>` (write `pull/*`), never on its source branch, which the author chooses (so a list of branch names only refuses every GitHub pull request); a GitLab merge request pipeline is matched on its source branch, a detached one as `merge-requests/<number>` |
 | `rules.environments`, `rules.events` | Optional allowlists of the deployment environment and the trigger event |
 | `rules.allow_fork_pull_requests` | Admit `pull_request_target`, `workflow_run`, `issue_comment` and `external_pull_request_event`, which run fork code with the base repository's identity. Off by default |
 | `rules.require_protected_ref` | Off by default, never forced (amendment below). Only protected branches and tags. GitLab: the `ref_protected` claim. GitHub tokens carry no such claim: the configuration must list `environments` and the job must run in one of them (environments whose deployment branch rules admit only protected refs); a GitHub configuration with the switch and no environments is refused |
@@ -456,8 +456,9 @@ platform's own code scans (RFC-091) are the independent check.
 
 Policy resolution (`ci_gate_policies`): the repository's own policy, else the
 strictest of its business units' policies, else the tenant's, else the built-in
-default (enforce, high and above, new findings only, KEV fails, no EPSS
-threshold).
+default (warn, high and above, new findings only, KEV reported, no EPSS
+threshold): the built-in default never blocks; an organization turns blocking
+on (amendment 2026-12-17; RFC-077 section 10).
 
 **Changing a policy** (`scans:ci:write`):
 
