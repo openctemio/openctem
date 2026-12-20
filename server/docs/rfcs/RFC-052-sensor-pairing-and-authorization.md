@@ -228,12 +228,12 @@ Signature: sig1=:<base64 Ed25519 signature>:
 | Start requests per source address, before any check | 60 per hour (burst 10) |
 | Verified starts without a code or token, per source address | 10 per hour (burst 3) |
 | Verified starts with a reverse-mode code or an enrollment token | 5 per hour (burst 3) per code or token, and 30 per hour (burst 10) per source address |
-| Start requests, whole platform | 600 per hour |
-| Open (unclaimed) requests, whole platform | 1000; a start beyond it answers `503` with `Retry-After` |
+| Open (unclaimed) codeless requests, per organization | 100 per organization, and 100 for requests bound to no organization; a start beyond its organization's cap answers `503` with `Retry-After`. There is no platform-wide start budget, so starts for one organization never stop another organization's sensors from pairing. Starts with a console code or a token are not counted |
 | Reveal / poll / confirm per pairing | 1 per second (burst 5) |
 | Lookups per administrator | 10 per minute; 20 failed lookups per hour lock lookups for that user for an hour |
 | Expiry | 10 minutes from start; an approved pairing must be confirmed within 10 minutes of approval |
 | Code | single use, bound to the organization that made it; a used, denied, expired or cancelled code is never valid again, and a start that carries one pairs under a new code instead (§4.9) |
+| Codeless code | bound to one organization at start (§4.4.1): only that organization can look it up, approve or deny it |
 
 A start spends the per-address entry budget first. Only a start whose
 signature verified with the key in its body reaches the budget of verified
@@ -270,8 +270,8 @@ Uniformity:
 
 - A start with a reverse-mode code that is unknown, expired, used or held by
   another key answers with the same shape as a valid one (`201`, a
-  `user_code`), but the request opens under a new code bound to no
-  organization: the code it carried is never used, so it finds nothing in
+  `user_code`), but the request opens under a new code (bound to the
+  organization that made the old code, if any, §4.4.1): the code it carried is never used, so it finds nothing in
   any organization (threat 36). The sensor prints the new code and link; the
   organization that made the code gets `sensor.pairing_code_refused`. A
   guesser can tell a hit from a miss by the code in the answer, which gains
@@ -283,7 +283,33 @@ Uniformity:
 - Poll for an unknown pairing id, or with a key other than the pairing's,
   answers `404`.
 - The pending request belongs to no tenant until an administrator claims it,
-  so nothing about any organization can be learned through it.
+  so nothing about any organization can be learned through it; the
+  organization it is bound to (§4.4.1) is never shown to the sensor.
+
+### 4.4.1 The organization of a codeless request
+
+A start without a code or token is bound to one organization when it opens
+(`sensor_pairings.org_hint_tenant_id`), in this order:
+
+1. the organization the start names (`organization`, the slug from the
+   console's join hint). A slug the installation does not have binds to no
+   organization with the same answer, so a start never tells whether an
+   organization exists;
+2. the organization whose stale code the start carried (§4.9);
+3. a re-pair (`sensor_id`) is bound by its target sensor: only that sensor's
+   organization finds it;
+4. the installation's only organization.
+
+On an installation with several organizations a start that matches none of
+these is refused `403 pairing-organization-required`; a start with a code
+nobody made is still answered like any other (it opens bound to no
+organization, so nobody can claim it). Lookup, approval and denial by code
+are allowed only to the bound organization, re-checked in the approval and
+denial statements. Another organization that enters the code gets the
+uniform `404`, and the bound organization gets a `sensor.pairing_approved`
+failure entry (`reason: org_hint_mismatch`, high). A request opened before
+this binding existed belongs to no organization and is claimed by nobody;
+the sensor opens a new one when it expires (10 minutes).
 
 ### 4.5 Approval
 

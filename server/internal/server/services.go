@@ -2482,6 +2482,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.SensorPairing.SetEnrollmentTokens(repos.SensorPairing)
 		// The approval screen names the organization the sensor joins.
 		s.SensorPairing.SetTenants(repos.Tenant)
+		// A codeless request is for the organization its join hint names,
+		// or the installation's only one: only that organization finds it.
+		s.SensorPairing.SetOrganizations(repos.Tenant)
 		// A sensor prints <APP_URL>/activate?code=… under its code.
 		s.SensorPairing.SetVerificationURL(cfg.App.URL)
 		// A re-pair revokes the keys the sensor's leased commands were

@@ -44,8 +44,11 @@ import (
 
 // Limits (RFC-052 §4.4).
 const (
-	// DefaultMaxOpen caps open default-mode requests platform-wide.
-	DefaultMaxOpen = 1000
+	// DefaultMaxOpen caps the open default-mode requests of one
+	// organization, and separately those for no organization: requests
+	// anyone can open for one organization (its join hint is public) never
+	// stop another organization's sensors from pairing.
+	DefaultMaxOpen = 100
 	// ConfirmWindow is how long an approved pairing waits for the sensor.
 	ConfirmWindow = 10 * time.Minute
 	// PurgeAfter is how long finished rows are kept (the audit log keeps
@@ -59,6 +62,7 @@ const (
 	LookupFailureWindow = time.Hour
 
 	maxHostFact  = 128
+	maxOrgHint   = 100
 	maxNameLen   = 128
 	sweepEvery   = time.Minute
 	codeAttempts = 4
@@ -88,9 +92,15 @@ var (
 	ErrKeyRegistered = errors.New("the sensor key is already registered")
 	// ErrKeyBusy: another open request holds the key (a concurrent start,
 	// or one started with an enrollment token).
-	ErrKeyBusy        = errors.New("the sensor key has another open pairing request")
-	ErrStepUpRequired = authapp.ErrStepUpRequired
-	ErrStepUpFailed   = authapp.ErrStepUpFailed
+	ErrKeyBusy = errors.New("the sensor key has another open pairing request")
+	// ErrOrganizationRequired: a start without a code, token or
+	// organization on an installation with several organizations. Such a
+	// request could be claimed by any of them, so it is not opened: the
+	// sensor names its organization (its join hint) or uses a code the
+	// console made.
+	ErrOrganizationRequired = errors.New("the sensor must name its organization to pair without a code")
+	ErrStepUpRequired       = authapp.ErrStepUpRequired
+	ErrStepUpFailed         = authapp.ErrStepUpFailed
 )
 
 // StepUpVerifier re-authenticates the approving user (auth.AuthService).
@@ -102,6 +112,19 @@ type StepUpVerifier interface {
 // TenantDirectory reads an organization's name for the approval screen.
 type TenantDirectory interface {
 	GetByID(ctx context.Context, id shared.ID) (*tenantdom.Tenant, error)
+}
+
+// OrganizationResolver binds a codeless pairing request to the
+// organization it is for: the one its join hint names, or the
+// installation's only organization. Without it no codeless request is
+// bound to an organization, so none can be looked up by its code.
+type OrganizationResolver interface {
+	// OrganizationIDBySlug returns the organization with this slug; false
+	// when there is none.
+	OrganizationIDBySlug(ctx context.Context, slug string) (shared.ID, bool, error)
+	// SoleOrganizationID returns the installation's organization when it
+	// has exactly one; false otherwise.
+	SoleOrganizationID(ctx context.Context) (shared.ID, bool, error)
 }
 
 // AdminDirectory lists a tenant's active owners and administrators.
@@ -187,6 +210,9 @@ type Service struct {
 	tokens sensordom.EnrollmentTokenRepository
 	// tenants names the organization an approval binds to (nil: id only).
 	tenants TenantDirectory
+	// orgs binds codeless requests to their organization (nil: none is
+	// bound, so none can be claimed by its code).
+	orgs OrganizationResolver
 
 	platformKey ed25519.PrivateKey
 	codeKey     []byte
@@ -230,7 +256,10 @@ func (s *Service) SetEvents(e EventRecorder)      { s.events = e }
 func (s *Service) SetApprovalHook(h ApprovalHook) { s.hook = h }
 func (s *Service) SetMaxOpen(n int)               { s.maxOpen = n }
 func (s *Service) SetTenants(t TenantDirectory)   { s.tenants = t }
-func (s *Service) SetClock(now func() time.Time)  { s.now = now }
+
+// SetOrganizations wires the organization a codeless request is for.
+func (s *Service) SetOrganizations(o OrganizationResolver) { s.orgs = o }
+func (s *Service) SetClock(now func() time.Time)           { s.now = now }
 
 // SetCommandReleaser releases a re-paired sensor's leased commands.
 func (s *Service) SetCommandReleaser(r CommandReleaser) { s.releaser = r }
@@ -319,15 +348,11 @@ func (s *Service) Start(ctx context.Context, in StartInput) (*pairing.StartRespo
 			return nil, ErrInvalid
 		}
 	}
+	org := strings.TrimSpace(req.Organization)
+	if org != "" && (len(org) > maxOrgHint || req.EnrollmentToken != "") {
+		return nil, ErrInvalid
+	}
 	now := s.now()
-	open, err := s.repo.CountOpenUnscoped(ctx, now)
-	if err != nil {
-		return nil, err
-	}
-	if open >= s.maxOpen {
-		s.log.Warn("sensor pairing: open-request cap reached", "open", open)
-		return nil, ErrCapacity
-	}
 	nonce, err := pairing.NewNonce()
 	if err != nil {
 		return nil, err
@@ -365,10 +390,13 @@ func (s *Service) Start(ctx context.Context, in StartInput) (*pairing.StartRespo
 				"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint))
 			p.RepairSensorID = nil
 		}
-		if userCode, err = s.startWithCode(ctx, p, code, now); err != nil {
+		if userCode, err = s.startWithCode(ctx, p, code, org, now); err != nil {
 			return nil, err
 		}
 	default:
+		if err := s.bindOrganization(ctx, p, org, nil, true); err != nil {
+			return nil, err
+		}
 		if userCode, err = s.createWithCode(ctx, p); err != nil {
 			return nil, keyConflict(err)
 		}
@@ -401,7 +429,7 @@ func (s *Service) Start(ctx context.Context, in StartInput) (*pairing.StartRespo
 // under a new code instead, printed only on the host (the codeless flow),
 // and the organization that made the code, if any, gets an audit record.
 // The code is looked up by its keyed hash, never compared in the clear.
-func (s *Service) startWithCode(ctx context.Context, p *sensordom.Pairing, code string, now time.Time) (string, error) {
+func (s *Service) startWithCode(ctx context.Context, p *sensordom.Pairing, code, org string, now time.Time) (string, error) {
 	hash := s.codeHash(code)
 	ok, err := s.repo.AttachToExpectationUnscoped(ctx, hash, p, now)
 	if err != nil {
@@ -416,12 +444,86 @@ func (s *Service) startWithCode(ctx context.Context, p *sensordom.Pairing, code 
 	if err := s.repo.ExpireStaleCodeUnscoped(ctx, hash, now); err != nil {
 		return "", err
 	}
+	// The new request is for the organization that made the code, unless
+	// the sensor names one itself.
+	var owner *shared.ID
+	if _, tid, found, err := s.repo.CodeOwnerUnscoped(ctx, hash); err == nil && found {
+		owner = &tid
+	}
+	// A code no organization made never refuses the start: the answer is
+	// the same as for an open code, so a start never tells whether a
+	// guessed code exists. Its new request is then for no organization.
+	if err := s.bindOrganization(ctx, p, org, owner, false); err != nil {
+		return "", err
+	}
 	fresh, err := s.createWithCode(ctx, p)
 	if err != nil {
 		return "", keyConflict(err)
 	}
 	s.auditCodeRefused(ctx, p, hash)
 	return fresh, nil
+}
+
+// bindOrganization decides which organization a new codeless request is
+// for (p.OrgHintTenantID), and enforces that organization's open-request
+// cap. In order: the organization the sensor named (a name the
+// installation does not have binds to none, with the same answer, so a
+// start never tells whether an organization exists), else codeOwner (the
+// organization whose stale code the sensor started with), else the
+// installation's only organization. A request bound to no organization is
+// claimable only to re-pair a sensor (its target binds it); otherwise, with
+// several organizations, the start is refused (ErrOrganizationRequired)
+// when refuseUnbound is set, and opened for no organization (nobody can
+// claim it) when it is not.
+func (s *Service) bindOrganization(ctx context.Context, p *sensordom.Pairing, org string, codeOwner *shared.ID, refuseUnbound bool) error {
+	p.OrgHintTenantID = nil
+	switch {
+	case org != "":
+		if s.orgs != nil {
+			id, found, err := s.orgs.OrganizationIDBySlug(ctx, org)
+			if err != nil {
+				return err
+			}
+			if found {
+				p.OrgHintTenantID = &id
+			}
+		}
+		if p.OrgHintTenantID == nil {
+			s.log.Info("sensor pairing: a start named an organization the installation does not have; its code matches no organization",
+				"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "source_ip", ipString(p))
+		}
+	case codeOwner != nil:
+		p.OrgHintTenantID = codeOwner
+	case p.RepairSensorID != nil:
+		// Bound by the sensor it re-pairs: only that sensor's organization
+		// finds it.
+	default:
+		if s.orgs != nil {
+			id, found, err := s.orgs.SoleOrganizationID(ctx)
+			if err != nil {
+				return err
+			}
+			if found {
+				p.OrgHintTenantID = &id
+			}
+		}
+		if p.OrgHintTenantID == nil && refuseUnbound {
+			return ErrOrganizationRequired
+		}
+	}
+	open, err := s.repo.CountOpenUnscoped(ctx, p.OrgHintTenantID, s.now())
+	if err != nil {
+		return err
+	}
+	if open >= s.maxOpen {
+		org := "none"
+		if p.OrgHintTenantID != nil {
+			org = p.OrgHintTenantID.String()
+		}
+		s.log.Warn("sensor pairing: open-request cap reached", "open", open, "organization", org)
+		return ErrCapacity
+	}
+	return nil
 }
 
 // auditCodeRefused tells the organization that made a code that a sensor
@@ -929,11 +1031,46 @@ func (s *Service) Lookup(ctx context.Context, actor Actor, code string) (*View, 
 			return nil, ErrNotFound
 		}
 	}
-	if p.RepairSensorID != nil && !s.sensorInTenant(ctx, actor.TenantID, *p.RepairSensorID) {
+	if !s.mayClaim(ctx, actor, p) {
+		s.claimRefused(ctx, actor, p)
 		s.lookupMissed(ctx, actor)
 		return nil, ErrNotFound
 	}
 	return s.view(ctx, actor, p), nil
+}
+
+// mayClaim reports whether the actor's organization may look up and approve
+// a request it reached by its code. A request of the organization (reverse
+// mode) always; a tenantless one only when it is for that organization, and
+// a re-pair only of one of the organization's sensors.
+func (s *Service) mayClaim(ctx context.Context, actor Actor, p *sensordom.Pairing) bool {
+	if p.TenantID != nil {
+		return *p.TenantID == actor.TenantID
+	}
+	if p.RepairSensorID != nil && !s.sensorInTenant(ctx, actor.TenantID, *p.RepairSensorID) {
+		return false
+	}
+	if p.OrgHintTenantID != nil {
+		return *p.OrgHintTenantID == actor.TenantID
+	}
+	return p.RepairSensorID != nil
+}
+
+// claimRefused tells the organization a request is for that another
+// organization entered its code. The actor gets the uniform not-found
+// answer, and its own audit log records nothing that confirms the code.
+func (s *Service) claimRefused(ctx context.Context, actor Actor, p *sensordom.Pairing) {
+	if p.OrgHintTenantID == nil || *p.OrgHintTenantID == actor.TenantID {
+		return
+	}
+	s.log.Warn("sensor pairing: an organization entered the code of a request for another organization",
+		"pairing_id", p.ID.String(), "key_fingerprint", pairing.KeyFingerprint(p.Thumbprint))
+	s.logAudit(ctx, auditapp.AuditContext{TenantID: p.OrgHintTenantID.String(), ActorEmail: actorSensor, ActorIP: ipString(p)},
+		auditapp.NewFailureEvent(auditdom.ActionSensorPairingApproved, auditdom.ResourceTypeSensor, p.ID.String(), ErrOrganizationMismatch).
+			WithMessage("An administrator of another organization entered the pairing code of a sensor waiting to join this organization; it was refused").
+			WithSeverity(auditdom.SeverityHigh).
+			WithMetadata("reason", "org_hint_mismatch").
+			WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)))
 }
 
 // ExpectInput is a reverse-mode request.
@@ -1226,6 +1363,10 @@ func (s *Service) claimable(ctx context.Context, actor Actor, id shared.ID, code
 	}
 	p, err := s.repo.FindOpenByCodeHash(ctx, s.codeHash(norm), now)
 	if err != nil || p.ID != id {
+		return nil, ErrNotFound
+	}
+	if !s.mayClaim(ctx, actor, p) {
+		s.claimRefused(ctx, actor, p)
 		return nil, ErrNotFound
 	}
 	return p, nil

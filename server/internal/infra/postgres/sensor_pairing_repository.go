@@ -37,7 +37,8 @@ const sensorPairingColumns = `id, mode, status, tenant_id, COALESCE(code_hash, '
 	host_facts, host(source_ip), repair_sensor_id, sensor_id,
 	COALESCE(requested_name, ''), requested_zone_ids, COALESCE(requested_profile, ''),
 	created_by, approved_by, approved_at, denied_by, denied_at, confirmed_at, created_at, expires_at,
-	instance_token_id, enrollment_token_id, COALESCE(repair_reason, ''), last_refusal, last_refusal_at, last_refusal_details`
+	instance_token_id, enrollment_token_id, COALESCE(repair_reason, ''), last_refusal, last_refusal_at, last_refusal_details,
+	org_hint_tenant_id`
 
 func scanPairing(row interface{ Scan(...any) error }) (*sensordom.Pairing, error) {
 	var (
@@ -53,13 +54,15 @@ func scanPairing(row interface{ Scan(...any) error }) (*sensordom.Pairing, error
 		refusal                           sql.NullString
 		refusalAt                         sql.NullTime
 		refusalDetails                    []byte
+		orgHint                           sql.NullString
 	)
 	if err := row.Scan(&id, &mode, &status, &tenantID, &p.CodeHash,
 		&p.PublicKey, &p.Thumbprint, &p.Commitment, &p.SensorNonce, &p.PlatformNonce, &p.SAS,
 		&hostFacts, &sourceIP, &repairID, &sensorID,
 		&p.RequestedName, &zones, &p.RequestedProfile,
 		&createdBy, &approvedBy, &approvedAt, &deniedBy, &deniedAt, &confirmedAt, &p.CreatedAt, &p.ExpiresAt,
-		&instanceToken, &enrollmentToken, &p.RepairReason, &refusal, &refusalAt, &refusalDetails); err != nil {
+		&instanceToken, &enrollmentToken, &p.RepairReason, &refusal, &refusalAt, &refusalDetails,
+		&orgHint); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, sensordom.ErrPairingNotFound
 		}
@@ -74,6 +77,7 @@ func scanPairing(row interface{ Scan(...any) error }) (*sensordom.Pairing, error
 	p.CreatedBy, p.ApprovedBy, p.DeniedBy = optionalID(createdBy), optionalID(approvedBy), optionalID(deniedBy)
 	p.ApprovedAt, p.DeniedAt, p.ConfirmedAt = nullTimeValue(approvedAt), nullTimeValue(deniedAt), nullTimeValue(confirmedAt)
 	p.InstanceTokenID, p.EnrollmentTokenID = optionalID(instanceToken), optionalID(enrollmentToken)
+	p.OrgHintTenantID = optionalID(orgHint)
 	if len(hostFacts) > 0 {
 		_ = json.Unmarshal(hostFacts, &p.HostFacts)
 	}
@@ -107,12 +111,23 @@ func pairingIDStrings(ids []shared.ID) []string {
 	return out
 }
 
-// CountOpenUnscoped counts open default-mode requests platform-wide (the
-// cap of RFC-052 §4.4).
-func (r *SensorPairingRepository) CountOpenUnscoped(ctx context.Context, now time.Time) (int, error) {
+// CountOpenUnscoped counts open default-mode requests for one organization
+// (orgHint), or those for no organization (nil): each organization has its
+// own cap (RFC-052 §4.4), so requests for one never fill another's.
+func (r *SensorPairingRepository) CountOpenUnscoped(ctx context.Context, orgHint *shared.ID, now time.Time) (int, error) {
+	// Two shapes, so both use idx_sensor_pairings_open_org_hint (IS NOT
+	// DISTINCT FROM cannot).
 	var n int
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sensor_pairings
-		WHERE status = 'pending' AND tenant_id IS NULL AND expires_at > $1`, now).Scan(&n)
+	var err error
+	if orgHint == nil {
+		err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sensor_pairings
+			WHERE status = 'pending' AND tenant_id IS NULL AND expires_at > $1
+			  AND org_hint_tenant_id IS NULL`, now).Scan(&n)
+	} else {
+		err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sensor_pairings
+			WHERE status = 'pending' AND tenant_id IS NULL AND expires_at > $1
+			  AND org_hint_tenant_id = $2`, now, orgHint.String()).Scan(&n)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("count open pairings: %w", err)
 	}
@@ -127,10 +142,10 @@ func (r *SensorPairingRepository) CreateForward(ctx context.Context, p *sensordo
 	}
 	_, err = r.db.ExecContext(ctx, `INSERT INTO sensor_pairings
 		(id, mode, status, code_hash, public_key, thumbprint, commitment, platform_nonce,
-		 host_facts, source_ip, repair_sensor_id, created_at, expires_at)
-		VALUES ($1, 'forward', 'pending', $2, $3, $4, $5, $6, $7, $8::inet, $9, $10, $11)`,
+		 host_facts, source_ip, repair_sensor_id, created_at, expires_at, org_hint_tenant_id)
+		VALUES ($1, 'forward', 'pending', $2, $3, $4, $5, $6, $7, $8::inet, $9, $10, $11, $12)`,
 		p.ID.String(), nullString(p.CodeHash), p.PublicKey, p.Thumbprint, p.Commitment, p.PlatformNonce,
-		facts, heartbeatIP(p.SourceIP), idOrNull(p.RepairSensorID), p.CreatedAt, p.ExpiresAt)
+		facts, heartbeatIP(p.SourceIP), idOrNull(p.RepairSensorID), p.CreatedAt, p.ExpiresAt, idOrNull(p.OrgHintTenantID))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return shared.NewDomainError("CONFLICT", "pairing code or key already in use", shared.ErrConflict)
@@ -240,6 +255,16 @@ func (r *SensorPairingRepository) RevealUnscoped(ctx context.Context, id shared.
 	n, _ := res.RowsAffected()
 	return n == 1, nil
 }
+
+// orgHintMatch is the condition under which the approving organization
+// ($3) may claim a tenantless request by its code: the request is for that
+// organization, or it is for none and re-pairs one of that organization's
+// sensors. orgHintMatchDeny is the same for
+// Deny, whose organization is $1.
+const (
+	orgHintMatch     = `(org_hint_tenant_id = $3::uuid OR (org_hint_tenant_id IS NULL AND repair_sensor_id IN (SELECT id FROM sensors WHERE tenant_id = $3::uuid)))`
+	orgHintMatchDeny = `(org_hint_tenant_id = $1::uuid OR (org_hint_tenant_id IS NULL AND repair_sensor_id IN (SELECT id FROM sensors WHERE tenant_id = $1::uuid)))`
+)
 
 // FindOpenByCodeHash returns the open, revealed default-mode request with
 // this code.
@@ -389,7 +414,8 @@ func (r *SensorPairingRepository) Approve(ctx context.Context, a sensordom.Pairi
 	p, err := scanPairing(tx.QueryRowContext(ctx, `SELECT `+sensorPairingColumns+`
 		FROM sensor_pairings
 		WHERE id = $1 AND status = 'pending' AND sensor_nonce IS NOT NULL AND expires_at > $2
-		  AND (tenant_id = $3 OR (tenant_id IS NULL AND code_hash = $4)) AND instance_token_id IS NULL
+		  AND (tenant_id = $3 OR (tenant_id IS NULL AND code_hash = $4 AND `+orgHintMatch+`))
+		  AND instance_token_id IS NULL
 		FOR UPDATE`, a.PairingID.String(), a.Now, a.TenantID.String(), a.CodeHash))
 	if err != nil {
 		return nil, err
@@ -498,7 +524,7 @@ func (r *SensorPairingRepository) Deny(ctx context.Context, tenantID, id, actor 
 	row := r.db.QueryRowContext(ctx, `UPDATE sensor_pairings
 		SET status = 'denied', denied_by = $3, denied_at = $4, tenant_id = COALESCE(tenant_id, $1)
 		WHERE id = $2 AND status IN ('expecting', 'pending') AND expires_at > $4
-		  AND (tenant_id = $1 OR (tenant_id IS NULL AND $5 <> '' AND code_hash = $5))
+		  AND (tenant_id = $1 OR (tenant_id IS NULL AND $5 <> '' AND code_hash = $5 AND `+orgHintMatchDeny+`))
 		  AND instance_token_id IS NULL
 		RETURNING `+sensorPairingColumns, tenantID.String(), id.String(), actor.String(), now, codeHash)
 	return scanPairing(row)
