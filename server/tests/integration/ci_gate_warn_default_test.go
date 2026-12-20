@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -13,13 +14,14 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// The built-in gate policy warns for an organization the gate never judged
-// under its enforce mode: a high finding is reported as "would fail" and the
-// run passes, and a warn verdict never turns the organization to enforce.
-// An organization whose pipelines the gate already failed under the built-in
-// enforce mode (before the upgrade) keeps enforce. A saved organization mode
-// wins either way. Each tenant reads only its own verdicts.
-func TestCIGate_BuiltinWarnUntilJudged(t *testing.T) {
+// The built-in gate policy warns: a high finding is reported as "would fail"
+// and the run passes, and nothing a run does turns an organization to
+// enforce. Only the frozen set keeps enforce: organizations the gate had
+// already failed under the built-in enforce mode before 2026-12-18 (before
+// the upgrade). The set never grows: an organization judged afterwards stays
+// on warn. A saved organization mode wins either way. Each tenant reads only
+// its own state.
+func TestCIGate_BuiltinWarnExceptFrozenSet(t *testing.T) {
 	r := newCIRig(t)
 	ctx := context.Background()
 	host := strings.ToLower(strings.TrimPrefix(r.idp.url, "https://"))
@@ -56,24 +58,34 @@ func TestCIGate_BuiltinWarnUntilJudged(t *testing.T) {
 		t.Fatalf("before the upgrade: %v %v", v["verdict"], mode(v))
 	}
 
+	// The runs and the organization date from before the cutoff: that is
+	// what puts it in the frozen set (the rig runs now, so move them back).
+	before := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	if _, err := r.db.ExecContext(ctx, `UPDATE ci_runs SET created_at = $2 WHERE tenant_id = $1`, r.other.String(), before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.ExecContext(ctx, `UPDATE tenants SET created_at = $2 WHERE id = $1`, r.other.String(), before.Add(-24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
 	r.svc.SetBuiltinVerdicts(r.repo)
 	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
 	for i := 0; i < 2; i++ {
 		v := evaluate(r.tenant, cfg, "acme/app")
 		if v["verdict"] != "pass" || v["would_fail"] != true || mode(v) != cirun.ModeWarn {
-			t.Fatalf("never judged, run %d: verdict %v would_fail %v mode %v", i+1, v["verdict"], v["would_fail"], mode(v))
+			t.Fatalf("not in the frozen set, run %d: verdict %v would_fail %v mode %v", i+1, v["verdict"], v["would_fail"], mode(v))
 		}
 	}
 	if got := r.svc.BuiltinGatePolicy(ctx, r.tenant).Mode; got != cirun.ModeWarn {
-		t.Fatalf("built-in policy shown to a never-judged organization: %q", got)
+		t.Fatalf("built-in policy shown to an organization outside the frozen set: %q", got)
 	}
-	// The organization judged before keeps enforce; the warn verdicts of the
-	// first tenant do not count for it, nor its verdict for the first.
+	// The organization in the frozen set keeps enforce; the warn verdicts of
+	// the first tenant do not add it, nor does its enforce verdict add the first.
 	if v := evaluate(r.other, judgedCfg, "beta/api"); v["verdict"] != "fail" || mode(v) != cirun.ModeEnforce {
-		t.Fatalf("judged before: %v %v", v["verdict"], mode(v))
+		t.Fatalf("frozen set: %v %v", v["verdict"], mode(v))
 	}
 	if got := r.svc.BuiltinGatePolicy(ctx, r.other).Mode; got != cirun.ModeEnforce {
-		t.Fatalf("built-in policy of a judged organization: %q", got)
+		t.Fatalf("built-in policy of the frozen set: %q", got)
 	}
 	// A saved organization mode wins: enforce is one save away.
 	enforce := cirun.ModeEnforce
