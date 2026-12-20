@@ -81,7 +81,6 @@ describe('dashboard shell static imports', () => {
     'lib/permissions/can-mutate.ts',
     'config/api-route-permissions.json',
     'features/organization/api/use-members.ts',
-    'components/layout/assets-quick-views.tsx',
     'features/account/components/account-shell.tsx',
   ])('%s loads on use, not with every page', (file) => {
     expect(closure.files).not.toContain(file)

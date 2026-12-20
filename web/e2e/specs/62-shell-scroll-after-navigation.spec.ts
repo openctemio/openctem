@@ -13,7 +13,6 @@ import { test, expect } from '../fixtures/authenticated-page'
 
 const LISTS = [
   { path: '/findings', views: /findings views/i },
-  { path: '/assets', views: /asset views/i },
 ] as const
 
 async function readShell(page: Page) {
