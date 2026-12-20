@@ -17,7 +17,6 @@
   "workflowStages.builder.publish": "Publish",
   "workflowStages.builder.publishBlocked": "Fix the blocking issues to publish",
   "workflowStages.builder.publishFailed": "Failed to publish",
-  "workflowStages.builder.publishNothing": "Nothing to publish",
   "workflowStages.builder.publishReady": "Make this draft the version runs use",
   "workflowStages.builder.published": "Published v{version}",
   "workflowStages.builder.publishedDone": "Published version {version}",
