@@ -15,6 +15,7 @@ import {
   ExternalLink,
   GitBranch,
   GitPullRequest,
+  FolderGit2,
   Plug,
   ShieldAlert,
   Settings,
@@ -25,6 +26,7 @@ import {
   DataTable,
   DETAIL_SHEET_WIDTH,
   EmptyState,
+  ContextFilterChips,
   ErrorState,
   FilterSelect,
   PageHeader,
@@ -54,6 +56,7 @@ import {
   SheetTitle,
   SheetBody,
 } from '@/components/ui/sheet'
+import { useAsset } from '@/features/assets/hooks/use-assets'
 import { useCIRun, useCIRuns } from '../api/use-ci'
 import { baselineCounts, missingCodeHost, runAttempts } from '../lib/gate-settings'
 import { INFO_REASON_CODES, PROVIDER_LABEL, REASON_LABEL, shortSHA } from '../lib/ci'
@@ -161,6 +164,8 @@ export interface CIRunsViewProps {
   toolbarStart?: React.ReactNode
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 const VERDICTS: readonly CIVerdictFilter[] = ['pass', 'fail', 'none']
 
 /** A verdict filter from the URL; anything unknown is no filter. */
@@ -245,23 +250,55 @@ export function runColumns(
 
 export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) {
   const { t, locale } = useTranslation()
-  const list = useListParams({ filters: { verdict: '' }, defaultPageSize: 25 })
+  const list = useListParams({
+    filters: { verdict: '', repository: '' },
+    defaultPageSize: 25,
+  })
   const verdict = asVerdict(list.filters.verdict)
   // The open run lives in the URL (?run=), so a run can be linked and shared
   // (verdict links from the API land here).
   const [runParam, setRunParam] = useUrlFilter('run', '')
   const selected = runParam || null
   const setSelected = (id: string | null) => setRunParam(id ?? '')
-  const { data, error, isLoading, mutate } = useCIRuns({
-    verdict,
-    page: list.page,
-    perPage: list.perPage,
-  })
+  // ?repository=<asset id> (the repository page's "Open in CI/CD" link). An
+  // id the API would refuse is not sent; it shows the same empty list as an
+  // id with no runs.
+  const repository = list.filters.repository
+  const repositoryValid = !repository || UUID_RE.test(repository)
+  const { data, error, isLoading, mutate } = useCIRuns(
+    {
+      verdict,
+      repositoryAssetId: repository || undefined,
+      page: list.page,
+      perPage: list.perPage,
+    },
+    { enabled: repositoryValid }
+  )
+  const { asset: repositoryAsset, isLoading: repositoryLoading } = useAsset(
+    repository && repositoryValid ? repository : null
+  )
   const { can } = usePermissions()
   const canWrite = can(Permission.CIWrite)
-  const runs = useMemo(() => data?.data ?? [], [data])
+  const runs = useMemo(() => (repositoryValid ? (data?.data ?? []) : []), [data, repositoryValid])
+  const repositoryName =
+    repositoryAsset?.name?.trim() || (runs[0]?.repository ? repositoryPath(runs[0].repository) : '')
+  const repositoryChips = repository ? (
+    <ContextFilterChips
+      chips={[
+        {
+          param: 'repository',
+          kind: t('scans.ci.col.repository', 'Repository'),
+          icon: FolderGit2,
+          fixedWidth: true,
+          loading: repositoryValid && (repositoryLoading || isLoading) && !repositoryName,
+          label: repositoryName || t('scans.ci.unknownRepository', 'Unknown repository'),
+        },
+      ]}
+      onRemove={() => list.setFilter('repository', '')}
+    />
+  ) : undefined
   const columns = useMemo(() => runColumns(t, locale, runAttempts(runs)), [t, locale, runs])
-  const noneYet = !isLoading && !error && runs.length === 0 && !verdict
+  const noneYet = !isLoading && !error && runs.length === 0 && !verdict && !repository
 
   return (
     <PageStack>
@@ -327,11 +364,23 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
           onRowClick={(r) => setSelected(r.id ?? null)}
           showSearch={false}
           paginationNoun={t('scans.ci.noun.runs', 'runs')}
-          emptyMessage={t('scans.ci.noRunsFilteredTitle', 'No runs with this verdict')}
-          emptyDescription={t(
-            'scans.ci.noRunsFiltered',
-            'Choose another verdict, or all verdicts, to see the other runs.'
-          )}
+          toolbarBelow={repositoryChips}
+          emptyMessage={
+            repository
+              ? t('scans.ci.noRunsRepositoryTitle', 'No runs for this repository')
+              : t('scans.ci.noRunsFilteredTitle', 'No runs with this verdict')
+          }
+          emptyDescription={
+            repository
+              ? t(
+                  'scans.ci.noRunsRepository',
+                  'Remove the repository filter to see the runs of every repository.'
+                )
+              : t(
+                  'scans.ci.noRunsFiltered',
+                  'Choose another verdict, or all verdicts, to see the other runs.'
+                )
+          }
           toolbarStart={
             <>
               {toolbarStart}

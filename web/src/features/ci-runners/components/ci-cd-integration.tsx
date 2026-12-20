@@ -68,9 +68,16 @@ export function canonicalCICDSearch(search: string): string | null {
  * tabs (`?tab=setup` is an old link: Connections, or its `?section=`);
  * otherwise `?view=` picks Pipelines, Runs or Coverage.
  */
-export function cicdTab(tabRaw: string, viewRaw = '', sectionRaw = ''): CICDTab {
+export function cicdTab(
+  tabRaw: string,
+  viewRaw = '',
+  sectionRaw = '',
+  repositoryRaw = ''
+): CICDTab {
   if ((SETTING_TABS as readonly string[]).includes(tabRaw)) return tabRaw as CICDTab
   if (tabRaw === 'setup') return (LEGACY_SETUP_SECTIONS[sectionRaw] ?? { tab: 'connections' }).tab
+  // A repository link (?repository=) opens the Runs of that repository.
+  if (!viewRaw && repositoryRaw) return 'runs'
   return viewRaw === 'runs' || viewRaw === 'coverage' ? viewRaw : 'pipelines'
 }
 
@@ -80,7 +87,8 @@ export function CICDIntegration() {
   const [tabParam, setTabParam] = useUrlFilter('tab', '')
   const [viewParam, setViewParam] = useUrlFilter('view', '')
   const [sectionParam] = useUrlFilter('section', '')
-  const tab = cicdTab(tabParam, viewParam, sectionParam)
+  const [repositoryParam, setRepositoryParam] = useUrlFilter('repository', '')
+  const tab = cicdTab(tabParam, viewParam, sectionParam, repositoryParam)
   // An old link is rewritten in place to the current address, so a reload
   // or a copied link carries the new one.
   useEffect(() => {
@@ -93,6 +101,8 @@ export function CICDIntegration() {
   // One tab row (research/249 R21): pipelines, runs and coverage are lists of
   // different rows, so they are tabs beside the setup tabs, not a second row.
   const changeTab = (next: string) => {
+    // The repository filter belongs to the Runs list only.
+    if (next !== 'runs') setRepositoryParam('')
     if ((SETTING_TABS as readonly string[]).includes(next)) {
       setViewParam('')
       setTabParam(next)
