@@ -13,7 +13,7 @@
  */
 
 import { useTranslation } from '@/context/i18n-provider'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HintText } from '@/components/ui/hint-text'
 import { PRIORITY_DOT_CLASS, scoreBand, type PriorityClass } from '@/lib/priority-colors'
 import { cn } from '@/lib/utils'
 import type { PriorityScoreBreakdown } from '../../api/use-finding-priority-explanation'
@@ -34,19 +34,9 @@ export function SubScoreRow({
   return (
     <div data-slot="sub-score" data-band={band} className="min-w-0 space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span
-              tabIndex={0}
-              className="rounded-sm text-body text-foreground underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {label}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs">
-            {hint}
-          </TooltipContent>
-        </Tooltip>
+        <HintText hint={hint} srHint={hint} className="text-body text-foreground">
+          {label}
+        </HintText>
         <span className="text-body font-semibold tabular-nums">{clamped.toFixed(1)}</span>
       </div>
       <div
