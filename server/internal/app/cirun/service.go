@@ -174,8 +174,8 @@ func (c Config) caps() cirun.PipelineCaps {
 // Service is the CI run service.
 type Service struct {
 	allowGate AllowRepositoryGate
-	// builtinVerdicts tells whether the gate judged an organization under
-	// the built-in mode (SetBuiltinVerdicts).
+	// builtinVerdicts tells whether an organization keeps the built-in mode
+	// enforcing (SetBuiltinVerdicts).
 	builtinVerdicts cirun.BuiltinVerdictReader
 	orgs            tenantdom.AccessGate
 	repo            cirun.Repository

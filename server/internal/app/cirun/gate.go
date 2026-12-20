@@ -115,10 +115,11 @@ func (s *Service) ResolveRepositoryPolicy(ctx context.Context, tenantID, assetID
 }
 
 // BuiltinGatePolicy is the organization's built-in policy
-// (cirun.BuiltinGatePolicy): warn until the gate judged its pipelines under
-// the built-in mode, enforce from then on.
+// (cirun.BuiltinGatePolicy): warn, except for the frozen set of organizations
+// that had it enforcing before warn became the default. A policy turned on
+// for one repository or business unit does not change it.
 func (s *Service) BuiltinGatePolicy(ctx context.Context, tenantID shared.ID) cirun.GatePolicy {
-	return cirun.BuiltinGatePolicy(s.judgedUnderBuiltin(ctx, tenantID))
+	return cirun.BuiltinGatePolicy(s.keepsBuiltinEnforce(ctx, tenantID))
 }
 
 // builtinPolicy is BuiltinGatePolicy for a resolution over ps: when the
@@ -133,25 +134,25 @@ func (s *Service) builtinPolicy(ctx context.Context, tenantID shared.ID, ps []ci
 	return s.BuiltinGatePolicy(ctx, tenantID)
 }
 
-// SetBuiltinVerdicts wires the reader that tells whether the gate judged an
-// organization under the built-in mode. Without it the built-in policy is
+// SetBuiltinVerdicts wires the reader that tells whether an organization
+// keeps the built-in mode enforcing. Without it the built-in policy is
 // enforced for everyone (the behavior before warn became the default).
 func (s *Service) SetBuiltinVerdicts(r cirun.BuiltinVerdictReader) { s.builtinVerdicts = r }
 
-// judgedUnderBuiltin reports whether the gate judged the tenant's pipelines
-// under the built-in mode. Without a reader, or when it fails, the answer is
+// keepsBuiltinEnforce reports whether the tenant is in the frozen set that
+// keeps the built-in policy enforcing. Without a reader, or when it fails, the answer is
 // yes (enforce, the mode the organization had before): never a silent
 // switch to warn.
-func (s *Service) judgedUnderBuiltin(ctx context.Context, tenantID shared.ID) bool {
+func (s *Service) keepsBuiltinEnforce(ctx context.Context, tenantID shared.ID) bool {
 	if s.builtinVerdicts == nil {
 		return true
 	}
-	judged, err := s.builtinVerdicts.GateJudgedUnderBuiltin(ctx, tenantID)
+	keeps, err := s.builtinVerdicts.GateBuiltinEnforce(ctx, tenantID)
 	if err != nil {
-		s.log.Warn("ci gate built-in mode: verdicts not read, enforce kept", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		s.log.Warn("ci gate built-in mode: built-in mode not read, enforce kept", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		return true
 	}
-	return judged
+	return keeps
 }
 
 // Evaluate judges the run against the policy and stores the verdict. A run
