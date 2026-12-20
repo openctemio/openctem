@@ -426,7 +426,6 @@ func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2
 	// RFC-040 §5.3: a report without a command never auto-resolves in a
 	// tenant whose mode is quarantine; a bound one resolves only on the
 	// assets its command covers.
-	scoped := touched
 	if prov.CommandID == nil {
 		agt := &sensor.Sensor{ID: prov.SensorID, TenantID: &prov.TenantID}
 		if prov.SharedSensor {
@@ -439,11 +438,8 @@ func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2
 		}
 		// Warn mode: the per-branch occurrence sweep still runs, but a report
 		// without a command never closes a finding (owner decision O11).
-	} else {
-		scoped = s.coveredByCommand(ctx, tenantID, prov.CommandID, touched)
-		if len(scoped) == 0 {
-			return res
-		}
+	} else if len(s.coveredByCommand(ctx, tenantID, prov.CommandID, touched)) == 0 {
+		return res
 	}
 	toolName := header.Tool.Name
 	md := header.Metadata
