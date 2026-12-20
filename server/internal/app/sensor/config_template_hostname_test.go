@@ -16,8 +16,8 @@ func TestTemplates_PairSnippetsReportTheHostName(t *testing.T) {
 			t.Errorf("[%s] docker snippet does not pass the host's name:\n%s", dir, out.Docker)
 		}
 		for _, want := range []string{
-			"hostname: ${SENSOR_HOST_NAME:-openctem-sensor}",
-			`SENSOR_HOST_NAME="$(hostname)" docker compose up -d`,
+			"hostname: ${OPENCTEM_HOST_NAME:-openctem-sensor}",
+			`OPENCTEM_HOST_NAME="$(hostname)" docker compose up -d`,
 		} {
 			if !strings.Contains(out.Compose, want) {
 				t.Errorf("[%s] compose snippet lacks %q:\n%s", dir, want, out.Compose)

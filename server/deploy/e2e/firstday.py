@@ -124,7 +124,7 @@ def check_command(cmd: str, api_url: str, code: str | None, private: bool, ca: b
             p.append("hardening flag %r missing" % h)
     if not re.search(r"^docker run -d --name \S+ ", cmd, re.M):
         p.append("no docker run")
-    if not re.search(r"ghcr\.io/openctemio/sensor:v[0-9]+\.[0-9]+\.[0-9]+\s*$", cmd, re.M):
+    if not re.search(r"ghcr\.io/openctemio/sensor:v[0-9]+\.[0-9]+\.[0-9]+(@sha256:[0-9a-f]{64})?\s*$", cmd, re.M):
         p.append("the sensor image is not a release tag")
     if "sha256sum -c -" not in cmd:
         p.append("the seccomp profile is not checked")

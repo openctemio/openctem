@@ -1137,7 +1137,7 @@ compose file):
   the one the release named. `SENSOR_IMAGE` replaces the scanning sensor's
   repository (a mirror, pinned by tag only). The response's `image` says which.
 - **Host name** the Docker and Compose snippets give the container this host's
-  name (`--hostname "$(hostname)"`; Compose reads `SENSOR_HOST_NAME`, which the
+  name (`--hostname "$(hostname)"`; Compose reads `OPENCTEM_HOST_NAME`, which the
   snippet sets to `$(hostname)` on the `docker compose up` line), and the
   Kubernetes snippet asks for the node name as the sensor's name, so the
   approver sees the machine, not a container id. A product set with a `release_identity` shows

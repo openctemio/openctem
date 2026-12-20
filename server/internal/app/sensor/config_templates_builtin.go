@@ -669,7 +669,7 @@ export SENSOR_CA_SHA256={{.CAPins}}
 {{- end}}
 #   3. Save this file as compose.yaml and run it with this host's name, so the
 #      approver sees which machine it is (not a container id):
-#        SENSOR_HOST_NAME="$(hostname)" docker compose up -d
+#        OPENCTEM_HOST_NAME="$(hostname)" docker compose up -d
 {{- if eq .Auth "pair"}}
 #   4. Watch it pair (it prints its code, the link to approve it on and its
 #      fingerprint; Ctrl-C only stops watching):
@@ -693,8 +693,8 @@ services:
     container_name: {{$slug}}
 {{- if isDaemon .Sensor}}
     # The host's name, which the sensor reports to the approver (set
-    # SENSOR_HOST_NAME="$(hostname)" when you run docker compose).
-    hostname: ${SENSOR_HOST_NAME:-{{$slug}}}
+    # OPENCTEM_HOST_NAME="$(hostname)" when you run docker compose).
+    hostname: ${OPENCTEM_HOST_NAME:-{{$slug}}}
 {{- end}}
     restart: {{if isDaemon .Sensor}}unless-stopped{{else}}"no"{{end}}
 {{- if not (isDaemon .Sensor)}}
