@@ -304,7 +304,7 @@ function ProofSummary({
     <p
       data-slot="proof-summary"
       data-tier={plan.tier}
-      className="flex max-w-3xl flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
     >
       <HealthStatus state={overall.state} label={overall.label} value={overall.value} />
       {requirement && <span className="min-w-0 text-muted-foreground">{requirement}</span>}

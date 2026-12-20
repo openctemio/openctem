@@ -163,7 +163,7 @@ test.describe('Finding proof of fix', { tag: ['@findings'] }, () => {
       const block = page.getByRole('region', { name: 'Proof of fix' })
       await expect(block).toBeVisible({ timeout: 30_000 })
       await expect(block.locator('[data-slot="proof-summary"]')).toContainText(
-        'Critical: needs a passing retest, or the checklist signed off by someone other than the resolver.'
+        'Critical risk: needs a passing retest, or the checklist signed off by someone other than the resolver.'
       )
       await expect(block.locator('[data-slot="proof-summary"]')).toContainText('Not proven yet')
 
