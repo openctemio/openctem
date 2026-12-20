@@ -22,7 +22,13 @@ const { ScopeBulkDialog, impactText, scopeEntriesCsv } = await import('../scope-
 const { authorizedByText, plainName } = await import('../../lib/scope-entry')
 
 const fill = (_k: string, fb: string, v?: Record<string, string | number>) =>
-  fb.replace(/\{(\w+)\}/g, (_m, k: string) => String(v?.[k] ?? ''))
+  fb
+    .replace(
+      /\{(\w+), plural, one \{([^}]*)\} other \{([^}]*)\}\}/g,
+      (_m, k: string, one: string, other: string) =>
+        (Number(v?.[k]) === 1 ? one : other).replace('#', String(v?.[k] ?? ''))
+    )
+    .replace(/\{(\w+)\}/g, (_m, k: string) => String(v?.[k] ?? ''))
 
 const rows = [
   { id: 'a', pattern: '*.app.example.com', target_type: 'domain', status: 'active' },

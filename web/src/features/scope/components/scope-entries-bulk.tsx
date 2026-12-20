@@ -102,12 +102,20 @@ export function impactText(
   if (action === 'activate') {
     const n = p.assets_entering ?? 0
     return n > 0
-      ? t('scope.entryBulk.impact.adds', 'Adds {count} assets to scans.', { count: n })
+      ? t(
+          'scope.entryBulk.impact.adds',
+          'Adds {count, plural, one {# asset} other {# assets}} to scans.',
+          { count: n }
+        )
       : t('scope.entryBulk.impact.addsNone', 'Adds no assets to scans.')
   }
   const n = p.assets_leaving ?? 0
   return n > 0
-    ? t('scope.entryBulk.impact.removes', 'Removes {count} assets from scans.', { count: n })
+    ? t(
+        'scope.entryBulk.impact.removes',
+        'Removes {count, plural, one {# asset} other {# assets}} from scans.',
+        { count: n }
+      )
     : t('scope.entryBulk.impact.removesNone', 'Removes no assets from scans.')
 }
 
@@ -345,18 +353,50 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
   if (!pending || !kind) return null
 
   const title = {
-    activate: t('scope.entryBulk.title.activate', 'Activate {count} entries?', { count }),
-    deactivate: t('scope.entryBulk.title.deactivate', 'Deactivate {count} entries?', { count }),
-    exclude: t('scope.entryBulk.title.exclude', 'Move {count} entries out of scope?', { count }),
-    set_max_tier: t('scope.entryBulk.title.tier', 'Set the highest intensity of {count} entries', {
-      count,
-    }),
-    set_expiry: t('scope.entryBulk.title.expiry', 'Set the end date of {count} entries', { count }),
-    add_tags: t('scope.entryBulk.title.addTags', 'Add tags to {count} entries', { count }),
-    remove_tags: t('scope.entryBulk.title.removeTags', 'Remove tags from {count} entries', {
-      count,
-    }),
-    delete: t('scope.entryBulk.title.delete', 'Delete {count} entries?', { count }),
+    activate: t(
+      'scope.entryBulk.title.activate',
+      'Activate {count, plural, one {# entry} other {# entries}}?',
+      { count }
+    ),
+    deactivate: t(
+      'scope.entryBulk.title.deactivate',
+      'Deactivate {count, plural, one {# entry} other {# entries}}?',
+      { count }
+    ),
+    exclude: t(
+      'scope.entryBulk.title.exclude',
+      'Move {count, plural, one {# entry} other {# entries}} out of scope?',
+      { count }
+    ),
+    set_max_tier: t(
+      'scope.entryBulk.title.tier',
+      'Set the highest intensity of {count, plural, one {# entry} other {# entries}}',
+      {
+        count,
+      }
+    ),
+    set_expiry: t(
+      'scope.entryBulk.title.expiry',
+      'Set the end date of {count, plural, one {# entry} other {# entries}}',
+      { count }
+    ),
+    add_tags: t(
+      'scope.entryBulk.title.addTags',
+      'Add tags to {count, plural, one {# entry} other {# entries}}',
+      { count }
+    ),
+    remove_tags: t(
+      'scope.entryBulk.title.removeTags',
+      'Remove tags from {count, plural, one {# entry} other {# entries}}',
+      {
+        count,
+      }
+    ),
+    delete: t(
+      'scope.entryBulk.title.delete',
+      'Delete {count, plural, one {# entry} other {# entries}}?',
+      { count }
+    ),
   }[kind]
 
   const tagList = tags
@@ -367,6 +407,7 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
     (kind === 'set_expiry' && !noEnd && !date) ||
     ((kind === 'add_tags' || kind === 'remove_tags') && tagList.length === 0)
   const isWidening = widens(kind, tier, noEnd)
+  const noEndLabel = t('scope.entryBulk.noEnd', 'No end date')
   const impact = previewAction ? impactText(t, preview, previewAction) : undefined
   const byId = new Map(rows.map((e) => [e.id ?? '', e.pattern ?? '']))
 
@@ -379,7 +420,11 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
       }))
     void invalidateScopeCache()
     if (bad.length === 0) {
-      toast.success(t('scope.entryBulk.done', '{count} entries changed.', { count: affected }))
+      toast.success(
+        t('scope.entryBulk.done', '{count, plural, one {# entry} other {# entries}} changed.', {
+          count: affected,
+        })
+      )
       onDone()
       return
     }
@@ -393,7 +438,13 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
       if (kind === 'delete') {
         const n = await bulkDeleteScopeTargets(ids)
         void invalidateScopeCache()
-        toast.success(t('scope.entryBulk.deleted', '{count} entries deleted.', { count: n }))
+        toast.success(
+          t(
+            'scope.entryBulk.deleted',
+            '{count, plural, one {# entry} other {# entries}} deleted.',
+            { count: n }
+          )
+        )
         onDone()
         return
       }
@@ -438,7 +489,11 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
     set_expiry: t('scope.entryBulk.confirm.apply', 'Apply to {count}', { count }),
     add_tags: t('scope.entryBulk.confirm.apply', 'Apply to {count}', { count }),
     remove_tags: t('scope.entryBulk.confirm.apply', 'Apply to {count}', { count }),
-    delete: t('scope.entryBulk.confirm.delete', 'Delete {count} entries', { count }),
+    delete: t(
+      'scope.entryBulk.confirm.delete',
+      'Delete {count, plural, one {# entry} other {# entries}}',
+      { count }
+    ),
   }[kind]
 
   return (
@@ -466,7 +521,7 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
               <ul className="max-h-60 divide-y overflow-y-auto rounded-md border">
                 {failed.map((f, i) => (
                   <li key={`${i}:${f.pattern}`} className="space-y-0.5 px-3 py-2">
-                    <span className="break-all font-mono text-xs">{f.pattern}</span>
+                    <span className="break-words font-mono text-xs">{f.pattern}</span>
                     <p className="text-xs text-muted-foreground break-words">{f.message}</p>
                   </li>
                 ))}
@@ -513,7 +568,7 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
                   />
                   <label className="flex items-center gap-2">
                     <Checkbox checked={noEnd} onCheckedChange={(v) => setNoEnd(!!v)} />
-                    {t('scope.entryBulk.noEnd', 'No end date')}
+                    {noEndLabel}
                   </label>
                 </div>
               )}
