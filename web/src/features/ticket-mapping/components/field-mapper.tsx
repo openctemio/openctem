@@ -40,8 +40,8 @@ import {
   newRowId,
   rowFor,
   shapeOf,
+  sortFieldsByState,
   templateSnippets,
-  unmappedRequired,
 } from '../lib/mapping-utils'
 import { issueText } from '../lib/issue-text'
 import { renderSample } from '../lib/template-sample'
@@ -49,6 +49,7 @@ import type {
   CatalogView,
   Direction,
   FieldMeta,
+  FieldState,
   MappingRow,
   MappingSpec,
   ValidationIssue,
@@ -63,8 +64,12 @@ interface Props {
   onChange: (spec: MappingSpec) => void
   catalog: CatalogView
   fields: FieldMeta[]
+  /** The state of every field, from the same check as `issues`. */
+  fieldStates?: FieldState[]
   issues?: ValidationIssue[]
   readOnly: boolean
+  /** Maps a field that needs the admin (its suggestion, else pick a source). */
+  onMapField?: (fieldId: string) => void
   onSuggest?: () => void
   /** A field the admin chose to map (from the problems list): the next
    *  attribute picked on the left is connected to it. */
@@ -93,6 +98,73 @@ function FieldIcon({ field }: { field?: FieldMeta }) {
   return <Type className={cls} aria-hidden />
 }
 
+/** What covers a Jira field: its source, how it is set automatically, or a
+ *  Map button when it needs the admin. It reads the server's field state,
+ *  the same one the check uses. */
+function FieldStateCell({
+  state,
+  readOnly,
+  onMap,
+  onAccept,
+}: {
+  state?: FieldState
+  readOnly: boolean
+  onMap?: () => void
+  onAccept: () => void
+}) {
+  const { t } = useTranslation()
+  if (!state || state.state === 'optional') return null
+  if (state.state === 'needs_you') {
+    return onMap && !readOnly ? (
+      <Button
+        variant="outline"
+        size="sm"
+
+        onClick={onMap}
+        aria-label={t('ticketMapping.fields.mapNamed', 'Map {name}', { name: state.name })}
+      >
+        {t('ticketMapping.fields.map', 'Map')}
+      </Button>
+    ) : (
+      <Badge variant="destructive">{t('ticketMapping.fields.needsYou', 'Needs you')}</Badge>
+    )
+  }
+  const titleAuto = state.state === 'auto' && state.auto === 'title'
+  const canAccept = !readOnly && (!!state.suggested || titleAuto)
+  let text = ''
+  if (state.state === 'mapped') {
+    text =
+      state.source === 'template'
+        ? `← ${t('ticketMapping.fields.fromTemplate', 'template')}`
+        : state.source === 'const'
+          ? `← ${t('ticketMapping.fields.fromConst', 'fixed value')}`
+          : `← ${state.source ?? ''}`
+  } else if (titleAuto) {
+    text = `← ${t('ticketMapping.fields.autoTitle', 'title (automatic)')}`
+  } else if (state.auto === 'tracker_default') {
+    text = state.default
+      ? t('ticketMapping.fields.autoDefaultNamed', 'Jira default: {value}', {
+          value: state.default,
+        })
+      : t('ticketMapping.fields.autoDefault', 'Jira default')
+  } else {
+    text = t('ticketMapping.fields.autoSet', 'Set automatically')
+  }
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+      <span className="max-w-44 truncate" title={text}>
+        {text}
+      </span>
+      {canAccept && (
+        <Button variant="ghost" size="sm" onClick={onAccept}>
+          <Check className="me-1 h-3 w-3" aria-hidden />
+          {t('ticketMapping.fields.accept', 'Accept')}
+        </Button>
+      )}
+    </span>
+  )
+}
+
 const DIR_ICON: Record<Direction, typeof ArrowRight> = {
   out: ArrowRight,
   in: ArrowLeft,
@@ -108,8 +180,10 @@ export function FieldMapper({
   onChange,
   catalog,
   fields,
+  fieldStates,
   issues,
   readOnly,
+  onMapField,
   onSuggest,
   targetFieldId,
   onTargetDone,
@@ -125,17 +199,19 @@ export function FieldMapper({
   const attrByPath = useMemo(() => new Map(attrs.map((a) => [a.path, a])), [attrs])
   const fieldById = useMemo(() => new Map(fields.map((f) => [f.id, f])), [fields])
   const byRow = useMemo(() => issuesByRow(issues), [issues])
-  const missing = useMemo(() => unmappedRequired(spec, fields), [spec, fields])
-  const mappedFields = useMemo(
-    () => new Set(spec.fields.map((r) => r.target.field_id)),
-    [spec.fields]
+  const stateById = useMemo(
+    () => new Map((fieldStates ?? []).map((s) => [s.field_id, s])),
+    [fieldStates]
   )
 
   const shownAttrs = attrs.filter((a) => a.path.toLowerCase().includes(attrQuery.toLowerCase()))
-  const shownFields = fields.filter(
-    (f) =>
-      f.name.toLowerCase().includes(fieldQuery.toLowerCase()) ||
-      f.id.toLowerCase().includes(fieldQuery.toLowerCase())
+  const shownFields = sortFieldsByState(
+    fields.filter(
+      (f) =>
+        f.name.toLowerCase().includes(fieldQuery.toLowerCase()) ||
+        f.id.toLowerCase().includes(fieldQuery.toLowerCase())
+    ),
+    stateById
   )
 
   const targetField = targetFieldId ? fieldById.get(targetFieldId) : undefined
@@ -153,6 +229,13 @@ export function FieldMapper({
   // Any change to a suggested row is the admin's decision: it stops being a suggestion.
   const updateRow = (id: string, patch: Partial<MappingRow>) =>
     setRows(spec.fields.map((r) => (r.id === id ? { ...r, ...patch, suggested: false } : r)))
+  const acceptRow = (id: string) =>
+    setRows(spec.fields.map((x) => (x.id === id ? { ...x, suggested: false } : x)))
+  // The title sent as summary when no row writes it, made an explicit row.
+  const acceptTitle = (field: FieldMeta) => {
+    const attr = attrByPath.get('finding.title') ?? attrByPath.get('task.title')
+    if (attr) setRows([...spec.fields, rowFor(attr, field)])
+  }
 
   const connect = (attrPath: string, field: FieldMeta) => {
     const attr = attrByPath.get(attrPath)
@@ -270,37 +353,47 @@ export function FieldMapper({
             </p>
           )}
           <ul className="max-h-80 overflow-y-auto p-2">
-            {shownFields.map((f) => (
-              <li key={f.id}>
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  onClick={() => pickedAttr && connect(pickedAttr, f)}
+            {shownFields.map((f) => {
+              const st = stateById.get(f.id)
+              const needsYou = st?.state === 'needs_you'
+              return (
+                <li
+                  key={f.id}
+                  className={cn(
+                    'group flex items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted',
+                    needsYou && 'bg-destructive/5'
+                  )}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     const p = e.dataTransfer.getData('text/x-openctem-attr')
                     if (p) connect(p, f)
                   }}
-                  className={cn(
-                    'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted',
-                    pickedAttr && 'cursor-copy',
-                    missing.some((m) => m.id === f.id) && 'bg-destructive/5'
-                  )}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => pickedAttr && connect(pickedAttr, f)}
+                    className={cn(
+                      'flex min-w-0 flex-1 items-center gap-2 py-0.5 text-start',
+                      pickedAttr && 'cursor-copy'
+                    )}
+                    title={f.id}
+                  >
                     <FieldIcon field={f} />
-                    <span className="truncate">{f.name}</span>
-                    <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
+                    <span className={cn('truncate', needsYou && 'text-destructive')}>
+                      {st?.name || f.name}
+                    </span>
+                    {f.required && (
+                      <Asterisk
+                        className="h-3 w-3 shrink-0 text-muted-foreground"
+                        aria-label={t('ticketMapping.fields.required', 'required')}
+                      />
+                    )}
+                    <span className="hidden truncate font-mono text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 sm:inline">
                       {f.id}
                     </span>
-                  </span>
+                  </button>
                   <span className="flex shrink-0 items-center gap-1">
-                    {f.required && (
-                      <Badge variant="outline" className="gap-0.5">
-                        <Asterisk className="h-3 w-3" aria-hidden />
-                        {t('ticketMapping.fields.required', 'required')}
-                      </Badge>
-                    )}
                     {(f.allowed_values?.length ?? 0) > 0 && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -318,13 +411,19 @@ export function FieldMapper({
                         </TooltipContent>
                       </Tooltip>
                     )}
-                    {mappedFields.has(f.id) && (
-                      <Badge variant="default">{t('ticketMapping.fields.mapped', 'mapped')}</Badge>
-                    )}
+                    <FieldStateCell
+                      state={st}
+                      readOnly={readOnly}
+                      onMap={onMapField ? () => onMapField(f.id) : undefined}
+                      onAccept={() => {
+                        if (st?.row_id) acceptRow(st.row_id)
+                        else if (st?.auto === 'title') acceptTitle(f)
+                      }}
+                    />
                   </span>
-                </button>
-              </li>
-            ))}
+                </li>
+              )
+            })}
             {shownFields.length === 0 && (
               <li className="p-3 text-sm text-muted-foreground">
                 {t('ticketMapping.fields.noFields', 'No fields (the Jira site could not be read).')}
@@ -361,21 +460,6 @@ export function FieldMapper({
           <Button variant="ghost" size="sm" onClick={() => onTargetDone?.()}>
             {t('ticketMapping.common.cancel', 'Cancel')}
           </Button>
-        </div>
-      )}
-
-      {missing.length > 0 && (
-        <div
-          className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"
-          role="status"
-        >
-          {t(
-            'ticketMapping.fields.missingRequired',
-            'Required Jira fields without a mapping: {names}',
-            {
-              names: missing.map((m) => m.name).join(', '),
-            }
-          )}
         </div>
       )}
 
@@ -420,9 +504,7 @@ export function FieldMapper({
                 onChange={(patch) => updateRow(r.id, patch)}
                 onRemove={() => setRows(spec.fields.filter((x) => x.id !== r.id))}
                 onEditTransform={() => setEditing(r)}
-                onAccept={() =>
-                  setRows(spec.fields.map((x) => (x.id === r.id ? { ...x, suggested: false } : x)))
-                }
+                onAccept={() => acceptRow(r.id)}
               />
             ))}
           </ul>
