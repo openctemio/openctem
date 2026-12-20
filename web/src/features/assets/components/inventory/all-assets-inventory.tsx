@@ -1112,13 +1112,6 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                   // In the External surface lens the type comes first: a token,
                   // not a second tab row under the Assets tabs.
                   <>
-                    <InventoryLensSelect
-                      registry={registry}
-                      total={stats.total}
-                      byTypeSubType={stats.byTypeSubType}
-                      filters={filters}
-                      onChange={setFilters}
-                    />
                     {inTabsLens && (
                       <InventoryTypeSelect
                         value={tab?.id}
@@ -1135,6 +1128,13 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                       stats={scopeLabel ? typeStats : stats}
                       onChange={setFilters}
                       onOpenChange={(open) => open && setFacetsWanted(true)}
+                    />
+                    <InventoryLensSelect
+                      registry={registry}
+                      total={stats.total}
+                      byTypeSubType={stats.byTypeSubType}
+                      filters={filters}
+                      onChange={setFilters}
                     />
                   </>
                 }
