@@ -14,7 +14,7 @@ const (
 
 // Values of the derived enums.
 //
-//nolint:gochecknoglobals // static enums
+//nolint:gochecknoglobals,goconst // static enums
 var (
 	sourceKindEnum = []string{"pentest", "red_team", "scanner", "ci", "attack_surface", "configuration", "retest", "threat_intel", "other"}
 	// "test" covers UAT, test, QA and development environments.
@@ -25,7 +25,7 @@ var (
 // case, no diacritics). The longest phrase wins, so "VA scan" is a scanner
 // and not "other".
 //
-//nolint:gochecknoglobals // static word tables (data, not code)
+//nolint:gochecknoglobals,goconst // static word tables (data, not code)
 var (
 	sourceKindWords = map[string][]string{
 		"pentest":        {"pentest", "pen test", "penetration", "kiem thu xam nhap", "danh gia xam nhap"},
@@ -273,6 +273,8 @@ func systemCodeMap(options []AllowedValue) (Transform, int, int, bool) {
 
 // isLevelEnum reports whether an enum is a severity-like scale, whose
 // unmatched values fall to the nearest level.
+//
+//nolint:goconst // enum values and tag keys, read as a table
 func isLevelEnum(a Attribute) bool {
 	switch a.Path {
 	case "finding.source", attrSourceKind, attrEnvironment:
@@ -285,6 +287,8 @@ func isLevelEnum(a Attribute) bool {
 // in the form systemCodeMap uses as keys: "system:<code>" tags as lower-case
 // codes without separators, "app:<name>" / "application:<name>" tags as
 // normalized names.
+//
+//nolint:goconst // enum values and tag keys, read as a table
 func SystemCodes(tags []string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -312,6 +316,8 @@ func SystemCodes(tags []string) []string {
 // Environment reads an asset's environment from its "environment" property
 // or its tags ("env:prod", "environment:staging", or a bare "uat"), as one
 // of environmentEnum; "" when none is known.
+//
+//nolint:goconst // enum values and tag keys, read as a table
 func Environment(property string, tags []string) string {
 	if e := envOf(property); e != "" {
 		return e
@@ -349,6 +355,8 @@ func envOf(s string) string {
 
 // FindingSourceKind is the kind of work that found a finding, from its source and
 // tags (a "retest" tag marks a retest).
+//
+//nolint:goconst // enum values and tag keys, read as a table
 func FindingSourceKind(source string, tags []string) string {
 	for _, t := range tags {
 		if strings.EqualFold(strings.TrimSpace(t), "retest") {
