@@ -792,6 +792,20 @@ test.describe('layout matrix detector: page frame', { tag: ['@shell'] }, () => {
     expect((await findMatrixBreaks(page)).pageDeadRoom.join('\n')).toMatch(/content ends at/)
   })
 
+  test('is quiet for a filter row over an empty state', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(
+      doc(
+        shell(
+          '',
+          `<div style="display:flex;gap:8px"><button style="border:1px solid #ccc">All severities</button></div>
+           <div><div data-slot="empty-state" style="height:240px;text-align:center">No notifications yet</div></div>`
+        )
+      )
+    )
+    expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
+  })
+
   test('flags a fixed-size diagram in a wide card and a narrow table', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
     await page.setContent(

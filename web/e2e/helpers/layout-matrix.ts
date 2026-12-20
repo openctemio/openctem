@@ -3702,19 +3702,14 @@ export async function findMatrixBreaks(
         const blocks = flat(Array.from(stack.children)).filter(
           (c) => shown(c) && !SKIP.has(c.getAttribute('data-slot') ?? '')
         )
+        // Nothing to lay out yet: the page's data part is an empty state (a
+        // filter row or a tab strip may stand above it), and no block holds a
+        // table, a chart, a card or a metric strip.
+        const EMPTY = '[data-slot=empty-state], [data-slot=queue-empty]'
         const onlyEmpty =
-          blocks.length > 0 &&
-          blocks.every(
-            (b) =>
-              b.matches('[data-slot=empty-state], [data-slot=queue-empty]') ||
-              !!b.querySelector(
-                ':scope > [data-slot=empty-state], :scope > [data-slot=queue-empty]'
-              ) ||
-              // A tab panel that holds only the empty state, under its strip.
-              (!!b.querySelector(
-                '[role=tabpanel] [data-slot=empty-state], [role=tabpanel] [data-slot=queue-empty]'
-              ) &&
-                !b.querySelector('[role=tabpanel] :is(table, canvas, [data-slot=card])'))
+          blocks.some((b) => b.matches(EMPTY) || !!b.querySelector(EMPTY)) &&
+          !blocks.some((b) =>
+            b.querySelector('table, canvas, [data-slot=card], [data-slot=metric-strip]')
           )
         // What paints: text, a border, a fill, media and controls.
         const paints = (el: Element) => {
