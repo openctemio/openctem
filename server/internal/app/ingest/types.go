@@ -324,6 +324,9 @@ type Output struct {
 	// FindingsSourceMitigated counts the report's findings its source said
 	// are mitigated; they are never created or updated as sightings.
 	FindingsSourceMitigated int `json:"findings_source_mitigated,omitempty"`
+	// FindingsSourceRotationSkipped counts the mitigated rows that came from
+	// a repository the connector's license rotation empties: never resolved.
+	FindingsSourceRotationSkipped int `json:"findings_source_rotation_skipped,omitempty"`
 	// SourceResolveIDs are the findings source-asserted resolve closed (or,
 	// in dry_run, would close); SourceResolveMode is the mode it ran in.
 	SourceResolveIDs  []shared.ID       `json:"-"`

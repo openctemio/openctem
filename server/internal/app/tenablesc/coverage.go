@@ -230,16 +230,23 @@ func (s *Service) settleCoverage(ctx context.Context, intg *integration.Integrat
 	case err != nil:
 		return false, err
 	}
+	notSaved := ""
 	if cmd != nil {
 		switch cmd.Status {
 		case command.CommandStatusPending, command.CommandStatusAcknowledged, command.CommandStatusRunning:
 			return false, nil
 		case command.CommandStatusCompleted:
-			done, _, err := s.reportsSettled(ctx, intg.TenantID(), cmd.ID)
+			done, failure, err := s.reportsSettled(ctx, intg.TenantID(), cmd.ID)
 			if err != nil || !done {
 				return false, err
 			}
+			if notSaved, err = s.batchStored(ctx, intg.TenantID(), cmd, failure); err != nil {
+				return false, err
+			}
 		}
+		counts := parseBatchCounts(cmd)
+		noteRotationRepositories(state, counts)
+		s.auditRotationRemoval(ctx, intg, cmd, counts)
 		res := parseSyncResult(cmd)
 		if res.LicensedIPs > 0 {
 			state.LicensedIPs = res.LicensedIPs
@@ -249,12 +256,18 @@ func (s *Service) settleCoverage(ctx context.Context, intg *integration.Integrat
 		}
 		state.LastCoverageOutcome = string(cmd.Status)
 		settlement := batchSettlement(cmd)
+		if notSaved != "" {
+			// Not every result is stored: nothing counts as assessed, the
+			// targets are due again.
+			settlement.Unfinished = append(settlement.Unfinished, settlement.Done...)
+			settlement.Done = nil
+		}
 		if s.ledger != nil {
 			if err := s.ledger.SettleConnectorBatch(ctx, intg.TenantID(), settlement); err != nil {
 				return false, fmt.Errorf("settle coverage batch in the ledger: %w", err)
 			}
 		}
-		s.afterBatch(intg, state, tc, cmd)
+		s.afterBatch(intg, state, tc, cmd, notSaved)
 		s.updateCycle(ctx, intg.TenantID(), state)
 	}
 	state.CoverageCommandID = ""
@@ -266,7 +279,10 @@ func (s *Service) settleCoverage(ctx context.Context, intg *integration.Integrat
 }
 
 // afterBatch decides when the next batch may go and whether it recycles.
-func (s *Service) afterBatch(intg *integration.Integration, state *SyncState, tc scancoverage.TenableConfig, cmd *command.Command) {
+// notSaved, for a completed batch, is why its results are not confirmed
+// stored ("" when they are): a rotation that removes data then pauses
+// instead of arming the removal.
+func (s *Service) afterBatch(intg *integration.Integration, state *SyncState, tc scancoverage.TenableConfig, cmd *command.Command, notSaved string) {
 	now := s.now().UTC()
 	wait := func(d time.Duration, why string) {
 		at := now.Add(d)
@@ -283,6 +299,14 @@ func (s *Service) afterBatch(intg *integration.Integration, state *SyncState, tc
 			"integration_id", intg.ID().String(), "tenant_id", intg.TenantID().String(), "command_id", cmd.ID.String())
 	}
 	switch {
+	case cmd.Status == command.CommandStatusCompleted && notSaved != "" && removes:
+		// Never remove what OpenCTEM does not hold: pause until an
+		// administrator resumes (step-up, audited).
+		state.LastBatchAt = &now
+		state.LastBatchAdded = max(0, state.ActiveIPs-activeBefore(cmd))
+		state.Reimport = nil
+		wait(batchFailureRetry, "the last batch was not fully saved")
+		stall(notSaved)
 	case cmd.Status == command.CommandStatusCompleted:
 		state.LastBatchAt = &now
 		state.LastBatchAdded = max(0, state.ActiveIPs-activeBefore(cmd))
@@ -311,7 +335,7 @@ func (s *Service) afterBatch(intg *integration.Integration, state *SyncState, tc
 		}
 	case strings.Contains(msg, purgeUnverifiedCode):
 		wait(batchFailureRetry, "the purge of the previous batch could not be confirmed")
-		stall("rotation stalled: purge_unverified: the sensor imported the purge file but could not confirm that the previous batch's addresses left the rotation repository or that the license count dropped; check the rotation repository in Tenable.sc, then an administrator resumes rotation")
+		stall("rotation stalled: purge_unverified: the sensor imported the purge file but could not confirm that the previous batch's addresses left the rotation repository; check the rotation repository in Tenable.sc, then an administrator resumes rotation")
 	case strings.Contains(msg, refusedBeforeLaunch):
 		// Nothing was created in Tenable.sc: keep what the batch was to do.
 		wait(batchFailureRetry, "the previous batch was refused by the sensor")
@@ -582,10 +606,12 @@ var ErrCoverageBusy = shared.NewDomainError("COVERAGE_BATCH_OPEN",
 var ErrRotationNotStalled = shared.NewDomainError("ROTATION_NOT_STALLED",
 	"the connector's license rotation is not stalled", shared.ErrConflict)
 
-// ResumeRotation is an administrator's decision to resume a stalled
-// recycle rotation: the next batch recycles the rotation repository, whose
-// results from the failed batch may not be ingested (their targets are due
-// again and are scanned anew). Tenant-scoped, audited.
+// ResumeRotation is an administrator's decision to resume a paused
+// rotation (the route asks for step-up): a recycle rotation recycles the
+// rotation repository with the next batch, whose results from the failed
+// batch may not be stored (their targets are due again and are scanned
+// anew); a purge rotation goes on without purging the paused batch.
+// Tenant-scoped, audited.
 func (s *Service) ResumeRotation(ctx context.Context, tenantID, integrationID shared.ID, actx *auditapp.AuditContext) (*integration.Integration, error) {
 	intg, err := s.integrations.GetByTenantAndID(ctx, tenantID, integrationID)
 	if err != nil {
@@ -600,8 +626,15 @@ func (s *Service) ResumeRotation(ctx context.Context, tenantID, integrationID sh
 	}
 	state.RotationStalled = ""
 	// Purge has no previous batch to name after a stall (its results may
-	// not be ingested), so it simply goes on with the next batch.
-	state.RecycleNext = true
+	// not be stored), so it simply goes on with the next batch and nothing
+	// of the stalled batch is ever purged. Only a recycle rotation recycles
+	// on resume; a flag set in another mode would survive a later switch
+	// to recycle.
+	state.RecycleNext = false
+	state.PurgeFrom = ""
+	if tc, err := scancoverage.ParseTenableConfig(intg.Config()); err == nil && tc.Rotation == scancoverage.RotationRecycle {
+		state.RecycleNext = true
+	}
 	writeState(intg, state)
 	if err := s.integrations.Update(ctx, intg); err != nil {
 		return nil, fmt.Errorf("resume rotation: %w", err)
