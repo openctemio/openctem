@@ -333,14 +333,18 @@ type typeCfg struct {
 	// Coverage lists the capabilities an asset of the type needs and how
 	// often (the asset coverage ledger, RFC-093). On an alias it is the
 	// sub-type's own list; an alias without one inherits nothing.
-	Coverage       []coverageCfg `yaml:"coverage"`
-	LegacyCategory string        `yaml:"legacy_category"`
-	Storage        string        `yaml:"storage"`
-	IdentityKeys   []string      `yaml:"identity_keys"`
-	Attributes     []attrCfg     `yaml:"attributes"`
-	Columns        []string      `yaml:"columns"`
-	Card           string        `yaml:"card"`
-	Sections       []string      `yaml:"sections"`
+	Coverage []coverageCfg `yaml:"coverage"`
+	// RecommendedFields and ExpectedLinks are the inventory health rules
+	// (health.go): the details and links an asset of the type should have.
+	RecommendedFields []string          `yaml:"recommended_fields"`
+	ExpectedLinks     []expectedLinkCfg `yaml:"expected_links"`
+	LegacyCategory    string            `yaml:"legacy_category"`
+	Storage           string            `yaml:"storage"`
+	IdentityKeys      []string          `yaml:"identity_keys"`
+	Attributes        []attrCfg         `yaml:"attributes"`
+	Columns           []string          `yaml:"columns"`
+	Card              string            `yaml:"card"`
+	Sections          []string          `yaml:"sections"`
 }
 
 // coverageCfg is one coverage rule as written in the YAML.
@@ -394,6 +398,11 @@ type model struct {
 	ServiceCategories []serviceCategoryCfg `json:"service_categories"`
 	KindSources       []kindSourceCfg      `json:"kind_sources"`
 	ServiceKinds      []serviceKindCfg     `json:"service_kinds"`
+
+	// Inventory health rules (health.go): server-only, left out of the
+	// version hash.
+	HealthFields []healthFieldOut `json:"-"`
+	HealthLinks  []healthLinkOut  `json:"-"`
 }
 
 type lensOut struct {
@@ -787,6 +796,9 @@ func resolve(cfg *config, rel *relConfig) (*model, error) { //nolint:gocognit,go
 	}
 
 	if err := resolveRelationships(m, types, rel); err != nil {
+		return nil, err
+	}
+	if err := resolveHealth(m, cfg); err != nil {
 		return nil, err
 	}
 	if err := resolveProperties(m, cfg); err != nil {
@@ -1487,6 +1499,7 @@ func renderGo(m *model) ([]byte, error) {
 	w("}\n\n")
 	w("var registryCommonProperties = %s\n\n", goStrings(m.CommonProperties))
 	renderGoServiceKinds(w, m)
+	renderGoHealth(w, m)
 	w("// TypeAliases maps legacy types to their consolidated core type + sub_type,\n")
 	w("// from the `alias_of` entries and the `type_inputs` of the registry. Used by\n// ingest to normalize incoming data.\n")
 	w("var TypeAliases = map[AssetType]struct {\nCoreType AssetType\nSubType  string\n}{\n")
