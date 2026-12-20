@@ -17,3 +17,17 @@ func OwnerConfirmationEligibleSQL(a string) string {
 			AND ((oco.group_id IS NOT NULL AND oco.group_id IN (SELECT id FROM groups WHERE tenant_id = %[1]s.tenant_id))
 				OR (oco.user_id IS NOT NULL AND oco.user_id IN (SELECT user_id FROM tenant_members WHERE tenant_id = %[1]s.tenant_id)))))`, a)
 }
+
+// Values of the owner_confirmation list filter.
+const (
+	OwnerConfirmationDue      = "due"
+	OwnerConfirmationDisputed = "disputed"
+	OwnerConfirmationOpen     = "open"
+)
+
+// ownerConfirmationFilterSQL is "the asset has a stored question in one of the
+// states" for the asset row alias a; {tenant} is filled by the plan layer, which
+// has already applied the caller's tenant and data scope.
+func ownerConfirmationFilterSQL(states string) string {
+	return `EXISTS (SELECT 1 FROM asset_owner_confirmations oc WHERE oc.tenant_id = {tenant} AND oc.asset_id = a.id AND oc.state IN (` + states + `))`
+}

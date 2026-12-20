@@ -529,7 +529,7 @@
   "settings.assetLifecycle.liveness.windowOrder": "The one-sensor window must not be shorter than the two-sensor window.",
   "settings.assetLifecycle.offByDefault": "Off by default.",
   "settings.assetLifecycle.ownerConfirmation.days": "Every N days",
-  "settings.assetLifecycle.ownerConfirmation.daysHint": "Between {min} and {max} days. An owner who confirmed is asked again after this long.",
+  "settings.assetLifecycle.ownerConfirmation.daysHint": "Days, from {min} to {max}. An owner who confirmed is asked again after this long.",
   "settings.assetLifecycle.ownerConfirmation.enableHint": "Owners of crown jewels and critical public assets are asked now and then if they still own them. It never blocks anything and never removes an owner.",
   "settings.assetLifecycle.ownerConfirmation.enableLabel": "Ask owners to confirm their key assets",
   "settings.assetLifecycle.ownerConfirmation.invalid": "Days must be a whole number between {min} and {max}.",

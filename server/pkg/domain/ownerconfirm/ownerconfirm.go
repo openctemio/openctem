@@ -111,3 +111,48 @@ func DisputeNotice(person, asset string) (title, body string) {
 	body = fmt.Sprintf("%s says %s is not theirs. They stay the owner until an administrator changes it.", person, asset)
 	return title, body
 }
+
+// Result codes of one answer.
+const (
+	ResultAnswered  = "answered"
+	ResultNotFound  = "not_found"
+	ResultForbidden = "forbidden"
+	ResultNothing   = "nothing"
+)
+
+// AnswerParams is one answer to store. Mine confirms; otherwise the asset is
+// disputed. CanWrite is whether the caller holds assets:write, which may
+// answer for any owner.
+type AnswerParams struct {
+	TenantID string
+	AssetID  string
+	UserID   string
+	Mine     bool
+	Note     string
+	CanWrite bool
+}
+
+// AnswerOutcome is what storing one answer did.
+type AnswerOutcome struct {
+	Result string
+	// Previous is the state the row had ("" when none); AssetName names the
+	// asset for notices; OwnerUserIDs are the user owners of a disputed
+	// asset, who are told.
+	Previous     string
+	AssetName    string
+	OwnerUserIDs []string
+}
+
+// CleanNote trims a note and turns control characters into spaces. It
+// reports false when the result is longer than MaxNote characters.
+func CleanNote(note string) (string, bool) {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(note) {
+		if r < 0x20 || r == 0x7f {
+			r = ' '
+		}
+		b.WriteRune(r)
+	}
+	out := strings.TrimSpace(b.String())
+	return out, len([]rune(out)) <= MaxNote
+}

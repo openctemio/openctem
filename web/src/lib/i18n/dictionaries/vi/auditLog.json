@@ -66,6 +66,8 @@
   "auditLog.action.asset.lifecycle_unsnoozed": "Đã bỏ tạm hoãn vòng đời tài sản",
   "auditLog.action.asset.liveness_applied": "Đã áp dụng kết quả kiểm tra hoạt động của tài sản",
   "auditLog.action.asset.marked_stale": "Đã đánh dấu tài sản không còn cập nhật",
+  "auditLog.action.asset.owner_confirmed": "Chủ sở hữu đã xác nhận một tài sản",
+  "auditLog.action.asset.owner_disputed": "Chủ sở hữu cho biết tài sản không phải của họ",
   "auditLog.action.asset.ownership_updated": "Đã cập nhật chủ sở hữu tài sản",
   "auditLog.action.asset.provider_addresses_moved": "Địa chỉ dùng chung của nhà cung cấp được gộp vào tên miền",
   "auditLog.action.asset.provider_addresses_restored": "Đã khôi phục địa chỉ dùng chung của nhà cung cấp",

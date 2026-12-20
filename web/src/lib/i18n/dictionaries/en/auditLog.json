@@ -66,6 +66,8 @@
   "auditLog.action.asset.lifecycle_unsnoozed": "Asset lifecycle unsnoozed",
   "auditLog.action.asset.liveness_applied": "Asset liveness applied",
   "auditLog.action.asset.marked_stale": "Asset marked stale",
+  "auditLog.action.asset.owner_confirmed": "Owner confirmed an asset",
+  "auditLog.action.asset.owner_disputed": "Owner said an asset is not theirs",
   "auditLog.action.asset.ownership_updated": "Asset ownership updated",
   "auditLog.action.asset.provider_addresses_moved": "Provider shared addresses folded into names",
   "auditLog.action.asset.provider_addresses_restored": "Provider shared addresses restored",

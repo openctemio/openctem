@@ -10,7 +10,7 @@ never removes an owner.
 | Part | State |
 |---|---|
 | Stored questions (`asset_owner_confirmations`), the daily job, the in-app notice to the user owners, the organization policy | **Shipped** |
-| Answers ("Yes, mine", "Not mine"), the `owner_confirmation` list filter, the Needs attention reason `owner_not_confirmed` | Planned (next change) |
+| Answers ("Yes, mine", "Not mine"), the `owner_confirmation` list filter, the Needs attention reason `owner_not_confirmed` **Shipped** |
 | Notices to group owners, e-mail and chat notices | Planned (v1 tells user owners in the app only) |
 
 ## Which assets are asked about
@@ -77,6 +77,38 @@ stored stay.
 
 The settings page is Settings > Asset lifecycle, section "Owner confirmation".
 
+## Answers
+
+`POST /api/v1/assets/{id}/owner-confirmation` with `{"answer": "mine" | "not_mine", "note": "..."}`
+(the note is optional, at most 500 characters), and
+`POST /api/v1/assets/owner-confirmation/bulk` with `{"asset_ids": [...], "answer": ..., "note": ...}`
+for at most 200 assets, which answers `{"answered": n, "skipped": n}`.
+
+- Route gate: `assets:read`. The caller must see the asset (data scope: out of
+  scope answers 404, never 403) and be a listed owner (a user owner, or a member
+  of an owner group) or hold `assets:write`; anyone else gets 403. In a bulk
+  answer the assets the caller may not answer for are counted as skipped.
+- An asset that is not asked about and has no stored question answers 409
+  `OWNER_NOTHING_TO_CONFIRM`.
+- `mine`: the question is confirmed, with the time, the person and the note, and
+  the owners are asked again after the interval.
+- `not_mine`: the question becomes disputed. Owners are not changed. The other
+  user owners and the organization's administrators get one in-app notice
+  ("<person> says <asset> is not theirs", names only, never the note), except the
+  person who answered. An administrator changes the owners with the usual
+  ownership actions; a new `mine` answer clears the dispute.
+- Every answer is audited as `asset.owner_confirmed` or `asset.owner_disputed`,
+  with the previous state and whether a note was given (the note text stays in
+  the question, not in the audit entry).
+
+## The queue
+
+`GET /assets?owner_confirmation=due|disputed|open` lists the assets with a
+stored question (`open` is due or disputed), inside the caller's data scope.
+Needs attention shows them as the reason `owner_not_confirmed`
+(`owner_confirmation=open&attribution=approved`), whose bulk bar offers "Yes,
+mine" and "Not mine" to every reader.
+
 ## Security notes
 
 - The organization comes from the authenticated principal. Every query on the
@@ -85,5 +117,8 @@ The settings page is Settings > Asset lifecycle, section "Owner confirmation".
   organization's asset.
 - Notices name assets only. They carry no finding, severity, address or note.
 - The question never removes or changes an owner: nothing here writes
-  `asset_owners`.
+  `asset_owners`, including a "not mine" answer.
+- Who answers is checked in the same transaction that writes the answer, with the
+  organization from the principal; a user or group of another organization never
+  counts as an owner.
 - The feature never blocks a scan, an import, a finding or an asset edit.

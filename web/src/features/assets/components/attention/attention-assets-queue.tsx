@@ -76,6 +76,7 @@ export function AttentionAssetsQueue({ reason }: { reason: AttentionReason }) {
   const tableBulk = useInventoryTableBulk({
     canWrite,
     decisions: DECISION_REASONS.includes(reason),
+    ownerConfirmation: reason === 'owner_not_confirmed',
     onDone: () => {
       void mutate()
       refreshAttentionCounts(globalMutate)

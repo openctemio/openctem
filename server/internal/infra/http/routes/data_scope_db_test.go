@@ -290,6 +290,11 @@ func newDSHarness(t *testing.T) *dsHarness {
 	registerRelationshipSuggestionRoutes(router, handler.NewRelationshipSuggestionHandler(suggSvc, log), auth, nil, passthrough)
 	registerAssetDedupRoutes(router, dedupHandler, auth, nil)
 	assetHandler.SetAttentionSources(suggSvc, dedupHandler, nil)
+	// Owner confirmation answers, with the real scope check, audit and notices.
+	ownerConfirm := asset.NewOwnerConfirmationService(postgres.NewOwnerConfirmationRepository(db), enforcer, log)
+	ownerConfirm.SetAudit(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+	ownerConfirm.SetNotifications(postgres.NewMemberLifecycleRepository(db), notifSvc)
+	assetHandler.SetOwnerConfirmation(ownerConfirm)
 	// The asset's software list (RFC-066).
 	vmSvc := vulnmatchapp.NewService(postgres.NewSoftwareMatchRepository(db),
 		vulnmatchapp.TenantPolicy(postgres.NewTenantRepository(db)), postgres.NewFindingRepository(db), log)
