@@ -49,7 +49,7 @@ const METHOD_HELP: Record<string, string> = {
   retest: 'Re-runs the check that found it against its target.',
   covered_scan:
     'Closes on its own when a full scan with the same tool covers the asset and no longer finds it.',
-  safe_check: 'Checks that the target is still reachable. Advisory: it never proves a fix.',
+  safe_check: 'Checks the target still answers. It cannot prove a fix.',
   rotation_proof:
     'The credential was revoked at the provider and replaced. Record it in the checklist.',
   evidence_review: 'The verification checklist, signed off as the risk tier requires.',
@@ -84,8 +84,7 @@ const REASON: Record<string, string> = {
   source_not_scanned: 'No scanner re-runs a finding reported by a person',
   coverage_auto_resolve_review: 'Automatic closing by scan is in review mode on this platform',
   coverage_auto_resolve_off: 'Automatic closing by scan is off on this platform',
-  coverage_critical_review:
-    'Critical findings wait for review in auto mode: when a covered scan no longer finds it, a person confirms the close in Ready to close',
+  coverage_critical_review: 'Critical risk: a person confirms the close in Ready to close.',
   coverage_org_review:
     'Your organization reviews every automatic close: a covered scan that no longer finds it proposes the close in Ready to close',
   coverage_org_off: 'Automatic closing is off for your organization: a person closes the finding',
@@ -98,13 +97,13 @@ const NEED: Record<string, string> = {
   second_person_or_retest:
     'needs a passing retest, or the checklist signed off by someone other than the resolver',
   checklist_or_retest: 'needs a passing retest or the completed checklist',
-  note: 'a note is enough to resolve it',
+  note: 'no proof needed, a note is enough to resolve it',
 }
 
 const TIER: Record<string, string> = {
-  critical: 'Critical',
-  high: 'High',
-  standard: 'Standard',
+  critical: 'Critical risk',
+  high: 'High risk',
+  standard: 'Standard risk',
 }
 
 export function methodLabel(t: Translate, kind: string): string {
