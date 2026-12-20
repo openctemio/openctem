@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TicketingIntegrationPage from '../page'
+import { ApiClientError } from '@/lib/api/error-handler'
 
 /**
  * Linear and Asana used to be offered here. The API accepted them and nothing
@@ -14,6 +15,7 @@ const mockUseIntegrations = vi.fn()
 const mockCreate = vi.fn()
 const mockSync = vi.fn()
 const mockDelete = vi.fn()
+const mockDisconnect = vi.fn()
 
 vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   useIntegrationsApi: () => mockUseIntegrations(),
@@ -22,6 +24,7 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   useUpdateIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),
   useTestIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),
   useDeleteIntegrationApi: () => ({ trigger: mockDelete, isMutating: false }),
+  useDisconnectIntegrationApi: () => ({ trigger: mockDisconnect, isMutating: false }),
   useJiraProjectsApi: () => ({ data: undefined, error: undefined, isLoading: false }),
 }))
 vi.mock('@/features/integrations/components/routing-rules-dialog', () => ({
@@ -196,5 +199,47 @@ describe('TicketingIntegrationPage', () => {
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Security board' } })
     fireEvent.click(confirm)
     await waitFor(() => expect(mockDelete).toHaveBeenCalledTimes(1))
+  })
+
+  it('a delete refused for issue links offers "Disconnect and keep history"', async () => {
+    withRows([row({ id: 'jira', name: 'Security board', status: 'connected', supported: true })])
+    mockDelete.mockRejectedValue(
+      new ApiClientError('linked', 'INTEGRATION_HAS_TICKET_LINKS', 409, { ticket_links: 7 })
+    )
+    mockDisconnect.mockResolvedValue({})
+    render(<TicketingIntegrationPage />)
+    const jiraRow = screen.getByText('Security board').closest('tr') as HTMLElement
+    await userEvent.click(
+      within(jiraRow).getByRole('button', { name: 'Actions for Security board' })
+    )
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Delete/ }))
+    let dialog = await screen.findByRole('alertdialog')
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Security board' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete connection' }))
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledTimes(1))
+    dialog = await screen.findByRole('alertdialog', { name: /keep its history/ })
+    expect(dialog).toHaveTextContent('still links 7 tracker issues')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
+    await waitFor(() => expect(mockDisconnect).toHaveBeenCalledTimes(1))
+  })
+
+  it('a disconnected connection says its links are kept and no longer offers disconnect', async () => {
+    withRows([
+      row({
+        id: 'jira',
+        name: 'Security board',
+        status: 'disabled',
+        supported: true,
+        status_code: 'INTEGRATION_DISCONNECTED_KEEP_HISTORY',
+        status_message: 'Disconnected at 2026-12-20T10:00:00Z; issue links kept as history',
+      }),
+    ])
+    render(<TicketingIntegrationPage />)
+    const jiraRow = screen.getByText('Security board').closest('tr') as HTMLElement
+    await userEvent.click(
+      within(jiraRow).getByRole('button', { name: 'Actions for Security board' })
+    )
+    await screen.findByRole('menuitem', { name: /Delete/ })
+    expect(screen.queryByRole('menuitem', { name: /Disconnect and keep history/ })).toBeNull()
   })
 })

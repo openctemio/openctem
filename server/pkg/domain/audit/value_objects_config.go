@@ -19,11 +19,14 @@ const (
 
 	ActionStorageConfigUpdated Action = "storage_config.updated"
 
-	ActionIntegrationCreated              Action = "integration.created"
-	ActionIntegrationUpdated              Action = "integration.updated"
-	ActionIntegrationDeleted              Action = "integration.deleted"
-	ActionIntegrationEnabled              Action = "integration.enabled"
-	ActionIntegrationDisabled             Action = "integration.disabled"
+	ActionIntegrationCreated  Action = "integration.created"
+	ActionIntegrationUpdated  Action = "integration.updated"
+	ActionIntegrationDeleted  Action = "integration.deleted"
+	ActionIntegrationEnabled  Action = "integration.enabled"
+	ActionIntegrationDisabled Action = "integration.disabled"
+	// ActionIntegrationDisconnected: a ticketing integration was turned off
+	// for good with its credentials removed, its issue links kept.
+	ActionIntegrationDisconnected         Action = "integration.disconnected"
 	ActionIntegrationCredentialsChanged   Action = "integration.credentials_changed"
 	ActionIntegrationWebhookSecretRead    Action = "integration.webhook_secret_read"
 	ActionIntegrationWebhookSecretRotated Action = "integration.webhook_secret_rotated"
@@ -92,6 +95,7 @@ var configActions = map[Action]struct{}{
 	ActionIntegrationDeleted:              {},
 	ActionIntegrationEnabled:              {},
 	ActionIntegrationDisabled:             {},
+	ActionIntegrationDisconnected:         {},
 	ActionIntegrationCredentialsChanged:   {},
 	ActionIntegrationWebhookSecretRead:    {},
 	ActionIntegrationWebhookSecretRotated: {},

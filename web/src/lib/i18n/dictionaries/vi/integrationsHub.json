@@ -35,6 +35,8 @@
   "integrationsHub.metrics.pending": "Đang chờ",
   "integrationsHub.note.disabled": "Đã được một thành viên tắt",
   "integrationsHub.note.disabledAt": "Đã tắt lúc {date}",
+  "integrationsHub.note.disconnected": "Đã ngắt kết nối. Các liên kết issue được giữ làm lịch sử.",
+  "integrationsHub.note.disconnectedAt": "Đã ngắt kết nối lúc {date}. Các liên kết issue được giữ làm lịch sử.",
   "integrationsHub.searchPlaceholder": "Tìm kiếm tích hợp…",
   "integrationsHub.status.connected": "Đã kết nối",
   "integrationsHub.status.disabled": "Đã tắt",

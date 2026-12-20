@@ -225,6 +225,7 @@ export type AuditAction =
   | 'integration.deleted'
   | 'integration.enabled'
   | 'integration.disabled'
+  | 'integration.disconnected'
   | 'integration.credentials_changed'
   | 'integration.webhook_secret_read'
   | 'integration.webhook_secret_rotated'
