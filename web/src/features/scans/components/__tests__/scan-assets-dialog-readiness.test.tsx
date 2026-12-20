@@ -32,6 +32,11 @@ vi.mock('@/lib/api/scan-workflow-hooks', () => ({
   invalidateScanRunsCache: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('@/lib/api/scan-zone-hooks', () => ({ useScanZones: () => ({ data: undefined }) }))
+vi.mock('@/lib/permissions', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => false,
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { ScanAssetsDialog } from '../scan-assets-dialog'

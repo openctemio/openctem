@@ -39,11 +39,11 @@ import { BasicInfoStep } from './basic-info-step'
 import { TargetsStep } from './targets-step'
 import { OptionsStep } from './options-step'
 import { ScheduleStep } from './schedule-step'
-import { DEFAULT_NEW_SCAN, type NewScanFormData } from '../../types'
+import { DEFAULT_NEW_SCAN, DEFAULT_TARGETS, type NewScanFormData } from '../../types'
 import { directTargets, formDataToCreateRequest, onceRunAt } from '../../lib/scan-form'
 import { issueCount, scanStepIssues } from '../../lib/wizard-validity'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { post } from '@/lib/api/client'
+import { get, post } from '@/lib/api/client'
 import { scanEndpoints } from '@/lib/api/endpoints'
 import { notifyScannerConfigWarnings } from '../../lib/scanner-config-warnings'
 import { useCreateScanConfig, invalidateScanConfigsCache } from '@/lib/api/scan-hooks'
@@ -73,10 +73,57 @@ import {
 import { onlyAwaitingApproval } from '../../lib/scope-wait'
 import { formatDateTime } from '@/lib/app-locale'
 
+/** Targets a link opened the form with (`?assets=` / `?group=`, lib/context-link.ts). */
+export interface NewScanContext {
+  assetIds: string[]
+  groupIds: string[]
+}
+
 interface NewScanDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit?: (data: NewScanFormData) => void
+  /**
+   * Start from these assets or groups instead of a kept draft. Only a
+   * prefill: the person reviews it, and the API checks each id against the
+   * organization and the caller's scope when the scan is created.
+   */
+  context?: NewScanContext
+}
+
+/** The names of the context's assets and groups, read through their APIs. */
+async function contextNames(ctx: NewScanContext): Promise<{
+  assets: Record<string, string>
+  groups: Record<string, string>
+  /** False when the asset read failed: keep the ids, the API checks them. */
+  assetsRead: boolean
+}> {
+  let assetsRead = false
+  const assets: Record<string, string> = {}
+  const groups: Record<string, string> = {}
+  const reads: Promise<unknown>[] = []
+  if (ctx.assetIds.length > 0) {
+    const q = new URLSearchParams({ id: ctx.assetIds.join(','), per_page: '100' })
+    reads.push(
+      get<{ data?: { id: string; name: string }[] }>(`/api/v1/assets?${q.toString()}`)
+        .then((r) => {
+          assetsRead = true
+          r.data?.forEach((a) => (assets[a.id] = a.name))
+        })
+        .catch(() => undefined)
+    )
+  }
+  for (const id of ctx.groupIds) {
+    reads.push(
+      get<{ name?: string }>(`/api/v1/asset-groups/${encodeURIComponent(id)}`)
+        .then((g) => {
+          if (g.name) groups[id] = g.name
+        })
+        .catch(() => undefined)
+    )
+  }
+  await Promise.all(reads)
+  return { assets, groups, assetsRead }
 }
 
 const STEPS: ScanWizardStep[] = ['basic', 'targets', 'options', 'schedule', 'review']
@@ -96,7 +143,7 @@ function approvalRequestOf(form: NewScanFormData) {
   }
 }
 
-export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogProps) {
+export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScanDialogProps) {
   const nav = useWizardSteps('basic')
   const currentStep = nav.step
   const setCurrentStep = nav.setStep
@@ -121,6 +168,36 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
     }
     if (restored.current) return
     restored.current = true
+    if (context && (context.assetIds.length > 0 || context.groupIds.length > 0)) {
+      // A link named what to scan: start from it, not from a kept draft.
+      const targets = {
+        ...DEFAULT_TARGETS,
+        type: context.assetIds.length > 0 ? ('individual' as const) : ('asset_groups' as const),
+        assetIds: context.assetIds,
+        assetGroupIds: context.groupIds,
+      }
+      setFormData({ ...DEFAULT_NEW_SCAN, targets })
+      restartNav('basic')
+      let live = true
+      void contextNames(context).then(({ assets, groups, assetsRead }) => {
+        if (!live) return
+        setFormData((f) => ({
+          ...f,
+          targets: {
+            ...f.targets,
+            // Ids the API did not return (another tenant's, out of scope) are dropped.
+            assetIds: f.targets.assetIds.filter(
+              (id) => !assetsRead || !context.assetIds.includes(id) || id in assets
+            ),
+            assetNames: { ...assets, ...f.targets.assetNames },
+            assetGroupNames: { ...groups, ...f.targets.assetGroupNames },
+          },
+        }))
+      })
+      return () => {
+        live = false
+      }
+    }
     const draft = loadNewScanDraft(tenantId, userId)
     if (draft && STEPS.includes(draft.step as ScanWizardStep)) {
       const form = { ...DEFAULT_NEW_SCAN, ...draft.form }
@@ -128,7 +205,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
       restartNav(draft.step as ScanWizardStep)
       setRestoredDraft(isFormDirty(form, DEFAULT_NEW_SCAN))
     }
-  }, [open, tenantId, userId, restartNav])
+  }, [open, tenantId, userId, restartNav, context])
   useEffect(() => {
     if (open && restored.current && formData !== DEFAULT_NEW_SCAN)
       saveNewScanDraft(tenantId, { form: formData, step: currentStep }, userId)

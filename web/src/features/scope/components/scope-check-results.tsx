@@ -81,7 +81,8 @@ export function fixHref(fix: ApiScopeFix, rule?: ScopeRefusal['rule']): string |
         ? assetDetailHref(rule.id)
         : '/attack-surface/review'
     case 'add_zone':
-      return '/sensors?tab=zones'
+      // The zones tab with the Add zone form open (`?new=zone`).
+      return '/sensors?tab=zones&new=zone'
     case 'raise_tier':
       return '/scope?tab=targets'
     default:

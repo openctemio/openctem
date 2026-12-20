@@ -199,7 +199,7 @@ describe('refusals from errors', () => {
     expect(fixHref({ action: 'review_asset' }, { kind: 'asset', id: 'javascript:alert(1)' })).toBe(
       '/attack-surface/review'
     )
-    expect(fixHref({ action: 'add_zone' })).toBe('/sensors?tab=zones')
+    expect(fixHref({ action: 'add_zone' })).toBe('/sensors?tab=zones&new=zone')
     expect(fixHref({ action: 'approve_entry' })).toBeNull()
   })
 

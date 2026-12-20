@@ -48,6 +48,8 @@ import { accessStateOf } from '@/lib/api/access-state'
 import { Can, Permission } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import { useScanRuns, useScanManagementStats } from '@/lib/api/scan-workflow-hooks'
+import { useSensor } from '@/lib/api/sensor-hooks'
+import { isContextId } from '@/lib/context-link'
 import { scanManagementEndpoints } from '@/lib/api/endpoints'
 import type { ScanRun, ScanRunListFilters } from '@/lib/api/scan-workflow-types'
 import { formatScanDate } from '@/features/scans/lib/format'
@@ -148,7 +150,7 @@ function ScanRunsTable() {
     defaultPageSize: RUNS_PAGE_SIZE,
     sortFields: RUN_SORT_FIELDS,
     defaultSort: DEFAULT_RUN_SORT,
-    filters: { status: 'all', scan_id: '', kind: 'all', origin: DEFAULT_RUN_ORIGIN },
+    filters: { status: 'all', scan_id: '', sensor_id: '', kind: 'all', origin: DEFAULT_RUN_ORIGIN },
   })
   const statusFilter = (
     RUN_STATUS_FILTERS.some((f) => f.value === list.filters.status) ? list.filters.status : 'all'
@@ -162,6 +164,8 @@ function ScanRunsTable() {
       : DEFAULT_RUN_ORIGIN
   ) as RunOriginFilterValue
   const scanFilter = list.filters.scan_id
+  // A sensor's "Runs" link: only a UUID reaches the API (user-editable input).
+  const sensorFilter = isContextId(list.filters.sensor_id) ? list.filters.sensor_id : ''
   const { pagination, sorting, perPage } = list
   // A link to one run (a retest's "View run") opens it: /scans/runs?run=<id>.
   // Opening a row does not touch the list's URL; closing drops ?run.
@@ -212,6 +216,7 @@ function ScanRunsTable() {
   const filters: ScanRunListFilters = {
     status: statusFilter === 'all' ? undefined : statusFilter,
     scan_id: scanFilter || undefined,
+    sensor_id: sensorFilter || undefined,
     ...runKindQuery(kindFilter),
     ...runOriginQuery(originFilter),
     sort: list.sort,
@@ -229,6 +234,7 @@ function ScanRunsTable() {
     kindFilter,
     originFilter,
     scanFilter,
+    sensorFilter,
     list.sort,
     list.page,
     perPage,
@@ -253,7 +259,7 @@ function ScanRunsTable() {
   // the list shows people's runs: every run the tenant has (the counters)
   // less the people's runs the unfiltered list counts. Read from the two
   // requests the page already makes; a filtered list cannot be subtracted.
-  const unfiltered = statusFilter === 'all' && kindFilter === 'all' && !scanFilter
+  const unfiltered = statusFilter === 'all' && kindFilter === 'all' && !scanFilter && !sensorFilter
   const systemRunCount =
     originFilter === 'user' && unfiltered && counts && data
       ? Math.max(0, counts.total - data.total)
@@ -453,7 +459,7 @@ function ScanRunsTable() {
     replaceUrlSearch(next)
   }
   /** The filters that show as chips (Add filter, and the scan a link named). */
-  const CHIP_PARAMS = ['kind', 'scan_id']
+  const CHIP_PARAMS = ['kind', 'scan_id', 'sensor_id']
   const clearChipFilters = () => patchUrl(CHIP_PARAMS)
   /** Everything that narrows the list: the chips and the two selects. */
   const clearFilters = () => patchUrl([...CHIP_PARAMS, 'status', 'origin'])
@@ -461,6 +467,9 @@ function ScanRunsTable() {
   // The scan a link narrowed the list to, by its name once a listed run
   // carries it.
   const scanName = scanFilter ? runs.find((r) => r.scan_id === scanFilter)?.scan_name : undefined
+  // The sensor's name, read through the tenant-checked sensor API.
+  const { data: filterSensor } = useSensor(sensorFilter || null)
+  const sensorName = filterSensor?.name
   // From 768 px Origin and Status are the toolbar's own selects, so they are
   // not chips; on a phone the selects are in the filter sheet and their
   // values show as chips, so the toolbar holds no control that a chip could
@@ -505,6 +514,21 @@ function ScanRunsTable() {
           },
         ]
       : []),
+    ...(sensorFilter
+      ? [
+          {
+            key: 'sensor_id',
+            text: sensorName
+              ? t('scans.filter.chip', '{field}: {value}', {
+                  field: t('scans.runs.sensor'),
+                  value: sensorName,
+                })
+              : t('scans.runs.oneSensor'),
+            removeLabel: t('scans.runs.showAllSensors'),
+            clear: () => setFilter('sensor_id', ''),
+          },
+        ]
+      : []),
     ...(kindFilter !== 'all'
       ? [
           {
@@ -543,6 +567,7 @@ function ScanRunsTable() {
     kindFilter !== 'all',
     originFilter !== DEFAULT_RUN_ORIGIN,
     scanFilter !== '',
+    sensorFilter !== '',
   ].filter(Boolean).length
 
   // Filters are single-valued in the list's URL, so each section behaves like
@@ -651,7 +676,8 @@ function ScanRunsTable() {
     statusFilter !== 'all' ||
     kindFilter !== 'all' ||
     originFilter !== DEFAULT_RUN_ORIGIN ||
-    scanFilter !== ''
+    scanFilter !== '' ||
+    sensorFilter !== ''
   // The counters count every run the tenant has; a list that is empty while
   // they are not (a filter held back by the URL, a page past the end) must
   // not claim that no run ever started.
@@ -669,6 +695,7 @@ function ScanRunsTable() {
       } = await fetchRunsForExport({
         status: filters.status,
         scan_id: filters.scan_id,
+        sensor_id: filters.sensor_id,
         kind: filters.kind,
         origin: filters.origin,
         sort: filters.sort,

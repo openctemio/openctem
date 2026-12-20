@@ -6,11 +6,14 @@ import { Plus, Zap } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { SCANS_SECTION_TABS } from '@/config/section-tabs'
-import { GatedSectionTabs, PageHeader } from '@/features/shared'
+import { FromLink, GatedSectionTabs, PageHeader } from '@/features/shared'
 import { Can, Permission } from '@/lib/permissions'
 import { usePermissions } from '@/lib/permissions/hooks'
 import { useOpenForm } from '@/hooks/use-open-form'
+import { replaceUrlSearch } from '@/hooks/use-url-param'
+import { scanContextFromSearch } from '@/lib/context-link'
 import { LazyNewScanDialog, LazyQuickScanDialog } from './lazy-dialogs'
+import type { NewScanContext } from './new-scan/new-scan-dialog'
 
 /**
  * Scans · Runs · Workflows, the route tabs of Discovery > Scans. One table per
@@ -33,9 +36,13 @@ export function ScansSectionTabs() {
 export function ScansPageHeader({ children }: { children?: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <PageHeader title={t('scans.header.title')} description={t('scans.header.description')}>
-      {children}
-    </PageHeader>
+    <>
+      {/* "From: <object>" when a link opened the page from an asset, group or sensor. */}
+      <FromLink />
+      <PageHeader title={t('scans.header.title')} description={t('scans.header.description')}>
+        {children}
+      </PageHeader>
+    </>
   )
 }
 
@@ -48,12 +55,29 @@ export function ScanCreateActions() {
   const { t } = useTranslation()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [quickScanOpen, setQuickScanOpen] = useState(false)
+  // Targets the link named (`?new=scan&assets=…` or `&group=…`), read once
+  // when the form opens; `from` stays for the page's "From" link.
+  const [context, setContext] = useState<NewScanContext | undefined>(undefined)
   const { can } = usePermissions()
-  const openNewScan = useCallback(() => setDialogOpen(true), [])
+  const openNewScan = useCallback(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ctx = scanContextFromSearch(params)
+    setContext(ctx.assetIds.length > 0 || ctx.groupIds.length > 0 ? ctx : undefined)
+    if (params.has('assets') || params.has('group')) {
+      params.delete('assets')
+      params.delete('group')
+      replaceUrlSearch(params)
+    }
+    setDialogOpen(true)
+  }, [])
   useOpenForm('scan', can(Permission.ScansWrite), openNewScan)
+  const openBlank = () => {
+    setContext(undefined)
+    setDialogOpen(true)
+  }
   return (
     <>
-      <LazyNewScanDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      <LazyNewScanDialog open={dialogOpen} onOpenChange={setDialogOpen} context={context} />
       <LazyQuickScanDialog open={quickScanOpen} onOpenChange={setQuickScanOpen} />
       {/* A quick scan creates and starts a run: scans:write and scans:execute. */}
       <Can permission={[Permission.ScansWrite, Permission.ScansExecute]} requireAll mode="disable">
@@ -72,7 +96,7 @@ export function ScanCreateActions() {
         <Button
           size="sm"
           iconOnlyBelow="md"
-          onClick={() => setDialogOpen(true)}
+          onClick={openBlank}
           aria-label={t('scans.header.newScan')}
         >
           <Plus className="h-4 w-4 md:me-2" aria-hidden />

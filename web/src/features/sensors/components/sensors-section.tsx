@@ -68,7 +68,9 @@ import { useSensorIdentityPolicy } from '@/lib/api/sensor-pairing-hooks'
 import type { Sensor, SensorRole, SensorState, SensorVersionStatus } from '@/lib/api/sensor-types'
 import { Tabs, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PlatformScanningCard } from '@/features/platform'
-import { FilterSheet, PageHeader, PageStack, usePhoneSelectMode } from '@/features/shared'
+import { FilterSheet, FromLink, PageHeader, PageStack, usePhoneSelectMode } from '@/features/shared'
+import { isContextId } from '@/lib/context-link'
+import { useOpenForm } from '@/hooks/use-open-form'
 import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
@@ -479,6 +481,31 @@ export function SensorsSection({
     setSelectedSensor(sensor)
     setDetailSheetOpen(true)
   }, [])
+
+  // A link to one sensor (`?sensor=<id>`, a "From: <sensor>" link) opens its
+  // drawer once the list has it; closing the drawer drops the param. An id
+  // that is not one of the listed sensors opens nothing.
+  const [sensorParam, setSensorParam] = useUrlFilter('sensor', '')
+  useEffect(() => {
+    if (!isContextId(sensorParam)) return
+    const linked = sensors.find((s) => s.id === sensorParam)
+    if (linked) handleViewSensor(linked)
+  }, [sensorParam, sensors, handleViewSensor])
+  const onDetailOpenChange = useCallback(
+    (next: boolean) => {
+      setDetailSheetOpen(next)
+      if (!next && sensorParam) setSensorParam('')
+    },
+    [sensorParam, setSensorParam]
+  )
+
+  // "Add scan zone" from a fix link (`?new=zone`): the zones tab with the form open.
+  const canWriteZones = useHasPermission(Permission.ScanZonesWrite)
+  const openZoneForm = useCallback(() => {
+    setTabParam('zones')
+    setZoneCreateOpen(true)
+  }, [setTabParam])
+  useOpenForm('zone', canReadZones && canWriteZones, openZoneForm)
 
   const handleEditSensor = useCallback((sensor: Sensor) => {
     setSelectedSensor(sensor)
@@ -1104,6 +1131,7 @@ export function SensorsSection({
 
   return (
     <PageStack>
+      <FromLink />
       <PageHeader title={title} description={description}>
         {tokensTab ? null : zonesTab ? (
           <Can permission={Permission.ScanZonesWrite}>
@@ -1251,7 +1279,7 @@ export function SensorsSection({
             zones={zones}
             fleet={scopedSensors}
             open={detailSheetOpen}
-            onOpenChange={setDetailSheetOpen}
+            onOpenChange={onDetailOpenChange}
             onEdit={handleEditSensor}
             onRegenerateKey={handleRegenerateKey}
             onDelete={handleDeleteClick}
