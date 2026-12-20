@@ -1214,8 +1214,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		suggest := rulesuggest.NewService(suggestStore, svc.Tenant, repos.AccessControl)
 		suggest.SetMoreKinds(suggestStore, repos.ScanWindowPolicy, repos.SLA, repos.AccessControl)
 		suggest.SetDecisionKinds(suggestStore, repos.Suppression, repos.ScopeExcl)
-		// The CI gate's built-in policy (warn until the gate judged the
-		// organization's pipelines) is read the way the gate reads it.
+		// The CI gate's built-in policy (warn, except for the frozen enforce set) is read the way the gate reads it.
 		ciPolicies := cirunapp.NewService(cirunapp.Deps{Repo: repos.CIRun}, cirunapp.Config{}, log)
 		ciPolicies.SetBuiltinVerdicts(repos.CIRun)
 		suggest.SetPipelineKinds(suggestStore, ciPolicies, repos.Integration)
@@ -2211,8 +2210,8 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	// approved, or accepted automatically, on an all-projects configuration
 	// that holds new projects, and never to be blocked (review R2 of #4126).
 	ciSvc.SetAllowRepositoryGate(cirunapp.NewApprovedRepositoryGate(repos.CIRun))
-	// The built-in gate policy is warn until the gate judged the
-	// organization's pipelines under its enforce mode.
+	// The built-in gate policy is warn, except for the frozen set of
+	// organizations that had it enforcing before warn became the default.
 	ciSvc.SetBuiltinVerdicts(repos.CIRun)
 	if svc.Suppression != nil {
 		ciSvc.SetSuppressionRules(svc.Suppression)

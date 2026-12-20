@@ -27,14 +27,15 @@ var (
 		shared.ErrConflict)
 )
 
-// BuiltinVerdictReader tells whether the gate judged an organization's
-// pipelines under the built-in mode (BuiltinGatePolicy).
+// BuiltinVerdictReader tells whether an organization keeps the built-in gate
+// policy in enforce mode (BuiltinGatePolicy).
 type BuiltinVerdictReader interface {
-	// GateJudgedUnderBuiltin reports whether the tenant has a run verdict on
-	// record judged in enforce mode that may have come from the built-in
-	// policy: its policy source is not the organization's own policy (only
-	// that policy sets every field). Tenant-scoped.
-	GateJudgedUnderBuiltin(ctx context.Context, tenantID shared.ID) (bool, error)
+	// GateBuiltinEnforce reports whether the tenant is in the frozen set of
+	// organizations that had the built-in policy enforcing before warn became
+	// the default (2026-12-17). It never changes because a repository or
+	// business unit policy turned blocking on: those switch only their own
+	// scope. Tenant-scoped.
+	GateBuiltinEnforce(ctx context.Context, tenantID shared.ID) (bool, error)
 }
 
 // Repository persists CI trust, runs, gate policies and overrides. Every

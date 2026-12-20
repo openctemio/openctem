@@ -23,8 +23,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-// builtinGatePolicies answers the organization's built-in gate policy (warn
-// until the gate judged its pipelines, enforce from then on).
+// builtinGatePolicies answers the organization's built-in gate policy (warn,
+// except for the frozen set that had enforce before warn became the default).
 type builtinGatePolicies interface {
 	BuiltinGatePolicy(ctx context.Context, tenantID shared.ID) cirun.GatePolicy
 }
@@ -491,8 +491,8 @@ func toCIPolicyResponse(p *cirun.GatePolicy) CIGatePolicyResponse {
 // CIGatePolicyListResponse lists the gate policies and the built-in default.
 type CIGatePolicyListResponse struct {
 	Data []CIGatePolicyResponse `json:"data"`
-	// Default is the organization's built-in policy: mode warn until the
-	// gate judged its pipelines under it, enforce from then on.
+	// Default is the organization's built-in policy: mode warn, except for the
+	// frozen set of organizations that had enforce before warn became the default.
 	Default CIGatePolicyResponse `json:"default"`
 	// OverrideCounts counts, per field, the active repository policies
 	// (among those the caller may see) that set it.
