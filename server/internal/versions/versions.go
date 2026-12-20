@@ -69,8 +69,9 @@ type Product struct {
 	// build's manifest, possibly outdated), SourceFeed (the verified
 	// release feed) or SourceOperator (the operator's product file).
 	LatestSource string
-	// Digest is the image manifest digest of Latest ("sha256:<hex>"), known
-	// only when the release feed supplied Latest; "" otherwise.
+	// Digest is the image manifest digest of Latest ("sha256:<hex>"): the
+	// manifest's own digest for a built-in Latest, the release feed's for a
+	// learned one; "" for an operator's product that names none.
 	Digest string
 }
 
@@ -134,21 +135,21 @@ func SetLearned(m map[string]Learned) {
 }
 
 // effective is the latest release of component key whose built-in latest is
-// builtIn: the learned one when it is newer or equal (then with its digest),
-// else the built-in one.
-func effective(key, builtIn string) (latest, source, digest string) {
+// builtIn (with the built-in image digest builtInDigest): the learned one
+// when it is newer or equal (then with its digest), else the built-in one.
+func effective(key, builtIn, builtInDigest string) (latest, source, digest string) {
 	learnedMu.RLock()
 	l, ok := learned[key]
 	learnedMu.RUnlock()
 	if ok && semver.Compare(l.Version, builtIn) >= 0 {
 		return l.Version, SourceFeed, l.Digest
 	}
-	return builtIn, SourceBuiltIn, ""
+	return builtIn, SourceBuiltIn, builtInDigest
 }
 
 // withLearned is p with its effective latest release.
 func withLearned(p Product) Product {
-	p.Latest, p.LatestSource, p.Digest = effective(p.Key, p.Latest)
+	p.Latest, p.LatestSource, p.Digest = effective(p.Key, p.Latest, p.Digest)
 	return p
 }
 
@@ -342,7 +343,7 @@ func SensorImage() string { return defaultProduct().Image }
 // SDKLatest is the effective latest SDK release (informational): the
 // learned one when newer than sdk.latest.
 func SDKLatest() string {
-	v, _, _ := effective(SDKKey, embedded.SDKLatest)
+	v, _, _ := effective(SDKKey, embedded.SDKLatest, "")
 	return v
 }
 
@@ -358,7 +359,7 @@ func SDKAdvisories() []string { return append([]string(nil), embedded.SDKAdvisor
 // verified feed names when it is not older than ci.latest, else ci.latest.
 // Resolve it per use (the feed is refreshed while the process runs).
 func CIRunnerLatest() string {
-	v, _, _ := effective(CIKey, embedded.CIRunnerLatest)
+	v, _, _ := effective(CIKey, embedded.CIRunnerLatest, "")
 	return v
 }
 
@@ -398,7 +399,7 @@ var fixedSections = map[string]map[string]bool{
 }
 
 var productKeys = map[string]bool{
-	"product": false, "latest": false, "min": true, "image": false, "install": false, "release_identity": false,
+	"product": false, "latest": false, "min": true, "image": false, "install": false, "release_identity": false, "digest": true,
 }
 
 // Parse reads a manifest and checks every value. It accepts only the
@@ -480,6 +481,9 @@ func section(name string, body *yaml.Node, keys map[string]bool) (map[string]str
 	}
 	for k, optional := range keys {
 		v, ok := vals[k]
+		if !ok && k == "digest" {
+			continue // optional key: an operator's product need not pin a digest
+		}
 		if !ok {
 			return nil, fmt.Errorf("%s.%s is missing", name, k)
 		}
@@ -536,7 +540,7 @@ func productWith(name string, v map[string]string, identity *regexp.Regexp) (Pro
 	p := Product{
 		Key: name, ID: v["product"], Latest: v["latest"], Min: v["min"],
 		Image: v["image"], Install: v["install"], ReleaseIdentity: v["release_identity"],
-		LatestSource: SourceBuiltIn,
+		Digest: v["digest"], LatestSource: SourceBuiltIn,
 	}
 	if !productIDRE.MatchString(p.ID) {
 		return p, fmt.Errorf("%s.product %q is not a product token (lower-case, digits, '.', '_', '-')", name, p.ID)
@@ -554,6 +558,9 @@ func productWith(name string, v map[string]string, identity *regexp.Regexp) (Pro
 	}
 	if !imageRE.MatchString(p.Image) {
 		return p, fmt.Errorf("%s.image %q is not an image repository without a tag", name, p.Image)
+	}
+	if p.Digest != "" && !digestRE.MatchString(p.Digest) {
+		return p, fmt.Errorf("%s.digest %q is not sha256:<64 hex>", name, p.Digest)
 	}
 	if !installRE.MatchString(p.Install) {
 		return p, fmt.Errorf("%s.install %q is not a snippet set name", name, p.Install)

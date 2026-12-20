@@ -15,7 +15,10 @@ import (
 func TestSensorHandler_DefaultCatalog(t *testing.T) {
 	h := NewSensorHandler(nil, nil, logger.NewNop())
 	p, ok := h.installProduct("", &sensor.Sensor{})
-	if !ok || p.ID != versions.DefaultProductID || p.Image != versions.SensorImage()+":"+versions.SensorLatest() {
+	want, _ := versions.LookupProduct(versions.DefaultProductID)
+	// The snippets run the image pinned by tag and digest.
+	if !ok || p.ID != versions.DefaultProductID || p.Image != versions.SensorImage()+":"+versions.SensorLatest()+"@"+want.Digest ||
+		!strings.Contains(p.Image, "@sha256:") {
 		t.Fatalf("default install product = %+v (%v)", p, ok)
 	}
 	if l, ok := h.currentPolicy().ReleaseLineFor(versions.DefaultProductID); !ok || l.Latest != versions.SensorLatest() {

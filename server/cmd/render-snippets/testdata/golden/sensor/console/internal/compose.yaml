@@ -10,7 +10,9 @@
 #      AppArmor profile):
 #        curl -fsSL -o sensor-seccomp.json 'https://openctem.example.com/api/v1/sensors/install/seccomp-profile'
 #        echo 'f2ceafc7b2267ba8edfd606c0f19267683698d84b26dd703e5389b9c9fb21836  sensor-seccomp.json' | sha256sum -c -
-#   3. Save this file as compose.yaml and run: docker compose up -d
+#   3. Save this file as compose.yaml and run it with this host's name, so the
+#      approver sees which machine it is (not a container id):
+#        SENSOR_HOST_NAME="$(hostname)" docker compose up -d
 #   4. Watch it pair (it prints its code, the link to approve it on and its
 #      fingerprint; Ctrl-C only stops watching):
 #        docker compose logs -f --no-log-prefix sensor
@@ -21,8 +23,11 @@
 #   Kill switch (no job runs while the file exists): sudo touch policy/STOP
 services:
   sensor:
-    image: ghcr.io/openctemio/sensor:SENSOR_TAG
+    image: ghcr.io/openctemio/sensor:SENSOR_TAG@SENSOR_DIGEST
     container_name: openctem-sensor
+    # The host's name, which the sensor reports to the approver (set
+    # SENSOR_HOST_NAME="$(hostname)" when you run docker compose).
+    hostname: ${SENSOR_HOST_NAME:-openctem-sensor}
     restart: unless-stopped
     # Hardened: read-only root filesystem, no capabilities, no privilege
     # escalation, the sensor's seccomp profile (per-task network
@@ -57,8 +62,7 @@ volumes:
   #   outbox/   results that cannot be delivered yet (a restart or an outage
   #             loses nothing)
   #   state/    the sensor's identity and the API key it renews on its own
-  #             (without it the sensor starts with the key in .env, which a
-  #             renewal has retired)
+  #             (without it the sensor has no identity and pairs again)
   #   content/  scanner content cache (trivy DB, nuclei templates, semgrep
   #             rules); it can be deleted, the sensor downloads it again
   data:

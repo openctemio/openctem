@@ -667,7 +667,9 @@ export SENSOR_CA_SHA256={{.CAPins}}
 {{- if .CACert}}
 #      (openctem-root-ca.crt: the platform's CA, the PEM under configs below)
 {{- end}}
-#   3. Save this file as compose.yaml and run: docker compose up -d
+#   3. Save this file as compose.yaml and run it with this host's name, so the
+#      approver sees which machine it is (not a container id):
+#        SENSOR_HOST_NAME="$(hostname)" docker compose up -d
 {{- if eq .Auth "pair"}}
 #   4. Watch it pair (it prints its code, the link to approve it on and its
 #      fingerprint; Ctrl-C only stops watching):
@@ -689,6 +691,11 @@ services:
   sensor:
     image: {{.Image}}
     container_name: {{$slug}}
+{{- if isDaemon .Sensor}}
+    # The host's name, which the sensor reports to the approver (set
+    # SENSOR_HOST_NAME="$(hostname)" when you run docker compose).
+    hostname: ${SENSOR_HOST_NAME:-{{$slug}}}
+{{- end}}
     restart: {{if isDaemon .Sensor}}unless-stopped{{else}}"no"{{end}}
 {{- if not (isDaemon .Sensor)}}
     # A one-shot sensor: scans ./src once and sends the results.
@@ -764,8 +771,12 @@ volumes:
   #             loses nothing)
 {{- if isDaemon .Sensor}}
   #   state/    the sensor's identity and the API key it renews on its own
+{{- if eq .Auth "pair"}}
+  #             (without it the sensor has no identity and pairs again)
+{{- else}}
   #             (without it the sensor starts with the key in .env, which a
   #             renewal has retired)
+{{- end}}
   #   content/  scanner content cache (trivy DB, nuclei templates, semgrep
   #             rules); it can be deleted, the sensor downloads it again
 {{- end}}
@@ -829,8 +840,9 @@ echo '{{.SeccompSHA256}}  /etc/openctem/sensor-seccomp.json' | sha256sum -c -
 #   outbox/   results that cannot be delivered yet (a restart or an outage
 #             loses nothing);
 #   state/    the sensor's identity and the API key it renews on its own:
-#             keep the volume with the container (a new container without it
-#             starts with the key above, which a renewal has retired);
+#             keep the volume with the container{{if eq .Auth "pair"}} (a new container without it
+#             has no identity and pairs again){{else}} (a new container without it
+#             starts with the key above, which a renewal has retired){{end}};
 #   content/  scanner content cache (trivy DB, nuclei templates, semgrep
 #             rules), so a new container does not download it again; it can
 #             be deleted at any time.
@@ -838,6 +850,8 @@ echo '{{.SeccompSHA256}}  /etc/openctem/sensor-seccomp.json' | sha256sum -c -
 # host directory (bind mount) must first be given to the sensor's user
 # (sudo chown -R 999:999 <dir>), or the sensor stops at start and says so.
 # Guide: https://docs.openctem.io/sensors/run-the-sensor/
+# --hostname gives the container this host's own name, so the sensor reports
+# the host (not a container id) and the approver sees which machine it is.
 # Hardened: read-only root filesystem, no capabilities, no privilege
 # escalation, the sensor's seccomp profile (add --cap-add NET_RAW only for
 # naabu SYN scans). The sensor
@@ -857,6 +871,7 @@ echo '{{.SeccompSHA256}}  /etc/openctem/sensor-seccomp.json' | sha256sum -c -
 # SENSOR_ALLOWED_RANGES pins this host to the networks you listed: the sensor refuses every target outside them.
 {{- end}}
 docker run -d --name {{$slug}} --restart unless-stopped \
+  --hostname "$(hostname)" \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   --security-opt seccomp=/etc/openctem/sensor-seccomp.json \
   --tmpfs /tmp -e XDG_CONFIG_HOME=/tmp/.config -e XDG_CACHE_HOME=/tmp/.cache \
@@ -1071,8 +1086,8 @@ stringData:
 {{- if isDaemon .Sensor}}
 ---
 # The sensor's data: state/ (its identity and the API key it renews on its
-# own; the Secret above keeps the key it was installed with, which a renewal
-# retires), outbox/ (results that cannot be delivered yet) and content/ (the
+# own{{if ne .Auth "pair"}}; the Secret above keeps the key it was installed with, which a renewal
+# retires{{end}}), outbox/ (results that cannot be delivered yet) and content/ (the
 # scanner content cache, re-downloadable). Keep it; back it up like a
 # credential.
 apiVersion: v1
@@ -1138,6 +1153,13 @@ spec:
             - name: SENSOR_API_URL
               value: {{yamlQuote .BaseURL}}
 {{- if eq .Auth "pair"}}
+            # The node this pod runs on: the sensor asks for it as its name,
+            # so the approver sees which machine it is (the pod's own host
+            # name is a generated pod name).
+            - name: SENSOR_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
 {{- if .PairingCode}}
             - name: SENSOR_PAIRING_CODE
               value: {{yamlQuote .PairingCode}}

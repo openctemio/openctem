@@ -109,6 +109,7 @@ sensor:
   image: ghcr.io/openctemio/sensor
   install: sensor
   release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 connector-tenable:
   product: openctemio-connector-tenable
   latest: v0.1.0
@@ -116,6 +117,7 @@ connector-tenable:
   image: ghcr.io/openctemio/connector-tenable
   install: connector-tenable
   release_identity: https://github.com/openctemio/connector-tenable/.github/workflows/images.yml
+  digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 sdk:
   latest: v0.14.0
   min: ""

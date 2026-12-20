@@ -110,6 +110,19 @@ assert_contains "optional key still validated" "sensor.min 'v1' is not vX.Y.Z" "
 assert_contains "advisory not a version" "sdk.advisories 'nope' is not vX.Y.Z" "$out"
 assert_contains "product key missing" "connector-tenable.image is missing" "$out"
 
+# A first-party image is pinned by digest: a product without one, or with a
+# malformed one, fails the check.
+version_fixture "$tmp/nodigest"
+sed -i '/^  digest: sha256:a/d' "$tmp/nodigest/versions.yaml"
+out="$(bash "$SYNC" --check --root "$tmp/nodigest" 2>&1)"; rc=$?
+assert_eq "no digest: exit 1" 1 "$rc"
+assert_contains "no digest: named" "sensor.digest is missing" "$out"
+version_fixture "$tmp/baddigest"
+sed -i 's/^  digest: sha256:b.*/  digest: sha256:abc/' "$tmp/baddigest/versions.yaml"
+out="$(bash "$SYNC" --check --root "$tmp/baddigest" 2>&1)"; rc=$?
+assert_eq "bad digest: exit 1" 1 "$rc"
+assert_contains "bad digest: named" "connector-tenable.digest 'sha256:abc' is not sha256:<64 hex>" "$out"
+
 version_fixture "$tmp/nosensor"
 sed -i 's/^sensor:$/scanner:/' "$tmp/nosensor/versions.yaml"
 out="$(bash "$SYNC" --check --root "$tmp/nosensor" 2>&1)"
