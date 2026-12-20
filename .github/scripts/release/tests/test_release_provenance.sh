@@ -45,6 +45,7 @@ echo "sha256:$(printf 'd%.0s' {1..64})" >"$tmp/stub/images/ghcr.io_openctemio_se
 out="$(bash "$CUT" --repo "$w" --version v0.3.0 --sha "$dev" --push 2>/dev/null)"
 head="$(sed -n 's/^HEAD=//p' <<<"$out")"
 assert_contains "refresh: the version commit moved ci.latest" "CI_RELEASE_FALLBACK = 'v0.4.0'" "$(git -C "$w" show "$head:web/src/features/ci-runners/lib/ci.ts")"
+assert_contains "refresh: the version commit moved the sensor digest with its latest" "digest: sha256:$(printf 'd%.0s' {1..64})" "$(git -C "$w" show "$head:versions.yaml")"
 out="$(prov release/v0.3.0 "$head")"; rc=$?
 assert_eq "train with refreshed latest: verified ($out)" 0 "$rc"
 git -C "$w" switch -q -c minmove "$head^1"

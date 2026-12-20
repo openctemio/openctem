@@ -2,6 +2,7 @@ package versions
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -250,7 +251,7 @@ func TestSetLearned_Overlay(t *testing.T) {
 	builtIn, _ := Embedded().Product(DefaultProductID)
 	digest := "sha256:" + strings.Repeat("ab", 32)
 
-	if p, _ := LookupProduct(DefaultProductID); p.LatestSource != SourceBuiltIn || p.Digest != "" || p.Latest != builtIn.Latest {
+	if p, _ := LookupProduct(DefaultProductID); p.LatestSource != SourceBuiltIn || p.Digest != builtIn.Digest || p.Latest != builtIn.Latest {
 		t.Fatalf("without a feed: %+v", p)
 	}
 
@@ -277,7 +278,7 @@ func TestSetLearned_Overlay(t *testing.T) {
 	// SECURITY: an older release (a stale or replayed feed) never lowers
 	// the built-in one, and its digest is not used.
 	SetLearned(map[string]Learned{"sensor": {Version: "v0.0.1", Digest: digest}, SDKKey: {Version: "v0.0.1"}})
-	if p, _ := LookupProduct(DefaultProductID); p.Latest != builtIn.Latest || p.Digest != "" || p.LatestSource != SourceBuiltIn {
+	if p, _ := LookupProduct(DefaultProductID); p.Latest != builtIn.Latest || p.Digest != builtIn.Digest || p.LatestSource != SourceBuiltIn {
 		t.Fatalf("older learned release lowered the built-in one: %+v", p)
 	}
 	if SDKLatest() != Embedded().SDKLatest {
@@ -374,5 +375,50 @@ func TestCIRunnerLatest_Overlay(t *testing.T) {
 	SetLearned(map[string]Learned{"sensor": {Version: "v99.0.0"}, SDKKey: {Version: "v99.0.0"}})
 	if got := CIRunnerLatest(); got != base {
 		t.Fatalf("other components moved ci: %s", got)
+	}
+}
+
+// Every first-party image in the manifest is pinned by digest, so the install
+// snippets run image:tag@digest and a tag moved on the registry changes nothing
+// for a new install. release scripts write the digest together with latest.
+func TestFirstPartyProductsArePinnedByDigest(t *testing.T) {
+	t.Cleanup(func() { SetLearned(nil) })
+	SetLearned(nil)
+	seen := 0
+	for _, p := range Embedded().Products {
+		if !strings.HasPrefix(p.Image, "ghcr.io/openctemio/") {
+			continue
+		}
+		seen++
+		if !digestRE.MatchString(p.Digest) {
+			t.Errorf("%s: built-in digest %q is not sha256:<64 hex>", p.Key, p.Digest)
+		}
+		want := p.Image + ":" + p.Latest + "@" + p.Digest
+		if got := p.ImageRef(); got != want {
+			t.Errorf("%s: ImageRef %q, want %q", p.Key, got, want)
+		}
+		if lp, ok := LookupProduct(p.ID); !ok || lp.ImageRef() != want {
+			t.Errorf("%s: effective ImageRef %q, want %q", p.Key, lp.ImageRef(), want)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no first-party product in the manifest")
+	}
+}
+
+func TestParseDigest(t *testing.T) {
+	base := "sensor:\n  product: openctemio-sensor\n  latest: v1.0.0\n  min: \"\"\n  image: ghcr.io/openctemio/sensor\n  install: sensor\n  release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml\n  digest: %s\nsdk:\n  latest: v1.0.0\n  min: \"\"\n  advisories: \"\"\nci:\n  latest: v1.0.0\n  min: \"\"\n"
+	good := "sha256:" + strings.Repeat("0f", 32)
+	m, err := Parse([]byte(fmt.Sprintf(base, good)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := m.Product("openctemio-sensor"); p.Digest != good {
+		t.Fatalf("digest not read: %+v", p)
+	}
+	for _, bad := range []string{"sha256:abc", "md5:" + strings.Repeat("0", 32), "sha256:" + strings.Repeat("0F", 32)} {
+		if _, err := Parse([]byte(fmt.Sprintf(base, bad))); err == nil {
+			t.Errorf("digest %q accepted", bad)
+		}
 	}
 }

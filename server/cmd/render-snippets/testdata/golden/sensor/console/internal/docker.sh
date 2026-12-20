@@ -22,7 +22,7 @@ echo 'f2ceafc7b2267ba8edfd606c0f19267683698d84b26dd703e5389b9c9fb21836  /etc/ope
 #             loses nothing);
 #   state/    the sensor's identity and the API key it renews on its own:
 #             keep the volume with the container (a new container without it
-#             starts with the key above, which a renewal has retired);
+#             has no identity and pairs again);
 #   content/  scanner content cache (trivy DB, nuclei templates, semgrep
 #             rules), so a new container does not download it again; it can
 #             be deleted at any time.
@@ -30,6 +30,8 @@ echo 'f2ceafc7b2267ba8edfd606c0f19267683698d84b26dd703e5389b9c9fb21836  /etc/ope
 # host directory (bind mount) must first be given to the sensor's user
 # (sudo chown -R 999:999 <dir>), or the sensor stops at start and says so.
 # Guide: https://docs.openctem.io/sensors/run-the-sensor/
+# --hostname gives the container this host's own name, so the sensor reports
+# the host (not a container id) and the approver sees which machine it is.
 # Hardened: read-only root filesystem, no capabilities, no privilege
 # escalation, the sensor's seccomp profile (add --cap-add NET_RAW only for
 # naabu SYN scans). The sensor
@@ -44,6 +46,7 @@ echo 'f2ceafc7b2267ba8edfd606c0f19267683698d84b26dd703e5389b9c9fb21836  /etc/ope
 # runs the tools the image ships (narrow them in the policy's tools.allow).
 # SENSOR_ALLOW_PRIVATE_TARGETS=1 lets this sensor scan private networks (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7); without it the host refuses them.
 docker run -d --name openctem-sensor --restart unless-stopped \
+  --hostname "$(hostname)" \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   --security-opt seccomp=/etc/openctem/sensor-seccomp.json \
   --tmpfs /tmp -e XDG_CONFIG_HOME=/tmp/.config -e XDG_CACHE_HOME=/tmp/.cache \
@@ -53,7 +56,7 @@ docker run -d --name openctem-sensor --restart unless-stopped \
   -e SENSOR_ALLOW_PRIVATE_TARGETS=1 \
   -v /etc/openctem:/etc/openctem:ro \
   -v openctem-sensor-data:/var/lib/openctem \
-  ghcr.io/openctemio/sensor:SENSOR_TAG
+  ghcr.io/openctemio/sensor:SENSOR_TAG@SENSOR_DIGEST
 
 # 3. The sensor prints its pairing code, the link to approve it on and its
 # fingerprint; this watch ends by itself once it is paired (Ctrl-C only stops

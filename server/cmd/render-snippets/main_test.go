@@ -20,6 +20,10 @@ import (
 // goldenSensorTag stands for the release catalog's sensor tag in the goldens.
 const goldenSensorTag = "SENSOR_TAG"
 
+// goldenSensorDigest stands for the sensor image's manifest digest, which
+// moves with the tag.
+const goldenSensorDigest = "SENSOR_DIGEST"
+
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 var testTime = time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
@@ -71,8 +75,13 @@ func TestGolden(t *testing.T) {
 	// The sensor tag comes from the release catalog, which every release cut
 	// moves; the goldens hold a placeholder so they do not change with it.
 	sensorTag := versions.SensorLatest()
+	sensor, _ := versions.LookupProduct(versions.DefaultProductID)
+	if !strings.HasPrefix(sensor.Digest, "sha256:") {
+		t.Fatalf("the scanning sensor has no digest in versions.yaml: %q", sensor.Digest)
+	}
 	for _, rel := range goldenFiles {
-		got := strings.ReplaceAll(read(t, out, rel), sensorTag, goldenSensorTag)
+		got := strings.ReplaceAll(read(t, out, rel), sensor.Digest, goldenSensorDigest)
+		got = strings.ReplaceAll(got, sensorTag, goldenSensorTag)
 		golden := filepath.Join("testdata", "golden", filepath.FromSlash(rel))
 		if *update {
 			if err := os.MkdirAll(filepath.Dir(golden), 0o750); err != nil {

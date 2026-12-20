@@ -61,8 +61,8 @@ stringData:
 {{- if isDaemon .Sensor}}
 ---
 # The sensor's data: state/ (its identity and the API key it renews on its
-# own; the Secret above keeps the key it was installed with, which a renewal
-# retires), outbox/ (results that cannot be delivered yet) and content/ (the
+# own{{if ne .Auth "pair"}}; the Secret above keeps the key it was installed with, which a renewal
+# retires{{end}}), outbox/ (results that cannot be delivered yet) and content/ (the
 # scanner content cache, re-downloadable). Keep it; back it up like a
 # credential.
 apiVersion: v1
@@ -128,6 +128,13 @@ spec:
             - name: SENSOR_API_URL
               value: {{yamlQuote .BaseURL}}
 {{- if eq .Auth "pair"}}
+            # The node this pod runs on: the sensor asks for it as its name,
+            # so the approver sees which machine it is (the pod's own host
+            # name is a generated pod name).
+            - name: SENSOR_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
 {{- if .PairingCode}}
             - name: SENSOR_PAIRING_CODE
               value: {{yamlQuote .PairingCode}}

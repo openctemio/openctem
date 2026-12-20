@@ -132,6 +132,7 @@ sensor:             # one section per sensor product (§11)
   image: ghcr.io/openctemio/sensor
   install: sensor
   release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml
+  digest: sha256:<64 hex>   # manifest digest of the image at latest; snippets run image:tag@digest
 sdk:
   latest: v0.14.0   # sensors built with an older SDK are "outdated" (informational)
   advisories: ""    # SDK releases with a security advisory: a warning; "" = none
@@ -369,8 +370,13 @@ Go code in `config.go` and the sensor handler.
 - **The catalog is data.** Every top-level section of `versions.yaml` other
   than `platform`, `sdk`, `ci` and `chart` is one sensor product: `product`
   (the token the sensor reports), `latest`, `min`, `image` (no tag), `install`
-  (its install-snippet set) and `release_identity` (the workflow that signs
-  its image). The format stays two levels so the release scripts in every
+  (its install-snippet set), `release_identity` (the workflow that signs
+  its image) and `digest` (the manifest digest of the image at `latest`: the
+  install snippets run `image:tag@digest`, so a tag moved on the registry
+  changes nothing for a new install; `refresh-latest.sh` writes it together
+  with `latest`, `sync-versions.sh --check` fails a first-party product
+  without one, and a digest the release feed supplies replaces it with its
+  release). The format stays two levels so the release scripts in every
   repository keep reading and writing it with `rel_yaml_get`/`rel_yaml_set`.
   (The sensor and sdk-go release workflows bumped `sensor.latest` and
   `sdk.latest` through a pull request here; §12 removed that.)

@@ -15,6 +15,12 @@
 # is resolved by feed-components.sh, the same rule the release feed uses: the
 # newest stable vX.Y.Z release whose image is published.
 #
+# Each first-party product also gets its image's manifest digest ("digest"),
+# written together with "latest" (the install snippets run image:tag@digest).
+# The digest of a tag never changes: when "latest" stays and the registry now
+# answers another digest, the old one is kept with a warning (a moved tag is
+# not followed silently).
+#
 # A "latest" only moves forward. "min" is never touched: it is this
 # platform's compatibility floor and changes only with a protocol change.
 # A component that cannot be resolved (no release, registry or API down)
@@ -67,6 +73,25 @@ export GH_RETRY_ATTEMPTS="${GH_RETRY_ATTEMPTS:-3}"
 errlog="$(mktemp)"
 trap 'rm -f "$errlog"' EXIT
 
+# set_digest SECTION VERSION JSON IMAGE MODE: record the image digest of
+# VERSION. replace: "latest" just moved, so the digest moves with it. keep:
+# "latest" stayed; fill an empty digest, never change a recorded one.
+set_digest() {
+  local section="$1" version="$2" json="$3" image="$4" mode="$5" d have_d
+  [[ "$image" == ghcr.io/openctemio/* ]] || return 0
+  d="$(jq -r '.[0].digest // empty' <<<"$json")"
+  if [[ ! "$d" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    echo "::warning::refresh-latest: no digest for $image:$version; $section.digest stays as it is" >&2
+    return 0
+  fi
+  have_d="$(rel_yaml_get "$MANIFEST" "$section.digest" 2>/dev/null || true)"
+  if [[ "$mode" == keep && -n "$have_d" && "$have_d" != "$d" ]]; then
+    echo "::warning::refresh-latest: $image:$version now answers $d, not the recorded $have_d; keeping the recorded digest" >&2
+    return 0
+  fi
+  rel_yaml_set "$MANIFEST" "$section.digest" "$d" || echo "::warning::refresh-latest: $section has no digest key to write" >&2
+}
+
 while read -r section repo image; do
   have="$(rel_yaml_get "$MANIFEST" "$section.latest" 2>/dev/null || true)"
   rel_is_version "$have" || continue
@@ -91,7 +116,9 @@ while read -r section repo image; do
   elif rel_version_gt "$want" "$have"; then
     rel_yaml_set "$MANIFEST" "$section.latest" "$want"
     echo "refresh-latest: $section.latest $have -> $want" >&2
+    set_digest "$section" "$want" "$json" "$image" replace
   else
     echo "refresh-latest: $section.latest $have (current)" >&2
+    set_digest "$section" "$want" "$json" "$image" keep
   fi
 done < <(components)

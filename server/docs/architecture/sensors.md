@@ -1131,9 +1131,16 @@ compose file):
   `sensor` is `<format>.tmpl`, another set is `<set>-<format>.tmpl` and may
   ship only some formats; the others come back empty). A collector always gets
   the collector's set. The response's `product` says which.
-- **Image** the product's `image` with its `latest` tag, never `latest`;
-  `SENSOR_IMAGE` replaces the scanning sensor's repository (a mirror). The
-  response's `image` says which. A product set with a `release_identity` shows
+- **Image** the product's `image` with its `latest` tag, never `latest`, and
+  its manifest digest (`image:tag@sha256:...`, from `versions.yaml` `digest` or
+  the signed release feed): the container runtime refuses an image that is not
+  the one the release named. `SENSOR_IMAGE` replaces the scanning sensor's
+  repository (a mirror, pinned by tag only). The response's `image` says which.
+- **Host name** the Docker and Compose snippets give the container this host's
+  name (`--hostname "$(hostname)"`; Compose reads `OPENCTEM_HOST_NAME`, which the
+  snippet sets to `$(hostname)` on the `docker compose up` line), and the
+  Kubernetes snippet asks for the node name as the sensor's name, so the
+  approver sees the machine, not a container id. A product set with a `release_identity` shows
   the `cosign verify` command for that release.
 - **URL** `SENSOR_PUBLIC_API_URL`, else `APP_URL` (`api_url` in the response).
 - **Key** only when the caller passes the freshly issued key in

@@ -49,6 +49,14 @@
 #                     <format>.tmpl files (docker required)
 #   release_identity  the workflow that signs the image (keyless cosign); the
 #                     certificate identity is it + "@refs/tags/<tag>"
+#   digest            the manifest digest (sha256:<64 hex>) of the image at
+#                     "latest". The install snippets run image:tag@digest, so
+#                     a tag moved on the registry cannot change what a new
+#                     install runs. refresh-latest.sh writes it together with
+#                     "latest" (never edit one without the other), and
+#                     sync-versions.sh refuses a first-party product (an
+#                     image under ghcr.io/openctemio/) without it. "" is for
+#                     an operator's product only.
 
 # The scanning sensor (openctemio/sensor).
 sensor:
@@ -58,6 +66,7 @@ sensor:
   image: ghcr.io/openctemio/sensor
   install: sensor
   release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml
+  digest: sha256:8a5a279d637c5c5b47cefa160aee6f0dac2ebf968bc4c07c16669ef46fbfaaea
 
 # The Tenable.sc connector (openctemio/connector-tenable).
 connector-tenable:
@@ -67,6 +76,7 @@ connector-tenable:
   image: ghcr.io/openctemio/connector-tenable
   install: connector-tenable
   release_identity: https://github.com/openctemio/connector-tenable/.github/workflows/images.yml
+  digest: sha256:c6c044f83a63c92c393c83f4a954d6933fbf9f2bba38c57cea002ccd10e05dd5
 
 # SDK (openctemio/sdk-go) a sensor is built with. Informational only: whether
 # a sensor works with this platform is its protocol version and the

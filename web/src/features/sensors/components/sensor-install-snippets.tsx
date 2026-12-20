@@ -25,6 +25,7 @@ import { useTenantSensorStats } from '@/lib/api/sensor-hooks'
 import { cn } from '@/lib/utils'
 
 import { PlatformCAPanel, type PlatformCAInfo } from './platform-ca-panel'
+import { BreakText } from '@/features/shared/components/break-text'
 import { CodeBlock } from '@/features/shared/components/code-block'
 
 /** GET /sensors/{id}/config-templates (older APIs send only the first four). */
@@ -307,8 +308,11 @@ export function SensorInstallSnippets({
             ))}
           </TabsList>
           {data.image && (
-            <span className="text-xs text-muted-foreground">
-              {t('sensors.snippets.image')} <span className="font-mono">{data.image}</span>
+            <span className="min-w-0 max-w-full text-xs text-muted-foreground">
+              {t('sensors.snippets.image')}{' '}
+              <span className="font-mono [overflow-wrap:anywhere]">
+                <BreakText>{data.image}</BreakText>
+              </span>
             </span>
           )}
         </div>

@@ -31,7 +31,9 @@
 {{- if .CACert}}
 #      (openctem-root-ca.crt: the platform's CA, the PEM under configs below)
 {{- end}}
-#   3. Save this file as compose.yaml and run: docker compose up -d
+#   3. Save this file as compose.yaml and run it with this host's name, so the
+#      approver sees which machine it is (not a container id):
+#        OPENCTEM_HOST_NAME="$(hostname)" docker compose up -d
 {{- if eq .Auth "pair"}}
 #   4. Watch it pair (it prints its code, the link to approve it on and its
 #      fingerprint; Ctrl-C only stops watching):
@@ -53,6 +55,11 @@ services:
   sensor:
     image: {{.Image}}
     container_name: {{$slug}}
+{{- if isDaemon .Sensor}}
+    # The host's name, which the sensor reports to the approver (set
+    # OPENCTEM_HOST_NAME="$(hostname)" when you run docker compose).
+    hostname: ${OPENCTEM_HOST_NAME:-{{$slug}}}
+{{- end}}
     restart: {{if isDaemon .Sensor}}unless-stopped{{else}}"no"{{end}}
 {{- if not (isDaemon .Sensor)}}
     # A one-shot sensor: scans ./src once and sends the results.
@@ -128,8 +135,12 @@ volumes:
   #             loses nothing)
 {{- if isDaemon .Sensor}}
   #   state/    the sensor's identity and the API key it renews on its own
+{{- if eq .Auth "pair"}}
+  #             (without it the sensor has no identity and pairs again)
+{{- else}}
   #             (without it the sensor starts with the key in .env, which a
   #             renewal has retired)
+{{- end}}
   #   content/  scanner content cache (trivy DB, nuclei templates, semgrep
   #             rules); it can be deleted, the sensor downloads it again
 {{- end}}
