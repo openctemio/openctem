@@ -160,7 +160,10 @@ fi
 # The administrators: generated per run.
 rnd="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 admin_email="admin-$rnd@example.com"
-install_args="--yes --host $ipA --admin-email $admin_email --backup-admin-email breakglass-$rnd@example.com --no-sensor --credentials-file /root/first-admin.txt"
+# The console port is published on loopback by default; the test reaches it
+# from this machine, so it is published on host A's address (--set works with
+# every release's installer).
+install_args="--yes --host $ipA --admin-email $admin_email --backup-admin-email breakglass-$rnd@example.com --no-sensor --credentials-file /root/first-admin.txt --set OPENCTEM_ADMIN_BIND=$ipA"
 python3 "$here/firstday.py" install-script --block "$snip/install/one-command.sh" \
 	--mode "$mode" ${base:+--base-url "$base"} --install-args "$install_args" >"$work/install.sh"
 docker cp "$work/install.sh" "$A:/root/docs-install.sh"

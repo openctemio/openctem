@@ -16,6 +16,15 @@ type AdminPlaneConfig struct {
 	// allows every network, an explicit choice for an internet-facing console.
 	AllowedCIDRs []string
 
+	// DenyPeerCIDRs are networks whose direct (TCP) peers may not make console
+	// requests unless they are trusted proxies (SERVER_TRUSTED_PROXIES).
+	// ADMIN_DENY_PEER_CIDRS (comma- or space-separated CIDRs or addresses, or
+	// "auto" for the networks of this process's own interfaces). It is for
+	// the deployment's internal networks, where a peer is a relay (a port
+	// proxy, another service of the stack) rather than the client. Empty
+	// (the default): no peer is denied by network.
+	DenyPeerCIDRs []string
+
 	// ListenAddr is the console's own listener (ADMIN_LISTEN_ADDR, e.g.
 	// ":8081"). Set, the console API is served only there and the main
 	// listener answers 404 for it; empty (the default), it shares the main
@@ -36,6 +45,83 @@ type AdminPlaneConfig struct {
 
 	// allowed is AllowedCIDRs parsed by validateAdminPlane.
 	allowed []netip.Prefix
+	// denyPeers is DenyPeerCIDRs parsed (and "auto" resolved) by
+	// validateAdminPlane.
+	denyPeers []netip.Prefix
+}
+
+// DeniedPeerPrefixes returns the parsed ADMIN_DENY_PEER_CIDRS (empty when
+// unset).
+func (c AdminPlaneConfig) DeniedPeerPrefixes() []netip.Prefix { return c.denyPeers }
+
+// adminDenyPeerAuto is the ADMIN_DENY_PEER_CIDRS value for "the networks of
+// this process's own interfaces".
+const adminDenyPeerAuto = "auto"
+
+// interfaceNetworks lists the networks of this host's non-loopback interface
+// addresses (a variable so tests can replace it).
+var interfaceNetworks = func() ([]netip.Prefix, error) { //nolint:gochecknoglobals // test seam
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip, ok := netip.AddrFromSlice(n.IP)
+		if !ok {
+			continue
+		}
+		ip = ip.Unmap()
+		if ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			continue
+		}
+		bits, _ := n.Mask.Size()
+		if ip.Is4() && bits > 32 {
+			bits -= 96
+		}
+		out = append(out, netip.PrefixFrom(ip, bits).Masked())
+	}
+	return out, nil
+}
+
+// ParseAdminDenyPeerCIDRs parses ADMIN_DENY_PEER_CIDRS: CIDRs or single
+// addresses, separated by commas or spaces, or "auto" (alone or among them)
+// for the networks of this process's own interfaces. Empty is allowed.
+func ParseAdminDenyPeerCIDRs(entries []string) ([]netip.Prefix, error) {
+	fields := make([]string, 0, len(entries))
+	for _, e := range entries {
+		fields = append(fields, strings.Fields(strings.ReplaceAll(e, ",", " "))...)
+	}
+	out := make([]netip.Prefix, 0, len(fields))
+	for _, e := range fields {
+		if strings.EqualFold(e, adminDenyPeerAuto) {
+			nets, err := interfaceNetworks()
+			if err != nil {
+				return nil, fmt.Errorf("ADMIN_DENY_PEER_CIDRS=auto: cannot list this host's networks: %w", err)
+			}
+			out = append(out, nets...)
+			continue
+		}
+		if p, err := netip.ParsePrefix(e); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(e)
+		if err != nil {
+			return nil, fmt.Errorf("ADMIN_DENY_PEER_CIDRS: %q is not a CIDR, an IP address or auto", e)
+		}
+		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+	}
+	for _, p := range out {
+		if p.Bits() == 0 {
+			return nil, fmt.Errorf("ADMIN_DENY_PEER_CIDRS: %s would refuse every peer; list the internal networks only", p)
+		}
+	}
+	return out, nil
 }
 
 // The planes a process can serve (OPENCTEM_PLANE).
@@ -144,6 +230,11 @@ func (c *Config) validateAdminPlane() error {
 		return err
 	}
 	c.AdminPlane.allowed = p
+	d, err := ParseAdminDenyPeerCIDRs(c.AdminPlane.DenyPeerCIDRs)
+	if err != nil {
+		return err
+	}
+	c.AdminPlane.denyPeers = d
 	return nil
 }
 

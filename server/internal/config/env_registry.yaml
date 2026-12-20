@@ -1725,6 +1725,11 @@ vars:
     type: list
     default: "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
     description: "Comma-separated CIDRs or addresses of the client networks that may reach the platform admin console (`/api/v1/admin`); others get 403 `ADMIN_NETWORK_NOT_ALLOWED`. Default: private networks only. Set `0.0.0.0/0,::/0` for an internet-facing console. The client address is the TCP peer unless it is in `SERVER_TRUSTED_PROXIES` (then `X-Forwarded-For`): behind the web console and the gateway, list them there, or every console request looks like it comes from their private address."
+  - name: ADMIN_DENY_PEER_CIDRS
+    component: api
+    group: "Admin console"
+    type: list
+    description: "Comma- or space-separated CIDRs or addresses, or `auto` (the networks of the API's own interfaces): a console request (`/api/v1/admin`) whose TCP peer is in this list and is not in `SERVER_TRUSTED_PROXIES` gets 403 `ADMIN_NETWORK_NOT_ALLOWED`, whatever its address. For the deployment's internal networks, where a peer is another service rather than the client. The Compose stack sets the stack network, so only the gateway, web and console services reach the console API. Empty (the default): off."
   - name: ADMIN_LISTEN_ADDR
     component: api
     group: "Admin console"
@@ -2423,7 +2428,13 @@ vars:
     group: "Gateway"
     type: string
     default: "127.0.0.0/8 ::1/128 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7"
-    description: "Client networks that may reach the console site, space-separated; everyone else gets 403. The Compose stack passes the same list to the API as `ADMIN_ALLOWED_CIDRS`."
+    description: "Client networks that may reach the console site, space-separated; everyone else gets 403. The Compose stack passes the same list to the API as `ADMIN_ALLOWED_CIDRS`. The client is the TCP peer unless that peer is in `OPENCTEM_TRUSTED_PROXIES`; a peer on the gateway's own networks counts only as a trusted proxy (`OPENCTEM_ADMIN_RELAY_DENY`), and a request a proxy forwarded is refused unless that proxy is trusted."
+  - name: OPENCTEM_ADMIN_RELAY_DENY
+    component: gateway
+    group: "Gateway"
+    type: string
+    default: "auto in a container, none otherwise"
+    description: "Direct peers the console site refuses unless they are in `OPENCTEM_TRUSTED_PROXIES`: `auto` (the gateway container's own networks: Docker's port proxy, the bridge gateway and the stack's other services), `none`, or space-separated CIDRs. With the console port published on loopback (`OPENCTEM_ADMIN_BIND=127.0.0.1`, port mode, not TLS mode `http`) the container's default gateway, the host itself, is accepted, so an SSH tunnel works. `auto` needs the `ip` command in the image."
   - name: OPENCTEM_HOSTNAME
     component: compose
     group: "Docker Compose stack"
@@ -2575,7 +2586,8 @@ vars:
     component: compose
     group: "Docker Compose stack"
     type: string
-    description: "Host interface the console port is published on, with `OPENCTEM_ADMIN_SITE=port` (default `GATEWAY_BIND`). A private or VPN address keeps the console off the public interface; a published container port is not filtered by the host firewall."
+    default: "127.0.0.1"
+    description: "Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses."
   - name: GATEWAY_HTTPS_PORT
     component: compose
     group: "Docker Compose stack"

@@ -1956,6 +1956,7 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 		},
 		AdminPlane: AdminPlaneConfig{
 			AllowedCIDRs:             getEnvSlice("ADMIN_ALLOWED_CIDRS", DefaultAdminAllowedCIDRs),
+			DenyPeerCIDRs:            getEnvSlice("ADMIN_DENY_PEER_CIDRS", nil),
 			ListenAddr:               getEnv("ADMIN_LISTEN_ADDR", ""),
 			ListenAllowAllInterfaces: getEnvBool("ADMIN_LISTEN_ALLOW_ALL_INTERFACES", false),
 			Plane:                    getEnv("OPENCTEM_PLANE", PlaneAll),
