@@ -11,7 +11,6 @@ import (
 
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 
-	"github.com/openctemio/openctem/server/internal/config"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -85,6 +84,14 @@ func (r *bcIPRepo) ListActiveByProvider(_ context.Context, p identityproviderdom
 
 // --- harness -------------------------------------------------------------
 
+// bcEntraProvider is an organization's Entra ID provider for the test
+// directory and client.
+func bcEntraProvider() *identityproviderdom.IdentityProvider {
+	ip := identityproviderdom.New("ip-bc", shared.NewID().String(), identityproviderdom.ProviderEntraID, "Entra", testClientID, "secret")
+	ip.SetTenantIdentifier(testTenantID)
+	return ip
+}
+
 type bcHarness struct {
 	svc      *SSOService
 	key      *rsa.PrivateKey
@@ -108,19 +115,11 @@ func newBCHarness(t *testing.T) *bcHarness {
 	verifier := oidc.NewClient(&http.Client{Timeout: 2 * time.Second, Transport: jwksTransport(t, jwksURL, &key.PublicKey)}, nil)
 
 	svc := &SSOService{
-		ipRepo:           &bcIPRepo{},
+		ipRepo:           &bcIPRepo{active: []*identityproviderdom.IdentityProvider{bcEntraProvider()}},
 		sessionRepo:      sessRepo,
 		refreshTokenRepo: rtRepo,
-		authConfig: config.AuthConfig{
-			EntraSSO: config.EntraSSOConfig{
-				Enabled:      true,
-				ClientID:     testClientID,
-				ClientSecret: "secret",
-				TenantID:     testTenantID,
-			},
-		},
-		logger:       logger.NewNop(),
-		oidcVerifier: verifier,
+		logger:           logger.NewNop(),
+		oidcVerifier:     verifier,
 	}
 	return &bcHarness{svc: svc, key: key, sessRepo: sessRepo, rtRepo: rtRepo, iss: testIssuer(testTenantID)}
 }

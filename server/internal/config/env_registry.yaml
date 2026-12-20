@@ -815,59 +815,6 @@ vars:
     type: list
     default: "derived"
     description: "Comma-separated exact-match allow-list for the `redirect_uri` of the per-organization SSO flow: origins (`https://ctem.example.com`) or origin-plus-path prefixes ending in `/`. Unset: derived from `CORS_ALLOWED_ORIGINS`, `OAUTH_FRONTEND_CALLBACK_URL` and `SMTP_BASE_URL`."
-  - name: SSO_ENTRA_ALLOWED_DOMAINS
-    component: api
-    group: "Single sign-on and social login"
-    type: list
-    default: "empty (any)"
-    description: "Comma-separated email domains the fallback accepts."
-  - name: SSO_ENTRA_ALLOWED_TENANTS
-    component: api
-    group: "Single sign-on and social login"
-    type: list
-    default: "empty (none)"
-    description: "Comma-separated organization slugs allowed to use the fallback. Empty disables it for every organization."
-  - name: SSO_ENTRA_AUTO_PROVISION
-    component: api
-    group: "Single sign-on and social login"
-    type: bool
-    default: "true"
-    description: "Create accounts on first sign-in through the fallback."
-  - name: SSO_ENTRA_CLIENT_ID
-    component: api
-    group: "Single sign-on and social login"
-    type: string
-    description: "Application (client) ID of the fallback app registration."
-  - name: SSO_ENTRA_CLIENT_SECRET
-    component: api
-    group: "Single sign-on and social login"
-    type: string
-    secret: true
-    description: "Client secret of the fallback app registration."
-  - name: SSO_ENTRA_DEFAULT_ROLE
-    component: api
-    group: "Single sign-on and social login"
-    type: string
-    default: "viewer"
-    description: "Role given to users the fallback provisions."
-  - name: SSO_ENTRA_DISPLAY_NAME
-    component: api
-    group: "Single sign-on and social login"
-    type: string
-    default: "Microsoft Entra ID"
-    description: "Button label of the fallback."
-  - name: SSO_ENTRA_ENABLED
-    component: api
-    group: "Single sign-on and social login"
-    type: bool
-    default: "false"
-    description: "Platform-wide Microsoft Entra ID fallback, used by an organization that has no Entra ID provider of its own and is listed in `SSO_ENTRA_ALLOWED_TENANTS`. Organization SSO is normally configured per organization in the console."
-  - name: SSO_ENTRA_TENANT_ID
-    component: api
-    group: "Single sign-on and social login"
-    type: string
-    default: "common"
-    description: "Entra directory ID of the fallback."
   - name: MCP_OAUTH_DCR_ENABLED
     component: api
     group: "Single sign-on and social login"

@@ -408,24 +408,3 @@ func TestValidateTenantIdentifier_EntraRequiresDirectoryGUID(t *testing.T) {
 		t.Fatalf("a directory GUID must pass: %v", err)
 	}
 }
-
-func TestEntraSSO_EnvCommonAuthorityNeverProvisions(t *testing.T) {
-	// The shared env app on the multi-tenant authority accepts a token of any
-	// directory (iss and tid consistent), but never provisions a newcomer.
-	tn, _ := tenantdom.NewTenant("Acme", "acme", shared.NewID().String())
-	users := &cbUserRepo{byEmail: map[string]*userdom.User{}}
-	cfg := entraTestAuthConfig()
-	cfg.EntraSSO = config.EntraSSOConfig{Enabled: true, ClientID: entraClientID, ClientSecret: "s", TenantID: "common",
-		AllowedDomains: []string{"contoso.com"}, AutoProvision: true, AllowedTenants: []string{"acme"}}
-	svc := NewSSOService(&fakeIPRepo{byProvider: map[identityproviderdom.Provider]*identityproviderdom.IdentityProvider{}},
-		cbTenantRepo{t: tn}, users, cbSessionRepo{}, cbRefreshRepo{}, crypto.NewNoOpEncryptor(), cfg, logger.NewNop())
-	tok := entraToken{tid: entraOtherDir, email: "bob@contoso.com", edov: true, oid: "oid-bob"}
-	f := wireEntraFixture(svc, newMockEntra(t, tok), users, contosoVerified)
-
-	if _, err := f.signIn(t); !errors.Is(err, ErrSSONotAMember) {
-		t.Fatalf("the multi-tenant env authority must not provision newcomers, got %v", err)
-	}
-	if f.idp.tokenDir != "common" {
-		t.Fatalf("the env authority's token endpoint is common, got %q", f.idp.tokenDir)
-	}
-}

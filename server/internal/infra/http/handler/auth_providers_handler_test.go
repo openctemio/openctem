@@ -26,17 +26,14 @@ func TestAuthProvidersHandler_GetProviders(t *testing.T) {
 		// routesLive mirrors whether the /auth/oauth/* routes are registered.
 		routesLive bool
 		oauth      config.OAuthConfig
-		entra      config.EntraSSOConfig
 		wantMS     bool
 		wantGoog   bool
 		wantGH     bool
-		wantEntra  bool
 	}{
 		{
 			name:       "all unset -> all false",
 			routesLive: true,
 			oauth:      config.OAuthConfig{},
-			entra:      config.EntraSSOConfig{},
 		},
 		{
 			name:       "each provider configured -> true",
@@ -46,15 +43,9 @@ func TestAuthProvidersHandler_GetProviders(t *testing.T) {
 				Google:    configuredProvider("google"),
 				GitHub:    configuredProvider("github"),
 			},
-			entra: config.EntraSSOConfig{
-				Enabled:      true,
-				ClientID:     "entra-client-id",
-				ClientSecret: "entra-secret",
-			},
-			wantMS:    true,
-			wantGoog:  true,
-			wantGH:    true,
-			wantEntra: true,
+			wantMS:   true,
+			wantGoog: true,
+			wantGH:   true,
 		},
 		{
 			name:       "only google configured",
@@ -76,14 +67,6 @@ func TestAuthProvidersHandler_GetProviders(t *testing.T) {
 				Google:    configuredProvider("google"),
 				GitHub:    configuredProvider("github"),
 			},
-			entra: config.EntraSSOConfig{
-				Enabled:      true,
-				ClientID:     "entra-client-id",
-				ClientSecret: "entra-secret",
-			},
-			// Entra SSO is served by the always-wired SSO handler, so it is
-			// unaffected by the OAuth handler being absent.
-			wantEntra: true,
 		},
 		{
 			name:       "client_id set but disabled -> false",
@@ -105,13 +88,12 @@ func TestAuthProvidersHandler_GetProviders(t *testing.T) {
 					ClientID: "gh-client",
 				},
 			},
-			entra: config.EntraSSOConfig{Enabled: true, ClientID: "id"}, // no secret
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			h := NewAuthProvidersHandler(tc.oauth, tc.entra, tc.routesLive, logger.NewNop())
+			h := NewAuthProvidersHandler(tc.oauth, tc.routesLive, logger.NewNop())
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", nil)
 			rec := httptest.NewRecorder()
@@ -138,8 +120,8 @@ func TestAuthProvidersHandler_GetProviders(t *testing.T) {
 			if resp.Social.GitHub != tc.wantGH {
 				t.Errorf("social.github = %v, want %v", resp.Social.GitHub, tc.wantGH)
 			}
-			if resp.SSOEnvEntraEnabled != tc.wantEntra {
-				t.Errorf("sso_env_entra_enabled = %v, want %v", resp.SSOEnvEntraEnabled, tc.wantEntra)
+			if strings.Contains(rec.Body.String(), "sso_env_entra_enabled") {
+				t.Error("the removed platform-wide Entra ID flag is still reported")
 			}
 		})
 	}
@@ -165,13 +147,7 @@ func TestAuthProvidersHandler_NoSecretLeak(t *testing.T) {
 			ClientSecret: "GITHUB_SECRET_SENTINEL",
 		},
 	}
-	entra := config.EntraSSOConfig{
-		Enabled:      true,
-		ClientID:     "ENTRA_CLIENT_ID_SENTINEL",
-		ClientSecret: "ENTRA_SECRET_SENTINEL",
-	}
-
-	h := NewAuthProvidersHandler(oauth, entra, true, logger.NewNop())
+	h := NewAuthProvidersHandler(oauth, true, logger.NewNop())
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", nil)
 	rec := httptest.NewRecorder()
 	h.GetProviders(rec, req)
@@ -181,7 +157,6 @@ func TestAuthProvidersHandler_NoSecretLeak(t *testing.T) {
 		"MS_CLIENT_ID_SENTINEL", "MS_SECRET_SENTINEL",
 		"GOOGLE_CLIENT_ID_SENTINEL", "GOOGLE_SECRET_SENTINEL",
 		"GITHUB_CLIENT_ID_SENTINEL", "GITHUB_SECRET_SENTINEL",
-		"ENTRA_CLIENT_ID_SENTINEL", "ENTRA_SECRET_SENTINEL",
 	}
 	for _, s := range sentinels {
 		if strings.Contains(body, s) {
@@ -194,7 +169,7 @@ func TestAuthProvidersHandler_NoSecretLeak(t *testing.T) {
 // sign-up. It defaults to false.
 func TestAuthProvidersHandler_RegistrationEnabled(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		h := NewAuthProvidersHandler(config.OAuthConfig{}, config.EntraSSOConfig{}, true, logger.NewNop())
+		h := NewAuthProvidersHandler(config.OAuthConfig{}, true, logger.NewNop())
 		if enabled {
 			h = h.WithRegistrationEnabled(true)
 		}
@@ -220,7 +195,7 @@ func TestAuthProvidersHandler_TenantCreationMode(t *testing.T) {
 		"admin_only":   "admin_only",
 		"self_service": "self_service",
 	} {
-		h := NewAuthProvidersHandler(config.OAuthConfig{}, config.EntraSSOConfig{}, false, logger.NewNop()).
+		h := NewAuthProvidersHandler(config.OAuthConfig{}, false, logger.NewNop()).
 			WithTenantCreationMode(mode)
 		rec := httptest.NewRecorder()
 		h.GetProviders(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", nil))
@@ -242,7 +217,7 @@ func TestAuthProvidersHandler_FollowsSocialSource(t *testing.T) {
 	src := func(_ context.Context, p string) bool { return on[p] }
 	startup := config.OAuthConfig{Google: configuredProvider("google")}
 	get := func(live bool) SocialProviders {
-		h := NewAuthProvidersHandler(startup, config.EntraSSOConfig{}, live, logger.NewNop()).WithSocialSource(src)
+		h := NewAuthProvidersHandler(startup, live, logger.NewNop()).WithSocialSource(src)
 		rec := httptest.NewRecorder()
 		h.GetProviders(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", nil))
 		var resp AuthProvidersResponse

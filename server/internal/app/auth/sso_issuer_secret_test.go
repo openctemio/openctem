@@ -46,7 +46,7 @@ func TestBuildProviderUpdate_IssuerChangeNeedsNewSecret(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ip := storedOIDCProvider(tenantID)
-			s := newSSOForTest(&fakeIPRepo{}, enabledEntra())
+			s := newSSOForTest(&fakeIPRepo{})
 			s.ipRepo = &byIDIPRepo{ip: ip}
 			tc.in.TenantID, tc.in.ID = tenantID, ip.ID()
 			got, err := s.BuildProviderUpdate(context.Background(), tc.in)

@@ -365,7 +365,7 @@ expiry stops every SAML sign-in.
 
 ## Default role of just-in-time members
 
-An SSO provider (OIDC or SAML) and the `SSO_ENTRA_DEFAULT_ROLE` fallback may
+An SSO provider (OIDC or SAML) may
 only provision **member** or **viewer** (decision B18). `admin` is
 refused when the provider is saved, and a provider stored before this rule
 with `admin` provisions viewers: an IdP misconfiguration must not mint

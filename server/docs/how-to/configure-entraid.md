@@ -209,7 +209,7 @@ config and are wired separately. Pick based on your goal.
 |---|---|---|
 | Purpose | A generic social button on the login/onboarding page. Good for self-service onboarding of new users/orgs. | Enterprise SSO into **one specific organization (tenant)** using **that customer's own** Azure app registration. |
 | Code | `internal/app/auth/oauth.go` | `internal/app/auth/sso.go` |
-| Config source | Platform env: `OAUTH_MICROSOFT_*` | Per-tenant DB record (admin UI) **or** platform env fallback `SSO_ENTRA_*` |
+| Config source | Platform env: `OAUTH_MICROSOFT_*` | Per-tenant record, set in the admin console |
 | Authority | Multi-tenant `/common` (any Entra tenant can complete it) | The customer's directory (single-tenant GUID, required) |
 | Org binding | None — identity is the domain-verified email | Login is scoped to an org slug via `?org=<slug>` |
 | JIT / auto-provision | N/A (creates a global user; onboarding assigns tenant) | Yes, gated by DNS-verified domains |
@@ -257,8 +257,8 @@ dev, `http://localhost:3000`).
    (not the Secret ID) immediately — it is shown only once. Note its expiry and
    set a rotation reminder.
 4. **Overview** — copy:
-   - **Application (client) ID** → OpenCTEM `client_id` / `SSO_ENTRA_CLIENT_ID`.
-   - **Directory (tenant) ID** → OpenCTEM `tenant_identifier` / `SSO_ENTRA_TENANT_ID`.
+   - **Application (client) ID** → OpenCTEM `client_id`.
+   - **Directory (tenant) ID** → OpenCTEM `tenant_identifier`.
 5. **API permissions** — the delegated **Microsoft Graph** scopes `openid`,
    `email`, `profile` (and `User.Read`) are sufficient. Grant admin consent if
    your directory requires it. No application (app-only) permissions are needed.
@@ -351,44 +351,10 @@ days and a newer submission replaces an older one. An organization with no owner
 yet (first-time setup) is applied directly, and so are deletes, SSO enforcement
 and verified domains. Code: `internal/app/auth/sso_change.go`.
 
-The tenant's own active `entra_id` provider always wins over the env fallback.
+There is no platform-wide Entra ID sign-in. Each organization signs in only
+through the identity providers added for it in the admin console.
 
-### Path B — platform env fallback (optional, opt-in)
-
-Instead of per-tenant DB config you can run **one shared** Entra app across
-selected tenants via env. **This is opt-in and fail-closed** — post-P0 it does
-nothing until you list the tenant slugs that may use it.
-
-```bash
-SSO_ENTRA_ENABLED=true
-SSO_ENTRA_CLIENT_ID=<application-client-id>
-SSO_ENTRA_CLIENT_SECRET=<client-secret-value>     # plaintext; env is the trust boundary
-SSO_ENTRA_TENANT_ID=<directory-guid>              # default "common"
-SSO_ENTRA_ALLOWED_DOMAINS=example.com,acme.com    # CSV; REQUIRED when TENANT_ID is common/organizations/consumers
-SSO_ENTRA_DEFAULT_ROLE=member                     # default viewer
-SSO_ENTRA_AUTO_PROVISION=true                     # default true
-SSO_ENTRA_DISPLAY_NAME=Microsoft Entra ID
-
-# P0 opt-in — CSV of tenant SLUGS allowed to use this shared fallback.
-# EMPTY ⇒ the fallback is DISABLED for everyone (no button, no login).
-SSO_ENTRA_ALLOWED_TENANTS=acme,globex
-```
-
-Fail-closed rules enforced by `envProvider()`:
-
-- **`SSO_ENTRA_ALLOWED_TENANTS` is the master opt-in.** A tenant whose slug is
-  not on the list sees no env button and cannot log in via the fallback. Empty
-  list ⇒ disabled entirely.
-- **A non-specific directory** (`common`, `organizations`, `consumers`, or empty)
-  accepts any Microsoft directory, so:
-  - `SSO_ENTRA_ALLOWED_DOMAINS` is **required** — if empty, the fallback is
-    **refused** (logged: *"non-specific directory requires SSO_ENTRA_ALLOWED_DOMAINS"*).
-  - **auto-provisioning is forced off** (users must be pre-invited).
-- A **pinned** config (real directory GUID + a non-empty `AllowedDomains`) may
-  auto-provision.
-
-> `EntraSSOConfig.IsConfigured()` requires `SSO_ENTRA_ENABLED=true` + a client id
-> + a client secret. `APP_ENCRYPTION_KEY` must be set in production so per-tenant
+> `APP_ENCRYPTION_KEY` must be set in production so per-tenant
 > secrets (and the PKCE verifier carried in `state`) are encrypted — see §8.
 
 ---
@@ -492,8 +458,7 @@ when its **Sign on URL** is set to that address.
 From there:
 
 1. The UI calls `GET /api/v1/auth/sso/providers?org=<slug-or-reference>` to render
-   the org's SSO buttons (the tenant's own providers, plus the env-fallback button
-   **only** if that tenant opted in).
+   the org's SSO buttons (the tenant's own providers).
 2. Clicking a button hits `GET /api/v1/auth/sso/entra_id/authorize?org=<slug-or-reference>&redirect_uri=<FRONTEND>/auth/sso/callback/entra_id`,
    which returns the Microsoft authorization URL (with signed `state`, `nonce`,
    PKCE `code_challenge`).
@@ -527,21 +492,14 @@ whether the organization exists. Checklist:
 1. **Org slug** — is `?org=<slug>` present and correct? A wrong slug answers
    the same 404; a missing one is a 400 "org parameter is required"
 2. **Path B, tenant config** — does the tenant have an **active** `entra_id`
-   provider in the admin console (organization, Single sign-on tab)? Inactive/absent + no env fallback
+   provider in the admin console (organization, Single sign-on tab)? Inactive or absent
    ⇒ 404.
-3. **Path B, env fallback** — if you rely on the env fallback, confirm **all** of:
-   `SSO_ENTRA_ENABLED=true`, `SSO_ENTRA_CLIENT_ID`/`SSO_ENTRA_CLIENT_SECRET` set,
-   **and the tenant's slug is on `SSO_ENTRA_ALLOWED_TENANTS`** (the P0 opt-in —
-   empty list disables it for everyone). If `SSO_ENTRA_TENANT_ID` is
-   `common`/empty, `SSO_ENTRA_ALLOWED_DOMAINS` must also be non-empty or the
-   fallback is refused (check logs for the "non-specific directory requires…"
-   warning).
-4. **Path A social button** — the button only shows when
+3. **Path A social button** — the button only shows when
    `OAUTH_MICROSOFT_CLIENT_ID` **and** `OAUTH_MICROSOFT_CLIENT_SECRET` are set and
    `OAUTH_ENABLED=true`. If the OAuth handler isn't wired the `/auth/oauth/*`
    routes aren't registered → 404; a configured-but-disabled provider returns
    403 *"This OAuth provider is not configured"* instead.
-5. **Restart** — env changes require an API restart to take effect.
+4. **Restart** — env changes require an API restart to take effect.
 
 ### Login is refused after Microsoft auth ("id_token failed validation")
 
@@ -652,21 +610,10 @@ services:
       OAUTH_MICROSOFT_CLIENT_ID: "00000000-0000-0000-0000-000000000000"
       OAUTH_MICROSOFT_CLIENT_SECRET: "<client-secret-value>"
 
-      # ---- Path B: platform env fallback (optional; per-tenant admin UI preferred) ----
-      SSO_ENTRA_ENABLED: "true"
-      SSO_ENTRA_CLIENT_ID: "11111111-1111-1111-1111-111111111111"
-      SSO_ENTRA_CLIENT_SECRET: "<client-secret-value>"
-      SSO_ENTRA_TENANT_ID: "22222222-2222-2222-2222-222222222222"  # your directory GUID
-      SSO_ENTRA_ALLOWED_DOMAINS: "example.com"
-      SSO_ENTRA_DEFAULT_ROLE: "member"
-      SSO_ENTRA_AUTO_PROVISION: "true"
-      SSO_ENTRA_DISPLAY_NAME: "Company SSO"
-      SSO_ENTRA_ALLOWED_TENANTS: "acme"        # P0 opt-in: tenant slug(s) allowed to use this fallback
-
       # In production, disable open registration — add users via invitations
 ```
 
-For per-tenant setup (recommended), leave the `SSO_ENTRA_*` block out and have
+For per-tenant setup, have
 the platform administrator add the provider in the admin console (organization,
 Single sign-on tab).
 

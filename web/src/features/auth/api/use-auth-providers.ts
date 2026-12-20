@@ -25,8 +25,6 @@ export interface AuthProvidersResponse {
     google: boolean
     github: boolean
   }
-  /** Whether the global SSO_ENTRA_* env fallback is enabled */
-  sso_env_entra_enabled: boolean
   /**
    * Whether people may create their own account at /register. Off by default:
    * administrators create accounts. An invitation link still allows sign-up for
