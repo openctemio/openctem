@@ -586,8 +586,17 @@ An inbound change goes through the finding service, never a direct row write
   its key at its browse URL on the delivering integration's site.
 
 > Inbound never auto-applies `false_positive`/`accepted` (they require approval),
-> and every Jira "done"-like status maps to `fix_applied` (not `resolved`, which
-> needs verification) — the rescan hook promotes to `resolved`. See
+> and a Jira status that means fixed maps to `fix_applied` (not `resolved`, which
+> needs verification); the rescan hook promotes to `resolved`. A done status is
+> not always a fix: a mapping profile maps each done status by its id
+> (`AutoMapStatus` reads the name: fixed-like names claim a fix, False Positive
+> and Risk Accepted open their requests, a duplicate close is a suggestion for
+> a person, an unclear name such as "Closed" gets no rule). A move to a done
+> status the profile does not name changes nothing and leaves one note on the
+> issue; the Check warns on it (`done_status_unmapped`), on a saved rule that
+> counts every done status as a fix (`done_counts_as_fix`, kept as saved until
+> the admin changes it), and on a close that leaves the resolution empty
+> (`resolution_unset`, `resolution_never_set`). See
 > [RFC-006 Phase 3 §3.6.1](../rfcs/RFC-006-phase-3-bidirectional-sync.md) for the
 > full status-model rationale.
 

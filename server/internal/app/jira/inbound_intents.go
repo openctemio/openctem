@@ -25,6 +25,10 @@ import (
 //
 // None of them closes a finding.
 
+// unmappedDoneNote is the comment left on an issue moved to a done status the
+// mapping has no rule for.
+const unmappedDoneNote = "OpenCTEM made no change: the ticket mapping does not say what this status means, so it is not taken as a fix. An administrator can choose its meaning in the mapping's Status tab."
+
 // handleProfileIntent applies the status change through the published
 // finding profile of the issue's project. handled is false when the project
 // has no published profile with inbound rules (the built-in map applies).
@@ -46,6 +50,11 @@ func (s *SyncService) handleProfileIntent(ctx context.Context, in inboundRef, pa
 	if !mapped {
 		s.logger.Warn("jira webhook: status not mapped by the profile; ignored",
 			"issue_key", logger.SanitizeValue(payload.Issue.Key), "status_id", logger.SanitizeValue(ev.StatusID))
+		// A done status is not always a fix: one the mapping does not name
+		// changes nothing, and the issue says so once.
+		if ev.Category == ticketmap.CategoryDone {
+			s.commentOnce(ctx, in, payload.Issue.Key, jiraStatus, unmappedDoneNote)
+		}
 		return true, nil
 	}
 	switch intent {

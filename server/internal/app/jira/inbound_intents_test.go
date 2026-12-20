@@ -25,6 +25,16 @@ func designProfile() *ticketmap.StatusMap {
 	}}
 }
 
+// perStatusProfile maps done statuses one by one (the current default): a
+// done status it does not name has no rule.
+func perStatusProfile() *ticketmap.StatusMap {
+	return &ticketmap.StatusMap{Inbound: []ticketmap.InboundRule{
+		{StatusID: "5", Intent: ticketmap.IntentFixClaim},
+		{StatusID: "11", Intent: ticketmap.IntentRequestFP},
+		{Category: ticketmap.CategoryIndeterminate, Intent: ticketmap.IntentInProgress},
+	}}
+}
+
 func moved(statusID, category, resolution string) WebhookPayload {
 	fields := map[string]any{"status": map[string]any{"id": statusID, "statusCategory": map[string]any{"key": category}}}
 	if resolution != "" {
@@ -63,10 +73,15 @@ func TestProfileIntents(t *testing.T) {
 		{name: "In Progress starts work", ev: moved("3", "indeterminate", ""), wantTarget: vulnerability.FindingStatusInProgress},
 		{name: "Duplicate only tells a person", ev: moved("10", "done", ""), wantComment: "a person reviews and marks duplicates", wantNoAction: true},
 		{name: "an unmapped status does nothing", ev: moved("77", "new", ""), wantNoAction: true},
+		{name: "an unmapped done status changes nothing and says so", ev: moved("78", "done", ""), wantComment: "not taken as a fix", wantNoAction: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s, app, c, repo := intentSync(t, designProfile())
+			sm := designProfile()
+			if tc.name == "an unmapped done status changes nothing and says so" {
+				sm = perStatusProfile()
+			}
+			s, app, c, repo := intentSync(t, sm)
 			if err := s.HandleJiraWebhook(context.Background(), shared.NewID(), c.integration, tc.ev); err != nil {
 				t.Fatal(err)
 			}
