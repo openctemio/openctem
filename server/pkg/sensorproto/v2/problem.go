@@ -100,6 +100,9 @@ const (
 	// after the advised delay). Both are told only to the key's holder.
 	ProblemPairingKeyRegistered ProblemType = "pairing-key-registered"
 	ProblemPairingKeyBusy       ProblemType = "pairing-key-busy"
+	// ProblemPairingOrganizationRequired: a start without a code on an
+	// installation with several organizations named no organization.
+	ProblemPairingOrganizationRequired ProblemType = "pairing-organization-required"
 
 	// ProblemClockSkew: a signature that verifies but whose time lies
 	// outside the accepted window, so the sensor's clock or the server's
@@ -174,13 +177,14 @@ var problemDefs = map[ProblemType]problemDef{
 	ProblemKeyBindRefused:     {http.StatusConflict, "Key bind refused", "This sensor cannot bind a signing key: it is not an active bearer-key sensor, the key is already registered, or the proof of possession is invalid.", false, ProblemTypeBaseSensor},
 	ProblemKeyBindApproval:    {http.StatusForbidden, "Approval required", "This organization requires an administrator to approve the sensor's key: re-pair it (pair -repair).", false, ProblemTypeBaseSensor},
 
-	ProblemManifestInvalid:           {http.StatusUnprocessableEntity, "Manifest invalid", "The manifest is not a JSON object with a schema member of the documented shape.", false, ProblemTypeBaseSensor},
-	ProblemManifestNotFound:          {http.StatusNotFound, "Manifest not found", "This sensor has no registered manifest; PUT it first.", false, ProblemTypeBaseSensor},
-	ProblemClockSkew:                 {http.StatusUnauthorized, "Clock skew", "The request signature was made outside the accepted time window: the sensor's clock or the server's clock is wrong. Synchronize both with NTP; clock_offset_seconds is the signature time minus server_time.", false, ProblemTypeBaseSensor},
-	ProblemPairingNotFound:           {http.StatusNotFound, "Pairing not found", "No open pairing request with this id is bound to this key.", false, ProblemTypeBaseSensor},
-	ProblemPairingKeyRegistered:      {http.StatusConflict, "Pairing key already registered", "This key is already registered to a sensor and cannot pair again: restore the sensor's identity, or remove its key so it generates a new one, then pair with a new code.", false, ProblemTypeBaseSensor},
-	ProblemPairingKeyBusy:            {http.StatusConflict, "Pairing key busy", "Another open pairing request holds this key; retry after the advised delay.", true, ProblemTypeBaseSensor},
-	ProblemManifestSchemaUnsupported: {http.StatusUnprocessableEntity, "Manifest schema unsupported", "The manifest's schema version is not one this server reads; send schema 1.", false, ProblemTypeBaseSensor},
+	ProblemManifestInvalid:             {http.StatusUnprocessableEntity, "Manifest invalid", "The manifest is not a JSON object with a schema member of the documented shape.", false, ProblemTypeBaseSensor},
+	ProblemManifestNotFound:            {http.StatusNotFound, "Manifest not found", "This sensor has no registered manifest; PUT it first.", false, ProblemTypeBaseSensor},
+	ProblemClockSkew:                   {http.StatusUnauthorized, "Clock skew", "The request signature was made outside the accepted time window: the sensor's clock or the server's clock is wrong. Synchronize both with NTP; clock_offset_seconds is the signature time minus server_time.", false, ProblemTypeBaseSensor},
+	ProblemPairingNotFound:             {http.StatusNotFound, "Pairing not found", "No open pairing request with this id is bound to this key.", false, ProblemTypeBaseSensor},
+	ProblemPairingKeyRegistered:        {http.StatusConflict, "Pairing key already registered", "This key is already registered to a sensor and cannot pair again: restore the sensor's identity, or remove its key so it generates a new one, then pair with a new code.", false, ProblemTypeBaseSensor},
+	ProblemPairingKeyBusy:              {http.StatusConflict, "Pairing key busy", "Another open pairing request holds this key; retry after the advised delay.", true, ProblemTypeBaseSensor},
+	ProblemPairingOrganizationRequired: {http.StatusForbidden, "Organization required", "This platform has several organizations: start the sensor with the install command copied from the console (it names the organization), or with a pairing code the console made.", false, ProblemTypeBaseSensor},
+	ProblemManifestSchemaUnsupported:   {http.StatusUnprocessableEntity, "Manifest schema unsupported", "The manifest's schema version is not one this server reads; send schema 1.", false, ProblemTypeBaseSensor},
 
 	ProblemConfigReportInvalid: {http.StatusUnprocessableEntity, "Config report invalid", "The config report is not a JSON object with schema 1 and a checks array.", false, ProblemTypeBaseSensor},
 }

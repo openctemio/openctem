@@ -50,6 +50,32 @@ type fixture struct {
 	sensors *sensorapp.SensorService
 	stepUp  *fakeStepUp
 	now     time.Time
+	// sole is the organization a codeless start without a join hint is
+	// for: the first org the test creates, as on an installation with one
+	// organization. nil: the installation has several.
+	sole *shared.ID
+	// multiOrg makes the installation one with several organizations.
+	multiOrg bool
+}
+
+// fixtureOrgs resolves join hints against the test database and reports
+// the fixture's sole organization.
+type fixtureOrgs struct{ f *fixture }
+
+func (o fixtureOrgs) OrganizationIDBySlug(ctx context.Context, slug string) (shared.ID, bool, error) {
+	var id string
+	if err := o.f.db.QueryRowContext(ctx, `SELECT id FROM tenants WHERE slug = $1`, slug).Scan(&id); err != nil {
+		return shared.ID{}, false, nil //nolint:nilerr // not found
+	}
+	tid, err := shared.IDFromString(id)
+	return tid, err == nil, err
+}
+
+func (o fixtureOrgs) SoleOrganizationID(context.Context) (shared.ID, bool, error) {
+	if o.f.multiOrg || o.f.sole == nil {
+		return shared.ID{}, false, nil
+	}
+	return *o.f.sole, true, nil
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -78,6 +104,7 @@ func newFixture(t *testing.T) *fixture {
 	svc.SetStepUp(f.stepUp)
 	svc.SetEvents(sensors)
 	svc.SetClock(func() time.Time { return f.now })
+	svc.SetOrganizations(fixtureOrgs{f})
 	return f
 }
 
@@ -93,6 +120,9 @@ func (f *fixture) org(name string) sensorpairing.Actor {
 	f.t.Helper()
 	tid, uid := shared.NewID(), shared.NewID()
 	f.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $3)`, tid.String(), name, "pair-"+tid.String())
+	if f.sole == nil {
+		f.sole = &tid
+	}
 	f.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'pair admin')`, uid.String(), uid.String()+"@pair.test")
 	f.t.Cleanup(func() {
 		ctx := context.Background()

@@ -1900,6 +1900,7 @@ sensor_pairings.enrollment_token_id
 sensor_pairings.instance_token_id
 sensor_pairings.last_refusal
 sensor_pairings.last_refusal_at
+sensor_pairings.org_hint_tenant_id
 sensor_pairings.platform_nonce
 sensor_pairings.public_key
 sensor_pairings.repair_reason

@@ -106,6 +106,10 @@ Openctem-Protocol: 2
 Content-Type: application/problem+json
 Openctem-Protocol: 2
 {"type":"https://openctem.io/problems/sensor/pairing-not-found","title":"Pairing not found","status":404,"detail":"No open pairing request with this id is bound to this key.","retryable":false}
+## pairing-organization-required
+Content-Type: application/problem+json
+Openctem-Protocol: 2
+{"type":"https://openctem.io/problems/sensor/pairing-organization-required","title":"Organization required","status":403,"detail":"This platform has several organizations: start the sensor with the install command copied from the console (it names the organization), or with a pairing code the console made.","retryable":false}
 ## queue-full
 Content-Type: application/problem+json
 Openctem-Protocol: 2
