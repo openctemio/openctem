@@ -196,8 +196,7 @@ func NewRefusal(target, code string, rule *RuleRef, oneOffDays int) Refusal {
 
 // NewTierRefusal refuses a target whose covering entries allow a lower tier
 // than the probe's (tier_exceeds). rule is the covering entry with the
-// highest ceiling, nil when only a seed or verified domain covers it (they
-// allow t1 at most).
+// highest ceiling (nil when the caller could not name it).
 func NewTierRefusal(target string, rule *RuleRef, tier Tier, oneOffDays int) Refusal {
 	r := NewRefusal(target, RefusalTierExceeds, rule, oneOffDays)
 	for i := range r.Fixes {

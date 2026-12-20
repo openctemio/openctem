@@ -93,7 +93,7 @@ func TestRefuseRunAboveIntensity(t *testing.T) {
 }
 
 // A passive dispatch takes only names in the organization's scope: a name
-// no scope target, seed or verified domain covers is refused (no_entry),
+// no active scope entry covers is refused (no_entry),
 // even when nobody rejected it; the active gate is unchanged.
 func TestResolveDispatchTargets_PassiveRefusesOutOfScope(t *testing.T) {
 	review := shared.NewID()

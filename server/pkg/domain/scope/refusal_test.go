@@ -2,8 +2,8 @@ package scope
 
 import "testing"
 
-// tier_exceeds: raise the covering entry, or (a seed or verified domain
-// covers it) an expiring entry at the needed tier; approvers only.
+// tier_exceeds: raise the covering entry, or an expiring entry at the
+// needed tier; approvers only.
 func TestNewTierRefusal(t *testing.T) {
 	r := NewTierRefusal("app.example.com", &RuleRef{Kind: RuleScopeTarget, ID: "e1", Pattern: "*.example.com"}, TierIntrusive, 0)
 	if r.Code != RefusalTierExceeds || r.Message == "" || len(r.Fixes) != 1 {

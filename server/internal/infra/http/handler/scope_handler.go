@@ -1668,7 +1668,9 @@ type CheckScopeRequest struct {
 
 // ScopeCheckVia is what authorizes an allowed target.
 type ScopeCheckVia struct {
-	// Kind: scope_target, seed, verified_domain or internal (zone-gated).
+	// Kind: scope_target (the active entry that authorizes it) or internal
+	// (a private target, zone-gated). Only active entries authorize: seed
+	// and verified_domain are never sent (kept in the enum for old clients).
 	Kind    string `json:"kind"`
 	ID      string `json:"id,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
@@ -1800,8 +1802,13 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		}
 		pinnedZone = &zid
 	}
+	// A caller who may read scope but not start scans gets the scope
+	// decision alone: no zone routing, so nothing is resolved for them and
+	// no answer tells whether a name resolves. Fail closed: only a caller
+	// who holds a scan permission gets the routed answer.
+	scopeOnly := !scanCaller(ctx)
 	outcome, err := h.dryRun.DryRun(ctx, scansvc.DryRunInput{TenantID: tid, Targets: req.Targets, AssetIDs: assetIDs,
-		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName, ZoneID: pinnedZone})
+		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName, ZoneID: pinnedZone, ScopeOnly: scopeOnly})
 	if err != nil {
 		h.handleServiceError(w, "Scope check", err)
 		return
@@ -1872,7 +1879,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		item.Fixes = scopedom.FilterFixes(ref.Fixes, has)
 		out.Results = append(out.Results, item)
 	}
-	lower, err := h.lowerTiers(ctx, tid, req, tier, out.Results)
+	lower, err := h.lowerTiers(ctx, tid, req, tier, out.Results, scopeOnly)
 	if err != nil {
 		h.handleServiceError(w, "Scope check", err)
 		return
@@ -1893,6 +1900,14 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+// scanCaller reports whether the caller may create or start scans: only
+// then does the scope check route targets over scan zones (which resolves
+// names). Anyone else reads the scope decision alone.
+func scanCaller(ctx context.Context) bool {
+	return middleware.HasPermission(ctx, permission.ScansWrite.String()) ||
+		middleware.HasPermission(ctx, permission.ScansExecute.String())
+}
+
 // lowerTiers finds, for the typed targets refused only for their probe tier,
 // the highest lower tier at which the same gate lets them through: the
 // scan's intensity could be lowered to that. Only when the client asked at
@@ -1900,7 +1915,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 // scanner's own and cannot be lowered). The same dry run, for the same
 // caller and tenant: it tells nothing a check at that tier would not.
 func (h *ScopeHandler) lowerTiers(ctx context.Context, tenantID shared.ID, req CheckScopeRequest, tier int,
-	results []ScopeCheckResult,
+	results []ScopeCheckResult, scopeOnly bool,
 ) (map[string]int, error) {
 	found := map[string]int{}
 	if req.Tier == nil || tier <= int(scopedom.TierPassive) {
@@ -1914,7 +1929,7 @@ func (h *ScopeHandler) lowerTiers(ctx context.Context, tenantID shared.ID, req C
 	}
 	for lt := tier - 1; lt >= int(scopedom.TierPassive) && len(pending) > 0; lt-- {
 		outcome, err := h.dryRun.DryRun(ctx, scansvc.DryRunInput{TenantID: tenantID, Targets: pending,
-			SensorPreference: req.SensorPreference, Tier: lt, Tool: req.ScannerName})
+			SensorPreference: req.SensorPreference, Tier: lt, Tool: req.ScannerName, ScopeOnly: scopeOnly})
 		if err != nil {
 			return nil, err
 		}

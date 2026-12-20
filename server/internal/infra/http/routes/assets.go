@@ -271,8 +271,9 @@ func registerScopeRoutes(
 		// Stats endpoint
 		r.GET("/stats", h.GetStats, middleware.Require(permission.ScopeRead))
 
-		// Check scope endpoint
-		r.POST("/check", h.CheckScope, middleware.Require(permission.ScopeRead))
+		// Check scope endpoint: a dry run of the scan gate over up to 200
+		// targets, limited per member and per organization.
+		r.POST("/check", h.CheckScope, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
 
 		// Scope settings (RFC-054 §6.3). Changing them widens or narrows the
 		// friction on widening: approvers only, with step-up.
