@@ -85,6 +85,7 @@ const (
 	codeEmailUnverifiedAtIDP    apierror.Code = "EMAIL_UNVERIFIED_AT_IDP"
 	codeUseAdminConsole         apierror.Code = "USE_ADMIN_CONSOLE"
 	codeSAMLFailed              apierror.Code = "SAML_FAILED"
+	codeSAMLNoStableID          apierror.Code = "SAML_NO_STABLE_ID"
 	codeOAuthDisabled           apierror.Code = "OAUTH_DISABLED"
 	codeOAuthProviderDisabled   apierror.Code = "OAUTH_PROVIDER_DISABLED"
 	codeOAuthInvalidProvider    apierror.Code = "OAUTH_INVALID_PROVIDER"
@@ -200,6 +201,9 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrUseAdminConsole), http.StatusForbidden, codeUseAdminConsole, "This account signs in on the admin console.", "use_console"},
 	{e(auth.ErrSSODifferentMethod), http.StatusForbidden, codeSSODifferentMethod, "This email is registered with a different sign-in method. Use the method you signed up with.", "different_method"},
 	{e(auth.ErrSSODomainNotAllowed, auth.ErrSSOFederatedDomainUnverified), http.StatusForbidden, codeSSODomainNotAllowed, "Your email domain is not allowed for this organization.", "domain_not_allowed"},
+	// The identity provider sent no immutable user id (persistent NameID):
+	// only its administrator can fix it.
+	{e(auth.ErrSAMLNoStableSubject), http.StatusForbidden, codeSAMLNoStableID, "Your identity provider sent no permanent user ID. Ask your admin to set the SAML NameID format to Persistent.", "saml_no_stable_id"},
 	{e(auth.ErrSSOAwaitingApproval), http.StatusForbidden, codeSSOAwaitingApproval, "Your access to this organization is waiting for an administrator's approval.", "awaiting_approval"},
 	{e(auth.ErrSSONotAMember, auth.ErrSSOFederatedNotMember), http.StatusForbidden, codeSSONotAMember, "You do not have access to this organization. Contact your administrator.", "not_member"},
 	{e(auth.ErrEmailNotAuthoritative), http.StatusForbidden, codeEmailNotAuthoritative, "This provider cannot prove that you own this email address. Sign in with your password, or ask an administrator, and link the provider afterwards.", "link_required"},

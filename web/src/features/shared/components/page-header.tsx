@@ -160,7 +160,7 @@ export function PageHeader({
           on an inner box, so the row never joins the title row. */}
       {description && (
         <div data-slot="page-header-description" className="order-last -mt-2 min-w-0 basis-full">
-          <div className="max-w-3xl text-sm text-muted-foreground text-pretty">
+          <div className="text-sm text-muted-foreground text-pretty">
             {typeof description === 'string' ? (
               <HeaderDescription text={description} />
             ) : (

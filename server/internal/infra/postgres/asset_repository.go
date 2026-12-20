@@ -136,7 +136,15 @@ func (r *AssetRepository) GetByID(ctx context.Context, tenantID, assetID shared.
 	query := r.selectQuery(ctx) + " WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.id = $2"
 
 	row := r.db.QueryRowContext(ctx, query, tenantID.String(), assetID.String())
-	return r.scanAsset(row, assetID)
+	a, err := r.scanAsset(row, assetID)
+	if err != nil && errors.Is(err, asset.ErrAssetNotFound) {
+		// An id of an asset merged into another opens the surviving asset
+		// (same tenant only).
+		if to, ok := resolveAlias(ctx, r.db, tenantID.String(), assetID.String()); ok {
+			return r.scanAsset(r.db.QueryRowContext(ctx, query, tenantID.String(), to), assetID)
+		}
+	}
+	return a, err
 }
 
 // GetByIDs loads the given assets of one tenant in one query, keyed by id.

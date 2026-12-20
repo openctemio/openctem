@@ -28,6 +28,9 @@
 #   - versions.yaml values are versions (vX.Y.Z) or "" where "" is allowed,
 #     and every sensor product section (any section other than platform,
 #     sdk and ci) has its keys (the API's tests check the rest);
+#   - a first-party product (image under ghcr.io/openctemio/) names the
+#     manifest digest of its latest image (digest: sha256:<64 hex>), so the
+#     install snippets pin image:tag@digest;
 #   - server/deploy/VERSION (the tag checkout's install version, written only on
 #     a release branch) is not newer than the newest tag (when tags are
 #     present), except on the release branch that is about to create that tag
@@ -109,6 +112,20 @@ for check in "${CHECKS[@]}"; do
         problem "versions.yaml: $key '$v' is not vX.Y.Z"
       fi ;;
   esac
+done
+
+# A first-party image is pinned by digest in the install snippets: refresh-latest.sh
+# writes the digest with "latest"; a hand edit of one without the other, or a
+# new product without a digest, fails here.
+for prod in "${PRODUCTS[@]}"; do
+  image="$(rel_yaml_get "$MANIFEST" "$prod.image" 2>/dev/null || true)"
+  [[ "$image" == ghcr.io/openctemio/* ]] || continue
+  d="$(rel_yaml_get "$MANIFEST" "$prod.digest" 2>/dev/null || true)"
+  if [[ -z "$d" ]]; then
+    problem "versions.yaml: $prod.digest is missing: the install snippets pin the image by digest (refresh-latest.sh writes it)"
+  elif [[ ! "$d" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    problem "versions.yaml: $prod.digest '$d' is not sha256:<64 hex>"
+  fi
 done
 
 # The platform version is the git tag. The only committed copy is

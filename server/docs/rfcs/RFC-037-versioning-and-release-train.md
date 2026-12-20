@@ -132,6 +132,7 @@ sensor:             # one section per sensor product (§11)
   image: ghcr.io/openctemio/sensor
   install: sensor
   release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml
+  digest: sha256:<64 hex>   # manifest digest of the image at latest; snippets run image:tag@digest
 sdk:
   latest: v0.14.0   # sensors built with an older SDK are "outdated" (informational)
   advisories: ""    # SDK releases with a security advisory: a warning; "" = none
@@ -369,8 +370,13 @@ Go code in `config.go` and the sensor handler.
 - **The catalog is data.** Every top-level section of `versions.yaml` other
   than `platform`, `sdk`, `ci` and `chart` is one sensor product: `product`
   (the token the sensor reports), `latest`, `min`, `image` (no tag), `install`
-  (its install-snippet set) and `release_identity` (the workflow that signs
-  its image). The format stays two levels so the release scripts in every
+  (its install-snippet set), `release_identity` (the workflow that signs
+  its image) and `digest` (the manifest digest of the image at `latest`: the
+  install snippets run `image:tag@digest`, so a tag moved on the registry
+  changes nothing for a new install; `refresh-latest.sh` writes it together
+  with `latest`, `sync-versions.sh --check` fails a first-party product
+  without one, and a digest the release feed supplies replaces it with its
+  release). The format stays two levels so the release scripts in every
   repository keep reading and writing it with `rel_yaml_get`/`rel_yaml_set`.
   (The sensor and sdk-go release workflows bumped `sensor.latest` and
   `sdk.latest` through a pull request here; §12 removed that.)
@@ -510,8 +516,9 @@ second source of truth drifted.
 
 | Threat | Control |
 |---|---|
-| A forged feed points the install snippets at another image | Ed25519 signature by a key pinned in the binary; the image repository always comes from the built-in catalog, the feed carries only a version and a digest |
+| A forged feed points the install snippets at another image | Signature by the release-feed workflow identity pinned in the binary (keyless cosign); the image repository always comes from the built-in catalog, the feed carries only a version and a digest |
 | A replayed or stale feed pushes sensors back to an older release | sequence rollback check, and the effective latest is never below the built-in one |
+| A registry digest that the component's release workflow did not sign is recorded in the feed or in versions.yaml | `feed-components.sh` runs `cosign verify` on every digest against `<release_identity>@refs/tags/<tag>` before recording it; a failure stops the feed build and the cut |
 | A re-pointed tag in the registry | the digest is inside the signed feed and the snippets pin tag and digest, so a different image fails to pull |
 | A withheld feed hides new releases | bounded by the 45-day expiry; the console shows the feed as out of date |
 | Cross-tenant effects | instance-level data from a signed file, no tenant input, routes and gates unchanged |

@@ -275,22 +275,27 @@ policy injected, with a project bot token, once per revision
 request note naming the role ("the security team"), never a value.
 
 
-## 10. Amendment: the built-in policy warns until an organization is judged (2026-12-17)
+## 10. Amendment: the built-in policy warns, except for a frozen set of organizations (2026-12-17, scope fixed 2026-12-20)
 
 A rule that fails pipelines is turned on by whoever needs it, never by
 default. The built-in gate policy (`cirun.BuiltinGatePolicy`) keeps its
 thresholds (new findings of high severity and above, KEV, live secrets) but
-its mode is **warn** for an organization with no verdict on record that the
-built-in enforce mode may have decided: every reason, the fail-closed ones
+its mode is **warn** for every organization except the frozen set below: every reason, the fail-closed ones
 included (no results, a failed capability, too many findings), is reported as
-"would fail" and the run passes. An organization whose pipelines already got
-an enforce verdict not taken from its own saved policy
-(`GateJudgedUnderBuiltin`: a run verdict with `policy.mode = enforce` and
-`policy.source` other than `tenant`) keeps **enforce**: switching it silently
-would let through merges that are blocked today. A warn verdict never counts,
-so an organization on the warn default stays on it; runs are kept 400 days.
-A saved mode (organization, business unit or repository policy) always wins,
-and the verdicts are not read when the organization's own policy sets the
+"would fail" and the run passes. The frozen set is the organizations whose pipelines had already got an
+enforce verdict not taken from their own saved policy before 2026-12-18 UTC
+(a run created before then with `policy.mode = enforce` and `policy.source`
+other than `tenant`): they keep **enforce**, because switching them silently
+would let through merges that are blocked today. The set is decided once per
+organization from those runs and stored on the tenant
+(`tenants.ci_builtin_enforce`; empty until first read); it never grows. A
+policy that turns blocking on for one repository or business unit switches
+only its own scope: it does not make the other repositories of the
+organization block, and its verdicts are never read into the set. (The first
+version derived the set from every enforce verdict, so one repository's
+enforce verdict switched the whole organization for good, and the same
+query read the organization's runs on every evaluation.) A saved mode (organization, business unit or repository policy) always wins,
+and the flag is not read when the organization's own policy sets the
 mode. Without the reader, or when reading fails, the mode is enforce (never a
 silent switch to warn). Re-judging a run (section 9) uses its snapshot, so a
 stored verdict keeps the mode it was judged with. A new policy whose mode is

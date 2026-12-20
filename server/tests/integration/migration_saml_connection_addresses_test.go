@@ -25,6 +25,9 @@ import (
 func TestMigrationSAMLConnectionAddresses(t *testing.T) {
 	const dir = "../../migrations"
 	v := testdb.MigrationVersion(t, dir, "saml_connection_addresses")
+	// The repository also reads a column a later migration adds; it is
+	// applied with this one and removed before this one goes down.
+	later := testdb.MigrationVersion(t, dir, "saml_legacy_email_match")
 	db := testdb.PrivateDatabase(t, "migsaml", dir)
 	testdb.Migrate(t, db, dir, v, v, true)
 	ctx := context.Background()
@@ -56,6 +59,7 @@ func TestMigrationSAMLConnectionAddresses(t *testing.T) {
 	}
 
 	testdb.Migrate(t, db, dir, v, v, false)
+	testdb.Migrate(t, db, dir, later, later, false)
 	check("up")
 
 	// The organization renames itself and another one takes the old slug
@@ -99,6 +103,7 @@ func TestMigrationSAMLConnectionAddresses(t *testing.T) {
 		t.Fatalf("a retired id was reserved again: %s (%v)", r3, err)
 	}
 
+	testdb.Migrate(t, db, dir, later, later, true)
 	testdb.Migrate(t, db, dir, v, v, true)
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
@@ -108,6 +113,7 @@ func TestMigrationSAMLConnectionAddresses(t *testing.T) {
 	// Up again: the taker now holds the slug, so a re-run backfills each
 	// configuration from the organization's slug at that moment.
 	testdb.Migrate(t, db, dir, v, v, false)
+	testdb.Migrate(t, db, dir, later, later, false)
 	if p, err := repo.GetByLegacyPathKey(ctx, "mig-saml-renamed"); err != nil || p.ID().String() != cfgOld {
 		t.Fatalf("up again: %v %v", p, err)
 	}

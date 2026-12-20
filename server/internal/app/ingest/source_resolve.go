@@ -156,6 +156,9 @@ func (p *FindingProcessor) applySourceMitigations(ctx context.Context, tenantID 
 	if items = sourceResolvable(scope, tool, items); len(items) == 0 {
 		return
 	}
+	if items = p.withoutRotationRows(ctx, tenantID, scope, items, output); len(items) == 0 {
+		return
+	}
 	repo, ok := p.repo.(sourceResolver)
 	if !ok {
 		return

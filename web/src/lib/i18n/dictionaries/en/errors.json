@@ -167,6 +167,7 @@
   "errors.auth.REFRESH_TOKEN_REUSED": "Your session was closed for your safety. Sign in again.",
   "errors.auth.REFRESH_TOKEN_REVOKED": "Your session was ended. Sign in again.",
   "errors.auth.SAML_FAILED": "Single sign-on could not be completed. Try again, or contact your administrator.",
+  "errors.auth.SAML_NO_STABLE_ID": "Your identity provider sent no permanent user ID. Ask your admin to set the SAML NameID format to Persistent.",
   "errors.auth.SESSION_EXPIRED": "Your session has expired. Sign in again.",
   "errors.auth.SESSION_LIMIT_REACHED": "You have reached the maximum number of active sessions. Sign out of another device first.",
   "errors.auth.SESSION_NOT_FOUND": "That session was not found.",

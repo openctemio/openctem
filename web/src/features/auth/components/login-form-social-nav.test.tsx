@@ -44,7 +44,6 @@ describe('LoginForm social sign-in navigation', () => {
     vi.mocked(useAuthProviders).mockReturnValue({
       data: {
         social: { google: true, github: false, microsoft: false },
-        sso_env_entra_enabled: false,
       },
     } as ReturnType<typeof useAuthProviders>)
     vi.mocked(useTenantSSOProviders).mockReturnValue({

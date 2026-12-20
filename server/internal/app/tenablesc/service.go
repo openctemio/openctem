@@ -177,6 +177,10 @@ type SyncState struct {
 	// PurgeFrom is the completed, ingested batch whose addresses the next
 	// purge batch removes (its command id).
 	PurgeFrom string `json:"purge_from,omitempty"`
+	// RotationRepositoryIDs are the Tenable.sc repositories the connector's
+	// rotation empties between batches (newest first), as its batch results
+	// name them: a "fixed" row from one never closes a finding.
+	RotationRepositoryIDs []string `json:"rotation_repository_ids,omitempty"`
 	// Reimport is a coverage batch whose import Tenable.sc Blocked (nothing
 	// was imported): the next batch imports that scan result again, with
 	// the blocked batch's targets, once the license guard sees capacity.

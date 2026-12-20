@@ -40,7 +40,7 @@ export default function ConfigurationPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('admin.nav.configuration', 'Configuration')}
           description={t(

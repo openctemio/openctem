@@ -965,3 +965,33 @@ never proof the decision was wrong, so the platform does not reopen it (it
 did before migration `002154`; rows in `finding_decision_suspensions` are that
 history). A report without a trace, or one whose intermediate steps changed,
 raises nothing.
+
+## Merging assets keeps everything
+
+All three asset merges (a person approving a duplicate review, the canonical
+name runner, repository identity) go through `mergeAssetReferences`, which now
+folds the merged asset's own row into the kept row before its children move
+(`internal/infra/postgres/asset_merge_fold.go`). Nothing the merged asset knew
+is dropped:
+
+| Part | Result on the kept asset |
+|---|---|
+| Tags, compliance scope | Union (compliance scope is capped at 20 by a check; the overflow stays in the alias record) |
+| Properties | Deep merge: objects recurse, lists are united, the kept value wins a clash and the other value is recorded as a conflict under its dotted path |
+| Description, classification, environment, sub type, notes, regulatory owner | The kept value stands; an empty one takes the merged value; a different merged value is recorded as a conflict |
+| Criticality, owner, exposure, data classification | The per-source records move with the asset and the organization's reconciliation policy decides again, so a person's edit wins; with no source record the stronger value stands (highest criticality, most exposed, highest classification) |
+| Crown jewel, internet-accessible, personal / health data flags | Either side true gives true |
+| First seen, discovered | Earliest; last seen: latest |
+| Relationships, findings, owners, ports, about 90 child tables | Moved (`asset_merge_plan.go`) |
+| State history | Copied onto the kept asset (the table refuses updates) with `merged_from_asset_id` in its metadata |
+
+The merged asset's id becomes an alias: `asset_aliases` holds `alias_id`,
+the surviving `asset_id`, the whole merged row, its per-source records and
+owners (`snapshot`), and the clashes above (`conflicts`). `AssetRepository.GetByID`
+opens the surviving asset for an alias id, in the same tenant only. Merging an
+asset that has aliases re-points them at the new survivor, so chains resolve in
+one step. The existing `asset_merge_log` and audit entries are unchanged.
+
+Not built yet: an "Undo merge" within 30 days. The alias record holds the
+snapshot it needs, but re-splitting the moved children needs a per-row move map
+that is not recorded yet.

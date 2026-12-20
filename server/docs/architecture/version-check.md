@@ -108,7 +108,7 @@ repository:
   (`none` turns the comparison off).
 - **Baseline refresh.** `cut-release.sh` moves every component's `latest`
   forward on the release branch of a train, from the same public release
-  lists (`refresh-latest.sh`, the rule of `feed-components.sh`), and copies it
+  lists (`refresh-latest.sh`, the rule of `feed-components.sh`, which also checks each image's signature), and copies it
   to its consumers (`sync-versions.sh`); the post-release merge brings it to
   develop. Nobody opens a pull request to bump a `latest`. A component that
   cannot be read keeps its value with a warning. A hotfix keeps its tag's
@@ -184,7 +184,17 @@ The workflow `.github/workflows/release-feed.yml` runs on every release (called
 by `release.yml`, which grants it `id-token: write`), every 6 hours (new sensor, SDK and CI runner releases reach the feed
 within that time, and the feed never expires between releases) and by hand.
 `feed-components.sh` picks, for each component, the newest stable release
-whose image tag is published and records the image digest; it reads only
+whose image tag is published and records the image digest, but only after
+`cosign verify` accepts that digest for the component's own release workflow at
+the release tag (`<release_identity>@refs/tags/<tag>`, issuer GitHub Actions).
+The identity is the `release_identity` of the component's section in
+`versions.yaml`; the CI runner's (`openctemio/ci`, `images.yml`) is named in the
+script. An image that is unsigned, signed by another workflow or signed for
+another tag fails the run (exit 3) with the image named, so nothing is recorded
+or signed; `refresh-latest.sh` runs the same script and stops the cut on that
+failure instead of keeping the old value. A release whose signing job has not
+finished yet fails the same way: the next run (every 6 hours) picks it up. The
+script reads only
 public release lists and public images, so the sensor, connector,
 sdk-go and ci repositories need no step and no secret. A component it cannot resolve fails
 the run (the previous feed stays published). Three jobs: `build` (read-only: the payload), `sign` (the only job with

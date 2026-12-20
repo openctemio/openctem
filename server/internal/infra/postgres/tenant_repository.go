@@ -2310,3 +2310,51 @@ func (r *TenantRepository) CountOrganizations(ctx context.Context) (int, error) 
 	}
 	return n, nil
 }
+
+// OrganizationIDBySlug returns the organization with this slug (never the
+// system tenant); false when there is none (sensorpairing.OrganizationResolver).
+func (r *TenantRepository) OrganizationIDBySlug(ctx context.Context, slug string) (shared.ID, bool, error) {
+	var id string
+	err := r.db.QueryRowContext(ctx, `SELECT id FROM tenants WHERE slug = $1 AND id <> $2::uuid`,
+		slug, tenant.SystemTenantID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return shared.ID{}, false, nil
+	}
+	if err != nil {
+		return shared.ID{}, false, fmt.Errorf("organization by slug: %w", err)
+	}
+	tid, err := shared.IDFromString(id)
+	if err != nil {
+		return shared.ID{}, false, err
+	}
+	return tid, true, nil
+}
+
+// SoleOrganizationID returns the installation's organization when it has
+// exactly one (the system tenant is not one); false otherwise.
+func (r *TenantRepository) SoleOrganizationID(ctx context.Context) (shared.ID, bool, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id FROM tenants WHERE id <> $1::uuid LIMIT 2`, tenant.SystemTenantID)
+	if err != nil {
+		return shared.ID{}, false, fmt.Errorf("sole organization: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return shared.ID{}, false, fmt.Errorf("sole organization: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return shared.ID{}, false, fmt.Errorf("sole organization: %w", err)
+	}
+	if len(ids) != 1 {
+		return shared.ID{}, false, nil
+	}
+	tid, err := shared.IDFromString(ids[0])
+	if err != nil {
+		return shared.ID{}, false, err
+	}
+	return tid, true, nil
+}

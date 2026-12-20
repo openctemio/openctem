@@ -141,3 +141,36 @@ func TestTighten_NeverLoosensResolvedPolicy(t *testing.T) {
 		t.Fatalf("file loosened: %v", Loosens(base, got))
 	}
 }
+
+// Blocking switched on for one repository applies to that repository only:
+// the policies of another repository are never part of a resolution, so a
+// repository whose only policy says nothing about the mode keeps the
+// built-in warn default, and the built-in mode itself is unchanged.
+func TestResolve_RepositoryBlockingStaysInItsRepository(t *testing.T) {
+	now := time.Now()
+	builtin := BuiltinGatePolicy(false)
+	repoA := layer(ScopeRepository, []string{FieldMode}, func(p *GatePolicy) { p.Mode = ModeEnforce })
+
+	a := ResolveOn(builtin, []GatePolicy{repoA}, now)
+	if a.Policy.Mode != ModeEnforce || a.Source != ScopeRepository {
+		t.Fatalf("repository A: %s from %s", a.Policy.Mode, a.Source)
+	}
+	// Repository B has no policy of its own: only the built-in applies.
+	b := ResolveOn(builtin, nil, now)
+	if b.Policy.Mode != ModeWarn || b.Source != ScopeDefault {
+		t.Fatalf("repository B: %s from %s", b.Policy.Mode, b.Source)
+	}
+	// A repository policy that sets only a severity does not turn blocking on.
+	sev := layer(ScopeRepository, []string{FieldFailOnSeverity}, func(p *GatePolicy) { p.FailOnSeverity = "low" })
+	if c := ResolveOn(builtin, []GatePolicy{sev}, now); c.Policy.Mode != ModeWarn {
+		t.Fatalf("severity-only repository policy: %s", c.Policy.Mode)
+	}
+	// The frozen set keeps enforce for its repositories without a policy.
+	if d := ResolveOn(BuiltinGatePolicy(true), nil, now); d.Policy.Mode != ModeEnforce {
+		t.Fatalf("frozen set: %s", d.Policy.Mode)
+	}
+	// Defaults stay non-blocking.
+	if BuiltinGatePolicy(false).Mode != ModeWarn {
+		t.Fatal("built-in default is not warn")
+	}
+}

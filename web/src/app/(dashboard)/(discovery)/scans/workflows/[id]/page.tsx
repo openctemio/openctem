@@ -664,9 +664,7 @@ export default function WorkflowBuilderPage({ params }: PageProps) {
                   title={
                     blockingIssues > 0
                       ? t('workflowStages.builder.publishBlocked')
-                      : hasDraft
-                        ? t('workflowStages.builder.publishReady')
-                        : t('workflowStages.builder.publishNothing')
+                      : t('workflowStages.builder.publishReady')
                   }
                 >
                   {isPublishing ? (

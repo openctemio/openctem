@@ -9,7 +9,7 @@ export default function ScanWindowsSettingsPage() {
   const { t } = useTranslation()
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('settings.item.scan-windows', 'Scan windows')}
           description={t(

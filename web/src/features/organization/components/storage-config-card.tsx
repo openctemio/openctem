@@ -328,7 +328,7 @@ export const StorageConfigSection = forwardRef<StorageConfigHandle, StorageConfi
                 )}
               </SettingsField>
             </SettingsFieldGrid>
-            <p className="max-w-[58ch] text-dense text-muted-foreground text-pretty">
+            <p className="text-dense text-muted-foreground text-pretty">
               {t(
                 'org.storage.switchNote',
                 'Files already stored stay readable after a switch: each file remembers which provider holds it.'

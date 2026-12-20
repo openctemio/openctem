@@ -43,7 +43,7 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 	// without wiring the handler used to make the UI render Google/GitHub
 	// buttons whose authorize call 404s.
 	oauthRoutesLive := h.OAuth != nil
-	authProvidersHandler := handler.NewAuthProvidersHandler(cfg.OAuth, cfg.Auth.EntraSSO, oauthRoutesLive, log).
+	authProvidersHandler := handler.NewAuthProvidersHandler(cfg.OAuth, oauthRoutesLive, log).
 		WithTenantCreationMode(tenantCreationModeOf(cfg.Auth)).
 		WithRegistrationEnabled(cfg.Auth.SignupOpen()).
 		WithPasswordPolicy(cfg.Auth)

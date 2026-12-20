@@ -6,6 +6,7 @@ package middleware
 // the sign-in steps included and any route added later, is covered.
 
 import (
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -89,20 +90,48 @@ func OnlyAdminAPIRequest(r *http.Request) bool {
 	return true
 }
 
+// AdminNetworkOption adjusts the console network check.
+type AdminNetworkOption func(*adminNetworkPolicy)
+
+type adminNetworkPolicy struct {
+	allowed   []netip.Prefix
+	denyPeers []netip.Prefix
+}
+
+// WithDeniedPeers refuses console requests whose TCP peer is in peers and is
+// not a trusted proxy (ADMIN_DENY_PEER_CIDRS), whatever client address that
+// peer would otherwise stand for. It is meant for the deployment's own
+// internal networks: a relay there (a container's port proxy, another
+// service of the stack) carries other clients' traffic under a private
+// address, so its address says nothing about where the request came from.
+func WithDeniedPeers(peers []netip.Prefix) AdminNetworkOption {
+	return func(p *adminNetworkPolicy) { p.denyPeers = peers }
+}
+
+func newAdminNetworkPolicy(allowed []netip.Prefix, opts []AdminNetworkOption) adminNetworkPolicy {
+	p := adminNetworkPolicy{allowed: allowed}
+	for _, o := range opts {
+		o(&p)
+	}
+	return p
+}
+
 // AdminNetworkGate refuses console requests whose client address (the TCP
 // peer, or X-Forwarded-For from a trusted proxy, as everywhere else) is not in
-// allowed. Any reading of the path that reaches the console counts (see
-// MayBeAdminAPIRequest). An address that cannot be parsed is refused. Other
-// paths pass. RequireAdminNetwork applies the same check inside the console's
-// own routes.
-func AdminNetworkGate(allowed []netip.Prefix, log *logger.Logger) func(http.Handler) http.Handler {
+// allowed, and (WithDeniedPeers) those whose TCP peer is a denied peer that is
+// not a trusted proxy. Any reading of the path that reaches the console counts
+// (see MayBeAdminAPIRequest). An address that cannot be parsed is refused.
+// Other paths pass. RequireAdminNetwork applies the same check inside the
+// console's own routes.
+func AdminNetworkGate(allowed []netip.Prefix, log *logger.Logger, opts ...AdminNetworkOption) func(http.Handler) http.Handler {
+	policy := newAdminNetworkPolicy(allowed, opts)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !MayBeAdminAPIRequest(r) {
 				next.ServeHTTP(w, r)
 				return
 			}
-			refuseOutsideAdminNetwork(allowed, log, next).ServeHTTP(w, r)
+			refuseOutsideAdminNetwork(policy, log, next).ServeHTTP(w, r)
 		})
 	}
 }
@@ -110,16 +139,26 @@ func AdminNetworkGate(allowed []netip.Prefix, log *logger.Logger) func(http.Hand
 // RequireAdminNetwork is the console network check for the console's routes
 // themselves (defense in depth behind AdminNetworkGate): every request it
 // sees was routed to the console, whatever its raw path looked like.
-func RequireAdminNetwork(allowed []netip.Prefix, log *logger.Logger) func(http.Handler) http.Handler {
+func RequireAdminNetwork(allowed []netip.Prefix, log *logger.Logger, opts ...AdminNetworkOption) func(http.Handler) http.Handler {
+	policy := newAdminNetworkPolicy(allowed, opts)
 	return func(next http.Handler) http.Handler {
-		return refuseOutsideAdminNetwork(allowed, log, next)
+		return refuseOutsideAdminNetwork(policy, log, next)
 	}
 }
 
-func refuseOutsideAdminNetwork(allowed []netip.Prefix, log *logger.Logger, next http.Handler) http.Handler {
+func refuseOutsideAdminNetwork(policy adminNetworkPolicy, log *logger.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if peer, denied := deniedAdminPeer(policy.denyPeers, r); denied {
+			if log != nil {
+				log.Warn("admin console request through an internal relay that is not a trusted proxy (ADMIN_DENY_PEER_CIDRS)",
+					"peer_ip", peer, "path", r.URL.Path)
+			}
+			apierror.New(http.StatusForbidden, CodeAdminNetworkNotAllowed,
+				"The platform console is not reachable from this network").WriteJSON(w)
+			return
+		}
 		ip := ClientIP(r)
-		if adminNetworkAllowed(allowed, ip) {
+		if adminNetworkAllowed(policy.allowed, ip) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -129,6 +168,33 @@ func refuseOutsideAdminNetwork(allowed []netip.Prefix, log *logger.Logger, next 
 		apierror.New(http.StatusForbidden, CodeAdminNetworkNotAllowed,
 			"The platform console is not reachable from this network").WriteJSON(w)
 	})
+}
+
+// deniedAdminPeer reports whether the request's TCP peer is in denyPeers and
+// is not a trusted proxy (SERVER_TRUSTED_PROXIES). An unparseable peer is
+// left to the allow-list check, which refuses it.
+func deniedAdminPeer(denyPeers []netip.Prefix, r *http.Request) (string, bool) {
+	if len(denyPeers) == 0 {
+		return "", false
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	a, err := netip.ParseAddr(host)
+	if err != nil {
+		return "", false
+	}
+	a = a.Unmap()
+	if trustedProxies != nil && trustedProxies.Contains(net.IP(a.AsSlice())) {
+		return "", false
+	}
+	for _, p := range denyPeers {
+		if p.Contains(a) {
+			return a.String(), true
+		}
+	}
+	return "", false
 }
 
 func adminNetworkAllowed(allowed []netip.Prefix, ip string) bool {

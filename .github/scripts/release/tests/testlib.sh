@@ -109,6 +109,7 @@ sensor:
   image: ghcr.io/openctemio/sensor
   install: sensor
   release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml
+  digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 connector-tenable:
   product: openctemio-connector-tenable
   latest: v0.1.0
@@ -116,6 +117,7 @@ connector-tenable:
   image: ghcr.io/openctemio/connector-tenable
   install: connector-tenable
   release_identity: https://github.com/openctemio/connector-tenable/.github/workflows/images.yml
+  digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 sdk:
   latest: v0.14.0
   min: ""
@@ -147,7 +149,8 @@ YAML
 # a cut never reads the real release lists. `gh release list -R <repo>` prints
 # DIR/releases/<repo name>.json ("[]" when absent: no release); `docker buildx
 # imagetools inspect <image:tag>` answers with the digest in
-# DIR/images/<image:tag with / and : as _>. Any other gh command fails.
+# DIR/images/<image:tag with / and : as _>. Any other gh command fails. A
+# cosign stub verifies everything unless DIR/cosign-fail exists.
 stub_release_lists() {
   local d="$1"
   mkdir -p "$d/bin" "$d/releases" "$d/images"
@@ -168,6 +171,14 @@ f="$STUB_DIR/images/$(tr '/:' '__' <<<"${4:-}")"
 [[ -f "$f" ]] || exit 1
 printf '{"digest":"%s"}\n' "$(cat "$f")"
 STUB
-  chmod +x "$d/bin/gh" "$d/bin/docker"
+  # cosign: verifies every image unless DIR/cosign-fail exists; every
+  # call is appended to DIR/cosign.log.
+  cat >"$d/bin/cosign" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_DIR/cosign.log"
+[[ -f "$STUB_DIR/cosign-fail" ]] && { echo "Error: no matching signatures" >&2; exit 1; }
+exit 0
+STUB
+  chmod +x "$d/bin/gh" "$d/bin/docker" "$d/bin/cosign"
   export STUB_DIR="$d" PATH="$d/bin:$PATH" GH_RETRY_ATTEMPTS=1
 }

@@ -27,8 +27,7 @@
 # One code pairs one sensor: for many sensors use an enrollment token.
 ---
 # The sensor's data: state/ (its identity and the API key it renews on its
-# own; the Secret above keeps the key it was installed with, which a renewal
-# retires), outbox/ (results that cannot be delivered yet) and content/ (the
+# own), outbox/ (results that cannot be delivered yet) and content/ (the
 # scanner content cache, re-downloadable). Keep it; back it up like a
 # credential.
 apiVersion: v1
@@ -83,7 +82,7 @@ spec:
           localhostProfile: openctem/sensor-seccomp.json
       containers:
         - name: sensor
-          image: ghcr.io/openctemio/sensor:SENSOR_TAG
+          image: ghcr.io/openctemio/sensor:SENSOR_TAG@SENSOR_DIGEST
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -93,6 +92,13 @@ spec:
           env:
             - name: SENSOR_API_URL
               value: "https://openctem.example.com"
+            # The node this pod runs on: the sensor asks for it as its name,
+            # so the approver sees which machine it is (the pod's own host
+            # name is a generated pod name).
+            - name: SENSOR_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
             - name: SENSOR_PAIRING_CODE
               value: "ABCD-2345"
             - name: SENSOR_LOCAL_POLICY

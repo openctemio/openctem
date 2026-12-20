@@ -22,7 +22,7 @@ export default function AssetSourcesSettingsPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('assetSources.title', 'Asset sources')}
           description={t(

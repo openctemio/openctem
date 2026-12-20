@@ -126,11 +126,11 @@ func NewServer(cfg *config.Config, log *logger.Logger, opts ...ServerOption) *Se
 		middleware.ConcurrencyLimit(cfg.Server.MaxConcurrentRequests), // Limit concurrent requests
 		middleware.RequestID(),       // Add request ID early
 		middleware.ClientIPContext(), // Client IP (trusted proxies only) for services that record it
-		middleware.AdminNetworkGate(cfg.AdminPlane.AllowedPrefixes(), log), // Console only from ADMIN_ALLOWED_CIDRS
-		middleware.ContextLogger(log),                                      // Inject request-scoped logger into context
-		middleware.SecurityHeadersWithConfig(securityCfg),                  // Security headers with HSTS
-		middleware.CORSWithEnvironment(&cfg.CORS, cfg.App.Env),             // CORS with environment-aware config
-		middleware.BodyLimit(cfg.Server.MaxBodySize),                       // Limit request body size (10MB default)
+		middleware.AdminNetworkGate(cfg.AdminPlane.AllowedPrefixes(), log, middleware.WithDeniedPeers(cfg.AdminPlane.DeniedPeerPrefixes())), // Console only from ADMIN_ALLOWED_CIDRS, never through an internal relay
+		middleware.ContextLogger(log),                          // Inject request-scoped logger into context
+		middleware.SecurityHeadersWithConfig(securityCfg),      // Security headers with HSTS
+		middleware.CORSWithEnvironment(&cfg.CORS, cfg.App.Env), // CORS with environment-aware config
+		middleware.BodyLimit(cfg.Server.MaxBodySize),           // Limit request body size (10MB default)
 		rateLimitMw, // Rate limiting
 		middleware.TimeoutWithLogger(cfg.Server.RequestTimeout, log), // Per-request timeout (+ panic recovery inside its goroutine)
 		middleware.LoggerWithConfig(log, middleware.LoggerConfig{

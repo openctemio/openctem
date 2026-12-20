@@ -28,10 +28,20 @@ interface SettingsSectionProps {
 
 /**
  * The frame every section of a settings column shares: a hairline and 16px
- * above every section but the first. `DangerZone` uses it too.
+ * above every section but the first. `DangerZone` uses it too. Inside a
+ * form-width page on a wide main area the section is two columns, its
+ * heading (`data-slot="settings-section-head"`) beside its rows
+ * (`data-slot="settings-section-body"`): globals.css, "Page widths".
  */
 export const SETTINGS_SECTION_FRAME =
   '@container min-w-0 border-t border-border-subtle pt-4 first:border-t-0 first:pt-0'
+
+/**
+ * The rows of a framed section. The rows' width rules (`@[45rem]:`) read
+ * this box, so they follow the rows' own column when the heading stands
+ * beside them.
+ */
+export const SETTINGS_SECTION_BODY = '@container min-w-0'
 
 /**
  * The actions box of a section heading. It may shrink to the column (no
@@ -80,15 +90,14 @@ export function SettingsSection({
         data-testid={testId}
         className={cn(SETTINGS_SECTION_FRAME, className)}
       >
-        <div className={SETTINGS_SECTION_HEAD}>
+        <div data-slot="settings-section-head" className={SETTINGS_SECTION_HEAD}>
           <div className={SETTINGS_SECTION_TITLE}>
             <h2 id={id} className="text-section">
               {title}
             </h2>
+            {/* The reading measure is the one global rule (globals.css). */}
             {description && (
-              <p className="max-w-[58ch] text-dense text-muted-foreground text-pretty">
-                {description}
-              </p>
+              <p className="text-dense text-muted-foreground text-pretty">{description}</p>
             )}
             {/* Under the description, aligned with it: beside it, the note
                 floated in a middle column that lined up with nothing. */}
@@ -96,7 +105,11 @@ export function SettingsSection({
           </div>
           {actions && <div className={SETTINGS_SECTION_ACTIONS}>{actions}</div>}
         </div>
-        {children}
+        {children != null && (
+          <div data-slot="settings-section-body" className={SETTINGS_SECTION_BODY}>
+            {children}
+          </div>
+        )}
       </section>
     )
   }

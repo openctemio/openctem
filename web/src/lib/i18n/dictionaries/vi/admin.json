@@ -2102,6 +2102,8 @@
   "admin.samlConfigForm.idpSsoUrl": "URL SSO của IdP",
   "admin.samlConfigForm.import": "Nhập",
   "admin.samlConfigForm.legacyAddress": "Kết nối này đang dùng địa chỉ cũ và vẫn hoạt động bình thường. Kết nối mới sẽ có địa chỉ cố định, không đổi khi đổi tên tổ chức.",
+  "admin.samlConfigForm.legacyEmailMatchBody": "Tại nhà cung cấp danh tính. Đăng nhập không có mã người dùng cố định sẽ bị từ chối.",
+  "admin.samlConfigForm.legacyEmailMatchTitle": "Đặt NameID format là Persistent",
   "admin.samlConfigForm.loginUrlSpInitiated": "URL đăng nhập (khởi tạo từ SP)",
   "admin.samlConfigForm.member": "Thành viên",
   "admin.samlConfigForm.metadataEntityId": "Metadata / Entity ID",

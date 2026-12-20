@@ -256,7 +256,10 @@
               "system": "tenable_sc",
               "id": "plugin:150100"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -282,7 +285,10 @@
               "system": "tenable_sc",
               "id": "plugin:150101"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -316,7 +322,10 @@
               "system": "tenable_sc",
               "id": "plugin:150102"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -342,7 +351,10 @@
               "system": "tenable_sc",
               "id": "plugin:150103"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -368,7 +380,10 @@
               "system": "tenable_sc",
               "id": "plugin:150212"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -394,7 +409,10 @@
               "system": "tenable_sc",
               "id": "plugin:150213"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -420,7 +438,10 @@
               "system": "tenable_sc",
               "id": "plugin:150214"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -446,7 +467,10 @@
               "system": "tenable_sc",
               "id": "plugin:150215"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -472,7 +496,10 @@
               "system": "tenable_sc",
               "id": "plugin:150216"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -498,7 +525,10 @@
               "system": "tenable_sc",
               "id": "plugin:150217"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         }
       ],
       "relationships": [
@@ -812,7 +842,10 @@
               "system": "tenable_sc",
               "id": "plugin:150100"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -838,7 +871,10 @@
               "system": "tenable_sc",
               "id": "plugin:150103"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -864,7 +900,10 @@
               "system": "tenable_sc",
               "id": "plugin:150212"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -890,7 +929,10 @@
               "system": "tenable_sc",
               "id": "plugin:150213"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -916,7 +958,10 @@
               "system": "tenable_sc",
               "id": "plugin:150214"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -942,7 +987,10 @@
               "system": "tenable_sc",
               "id": "plugin:150215"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -968,7 +1016,10 @@
               "system": "tenable_sc",
               "id": "plugin:150216"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -994,7 +1045,10 @@
               "system": "tenable_sc",
               "id": "plugin:150217"
             }
-          ]
+          ],
+          "properties": {
+            "tenable_repository_id": "5"
+          }
         },
         {
           "type": "vulnerability",
@@ -1026,7 +1080,8 @@
             }
           ],
           "properties": {
-            "tenable_previously_mitigated": true
+            "tenable_previously_mitigated": true,
+            "tenable_repository_id": "5"
           }
         }
       ],

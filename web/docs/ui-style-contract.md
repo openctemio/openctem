@@ -157,6 +157,60 @@ text-muted-foreground`), 16 px above, 8 px below; folds away on the rail.
 | Scale step 6                              | `--sp-6`       | 24  |
 | Scale step 8                              | `--sp-8`       | 32  |
 
+### Page widths
+
+| Context                                                                       | Token               | px   |
+| ----------------------------------------------------------------------------- | ------------------- | ---- |
+| Form page: the column (settings, the account pages, one record's form)        | `--page-form`       | 1024 |
+| Form page on a wide main area: the section headings' column beside the rows   | `--page-form-aside` | 288  |
+| Wide page (an editor or a wizard with its own side column); a form page, wide | `--page-wide`       | 1344 |
+| Main area from which a form page is wide (a 1920 px screen with the sidebar)  | `--page-wide-from`  | 1408 |
+| Reading page (legal text, `StaticArticle`)                                    | `--page-prose`      | 720  |
+| Reading measure: where a paragraph or a hint wraps, whatever its text size    | `--measure`         | 640  |
+
+One width system for both apps (design note: `docs/ui/page-widths.md`). A page
+declares its width on its outer `PageStack` (`width="full" | "form" | "wide" |
+"prose"`); the rules are in `src/app/globals.css` ("Page widths"), so no page
+sets a `max-w-*` of its own:
+
+- **`full`** (the default): lists, tables, queues, dashboards, graphs,
+  overviews and record pages use the whole main area at every width. Wide
+  screens show more rows, columns, widgets and cards, never a column in a
+  corner.
+- **`form`**: settings pages (`SettingsPage` declares it), the account pages
+  and a single record's form are one column, **centred** in the main area, so
+  the empty room is shared on both sides instead of being one strip on the
+  right. Its header, banners, notices and sections share the column's two
+  edges: a section's hairline, a table, a card and the header's actions all
+  end at the column's end. From a main area of `--page-wide-from` the column
+  is `--page-wide` and every settings section stands its heading (title,
+  description, actions) in the `--page-form-aside` column beside its rows,
+  which keep the `--page-form` width so a switch or a button stays near its
+  label. Below that the heading is above its rows.
+- **`wide`**: an editor or a wizard with its own side column (the finding
+  and template editors), centred at `--page-wide`; its sticky action bar keeps
+  to the same column (`max-w-page-wide`).
+- **`prose`**: a reading page, centred at `--page-prose`.
+- **One reading measure.** A paragraph, a hint, a description and muted help
+  text wrap at `--measure`, a rem value, so a 12 px hint and a 14 px paragraph
+  end at the same edge. It is one rule in `globals.css` (base layer); a page
+  never adds a per-paragraph `max-w-[..ch]`, `max-w-prose` or `max-w-2xl`. A
+  list that is not a paragraph (`ul`) takes `max-w-measure`.
+- **Notices line up with the page.** A notice in the page (`Alert`) is as
+  wide as the column it sits in, at every width. The shell's notices (platform
+  notices, support access, an ownership invitation, the vulnerability data
+  notice, the console's update and emergency notices) use the page's gutter
+  (`PAGE_GUTTER`) and the page's column (`ShellNoticeFrame`,
+  `data-slot="page-notice-frame"`): over a form page they end where the form
+  ends, over a list they span the list.
+- **Section rows** (a title and description at the start, actions at the
+  end) span their column: the actions end at the column's end, the text wraps
+  at the measure.
+- Deliberate exceptions: entry pages without the app shell (`max-w-entry`,
+  "Entry pages"), the console's full-screen security-key gate (an entry page
+  in the console), dialogs and sheets (`size`), popups, and the detail page
+  grid ("Detail pages", wide screens: its own panel and rail widths).
+
 ### Row density
 
 | Density                                    | Token                                       | px  |
@@ -1200,8 +1254,8 @@ settings page (`SettingsPage`; the frame owns the one width), the groups in
 (`@/features/shared`, `index-grid.tsx`):
 
 - the groups one under the other, and two side by side once the content is
-  80rem wide (a 1920 px screen with the sidebar), each as tall as its own
-  links;
+  80rem wide (the form column on a wide main area, a 1920 px screen with the
+  sidebar), each as tall as its own links;
 - a group's links in as many columns as fit, at least 14rem each: 1 on a
   phone, 2 to 3 at 1280 and 1440, 3 to 4 per group at 1920 and up, never
   three narrow columns beside an empty half of the page;
@@ -1211,21 +1265,25 @@ settings page (`SettingsPage`; the frame owns the one width), the groups in
 
 Every settings page is built from the same parts (`@/features/shared`):
 
-- **`SettingsPage`** is the frame: `Main`, `PageStack`, the `PageHeader` (the
-  only h1; the phone bar repeats it once it scrolls away) and one column of
-  sections at the one settings width (`--settings-col`, class `max-w-settings`),
-  16px apart, for forms and lists alike: a page never sets its own width. It also draws the three states every page shares: `state="loading"`
+- **`SettingsPage`** is the frame: `Main`, `PageStack width="form"` (see
+  "Page widths" in Sizes: one centred column, its headings beside the rows on
+  a wide main area), the `PageHeader` (the only h1; the phone bar repeats it
+  once it scrolls away) and one column of sections, 16px apart, for forms and
+  lists alike: a page never sets its own width. It also draws the three states every page shares: `state="loading"`
   (header and skeleton rows), `state="error"` (the failure with Retry; saved
   values are never replaced by defaults) and `readOnly` (the "View only"
   notice; the page disables its own controls). A settings page that is a list
-  uses the list kit unchanged inside the same column. The header shares the
-  column: its actions end where the sections end.
+  uses the list kit unchanged inside the same column. The header, banners and
+  notices share the column: its actions end where the sections end.
 - **`SettingsSection framed`** is a section: no card and no fill, a hairline
-  above every section but the first, the title (`text-section`), one line of
-  description, an optional quiet `meta` note ("Last changed by ...") and
-  actions. The title keeps a 12rem basis, so a chevron, a switch or one short
-  button stays on the title line of a phone; only actions that do not fit
-  (two long buttons) wrap under it. Its children draw their own dividers:
+  above every section but the first, the heading (`settings-section-head`:
+  the title (`text-section`), one line of description, an optional quiet `meta` note ("Last changed by ...") and
+  actions) and the rows (`settings-section-body`). The title keeps a 12rem
+  basis, so a chevron, a switch or one short button stays on the title line
+  of a phone; only actions that do not fit (two long buttons) wrap under it.
+  On a wide main area the heading stands beside the rows and the first row
+  draws no hairline of its own (the section's is above both). Its children
+  draw their own dividers:
   - `SettingsRow`: one setting per line, label and hint at the start, the
     control at the end. Below 45rem a switch or a short button stays at the
     end of the label's first line (the text keeps a 13rem basis); a control
@@ -1876,17 +1934,18 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
 - Wide screens: content never stretches to the window. The base layer
   (`src/app/globals.css`) caps a paragraph, muted help text (not a muted flex
   or grid row) and a card, notice, dialog or sheet description at a reading
-  measure (`--measure`, 75ch), a one-line field, select or combobox (and the
+  measure (`--measure`, 40rem whatever the text size; see "Page widths" in Sizes), a one-line field, select or combobox (and the
   relative box of a field with a button drawn inside it) at `--field-max`
   (40rem) and a multi-line field at `--field-max-multiline` (60rem). Any `max-w-*` on the element wins (a banner
   whose text pushes its button to the far end passes `max-w-none`); a
   truncated or clamped line is not capped. Tables, lists and the page frame
-  keep the full width; a form page uses the settings column. The layout
+  keep the full width; a form page uses the form column. The layout
   matrix fails a text line or a field wider than 960 px, or a rail 400 px
   from its content, from 1900 px up.
-- A notice (`Alert`) is as wide as its column up to 56rem, and from 1536 px
-  it stops there: its sentences use the box's width, never a capped line
-  inside a wider box, and never one line wider than the 960 px rule above.
+- A notice (`Alert`) is as wide as its column at every width, so its edges
+  line up with the page's blocks ("Page widths"). Its sentences use the box's
+  width up to `--field-max-multiline` (60rem), never one line wider than the
+  960 px rule above.
 - Wide screens (1920, 2048 and 2560 px) use the width for content, not for
   margins: lists show more columns and fuller titles (column sizing by
   content, §3), card and link grids add columns (`auto-fill` with a minimum

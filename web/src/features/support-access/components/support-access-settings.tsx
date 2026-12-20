@@ -138,7 +138,7 @@ export function SupportAccessSettings({
 
   if (!canRead) {
     return (
-      <PageStack>
+      <PageStack width="form">
         {header}
         <Alert>
           <AlertCircle className="size-4" />
@@ -151,7 +151,7 @@ export function SupportAccessSettings({
   }
 
   return (
-    <PageStack>
+    <PageStack width="form">
       {header}
       <Card>
         <CardHeader>

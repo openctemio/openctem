@@ -1131,9 +1131,16 @@ compose file):
   `sensor` is `<format>.tmpl`, another set is `<set>-<format>.tmpl` and may
   ship only some formats; the others come back empty). A collector always gets
   the collector's set. The response's `product` says which.
-- **Image** the product's `image` with its `latest` tag, never `latest`;
-  `SENSOR_IMAGE` replaces the scanning sensor's repository (a mirror). The
-  response's `image` says which. A product set with a `release_identity` shows
+- **Image** the product's `image` with its `latest` tag, never `latest`, and
+  its manifest digest (`image:tag@sha256:...`, from `versions.yaml` `digest` or
+  the signed release feed): the container runtime refuses an image that is not
+  the one the release named. `SENSOR_IMAGE` replaces the scanning sensor's
+  repository (a mirror, pinned by tag only). The response's `image` says which.
+- **Host name** the Docker and Compose snippets give the container this host's
+  name (`--hostname "$(hostname)"`; Compose reads `OPENCTEM_HOST_NAME`, which the
+  snippet sets to `$(hostname)` on the `docker compose up` line), and the
+  Kubernetes snippet asks for the node name as the sensor's name, so the
+  approver sees the machine, not a container id. A product set with a `release_identity` shows
   the `cosign verify` command for that release.
 - **URL** `SENSOR_PUBLIC_API_URL`, else `APP_URL` (`api_url` in the response).
 - **Key** only when the caller passes the freshly issued key in
@@ -2322,8 +2329,11 @@ already claimed for it: acknowledged, lease and epoch set, in one
 tenant, pinning, zone, tool and capability gates. Scans are capped at the
 sensor's effective max jobs minus the scans it holds, counted from the
 commands, and at a fresh reported `slots_free`. Its later `claim` of each
-command is a replay (`200`). Without the feature the poll only lists, as
-before.
+command is a replay (`200`). A sensor that does not name the feature gets
+the same claim: the poll never lists queued work without claiming it, so a
+sensor sees only what it takes and can run. A claim by id
+(`POST …/{id}/claim`) takes a scan only into a free slot, under the same
+per-sensor lock as claim-N; a full sensor's claim answers `command-claimed`.
 
 A sensor hands a command it holds back with
 `POST /api/v2/sensor/commands/{id}/release` (feature `release`): the

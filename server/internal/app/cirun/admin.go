@@ -346,7 +346,7 @@ func (s *Service) ListGatePolicies(ctx context.Context, tenantID shared.ID) ([]c
 // CreateGatePolicy adds a policy for a scope of the tenant (audited).
 func (s *Service) CreateGatePolicy(ctx context.Context, tenantID shared.ID, in GatePolicyInput, a Actor) (*cirun.GatePolicy, error) {
 	// A field the input leaves out starts as the organization's built-in
-	// value (the mode included: warn until the gate judged its pipelines).
+	// value (the mode included: warn unless the organization is in the frozen enforce set).
 	def := s.BuiltinGatePolicy(ctx, tenantID)
 	now := s.now().UTC()
 	p := &cirun.GatePolicy{ID: shared.NewID(), TenantID: tenantID, ScopeType: in.ScopeType, ScopeID: in.ScopeID,

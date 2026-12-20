@@ -495,12 +495,6 @@ func linkedIdentityView(ident *useridentity.Identity, hasPassword bool) *SSOLink
 // of an organization's provider as listed by GetProvidersForTenant.
 func (s *SSOService) providerDirectory(ctx context.Context, t *tenantdom.Tenant, p SSOProviderInfo) string {
 	prov := identityproviderdom.Provider(p.Provider)
-	if strings.HasPrefix(p.ID, "env:") {
-		if rp := s.envProvider(t.Slug(), prov); rp != nil {
-			return rp.tenantIdentifier
-		}
-		return ""
-	}
 	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, t.ID().String(), prov)
 	if err != nil {
 		return ""

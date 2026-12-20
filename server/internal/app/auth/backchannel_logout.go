@@ -229,21 +229,13 @@ func isJSONObject(raw json.RawMessage) bool {
 
 // resolveLogoutIssuer maps a logout_token's `iss` to the provider config that
 // could have issued it: the JWKS to verify against and the set of client_ids that
-// are acceptable audiences. It considers the platform env Entra fallback and all
-// active per-tenant providers. Returns an error when no configured provider
+// are acceptable audiences. It considers all active per-tenant providers. Returns an error when no configured provider
 // matches the issuer (⇒ the token is rejected, nothing to revoke).
 func (s *SSOService) resolveLogoutIssuer(ctx context.Context, iss string) (logoutIssuerResolution, error) {
 	// --- Microsoft Entra ID (issuer embeds the directory id) ---
 	if tid, ok := entraTIDFromIssuer(iss); ok {
 		clientIDs := make([]string, 0, 2)
 
-		// Platform env fallback.
-		if s.authConfig.EntraSSO.IsConfigured() {
-			ecfg := s.authConfig.EntraSSO
-			if oidc.IsMultiTenantEntraAuthority(ecfg.TenantID) || strings.EqualFold(ecfg.TenantID, tid) {
-				clientIDs = append(clientIDs, ecfg.ClientID)
-			}
-		}
 		// Per-tenant Entra providers (cross-tenant lookup — resolves audiences only).
 		if ips, err := s.ipRepo.ListActiveByProvider(ctx, identityproviderdom.ProviderEntraID); err == nil {
 			for _, ip := range ips {

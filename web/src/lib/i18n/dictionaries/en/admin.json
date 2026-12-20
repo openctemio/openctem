@@ -2102,6 +2102,8 @@
   "admin.samlConfigForm.idpSsoUrl": "IdP SSO URL",
   "admin.samlConfigForm.import": "Import",
   "admin.samlConfigForm.legacyAddress": "This connection uses an older address. It keeps working. A new connection gets a permanent address that does not change when the organization is renamed.",
+  "admin.samlConfigForm.legacyEmailMatchBody": "At your identity provider. Sign-ins without a permanent user ID are refused.",
+  "admin.samlConfigForm.legacyEmailMatchTitle": "Set NameID format to Persistent",
   "admin.samlConfigForm.loginUrlSpInitiated": "Login URL (SP-initiated)",
   "admin.samlConfigForm.member": "Member",
   "admin.samlConfigForm.metadataEntityId": "Metadata / Entity ID",

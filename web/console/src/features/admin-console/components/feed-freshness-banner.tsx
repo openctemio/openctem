@@ -4,6 +4,7 @@ import useSWR from 'swr'
 import Link from '@/components/link'
 import { TriangleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ShellNoticeFrame } from '@/components/layout/main'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
 import { adminFetcher } from '@console/lib/admin-api/client'
@@ -110,7 +111,7 @@ export function FeedFreshnessBanner() {
   if (!data?.stale) return null
   const lines = freshnessLines(data.conditions, t, locale)
   return (
-    <div className="px-4 pt-2">
+    <ShellNoticeFrame className="pt-2">
       <Alert variant="destructive" data-testid="feed-freshness-banner">
         <TriangleAlert />
         <AlertTitle>
@@ -143,6 +144,6 @@ export function FeedFreshnessBanner() {
           </Link>
         </AlertDescription>
       </Alert>
-    </div>
+    </ShellNoticeFrame>
   )
 }

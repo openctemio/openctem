@@ -232,7 +232,7 @@ export default function SIEMIntegrationPage() {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('siemIntegration.title', 'Event forwarding')}
           description={t(

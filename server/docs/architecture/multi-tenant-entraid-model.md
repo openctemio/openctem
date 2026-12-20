@@ -22,7 +22,7 @@ A per-tenant Entra connection **binds one OpenCTEM tenant to one Azure directory
 
 ## 1. Setup — each tenant = its own Azure app + directory
 
-The organization registers its Azure app in the Azure Portal; a **platform administrator** enters its credentials in the admin console (or the `SSO_ENTRA_*` env fallback applies). Each change to an organization's SSO needs approval by an organization owner under **Settings → SSO approvals**. Different tenant → different `client_id` / `client_secret` / directory `tid`.
+The organization registers its Azure app in the Azure Portal; a **platform administrator** enters its credentials in the admin console. Each change to an organization's SSO needs approval by an organization owner under **Settings → SSO approvals**. Different tenant → different `client_id` / `client_secret` / directory `tid`.
 
 ```
 Acme Corp    (org=acme)   →  Azure dir tid=A1b2…  ·  client_id acme-…    ·  secret 🔒  ·  @acme.com  (verified)
@@ -100,7 +100,6 @@ The signed `state` is likewise a routing hint, not a trust boundary: knowing ano
 |---|---|---|
 | **Per-tenant** ⭐ (this doc) | Each tenant's own Azure app in `tenant_identity_providers`, org-scoped via `?org=`, `tid`-pinned | The recommended, isolated model — one customer per connection |
 | **Global "Sign in with Microsoft"** | One platform-wide social button (`OAUTH_MICROSOFT_*`, `/common`), not tenant-bound → lands on onboarding | A convenience social login, not org SSO |
-| **Env fallback (opt-in)** | A shared Azure app (`SSO_ENTRA_*`) for tenants that explicitly opt in (`SSO_ENTRA_ALLOWED_TENANTS`); fail-closed defaults | Only for tenants without their own app; guarded so it can't become an open self-join |
 
 ---
 
@@ -114,6 +113,5 @@ The signed `state` is likewise a routing hint, not a trust boundary: knowing ano
 | id_token verification + **`tid` pin** | `pkg/oidc/issuers.go` — `EntraIssuer` (pins the directory when a GUID is configured) |
 | Immutable-id keying + `xms_edov` | `sso.go` — `entraUserInfoFromClaims` (email trusted only with `xms_edov`; keys on `oid`/`sub`+`iss`) |
 | Verified-domain JIT gate | `internal/app/auth/domainverify/` · `sso.go` — `jitProvisioningAllowed` |
-| Env-fallback opt-in | `sso.go` — `envProvider`, `envFallbackAllowedForTenant` (`SSO_ENTRA_ALLOWED_TENANTS`) |
 
 **See also:** [SSO Authentication (design)](sso-authentication.md) · [Configure EntraID (how-to)](../how-to/configure-entraid.md) · [SAML SSO](saml-sso.md).

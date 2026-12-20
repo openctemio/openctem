@@ -7,6 +7,7 @@
 import { DEFAULT_BRAND } from '@/lib/brand'
 
 import type { CIProvider, CITrustConfig } from '../types'
+import { refMatch } from './ref-rules'
 
 /** Splits a comma- or newline-separated list, trimmed and de-duplicated. */
 export function parseList(text: string): string[] {
@@ -33,6 +34,12 @@ export interface SnippetInput {
   audience: string
   /** The branch push events scan (the trust's default branch); main if unset. */
   defaultBranch?: string
+  /**
+   * Whether the workflow also runs on pull requests (default true). Turn it
+   * off when the trust's branch rules refuse pull requests (see
+   * refsAdmitPullRequests), or every pull request job would be refused.
+   */
+  pullRequests?: boolean
   /** The product name in job and stage names (the brand); OpenCTEM if unset. */
   productName?: string
   /**
@@ -77,6 +84,7 @@ export function githubSnippet({
   tenantId,
   audience,
   defaultBranch,
+  pullRequests = true,
   productName = DEFAULT_BRAND.name,
   release,
 }: SnippetInput): string {
@@ -87,9 +95,9 @@ export function githubSnippet({
   // to upload SARIF), and GitHub refuses to start a called job that asks for
   // more than its caller grants, so the caller always grants it.
   const sarifLine = `\n      security-events: write # required by openctemio/ci ${rel}`
+  const prLine = pullRequests ? '\n  pull_request:' : ''
   return `name: ${productName}
-on:
-  pull_request:
+on:${prLine}
   push:
     branches: [${yamlBranch(defaultBranch)}]
 
@@ -104,6 +112,17 @@ jobs:
       contents: read
       id-token: write # the job asks GitHub for an OIDC token; no stored secret${sarifLine}
 `
+}
+
+/**
+ * Whether a trust's branch rules admit a GitHub pull request. A pull request
+ * is matched as `pull/<number>` (never on its source branch, which the author
+ * picks), so a rule list with only branch names refuses every pull request. An
+ * empty list admits everything.
+ */
+export function refsAdmitPullRequests(refs: string[] | undefined): boolean {
+  if (!refs || refs.length === 0) return true
+  return refs.some((p) => refMatch(p, 'pull/1') || refMatch(p, 'refs/pull/1/merge'))
 }
 
 /** A branch name as a YAML flow-sequence item (quoted unless plainly safe). */

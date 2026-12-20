@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CIRunsView } from '../components/ci-runs-view'
 import { ApiClientError } from '@/lib/api/error-handler'
@@ -13,6 +13,7 @@ import {
   PROVIDER_TRAITS,
   defaultAudience,
   githubSnippet,
+  refsAdmitPullRequests,
   gitlabSnippet,
   issuerFor,
   organizationFromIssuer,
@@ -24,6 +25,7 @@ import {
   CI_RELEASE_FALLBACK,
   ciRelease,
 } from '../lib/ci'
+import { branchRules } from '../lib/connect'
 import type { CITrustConfig } from '../types'
 
 // Radix Select uses pointer capture and scrollIntoView, which jsdom lacks.
@@ -103,6 +105,11 @@ vi.mock('@/features/threat-model/hooks/use-threat-model-refs', () => ({
     nameFor: (id?: string) => (id ? (assetNames[id] ?? id) : ''),
     isLoading: false,
   }),
+}))
+
+let repoAsset: { name: string } | undefined
+vi.mock('@/features/assets/hooks/use-assets', () => ({
+  useAsset: (id: string | null) => ({ asset: id ? repoAsset : undefined, isLoading: false }),
 }))
 
 vi.mock('@/context/tenant-provider', () => ({
@@ -187,6 +194,20 @@ describe('lib', () => {
     ]) {
       expect(custom).toContain(`${job}: *openctem-audience`)
     }
+  })
+
+  it('the GitHub snippet drops pull_request when the branch rules refuse pull requests', () => {
+    const input = { apiUrl: 'x', tenantId: 't1', audience: defaultAudience('t1') }
+    expect(githubSnippet(input)).toContain('  pull_request:')
+    expect(githubSnippet({ ...input, pullRequests: false })).not.toContain('pull_request')
+    expect(githubSnippet({ ...input, pullRequests: false })).toContain('branches: [main]')
+    // The wizard's "Only the default branch" choice refuses pull requests.
+    expect(refsAdmitPullRequests(branchRules('default', 'main').refs)).toBe(false)
+    expect(refsAdmitPullRequests(branchRules('all', 'main').refs)).toBe(true)
+    expect(refsAdmitPullRequests(branchRules('protected', 'main').refs)).toBe(true)
+    expect(refsAdmitPullRequests(['main', 'pull/*'])).toBe(true)
+    expect(refsAdmitPullRequests(['main', 'release/*'])).toBe(false)
+    expect(refsAdmitPullRequests(['**'])).toBe(true)
   })
 
   it('the GitHub snippet scans the default branch and grants what the pinned release needs', () => {
@@ -429,6 +450,57 @@ describe('CIRunsView', () => {
       'rel',
       'noopener noreferrer nofollow'
     )
+  })
+
+  describe('repository filter from the URL', () => {
+    const REPO = '3f2b8c1e-5a47-4d0b-9c1e-7a6d2b9e4f10'
+
+    afterEach(() => {
+      repoAsset = undefined
+      runs = []
+      window.history.replaceState({}, '', '/')
+    })
+
+    it('applies ?repository= and shows the repository name as a removable chip', () => {
+      runs = [failingRun]
+      repoAsset = { name: 'github.com/acme/api' }
+      window.history.replaceState({}, '', `/?repository=${REPO}`)
+      render(<CIRunsView embedded />)
+      expect(lastRunFilters).toMatchObject({ repositoryAssetId: REPO, page: 1 })
+      expect(screen.getByRole('button', { name: /remove repository filter/i })).toBeInTheDocument()
+      expect(screen.getAllByText('github.com/acme/api').length).toBeGreaterThan(0)
+    })
+
+    it('removing the chip clears the URL parameter and the filter', () => {
+      runs = [failingRun]
+      repoAsset = { name: 'github.com/acme/api' }
+      window.history.replaceState({}, '', `/?repository=${REPO}&verdict=fail`)
+      render(<CIRunsView embedded />)
+      fireEvent.click(screen.getByRole('button', { name: /remove repository filter/i }))
+      const params = new URLSearchParams(window.location.search)
+      expect(params.has('repository')).toBe(false)
+      expect(params.get('verdict')).toBe('fail')
+      expect(lastRunFilters).toMatchObject({ repositoryAssetId: undefined })
+      expect(screen.queryByRole('button', { name: /remove repository filter/i })).toBeNull()
+    })
+
+    it('an id with no runs shows a plain empty state, not the first-run help', () => {
+      runs = []
+      window.history.replaceState({}, '', `/?repository=${REPO}`)
+      render(<CIRunsView embedded />)
+      expect(screen.getByText('No runs for this repository')).toBeInTheDocument()
+      expect(screen.queryByText('No CI runs yet')).not.toBeInTheDocument()
+      expect(screen.getByText('Unknown repository')).toBeInTheDocument()
+    })
+
+    it('a value that is not an id is not sent to the API', () => {
+      runs = [failingRun]
+      window.history.replaceState({}, '', '/?repository=not-an-id')
+      render(<CIRunsView embedded />)
+      expect(lastRunFilters).toMatchObject({ repositoryAssetId: 'not-an-id' })
+      expect(screen.getByText('No runs for this repository')).toBeInTheDocument()
+      expect(screen.queryByText('github.com/acme/api')).not.toBeInTheDocument()
+    })
   })
 
   it('filters by verdict from page one', () => {

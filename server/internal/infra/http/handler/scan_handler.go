@@ -247,7 +247,13 @@ type BulkActionResponse struct {
 
 // QuickScanRequest represents the request body for quick scan.
 type QuickScanRequest struct {
-	Targets     []string       `json:"targets" validate:"required,min=1,max=1000"`
+	// Targets are typed targets. At least one target or asset id is required.
+	Targets []string `json:"targets" validate:"omitempty,max=1000"`
+	// AssetIDs are inventory assets to scan, each by its name as the server
+	// resolves it (at most 1000 targets and assets together). An id that is
+	// not the organization's or outside the caller's scope refuses the whole
+	// request, without saying which.
+	AssetIDs    []string       `json:"asset_ids" validate:"omitempty,max=1000,dive,uuid"`
 	ScannerName string         `json:"scanner_name" validate:"omitempty,max=100"`
 	WorkflowID  string         `json:"workflow_id" validate:"omitempty,uuid"`
 	Config      map[string]any `json:"config"`
@@ -255,6 +261,12 @@ type QuickScanRequest struct {
 	// Intensity: the probe ceiling (RFC-071); omitted = the tier the
 	// scanner or workflow probes at.
 	Intensity string `json:"intensity" validate:"omitempty,oneof=passive active intrusive"`
+	// SensorPreference: auto (default), tenant or platform.
+	SensorPreference string `json:"sensor_preference" validate:"omitempty,oneof=auto tenant platform"`
+	// ScanZoneID pins every target to one scan zone; empty = Automatic routing.
+	ScanZoneID string `json:"scan_zone_id" validate:"omitempty,uuid"`
+	// ProfileID is a scan profile of the organization (or a shared one).
+	ProfileID string `json:"profile_id" validate:"omitempty,uuid"`
 }
 
 // QuickScanResponse represents the response for quick scan.
@@ -1950,14 +1962,18 @@ func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r.Context())
 
 	result, err := h.service.QuickScan(r.Context(), scansvc.QuickScanInput{
-		TenantID:    tenantID,
-		Targets:     req.Targets,
-		ScannerName: req.ScannerName,
-		WorkflowID:  req.WorkflowID,
-		Config:      req.Config,
-		Tags:        req.Tags,
-		Intensity:   req.Intensity,
-		CreatedBy:   userID,
+		TenantID:         tenantID,
+		Targets:          req.Targets,
+		AssetIDs:         req.AssetIDs,
+		ScannerName:      req.ScannerName,
+		WorkflowID:       req.WorkflowID,
+		Config:           req.Config,
+		Tags:             req.Tags,
+		Intensity:        req.Intensity,
+		SensorPreference: req.SensorPreference,
+		ScanZoneID:       req.ScanZoneID,
+		ProfileID:        req.ProfileID,
+		CreatedBy:        userID,
 	})
 	if err != nil {
 		h.handleServiceError(w, err)

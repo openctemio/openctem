@@ -213,7 +213,9 @@ running_stack_dirs() {
 guard_running_stack() {
 	local project="$1" wanted="$2" droppable="${3:-}" d f missing="" union
 	while IFS= read -r d; do
-		[[ -z "$d" || "$d" == "$here" ]] && continue
+		# An upgrade (install.sh --upgrade-from) takes over the stack of the
+		# directory it moves the settings from.
+		[[ -z "$d" || "$d" == "$here" || "$d" == "${oc_upgrade_from:-}" ]] && continue
 		die "a Compose project named '$project' already exists, started from $d.
   This directory would take over its containers. Give this install its own name:
     COMPOSE_PROJECT_NAME=openctem-2

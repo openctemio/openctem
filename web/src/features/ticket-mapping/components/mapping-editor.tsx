@@ -378,7 +378,7 @@ export function MappingEditor({ id }: { id: string }) {
   if (isLoading || (!spec && !error)) {
     return (
       <Main>
-        <PageStack>
+        <PageStack width="wide">
           <Skeleton className="h-10 w-80" />
           <Skeleton className="h-96 w-full" />
         </PageStack>
@@ -388,7 +388,7 @@ export function MappingEditor({ id }: { id: string }) {
   if (error || !profile || !spec) {
     return (
       <Main>
-        <PageStack>
+        <PageStack width="wide">
           <ErrorState
             title={t('ticketMapping.list.title', 'Ticket field mapping')}
             error={error}
@@ -403,7 +403,7 @@ export function MappingEditor({ id }: { id: string }) {
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="wide">
         <Link
           href="/settings/integrations/ticketing/mappings"
           className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"

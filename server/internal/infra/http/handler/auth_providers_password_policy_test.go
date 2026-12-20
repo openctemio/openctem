@@ -23,7 +23,7 @@ func TestAuthProvidersHandler_PasswordPolicy(t *testing.T) {
 		PasswordRequireSpecial: true,
 		PasswordResetDuration:  90 * time.Minute,
 	}
-	h := NewAuthProvidersHandler(config.OAuthConfig{}, config.EntraSSOConfig{}, false, logger.NewNop()).
+	h := NewAuthProvidersHandler(config.OAuthConfig{}, false, logger.NewNop()).
 		WithPasswordPolicy(cfg)
 
 	rec := httptest.NewRecorder()

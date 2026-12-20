@@ -107,7 +107,7 @@ func registerAssetRoutes(
 
 		// Sync and scan operations (repository assets)
 		r.POST("/{id}/sync", h.Sync, middleware.Require(permission.AssetsWrite))
-		r.POST("/{id}/scan", h.TriggerScan, middleware.RequireAll(permission.AssetsWrite, permission.ScansExecute))
+		r.POST("/{id}/scan", h.TriggerScan, append([]Middleware{middleware.RequireAll(permission.AssetsWrite, permission.ScansExecute)}, scanTriggerLimit()...)...)
 
 		// Delete operations
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.AssetsDelete))
@@ -545,8 +545,9 @@ func registerEASMDiscoveryRoutes(
 	router.Group("/api/v1/attack-surface/discovery", func(r Router) {
 		r.GET("/", h.Overview, middleware.Require(permission.ScansRead))
 		r.GET("/export", h.Export, middleware.Require(permission.ScansRead))
-		r.POST("/stages/{stage}/run", h.RunStage, middleware.RequireAll(permission.ScansWrite, permission.ScansExecute))
-		r.POST("/run", h.RunAll, middleware.RequireAll(permission.ScansWrite, permission.ScansExecute))
+		run := append([]Middleware{middleware.RequireAll(permission.ScansWrite, permission.ScansExecute)}, scanTriggerLimit()...)
+		r.POST("/stages/{stage}/run", h.RunStage, run...)
+		r.POST("/run", h.RunAll, run...)
 		r.POST("/cancel", h.AbortAll, middleware.Require(permission.ScansWrite))
 	}, tenantMiddlewares...)
 }

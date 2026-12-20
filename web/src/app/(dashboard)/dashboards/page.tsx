@@ -473,7 +473,7 @@ function DashboardEditForm({
       <Main>
         <PageStack>
           <Skeleton className="h-9 w-48" />
-          <div className="mx-auto w-full max-w-3xl space-y-4">
+          <div className="space-y-4">
             <Skeleton className="h-40 w-full" />
             <Skeleton className="h-32 w-full" />
           </div>
@@ -499,7 +499,7 @@ function DashboardEditForm({
 
   return (
     <Main>
-      <PageStack>
+      <PageStack width="form">
         <PageHeader
           title={t('dashboards.manage.editTitle', 'Edit dashboard')}
           description={t(
@@ -524,7 +524,7 @@ function DashboardEditForm({
           </div>
         </PageHeader>
 
-        <div className="mx-auto w-full max-w-3xl space-y-6">
+        <div className="space-y-6">
           {/* General */}
           <section className="space-y-4">
             <h2 className="text-base font-medium">{t('dashboards.manage.general', 'General')}</h2>

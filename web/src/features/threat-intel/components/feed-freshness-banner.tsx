@@ -2,6 +2,8 @@
 
 import { TriangleAlert } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { PAGE_GUTTER } from '@/components/layout/main'
+import { cn } from '@/lib/utils'
 import { useBootstrapPending } from '@/context/bootstrap-provider'
 import { formatLocalized, formatRelative } from '@/lib/format-date'
 import { useSettleSignal } from '@/features/shared/components/settle-group'
@@ -21,7 +23,8 @@ import { useFeedFreshness } from '../hooks/use-feed-freshness'
  * height is part of the page's end, the last element can always be scrolled
  * clear above it. It sits under the pages' own sticky bottom action bars
  * (z-index 10 to 20) and under every sheet and dialog (50), so it never
- * covers an action.
+ * covers an action. It keeps the page's gutter and column
+ * (`page-notice-frame`), so it lines up with the page above it.
  */
 export function FeedFreshnessBanner() {
   const { t, locale } = useTranslation()
@@ -54,12 +57,12 @@ export function FeedFreshnessBanner() {
 
   return (
     <div
-      className="sticky bottom-0 z-[5] bg-background px-4 py-2"
+      className={cn('sticky bottom-0 z-[5] bg-background py-2', PAGE_GUTTER)}
       data-slot="shell-notice"
       role="region"
       aria-label={t('threatIntel.freshness.banner.region', 'Vulnerability data status')}
     >
-      <div>
+      <div data-slot="page-notice-frame">
         <div
           role="alert"
           data-testid="feed-freshness-banner"

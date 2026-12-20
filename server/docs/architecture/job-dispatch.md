@@ -301,9 +301,16 @@ sequenceDiagram
 
 ## The claim
 
-A claim (claim-N) is one request: `GET /api/v2/sensor/commands?limit=n` with
-the `capacity` feature, or `ClaimCommands` on v3. The commands returned are
-already acknowledged to the sensor.
+A claim (claim-N) is one request: `GET /api/v2/sensor/commands?limit=n`
+(with or without the `capacity` feature), or `ClaimCommands` on v3. The
+commands returned are already acknowledged to the sensor; the poll never
+lists queued work it does not claim. A claim by id takes a scan only into a
+free slot of the sensor (the same count and per-sensor lock as claim-N).
+
+Scan-starting routes (a scan's trigger, quick scan and its preview,
+emergency run, an asset's scan, discovery runs) are rate limited per member
+and per organization in the shared rate-limit store (Redis), on every
+install.
 
 ```mermaid
 sequenceDiagram
@@ -391,7 +398,10 @@ doorbell and the claim by id):
 The ranking is computed over the first 1000 candidates in (class, lane, age)
 order, across all classes (`fairCandidateWindow`). The order only ranks what
 the sensor may claim: every predicate above, the holds after the query, the
-slot cap and host politeness are unchanged. All reads are scoped to the
+slot cap and host politeness are unchanged. The sensor's lane use and the
+run counts above are materialized (`lane_busy`, `run_held`): each is computed
+once per poll, not once per candidate row, so a poll's cost no longer
+multiplies the sensor's last-hour history by the queue depth. All reads are scoped to the
 claiming sensor's organization and to that sensor: another organization's
 jobs, runs or sensors never move the order. Measured case (2026-11-04): a
 four-step discovery run queued behind 22 vulnerability-scan jobs of earlier

@@ -496,7 +496,7 @@ export default function ServiceAccountsPage() {
       }
       actions={canCreate ? createButton : undefined}
     >
-      <p className="max-w-[72ch] text-body text-muted-foreground text-pretty">
+      <p className="text-body text-muted-foreground text-pretty">
         {t(
           'settings.serviceAccounts.cardDescription',
           'A service account never signs in and can never be an owner, an administrator or see every asset. It holds what its roles and teams give it, and its keys carry no more.'

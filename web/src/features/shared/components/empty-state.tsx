@@ -157,10 +157,8 @@ function EmptyBlock({
       )}
     >
       {Icon && <Icon aria-hidden className="mb-1 size-6 shrink-0 text-muted-foreground" />}
-      <p className="max-w-prose text-body font-medium text-balance">{title}</p>
-      {description && (
-        <p className="max-w-prose text-body text-muted-foreground text-pretty">{description}</p>
-      )}
+      <p className="text-body font-medium text-balance">{title}</p>
+      {description && <p className="text-body text-muted-foreground text-pretty">{description}</p>}
       {action && <OneFilledAction className="mt-3">{action}</OneFilledAction>}
     </div>
   )

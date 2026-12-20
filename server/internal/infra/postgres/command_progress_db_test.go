@@ -37,6 +37,11 @@ func newBudgetTestCommand(ctx context.Context, t *testing.T, cmds *CommandReposi
 	if err := cmds.Create(ctx, cmd); err != nil {
 		t.Fatal(err)
 	}
+	// The sensor holds several of these at once: give it the slots (a
+	// claim by id takes a scan only into a free slot).
+	if _, err := cmds.db.ExecContext(ctx, `UPDATE sensors SET max_concurrent_jobs = 100 WHERE id = $1`, sensor.String()); err != nil {
+		t.Fatal(err)
+	}
 	if ok, err := cmds.ClaimForSensor(ctx, tenant, cmd.ID, sensor.String()); err != nil || !ok {
 		t.Fatalf("claim: %v %v", ok, err)
 	}

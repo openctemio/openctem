@@ -291,7 +291,9 @@ type alterScope struct {
 	// (BindingCommand only): what a source-asserted resolve must match.
 	commandTool string
 	commandType command.CommandType
-	targets     []coverTarget
+	// commandID is the bound command (BindingCommand only).
+	commandID *shared.ID
+	targets   []coverTarget
 	// addrChunk: the bound scan command's targets are all addresses and
 	// ranges, so the report may only name those addresses
 	// (outsideAddressChunk).
@@ -429,7 +431,7 @@ func newAlterScope(b Binding) *alterScope {
 		s.commandBound = true
 		s.addrChunk = b.CommandType == command.CommandTypeScan && addressChunk(s.targets)
 		s.hostBound = jobBoundCommand(b.CommandType) && !s.addrChunk && hostTarget(s.targets)
-		s.commandTool, s.commandType = b.Tool, b.CommandType
+		s.commandTool, s.commandType, s.commandID = b.Tool, b.CommandType, b.CommandID
 	case BindingCIRun:
 		s.targets = newCoverTargets(b.Targets)
 	case BindingEdge:

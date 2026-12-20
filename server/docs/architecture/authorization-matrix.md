@@ -1561,6 +1561,16 @@ and the lead role):
 | observer | everything in the campaign | nothing |
 | client | the campaign, its team, the findings **published** to them and its **delivered** reports | nothing |
 
+Organization admins see every campaign of their organization, but act on a
+campaign through their campaign role: an admin who is a client, observer or
+tester on the team is treated as one. An admin who is not on the team keeps
+an organization override for finding changes (the role and ownership rules
+are not applied; each such change is in the audit log with
+`admin_override`). The campaign lock (completed, canceled, archived) applies
+to everyone, admins included; only the campaign lead changes the phase, which
+is also how a lock is lifted (an admin adds themselves as lead first, which
+the team audit records).
+
 A finding is published to the client once a reviewer or the lead confirms
 it, and stays published when it later moves on (in progress, fixed, retested,
 closed as a false positive or accepted). A draft, a finding in review, and a
@@ -1578,7 +1588,15 @@ hidden from a client (they include unpublished work). A client gets no other
 campaign-wide read: no exports, no campaign attachments and no
 report-writing (MCP) tools. Of the reports, a client lists, reads and
 downloads the delivered ones only (stored snapshots, without their
-generation options; downloads audited), never generates one on the fly. Every surface that lists or reads pentest
+generation options; downloads audited), never generates one on the fly.
+Each stored report records the findings it contains, and delivery is refused
+(409) unless every one of them is published to the client at that moment; a
+report delivered before reports recorded their findings is shown to a client
+only when its options asked for published statuses only (no
+`include_unpublished`, no draft, in review, false positive, duplicate or
+accepted in `statuses`). Of the retests, a client sees each result and its
+date, never the testers' notes, evidence or identity, and never retest
+evidence files. Every surface that lists or reads pentest
 findings (campaign list, the pentest findings list, the generic findings
 list and groups, single-finding reads, retests, evidence) applies the same
 rule in SQL or in `ResolveCampaignRoleForFinding`. A client does not read

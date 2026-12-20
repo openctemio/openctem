@@ -7,7 +7,7 @@ import { useRef, useState } from 'react'
 
 import { BrandMark, usesBuiltInLogo } from '@/components/brand-logo'
 import { LogoFull } from '@/assets/logo'
-import { MainRegion } from '@/components/layout'
+import { MainRegion, PAGE_GUTTER } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { EDGE_FADE_X_CLASS, useTabStripScroll } from '@/components/ui/tab-strip'
 import { SkipToMain } from '@/components/skip-to-main'
@@ -73,13 +73,22 @@ export function AccountShell({
       {/* The screen is the frame: the header stays, and the page scrolls in
           main#content (the one scroller, as in the app shell), never the
           document. */}
-      <div className="flex h-svh flex-col overflow-hidden bg-background">
+      {/* The page root and the width container: the header row, the
+          invitation banner and the page share the form column (globals.css,
+          "Page widths"). */}
+      <div
+        data-page-root=""
+        className="@container/content flex h-svh flex-col overflow-hidden bg-background"
+      >
         <SkipToMain />
         {/* One row from 1024px: brand, tabs, the way back, theme, sign out.
             Below it two rows: brand with the way back and a menu (theme, sign
             out), then the tabs. */}
-        <header className="shrink-0 border-b bg-background">
-          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-2 lg:gap-x-6 sm:px-6 lg:py-3">
+        <header className={cn('shrink-0 border-b bg-background', PAGE_GUTTER)}>
+          <div
+            data-page-width="form"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 lg:gap-x-6 lg:py-3"
+          >
             <Link
               href={organizationName === undefined ? ACCOUNT_HOME_PATH : '/account'}
               aria-label={t('account.area.brandHome', '{brand} home', { brand: brand.name })}
@@ -134,8 +143,10 @@ export function AccountShell({
           </div>
         </header>
         <MainRegion className="min-h-0 w-full flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-            <OwnershipInvitationBanner className="mb-4" enabled={sessionReady} />
+          <div className={cn('py-6', PAGE_GUTTER)}>
+            <div data-slot="page-notice-frame">
+              <OwnershipInvitationBanner className="mb-4" enabled={sessionReady} />
+            </div>
             {children}
           </div>
         </MainRegion>

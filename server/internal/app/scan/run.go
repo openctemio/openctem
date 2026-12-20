@@ -153,8 +153,12 @@ func (s *Service) GetScanRun(ctx context.Context, tenantID, scanID, runID string
 
 // QuickScanInput represents the input for quick scan.
 type QuickScanInput struct {
-	TenantID    string         `json:"tenant_id" validate:"required,uuid"`
-	Targets     []string       `json:"targets" validate:"required,min=1,max=1000"`
+	TenantID string `json:"tenant_id" validate:"required,uuid"`
+	// Targets are typed targets; AssetIDs are inventory assets, each named
+	// by the server (asset_targets.go). At least one of the two, at most
+	// MaxDirectTargets together.
+	Targets     []string       `json:"targets" validate:"omitempty,max=1000"`
+	AssetIDs    []string       `json:"asset_ids" validate:"omitempty,max=1000,dive,uuid"`
 	ScannerName string         `json:"scanner_name" validate:"omitempty,max=100"`
 	WorkflowID  string         `json:"workflow_id" validate:"omitempty,uuid"`
 	Config      map[string]any `json:"config"`
@@ -162,6 +166,12 @@ type QuickScanInput struct {
 	// Intensity is the probe ceiling (RFC-071); "" = the tier the scanner
 	// or workflow probes at.
 	Intensity string `json:"intensity" validate:"omitempty,oneof=passive active intrusive"`
+	// SensorPreference is where the run goes: auto (default), tenant or platform.
+	SensorPreference string `json:"sensor_preference" validate:"omitempty,oneof=auto tenant platform"`
+	// ScanZoneID pins every target to one of the tenant's scan zones; "" = Automatic routing.
+	ScanZoneID string `json:"scan_zone_id" validate:"omitempty,uuid"`
+	// ProfileID is a scan profile the tenant may use; "" = none.
+	ProfileID string `json:"profile_id" validate:"omitempty,uuid"`
 	CreatedBy string `json:"created_by" validate:"omitempty,uuid"`
 }
 
@@ -180,7 +190,7 @@ type QuickScanResult struct {
 // scan (no asset group, hidden from the Configurations list) and triggers it.
 // SaveQuickScan turns it into a saved configuration.
 func (s *Service) QuickScan(ctx context.Context, input QuickScanInput) (*QuickScanResult, error) {
-	s.logger.Info("quick scan requested", "tenant_id", input.TenantID, "target_count", len(input.Targets))
+	s.logger.Info("quick scan requested", "tenant_id", input.TenantID, "target_count", len(input.Targets), "asset_count", len(input.AssetIDs))
 
 	// Validate: need either scanner_name or workflow_id
 	if input.ScannerName == "" && input.WorkflowID == "" {
@@ -195,6 +205,34 @@ func (s *Service) QuickScan(ctx context.Context, input QuickScanInput) (*QuickSc
 	// A credential in the settings is refused before anything is stored.
 	if err := scan.RefuseConfigSecrets(input.Config); err != nil {
 		return nil, err
+	}
+
+	// Assets by id become direct targets named by the server, as on POST
+	// /scans: an id the caller may not scan refuses the whole request. From
+	// here they are checked exactly like typed targets.
+	assetTargets, err := s.resolveAssetTargets(ctx, tenantID, userIDPtr(input.CreatedBy), input.AssetIDs)
+	if err != nil {
+		return nil, err
+	}
+	if input.Targets, err = mergeDirectTargets(input.Targets, assetTargets); err != nil {
+		return nil, err
+	}
+	if len(input.Targets) == 0 {
+		return nil, fmt.Errorf("%w: targets or asset_ids is required", shared.ErrValidation)
+	}
+	// The zone and profile must be the tenant's: checked before anything
+	// is stored or sent.
+	zoneID, err := s.resolveSelectedZone(ctx, tenantID, input.ScanZoneID)
+	if err != nil {
+		return nil, err
+	}
+	profileID, err := s.quickScanProfile(ctx, tenantID, input.ProfileID)
+	if err != nil {
+		return nil, err
+	}
+	preference := scan.SensorPreferenceAuto
+	if input.SensorPreference != "" {
+		preference = scan.SensorPreference(input.SensorPreference)
 	}
 
 	// SECURITY: apply SSRF target validation (blocks internal/localhost/private
@@ -216,8 +254,7 @@ func (s *Service) QuickScan(ctx context.Context, input QuickScanInput) (*QuickSc
 	if err := s.refuseTierExceeded(ctx, tenantID, input.ScannerName, input.Targets); err != nil {
 		return nil, err
 	}
-	// A quick scan routes automatically.
-	place := s.placementFor(ctx, tenantID, scan.SensorPreferenceAuto, false, false, scannerTools(input.ScannerName)...)
+	place := s.placementFor(ctx, tenantID, preference, false, false, scannerTools(input.ScannerName)...)
 	if err := s.refuseUnownedTargets(attribution.WithPlacement(ctx, place), tenantID, "quick_scan", input.Targets, IsTakeoverOnlyProbe(input.ScannerName, input.Config)); err != nil {
 		return nil, err
 	}
@@ -292,6 +329,13 @@ func (s *Service) QuickScan(ctx context.Context, input QuickScanInput) (*QuickSc
 	if len(input.Tags) > 0 {
 		sc.SetTags(input.Tags)
 	}
+	if input.SensorPreference != "" {
+		sc.SetSensorPreference(preference)
+	}
+	sc.SetScanZone(zoneID)
+	if profileID != nil {
+		sc.SetProfileID(profileID)
+	}
 
 	// Refused before the ad-hoc scan is stored: a wildcard pattern only for
 	// a tool that takes it as a root domain.
@@ -339,6 +383,27 @@ func (s *Service) QuickScan(ctx context.Context, input QuickScanInput) (*QuickSc
 		Status:      string(run.Status),
 		TargetCount: len(input.Targets),
 	}, nil
+}
+
+// quickScanProfile returns the scan profile id of a quick scan ("" = none),
+// refused unless the tenant may use the profile (a cross-tenant id reads as
+// not found, no information leak).
+func (s *Service) quickScanProfile(ctx context.Context, tenantID shared.ID, raw string) (*shared.ID, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := shared.IDFromString(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid profile_id", shared.ErrValidation)
+	}
+	if s.profileRepo == nil {
+		return nil, fmt.Errorf("%w: scan profiles are not available", shared.ErrValidation)
+	}
+	if _, err := s.profileRepo.GetAccessibleByID(ctx, tenantID, id); err != nil {
+		return nil, fmt.Errorf("scan profile not found: %w", err)
+	}
+	return &id, nil
 }
 
 // quickScanName names an ad-hoc quick scan. The time alone collided when two

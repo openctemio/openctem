@@ -103,6 +103,7 @@ func TestPairing_OneCodeEverywhere_DB(t *testing.T) {
 
 func TestPairing_VerificationURLNeedsAnHTTPOrigin_DB(t *testing.T) {
 	f := newFixture(t)
+	f.org("org-a")
 	for _, origin := range []string{"", "ctem.example.com", "javascript:alert(1)", "ftp://x"} {
 		f.svc.SetVerificationURL(origin)
 		s := newSensor(85)

@@ -394,13 +394,20 @@ refused intent. Shared and platform sensors never install from this route.
 A start with a code attaches to the open expectation of the organization
 that made the code (one compare-and-set on the row: open, unexpired, no other
 key). Any other code (expired, used, cancelled, held by another sensor, or
-never made) is never used: the request opens bound to no organization under
-a new code that the sensor prints with its link, the old code finds nothing
+never made) is never used: the request opens under a new code that the
+sensor prints with its link, bound to the organization that made the old
+code (none for a code nobody made), the old code finds nothing
 in any organization, and the organization that made the code gets
 `sensor.pairing_code_refused` (medium) with the key fingerprint and source
 address. Install snippets keep their code after it is spent, so a code that
 outlived its expectation must never become a code any organization can look
-up. Every start without a token answers a `user_code` and, when `APP_URL` is set, the
+up. A start without a code is bound to one organization: the one its join
+hint names (`organization`), else the installation's only organization; a
+re-pair is bound by its target sensor. Only that organization can look the
+code up, approve or deny it; on an installation with several organizations a
+start that names none is refused `403 pairing-organization-required`
+(RFC-052 §4.4.1). Open codeless requests are capped per organization (100),
+with no platform-wide start budget. Every start without a token answers a `user_code` and, when `APP_URL` is set, the
 links `verification_uri` and `verification_uri_complete`
 (`<APP_URL>/activate?code=…`). The web page `/activate`
 (`features/sensors/components/activate-sensor.tsx`, `sensors:pair`) reads

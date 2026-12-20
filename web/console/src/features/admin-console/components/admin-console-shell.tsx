@@ -17,6 +17,7 @@ import { HEADER_ACTIONS_GROUP } from '@/components/layout/header-controls'
 import { SearchProvider } from '@/context/search-provider'
 import { useTranslation } from '@/context/i18n-provider'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ShellNoticeFrame } from '@/components/layout/main'
 import { AdminApprovalPrompt } from './admin-approval-prompt'
 import { AdminStepUpPrompt } from './admin-step-up-prompt'
 import { AdminElevationBar } from './admin-elevation-bar'
@@ -164,7 +165,9 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                 (the tenant app's skip link, to #content below). */}
             <SkipToMain />
             <AdminConsoleSidebar admin={admin} onSignOut={signOut} />
-            <SidebarInset>
+            {/* The page root and the width container: the shell's notices
+                follow the width the page declares (globals.css, "Page widths"). */}
+            <SidebarInset data-page-root="" className="@container/content">
               {/* The tenant app's top bar (shell package 0.2, console variant): the
                   breadcrumb from the console navigation, the console search
                   (Ctrl/Cmd+K), then Full screen, Theme and the elevation control.
@@ -200,7 +203,7 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                 className="relative min-h-0 flex-1 overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 {admin.is_break_glass && (
-                  <div className="px-4 pt-2">
+                  <ShellNoticeFrame className="pt-2">
                     <Alert variant="destructive">
                       <Siren className="size-4" />
                       <AlertTitle>
@@ -213,7 +216,7 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                         )}
                       </AlertDescription>
                     </Alert>
-                  </div>
+                  </ShellNoticeFrame>
                 )}
                 <VersionCheckBanner />
                 <FeedFreshnessBanner />

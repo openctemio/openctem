@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
+	"github.com/openctemio/openctem/server/pkg/domain/useridentity"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -2511,6 +2512,9 @@ func TestSSOService_CompleteFederatedLogin_ReusesPasswordlessUser(t *testing.T) 
 	svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), userRepo,
 		newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())
 	svc.SetDomainVerifier(ssoUnitVerifier{"example.com": true})
+	// The account has no identity bound: an email-only federated sign-in
+	// may still claim it (one with a stable subject bound would be refused).
+	svc.SetIdentityRepo(noIdentities{})
 	tn := createTestTenant("acme")
 
 	res, err := svc.CompleteFederatedLogin(context.Background(), tn, "invited@example.com", "Invited", "member", false)
@@ -2520,6 +2524,17 @@ func TestSSOService_CompleteFederatedLogin_ReusesPasswordlessUser(t *testing.T) 
 	if res.User.ID() != invited.ID() {
 		t.Error("should reuse the existing passwordless user, not create a new one")
 	}
+}
+
+// noIdentities is an identity store with no identity bound to any account.
+type noIdentities struct{ useridentity.Repository }
+
+func (noIdentities) GetByKey(context.Context, useridentity.Key) (*useridentity.Identity, error) {
+	return nil, useridentity.ErrNotFound
+}
+
+func (noIdentities) ListByUser(context.Context, shared.ID) ([]*useridentity.Identity, error) {
+	return nil, nil
 }
 
 // ssoUnitVerifier is a static verified-domain checker (domain -> verified).

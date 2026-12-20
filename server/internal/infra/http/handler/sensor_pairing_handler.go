@@ -213,6 +213,8 @@ func (h *SensorPairingHandler) Start(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, sensorpairing.ErrKeyBusy):
 		w.Header().Set("Retry-After", strconv.Itoa(pairingKeyBusyRetry))
 		protov2.NewProblem(protov2.ProblemPairingKeyBusy).Write(w)
+	case errors.Is(err, sensorpairing.ErrOrganizationRequired):
+		protov2.NewProblem(protov2.ProblemPairingOrganizationRequired).Write(w)
 	default:
 		h.log.Error("start pairing", "error", logger.SanitizeError(err))
 		protov2.NewProblem(protov2.ProblemInternal).Write(w)

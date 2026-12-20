@@ -67,9 +67,10 @@ func TestPairing_ReviewNamesAndBindsTheOrganization_DB(t *testing.T) {
 	if v.ApproverIP != a.IP || v.SourceIP != "203.0.113.9" || v.SourceNetwork != "public" {
 		t.Fatalf("addresses on the review: approver %q source %q network %q", v.ApproverIP, v.SourceIP, v.SourceNetwork)
 	}
-	// The same code looked up in another organization names that one.
-	if vb, err := f.svc.Lookup(ctx, b, s.resp.UserCode); err != nil || vb.OrganizationID != b.TenantID.String() {
-		t.Fatalf("lookup in org-b: %v %+v", err, vb)
+	// The request is for org-a: another organization that enters the code
+	// gets the uniform not-found answer.
+	if _, err := f.svc.Lookup(ctx, b, s.resp.UserCode); !errors.Is(err, sensorpairing.ErrNotFound) {
+		t.Fatalf("lookup in org-b: %v", err)
 	}
 
 	// The approver switched to org-b after reviewing in org-a: refused

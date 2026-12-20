@@ -140,6 +140,8 @@ jobs:
           cat "$RUNNER_TEMP/version.env" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/version.env"
 
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Build the release branch (check only, nothing pushed)
         env:
           # refresh-latest.sh reads the public release lists of the components.
@@ -269,6 +271,8 @@ jobs:
         with:
           name: release-notes
           path: ${{ runner.temp }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Cut release/${{ needs.plan.outputs.version }}
         env:

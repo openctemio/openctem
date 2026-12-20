@@ -206,7 +206,8 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'General' })).toBeInTheDocument()
     expect(screen.getByText(/View only/)).toBeInTheDocument()
     const column = document.querySelector('[data-slot="settings-column"]') as HTMLElement
-    expect(column.className).toContain('max-w-settings')
+    // The page is the form width: the column is the page's, not its own.
+    expect(column.closest('[data-page-width="form"]')).not.toBeNull()
     expect(column).toContainElement(
       screen.getByRole('region', { name: 'Organization information' })
     )
@@ -247,21 +248,52 @@ describe('SettingsPage', () => {
     expect(onRetry).toHaveBeenCalled()
   })
 
-  it('has no wide option: every settings page uses the one column width', () => {
+  it('has no wide option: every settings page uses the one form width', () => {
     // @ts-expect-error `wide` was removed: the frame owns the one width
     render(<SettingsPage title="Members" wide />)
-    const column = document.querySelector('[data-slot="settings-column"]') as HTMLElement
-    expect(column.className).toContain('max-w-settings')
-    const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
-    expect(header.className).toContain('max-w-settings')
+    const stack = document.querySelector('[data-slot="page-stack"]') as HTMLElement
+    expect(stack.dataset.pageWidth).toBe('form')
   })
 
-  it('puts a form page header in the same reading column as the form', () => {
-    render(<SettingsPage title="General" />)
+  it('puts the header, the banners and the sections in one column, with no width of their own', () => {
+    render(<SettingsPage title="General" banners={<p>banner</p>} />)
+    const stack = document.querySelector('[data-slot="page-stack"]') as HTMLElement
     const column = document.querySelector('[data-slot="settings-column"]') as HTMLElement
     const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
-    // One width per page: header actions end where the form ends.
-    expect(column.className).toContain('max-w-settings')
-    expect(header.className).toContain('max-w-settings')
+    const banners = document.querySelector('[data-slot="settings-banners"]') as HTMLElement
+    // One width per page (the stack's): header actions end where the form ends.
+    for (const el of [column, header, banners]) {
+      expect(stack).toContainElement(el)
+      expect(el.className).not.toMatch(/(^|\s)max-w-/)
+    }
+  })
+})
+
+describe('SettingsSection head and body', () => {
+  it('puts the heading and the rows in their own boxes, the rows a width container', () => {
+    render(
+      <SettingsSection framed id="s" title="Mode" description="In force: On.">
+        <p>row</p>
+      </SettingsSection>
+    )
+    const section = document.querySelector('[data-slot="settings-section"]') as HTMLElement
+    const [head, body] = Array.from(section.children) as HTMLElement[]
+    expect(head.dataset.slot).toBe('settings-section-head')
+    expect(body.dataset.slot).toBe('settings-section-body')
+    expect(body.className).toContain('@container')
+    expect(body).toHaveTextContent('row')
+    // The description wraps at the one global measure, not a cap of its own.
+    expect(screen.getByText('In force: On.').className).not.toMatch(/max-w-/)
+  })
+
+  it('draws the danger zone with the same head and body', () => {
+    render(
+      <DangerZone>
+        <DangerZoneItem title="Remove" action={<button>Remove</button>} />
+      </DangerZone>
+    )
+    const zone = document.querySelector('[data-slot="danger-zone"]') as HTMLElement
+    expect(zone.querySelector(':scope > [data-slot="settings-section-head"]')).not.toBeNull()
+    expect(zone.querySelector(':scope > [data-slot="settings-section-body"]')).not.toBeNull()
   })
 })

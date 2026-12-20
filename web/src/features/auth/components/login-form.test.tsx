@@ -55,7 +55,7 @@ const mockUseTenantSSOProviders = vi.mocked(useTenantSSOProviders)
 
 function setAuthProviders(social: { google: boolean; github: boolean; microsoft: boolean } | null) {
   mockUseAuthProviders.mockReturnValue({
-    data: social ? { social, sso_env_entra_enabled: false } : undefined,
+    data: social ? { social } : undefined,
   } as ReturnType<typeof useAuthProviders>)
 }
 
@@ -212,7 +212,6 @@ describe('LoginForm two-factor step', () => {
     mockUseAuthProviders.mockReturnValue({
       data: {
         social: { google: false, github: false, microsoft: false },
-        sso_env_entra_enabled: false,
         captcha_site_key: 'site',
       },
     } as ReturnType<typeof useAuthProviders>)
