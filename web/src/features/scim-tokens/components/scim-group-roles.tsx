@@ -154,7 +154,7 @@ export function ScimGroupRoles({ isOwner }: { isOwner: boolean }) {
                   onValueChange={(v) => update(r.key, { role: v as GroupRole })}
                   disabled={isLocked || saving}
                 >
-                  <SelectTrigger className="w-36" aria-label={t('settings.scim.groups.role')}>
+                  <SelectTrigger className="w-fit" aria-label={t('settings.scim.groups.role')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
