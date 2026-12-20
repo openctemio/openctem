@@ -15,7 +15,7 @@ import "strings"
 // specific meanings come before the plain "fixed" words, so "Closed as
 // duplicate" is a duplicate, not a fix.
 //
-//nolint:gochecknoglobals // static word table (data, not code)
+//nolint:gochecknoglobals,goconst // static word table (data, not code)
 var doneWords = []struct {
 	intent Intent
 	words  []string
@@ -27,7 +27,7 @@ var doneWords = []struct {
 }
 
 // DoneMeaning is the intent a done status's name clearly means, or false when
-// the name does not clearly mean one ("Closed", "Cancelled", "Rejected": the
+// the name does not clearly mean one ("Closed", "Rejected": the
 // admin decides).
 func DoneMeaning(name string) (Intent, bool) {
 	n := " " + normalizeWords(name) + " "

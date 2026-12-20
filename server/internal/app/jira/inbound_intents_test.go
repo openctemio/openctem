@@ -3,10 +3,11 @@ package jira
 import (
 	"context"
 	"errors"
-	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
-	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"strings"
 	"testing"
+
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"

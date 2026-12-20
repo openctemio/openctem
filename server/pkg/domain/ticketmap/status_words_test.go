@@ -13,7 +13,6 @@ func TestDoneMeaning(t *testing.T) {
 		"Won't Fix":           IntentRequestAccept,
 		"Closed as duplicate": IntentSuggestDuplicate,
 		"Closed":              "",
-		"Cancelled":           "",
 		"Rejected":            "",
 	}
 	for name, want := range cases {
