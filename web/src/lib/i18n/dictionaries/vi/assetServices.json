@@ -1,0 +1,12 @@
+{
+  "assetServices.add": "Thêm dịch vụ",
+  "assetServices.addFailed": "Không thể thêm dịch vụ",
+  "assetServices.added": "Đã thêm dịch vụ",
+  "assetServices.empty": "Chưa ghi nhận dịch vụ nào cho tài sản này",
+  "assetServices.port": "Cổng",
+  "assetServices.protocol": "Giao thức",
+  "assetServices.public": "Công khai",
+  "assetServices.save": "Lưu",
+  "assetServices.title": "Dịch vụ",
+  "assetServices.type": "Dịch vụ"
+}

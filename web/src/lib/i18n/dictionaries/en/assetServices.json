@@ -1,0 +1,12 @@
+{
+  "assetServices.add": "Add service",
+  "assetServices.addFailed": "Could not add the service",
+  "assetServices.added": "Service added",
+  "assetServices.empty": "No services recorded for this asset",
+  "assetServices.port": "Port",
+  "assetServices.protocol": "Protocol",
+  "assetServices.public": "Public",
+  "assetServices.save": "Save",
+  "assetServices.title": "Services",
+  "assetServices.type": "Service"
+}

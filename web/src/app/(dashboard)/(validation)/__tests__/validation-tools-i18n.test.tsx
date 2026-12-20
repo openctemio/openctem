@@ -53,6 +53,9 @@ vi.mock('@/features/shared/hooks/use-route-gate', () => ({
 vi.mock('@/features/controls/components/link-assets-dialog', () => ({
   LinkAssetsDialog: () => null,
 }))
+vi.mock('@/features/controls/components/link-findings-dialog', () => ({
+  LinkFindingsDialog: () => null,
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
