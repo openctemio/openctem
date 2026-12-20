@@ -38,6 +38,8 @@ asset_identity_backfill
 asset_ip_addresses
 asset_liveness
 asset_merge_log
+asset_owner_confirmation_runs
+asset_owner_confirmations
 asset_port_queue
 asset_ports
 asset_program_links
