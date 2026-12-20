@@ -123,9 +123,14 @@ export function CIPipelinesPanel() {
   const { t } = useTranslation()
   const { can } = usePermissions()
   const canWrite = can(Permission.CIWrite)
-  const [viewParam] = useUrlFilter('view', 'pipelines')
+  const [viewParam] = useUrlFilter('view', '')
+  const [repositoryParam] = useUrlFilter('repository', '')
   const view: RunnerView =
-    viewParam === 'runs' || viewParam === 'coverage' ? viewParam : 'pipelines'
+    viewParam === 'runs' || viewParam === 'coverage'
+      ? viewParam
+      : !viewParam && repositoryParam
+        ? 'runs'
+        : 'pipelines'
   const [q, setQ] = useUrlFilter('q', '')
   // The box types at once; the request and the URL follow 300 ms later (each
   // request makes the server assess every pipeline of the tenant).
