@@ -51,6 +51,7 @@ import {
   PROVIDER_TRAITS,
   findCoveringTrust,
   issuerFor,
+  refsAdmitPullRequests,
   snippetFor,
 } from '../lib/ci'
 import {
@@ -255,6 +256,7 @@ export function CISetupWizard({
             tenantId: currentTenant?.id ?? '',
             audience: created.audience ?? '',
             defaultBranch: created.default_branch,
+            pullRequests: refsAdmitPullRequests(created.rules?.refs),
             productName: brand.name,
             release,
           })

@@ -46,6 +46,7 @@ import {
   joinList,
   organizationFromIssuer,
   parseList,
+  refsAdmitPullRequests,
   snippetFor,
 } from '../lib/ci'
 import {
@@ -888,6 +889,8 @@ function useSnippet(config: CITrustConfig): string {
           typeof window === 'undefined' ? 'https://openctem.example.com' : window.location.origin,
         tenantId: currentTenant?.id ?? '',
         audience: config.audience ?? '',
+        defaultBranch: config.default_branch,
+        pullRequests: refsAdmitPullRequests(config.rules?.refs),
         productName: brand.name,
         release,
       }),

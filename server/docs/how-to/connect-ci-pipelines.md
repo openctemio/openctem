@@ -18,7 +18,12 @@ engineer** template has it, with `scans:ci:override` for break-glass).
 link to every rule opens the full trust form) (a four-step wizard: CI system,
 organization and default branch, pipeline snippet, first run). When a trust
 configuration already admits the organization, the wizard reuses it and shows
-its snippet. The fields:
+its snippet. The wizard's branch choice sets the trust's branch rules, and the
+GitHub snippet follows it: with **Only the default branch** the workflow runs
+on pushes to that branch only (no `pull_request` trigger), because a pull
+request is matched as `pull/<number>` and would be refused. To scan pull
+requests too, add `pull/*` to the branch rules and the `pull_request:` trigger
+to the workflow. The fields:
 
 - **Provider**: GitHub Actions, GitLab CI, Azure Pipelines, Bitbucket
   Pipelines, CircleCI or Jenkins. Each asks for what names your CI

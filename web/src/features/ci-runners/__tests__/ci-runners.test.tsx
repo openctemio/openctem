@@ -13,6 +13,7 @@ import {
   PROVIDER_TRAITS,
   defaultAudience,
   githubSnippet,
+  refsAdmitPullRequests,
   gitlabSnippet,
   issuerFor,
   organizationFromIssuer,
@@ -24,6 +25,7 @@ import {
   CI_RELEASE_FALLBACK,
   ciRelease,
 } from '../lib/ci'
+import { branchRules } from '../lib/connect'
 import type { CITrustConfig } from '../types'
 
 // Radix Select uses pointer capture and scrollIntoView, which jsdom lacks.
@@ -187,6 +189,20 @@ describe('lib', () => {
     ]) {
       expect(custom).toContain(`${job}: *openctem-audience`)
     }
+  })
+
+  it('the GitHub snippet drops pull_request when the branch rules refuse pull requests', () => {
+    const input = { apiUrl: 'x', tenantId: 't1', audience: defaultAudience('t1') }
+    expect(githubSnippet(input)).toContain('  pull_request:')
+    expect(githubSnippet({ ...input, pullRequests: false })).not.toContain('pull_request')
+    expect(githubSnippet({ ...input, pullRequests: false })).toContain('branches: [main]')
+    // The wizard's "Only the default branch" choice refuses pull requests.
+    expect(refsAdmitPullRequests(branchRules('default', 'main').refs)).toBe(false)
+    expect(refsAdmitPullRequests(branchRules('all', 'main').refs)).toBe(true)
+    expect(refsAdmitPullRequests(branchRules('protected', 'main').refs)).toBe(true)
+    expect(refsAdmitPullRequests(['main', 'pull/*'])).toBe(true)
+    expect(refsAdmitPullRequests(['main', 'release/*'])).toBe(false)
+    expect(refsAdmitPullRequests(['**'])).toBe(true)
   })
 
   it('the GitHub snippet scans the default branch and grants what the pinned release needs', () => {
