@@ -97,7 +97,7 @@ describe('HeldResultsPanel', () => {
   it('lists waiting results by default', () => {
     render(<HeldResultsPanel />)
     expect(screen.getAllByText('edge-dmz').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('2 assets, 1 findings').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Assets: 2, findings: 1').length).toBeGreaterThan(0)
     expect(api.listCalls[0]).toMatchObject({ filters: { status: 'pending', page: 1 } })
   })
 })
@@ -119,7 +119,7 @@ describe('HeldResultSheet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Accept' }))
     await waitFor(() => expect(api.accept).toHaveBeenCalledWith('q1'))
     expect(onChanged).toHaveBeenCalled()
-    expect(toasts.success).toHaveBeenCalledWith('Applied: 2 assets, 1 findings')
+    expect(toasts.success).toHaveBeenCalledWith('Applied. Assets: 2, findings: 1')
   })
 
   it('asks before discarding', async () => {

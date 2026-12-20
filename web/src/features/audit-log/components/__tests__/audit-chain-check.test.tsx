@@ -31,7 +31,7 @@ describe('AuditChainCheck', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check integrity' }))
     expect(client.get).toHaveBeenCalledWith('/api/v1/audit-logs/verify')
     expect(await screen.findByTestId('audit-chain-ok')).toHaveTextContent(
-      'Intact. 42 entries checked.'
+      'Intact. Entries checked: 42'
     )
   })
 
@@ -47,7 +47,7 @@ describe('AuditChainCheck', () => {
     render(<AuditChainCheck />)
     await userEvent.click(screen.getByRole('button', { name: 'Check integrity' }))
     const box = await screen.findByTestId('audit-chain-broken')
-    expect(box).toHaveTextContent('1 of 10 entries no longer match what was written.')
+    expect(box).toHaveTextContent('Entries that no longer match what was written: 1 of 10')
     expect(box).toHaveTextContent('#7')
     expect(box).toHaveTextContent('Entry changed')
   })
