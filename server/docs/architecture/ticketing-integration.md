@@ -374,7 +374,7 @@ alike:
   issue entity property `openctem` = `{"o": <object id>, "k": "task"|"finding",
   "i": <integration id>}` and, where the request already sends labels, the label
   `openctem-ref-<object id>`. Before creating, the platform searches the label
-  on the integration (`labels = "openctem-ref-<id>"`, with the property returned)
+  on the integration (`labels = "openctem-ref-<id>" OR text ~ "\"openctem-ref-<id>\""`, with the property returned)
   and adopts an issue only when its **property** names exactly this object,
   kind and integration, and the issue is in the target project (a finding) or a
   configured project (a task). A create whose response was lost (Jira created
@@ -384,8 +384,12 @@ alike:
   the lookup fails the create is refused rather than risk a duplicate. The
   label is the search key because issue properties are only searchable in JQL
   when an installed app indexes them. A mapping profile that sends no labels
-  gets the property only (a create screen without labels would refuse the
-  issue), so such creates are not looked up.
+  gets no label (a create screen without labels would refuse the issue); its
+  description, when it sends one, ends with the line
+  `OpenCTEM reference: openctem-ref-<id>`, which the text half of the search
+  finds. The Check warns on both weaker cases: `dedup_by_text` (description
+  only) and `dedup_none` (neither labels nor a description: a lost create
+  answer can open a second issue).
 - **Secret redaction** (#135): secret-leak findings never copy the raw value, the
   masked preview, the snippet or the fingerprint into a ticket (outbound gate);
   descriptions are run through redaction patterns as defense-in-depth.

@@ -106,7 +106,12 @@ func applyMarker(body, fields map[string]any, m *IssueMarker) {
 	body["properties"] = []map[string]any{{"key": MarkerProperty, "value": m}}
 	// The label goes only where labels are already sent: a project whose
 	// create screen has no labels field refuses an issue that sets one.
+	// There the description carries the marker instead, so a retried create
+	// still finds the issue by searching its text.
 	if _, ok := fields["labels"]; !ok {
+		if d, isText := fields["description"].(string); isText {
+			fields["description"] = d + "\n\n" + MarkerReference(m.Object)
+		}
 		return
 	}
 	labels := []string{}
@@ -121,6 +126,12 @@ func applyMarker(body, fields map[string]any, m *IssueMarker) {
 		}
 	}
 	fields["labels"] = append(labels, MarkerLabel(m.Object))
+}
+
+// MarkerReference is the line a description carries when the issue cannot
+// carry the marker label: the same token, found by a text search.
+func MarkerReference(objectID string) string {
+	return "OpenCTEM reference: " + MarkerLabel(objectID)
 }
 
 // MarkedIssue is an issue found by its marker, with the marker it carries.
@@ -140,7 +151,11 @@ func (c *Client) FindIssuesByMarker(ctx context.Context, objectID string) ([]Mar
 		return nil, fmt.Errorf("invalid marker object id")
 	}
 	q := url.Values{}
-	q.Set("jql", `labels = "`+MarkerLabel(objectID)+`" ORDER BY created ASC`)
+	// The label, or the reference line in the text of an issue created
+	// without labels. Either only nominates candidates: the caller trusts
+	// the marker property alone.
+	ref := MarkerLabel(objectID)
+	q.Set("jql", `(labels = "`+ref+`" OR text ~ "\"`+ref+`\"") ORDER BY created ASC`)
 	q.Set("fields", "summary")
 	q.Set("properties", MarkerProperty)
 	q.Set("maxResults", "10")

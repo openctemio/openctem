@@ -193,6 +193,7 @@ func Validate(kind ObjectKind, s Spec, meta *ProjectMeta) []Issue {
 		}
 	}
 
+	out = append(out, dedupIssues(outTargets)...)
 	out = append(out, validateStatus(kind, s.Status, meta)...)
 	sort.SliceStable(out, func(i, j int) bool { return sevRank(out[i].Severity) < sevRank(out[j].Severity) })
 	return stable(out)
@@ -457,4 +458,28 @@ func Drift(snapshot, live ProjectMeta, s Spec) []Issue {
 		}
 	}
 	return stable(out)
+}
+
+// Fields the create-dedup check looks at.
+const (
+	dedupLabelsField = "labels"
+	dedupTextField   = "description"
+)
+
+// dedupIssues says how a retried create finds the issue it already made.
+// The marker label is the sure way, and it goes only where the mapping
+// sends labels (a create screen without labels refuses one). Without
+// labels the description carries a reference line that a text search
+// finds; with neither, a create whose answer was lost can open a second
+// issue.
+func dedupIssues(outTargets map[string]string) []Issue {
+	if _, ok := outTargets[dedupLabelsField]; ok {
+		return nil
+	}
+	if _, ok := outTargets[dedupTextField]; ok {
+		return []Issue{{Severity: IssueWarning, Code: "dedup_by_text", FieldID: dedupLabelsField,
+			Message: "no labels are sent: a retried create finds its issue only by a reference line in the description, a weaker match; add a Labels row (and Labels to the create screen)"}}
+	}
+	return []Issue{{Severity: IssueWarning, Code: "dedup_none", FieldID: dedupLabelsField,
+		Message: "neither labels nor a description are sent: a create whose answer was lost can open a second issue"}}
 }
