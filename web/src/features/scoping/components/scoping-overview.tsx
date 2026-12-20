@@ -1,96 +1,26 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import Link from '@/components/link'
-import { ArrowRight, CheckCircle2, Circle, Plus, RotateCcw } from 'lucide-react'
+import { CheckCircle2, Circle } from 'lucide-react'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ErrorState, PageHeader, PageStack } from '@/features/shared'
-import { CycleStatusBadge } from '@/features/cycles/components/cycle-status-badge'
+import { ErrorState, MetricStrip, NextStepCard, PageHeader, PageStack } from '@/features/shared'
 import { Permission, useHasPermission, useNavItemAccess } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
-import { useScopingSummary, type ScopingSummary } from '../api'
-import { readinessRows, readinessScore, visibleReadiness, type ReadinessRow } from '../readiness'
+import { useScopingSummary } from '../api'
+import {
+  nextStep,
+  readinessRows,
+  readinessScore,
+  scopingTiles,
+  visibleReadiness,
+  type ReadinessRow,
+} from '../readiness'
 import { useTranslation } from '@/context/i18n-provider'
-import { cycleTimeline } from '@/features/cycles/cycle-format'
-
-function CycleCard({ summary }: { summary: ScopingSummary }) {
-  const { t, locale } = useTranslation()
-  const c = summary.active_cycle
-  if (!c) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            {t('scope.cycles.noCycleTitle', 'No cycle yet')}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              'scope.cycles.noCycle',
-              'A cycle holds the charter, the scope it freezes and the outcome it is judged by.'
-            )}
-          </CardDescription>
-        </CardHeader>
-      </Card>
-    )
-  }
-  const parts = [
-    t('scoping.overview.objectives', '{n, plural, one {# objective} other {# objectives}}', {
-      n: c.objectives,
-    }),
-    t(
-      'scoping.overview.criteria',
-      '{n, plural, one {# success criterion} other {# success criteria}}',
-      { n: c.success_criteria }
-    ),
-    t('scoping.overview.services', '{n, plural, one {# service} other {# services}}', {
-      n: c.in_scope_services,
-    }),
-    t('scoping.overview.exclusions', '{n, plural, one {# exclusion} other {# exclusions}}', {
-      n: c.exclusions,
-    }),
-  ]
-  return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
-        <div className="min-w-0 space-y-1">
-          <p className="text-xs text-muted-foreground">
-            {c.status === 'active'
-              ? t('scoping.overview.activeCycle', 'Active cycle')
-              : t('scoping.overview.currentCycle', 'Current cycle')}
-          </p>
-          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-            <Link href={`/cycles/${c.id}`} className="hover:underline">
-              {c.name}
-            </Link>
-            <CycleStatusBadge status={c.status} />
-          </CardTitle>
-          <CardDescription>
-            {cycleTimeline(c, t, locale).value}
-            {c.status !== 'planning' &&
-              `, ${t(
-                'scoping.overview.assetsInScope',
-                '{n, plural, one {# asset} other {# assets}} in scope',
-                { n: c.scope_assets }
-              )}`}
-          </CardDescription>
-        </div>
-        <Button asChild size="sm" variant="outline">
-          <Link href={`/cycles/${c.id}`}>
-            {t('scoping.overview.open', 'Open')} <ArrowRight className="ms-1 h-4 w-4" />
-          </Link>
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">
-          {t('scoping.overview.charter', 'Charter: {summary}', { summary: parts.join(', ') })}
-        </p>
-      </CardContent>
-    </Card>
-  )
-}
 
 function ReadinessList({ rows }: { rows: ReadinessRow[] }) {
   const { t } = useTranslation()
@@ -157,24 +87,31 @@ function ReadinessList({ rows }: { rows: ReadinessRow[] }) {
 }
 
 /**
- * Scoping overview: is the program's scope ready for this cycle? The current
- * cycle, then one readiness row per scoping artifact with the page that fixes
- * it. One API call (GET /scoping/summary); rows about a module that is off are
- * left out.
+ * Scoping overview: one next step, picked by fixed ranked rules, then one
+ * figure per Scoping page (each opens its page), then the readiness
+ * checklist folded behind a link for auditors. One API call
+ * (GET /scoping/summary); anything about a module that is off is left out.
  */
 export function ScopingOverview() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const { data, error, isLoading, mutate } = useScopingSummary()
   const allowed = useNavItemAccess()
+  const moduleOn = useCallback((module: string) => allowed({ module }), [allowed])
   const rows = useMemo(
-    () => (data ? visibleReadiness(readinessRows(data, t), (module) => allowed({ module })) : []),
-    [data, allowed, t]
+    () => (data ? visibleReadiness(readinessRows(data, t), moduleOn) : []),
+    [data, moduleOn, t]
   )
-  const cycle = data?.active_cycle ?? null
-  const cyclesOn = allowed({ module: 'ctem_cycles' })
-  // Starting a cycle creates one, which needs the write permission; opening the
-  // running cycle only reads it.
+  // Starting a cycle creates one, which needs the write permission.
   const canStartCycle = useHasPermission(Permission.CTEMCyclesWrite)
+  const step = useMemo(
+    () => (data ? nextStep(data, t, moduleOn, canStartCycle) : null),
+    [data, t, moduleOn, canStartCycle]
+  )
+  const tiles = useMemo(
+    () => (data ? scopingTiles(data, t, locale, moduleOn) : []),
+    [data, t, locale, moduleOn]
+  )
+  const score = readinessScore(rows)
 
   return (
     <Main>
@@ -183,25 +120,9 @@ export function ScopingOverview() {
           title={t('scoping.overview.title', 'Scoping')}
           description={t(
             'scoping.overview.description',
-            'What the program protects this cycle, and whether that is written down.'
+            'What matters, what we test, and what it changed.'
           )}
-        >
-          {cyclesOn && !isLoading && data && (cycle || canStartCycle) && (
-            <Button asChild size="sm">
-              {cycle ? (
-                <Link href={`/cycles/${cycle.id}`}>
-                  <RotateCcw className="me-2 h-4 w-4" />
-                  {t('scoping.overview.openCycle', 'Open cycle')}
-                </Link>
-              ) : (
-                <Link href="/cycles">
-                  <Plus className="me-2 h-4 w-4" />
-                  {t('scoping.overview.startCycle', 'Start a cycle')}
-                </Link>
-              )}
-            </Button>
-          )}
-        </PageHeader>
+        />
 
         {error ? (
           <ErrorState
@@ -209,36 +130,30 @@ export function ScopingOverview() {
             error={error}
             onRetry={() => mutate()}
           />
-        ) : isLoading || !data ? (
+        ) : isLoading || !data || !step ? (
           <PageStack>
-            <Skeleton className="h-32 w-full rounded-xl" />
-            <Skeleton className="h-96 w-full rounded-xl" />
+            <Skeleton className="h-24 w-full rounded-lg" />
+            <MetricStrip items={[]} loading />
           </PageStack>
         ) : (
           <PageStack>
-            {cyclesOn && <CycleCard summary={data} />}
-            <ReadinessList rows={rows} />
-            <p className="text-sm text-muted-foreground">
-              {t(
-                'scoping.overview.feeds',
-                'Feeds Discovery: {snapshot}, {exclusions} enforced on scans',
-                {
-                  snapshot:
-                    cycle && cycle.status !== 'planning'
-                      ? t(
-                          'scoping.overview.snapshotted',
-                          '{n, plural, one {# asset} other {# assets}} snapshotted',
-                          { n: cycle.scope_assets }
-                        )
-                      : t('scoping.overview.noSnapshot', 'no scope snapshot yet'),
-                  exclusions: t(
-                    'scoping.overview.exclusions',
-                    '{n, plural, one {# exclusion} other {# exclusions}}',
-                    { n: data.boundary.exclusions }
-                  ),
-                }
-              )}
-            </p>
+            <NextStepCard
+              label={t('scoping.next.label', 'Next step')}
+              title={step.title}
+              why={step.why}
+              action={step.action}
+            />
+            <MetricStrip items={tiles} />
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <Button variant="link" size="sm" className="h-auto px-0">
+                  {t('scoping.overview.checklist', 'Checklist ({ready} of {total} ready)', score)}
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-3">
+                <ReadinessList rows={rows} />
+              </CollapsibleContent>
+            </Collapsible>
           </PageStack>
         )}
       </PageStack>
