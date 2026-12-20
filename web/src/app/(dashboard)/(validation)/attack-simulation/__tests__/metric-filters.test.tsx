@@ -26,6 +26,12 @@ const sim = (id: string, over: Record<string, unknown>) => ({
 })
 
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
+  useSimulationRuns: () => ({
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+    mutate: () => {},
+  }),
   useSimulations: () => ({
     data: {
       data: [
