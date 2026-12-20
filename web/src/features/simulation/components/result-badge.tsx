@@ -1,20 +1,18 @@
 'use client'
 
-import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { TonePill } from '@/features/shared/components/tone-pill'
 
-/** A simulation result. Theme tokens only: a bypass is the one outcome worth colouring. */
+/** A simulation result: a bypass is the one outcome worth colouring. */
 export function SimulationResultBadge({ result }: { result: string }) {
   const { t } = useTranslation()
   if (!result) return <EmptyCell />
-  const bypassed = result === 'bypassed'
   return (
-    <Badge
-      variant={bypassed ? 'outline' : 'secondary'}
-      className={bypassed ? 'capitalize text-destructive' : 'capitalize'}
-    >
-      {t(`validation.simulation.result.${result}`, result)}
-    </Badge>
+    <TonePill
+      tone={result === 'bypassed' ? 'destructive' : 'muted'}
+      label={t(`validation.simulation.result.${result}`, result)}
+      state={result}
+    />
   )
 }
