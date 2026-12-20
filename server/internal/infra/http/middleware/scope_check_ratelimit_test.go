@@ -22,7 +22,7 @@ func TestScopeCheckMiddleware_LimitsPerMember(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	check := rl.ScopeCheckMiddleware()(ok)
 	call := func(h http.Handler, tenant, user string) int {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", nil)
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", nil)
 		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenant)
 		c = context.WithValue(c, middleware.UserIDKey, user)
 		rec := httptest.NewRecorder()
@@ -58,7 +58,7 @@ func TestScopeCheckMiddleware_LimitsPerOrganization(t *testing.T) {
 	check := rl.ScopeCheckMiddleware()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	codes := []int{}
 	for _, u := range []string{"u1", "u2", "u3", "u4"} {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", nil)
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", nil)
 		c := context.WithValue(req.Context(), middleware.TenantIDKey, "tenant-a")
 		c = context.WithValue(c, middleware.UserIDKey, u)
 		rec := httptest.NewRecorder()

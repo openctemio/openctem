@@ -63,7 +63,7 @@ func TestScopeCheck_DryRunResponse_DB(t *testing.T) {
 
 	call := func(admin bool, perms []string) CheckScopeResponse {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", strings.NewReader(`{"targets":["app.ok.example","pend.example","x.b.example","portal.gov.vn"]}`))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", strings.NewReader(`{"targets":["app.ok.example","pend.example","x.b.example","portal.gov.vn"]}`))
 		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
 		c = context.WithValue(c, middleware.IsAdminKey, admin)
 		c = context.WithValue(c, middleware.FetchedPermissionsKey, perms)
@@ -137,7 +137,7 @@ func TestScopeCheck_TierExceeds_DB(t *testing.T) {
 
 	call := func(admin bool, perms []string) ScopeCheckResult {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", strings.NewReader(`{"targets":["app.low.example"],"tier":1}`))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", strings.NewReader(`{"targets":["app.low.example"],"tier":1}`))
 		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
 		c = context.WithValue(c, middleware.IsAdminKey, admin)
 		c = context.WithValue(c, middleware.FetchedPermissionsKey, perms)
@@ -200,7 +200,7 @@ func TestScopeCheck_AssetIDs_DB(t *testing.T) {
 
 	call := func(body string) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", strings.NewReader(body))
 		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
 		c = context.WithValue(c, middleware.IsAdminKey, true)
 		rec := httptest.NewRecorder()
@@ -260,7 +260,7 @@ func TestScopeCheck_ScannerNameSetsTier_DB(t *testing.T) {
 
 	tierFor := func(body string) int {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", strings.NewReader(body))
 		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
 		c = context.WithValue(c, middleware.IsAdminKey, true)
 		w := httptest.NewRecorder()
@@ -318,7 +318,7 @@ func TestScopeCheck_RoutingResolvedAndProofFixes_DB(t *testing.T) {
 	call := func(tier int) CheckScopeResponse {
 		t.Helper()
 		body := `{"targets":["intra.acme.example","www.acme.example"],"tier":` + strconv.Itoa(tier) + `}`
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", strings.NewReader(body))
 		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
 		c = context.WithValue(c, middleware.IsAdminKey, true)
 		rec := httptest.NewRecorder()
@@ -408,7 +408,7 @@ func TestScopeCheck_Remedies_DB(t *testing.T) {
 		h := NewScopeHandler(svc, validator.New(), logger.NewNop())
 		h.SetDryRun(tierDryRun{maxTier: 1, tenants: &tenants, tiers: &tiers,
 			routing: scansvc.DryRunRouting{Preference: "platform", RunsOn: scansvc.RoutingPlatform, TenantSensor: c.sensor}}, fakeCoverage{})
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check", strings.NewReader(c.body))
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check", strings.NewReader(c.body))
 		cx := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
 		cx = context.WithValue(cx, middleware.IsAdminKey, c.admin)
 		cx = context.WithValue(cx, middleware.FetchedPermissionsKey, c.perms)
@@ -500,7 +500,7 @@ func TestScopeCheck_ScopeOnlyWithoutScanPermission_DB(t *testing.T) {
 	scopeOnlyFor := func(name string, set func(context.Context) context.Context) []bool {
 		t.Helper()
 		rec.got = nil
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check",
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check",
 			strings.NewReader(`{"targets":["app.example.com"],"tier":2}`))
 		c := set(context.WithValue(req.Context(), middleware.TenantIDKey, tenantID))
 		w := httptest.NewRecorder()
