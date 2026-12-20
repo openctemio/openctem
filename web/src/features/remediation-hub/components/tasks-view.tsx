@@ -28,6 +28,13 @@ import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { useOpenForm } from '@/hooks/use-open-form'
+import { isContextId } from '@/lib/context-link'
+import { useRemediationCampaign } from '@/features/remediation/api/use-remediation-campaigns'
+import {
+  ContextFilterChips,
+  type ContextFilterChip,
+} from '@/features/shared/components/context-filter-chips'
+import { FromLink, useContextName } from '@/features/shared/components/from-link'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
@@ -61,6 +68,9 @@ import { opensSheet, useSheetListNav, useSheetParam } from '@/hooks/use-sheet-pa
 
 export type { TaskView }
 
+const TASK_SORTS = ['deadline', 'risk', 'updated', 'created'] as const
+type TaskSort = (typeof TASK_SORTS)[number]
+
 const BOARD_COLUMNS: TaskState[] = ['open', 'in_progress', 'verifying', 'on_hold', 'done']
 
 export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) {
@@ -83,14 +93,26 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
   const revalidate = useRevalidateHub()
   const view = (params.get('view') as TaskView) || defaultView
   const layout = params.get('layout') === 'board' ? 'board' : 'table'
-  const [search, setSearch] = useState('')
+  // Deep links narrow the list by finding or campaign (`?finding_id=`,
+  // `?campaign_id=`, the API's own filter names) and may carry a search and
+  // an order. Only UUIDs reach the API; the server applies tenant and scope.
+  const findingParam = params.get('finding_id')
+  const findingId = isContextId(findingParam) ? findingParam : undefined
+  const campaignParam = params.get('campaign_id')
+  const campaignId = isContextId(campaignParam) ? campaignParam : undefined
+  const [search, setSearch] = useState(() => params.get('search') ?? '')
   const searchTerm = useSearchQuery(search).term
-  const [sort, setSort] = useState<TaskListFilters['sort']>('deadline')
+  const sortParam = params.get('sort')
+  const sort: TaskListFilters['sort'] = TASK_SORTS.includes(sortParam as TaskSort)
+    ? (sortParam as TaskSort)
+    : 'deadline'
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 25 })
   const filters: TaskListFilters = {
     ...(VIEW_FILTERS[view] ?? VIEW_FILTERS.open),
     search: searchTerm,
     sort,
+    findingId,
+    campaignId,
     page: layout === 'board' ? 1 : pagination.pageIndex + 1,
     perPage: layout === 'board' ? 100 : pagination.pageSize,
   }
@@ -240,11 +262,54 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
 
   const viewLabels: TaskView[] = ['open', 'mine', 'verifying', 'on_hold', 'closed', 'all']
 
-  const filtered = searchTerm !== '' || view !== defaultView
+  const dropParam = useCallback(
+    (key: string) => {
+      const next = new URLSearchParams(params.toString())
+      next.delete(key)
+      router.replace(`?${next.toString()}`)
+      setPagination((p) => ({ ...p, pageIndex: 0 }))
+    },
+    [params, router]
+  )
+  const filtered = searchTerm !== '' || view !== defaultView || !!findingId || !!campaignId
   const clearFilters = useCallback(() => {
     setSearch('')
-    setParam('view', defaultView)
-  }, [defaultView, setParam])
+    const next = new URLSearchParams(params.toString())
+    for (const k of ['finding_id', 'campaign_id', 'search']) next.delete(k)
+    next.set('view', defaultView)
+    router.replace(`?${next.toString()}`)
+    setPagination((p) => ({ ...p, pageIndex: 0 }))
+  }, [defaultView, params, router])
+  const findingName = useContextName(findingId ? { kind: 'finding', id: findingId } : null)
+  const { data: campaign, isLoading: campaignLoading } = useRemediationCampaign(campaignId)
+  const contextChips: ContextFilterChip[] = [
+    ...(findingId
+      ? [
+          {
+            param: 'finding_id',
+            kind: t('remediationHub.tasks.chip.finding'),
+            label: findingName.name ?? t('remediationHub.tasks.chip.unknownFinding'),
+            loading: findingName.loading,
+            fixedWidth: true,
+          },
+        ]
+      : []),
+    ...(campaignId
+      ? [
+          {
+            param: 'campaign_id',
+            kind: t('remediationHub.tasks.chip.campaign'),
+            label: campaign?.name ?? t('remediationHub.tasks.chip.unknownCampaign'),
+            loading: campaignLoading,
+            fixedWidth: true,
+          },
+        ]
+      : []),
+  ]
+  const chipsRow =
+    contextChips.length > 0 ? (
+      <ContextFilterChips chips={contextChips} onRemove={dropParam} />
+    ) : undefined
 
   // One toolbar for both layouts: which tasks (a filter token, not a second
   // row of tabs under the section tabs) and the search; then sort, the
@@ -276,11 +341,11 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         icon={ArrowUpDown}
         label={t('remediationHub.tasks.sortByLabel', 'Sort by')}
         value={sort ?? 'deadline'}
-        options={(['deadline', 'risk', 'updated', 'created'] as const).map((s) => ({
+        options={TASK_SORTS.map((s) => ({
           value: s,
           label: t(`remediationHub.tasks.sortBy.${s}`),
         }))}
-        onValueChange={setSort}
+        onValueChange={(v) => setParam('sort', v)}
       />
     </>
   )
@@ -320,6 +385,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
   return (
     <PageStack>
       {canQueryCreate && <CreateTaskFromQueryDialog open={queryOpen} onOpenChange={setQueryOpen} />}
+      <FromLink />
 
       {layout === 'table' ? (
         <DataTable
@@ -328,6 +394,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
           search={toolbarSearch}
           toolbarStart={toolbarStart}
           toolbarEnd={toolbarEnd}
+          toolbarBelow={chipsRow}
           isLoading={isLoading}
           error={error && !data ? error : undefined}
           errorTitle={t('remediationHub.tasks.loadError')}
@@ -356,6 +423,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
       ) : (
         <>
           <ListToolbar search={toolbarSearch} start={toolbarStart} end={toolbarEnd} />
+          {chipsRow}
           {error && !data ? (
             <ErrorState
               title={t('remediationHub.tasks.loadError')}

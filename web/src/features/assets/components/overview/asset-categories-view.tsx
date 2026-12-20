@@ -71,7 +71,7 @@ const LENS_HINTS: Record<string, { text: string; action: string; href: string }>
   applications: {
     text: 'Discovery finds web applications behind your domains; add an API or a mobile app by hand.',
     action: 'Run a scan',
-    href: '/scans',
+    href: '/scans?new=scan',
   },
   code: {
     text: 'Connect a source-code integration to import your repositories.',
@@ -98,7 +98,7 @@ const DEFAULT_HINT_ID = 'default'
 const DEFAULT_HINT = {
   text: 'Run a discovery scan, or add assets by hand.',
   action: 'Run a scan',
-  href: '/scans',
+  href: '/scans?new=scan',
 }
 
 function AttentionChip({
@@ -305,7 +305,7 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
                     <Button size="sm" asChild>
-                      <Link href="/scans">
+                      <Link href="/scans?new=scan">
                         {t('assets.overview.empty.runScan', 'Run a discovery scan')}
                       </Link>
                     </Button>

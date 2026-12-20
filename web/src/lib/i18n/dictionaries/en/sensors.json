@@ -414,6 +414,7 @@
   "sensors.detail.reportedFindings": "Findings this sensor reported",
   "sensors.detail.role.collector": "Collector",
   "sensors.detail.role.scanner": "Scanner",
+  "sensors.detail.runsLink": "Runs this sensor took part in",
   "sensors.detail.scansToDate": "Scans to date",
   "sensors.detail.sensorId": "Sensor ID",
   "sensors.detail.showError": "Show the error",

@@ -414,6 +414,7 @@
   "sensors.detail.reportedFindings": "Các phát hiện sensor này đã báo cáo",
   "sensors.detail.role.collector": "Collector",
   "sensors.detail.role.scanner": "Bộ quét",
+  "sensors.detail.runsLink": "Các lần chạy sensor này tham gia",
   "sensors.detail.scansToDate": "Số lượt quét đến nay",
   "sensors.detail.sensorId": "ID sensor",
   "sensors.detail.showError": "Hiện lỗi",

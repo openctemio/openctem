@@ -59,6 +59,7 @@ export * from './detail-sheet'
 export * from './detail-sheet-layout'
 export * from './detail-checklist'
 export * from './context-filter-chips'
+export * from './from-link'
 export * from './untrusted-text-block'
 // ScannerText is not re-exported here: it pulls the markdown parser into every
 // page that imports this barrel. Import it from its own module directly
