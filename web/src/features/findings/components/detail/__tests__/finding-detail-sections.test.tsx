@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { FindingDetail } from '../../../types'
 
-// The score breakdown is fetched while "How this was scored" is open (open by default).
+// The score breakdown is fetched only while "How this was scored" is open (closed by default).
 const explain = vi.hoisted(() => vi.fn(() => ({ explanation: null, isLoading: false })))
 vi.mock('../../../api/use-finding-priority-explanation', () => ({
   useFindingPriorityExplanation: explain,
@@ -134,7 +134,21 @@ describe('FindingWhyItMatters', () => {
     expect(screen.queryByRole('note', { name: 'Ownership not confirmed' })).toBeNull()
   })
 
-  it('shows how the finding was scored open by default, with the breakdown', () => {
+  it('keeps how the finding was scored closed, and reads nothing, until opened', () => {
+    explain.mockClear()
+    render(<FindingWhyItMatters finding={finding()} />)
+    const details = screen.getByText('How this was scored').closest('details')!
+    expect(details.open).toBe(false)
+    expect(explain).not.toHaveBeenCalled()
+    act(() => {
+      details.open = true
+      fireEvent(details, new Event('toggle'))
+    })
+    expect(explain).toHaveBeenCalledTimes(1)
+    expect(explain).toHaveBeenCalledWith('f1')
+  })
+
+  it('shows the breakdown once how the finding was scored is opened', () => {
     explain.mockClear()
     explain.mockReturnValue({
       explanation: {
@@ -150,8 +164,12 @@ describe('FindingWhyItMatters', () => {
       isLoading: false,
     } as never)
     render(<FindingWhyItMatters finding={finding()} />)
+    const details = screen.getByText('How this was scored').closest('details')!
+    act(() => {
+      details.open = true
+      fireEvent(details, new Event('toggle'))
+    })
     expect(explain).toHaveBeenCalledWith('f1')
-    expect(screen.getByText('How this was scored')).toBeInTheDocument()
     expect(screen.getByText('12.5')).toBeInTheDocument()
     expect(screen.getByText('Sum of three 0 to 5 scores. Explains the class only.')).toBeVisible()
     const meter = screen.getByRole('meter', { name: 'Likelihood' })

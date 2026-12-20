@@ -158,7 +158,9 @@ export function FindingWhyItMatters({
   className,
 }: FindingWhyItMattersProps) {
   const { t } = useTranslation()
-  const [scoreOpen, setScoreOpen] = useState(true)
+  // Closed until asked for: the page loads from the finding's view alone, and
+  // the score breakdown is read only once someone opens it.
+  const [scoreOpen, setScoreOpen] = useState(false)
   const signals = riskSignals(finding, t)
   const pc = finding.priorityClass
   if (!pc && signals.length === 0) return null
