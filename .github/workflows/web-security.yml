@@ -95,6 +95,10 @@ jobs:
           severity: 'CRITICAL,HIGH,MEDIUM'
           scanners: 'vuln,secret,misconfig'
           trivyignores: 'web/.trivyignore'
+          # npm ci above installs web/node_modules; its third-party files
+          # (package Dockerfiles, fixtures) are not ours to fix. Dependency
+          # vulnerabilities still come from package-lock.json.
+          skip-dirs: '**/node_modules'
       - name: Upload Trivy scan results
         if: ${{ !cancelled() && hashFiles('trivy-web.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -110,7 +114,16 @@ jobs:
         continue-on-error: true
         run: |
           npm install --no-save @microsoft/eslint-formatter-sarif@3.1.0
-          npx eslint . --format @microsoft/eslint-formatter-sarif --output-file eslint-results.sarif
+          rc=0
+          npx eslint . --format @microsoft/eslint-formatter-sarif --output-file eslint-results.sarif || rc=$?
+          # The formatter also lists results silenced in source by an
+          # eslint-disable comment (marked with "suppressions"); code scanning
+          # would open them as alerts. Upload only the unsuppressed ones.
+          if [ -f eslint-results.sarif ]; then
+            jq '.runs[].results |= map(select((.suppressions // []) | length == 0))' eslint-results.sarif > eslint-results.tmp
+            mv eslint-results.tmp eslint-results.sarif
+          fi
+          exit "$rc"
       - name: Upload ESLint results
         if: ${{ !cancelled() && hashFiles('web/eslint-results.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
