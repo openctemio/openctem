@@ -74,6 +74,8 @@ func (h *BusinessUnitHandler) Create(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err)
 		return
 	}
+	h.recordChange(r, h.logger, auditdom.ActionBusinessUnitCreated, auditdom.ResourceTypeBusinessUnit,
+		bu.ID().String(), bu.Name(), nil, asset.AuditViewOf(bu), auditdom.SeverityLow, "Business unit created")
 	writeJSON(w, http.StatusCreated, toBUResp(bu))
 }
 
@@ -97,16 +99,21 @@ func (h *BusinessUnitHandler) Update(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
-	bu, err := h.service.Update(r.Context(), asset.UpdateBusinessUnitInput{
+	bu, before, err := h.service.UpdateWithBefore(r.Context(), asset.UpdateBusinessUnitInput{
 		TenantID: tenantID, ID: buID, Name: req.Name, Description: req.Description,
 		OwnerName: req.OwnerName, OwnerEmail: req.OwnerEmail,
 		Criticality: req.Criticality, RiskTolerance: req.RiskTolerance, ParentID: req.ParentID,
-		Tags: req.Tags,
+		Tags:             req.Tags,
+		CanChangeContext: canChangeBusinessContext(r),
+		Reason:           req.Reason,
 	})
 	if err != nil {
 		h.handleError(w, err)
 		return
 	}
+	h.recordContextChange(r, auditdom.ActionBusinessUnitUpdated, auditdom.ResourceTypeBusinessUnit,
+		bu.ID().String(), bu.Name(), before, asset.AuditViewOf(bu), before.Criticality, bu.Criticality().String(),
+		req.Reason, "Business unit updated")
 	writeJSON(w, http.StatusOK, toBUResp(bu))
 }
 
@@ -135,10 +142,12 @@ func (h *BusinessUnitHandler) AddAsset(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
-	if err := h.service.AddAsset(r.Context(), tenantID, buID, req.AssetID); err != nil {
+	if err := h.service.AddAsset(r.Context(), tenantID, buID, req.AssetID, canChangeBusinessContext(r)); err != nil {
 		h.handleError(w, err)
 		return
 	}
+	h.recordAssetLink(r, auditdom.ActionBusinessUnitAssetAdded, auditdom.ResourceTypeBusinessUnit, buID,
+		req.AssetID, "Asset added to business unit")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -147,10 +156,12 @@ func (h *BusinessUnitHandler) RemoveAsset(w http.ResponseWriter, r *http.Request
 	tenantID := middleware.MustGetTenantID(r.Context())
 	buID := chi.URLParam(r, "id")
 	assetID := chi.URLParam(r, "assetId")
-	if err := h.service.RemoveAsset(r.Context(), tenantID, buID, assetID); err != nil {
+	if err := h.service.RemoveAsset(r.Context(), tenantID, buID, assetID, canChangeBusinessContext(r)); err != nil {
 		h.handleError(w, err)
 		return
 	}
+	h.recordAssetLink(r, auditdom.ActionBusinessUnitAssetRemoved, auditdom.ResourceTypeBusinessUnit, buID,
+		assetID, "Asset removed from business unit")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -161,6 +172,8 @@ func (h *BusinessUnitHandler) handleError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("business unit").WriteJSON(w)
+	case errors.Is(err, shared.ErrForbidden):
+		apierror.Forbidden(err.Error()).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
@@ -182,6 +195,9 @@ type CreateBURequest struct {
 	RiskTolerance *string  `json:"risk_tolerance"`
 	ParentID      *string  `json:"parent_id"`
 	Tags          []string `json:"tags"`
+	// Reason is required when an update lowers the criticality; it is kept
+	// in the audit log.
+	Reason string `json:"reason,omitempty"`
 }
 
 type BUResponse struct {

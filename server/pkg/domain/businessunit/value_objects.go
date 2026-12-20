@@ -52,3 +52,30 @@ func ParseRiskTolerance(s string) (RiskTolerance, bool) {
 	t := RiskTolerance(s)
 	return t, t.IsValid()
 }
+
+// rank orders the criticality scale (critical highest); 0 for an unknown or
+// empty value.
+func (c Criticality) rank() int {
+	switch c {
+	case CriticalityCritical:
+		return 4
+	case CriticalityHigh:
+		return 3
+	case CriticalityMedium:
+		return 2
+	case CriticalityLow:
+		return 1
+	}
+	return 0
+}
+
+// CriticalityLowered reports whether changing a criticality from one value to
+// another lowers it on the shared scale (critical, high, medium, low). Business
+// units and business services use the same scale: a lower value can lower the
+// effective criticality of every linked asset, and so the priority of its
+// findings. An unknown or empty "to" never counts as lowering (it is refused
+// as invalid or leaves the value as it is).
+func CriticalityLowered(from, to string) bool {
+	t := Criticality(to).rank()
+	return t > 0 && t < Criticality(from).rank()
+}

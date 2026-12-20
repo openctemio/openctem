@@ -3,9 +3,10 @@
 /**
  * Bulk "Add to business unit" and "Add to business service" for the inventory
  * selection bar, so business context can be filled in where the assets are.
- * Each action shows only when its module is on and the user holds the write
- * permission the API enforces (assets:write for units, business services
- * write for services). Links are additive: an asset can be in several units
+ * Each action shows only when its module is on and the user holds the
+ * permissions the API enforces (assets:write for units, business services
+ * write for services, and for both the priority rules permission: a link
+ * sets the asset's effective criticality). Links are additive: an asset can be in several units
  * and serve several services.
  */
 
@@ -31,7 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Permission, useNavItemAccess } from '@/lib/permissions'
+import { Permission, useHasPermission, useNavItemAccess } from '@/lib/permissions'
 import {
   useBusinessUnits,
   addAssetToBusinessUnit,
@@ -51,12 +52,16 @@ type Target = BusinessContextTarget
 /** Which of the two targets the viewer may add assets to (module and permission). */
 export function useBusinessContextAccess(): { canUnit: boolean; canService: boolean } {
   const allowed = useNavItemAccess()
+  const canChangeContext = useHasPermission(Permission.PriorityRulesWrite)
   return {
-    canUnit: allowed({ module: 'business_units', permission: Permission.AssetsWrite }),
-    canService: allowed({
-      module: 'business_services',
-      permission: Permission.BusinessServicesWrite,
-    }),
+    canUnit:
+      canChangeContext && allowed({ module: 'business_units', permission: Permission.AssetsWrite }),
+    canService:
+      canChangeContext &&
+      allowed({
+        module: 'business_services',
+        permission: Permission.BusinessServicesWrite,
+      }),
   }
 }
 

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Business units were deleted under assets:write, which every member holds,
@@ -47,6 +49,56 @@ func TestAuthzPolicy_BusinessUnitDeleteIsAdminOnly_DB(t *testing.T) {
 		t.Fatal("an admin of another tenant deleted this tenant's business unit")
 	}
 	h.expect(member, http.MethodGet, "/api/v1/business-units/"+id, "", http.StatusOK)
+}
+
+// A business unit's criticality and assets set the effective criticality of
+// those assets, and so the priority of their findings. A member edits names
+// and owners; changing criticality, placement or assets needs the priority
+// rules permission (owner and admin), lowering criticality needs a reason,
+// and every change is audited with the values before and after.
+func TestAuthzPolicy_BusinessUnitContextChange_DB(t *testing.T) {
+	h := newAuthzPolicyHarness(t)
+	tid := h.tenant()
+	admin, member := h.member(tid, "admin"), h.member(tid, "member")
+
+	body := h.expect(member, http.MethodPost, "/api/v1/business-units", `{"name":"bu-ctx","criticality":"critical"}`, http.StatusCreated)
+	var bu struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(body), &bu); err != nil || bu.ID == "" {
+		t.Fatalf("create business unit: %v %s", err, body)
+	}
+	p := "/api/v1/business-units/" + bu.ID
+
+	// Same criticality: a plain edit.
+	h.expect(member, http.MethodPut, p, `{"name":"bu-ctx-renamed","criticality":"critical"}`, http.StatusOK)
+	// A member cannot lower (or change) it, nor change the assets.
+	h.expect(member, http.MethodPut, p, `{"name":"bu-ctx","criticality":"low","reason":"x"}`, http.StatusForbidden)
+	h.expect(member, http.MethodPost, p+"/assets", `{"asset_id":"`+shared.NewID().String()+`"}`, http.StatusForbidden)
+	h.expect(member, http.MethodDelete, p+"/assets/"+shared.NewID().String(), "", http.StatusForbidden)
+	// An admin lowers it only with a reason.
+	h.expect(admin, http.MethodPut, p, `{"name":"bu-ctx","criticality":"low"}`, http.StatusBadRequest)
+	var crit string
+	_ = h.db.QueryRow(`SELECT criticality FROM business_units WHERE id = $1`, bu.ID).Scan(&crit)
+	if crit != "critical" {
+		t.Fatalf("refused changes applied: criticality %q", crit)
+	}
+	h.expect(admin, http.MethodPut, p, `{"name":"bu-ctx","criticality":"low","reason":"unit retired"}`, http.StatusOK)
+
+	var sev, meta, changes string
+	if err := h.db.QueryRow(`SELECT severity, metadata::text, changes::text FROM audit_logs
+		WHERE tenant_id = $1 AND resource_id = $2 AND action = 'business_unit.updated'
+		ORDER BY logged_at DESC LIMIT 1`, tid, bu.ID).Scan(&sev, &meta, &changes); err != nil {
+		t.Fatalf("no audit entry for the lowered criticality: %v", err)
+	}
+	if sev != "high" || !strings.Contains(meta, "unit retired") || !strings.Contains(changes, "critical") || !strings.Contains(changes, "low") {
+		t.Errorf("audit entry: severity %q metadata %s changes %s", sev, meta, changes)
+	}
+	var created int
+	_ = h.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND resource_id = $2 AND action = 'business_unit.created'`, tid, bu.ID).Scan(&created)
+	if created != 1 {
+		t.Errorf("business_unit.created entries = %d, want 1", created)
+	}
 }
 
 type memberRow struct {

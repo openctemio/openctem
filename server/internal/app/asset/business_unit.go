@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 
@@ -328,22 +329,118 @@ type UpdateBusinessUnitInput struct {
 	RiskTolerance *string
 	ParentID      *string
 	Tags          []string
+	// CanChangeContext: the caller may change what drives finding priority
+	// (criticality, parent, asset links). The handler sets it from the
+	// caller's permissions; without it such a change is refused.
+	CanChangeContext bool
+	// Reason is required when the change lowers the criticality.
+	Reason string
+}
+
+// BusinessUnitAuditView is what the audit log records of a business unit
+// before and after a change (never the owner e-mail).
+type BusinessUnitAuditView struct {
+	Name          string   `json:"name"`
+	Description   string   `json:"description"`
+	OwnerName     string   `json:"owner_name"`
+	Criticality   string   `json:"criticality"`
+	RiskTolerance string   `json:"risk_tolerance"`
+	ParentID      string   `json:"parent_id"`
+	Tags          []string `json:"tags"`
+}
+
+// AuditViewOf returns the audit view of a business unit.
+func AuditViewOf(bu *businessunitdom.BusinessUnit) BusinessUnitAuditView {
+	v := BusinessUnitAuditView{
+		Name: bu.Name(), Description: bu.Description(), OwnerName: bu.OwnerName(),
+		Criticality: bu.Criticality().String(), RiskTolerance: bu.RiskTolerance().String(),
+		Tags: append([]string(nil), bu.Tags()...),
+	}
+	if pid := bu.ParentID(); pid != nil {
+		v.ParentID = pid.String()
+	}
+	return v
+}
+
+// ErrBusinessContextForbidden refuses a change to what drives finding
+// priority (criticality, parent, asset links) by a caller who may not make
+// it.
+var ErrBusinessContextForbidden = fmt.Errorf("%w: changing criticality, placement or assets of a business unit or service needs the permission to manage priority rules", shared.ErrForbidden)
+
+// ErrReasonRequired refuses a change that lowers criticality without a reason.
+var ErrReasonRequired = fmt.Errorf("%w: a reason is required to lower criticality", shared.ErrValidation)
+
+// maxChangeReason bounds a change reason.
+const maxChangeReason = 1000
+
+// CheckContextChange decides a change to the criticality of a business unit
+// or service: it needs canChange, and lowering needs a reason of at most
+// 1000 characters. Shared by business units and business services.
+func CheckContextChange(canChange bool, fromCrit, toCrit, reason string) error {
+	if toCrit == "" || toCrit == fromCrit {
+		return nil
+	}
+	if !canChange {
+		return ErrBusinessContextForbidden
+	}
+	if businessunitdom.CriticalityLowered(fromCrit, toCrit) {
+		r := strings.TrimSpace(reason)
+		if r == "" {
+			return ErrReasonRequired
+		}
+		if len(r) > maxChangeReason {
+			return fmt.Errorf("%w: reason must be at most %d characters", shared.ErrValidation, maxChangeReason)
+		}
+	}
+	return nil
 }
 
 // Update updates an existing business unit.
 func (s *BusinessUnitService) Update(ctx context.Context, input UpdateBusinessUnitInput) (*businessunitdom.BusinessUnit, error) {
+	bu, _, err := s.UpdateWithBefore(ctx, input)
+	return bu, err
+}
+
+// UpdateWithBefore updates a business unit and returns its audit view from
+// before the change. A change of criticality or parent needs
+// input.CanChangeContext; lowering the criticality needs a reason; a
+// restricted caller changes either only when every asset of the unit is in
+// their data scope (the unit's criticality reaches all of them).
+func (s *BusinessUnitService) UpdateWithBefore(ctx context.Context, input UpdateBusinessUnitInput) (*businessunitdom.BusinessUnit, BusinessUnitAuditView, error) {
+	var none BusinessUnitAuditView
 	tid, err := shared.IDFromString(input.TenantID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+		return nil, none, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 	bid, err := shared.IDFromString(input.ID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: invalid business unit id", shared.ErrValidation)
+		return nil, none, fmt.Errorf("%w: invalid business unit id", shared.ErrValidation)
 	}
 	bu, scope, err := s.writableUnit(ctx, tid, bid)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get business unit: %w", err)
+		return nil, none, fmt.Errorf("failed to get business unit: %w", err)
 	}
+	before := AuditViewOf(bu)
+
+	// Criticality and placement drive the effective criticality of every
+	// asset of the unit and the units below it.
+	newCrit := ""
+	if input.Criticality != nil {
+		newCrit = *input.Criticality
+	}
+	if err := CheckContextChange(input.CanChangeContext, before.Criticality, newCrit, input.Reason); err != nil {
+		return nil, none, err
+	}
+	parentChanged := input.ParentID != nil && *input.ParentID != before.ParentID
+	if parentChanged && !input.CanChangeContext {
+		return nil, none, ErrBusinessContextForbidden
+	}
+	if (parentChanged || (newCrit != "" && newCrit != before.Criticality)) && scope.Restricted() {
+		if err := s.requireActOnUnitAssets(ctx, tid, bid); err != nil {
+			return nil, none, err
+		}
+	}
+
 	if scope.Restricted() {
 		// The owner email is hidden from a restricted caller, so their
 		// edit form never holds it: keep the stored value.
@@ -352,22 +449,41 @@ func (s *BusinessUnitService) Update(ctx context.Context, input UpdateBusinessUn
 	bu.Update(input.Name, input.Description, input.OwnerName, input.OwnerEmail)
 	bu.SetTags(input.Tags)
 	if err := applyCriticality(bu, input.Criticality); err != nil {
-		return nil, err
+		return nil, none, err
 	}
 	if err := applyRiskTolerance(bu, input.RiskTolerance); err != nil {
-		return nil, err
+		return nil, none, err
 	}
 	if err := s.applyParent(ctx, tid, bu, input.ParentID, scope); err != nil {
-		return nil, err
+		return nil, none, err
 	}
 	if err := s.repo.Update(ctx, bu); err != nil {
-		return nil, fmt.Errorf("failed to update business unit: %w", err)
+		return nil, none, fmt.Errorf("failed to update business unit: %w", err)
 	}
 	// Saved first: the response carries the reader's scoped counters.
 	if err := s.present(ctx, tid, scope, bu); err != nil {
-		return nil, err
+		return nil, none, err
 	}
-	return bu, nil
+	return bu, before, nil
+}
+
+// requireActOnUnitAssets refuses (ErrBusinessContextForbidden) a change that
+// reaches an asset of the unit outside the caller's data scope.
+func (s *BusinessUnitService) requireActOnUnitAssets(ctx context.Context, tid, bid shared.ID) error {
+	if s.dataScope == nil {
+		return nil
+	}
+	ids, err := s.repo.ListAssetIDs(ctx, tid, bid)
+	if err != nil {
+		return err
+	}
+	if err := s.dataScope.RequireActOnAssets(ctx, tid, ids); err != nil {
+		if errors.Is(err, datascope.ErrActOutOfScope) {
+			return fmt.Errorf("%w: this unit holds assets outside your data scope", shared.ErrForbidden)
+		}
+		return err
+	}
+	return nil
 }
 
 // Delete deletes a BU.
@@ -385,7 +501,12 @@ func (s *BusinessUnitService) Delete(ctx context.Context, tenantID, buID string)
 }
 
 // AddAsset links an asset to a BU.
-func (s *BusinessUnitService) AddAsset(ctx context.Context, tenantID, buID, assetID string) error {
+// The caller must be allowed to change business context (canChange): a link
+// raises the asset's effective criticality to the unit's.
+func (s *BusinessUnitService) AddAsset(ctx context.Context, tenantID, buID, assetID string, canChange bool) error {
+	if !canChange {
+		return ErrBusinessContextForbidden
+	}
 	tid, bid, aid, err := s.parseBUAssetIDs(tenantID, buID, assetID)
 	if err != nil {
 		return err
@@ -414,7 +535,12 @@ func (s *BusinessUnitService) AddAsset(ctx context.Context, tenantID, buID, asse
 }
 
 // RemoveAsset unlinks an asset from a BU.
-func (s *BusinessUnitService) RemoveAsset(ctx context.Context, tenantID, buID, assetID string) error {
+// The caller must be allowed to change business context (canChange): an
+// unlink can lower the asset's effective criticality.
+func (s *BusinessUnitService) RemoveAsset(ctx context.Context, tenantID, buID, assetID string, canChange bool) error {
+	if !canChange {
+		return ErrBusinessContextForbidden
+	}
 	tid, bid, aid, err := s.parseBUAssetIDs(tenantID, buID, assetID)
 	if err != nil {
 		return err
