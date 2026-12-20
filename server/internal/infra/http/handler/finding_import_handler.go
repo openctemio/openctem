@@ -67,7 +67,13 @@ type FindingImportHandler struct {
 	// mappings resolves format=mapping:<ref> (nil: such a format is
 	// refused).
 	mappings ImportMappingResolver
+	// importGroups answers an import-only key's asset group limit (nil: a
+	// key limited to a group is refused).
+	importGroups findingimport.GroupAssetFilter
 }
+
+// SetImportGroups wires asset group membership for import-only keys.
+func (h *FindingImportHandler) SetImportGroups(g findingimport.GroupAssetFilter) { h.importGroups = g }
 
 // SetMappingResolver wires the organization's import mappings.
 func (h *FindingImportHandler) SetMappingResolver(m ImportMappingResolver) { h.mappings = m }
@@ -285,7 +291,19 @@ func (h *FindingImportHandler) Import(w http.ResponseWriter, r *http.Request) { 
 		apierror.InternalServerError("import failed").WriteJSON(w)
 		return
 	}
-	actor, err := h.actorOf(r.Context(), tid)
+	keyImport := middleware.GetAPIKeyImport(r.Context())
+	var actor ingest.ActorScope
+	if keyImport != nil {
+		// An import-only key imports with its own scope (no limit, or its
+		// asset group), never the service account's read scope.
+		actor, _, err = findingimport.ImportKeyScope(r.Context(), h.importGroups, tid, keyImport.AssetGroupID)
+		if errors.Is(err, findingimport.ErrImportGroupGone) {
+			apierror.Forbidden("This key's asset group no longer exists").WriteJSON(w)
+			return
+		}
+	} else {
+		actor, err = h.actorOf(r.Context(), tid)
+	}
 	if err != nil {
 		h.logger.Error("finding import: resolve data scope", "error", err)
 		apierror.InternalServerError("import failed").WriteJSON(w)
@@ -300,8 +318,20 @@ func (h *FindingImportHandler) Import(w http.ResponseWriter, r *http.Request) { 
 		SessionID:  shared.NewID().String(),
 	}
 	req.Actor = actor
+	req.APIKeyID, req.APIKeyName = middleware.GetAPIKeyID(r.Context()), middleware.GetAPIKeyName(r.Context())
 	if uid, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
 		req.ActorUserID = &uid
+	}
+	if keyImport != nil {
+		if q.Get("coverage") == "full" {
+			// Closing findings is never an import key's act.
+			apierror.Forbidden("An import-only key sends partial uploads only; coverage=full is not accepted").WriteJSON(w)
+			return
+		}
+		if apiErr := applyImportFormatLimit(q, keyImport.Format); apiErr != nil {
+			apiErr.WriteJSON(w)
+			return
+		}
 	}
 	if f := strings.TrimSpace(q.Get("format")); f != "" {
 		if mp, ok, apiErr := resolveMappingFormat(r.Context(), h.mappings, tid, f); ok {
@@ -866,11 +896,46 @@ func (h *FindingImportHandler) commitImport(w http.ResponseWriter, r *http.Reque
 func (h *FindingImportHandler) callerOf(r *http.Request) findingimport.Caller {
 	if h.ds != nil {
 		c := h.ds.CallerOf(r.Context())
-		return findingimport.Caller{UserID: c.UserID, IsAdmin: c.IsAdmin, IsOwner: c.IsOwner, APIKey: c.APIKey,
-			APIKeyID: middleware.GetAPIKeyID(r.Context())}
+		return withImportKey(r, findingimport.Caller{UserID: c.UserID, IsAdmin: c.IsAdmin, IsOwner: c.IsOwner, APIKey: c.APIKey,
+			APIKeyID: middleware.GetAPIKeyID(r.Context())})
 	}
 	keyID := middleware.GetAPIKeyID(r.Context())
-	return findingimport.Caller{UserID: middleware.GetUserID(r.Context()), APIKey: keyID != "", APIKeyID: keyID}
+	return withImportKey(r, findingimport.Caller{UserID: middleware.GetUserID(r.Context()), APIKey: keyID != "", APIKeyID: keyID})
+}
+
+// withImportKey records the key's name and, for an import-only key, its
+// access and asset group limit (the worker re-reads both from the key).
+func withImportKey(r *http.Request, c findingimport.Caller) findingimport.Caller {
+	c.APIKeyName = middleware.GetAPIKeyName(r.Context())
+	if k := middleware.GetAPIKeyImport(r.Context()); k != nil {
+		c.ImportOnly, c.ImportGroupID = true, k.AssetGroupID
+	}
+	return c
+}
+
+// applyImportFormatLimit enforces an import-only key's format limit: an
+// upload without a format gets the key's, another format is refused. A
+// mapping limit ("mapping:<name>") accepts that mapping at any version.
+func applyImportFormatLimit(q url.Values, limit string) *apierror.Error {
+	if limit == "" {
+		return nil
+	}
+	got := strings.TrimSpace(q.Get("format"))
+	if got == "" {
+		q.Set("format", limit)
+		return nil
+	}
+	if got == limit {
+		return nil
+	}
+	if name, ok := strings.CutPrefix(limit, "mapping:"); ok {
+		if ref, ok := strings.CutPrefix(got, "mapping:"); ok {
+			if base, _, _ := strings.Cut(ref, "@"); base == name {
+				return nil
+			}
+		}
+	}
+	return apierror.Forbidden("This key only sends " + limit + " uploads")
 }
 
 // writeQueueErr answers an upload that could not be stored.

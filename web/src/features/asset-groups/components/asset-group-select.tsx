@@ -24,7 +24,11 @@ interface AssetGroupSelectProps {
   placeholder?: string
   disabled?: boolean
   required?: boolean
+  /** Adds a first choice meaning "no group" (value ""), with this label. */
+  anyLabel?: string
 }
+
+const ANY = '__any__'
 
 export function AssetGroupSelect({
   value,
@@ -32,6 +36,7 @@ export function AssetGroupSelect({
   placeholder,
   disabled = false,
   required = false,
+  anyLabel,
 }: AssetGroupSelectProps) {
   const { t } = useTranslation()
   const { data: assetGroups, isLoading } = useAssetGroups()
@@ -43,13 +48,19 @@ export function AssetGroupSelect({
   const groups = assetGroups ?? []
 
   return (
-    <Select value={value} onValueChange={onValueChange} disabled={disabled} required={required}>
+    <Select
+      value={anyLabel && !value ? ANY : value}
+      onValueChange={(v) => onValueChange(v === ANY ? '' : v)}
+      disabled={disabled}
+      required={required}
+    >
       <SelectTrigger>
         <SelectValue
           placeholder={placeholder ?? t('assetGroups.select.placeholder', 'Select group')}
         />
       </SelectTrigger>
       <SelectContent>
+        {anyLabel && <SelectItem value={ANY}>{anyLabel}</SelectItem>}
         {groups.length === 0 ? (
           <div className="py-2 px-3 text-sm text-muted-foreground">
             {t('assetGroups.empty.title', 'No asset groups found')}
