@@ -5,4 +5,5 @@
 - The Jira list is grouped: needs you, mapped, worth adding, optional.
 - New attributes for tracker fields (data level "summary"): `finding.source_kind` (pentest, red team, scanner, CI, attack surface, configuration, retest, threat intel, other), `finding.environment` (from the asset's environment property or `env:`/`environment:` tags: production, staging, or test for UAT/test/QA/dev) and `finding.asset_systems` (from `system:<code>` and `app:<name>` tags). A coded option list ("APP012/Name") is matched on the code, and a "new system" option is the fallback.
 - Value maps may hold up to 1000 entries, so a code and a name fit for each of the up to 500 options kept per field.
+- The summary is set once, when the issue is created: presets, suggestions and a mapped title are "create only", so a site that adds its own prefix to the summary keeps it.
 - Docs: https://github.com/openctemio/docs/blob/main/user-guide/connect-jira.md (suggestions, new attributes; docs PR alongside)

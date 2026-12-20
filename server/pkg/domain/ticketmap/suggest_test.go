@@ -214,3 +214,31 @@ func TestSuggest_RenderedValuesAndLevel(t *testing.T) {
 		}
 	}
 }
+
+// A site's automation may rewrite the summary (a prefix, a key): the
+// summary is written once, on create, by every preset and suggestion, and a
+// later render for an update leaves it out.
+func TestSummary_SetOnlyOnCreate(t *testing.T) {
+	for _, kind := range []ObjectKind{ObjectFinding, ObjectTask} {
+		for _, p := range Presets(kind) {
+			for _, r := range p.Spec.Fields {
+				if r.Target.FieldID == summaryField && r.Sync != SyncCreate {
+					t.Errorf("%s preset %s: summary sync = %q, want create", kind, p.ID, r.Sync)
+				}
+			}
+		}
+		meta := ProjectMeta{Fields: []FieldMeta{{ID: summaryField, Name: "Summary", Required: true, Schema: schemaString}}}
+		s, _ := Suggest(kind, meta.Fields[0], MinSummary)
+		if s.Row.Sync != SyncCreate {
+			t.Errorf("%s: suggested summary sync = %q, want create", kind, s.Row.Sync)
+		}
+		spec := Spec{Minimization: MinSummary, Fields: []Row{{ID: "s", Source: s.Row.Source, Target: s.Row.Target, Direction: DirOut, Sync: s.Row.Sync}}}
+		vals := Values{TitleAttr(kind): Text("A title")}
+		if got := RenderOutbound(kind, spec, vals, &meta, RenderOptions{Creating: true}); got.Fields[summaryField] == nil {
+			t.Errorf("%s: create must set the summary", kind)
+		}
+		if got := RenderOutbound(kind, spec, vals, &meta, RenderOptions{Creating: false}); got.Fields[summaryField] != nil {
+			t.Errorf("%s: an update must not send the summary, got %v", kind, got.Fields[summaryField])
+		}
+	}
+}

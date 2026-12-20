@@ -159,9 +159,10 @@ func RenderOutbound(kind ObjectKind, s Spec, values Values, meta *ProjectMeta, o
 		}
 		res.Fields[r.Target.FieldID] = out
 	}
-	if _, ok := res.Fields[summaryField]; !ok {
+	if _, ok := res.Fields[summaryField]; !ok && opt.Creating {
 		// No summary row, or it rendered empty: the object's title is the
-		// summary. The title is allowed at every data level.
+		// summary of a new issue. The title is allowed at every data level.
+		// An update never re-sends it, so a site's own summary rewrite stays.
 		title := Row{ID: summaryField, Source: Source{Kind: SourceAttr, Attr: TitleAttr(kind)},
 			Target: Target{FieldID: summaryField}, Direction: DirOut}
 		if out, ok, _ := shapeValue(title, visible[TitleAttr(kind)], FieldSchema{Type: schemaString.Type}, nil, opt, redact); ok {

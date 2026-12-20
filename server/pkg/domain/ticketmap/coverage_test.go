@@ -184,12 +184,12 @@ func TestSuggestRows_RespectDataLevel(t *testing.T) {
 // boundary to the tracker's 255 characters.
 func TestRender_SummaryDefaultsToTitle(t *testing.T) {
 	long := strings.Repeat("word ", 80) + "end"
-	r := RenderOutbound(ObjectFinding, Spec{Minimization: MinTitleOnly}, Values{"finding.title": Text(long)}, nil, RenderOptions{})
+	r := RenderOutbound(ObjectFinding, Spec{Minimization: MinTitleOnly}, Values{"finding.title": Text(long)}, nil, RenderOptions{Creating: true})
 	got, _ := r.Fields["summary"].(string)
 	if got == "" || len([]rune(got)) > 255 || !strings.HasSuffix(got, "word…") {
 		t.Fatalf("summary %q (%d runes)", got, len([]rune(got)))
 	}
-	r = RenderOutbound(ObjectFinding, Spec{Minimization: MinTitleOnly}, Values{"finding.title": Text("SQL injection")}, nil, RenderOptions{})
+	r = RenderOutbound(ObjectFinding, Spec{Minimization: MinTitleOnly}, Values{"finding.title": Text("SQL injection")}, nil, RenderOptions{Creating: true})
 	if r.Fields["summary"] != "SQL injection" {
 		t.Fatalf("summary %v", r.Fields["summary"])
 	}

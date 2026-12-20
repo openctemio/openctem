@@ -85,7 +85,9 @@ func Suggest(kind ObjectKind, f FieldMeta, level Minimization) (Suggestion, bool
 	}
 	target := Target{FieldID: f.ID, Name: CleanName(f.Name), Schema: f.Schema}
 	if f.ID == summaryField {
-		return Suggestion{Row: Row{Source: Source{Kind: SourceAttr, Attr: TitleAttr(kind)}, Target: target, Direction: DirOut, Sync: SyncAlways},
+		// Set once, on create: a site's automation may rewrite the summary
+		// (a prefix, a key), and a later sync must not fight it.
+		return Suggestion{Row: Row{Source: Source{Kind: SourceAttr, Attr: TitleAttr(kind)}, Target: target, Direction: DirOut, Sync: SyncCreate},
 			Reason: SuggestTitle, Strong: true}, true
 	}
 	shape := shapeOf(f.Schema)

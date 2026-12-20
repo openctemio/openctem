@@ -90,7 +90,9 @@ export function rowFor(attr: CatalogAttribute, field: FieldMeta): MappingRow {
     source: { kind: 'attr', attr: attr.path },
     target: { field_id: field.id, name: field.name, schema: field.schema },
     direction: 'out',
-    sync: 'always',
+    // The summary is set once, on create: a site's automation may rewrite
+    // it (a prefix), and a later sync must not fight it.
+    sync: field.id === 'summary' ? 'create' : 'always',
     transform: { kind: defaultTransform(attr, field), map: {} },
   }
 }
