@@ -482,6 +482,16 @@ tenant pin, the caller's data scope, the deny list and the selector cap apply
 unchanged. Free text no scope entry covers is rejected before it is resolved.
 Output is bounded to 20 targets and 5 sample names each. It creates nothing.
 
+`POST /scans/quick` also takes `asset_ids`, resolved exactly as on
+`POST /scans` (the server names each asset; an id outside the caller's act
+scope, another tenant's or unknown refuses the request with one answer), and
+the placement fields of a saved scan: `sensor_preference`, `scan_zone_id` (one
+of the tenant's zones, else `SCAN_ZONE_NOT_FOUND`) and `profile_id` (a
+profile the tenant may use, else not found). All are checked before the
+ad-hoc scan is stored. At least one target or asset id is required, 1,000 in
+all. The quick Scan launchers of the console (asset, asset group, emerging
+threat, attack surface) send asset ids, never typed names.
+
 ## Tests
 
 - `tests/unit/scan_wildcard_targets_test.go`: expansion, re-resolution,
