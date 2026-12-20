@@ -44,6 +44,12 @@ type DryRunInput struct {
 	// Automatic routing: the targets are routed inside it alone, as the
 	// trigger routes them, so a target several sites hold is not ambiguous.
 	ZoneID *shared.ID
+	// ScopeOnly answers the scope decision alone: no scan-zone routing, so
+	// no name is resolved and no answer depends on DNS (a resolved,
+	// unresolved or privately resolved name all read the same). For a
+	// caller who may read scope but not start scans: the check must not
+	// tell them whether a name resolves, nor send lookups for them.
+	ScopeOnly bool
 }
 
 // DryRunResult is the gate's answer for one target or asset.
@@ -275,7 +281,7 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	// tool's when the platform knows it, else the asked tier.
 	sensorTier := toolTier(in.Tool, int(tier))
 	res, err := s.ResolveDispatchTargets(ctx, DispatchTargetsInput{TenantID: in.TenantID, Targets: remaining, Assets: dispatchAssets, DryRun: true, Tier: &tier, Placement: place, MaxRangeHostBits: rangeBits,
-		ZoneSensorTier: &sensorTier, PinnedZoneID: in.ZoneID})
+		ZoneSensorTier: &sensorTier, PinnedZoneID: in.ZoneID, SkipZoneRouting: in.ScopeOnly})
 	if err != nil {
 		return nil, err
 	}

@@ -54,6 +54,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toast } from 'sonner'
 import { usePermissions } from '@/lib/permissions'
+import { ScimGroupRoles } from '@/features/scim-tokens/components/scim-group-roles'
 import { useTranslation } from '@/context/i18n-provider'
 import { ExtensionSlot } from '@/lib/extension/slot'
 import { formatDate } from '@/lib/app-locale'
@@ -581,6 +582,7 @@ export default function ScimTokensPage() {
                 />
               )}
             </div>
+            <ScimGroupRoles isOwner={isOwner()} />
           </>
         )}
 

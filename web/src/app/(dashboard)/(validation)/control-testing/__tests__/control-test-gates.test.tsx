@@ -43,6 +43,12 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
 
 const create = vi.fn()
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
+  useSimulationRuns: () => ({
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+    mutate: () => {},
+  }),
   useControlTests: () => ({ data: { data: [], total: 0 }, isLoading: false, mutate: vi.fn() }),
   useControlTestStats: () => ({ data: [], isLoading: false, mutate: vi.fn() }),
   useSimulations: () => ({ data: { data: [], total: 0 }, isLoading: false, mutate: vi.fn() }),

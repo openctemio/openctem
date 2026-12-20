@@ -293,7 +293,12 @@ For each target, in order:
    scope. The dry run (`POST /scope/check`) answers the same codes for typed
    targets and for inventory assets (`asset_ids`, checked by name); an asset
    the caller may not see, or that is not the tenant's, answers
-   `out_of_data_scope` by its id only, whichever it is. Each refused result
+   `out_of_data_scope` by its id only, whichever it is. A caller who may read
+   scope but holds neither `scans:write` nor `scans:execute` gets the scope
+   decision alone: the dry run skips scan-zone routing for them, so nothing
+   is resolved on their behalf and no answer depends on DNS. The route has a
+   per-member budget (30 a minute) and a per-organization budget (120 a
+   minute) in the shared rate-limit store. Each refused result
    of the dry run also carries `remedies`, the ranked choices a scan form
    offers for it, best first: `run_on_tenant_sensor` (only for
    `proof_required` and `program_platform`, when one of the organization's

@@ -489,6 +489,18 @@ export function attributionQuery(f: InventoryFilters): string[] {
   return f.attribution?.length ? f.attribution : DEFAULT_ATTRIBUTION
 }
 
+/**
+ * What the inventory lists when no status is selected: archived assets leave
+ * the default list (archive is how an asset with findings is put away, its
+ * findings kept). Selecting the Archived status lists them again.
+ */
+export const DEFAULT_STATUSES: NonNullable<InventoryFilters['statuses']> = ['active', 'inactive']
+
+/** The status query for the current filters. */
+export function statusQuery(f: InventoryFilters): NonNullable<InventoryFilters['statuses']> {
+  return f.statuses?.length ? f.statuses : DEFAULT_STATUSES
+}
+
 /** The default every list shares (25). */
 export const DEFAULT_PAGE_SIZE = DEFAULT_TABLE_PAGE_SIZE
 
