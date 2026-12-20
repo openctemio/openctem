@@ -13,7 +13,8 @@
 
 import { toast } from 'sonner'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
-import { archiveAsset, deleteAsset } from '../hooks/use-assets'
+import { undoToast } from '@/lib/undo-toast'
+import { activateAsset, archiveAsset, deleteAsset } from '../hooks/use-assets'
 import { defaultT, type TFn } from './default-t'
 
 export const ASSET_HAS_FINDINGS = 'asset_has_findings'
@@ -76,7 +77,20 @@ export async function bulkArchiveAssets(ids: string[]): Promise<BulkArchiveOutco
   return out
 }
 
-/** Archives the given assets and reports the result. */
+/**
+ * Restores archived assets (5 at a time); rejects when any of them could not
+ * be restored, so Undo reports the failure.
+ */
+export async function restoreArchivedAssets(ids: string[]): Promise<void> {
+  const settled = await inBatches(ids, activateAsset)
+  const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+  if (failed) throw failed.reason
+}
+
+/**
+ * Archives the given assets and reports the result. Archived assets leave the
+ * default inventory list; the toast offers Undo, which restores them.
+ */
 export async function archiveAndReport(
   ids: string[],
   onChanged?: () => unknown,
@@ -86,13 +100,20 @@ export async function archiveAndReport(
   const archived = res.archived.length
   const failed = res.failed.length
   if (archived > 0) {
-    toast.success(
-      archived === 1
-        ? t('assets.safeDelete.archivedOne', 'Archived 1 asset; its findings are kept')
-        : t('assets.safeDelete.archived', 'Archived {count} assets; their findings are kept', {
-            count: archived,
-          })
-    )
+    const restore = [...res.archived]
+    undoToast({
+      message:
+        archived === 1
+          ? t('assets.safeDelete.archivedOne', 'Archived 1 asset; its findings are kept')
+          : t('assets.safeDelete.archived', 'Archived {count} assets; their findings are kept', {
+              count: archived,
+            }),
+      t,
+      undo: () => restoreArchivedAssets(restore),
+      undoneMessage: t('assets.safeDelete.restored', 'Restored'),
+      failedMessage: t('assets.safeDelete.restoreFailed', 'Could not restore'),
+      onUndone: () => void onChanged?.(),
+    })
   }
   if (failed > 0) {
     toast.error(
