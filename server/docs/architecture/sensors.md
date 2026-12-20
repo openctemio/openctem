@@ -2329,8 +2329,11 @@ already claimed for it: acknowledged, lease and epoch set, in one
 tenant, pinning, zone, tool and capability gates. Scans are capped at the
 sensor's effective max jobs minus the scans it holds, counted from the
 commands, and at a fresh reported `slots_free`. Its later `claim` of each
-command is a replay (`200`). Without the feature the poll only lists, as
-before.
+command is a replay (`200`). A sensor that does not name the feature gets
+the same claim: the poll never lists queued work without claiming it, so a
+sensor sees only what it takes and can run. A claim by id
+(`POST …/{id}/claim`) takes a scan only into a free slot, under the same
+per-sensor lock as claim-N; a full sensor's claim answers `command-claimed`.
 
 A sensor hands a command it holds back with
 `POST /api/v2/sensor/commands/{id}/release` (feature `release`): the
