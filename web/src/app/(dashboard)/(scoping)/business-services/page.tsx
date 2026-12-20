@@ -136,12 +136,24 @@ export default function BusinessServicesPage() {
   const allServices: BusinessService[] = useMemo(() => data?.data ?? [], [data])
   // Quick filter set from the metric strip; lives in the URL so the view links.
   const [quick, setQuick] = useUrlFilter('show', '')
+  // The search lives in the URL too, so a finding's "Raised by" link opens the service.
+  const [searchQuery, setSearchQuery] = useUrlFilter('q', '')
   const services = useMemo(() => {
-    if (quick === 'critical') return allServices.filter((s) => s.criticality === 'critical')
-    if (quick === 'pii') return allServices.filter((s) => s.handles_pii)
-    if (quick === 'financial') return allServices.filter((s) => s.handles_financial)
-    return allServices
-  }, [allServices, quick])
+    let rows = allServices
+    if (quick === 'critical') rows = rows.filter((s) => s.criticality === 'critical')
+    if (quick === 'pii') rows = rows.filter((s) => s.handles_pii)
+    if (quick === 'financial') rows = rows.filter((s) => s.handles_financial)
+    const q = searchQuery.trim().toLowerCase()
+    if (q) {
+      rows = rows.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          (s.description ?? '').toLowerCase().includes(q) ||
+          (s.owner_name ?? '').toLowerCase().includes(q)
+      )
+    }
+    return rows
+  }, [allServices, quick, searchQuery])
 
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingService, setEditingService] = useState<BusinessService | null>(null)
@@ -533,18 +545,20 @@ export default function BusinessServicesPage() {
             <DataTable
               columns={columns}
               data={services}
-              searchPlaceholder={t(
-                'businessContext.services.search.placeholder',
-                'Search services…'
-              )}
+              search={{
+                value: searchQuery,
+                onChange: setSearchQuery,
+                placeholder: t('businessContext.services.search.placeholder', 'Search services…'),
+                label: t('businessContext.services.search.aria', 'Search business services'),
+              }}
               onRowClick={(service) => setAssetsService(service)}
               emptyMessage={
-                quick
+                quick || searchQuery
                   ? t('businessContext.services.empty.noMatch', 'No services match this filter')
                   : t('businessContext.services.empty.none', 'No business services yet')
               }
               emptyDescription={
-                quick
+                quick || searchQuery
                   ? t(
                       'businessContext.services.empty.noMatchDesc',
                       'Clear the filter to see every service.'

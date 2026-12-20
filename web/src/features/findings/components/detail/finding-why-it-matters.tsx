@@ -26,7 +26,7 @@ import { PriorityClassSla, usePrioritySlaBasis } from '@/features/sla/components
 import { riskSignals, type RiskSignal, type SignalGroup } from '../../lib/finding-signals'
 import { assetDetailHref, isLinkableAssetId } from '../../lib/asset-link'
 import { useTranslation } from '@/context/i18n-provider'
-import { priorityReasonText } from '../../lib/priority-reason'
+import { priorityReasonText, prioritySources } from '../../lib/priority-reason'
 
 /**
  * The API caps a finding at P2 while its asset's attribution is not
@@ -142,6 +142,65 @@ function SlaBasis({
   )
 }
 
+/**
+ * What raised the finding's priority on the business side, each a link to
+ * where it is set: the asset as a crown jewel, and the business unit or
+ * service the API named in the reason. Nothing when neither applies.
+ */
+export function PrioritySourceLinks({
+  finding,
+  reason,
+}: {
+  finding: FindingDetail
+  reason: string | null | undefined
+}) {
+  const { t } = useTranslation()
+  const links: { key: string; href: string; label: string }[] = []
+  if (finding.assets.some((a) => a.isCrownJewel)) {
+    links.push({
+      key: 'crown',
+      href: '/crown-jewels',
+      label: t('findings.whyItMatters.source.crownJewel', 'Crown jewel'),
+    })
+  }
+  for (const src of prioritySources(reason)) {
+    const q = encodeURIComponent(src.name)
+    links.push(
+      src.kind === 'unit'
+        ? {
+            key: `unit-${src.name}`,
+            href: `/business-units?q=${q}`,
+            label: t('findings.whyItMatters.source.unit', 'Business unit {name}', {
+              name: src.name,
+            }),
+          }
+        : {
+            key: `service-${src.name}`,
+            href: `/business-services?q=${q}`,
+            label: t('findings.whyItMatters.source.service', 'Business service {name}', {
+              name: src.name,
+            }),
+          }
+    )
+  }
+  if (links.length === 0) return null
+  return (
+    <p
+      className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
+      data-slot="priority-source"
+    >
+      <span className="text-muted-foreground">
+        {t('findings.whyItMatters.source.label', 'Raised by')}
+      </span>
+      {links.map((l) => (
+        <Link key={l.key} href={l.href} className="font-medium underline underline-offset-2">
+          {l.label}
+        </Link>
+      ))}
+    </p>
+  )
+}
+
 export interface FindingWhyItMattersProps {
   finding: FindingDetail
   /** `compact` for the drawer: one flat list of chips, no group labels. */
@@ -201,6 +260,7 @@ export function FindingWhyItMatters({
       {reason && (
         <p className="mt-1.5 text-sm text-muted-foreground">{priorityReasonText(reason, t)}</p>
       )}
+      <PrioritySourceLinks finding={finding} reason={reason} />
       {pc && !closed && (
         <SlaBasis priorityClass={pc} assetId={slaAsset} severity={finding.severity} />
       )}
