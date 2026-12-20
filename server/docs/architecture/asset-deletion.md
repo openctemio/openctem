@@ -86,4 +86,8 @@ page, the repository page) uses one confirmation
 - single delete: a refusal shows "not deleted: it has N findings" with an
   **Archive** action;
 - bulk delete: one report of what was deleted, refused (with **Archive these
-  N**) and failed; archiving reports what was archived.
+  N**) and failed; archiving reports what was archived, with **Undo**
+  (restores those assets);
+- the inventory list leaves archived assets out unless the Archived status is
+  selected (`statusQuery` in `web/src/features/assets/lib/inventory-url.ts`),
+  so an archived asset leaves the list at once.

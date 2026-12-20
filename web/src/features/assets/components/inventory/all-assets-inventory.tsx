@@ -118,6 +118,7 @@ import {
 import {
   parseInventoryFilters,
   attributionQuery,
+  statusQuery,
   ATTRIBUTION_FILTER_VALUES,
   serializeInventoryFilters,
   countActiveFilters,
@@ -139,7 +140,7 @@ import { inventoryLenses, lensCounts } from '../../lib/inventory-lenses'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 
 /** Translate the inventory filter model into the useAssets query shape. */
-function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
+export function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
   return {
     search: f.search,
     types: f.types,
@@ -148,7 +149,7 @@ function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
     minRiskScore: f.minRiskScore,
     propertiesFilter: f.propertiesFilter,
     criticalities: f.criticalities,
-    statuses: f.statuses,
+    statuses: statusQuery(f),
     scopes: f.scopes,
     exposures: f.exposures,
     tags: f.tags,
