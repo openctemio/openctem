@@ -71,6 +71,7 @@ export function HeldResultsPanel() {
     () => [
       {
         id: 'sensor',
+        meta: { kind: 'name' },
         header: t('sensors.held.col.sensor'),
         cell: ({ row }) => (
           <StackedCell
@@ -81,16 +82,19 @@ export function HeldResultsPanel() {
       },
       {
         id: 'content',
+        meta: { kind: 'text' },
         header: t('sensors.held.col.content'),
         cell: ({ row }) => <span className="text-sm">{contentText(row.original, t)}</span>,
       },
       {
         id: 'received',
+        meta: { kind: 'datetime-recent' },
         header: t('sensors.held.col.received'),
         cell: ({ row }) => <RelativeTime date={row.original.created_at} past />,
       },
       {
         id: 'status',
+        meta: { kind: 'status' },
         header: t('sensors.held.col.status'),
         cell: ({ row }) => <StatusChip domain="heldResult" value={row.original.status} />,
       },
