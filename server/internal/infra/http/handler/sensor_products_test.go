@@ -129,7 +129,7 @@ func TestSensorHandler_LearnedReleaseAppliesPerRequest(t *testing.T) {
 
 	// Forgetting the feed falls back to the built-in release, marked as such.
 	versions.SetLearned(nil)
-	if p, _ := h.installProduct("", &sensor.Sensor{}); p.Latest == "v99.1.0" || p.LatestSource != versions.SourceBuiltIn || strings.Contains(p.Image, "@") {
+	if p, _ := h.installProduct("", &sensor.Sensor{}); p.Latest == "v99.1.0" || p.LatestSource != versions.SourceBuiltIn || strings.Contains(p.Image, digest) || !strings.Contains(p.Image, "@sha256:") {
 		t.Fatalf("after forgetting: %+v", p)
 	}
 }
