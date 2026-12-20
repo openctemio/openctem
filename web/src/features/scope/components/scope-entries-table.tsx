@@ -177,7 +177,10 @@ export function ScopeEntriesTable({
     per_page: query.perPage,
     include: 'status_counts',
   })
-  const { data: providerData } = useScopeTargetProvidersApi()
+  // The provider list is only needed in the filters: load it when they open
+  // (or a provider filter is already set), not with every page view.
+  const [providersWanted, setProvidersWanted] = useState(false)
+  const { data: providerData } = useScopeTargetProvidersApi(providersWanted || !!provider)
   const providerOptions = (providerData?.providers ?? []).map((p) => ({
     value: p.provider ?? '',
     label:
@@ -486,6 +489,7 @@ export function ScopeEntriesTable({
       onStatusChange={onStatusChange}
       provider={query.provider ?? 'all'}
       providers={providerOptions}
+      onOpen={() => setProvidersWanted(true)}
       onProviderChange={onProviderChange}
       statuses={IN_SCOPE_STATUSES.map((s) => ({
         value: s,

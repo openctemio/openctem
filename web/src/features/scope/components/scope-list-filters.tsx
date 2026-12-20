@@ -38,6 +38,8 @@ export interface ScopeListFiltersProps {
   provider?: string
   providers?: readonly { value: string; label: string }[]
   onProviderChange?: (v: string) => void
+  /** The filters opened: the provider list loads then, not with the page. */
+  onOpen?: () => void
 }
 
 /** How many of the filters are applied. */
@@ -56,6 +58,7 @@ export function ScopeListFilters({
   provider,
   providers,
   onProviderChange,
+  onOpen,
 }: ScopeListFiltersProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -66,7 +69,10 @@ export function ScopeListFilters({
   return (
     <FilterPopover
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) onOpen?.()
+      }}
       title={t('common.filters', 'Filters')}
       className="md:w-72"
       activeCount={count}

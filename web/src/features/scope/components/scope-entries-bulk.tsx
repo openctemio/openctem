@@ -498,7 +498,7 @@ export function ScopeBulkDialog({ pending, needsApproval, onClose, onDone }: Sco
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && (failed ? onDone() : onClose())}>
-      <DialogContent className="sm:max-w-md" data-testid="scope-bulk-dialog">
+      <DialogContent size="md" data-testid="scope-bulk-dialog">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {!failed && previewAction && (

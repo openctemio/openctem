@@ -624,10 +624,11 @@ export async function fetchMatchingScopeTargets(
 }
 
 /** GET /scope/targets/providers: the shared provider filter's options. */
-export function useScopeTargetProvidersApi(config?: SWRConfiguration) {
+/** GET /scope/targets/providers; `enabled` false skips the request (loaded when the filters open). */
+export function useScopeTargetProvidersApi(enabled = true, config?: SWRConfiguration) {
   const { currentTenant } = useTenant()
   return useSWR<ApiScopeProviderCounts>(
-    currentTenant ? `${BASE_URL}/targets/providers` : null,
+    currentTenant && enabled ? `${BASE_URL}/targets/providers` : null,
     (url: string) => get<ApiScopeProviderCounts>(url),
     { ...defaultConfig, ...config }
   )
