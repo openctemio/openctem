@@ -470,10 +470,10 @@ func TestPairing_CapsDenyExpiry_DB(t *testing.T) {
 	}
 	f.now = time.Now()
 
-	// Platform-wide open-request cap (threat 4).
-	var open int
-	_ = f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sensor_pairings WHERE status = 'pending' AND tenant_id IS NULL AND expires_at > NOW()`).Scan(&open)
-	f.svc.SetMaxOpen(open)
+	// Open-request cap: a pool at its cap refuses a codeless start. The
+	// caps are per organization (and one pool for unbound requests), so a
+	// zero cap stands for "full" whatever other tests left in the table.
+	f.svc.SetMaxOpen(0)
 	capped := newSensor(33)
 	_, err := f.svc.Start(ctx, sensorpairing.StartInput{Request: pairing.StartRequest{Protocol: pairing.Version,
 		PublicKey: pairing.Encode(capped.pub()), Commitment: pairing.Encode(capped.commitment)}, PublicKey: capped.pub()})
