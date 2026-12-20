@@ -51,6 +51,7 @@ describe('templateIssueNote', () => {
       t
     )
     expect(note?.tone).toBe('error')
+    expect(note?.short).toBe('Message layout is not valid')
     expect(note?.text).toContain('(owner, team)')
     expect(note?.text).toContain('default layout')
   })
