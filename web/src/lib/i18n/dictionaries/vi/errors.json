@@ -167,6 +167,7 @@
   "errors.auth.REFRESH_TOKEN_REUSED": "Phiên đăng nhập đã bị đóng để bảo vệ bạn. Hãy đăng nhập lại.",
   "errors.auth.REFRESH_TOKEN_REVOKED": "Phiên đăng nhập đã bị kết thúc. Hãy đăng nhập lại.",
   "errors.auth.SAML_FAILED": "Không thể hoàn tất đăng nhập một lần. Hãy thử lại hoặc liên hệ quản trị viên.",
+  "errors.auth.SAML_NO_STABLE_ID": "Nhà cung cấp danh tính của tổ chức không gửi mã người dùng cố định. Hãy nhờ quản trị viên đặt định dạng SAML NameID là Persistent.",
   "errors.auth.SESSION_EXPIRED": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
   "errors.auth.SESSION_LIMIT_REACHED": "Bạn đã đạt số phiên đăng nhập tối đa. Hãy đăng xuất khỏi một thiết bị khác trước.",
   "errors.auth.SESSION_NOT_FOUND": "Không tìm thấy phiên đăng nhập này.",

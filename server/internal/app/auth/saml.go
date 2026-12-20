@@ -33,6 +33,9 @@ var (
 	// failure (signature, conditions, audience, InResponseTo). The specific
 	// reason is logged server-side, never returned to the caller.
 	ErrSAMLResponseInvalid = fmt.Errorf("%w: SAML response could not be validated", shared.ErrValidation)
+	// ErrSAMLNoStableSubject refuses a valid assertion that carries no
+	// immutable user id (a persistent NameID, or Entra ID's object id).
+	ErrSAMLNoStableSubject = fmt.Errorf("%w: the identity provider sent no persistent user id (NameID format Persistent)", shared.ErrValidation)
 )
 
 func samlValidationErr(msg string) error { return fmt.Errorf("%w: %s", shared.ErrValidation, msg) }
@@ -208,10 +211,15 @@ func (s *SAMLService) baseServiceProvider(key, baseURL string) *saml.ServiceProv
 	acs, _ := url.Parse(a.ACSURL)
 	meta, _ := url.Parse(a.EntityID)
 	return &saml.ServiceProvider{
-		EntityID:          a.EntityID,
-		AcsURL:            *acs,
-		MetadataURL:       *meta,
-		AuthnNameIDFormat: saml.EmailAddressNameIDFormat,
+		EntityID:    a.EntityID,
+		AcsURL:      *acs,
+		MetadataURL: *meta,
+		// The metadata the administrator imports at the identity provider
+		// asks for a persistent NameID: an immutable user id, never the
+		// email address (samlIdentity). Login sends no Format in the
+		// AuthnRequest's NameIDPolicy, so a provider that keys users some
+		// other way (Entra ID's object id) is not refused for it.
+		AuthnNameIDFormat: saml.PersistentNameIDFormat,
 		// validUntil of the published SP metadata: the library default is 48
 		// hours, which reads as an expiry of the integration. The document is
 		// regenerated on every download, so a long period only states freshness.
@@ -315,6 +323,13 @@ func (s *SAMLService) Login(ctx context.Context, key, baseURL string, forceAuthn
 	if err != nil {
 		return "", "", fmt.Errorf("build authn request: %w", err)
 	}
+	// NameIDPolicy without a Format (unspecified): the identity provider
+	// uses the NameID format its application is configured with. The
+	// persistent format is asked for in the metadata; an assertion without a
+	// stable subject is refused at the ACS whatever the request said.
+	if authnReq.NameIDPolicy != nil {
+		authnReq.NameIDPolicy.Format = nil
+	}
 	if forceAuthn {
 		force := true
 		authnReq.ForceAuthn = &force
@@ -377,6 +392,21 @@ func (s *SAMLService) ACS(ctx context.Context, key, baseURL string, r *http.Requ
 		return nil, ErrSAMLResponseInvalid
 	}
 	identity, legacySubject := samlIdentity(assertion, tenantAndCfg.tenant.ID())
+	if !identity.Valid() {
+		// No stable subject: the email would be the only thing that names
+		// the account, and an address that is reassigned, renamed or
+		// editable at the identity provider would then open another
+		// person's account. Refused, except on an older configuration not
+		// saved since (completeFederatedLogin still refuses it for an
+		// account that has a stable subject bound in the organization).
+		if !cfg.LegacyEmailMatch() {
+			s.logger.Warn("saml login refused: the assertion has no persistent NameID or Entra ID object id",
+				"connection", cfg.ID().String())
+			return nil, ErrSAMLNoStableSubject
+		}
+		s.logger.Warn("saml login matched by email: the identity provider sends no persistent NameID; set it to Persistent",
+			"connection", cfg.ID().String())
+	}
 	return s.sso.completeFederatedLogin(ctx, tenantAndCfg.tenant, email, name, cfg.DefaultRole(), cfg.AutoProvision(),
 		federatedBinding{authTime: authAt, mfa: samlMFAEvidence(assertion)},
 		identity, legacySubject)
@@ -466,8 +496,9 @@ func samlEntraClaimsMismatch(a *saml.Assertion) bool {
 //
 // Other NameID formats are not stable (transient changes every login;
 // emailAddress is the mutable email itself, and a renamed or reused address
-// would inherit the old account), so they key nothing and the email finds
-// the account as before. legacySubject is a persistent NameID an Entra
+// would inherit the old account), so they key nothing and ACS refuses the
+// assertion (an older configuration not saved since still lets the email
+// find an account that has no stable subject bound). legacySubject is a persistent NameID an Entra
 // identity may have been bound under before it was keyed on the object id;
 // the binding is re-keyed on the next login.
 func samlIdentity(a *saml.Assertion, tenantID shared.ID) (key useridentity.Key, legacySubject string) {

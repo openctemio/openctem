@@ -111,6 +111,24 @@ func (f federatedAccounts) boundIdentities(ctx context.Context, u *userdom.User,
 	return sameIssuer, otherIssuer, nil
 }
 
+// hasScopedIdentity reports whether u has an identity bound that is trusted
+// only inside tenantID (a SAML subject of that organization).
+func (f federatedAccounts) hasScopedIdentity(ctx context.Context, u *userdom.User, tenantID shared.ID) (bool, error) {
+	if f.identities == nil {
+		return false, errIdentityStoreMissing
+	}
+	idents, err := f.identities.ListByUser(ctx, u.ID())
+	if err != nil {
+		return false, err
+	}
+	for _, ident := range idents {
+		if ident.Key.ScopeTenantID != nil && *ident.Key.ScopeTenantID == tenantID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // bind records key on u. The unique indexes make this the final arbiter: a
 // pair bound elsewhere, or a second subject from the issuer, is refused.
 func (f federatedAccounts) bind(ctx context.Context, u *userdom.User, key useridentity.Key) error {

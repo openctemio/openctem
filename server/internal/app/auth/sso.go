@@ -2151,9 +2151,24 @@ func (s *SSOService) admitExistingSAMLAccount(ctx context.Context, u *userdom.Us
 // bindSAMLIdentity binds the assertion's identity to an existing account
 // that passed the membership and domain checks. The identity was not found
 // by lookup, so an account already bound to another subject at this IdP is
-// someone else's: refused. No identity (no persistent NameID): nothing to do.
+// someone else's: refused.
+//
+// No identity (an older configuration that still accepts an assertion
+// without a stable subject): nothing to bind, and an account that already
+// has a stable subject bound in t is never matched by email alone. Its
+// subject is how it is found; an email-only assertion naming it is another
+// person's (a reassigned or edited address), refused.
 func (s *SSOService) bindSAMLIdentity(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, key useridentity.Key) error {
 	if !key.Valid() {
+		bound, err := s.accounts().hasScopedIdentity(ctx, u, t.ID())
+		if err != nil {
+			return fmt.Errorf("check federated identities: %w", err)
+		}
+		if bound {
+			s.logger.Warn("federated login refused: the account has a stable subject in this organization and the assertion has none",
+				"user_id", u.ID().String(), "tenant_id", t.ID().String())
+			return ErrFederatedIdentityConflict
+		}
 		return nil
 	}
 	sameIssuer, _, err := s.accounts().boundIdentities(ctx, u, key)
