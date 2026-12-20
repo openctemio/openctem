@@ -100,50 +100,50 @@ func TestSAMLStableSubject_DB(t *testing.T) {
 	owner := newUser(t, "owner")
 	orgA := newOrg(t, owner, "a")
 	orgB := newOrg(t, owner, "b")
-	// The victim: a password-less admin of org A, never signed in with SAML.
-	victim := newUser(t, "admin")
-	vm, _ := tenantdom.NewMembership(victim.ID(), orgA.ID(), tenantdom.RoleAdmin, nil)
+	// The alice: a password-less admin of org A, never signed in with SAML.
+	alice := newUser(t, "admin")
+	vm, _ := tenantdom.NewMembership(alice.ID(), orgA.ID(), tenantdom.RoleAdmin, nil)
 	if err := tenants.CreateMembership(ctx, vm); err != nil {
 		t.Fatal(err)
 	}
 
 	// Upgrade path on an older connection: the email still finds the unbound
 	// member, and binds nothing.
-	if err := login(orgA, victim.Email(), useridentity.Key{}); err != nil {
+	if err := login(orgA, alice.Email(), useridentity.Key{}); err != nil {
 		t.Fatalf("older connection, unbound member: %v", err)
 	}
 	// The first sign-in with a persistent NameID records the subject.
-	if err := login(orgA, victim.Email(), key(orgA, "nid-victim")); err != nil {
+	if err := login(orgA, alice.Email(), key(orgA, "nid-alice")); err != nil {
 		t.Fatalf("first persistent sign-in: %v", err)
 	}
-	idents, err := identities.ListByUser(ctx, victim.ID())
-	if err != nil || len(idents) != 1 || idents[0].Key.Subject != "nid-victim" || *idents[0].Key.ScopeTenantID != orgA.ID() {
+	idents, err := identities.ListByUser(ctx, alice.ID())
+	if err != nil || len(idents) != 1 || idents[0].Key.Subject != "nid-alice" || *idents[0].Key.ScopeTenantID != orgA.ID() {
 		t.Fatalf("subject not recorded in org A: %+v %v", idents, err)
 	}
 
-	// Takeover attempts at org A's identity provider with the victim's email.
-	if err := login(orgA, victim.Email(), useridentity.Key{}); !errors.Is(err, ErrFederatedIdentityConflict) {
+	// Sign-ins at org A identity provider that name alice email.
+	if err := login(orgA, alice.Email(), useridentity.Key{}); !errors.Is(err, ErrFederatedIdentityConflict) {
 		t.Fatalf("email-only assertion after the subject was recorded: %v", err)
 	}
-	if err := login(orgA, victim.Email(), key(orgA, "nid-mallory")); !errors.Is(err, ErrFederatedIdentityConflict) {
-		t.Fatalf("another subject with the victim's email: %v", err)
+	if err := login(orgA, alice.Email(), key(orgA, "nid-other")); !errors.Is(err, ErrFederatedIdentityConflict) {
+		t.Fatalf("another subject with the alice's email: %v", err)
 	}
-	if idents, _ := identities.ListByUser(ctx, victim.ID()); len(idents) != 1 {
+	if idents, _ := identities.ListByUser(ctx, alice.ID()); len(idents) != 1 {
 		t.Fatalf("a refused attempt changed the bindings: %+v", idents)
 	}
 
 	// Cross-organization: org A's subject presented to org B is refused, and
 	// org B's identity provider naming org A's member opens nothing (the
-	// victim is not a member of B).
-	if err := login(orgB, victim.Email(), key(orgA, "nid-victim")); !errors.Is(err, ErrSSOFederatedNotMember) {
+	// alice is not a member of B).
+	if err := login(orgB, alice.Email(), key(orgA, "nid-alice")); !errors.Is(err, ErrSSOFederatedNotMember) {
 		t.Fatalf("org A's subject at org B: %v", err)
 	}
-	if err := login(orgB, victim.Email(), key(orgB, "nid-victim")); !errors.Is(err, ErrSSOFederatedNotMember) {
+	if err := login(orgB, alice.Email(), key(orgB, "nid-alice")); !errors.Is(err, ErrSSOFederatedNotMember) {
 		t.Fatalf("org B's IdP naming org A's member: %v", err)
 	}
 
-	// The victim's own subject still signs in to org A.
-	if err := login(orgA, victim.Email(), key(orgA, "nid-victim")); err != nil {
+	// The alice's own subject still signs in to org A.
+	if err := login(orgA, alice.Email(), key(orgA, "nid-alice")); err != nil {
 		t.Fatalf("the recorded subject was refused: %v", err)
 	}
 }

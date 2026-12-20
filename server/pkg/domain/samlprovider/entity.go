@@ -81,10 +81,11 @@ func (p *SAMLProvider) LegacyPathKey() string { return p.legacyPathKey }
 // WithLegacyPathKey sets the frozen address key read from persistence.
 func (p *SAMLProvider) WithLegacyPathKey(k string) *SAMLProvider { p.legacyPathKey = k; return p }
 
-// LegacyEmailMatch reports whether this older configuration still accepts an
+// LegacyEmailMatch reports whether this configuration still accepts an
 // assertion with no stable subject, for an account that has none bound in
-// the organization yet. False for every configuration created or saved since
-// stable subjects became required: such an assertion is refused.
+// the organization yet. False for every configuration, existing ones
+// included (migration default); only an operator can set it in the database,
+// and any save clears it.
 func (p *SAMLProvider) LegacyEmailMatch() bool { return p.legacyEmailMatch }
 
 // WithLegacyEmailMatch sets the flag read from persistence.

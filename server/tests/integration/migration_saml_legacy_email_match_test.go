@@ -1,10 +1,10 @@
 package integration
 
 // Migration saml_legacy_email_match and the repository on top of it: a SAML
-// configuration that exists at the upgrade keeps finding people by email
-// (legacy_email_match true) until its next saved change; a configuration
-// created afterwards never does; saving any configuration clears the flag;
-// configurations of other organizations are not touched. Down removes the
+// configuration that exists at the upgrade no longer finds people by email
+// (legacy_email_match false), nor does one created afterwards; saving any
+// configuration clears a flag set by hand; configurations of other
+// organizations are not touched. Down removes the
 // column; up again is metadata-only.
 //
 // Runs on a private database: everything up to the migration before, seed,
@@ -57,8 +57,8 @@ func TestMigrationSAMLLegacyEmailMatch(t *testing.T) {
 		}
 		return p
 	}
-	if !get(tenantOld).LegacyEmailMatch() || !get(tenantOther).LegacyEmailMatch() {
-		t.Fatal("configurations that existed at the upgrade must keep the email rule until saved")
+	if get(tenantOld).LegacyEmailMatch() || get(tenantOther).LegacyEmailMatch() {
+		t.Fatal("configurations that existed at the upgrade must require a stable subject too")
 	}
 
 	// A configuration created after the upgrade never has it.
@@ -70,8 +70,12 @@ func TestMigrationSAMLLegacyEmailMatch(t *testing.T) {
 	if get(tenantNew).LegacyEmailMatch() {
 		t.Fatal("a new configuration must require a stable subject")
 	}
-	// Saving the older configuration (any change) ends the email rule for
-	// that organization only.
+	// An operator who turned the email rule on by hand loses it on the next
+	// saved change, for that organization only.
+	if _, err := db.ExecContext(ctx, `UPDATE saml_providers SET legacy_email_match = true WHERE tenant_id IN ($1, $2)`,
+		tenantOld, tenantOther); err != nil {
+		t.Fatal(err)
+	}
 	old := get(tenantOld)
 	old.SetEnabled(true)
 	if err := repo.Upsert(ctx, old); err != nil {
@@ -94,7 +98,7 @@ func TestMigrationSAMLLegacyEmailMatch(t *testing.T) {
 		t.Fatalf("down left the column: %d %v", n, err)
 	}
 	testdb.Migrate(t, db, dir, v, v, false)
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM saml_providers WHERE legacy_email_match`).Scan(&n); err != nil || n != 3 {
-		t.Fatalf("up again: every existing configuration reads true (%d, %v)", n, err)
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM saml_providers WHERE legacy_email_match`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("up again: no existing configuration may read true (%d, %v)", n, err)
 	}
 }

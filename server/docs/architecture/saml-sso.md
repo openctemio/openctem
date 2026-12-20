@@ -234,13 +234,13 @@ signed the assertion (`user_identities.scope_tenant_id`), never by the email add
 
 An assertion without a stable key (an `emailAddress`, `transient` or `unspecified` NameID from
 a provider other than Entra ID) is refused with `saml_no_stable_id` ("set the SAML NameID
-format to Persistent"). The one exception is a connection that existed before stable keys were
-required and has not been saved since (`saml_providers.legacy_email_match`, set by migration
-`saml_legacy_email_match` for existing rows only, cleared by the repository on every save).
-There the email still finds an account, under the existing-account rules below, but never an
-account that already has a stable key recorded in the organization: that is refused
-(`ErrFederatedIdentityConflict`). The console shows such a connection a warning until it is
-saved.
+format to Persistent"). This holds for connections that existed before the upgrade too: there
+is no email-matching grace period (`saml_providers.legacy_email_match` is false for every row;
+only an operator can set it in the database, and any save clears it). Even then the email never
+opens an account that already has a stable key recorded in the organization
+(`ErrFederatedIdentityConflict`). The console reminds admins of a saved connection to set the
+NameID format to Persistent. Owner break-glass (password plus second factor) is unaffected, so an
+organization that requires SSO is never locked out by this rule.
 
 The first sign-in that carries a stable key records it on the account (after the
 existing-account checks: member of the organization, DNS-verified email domain, no password).

@@ -346,19 +346,16 @@ export function SamlConfigForm({
 
   return (
     <>
-      {data?.legacy_email_match && (
+      {data && (
         <li>
           <Alert>
             <AlertTitle>
-              {t(
-                'admin.samlConfigForm.legacyEmailMatchTitle',
-                'Set the Name ID format to Persistent'
-              )}
+              {t('admin.samlConfigForm.legacyEmailMatchTitle', 'Set NameID format to Persistent')}
             </AlertTitle>
             <AlertDescription>
               {t(
                 'admin.samlConfigForm.legacyEmailMatchBody',
-                'This connection still finds people by email when your identity provider sends no permanent user ID. Set the Name ID format of the app to Persistent at your identity provider, then save this configuration. After any save, sign-ins without a permanent user ID are refused.'
+                'At your identity provider. Sign-ins without a permanent user ID are refused.'
               )}
             </AlertDescription>
           </Alert>

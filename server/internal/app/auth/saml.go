@@ -497,8 +497,7 @@ func samlEntraClaimsMismatch(a *saml.Assertion) bool {
 // Other NameID formats are not stable (transient changes every login;
 // emailAddress is the mutable email itself, and a renamed or reused address
 // would inherit the old account), so they key nothing and ACS refuses the
-// assertion (an older configuration not saved since still lets the email
-// find an account that has no stable subject bound). legacySubject is a persistent NameID an Entra
+// assertion. legacySubject is a persistent NameID an Entra
 // identity may have been bound under before it was keyed on the object id;
 // the binding is re-keyed on the next login.
 func samlIdentity(a *saml.Assertion, tenantID shared.ID) (key useridentity.Key, legacySubject string) {

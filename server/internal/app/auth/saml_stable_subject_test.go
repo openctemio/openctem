@@ -94,13 +94,15 @@ func TestSAMLACS_NewConnectionAcceptsPersistentNameID(t *testing.T) {
 	}
 }
 
-// An older connection not saved since still lets the email find an account
-// that has no stable subject bound (the documented upgrade path).
-func TestSAMLACS_OlderConnectionStillMatchesUnboundAccountByEmail(t *testing.T) {
-	f := newSAMLACSFixture(t) // legacy_email_match = true
+// A connection that existed before the upgrade reads legacy_email_match
+// false (the migration default), so it refuses an email NameID too: no
+// email-matching grace period.
+func TestSAMLACS_PreUpgradeConnectionRefusesEmailNameID(t *testing.T) {
+	f := newSAMLACSFixture(t)
+	f.repo.byTenant[f.tenant.ID()].WithLegacyEmailMatch(false) // as the migration leaves it
 	_, resp := f.respond(t, false, time.Now(), nil)
-	if err := f.post(resp); errors.Is(err, ErrSAMLNoStableSubject) {
-		t.Fatalf("an older connection refused the email NameID: %v", err)
+	if err := f.post(resp); !errors.Is(err, ErrSAMLNoStableSubject) {
+		t.Fatalf("a pre-upgrade connection accepted an email NameID: %v", err)
 	}
 }
 
@@ -117,32 +119,32 @@ func samlMember(t *testing.T, users *cbUserRepo, members *cbMembers, tn *tenantd
 	return u
 }
 
-// The takeover attempt on an older connection: the victim has a stable
-// subject bound; an assertion naming the victim's email without one, or with
+// An older connection: alice has a stable
+// subject bound; an assertion naming the alice's email without one, or with
 // another subject, is refused and binds nothing.
 func TestSAMLLogin_EmailNeverOpensAnAccountWithAStableSubject(t *testing.T) {
 	svc, users, members, ids := samlHarness(t, map[string]bool{"corp.com": true})
 	tn := samlTenant(t, "acme")
-	victim := samlMember(t, users, members, tn, "admin@corp.com", tenantdom.RoleAdmin)
-	ident, _ := useridentity.New(victim.ID(), samlKey(tn, "nid-victim"))
+	alice := samlMember(t, users, members, tn, "admin@corp.com", tenantdom.RoleAdmin)
+	ident, _ := useridentity.New(alice.ID(), samlKey(tn, "nid-alice"))
 	if err := ids.Create(context.Background(), ident); err != nil {
 		t.Fatal(err)
 	}
 
-	if res, err := svc.completeFederatedLogin(context.Background(), tn, "admin@corp.com", "Mallory", "viewer", true,
+	if res, err := svc.completeFederatedLogin(context.Background(), tn, "admin@corp.com", "Other Person", "viewer", true,
 		federatedBinding{}, useridentity.Key{}, ""); !errors.Is(err, ErrFederatedIdentityConflict) || res != nil {
 		t.Fatalf("email-only assertion for a bound account: res=%v err=%v, want ErrFederatedIdentityConflict", res, err)
 	}
-	if res, err := svc.completeFederatedLogin(context.Background(), tn, "admin@corp.com", "Mallory", "viewer", true,
-		federatedBinding{}, samlKey(tn, "nid-mallory"), ""); !errors.Is(err, ErrFederatedIdentityConflict) || res != nil {
+	if res, err := svc.completeFederatedLogin(context.Background(), tn, "admin@corp.com", "Other Person", "viewer", true,
+		federatedBinding{}, samlKey(tn, "nid-other"), ""); !errors.Is(err, ErrFederatedIdentityConflict) || res != nil {
 		t.Fatalf("other subject for a bound account: res=%v err=%v, want ErrFederatedIdentityConflict", res, err)
 	}
-	if keys := ids.keysOf(victim.ID()); len(keys) != 1 || keys[0].Subject != "nid-victim" {
+	if keys := ids.keysOf(alice.ID()); len(keys) != 1 || keys[0].Subject != "nid-alice" {
 		t.Fatalf("the refused attempts changed the bindings: %+v", keys)
 	}
-	// The victim's own subject still signs in.
+	// The alice's own subject still signs in.
 	if _, err := svc.completeFederatedLogin(context.Background(), tn, "admin@corp.com", "Admin", "viewer", true,
-		federatedBinding{}, samlKey(tn, "nid-victim"), ""); err != nil {
+		federatedBinding{}, samlKey(tn, "nid-alice"), ""); err != nil {
 		t.Fatalf("the bound subject was refused: %v", err)
 	}
 }

@@ -287,10 +287,9 @@ type samlConfigView struct {
 	// CertificateNotAfter is when the IdP certificate expires (RFC 3339);
 	// empty when it does not parse.
 	CertificateNotAfter string `json:"certificate_not_after,omitempty"`
-	// LegacyEmailMatch: an older configuration, not saved since stable user
-	// ids became required, that still lets the email find an account when
-	// the identity provider sends no persistent NameID. The next save ends
-	// it; the console warns until then.
+	// LegacyEmailMatch: the email still finds an account when the identity
+	// provider sends no persistent NameID. False for every configuration
+	// (only an operator can set it in the database); the next save clears it.
 	LegacyEmailMatch bool `json:"legacy_email_match"`
 }
 

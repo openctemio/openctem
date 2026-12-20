@@ -89,7 +89,7 @@ const FALLBACKS: Record<LoginErrorCode | 'generic', string> = {
     'Your identity provider has not verified your email address. Verify it there, then try again.',
   saml_failed: 'Single sign-on could not be completed. Try again, or contact your administrator.',
   saml_no_stable_id:
-    "Your organization's identity provider did not send a permanent user ID. Ask your administrator to set the SAML NameID format to Persistent.",
+    'Your identity provider sent no permanent user ID. Ask your admin to set the SAML NameID format to Persistent.',
   account_suspended: 'This account is suspended. Contact your administrator.',
   membership_suspended:
     'Your access to this organization is suspended. Contact an administrator to be reactivated.',
