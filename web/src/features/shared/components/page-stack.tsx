@@ -26,20 +26,19 @@ import { cn } from '@/lib/utils'
  * follow these rules as if they were the stack's own children.
  */
 /**
- * The width of a page (web/docs/ui-style-contract.md, "Page widths"):
+ * What a page lays out inside the one page frame (web/docs/ui-style-contract.md,
+ * "Page widths"). Every page uses the main area between the page gutters, so
+ * the header and the blocks start and end at the same place on every page;
+ * this value never narrows or centres the page.
  *
- * - `full` (the default): the whole main area. Lists, tables, queues,
- *   dashboards, graphs, overviews and record pages; wide screens show more
- *   of them.
- * - `form`: one centred column (`--page-form`) for settings and a single
- *   record's form. From a main area of `--page-wide-from` it is `--page-wide`
- *   and each settings section's heading stands beside its rows.
- * - `wide`: a centred `--page-wide` column for an editor or a wizard that
- *   has its own side column.
- * - `prose`: a reading page (`--page-prose`).
+ * - `full` (the default): lists, tables, queues, dashboards, graphs,
+ *   overviews and record pages.
+ * - `form`: settings and the account pages. From a main area of
+ *   `--page-wide-from` each settings section's heading stands beside its rows.
+ * - `wide`, `prose`: kept for callers; same frame as `full`.
  *
- * Only a page's outer stack declares a width. The rules live in globals.css
- * ("Page widths"), so the shell's notices line up with the same column.
+ * Only a page's outer stack declares it. The rules live in globals.css
+ * ("Page widths").
  */
 export type PageWidth = 'full' | 'form' | 'wide' | 'prose'
 

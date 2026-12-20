@@ -66,6 +66,12 @@ vi.mock('@/features/pentest/api/use-pentest-api', () => ({
   useAllPentestFindings: () => ({ data: { data: [] }, isLoading: false, mutate: vi.fn() }),
 }))
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
+  useSimulationRuns: () => ({
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+    mutate: () => {},
+  }),
   useSimulations: () => ({
     data: {
       data: [

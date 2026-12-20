@@ -1298,6 +1298,8 @@
   "assets.safeDelete.deleted": "{name} deleted",
   "assets.safeDelete.refused": "{name} was not deleted: it has findings. Archive it to hide it and keep its finding history.",
   "assets.safeDelete.refusedCount": "{name} was not deleted: it has {count, plural, one {# finding} other {# findings}}. Archive it to hide it and keep its finding history.",
+  "assets.safeDelete.restoreFailed": "Could not restore",
+  "assets.safeDelete.restored": "Restored",
   "assets.scanning.allowWildcard": "Confirm and allow scanning",
   "assets.scanning.allowed": "Scans can reach this asset.",
   "assets.scanning.confirmed": "Confirmed as yours; scans may reach it now",

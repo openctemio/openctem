@@ -679,10 +679,8 @@ test.describe('layout matrix detector: page widths', { tag: ['@shell'] }, () => 
   const section = (style = '') =>
     `<section style="border-top:1px solid #ccc;height:240px;${style}">Mode</section>`
 
-  test('a declared form page is not dead room; the same page undeclared is', async ({ page }) => {
+  test('a form page is measured like any page: capped content is dead room', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 })
-    await page.setContent(doc(formPage('data-page-width="form"', section())))
-    expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
     await page.setContent(
       doc(
         `<main><div data-slot="page-stack" style="width:1800px"><div data-slot="page-header"><h1>Scan approval</h1></div><div style="max-width:1024px">${section()}</div></div></main>`
@@ -736,5 +734,91 @@ test.describe('layout matrix detector: page widths', { tag: ['@shell'] }, () => 
       doc(formPage('data-page-width="form"', section(), notice('max-width:1024px;margin:0 auto')))
     )
     expect((await findMatrixBreaks(page)).noticeOffColumn).toEqual([])
+  })
+})
+
+/**
+ * One page frame (owner report 2026-12-20, Settings > Integrations at 1920 px):
+ * Notification channels ran 280..1873 px, Event forwarding sat centred at
+ * 394..1738 px. Every page's stack and header take the shell's frame.
+ */
+test.describe('layout matrix detector: page frame', { tag: ['@shell'] }, () => {
+  const shell = (stackStyle: string, inner = '') =>
+    `<main id="content" style="width:1600px;overflow:auto"><div style="padding:0 24px">
+      <div data-slot="page-stack" style="${stackStyle}">
+        <div data-slot="page-header"><h1>Event forwarding</h1></div>
+        ${inner || '<table style="width:100%;border:1px solid #ccc"><tr><td>row</td></tr></table>'}
+      </div></div></main>`
+
+  test('flags a stack capped and centred off the frame', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(doc(shell('max-width:1344px;margin:0 auto')))
+    const found = await findMatrixBreaks(page)
+    expect(found.frameEdges.join('\n')).toMatch(
+      /^page spans \d+\.\.\d+ px, the page frame \d+\.\.\d+ px/m
+    )
+  })
+
+  test('is quiet for a stack on the frame, and below 1440 px', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(doc(shell('')))
+    expect((await findMatrixBreaks(page)).frameEdges).toEqual([])
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.setContent(doc(shell('max-width:900px;margin:0 auto')))
+    expect((await findMatrixBreaks(page)).frameEdges).toEqual([])
+  })
+
+  test('flags a page with no stack', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(
+      doc(`<main id="content"><div style="max-width:800px"><h1>Own frame</h1></div></main>`)
+    )
+    expect((await findMatrixBreaks(page)).frameEdges).toEqual([
+      'no page stack: the page draws a frame of its own',
+    ])
+  })
+
+  test('measures the panel under a tab strip, not the strip', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(
+      doc(
+        shell(
+          '',
+          `<div data-slot="tabs"><div role="tablist" style="border-bottom:1px solid #ccc"><button role="tab">A</button></div>
+           <div role="tabpanel"><div style="max-width:700px;border:1px solid #ccc;height:300px">Paths</div></div></div>`
+        )
+      )
+    )
+    expect((await findMatrixBreaks(page)).pageDeadRoom.join('\n')).toMatch(/content ends at/)
+  })
+
+  test('is quiet for a filter row over an empty state', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(
+      doc(
+        shell(
+          '',
+          `<div style="display:flex;gap:8px"><button style="border:1px solid #ccc">All severities</button></div>
+           <div><div data-slot="empty-state" style="height:240px;text-align:center">No notifications yet</div></div>`
+        )
+      )
+    )
+    expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
+  })
+
+  test('flags a fixed-size diagram in a wide card and a narrow table', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.setContent(
+      doc(
+        shell(
+          '',
+          `<div style="border:1px solid #ccc;padding:16px"><svg width="480" height="300"></svg></div>
+           <div><table style="width:600px;border:1px solid #ccc"><tr><td>row</td></tr></table></div>`
+        )
+      )
+    )
+    const found = await findMatrixBreaks(page)
+    expect(found.narrowCanvas.join('\n')).toMatch(/^svg 480 px in a \d+ px card/)
+    expect(found.narrowTable.join('\n')).toMatch(/^table 600 px in a \d+ px frame/)
   })
 })

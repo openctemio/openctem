@@ -23,6 +23,8 @@ vi.mock('@/features/scim-tokens/api/use-scim-tokens', () => ({
   useCreateScimToken: () => ({ trigger: mockCreate, isMutating: false }),
   useRevokeScimToken: () => ({ trigger: mockRevoke, isMutating: false }),
   useRotateScimToken: () => ({ trigger: mockRotate, isMutating: false }),
+  useScimGroupMappings: () => ({ data: { mappings: {} }, isLoading: false, mutate: vi.fn() }),
+  saveScimGroupMappings: vi.fn(),
 }))
 
 vi.mock('@/lib/permissions', async (importOriginal) => ({

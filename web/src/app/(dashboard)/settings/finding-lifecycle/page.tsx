@@ -1,7 +1,7 @@
 'use client'
 
 import { Main } from '@/components/layout'
-import { ClosingModeSection } from '@/features/closure-settings'
+import { ClosingModeSection, RetestSettingsSection } from '@/features/closure-settings'
 import { FindingLifecycleSettings } from '@/features/findings/components/lifecycle/finding-lifecycle-settings'
 import { PageHeader, PageStack } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
@@ -20,6 +20,7 @@ export default function FindingLifecycleSettingsPage() {
           )}
         />
         <ClosingModeSection />
+        <RetestSettingsSection />
         <FindingLifecycleSettings />
       </PageStack>
     </Main>

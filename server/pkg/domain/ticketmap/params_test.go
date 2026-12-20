@@ -136,6 +136,8 @@ func TestIssues_CodesAndParams(t *testing.T) {
 		"status_unreachable":      {"state", "status", "reason"},
 		"status_partly_reachable": {"state", "status", "reason"},
 		"status_unmapped":         {"status"},
+		"dedup_by_text":           nil,
+		"dedup_none":              nil,
 		"field_removed":           {"name"},
 		"field_renamed":           {"name", "new_name"},
 		"value_removed":           {"value", "name"},

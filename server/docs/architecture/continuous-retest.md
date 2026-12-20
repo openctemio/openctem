@@ -255,6 +255,12 @@ A run whose reports disagree on the release counts as reporting none.
 Auto-retest is **off** for every tenant until an admin turns it on (owner
 ordering: until the scans redesign P1 lands).
 
+In the web app the settings are the **Automatic retests** section of Settings >
+Finding lifecycle (owners and administrators): Retest automatically, Every
+(hours, blank = 24), Most per day (blank = 200) and Close confirmed fixes. One
+save bar; turning Close confirmed fixes back on asks for step-up through the
+shared client.
+
 ## Regression reopen from scans
 
 Independently of retests, ingest reopens every re-detected finding that was

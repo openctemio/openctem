@@ -1298,6 +1298,8 @@
   "assets.safeDelete.deleted": "Đã xóa {name}",
   "assets.safeDelete.refused": "{name} chưa bị xóa vì có phát hiện. Hãy lưu trữ để ẩn nó và giữ lịch sử phát hiện.",
   "assets.safeDelete.refusedCount": "{name} chưa bị xóa vì có {count} phát hiện. Hãy lưu trữ để ẩn nó và giữ lịch sử phát hiện.",
+  "assets.safeDelete.restoreFailed": "Không thể khôi phục",
+  "assets.safeDelete.restored": "Đã khôi phục",
   "assets.scanning.allowWildcard": "Xác nhận và cho phép quét",
   "assets.scanning.allowed": "Có thể quét tài sản này.",
   "assets.scanning.confirmed": "Đã xác nhận là của bạn; giờ có thể quét",

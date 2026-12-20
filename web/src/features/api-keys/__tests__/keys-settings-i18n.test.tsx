@@ -34,6 +34,8 @@ vi.mock('@/features/scim-tokens/api/use-scim-tokens', () => ({
   useCreateScimToken: () => ({ trigger: vi.fn(), isMutating: false }),
   useRevokeScimToken: () => ({ trigger: vi.fn(), isMutating: false }),
   useRotateScimToken: () => ({ trigger: vi.fn(), isMutating: false }),
+  useScimGroupMappings: () => ({ data: { mappings: {} }, isLoading: false, mutate }),
+  saveScimGroupMappings: vi.fn(),
 }))
 vi.mock('@/features/organization/api/use-org-trusts', () => ({
   useOrgTrusts: () => ({ trusts: [], isLoading: false, error: undefined, mutate }),

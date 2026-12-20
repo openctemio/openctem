@@ -30,22 +30,8 @@ import {
   useRunSimulation,
   type Simulation,
 } from '@/features/simulation/api/use-simulation-api'
-import { EmptyCell } from '@/features/shared/components/empty-cell'
-
-// Theme tokens only: a bypass is the one outcome worth colouring.
-function ResultBadge({ result }: { result: string }) {
-  const { t } = useTranslation()
-  if (!result) return <EmptyCell />
-  const bypassed = result === 'bypassed'
-  return (
-    <Badge
-      variant={bypassed ? 'outline' : 'secondary'}
-      className={bypassed ? 'capitalize text-destructive' : 'capitalize'}
-    >
-      {t(`validation.simulation.result.${result}`, result)}
-    </Badge>
-  )
-}
+import { SimulationResultBadge } from '@/features/simulation/components/result-badge'
+import { SimulationRunsSheet } from '@/features/simulation/components/simulation-runs-sheet'
 
 function StatusBadge({ status }: { status: string }) {
   const { t } = useTranslation()
@@ -96,6 +82,8 @@ export default function AttackSimulationPage() {
     ? (viewParam as SimulationView)
     : 'all'
   const [runTarget, setRunTarget] = useState<Simulation | null>(null)
+  // The run history opens over the list (one screen, one job).
+  const [historyOf, setHistoryOf] = useState<Simulation | null>(null)
 
   const handleRun = useCallback(
     async (simId: string) => {
@@ -212,7 +200,7 @@ export default function AttackSimulationPage() {
             title={t('validation.simulation.col.result', 'Result')}
           />
         ),
-        cell: ({ row }) => <ResultBadge result={row.original.last_result} />,
+        cell: ({ row }) => <SimulationResultBadge result={row.original.last_result} />,
       },
       {
         accessorKey: 'status',
@@ -375,8 +363,10 @@ export default function AttackSimulationPage() {
             searchPlaceholder={t('validation.simulation.searchPlaceholder', 'Search simulations…')}
             emptyMessage={t('validation.simulation.noMatch', 'No simulations match')}
             emptyDescription={t('validation.simulation.noMatchDesc', 'Try a different search.')}
+            onRowClick={setHistoryOf}
           />
         )}
+        <SimulationRunsSheet simulation={historyOf} onClose={() => setHistoryOf(null)} />
       </PageStack>
     </Main>
   )

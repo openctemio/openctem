@@ -657,6 +657,8 @@
   "serverText.threat.why.new": "newly published",
   "serverText.threat.why.severity": "severity {severity}",
   "serverText.ticketmap.assignee_user_only": "An assignee can only be read back from a user field.",
+  "serverText.ticketmap.dedup_by_text": "No labels are sent: a retried create finds its issue only by a reference line in the description, a weaker match. Add a Labels row (and Labels to the create screen).",
+  "serverText.ticketmap.dedup_none": "Neither labels nor a description are sent: a create whose answer was lost can open a second issue.",
   "serverText.ticketmap.duplicate_inbound": "\"{attr}\" is already updated from row {row}.",
   "serverText.ticketmap.duplicate_target": "Field {field} is already written by row {row}.",
   "serverText.ticketmap.empty": "No value.",
