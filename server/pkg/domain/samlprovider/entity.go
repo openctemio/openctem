@@ -30,6 +30,12 @@ type SAMLProvider struct {
 	// before addresses were keyed by connection id (the organization's slug
 	// at that time). Empty for every newer configuration.
 	legacyPathKey string
+	// legacyEmailMatch keeps, for a configuration saved before stable
+	// subjects were required, the old rule that an assertion without one
+	// (no persistent NameID, not Entra ID) finds the account by its email.
+	// A new configuration never has it, and the next save of a configuration
+	// clears it (the repository writes false on every update).
+	legacyEmailMatch bool
 }
 
 // New creates a SAML provider config (disabled-state controlled by Enabled).
@@ -74,6 +80,16 @@ func (p *SAMLProvider) LegacyPathKey() string { return p.legacyPathKey }
 
 // WithLegacyPathKey sets the frozen address key read from persistence.
 func (p *SAMLProvider) WithLegacyPathKey(k string) *SAMLProvider { p.legacyPathKey = k; return p }
+
+// LegacyEmailMatch reports whether this configuration still accepts an
+// assertion with no stable subject, for an account that has none bound in
+// the organization yet. False for every configuration, existing ones
+// included (migration default); only an operator can set it in the database,
+// and any save clears it.
+func (p *SAMLProvider) LegacyEmailMatch() bool { return p.legacyEmailMatch }
+
+// WithLegacyEmailMatch sets the flag read from persistence.
+func (p *SAMLProvider) WithLegacyEmailMatch(b bool) *SAMLProvider { p.legacyEmailMatch = b; return p }
 
 // PathKey is the key in this connection's public addresses
 // (/api/v1/auth/saml/<key>/{metadata,login,acs}) and in its SP entity ID:

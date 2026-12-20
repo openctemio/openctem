@@ -202,15 +202,6 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `OAUTH_STATE_DURATION` | duration | `10m` |  |  | Lifetime of an OAuth `state` token. |
 | `OAUTH_STATE_SECRET` | string | empty |  | yes | Secret that signs the OAuth `state` parameter. Unset: derived from the session secret under its own label. A bootstrap secret that is never a console setting, so a console change cannot weaken the CSRF binding of a sign-in. |
 | `SSO_ALLOWED_REDIRECT_URIS` | list | `derived` |  |  | Comma-separated exact-match allow-list for the `redirect_uri` of the per-organization SSO flow: origins (`https://ctem.example.com`) or origin-plus-path prefixes ending in `/`. Unset: derived from `CORS_ALLOWED_ORIGINS`, `OAUTH_FRONTEND_CALLBACK_URL` and `SMTP_BASE_URL`. |
-| `SSO_ENTRA_ALLOWED_DOMAINS` | list | `empty (any)` |  |  | Comma-separated email domains the fallback accepts. |
-| `SSO_ENTRA_ALLOWED_TENANTS` | list | `empty (none)` |  |  | Comma-separated organization slugs allowed to use the fallback. Empty disables it for every organization. |
-| `SSO_ENTRA_AUTO_PROVISION` | bool | `true` |  |  | Create accounts on first sign-in through the fallback. |
-| `SSO_ENTRA_CLIENT_ID` | string | empty |  |  | Application (client) ID of the fallback app registration. |
-| `SSO_ENTRA_CLIENT_SECRET` | string | empty |  | yes | Client secret of the fallback app registration. |
-| `SSO_ENTRA_DEFAULT_ROLE` | string | `viewer` |  |  | Role given to users the fallback provisions. |
-| `SSO_ENTRA_DISPLAY_NAME` | string | `Microsoft Entra ID` |  |  | Button label of the fallback. |
-| `SSO_ENTRA_ENABLED` | bool | `false` |  |  | Platform-wide Microsoft Entra ID fallback, used by an organization that has no Entra ID provider of its own and is listed in `SSO_ENTRA_ALLOWED_TENANTS`. Organization SSO is normally configured per organization in the console. |
-| `SSO_ENTRA_TENANT_ID` | string | `common` |  |  | Entra directory ID of the fallback. |
 | `MCP_OAUTH_DCR_ENABLED` | bool | `false` |  |  | Turns on OAuth dynamic client registration (`POST /oauth/register`, RFC 7591) for MCP clients. Such clients are always shown as unverified. |
 | `MCP_OAUTH_TRUSTED_CLIENT_HOSTS` | list | empty |  |  | Comma-separated hosts whose MCP client ID metadata documents every organization treats as verified. Organizations add their own on top. |
 
@@ -705,4 +696,13 @@ The API refuses to start while one of these is set, and says what to do instead.
 | `SENSOR_LATEST_VERSION` | unset it; each sensor product's release line is built into the API from versions.yaml and changes with an API upgrade |
 | `SENSOR_MIN_VERSION` | unset it; each sensor product's release line is built into the API from versions.yaml and changes with an API upgrade |
 | `SENSOR_SDK_LATEST_VERSION` | unset it; each sensor product's release line is built into the API from versions.yaml and changes with an API upgrade |
+| `SSO_ENTRA_ENABLED` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_CLIENT_ID` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_CLIENT_SECRET` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_TENANT_ID` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_ALLOWED_DOMAINS` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_DEFAULT_ROLE` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_AUTO_PROVISION` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_DISPLAY_NAME` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
+| `SSO_ENTRA_ALLOWED_TENANTS` | unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in) |
 | `SENSOR_SDK_MIN_VERSION` | unset it; the SDK release is informational, sensor compatibility is the protocol and capabilities; SDK releases with a security advisory are listed in versions.yaml sdk.advisories |

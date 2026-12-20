@@ -9,6 +9,11 @@ export interface SamlConfig {
   enabled: boolean
   /** When the stored IdP certificate expires (RFC 3339); read-only. */
   certificate_not_after?: string
+  /**
+   * An older configuration that still lets the email find an account when the
+   * identity provider sends no persistent NameID; saving it ends that. Read-only.
+   */
+  legacy_email_match?: boolean
 }
 
 /** A blank config for the "not configured yet" form state. */

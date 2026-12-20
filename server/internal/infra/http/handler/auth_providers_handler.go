@@ -12,8 +12,7 @@ import (
 )
 
 // AuthProvidersHandler exposes a public, tenant-agnostic snapshot of which
-// social-login providers (and the platform-wide Entra SSO env fallback) are
-// actually configured on this server. The login page uses it to avoid
+// social-login providers are actually configured on this server. The login page uses it to avoid
 // rendering dead buttons for providers that would 404 on click.
 //
 // Social OAuth providers are global (env-configured), so this endpoint needs
@@ -21,7 +20,6 @@ import (
 // secrets, or any other credential material.
 type AuthProvidersHandler struct {
 	oauthConfig config.OAuthConfig
-	entraSSO    config.EntraSSOConfig
 	// oauthRoutesLive reports whether /auth/oauth/{provider}/authorize and
 	// /auth/oauth/{provider}/callback are actually registered on this server.
 	// Credentials alone are not enough — if the OAuth handler is not wired into
@@ -141,13 +139,11 @@ func (h *AuthProvidersHandler) WithCaptchaSiteKey(f func(ctx context.Context) st
 // routes do not exist.
 func NewAuthProvidersHandler(
 	oauthConfig config.OAuthConfig,
-	entraSSO config.EntraSSOConfig,
 	oauthRoutesLive bool,
 	log *logger.Logger,
 ) *AuthProvidersHandler {
 	return &AuthProvidersHandler{
 		oauthConfig:     oauthConfig,
-		entraSSO:        entraSSO,
 		oauthRoutesLive: oauthRoutesLive,
 		logger:          log.With("handler", "auth_providers"),
 	}
@@ -179,9 +175,6 @@ type PasswordPolicyInfo struct {
 // AuthProvidersResponse is the public login-capability snapshot.
 type AuthProvidersResponse struct {
 	Social SocialProviders `json:"social"`
-	// SSOEnvEntraEnabled reports whether the platform-wide (env-based)
-	// Microsoft Entra ID SSO fallback is usable (SSO_ENTRA_* configured).
-	SSOEnvEntraEnabled bool `json:"sso_env_entra_enabled"`
 	// TenantCreationMode is "self_service" or "admin_only": the console
 	// sign-up policy in force (clamped to the deployment's SIGNUP_MODE).
 	TenantCreationMode string `json:"tenant_creation_mode"`
@@ -225,7 +218,6 @@ func (h *AuthProvidersHandler) GetProviders(w http.ResponseWriter, r *http.Reque
 			Google:    h.social(r.Context(), "google", h.oauthConfig.Google),
 			GitHub:    h.social(r.Context(), "github", h.oauthConfig.GitHub),
 		},
-		SSOEnvEntraEnabled:  h.entraSSO.IsConfigured(),
 		TenantCreationMode:  h.tenantCreationMode,
 		RegistrationEnabled: h.registrationEnabled,
 		PasswordPolicy:      h.passwordPolicy,

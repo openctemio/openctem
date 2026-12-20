@@ -287,6 +287,10 @@ type samlConfigView struct {
 	// CertificateNotAfter is when the IdP certificate expires (RFC 3339);
 	// empty when it does not parse.
 	CertificateNotAfter string `json:"certificate_not_after,omitempty"`
+	// LegacyEmailMatch: the email still finds an account when the identity
+	// provider sends no persistent NameID. False for every configuration
+	// (only an operator can set it in the database); the next save clears it.
+	LegacyEmailMatch bool `json:"legacy_email_match"`
 }
 
 func toSAMLConfigView(p *samldom.SAMLProvider) samlConfigView {
@@ -298,6 +302,8 @@ func toSAMLConfigView(p *samldom.SAMLProvider) samlConfigView {
 		DefaultRole:    p.DefaultRole(),
 		AutoProvision:  p.AutoProvision(),
 		Enabled:        p.Enabled(),
+
+		LegacyEmailMatch: p.LegacyEmailMatch(),
 	}
 	if na := auth.CertificateNotAfter(p.IDPCertificate()); !na.IsZero() {
 		v.CertificateNotAfter = na.UTC().Format(time.RFC3339)

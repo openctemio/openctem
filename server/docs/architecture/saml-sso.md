@@ -77,11 +77,14 @@ sequenceDiagram
         API-->>B: /login?error=saml_failed (reason only in the log)
     end
     API->>API: identity key = tenantid/objectidentifier (Entra) else persistent NameID, scope_tenant_id = org
+    break no stable key and the connection does not keep the email rule (legacy_email_match false)
+        API-->>B: /login?error=saml_no_stable_id
+    end
     API->>API: completeFederatedLogin(key) - member, or email match with DNS-verified domain, or JIT (auto_provision, verified domain, AllowedDomains)
     break password account, not a member and no JIT, domain not verified, awaiting approval
         API-->>B: /login?error=link_required, not_member, domain_not_allowed or awaiting_approval
     end
-    break email already bound to another subject at this IdP (ErrFederatedIdentityConflict, not mapped)
+    break email already bound to another subject at this IdP, or no key for an account with a subject in this org (ErrFederatedIdentityConflict, not mapped)
         API-->>B: /login?error=saml_failed
     end
     API->>API: createSession(auth_method saml, idp_tenant = org), MFA evidence when AuthnContext is multi-factor, audit auth.login
@@ -120,6 +123,11 @@ owner yet gets it applied directly.
 `GET /api/v1/auth/saml/{connection}/metadata` (public) returns the SP metadata XML the
 admin registers with their IdP. The SP entity id / ACS URL are
 `<origin>/api/v1/auth/saml/{connection}/{metadata,acs}`.
+
+The metadata asks for a `persistent` NameID (`NameIDFormat`): an immutable user id, never the
+email address. The AuthnRequest's `NameIDPolicy` names no format (unspecified), so an identity
+provider that keys people some other way is not refused for the request itself; what counts is
+the assertion (see Stable user id below).
 
 The metadata's `validUntil` (365 days ahead) is the document's freshness: it is regenerated on each download, and the IdP copies the entity ID and ACS URL once. The date to watch is the IdP signing certificate, which OpenCTEM warns about (see Certificate expiry).
 
@@ -214,6 +222,31 @@ with `details.reason` (`doctype`, `not_metadata`, `no_signing_certificate`,
 `url_blocked`, …); the document and the URL are never echoed. A signature on
 the metadata itself is not required: the platform administrator chose the
 source, and the owner approves the resulting certificate (shown by SHA-256).
+
+## Stable user id
+
+A returning person is found by a stable key, scoped to the organization whose certificate
+signed the assertion (`user_identities.scope_tenant_id`), never by the email address alone:
+
+- Entra ID: `tenantid/objectidentifier`, counted only when the assertion's Issuer is that
+  directory's STS (Entra sends the object id whatever NameID the application uses);
+- any other identity provider: a NameID in the `persistent` format.
+
+An assertion without a stable key (an `emailAddress`, `transient` or `unspecified` NameID from
+a provider other than Entra ID) is refused with `saml_no_stable_id` ("set the SAML NameID
+format to Persistent"). This holds for connections that existed before the upgrade too: there
+is no email-matching grace period (`saml_providers.legacy_email_match` is false for every row;
+only an operator can set it in the database, and any save clears it). Even then the email never
+opens an account that already has a stable key recorded in the organization
+(`ErrFederatedIdentityConflict`). The console reminds admins of a saved connection to set the
+NameID format to Persistent. Owner break-glass (password plus second factor) is unaffected, so an
+organization that requires SSO is never locked out by this rule.
+
+The first sign-in that carries a stable key records it on the account (after the
+existing-account checks: member of the organization, DNS-verified email domain, no password).
+From then on that key finds the account, whatever email the identity provider sends, and an
+assertion naming the account's email with another key, or with none, is refused. A key bound
+in one organization never finds an account in another.
 
 ## Federated-login seam (shared with future SAML ACS)
 
@@ -332,7 +365,7 @@ expiry stops every SAML sign-in.
 
 ## Default role of just-in-time members
 
-An SSO provider (OIDC or SAML) and the `SSO_ENTRA_DEFAULT_ROLE` fallback may
+An SSO provider (OIDC or SAML) may
 only provision **member** or **viewer** (decision B18). `admin` is
 refused when the provider is saved, and a provider stored before this rule
 with `admin` provisions viewers: an IdP misconfiguration must not mint

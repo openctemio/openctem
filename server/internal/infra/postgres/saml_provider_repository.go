@@ -23,18 +23,19 @@ func NewSAMLProviderRepository(db *DB) *SAMLProviderRepository {
 }
 
 const samlProviderColumns = `id, tenant_id, idp_entity_id, idp_sso_url, idp_certificate, allowed_domains,
-		       default_role, auto_provision, enabled, created_at, updated_at, COALESCE(legacy_path_key, '')`
+		       default_role, auto_provision, enabled, created_at, updated_at, COALESCE(legacy_path_key, ''),
+		       legacy_email_match`
 
 // scanSAMLProvider reads one row of samlProviderColumns.
 func scanSAMLProvider(row interface{ Scan(dest ...any) error }) (*samlprovider.SAMLProvider, error) {
 	var (
 		idStr, tenantStr, entityID, ssoURL, cert, defaultRole, legacy string
 		domains                                                       pq.StringArray
-		autoProvision, enabled                                        bool
+		autoProvision, enabled, legacyEmailMatch                      bool
 		createdAt, updatedAt                                          sql.NullTime
 	)
 	err := row.Scan(&idStr, &tenantStr, &entityID, &ssoURL, &cert, &domains, &defaultRole, &autoProvision, &enabled,
-		&createdAt, &updatedAt, &legacy)
+		&createdAt, &updatedAt, &legacy, &legacyEmailMatch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, samlprovider.ErrNotFound
 	}
@@ -50,7 +51,7 @@ func scanSAMLProvider(row interface{ Scan(dest ...any) error }) (*samlprovider.S
 		return nil, fmt.Errorf("parse saml provider tenant: %w", err)
 	}
 	return samlprovider.Reconstruct(id, tenantID, entityID, ssoURL, cert, []string(domains), defaultRole, autoProvision,
-		enabled, createdAt.Time, updatedAt.Time).WithLegacyPathKey(legacy), nil
+		enabled, createdAt.Time, updatedAt.Time).WithLegacyPathKey(legacy).WithLegacyEmailMatch(legacyEmailMatch), nil
 }
 
 func (r *SAMLProviderRepository) GetByTenant(ctx context.Context, tenantID shared.ID) (*samlprovider.SAMLProvider, error) {
@@ -129,6 +130,9 @@ func upsertSAMLProvider(ctx context.Context, exec executor, p *samlprovider.SAML
 		    default_role    = EXCLUDED.default_role,
 		    auto_provision  = EXCLUDED.auto_provision,
 		    enabled         = EXCLUDED.enabled,
+		    -- Any saved change ends the email rule of an older configuration:
+		    -- from then on every assertion needs a stable subject.
+		    legacy_email_match = false,
 		    updated_at      = NOW()
 	`
 	// allowed_domains is NOT NULL DEFAULT '{}'; coerce a nil slice to an empty

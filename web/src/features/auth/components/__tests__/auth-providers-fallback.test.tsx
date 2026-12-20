@@ -15,7 +15,6 @@ function Probe() {
 
 const answer = {
   social: { google: true, github: false, microsoft: false },
-  sso_env_entra_enabled: false,
   registration_enabled: true,
 } as AuthProvidersResponse
 

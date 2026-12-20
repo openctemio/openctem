@@ -46,7 +46,6 @@ function providers(set: FixtureSet): MockAnswer {
   return {
     body: {
       social: { google: on, github: on, microsoft: on },
-      sso_env_entra_enabled: on,
       registration_enabled: on,
       tenant_creation_mode: on ? 'self_service' : 'admin_only',
       request_access: false,
