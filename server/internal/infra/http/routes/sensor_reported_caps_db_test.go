@@ -264,6 +264,8 @@ func TestReportedCaps_PollUsesEffectiveCapabilities(t *testing.T) {
 		t.Helper()
 		resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands", nil)
 		h.want(resp, raw, 200, "")
+		// The poll claims what it lists: put it back for the next sensor.
+		h.requeueAll(h.tenantID)
 		var l struct {
 			Commands []struct {
 				ID string `json:"id"`
@@ -363,6 +365,8 @@ func TestReportedCaps_PollOffersToolScansOnlyToSensorsWithTheTool(t *testing.T) 
 		t.Helper()
 		resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands", nil)
 		h.want(resp, raw, 200, "")
+		// The poll claims what it lists: put it back for the next sensor.
+		h.requeueAll(h.tenantID)
 		var l struct {
 			Commands []struct {
 				ID string `json:"id"`

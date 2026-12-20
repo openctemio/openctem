@@ -119,9 +119,10 @@ func TestSensorLoad_HeartbeatReportIsStoredAndNarrowsCapacity(t *testing.T) {
 	}
 }
 
-// The poll never offers more scan commands than the sensor has free slots,
-// counted by the server from the commands it holds; other commands are not
-// capped. v1 and v2 alike.
+// The poll never hands out more scan commands than the sensor has free
+// slots, counted by the server from the commands it holds; other commands
+// are not capped. It claims what it lists, so a second poll offers only what
+// a freed slot allows.
 func TestSensorLoad_PollOffersAtMostFreeSlots(t *testing.T) {
 	h := newCtlHarness(t)
 	ctx := context.Background()
@@ -136,25 +137,31 @@ func TestSensorLoad_PollOffersAtMostFreeSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := h.pollIDs(s, "/api/v2/sensor/commands?limit=10"); len(got) != 3 { // 2 scans (2 free slots) + the collect
-		t.Fatalf("poll offered %d commands, want 2 scans + 1 collect", len(got))
+	got := h.pollIDs(s, "/api/v2/sensor/commands?limit=10")
+	if len(got) != 3 { // 2 scans (2 free slots) + the collect
+		t.Fatalf("poll handed out %d commands, want 2 scans + 1 collect", len(got))
+	}
+	if again := h.pollIDs(s, "/api/v2/sensor/commands?limit=10"); len(again) != 0 {
+		t.Fatalf("with both slots held the poll handed out %d more", len(again))
+	}
+	if got := h.load(s); got.CurrentJobs != 2 {
+		t.Fatalf("current_jobs = %d, want 2 (counted from the commands it holds)", got.CurrentJobs)
 	}
 
-	// Claim one: one slot left, so one scan is offered.
-	first := h.pollIDs(s, "/api/v2/sensor/commands?limit=10")[0]
-	resp, raw := h.call(s.key, http.MethodPost, "/api/v2/sensor/commands/"+first+"/claim", map[string]any{})
-	h.want(resp, raw, 200, "")
-	scans := 0
-	for _, id := range h.pollIDs(s, "/api/v2/sensor/commands?limit=10") {
+	// One scan finishes: one slot frees, so one scan is handed out.
+	var scan string
+	for _, id := range got {
 		if id != collect.ID.String() {
-			scans++
+			scan = id
+			break
 		}
 	}
-	if scans != 1 {
-		t.Fatalf("with 1 of 2 slots held the poll offered %d scans, want 1", scans)
+	for _, step := range []string{"start", "complete"} {
+		resp, raw := h.call(s.key, http.MethodPost, "/api/v2/sensor/commands/"+scan+"/"+step, map[string]any{})
+		h.want(resp, raw, 200, "")
 	}
-	if got := h.load(s); got.CurrentJobs != 1 {
-		t.Fatalf("current_jobs = %d, want 1 (counted from the commands it holds)", got.CurrentJobs)
+	if next := h.pollIDs(s, "/api/v2/sensor/commands?limit=10"); len(next) != 1 {
+		t.Fatalf("with 1 of 2 slots held the poll handed out %d scans, want 1", len(next))
 	}
 }
 

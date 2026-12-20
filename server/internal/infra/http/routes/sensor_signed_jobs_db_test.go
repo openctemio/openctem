@@ -176,15 +176,8 @@ func TestSignedJobs_V2ClaimsCarryEnvelopesFromTheSigner(t *testing.T) {
 	h.setMaxJobs(s.id, 5)
 	first := h.newCommand(h.tenantID, "")
 
-	// A listing poll is not a claim: no envelope.
-	resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=10", nil)
-	h.want(resp, raw, 200, "")
-	if strings.Contains(string(raw), "signed_job") {
-		t.Fatalf("a listing poll carried a signed job: %s", raw)
-	}
-
 	// Claim-N: signed, bound to this sensor, its tenant and the payload bytes.
-	resp, raw = h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=10", nil, capacityHeader...)
+	resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=10", nil, capacityHeader...)
 	h.want(resp, raw, 200, "")
 	list := decodeAs[wireCommandList](t, raw)
 	if len(list.Commands) != 1 || list.Commands[0].ID != first {

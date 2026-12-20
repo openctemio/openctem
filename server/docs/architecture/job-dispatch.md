@@ -301,9 +301,16 @@ sequenceDiagram
 
 ## The claim
 
-A claim (claim-N) is one request: `GET /api/v2/sensor/commands?limit=n` with
-the `capacity` feature, or `ClaimCommands` on v3. The commands returned are
-already acknowledged to the sensor.
+A claim (claim-N) is one request: `GET /api/v2/sensor/commands?limit=n`
+(with or without the `capacity` feature), or `ClaimCommands` on v3. The
+commands returned are already acknowledged to the sensor; the poll never
+lists queued work it does not claim. A claim by id takes a scan only into a
+free slot of the sensor (the same count and per-sensor lock as claim-N).
+
+Scan-starting routes (a scan's trigger, quick scan and its preview,
+emergency run, an asset's scan, discovery runs) are rate limited per member
+and per organization in the shared rate-limit store (Redis), on every
+install.
 
 ```mermaid
 sequenceDiagram

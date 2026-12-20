@@ -593,6 +593,17 @@ func (r *CommandRepository) ClaimForSensor(ctx context.Context, tenantID, comman
 	if err := lockHostKeys(ctx, tx, tenantID, []string{commandID.String()}); err != nil {
 		return false, err
 	}
+	// A claim by id takes a scan only into a free slot of the sensor, as a
+	// claim-N does (capToFreeSlots, under the same per-sensor lock): a
+	// sensor cannot hold more of its organization's scans than it runs by
+	// claiming them one by one or in parallel.
+	sid, err := shared.IDFromString(sensorID)
+	if err != nil {
+		return false, nil
+	}
+	if want, err := capToFreeSlots(ctx, tx, tenantID, sid, []string{commandID.String()}); err != nil || len(want) == 0 {
+		return false, err
+	}
 	query := `
 		UPDATE commands
 		SET status = 'acknowledged', sensor_id = $3, acknowledged_at = NOW(),

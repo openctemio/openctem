@@ -606,7 +606,11 @@ func registerScanRoutes(
 			r.POST("/approval-preview", ah.Preview, middleware.Require(permission.ScansWrite))
 			r.GET("/{id}/approval", ah.ScanStatus, middleware.Require(permission.ScansRead))
 			r.POST("/{id}/approval", ah.Submit, middleware.Require(permission.ScansWrite))
-			r.POST("/{id}/emergency-run", ah.Emergency, middleware.RequireAll(permission.ScansApprove, permission.ScansExecute), requireStepUpSensitive())
+			if triggerRateLimiter != nil {
+				r.POST("/{id}/emergency-run", ah.Emergency, middleware.RequireAll(permission.ScansApprove, permission.ScansExecute), requireStepUpSensitive(), triggerRateLimiter.ScanMiddleware())
+			} else {
+				r.POST("/{id}/emergency-run", ah.Emergency, middleware.RequireAll(permission.ScansApprove, permission.ScansExecute), requireStepUpSensitive())
+			}
 		}
 
 		// Read operations

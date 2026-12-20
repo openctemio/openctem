@@ -143,6 +143,11 @@ func TestTwoReplicas_CommandClaimedOnce(t *testing.T) {
 		return id
 	}
 	sA, sB := sensor("a"), sensor("b")
+	// Each sensor keeps the commands it wins: give both enough slots for
+	// every round (a claim by id takes a scan only into a free slot).
+	if _, err := dbA.ExecContext(ctx, `UPDATE sensors SET max_concurrent_jobs = 1000 WHERE id IN ($1, $2)`, sA, sB); err != nil {
+		t.Fatal(err)
+	}
 	cmdsA := postgres.NewCommandRepository(&postgres.DB{DB: dbA})
 	cmdsB := postgres.NewCommandRepository(&postgres.DB{DB: dbB})
 
