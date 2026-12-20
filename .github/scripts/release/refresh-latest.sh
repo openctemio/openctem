@@ -19,6 +19,8 @@
 # platform's compatibility floor and changes only with a protocol change.
 # A component that cannot be resolved (no release, registry or API down)
 # keeps its value with a warning: a stale fallback never stops a release.
+# An image whose cosign signature does not verify (feed-components.sh exit 3)
+# is different: it stops the run.
 # The caller runs sync-versions.sh afterwards to copy the values to their
 # consumers.
 set -euo pipefail
@@ -68,7 +70,16 @@ trap 'rm -f "$errlog"' EXIT
 while read -r section repo image; do
   have="$(rel_yaml_get "$MANIFEST" "$section.latest" 2>/dev/null || true)"
   rel_is_version "$have" || continue
-  if ! json="$(printf '%s %s %s\n' "$section" "$repo" "$image" | bash "$HERE/feed-components.sh" 2>"$errlog")"; then
+  rc=0
+  json="$(printf '%s %s %s\n' "$section" "$repo" "$image" | FEED_VERSIONS_FILE="$MANIFEST" bash "$HERE/feed-components.sh" 2>"$errlog")" || rc=$?
+  if [[ $rc -eq 3 ]]; then
+    # An image whose signature does not verify is never a stale fallback to
+    # tolerate: stop the cut so nobody ships a pin nobody vouched for.
+    grep -v '^gh-retry: .* attempt ' "$errlog" >&2 || true
+    echo "::error::refresh-latest: the image of $section failed its signature check; versions.yaml is not changed for it" >&2
+    exit 1
+  fi
+  if [[ $rc -ne 0 ]]; then
     # Name the cause (for example gh without GH_TOKEN in a workflow step).
     why="$(grep -v '^gh-retry: .* attempt ' "$errlog" | tail -n 1 | tr -d '\r' | cut -c1-200)"
     echo "::warning::refresh-latest: no published release of $repo could be read${why:+ ($why)}; $section.latest stays $have" >&2

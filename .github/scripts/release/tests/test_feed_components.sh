@@ -31,7 +31,22 @@ f="$STUB_DIR/images/$(tr '/:' '__' <<<"$ref")"
 [[ -f "$f" ]] || { echo "not found: $ref" >&2; exit 1; }
 printf '{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"%s","size":1}\n' "$(cat "$f")"
 STUB
-chmod +x "$tmp/bin/gh" "$tmp/bin/docker"
+# cosign stub: logs its arguments; fails when the image reference is listed in
+# $tmp/unsigned (one "<image>@<digest>" per line) or when the certificate
+# identity is not the one the test expects ($tmp/identity-want, if present).
+cat >"$tmp/bin/cosign" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_DIR/cosign.log"
+ref="$2"
+if [[ -f "$STUB_DIR/unsigned" ]] && grep -qxF "$ref" "$STUB_DIR/unsigned"; then
+  echo "Error: no matching signatures" >&2
+  exit 1
+fi
+exit 0
+STUB
+chmod +x "$tmp/bin/gh" "$tmp/bin/docker" "$tmp/bin/cosign"
+printf 'sensor:\n  product: openctemio-sensor\n  latest: v0.23.9\n  image: ghcr.io/openctemio/sensor\n  release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml\n' >"$tmp/versions.yaml"
+export FEED_VERSIONS_FILE="$tmp/versions.yaml"
 mkdir -p "$tmp/releases" "$tmp/images"
 export STUB_DIR="$tmp" PATH="$tmp/bin:$PATH" GH_RETRY_ATTEMPTS=1
 
@@ -66,6 +81,29 @@ assert_eq "sdk: newest release" "v0.34.0" "$(jq -r '.[] | select(.component=="sd
 assert_eq "ci: newest release with a published image" "v0.4.0" "$(jq -r '.[] | select(.component=="ci") | .version' <<<"$out")"
 assert_eq "ci: its digest" "$d2" "$(jq -r '.[] | select(.component=="ci") | .digest' <<<"$out")"
 assert_eq "sdk: no digest key" "false" "$(jq -r '.[] | select(.component=="sdk") | has("digest")' <<<"$out")"
+
+# Every recorded digest was verified against its component's own release
+# workflow at the release tag (sensor: from versions.yaml; ci: pinned).
+log="$(cat "$tmp/cosign.log")"
+assert_contains "verify: sensor image by digest" "verify ghcr.io/openctemio/sensor@$d1" "$log"
+assert_contains "verify: sensor identity at its tag" "--certificate-identity https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml@refs/tags/v0.23.9" "$log"
+assert_contains "verify: ci identity at its tag" "--certificate-identity https://github.com/openctemio/ci/.github/workflows/images.yml@refs/tags/v0.4.0" "$log"
+assert_contains "verify: issuer" "--certificate-oidc-issuer https://token.actions.githubusercontent.com" "$log"
+
+# An unverified digest is refused: the run fails (exit 3) and records nothing.
+echo "ghcr.io/openctemio/sensor@$d1" >"$tmp/unsigned"
+out="$(printf '%s\n' "$list" | bash "$FC" 2>"$tmp/err")"; rc=$?
+assert_eq "unverified: exit 3" 3 "$rc"
+assert_eq "unverified: nothing recorded" "" "$out"
+assert_contains "unverified: says which image" "signature check FAILED for ghcr.io/openctemio/sensor@$d1" "$(cat "$tmp/err")"
+find "$tmp/unsigned" -delete
+
+# A component with no signing identity is refused, not recorded unchecked.
+echo '[{"tagName":"v1.0.0","publishedAt":"2026-11-05T00:00:00Z"}]' >"$tmp/releases/connector-y.json"
+echo "$d1" >"$tmp/images/ghcr.io_openctemio_connector-y_v1.0.0"
+out="$(printf 'connector-y openctemio/connector-y ghcr.io/openctemio/connector-y\n' | bash "$FC" 2>&1)"; rc=$?
+assert_eq "no identity: exit 3" 3 "$rc"
+assert_contains "no identity: says so" "no signing identity for component connector-y" "$out"
 
 # Only the newest FEED_CANDIDATES releases are tried.
 out="$(printf '%s\n' "$list" | FEED_CANDIDATES=1 bash "$FC" 2>&1)"; rc=$?

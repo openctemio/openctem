@@ -53,6 +53,14 @@ assert_eq "refresh: embedded copy follows" "$manifest" "$(git -C "$w" show "$rhe
 assert_contains "refresh: console fallback follows" "CI_RELEASE_FALLBACK = 'v0.4.0'" "$(git -C "$w" show "$rhead:web/src/features/ci-runners/lib/ci.ts")"
 assert_contains "refresh: bundled sensor default follows" "SENSOR_VERSION:-v0.6.9" "$(git -C "$w" show "$rhead:server/deploy/docker-compose.sensor.yml")"
 assert_contains "refresh: unreadable component only warns" "connector-tenable.latest stays v0.1.0" "$(cat "$tmp/err")"
+assert_contains "refresh: every recorded image was verified" "verify ghcr.io/openctemio/sensor@$digest" "$(cat "$tmp/stub/cosign.log")"
+git -C "$w" branch -q -D release/v0.6.0
+# An image whose signature does not verify stops the cut (not a stale fallback).
+: >"$tmp/stub/cosign-fail"
+out="$(bash "$CUT" --repo "$w" --version v0.6.0 --sha "$dev" 2>"$tmp/err")"; rc=$?
+assert_eq "refresh: unverified image stops the cut" 1 "$([[ $rc -ne 0 ]] && echo 1 || echo 0)"
+assert_contains "refresh: says the signature check failed" "signature check" "$(cat "$tmp/err")"
+find "$tmp/stub/cosign-fail" -delete
 git -C "$w" branch -q -D release/v0.6.0
 out="$(bash "$CUT" --repo "$w" --version v0.6.0 --sha "$dev" --no-refresh-latest 2>"$tmp/err")"; rc=$?
 assert_eq "no refresh: exit 0" 0 "$rc"
