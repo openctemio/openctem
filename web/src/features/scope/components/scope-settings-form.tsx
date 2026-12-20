@@ -18,6 +18,7 @@
  */
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { ChevronDown, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -64,7 +65,7 @@ export function activeProofText(
         label: t('scope.settings.proof.off.label', 'Not required'),
         hint: t(
           'scope.settings.proof.off.hint',
-          'Scans need a scope entry, seed or verified domain, not ownership proof.'
+          'Scans need an active scope entry, not ownership proof.'
         ),
       }
 }
@@ -217,6 +218,18 @@ export function effectiveApprovalsFor(value: number | null, admins: number): num
   return Math.min(n, 2)
 }
 
+/**
+ * Whether a widening waits for approvals at all. The approval count only
+ * counts under Strict scan approval; outside it the server applies every
+ * widening at once (effective approvals 0), so the page must not show a
+ * chosen count as if it guarded anything. Without a policy in the response
+ * the page keeps the count control (older servers).
+ */
+export function wideningIsGated(policy: ApiScopeSettings['approval_policy'] | undefined): boolean {
+  if (!policy) return true
+  return policy.entries_need_approval ?? policy.scan_approval === 'strict'
+}
+
 /** The fields of the policy form, in the order the page shows them. */
 type FieldKey = keyof UpdateScopeSettingsInput
 
@@ -241,6 +254,7 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
   const proof = activeProofText(t, proofMode)
   const nextApprovals = effectiveApprovalsFor(form.widening_approvals, admins)
   const scanApproval = scanApprovalFact(t, saved.approval_policy)
+  const gated = wideningIsGated(saved.approval_policy)
 
   const LABEL: Partial<Record<FieldKey, string>> = {
     widening_approvals: t('scope.settings.approvals', 'Approvals for widening'),
@@ -472,18 +486,27 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
       >
         <Fact
           label={t('scope.settings.approvalsNeeded', 'Approvals a widening needs')}
-          value={String(saved.effective_widening_approvals ?? 0)}
+          value={
+            gated
+              ? String(saved.effective_widening_approvals ?? 0)
+              : t('scope.settings.approvalsNoneNow', 'None: changes apply at once')
+          }
           hint={
-            admins === 1
+            !gated
               ? t(
-                  'scope.settings.approvalsNeededHintOne',
-                  'From 1 administrator; the requester never counts. Intrusive (T2) entries always need one.'
+                  'scope.settings.approvalsOffHint',
+                  'Scope changes take effect immediately because scan approval is not Strict.'
                 )
-              : t(
-                  'scope.settings.approvalsNeededHint',
-                  'From {count} administrators; the requester never counts. Intrusive (T2) entries always need one.',
-                  { count: admins }
-                )
+              : admins === 1
+                ? t(
+                    'scope.settings.approvalsNeededHintOne',
+                    'From 1 administrator; the requester never counts. Intrusive entries always need one.'
+                  )
+                : t(
+                    'scope.settings.approvalsNeededHint',
+                    'From {count} administrators; the requester never counts. Intrusive entries always need one.',
+                    { count: admins }
+                  )
           }
         />
         <Fact
@@ -503,7 +526,7 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
           value={t('scope.settings.checksOn', 'Always on')}
           hint={t(
             'scope.settings.checksHint',
-            'Every scan target must be covered by a scope entry, seed or verified domain. No setting turns this off.'
+            'Every scan target must be covered by an active scope entry. No setting turns this off.'
           )}
           locked
         />
@@ -522,48 +545,71 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
             : undefined
         }
       >
-        <FieldRow
-          id={`${id}-approvals`}
-          label={LABEL.widening_approvals as string}
-          hint={t(
-            'scope.settings.approvalsHint',
-            'Adding or widening an entry waits for this many other approvers. With the default, your organization needs {fallback}; with this choice it needs {next}. An organization with two or more administrators never goes below one.',
-            { fallback: effectiveApprovalsFor(null, admins), next: nextApprovals }
-          )}
-        >
-          {(a) => (
-            <Select
-              value={
-                form.widening_approvals === null
-                  ? DEFAULT_SENTINEL
-                  : String(form.widening_approvals)
-              }
-              onValueChange={(v) =>
-                setForm({
-                  ...form,
-                  widening_approvals: v === DEFAULT_SENTINEL ? null : Number(v),
-                })
-              }
-              disabled={disabled}
-            >
-              <SelectTrigger {...a} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={DEFAULT_SENTINEL}>
-                  {t('scope.settings.approvalsDefault', 'Default (one with 2+ admins)')}
-                </SelectItem>
-                <SelectItem value="0">{t('scope.settings.approvalsNone', 'None')}</SelectItem>
-                <SelectItem value="1">
-                  {t('scope.settings.approvalsOne', 'One approver')}
-                </SelectItem>
-                <SelectItem value="2">
-                  {t('scope.settings.approvalsTwo', 'Two approvers')}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          )}
-        </FieldRow>
+        {gated ? (
+          <FieldRow
+            id={`${id}-approvals`}
+            label={LABEL.widening_approvals as string}
+            hint={t(
+              'scope.settings.approvalsHint',
+              'Adding or widening an entry waits for this many other approvers. With the default, your organization needs {fallback}; with this choice it needs {next}. An organization with two or more administrators never goes below one.',
+              { fallback: effectiveApprovalsFor(null, admins), next: nextApprovals }
+            )}
+          >
+            {(a) => (
+              <Select
+                value={
+                  form.widening_approvals === null
+                    ? DEFAULT_SENTINEL
+                    : String(form.widening_approvals)
+                }
+                onValueChange={(v) =>
+                  setForm({
+                    ...form,
+                    widening_approvals: v === DEFAULT_SENTINEL ? null : Number(v),
+                  })
+                }
+                disabled={disabled}
+              >
+                <SelectTrigger {...a} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={DEFAULT_SENTINEL}>
+                    {t('scope.settings.approvalsDefault', 'Default (one with 2+ admins)')}
+                  </SelectItem>
+                  <SelectItem value="0">{t('scope.settings.approvalsNone', 'None')}</SelectItem>
+                  <SelectItem value="1">
+                    {t('scope.settings.approvalsOne', 'One approver')}
+                  </SelectItem>
+                  <SelectItem value="2">
+                    {t('scope.settings.approvalsTwo', 'Two approvers')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          </FieldRow>
+        ) : (
+          <SettingsRow
+            wide
+            label={LABEL.widening_approvals as string}
+            hint={t(
+              'scope.settings.approvalsOffRowHint',
+              'Counts only when scan approval is Strict.'
+            )}
+          >
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
+              <span className="font-medium">
+                {t('scope.settings.approvalsAppliesAtOnce', 'Applies at once')}
+              </span>
+              <Link
+                href="/settings/scanning/scan-approval"
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                {t('scope.settings.approvalsChangeLink', 'Change in Scan approval')}
+              </Link>
+            </span>
+          </SettingsRow>
+        )}
 
         <FieldRow
           id={`${id}-oneoff`}
