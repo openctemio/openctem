@@ -161,7 +161,7 @@
   "validation.controls.linkAssets": "Link assets",
   "validation.controls.linkFindings.action": "Link findings",
   "validation.controls.linkFindings.description": "Pick the open findings that {name} already covers.",
-  "validation.controls.linkFindings.done": "{count} findings linked to {name}",
+  "validation.controls.linkFindings.done": "{count, plural, one {# finding} other {# findings}} linked to {name}",
   "validation.controls.linkFindings.failed": "Could not link the findings",
   "validation.controls.linkFindings.none": "No open findings match",
   "validation.controls.linkFindings.search": "Search findings...",

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Link2, Loader2, Search } from 'lucide-react'
+import { Link2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -14,12 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { post } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
 import { useSearchQuery } from '@/hooks/use-search-query'
+import { EmptyState } from '@/features/shared/components/empty-state'
+import { ListSearch } from '@/features/shared/components/list-search'
 import { useFindingsApi } from '@/features/findings/api/use-findings-api'
 
 /** The API takes at most 500 ids a call. */
@@ -110,16 +111,12 @@ export function LinkFindingsDialog({ control, onOpenChange, onLinked }: LinkFind
         </DialogHeader>
         <DialogBody>
           <div className="min-w-0 space-y-4 py-2">
-            <div className="relative">
-              <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder={t('validation.controls.linkFindings.search', 'Search findings...')}
-                aria-label={t('validation.controls.linkFindings.searchAria', 'Search findings')}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="ps-9"
-              />
-            </div>
+            <ListSearch
+              value={search}
+              onChange={setSearch}
+              placeholder={t('validation.controls.linkFindings.search', 'Search findings...')}
+              label={t('validation.controls.linkFindings.searchAria', 'Search findings')}
+            />
             <div className="h-[300px] overflow-y-auto rounded-md border">
               {isLoading ? (
                 <div className="space-y-2 p-2">
@@ -128,9 +125,10 @@ export function LinkFindingsDialog({ control, onOpenChange, onLinked }: LinkFind
                   ))}
                 </div>
               ) : findings.length === 0 ? (
-                <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-                  {t('validation.controls.linkFindings.none', 'No open findings match')}
-                </p>
+                <EmptyState
+                  card={false}
+                  title={t('validation.controls.linkFindings.none', 'No open findings match')}
+                />
               ) : (
                 <ul className="space-y-1 p-2">
                   {findings.map((f) => {

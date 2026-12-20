@@ -161,7 +161,7 @@
   "validation.controls.linkAssets": "Liên kết tài sản",
   "validation.controls.linkFindings.action": "Liên kết phát hiện",
   "validation.controls.linkFindings.description": "Chọn các phát hiện đang mở mà {name} đã bao phủ.",
-  "validation.controls.linkFindings.done": "Đã liên kết {count} phát hiện với {name}",
+  "validation.controls.linkFindings.done": "Đã liên kết {count, plural, other {# phát hiện}} với {name}",
   "validation.controls.linkFindings.failed": "Không thể liên kết các phát hiện",
   "validation.controls.linkFindings.none": "Không có phát hiện đang mở nào khớp",
   "validation.controls.linkFindings.search": "Tìm phát hiện...",

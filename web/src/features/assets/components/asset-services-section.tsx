@@ -15,6 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyState } from '@/features/shared/components/empty-state'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { addAssetService, useAssetServices, type AssetService } from '../hooks/use-asset-services'
@@ -33,6 +35,7 @@ function serviceLine(s: AssetService): string {
 export function AssetServicesSection({ assetId }: { assetId: string }) {
   const { t } = useTranslation()
   const { can } = usePermissions()
+  const example = useExamplePlaceholder()
   const { data, error, mutate } = useAssetServices(assetId)
   const [adding, setAdding] = useState(false)
   const [port, setPort] = useState('')
@@ -48,7 +51,10 @@ export function AssetServicesSection({ assetId }: { assetId: string }) {
   const valid = parsed !== null && type.trim() !== ''
 
   const save = async () => {
-    if (parsed === null || !valid) return
+    if (!valid || parsed === null) {
+      toast.error(t('assetServices.invalid', 'Enter a port from 1 to 65535 and a service name'))
+      return
+    }
     setBusy(true)
     try {
       await addAssetService(assetId, {
@@ -86,9 +92,11 @@ export function AssetServicesSection({ assetId }: { assetId: string }) {
       </CardHeader>
       <CardContent className="space-y-3">
         {items.length === 0 && !adding && (
-          <p className="text-sm text-muted-foreground">
-            {t('assetServices.empty', 'No services recorded for this asset')}
-          </p>
+          <EmptyState
+            icon={Server}
+            card={false}
+            title={t('assetServices.empty', 'No services recorded for this asset')}
+          />
         )}
         {items.length > 0 && (
           <ul className="divide-y">
@@ -101,7 +109,7 @@ export function AssetServicesSection({ assetId }: { assetId: string }) {
                 {s.is_public && (
                   <Badge variant="outline">{t('assetServices.public', 'Public')}</Badge>
                 )}
-                {s.tls_enabled && <Badge variant="outline">TLS</Badge>}
+                {s.tls_enabled && <Badge variant="outline">{t('assetServices.tls', 'TLS')}</Badge>}
               </li>
             ))}
           </ul>
@@ -126,8 +134,8 @@ export function AssetServicesSection({ assetId }: { assetId: string }) {
                 value={protocol}
                 onChange={(e) => setProtocol(e.target.value === 'udp' ? 'udp' : 'tcp')}
               >
-                <option value="tcp">TCP</option>
-                <option value="udp">UDP</option>
+                <option value="tcp">{t('assetServices.tcp', 'TCP')}</option>
+                <option value="udp">{t('assetServices.udp', 'UDP')}</option>
               </select>
             </div>
             <div className="space-y-1">
@@ -135,13 +143,13 @@ export function AssetServicesSection({ assetId }: { assetId: string }) {
               <Input
                 id="svc-type"
                 value={type}
-                placeholder="https"
+                placeholder={example('https')}
                 maxLength={100}
                 onChange={(e) => setType(e.target.value)}
               />
             </div>
             <div className="flex gap-2 sm:col-span-3">
-              <Button size="sm" onClick={save} disabled={!valid || busy}>
+              <Button size="sm" onClick={save} disabled={busy}>
                 {t('assetServices.save', 'Save')}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setAdding(false)} disabled={busy}>
