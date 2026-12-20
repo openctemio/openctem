@@ -30,14 +30,14 @@ func TestOwnerConfirmation_Answers(t *testing.T) {
 	h.exec(`INSERT INTO asset_owners (asset_id, user_id, ownership_type) VALUES ($1, $2, 'primary')`, a, h.memberA.String())
 	count := func(q string, args ...any) int {
 		var n int
-		if err := h.db.QueryRow(q, args...).Scan(&n); err != nil {
+		if err := h.db.QueryRowContext(context.Background(), q, args...).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
 	state := func(asset string) string {
 		var s string
-		_ = h.db.QueryRow(`SELECT state FROM asset_owner_confirmations WHERE tenant_id = $1 AND asset_id = $2`, tenant, asset).Scan(&s)
+		_ = h.db.QueryRowContext(context.Background(), `SELECT state FROM asset_owner_confirmations WHERE tenant_id = $1 AND asset_id = $2`, tenant, asset).Scan(&s)
 		return s
 	}
 	path := "/api/v1/assets/" + a + "/owner-confirmation"
@@ -71,7 +71,7 @@ func TestOwnerConfirmation_Answers(t *testing.T) {
 		t.Errorf("state %q, want confirmed", state(a))
 	}
 	var meta string
-	if err := h.db.QueryRow(`SELECT COALESCE(metadata::text, '') FROM audit_logs WHERE tenant_id = $1 AND action = 'asset.owner_confirmed' AND resource_id = $2 AND actor_id = $3`,
+	if err := h.db.QueryRowContext(context.Background(), `SELECT COALESCE(metadata::text, '') FROM audit_logs WHERE tenant_id = $1 AND action = 'asset.owner_confirmed' AND resource_id = $2 AND actor_id = $3`,
 		tenant, a, h.memberA.String()).Scan(&meta); err != nil {
 		t.Fatalf("no audit entry: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestOwnerConfirmation_Answers(t *testing.T) {
 		t.Errorf("not_mine changed the owners")
 	}
 	var title, body string
-	if err := h.db.QueryRow(`SELECT title, body FROM notifications WHERE tenant_id = $1 AND notification_type = 'owner_confirmation' AND audience_id = $2`,
+	if err := h.db.QueryRowContext(context.Background(), `SELECT title, body FROM notifications WHERE tenant_id = $1 AND notification_type = 'owner_confirmation' AND audience_id = $2`,
 		tenant, h.owner.String()).Scan(&title, &body); err != nil {
 		t.Fatalf("the administrator got no notice: %v", err)
 	}
