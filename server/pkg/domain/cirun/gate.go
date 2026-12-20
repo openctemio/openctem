@@ -181,8 +181,8 @@ type GatePolicy struct {
 	UpdatedAt time.Time
 }
 
-// DefaultGatePolicy is the built-in policy of an organization whose
-// pipelines the gate already judged: new findings of high severity or
+// DefaultGatePolicy is the built-in policy of an organization that keeps
+// enforce: new findings of high severity or
 // above, or on the KEV list, fail; secrets always fail. See
 // BuiltinGatePolicy for an organization the gate never judged.
 func DefaultGatePolicy() GatePolicy {
@@ -192,15 +192,16 @@ func DefaultGatePolicy() GatePolicy {
 
 // BuiltinGatePolicy is the built-in policy of an organization. A rule that
 // fails pipelines is turned on by whoever needs it, never by default: an
-// organization with no gate verdict on record that the built-in mode may
-// have decided (judged false) gets it in warn mode (every reason is reported
-// as "would fail" and the run passes). An organization whose pipelines the
-// gate already judged under the built-in mode keeps enforce (judged true):
-// switching it silently would let through merges that are blocked today. A
-// saved policy's mode always wins over either.
-func BuiltinGatePolicy(judged bool) GatePolicy {
+// organization gets the built-in policy in warn mode (every reason is
+// reported as "would fail" and the run passes). Only the frozen set of
+// organizations that had the built-in policy enforcing before warn became
+// the default (2026-12-17) keeps enforce (keepsEnforce true): switching it
+// silently would let through merges that are blocked today. The set never
+// grows, and a repository or business unit policy never changes it. A saved
+// policy's mode always wins over either.
+func BuiltinGatePolicy(keepsEnforce bool) GatePolicy {
 	p := DefaultGatePolicy()
-	if !judged {
+	if !keepsEnforce {
 		p.Mode = ModeWarn
 	}
 	return p
