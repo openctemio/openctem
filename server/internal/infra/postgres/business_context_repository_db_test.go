@@ -325,6 +325,80 @@ func TestBusinessContextLookupRepo_BUHierarchyInheritance(t *testing.T) {
 	}
 }
 
+// An asset group linked to a business unit makes its assets members of the
+// unit: the lookup raises their criticality like a direct link. Unlinking the
+// group takes it away. Another tenant's group never makes a member.
+func TestBusinessContextLookupRepo_GroupLinkedUnit(t *testing.T) {
+	dbURL := testdb.URL()
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set; skipping DB-backed test")
+	}
+	db, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := db.Ping(); err != nil {
+		t.Skipf("cannot reach test DB: %v", err)
+	}
+	ctx := context.Background()
+
+	tenantID, otherTenant := shared.NewID(), shared.NewID()
+	for _, id := range []shared.ID{tenantID, otherTenant} {
+		mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES ($1,$2,$3)`,
+			id.String(), "bizctx-group", "bizctx-g-"+id.String()[28:])
+		tid := id
+		t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM tenants WHERE id=$1`, tid.String()) })
+	}
+
+	var assetIDStr string
+	if err := db.QueryRowContext(ctx,
+		`INSERT INTO assets (tenant_id, name, asset_type) VALUES ($1,$2,$3) RETURNING id`,
+		tenantID.String(), "pay-api", "domain").Scan(&assetIDStr); err != nil {
+		t.Fatalf("insert asset: %v", err)
+	}
+	assetID, _ := shared.IDFromString(assetIDStr)
+
+	unit := shared.NewID()
+	mustExec(t, db, `INSERT INTO business_units (id, tenant_id, name, criticality) VALUES ($1,$2,$3,$4)`,
+		unit.String(), tenantID.String(), "Payments", "critical")
+	group := shared.NewID()
+	mustExec(t, db, `INSERT INTO asset_groups (id, tenant_id, name, business_unit_id) VALUES ($1,$2,$3,$4)`,
+		group.String(), tenantID.String(), "payments-hosts", unit.String())
+	mustExec(t, db, `INSERT INTO asset_group_members (asset_group_id, asset_id) VALUES ($1,$2)`,
+		group.String(), assetID.String())
+
+	repo := NewBusinessContextLookupRepo(db)
+	got, err := repo.GetForAssets(ctx, tenantID, []shared.ID{assetID})
+	if err != nil {
+		t.Fatalf("GetForAssets: %v", err)
+	}
+	if bctx := got[assetID]; bctx.BusinessUnitCriticality != asset.CriticalityCritical || bctx.BusinessUnitName != "Payments" {
+		t.Fatalf("group member: got %q from %q, want critical from Payments", bctx.BusinessUnitCriticality, bctx.BusinessUnitName)
+	}
+
+	// Another tenant's group linked to another tenant's unit, holding our
+	// asset by a bad write: no membership for our tenant.
+	otherUnit := shared.NewID()
+	mustExec(t, db, `INSERT INTO business_units (id, tenant_id, name, criticality) VALUES ($1,$2,$3,$4)`,
+		otherUnit.String(), otherTenant.String(), "Other", "critical")
+	otherGroup := shared.NewID()
+	mustExec(t, db, `INSERT INTO asset_groups (id, tenant_id, name, business_unit_id) VALUES ($1,$2,$3,$4)`,
+		otherGroup.String(), otherTenant.String(), "other-hosts", otherUnit.String())
+	mustExec(t, db, `INSERT INTO asset_group_members (asset_group_id, asset_id) VALUES ($1,$2)`,
+		otherGroup.String(), assetID.String())
+
+	// Unlink our group: the asset is no member any more.
+	mustExec(t, db, `UPDATE asset_groups SET business_unit_id = NULL WHERE id = $1`, group.String())
+	got, err = repo.GetForAssets(ctx, tenantID, []shared.ID{assetID})
+	if err != nil {
+		t.Fatalf("GetForAssets: %v", err)
+	}
+	if bctx := got[assetID]; bctx.BusinessUnitCriticality != "" {
+		t.Fatalf("after unlink (and with another tenant's group): got %q from %q, want none", bctx.BusinessUnitCriticality, bctx.BusinessUnitName)
+	}
+}
+
 func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 	t.Helper()
 	if _, err := db.ExecContext(context.Background(), q, args...); err != nil {
