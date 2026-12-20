@@ -526,6 +526,12 @@ func (r *ScopeTargetRepository) List(ctx context.Context, filter scope.TargetFil
 		argNum++
 	}
 
+	if filter.IDs != nil {
+		conditions = append(conditions, fmt.Sprintf("id = ANY($%d::uuid[])", argNum))
+		args = append(args, pq.StringArray(filter.IDs))
+		argNum++
+	}
+
 	whereClause := ""
 	if len(conditions) > 0 {
 		whereClause = " WHERE " + strings.Join(conditions, " AND ")

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
@@ -315,6 +316,12 @@ func (h *ScopeHandler) PreviewTarget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ScopeHandler) auditTarget(r *http.Request, action audit.Action, id string, before, after *scopedom.Target) {
+	h.auditTargetBatch(r, action, id, before, after, "")
+}
+
+// auditTargetBatch audits one entry's change; batchID (when set) ties the
+// entries of one bulk change together.
+func (h *ScopeHandler) auditTargetBatch(r *http.Request, action audit.Action, id string, before, after *scopedom.Target, batchID string) {
 	name := ""
 	var b, a map[string]any
 	if before != nil {
@@ -328,7 +335,16 @@ func (h *ScopeHandler) auditTarget(r *http.Request, action audit.Action, id stri
 			a["government_rule_lifted_by_verified_domain"] = domain
 		}
 	}
-	auditResourceChange(h.audit, h.logger, r, action, audit.ResourceTypeScopeTarget, id, name, b, a)
+	event := auditsvc.NewSuccessEvent(action, audit.ResourceTypeScopeTarget, id).WithResourceName(name)
+	if b != nil || a != nil {
+		changes := audit.NewChanges()
+		changes.Before, changes.After = b, a
+		event = event.WithChanges(changes)
+	}
+	if batchID != "" {
+		event = event.WithMetadata("batch_id", batchID)
+	}
+	logRequestChange(h.audit, h.logger, r, event)
 }
 
 func (h *ScopeHandler) auditExclusion(r *http.Request, action audit.Action, id string, before, after *scopedom.Exclusion) {
@@ -848,6 +864,7 @@ func (h *ScopeHandler) handleServiceError(w http.ResponseWriter, resource string
 // @Param        statuses  query     string  false  "Filter by statuses (comma-separated)"
 // @Param        tags      query     string  false  "Filter by tags (comma-separated)"
 // @Param        search    query     string  false  "Search by pattern"
+// @Param        provider  query     string  false  "Only entries on this provider's shared addresses (GET /scope/targets/providers)"
 // @Param        include   query     string  false  "status_counts: also count every entry the caller may see per status (status_counts), whatever the filters"
 // @Param        page      query     int     false  "Page number" default(1)
 // @Param        per_page  query     int     false  "Items per page" default(20)
@@ -871,6 +888,7 @@ func (h *ScopeHandler) ListTargets(w http.ResponseWriter, r *http.Request) {
 		Statuses:    parseQueryArray(query.Get("statuses")),
 		Tags:        parseQueryArray(query.Get("tags")),
 		Search:      query.Get("search"),
+		Provider:    strings.TrimSpace(query.Get("provider")),
 		Page:        paging.Page,
 		PerPage:     paging.PerPage,
 	}
