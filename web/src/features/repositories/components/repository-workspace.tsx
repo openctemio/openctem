@@ -16,6 +16,7 @@ import { SeverityBadge } from '@/components/ui/severity-badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { ScanConfirmDialog } from '@/features/assets/components/scan-confirm-dialog'
 import { deleteAssetSafely } from '@/features/assets/lib/safe-delete'
+import { CIRepositorySummaryCard } from '@/features/ci-runners/components/ci-repository-summary'
 import { AssetDeleteDialogShared } from '@/features/assets/components/asset-delete-dialog-shared'
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { csrfFetch, get } from '@/lib/api/client'
@@ -33,7 +34,6 @@ import {
 } from '@/features/shared'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Separator } from '@/components/ui/separator'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -58,8 +58,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger, TabsCount } from '@/component
 import { EntityActivity } from '@/features/activity/components/entity-activity'
 import { AssetSlaPolicyCard } from '@/features/sla/components/sla-windows'
 import type { ActivityItem } from '@/features/activity/types'
-import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
@@ -1804,33 +1802,6 @@ function FindingsTab({
 // Settings Tab
 function SettingsTab({ repository, onDelete }: { repository: Repository; onDelete?: () => void }) {
   const { t } = useTranslation()
-  const [autoScan, setAutoScan] = useState(repository.scan_settings?.auto_scan ?? false)
-  const [scanOnPush, setScanOnPush] = useState(repository.scan_settings?.scan_on_push ?? false)
-  const [scanOnPR, setScanOnPR] = useState(repository.scan_settings?.scan_on_pr ?? false)
-  const [branchPatternInput, setBranchPatternInput] = useState('')
-  const [branchPatterns, setBranchPatterns] = useState<string[]>(
-    repository.scan_settings?.branch_patterns ?? ['main', 'develop', 'release/*']
-  )
-
-  const handleAddPattern = () => {
-    const pattern = branchPatternInput.trim()
-    if (pattern && !branchPatterns.includes(pattern)) {
-      setBranchPatterns([...branchPatterns, pattern])
-      setBranchPatternInput('')
-    }
-  }
-
-  const handleRemovePattern = (pattern: string) => {
-    setBranchPatterns(branchPatterns.filter((p) => p !== pattern))
-  }
-
-  // NOTE: scan-automation settings are not yet persisted to the backend, so we
-  // only update local state here. We deliberately do NOT toast "enabled/saved"
-  // — that would falsely imply the setting took effect. A persistence endpoint
-  // is tracked as a follow-up; until then the section is preview-only.
-  const handleToggle = (_name: string, value: boolean, setter: (v: boolean) => void) => {
-    setter(value)
-  }
 
   // Security features from repo data or defaults
   const securityFeatures = [
@@ -1871,18 +1842,18 @@ function SettingsTab({ repository, onDelete }: { repository: Repository; onDelet
 
   return (
     <div className="space-y-6">
+      {/* Scanners in use (read-only) */}
+      <CIRepositorySummaryCard repositoryAssetId={repository.id} />
+
       {/* Scan Settings */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Play className="h-4 w-4" />
-            {t('assets.repository.settings.scanConfig', 'Scan configuration')}
+            {t('assets.repository.settings.scanConfig', 'Scanners')}
           </CardTitle>
           <CardDescription>
-            {t(
-              'assets.repository.settings.scanConfigHint',
-              'Configure automated scanning for this repository'
-            )}
+            {t('assets.repository.settings.scanConfigHint', 'Scanners that run on this repository')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -1900,117 +1871,6 @@ function SettingsTab({ repository, onDelete }: { repository: Repository; onDelet
               ) : (
                 <span className="text-sm text-muted-foreground">
                   {t('assets.repository.settings.noScanners', 'No scanners configured')}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <Separator />
-
-          <div className="space-y-4">
-            <p className="text-xs text-muted-foreground rounded-md border border-dashed px-3 py-2">
-              {t(
-                'assets.repository.settings.previewOnly',
-                'Preview only. The scan automation settings below are not saved yet.'
-              )}
-            </p>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-medium text-sm">
-                  {t('assets.repository.settings.autoScan', 'Auto scan')}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t('assets.repository.settings.autoScanHint', 'Automatically scan on schedule')}
-                </p>
-              </div>
-              <Switch
-                aria-label={t('assets.repository.settings.autoScan', 'Auto scan')}
-                checked={autoScan}
-                onCheckedChange={(v) => handleToggle('Auto Scan', v, setAutoScan)}
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-medium text-sm">
-                  {t('assets.repository.settings.scanOnPush', 'Scan on push')}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'assets.repository.settings.scanOnPushHint',
-                    'Trigger a scan when code is pushed'
-                  )}
-                </p>
-              </div>
-              <Switch
-                aria-label={t('assets.repository.settings.scanOnPush', 'Scan on push')}
-                checked={scanOnPush}
-                onCheckedChange={(v) => handleToggle('Scan on Push', v, setScanOnPush)}
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-medium text-sm">
-                  {t('assets.repository.settings.scanOnPr', 'Scan on pull request')}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'assets.repository.settings.scanOnPrHint',
-                    'Trigger a scan when a pull request is opened or updated'
-                  )}
-                </p>
-              </div>
-              <Switch
-                aria-label={t('assets.repository.settings.scanOnPr', 'Scan on pull request')}
-                checked={scanOnPR}
-                onCheckedChange={(v) => handleToggle('Scan on PR', v, setScanOnPR)}
-              />
-            </div>
-          </div>
-
-          <Separator />
-
-          <div>
-            <h4 className="text-sm font-medium mb-3">
-              {t('assets.repository.settings.branchPatterns', 'Branch patterns')}
-            </h4>
-            <p className="text-xs text-muted-foreground mb-3">
-              {t(
-                'assets.repository.settings.branchPatternsHint',
-                'Only branches matching these patterns will be scanned. Use * for wildcards.'
-              )}
-            </p>
-            <div className="flex gap-2 mb-3">
-              <Input
-                placeholder={t(
-                  'assets.repository.settings.branchPatternsPlaceholder',
-                  'e.g. main, develop, release/*'
-                )}
-                value={branchPatternInput}
-                onChange={(e) => setBranchPatternInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddPattern()}
-                className="text-sm"
-              />
-              <Button variant="outline" size="sm" onClick={handleAddPattern} className="shrink-0">
-                {t('assets.repository.settings.add', 'Add')}
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {branchPatterns.map((pattern) => (
-                <Badge key={pattern} variant="secondary" className="gap-1 text-xs">
-                  <GitBranch className="h-3 w-3" />
-                  {pattern}
-                  <button
-                    aria-label={t('common.removeNamed', 'Remove {name}', { name: pattern })}
-                    className="ms-1 hover:text-destructive"
-                    onClick={() => handleRemovePattern(pattern)}
-                  >
-                    <XCircle className="h-3 w-3" />
-                  </button>
-                </Badge>
-              ))}
-              {branchPatterns.length === 0 && (
-                <span className="text-xs text-muted-foreground">
-                  {t('assets.repository.settings.allBranches', 'All branches will be scanned')}
                 </span>
               )}
             </div>
