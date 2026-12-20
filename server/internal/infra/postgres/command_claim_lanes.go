@@ -85,7 +85,7 @@ func laneBusySeconds(b string) string {
 // in the last laneShareWindowSeconds: jobs that ended or were claimed in the
 // window (idx_commands_sensor_activity), plus jobs it still holds that it
 // claimed before the window.
-var laneBusyCTE = fmt.Sprintf(`lane_busy AS (
+var laneBusyCTE = fmt.Sprintf(`lane_busy AS MATERIALIZED (
 			SELECT COALESCE(SUM(sec) FILTER (WHERE short), 0) AS short_s,
 			       COALESCE(SUM(sec) FILTER (WHERE NOT short), 0) AS long_s
 			FROM (
@@ -115,7 +115,7 @@ const noLaneCTEs = `lane_sensor AS (SELECT NULL::jsonb AS per_tool),
 // that count, so a run that already has jobs running yields to one that has
 // none; ranking the pending commands alone made it first-come-first-served
 // whenever a claim takes one command at a time.
-const runHeldCTE = `run_held AS (
+const runHeldCTE = `run_held AS MATERIALIZED (
 			SELECT r.c_run, (SELECT count(*) FROM commands h
 			                 WHERE h.tenant_id = $1 AND h.payload->>'scan_run_id' = r.c_run
 			                   AND h.status IN ('acknowledged', 'running'))::int AS n

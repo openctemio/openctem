@@ -391,7 +391,10 @@ doorbell and the claim by id):
 The ranking is computed over the first 1000 candidates in (class, lane, age)
 order, across all classes (`fairCandidateWindow`). The order only ranks what
 the sensor may claim: every predicate above, the holds after the query, the
-slot cap and host politeness are unchanged. All reads are scoped to the
+slot cap and host politeness are unchanged. The sensor's lane use and the
+run counts above are materialized (`lane_busy`, `run_held`): each is computed
+once per poll, not once per candidate row, so a poll's cost no longer
+multiplies the sensor's last-hour history by the queue depth. All reads are scoped to the
 claiming sensor's organization and to that sensor: another organization's
 jobs, runs or sensors never move the order. Measured case (2026-11-04): a
 four-step discovery run queued behind 22 vulnerability-scan jobs of earlier
