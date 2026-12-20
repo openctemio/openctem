@@ -196,6 +196,13 @@ describe('NotificationIntegrationsPage message layout issue', () => {
     render(<NotificationIntegrationsPage />)
 
     const notes = await screen.findAllByTestId('template-issue-note')
-    expect(notes[0]).toHaveTextContent(/no longer valid.*\(owner\).*default layout/)
+    // The table cell shows the short form, whole, with the full sentence as
+    // its description (and tooltip); never a long sentence cut in the cell.
+    const cell = notes.find((n) => n.closest('td'))
+    expect(cell).toHaveTextContent('Message layout is not valid')
+    expect(cell).toHaveAttribute(
+      'aria-description',
+      expect.stringMatching(/no longer valid.*\(owner\).*default layout/)
+    )
   })
 })

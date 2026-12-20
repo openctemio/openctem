@@ -47,7 +47,7 @@ const VARIABLE_NAME = /^[a-z0-9_]{1,40}$/
 export function templateIssueNote(
   issue: { code: string; variables?: string[]; default_layout?: boolean } | undefined,
   t: Translate
-): { text: string; tone: 'error' | 'muted' } | null {
+): { text: string; short: string; tone: 'error' | 'muted' } | null {
   if (!issue) return null
   const variables = (issue.variables ?? []).filter((v) => VARIABLE_NAME.test(v)).join(', ')
   switch (issue.code) {
@@ -58,6 +58,7 @@ export function templateIssueNote(
           'The message layout uses old variables: {variables}. Messages still use it. Update it before you save: use description in place of body; the link, severity marker and time are added for you.',
           { variables }
         ),
+        short: t('notificationTypes.message.issue.oldShort', 'Message layout uses old variables'),
         tone: 'muted',
       }
     case 'unknown_variables':
@@ -67,6 +68,7 @@ export function templateIssueNote(
           'The message layout is no longer valid: it uses variables that do not exist ({variables}). Messages use the default layout until you fix it.',
           { variables }
         ),
+        short: t('notificationTypes.message.issue.invalidShort', 'Message layout is not valid'),
         tone: 'error',
       }
     default:
@@ -75,6 +77,7 @@ export function templateIssueNote(
           'notificationTypes.message.issue.invalid',
           'The message layout is no longer valid: it is too long, has too many lines or has a misplaced brace. Messages use the default layout until you fix it.'
         ),
+        short: t('notificationTypes.message.issue.invalidShort', 'Message layout is not valid'),
         tone: 'error',
       }
   }
