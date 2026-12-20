@@ -27,6 +27,8 @@ import {
   RelativeTime,
   StackedCell,
 } from '@/features/shared'
+import { BreakText } from '@/features/shared/components/break-text'
+import { EmptyState } from '@/features/shared/components/empty-state'
 import { StatusChip } from '@/features/shared/components/status-chip'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
@@ -271,13 +273,15 @@ export function HeldResultSheet({
               <>
                 <DetailSection title={t('sensors.held.assets')}>
                   {preview.assets.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t('sensors.held.none')}</p>
+                    <EmptyState card={false} title={t('sensors.held.none')} />
                   ) : (
                     <ul className="space-y-1 text-sm">
                       {preview.assets.map((a) => (
                         <li key={a.ref || a.value} className="flex min-w-0 gap-2">
                           <span className="shrink-0 text-muted-foreground">{a.type}</span>
-                          <span className="min-w-0 break-all font-mono">{a.value}</span>
+                          <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
+                            <BreakText>{a.value}</BreakText>
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -290,7 +294,7 @@ export function HeldResultSheet({
                 </DetailSection>
                 <DetailSection title={t('sensors.held.findings')}>
                   {preview.findings.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t('sensors.held.none')}</p>
+                    <EmptyState card={false} title={t('sensors.held.none')} />
                   ) : (
                     <ul className="space-y-1 text-sm">
                       {preview.findings.map((f, i) => (
