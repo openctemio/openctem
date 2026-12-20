@@ -187,7 +187,6 @@ export function FindingWhyItMatters({
             <PriorityClassSla
               priorityClass={pc}
               assetId={slaAsset}
-              severity={finding.severity}
               variant="sentence"
               className="text-sm text-muted-foreground"
             />
@@ -243,13 +242,15 @@ export function FindingWhyItMatters({
             ))}
           </ul>
         ) : (
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          // Each group is as wide as its chips and the groups share a row, so
+          // chips wrap only at the column edge, not at a third of it.
+          <div data-slot="signal-groups" className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
             {GROUPS.map((g) => {
               const items = signals.filter((s) => s.group === g.key)
               if (items.length === 0) return null
               const Icon = g.icon
               return (
-                <div key={g.key} className="min-w-0">
+                <div key={g.key} className="max-w-full min-w-0">
                   <h3 className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Icon className="h-3.5 w-3.5" aria-hidden />
                     {t(g.labelKey, g.label)}

@@ -518,9 +518,11 @@ reference.
    uses `DETAIL_SPLIT` / `DETAIL_SPLIT_MAIN`: from a 1920 px screen the
    main part's cards stand side by side and the side card is a 24rem column
    after them. Inside the panel:
-   - a section's title row (`DetailSectionBlock`, `DetailSection`) is at
-     most 40rem wide, so its controls (Checklist, Retest now, Add check, a
-     link to the plan) sit near the title, never a page width away;
+   - a section's title row (`DetailSectionBlock`, `DetailSection`), its
+     rows of actions and its chip groups take the panel's full width, so the
+     buttons line up at the column edge; only a paragraph stops at one
+     reading measure (`--measure`, set once in globals.css), never through a
+     `max-w-*` on the section;
    - a code or output block (`UntrustedTextBlock`) is as wide as its
      longest line, up to the column, never stretched around five short
      lines;
