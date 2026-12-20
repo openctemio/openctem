@@ -26,6 +26,7 @@ import { VerifyDomainDialog } from '@/features/attack-surface/components/easm-ve
 import { assetDetailHref, isLinkableAssetId } from '@/features/findings/lib/asset-link'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { BreakText } from '@/features/shared/components/break-text'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { ScanZoneDialog } from '@/features/scan-zones/components/scan-zone-dialog'
 import { zoneRangesOfTargets } from '../lib/zone-ranges'
@@ -378,7 +379,9 @@ export function ScopeCheckRow({
         />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="break-all font-mono text-xs">{target}</span>
+            <span className="break-words font-mono text-xs">
+              <BreakText>{target}</BreakText>
+            </span>
             <span className="text-xs font-medium">{nd.label}</span>
           </div>
           <p className="text-xs text-muted-foreground">{nd.hint}</p>
