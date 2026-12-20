@@ -55,6 +55,26 @@ type FindingCampaignAccessChecker interface {
 	CheckCampaignEvidenceWrite(ctx context.Context, tenantID, campaignID, userID string, isAdmin bool) error
 }
 
+// RetestEvidenceReadChecker gates reading retest evidence: the campaign team
+// only, never the campaign client (retest evidence is the team's working
+// material). A checker without it is refused retest evidence reads, except
+// for admins.
+type RetestEvidenceReadChecker interface {
+	CheckRetestEvidenceRead(ctx context.Context, tenantID, findingID, userID string, isAdmin bool) error
+}
+
+// checkRetestRead applies RetestEvidenceReadChecker, failing closed when the
+// configured checker does not implement it.
+func (h *AttachmentHandler) checkRetestRead(r *http.Request, tenantID, findingID, userID string, isAdmin bool) error {
+	if rc, ok := h.accessChecker.(RetestEvidenceReadChecker); ok {
+		return rc.CheckRetestEvidenceRead(r.Context(), tenantID, findingID, userID, isAdmin)
+	}
+	if isAdmin {
+		return nil
+	}
+	return errAttachmentAccessDenied
+}
+
 // AttachmentHandler handles file upload/download/delete HTTP endpoints.
 type AttachmentHandler struct {
 	service         *integration.AttachmentService
@@ -134,8 +154,10 @@ func (h *AttachmentHandler) verifyContextAccess(r *http.Request, contextType, co
 	userID := middleware.GetUserID(r.Context())
 	isAdmin := middleware.IsAdmin(r.Context())
 	switch contextType {
-	case attachmentCtxFinding, attachmentCtxRetest:
+	case attachmentCtxFinding:
 		return h.accessChecker.CheckFindingAccess(r.Context(), tenantID, contextID, userID, isAdmin)
+	case attachmentCtxRetest:
+		return h.checkRetestRead(r, tenantID, contextID, userID, isAdmin)
 	case attachmentCtxCampaign:
 		return h.accessChecker.CheckCampaignAccess(r.Context(), tenantID, contextID, userID, isAdmin)
 	default:
@@ -161,8 +183,10 @@ func (h *AttachmentHandler) authorizeAttachment(r *http.Request, att *attachment
 	userID := middleware.GetUserID(r.Context())
 	ct, cid := att.ContextType(), att.ContextID()
 	switch {
-	case cid != "" && (ct == attachmentCtxFinding || ct == attachmentCtxRetest):
+	case cid != "" && ct == attachmentCtxFinding:
 		return h.accessChecker.CheckFindingAccess(r.Context(), tenantID, cid, userID, false)
+	case cid != "" && ct == attachmentCtxRetest:
+		return h.checkRetestRead(r, tenantID, cid, userID, false)
 	case cid != "" && ct == attachmentCtxCampaign:
 		return h.accessChecker.CheckCampaignAccess(r.Context(), tenantID, cid, userID, false)
 	default:
