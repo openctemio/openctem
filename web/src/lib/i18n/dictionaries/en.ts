@@ -15,6 +15,7 @@ import en_assetLiveness from './en/assetLiveness.json'
 import en_assetCoverage from './en/assetCoverage.json'
 import en_assetAddresses from './en/assetAddresses.json'
 import en_assetPorts from './en/assetPorts.json'
+import en_assetServices from './en/assetServices.json'
 import en_assetSources from './en/assetSources.json'
 import en_assets from './en/assets.json'
 import en_assetDetail from './en/assetDetail.json'
@@ -129,6 +130,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   assetCoverage: en_assetCoverage,
   assetAddresses: en_assetAddresses,
   assetPorts: en_assetPorts,
+  assetServices: en_assetServices,
   assetSources: en_assetSources,
   assets: en_assets,
   assetDetail: en_assetDetail,

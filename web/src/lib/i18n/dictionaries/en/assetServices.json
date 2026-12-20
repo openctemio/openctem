@@ -1,0 +1,16 @@
+{
+  "assetServices.add": "Add service",
+  "assetServices.addFailed": "Could not add the service",
+  "assetServices.added": "Service added",
+  "assetServices.empty": "No services recorded for this asset",
+  "assetServices.invalid": "Enter a port from 1 to 65535 and a service name",
+  "assetServices.port": "Port",
+  "assetServices.protocol": "Protocol",
+  "assetServices.public": "Public",
+  "assetServices.save": "Save",
+  "assetServices.tcp": "TCP",
+  "assetServices.title": "Services",
+  "assetServices.tls": "TLS",
+  "assetServices.type": "Service",
+  "assetServices.udp": "UDP"
+}

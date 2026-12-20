@@ -67,6 +67,7 @@ import { SettleGroup, useSettleSignal } from '@/features/shared/components/settl
 import { OpenFindingsCell } from '@/features/assets/components/service-cells'
 import { AssetAttributeSourcesSection } from '@/features/assets/components/asset-attribute-sources-section'
 import { AssetFreshnessSection } from '@/features/assets/components/asset-freshness-section'
+import { AssetServicesSection } from '@/features/assets/components/asset-services-section'
 import { AssetCoverageSection } from '@/features/assets/components/asset-coverage-section'
 import { AssetAttributionSection } from '@/features/assets/components/asset-attribution-section'
 import { AssetIdentitySections } from '@/features/assets/components/asset-identity-sections'
@@ -620,6 +621,7 @@ export default function AssetDetailPage() {
                   <AssetAttributeSourcesSection assetId={asset.id} />
                   <AssetFreshnessSection assetId={asset.id} />
                   <AssetCoverageSection assetId={asset.id} />
+                  <AssetServicesSection assetId={asset.id} />
                   <AssetIdentitySections
                     assetId={asset.id}
                     assetName={asset.name}
