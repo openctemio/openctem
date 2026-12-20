@@ -218,7 +218,7 @@ describe('FindingProofOfFix', () => {
     render(<Block />)
     const summary = document.querySelector('[data-slot="proof-summary"]') as HTMLElement
     expect(summary).toHaveTextContent(
-      'Critical: needs a passing retest, or the checklist signed off by someone other than the resolver.'
+      'Critical risk: needs a passing retest, or the checklist signed off by someone other than the resolver.'
     )
     expect(within(summary).getByText('Not proven yet')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/ · /)
