@@ -100,3 +100,29 @@ func TestRunsSortFieldsKeepOldNames(t *testing.T) {
 		}
 	}
 }
+
+// GET /scan-runs?sensor_id=: the runs a sensor took a task of. The
+// subquery reads only the run's own tenant's commands, the ids are bound,
+// and a value that is not an id is refused.
+func TestRunsSensorFilter(t *testing.T) {
+	if !strings.Contains(runSensorSQL, "rc.tenant_id = scan_runs.tenant_id") {
+		t.Fatalf("sensor filter does not pin the commands to the run's tenant: %s", runSensorSQL)
+	}
+	sensor := shared.NewID().String()
+	w := compileRuns(t, "sensor_id="+sensor, false, false)
+	if !strings.HasPrefix(w.SQL, "scan_runs.tenant_id = $1") {
+		t.Errorf("tenant predicate not first: %s", w.SQL)
+	}
+	if !strings.Contains(w.SQL, "EXISTS (SELECT 1 FROM commands rc") || strings.Contains(w.SQL, sensor) {
+		t.Errorf("sensor filter not compiled to a bound subquery: %s", w.SQL)
+	}
+	if !strings.Contains(fmt.Sprint(w.Args...), sensor) {
+		t.Errorf("sensor id is not bound: %v", w.Args)
+	}
+	if w := compileRuns(t, "sensor_id_not="+sensor, false, false); !strings.Contains(w.SQL, "NOT EXISTS (SELECT 1 FROM commands rc") {
+		t.Errorf("sensor_id_not not compiled: %s", w.SQL)
+	}
+	if _, err := filterspec.ParseValues(url.Values{"sensor_id": {"not-an-id' OR 1=1"}}, RunFields, strictRuns); err == nil {
+		t.Error("a sensor_id that is not an id must be refused")
+	}
+}

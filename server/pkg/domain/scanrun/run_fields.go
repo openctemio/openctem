@@ -56,6 +56,9 @@ func RunTriggers() []string {
 // pinned to the run's tenant on both sides.
 const managedScanSQL = `EXISTS (SELECT 1 FROM scans ms WHERE ms.id = scan_runs.scan_id AND ms.tenant_id = scan_runs.tenant_id AND ms.managed_by IS NOT NULL)`
 
+// runSensorSQL selects the tasks (commands) of the run, in the run's tenant.
+const runSensorSQL = `SELECT 1 FROM commands rc WHERE rc.tenant_id = scan_runs.tenant_id AND rc.payload->>'scan_run_id' = scan_runs.id::text`
+
 // RunFields is the list query contract registry of GET /scan-runs: the
 // fields a request may filter and sort by. A run is tenant configuration
 // history (what the platform did for the organization), not an asset row:
@@ -75,6 +78,15 @@ var RunFields = filterspec.MustRegistry(filterspec.Registry{
 	filterspec.Field{Name: "scan_id", Type: filterspec.TypeID, Ops: runInNotIn, SQL: "scan_runs.scan_id", Nullable: true, Indexed: true},
 	filterspec.Field{Name: "scan_workflow_id", Type: filterspec.TypeID, Ops: runInNotIn, SQL: "scan_runs.scan_workflow_id", Nullable: true, Indexed: true},
 	filterspec.Field{Name: "asset_id", Type: filterspec.TypeID, Ops: runInNotIn, SQL: "scan_runs.asset_id", Nullable: true, Indexed: true},
+	// The sensors that took a task of the run ("what did this sensor run").
+	// The subquery is pinned to the run's tenant and served by
+	// idx_commands_scan_run (tenant_id, payload->>'scan_run_id').
+	filterspec.Field{Name: "sensor_id", Type: filterspec.TypeID, Ops: runInNotIn, SQL: "scan_runs.id", MaxValues: 20,
+		Doc: "sensor that took a task of the run",
+		Templates: map[filterspec.Op]string{
+			filterspec.OpIn:    "EXISTS (" + runSensorSQL + " AND rc.sensor_id = ANY({arg}))",
+			filterspec.OpNotIn: "NOT EXISTS (" + runSensorSQL + " AND rc.sensor_id = ANY({arg}))",
+		}},
 	// Who owns the scan of the run: a person (user) or a platform policy
 	// (system). One value, compiled to a constant predicate.
 	filterspec.Field{Name: "origin", Type: filterspec.TypeEnum, Enum: []string{string(RunOriginUser), string(RunOriginSystem)},
