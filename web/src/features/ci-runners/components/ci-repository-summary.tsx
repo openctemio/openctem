@@ -13,9 +13,10 @@ import { ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ErrorState, RelativeTime } from '@/features/shared'
+import { DetailField, DetailFieldGrid, ErrorState, RelativeTime } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { Permission, usePermissions } from '@/lib/permissions'
+import { safeHref } from '@/lib/safe-href'
 
 import { useCIRuns, useRepositoryGateSettings } from '../api/use-ci'
 import { VerdictBadge } from './ci-runs-view'
@@ -49,7 +50,7 @@ function SummaryCard({ repositoryAssetId }: { repositoryAssetId: string }) {
           {t('assets.repository.ci.title', 'CI/CD')}
         </CardTitle>
         <Button asChild size="sm" variant="outline">
-          <Link href={repositoryCICDHref(repositoryAssetId)}>
+          <Link href={safeHref(repositoryCICDHref(repositoryAssetId)) ?? '/ci-cd'}>
             {t('assets.repository.ci.open', 'Open in CI/CD')}
           </Link>
         </Button>
@@ -67,33 +68,25 @@ function SummaryCard({ repositoryAssetId }: { repositoryAssetId: string }) {
             <Skeleton className="h-5 w-1/3" />
           </div>
         ) : (
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <div className="space-y-1">
-              <dt className="text-xs text-muted-foreground">
-                {t('assets.repository.ci.lastRun', 'Last run')}
-              </dt>
-              <dd className="flex flex-wrap items-center gap-2">
-                {run ? (
-                  <>
-                    <VerdictBadge
-                      verdict={run.verdict}
-                      wouldFail={run.would_fail}
-                      status={run.status}
-                    />
-                    <RelativeTime date={run.evaluated_at ?? run.created_at} />
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">
-                    {t('assets.repository.ci.noRuns', 'No runs yet')}
-                  </span>
-                )}
-              </dd>
-            </div>
-            <div className="space-y-1">
-              <dt className="text-xs text-muted-foreground">
-                {t('assets.repository.ci.gate', 'Gate')}
-              </dt>
-              <dd className="flex flex-wrap items-center gap-2">
+          <DetailFieldGrid>
+            <DetailField label={t('assets.repository.ci.lastRun', 'Last run')}>
+              {run ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  <VerdictBadge
+                    verdict={run.verdict}
+                    wouldFail={run.would_fail}
+                    status={run.status}
+                  />
+                  <RelativeTime date={run.evaluated_at ?? run.created_at} />
+                </span>
+              ) : (
+                <span className="text-muted-foreground">
+                  {t('assets.repository.ci.noRuns', 'No runs yet')}
+                </span>
+              )}
+            </DetailField>
+            <DetailField label={t('assets.repository.ci.gate', 'Gate')}>
+              <span className="flex flex-wrap items-center gap-2">
                 {mode === 'enforce' || mode === 'warn' ? (
                   <span>
                     {mode === 'enforce'
@@ -108,9 +101,9 @@ function SummaryCard({ repositoryAssetId }: { repositoryAssetId: string }) {
                 <Link href={GATE_SETTINGS_HREF} className="text-primary hover:underline">
                   {t('assets.repository.ci.gateChange', 'Change gate')}
                 </Link>
-              </dd>
-            </div>
-          </dl>
+              </span>
+            </DetailField>
+          </DetailFieldGrid>
         )}
       </CardContent>
     </Card>
