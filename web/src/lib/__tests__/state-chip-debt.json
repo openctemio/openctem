@@ -68,6 +68,5 @@
   "src/features/ticket-mapping/components/field-mapper.tsx": 1,
   "src/features/vuln-matching/components/asset-software-tab.tsx": 2,
   "src/features/vulnerabilities/components/vulnerability-detail-sheet.tsx": 1,
-  "src/features/web-surface/components/endpoint-sheet.tsx": 1,
   "src/features/web-surface/components/web-surface-badges.tsx": 2
 }
