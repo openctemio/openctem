@@ -313,6 +313,26 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         summary: t('findings.activity.event.aiTriageFailed', 'could not finish AI triage'),
         detail: str(m.error_message),
       }
+    case 'tracker_status_changed': {
+      const tracker = trackerName(m)
+      const key = str(m.issue_key) ?? ''
+      const toStatus = str(m.to_status) ?? ''
+      const fromStatus = str(m.from_status)
+      return {
+        icon: ArrowRightLeft,
+        summary: fromStatus
+          ? t(
+              'findings.activity.event.trackerStatusFromTo',
+              'moved {tracker} {key} from {from} to {to}',
+              { tracker, key, from: fromStatus, to: toStatus }
+            )
+          : t('findings.activity.event.trackerStatusTo', 'moved {tracker} {key} to {to}', {
+              tracker,
+              key,
+              to: toStatus,
+            }),
+      }
+    }
     case 'comment_updated':
       // Not shown: the comment itself carries "edited".
       return null
@@ -354,6 +374,33 @@ export function commentToItem(c: ApiFindingComment, t: ActivityT = enT): Activit
     internal: !!c.is_internal,
     editedAt: edited ? c.updated_at : undefined,
     reactions: toActivityReactions(c.reactions),
+  }
+}
+
+/** Tracker names shown on copied history. */
+const TRACKER_NAMES: Record<string, string> = { jira: 'Jira' }
+
+function trackerName(m: Record<string, unknown>): string {
+  const p = str(m.provider) ?? ''
+  return TRACKER_NAMES[p] ?? p
+}
+
+/** A comment copied from a linked tracker issue: read-only, masked text. */
+function trackerCommentItem(a: Activity, t: ActivityT): ActivityCommentItem {
+  const m = a.metadata ?? {}
+  return {
+    kind: 'comment',
+    id: a.id,
+    at:
+      str(m.posted_at) && !Number.isNaN(Date.parse(str(m.posted_at)!))
+        ? str(m.posted_at)!
+        : a.createdAt,
+    actor: {
+      name: str(m.author_name) ?? t('findings.activity.actor.integration', 'Integration'),
+      kind: 'integration',
+    },
+    body: a.content ?? '',
+    fromTracker: { name: trackerName(m), issueKey: str(m.issue_key) },
   }
 }
 
@@ -402,6 +449,10 @@ export function toFindingActivityItems(
   }
   for (const a of activities) {
     const raw = str(a.metadata?.activityType)
+    if (raw === 'tracker_comment') {
+      out.push(trackerCommentItem(a, opts.t ?? enT))
+      continue
+    }
     const isComment = a.type === 'comment' || a.type === 'internal_note'
     if (isComment && (raw === undefined || raw === 'comment_added')) {
       // A deleted comment's text is withheld by the API; its comment_deleted
@@ -417,7 +468,17 @@ export function toFindingActivityItems(
       kind: 'event',
       id: a.id,
       at: a.createdAt,
-      actor: recordedBy ? { name: recordedBy[1], kind: 'system' } : findingActor(a, opts.t),
+      actor: recordedBy
+        ? { name: recordedBy[1], kind: 'system' }
+        : raw === 'tracker_status_changed'
+          ? {
+              name:
+                str(a.metadata?.tracker_user) ??
+                (trackerName(a.metadata ?? {}) ||
+                  (opts.t ?? enT)('findings.activity.actor.integration', 'Integration')),
+              kind: 'integration',
+            }
+          : findingActor(a, opts.t),
       icon: text.icon ?? MessageSquare,
       tone: text.tone,
       summary: text.summary,

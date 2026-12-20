@@ -17,6 +17,7 @@ import {
   Copy,
   Eye,
   Layers,
+  Link2,
   Lock,
   MoreHorizontal,
   Paperclip,
@@ -383,6 +384,20 @@ export function CommentCard({
           >
             <Users className="h-3 w-3" aria-hidden />
             {t('findings.commentVisibility.team', 'Team only')}
+          </span>
+        )}
+        {item.fromTracker && (
+          <span
+            data-testid="comment-from-tracker"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+            title={t(
+              'activity.item.fromTrackerHint',
+              'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
+              { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
+            )}
+          >
+            <Link2 className="h-3 w-3" aria-hidden />
+            {t('activity.item.fromTracker', 'From {tracker}', { tracker: item.fromTracker.name })}
           </span>
         )}
         {item.via && (

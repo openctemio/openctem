@@ -32,6 +32,8 @@
   "findings.activity.event.statusChanged": "changed status {from} → {to}",
   "findings.activity.event.statusChangedBare": "changed the status",
   "findings.activity.event.statusSet": "set status to {to}",
+  "findings.activity.event.trackerStatusFromTo": "moved {tracker} {key} from {from} to {to}",
+  "findings.activity.event.trackerStatusTo": "moved {tracker} {key} to {to}",
   "findings.activity.event.unassigned": "removed the assignee",
   "findings.activity.event.unassignedWho": "unassigned {who}",
   "findings.activity.event.unlinkedTarget": "unlinked {target}",

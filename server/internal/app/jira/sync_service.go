@@ -217,6 +217,9 @@ type SyncService struct {
 	refusalGuard RefusalCommentGuard
 	// links stores ticket link records (nil → URL strings only).
 	links ticketlink.Repository
+	// history copies tracker comments and status changes into finding
+	// timelines (tracker_history.go; nil → off).
+	history TrackerHistoryStore
 
 	// taskAccess and taskReader serve task issues; webBase links back.
 	taskAccess TaskAccess
@@ -1010,6 +1013,9 @@ type WebhookPayload struct {
 	User      WebhookUser  `json:"user"`
 	Issue     WebhookIssue `json:"issue"`
 	Changelog *Changelog   `json:"changelog,omitempty"`
+	// Comment is the comment of a comment_created / comment_updated
+	// delivery (tracker_history.go).
+	Comment *WebhookComment `json:"comment,omitempty"`
 }
 
 // WebhookUser is the actor block of a Jira webhook payload.
@@ -1017,6 +1023,8 @@ type WebhookUser struct {
 	AccountID string `json:"accountId"`
 	Name      string `json:"name"`
 	Key       string `json:"key"`
+	// DisplayName is the account's name as Jira shows it (a label only).
+	DisplayName string `json:"displayName"`
 }
 
 // ID is the account identifier to record: accountId, else name, else key,
@@ -1044,6 +1052,8 @@ type WebhookIssue struct {
 
 // Changelog carries the before/after values of changed fields.
 type Changelog struct {
+	// ID is the changelog entry's id, unique per issue change.
+	ID    string       `json:"id"`
 	Items []ChangeItem `json:"items"`
 }
 

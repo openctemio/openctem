@@ -619,6 +619,43 @@ link (or the issue being deleted) clears them; deleting the organization
 deletes its links. A tracker account is not a member, so member erasure has
 nothing to remove; erasure on a tracker-side signal comes with OAuth.
 
+## Tracker history on the finding timeline
+
+Comments and status changes of a linked Jira issue are copied into the
+timeline of every finding linked to the issue on the delivering integration
+(`internal/app/jira/tracker_history.go`), so the history stays in OpenCTEM
+when Jira is no longer used.
+
+- **Comments** (`comment_created`, `comment_updated` deliveries) are copied
+  only when the published mapping profile of the issue's project has
+  "Import Jira comments to the timeline" on (`Spec.CommentsIn`). The text is
+  masked before it is stored (`safetext.RedactSecrets`, then
+  `safetext.MaskEmails`), capped at 10,000 characters, and stored as a
+  `tracker_comment` entry with the author's display name, the issue key and
+  the time Jira gives. An edit is a new entry. The web console shows it as a
+  read-only comment card marked "From Jira" (no edit, delete or reactions).
+  A deleted Jira comment stays in the timeline (history is kept).
+- **Status changes** (an issue update with a status item in its changelog)
+  are always recorded as `tracker_status_changed` (from, to, the Jira user's
+  display name, the time). Moving the finding stays with the inbound status
+  rules above; the entry itself changes nothing.
+- **Once each.** `tracker_history_imports` keys every entry by tenant,
+  finding, integration, kind and the tracker's own id (comment id, comment id
+  plus edit time, changelog id). The key and the timeline entry are written in
+  one transaction, so a redelivered webhook adds nothing.
+- **Scope.** Only findings linked to the issue (finding links, active) on the
+  delivering integration of the tenant the signed delivery belongs to receive
+  the entry; the key's foreign key is on `(finding_id, tenant_id)`. Who can
+  read an entry follows the finding's data scope like every timeline entry.
+- The Jira webhook must send the comment events too: subscribe it to
+  **Issue updated**, **Comment created** and **Comment updated**.
+
+Known limit: comments the integration itself posts to the issue come back as
+copied comments under the integration account's name.
+
+Planned: a final import of each linked issue's comments and status history
+when a connection is disconnected.
+
 ## Roadmap (RFC-006)
 
 | Phase | Scope | Status |

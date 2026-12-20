@@ -32,6 +32,8 @@
   "findings.activity.event.statusChanged": "đã đổi trạng thái {from} → {to}",
   "findings.activity.event.statusChangedBare": "đã đổi trạng thái",
   "findings.activity.event.statusSet": "đã đặt trạng thái {to}",
+  "findings.activity.event.trackerStatusFromTo": "đã chuyển {tracker} {key} từ {from} sang {to}",
+  "findings.activity.event.trackerStatusTo": "đã chuyển {tracker} {key} sang {to}",
   "findings.activity.event.unassigned": "đã bỏ người được giao",
   "findings.activity.event.unassignedWho": "đã bỏ giao cho {who}",
   "findings.activity.event.unlinkedTarget": "đã bỏ liên kết {target}",
