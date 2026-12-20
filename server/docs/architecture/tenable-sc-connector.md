@@ -336,18 +336,42 @@ Tenable.sc Administrator key, configured only on the connector.
     next batch carries `purge {previous_command_id, targets}` (the previous
     command is read tenant-scoped): the connector removes the hosts that
     batch imported, refuses hosts outside its targets and agent
-    repositories, and confirms by an analysis query and a lower license
-    count. A purge it cannot confirm fails with `purge_unverified` and
-    stalls rotation.
+    repositories, and confirms by an analysis query that the addresses are
+    gone. The license count is recorded, not required to drop at once
+    (Tenable.sc may refresh it later): the license guard before the launch
+    refuses a batch that does not fit (`LICENCE_CAPACITY`, retried in an
+    hour). A purge it cannot confirm fails with `purge_unverified` and
+    pauses rotation.
   - `recycle`: each batch scans into the connector's current rotation
     repository; after the previous batch was ingested, the next batch asks
     the connector to create the other repository from it, verify it, and
     only then delete the old one. A failed check deletes nothing.
-  - With `purge` or `recycle`, a batch that failed after it launched may
-    have imported results that were never ingested: rotation stalls
-    (`rotation_stalled`) until an administrator resumes it (`POST
+  - With `purge` or `recycle`, removal of a batch's data is armed only
+    once its results are confirmed stored: every report it filed completed
+    under `tenable_sc`, as many reports as the result's `reports`, no asset
+    or finding refused or held (the organization's own scope exclusions are
+    not refusals), and at least as many saved assets as the result's
+    `hosts`. Otherwise rotation pauses with a plain reason ("Paused: the
+    last batch was not fully saved, so nothing was removed from
+    Tenable.sc.") and the batch's targets stay due. A batch that failed
+    after it launched may also have imported results that were never
+    ingested: rotation pauses (`rotation_stalled`) the same way. An
+    administrator resumes it (`POST
     /api/v1/integrations/{id}/coverage/reactivate`, `integrations:manage`,
-    audited). A refusal before launch (the sensor created nothing, error
+    step-up, audited); a resumed purge rotation never purges the paused
+    batch, and only a recycle rotation recycles on resume.
+  - Every removal the connector reports is audited
+    (`integration.updated`, change `coverage_rotation_removed` with the
+    repository, the number of addresses and the batch ids, or
+    `coverage_rotation_recycled`); the addresses stay in the command.
+  - A "fixed" row from a rotation repository never closes a finding. The
+    connector does not report them; as a backstop, source-asserted resolve
+    drops a mitigated row whose `tenable_repository_id` (on the finding, or
+    its asset) is one of the connector's rotation repositories (remembered
+    from batch results, `rotation_repository_ids`), and while the connector
+    rotates but no rotation repository is known yet, every mitigated row of
+    its commands (fail closed). A rotated-out host's findings close only
+    when a later batch scans it and no longer finds the vulnerability. A refusal before launch (the sensor created nothing, error
     "tenable.sc connector refused the job") keeps the pending purge or
     recycle for the next batch and does not stall.
   - A `Blocked` import (`IMPORT_BLOCKED`) imported nothing: it never stalls

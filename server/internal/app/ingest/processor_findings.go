@@ -41,6 +41,9 @@ type FindingProcessor struct {
 	// closureSettings reads the organization's closing mode in front of
 	// source-asserted resolve (source_resolve.go); nil is review.
 	closureSettings ClosureSettingsReader
+	// rotationRepos says which source repositories a connector's license
+	// rotation empties (rotation_rows.go); nil skips the check.
+	rotationRepos RotationRepositoryReader
 	// vexMode is how a VEX not_affected statement acts (interop.go); "" is
 	// dry_run.
 	vexMode VEXMode
@@ -501,6 +504,7 @@ func (p *FindingProcessor) processBatch(
 	aliases := resolveFingerprintAliasesOf(ctx, p, tenantID, candidates, func(fm findingMeta) string { return fm.fingerprint })
 
 	var mitigations []vulnerability.SourceMitigation
+	repoOf := sourceRepositoryLookup(report)
 	mitigatedNow := time.Now()
 	// The compliance results of the batch, recorded once the findings are
 	// written (a failure's state links its finding).
@@ -530,6 +534,7 @@ func (p *FindingProcessor) processBatch(
 				Fingerprint: fm.fingerprint,
 				AssetID:     fm.assetID,
 				MitigatedAt: mitigatedAt(&fm.finding, mitigatedNow),
+				Repository:  repoOf(&fm.finding),
 			})
 			output.addOutcome(ingestreceipt.OutcomeSourceMitigated, 1)
 			continue

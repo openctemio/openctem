@@ -2767,6 +2767,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	)
 	s.Ingest = ingest.NewService(ingAsset, ingFinding, ingVuln, ingComp, repos.Sensor, ingBranch, repos.Tenant, repos.Audit, log)
 	s.Ingest.SetTagGovernor(s.TagGovernor)
+	// A "fixed" row from a Tenable.sc license rotation repository never
+	// closes a finding.
+	if s.TenableSC != nil {
+		s.Ingest.SetRotationRepositoryReader(s.TenableSC)
+	}
 	// One notice about held critical findings (a held finding sends no
 	// new-finding message until it is checked).
 	s.Ingest.SetHeldNoticeOutbox(s.Outbox)

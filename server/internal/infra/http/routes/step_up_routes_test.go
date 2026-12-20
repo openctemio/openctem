@@ -176,6 +176,7 @@ var stepUpMovedRoutes = []string{
 	"PUT /api/v1/integrations/{id}/jira-webhook/secret",
 	"POST /api/v1/integrations/{id}/github-webhook/secret/rotate",
 	"POST /api/v1/integrations/{id}/signing-secret/rotate",
+	"POST /api/v1/integrations/{id}/coverage/reactivate",
 	"POST /api/v1/integrations/edge-links",
 	"POST /api/v1/integrations/edge-links/{id}/approve",
 	"POST /api/v1/integrations/edge-links/{id}/revoke",

@@ -2106,7 +2106,7 @@ func integrationAuditView(v any) any {
 
 // ResumeCoverageRotation handles POST /api/v1/integrations/{id}/coverage/reactivate
 // @Summary      Resume a stalled license rotation
-// @Description  A Tenable.sc connector whose recycle rotation stalled (a batch failed after it launched, so its results may not be ingested) resumes: the next batch recycles the rotation repository. Audited.
+// @Description  A Tenable.sc connector whose purge or recycle rotation paused (a batch was not fully saved, or failed after it launched) resumes: a recycle rotation recycles the rotation repository with the next batch, a purge rotation goes on without purging the paused batch. Needs step-up. Audited.
 // @Tags         Integrations
 // @Produce      json
 // @Param        id   path      string  true  "Integration ID"  format(uuid)
