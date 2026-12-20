@@ -22,7 +22,7 @@ certs="$run-certs"
 fail=0
 
 cleanup() {
-	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-api" "$run-web" "$run-mtls" >/dev/null 2>&1 || true
+	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwr" "$run-gwt" "$run-gwn" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-api" "$run-web" "$run-mtls" >/dev/null 2>&1 || true
 	docker network rm "$net" >/dev/null 2>&1 || true
 	if [ -z "${GATEWAY_L4_IMAGE:-}" ]; then docker rmi "$run-l4" >/dev/null 2>&1 || true; fi
 	docker volume rm "$cfg" "$certs" >/dev/null 2>&1 || true
@@ -106,6 +106,7 @@ refuses "console host name with a port" -e OPENCTEM_TLS_MODE=internal -e OPENCTE
 refuses "console on the main port" -e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=x -e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_PORT=443
 refuses "console on the main site's published port" -e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=x -e OPENCTEM_ADMIN_SITE=port -e GATEWAY_HTTPS_PORT=8443
 refuses "console port out of range" -e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=x -e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_PORT=70000
+refuses "console relay deny list that is not CIDRs" -e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=x -e OPENCTEM_ADMIN_SITE=port -e "OPENCTEM_ADMIN_RELAY_DENY=10.0.0.0/8 office"
 refuses "console allow-list that is not CIDRs" -e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=x -e OPENCTEM_ADMIN_SITE=port -e "OPENCTEM_ADMIN_ALLOWED_CIDRS=10.0.0.0/8 office"
 if docker run --rm -e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true -v "$cfg:/etc/caddy:ro" \
 	--entrypoint sh "$image" /etc/caddy/entrypoint.sh true >/dev/null 2>&1; then
@@ -230,13 +231,15 @@ subnet="$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "
 docker run -d --name "$run-gwa" --network "$net" \
 	-e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=gateway.test \
 	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
-	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
 	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
-# Same network, but an allow-list the test client is not in.
+# Same network, but an allow-list the test client is not in. The test client
+# is a container on the gateway's own network, which the console refuses as a
+# relay unless it is a trusted proxy: these two gateways trust the network.
 docker run -d --name "$run-gwb" --network "$net" \
 	-e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=gateway.test \
 	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
-	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="192.0.2.0/24" \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="192.0.2.0/24" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
 	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
 console() { # console <gateway> <port> <method> <path> [curl args...]: prints "<body> <code>"
 	local gw="$1" port="$2" method="$3" path="$4"
@@ -267,6 +270,57 @@ done
 expect "main site still serves the tenant UI" "web *200" "$(console "$run-gwa" 443 GET /login)"
 expect "console site refuses a network outside the allow-list" "* 403" "$(console "$run-gwb" 8443 GET /)"
 expect "the allow-list does not apply to the main site" "web *200" "$(console "$run-gwb" 443 GET /login)"
+
+echo "== The console refuses relays on its own network and untrusted forwarders"
+# Default allow-list (172.16.0.0/12 includes the test network), no trusted
+# proxy: a peer on the gateway's own network is a relay, whatever its address.
+for bind in 10.0.0.5 127.0.0.1; do
+	docker rm -f "$run-gwr" >/dev/null 2>&1 || true
+	docker run -d --name "$run-gwr" --network "$net" \
+		-e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=gateway.test \
+		-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+		-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_BIND="$bind" \
+		-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+	for _ in $(seq 1 30); do
+		case "$(console "$run-gwr" 443 GET /login)" in *" 200") break ;; esac
+		sleep 1
+	done
+	expect "console bound to $bind: another container on the network is refused as a relay" "*relay address* 403" "$(console "$run-gwr" 8443 GET /)"
+	expect "console bound to $bind: a relay cannot claim a client address" "*relay address* 403" "$(console "$run-gwr" 8443 GET / -H 'X-Forwarded-For: 10.1.1.1')"
+	expect "console bound to $bind: the main site is unaffected" "web *200" "$(console "$run-gwr" 443 GET /login)"
+done
+# The host exception is the container's default gateway, and only with a
+# loopback bind (the last gateway above).
+gw_seen="$(docker exec "$run-gwr" sh -c 'ip -4 route show default' | awk '{print $3}')"
+gw_env="$(docker run --rm --network "$net" -e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=x -e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_BIND=127.0.0.1 \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh sh -c 'echo "$OPENCTEM_ADMIN_HOST_PEERS"' 2>/dev/null)"
+expect "loopback bind accepts the bridge gateway (the host) only" "$gw_seen" "$gw_env"
+
+# The test network as the trusted front proxy: the forwarded client decides.
+docker run -d --name "$run-gwt" --network "$net" \
+	-e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=gateway.test \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_BIND=10.0.0.5 -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
+	-e OPENCTEM_ADMIN_ALLOWED_CIDRS="192.0.2.0/24 10.0.0.0/8" \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+# Relay deny switched off, no trusted proxy: forwarded requests are refused.
+docker run -d --name "$run-gwn" --network "$net" \
+	-e OPENCTEM_TLS_MODE=internal -e OPENCTEM_HOSTNAME=gateway.test \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_RELAY_DENY=none -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+for g in "$run-gwt" "$run-gwn"; do
+	for _ in $(seq 1 30); do
+		case "$(console "$g" 443 GET /login)" in *" 200") break ;; esac
+		sleep 1
+	done
+done
+expect "trusted proxy forwards an allowed client" "console *200" "$(console "$run-gwt" 8443 GET / -H 'X-Forwarded-For: 192.0.2.7')"
+expect "trusted proxy forwards a private client in the allow-list" "console *200" "$(console "$run-gwt" 8443 GET / -H 'X-Forwarded-For: 10.1.1.1')"
+expect "trusted proxy forwards a client outside the allow-list" "* 403" "$(console "$run-gwt" 8443 GET / -H 'X-Forwarded-For: 198.51.100.1')"
+expect "untrusted forwarder is refused" "*untrusted proxy* 403" "$(console "$run-gwn" 8443 GET / -H 'X-Forwarded-For: 10.1.1.1')"
+expect "untrusted forwarder is refused (Forwarded)" "*untrusted proxy* 403" "$(console "$run-gwn" 8443 GET / -H 'Forwarded: for=10.1.1.1')"
+expect "a direct client that forwards nothing still passes the allow-list" "console *200" "$(console "$run-gwn" 8443 GET /)"
 
 echo "== Behind a trusted front proxy, the client is the right-most untrusted X-Forwarded-For entry"
 # TLS mode http, with the whole test network as the "front proxy". A front

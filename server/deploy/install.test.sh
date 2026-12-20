@@ -453,5 +453,82 @@ rc="$(STUB_PS_DIR="$d/deploy" STUB_PS_FILES="$running" tc "" "$d" --yes --host c
 check "connector: a fresh .env next to a running connector keeps it" bash -c "[ '$rc' = 0 ] && grep -q '^COMPOSE_FILE=.*docker-compose.tenable-connector.yml' '$d/deploy/.env'"
 check "lib: guard drops only listed overlays" bash -c "here='$d/deploy'; oc_prog=t; . '$d/deploy/lib/common.sh'; running_stack_dirs() { :; }; running_stack_files() { printf 'docker-compose.sensor.yml\ndocker-compose.tenable-connector.yml\n'; }; (guard_running_stack p docker-compose.yml 'docker-compose.sensor.yml docker-compose.tenable-connector.yml') && ! (guard_running_stack p docker-compose.yml docker-compose.sensor.yml) 2>/dev/null"
 
+# Console bind: loopback by default, --admin-bind for one IPv4 address of the host.
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor)"
+check "console bind: default publishes the console on loopback" bash -c "[ '$rc' = 0 ] && grep -qx 'OPENCTEM_ADMIN_BIND=127.0.0.1' '$d/deploy/.env'"
+# shellcheck disable=SC2016 # the Compose expression, literally
+check "console bind: compose default is loopback too" grep -q '"${OPENCTEM_ADMIN_BIND:-127.0.0.1}:${OPENCTEM_ADMIN_PORT:-8443}' "$d/deploy/docker-compose.yml"
+check "console bind: compose never falls back to GATEWAY_BIND" bash -c "! grep -q 'OPENCTEM_ADMIN_BIND:-\${GATEWAY_BIND' '$d/deploy/docker-compose.yml'"
+rc="$(run_install "$d" --yes --admin-bind 10.0.0.5)"
+check "console bind: a different --admin-bind on a rerun fails naming the line" bash -c "[ '$rc' != 0 ] && grep -q 'OPENCTEM_ADMIN_BIND=127.0.0.1' '$d/out'"
+rc="$(run_install "$d" --yes --admin-bind 127.0.0.1)"
+check "console bind: the same --admin-bind on a rerun passes" [ "$rc" = 0 ]
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor --admin-bind 10.0.0.5)"
+check "console bind: --admin-bind is written" bash -c "[ '$rc' = 0 ] && grep -qx 'OPENCTEM_ADMIN_BIND=10.0.0.5' '$d/deploy/.env'"
+for bad in 2001:db8::5 0.0.0.0 10.0.0.256 office; do
+	d="$(fixture)"
+	rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor --admin-bind "$bad")"
+	check "console bind: --admin-bind $bad is refused, nothing written" bash -c "[ '$rc' != 0 ] && [ ! -e '$d/deploy/.env' ]"
+done
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor --admin-host admin.example.com --admin-bind 10.0.0.5)"
+check "console bind: --admin-bind with host mode is refused" [ "$rc" != 0 ]
+d="$(fixture)"
+(cd "$d/deploy" && env PATH="$d/bin:$PATH" bash setup.sh ctem.example.com --version v9.9.9 --admin-cidrs "198.51.100.0/24" >"$d/out" 2>&1)
+check "console bind: --admin-cidrs alone says the console is still on loopback" grep -q -- "also publish it there with --admin-bind" "$d/out"
+
+# Upgrade: --upgrade-from moves the settings, verifies and pins the new
+# images, and leaves no secret in the old directory.
+old="$(fixture)"
+rc="$(run_install "$old" --yes --host ctem.example.com --version v9.9.8 --no-sensor)"
+check "upgrade: old install ok" [ "$rc" = 0 ]
+mkdir -p "$old/deploy/certs" "$old/deploy/backup-secrets"
+echo key >"$old/deploy/certs/tls.key"
+echo pass >"$old/deploy/backup-secrets/cipher_pass"
+cp "$old/deploy/.env" "$old/deploy/.env.bak-20260101T000000Z"
+secret_before="$(sed -n 's/^APP_ENCRYPTION_KEY=//p' "$old/deploy/.env")"
+new="$(fixture)"
+cp -R "$old/bin/." "$new/bin/"
+rc="$(run_install "$new" --yes --version v9.9.9 --upgrade-from 2>/dev/null)"
+check "upgrade: --upgrade-from needs a directory" [ "$rc" != 0 ]
+rc="$(run_install "$new" --yes --version v9.9.7 --upgrade-from "$old/deploy")"
+check "upgrade: a downgrade is refused, nothing moved" bash -c "[ '$rc' != 0 ] && [ ! -e '$new/deploy/.env' ] && [ -e '$old/deploy/.env' ]"
+rm -f "$new/log"
+rc="$(STUB_PS_DIR="$old/deploy" run_install "$new" --yes --version v9.9.9 --upgrade-from "$old/deploy")"
+check "upgrade: exit 0" [ "$rc" = 0 ] || cat "$new/out"
+check "upgrade: .env moved with the new release, mode 0600" bash -c "grep -qx 'OPENCTEM_VERSION=v9.9.9' '$new/deploy/.env' && [ \$(stat -c %a '$new/deploy/.env') = 600 ]"
+check "upgrade: secrets kept" bash -c "grep -qx 'APP_ENCRYPTION_KEY=$secret_before' '$new/deploy/.env'"
+check "upgrade: TLS key and backup secrets moved" bash -c "[ -f '$new/deploy/certs/tls.key' ] && [ -f '$new/deploy/backup-secrets/cipher_pass' ]"
+check "upgrade: every release image verified at the new release before the pull" bash -c "[ \$(grep -c '^run .* verify ghcr.io/openctemio/.*:v9.9.9 ' '$new/log') = 5 ] && [ \$(grep -n '^run' '$new/log' | tail -n 1 | cut -d: -f1) -lt \$(grep -n '^compose pull' '$new/log' | cut -d: -f1) ]"
+check "upgrade: the old directory keeps no .env, backup, TLS key or backup secret" bash -c "[ ! -e '$old/deploy/.env' ] && ! ls '$old'/deploy/.env.bak-* >/dev/null 2>&1 && [ ! -e '$old/deploy/certs' ] && [ ! -e '$old/deploy/backup-secrets' ]"
+check "upgrade: the old directory says where the install went" grep -q "$new/deploy" "$old/deploy/UPGRADED.txt"
+check "upgrade: no marker left" [ ! -e "$new/deploy/.upgrade-from" ]
+rc="$(run_install "$new" --yes --version v9.9.9 --upgrade-from "$old/deploy")"
+check "upgrade: a second --upgrade-from into an installed directory is refused" [ "$rc" != 0 ]
+other="$(fixture)"
+rc="$(run_install "$other" --yes --version v9.9.9 --upgrade-from "$old/deploy")"
+check "upgrade: an already upgraded directory says so" bash -c "[ '$rc' != 0 ] && grep -q UPGRADED.txt '$other/out'"
+# A signature that does not verify stops before the pull; a rerun resumes.
+old="$(fixture)"
+run_install "$old" --yes --host ctem.example.com --version v9.9.8 --no-sensor >/dev/null
+new="$(fixture)"
+rc="$(STUB_BAD_SIG=1 run_install "$new" --yes --version v9.9.9 --upgrade-from "$old/deploy")"
+check "upgrade: a bad signature stops it, the old .env stays" bash -c "[ '$rc' != 0 ] && [ -e '$old/deploy/.env' ] && ! grep -q '^compose pull' '$new/log' 2>/dev/null"
+rc="$(run_install "$new" --yes --version v9.9.9 --upgrade-from "$old/deploy")"
+check "upgrade: a rerun resumes and finishes" bash -c "[ '$rc' = 0 ] && [ ! -e '$old/deploy/.env' ] && grep -q 'resuming the upgrade' '$new/out'"
+# In place (git checkout at the new tag, here --version).
+d="$(fixture)"
+run_install "$d" --yes --host ctem.example.com --version v9.9.8 --no-sensor >/dev/null
+rm -f "$d/log"
+rc="$(run_install "$d" --yes --upgrade --version v9.9.9)"
+check "upgrade in place: exit 0, release changed" bash -c "[ '$rc' = 0 ] && grep -qx 'OPENCTEM_VERSION=v9.9.9' '$d/deploy/.env'"
+check "upgrade in place: images verified at the new release" bash -c "[ \$(grep -c '^run .* verify ghcr.io/openctemio/.*:v9.9.9 ' '$d/log') = 5 ]"
+rc="$(run_install "$d" --yes --upgrade --version v9.9.8)"
+check "upgrade in place: a downgrade is refused" bash -c "[ '$rc' != 0 ] && grep -qx 'OPENCTEM_VERSION=v9.9.9' '$d/deploy/.env'"
+rc="$(run_install "$d" --yes --upgrade --upgrade-from "$old/deploy")"
+check "upgrade: --upgrade and --upgrade-from are exclusive" [ "$rc" != 0 ]
+
 echo "${pass} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

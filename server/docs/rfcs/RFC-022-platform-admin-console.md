@@ -961,8 +961,12 @@ attacker reaching the console from outside the allowed networks.
 - **Sessions.** 15 minutes idle, 8 hours at most, server-side.
 - **Network.** The gateway's console site admits only the allowed client
   networks, and the API's console listener applies the same list. In port
-  mode `OPENCTEM_ADMIN_BIND` can publish the console port on one interface
-  only (a private or VPN address).
+  mode the Compose console port binds to loopback by default;
+  `OPENCTEM_ADMIN_BIND` publishes it on one private or VPN address instead.
+  A peer on the deployment's own networks counts only as a trusted proxy: the
+  gateway refuses direct peers on its own networks (`OPENCTEM_ADMIN_RELAY_DENY`)
+  and requests forwarded by an untrusted proxy, and the API refuses console
+  requests from peers in `ADMIN_DENY_PEER_CIDRS` that are not trusted proxies.
 - **Unchanged:** the console's own sign-in, its second factor (TOTP, security
   keys), step-up on protected actions, time-boxed elevation and the audit log.
 

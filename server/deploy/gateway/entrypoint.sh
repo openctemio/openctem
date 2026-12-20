@@ -54,6 +54,9 @@ http)
 	echo "openctem-gateway: WARNING: plain HTTP mode. Passwords, session cookies and sensor keys cross the network unencrypted unless a TLS proxy sits in front of this gateway." >&2
 	if [ -z "${OPENCTEM_TRUSTED_PROXIES:-}" ]; then
 		echo "openctem-gateway: WARNING: OPENCTEM_TRUSTED_PROXIES is not set, so the audit log will record the front proxy's address instead of the client's." >&2
+		if [ "${OPENCTEM_ADMIN_SITE:-off}" != off ]; then
+			echo "openctem-gateway: WARNING: the platform console refuses requests forwarded by a proxy until OPENCTEM_TRUSTED_PROXIES lists that proxy." >&2
+		fi
 	fi
 	;;
 esac
@@ -100,6 +103,111 @@ passthrough)
 	;;
 *) die "OPENCTEM_SENSOR_GATEWAY=${OPENCTEM_SENSOR_GATEWAY} is not one of: off, alpn, passthrough" ;;
 esac
+
+# Which direct peers the console site accepts (admin/on.site).
+#
+# Inside a container every direct peer on one of the container's own networks
+# is a relay, not the client: Docker's port proxy and the bridge gateway, a
+# host or container proxy, or another service of the stack. Their private
+# addresses must not count as "a client on a private network", so the console
+# refuses them unless they are trusted proxies (OPENCTEM_TRUSTED_PROXIES).
+# One exception keeps an SSH tunnel or a browser on the host working: with
+# the console port published on loopback (OPENCTEM_ADMIN_BIND=127.0.0.1, the
+# Compose default) only the host itself can reach the port, so the bridge
+# gateway (the host, as the container sees it) is accepted. Not in TLS mode
+# http, where the gateway always sits behind a proxy.
+#
+#   OPENCTEM_ADMIN_RELAY_DENY  auto (default inside a container: the
+#                              container's own networks), none, or CIDRs
+#   OPENCTEM_ADMIN_BIND        the host address the console port is published
+#                              on (port mode; passed by the Compose file)
+#   GATEWAY_BIND               the main port's host address (host mode)
+#
+# Exports OPENCTEM_ADMIN_RELAY_DENY, OPENCTEM_ADMIN_HOST_PEERS and
+# OPENCTEM_ADMIN_TRUSTED_PEERS for admin/on.site. A matcher needs at least
+# one range, so an empty list is the limited broadcast address, which is
+# never a TCP peer.
+no_peer=255.255.255.255/32
+in_container() {
+	[ -f /.dockerenv ] || [ -f /run/.containerenv ] || [ -n "${KUBERNETES_SERVICE_HOST:-}" ]
+}
+# Networks of this container's interfaces (CIDR with the interface address,
+# e.g. 172.30.80.10/24, which matches the whole network) and its default
+# gateways, from `ip` (busybox or iproute2).
+own_networks() {
+	{
+		ip -o -4 addr show scope global
+		ip -o -6 addr show scope global
+	} 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "inet" || $i == "inet6") print $(i + 1) }'
+}
+default_gateways() {
+	{
+		ip -4 route show default
+		ip -6 route show default
+	} 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "via") print $(i + 1) }'
+}
+check_cidr_list() { # check_cidr_list <variable name> <list>
+	for c in $2; do
+		case "$c" in
+		*[!0-9a-fA-F:./]* | "") die "$1: $c is not an IP address or CIDR (space-separated)" ;;
+		esac
+	done
+}
+admin_peer_policy() {
+	deny="${OPENCTEM_ADMIN_RELAY_DENY:-}"
+	if [ -z "$deny" ]; then
+		if in_container; then deny=auto; else deny=none; fi
+	fi
+	case "$deny" in
+	none)
+		deny=""
+		if in_container; then
+			echo "openctem-gateway: WARNING: OPENCTEM_ADMIN_RELAY_DENY=none: the platform console accepts direct peers on the container's own networks, whose addresses may stand for any client" >&2
+		fi
+		;;
+	auto)
+		command -v ip >/dev/null 2>&1 ||
+			die "OPENCTEM_ADMIN_RELAY_DENY=auto needs the ip command to list this container's networks; install it, or list the networks in OPENCTEM_ADMIN_RELAY_DENY"
+		deny="$(own_networks | tr '\n' ' ')"
+		deny="${deny% }"
+		[ -n "$deny" ] || die "OPENCTEM_ADMIN_RELAY_DENY=auto: this container has no network address to protect; list the networks in OPENCTEM_ADMIN_RELAY_DENY, or set none"
+		;;
+	*) check_cidr_list OPENCTEM_ADMIN_RELAY_DENY "$deny" ;;
+	esac
+
+	# The host address the console is published on: its own port's
+	# (OPENCTEM_ADMIN_BIND) in port mode, the main port's (GATEWAY_BIND) in
+	# host mode, where the console shares the main site's listener.
+	if [ "$admin_site" = port ]; then
+		bind="${OPENCTEM_ADMIN_BIND:-}"
+	else
+		bind="${GATEWAY_BIND:-}"
+	fi
+	host_peers=""
+	case "$bind" in
+	127.* | ::1 | "[::1]" | localhost)
+		if [ "$mode" != http ] && [ -n "$deny" ] && command -v ip >/dev/null 2>&1; then
+			host_peers="$(default_gateways | tr '\n' ' ')"
+			host_peers="${host_peers% }"
+		fi
+		;;
+	"" | 0.0.0.0) ;;
+	*:*)
+		echo "openctem-gateway: WARNING: the console is published on $bind, an IPv6 address: Docker relays IPv6 connections to the container through its port proxy, so every console client arrives from the bridge gateway, and the console refuses them. Publish the console on 127.0.0.1 or an IPv4 address." >&2
+		;;
+	esac
+	case "$bind" in
+	0.0.0.0 | :: | "[::]")
+		[ "$admin_site" != port ] ||
+			echo "openctem-gateway: WARNING: the console port is published on every interface (OPENCTEM_ADMIN_BIND=$bind); publish it on 127.0.0.1 (SSH tunnel) or a private or VPN address" >&2
+		;;
+	esac
+
+	trusted="${OPENCTEM_TRUSTED_PROXIES:-}"
+	export OPENCTEM_ADMIN_RELAY_DENY="${deny:-$no_peer}"
+	export OPENCTEM_ADMIN_HOST_PEERS="${host_peers:-$no_peer}"
+	export OPENCTEM_ADMIN_TRUSTED_PEERS="${trusted:-$no_peer}"
+}
 
 # Platform console site (RFC-022 revision 20): off, port (a second port of
 # the main host name) or host (its own host name). Private networks only by
@@ -149,6 +257,7 @@ if [ "$admin_site" != off ]; then
 	case " $cidrs " in
 	*" 0.0.0.0/0 "*) echo "openctem-gateway: WARNING: the platform console is reachable from every network (OPENCTEM_ADMIN_ALLOWED_CIDRS)" >&2 ;;
 	esac
+	admin_peer_policy
 fi
 
 # A non-root gateway needs its data and config directories (certificates, the

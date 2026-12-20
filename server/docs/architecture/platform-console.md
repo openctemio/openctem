@@ -233,7 +233,8 @@ How each applies without a restart:
 
 The same four settings in every installer (Compose and `setup.sh`, the Helm
 chart, the Ansible kit): mode (`port` | `host` | `off`), host name, port
-(default 8443) and client networks (private by default). Host mode is the
+(default 8443) and client networks (private by default). Compose adds where
+the console port is published (`OPENCTEM_ADMIN_BIND`, loopback by default). Host mode is the
 recommended production setup. Details: [Docker deployment](../deployment/docker.md#platform-console).
 
 ## Sign-in, elevation and break-glass flow
@@ -352,8 +353,14 @@ only break-glass accounts are console-only.
   `alert=admin_roster_change`.
 - Four-eyes approvals (see the section below): the actions that hand over or
   loosen control of the platform need a second super admin.
-- Network: private client networks by default at the gateway and the API;
-  optional `OPENCTEM_ADMIN_BIND` to publish the console port on one interface.
+- Network: private client networks by default at the gateway and the API.
+  The Compose console port binds to loopback by default (`OPENCTEM_ADMIN_BIND`
+  to publish it on one private or VPN address). A peer on the deployment's own
+  networks counts only as a trusted proxy: the gateway refuses direct peers on
+  its own Docker networks (`OPENCTEM_ADMIN_RELAY_DENY`, except the host itself
+  with a loopback publish) and requests forwarded by an untrusted proxy; the API
+  refuses console requests from peers in `ADMIN_DENY_PEER_CIDRS` that are not
+  trusted proxies.
 
 ## Four-eyes approvals
 

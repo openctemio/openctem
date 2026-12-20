@@ -24,6 +24,10 @@
 #                                the main site); off: no console site
 #   --admin-host <name>          the console's DNS name (host mode)
 #   --admin-port <port>          the console's port (port mode, default 8443)
+#   --admin-bind <ipv4>          the host address that port is published on
+#                                (port mode, default 127.0.0.1: reach it with
+#                                an SSH tunnel); a private or VPN address of
+#                                this host to reach it from that network
 #   --admin-cidrs "<cidrs>"      client networks that may reach it, space-
 #                                separated (default: private networks only)
 #   --admin-public               every network (not recommended: keep it on a
@@ -50,7 +54,7 @@ oc_prog=setup
 # shellcheck source=lib/common.sh
 . "$here/lib/common.sh"
 
-version="${OPENCTEM_VERSION:-}" host="" acme_email="" admin_site="" admin_host="" admin_port="" admin_cidrs="" admin_public=""
+version="${OPENCTEM_VERSION:-}" host="" acme_email="" admin_site="" admin_host="" admin_port="" admin_cidrs="" admin_public="" admin_bind=""
 extra=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -59,6 +63,7 @@ while [[ $# -gt 0 ]]; do
     --admin-site) [[ $# -ge 2 ]] || die "--admin-site needs port, host or off"; admin_site="$2"; shift ;;
     --admin-host) [[ $# -ge 2 ]] || die "--admin-host needs a host name"; admin_host="$2"; shift ;;
     --admin-port) [[ $# -ge 2 ]] || die "--admin-port needs a port number"; admin_port="$2"; shift ;;
+    --admin-bind) [[ $# -ge 2 ]] || die "--admin-bind needs an IPv4 address of this host"; admin_bind="$2"; shift ;;
     --admin-cidrs) [[ $# -ge 2 ]] || die "--admin-cidrs needs a list of networks"; admin_cidrs="$2"; shift ;;
     --admin-public) admin_public=1 ;;
     --set)
@@ -101,8 +106,9 @@ case "$admin_site" in
   host)
     [[ -n "$admin_host" ]] || die "--admin-site host needs --admin-host <the console's DNS name>"
     [[ -z "$admin_port" ]] || die "--admin-port is for --admin-site port"
+    [[ -z "$admin_bind" ]] || die "--admin-bind is for --admin-site port (host mode shares the main port, GATEWAY_BIND)"
     ;;
-  off) [[ -z "$admin_host$admin_port$admin_cidrs$admin_public" ]] || die "--admin-site off takes no other console option" ;;
+  off) [[ -z "$admin_host$admin_port$admin_cidrs$admin_public$admin_bind" ]] || die "--admin-site off takes no other console option" ;;
   *) die "--admin-site must be port, host or off" ;;
 esac
 if [[ -n "$admin_host" ]]; then
@@ -112,6 +118,15 @@ fi
 if [[ -n "$admin_port" ]]; then
   if ! [[ "$admin_port" =~ ^[1-9][0-9]{0,4}$ ]] || (( admin_port > 65535 )); then die "'$admin_port' is not a port number"; fi
   [[ "$admin_port" != 443 && "$admin_port" != 80 ]] || die "--admin-port must not be the main site's port"
+fi
+if [[ -n "$admin_bind" ]]; then
+  # IPv4 only: Docker relays a port published on IPv6 through its port proxy,
+  # and the console then sees the proxy instead of the client (and refuses it).
+  if ! [[ "$admin_bind" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] ||
+    (( BASH_REMATCH[1] > 255 || BASH_REMATCH[2] > 255 || BASH_REMATCH[3] > 255 || BASH_REMATCH[4] > 255 )); then
+    die "--admin-bind: '$admin_bind' is not an IPv4 address (an address of this host, e.g. a VPN address; IPv6 is not supported)"
+  fi
+  [[ "$admin_bind" != 0.0.0.0 ]] || die "--admin-bind 0.0.0.0 publishes the console on every interface; name one private or VPN address of this host"
 fi
 if [[ -n "$admin_cidrs" ]]; then
   [[ -z "$admin_public" ]] || die "--admin-cidrs and --admin-public are exclusive"
@@ -162,6 +177,7 @@ fi
 set_value OPENCTEM_ADMIN_SITE "$admin_site"
 [[ -z "$admin_host" ]] || set_value OPENCTEM_ADMIN_HOST "$admin_host"
 [[ -z "$admin_port" ]] || set_value OPENCTEM_ADMIN_PORT "$admin_port"
+[[ "$admin_site" != port ]] || set_value OPENCTEM_ADMIN_BIND "${admin_bind:-127.0.0.1}"
 [[ -z "$admin_public" ]] || admin_cidrs="0.0.0.0/0 ::/0"
 # Spaces in the value: replace the whole line (checked above: no "|" or "&").
 [[ -z "$admin_cidrs" ]] || sed -i -E "s|^OPENCTEM_ADMIN_ALLOWED_CIDRS=.*$|OPENCTEM_ADMIN_ALLOWED_CIDRS=${admin_cidrs}|" "$tmp"
@@ -212,8 +228,22 @@ if [[ "$admin_site" = off ]]; then
 else
   console_msg="Platform console: $console, $reach.
 From outside those networks, use your VPN"
-  if [[ "$admin_site" = port ]]; then
-    console_msg="$console_msg or an SSH tunnel, e.g.:
+  if [[ "$admin_site" = port && -z "$admin_bind" ]]; then
+    console_msg="Platform console: $console, published on this host's loopback only
+(OPENCTEM_ADMIN_BIND=127.0.0.1; --admin-bind <address> for a private or VPN
+address of this host), $reach.
+Reach it with an SSH tunnel, e.g.:
+  ssh -L $port:127.0.0.1:$port you@$host   then open https://localhost:$port/
+For production, give the console its own DNS name (--admin-host): the
+browser then isolates it from the main site entirely."
+    if [[ -n "$admin_cidrs$admin_public" ]]; then
+      console_msg="$console_msg
+--admin-cidrs/--admin-public only widen who may use it once reached: to reach it
+from those networks, also publish it there with --admin-bind <address>."
+    fi
+  elif [[ "$admin_site" = port ]]; then
+    console_msg="Platform console: $console, published on $admin_bind, $reach.
+From outside those networks, use your VPN or an SSH tunnel, e.g.:
   ssh -L $port:127.0.0.1:$port you@$host   then open https://localhost:$port/
 For production, give the console its own DNS name (--admin-host): the
 browser then isolates it from the main site entirely."

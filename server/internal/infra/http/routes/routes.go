@@ -1340,7 +1340,7 @@ func Register(
 	// These routes are for OpenCTEM platform administrators only.
 	// They manage shared infrastructure that serves all tenants.
 	if h.AdminNetwork == nil {
-		h.AdminNetwork = middleware.RequireAdminNetwork(cfg.AdminPlane.AllowedPrefixes(), log)
+		h.AdminNetwork = middleware.RequireAdminNetwork(cfg.AdminPlane.AllowedPrefixes(), log, middleware.WithDeniedPeers(cfg.AdminPlane.DeniedPeerPrefixes()))
 	}
 	// A tenant-plane process (OPENCTEM_PLANE=tenant) has no console routes.
 	if cfg.AdminPlane.ServesConsole() {
