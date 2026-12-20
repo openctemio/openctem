@@ -97,7 +97,7 @@ func TestValidate_OldDoneCatchAllWarns(t *testing.T) {
 	wf := doneWorkflow()
 	m := StatusMap{Inbound: []InboundRule{{Category: CategoryDone, Intent: IntentFixClaim}}}
 	if got, _ := m.IntentFor(StatusEvent{StatusID: "11", Category: CategoryDone}); got != IntentFixClaim {
-		t.Fatalf("saved rule changed behaviour: %q", got)
+		t.Fatalf("saved rule changed the outcome: %q", got)
 	}
 	warned := map[string]bool{}
 	for _, i := range validateStatus(ObjectFinding, m, &ProjectMeta{Workflow: wf}) {

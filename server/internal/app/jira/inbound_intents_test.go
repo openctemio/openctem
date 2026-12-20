@@ -3,6 +3,8 @@ package jira
 import (
 	"context"
 	"errors"
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"strings"
 	"testing"
 
@@ -176,5 +178,54 @@ func TestInbound_OnlyConfiguredProjects(t *testing.T) {
 		if got := len(app.ids) > 0; got != tc.want {
 			t.Errorf("%s: applied=%v, want %v", tc.key, got, tc.want)
 		}
+	}
+}
+
+type auditSpy struct {
+	actx   []auditapp.AuditContext
+	events []auditapp.AuditEvent
+}
+
+func (a *auditSpy) LogEvent(_ context.Context, actx auditapp.AuditContext, ev auditapp.AuditEvent) error {
+	a.actx = append(a.actx, actx)
+	a.events = append(a.events, ev)
+	return nil
+}
+
+// The note for a done status with no rule is a sync action: it is audited
+// with the integration, the issue, the status id and the outcome, in the
+// delivering tenant.
+func TestProfileIntents_UnmappedDoneIsAudited(t *testing.T) {
+	s, _, c, _ := intentSync(t, perStatusProfile())
+	spy := &auditSpy{}
+	s.SetAuditor(spy)
+	tenant := shared.NewID()
+	if err := s.HandleJiraWebhook(context.Background(), tenant, c.integration, moved("78", "done", "")); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.events) != 1 {
+		t.Fatalf("want one audit entry, got %d", len(spy.events))
+	}
+	ev, actx := spy.events[0], spy.actx[0]
+	if ev.Action != auditdom.ActionTicketStatusNoRule || actx.TenantID != tenant.String() {
+		t.Fatalf("action %q tenant %q", ev.Action, actx.TenantID)
+	}
+	for k, want := range map[string]any{
+		"integration_id": c.integration.String(),
+		"issue_key":      "SEC-1",
+		"status_id":      "78",
+		"outcome":        "no_change_note_posted",
+	} {
+		if ev.Metadata[k] != want {
+			t.Errorf("metadata %s = %v, want %v", k, ev.Metadata[k], want)
+		}
+	}
+	// A mapped status writes no such entry.
+	spy.events = nil
+	if err := s.HandleJiraWebhook(context.Background(), tenant, c.integration, moved("5", "done", "")); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.events) != 0 {
+		t.Fatalf("a mapped status was audited as unmapped: %v", spy.events)
 	}
 }

@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -28,6 +31,28 @@ import (
 // unmappedDoneNote is the comment left on an issue moved to a done status the
 // mapping has no rule for.
 const unmappedDoneNote = "OpenCTEM made no change: the ticket mapping does not say what this status means, so it is not taken as a fix. An administrator can choose its meaning in the mapping's Status tab."
+
+// auditNoRule records a move to a status the mapping has no rule for: the
+// integration that delivered it, the issue, the status id and the outcome
+// (nothing changed, a note was posted).
+func (s *SyncService) auditNoRule(ctx context.Context, in inboundRef, issueKey, statusID string) {
+	if s.auditor == nil {
+		return
+	}
+	ev := auditapp.NewSuccessEvent(auditdom.ActionTicketStatusNoRule, auditdom.ResourceTypeIntegration, in.integrationID.String()).
+		WithMessage("Jira status with no mapping rule: no change, note posted on the issue").
+		WithMetadata("integration_id", in.integrationID.String()).
+		WithMetadata("issue_key", logger.SanitizeValue(issueKey)).
+		WithMetadata("status_id", logger.SanitizeValue(statusID)).
+		WithMetadata("outcome", "no_change_note_posted")
+	if err := s.auditor.LogEvent(ctx, auditapp.AuditContext{TenantID: in.tenantID.String(), ActorEmail: syncAuditActor}, ev); err != nil {
+		s.logger.Warn("jira webhook: audit of an unmapped status failed", "error", err)
+	}
+}
+
+// syncAuditActor names the actor of a sync action in the audit log: the
+// integration, not a person.
+const syncAuditActor = "jira-integration"
 
 // handleProfileIntent applies the status change through the published
 // finding profile of the issue's project. handled is false when the project
@@ -54,6 +79,7 @@ func (s *SyncService) handleProfileIntent(ctx context.Context, in inboundRef, pa
 		// changes nothing, and the issue says so once.
 		if ev.Category == ticketmap.CategoryDone {
 			s.commentOnce(ctx, in, payload.Issue.Key, jiraStatus, unmappedDoneNote)
+			s.auditNoRule(ctx, in, payload.Issue.Key, ev.StatusID)
 		}
 		return true, nil
 	}
