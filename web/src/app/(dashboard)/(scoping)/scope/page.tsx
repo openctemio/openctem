@@ -214,7 +214,7 @@ export default function ScopePage() {
               'scope.strip.pendingProofHint',
               'Domains waiting for their DNS TXT record to be found.'
             ),
-            href: '/scope/domain-proof',
+            href: '/settings/scope#proof',
           },
         ] satisfies MetricStripItem[])
       : []),
