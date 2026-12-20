@@ -2,7 +2,8 @@ package middleware
 
 // Rate limits for the routes that start scans: a scan's trigger, a quick
 // scan and its preview, an emergency run, an asset's scan and the attack
-// surface discovery runs.
+// surface discovery runs. The scope check (a dry run of the same gate) has
+// a budget of its own.
 //
 // Each kind has two budgets, both counted in the store every API replica
 // shares (the auth rate-limit store, Redis in production), so N replicas do
@@ -42,6 +43,12 @@ type TriggerRateLimitConfig struct {
 	QuickScanPreviewsPerMin int
 	// QuickScanPreviewsPerUserPerMin bounds them per member. Default: 30.
 	QuickScanPreviewsPerUserPerMin int
+	// ScopeChecksPerMin bounds scope checks (POST /scope/check, a dry run
+	// of the scan gate over up to 200 targets) per organization.
+	// Default: 120.
+	ScopeChecksPerMin int
+	// ScopeChecksPerUserPerMin bounds them per member. Default: 30.
+	ScopeChecksPerUserPerMin int
 	// CleanupInterval of the in-memory fallback buckets. Default: 1 minute.
 	CleanupInterval time.Duration
 }
@@ -55,6 +62,8 @@ func DefaultTriggerRateLimitConfig() TriggerRateLimitConfig {
 		QuickScanTriggersPerUserPerMin: 5,
 		QuickScanPreviewsPerMin:        60,
 		QuickScanPreviewsPerUserPerMin: 30,
+		ScopeChecksPerMin:              120,
+		ScopeChecksPerUserPerMin:       30,
 		CleanupInterval:                time.Minute,
 	}
 }
@@ -73,6 +82,8 @@ func (c TriggerRateLimitConfig) withDefaults() TriggerRateLimitConfig {
 	c.QuickScanTriggersPerUserPerMin = pick(c.QuickScanTriggersPerUserPerMin, d.QuickScanTriggersPerUserPerMin)
 	c.QuickScanPreviewsPerMin = pick(c.QuickScanPreviewsPerMin, d.QuickScanPreviewsPerMin)
 	c.QuickScanPreviewsPerUserPerMin = pick(c.QuickScanPreviewsPerUserPerMin, d.QuickScanPreviewsPerUserPerMin)
+	c.ScopeChecksPerMin = pick(c.ScopeChecksPerMin, d.ScopeChecksPerMin)
+	c.ScopeChecksPerUserPerMin = pick(c.ScopeChecksPerUserPerMin, d.ScopeChecksPerUserPerMin)
 	if c.CleanupInterval <= 0 {
 		c.CleanupInterval = d.CleanupInterval
 	}
@@ -118,9 +129,10 @@ func triggerUserKey(r *http.Request) string {
 // TriggerRateLimiter limits the scan-starting routes per member and per
 // organization.
 type TriggerRateLimiter struct {
-	scan    triggerBudget
-	quick   triggerBudget
-	preview triggerBudget
+	scan       triggerBudget
+	quick      triggerBudget
+	preview    triggerBudget
+	scopeCheck triggerBudget
 }
 
 // NewTriggerRateLimiter builds the limiter with in-memory budgets only (per
@@ -137,6 +149,8 @@ func NewSharedTriggerRateLimiter(cfg TriggerRateLimitConfig, backend AuthRateLim
 		scan:    newTriggerBudget("scan", cfg.ScanTriggersPerMin, cfg.ScanTriggersPerUserPerMin, cfg.CleanupInterval, backend, log),
 		quick:   newTriggerBudget("quick", cfg.QuickScanTriggersPerMin, cfg.QuickScanTriggersPerUserPerMin, cfg.CleanupInterval, backend, log),
 		preview: newTriggerBudget("preview", cfg.QuickScanPreviewsPerMin, cfg.QuickScanPreviewsPerUserPerMin, cfg.CleanupInterval, backend, log),
+		scopeCheck: newTriggerBudget("scopecheck", cfg.ScopeChecksPerMin, cfg.ScopeChecksPerUserPerMin,
+			cfg.CleanupInterval, backend, log),
 	}
 }
 
@@ -145,6 +159,7 @@ func (t *TriggerRateLimiter) Stop() {
 	t.scan.stop()
 	t.quick.stop()
 	t.preview.stop()
+	t.scopeCheck.stop()
 }
 
 // ScanMiddleware limits scan starts: a scan's trigger, an emergency run, an
@@ -162,4 +177,10 @@ func (t *TriggerRateLimiter) QuickScanMiddleware() func(http.Handler) http.Handl
 // their own (a burst of previews does not use up the quick scan budget).
 func (t *TriggerRateLimiter) QuickScanPreviewMiddleware() func(http.Handler) http.Handler {
 	return t.preview.middleware()
+}
+
+// ScopeCheckMiddleware limits scope checks (POST /scope/check), in a budget
+// of their own: each check runs the scan gate over up to 200 targets.
+func (t *TriggerRateLimiter) ScopeCheckMiddleware() func(http.Handler) http.Handler {
+	return t.scopeCheck.middleware()
 }

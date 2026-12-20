@@ -482,3 +482,66 @@ func TestScopeCheck_Remedies_DB(t *testing.T) {
 		t.Errorf("no re-check without an explicit tier: %v", tiers)
 	}
 }
+
+// A member who may read scope but not start scans gets the scope decision
+// alone: the dry run skips zone routing for them, so no name is resolved on
+// their behalf and no answer says whether a name resolves. A scan permission
+// (or an administrator) gets the routed answer. Fail closed: no permission
+// set at all reads as scope only.
+func TestScopeCheck_ScopeOnlyWithoutScanPermission_DB(t *testing.T) {
+	db, ctx := openScopingTestDB(t)
+	tenantID := seedHandlerTenant(ctx, t, db)
+	pg := &postgres.DB{DB: db}
+	svc := scopeapp.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg), postgres.NewAssetRepository(pg), logger.NewNop())
+	h := NewScopeHandler(svc, validator.New(), logger.NewNop())
+	rec := &recordingDryRun{results: []scansvc.DryRunResult{{Target: "app.example.com", Code: scopedom.RefusalTierExceeds}}}
+	h.SetDryRun(rec, fakeCoverage{})
+
+	scopeOnlyFor := func(name string, set func(context.Context) context.Context) []bool {
+		t.Helper()
+		rec.got = nil
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/scope/check",
+			strings.NewReader(`{"targets":["app.example.com"],"tier":2}`))
+		c := set(context.WithValue(req.Context(), middleware.TenantIDKey, tenantID))
+		w := httptest.NewRecorder()
+		h.CheckScope(w, req.WithContext(c))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", name, w.Code, w.Body.String())
+		}
+		var got []bool
+		for _, in := range rec.got {
+			got = append(got, in.ScopeOnly)
+		}
+		if len(got) == 0 {
+			t.Fatalf("%s: the dry run was not called", name)
+		}
+		return got
+	}
+	perms := func(p ...string) func(context.Context) context.Context {
+		return func(c context.Context) context.Context {
+			return context.WithValue(c, middleware.FetchedPermissionsKey, p)
+		}
+	}
+	for name, set := range map[string]func(context.Context) context.Context{
+		"viewer":         perms("scope:read"),
+		"no permissions": func(c context.Context) context.Context { return c },
+	} {
+		// Every dry run of the request (the lower-tier retries too) is scope only.
+		for i, only := range scopeOnlyFor(name, set) {
+			if !only {
+				t.Errorf("%s: dry run %d routed over zones; want scope only", name, i)
+			}
+		}
+	}
+	for name, set := range map[string]func(context.Context) context.Context{
+		"scan writer":   perms("scope:read", "scans:write"),
+		"scan executor": perms("scope:read", "scans:execute"),
+		"administrator": func(c context.Context) context.Context { return context.WithValue(c, middleware.IsAdminKey, true) },
+	} {
+		for i, only := range scopeOnlyFor(name, set) {
+			if only {
+				t.Errorf("%s: dry run %d was scope only; want the routed answer", name, i)
+			}
+		}
+	}
+}
