@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -79,14 +80,14 @@ func TestAuthzPolicy_BusinessUnitContextChange_DB(t *testing.T) {
 	// An admin lowers it only with a reason.
 	h.expect(admin, http.MethodPut, p, `{"name":"bu-ctx","criticality":"low"}`, http.StatusBadRequest)
 	var crit string
-	_ = h.db.QueryRow(`SELECT criticality FROM business_units WHERE id = $1`, bu.ID).Scan(&crit)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT criticality FROM business_units WHERE id = $1`, bu.ID).Scan(&crit)
 	if crit != "critical" {
 		t.Fatalf("refused changes applied: criticality %q", crit)
 	}
 	h.expect(admin, http.MethodPut, p, `{"name":"bu-ctx","criticality":"low","reason":"unit retired"}`, http.StatusOK)
 
 	var sev, meta, changes string
-	if err := h.db.QueryRow(`SELECT severity, metadata::text, changes::text FROM audit_logs
+	if err := h.db.QueryRowContext(context.Background(), `SELECT severity, metadata::text, changes::text FROM audit_logs
 		WHERE tenant_id = $1 AND resource_id = $2 AND action = 'business_unit.updated'
 		ORDER BY logged_at DESC LIMIT 1`, tid, bu.ID).Scan(&sev, &meta, &changes); err != nil {
 		t.Fatalf("no audit entry for the lowered criticality: %v", err)
@@ -95,7 +96,7 @@ func TestAuthzPolicy_BusinessUnitContextChange_DB(t *testing.T) {
 		t.Errorf("audit entry: severity %q metadata %s changes %s", sev, meta, changes)
 	}
 	var created int
-	_ = h.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND resource_id = $2 AND action = 'business_unit.created'`, tid, bu.ID).Scan(&created)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND resource_id = $2 AND action = 'business_unit.created'`, tid, bu.ID).Scan(&created)
 	if created != 1 {
 		t.Errorf("business_unit.created entries = %d, want 1", created)
 	}

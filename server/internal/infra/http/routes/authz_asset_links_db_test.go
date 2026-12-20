@@ -5,6 +5,7 @@ package routes
 // linked asset or finding.
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -82,7 +83,7 @@ func TestAssetLinks_BusinessServiceDeleteNeedsAllLinksInScope(t *testing.T) {
 		t.Errorf("DELETE service linking an out-of-scope asset = %d, want 403", st)
 	}
 	var n int
-	_ = h.db.QueryRow(`SELECT count(*) FROM business_services WHERE id=$1`, svc.String()).Scan(&n)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM business_services WHERE id=$1`, svc.String()).Scan(&n)
 	if n != 1 {
 		t.Errorf("service was deleted by a caller who cannot act on its asset")
 	}
@@ -122,7 +123,7 @@ func TestBusinessServiceContextChange_NeedsPermissionAndReason(t *testing.T) {
 		t.Errorf("lowering without a reason = %d, want 400", st)
 	}
 	var crit string
-	_ = h.db.QueryRow(`SELECT criticality FROM business_services WHERE id=$1`, svc.String()).Scan(&crit)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT criticality FROM business_services WHERE id=$1`, svc.String()).Scan(&crit)
 	if crit != "critical" {
 		t.Fatalf("a refused change applied: %q", crit)
 	}
