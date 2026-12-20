@@ -17,6 +17,7 @@ api_specs
 approval_batches
 approval_signoffs
 asset_access_grants
+asset_aliases
 asset_attribute_freshness
 asset_attribute_set_elements
 asset_attribute_sources
