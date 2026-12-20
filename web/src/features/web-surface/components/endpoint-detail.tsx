@@ -50,6 +50,7 @@ import {
   DetailSections,
   DetailSheetHeader,
   EmptyState,
+  ErrorState,
   RelativeTime,
   TonePill,
 } from '@/features/shared'
@@ -310,7 +311,7 @@ export function EndpointDetail({
   const labels = useWebLabels()
   const canWrite = useHasPermission(Permission.AssetsWrite)
   const canVerify = useHasPermission(Permission.FindingsVerify)
-  const { data: ep, isLoading, mutate } = useWebEndpoint(endpointId)
+  const { data: ep, error, isLoading, mutate } = useWebEndpoint(endpointId)
   const findings = useWebPaths(
     ep?.origin_asset_id && ep.path_template ? ep.origin_asset_id : null,
     ep?.path_template ?? '/',
@@ -328,6 +329,27 @@ export function EndpointDetail({
   const [confirmIgnore, setConfirmIgnore] = useState(false)
   const [confirmRetest, setConfirmRetest] = useState(false)
   const [retesting, setRetesting] = useState(false)
+
+  // A failed read says so, with Retry (and Back in the pane), never an endless skeleton.
+  if (error && !ep) {
+    return (
+      <div className="flex min-w-0 flex-col gap-2 p-4" data-testid="endpoint-detail-error">
+        <ErrorState
+          title={t('attackSurface.web.sheet.title', 'Web endpoint')}
+          error={error}
+          onRetry={() => void mutate()}
+        />
+        {variant === 'pane' && onBack && (
+          <div>
+            <Button variant="link" onClick={onBack}>
+              <ArrowLeft aria-hidden />
+              {t('attackSurface.web.sheet.back', 'All endpoints here')}
+            </Button>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   if (isLoading || !ep) {
     return (

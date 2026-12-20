@@ -16,7 +16,12 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('../api/use-web-surface', () => ({
-  useWebEndpoint: () => ({ data: state.endpoint, isLoading: false, mutate: vi.fn() }),
+  useWebEndpoint: () => ({
+    data: state.endpoint,
+    error: state.endpoint ? undefined : new Error('not found'),
+    isLoading: false,
+    mutate: vi.fn(),
+  }),
   useWebEndpointParams: () => ({ data: { data: state.params }, isLoading: false }),
   useWebPathPatterns: (f: unknown, _p: unknown, enabled: boolean) => {
     state.patternFilters.push({ f, enabled })
@@ -221,6 +226,15 @@ describe('EndpointDetail', () => {
     state.originCount = 1
     render(<EndpointDetail endpointId="ep-1" variant="pane" />)
     expect(screen.queryByTestId('same-path-link')).toBeNull()
+  })
+
+  it('says when the endpoint cannot be read, with Retry and Back, never an endless skeleton', () => {
+    state.endpoint = undefined
+    const onBack = vi.fn()
+    render(<EndpointDetail endpointId="ep-1" variant="pane" onBack={onBack} />)
+    expect(screen.getByTestId('endpoint-detail-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('endpoint-detail-loading')).toBeNull()
+    expect(screen.getByRole('button', { name: 'All endpoints here' })).toBeInTheDocument()
   })
 
   it('flags an excluded endpoint as untested and links to the exclusion', () => {

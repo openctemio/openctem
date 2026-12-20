@@ -59,6 +59,33 @@ function counts(node: string) {
   return { endpoints: eps.length, findings: fds.length }
 }
 
+/** One endpoint as the API sends it; its id is its place in ENDPOINTS, so it is unique. */
+function endpointRow(e: Ep, originAssetId = 'x') {
+  const i = ENDPOINTS.indexOf(e)
+  return {
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    origin_asset_id: originAssetId,
+    origin: 'https://paths.example.com',
+    method: e.method,
+    path_template: e.path,
+    path_hash: 'h',
+    kind: 'page',
+    sources: [e.source],
+    example_path: e.path,
+    last_status: 200,
+    auth_state: 'unknown',
+    technologies: [],
+    labels: [],
+    state: 'active',
+    in_scope: true,
+    param_count: 0,
+    first_seen_at: new Date(Date.now() - 9e8).toISOString(),
+    last_seen_at: new Date(Date.now() - 3.6e6).toISOString(),
+    finding_count: e.findings,
+    top_severity: 'medium',
+  }
+}
+
 function level(node: string, here: boolean) {
   const at = (p: string) => (here ? p === node : under(p, node))
   const child = (p: string) => {
@@ -101,28 +128,7 @@ function level(node: string, here: boolean) {
       has_folders: f.deeper,
     })),
     folders_truncated: false,
-    endpoints: eps.map((e, i) => ({
-      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
-      origin_asset_id: 'x',
-      origin: 'https://paths.example.com',
-      method: e.method,
-      path_template: e.path,
-      path_hash: 'h',
-      kind: 'page',
-      sources: [e.source],
-      example_path: e.path,
-      last_status: 200,
-      auth_state: 'unknown',
-      technologies: [],
-      labels: [],
-      state: 'active',
-      in_scope: true,
-      param_count: 0,
-      first_seen_at: new Date(Date.now() - 9e8).toISOString(),
-      last_seen_at: new Date(Date.now() - 3.6e6).toISOString(),
-      finding_count: e.findings,
-      top_severity: 'medium',
-    })),
+    endpoints: eps.map((e) => endpointRow(e)),
     endpoint_total: eps.length,
     page: 1,
     per_page: 100,
@@ -159,6 +165,14 @@ async function originWithMockedPaths(page: Page): Promise<string> {
   await page.route('**/api/v1/assets/*/web-paths**', (r: Route) => {
     const q = new URL(r.request().url()).searchParams
     return r.fulfill({ json: level(q.get('path') ?? '/', q.get('here') === 'true') })
+  })
+  // The endpoint a sole-endpoint leaf shows (its parameters: none).
+  await page.route('**/api/v1/web-endpoints/**', (r: Route) => {
+    const url = new URL(r.request().url())
+    if (url.pathname.endsWith('/parameters')) return r.fulfill({ json: { data: [] } })
+    const epId = url.pathname.split('/').pop()
+    const e = ENDPOINTS.find((x) => endpointRow(x).id === epId)
+    return e ? r.fulfill({ json: endpointRow(e, id) }) : r.fallback()
   })
   return id!
 }
