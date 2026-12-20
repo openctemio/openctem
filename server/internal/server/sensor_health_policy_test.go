@@ -50,12 +50,14 @@ func TestSensorInstallProducts(t *testing.T) {
 		return scanner, others
 	}
 	latest := versions.SensorLatest()
-	published := versions.SensorImage() + ":" + latest
+	// The published image is pinned by tag and digest; a mirror by tag only.
+	def, _ := versions.LookupProduct(versions.DefaultProductID)
+	published := def.ImageRef()
 	for image, want := range map[string]string{
 		"":                                 published,
 		versions.SensorImage():             published,
 		"registry.local:5000/sec/sensor":   "registry.local:5000/sec/sensor:" + latest,
-		"ghcr.io/openctemio/sensor:latest": "ghcr.io/openctemio/sensor:" + latest, // the tag is the release's
+		"ghcr.io/openctemio/sensor:latest": "ghcr.io/openctemio/sensor:" + latest, // the tag is the release's (a mirror: tag only)
 		// Not an image reference (would land in a shell line): the default.
 		"evil; rm -rf /":       published,
 		"ghcr.io/x@sha256:abc": published,
