@@ -24,7 +24,7 @@ import (
 const ownerConfirmationTenantsPerTick = 50
 
 var ownerConfirmationAsked = promauto.NewCounterVec(prometheus.CounterOpts{
-	Namespace: "openctem", Subsystem: "owner_confirmation", Name: "assets_total",
+	Namespace: assetDomainMetricsNamespace, Subsystem: "owner_confirmation", Name: "assets_total",
 	Help: "Assets owners were asked about, or reminded of, by the daily owner confirmation job",
 }, []string{"kind"})
 
@@ -71,8 +71,8 @@ func (c *OwnerConfirmationController) Reconcile(ctx context.Context) (int, error
 	}
 	total := 0
 	for _, t := range tenants {
-		if ctx.Err() != nil {
-			break
+		if err := ctx.Err(); err != nil {
+			return total, err
 		}
 		run, err := c.store.Run(ctx, t.ID, t.IntervalDays, ownerconfirm.BatchSize)
 		if err != nil {

@@ -80,6 +80,8 @@ RETURNING 1`, ownerConfirmationEnabledSQL, ownerconfirm.RunEveryHours)
 
 // A due question about an asset that is no longer eligible has nothing to
 // ask: it goes. Confirmed and disputed rows stay as history.
+//
+//nolint:gosec // G202: fixed SQL fragments from the asset list registry, numbered placeholders only
 var ownerConfirmationPruneSQL = `
 DELETE FROM asset_owner_confirmations c USING assets a
 WHERE c.tenant_id = $1 AND c.state = 'due' AND a.tenant_id = $1 AND a.id = c.asset_id
