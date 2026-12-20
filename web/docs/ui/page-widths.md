@@ -1,5 +1,14 @@
 # Page widths: one width system for wide screens
 
+> **Revised 2026-12-20: one page frame.** On a 1920 px screen a settings page in a centred column
+> (left edge about 394 px, right edge about 1738 px) sat beside a full-width one (left edge about
+> 280 px, right edge about 1873 px): moving between the two, the header and the content jumped. Every
+> page now uses the same frame, the main area between the page gutters; `data-page-width` only
+> changes the layout inside it (the settings heading column, the row rule below). Paragraphs keep the
+> one reading measure (`--measure`), so long text never runs the frame's width. A very wide settings
+> row (80rem and more) keeps its text at 52rem with the control right after it. The "Decision" below
+> is the earlier record; its centred `form`, `wide` and `prose` columns are gone.
+
 Decision record for the "Page widths" rules in `web/docs/ui-style-contract.md` (Sizes). The values and
 the rules live there; this note says why.
 
