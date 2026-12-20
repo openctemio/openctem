@@ -307,8 +307,8 @@ export function SensorInstallSnippets({
             ))}
           </TabsList>
           {data.image && (
-            <span className="text-xs text-muted-foreground">
-              {t('sensors.snippets.image')} <span className="font-mono">{data.image}</span>
+            <span className="min-w-0 max-w-full text-xs text-muted-foreground">
+              {t('sensors.snippets.image')} <span className="break-all font-mono">{data.image}</span>
             </span>
           )}
         </div>
