@@ -616,7 +616,10 @@ export function MappingEditor({ id }: { id: string }) {
                   // Turning dry run off starts Jira writes: ask first. On is one click.
                   onCheckedChange={(v) => (v ? void setDryRun(true) : setAskDryRunOff(true))}
                 />
-                {t('ticketMapping.editor.dryRun', 'Dry run (log only)')}
+                {t(
+                  'ticketMapping.editor.dryRun',
+                  'Dry run: built-in fields are used, this mapping is only logged'
+                )}
               </label>
               <Button
                 variant="ghost"
