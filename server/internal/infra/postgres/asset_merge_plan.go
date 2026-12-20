@@ -246,6 +246,8 @@ var assetMergeEdgeRefs = []string{"asset_relationships", "relationship_suggestio
 
 // assetMergeSpecialRefs are handled by dedicated code in mergeAssetReferences.
 var assetMergeSpecialRefs = map[string]string{
+	"asset_state_history.asset_id":             "immutable (UPDATE is refused): copied onto the kept asset with the merged asset named in its metadata; the originals go with the merged asset",
+	"asset_aliases.asset_id":                   "aliases of a merged asset now name the kept asset; the merged asset's own id becomes a new alias",
 	"assets.parent_id":                         "children move to the kept asset",
 	"asset_repositories.asset_id":              "copied to the kept asset when it has none; branches move",
 	"asset_relationships.source_asset_id":      "edge",
@@ -274,7 +276,6 @@ var assetMergeSpecialRefs = map[string]string{
 // assetMergeLeftAlone are references a merge deliberately does not move.
 var assetMergeLeftAlone = map[string]string{
 	"asset_risk_requests.asset_id":               "a request names the merged asset's own previous values and cannot apply to the kept asset; it is removed with the merged asset (ON DELETE CASCADE)",
-	"asset_state_history.asset_id":               "immutable audit log (UPDATE is blocked by a trigger); removed with the merged asset",
 	"asset_merge_log.kept_asset_id":              "the merge record itself",
 	"asset_merge_log.merged_asset_id":            "the merge record itself",
 	"asset_canonical_changes.asset_id":           "journal of the CTIS 2.0 name migration: names the asset as it was, kept as history",
@@ -298,6 +299,11 @@ func mergeAssetReferences(ctx context.Context, tx *sql.Tx, tenantID, reviewID, k
 		return err
 	}
 	if err := checkMergeTenant(ctx, tx, tenantID, keepID, mergeIDs); err != nil {
+		return err
+	}
+	// The merged assets' own rows fold into the kept row and their ids become
+	// aliases of it (asset_merge_fold.go), before anything moves or is deleted.
+	if err := foldMergedAssets(ctx, tx, tenantID, keepID, mergeIDs); err != nil {
 		return err
 	}
 	// Findings first, while they still sit on the merged assets: re-key them for
@@ -328,6 +334,11 @@ func mergeAssetReferences(ctx context.Context, tx *sql.Tx, tenantID, reviewID, k
 		}
 	}
 	if err := repointNonFKRefs(ctx, tx, tenantID, reviewID, keepID, mergeIDs); err != nil {
+		return err
+	}
+	// The per-source records have moved: decide criticality, owner, exposure
+	// and data classification again (a person's edit wins).
+	if err := resolveMergedAttributes(ctx, tx, tenantID, keepID); err != nil {
 		return err
 	}
 	if err := mergeDomainMembership(ctx, tx, tenantID, keepID, mergeIDs); err != nil {
