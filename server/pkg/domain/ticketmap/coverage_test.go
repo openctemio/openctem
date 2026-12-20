@@ -120,10 +120,10 @@ func TestFieldStates_RequiredBlockedByDataLevel(t *testing.T) {
 	if st.State != FieldNeedsYou || st.Reason != ReasonMinimized || st.Attr != "finding.description" || st.RowID != "desc" {
 		t.Fatalf("want needs_you/minimized, got %+v", st)
 	}
-	if st.Suggestion == nil || st.Suggestion.Source.Kind != SourceTemplate || st.Suggestion.ID != "desc" {
+	if st.Suggestion == nil || st.Suggestion.Row.Source.Kind != SourceTemplate || st.Suggestion.Row.ID != "desc" {
 		t.Fatalf("want the description template replacing the row, got %+v", st.Suggestion)
 	}
-	if !templateAllowed(ObjectFinding, st.Suggestion.Source.Template, MinSummary) {
+	if !templateAllowed(ObjectFinding, st.Suggestion.Row.Source.Template, MinSummary) {
 		t.Fatal("the suggested template uses data above the level")
 	}
 	issues := Validate(ObjectFinding, spec, &meta)

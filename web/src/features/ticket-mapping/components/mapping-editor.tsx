@@ -427,7 +427,7 @@ export function MappingEditor({ id }: { id: string }) {
   const mapFieldId = (fieldId: string) => {
     if (!spec) return
     setTab('fields')
-    const sug = fieldStates.find((f) => f.field_id === fieldId)?.suggestion
+    const sug = fieldStates.find((f) => f.field_id === fieldId)?.suggestion?.row
     if (sug) {
       edit({
         ...spec,
@@ -444,7 +444,7 @@ export function MappingEditor({ id }: { id: string }) {
   const fixBlocked = (issue: ValidationIssue, how: 'template' | 'raise' | 'other') => {
     if (!spec || !issue.field_id) return
     const st = fieldStates.find((f) => f.field_id === issue.field_id)
-    if (how === 'template' && st?.suggestion) {
+    if (how === 'template' && st?.suggestion?.row.source.kind === 'template') {
       mapFieldId(issue.field_id)
     } else if (how === 'raise') {
       const tier = catalog?.attributes.find((a) => a.path === st?.attr)?.tier
@@ -637,7 +637,10 @@ export function MappingEditor({ id }: { id: string }) {
             onRemoveRow={canManage ? removeIssueRow : undefined}
             onMapField={canManage ? (i) => void mapField(i) : undefined}
             onFixBlocked={canManage ? fixBlocked : undefined}
-            canUseTemplate={(i) => !!fieldStates.find((f) => f.field_id === i.field_id)?.suggestion}
+            canUseTemplate={(i) =>
+              fieldStates.find((f) => f.field_id === i.field_id)?.suggestion?.row.source.kind ===
+              'template'
+            }
           />
         </div>
 
@@ -665,6 +668,14 @@ export function MappingEditor({ id }: { id: string }) {
                   issues={issues}
                   readOnly={readOnly}
                   onMapField={canManage ? mapFieldId : undefined}
+                  onPickField={
+                    canManage
+                      ? (fieldId) => {
+                          setTab('fields')
+                          setTargetField(fieldId)
+                        }
+                      : undefined
+                  }
                   onSuggest={canManage ? suggest : undefined}
                   targetFieldId={targetField}
                   onTargetDone={() => setTargetField(null)}
