@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -87,7 +89,23 @@ type Service struct {
 	objects  ObjectSource
 	webBase  string
 	logger   *logger.Logger
+
+	// checkMeta keeps the metadata of the editor's live checks for a short
+	// time, keyed by tenant and profile, so a check per edit does not read
+	// the tracker each time.
+	checkMu   sync.Mutex
+	checkMeta map[string]cachedMeta
 }
+
+type cachedMeta struct {
+	meta *ticketmapdom.ProjectMeta
+	at   time.Time
+}
+
+const (
+	checkMetaTTL = 30 * time.Second
+	checkMetaMax = 256
+)
 
 // NewService builds the service.
 func NewService(repo ticketmapdom.Repository, trackers TrackerResolver, scope ScopeChecker, objects ObjectSource, webBase string, log *logger.Logger) *Service {
@@ -193,6 +211,31 @@ func (s *Service) liveMeta(ctx context.Context, p *ticketmapdom.Profile) *ticket
 		s.logger.Warn("mapping: metadata unavailable", "profile_id", p.ID.String(), "error", err)
 		return nil
 	}
+	return m
+}
+
+// liveCheckMeta is liveMeta for the editor's unsaved-spec checks, cached for
+// checkMetaTTL. Failures are not cached. The key holds the tenant, so a
+// profile of one tenant never reads another tenant's entry.
+func (s *Service) liveCheckMeta(ctx context.Context, p *ticketmapdom.Profile) *ticketmapdom.ProjectMeta {
+	key := p.TenantID.String() + "/" + p.ID.String() + "/" + p.ProjectKey + "/" + p.IssueTypeID
+	now := time.Now()
+	s.checkMu.Lock()
+	if c, ok := s.checkMeta[key]; ok && now.Sub(c.at) < checkMetaTTL {
+		s.checkMu.Unlock()
+		return c.meta
+	}
+	s.checkMu.Unlock()
+	m := s.liveMeta(ctx, p)
+	if m == nil {
+		return nil
+	}
+	s.checkMu.Lock()
+	defer s.checkMu.Unlock()
+	if s.checkMeta == nil || len(s.checkMeta) >= checkMetaMax {
+		s.checkMeta = map[string]cachedMeta{}
+	}
+	s.checkMeta[key] = cachedMeta{meta: m, at: now}
 	return m
 }
 
@@ -330,14 +373,44 @@ func (e *ValidationError) Error() string { return "the mapping has errors" }
 // Unwrap makes a ValidationError a shared validation error.
 func (e *ValidationError) Unwrap() error { return shared.ErrValidation }
 
+// CheckResult is a check of a spec: the issues and the state of every field,
+// both from the same metadata read, so the editor's field list and its
+// problem list always agree.
+type CheckResult struct {
+	Issues      []ticketmapdom.Issue      `json:"issues"`
+	FieldStates []ticketmapdom.FieldState `json:"field_states"`
+}
+
 // Validate checks a version (0 = the open draft, else that version) against
-// the live metadata.
-func (s *Service) Validate(ctx context.Context, tenantID, id shared.ID, version int) ([]ticketmapdom.Issue, error) {
+// the live metadata. A non-nil spec is checked instead of the stored one: the
+// editor's unsaved spec, so the result is never older than what it shows.
+// Nothing is stored.
+func (s *Service) Validate(ctx context.Context, tenantID, id shared.ID, version int, spec *ticketmapdom.Spec) (*CheckResult, error) {
 	p, v, err := s.version(ctx, tenantID, id, version)
 	if err != nil {
 		return nil, err
 	}
-	return ticketmapdom.Validate(p.ObjectKind, v.Spec, s.liveMeta(ctx, p)), nil
+	sp := v.Spec
+	if spec != nil {
+		if err := spec.CheckShape(p.ObjectKind); err != nil {
+			return nil, err
+		}
+		sp = *spec
+	}
+	var meta *ticketmapdom.ProjectMeta
+	if spec != nil {
+		meta = s.liveCheckMeta(ctx, p)
+	} else {
+		meta = s.liveMeta(ctx, p)
+	}
+	res := &CheckResult{Issues: ticketmapdom.Validate(p.ObjectKind, sp, meta), FieldStates: []ticketmapdom.FieldState{}}
+	if meta != nil {
+		res.FieldStates = ticketmapdom.FieldStates(p.ObjectKind, sp, *meta)
+	}
+	if res.Issues == nil {
+		res.Issues = []ticketmapdom.Issue{}
+	}
+	return res, nil
 }
 
 func (s *Service) version(ctx context.Context, tenantID, id shared.ID, version int) (*ticketmapdom.Profile, *ticketmapdom.Version, error) {

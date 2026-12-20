@@ -674,6 +674,7 @@
   "serverText.ticketmap.note_no_account_unassigned": "Người dùng chưa có tài khoản Jira: để trống người được giao.",
   "serverText.ticketmap.note_no_assignee_fallback": "Chưa có người được giao: dùng tài khoản dự phòng.",
   "serverText.ticketmap.note_value_not_allowed": "Giá trị \"{value}\" không được phép: bỏ qua trường này.",
+  "serverText.ticketmap.required_minimized": "Trường bắt buộc \"{name}\" không có dữ liệu: {attr} vượt mức dữ liệu \"{level}\".",
   "serverText.ticketmap.required_unmapped": "Trường bắt buộc \"{name}\" chưa được ánh xạ.",
   "serverText.ticketmap.resolution_not_allowed": "{state}: kết quả xử lý \"{resolution}\" không tồn tại.",
   "serverText.ticketmap.row_left_out": "Đã bỏ dòng cho trường {field}: trường này không có trên màn hình tạo {issue_type} của {project}.",

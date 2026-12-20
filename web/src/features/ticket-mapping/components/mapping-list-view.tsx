@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { ArrowLeftRight, Plus, TriangleAlert, FlaskConical } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, Plus, TriangleAlert, FlaskConical } from 'lucide-react'
 import { Main } from '@/components/layout'
 import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
@@ -57,6 +57,20 @@ export function MappingListView() {
   const { data, error, isLoading, mutate } = useMappingProfiles()
   const profiles = data?.data ?? []
 
+  // The state in plain words: never published, published, or published
+  // with unpublished changes (Publish is in the editor).
+  const statusText = (p: (typeof profiles)[number]) => {
+    if (p.published_version === 0) {
+      return t('ticketMapping.list.draftOnly', 'Draft, not published')
+    }
+    if (p.draft_version > 0) {
+      return t('ticketMapping.list.publishedWithDraft', 'Published v{v}, changes not published', {
+        v: p.published_version,
+      })
+    }
+    return t('ticketMapping.list.published', 'Published v{v}', { v: p.published_version })
+  }
+
   const newButton = (
     <Can permission={Permission.IntegrationsManage}>
       <Button onClick={() => setCreateOpen(true)}>
@@ -105,70 +119,70 @@ export function MappingListView() {
           ) : (
             <div className="grid gap-3">
               {profiles.map((p) => (
-                <Card key={p.id} className="py-0">
-                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                    <div className="min-w-0">
-                      <Link
-                        href={`/settings/integrations/ticketing/mappings/${p.id}`}
-                        className="font-medium hover:underline"
-                      >
-                        <NameOrUntitled
-                          name={p.name}
-                          fallback={t('ticketMapping.list.untitled', 'Untitled mapping')}
-                        />
-                      </Link>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span>
-                          {t('ticketMapping.list.project', 'Project {key}', { key: p.project_key })}
+                // The whole card opens the editor (one link, nothing
+                // interactive inside), the same pattern as LinkCard.
+                <Link
+                  key={p.id}
+                  href={`/settings/integrations/ticketing/mappings/${p.id}`}
+                  className="group rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Card className="py-0 transition-colors group-hover:border-primary/50">
+                    <CardContent className="flex items-center gap-3 p-4">
+                      <div className="min-w-0 flex-1">
+                        <span className="font-medium group-hover:underline">
+                          <NameOrUntitled
+                            name={p.name}
+                            fallback={t('ticketMapping.list.untitled', 'Untitled mapping')}
+                          />
                         </span>
-                        <span>
-                          {t('ticketMapping.list.issueType', 'Type {type}', {
-                            type: p.issue_type || p.issue_type_id,
-                          })}
-                        </span>
-                        <Badge variant="secondary">
-                          {p.object_kind === 'task'
-                            ? t('ticketMapping.kind.taskShort', 'Tasks')
-                            : t('ticketMapping.kind.findingShort', 'Findings')}
-                        </Badge>
-                        <span>
-                          {t('ticketMapping.list.updated', 'Updated')}{' '}
-                          <RelativeTime date={p.updated_at} past />
-                        </span>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span>
+                            {t('ticketMapping.list.project', 'Project {key}', {
+                              key: p.project_key,
+                            })}
+                          </span>
+                          <span>
+                            {t('ticketMapping.list.issueType', 'Type {type}', {
+                              type: p.issue_type || p.issue_type_id,
+                            })}
+                          </span>
+                          <Badge variant="secondary">
+                            {p.object_kind === 'task'
+                              ? t('ticketMapping.kind.taskShort', 'Tasks')
+                              : t('ticketMapping.kind.findingShort', 'Findings')}
+                          </Badge>
+                          <span>
+                            {t('ticketMapping.list.updated', 'Updated')}{' '}
+                            <RelativeTime date={p.updated_at} past />
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <Badge variant="outline">{statusText(p)}</Badge>
+                          {p.dry_run && (
+                            <Badge variant="secondary">
+                              <FlaskConical className="me-1 h-3 w-3" aria-hidden />
+                              {t('ticketMapping.list.dryRun', 'Dry run')}
+                            </Badge>
+                          )}
+                          {p.drifted && (
+                            <Badge variant="destructive">
+                              <TriangleAlert className="me-1 h-3 w-3" aria-hidden />
+                              {t('ticketMapping.list.drifted', 'Jira changed')}
+                            </Badge>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {p.published_version > 0 ? (
-                        <Badge variant="outline">
-                          {t('ticketMapping.list.published', 'Published v{v}', {
-                            v: p.published_version,
-                          })}
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline">
-                          {t('ticketMapping.list.notPublished', 'Not published')}
-                        </Badge>
-                      )}
-                      {p.draft_version > 0 && (
-                        <Badge variant="secondary">
-                          {t('ticketMapping.list.draft', 'Draft v{v}', { v: p.draft_version })}
-                        </Badge>
-                      )}
-                      {p.dry_run && (
-                        <Badge variant="secondary">
-                          <FlaskConical className="me-1 h-3 w-3" aria-hidden />
-                          {t('ticketMapping.list.dryRun', 'Dry run')}
-                        </Badge>
-                      )}
-                      {p.drifted && (
-                        <Badge variant="destructive">
-                          <TriangleAlert className="me-1 h-3 w-3" aria-hidden />
-                          {t('ticketMapping.list.drifted', 'Jira changed')}
-                        </Badge>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
+                      <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
+                        <span className="hidden sm:inline">
+                          {can(Permission.IntegrationsManage)
+                            ? t('ticketMapping.list.edit', 'Edit')
+                            : t('ticketMapping.list.open', 'Open')}
+                        </span>
+                        <ChevronRight className="h-4 w-4" aria-hidden />
+                      </span>
+                    </CardContent>
+                  </Card>
+                </Link>
               ))}
             </div>
           )}
