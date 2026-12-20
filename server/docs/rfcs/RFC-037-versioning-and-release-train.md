@@ -510,8 +510,9 @@ second source of truth drifted.
 
 | Threat | Control |
 |---|---|
-| A forged feed points the install snippets at another image | Ed25519 signature by a key pinned in the binary; the image repository always comes from the built-in catalog, the feed carries only a version and a digest |
+| A forged feed points the install snippets at another image | Signature by the release-feed workflow identity pinned in the binary (keyless cosign); the image repository always comes from the built-in catalog, the feed carries only a version and a digest |
 | A replayed or stale feed pushes sensors back to an older release | sequence rollback check, and the effective latest is never below the built-in one |
+| A registry digest that the component's release workflow did not sign is recorded in the feed or in versions.yaml | `feed-components.sh` runs `cosign verify` on every digest against `<release_identity>@refs/tags/<tag>` before recording it; a failure stops the feed build and the cut |
 | A re-pointed tag in the registry | the digest is inside the signed feed and the snippets pin tag and digest, so a different image fails to pull |
 | A withheld feed hides new releases | bounded by the 45-day expiry; the console shows the feed as out of date |
 | Cross-tenant effects | instance-level data from a signed file, no tenant input, routes and gates unchanged |
