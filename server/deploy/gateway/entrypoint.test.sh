@@ -31,6 +31,8 @@ done
 run() {
 	local path="$1"
 	shift
+	# The inner shell expands the variables the entrypoint exported.
+	# shellcheck disable=SC2016
 	env -i PATH="$path" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" OPENCTEM_CA_EXPORT_DIR="$root/none" \
 		OPENCTEM_HOSTNAME=gateway.test OPENCTEM_ADMIN_SITE=port "$@" \
 		sh "$src/entrypoint.sh" sh -c 'printf "%s|%s|%s" "$OPENCTEM_ADMIN_RELAY_DENY" "$OPENCTEM_ADMIN_HOST_PEERS" "$OPENCTEM_ADMIN_TRUSTED_PEERS"' 2>"$root/err"
