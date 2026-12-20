@@ -1188,6 +1188,36 @@ func (r *FindingRepository) PentestFindingPublishedToClient(ctx context.Context,
 
 var _ vulnerability.PentestPublicationReader = (*FindingRepository)(nil)
 
+// PentestFindingsNotPublishedToClient counts the given findings that are not
+// pentest findings of the tenant's campaign published to its client: a
+// finding that is missing, in another tenant or campaign, not a pentest
+// finding, or not published counts.
+func (r *FindingRepository) PentestFindingsNotPublishedToClient(ctx context.Context, tenantID, campaignID shared.ID, findingIDs []shared.ID) (int, error) {
+	if len(findingIDs) == 0 {
+		return 0, nil
+	}
+	ids := make([]string, 0, len(findingIDs))
+	for _, id := range findingIDs {
+		ids = append(ids, id.String())
+	}
+	var published int
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM findings f
+		 WHERE f.tenant_id = $1 AND f.pentest_campaign_id = $2 AND f.source = 'pentest'
+		   AND f.id = ANY($3::uuid[]) AND `+campaignaccess.PublishedToClientSQL("f"),
+		tenantID.String(), campaignID.String(), pq.StringArray(ids)).Scan(&published)
+	if err != nil {
+		return 0, fmt.Errorf("count unpublished pentest findings: %w", err)
+	}
+	distinct := map[string]struct{}{}
+	for _, id := range ids {
+		distinct[id] = struct{}{}
+	}
+	return len(distinct) - published, nil
+}
+
+var _ vulnerability.PentestPublicationBatchReader = (*FindingRepository)(nil)
+
 // GetByID retrieves a finding by ID.
 // Security: Requires tenantID to prevent cross-tenant data access (IDOR prevention).
 func (r *FindingRepository) GetByID(ctx context.Context, tenantID, id shared.ID) (*vulnerability.Finding, error) {
