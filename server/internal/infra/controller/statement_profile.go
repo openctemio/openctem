@@ -35,6 +35,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"AssetDomainMembershipController":    SQLLong, // queue batch: SET LOCAL statement_timeout 60s in ProcessQueue
 	"AssetPortsController":               SQLLong, // queue batch: SET LOCAL statement_timeout 30s in ProcessQueue
 	"AssetHealthController":              SQLLong, // batch: SET LOCAL statement_timeout 30s in RefreshBatch
+	"OwnerConfirmationController":        SQLLong, // one tenant pass: SET LOCAL statement_timeout 60s in Run
 	"DashboardFactReconcileController":   SQLLong, // full run steps, partition upkeep
 
 	"VulnFeedImportController":            SQLLong,  // CVE corpus chunks and bundle finish

@@ -146,6 +146,10 @@ func registerTenantRoutes(
 		r.PUT("/settings/asset-lifecycle", h.UpdateAssetLifecycleSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite))
 		r.POST("/settings/asset-lifecycle/dry-run", h.DryRunAssetLifecycle, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite))
 
+		// Owner confirmation policy (admin+).
+		r.GET("/settings/owner-confirmation", h.GetOwnerConfirmationSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsRead))
+		r.PUT("/settings/owner-confirmation", h.UpdateOwnerConfirmationSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite))
+
 		// Risk scoring settings (admin+)
 		r.GET("/settings/risk-scoring", h.GetRiskScoringSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsRead))
 		r.PATCH("/settings/risk-scoring", h.UpdateRiskScoringSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite), requireStepUpSensitive())

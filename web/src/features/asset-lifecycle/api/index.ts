@@ -5,7 +5,12 @@ import { get, put, post, del } from '@/lib/api/client'
 import { handleApiError } from '@/lib/api/error-handler'
 import { usePermissions, Permission } from '@/lib/permissions'
 import { useTenant } from '@/context/tenant-provider'
-import type { AssetLifecycleSettings, LifecycleRunReport, SnoozeRequest } from '../types'
+import type {
+  AssetLifecycleSettings,
+  LifecycleRunReport,
+  OwnerConfirmationSettings,
+  SnoozeRequest,
+} from '../types'
 
 const defaultConfig: SWRConfiguration = {
   revalidateOnFocus: false,
@@ -92,4 +97,29 @@ export async function snoozeAssetLifecycle(assetID: string, payload: SnoozeReque
  */
 export async function unsnoozeAssetLifecycle(assetID: string): Promise<void> {
   await del<void>(snoozeEndpoint(assetID))
+}
+
+function ownerConfirmationEndpoint(tenantID: string): string {
+  return `/api/v1/tenants/${tenantID}/settings/owner-confirmation`
+}
+
+/** The tenant's owner confirmation policy (administrators). */
+export function useOwnerConfirmationSettings(config?: SWRConfiguration) {
+  const { currentTenant } = useTenant()
+  const { can } = usePermissions()
+  const canRead = can(Permission.TeamUpdate)
+  const key = currentTenant && canRead ? ownerConfirmationEndpoint(currentTenant.id) : null
+  return useSWR<OwnerConfirmationSettings>(
+    key,
+    (url: string) => get<OwnerConfirmationSettings>(url),
+    { ...defaultConfig, ...config }
+  )
+}
+
+/** Saves the owner confirmation policy; the server audits the change. */
+export async function updateOwnerConfirmationSettings(
+  tenantID: string,
+  payload: OwnerConfirmationSettings
+): Promise<OwnerConfirmationSettings> {
+  return put<OwnerConfirmationSettings>(ownerConfirmationEndpoint(tenantID), payload)
 }

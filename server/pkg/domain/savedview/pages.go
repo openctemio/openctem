@@ -284,6 +284,8 @@ var PagesWithoutViews = map[string]string{
 	"/assets/attention/missing-details":   noViewsPreset,
 	"/assets/attention/missing-link":      noViewsPreset,
 	"/assets/attention/decide-monitoring": noViewsPreset,
+	"/assets/attention/missing-details":   noViewsPreset,
+	"/assets/attention/missing-link":      noViewsPreset,
 	"/assets/attention/no-owner":          noViewsPreset,
 	"/assets/attention/unscanned":         noViewsPreset,
 	"/assets/attention/validate-primary":  noViewsPreset,

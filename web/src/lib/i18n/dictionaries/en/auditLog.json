@@ -744,6 +744,7 @@
   "auditLog.action.tenant.idle_reminded": "Organization idle reminded",
   "auditLog.action.tenant.license_policy_updated": "Organization license policy updated",
   "auditLog.action.tenant.modules_updated": "Organization modules updated",
+  "auditLog.action.tenant.owner_confirmation_updated": "Owner confirmation settings updated",
   "auditLog.action.tenant.retest_updated": "Organization retest updated",
   "auditLog.action.tenant.risk_scores_recalculated": "Organization risk scores recalculated",
   "auditLog.action.tenant.risk_scoring_updated": "Organization risk scoring updated",
