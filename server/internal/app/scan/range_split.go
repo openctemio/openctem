@@ -210,7 +210,7 @@ func (s *Service) splitRangeTargets(ctx context.Context, in *DispatchTargetsInpu
 		}
 		return kept, nil
 	}
-	excluded, err := src.ExcludedAddressSet(ctx, in.TenantID.String())
+	excluded, err := excludedAddressSet(ctx, src, in.TenantID)
 	if err != nil {
 		return nil, fmt.Errorf("scope exclusion check failed, nothing dispatched: %w", err)
 	}
@@ -370,7 +370,7 @@ func (s *Service) JobExclusions(ctx context.Context, tenantID shared.ID, targets
 	if !ok {
 		return nil, nil
 	}
-	excluded, err := src.ExcludedAddressSet(ctx, tenantID.String())
+	excluded, err := excludedAddressSet(ctx, src, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("scope exclusion check failed, nothing dispatched: %w", err)
 	}

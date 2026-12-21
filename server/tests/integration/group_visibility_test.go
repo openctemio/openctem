@@ -476,7 +476,7 @@ func TestVisibility_UnitWithAssetsBelowIsNotWritable(t *testing.T) {
 	if _, err := f.unitSvc.Update(ctx, assetapp.UpdateBusinessUnitInput{TenantID: tenant.String(), ID: retail, Name: "Retail", Criticality: &critical}); !errors.Is(err, shared.ErrNotFound) {
 		t.Errorf("it updates Retail: %v, want not found", err)
 	}
-	if err := f.unitSvc.AddAsset(ctx, tenant.String(), retail, firstAsset(t, f, "w")); !errors.Is(err, shared.ErrNotFound) {
+	if err := f.unitSvc.AddAsset(ctx, tenant.String(), retail, firstAsset(t, f, "w"), true); !errors.Is(err, shared.ErrNotFound) {
 		t.Errorf("it adds w to Retail: %v, want not found", err)
 	}
 	if _, err := f.unitSvc.Delete(ctx, tenant.String(), retail); !errors.Is(err, shared.ErrNotFound) {
