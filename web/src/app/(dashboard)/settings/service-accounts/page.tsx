@@ -220,7 +220,7 @@ function AccountKeysSheet({
             <SheetDescription>
               {t(
                 'settings.serviceAccounts.keysDescription',
-                "A key acts as this service account: it carries only the scopes you give it that the account also holds, sees only the account's assets, and is read-only."
+                "A key acts as this service account: it carries only the scopes you give it that the account also holds, sees only the account's assets, and is read-only, or import only."
               )}
             </SheetDescription>
           </SheetHeader>
@@ -261,9 +261,15 @@ function AccountKeysSheet({
                             </>
                           )}
                         </p>
-                        <p className="text-cap font-mono text-muted-foreground [overflow-wrap:anywhere]">
-                          {k.scopes.join(' ')}
-                        </p>
+                        {k.access === 'import' ? (
+                          <p className="text-cap text-muted-foreground">
+                            {t('settings.apiKeys.access.import', 'Import only')}
+                          </p>
+                        ) : (
+                          <p className="text-cap font-mono text-muted-foreground [overflow-wrap:anywhere]">
+                            {k.scopes.join(' ')}
+                          </p>
+                        )}
                       </div>
                       <DataTableRowActions
                         title={keyName}
@@ -302,6 +308,7 @@ function AccountKeysSheet({
           'Only scopes you hold yourself can be given. The secret is shown once.'
         )}
         namePlaceholder={t('settings.serviceAccounts.keyNamePlaceholder', 'Production connector')}
+        allowImport
       />
       <RevealKeyDialog value={newKey} onClose={() => setNewKey('')} />
       <ConfirmDialog

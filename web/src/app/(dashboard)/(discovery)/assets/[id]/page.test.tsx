@@ -63,6 +63,9 @@ vi.mock('@/features/exploration/components/asset-next-steps', () => ({
 vi.mock('@/features/assets/components/classification-badges', () => ({
   ClassificationBadges: () => null,
 }))
+vi.mock('@/features/assets/components/asset-services-section', () => ({
+  AssetServicesSection: () => null,
+}))
 vi.mock('@/features/assets/components/resolved-ports-section', () => ({
   hasResolvedPorts: (type: string) => type === 'domain' || type === 'subdomain',
   ResolvedPortsSection: () => <section>resolved-ports</section>,

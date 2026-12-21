@@ -3,12 +3,15 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/openctemio/ctis/v2/importer"
 
 	"github.com/openctemio/openctem/server/internal/app/apikey"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
 	"github.com/openctemio/openctem/server/pkg/domain/serviceaccount"
 )
 
@@ -110,8 +113,14 @@ func (h *ServiceAccountHandler) CreateKey(w http.ResponseWriter, r *http.Request
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 		return
 	}
-	if len(req.Scopes) == 0 {
+	importKey := req.Access == string(apikeydom.AccessImport)
+	if importKey && !validImportFormat(req.ImportFormat) {
+		apierror.BadRequest("Unknown format; use a format name such as ctis or sarif, or mapping:<name>").WriteJSON(w)
+		return
+	}
+	if len(req.Scopes) == 0 && !importKey {
 		// A key with no scope can do nothing; refuse rather than mint dead weight.
+		// An import key's rights are fixed by the server.
 		apierror.BadRequest("Select at least one scope").WriteJSON(w)
 		return
 	}
@@ -130,14 +139,19 @@ func (h *ServiceAccountHandler) CreateKey(w http.ResponseWriter, r *http.Request
 	accountID := account.ID.String()
 	tenantID := middleware.MustGetTenantID(ctx)
 	result, err := h.keys.Create(ctx, apikey.CreateInput{
-		TenantID:      tenantID,
-		UserID:        accountID,
-		Name:          req.Name,
-		Description:   req.Description,
-		Scopes:        req.Scopes,
-		RateLimit:     req.RateLimit,
-		ExpiresInDays: req.ExpiresInDays,
-		CreatedBy:     middleware.GetUserID(ctx),
+		TenantID:           tenantID,
+		UserID:             accountID,
+		Name:               req.Name,
+		Description:        req.Description,
+		Scopes:             req.Scopes,
+		RateLimit:          req.RateLimit,
+		ExpiresInDays:      req.ExpiresInDays,
+		CreatedBy:          middleware.GetUserID(ctx),
+		Access:             req.Access,
+		ImportAssetGroupID: req.ImportAssetGroupID,
+		ImportFormat:       req.ImportFormat,
+		ForServiceAccount:  true,
+		CallerIsAdmin:      middleware.IsAdmin(ctx),
 		// Nobody mints a key carrying a scope they do not hold themselves.
 		CallerHolds:  func(scope string) bool { return middleware.HasPermission(ctx, scope) },
 		AuditContext: apiKeyAuditContext(r, tenantID),
@@ -174,4 +188,19 @@ func (h *ServiceAccountHandler) DeleteKey(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// validImportFormat reports whether f is an acceptable import format limit:
+// empty (any format), mapping:<name>, or a format the importer knows.
+func validImportFormat(f string) bool {
+	if f == "" {
+		return true
+	}
+	if !apikey.ValidImportFormat(f) {
+		return false
+	}
+	if strings.HasPrefix(f, "mapping:") {
+		return true
+	}
+	return importer.Format(f).IsValid()
 }

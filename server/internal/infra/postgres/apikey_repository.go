@@ -38,9 +38,10 @@ func (r *APIKeyRepository) Create(ctx context.Context, key *apikey.APIKey) error
 		INSERT INTO api_keys (
 			id, tenant_id, user_id, name, description,
 			key_hash, key_prefix, scopes, rate_limit,
-			status, expires_at, created_by, created_at, updated_at, key_pepper_id
+			status, expires_at, created_by, created_at, updated_at, key_pepper_id,
+			access, import_asset_group_id, import_format
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
 		)
 	`
 
@@ -70,6 +71,9 @@ func (r *APIKeyRepository) Create(ctx context.Context, key *apikey.APIKey) error
 		key.CreatedAt(),
 		key.UpdatedAt(),
 		r.value(),
+		string(key.Access()),
+		nullableIDString(key.ImportAssetGroupID()),
+		nullableString(key.ImportFormat()),
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -86,7 +90,8 @@ func (r *APIKeyRepository) GetByID(ctx context.Context, id, tenantID apikey.ID) 
 		SELECT id, tenant_id, user_id, name, description,
 			key_hash, key_prefix, scopes, COALESCE(rate_limit, 1000) AS rate_limit,
 			status, expires_at, last_used_at, last_used_ip, use_count,
-			created_by, created_at, updated_at, revoked_at, revoked_by
+			created_by, created_at, updated_at, revoked_at, revoked_by,
+			access, import_asset_group_id, import_format
 		FROM api_keys WHERE id = $1 AND tenant_id = $2
 	`
 	row := r.db.QueryRowContext(ctx, query, id.String(), tenantID.String())
@@ -99,7 +104,8 @@ func (r *APIKeyRepository) GetByHash(ctx context.Context, hash string) (*apikey.
 		SELECT id, tenant_id, user_id, name, description,
 			key_hash, key_prefix, scopes, COALESCE(rate_limit, 1000) AS rate_limit,
 			status, expires_at, last_used_at, last_used_ip, use_count,
-			created_by, created_at, updated_at, revoked_at, revoked_by
+			created_by, created_at, updated_at, revoked_at, revoked_by,
+			access, import_asset_group_id, import_format
 		FROM api_keys WHERE key_hash = $1
 	`
 	row := r.db.QueryRowContext(ctx, query, hash)
@@ -215,6 +221,7 @@ func (r *APIKeyRepository) List(ctx context.Context, filter apikey.Filter) (apik
 			k.key_hash, k.key_prefix, k.scopes, COALESCE(k.rate_limit, 1000) AS rate_limit,
 			k.status, k.expires_at, k.last_used_at, k.last_used_ip, k.use_count,
 			k.created_by, k.created_at, k.updated_at, k.revoked_at, k.revoked_by,
+			k.access, k.import_asset_group_id, k.import_format,
 			COALESCE(NULLIF(u.name, ''), u.email), u.kind
 		%s
 		%s
@@ -347,6 +354,9 @@ func (r *APIKeyRepository) scanAPIKey(row *sql.Row) (*apikey.APIKey, error) {
 		createdAt, updatedAt  time.Time
 		revokedAt             sql.NullTime
 		revokedBy             sql.NullString
+		access                sql.NullString
+		importGroupID         sql.NullString
+		importFormat          sql.NullString
 	)
 
 	err := scanNullAsZero(row,
@@ -354,6 +364,7 @@ func (r *APIKeyRepository) scanAPIKey(row *sql.Row) (*apikey.APIKey, error) {
 		&keyHash, &keyPrefix, &scopes, &rateLimit,
 		&status, &expiresAt, &lastUsedAt, &lastUsedIP, &useCount,
 		&createdBy, &createdAt, &updatedAt, &revokedAt, &revokedBy,
+		&access, &importGroupID, &importFormat,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -362,10 +373,14 @@ func (r *APIKeyRepository) scanAPIKey(row *sql.Row) (*apikey.APIKey, error) {
 		return nil, fmt.Errorf("scan api key: %w", err)
 	}
 
-	return r.reconstruct(id, tenantID, userID, name, description.String,
+	key, err := r.reconstruct(id, tenantID, userID, name, description.String,
 		keyHash, keyPrefix, []string(scopes), rateLimit, status,
 		expiresAt, lastUsedAt, lastUsedIP, useCount,
 		createdBy, createdAt, updatedAt, revokedAt, revokedBy)
+	if err != nil {
+		return nil, err
+	}
+	return withImportAccess(key, access, importGroupID, importFormat), nil
 }
 
 func (r *APIKeyRepository) scanAPIKeyRow(rows *sql.Rows, extra ...any) (*apikey.APIKey, error) {
@@ -384,6 +399,9 @@ func (r *APIKeyRepository) scanAPIKeyRow(rows *sql.Rows, extra ...any) (*apikey.
 		createdAt, updatedAt  time.Time
 		revokedAt             sql.NullTime
 		revokedBy             sql.NullString
+		access                sql.NullString
+		importGroupID         sql.NullString
+		importFormat          sql.NullString
 	)
 
 	dest := append([]any{
@@ -391,16 +409,21 @@ func (r *APIKeyRepository) scanAPIKeyRow(rows *sql.Rows, extra ...any) (*apikey.
 		&keyHash, &keyPrefix, &scopes, &rateLimit,
 		&status, &expiresAt, &lastUsedAt, &lastUsedIP, &useCount,
 		&createdBy, &createdAt, &updatedAt, &revokedAt, &revokedBy,
+		&access, &importGroupID, &importFormat,
 	}, extra...)
 	err := scanNullAsZero(rows, dest...)
 	if err != nil {
 		return nil, fmt.Errorf("scan api key row: %w", err)
 	}
 
-	return r.reconstruct(id, tenantID, userID, name, description.String,
+	key, err := r.reconstruct(id, tenantID, userID, name, description.String,
 		keyHash, keyPrefix, []string(scopes), rateLimit, status,
 		expiresAt, lastUsedAt, lastUsedIP, useCount,
 		createdBy, createdAt, updatedAt, revokedAt, revokedBy)
+	if err != nil {
+		return nil, err
+	}
+	return withImportAccess(key, access, importGroupID, importFormat), nil
 }
 
 func (r *APIKeyRepository) reconstruct(
@@ -554,4 +577,19 @@ func (r *APIKeyRepository) MarkExpiryNoticed(ctx context.Context, tenantID, id s
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
+}
+
+// withImportAccess restores a key's access and import limits from its row.
+// An unreadable group id on an import key keeps the key limited to a group
+// that matches nothing (fail closed), never unlimited.
+func withImportAccess(key *apikey.APIKey, access, groupID, format sql.NullString) *apikey.APIKey {
+	var gid *shared.ID
+	if groupID.Valid {
+		g, err := shared.IDFromString(groupID.String)
+		if err != nil {
+			g = shared.ID{}
+		}
+		gid = &g
+	}
+	return key.WithImportAccess(apikey.Access(access.String), gid, format.String)
 }

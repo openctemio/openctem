@@ -86,6 +86,10 @@ type Request struct {
 	Actor ingest.ActorScope
 	// ActorUserID is the uploader, recorded as the producer of the import.
 	ActorUserID *shared.ID
+	// APIKeyID and APIKeyName name the API key the upload was sent with
+	// (empty for a person's session), for the audit record.
+	APIKeyID   string
+	APIKeyName string
 	// DryRun parses and counts; nothing is written.
 	DryRun bool
 	// CanApprove: the uploader holds findings:approve. Without it a VEX

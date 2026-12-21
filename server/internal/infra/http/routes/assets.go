@@ -300,6 +300,9 @@ func registerScopeRoutes(
 	router.Group("/api/v1/scope/targets", func(r Router) {
 		// Read operations
 		r.GET("/", h.ListTargets, middleware.Require(permission.ScopeRead))
+		// The providers whose shared addresses the entries name (the list's
+		// shared provider filter, ?provider=).
+		r.GET("/providers", h.ListTargetProviders, middleware.Require(permission.ScopeRead))
 		r.GET("/{id}", h.GetTarget, middleware.Require(permission.ScopeRead))
 
 		// Write operations
@@ -333,6 +336,12 @@ func registerScopeRoutes(
 		// service (once per batch, as a single add does).
 		r.POST("/bulk", h.BulkCreateTargets, middleware.Require(permission.ScopeWrite))
 		r.POST("/bulk/delete", h.BulkDeleteTargets, middleware.Require(permission.ScopeDelete))
+		// One action on many entries: each entry through its single-change
+		// service call (same rules); a widening batch asks step-up once,
+		// before any entry changes. Per-entry results, audited with a batch
+		// id. The preview counts the visible assets it moves; read-only.
+		r.POST("/bulk/actions", h.BulkTargetAction, middleware.Require(permission.ScopeWrite))
+		r.POST("/bulk/preview", h.PreviewBulkTargetAction, middleware.Require(permission.ScopeRead))
 
 		// Delete operations
 		r.DELETE("/{id}", h.DeleteTarget, middleware.Require(permission.ScopeDelete))

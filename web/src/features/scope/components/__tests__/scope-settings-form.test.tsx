@@ -38,7 +38,8 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
-const { ScopeSettingsForm, effectiveApprovalsFor } = await import('../scope-settings-form')
+const { ScopeSettingsForm, effectiveApprovalsFor, wideningIsGated } =
+  await import('../scope-settings-form')
 
 const wrap = (ui: ReactNode) =>
   render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>)
@@ -332,6 +333,39 @@ describe('ScopeSettingsForm', () => {
     wrap(<ScopeSettingsForm settings={settings} />)
     expect(screen.queryByRole('button', { name: /Save changes/ })).not.toBeInTheDocument()
     for (const sw of screen.getAllByRole('switch')) expect(sw).toBeDisabled()
+  })
+
+  it('never shows a chosen approval count that guards nothing', () => {
+    // Scan approval Off: widening applies at once, whatever count is stored.
+    wrap(
+      <ScopeSettingsForm
+        settings={
+          {
+            ...settings,
+            widening_approvals: 2,
+            effective_widening_approvals: 0,
+            approval_policy: { scan_approval: 'off', entries_need_approval: false },
+          } as unknown as typeof settings
+        }
+      />
+    )
+    expect(screen.queryByRole('combobox', { name: 'Approvals for widening' })).toBeNull()
+    expect(screen.queryByText('Two approvers')).toBeNull()
+    expect(screen.getByText('None: changes apply at once')).toBeInTheDocument()
+    expect(screen.getByText('Applies at once')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Change in Scan approval' })).toHaveAttribute(
+      'href',
+      '/settings/scanning/scan-approval'
+    )
+  })
+
+  it('offers the approval count only under Strict scan approval', () => {
+    expect(wideningIsGated({ scan_approval: 'strict' })).toBe(true)
+    expect(wideningIsGated({ scan_approval: 'on' })).toBe(false)
+    expect(wideningIsGated({ scan_approval: 'off', entries_need_approval: false })).toBe(false)
+    expect(wideningIsGated({ scan_approval: 'off', entries_need_approval: true })).toBe(true)
+    // An older server without the policy: keep the control.
+    expect(wideningIsGated(undefined)).toBe(true)
   })
 
   it('computes the approvals hint the way the server does', () => {

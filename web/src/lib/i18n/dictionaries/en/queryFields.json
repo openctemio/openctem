@@ -24,6 +24,7 @@
   "queryFields.assets.freshness": "Stale or never scanned",
   "queryFields.assets.has_findings": "Has open findings",
   "queryFields.assets.has_owner": "Has an owner",
+  "queryFields.assets.health": "Missing details or a link its type should have",
   "queryFields.assets.id": "This asset's own identifier",
   "queryFields.assets.internet_facing": "Reachable from the internet",
   "queryFields.assets.ip": "Address or range, e.g. ip=10.0.0.0/8",

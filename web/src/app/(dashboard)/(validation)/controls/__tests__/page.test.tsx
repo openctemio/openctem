@@ -41,6 +41,9 @@ vi.mock('@/lib/permissions', () => ({
 vi.mock('@/features/controls/components/link-assets-dialog', () => ({
   LinkAssetsDialog: () => null,
 }))
+vi.mock('@/features/controls/components/link-findings-dialog', () => ({
+  LinkFindingsDialog: () => null,
+}))
 
 /**
  * The vocabulary the database actually accepts, copied from the CHECK

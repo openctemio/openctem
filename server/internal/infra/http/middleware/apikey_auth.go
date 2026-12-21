@@ -25,7 +25,40 @@ import (
 const (
 	APIKeyIDKey     logger.ContextKey = "api_key_id"
 	APIKeyPrefixKey logger.ContextKey = "api_key_prefix"
+	// APIKeyNameKey is the authenticated key's name (for audit records).
+	APIKeyNameKey logger.ContextKey = "api_key_name"
+	// apiKeyImportKey carries an import-only key's limits (*APIKeyImport).
+	apiKeyImportKey logger.ContextKey = "api_key_import"
 )
+
+// APIKeyImport is what an import-only key may do on the upload route: its
+// asset group limit ("" none) and format limit ("" any). Read from the
+// stored key on every request, never from the request.
+type APIKeyImport struct {
+	AssetGroupID string
+	Format       string
+}
+
+// GetAPIKeyImport returns the import-only key's limits, or nil when the
+// request was not authenticated by an import-only key.
+func GetAPIKeyImport(ctx context.Context) *APIKeyImport {
+	if v, ok := ctx.Value(apiKeyImportKey).(*APIKeyImport); ok {
+		return v
+	}
+	return nil
+}
+
+// IsImportOnlyAPIKey reports whether the request was authenticated by an
+// import-only key.
+func IsImportOnlyAPIKey(ctx context.Context) bool { return GetAPIKeyImport(ctx) != nil }
+
+// GetAPIKeyName returns the authenticated key's name, or "".
+func GetAPIKeyName(ctx context.Context) string {
+	if v, ok := ctx.Value(APIKeyNameKey).(string); ok {
+		return v
+	}
+	return ""
+}
 
 // AuthProviderAPIKey is the AuthProviderKey value for a request authenticated
 // by a tenant `oct_` API key.
@@ -141,6 +174,10 @@ func (m *APIKeyAuthMiddleware) Handler(next http.Handler) http.Handler {
 		if !ok {
 			return
 		}
+		if IsImportOnlyAPIKey(ctx) {
+			apierror.Forbidden(importOnlyRefusal).WriteJSON(w)
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -157,7 +194,11 @@ func (m *APIKeyAuthMiddleware) Handler(next http.Handler) http.Handler {
 //     management, the user's own /me surface, the admin console), before the
 //     key is even looked up.
 //   - is read-only: only GET, HEAD and OPTIONS are served. Keys were scoped for
-//     the read-only MCP server, and whether they may write is an open decision.
+//     the read-only MCP server.
+//   - from an import-only key (a service account's key with access "import")
+//     is served only on the routes ImportKeyRouteAllowed lists (send a
+//     finding upload, read its result) and refused everywhere else, reads
+//     included: fail closed, an explicit allow-list.
 //
 // Because the key comes from a header a cross-site page cannot set, a key
 // request is not an ambient-credential request and needs no CSRF token. It is
@@ -182,6 +223,15 @@ func (m *APIKeyAuthMiddleware) OrJWT(jwtAuth func(http.Handler) http.Handler) fu
 			}
 			ctx, ok := m.authenticate(w, r, raw, scangov.OriginAPIKey)
 			if !ok {
+				return
+			}
+			if IsImportOnlyAPIKey(ctx) {
+				if !ImportKeyRouteAllowed(r.Method, r.URL.Path) ||
+					(r.URL.RawPath != "" && !ImportKeyRouteAllowed(r.Method, r.URL.RawPath)) {
+					apierror.Forbidden(importOnlyRefusal).WriteJSON(w)
+					return
+				}
+				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
 			if !isSafeMethod(r.Method) {
@@ -222,6 +272,14 @@ func (m *APIKeyAuthMiddleware) authenticate(w http.ResponseWriter, r *http.Reque
 	ctx = context.WithValue(ctx, TenantIDKey, key.TenantID().String())
 	ctx = context.WithValue(ctx, APIKeyIDKey, key.ID().String())
 	ctx = context.WithValue(ctx, APIKeyPrefixKey, key.KeyPrefix())
+	ctx = context.WithValue(ctx, APIKeyNameKey, key.Name())
+	if key.ImportOnly() {
+		lim := &APIKeyImport{Format: key.ImportFormat()}
+		if g := key.ImportAssetGroupID(); g != nil {
+			lim.AssetGroupID = g.String()
+		}
+		ctx = context.WithValue(ctx, apiKeyImportKey, lim)
+	}
 	ctx = context.WithValue(ctx, AuthProviderKey, AuthProviderAPIKey)
 	ctx = scangov.WithOrigin(ctx, origin)
 	if uid := key.UserID(); uid != nil {
@@ -238,6 +296,55 @@ func (m *APIKeyAuthMiddleware) authenticate(w http.ResponseWriter, r *http.Reque
 		ctx = logger.ToContext(ctx, ctxLogger.WithContext(ctx))
 	}
 	return ctx, true
+}
+
+// importOnlyRefusal answers an import-only key outside its allow-list.
+const importOnlyRefusal = "This key can only send imports"
+
+// importKeyBase is the finding upload route.
+const importKeyBase = "/api/v1/findings/imports"
+
+// ImportKeyRouteAllowed reports whether an import-only key may call method
+// on urlPath. The list is explicit and closed: sending a finding upload
+// (POST /api/v1/findings/imports) and reading one upload's result (GET
+// /api/v1/findings/imports/{id}/result, the receipt reads stay limited to
+// the key's own uploads by the handler). Everything else, every other read
+// included, is refused. The path is cleaned first, so "//", "." and ".."
+// segments cannot step around it.
+func ImportKeyRouteAllowed(method, urlPath string) bool {
+	p := path.Clean("/" + urlPath)
+	switch method {
+	case http.MethodPost:
+		return p == importKeyBase
+	case http.MethodGet:
+		rest, ok := strings.CutPrefix(p, importKeyBase+"/")
+		if !ok {
+			return false
+		}
+		id, tail, ok := strings.Cut(rest, "/")
+		return ok && tail == "result" && validReceiptSegment(id)
+	}
+	return false
+}
+
+// ImportKeyRoutes lists the allow-list as "METHOD pattern", for tests and
+// docs.
+func ImportKeyRoutes() []string {
+	return []string{"POST " + importKeyBase, "GET " + importKeyBase + "/{id}/result"}
+}
+
+// validReceiptSegment accepts one path segment of an id's characters.
+func validReceiptSegment(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		hex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if c != '-' && !hex {
+			return false
+		}
+	}
+	return true
 }
 
 // apiKeyDeniedPrefixes are the REST areas an API key may never reach, even

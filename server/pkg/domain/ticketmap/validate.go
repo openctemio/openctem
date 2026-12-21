@@ -181,22 +181,57 @@ func Validate(kind ObjectKind, s Spec, meta *ProjectMeta) []Issue {
 	}
 
 	if meta != nil {
-		for _, f := range meta.Fields {
-			if f.Required && !f.HasDefault && !alwaysSent[f.ID] && f.ID != "summary" {
-				if _, ok := outTargets[f.ID]; !ok {
-					add(IssueError, "required_unmapped", "", f.ID, fmt.Sprintf("required field %q has no mapping", f.Name), P{paramName: f.Name})
-				}
-			}
-		}
-		if _, ok := outTargets["summary"]; !ok {
-			add(IssueInfo, "summary_default", "", "summary", "no summary row: the default summary is used", nil)
-		}
+		out = append(out, coverageIssues(kind, s, *meta)...)
 	}
 
+	out = dropShadowed(out)
 	out = append(out, dedupIssues(outTargets)...)
 	out = append(out, validateStatus(kind, s.Status, meta)...)
 	sort.SliceStable(out, func(i, j int) bool { return sevRank(out[i].Severity) < sevRank(out[j].Severity) })
 	return stable(out)
+}
+
+// coverageIssues reports the required fields FieldStates marks as needing
+// the admin. A required field blocked by the data level replaces the row's
+// "minimized" warning: the tracker would get it empty and refuse the issue.
+func coverageIssues(kind ObjectKind, s Spec, meta ProjectMeta) []Issue {
+	var out []Issue
+	for _, st := range FieldStates(kind, s, meta) {
+		if st.State != FieldNeedsYou {
+			continue
+		}
+		if st.Reason == ReasonMinimized {
+			out = append(out, Issue{Severity: IssueError, Code: "required_minimized", RowID: st.RowID, FieldID: st.FieldID,
+				Message: fmt.Sprintf("required field %q gets no data: %q is above the data level %q", st.Name, st.Attr, s.Minimization),
+				Params:  P{paramName: st.Name, paramAttr: st.Attr, paramLevel: string(s.Minimization)}})
+			continue
+		}
+		out = append(out, Issue{Severity: IssueError, Code: "required_unmapped", FieldID: st.FieldID,
+			Message: fmt.Sprintf("required field %q has no mapping", st.Name), Params: P{paramName: st.Name}})
+	}
+	return out
+}
+
+// dropShadowed removes a row's "minimized" warning when the same row has a
+// required_minimized error.
+func dropShadowed(issues []Issue) []Issue {
+	blocked := map[string]bool{}
+	for _, i := range issues {
+		if i.Code == "required_minimized" {
+			blocked[i.RowID] = true
+		}
+	}
+	if len(blocked) == 0 {
+		return issues
+	}
+	out := issues[:0]
+	for _, i := range issues {
+		if i.Code == "minimized" && blocked[i.RowID] {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
 }
 
 func sevRank(s string) int {
@@ -399,11 +434,94 @@ func validateStatus(kind ObjectKind, m StatusMap, meta *ProjectMeta) []Issue {
 		}
 	}
 	for _, s := range wf.Statuses {
-		if _, mapped := m.IntentFor(StatusEvent{StatusID: s.ID, Category: s.Category}); !mapped {
+		intent, mapped := m.IntentFor(StatusEvent{StatusID: s.ID, Category: s.Category})
+		switch {
+		case !mapped && s.Category == CategoryDone:
+			out = append(out, Issue{Severity: IssueWarning, Code: "done_status_unmapped", State: s.ID,
+				Message: fmt.Sprintf("done status %q has no rule: moving an issue there changes nothing and leaves a note; choose what it means", s.Name),
+				Params:  P{paramStatus: s.Name}})
+		case !mapped:
 			out = append(out, Issue{Severity: IssueInfo, Code: "status_unmapped", State: s.ID,
 				Message: fmt.Sprintf("status %q has no inbound rule: moving an issue there does nothing", s.Name),
 				Params:  P{paramStatus: s.Name}})
+		case s.Category == CategoryDone && intent == IntentFixClaim && !ownRule(m, s.ID) && !clearlyFixed(s.Name):
+			// Only a rule for every done status says "fixed" here: False
+			// Positive, Risk Accepted or "Closed" would claim a fix.
+			out = append(out, Issue{Severity: IssueWarning, Code: "done_counts_as_fix", State: s.ID,
+				Message: fmt.Sprintf("done status %q counts as a fix through the rule for every done status; map it on its own", s.Name),
+				Params:  P{paramStatus: s.Name}})
 		}
+	}
+	out = append(out, resolutionIssues(kind, m, wf)...)
+	return out
+}
+
+// ownRule reports whether a rule names the status itself (any resolution).
+func ownRule(m StatusMap, statusID string) bool {
+	for _, r := range m.Inbound {
+		if r.StatusID == statusID && r.Resolution == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func clearlyFixed(name string) bool {
+	i, ok := DoneMeaning(name)
+	return ok && i == IntentFixClaim
+}
+
+// resolutionIssues reports a close that would leave the resolution empty:
+// the transition into a mapped done status offers the resolution field but
+// the target sets none, or no transition into a done status offers it at
+// all (closed issues then stay unresolved in the tracker).
+func resolutionIssues(kind ObjectKind, m StatusMap, wf Workflow) []Issue {
+	if len(wf.Resolutions) == 0 {
+		return nil
+	}
+	// offers reports whether a transition into the status offers the
+	// resolution field, and whether it is optional there (a required one
+	// left empty already fails as unreachable).
+	offers := func(statusID string) (offered, optional bool) {
+		for _, t := range wf.Transitions {
+			if t.To != statusID {
+				continue
+			}
+			for _, f := range t.Fields {
+				if f.ID == ResolutionFieldID {
+					offered = true
+					optional = optional || !f.Required
+				}
+			}
+		}
+		return offered, optional
+	}
+	var out []Issue
+	anyDone, anyOffers := false, false
+	for _, st := range OutboundStates(kind) {
+		t, ok := m.Outbound[st]
+		if !ok {
+			continue
+		}
+		target, ok := wf.Status(t.StatusID)
+		if !ok || target.Category != CategoryDone {
+			continue
+		}
+		anyDone = true
+		offered, optional := offers(t.StatusID)
+		if !offered {
+			continue
+		}
+		anyOffers = true
+		if t.Resolution == "" && optional {
+			out = append(out, Issue{Severity: IssueWarning, Code: "resolution_unset", State: st,
+				Message: fmt.Sprintf("%s → %s: the transition offers a resolution but none is set; the issue closes unresolved", st, statusLabel(t)),
+				Params:  P{paramState: st, paramStatus: statusLabel(t)}})
+		}
+	}
+	if anyDone && !anyOffers && len(wf.Transitions) > 0 {
+		out = append(out, Issue{Severity: IssueWarning, Code: "resolution_never_set",
+			Message: "no transition into a done status sets a resolution: closed issues stay unresolved in the tracker"})
 	}
 	return out
 }

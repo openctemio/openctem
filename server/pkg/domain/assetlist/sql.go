@@ -88,19 +88,9 @@ const scopeInternetTypes = `('domain', 'subdomain', 'ip_address', 'service', 'ap
 func ScopeStatusSQL(a string) string {
 	h, i, n := "sh.host", "sh.ip", "lower("+a+".name)"
 	return `(SELECT CASE
-		WHEN EXISTS (SELECT 1 FROM asset_attributions srj
-		             WHERE srj.asset_id = ` + a + `.id AND srj.tenant_id = ` + a + `.tenant_id AND srj.state = 'rejected')
-		  OR EXISTS (SELECT 1 FROM scope_exclusions se
-		             WHERE se.tenant_id = ` + a + `.tenant_id AND se.status = 'active' AND se.approved_at IS NOT NULL
-		               AND (se.expires_at IS NULL OR se.expires_at > now())
-		               AND se.exclusion_type NOT IN ('finding_type', 'scanner', 'path')
-		               AND ` + ScopePatternMatchSQL("se.exclusion_type", "se.pattern", h, i, n) + `)
+		WHEN ` + ScopeExcludedSQL(a, h, i, n) + `
 		  THEN 'excluded'
-		WHEN ` + a + `.asset_type NOT IN ` + scopeInternetTypes + `
-		  OR (` + i + ` IS NOT NULL AND ` + i + ` <<= ANY (ARRAY['10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','127.0.0.0/8','169.254.0.0/16',
-		                     '100.64.0.0/10','0.0.0.0/8','::1/128','fc00::/7','fe80::/10']::inet[]))
-		  OR ` + h + ` = 'localhost' OR ` + h + ` LIKE '%.localhost' OR ` + h + ` LIKE '%.local'
-		  OR ` + h + ` LIKE '%.internal' OR ` + h + ` LIKE '%.lan'
+		WHEN ` + ScopeInternalSQL(a, h, i) + `
 		  THEN 'internal'
 		WHEN EXISTS (SELECT 1 FROM scope_targets st
 		             WHERE st.tenant_id = ` + a + `.tenant_id AND st.status = 'active'
@@ -111,6 +101,63 @@ func ScopeStatusSQL(a string) string {
 		ELSE 'not_covered' END
 	FROM (SELECT hh.host, CASE WHEN pg_input_is_valid(hh.host, 'inet') THEN hh.host::inet END AS ip
 	      FROM (SELECT ` + HostSQL(a) + ` AS host) hh) sh)`
+}
+
+// ScopeExcludedSQL is "the asset (alias a, host h, ip i, lower-case name n)
+// is excluded": the organization marked it not its own, or an active,
+// approved, unexpired exclusion matches it (ScopeStatusSQL's first case).
+func ScopeExcludedSQL(a, h, i, n string) string {
+	return `(EXISTS (SELECT 1 FROM asset_attributions srj
+		             WHERE srj.asset_id = ` + a + `.id AND srj.tenant_id = ` + a + `.tenant_id AND srj.state = 'rejected')
+		  OR EXISTS (SELECT 1 FROM scope_exclusions se
+		             WHERE se.tenant_id = ` + a + `.tenant_id AND se.status = 'active' AND se.approved_at IS NOT NULL
+		               AND (se.expires_at IS NULL OR se.expires_at > now())
+		               AND se.exclusion_type NOT IN ('finding_type', 'scanner', 'path')
+		               AND ` + ScopePatternMatchSQL("se.exclusion_type", "se.pattern", h, i, n) + `))`
+}
+
+// ScopeInternalSQL is "the asset is internal": a type the internet scope
+// does not govern, or a private or internal name (ScopeStatusSQL's second
+// case).
+func ScopeInternalSQL(a, h, i string) string {
+	return `(` + a + `.asset_type NOT IN ` + scopeInternetTypes + `
+		  OR (` + i + ` IS NOT NULL AND ` + i + ` <<= ANY (ARRAY['10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','127.0.0.0/8','169.254.0.0/16',
+		                     '100.64.0.0/10','0.0.0.0/8','::1/128','fc00::/7','fe80::/10']::inet[]))
+		  OR ` + h + ` = 'localhost' OR ` + h + ` LIKE '%.localhost' OR ` + h + ` LIKE '%.local'
+		  OR ` + h + ` LIKE '%.internal' OR ` + h + ` LIKE '%.lan')`
+}
+
+// ScopeEntryNormSQL is the select list that reads a scope entry's pattern
+// (alias e) once into the columns ScopeNormMatchSQL compares: p, wild,
+// root, net, lo, hi. Matching many assets against few entries then costs
+// comparisons only, not a parse of the pattern per asset.
+func ScopeEntryNormSQL(e string) string {
+	p := "lower(rtrim(trim(" + e + ".pattern), '.'))"
+	return p + ` AS p,
+		(` + p + ` LIKE '*.%' OR ` + p + ` LIKE '**.%') AS wild,
+		regexp_replace(` + p + `, '^\*\*?\.', '') AS root,
+		CASE WHEN pg_input_is_valid(` + p + `, 'inet') THEN ` + p + `::inet END AS net,
+		CASE WHEN ` + p + ` ~ '^[^-]+-[^-]+$' AND pg_input_is_valid(trim(split_part(` + p + `, '-', 1)), 'inet') AND pg_input_is_valid(trim(split_part(` + p + `, '-', 2)), 'inet') THEN trim(split_part(` + p + `, '-', 1))::inet END AS lo,
+		CASE WHEN ` + p + ` ~ '^[^-]+-[^-]+$' AND pg_input_is_valid(trim(split_part(` + p + `, '-', 1)), 'inet') AND pg_input_is_valid(trim(split_part(` + p + `, '-', 2)), 'inet') THEN trim(split_part(` + p + `, '-', 2))::inet END AS lo_hi`
+}
+
+// ScopeNormMatchSQL is ScopePatternMatchSQL over an entry read by
+// ScopeEntryNormSQL (alias e, kind column kind): the same answer.
+func ScopeNormMatchSQL(e, kind, h, i, n string) string {
+	return fmt.Sprintf(`(
+		(%[1]s IN ('domain', 'subdomain', 'email_domain')
+			AND ((NOT %[2]s.wild AND %[3]s = %[2]s.root)
+			  OR (%[2]s.wild AND (%[3]s = %[2]s.root OR right(%[3]s, length(%[2]s.root) + 1) = '.' || %[2]s.root))))
+		OR (%[1]s IN ('ip_address', 'cidr', 'ip_range') AND %[4]s IS NOT NULL AND (
+			%[2]s.net IS NOT NULL AND %[4]s <<= %[2]s.net
+			OR (%[2]s.lo IS NOT NULL AND %[2]s.lo_hi IS NOT NULL AND %[4]s >= %[2]s.lo AND %[4]s <= %[2]s.lo_hi)))
+		OR (%[1]s NOT IN ('domain', 'subdomain', 'email_domain', 'ip_address', 'cidr', 'ip_range') AND (
+			%[5]s = %[2]s.p
+			OR (%[2]s.p LIKE '%%/*' AND (%[5]s = left(%[2]s.p, -2) OR left(%[5]s, length(%[2]s.p) - 1) = left(%[2]s.p, -1)))
+			OR (%[2]s.p NOT LIKE '%%/*' AND array_length(string_to_array(%[2]s.p, '*'), 1) = 2
+			    AND left(%[5]s, length(split_part(%[2]s.p, '*', 1))) = split_part(%[2]s.p, '*', 1)
+			    AND right(%[5]s, length(split_part(%[2]s.p, '*', 2))) = split_part(%[2]s.p, '*', 2)))))`,
+		kind, e, h, i, n)
 }
 
 // MonitoringStateSQL is the monitoring state of an assets alias

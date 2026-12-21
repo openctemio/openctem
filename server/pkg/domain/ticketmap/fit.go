@@ -49,7 +49,9 @@ func FitToProject(kind ObjectKind, s Spec, meta ProjectMeta) (Spec, []Issue) {
 func requiredSuggestions(kind ObjectKind, s Spec, meta ProjectMeta) []Row {
 	need := map[string]bool{}
 	for _, f := range meta.Fields {
-		if f.Required && !f.HasDefault && !alwaysSent[f.ID] && f.ID != "summary" { //nolint:goconst // the tracker's field id, as in Validate
+		// The summary is proposed too: without a row the title is sent, and
+		// a visible row says so.
+		if f.Required && !f.HasDefault && !alwaysSent[f.ID] {
 			need[f.ID] = true
 		}
 	}
@@ -111,12 +113,16 @@ func SuggestRows(kind ObjectKind, s Spec, meta ProjectMeta) []Row {
 		used[r.Target.FieldID] = true
 		ids[r.ID] = true
 	}
+	level := s.Minimization
+	if level.rank() == 0 {
+		level = MinSummary
+	}
 	var out []Row
 	for _, f := range meta.Fields {
 		if used[f.ID] || alwaysSent[f.ID] {
 			continue
 		}
-		r, ok := suggestFor(kind, f)
+		r, ok := suggestFor(kind, f, level)
 		if !ok {
 			continue
 		}
@@ -128,7 +134,18 @@ func SuggestRows(kind ObjectKind, s Spec, meta ProjectMeta) []Row {
 	return out
 }
 
-func suggestFor(kind ObjectKind, f FieldMeta) (Row, bool) {
+// suggestFor proposes a row for one field. It never picks an attribute the
+// data level blocks: a suggestion must not send more data than the admin
+// chose.
+func suggestFor(kind ObjectKind, f FieldMeta, level Minimization) (Row, bool) {
+	if f.ID == summaryField {
+		return Row{Source: Source{Kind: SourceAttr, Attr: TitleAttr(kind)}, Target: Target{FieldID: f.ID, Name: CleanName(f.Name), Schema: f.Schema},
+			Direction: DirOut, Sync: SyncAlways}, true
+	}
+	if f.ID == descriptionField && shapeOf(f.Schema) == shapeText && templateAllowed(kind, DescriptionTemplate(kind), level) {
+		return Row{Source: Source{Kind: SourceTemplate, Template: DescriptionTemplate(kind)}, Target: Target{FieldID: f.ID, Name: CleanName(f.Name), Schema: f.Schema},
+			Direction: DirOut, Sync: SyncAlways}, true
+	}
 	name := normalizeWords(f.Name)
 	shape := shapeOf(f.Schema)
 	for _, h := range hints {
@@ -136,10 +153,10 @@ func suggestFor(kind ObjectKind, f FieldMeta) (Row, bool) {
 			continue
 		}
 		a, ok := LookupAttr(kind, h.attr)
-		if !ok {
+		if !ok || !level.Allows(a.Tier) {
 			continue
 		}
-		r := Row{Source: Source{Kind: SourceAttr, Attr: a.Path}, Target: Target{FieldID: f.ID, Name: f.Name, Schema: f.Schema},
+		r := Row{Source: Source{Kind: SourceAttr, Attr: a.Path}, Target: Target{FieldID: f.ID, Name: CleanName(f.Name), Schema: f.Schema},
 			Direction: DirOut, Sync: SyncAlways}
 		switch shape {
 		case shapeLabels:
@@ -184,6 +201,21 @@ func suggestFor(kind ObjectKind, f FieldMeta) (Row, bool) {
 		return r, true
 	}
 	return Row{}, false
+}
+
+// templateAllowed reports whether every path of a template is allowed at
+// the data level.
+func templateAllowed(kind ObjectKind, src string, level Minimization) bool {
+	tpl, err := ParseTemplate(kind, src)
+	if err != nil {
+		return false
+	}
+	for _, p := range tpl.Paths() {
+		if a, ok := LookupAttr(kind, p); !ok || !level.Allows(a.Tier) {
+			return false
+		}
+	}
+	return true
 }
 
 // Words naming each value of the enum attributes a suggestion maps to option

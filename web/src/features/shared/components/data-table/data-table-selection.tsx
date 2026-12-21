@@ -49,6 +49,12 @@ export interface DataTableBulk<TData> {
   onSelectionChange?: (selection: DataTableSelection<TData> | null) => void
   /** Text after the count in the bar, e.g. "findings selected" (see `BulkNoun`). */
   noun?: BulkNoun
+  /**
+   * Why a row cannot be selected (its checkbox is disabled with this as its
+   * tooltip), or `undefined` when it can. Rows that change elsewhere (e.g.
+   * through the integration that manages them) stay out of bulk changes.
+   */
+  notSelectable?: (row: TData) => string | undefined
 }
 
 /** Where a `x` press or a checkbox click must not toggle a row. */
@@ -59,6 +65,8 @@ const TYPING_SELECTOR =
 export function bulkSelectColumn<TData>(labels: {
   allOnPage: string
   row: (row: TData) => string
+  /** Why a row cannot be selected (`DataTableBulk.notSelectable`). */
+  notSelectable?: (row: TData) => string | undefined
 }): ColumnDef<TData, unknown> {
   return {
     id: 'select',
@@ -74,15 +82,27 @@ export function bulkSelectColumn<TData>(labels: {
         aria-label={labels.allOnPage}
       />
     ),
-    cell: ({ row }) => (
-      <Checkbox
-        checked={row.getIsSelected()}
-        disabled={!row.getCanSelect()}
-        onCheckedChange={(value) => row.toggleSelected(!!value)}
-        aria-label={labels.row(row.original)}
-        onClick={(e) => e.stopPropagation()}
-      />
-    ),
+    cell: ({ row }) => {
+      const why = labels.notSelectable?.(row.original)
+      const box = (
+        <Checkbox
+          checked={row.getIsSelected()}
+          disabled={!row.getCanSelect()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label={labels.row(row.original)}
+          aria-description={why}
+          onClick={(e) => e.stopPropagation()}
+        />
+      )
+      // A disabled control gets no pointer events: the tooltip sits on a wrapper.
+      return why ? (
+        <span title={why} className="inline-flex">
+          {box}
+        </span>
+      ) : (
+        box
+      )
+    },
     enableSorting: false,
     enableHiding: false,
   }

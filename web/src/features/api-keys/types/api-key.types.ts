@@ -19,6 +19,10 @@ export interface APIKey {
   revoked_at?: string
   /** An active key minted for longer than the organization's current maximum. */
   exceeds_org_max?: boolean
+  /** read: read-only key; import: may only send scan reports (service accounts). */
+  access?: 'read' | 'import'
+  import_asset_group_id?: string
+  import_format?: string
 }
 
 export interface CreateAPIKeyRequest {
@@ -28,6 +32,12 @@ export interface CreateAPIKeyRequest {
   rate_limit?: number
   /** Required by the API: 1 day to the organization's maximum (see lib/expiry). */
   expires_in_days: number
+  /** "import": a service account's key that may only send scan reports. */
+  access?: 'read' | 'import'
+  /** Import keys: findings land only on this asset group's assets. */
+  import_asset_group_id?: string
+  /** Import keys: the only accepted format (for example ctis, or mapping:<name>). */
+  import_format?: string
 }
 
 /** Create returns the plaintext key exactly once. */

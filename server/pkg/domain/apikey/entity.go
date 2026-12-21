@@ -50,6 +50,39 @@ type APIKey struct {
 	updatedAt   time.Time
 	revokedAt   *time.Time
 	revokedBy   *ID
+
+	// access is what the key may do: AccessRead (default) or AccessImport.
+	access Access
+	// importAssetGroupID limits an import key to the assets of one group of
+	// its tenant (nil: no limit).
+	importAssetGroupID *ID
+	// importFormat limits an import key to one upload format: a ctis format
+	// or "mapping:<name>" ("" : any format).
+	importFormat string
+}
+
+// Access is what a key may do.
+type Access string
+
+const (
+	// AccessRead keys are read-only: the API serves them GET, HEAD and
+	// OPTIONS only.
+	AccessRead Access = "read"
+	// AccessImport keys may only send finding uploads (POST
+	// /api/v1/findings/imports) and read the result of an upload; they read
+	// nothing else and change nothing else.
+	AccessImport Access = "import"
+)
+
+// IsValid reports whether a is a known access.
+func (a Access) IsValid() bool { return a == AccessRead || a == AccessImport }
+
+// ImportScopes are the permissions an import key carries, fixed by the
+// server: the upload route's gate plus findings:read for the upload's own
+// result. The key reaches no other route whatever these say (the API-key
+// middleware's import allow-list).
+func ImportScopes() []string {
+	return []string{"findings:write", "assets:write", "assets:import", "findings:read"}
 }
 
 // NewAPIKey creates a new API key entity.
@@ -64,6 +97,7 @@ func NewAPIKey(id, tenantID ID, name, keyHash, keyPrefix string) *APIKey {
 		scopes:    []string{},
 		rateLimit: 1000,
 		status:    StatusActive,
+		access:    AccessRead,
 		createdAt: now,
 		updatedAt: now,
 	}
@@ -105,7 +139,28 @@ func Reconstruct(
 		updatedAt:   updatedAt,
 		revokedAt:   revokedAt,
 		revokedBy:   revokedBy,
+		access:      AccessRead,
 	}
+}
+
+// WithImportAccess restores the stored access and import limits of a key
+// (database reconstruction). An unknown stored access reads as read-only
+// (fail closed: never as an import key).
+func (k *APIKey) WithImportAccess(access Access, groupID *ID, format string) *APIKey {
+	if access != AccessImport {
+		k.access, k.importAssetGroupID, k.importFormat = AccessRead, nil, ""
+		return k
+	}
+	k.access, k.importAssetGroupID, k.importFormat = AccessImport, groupID, format
+	return k
+}
+
+// SetImportAccess makes the key an import key with optional limits.
+func (k *APIKey) SetImportAccess(groupID *ID, format string) {
+	k.access = AccessImport
+	k.importAssetGroupID = groupID
+	k.importFormat = format
+	k.updatedAt = time.Now()
 }
 
 // --- Getters ---
@@ -129,6 +184,24 @@ func (k *APIKey) CreatedAt() time.Time   { return k.createdAt }
 func (k *APIKey) UpdatedAt() time.Time   { return k.updatedAt }
 func (k *APIKey) RevokedAt() *time.Time  { return k.revokedAt }
 func (k *APIKey) RevokedBy() *ID         { return k.revokedBy }
+
+// Access is what the key may do; a zero value reads as AccessRead.
+func (k *APIKey) Access() Access {
+	if k.access == AccessImport {
+		return AccessImport
+	}
+	return AccessRead
+}
+
+// ImportOnly reports whether the key may only send finding uploads.
+func (k *APIKey) ImportOnly() bool { return k.access == AccessImport }
+
+// ImportAssetGroupID is the asset group an import key is limited to (nil:
+// none).
+func (k *APIKey) ImportAssetGroupID() *ID { return k.importAssetGroupID }
+
+// ImportFormat is the only upload format an import key accepts ("": any).
+func (k *APIKey) ImportFormat() string { return k.importFormat }
 
 // --- Setters ---
 
