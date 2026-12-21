@@ -197,6 +197,7 @@ func (r *ThreatAlertResponseRepository) MarkJoined(ctx context.Context, tenantID
 func (r *ThreatAlertResponseRepository) UnclaimedAlertFindings(ctx context.Context, tenantID, alertID shared.ID, limit int) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT DISTINCT taa.finding_id FROM threat_alert_assets taa
+		JOIN threat_alerts al ON al.tenant_id = taa.tenant_id AND al.id = taa.alert_id AND al.state IN `+openAlertStates+`
 		JOIN findings f ON f.tenant_id = taa.tenant_id AND f.id = taa.finding_id
 		WHERE taa.tenant_id = $1 AND taa.alert_id = $2 AND taa.finding_id IS NOT NULL
 		  AND f.source <> 'pentest' AND f.status <> ALL($3::text[])

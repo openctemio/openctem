@@ -310,7 +310,8 @@ Audit: `tenant.emerging_threats_updated`, `emerging_threat.state_changed`
   cap); a new owner gets a new task in the campaign (for a task response,
   under the same action, with the same deadline). The platform never extends
   an owner's access: such a task is not made. Tenants with remediation off
-  are skipped.
+  are skipped. Only an open alert joins more:
+  a resolved or not affected one keeps its hosts, and its tasks stay as they are.
 - Audit: `emerging_threat.response_started` (mode, tasks, findings, failed,
   skipped, auto-join, campaign id); the campaign and each task are audited by
   their own services.

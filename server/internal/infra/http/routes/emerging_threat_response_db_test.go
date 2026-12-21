@@ -110,6 +110,23 @@ func TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB(t *testing.T) {
 	if campaignsN != 1 || tasksN != 2 || actionsN != 1 {
 		t.Fatalf("campaigns=%d tasks=%d actions=%d, want 1, 2 and 1 shared action", campaignsN, tasksN, actionsN)
 	}
+
+	// A later finding is free to join while the alert is open, never once
+	// the alert is closed (a closed alert keeps its hosts).
+	later := h.finding(h.assetA)
+	h.exec(`UPDATE threat_alert_assets SET finding_id = $3 WHERE tenant_id = $1 AND alert_id = $2 AND asset_id = $4`,
+		ten, alertID.String(), later.String(), h.assetA.String())
+	store := postgres.NewThreatAlertResponseRepository(db)
+	for state, want := range map[string]int{"new": 1, "remediating": 1, "resolved": 0, "not_affected": 0} {
+		h.exec(`UPDATE threat_alerts SET state = $3 WHERE tenant_id = $1 AND id = $2`, ten, alertID.String(), state)
+		ids, err := store.UnclaimedAlertFindings(context.Background(), h.tenant, alertID, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ids) != want {
+			t.Fatalf("unclaimed findings of a %s alert = %d, want %d", state, len(ids), want)
+		}
+	}
 }
 
 func TestEmergingThreatResponse_OutOfScopeAlertIs404_DB(t *testing.T) {
