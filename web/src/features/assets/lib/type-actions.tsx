@@ -7,14 +7,13 @@
  * addresses. Type actions are the API operations only one type supports;
  * they live here, keyed by type, and nowhere else:
  *
- *  - repository: Scan (POST /assets/{id}/scan, assets:write + scans:execute)
- *    and Sync from the SCM (POST /assets/{id}/sync, assets:write).
+ *  - repository: Sync from the SCM (POST /assets/{id}/sync, assets:write).
  *
  * The API enforces the permissions; the menu only hides what the user cannot
  * do. Links go through `safeHref` (http/https only) and open with noopener.
  */
 import type { LucideIcon } from 'lucide-react'
-import { Copy, ExternalLink, Play, RefreshCw } from 'lucide-react'
+import { Copy, ExternalLink, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { post } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -68,15 +67,6 @@ function canSync(asset: Asset): boolean {
 /** The web console's translator (useTranslation().t). */
 export type Translate = (key: string, fallback?: string, vars?: TranslateVars) => string
 
-async function scanRepository(asset: Asset, t: Translate) {
-  try {
-    await post(`/api/v1/assets/${encodeURIComponent(asset.id)}/scan`, {})
-    toast.success(t('assets.actions.scanStarted', 'Scan started for {name}', { name: asset.name }))
-  } catch (err) {
-    toast.error(getErrorMessage(err, t('assets.actions.scanFailed', 'Failed to start the scan')))
-  }
-}
-
 async function syncRepository(asset: Asset, t: Translate) {
   if (!canSync(asset)) {
     toast.warning(
@@ -101,13 +91,6 @@ function typeActions(type: string, t: Translate): AssetAction[] {
   if (type !== 'repository') return []
   return [
     {
-      id: 'scan',
-      label: t('assets.actions.scan', 'Scan'),
-      icon: Play,
-      permissions: [Permission.AssetsWrite, Permission.ScansExecute],
-      run: (a) => scanRepository(a, t),
-    },
-    {
       id: 'sync',
       label: t('assets.actions.sync', 'Sync from source'),
       icon: RefreshCw,
@@ -127,28 +110,6 @@ function typeActions(type: string, t: Translate): AssetAction[] {
 /** The bulk form of the type actions. */
 function typeBulkActions(t: Translate): BulkAssetAction[] {
   return [
-    {
-      id: 'scan',
-      label: t('assets.actions.scan', 'Scan'),
-      icon: Play,
-      permissions: [Permission.AssetsWrite, Permission.ScansExecute],
-      applies: (a) => a.type === 'repository',
-      run: async (assets) => {
-        const results = await Promise.allSettled(
-          assets.map((a) => post(`/api/v1/assets/${encodeURIComponent(a.id)}/scan`, {}))
-        )
-        const failed = results.filter((r) => r.status === 'rejected').length
-        if (failed > 0)
-          toast.warning(
-            t('assets.actions.bulkScanPartial', 'Started {ok} scans, {failed} failed', {
-              ok: assets.length - failed,
-              failed,
-            })
-          )
-        else
-          toast.success(t('assets.actions.bulkScanDone', 'Started {n} scans', { n: assets.length }))
-      },
-    },
     {
       id: 'sync',
       label: t('assets.actions.sync', 'Sync from source'),
