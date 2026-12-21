@@ -254,7 +254,6 @@
   "src/features/vuln-matching/components/asset-software-tab.tsx": 2,
   "src/features/vulnerabilities/components/page/vuln-header.tsx": 2,
   "src/features/vulnerabilities/components/vulnerability-detail-sheet.tsx": 5,
-  "src/features/web-surface/components/endpoint-sheet.tsx": 1,
   "src/features/web-surface/components/web-surface-badges.tsx": 1,
   "src/features/workflows/components/automation-inspector.tsx": 2,
   "src/features/workflows/components/automation-lifecycle-bar.tsx": 3,
