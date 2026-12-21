@@ -391,7 +391,7 @@ SELECT format('REVOKE CREATE ON SCHEMA %I FROM %I', nspname, :'admin_user') FROM
 -- Tenant data (findings, assets, ...) is not readable or writable by it.
 SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', nspname, :'admin_user') FROM app_schemas \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO %I', t, :'admin_user')
-FROM unnest(ARRAY['admin_users', 'admin_credentials', 'admin_sessions', 'platform_identity_provider', 'admin_idp_login_states', 'admin_approvals', 'platform_roles', 'platform_role_permissions', 'platform_role_assignments', 'admin_webauthn_credentials', 'admin_recovery_codes', 'admin_webauthn_ceremonies']) AS t
+FROM unnest(ARRAY['admin_users', 'admin_credentials', 'admin_sessions', 'platform_identity_provider', 'admin_idp_login_states', 'admin_approvals', 'platform_roles', 'platform_role_permissions', 'platform_role_assignments', 'admin_webauthn_credentials', 'admin_recovery_codes', 'admin_webauthn_ceremonies', 'admin_promotions']) AS t
 WHERE to_regclass('public.' || t) IS NOT NULL \gexec
 SELECT format('GRANT SELECT, INSERT ON public.%I TO %I', t, :'admin_user')
 FROM unnest(ARRAY['admin_audit_logs']) AS t
@@ -429,6 +429,18 @@ WHERE to_regclass('public.' || t) IS NOT NULL \gexec
 SELECT format('REVOKE SELECT ON public.%I FROM %I', t, :'app_user')
 FROM unnest(ARRAY['admin_credentials', 'admin_sessions', 'platform_identity_provider', 'admin_idp_login_states', 'admin_approvals', 'platform_roles', 'platform_role_permissions', 'platform_role_assignments', 'admin_webauthn_credentials', 'admin_recovery_codes', 'admin_webauthn_ceremonies']) AS t
 WHERE to_regclass('public.' || t) IS NOT NULL \gexec
+
+-- Promotions of existing accounts to administrator
+-- (docs/architecture/admin-promotion.md): the console creates, withdraws and
+-- links them; the app (main site) reads them and records the account's
+-- answer, which changes only status and decided_at. A tenant-plane injection
+-- can therefore neither create a promotion nor link an administrator, and an
+-- answer it forges still leaves the console enrolment asking the account's
+-- own authenticator code.
+SELECT format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.admin_promotions FROM %I', :'app_user')
+WHERE to_regclass('public.admin_promotions') IS NOT NULL \gexec
+SELECT format('GRANT SELECT, UPDATE (status, decided_at) ON public.admin_promotions TO %I', :'app_user')
+WHERE to_regclass('public.admin_promotions') IS NOT NULL \gexec
 
 DO $$
 DECLARE

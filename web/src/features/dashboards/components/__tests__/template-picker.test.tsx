@@ -62,7 +62,7 @@ describe('template picker', () => {
     )
     const first = render(<TemplatePicker onUse={vi.fn()} />)
     const ops = screen.getByTestId('template-operations')
-    expect(within(ops).getByText('5 widgets (1 hidden: their module is off)')).toBeInTheDocument()
+    expect(within(ops).getByText('9 widgets (1 hidden: their module is off)')).toBeInTheDocument()
     const appsec = screen.getByTestId('template-appsec')
     expect(within(appsec).getByText('8 widgets')).toBeInTheDocument()
     first.unmount()

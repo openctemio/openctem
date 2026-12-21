@@ -278,6 +278,14 @@ and token exchange), cannot join an organization (409
 Other administrators may also be members on the main site (one identity);
 only break-glass accounts are console-only.
 
+A new administrator gets a new, dedicated account by default. For a person
+whose only e-mail already has an account, a super admin can instead promote
+that account: the account must have two-step sign-in on and accept with its
+own sign-in and a fresh code, its first console enrolment also asks that
+code, and each of its console sign-ins is announced. It can never be a
+break-glass account. Design and threat model:
+[admin-promotion.md](admin-promotion.md).
+
 ## Security controls
 
 - Separate origin and process: the browser keeps tenant pages from reading

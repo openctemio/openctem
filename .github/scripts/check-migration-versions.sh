@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-migration-versions.sh [base-commit]
+# check-migration-versions.sh [base-commit [live-base]]
 #
 # Guards the migration files in server/migrations (VERSION_name.{up,down}.sql).
 # openctem-migrate applies every migration a database has not applied, in
@@ -34,15 +34,22 @@
 #      gain whole-line reviewed lock markers (-- lock-ok(<rule>): <reason>)
 #      and nothing else: they are comments, the statements stay the same.
 #
-# Base commit: the PR's base branch on pull_request, merge_group.base_sha in the
-# merge queue, develop before the push on a push to develop, none otherwise
-# (only check 1). Run from the repository root.
+# Base commit: on pull_request the base commit the tested merge was made from
+# (pr-base-commit.sh), merge_group.base_sha in the merge queue, develop before
+# the push on a push to develop, none otherwise (only check 1). Run from the
+# repository root.
+#
+# Live base (pull_request only): the base branch as fetched now. It may have
+# gained migrations since the tested merge was made. Check 1 also reports a
+# version one of those uses; they are not compared with this tree, where they
+# are missing for no fault of the change.
 #
 # Tests: .github/scripts/check-migration-versions.test.sh
 set -euo pipefail
 
 dir="${MIGRATIONS_DIR:-server/migrations}"
 base="${1:-}"
+live="${2:-}"
 
 # The base's own layout: the base of the backend directory rename (server/ to
 # server/) still keeps its migrations under server/. base_ls and base_diff read
@@ -101,12 +108,20 @@ if [[ -n "$base" ]]; then
   if base_ls | versions | awk 'length($3) >= 14 {f = 1} END {exit !f}'; then base_has_stamp=1; fi
 fi
 
-# 1. One name per version (the .up/.down pair share it).
-dups="$(awk '{print $1}' <<<"$current" | uniq -d)"
+# 1. One name per version (the .up/.down pair share it), among this tree and
+# the migrations the live base gained since the base commit.
+all="$current"
+if [[ -n "$live" ]]; then
+  [[ -n "$base" ]] || { echo "::error::check-migration-versions: a live base needs a base commit"; exit 1; }
+  git rev-parse -q --verify "${live}^{commit}" >/dev/null || { echo "::error::check-migration-versions: the live base $live is not in this clone"; exit 1; }
+  gained="$(comm -13 <(base_ls | versions | sort) <(git ls-tree --name-only "$live" -- "$dir/" | versions | sort))"
+  all="$(printf '%s\n%s\n' "$current" "$gained" | { grep . || true; } | sort -n -k1,1 -k2 | uniq)"
+fi
+dups="$(awk '{print $1}' <<<"$all" | uniq -d)"
 for v in $dups; do
-  names="$(awk -v v="$v" '$1 == v {print $3 "_" $2}' <<<"$current" | tr '\n' ' ')"
+  names="$(awk -v v="$v" '$1 == v {print $3 "_" $2}' <<<"$all" | tr '\n' ' ')"
   mine="$(awk -v v="$v" '$1 == v' <<<"$added" | wc -l)"
-  total="$(awk -v v="$v" '$1 == v' <<<"$current" | wc -l)"
+  total="$(awk -v v="$v" '$1 == v' <<<"$all" | wc -l)"
   if [[ "$dup_mode" == warning && "$mine" -eq 1 && "$total" -eq 2 ]]; then
     warn "migration version $v is used more than once: ${names}- give this change's copy a new version: make -C server migration-renumber, then commit"
   else

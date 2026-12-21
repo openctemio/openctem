@@ -21,6 +21,10 @@ admin_audit_logs.resource_type
 admin_audit_logs.response_status
 admin_audit_logs.user_agent
 admin_credentials.mfa_secret_encrypted
+admin_promotions.admin_id
+admin_promotions.decided_at
+admin_promotions.linked_at
+admin_promotions.requested_by
 admin_recovery_codes.used_at
 admin_sessions.elevated_role
 admin_sessions.elevated_until
@@ -196,6 +200,12 @@ asset_merge_log.merged_asset_name
 asset_merge_log.new_name
 asset_merge_log.old_name
 asset_merge_log.source
+asset_owner_confirmations.answer_note
+asset_owner_confirmations.answered_at
+asset_owner_confirmations.answered_by
+asset_owner_confirmations.confirmed_at
+asset_owner_confirmations.reminded_at
+asset_owner_confirmations.requested_at
 asset_owners.assigned_at
 asset_owners.assigned_by
 asset_owners.assignment_source
@@ -1266,6 +1276,8 @@ ingest_reports.command_lease_epoch
 ingest_reports.committed_at
 ingest_reports.content_sha256
 ingest_reports.integrity
+ingest_reports.late_command_id
+ingest_reports.late_lease_epoch
 ingest_reports.scan_zone_id
 ingest_reports.segment_count
 instance_enrollment_tokens.created_by
@@ -2280,6 +2292,8 @@ tools.tenant_id
 tools.update_cmd
 tools.version_cmd
 tools.version_regex
+tracker_history_imports.activity_id
+tracker_history_imports.source_updated_at
 user_dashboards.flow_panel_at
 user_dashboards.next_refresh_at
 user_dashboards.paused_at

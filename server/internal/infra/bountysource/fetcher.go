@@ -48,7 +48,7 @@ type Fetcher struct {
 // items members read). The request context is never marked with
 // httpsec.WithInstancePrivate here.
 func New() *Fetcher {
-	return &Fetcher{client: httpsec.RequestPolicyHTTPClient(timeout), apiBase: DefaultAPIBase}
+	return &Fetcher{client: httpsec.RequestPolicyHTTPClient(timeout, httpsec.ForClass(httpsec.ClassImports)), apiBase: DefaultAPIBase}
 }
 
 // NewWithClient returns a fetcher on the given client and API base (tests).

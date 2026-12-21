@@ -106,5 +106,9 @@
   "welcome.heading": "Chào mừng bạn đến với {0}!",
   "welcome.intro": "Cảm ơn bạn đã tham gia {0}! Tài khoản của bạn đã được tạo và bạn đã sẵn sàng bắt đầu.",
   "welcome.subject": "Chào mừng bạn đến với {0}",
-  "welcome.title": "Chào mừng"
+  "welcome.title": "Chào mừng",
+  "notice.adminPromotion.action": "Xem yêu cầu",
+  "notice.adminPromotion.message": "{0} đã đề nghị nâng tài khoản của bạn lên quản trị viên nền tảng ({1}). Nếu đồng ý, hãy mở liên kết, đăng nhập tài khoản này và xác nhận bằng mã từ ứng dụng xác thực. Yêu cầu hết hạn vào {2}. Nếu bạn không chờ yêu cầu này, hãy bỏ qua email và báo cho quản trị viên.",
+  "notice.adminPromotion.subject": "Bạn được đề nghị làm quản trị viên nền tảng",
+  "notice.adminPromotion.someone": "Một quản trị viên nền tảng"
 }

@@ -1771,48 +1771,11 @@ func NewStepRunRepository(db *DB) *StepRunRepository {
 
 // Create persists a new step run.
 func (r *StepRunRepository) Create(ctx context.Context, sr *scanrun.StepRun) error {
-	output, err := json.Marshal(sr.Output)
+	args, err := stepRunInsertArgs(sr)
 	if err != nil {
-		return fmt.Errorf("failed to marshal output: %w", err)
+		return err
 	}
-
-	query := `
-		INSERT INTO scan_run_steps (
-			id, scan_run_id, step_id, step_key, step_order, status,
-			sensor_id, command_id, condition_evaluated, condition_result, skip_reason,
-			findings_count, output, attempt, max_attempts,
-			queued_at, started_at, completed_at, error_message, error_code, created_at,
-			step_name, tool, capability
-		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
-	`
-
-	_, err = r.db.ExecContext(ctx, query,
-		sr.ID.String(),
-		sr.ScanRunID.String(),
-		stepRunStepID(sr.StepID),
-		sr.StepKey,
-		sr.StepOrder,
-		string(sr.Status),
-		nullID(sr.SensorID),
-		nullID(sr.CommandID),
-		sr.ConditionEvaluated,
-		sr.ConditionResult,
-		sr.SkipReason,
-		sr.FindingsCount,
-		output,
-		sr.Attempt,
-		sr.MaxAttempts,
-		nullTime(sr.QueuedAt),
-		nullTime(sr.StartedAt),
-		nullTime(sr.CompletedAt),
-		sr.ErrorMessage,
-		sr.ErrorCode,
-		sr.CreatedAt,
-		nullString(sr.StepName),
-		nullString(sr.Tool),
-		nullString(sr.Capability),
-	)
+	_, err = r.db.ExecContext(ctx, stepRunInsertSQL, args...)
 
 	if err != nil {
 		return fmt.Errorf("failed to create step run: %w", err)
@@ -2015,43 +1978,11 @@ func (r *StepRunRepository) List(ctx context.Context, filter scanrun.StepRunFilt
 // re-queue it, reopen it or overwrite its outcome. Such a write changes
 // nothing and returns scanrun.ErrStepRunAlreadyFinished.
 func (r *StepRunRepository) Update(ctx context.Context, sr *scanrun.StepRun) error {
-	output, err := json.Marshal(sr.Output)
+	args, err := stepRunUpdateArgs(sr)
 	if err != nil {
-		return fmt.Errorf("failed to marshal output: %w", err)
+		return err
 	}
-
-	query := `
-		UPDATE scan_run_steps
-		SET status = $2, sensor_id = $3, command_id = $4,
-		    condition_evaluated = $5, condition_result = $6, skip_reason = $7,
-		    findings_count = $8, output = $9, attempt = $10,
-		    queued_at = $11, started_at = $12, completed_at = $13,
-		    error_message = $14, error_code = $15,
-		    tool = COALESCE(NULLIF($16, ''), tool),
-		    capability = COALESCE(NULLIF($17, ''), capability)
-		WHERE id = $1
-		  AND status NOT IN ` + terminalStepRunStatusesSQL + `
-	`
-
-	result, err := r.db.ExecContext(ctx, query,
-		sr.ID.String(),
-		string(sr.Status),
-		nullID(sr.SensorID),
-		nullID(sr.CommandID),
-		sr.ConditionEvaluated,
-		sr.ConditionResult,
-		sr.SkipReason,
-		sr.FindingsCount,
-		output,
-		sr.Attempt,
-		nullTime(sr.QueuedAt),
-		nullTime(sr.StartedAt),
-		nullTime(sr.CompletedAt),
-		sr.ErrorMessage,
-		sr.ErrorCode,
-		sr.Tool,
-		sr.Capability,
-	)
+	result, err := r.db.ExecContext(ctx, stepRunUpdateSQL, args...)
 
 	if err != nil {
 		return fmt.Errorf("failed to update step run: %w", err)

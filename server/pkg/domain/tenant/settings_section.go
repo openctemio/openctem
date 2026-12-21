@@ -73,6 +73,7 @@ func settingsSectionTargets(s *Settings) map[string]any {
 		SectionFindingViews:        &s.FindingViews,
 		SectionAPIKeys:             &s.APIKeys,
 		SectionCredentials:         &s.Credentials,
+		SectionOwnerConfirmation:   &s.OwnerConfirmation,
 	}
 }
 

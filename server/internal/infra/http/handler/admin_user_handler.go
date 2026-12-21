@@ -34,6 +34,38 @@ type AdminUserHandler struct {
 	// approvals is the four-eyes gate: who is an active super admin changes
 	// only with a second super admin's approval.
 	approvals approvalGate
+	// promotions says which administrators came from a promotion of an
+	// existing account (nil: none did).
+	promotions adminPromotionRecords
+}
+
+// adminPromotionRecords is the console service's promotion record
+// (docs/architecture/admin-promotion.md).
+type adminPromotionRecords interface {
+	IsPromotedAdmin(ctx context.Context, a *admin.AdminUser) (bool, error)
+	RecordDemotion(ctx context.Context, actor, target *admin.AdminUser, reason string, client adminconsole.ClientInfo)
+}
+
+// WithPromotions wires the promotion record: a promoted administrator never
+// becomes an emergency access account, and removing one is audited as a
+// demotion.
+func (h *AdminUserHandler) WithPromotions(p adminPromotionRecords) *AdminUserHandler {
+	h.promotions = p
+	return h
+}
+
+// isPromoted reports whether a came from a promotion; a failed lookup
+// counts as promoted (the stricter answer).
+func (h *AdminUserHandler) isPromoted(r *http.Request, a *admin.AdminUser) bool {
+	if h.promotions == nil {
+		return false
+	}
+	ok, err := h.promotions.IsPromotedAdmin(r.Context(), a)
+	if err != nil {
+		h.logger.Warn("read whether an administrator was promoted", "error", sanitizeLogField(err.Error()))
+		return true
+	}
+	return ok
 }
 
 // WithApprovals wires the four-eyes gate.
@@ -282,6 +314,13 @@ func (h *AdminUserHandler) Update(w http.ResponseWriter, r *http.Request) {
 			apierror.BadRequest("a break-glass administrator must be a super admin").WriteJSON(w)
 			return
 		}
+		// An emergency access account is a dedicated local account, never
+		// an everyday account that was promoted.
+		if *req.IsBreakGlass && !adminUser.IsBreakGlass() && h.isPromoted(r, adminUser) {
+			apierror.New(http.StatusConflict, CodePromotionNotAllowed,
+				"This administrator is an existing account that was promoted, so it cannot be an emergency access account. Create a new administrator for that.").WriteJSON(w)
+			return
+		}
 		if err := adminUser.SetBreakGlass(*req.IsBreakGlass); err != nil {
 			apierror.Conflict("This administrator is bound to the identity provider; remove the binding first.").WriteJSON(w)
 			return
@@ -354,13 +393,22 @@ func (h *AdminUserHandler) Delete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Read before the delete: the promotion's link to the administrator
+	// goes with it.
+	promoted := h.isPromoted(r, target)
 	if err := h.repo.GuardedDelete(ctx, id); err != nil {
 		releaseSecondApproval(r, h.approvals, currentAdmin, grant)
 		writeAdminRosterError(w, h.logger, err, "delete")
 		return
 	}
-	h.notifyRoster(r, currentAdmin, adminconsole.RosterAdminRemoved,
-		fmt.Sprintf("removed the administrator %s (%s)", target.Email(), adminconsole.RoleLabel(target.Role())))
+	if promoted && h.promotions != nil {
+		// Only the administrator goes: the account stays a normal user and
+		// its organizations are not touched.
+		h.promotions.RecordDemotion(ctx, currentAdmin, target, "", clientInfo(r))
+	} else {
+		h.notifyRoster(r, currentAdmin, adminconsole.RosterAdminRemoved,
+			fmt.Sprintf("removed the administrator %s (%s)", target.Email(), adminconsole.RoleLabel(target.Role())))
+	}
 
 	h.logger.Info("admin deleted",
 		"admin_id", logger.SanitizeValue(idStr),

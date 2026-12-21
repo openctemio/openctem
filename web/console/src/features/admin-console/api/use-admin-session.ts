@@ -44,8 +44,15 @@ export function adminSignIn(email: string, password: string, captchaToken?: stri
   })
 }
 
-export function adminVerifyMFA(code: string) {
-  return adminFetch<AdminIdentity>('/auth/mfa', { method: 'POST', body: { code } })
+/**
+ * The console's second step. accountCode: a promoted administrator's first
+ * setup also needs a code from their main account's authenticator app.
+ */
+export function adminVerifyMFA(code: string, accountCode?: string) {
+  return adminFetch<AdminIdentity>('/auth/mfa', {
+    method: 'POST',
+    body: accountCode ? { code, account_code: accountCode } : { code },
+  })
 }
 
 export function adminLogout() {

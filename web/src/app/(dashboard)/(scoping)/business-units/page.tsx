@@ -82,6 +82,12 @@ import {
 } from '@/features/shared/components/forms/field-error'
 import { TabsCount } from '@/components/ui/tab-strip'
 import { BusinessUnitAssets } from '@/features/business-units/components/business-unit-assets'
+import {
+  ContextLockedNote,
+  CriticalityReasonField,
+} from '@/features/business-units/components/criticality-reason-field'
+import { isCriticalityLowered } from '@/features/business-units/lib/criticality-change'
+import { getErrorMessage } from '@/lib/api/error-handler'
 import { toast } from 'sonner'
 import { type BusinessUnit, type Criticality, type RiskTolerance } from '@/features/business-units'
 import {
@@ -153,11 +159,13 @@ function ParentUnitSelect({
   value,
   onChange,
   excludeId,
+  disabled,
 }: {
   units: BusinessUnit[]
   value: string
   onChange: (id: string) => void
   excludeId?: string
+  disabled?: boolean
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -189,6 +197,7 @@ function ParentUnitSelect({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          disabled={disabled}
           className="w-full justify-between font-normal"
         >
           <span className={selected ? '' : 'text-muted-foreground'}>
@@ -314,6 +323,9 @@ export default function BusinessUnitsPage() {
   // Which tab the detail sheet opens on: "Manage assets" opens it on Assets.
   const [viewTab, setViewTab] = useState<'overview' | 'assets' | 'hierarchy'>('overview')
   const canWriteAssets = useHasPermission(Permission.AssetsWrite)
+  // Criticality, parent and assets set the priority of findings: changing
+  // them needs the priority rules permission (the API refuses others).
+  const canChangeContext = useHasPermission(Permission.PriorityRulesWrite)
   const openView = (unit: BusinessUnit, tab: 'overview' | 'assets' = 'overview') => {
     setViewTab(tab)
     setViewUnit(unit)
@@ -346,6 +358,7 @@ export default function BusinessUnitsPage() {
     ownerEmail: '',
     tags: '',
   })
+  const [lowerReason, setLowerReason] = useState('')
 
   const stats = useMemo(() => {
     const count = businessUnits.length
@@ -371,9 +384,12 @@ export default function BusinessUnitsPage() {
     name?: string
     owner?: string
     ownerEmail?: string
+    reason?: string
   }>({})
+  const lowering = !!editUnit && isCriticalityLowered(editUnit.criticality, formData.criticality)
   const resetForm = () => {
     setFieldErrors({})
+    setLowerReason('')
     setFormData({
       name: '',
       description: '',
@@ -391,6 +407,8 @@ export default function BusinessUnitsPage() {
     if (!formData.name.trim()) errors.name = t('businessContext.units.error.name')
     if (!formData.owner.trim()) errors.owner = t('businessContext.units.error.owner')
     if (!formData.ownerEmail.trim()) errors.ownerEmail = t('businessContext.units.error.ownerEmail')
+    if (lowering && !lowerReason.trim())
+      errors.reason = t('businessContext.lower.reasonRequired', 'Say why it is lower.')
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) {
       focusFirstInvalid(document.querySelector('[role="dialog"]'))
@@ -446,14 +464,18 @@ export default function BusinessUnitsPage() {
               .map((tag) => tag.trim())
               .filter(Boolean)
           : [],
+        ...(lowering ? { reason: lowerReason.trim() } : {}),
       })
       await refreshList()
       toast.success(t('businessContext.units.toast.updated', 'Business unit updated.'))
       setEditUnit(null)
       resetForm()
-    } catch {
+    } catch (err) {
       toast.error(
-        t('businessContext.units.toast.updateFailed', 'Could not update the business unit.')
+        getErrorMessage(
+          err,
+          t('businessContext.units.toast.updateFailed', 'Could not update the business unit.')
+        )
       )
     }
   }
@@ -473,6 +495,8 @@ export default function BusinessUnitsPage() {
   }
 
   const openEdit = (unit: BusinessUnit) => {
+    setFieldErrors({})
+    setLowerReason('')
     setFormData({
       name: unit.name,
       description: unit.description || '',
@@ -663,6 +687,8 @@ export default function BusinessUnitsPage() {
     },
   ]
 
+  // Editing without the permission: criticality and parent stay as they are.
+  const contextLocked = !!editUnit && !canChangeContext
   const formFields = (
     <div className="space-y-4">
       <div className="space-y-2">
@@ -703,6 +729,7 @@ export default function BusinessUnitsPage() {
           </Label>
           <Select
             value={formData.criticality}
+            disabled={contextLocked}
             onValueChange={(v) => setFormData({ ...formData, criticality: v as Criticality })}
           >
             <SelectTrigger id="criticality">
@@ -742,6 +769,19 @@ export default function BusinessUnitsPage() {
         </div>
       </div>
 
+      {contextLocked && <ContextLockedNote />}
+      {lowering && (
+        <CriticalityReasonField
+          id="bu-lower-reason"
+          value={lowerReason}
+          onChange={(v) => {
+            setLowerReason(v)
+            setFieldErrors((f) => ({ ...f, reason: undefined }))
+          }}
+          error={fieldErrors.reason}
+        />
+      )}
+
       <div className="space-y-2">
         <Label>{t('businessContext.units.form.parent', 'Parent unit')}</Label>
         <ParentUnitSelect
@@ -749,6 +789,7 @@ export default function BusinessUnitsPage() {
           value={formData.parentId}
           onChange={(id) => setFormData({ ...formData, parentId: id })}
           excludeId={editUnit?.id}
+          disabled={contextLocked}
         />
         <p className="text-xs text-muted-foreground">
           {t(

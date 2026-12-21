@@ -63,6 +63,8 @@ type AssetHandler struct {
 	attentionSuggestions AttentionSuggestionCounter
 	attentionDedup       AttentionDedupCounter
 	attentionModules     AttentionModuleReader
+
+	ownerConfirmation OwnerConfirmationAnswerer
 }
 
 // SetSavedViews wires saved views, so GET /assets?view=<id> runs one.
@@ -768,6 +770,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
+// @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
 // @Param  under  query  []string  false  "names equal to or below these DNS names: any of (comma list)"  collectionFormat(csv)
 // @Param  domain  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): any of (comma list)"  collectionFormat(csv)
 // @Param  domain_not  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): none of (comma list)"  collectionFormat(csv)
@@ -946,6 +949,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
+// @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
 // @Param  under  query  []string  false  "names equal to or below these DNS names: any of (comma list)"  collectionFormat(csv)
 // @Param  domain  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): any of (comma list)"  collectionFormat(csv)
 // @Param  domain_not  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): none of (comma list)"  collectionFormat(csv)

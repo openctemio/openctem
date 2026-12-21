@@ -55,7 +55,7 @@ func NewClient(baseURL, email, apiToken string) (*Client, error) {
 		// SSRF: SafeHTTPClient's dialer is the belt to ValidateURL's
 		// braces — even if a redirect or DNS rebinding tries to pivot
 		// to private space, the dial fails closed.
-		httpClient: httpsec.SafeHTTPClient(30 * time.Second),
+		httpClient: httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassTicketing)),
 	}, nil
 }
 
