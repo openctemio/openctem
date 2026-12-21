@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/software"
 )
 
 // SoftwareSourcePrefix starts the source of a technology only a software
@@ -32,6 +33,13 @@ func SoftwareSource(linkSource string) string {
 // removed only when it is exactly the link's version.
 func SoftwareName(linkSource, evidence, productName, version string) string {
 	name := productName
+	if linkSource == software.SourceOS {
+		// An operating system link keeps the reading: its component's
+		// display name ("Linux Kernel", not "linux_kernel").
+		if n := software.OSDisplayName(evidence, productName); n != "" {
+			name = n
+		}
+	}
 	if linkSource == "technology" {
 		if e := strings.TrimSpace(evidence); e != "" {
 			name = e

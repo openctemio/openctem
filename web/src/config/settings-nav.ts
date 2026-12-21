@@ -733,8 +733,24 @@ const coreSettingsNav: SettingsNavGroup[] = [
         anchors: [
           {
             id: 'scope-approval-policy',
-            title: 'Scope approval policy',
-            keywords: ['approvers', 'who widens scope', 'one-off', 'auto-join'],
+            title: 'Changes',
+            keywords: ['approvers', 'who widens scope', 'one-off', 'scope approval policy'],
+          },
+          {
+            id: 'scope-found-assets',
+            title: 'Found assets',
+            keywords: [
+              'not decided',
+              'unclassified',
+              'auto-join',
+              'addresses',
+              'provider addresses',
+            ],
+          },
+          {
+            id: 'scope-limits',
+            title: 'Limits',
+            keywords: ['range', 'cidr', 'widest range', 'coverage', 'ci proof'],
           },
           {
             id: 'proof',
