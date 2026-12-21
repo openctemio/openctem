@@ -207,7 +207,7 @@ func (s *Service) Preview(ctx context.Context, tenantID shared.ID, scope *shared
 	} else if ex != nil {
 		return &Plan{Mode: ex.Mode, Existing: ex, Tasks: []PlannedTask{}, Skipped: []SkippedFinding{}}, nil
 	}
-	p, err := s.plan(ctx, tenantID, d)
+	p, err := s.plan(ctx, tenantID, scope, d)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +236,7 @@ func (s *Service) existing(ctx context.Context, tenantID, alertID shared.ID) (*E
 	return ex, nil
 }
 
-func (s *Service) plan(ctx context.Context, tenantID shared.ID, d *threatalert.Detail) (*Plan, error) {
+func (s *Service) plan(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, d *threatalert.Detail) (*Plan, error) {
 	var ids []shared.ID
 	seen := map[shared.ID]bool{}
 	for _, a := range d.Assets {
@@ -249,7 +249,7 @@ func (s *Service) plan(ctx context.Context, tenantID shared.ID, d *threatalert.D
 			break
 		}
 	}
-	facts, err := s.store.ResponseFindings(ctx, tenantID, ids)
+	facts, err := s.store.ResponseFindings(ctx, tenantID, scope, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +457,7 @@ func existingResult(ex *Existing) *Result {
 
 // create makes the campaign (when the plan asks for one) and the tasks.
 func (s *Service) create(ctx context.Context, in StartInput, d *threatalert.Detail, due *time.Time, actx auditapp.AuditContext) (*Result, *threatalert.Response, error) {
-	p, err := s.plan(ctx, in.TenantID, d)
+	p, err := s.plan(ctx, in.TenantID, in.Scope, d)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -658,7 +658,7 @@ func (s *Service) autoJoinOne(ctx context.Context, r threatalert.Response) (int,
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}
-	facts, err := s.store.ResponseFindings(ctx, r.TenantID, ids)
+	facts, err := s.store.ResponseFindings(ctx, r.TenantID, nil, ids) // system work
 	if err != nil {
 		return 0, err
 	}

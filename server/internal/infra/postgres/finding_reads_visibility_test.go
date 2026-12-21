@@ -218,6 +218,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 var findingReadsReviewed = map[string]string{
 	"AssetTechnologyRepository.OpenSoftwareFindings": "per-asset read behind the asset's data scope check (handler); the pentest member rule comes from the viewer the caller passes in",
 	"openAndGroups": "per-asset path tree read behind the asset's data scope check; the pentest member rule comes from the viewer the caller passes in (openFinding member)",
+	"ThreatAlertResponseRepository.UnclaimedAlertFindings":     "system: threat alert response auto-join (ids only, tenant-scoped); a person never sees the result",
 	"FindingRepository.AutoFixBranchOccurrencesNotInRun":       "system: CI run coverage settles branch occurrences at ingest",
 	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",
 	"FindingRepository.CIRunCoverageStaleFindings":             "system: CI run coverage at ingest",

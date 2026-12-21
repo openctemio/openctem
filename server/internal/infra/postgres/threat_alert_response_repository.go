@@ -116,7 +116,7 @@ func (r *ThreatAlertResponseRepository) ReleaseResponse(ctx context.Context, ten
 // ResponseFindings (see threatalert.ResponseStore). The owner is the
 // asset's first primary group of this organization and its first primary
 // user who is a member, the rule remediation suggestions use.
-func (r *ThreatAlertResponseRepository) ResponseFindings(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) ([]threatalert.ResponseFinding, error) {
+func (r *ThreatAlertResponseRepository) ResponseFindings(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, findingIDs []shared.ID) ([]threatalert.ResponseFinding, error) {
 	if len(findingIDs) == 0 {
 		return nil, nil
 	}
@@ -124,6 +124,7 @@ func (r *ThreatAlertResponseRepository) ResponseFindings(ctx context.Context, te
 	for i, id := range findingIDs {
 		ids[i] = id.String()
 	}
+	visible, args := findingVisibleCond(ctx, "f", "$1", scope, []any{tenantID.String(), pq.Array(ids)})
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT f.id, f.asset_id, COALESCE(a.name, ''), f.status, COALESCE(f.priority_class, ''), f.sla_deadline,
 		       f.source = 'pentest', og.group_id, COALESCE(og.name, ''), ou.user_id, COALESCE(ou.name, '')
@@ -140,8 +141,8 @@ func (r *ThreatAlertResponseRepository) ResponseFindings(ctx context.Context, te
 			JOIN tenant_members tm ON tm.user_id = ao.user_id AND tm.tenant_id = f.tenant_id
 			WHERE ao.asset_id = a.id AND ao.ownership_type = 'primary' AND ao.user_id IS NOT NULL
 			ORDER BY ao.assigned_at, ao.id LIMIT 1) ou ON true
-		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])
-		ORDER BY f.id`, tenantID.String(), pq.Array(ids))
+		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND `+visible+`
+		ORDER BY f.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read response findings: %w", err)
 	}

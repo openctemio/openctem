@@ -23,8 +23,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/domain/threatalert"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // SetResponse wires "Start response". Without it both routes answer 404.
@@ -136,34 +134,12 @@ func (h *EmergingThreatHandler) responseTarget(w http.ResponseWriter, r *http.Re
 }
 
 func (h *EmergingThreatHandler) writeResponseErr(w http.ResponseWriter, err error) {
-	// Fixed sentences only: a lower layer's error text never reaches the
-	// person (docs/architecture/error-responses.md).
+	// An owner who cannot see some findings: a fixed sentence, as the
+	// remediation task routes answer it.
 	if _, ok := remediationapp.AsOwnerAccessError(err); ok {
 		apierror.New(http.StatusUnprocessableEntity, "OWNER_NEEDS_ACCESS",
 			"An owner cannot see some of these findings. Give them access, then start again.").WriteJSON(w)
 		return
 	}
-	switch {
-	case errors.Is(err, threatalert.ErrNotFound):
-		apierror.NotFound("Emerging threat").WriteJSON(w)
-	case errors.Is(err, threatalert.ErrResponseStarting):
-		apierror.Conflict("A response for this alert is being started. Try again in a moment.").WriteJSON(w)
-	case errors.Is(err, shared.ErrConflict):
-		apierror.Conflict("Some findings changed while the response was starting. Try again.").WriteJSON(w)
-	case errors.Is(err, threatresponse.ErrRemediationOff):
-		apierror.Forbidden("Remediation is turned off for this organization.").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("You cannot start a response for this alert.").WriteJSON(w)
-	case errors.Is(err, threatalert.ErrResponseNothingToPlan):
-		apierror.BadRequest("Every open finding of this alert is already in a remediation task.").WriteJSON(w)
-	case errors.Is(err, threatalert.ErrResponseDueInPast):
-		apierror.BadRequest("The due date cannot be in the past.").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest("The response could not be started. Check the due date (YYYY-MM-DD) and try again.").WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Emerging threat").WriteJSON(w)
-	default:
-		h.logger.Error("emerging threat response", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("Starting the response failed").WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Emerging threat")
 }

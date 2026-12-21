@@ -93,7 +93,7 @@ func (s *fakeStore) ReleaseResponse(_ context.Context, _, alertID shared.ID) err
 	return nil
 }
 
-func (s *fakeStore) ResponseFindings(_ context.Context, _ shared.ID, ids []shared.ID) ([]threatalert.ResponseFinding, error) {
+func (s *fakeStore) ResponseFindings(_ context.Context, _ shared.ID, _ *shared.DataScope, ids []shared.ID) ([]threatalert.ResponseFinding, error) {
 	s.asked = append(s.asked, ids...)
 	out := make([]threatalert.ResponseFinding, 0, len(ids))
 	for _, id := range ids {

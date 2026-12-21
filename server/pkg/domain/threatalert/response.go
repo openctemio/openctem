@@ -113,8 +113,9 @@ type ResponseStore interface {
 	CompleteResponse(ctx context.Context, r Response) error
 	// ReleaseResponse drops a claim that made nothing.
 	ReleaseResponse(ctx context.Context, tenantID, alertID shared.ID) error
-	// ResponseFindings reads the findings (of this organization only).
-	ResponseFindings(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) ([]ResponseFinding, error)
+	// ResponseFindings reads the findings (of this organization only) the
+	// caller may see: scope nil is system work (auto-join).
+	ResponseFindings(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, findingIDs []shared.ID) ([]ResponseFinding, error)
 	// DueAutoJoins lists done responses with auto-join on, the longest
 	// unvisited first, across organizations.
 	DueAutoJoins(ctx context.Context, limit int) ([]Response, error)

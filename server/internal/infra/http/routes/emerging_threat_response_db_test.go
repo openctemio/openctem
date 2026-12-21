@@ -75,8 +75,10 @@ func TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB(t *testing.T) {
 	h.perms = full
 
 	// Another organization's alert: 404, nothing created.
-	if code, _ := h.call(h.owner, true, http.MethodPost, "/api/v1/emerging-threats/"+otherAlert.String()+"/response", nil); code != http.StatusNotFound {
-		t.Fatalf("other tenant's alert = %d, want 404", code)
+	for _, m := range []string{http.MethodGet, http.MethodPost} {
+		if code, _ := h.call(h.owner, true, m, "/api/v1/emerging-threats/"+otherAlert.String()+"/response", nil); code != http.StatusNotFound {
+			t.Fatalf("%s other tenant's alert = %d, want 404", m, code)
+		}
 	}
 
 	// The preview: a campaign with one task per team.

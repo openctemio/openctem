@@ -123,11 +123,7 @@ export function ResponseDialog({
         </DialogHeader>
         <DialogBody className="space-y-4">
           {isLoading && <Skeleton className="h-24 w-full" />}
-          {loadError && (
-            <p role="alert" className="text-sm text-destructive">
-              {getErrorMessage(loadError)}
-            </p>
-          )}
+          {loadError && <DialogSubmitError message={getErrorMessage(loadError)} />}
           {result && !result.already_existed ? (
             <Created result={result} />
           ) : existing ? (
@@ -156,6 +152,7 @@ export function ResponseDialog({
                 columns={columns}
                 data={tasks}
                 getRowId={(task) => `${task.owner_kind}:${task.owner_id ?? ''}`}
+                error={loadError}
                 showSearch={false}
                 showColumnToggle={false}
                 showPagination={false}
