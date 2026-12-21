@@ -229,8 +229,11 @@ export function GenerateKeyDialog({
             {importOnly ? (
               <>
                 <div className="space-y-2">
-                  <Label>{t('settings.apiKeys.import.group', 'Asset group (optional)')}</Label>
+                  <Label htmlFor="key-import-group">
+                    {t('settings.apiKeys.import.group', 'Asset group (optional)')}
+                  </Label>
                   <AssetGroupSelect
+                    id="key-import-group"
                     value={importGroup}
                     onValueChange={setImportGroup}
                     anyLabel={t('settings.apiKeys.import.anyGroup', 'Any asset')}

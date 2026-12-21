@@ -120,6 +120,8 @@ api_keys.created_by
 api_keys.description
 api_keys.expires_at
 api_keys.expiry_notified_at
+api_keys.import_asset_group_id
+api_keys.import_format
 api_keys.key_pepper_id
 api_keys.last_used_at
 api_keys.last_used_ip

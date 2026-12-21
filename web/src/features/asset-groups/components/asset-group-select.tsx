@@ -19,6 +19,8 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useAssetGroups } from '../hooks/use-asset-groups'
 
 interface AssetGroupSelectProps {
+  /** Id of the select trigger, for a `<Label htmlFor>`. */
+  id?: string
   value: string
   onValueChange: (value: string) => void
   placeholder?: string
@@ -31,6 +33,7 @@ interface AssetGroupSelectProps {
 const ANY = '__any__'
 
 export function AssetGroupSelect({
+  id,
   value,
   onValueChange,
   placeholder,
@@ -54,7 +57,7 @@ export function AssetGroupSelect({
       disabled={disabled}
       required={required}
     >
-      <SelectTrigger>
+      <SelectTrigger id={id}>
         <SelectValue
           placeholder={placeholder ?? t('assetGroups.select.placeholder', 'Select group')}
         />
