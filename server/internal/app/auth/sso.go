@@ -122,6 +122,9 @@ type SSOService struct {
 	limits limits.Checker
 	// oidcVerifier verifies id_tokens and logout tokens (pkg/oidc).
 	oidcVerifier *oidc.Client
+	// samlLookup finds an organization's usable SAML connection so it is
+	// listed on the sign-in page (optional; nil: OIDC providers only).
+	samlLookup SAMLConnectionLookup
 
 	// For tenant membership creation
 	tenantMemberRepo TenantMemberCreator
@@ -259,14 +262,39 @@ type SSOProviderInfo struct {
 	DisplayName string `json:"display_name"`
 }
 
+// SAMLProviderName is the Provider value of a SAML connection in
+// SSOProviderInfo. Its ID is the connection's address key, not an OIDC
+// provider id: the sign-in page sends the browser to
+// /api/v1/auth/saml/<ID>/login instead of the OIDC authorize call.
+const SAMLProviderName = "saml"
+
+// SAMLConnectionLookup answers whether a tenant has a SAML connection that can
+// sign people in.
+type SAMLConnectionLookup interface {
+	// ActiveSAMLConnection returns the address key of the tenant's SAML
+	// connection when it is enabled and complete (IdP entity id, SSO URL and
+	// certificate set); ok is false otherwise.
+	ActiveSAMLConnection(ctx context.Context, tenantID shared.ID) (pathKey string, ok bool, err error)
+}
+
+// SetSAMLLookup wires SAML into the sign-in provider list.
+func (s *SSOService) SetSAMLLookup(l SAMLConnectionLookup) { s.samlLookup = l }
+
+// activeSAML runs the SAML lookup; without one it answers none.
+func (s *SSOService) activeSAML(ctx context.Context, tenantID shared.ID) (string, bool, error) {
+	if s.samlLookup == nil {
+		return "", false, nil
+	}
+	return s.samlLookup.ActiveSAMLConnection(ctx, tenantID)
+}
+
 // HasUsableSSOPath reports whether the tenant has at least one way for members
-// to sign in via SSO — an active identity provider of its own. It reuses the exact resolution the login page uses
+// to sign in via SSO: an active identity provider of its own or an enabled,
+// complete SAML connection. It reuses the exact resolution the login page uses
 // (GetProvidersForTenant), so "can enforce" matches "can actually sign in".
 // Consumed by TenantService.UpdateSecuritySettings to gate enabling sso_enforced.
-//
-// Note: this covers OIDC/OAuth identity providers. SAML-only
-// tenants are not yet counted here (follow-up); the owner break-glass at the
-// enforcement gate still prevents any permanent lock-out.
+// The owner break-glass at the enforcement gate still prevents any permanent
+// lock-out.
 func (s *SSOService) HasUsableSSOPath(ctx context.Context, orgSlug string) (bool, error) {
 	providers, err := s.GetProvidersForTenant(ctx, orgSlug)
 	if err != nil {
@@ -288,6 +316,9 @@ func (s *SSOService) GetProvidersForTenant(ctx context.Context, orgSlug string) 
 		if _, lerr := s.ipRepo.ListActiveByTenant(ctx, shared.NewID().String()); lerr != nil {
 			return nil, fmt.Errorf("list active providers: %w", lerr)
 		}
+		if _, _, lerr := s.activeSAML(ctx, shared.NewID()); lerr != nil {
+			return nil, fmt.Errorf("look up saml connection: %w", lerr)
+		}
 		return []SSOProviderInfo{}, nil
 	}
 
@@ -308,6 +339,13 @@ func (s *SSOService) GetProvidersForTenant(ctx context.Context, orgSlug string) 
 			Provider:    string(p.Provider()),
 			DisplayName: p.DisplayName(),
 		})
+	}
+	key, ok, err := s.activeSAML(ctx, t.ID())
+	if err != nil {
+		return nil, fmt.Errorf("look up saml connection: %w", err)
+	}
+	if ok {
+		result = append(result, SSOProviderInfo{ID: key, Provider: SAMLProviderName})
 	}
 	return result, nil
 }
@@ -2151,7 +2189,7 @@ var validSSODefaultRoles = map[string]bool{
 // validateDefaultRole checks that the default role is a valid non-owner role.
 func validateDefaultRole(role string) error {
 	if role == "" {
-		return nil // Will use entity default ("member")
+		return nil // Will use entity default ("viewer")
 	}
 	if !validSSODefaultRoles[role] {
 		return fmt.Errorf("%w: must be member or viewer", ErrSSOInvalidDefaultRole)
