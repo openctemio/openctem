@@ -28,7 +28,7 @@ func TestThreatAlertsReconcile_DB(t *testing.T) {
 		DELETE FROM vuln_events WHERE vuln_id LIKE 'CVE-2081-%'; DELETE FROM vuln_event_cursors WHERE name = 'planner';
 		DELETE FROM kev_catalog WHERE cve_id LIKE 'CVE-2081-%'; DELETE FROM cve_records WHERE cve_id LIKE 'CVE-2081-%'`
 	mustExec(t, db, reset)
-	t.Cleanup(func() { _, _ = db.Exec(reset) })
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), reset) })
 
 	A, B := seedBatchTenant(t, db), seedBatchTenant(t, db)
 	now := time.Now().UTC()
@@ -55,7 +55,7 @@ func TestThreatAlertsReconcile_DB(t *testing.T) {
 	}
 	queued := func(tenant shared.ID) map[string]bool {
 		t.Helper()
-		rows, err := db.Query(`SELECT vuln_id FROM threat_alert_queue WHERE tenant_id = $1`, tenant.String())
+		rows, err := db.QueryContext(ctx, `SELECT vuln_id FROM threat_alert_queue WHERE tenant_id = $1`, tenant.String())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func TestThreatAlertsReconcile_DB(t *testing.T) {
 	heldHosts := func(a *threatalert.Alert) int {
 		t.Helper()
 		var n int
-		if err := db.QueryRow(`SELECT count(*) FROM threat_alert_assets WHERE tenant_id = $1 AND alert_id = $2`,
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM threat_alert_assets WHERE tenant_id = $1 AND alert_id = $2`,
 			a.TenantID.String(), a.ID.String()).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
@@ -232,7 +232,7 @@ func TestThreatAlertsReconcile_DB(t *testing.T) {
 		t.Fatalf("re-planned again within six hours: %d", st.Reconciled)
 	}
 	var reconciled time.Time
-	if err := db.QueryRow(`SELECT reconciled_at FROM threat_alert_tenant_state WHERE tenant_id = $1`, A.String()).Scan(&reconciled); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT reconciled_at FROM threat_alert_tenant_state WHERE tenant_id = $1`, A.String()).Scan(&reconciled); err != nil {
 		t.Fatal(err)
 	}
 	if !reconciled.Equal(clock) {
