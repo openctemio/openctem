@@ -87,6 +87,12 @@ export function SettingsRow({
         wide
           ? '@[45rem]:grid-cols-[minmax(0,1fr)_minmax(20rem,40%)]'
           : '@[45rem]:grid-cols-[minmax(0,1fr)_auto]',
+        // A very wide row (a 2560 px screen): the text column stops at
+        // 52rem and the control stands right after it, so a switch stays
+        // near its label; the row's hairline still runs the page's width.
+        wide
+          ? '@[80rem]:grid-cols-[minmax(0,52rem)_minmax(20rem,40rem)] @[80rem]:justify-start'
+          : '@[80rem]:grid-cols-[minmax(0,52rem)_auto] @[80rem]:justify-start',
         className
       )}
     >

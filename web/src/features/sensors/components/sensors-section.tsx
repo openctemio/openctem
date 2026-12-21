@@ -40,6 +40,7 @@ import { SensorInstallFlow } from './sensor-install-flow'
 import { EditSensorDialog } from './edit-sensor-dialog'
 import { RegenerateKeyDialog } from './regenerate-key-dialog'
 import { SensorDetailSheet } from './sensor-detail-sheet'
+import { HeldResultsPanel, useHeldResultCount } from './held-results-panel'
 import { FleetContentRefreshButton } from './sensor-content-cells'
 import { SensorTable } from './sensor-table'
 import { FleetHealthStrip } from './fleet-health-strip'
@@ -68,7 +69,9 @@ import { useSensorIdentityPolicy } from '@/lib/api/sensor-pairing-hooks'
 import type { Sensor, SensorRole, SensorState, SensorVersionStatus } from '@/lib/api/sensor-types'
 import { Tabs, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PlatformScanningCard } from '@/features/platform'
-import { FilterSheet, PageHeader, PageStack, usePhoneSelectMode } from '@/features/shared'
+import { FilterSheet, FromLink, PageHeader, PageStack, usePhoneSelectMode } from '@/features/shared'
+import { isContextId } from '@/lib/context-link'
+import { useOpenForm } from '@/hooks/use-open-form'
 import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
@@ -243,6 +246,10 @@ export function SensorsSection({
   // Organization enrollment tokens (unattended installs) and the sensors
   // waiting for approval.
   const tokensTab = tabParam === 'tokens' && canReadSensors
+  // Results held for review (RFC-040 §5.3): sensors:write, like the API.
+  const canReviewHeld = useHasPermission(Permission.SensorsWrite)
+  const heldTab = tabParam === 'held' && canReviewHeld
+  const heldCount = useHeldResultCount(canReviewHeld)
   // CI pipelines have their own page; this page only links there.
   const scansEnabled = useModuleEnabled('scans')
   const canReadCI = useHasPermission(Permission.CIRead) && scansEnabled
@@ -479,6 +486,31 @@ export function SensorsSection({
     setSelectedSensor(sensor)
     setDetailSheetOpen(true)
   }, [])
+
+  // A link to one sensor (`?sensor=<id>`, a "From: <sensor>" link) opens its
+  // drawer once the list has it; closing the drawer drops the param. An id
+  // that is not one of the listed sensors opens nothing.
+  const [sensorParam, setSensorParam] = useUrlFilter('sensor', '')
+  useEffect(() => {
+    if (!isContextId(sensorParam)) return
+    const linked = sensors.find((s) => s.id === sensorParam)
+    if (linked) handleViewSensor(linked)
+  }, [sensorParam, sensors, handleViewSensor])
+  const onDetailOpenChange = useCallback(
+    (next: boolean) => {
+      setDetailSheetOpen(next)
+      if (!next && sensorParam) setSensorParam('')
+    },
+    [sensorParam, setSensorParam]
+  )
+
+  // "Add scan zone" from a fix link (`?new=zone`): the zones tab with the form open.
+  const canWriteZones = useHasPermission(Permission.ScanZonesWrite)
+  const openZoneForm = useCallback(() => {
+    setTabParam('zones')
+    setZoneCreateOpen(true)
+  }, [setTabParam])
+  useOpenForm('zone', canReadZones && canWriteZones, openZoneForm)
 
   const handleEditSensor = useCallback((sensor: Sensor) => {
     setSelectedSensor(sensor)
@@ -1104,8 +1136,9 @@ export function SensorsSection({
 
   return (
     <PageStack>
+      <FromLink />
       <PageHeader title={title} description={description}>
-        {tokensTab ? null : zonesTab ? (
+        {tokensTab || heldTab ? null : zonesTab ? (
           <Can permission={Permission.ScanZonesWrite}>
             <Button size="sm" onClick={() => setZoneCreateOpen(true)}>
               <Plus className="h-4 w-4" />
@@ -1139,8 +1172,10 @@ export function SensorsSection({
 
       {(canReadZones || canReadSensors) && (
         <Tabs
-          value={tokensTab ? 'tokens' : zonesTab ? 'zones' : 'sensors'}
-          onValueChange={(v) => setTabParam(v === 'zones' || v === 'tokens' ? v : '')}
+          value={heldTab ? 'held' : tokensTab ? 'tokens' : zonesTab ? 'zones' : 'sensors'}
+          onValueChange={(v) =>
+            setTabParam(v === 'zones' || v === 'tokens' || v === 'held' ? v : '')
+          }
         >
           <TabsList>
             <TabsTrigger value="sensors">
@@ -1158,11 +1193,19 @@ export function SensorsSection({
             {canReadSensors && (
               <TabsTrigger value="tokens">{t('sensors.list.tab.tokens')}</TabsTrigger>
             )}
+            {canReviewHeld && (
+              <TabsTrigger value="held">
+                {t('sensors.list.tab.held')}{' '}
+                <TabsCount value={heldCount ?? null} pending={heldCount === undefined} />
+              </TabsTrigger>
+            )}
           </TabsList>
         </Tabs>
       )}
 
-      {tokensTab ? (
+      {heldTab ? (
+        <HeldResultsPanel />
+      ) : tokensTab ? (
         <EnrollmentTokensPanel />
       ) : zonesTab ? (
         <ScanZonesPanel createOpen={zoneCreateOpen} onCreateOpenChange={setZoneCreateOpen} />
@@ -1251,7 +1294,7 @@ export function SensorsSection({
             zones={zones}
             fleet={scopedSensors}
             open={detailSheetOpen}
-            onOpenChange={setDetailSheetOpen}
+            onOpenChange={onDetailOpenChange}
             onEdit={handleEditSensor}
             onRegenerateKey={handleRegenerateKey}
             onDelete={handleDeleteClick}

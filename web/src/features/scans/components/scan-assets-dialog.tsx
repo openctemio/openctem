@@ -2,9 +2,12 @@
  * Scan Assets Dialog
  *
  * Confirmation dialog for the attack-surface "scan these assets now" flow.
- * Given a set of assets (already resolved to scan targets by the caller),
- * it shows the resolved target count, warns about skipped / large / capped
- * sets, offers a scanner picker, and triggers POST /api/v1/scans/quick.
+ * Given a set of inventory assets, it shows the target count, warns about
+ * skipped / large / capped sets, offers a scanner picker and, folded, where
+ * the scan runs (sensors, zone) and its profile, then triggers POST
+ * /api/v1/scans/quick with the asset ids: the server names each asset and
+ * refuses any the caller may not scan, so the typed names shown here are
+ * only a preview.
  *
  * Distinct from {@link ./quick-scan-dialog QuickScanDialog}, which takes
  * free-text targets. This one is driven by a list of assets.
@@ -17,7 +20,15 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useRouter } from 'next/navigation'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
-import { AlertTriangle, Wifi } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Wifi } from 'lucide-react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { cn } from '@/lib/utils'
+import { isContextId, hrefWith } from '@/lib/context-link'
+import { Permission, useHasPermission } from '@/lib/permissions'
+import { useScanZones } from '@/lib/api/scan-zone-hooks'
+import { ScanZonePicker } from '@/features/scan-zones'
+import type { SensorPreference } from '../types'
+import { ScanProfileField, SensorPreferenceField } from './new-scan/placement-fields'
 import { FormDialog, FormField, FormStack } from '@/features/shared/components/forms'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { invalidateScanRunsCache, useQuickScan } from '@/lib/api/scan-workflow-hooks'
@@ -33,9 +44,11 @@ const LARGE_SET_THRESHOLD = 100
 const PREVIEW_LIMIT = 8
 
 /**
- * An asset the caller wants to scan. `target` is the address the scanner
- * will hit (IP / hostname / domain / URL); empty string means the asset
- * has no usable target and will be skipped.
+ * An asset the caller wants to scan. `id` is its inventory asset id: the
+ * request sends the id and the server names the asset. `target` is the
+ * address shown in the preview and checked by the live scope check; an
+ * empty string means the asset has no usable target and is skipped. A
+ * candidate whose id is not an asset id is sent as a typed target.
  */
 export interface ScanCandidate {
   id: string
@@ -86,24 +99,21 @@ export function ScanAssetsDialog({
   const [refused, setRefused] = useState<ScopeRefusal[]>([])
   const [readiness, setReadiness] = useState<ScanReadiness | null>(null)
   const { trigger: quickScan } = useQuickScan()
+  // Where it runs and its profile: folded, defaults already right.
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [sensorPreference, setSensorPreference] = useState<SensorPreference>('auto')
+  const [zoneId, setZoneId] = useState<string | null>(null)
+  const [profileId, setProfileId] = useState<string | undefined>(undefined)
+  const canReadZones = useHasPermission(Permission.ScanZonesRead)
+  const { data: zonesData } = useScanZones(open && canReadZones)
+  const zones = zonesData?.data ?? []
 
   // Resolve + de-duplicate targets; track how many were unusable.
-  const { targets, skippedCount } = useMemo(() => {
-    const seen = new Set<string>()
-    const resolved: string[] = []
-    let skipped = 0
-    for (const c of candidates) {
-      const target = c.target?.trim()
-      if (!target) {
-        skipped += 1
-        continue
-      }
-      if (seen.has(target)) continue
-      seen.add(target)
-      resolved.push(target)
-    }
-    return { targets: resolved, skippedCount: skipped }
-  }, [candidates])
+  const {
+    targets,
+    picked: pickedCandidates,
+    skippedCount,
+  } = useMemo(() => resolveCandidates(candidates), [candidates])
 
   const isOverCap = targets.length > MAX_TARGETS
   const cappedTargets = useMemo(() => targets.slice(0, MAX_TARGETS), [targets])
@@ -129,10 +139,14 @@ export function ScanAssetsDialog({
     setIsSubmitting(true)
     setRefused([])
     try {
-      await quickScan({
-        targets: cappedTargets,
+      const started = await quickScan({
+        ...quickScanTargets(pickedCandidates, cappedTargets),
         scanner_name: scannerName || undefined,
+        sensor_preference: sensorPreference === 'auto' ? undefined : sensorPreference,
+        scan_zone_id: zoneId ?? undefined,
+        profile_id: profileId,
       })
+      const runHref = hrefWith('/scans/runs', { run: started?.scan_run_id })
 
       await invalidateScanRunsCache()
       toast.success(
@@ -142,7 +156,7 @@ export function ScanAssetsDialog({
         {
           action: {
             label: t('scans.assetsDialog.viewRun'),
-            onClick: () => router.push('/scans/runs'),
+            onClick: () => router.push(runHref),
           },
         }
       )
@@ -263,6 +277,32 @@ export function ScanAssetsDialog({
           )}
         </FormField>
 
+        <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
+          <CollapsibleTrigger className="flex w-full items-center gap-2 border-t py-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
+            <ChevronDown
+              className={cn('h-4 w-4 transition-transform', moreOpen && 'rotate-180')}
+              aria-hidden
+            />
+            {t('scans.assetsDialog.moreOptions')}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-col gap-4 pt-3">
+            <SensorPreferenceField
+              value={sensorPreference}
+              onChange={setSensorPreference}
+              idPrefix="scan-assets-sensor"
+            />
+            {canReadZones && zones.length > 0 && (
+              <ScanZonePicker
+                id="scan-assets-zone"
+                zones={zones}
+                value={zoneId}
+                onChange={setZoneId}
+              />
+            )}
+            <ScanProfileField id="scan-assets-profile" value={profileId} onChange={setProfileId} />
+          </CollapsibleContent>
+        </Collapsible>
+
         {refused.length > 0 ? (
           <ScopeRefusalPanel refused={refused} />
         ) : (
@@ -283,4 +323,55 @@ export function ScanAssetsDialog({
       </FormStack>
     </FormDialog>
   )
+}
+
+/**
+ * The usable candidates, de-duplicated by target, in order, with the count of
+ * those that have no target.
+ */
+export function resolveCandidates(candidates: ScanCandidate[]): {
+  targets: string[]
+  picked: ScanCandidate[]
+  skippedCount: number
+} {
+  const seen = new Set<string>()
+  const targets: string[] = []
+  const picked: ScanCandidate[] = []
+  let skippedCount = 0
+  for (const c of candidates) {
+    const target = c.target?.trim()
+    if (!target) {
+      skippedCount += 1
+      continue
+    }
+    if (seen.has(target)) continue
+    seen.add(target)
+    targets.push(target)
+    picked.push(c)
+  }
+  return { targets, picked, skippedCount }
+}
+
+/**
+ * What the request names: the asset ids of the picked candidates (the server
+ * names them and checks each against the caller's scope), and as typed
+ * targets only those whose id is not an asset id. `allowed` caps the set.
+ */
+export function quickScanTargets(
+  picked: ScanCandidate[],
+  allowed: string[]
+): { asset_ids?: string[]; targets?: string[] } {
+  const keep = new Set(allowed)
+  const assetIds: string[] = []
+  const typed: string[] = []
+  for (const c of picked) {
+    const target = c.target.trim()
+    if (!keep.has(target)) continue
+    if (isContextId(c.id)) assetIds.push(c.id)
+    else typed.push(target)
+  }
+  return {
+    asset_ids: assetIds.length ? assetIds : undefined,
+    targets: typed.length ? typed : undefined,
+  }
 }

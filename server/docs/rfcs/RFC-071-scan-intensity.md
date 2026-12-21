@@ -95,8 +95,8 @@ here; the dispatch gate and grants apply as before.
   step, the claim re-check of either) keeps the relaxed ownership rule (a name
   nobody confirmed yet may be resolved; a rejected one never) and now also
   refuses (`no_entry`) any internet name or address that no scope authority of
-  the tenant covers (`UncoveredTargets`: no active scope target, root-domain
-  seed or verified domain at or above it). Private and internal names stay
+  the tenant covers (`UncoveredTargets`: no active scope entry covers it;
+  only entries authorize). Private and internal names stay
   with the scan zones. One exception (research/425): a bare public address
   that one of the organization's names in scope resolves to is not
   arbitrary, so a passive step (its network lookup: origin AS, holder,

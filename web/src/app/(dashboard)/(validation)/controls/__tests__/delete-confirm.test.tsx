@@ -36,6 +36,9 @@ vi.mock('@/lib/permissions', () => ({
 vi.mock('@/features/controls/components/link-assets-dialog', () => ({
   LinkAssetsDialog: () => null,
 }))
+vi.mock('@/features/controls/components/link-findings-dialog', () => ({
+  LinkFindingsDialog: () => null,
+}))
 
 describe('Compensating controls delete', () => {
   it('sits in the row menu next to Test and needs the control name typed', async () => {

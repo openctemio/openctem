@@ -131,7 +131,9 @@ export function ZoneSensorsDialog({ open, onOpenChange, zone }: ZoneSensorsDialo
               card={false}
               action={
                 <Button asChild size="sm" variant="outline">
-                  <Link href="/sensors">{t('scans.zones.sensorsDialog.goToSensors')}</Link>
+                  <Link href="/sensors?group=zone">
+                    {t('scans.zones.sensorsDialog.goToSensors')}
+                  </Link>
                 </Button>
               }
             />

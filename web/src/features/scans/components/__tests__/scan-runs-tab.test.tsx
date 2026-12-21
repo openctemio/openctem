@@ -42,6 +42,10 @@ vi.mock('@/lib/api/scan-workflow-hooks', () => ({
     mutate: statsMutate,
   }),
 }))
+// A sensor's "Runs" link names the sensor (tenant-checked read).
+vi.mock('@/lib/api/sensor-hooks', () => ({
+  useSensor: (id: string | null) => ({ data: id ? { id, name: 'edge-01' } : undefined }),
+}))
 const exportGet = vi.fn()
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
@@ -207,6 +211,22 @@ describe('ScanRunsTab', () => {
     expect(workflowRunsCalls.at(-1)).toMatchObject({ scan_id: 's1', page: 1 })
     await userEvent.click(screen.getByRole('button', { name: 'Show runs of every scan' }))
     expect(urlState.scan_id).toBeUndefined()
+  })
+
+  it('narrows to one sensor from a link, names it and clears it back', async () => {
+    const sensor = '11111111-1111-4111-8111-111111111111'
+    urlState.sensor_id = sensor
+    render(<ScanRunsTab />)
+    expect(workflowRunsCalls.at(-1)).toMatchObject({ sensor_id: sensor, page: 1 })
+    expect(screen.getByText('Sensor: edge-01')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show runs of every sensor' }))
+    expect(urlState.sensor_id).toBeUndefined()
+  })
+
+  it('never sends a sensor id that is not a UUID', () => {
+    urlState.sensor_id = "x' OR 1=1"
+    render(<ScanRunsTab />)
+    expect(workflowRunsCalls.at(-1)?.sensor_id).toBeUndefined()
   })
 
   it('uses plain list parameters, never prefixed ones', async () => {

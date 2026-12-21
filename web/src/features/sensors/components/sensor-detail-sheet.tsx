@@ -133,6 +133,7 @@ import {
   type FleetThresholds,
 } from '../lib/sensor-state'
 import { formatDate, formatDateTime, formatNumber, formatTime } from '@/lib/app-locale'
+import { fromValue, hrefWith } from '@/lib/context-link'
 
 interface SensorDetailSheetProps {
   sensor: Sensor | null
@@ -519,7 +520,20 @@ function SensorStats({
       )}
       <DetailStat
         label={t('sensors.detail.scansToDate', 'Scans to date')}
-        value={formatNumber(sensor.total_scans)}
+        // The count opens the runs this sensor took a task of, with a way back.
+        value={
+          <Link
+            href={hrefWith('/scans/runs', {
+              sensor_id: sensor.id,
+              from: fromValue('sensor', sensor.id),
+            })}
+            className="underline-offset-2 hover:underline"
+            data-testid="sensor-runs"
+            title={t('sensors.detail.runsLink')}
+          >
+            {formatNumber(sensor.total_scans)}
+          </Link>
+        }
         // The findings count opens the findings this sensor reported, as the
         // run drawer's count does: a bare link line under the figures read
         // as a section heading with nothing under it.
@@ -1128,7 +1142,7 @@ export function SensorDetailSheet({
     else if (action === 'install') setTab('config')
     else if (action === 'zones') {
       onOpenChange(false)
-      router.push('/sensors?tab=zones')
+      router.push(hrefWith('/sensors', { tab: 'zones', from: fromValue('sensor', sensor.id) }))
     }
   }
 

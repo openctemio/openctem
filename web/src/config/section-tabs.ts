@@ -22,12 +22,10 @@ import {
   FolderKanban,
   GitBranch,
   Globe,
-  GlobeLock,
   History,
   LayoutDashboard,
   Link2,
   ListChecks,
-  Network,
   Radar,
   FileBadge,
   ShieldCheck,
@@ -84,8 +82,10 @@ export const REMEDIATION_SECTION_TABS: readonly SectionTab[] = [
 ]
 
 /**
- * Scoping > Scope: the organization's own scope entries and exclusions, and
- * the bug-bounty programs it tests (RFC-065). Each tab carries the route
+ * Scoping > Scope: one tab row, Scope | Programs | Letters. Proved domains
+ * live in Settings > Scope, and the networks discovery looks up live on
+ * Attack surface > Discovery (both keep their old URLs as redirects). The
+ * bug-bounty programs it tests (RFC-065). Each tab carries the route
  * guard's permission, so a researcher with only programs:read sees Programs.
  * Render with `GatedSectionTabs`.
  */
@@ -96,23 +96,6 @@ export const SCOPE_SECTION_TABS: readonly SectionTab[] = [
     href: '/scope',
     icon: Fence,
     module: 'scope_config',
-    permission: Permission.ScopeRead,
-  },
-  {
-    // Domains proved by DNS; its own page so Scope keeps one tab row.
-    label: 'Domain proof',
-    labelKey: 'scope.tabs.proof',
-    href: '/scope/domain-proof',
-    icon: GlobeLock,
-    module: 'attack_surface',
-    permission: Permission.ScopeRead,
-  },
-  {
-    label: 'Networks',
-    labelKey: 'networkSeeds.tab',
-    href: '/scope/networks',
-    icon: Network,
-    module: 'attack_surface',
     permission: Permission.ScopeRead,
   },
   {

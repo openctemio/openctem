@@ -72,11 +72,11 @@ describe('Settings › Sensor job safety', () => {
     }
   })
 
-  it('draws two framed sections: the saved scan-job rules and the at-once switches', () => {
+  it('draws three framed sections: the saved scan-job rules, the at-once switches and the result policy', () => {
     open()
     expect(screen.getByRole('heading', { level: 1, name: 'Sensor job safety' })).toBeVisible()
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(headings).toEqual(['Scan jobs', 'Sensor keys and shared sensors'])
+    expect(headings).toEqual(['Scan jobs', 'Sensor keys and shared sensors', 'Sensor results'])
     const keys = screen.getByRole('region', { name: 'Sensor keys and shared sensors' })
     expect(within(keys).getByTestId('sensor-identity-policy')).toBeInTheDocument()
     expect(within(keys).getByTestId('sensor-key-bind-policy')).toBeInTheDocument()

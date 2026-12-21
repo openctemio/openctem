@@ -181,21 +181,57 @@ func Validate(kind ObjectKind, s Spec, meta *ProjectMeta) []Issue {
 	}
 
 	if meta != nil {
-		for _, f := range meta.Fields {
-			if f.Required && !f.HasDefault && !alwaysSent[f.ID] && f.ID != "summary" {
-				if _, ok := outTargets[f.ID]; !ok {
-					add(IssueError, "required_unmapped", "", f.ID, fmt.Sprintf("required field %q has no mapping", f.Name), P{paramName: f.Name})
-				}
-			}
-		}
-		if _, ok := outTargets["summary"]; !ok {
-			add(IssueInfo, "summary_default", "", "summary", "no summary row: the default summary is used", nil)
-		}
+		out = append(out, coverageIssues(kind, s, *meta)...)
 	}
 
+	out = dropShadowed(out)
+	out = append(out, dedupIssues(outTargets)...)
 	out = append(out, validateStatus(kind, s.Status, meta)...)
 	sort.SliceStable(out, func(i, j int) bool { return sevRank(out[i].Severity) < sevRank(out[j].Severity) })
 	return stable(out)
+}
+
+// coverageIssues reports the required fields FieldStates marks as needing
+// the admin. A required field blocked by the data level replaces the row's
+// "minimized" warning: the tracker would get it empty and refuse the issue.
+func coverageIssues(kind ObjectKind, s Spec, meta ProjectMeta) []Issue {
+	var out []Issue
+	for _, st := range FieldStates(kind, s, meta) {
+		if st.State != FieldNeedsYou {
+			continue
+		}
+		if st.Reason == ReasonMinimized {
+			out = append(out, Issue{Severity: IssueError, Code: "required_minimized", RowID: st.RowID, FieldID: st.FieldID,
+				Message: fmt.Sprintf("required field %q gets no data: %q is above the data level %q", st.Name, st.Attr, s.Minimization),
+				Params:  P{paramName: st.Name, paramAttr: st.Attr, paramLevel: string(s.Minimization)}})
+			continue
+		}
+		out = append(out, Issue{Severity: IssueError, Code: "required_unmapped", FieldID: st.FieldID,
+			Message: fmt.Sprintf("required field %q has no mapping", st.Name), Params: P{paramName: st.Name}})
+	}
+	return out
+}
+
+// dropShadowed removes a row's "minimized" warning when the same row has a
+// required_minimized error.
+func dropShadowed(issues []Issue) []Issue {
+	blocked := map[string]bool{}
+	for _, i := range issues {
+		if i.Code == "required_minimized" {
+			blocked[i.RowID] = true
+		}
+	}
+	if len(blocked) == 0 {
+		return issues
+	}
+	out := issues[:0]
+	for _, i := range issues {
+		if i.Code == "minimized" && blocked[i.RowID] {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
 }
 
 func sevRank(s string) int {
@@ -457,4 +493,28 @@ func Drift(snapshot, live ProjectMeta, s Spec) []Issue {
 		}
 	}
 	return stable(out)
+}
+
+// Fields the create-dedup check looks at.
+const (
+	dedupLabelsField = "labels"
+	dedupTextField   = "description"
+)
+
+// dedupIssues says how a retried create finds the issue it already made.
+// The marker label is the sure way, and it goes only where the mapping
+// sends labels (a create screen without labels refuses one). Without
+// labels the description carries a reference line that a text search
+// finds; with neither, a create whose answer was lost can open a second
+// issue.
+func dedupIssues(outTargets map[string]string) []Issue {
+	if _, ok := outTargets[dedupLabelsField]; ok {
+		return nil
+	}
+	if _, ok := outTargets[dedupTextField]; ok {
+		return []Issue{{Severity: IssueWarning, Code: "dedup_by_text", FieldID: dedupLabelsField,
+			Message: "no labels are sent: a retried create finds its issue only by a reference line in the description, a weaker match; add a Labels row (and Labels to the create screen)"}}
+	}
+	return []Issue{{Severity: IssueWarning, Code: "dedup_none", FieldID: dedupLabelsField,
+		Message: "neither labels nor a description are sent: a create whose answer was lost can open a second issue"}}
 }

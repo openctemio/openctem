@@ -8,7 +8,7 @@
 
 import useSWR from 'swr'
 import useSWRMutation from 'swr/mutation'
-import { get, post, del } from '@/lib/api/client'
+import { get, post, put, del } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
 import type {
   CreateScimTokenRequest,
@@ -55,4 +55,23 @@ export function useRotateScimToken() {
     async (_url: string, { arg }: { arg: string }) =>
       post<RotateScimTokenResponse>(`${BASE_URL}/${arg}/rotate`, {})
   )
+}
+
+const MAPPINGS_URL = `${BASE_URL}/group-mappings`
+
+/** Directory group to role overrides (owners and administrators). */
+export interface ScimGroupMappings {
+  mappings: Record<string, string>
+}
+
+export function useScimGroupMappings() {
+  const { currentTenant } = useTenant()
+  return useSWR<ScimGroupMappings>(currentTenant ? MAPPINGS_URL : null, (url: string) =>
+    get<ScimGroupMappings>(url)
+  )
+}
+
+/** Replaces every mapping (step-up; re-applies the roles of current group members). */
+export function saveScimGroupMappings(mappings: Record<string, string>) {
+  return put<ScimGroupMappings>(MAPPINGS_URL, { mappings })
 }

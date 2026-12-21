@@ -307,6 +307,13 @@ see (`routes/scanning.go`).
 Accept and discard are audited (`sensor.results_accepted`,
 `sensor.results_discarded`).
 
+In the web app the review is the **Held results** tab on the Sensors page
+(shown with `sensors:write`, with the number of waiting reports): each report
+opens a drawer with its preview, Accept and Discard (Discard asks first). The
+policy is the **Sensor results** section of Settings > Scanning > Sensor job
+safety: "Hold results for review" (`quarantine` on, `warn` off; turning it off
+asks first) and "Keep advisory evidence"; both save at once.
+
 Reviewed items (accepted or discarded) are deleted 30 days after review by the
 `sensor-result-quarantine-purge` controller (daily, one replica at a time);
 pending items are never purged. `SENSOR_RESULT_QUARANTINE_RETENTION` (default

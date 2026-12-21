@@ -361,7 +361,7 @@ describe('MetricStrip over a list', () => {
 })
 
 describe('MetricStrip on a wide screen', () => {
-  it('stops each tile at 28rem from a 96rem strip, so two numbers do not stretch over 2,000 px', () => {
+  it('spans its column, so it ends where the list under it ends (no tile cap)', () => {
     const { container } = render(
       <MetricStrip
         items={[
@@ -371,7 +371,7 @@ describe('MetricStrip on a wide screen', () => {
       />
     )
     const strip = container.querySelector('[data-slot="metric-strip"]') as HTMLElement
-    expect(strip.className).toContain('@min-[96rem]:max-w-[calc(var(--metric-cols)*28rem)]')
+    expect(strip.className).not.toMatch(/max-w-/)
     expect(strip.style.getPropertyValue('--metric-cols')).toBe('2')
   })
 })

@@ -1406,6 +1406,15 @@ var apiKeyOrJWT func(func(http.Handler) http.Handler) func(http.Handler) http.Ha
 // scan, emergency run, asset scan, discovery runs), set on every Register.
 var scanTriggerLimiter *middleware.TriggerRateLimiter //nolint:gochecknoglobals // set once during init
 
+// scopeCheckLimit is the scope check budget middleware, or none before the
+// limiter is built (tests that register routes alone).
+func scopeCheckLimit() []Middleware {
+	if scanTriggerLimiter == nil {
+		return nil
+	}
+	return []Middleware{scanTriggerLimiter.ScopeCheckMiddleware()}
+}
+
 // scanTriggerLimit is the scan-start budget middleware, or none before
 // Register set the limiter (route tests that register a group alone).
 func scanTriggerLimit() []Middleware {

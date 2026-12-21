@@ -64,6 +64,27 @@ func TestCreateIssueFields_NoLabelsNoMarkerLabel(t *testing.T) {
 	}
 }
 
+// Without labels on the create screen the description carries the marker
+// reference, so a retried create finds the issue by its text.
+func TestCreateIssueFields_NoLabelsReferenceInDescription(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"id":"10001","key":"SEC-1"}`)
+	}))
+	defer srv.Close()
+	c := newTestClient(srv.URL, srv.Client())
+	fields := map[string]any{"summary": "s", "description": "Body"}
+	if _, err := c.CreateIssueFields(context.Background(), "SEC", "10", fields, &IssueMarker{Object: testObject, Kind: "finding", Integration: "i"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := body["fields"].(map[string]any)["description"].(string)
+	if !strings.HasPrefix(got, "Body") || !strings.HasSuffix(got, "OpenCTEM reference: openctem-ref-"+testObject) {
+		t.Fatalf("description %q", got)
+	}
+}
+
 // The lookup searches the marker label and returns each issue's property;
 // an invalid object id is refused before any request (no JQL injection).
 func TestFindIssuesByMarker(t *testing.T) {
@@ -80,7 +101,8 @@ func TestFindIssuesByMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(jql, `labels = "openctem-ref-`+testObject+`"`) || props != MarkerProperty {
+	if !strings.Contains(jql, `labels = "openctem-ref-`+testObject+`"`) ||
+		!strings.Contains(jql, `text ~ "\"openctem-ref-`+testObject+`\""`) || props != MarkerProperty {
 		t.Fatalf("jql %q properties %q", jql, props)
 	}
 	if len(got) != 2 || got[0].Marker.Object != testObject || got[0].Marker.Integration != "intg-1" || got[1].Marker.Object != "" {

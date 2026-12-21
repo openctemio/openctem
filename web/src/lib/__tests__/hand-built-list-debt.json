@@ -45,7 +45,6 @@
   "features/sensors/components/sensor-pairing-steps.tsx": 1,
   "features/sensors/components/sensor-tool-settings.tsx": 1,
   "features/support-access/components/support-access-settings.tsx": 1,
-  "features/ticket-mapping/components/mapping-list-view.tsx": 1,
   "features/ticket-mapping/components/mapping-preview.tsx": 1,
   "features/ticket-mapping/components/transform-editor.tsx": 1,
   "features/vulnerabilities/components/page/where-card.tsx": 1,
