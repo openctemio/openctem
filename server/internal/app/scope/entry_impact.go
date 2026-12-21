@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // Directions of an entry change's impact.
@@ -74,4 +76,45 @@ func (s *Service) EntryChangeImpact(ctx context.Context, tenantID string, ids []
 		return 0, fmt.Errorf("resolve data scope: %w", err)
 	}
 	return s.entryImpact.EntryChangeImpact(ctx, tid, ds, valid, direction)
+}
+
+// VisibleTargetIDs keeps, of ids, the tenant's entries that are not entries
+// of the programs in excludePrograms (the private programs the caller may not
+// see), in one bounded read. Unknown and other tenants' ids drop out. A
+// preview counts only these, so it says nothing about entries the caller
+// cannot see.
+func (s *Service) VisibleTargetIDs(ctx context.Context, tenantID string, ids, excludePrograms []string) ([]string, error) {
+	if _, err := shared.IDFromString(tenantID); err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	if len(ids) > MaxImpactEntries {
+		return nil, fmt.Errorf("%w: at most %d entries", shared.ErrValidation, MaxImpactEntries)
+	}
+	valid := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, err := shared.IDFromString(id); err == nil {
+			valid = append(valid, id)
+		}
+	}
+	if len(valid) == 0 {
+		return []string{}, nil
+	}
+	const size = 100
+	filter := scopedom.TargetFilter{TenantID: &tenantID, IDs: valid, ExcludeProgramIDs: excludePrograms}
+	out := make([]string, 0, len(valid))
+	for page := 1; (page-1)*size < len(valid); page++ {
+		res, err := s.targetRepo.List(ctx, filter, pagination.New(page, size))
+		if err != nil {
+			return nil, fmt.Errorf("list scope targets: %w", err)
+		}
+		for _, t := range res.Data {
+			if t != nil {
+				out = append(out, t.ID().String())
+			}
+		}
+		if len(res.Data) < size {
+			break
+		}
+	}
+	return out, nil
 }
