@@ -125,7 +125,7 @@ describe('OwnershipInvitationsCard', () => {
 
   it('Open with an expired session goes to sign in', async () => {
     await acceptThenOpen({ success: false, code: 'SESSION_EXPIRED' })
-    await waitFor(() => expect(nav.assign).toHaveBeenCalledWith('/login'))
+    await waitFor(() => expect(nav.go).toHaveBeenCalledWith('/login', { replace: true }))
     expect(toast.error).toHaveBeenCalled()
   })
 
