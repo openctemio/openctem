@@ -735,11 +735,21 @@ func (h *BusinessServiceHandler) loadServiceForAudit(ctx context.Context, tenant
 // without the permission, 400 without a reason.
 func writeContextChangeError(w http.ResponseWriter, err error) {
 	if errors.Is(err, shared.ErrForbidden) {
-		apierror.Forbidden(err.Error()).WriteJSON(w)
+		apierror.Forbidden(msgBusinessContextForbidden).WriteJSON(w)
 		return
 	}
-	apierror.BadRequest(err.Error()).WriteJSON(w)
+	if errors.Is(err, assetapp.ErrReasonRequired) {
+		apierror.BadRequest(msgReasonRequired).WriteJSON(w)
+		return
+	}
+	apierror.BadRequest("invalid request").WriteJSON(w)
 }
+
+// Fixed texts for a refused business-context change.
+const (
+	msgBusinessContextForbidden = "changing criticality, placement or assets of a business unit or service needs the permission to manage priority rules"
+	msgReasonRequired           = "a reason is required to lower criticality"
+)
 
 // BusinessServiceResponse is the JSON response for a business service.
 type BusinessServiceResponse struct {

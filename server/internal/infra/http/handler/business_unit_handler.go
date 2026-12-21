@@ -172,8 +172,10 @@ func (h *BusinessUnitHandler) handleError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("business unit").WriteJSON(w)
+	case errors.Is(err, asset.ErrBusinessContextForbidden):
+		apierror.Forbidden(msgBusinessContextForbidden).WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden(err.Error()).WriteJSON(w)
+		apierror.Forbidden("this unit holds assets outside your data scope").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
