@@ -309,7 +309,24 @@ func (h *ScopeHandler) PreviewBulkTargetAction(w http.ResponseWriter, r *http.Re
 	if req.Action == bulkActivate {
 		direction = scope.ImpactEntering
 	}
-	n, err := h.service.EntryChangeImpact(r.Context(), tenantID, uniqueIDs(req.TargetIDs), direction)
+	// Entries of private programs the caller may not see count for nothing
+	// (as they answer not_found to the action itself).
+	hidden, err := h.hiddenProgramIDs(r)
+	if err != nil {
+		h.handleServiceError(w, "Scope target", err)
+		return
+	}
+	visible, err := h.service.VisibleTargetIDs(r.Context(), tenantID, uniqueIDs(req.TargetIDs), hidden)
+	if err != nil {
+		h.handleServiceError(w, "Scope target", err)
+		return
+	}
+	if len(visible) == 0 {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(BulkScopeTargetPreviewResponse{})
+		return
+	}
+	n, err := h.service.EntryChangeImpact(r.Context(), tenantID, visible, direction)
 	if errors.Is(err, scope.ErrImpactNotCounted) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(BulkScopeTargetPreviewResponse{Unknown: true})

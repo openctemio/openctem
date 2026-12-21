@@ -131,6 +131,7 @@ import { InventoryViewsMenu } from './inventory-views-menu'
 import { useInventoryTableBulk } from './inventory-bulk-bar'
 import { InventoryFacetPanel } from './inventory-facet-panel'
 import { InventoryTable } from './inventory-table'
+import { InventoryHealthLine } from './inventory-health-line'
 import { InventoryHiddenChip } from './inventory-hidden-chip'
 import { InventoryAddFilter, InventoryFilterBar } from './inventory-filter-bar'
 import { InventoryProviderChip } from './inventory-provider-chip'
@@ -972,7 +973,12 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     <span className="hidden truncate text-xs text-muted-foreground md:inline">
       {t(`assets.lensDescription.${lens.id}`, lens.description)}
     </span>
-  ) : undefined
+  ) : (
+    // The list at rest: the inventory's health figures, each a link to the
+    // list that fixes it. From 768 px; on a phone the reasons are one tap
+    // away on Needs attention.
+    <InventoryHealthLine className="hidden md:block" />
+  )
 
   return (
     <Main>

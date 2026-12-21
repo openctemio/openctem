@@ -10,6 +10,7 @@ import {
   Bug,
   Building2,
   ClipboardCheck,
+  ClipboardList,
   Copy,
   FileCode2,
   Container,
@@ -31,6 +32,7 @@ import {
   ShieldCheck,
   Swords,
   Trophy,
+  Unlink,
   UserX,
   Gauge,
   Wrench,
@@ -278,6 +280,8 @@ export interface AttentionReasonDef {
     | 'no_owner'
     | 'context'
     | 'unscanned'
+    | 'missing_details'
+    | 'missing_link'
     | 'relationships'
     | 'duplicates'
   label: string
@@ -361,6 +365,34 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
     unit: ASSETS_UNIT,
     href: '/assets/attention/context',
     icon: Gauge,
+    module: 'assets',
+    permission: Permission.AssetsRead,
+  },
+  {
+    // Inventory health (research/583): what each type should carry, from
+    // the asset type registry (recommended fields, expected links).
+    id: 'missing_details',
+    label: 'Missing details',
+    labelKey: 'assets.attention.tab.missingDetails',
+    whyKey: 'assets.attention.why.missingDetails',
+    why: 'Owner, environment or other details their type should have are empty.',
+    unitKey: 'assets.attention.unit.assets',
+    unit: ASSETS_UNIT,
+    href: '/assets/attention/missing-details',
+    icon: ClipboardList,
+    module: 'assets',
+    permission: Permission.AssetsRead,
+  },
+  {
+    id: 'missing_link',
+    label: 'Missing link',
+    labelKey: 'assets.attention.tab.missingLink',
+    whyKey: 'assets.attention.why.missingLink',
+    why: 'Not linked to what they run on, such as a port without its address.',
+    unitKey: 'assets.attention.unit.assets',
+    unit: ASSETS_UNIT,
+    href: '/assets/attention/missing-link',
+    icon: Unlink,
     module: 'assets',
     permission: Permission.AssetsRead,
   },

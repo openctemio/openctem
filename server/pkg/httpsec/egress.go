@@ -24,6 +24,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -342,7 +343,7 @@ func ParseProxyURL(raw string) (*url.URL, error) {
 		return nil, errors.New("the proxy address must be scheme://host:port with no path, query or fragment")
 	}
 	if port := u.Port(); port != "" {
-		if n, perr := net.LookupPort("tcp", port); perr != nil || n < 1 || n > 65535 {
+		if n, perr := strconv.Atoi(port); perr != nil || n < 1 || n > 65535 {
 			return nil, errors.New("the proxy port is not valid")
 		}
 	}
@@ -447,76 +448,15 @@ func CompileRoutes(s RouteSettings) (*Routes, error) {
 		r.source = RouteSourceConsole
 	}
 	for _, p := range s.Proxies {
-		if !proxyIDPattern.MatchString(p.ID) || p.ID == RouteDefault || p.ID == RouteDirect {
-			return nil, fmt.Errorf("proxy name %q: use lower-case letters, digits, - and _", p.ID)
+		if err := r.addProxy(p); err != nil {
+			return nil, err
 		}
-		if _, dup := r.proxies[p.ID]; dup {
-			return nil, fmt.Errorf("proxy name %q is used twice", p.ID)
-		}
-		u, err := ParseProxyURL(p.URL)
-		if err != nil {
-			return nil, fmt.Errorf("proxy %q: %w", p.ID, err)
-		}
-		display := u.Scheme + "://" + u.Host
-		if p.Username != "" || p.Password != "" {
-			if strings.ContainsAny(p.Username, ":\r\n") || len(p.Username) > 256 || len(p.Password) > 1024 {
-				return nil, fmt.Errorf("proxy %q: the user name may not hold ':' or line breaks", p.ID)
-			}
-			u.User = url.UserPassword(p.Username, p.Password)
-			if p.Password != "" {
-				r.secrets = append(r.secrets, p.Password)
-			}
-		}
-		r.proxies[p.ID] = &routeProxy{id: p.ID, url: u, addr: canonicalAddr(u), display: display}
-		r.order = append(r.order, p.ID)
 	}
-	pick := func(id string) (*routeProxy, error) {
-		if id == "" || id == RouteDirect {
-			return nil, nil
-		}
-		p, ok := r.proxies[id]
-		if !ok {
-			return nil, fmt.Errorf("no proxy named %q", id)
-		}
-		return p, nil
-	}
-	def, err := pick(s.Default)
-	if err != nil {
+	if err := r.compileClassRoutes(s.Default, s.Routes); err != nil {
 		return nil, err
 	}
-	for c, v := range s.Routes {
-		if !c.Valid() {
-			return nil, fmt.Errorf("unknown destination type %q", c)
-		}
-		if v != "" && v != RouteDefault && v != RouteDirect {
-			if _, err := pick(v); err != nil {
-				return nil, err
-			}
-		}
-	}
-	for _, c := range allClasses {
-		v := s.Routes[c]
-		switch v {
-		case "", RouteDefault:
-			r.routes[c] = def
-		default:
-			p, _ := pick(v)
-			r.routes[c] = p
-		}
-	}
-	for _, e := range s.NoProxy {
-		if err := checkNoProxyEntry(strings.ToLower(strings.TrimSpace(e))); err != nil {
-			return nil, fmt.Errorf("reach directly: %w", err)
-		}
-	}
-	r.noProxy = (&httpproxy.Config{HTTPProxy: "http://proxy.invalid", HTTPSProxy: "http://proxy.invalid",
-		NoProxy: strings.ToLower(strings.Join(s.NoProxy, ","))}).ProxyFunc()
-	for _, e := range s.ProxyLookup {
-		n, err := normalizeLookupEntry(e)
-		if err != nil {
-			return nil, fmt.Errorf("names the proxy may look up: %w", err)
-		}
-		r.lookup = append(r.lookup, n)
+	if err := r.compileLists(s.NoProxy, s.ProxyLookup); err != nil {
+		return nil, err
 	}
 	if len(s.CABundle) > 0 {
 		pool, infos, err := ParseCABundle(s.CABundle)
@@ -528,6 +468,92 @@ func CompileRoutes(s RouteSettings) (*Routes, error) {
 	r.settings = s
 	r.gen = routeGen.Add(1)
 	return r, nil
+}
+
+// addProxy validates one proxy and adds it to the table.
+func (r *Routes) addProxy(p RouteProxy) error {
+	if !proxyIDPattern.MatchString(p.ID) || p.ID == RouteDefault || p.ID == RouteDirect {
+		return fmt.Errorf("proxy name %q: use lower-case letters, digits, - and _", p.ID)
+	}
+	if _, dup := r.proxies[p.ID]; dup {
+		return fmt.Errorf("proxy name %q is used twice", p.ID)
+	}
+	u, err := ParseProxyURL(p.URL)
+	if err != nil {
+		return fmt.Errorf("proxy %q: %w", p.ID, err)
+	}
+	display := u.Scheme + "://" + u.Host
+	if p.Username != "" || p.Password != "" {
+		if strings.ContainsAny(p.Username, ":\r\n") || len(p.Username) > 256 || len(p.Password) > 1024 {
+			return fmt.Errorf("proxy %q: the user name may not hold ':' or line breaks", p.ID)
+		}
+		u.User = url.UserPassword(p.Username, p.Password)
+		if p.Password != "" {
+			r.secrets = append(r.secrets, p.Password)
+		}
+	}
+	r.proxies[p.ID] = &routeProxy{id: p.ID, url: u, addr: canonicalAddr(u), display: display}
+	r.order = append(r.order, p.ID)
+	return nil
+}
+
+// pickProxy maps a route value to a proxy; "" and direct mean no proxy.
+func (r *Routes) pickProxy(id string) (*routeProxy, error) {
+	if id == "" || id == RouteDirect {
+		return nil, nil
+	}
+	p, ok := r.proxies[id]
+	if !ok {
+		return nil, fmt.Errorf("no proxy named %q", id)
+	}
+	return p, nil
+}
+
+// compileClassRoutes resolves the default and every per-type route.
+func (r *Routes) compileClassRoutes(defaultID string, routes map[Class]string) error {
+	def, err := r.pickProxy(defaultID)
+	if err != nil {
+		return err
+	}
+	for c, v := range routes {
+		if !c.Valid() {
+			return fmt.Errorf("unknown destination type %q", c)
+		}
+		if v != "" && v != RouteDefault && v != RouteDirect {
+			if _, err := r.pickProxy(v); err != nil {
+				return err
+			}
+		}
+	}
+	for _, c := range allClasses {
+		switch v := routes[c]; v {
+		case "", RouteDefault:
+			r.routes[c] = def
+		default:
+			p, _ := r.pickProxy(v)
+			r.routes[c] = p
+		}
+	}
+	return nil
+}
+
+// compileLists checks the reach-directly and proxy-lookup lists.
+func (r *Routes) compileLists(noProxy, lookup []string) error {
+	for _, e := range noProxy {
+		if err := checkNoProxyEntry(strings.ToLower(strings.TrimSpace(e))); err != nil {
+			return fmt.Errorf("reach directly: %w", err)
+		}
+	}
+	r.noProxy = (&httpproxy.Config{HTTPProxy: "http://proxy.invalid", HTTPSProxy: "http://proxy.invalid",
+		NoProxy: strings.ToLower(strings.Join(noProxy, ","))}).ProxyFunc()
+	for _, e := range lookup {
+		n, err := normalizeLookupEntry(e)
+		if err != nil {
+			return fmt.Errorf("names the proxy may look up: %w", err)
+		}
+		r.lookup = append(r.lookup, n)
+	}
+	return nil
 }
 
 // SetRoutes installs r as the routes in force; nil goes back to the
