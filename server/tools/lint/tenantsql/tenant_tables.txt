@@ -372,6 +372,9 @@ tools
 user_accessible_assets
 user_dashboards
 user_roles
+va_finding_checks
+va_finding_keys
+va_host_checks
 validation_evidence
 verified_domains
 vex_statements
