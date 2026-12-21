@@ -41,17 +41,9 @@ func (f *FindingRef) HasVuln(id string) bool {
 	return false
 }
 
-// humanSources are never closed by a statement: a person found them.
-var humanSources = map[string]bool{
-	string(vulnerability.FindingSourcePentest):   true,
-	string(vulnerability.FindingSourceManual):    true,
-	string(vulnerability.FindingSourceBugBounty): true,
-	string(vulnerability.FindingSourceRedTeam):   true,
-}
-
 // IsHumanSource reports whether a finding of this source is never closed by
-// a statement.
-func IsHumanSource(source string) bool { return humanSources[source] }
+// a statement: a person found it.
+func IsHumanSource(source string) bool { return vulnerability.FindingSource(source).IsPersonOwned() }
 
 // closedByStatement reports whether the finding is closed because of the
 // statement it carries.

@@ -223,6 +223,12 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
+                  <p className="text-cap text-muted-foreground">
+                    {t(
+                      'admin.createAdminDialog.emailHint',
+                      'Use an address with no account yet, such as name+admin@company.com.'
+                    )}
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label>{t('admin.createAdminDialog.role', 'Role')}</Label>

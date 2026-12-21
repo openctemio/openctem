@@ -38,3 +38,20 @@ var (
 	ErrCredentialsUnreadable = fmt.Errorf("%w: the saved credentials cannot be read", shared.ErrValidation)
 	ErrCredentialsInvalid    = fmt.Errorf("%w: credentials are invalid", shared.ErrValidation)
 )
+
+// TicketLinksError refuses deleting an integration that still owns tracker
+// issue links: deleting it would delete the links (their issue keys, last
+// status and tracker assignee) with it. "Disconnect and keep history" stops
+// the integration and keeps them instead.
+type TicketLinksError struct {
+	// Links is the number of issue links the integration owns (every state:
+	// an unlinked or deleted link is history too).
+	Links int
+}
+
+func (e *TicketLinksError) Error() string {
+	return fmt.Sprintf("integration still owns %d ticket links", e.Links)
+}
+
+// Unwrap makes the error a conflict.
+func (e *TicketLinksError) Unwrap() error { return shared.ErrConflict }

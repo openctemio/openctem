@@ -186,8 +186,12 @@ run). The `scope-join` controller repeats every tenant every 6 h as the
 safety net (it also picks up exclusions that expire).
 
 **Feedback.** `POST /scope/targets/preview` `{target_type, pattern}` answers
-`{would_confirm}`: the names waiting for review the entry would confirm if it
-were permanent and in effect. A change that put an entry into effect or
+`{would_confirm, assets_entering}`: the names waiting for review the entry would confirm if it
+were permanent and in effect, and the known assets it would bring into scope
+once in effect (no entry in effect covers them today; excluded and internal
+assets stay out; the same count as the bulk preview, so the asset list
+agrees). `assets_entering` is absent when it cannot be counted in time. The
+preview shares the scope check rate limit. A change that put an entry into effect or
 changed one in effect (create, approve, activate, update) runs the join at
 once and answers `join: {confirmed_count, assets_filter: {covered_by}}`;
 `GET /assets?covered_by=<entry id>` lists the assets the join confirmed

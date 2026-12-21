@@ -93,6 +93,15 @@ global rows. The four built-in profiles are seeded per tenant with
 can be linked like any other. Rows under the internal `system` tenant are not
 listed by `GET /attacker-profiles` and cannot be linked.
 
+**Capability levels.** `POST` and `PUT /attacker-profiles` refuse (400) a
+`capabilities.network_access` other than `external`, `internal` or `physical`,
+and a `capabilities.credential_level` other than `none`, `user` or `admin`:
+threat generation ranks these levels, and an unknown value would rank as the
+weakest one without telling anyone. A missing or empty value is allowed. A
+value a profile already holds (an older `dmz`) can be saved unchanged, so
+editing such a profile never fails on a field nobody touched; no stored row is
+rewritten.
+
 ## Business services: `asset_count`
 
 `GET /api/v1/business-services` and `GET /{id}` (and the Create/Update

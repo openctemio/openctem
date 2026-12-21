@@ -46,6 +46,7 @@ import {
   Webhook,
   SlidersHorizontal,
   KeyRound,
+  Unplug,
 } from 'lucide-react'
 import { confirmName } from '@/lib/confirm-name'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -55,7 +56,7 @@ import {
   focusFirstInvalid,
 } from '@/features/shared/components/forms/field-error'
 import { Can } from '@/lib/permissions'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { RoutingRulesDialog } from '@/features/integrations/components/routing-rules-dialog'
 import { JiraWebhookDialog } from '@/features/integrations/components/jira-webhook-dialog'
@@ -77,7 +78,9 @@ import {
   useJiraProjectsApi,
   useTestIntegrationApi,
   useDeleteIntegrationApi,
+  useDisconnectIntegrationApi,
 } from '@/features/integrations/api/use-integrations-api'
+import { disconnectedAt } from '@/features/integrations/lib/connection-status'
 import type { Integration } from '@/features/integrations/types/integration.types'
 import { toast } from 'sonner'
 import { SEVERITY_LEVELS, type SeverityLevel } from '@/lib/severity'
@@ -585,12 +588,20 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
   const [policyOpen, setPolicyOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [tokenOpen, setTokenOpen] = useState(false)
+  // "Disconnect and keep history"; linkCount is set when a delete was refused
+  // because the connection still links tracker issues.
+  const [disconnectOpen, setDisconnectOpen] = useState(false)
+  const [linkCount, setLinkCount] = useState<number | null>(null)
 
   const { trigger: syncNow, isMutating: isSyncing } = useSyncIntegrationApi(integration.id)
   // A sync creates and updates tickets in the tracker: ask first.
   const [syncOpen, setSyncOpen] = useState(false)
   const { trigger: testNow, isMutating: isTesting } = useTestIntegrationApi(integration.id)
   const { trigger: deleteNow, isMutating: isDeleting } = useDeleteIntegrationApi(integration.id)
+  const { trigger: disconnectNow, isMutating: isDisconnecting } = useDisconnectIntegrationApi(
+    integration.id
+  )
+  const disconnected = disconnectedAt(integration) !== null
 
   const supported = isSupported(integration)
   // The fix a failed test calls for ("Add API token"), first in the menu.
@@ -647,6 +658,14 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
       setDeleteOpen(false)
       await revalidateIntegrations()
     } catch (err) {
+      // Deleting would lose the issue links: offer the action that keeps them.
+      if (err instanceof ApiClientError && err.code === 'INTEGRATION_HAS_TICKET_LINKS') {
+        const n = Number(err.details?.ticket_links)
+        setLinkCount(Number.isFinite(n) ? n : null)
+        setDeleteOpen(false)
+        setDisconnectOpen(true)
+        return
+      }
       toast.error(
         getErrorMessage(
           err,
@@ -654,6 +673,41 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
         )
       )
     }
+  }
+
+  async function handleDisconnect() {
+    try {
+      await disconnectNow()
+      toast.success(
+        t(
+          'ticketingIntegration.actions.disconnected',
+          '{name} disconnected. Its issue links are kept.',
+          {
+            name: integration.name,
+          }
+        )
+      )
+      setDisconnectOpen(false)
+      await revalidateIntegrations()
+    } catch (err) {
+      toast.error(
+        getErrorMessage(
+          err,
+          t('ticketingIntegration.actions.disconnectFailed', 'Failed to disconnect the connection')
+        )
+      )
+    }
+  }
+
+  const disconnectAction = {
+    label: t('ticketingIntegration.actions.disconnect', 'Disconnect and keep history'),
+    icon: Unplug,
+    onClick: () => {
+      setLinkCount(null)
+      setDisconnectOpen(true)
+    },
+    separatorBefore: true,
+    route: 'POST /api/v1/integrations/{id}/disconnect' as const,
   }
 
   const deleteAction = {
@@ -712,6 +766,28 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
         typeToConfirm={confirmName(integration.name, integration.id)}
         isLoading={isDeleting}
         handleConfirm={() => void handleDelete()}
+      />
+      <ConfirmDialog
+        open={disconnectOpen}
+        onOpenChange={setDisconnectOpen}
+        title={t('confirm.ticketing.disconnectTitle', 'Disconnect "{name}" and keep its history?', {
+          name: integration.name,
+        })}
+        desc={
+          linkCount !== null
+            ? t(
+                'confirm.ticketing.disconnectDescLinked',
+                'This connection still links {count} tracker issues, so it cannot be deleted without losing them. Disconnect it instead: it stops syncing for good, its saved token and webhook secret are removed, and every issue link stays on its findings with its key and last status.',
+                { count: linkCount }
+              )
+            : t(
+                'confirm.ticketing.disconnectDesc',
+                'It stops syncing for good, its saved token and webhook secret are removed, and every issue link stays on its findings with its key and last status. To use it again, add a new token.'
+              )
+        }
+        confirmText={t('confirm.ticketing.disconnectBtn', 'Disconnect')}
+        isLoading={isDisconnecting}
+        handleConfirm={() => void handleDisconnect()}
       />
     </>
   )
@@ -823,7 +899,8 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
                 },
               ]
             : []),
-          deleteAction,
+          ...(integration.provider === 'jira' && !disconnected ? [disconnectAction] : []),
+          { ...deleteAction, separatorBefore: integration.provider !== 'jira' || disconnected },
         ]}
       />
       {confirmDelete}

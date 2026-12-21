@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   phone: false,
   path: '/',
   setPath: vi.fn(),
+  endpoint: '',
+  setEndpoint: vi.fn(),
   levels: {} as Record<string, unknown>,
   calls: [] as { path: string; options: Record<string, unknown>; filters: unknown }[],
 }))
@@ -30,11 +32,33 @@ vi.mock('@/hooks/use-mobile', () => ({
 }))
 vi.mock('@/hooks/use-url-param', async (orig) => ({
   ...(await orig<typeof import('@/hooks/use-url-param')>()),
-  useUrlFilter: () => [state.path, state.setPath],
+  useUrlFilter: (key: string) =>
+    key === 'endpoint' ? [state.endpoint, state.setEndpoint] : [state.path, state.setPath],
 }))
 vi.mock('../components/endpoint-sheet', () => ({
   EndpointSheet: ({ endpointId }: { endpointId: string | null }) =>
     endpointId ? <div role="dialog">sheet {endpointId}</div> : null,
+}))
+vi.mock('../components/endpoint-detail', () => ({
+  EndpointDetail: ({ endpointId, onBack }: { endpointId: string; onBack?: () => void }) => (
+    <div data-testid="endpoint-pane">
+      pane {endpointId}
+      {onBack && (
+        <button type="button" onClick={onBack}>
+          back
+        </button>
+      )}
+    </div>
+  ),
+}))
+vi.mock('../components/origin-web-section', () => ({
+  OriginSiteSummary: () => <div data-testid="site-summary">site summary</div>,
+  OriginParametersTable: ({ onEndpoint }: { onEndpoint: (id: string) => void }) => (
+    <button type="button" onClick={() => onEndpoint('ep-9')}>
+      parameters table
+    </button>
+  ),
+  OriginChangesTable: () => <div>changes table</div>,
 }))
 vi.mock('@/features/scans/components/lazy-dialogs', () => ({
   LazyScanAssetsDialog: ({ open, title }: { open: boolean; title?: string }) =>
@@ -117,6 +141,8 @@ describe('OriginPathsTab', () => {
     state.phone = false
     state.path = '/'
     state.setPath = vi.fn()
+    state.endpoint = ''
+    state.setEndpoint = vi.fn()
     state.calls = []
     state.levels = { '/': level() }
   })
@@ -173,10 +199,68 @@ describe('OriginPathsTab', () => {
     expect(document.activeElement).toBe(items[0])
   })
 
-  it('opens the endpoint sheet from a row', async () => {
-    render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
+  it('shows a picked endpoint in the detail pane, never in a sheet as well', async () => {
+    const { rerender } = render(
+      <OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />
+    )
     await userEvent.click(screen.getAllByText(`/api/${XSS}`)[0])
+    expect(state.setEndpoint).toHaveBeenCalledWith('ep-1')
+    state.endpoint = 'ep-1'
+    rerender(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
+    expect(screen.getByTestId('endpoint-pane')).toHaveTextContent('pane ep-1')
+    // Two panes: the tree stays, the node pane gives way, no overlay.
+    expect(screen.getByRole('tree')).toBeInTheDocument()
+    expect(screen.queryByTestId('path-node-pane')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'back' }))
+    expect(state.setEndpoint).toHaveBeenCalledWith('')
+  })
+
+  it('on a phone a picked endpoint opens the sheet and no pane', () => {
+    state.phone = true
+    state.endpoint = 'ep-1'
+    render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
     expect(screen.getByRole('dialog')).toHaveTextContent('sheet ep-1')
+    expect(screen.queryByTestId('endpoint-pane')).toBeNull()
+  })
+
+  it('a leaf with one endpoint shows that endpoint at once, without a back link', () => {
+    state.path = '/api/x'
+    state.levels['/api/x'] = level({ path: '/api/x', folders: [] })
+    render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
+    expect(screen.getByTestId('endpoint-pane')).toHaveTextContent('pane ep-1')
+    expect(screen.queryByRole('button', { name: 'back' })).toBeNull()
+  })
+
+  it('shows the host whole above the tree and only path segments in it', () => {
+    const long = 'https://quote-stream-service-internal.example.com.vn'
+    render(<OriginPathsTab assetId="a1" assetName={long} canCrawl={false} />)
+    const host = screen.getByTestId('path-tree-host')
+    expect(host).toHaveTextContent('quote-stream-service-internal.example.com.vn')
+    // Wrapped, never cut in the middle or at the end.
+    expect(host.querySelector('[class*=overflow-wrap]')).not.toBeNull()
+    expect(host.querySelector('.truncate')).toBeNull()
+    const root = screen.getAllByRole('treeitem')[0]
+    expect(root).not.toHaveTextContent('example.com.vn')
+  })
+
+  it('puts the site summary at the root only', () => {
+    const { unmount } = render(
+      <OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />
+    )
+    expect(screen.getByTestId('site-summary')).toBeInTheDocument()
+    unmount()
+    state.path = '/api'
+    state.levels['/api'] = level({ path: '/api', folders: [folder('v1', { path: '/api/v1' })] })
+    render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
+    expect(screen.queryByTestId('site-summary')).toBeNull()
+  })
+
+  it('opens the site parameters as an overlay and a row picks its endpoint', async () => {
+    render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Parameters' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'parameters table' }))
+    expect(state.setEndpoint).toHaveBeenCalledWith('ep-9')
   })
 
   it('on a phone lists one level with a breadcrumb back up', async () => {
@@ -207,6 +291,8 @@ describe('OriginPathsTab', () => {
     )
     expect(screen.getByText('This site has not been crawled yet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Crawl this site' })).toBeNull()
+    // The site summary stays reachable before the first crawl.
+    expect(screen.getByTestId('site-summary')).toBeInTheDocument()
     unmount()
     render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl />)
     await userEvent.click(screen.getByRole('button', { name: 'Crawl this site' }))

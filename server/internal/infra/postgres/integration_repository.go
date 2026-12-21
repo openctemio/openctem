@@ -227,23 +227,40 @@ func (r *IntegrationRepository) Update(ctx context.Context, i *integration.Integ
 
 // Delete deletes an integration of the tenant by ID; another tenant's
 // integration is not found.
+//
+// An integration that owns tracker issue links (ticket_links, any state) is
+// not deleted: the links would go with it (the foreign key cascades) and with
+// them every issue key, last status and tracker assignee. The check and the
+// delete are one statement, so a link made meanwhile cannot slip through
+// the guard; the caller gets an *integration.TicketLinksError instead.
 func (r *IntegrationRepository) Delete(ctx context.Context, tenantID, id integration.ID) error {
-	query := `DELETE FROM integrations WHERE id = $1 AND tenant_id = $2`
+	const query = `
+		WITH linked AS (
+			SELECT count(*)::int AS n FROM ticket_links
+			WHERE tenant_id = $2 AND integration_id = $1
+		), del AS (
+			DELETE FROM integrations
+			WHERE id = $1 AND tenant_id = $2 AND (SELECT n FROM linked) = 0
+			RETURNING id
+		)
+		SELECT (SELECT n FROM linked), (SELECT count(*)::int FROM del),
+		       EXISTS (SELECT 1 FROM integrations WHERE id = $1 AND tenant_id = $2)`
 
-	result, err := r.db.ExecContext(ctx, query, id.String(), tenantID.String())
-	if err != nil {
+	var links, deleted int
+	var exists bool
+	if err := r.db.QueryRowContext(ctx, query, id.String(), tenantID.String()).Scan(&links, &deleted, &exists); err != nil {
 		return fmt.Errorf("delete integration: %w", err)
 	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("rows affected: %w", err)
+	if deleted == 1 {
+		return nil
 	}
-	if rowsAffected == 0 {
+	if !exists {
 		return integration.ErrIntegrationNotFound
 	}
-
-	return nil
+	if links > 0 {
+		return &integration.TicketLinksError{Links: links}
+	}
+	return fmt.Errorf("delete integration: %w", integration.ErrIntegrationNotFound)
 }
 
 // List lists integrations with filtering and pagination.

@@ -297,3 +297,23 @@ describe('SettingsSection head and body', () => {
     expect(zone.querySelector(':scope > [data-slot="settings-section-body"]')).not.toBeNull()
   })
 })
+
+describe('SettingsRow hint budget', () => {
+  it('warns once in development when a hint runs over 15 words', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const long =
+      'This hint explains far too much about how the setting works and every case it covers in detail.'
+    render(<SettingsRow label="Range" hint={long} />)
+    render(<SettingsRow label="Range again" hint={long} />)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0][0]).toContain('hint')
+    warn.mockRestore()
+  })
+
+  it('stays quiet for a short hint', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(<SettingsRow label="Range" hint="Largest range one scope entry may hold." />)
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})

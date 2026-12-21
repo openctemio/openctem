@@ -24,6 +24,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_TEXT_COLORS, type SeverityLevel } from '@/lib/severity-colors'
 import { cn } from '@/lib/utils'
+import { BreakText } from '@/features/shared/components/break-text'
 import { useWebPaths, type WebPathFolder } from '../api/use-web-paths'
 import { pathTrail, type PathFilters } from '../lib/web-paths-url'
 
@@ -93,6 +94,25 @@ export function PathTreeColumns() {
       <span className="min-w-0 flex-1 truncate">{t('attackSurface.paths.col.path', 'Path')}</span>
       <span className={COUNT_COL}>{t('attackSurface.paths.col.endpoints', 'Endpoints')}</span>
       <span className={COUNT_COL}>{t('attackSurface.paths.col.findings', 'Findings')}</span>
+    </div>
+  )
+}
+
+/**
+ * The site above the tree, whole: a long host wraps instead of losing its
+ * middle, so the rows under it only need their path segments.
+ */
+export function PathTreeHost({ host }: { host: string }) {
+  return (
+    <div
+      data-slot="tree-host"
+      className="flex min-w-0 items-start gap-2 border-b px-2 py-2 text-sm font-medium"
+      data-testid="path-tree-host"
+    >
+      <Globe aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 font-mono [overflow-wrap:anywhere]" title={host}>
+        <BreakText>{host}</BreakText>
+      </span>
     </div>
   )
 }
