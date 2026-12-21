@@ -37,7 +37,7 @@ case "$base" in *[!A-Za-z0-9._/-]*) echo "precheck-remote: unsupported base name
 case "$lanes" in '' | *[!0-9]*) lanes=2 ;; esac
 head=$(git rev-parse --verify HEAD^{commit}) || exit 3
 basesha=$(git rev-parse --verify "$base^{commit}") || exit 3
-branch=$(git rev-parse --abbrev-ref HEAD | tr -c 'A-Za-z0-9._-\n' '_')
+branch=$(git rev-parse --abbrev-ref HEAD | tr -c 'A-Za-z0-9._\n-' '_')
 id="$branch-$(date +%s)-$$"
 root=work/precheck
 
@@ -50,13 +50,17 @@ ssh "${ssh_opts[@]}" "$host" "mkdir -p $root && { test -d $root/repo.git || git 
   { echo "precheck-remote: build host $host not reachable" >&2; exit 3; }
 
 # send-pack is the transfer itself, not a push to GitHub: it runs no hook.
-git send-pack --force "$host:$root/repo.git" "$head:refs/pc/$id/head" "$basesha:refs/pc/$id/base" >/dev/null ||
-  { echo "precheck-remote: sending $head to $host failed" >&2; exit 3; }
+out=$(git send-pack --force "$host:$root/repo.git" "$head:refs/pc/$id/head" "$basesha:refs/pc/$id/base" 2>&1) ||
+  { printf '%s\n' "$out" >&2; echo "precheck-remote: sending $head to $host failed" >&2; exit 3; }
 
 echo "precheck: checking $head on the build host ($lanes at a time there)"
-# The build-host side. Arguments only, no interpolation into the script text.
+# The build-host side. ssh joins its arguments into one command line, so each
+# is quoted; they are also restricted to safe characters above. The script
+# ends with 10 (checks passed) or 11 (checks failed); any other status means
+# the build host could not run them.
+args=$(printf ' %q' "$id" "$branch" "$head" "$basesha" "$base" "$lanes")
 # shellcheck disable=SC2016
-ssh "${ssh_opts[@]}" "$host" bash -l -s -- "$id" "$branch" "$head" "$basesha" "$base" "$lanes" <<'BOX'
+ssh "${ssh_opts[@]}" "$host" "bash -l -s --$args" <<'BOX'
 set -uo pipefail
 id=$1 branch=$2 head=$3 basesha=$4 base=$5 lanes=$6
 root=$HOME/work/precheck
@@ -65,8 +69,14 @@ cleanup() { git -C "$bare" update-ref -d "refs/pc/$id/head" 2>/dev/null; git -C 
 trap cleanup EXIT
 mkdir -p "$root/b" "$root/nm" "$root/lanes"
 dir=$root/b/$branch
+# Branch clones unused for 3 days (their lock file is touched on every run).
+find "$root/b" -mindepth 1 -maxdepth 1 -name '*.lock' -mtime +3 2>/dev/null | while read -r old; do
+  exec {ol}>"$old"
+  flock -n "$ol" && rm -rf "${old%.lock}" "$old"
+  exec {ol}>&-
+done
 # One run per branch at a time (its clone is reused).
-exec {bl}>"$dir.lock"; flock "$bl"
+exec {bl}>"$dir.lock"; flock "$bl"; touch "$dir.lock"
 if [ ! -d "$dir/repo/.git" ]; then
   git clone -q --shared --no-checkout "$bare" "$dir/repo" || exit 3
 fi
@@ -121,10 +131,11 @@ cd "$r" || exit 3
 GOWORK=off GOMAXPROCS=8 GOFLAGS=-p=8 GOMEMLIMIT=8GiB NODE_OPTIONS=--max-old-space-size=6144 \
   BASE="$base" PRECHECK_ON_BUILD_HOST=1 bash scripts/precheck.sh --checks
 rc=$?
-case "$rc" in 0 | 1) exit "$rc" ;; *) echo "precheck-remote: checks ended with status $rc" >&2; exit 3 ;; esac
+case "$rc" in 0) exit 10 ;; 1) exit 11 ;; *) echo "precheck-remote: checks ended with status $rc" >&2; exit 3 ;; esac
 BOX
 rc=$?
 case "$rc" in
-  0 | 1) exit "$rc" ;;
+  10) exit 0 ;;
+  11) exit 1 ;;
   *) echo "precheck-remote: the build host could not run the checks (status $rc)" >&2; exit 3 ;;
 esac

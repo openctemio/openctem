@@ -112,8 +112,8 @@ if [ "$checks_only" = 0 ] && [ -n "${PRECHECK_REMOTE:-}" ]; then
   rc=0
   bash "$top/scripts/precheck-remote.sh" "$base" || rc=$?
   case "$rc" in
-    0) echo "precheck: ok"; exit 0 ;;
-    1) echo "precheck: failed (fix before pushing)"; exit 1 ;;
+    0) echo "precheck: ok (checked on the build host)"; exit 0 ;;
+    1) echo "precheck: failed on the build host (fix before pushing)"; exit 1 ;;
     *) echo "precheck: the build host could not run the checks; running them here" ;;
   esac
 fi
