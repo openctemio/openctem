@@ -101,7 +101,7 @@ type campaignListQuery struct {
 
 // List lists campaigns of every kind the caller may read.
 // @Summary      List campaigns of every kind
-// @Description  Test (pentest) and Fix (remediation) campaigns in one list, newest first. Each kind follows its own access rule: Test needs pentest:campaigns:read and lists only campaigns the caller is on the team of (administrators see all); Fix needs findings:remediation:read and follows the caller's data scope. Without stage, open campaigns are listed (not closed or cancelled). page × per_page is capped at 1000.
+// @Description  Test (pentest) and Fix (remediation) campaigns in one list, newest first. Each kind follows its own access rule: Test needs pentest:campaigns:read and lists only campaigns the caller is on the team of (administrators see all); Fix needs findings:remediation:read and follows the caller's data scope. Without stage, open campaigns are listed (not closed or canceled). page × per_page is capped at 1000.
 // @Tags         Campaigns
 // @Produce      json
 // @Param        kind      query  string  false  "test or fix"
