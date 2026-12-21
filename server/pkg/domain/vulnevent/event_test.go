@@ -39,7 +39,9 @@ func TestDiff(t *testing.T) {
 		{"cvss inside band", &base, func() State { s := base; s.CVSSScore = f(8.2); return s }(), nil},
 		{"cvss crosses 9 in same band", &State{VulnID: "CVE-2026-1", Severity: "CRITICAL", CVSSScore: f(8.9), ProductIDs: []string{"a"}, RangeCount: 1},
 			State{VulnID: "CVE-2026-1", Severity: "CRITICAL", CVSSScore: f(9.3), ProductIDs: []string{"a"}, RangeCount: 1}, []Kind{KindSeverityUp}},
-		{"severity down", &base, func() State { s := base; s.Severity = "MEDIUM"; return s }(), nil},
+		{"severity down", &base, func() State { s := base; s.Severity = "MEDIUM"; return s }(), []Kind{KindSeverityDown}},
+		{"severity cleared", &base, func() State { s := base; s.Severity = ""; return s }(), nil},
+		{"published again", func() *State { s := base; s.Status = "Rejected"; return &s }(), base, []Kind{KindUnrejected}},
 		{"rejected", &base, func() State { s := base; s.Status = "Rejected"; return s }(), []Kind{KindRejected}},
 		{"withdrawn", &base, func() State { s := base; s.Status = "Withdrawn"; return s }(), []Kind{KindRejected}},
 		{"rejected again", func() *State { s := base; s.Status = "Rejected"; return &s }(), func() State { s := base; s.Status = "Rejected"; return s }(), nil},
@@ -74,5 +76,17 @@ func TestEPSSBand(t *testing.T) {
 		if got := EPSSBand(score); got != want {
 			t.Errorf("EPSSBand(%v) = %d, want %d", score, got, want)
 		}
+	}
+}
+
+func TestSilentKinds(t *testing.T) {
+	for _, k := range AllKinds() {
+		want := k == KindKEVRemoved || k == KindSeverityDown || k == KindEPSSDropped
+		if k.Silent() != want {
+			t.Errorf("%s silent = %v", k, k.Silent())
+		}
+	}
+	if got := SilentKindsSQL(); got != "('kev_removed', 'severity_down', 'epss_dropped')" {
+		t.Errorf("SilentKindsSQL = %s", got)
 	}
 }

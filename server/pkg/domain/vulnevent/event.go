@@ -27,6 +27,15 @@ const (
 	KindEPSSCrossed   Kind = "epss_crossed"
 	KindSSVCRaised    Kind = "ssvc_raised"
 	KindRejected      Kind = "rejected"
+	// KindUnrejected: a rejected or withdrawn record is published again;
+	// its alerts are planned again.
+	KindUnrejected Kind = "unrejected"
+	// Silent kinds (Silent): facts that lower urgency. They are logged and
+	// re-plan the alerts of the vulnerability, but never open an alert or
+	// send a message.
+	KindKEVRemoved   Kind = "kev_removed"
+	KindSeverityDown Kind = "severity_down"
+	KindEPSSDropped  Kind = "epss_dropped"
 	// Advisory card events: the vuln id is the card id.
 	KindCardPublished Kind = "card_published"
 	KindCardUpdated   Kind = "card_updated"
@@ -36,7 +45,24 @@ const (
 // AllKinds lists every kind.
 func AllKinds() []Kind {
 	return []Kind{KindPublished, KindRangesAdded, KindRangesWidened, KindSeverityUp, KindKEVAdded, KindEPSSCrossed, KindSSVCRaised, KindRejected,
-		KindCardPublished, KindCardUpdated, KindCardWithdrawn}
+		KindCardPublished, KindCardUpdated, KindCardWithdrawn, KindUnrejected, KindKEVRemoved, KindSeverityDown, KindEPSSDropped}
+}
+
+// SilentKinds lists the kinds that lower urgency: they re-plan alerts but
+// never open one, never count as the alert's last event and never send a
+// message.
+func SilentKinds() []Kind { return []Kind{KindKEVRemoved, KindSeverityDown, KindEPSSDropped} }
+
+// Silent reports whether k is a silent kind (SilentKinds).
+func (k Kind) Silent() bool { return slices.Contains(SilentKinds(), k) }
+
+// SilentKindsSQL is the SQL list of the silent kinds, for "kind NOT IN".
+func SilentKindsSQL() string {
+	parts := make([]string, 0, len(SilentKinds()))
+	for _, k := range SilentKinds() {
+		parts = append(parts, "'"+string(k)+"'")
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
 }
 
 // IsValid reports whether k is a known kind.
@@ -106,7 +132,8 @@ func IsRejected(status string) bool {
 // Diff returns the material changes from prev (nil: never seen) to cur.
 // Edits that cannot change who is affected or how urgent it is (description,
 // references, a CVSS move inside its band, ranges that narrowed) are not
-// material.
+// material. A lower severity is a silent event; a rejected record published
+// again is unrejected.
 func Diff(prev *State, cur State, now time.Time) []Event {
 	var out []Event
 	ev := func(k Kind, sourceAt *time.Time, detail map[string]any) {
@@ -122,6 +149,9 @@ func Diff(prev *State, cur State, now time.Time) []Event {
 			ev(KindRejected, nil, map[string]any{"status": cur.Status})
 		}
 		return out
+	}
+	if prev != nil && IsRejected(prev.Status) {
+		ev(KindUnrejected, nil, map[string]any{"status": cur.Status})
 	}
 	hadProducts := prev != nil && len(prev.ProductIDs) > 0
 	switch {
@@ -149,6 +179,9 @@ func Diff(prev *State, cur State, now time.Time) []Event {
 				d["cvss"] = *cur.CVSSScore
 			}
 			ev(KindSeverityUp, nil, d)
+		}
+		if prev.Severity != "" && cur.Severity != "" && rank(cur.Severity) < rank(prev.Severity) {
+			ev(KindSeverityDown, nil, map[string]any{"from": strings.ToLower(prev.Severity), "to": strings.ToLower(cur.Severity)})
 		}
 	}
 	return out
@@ -183,10 +216,11 @@ type Store interface {
 	Record(ctx context.Context, events []Event, states []State, at time.Time, key string) error
 	// SyncKEV emits kev_added for each CVE that entered the KEV catalog
 	// since the last call (none on the first call, which only records the
-	// catalog) and records removals without an event.
+	// catalog) and kev_removed (silent) for each CVE that left it.
 	SyncKEV(ctx context.Context) (int, error)
 	// SyncEPSS emits epss_crossed for each tracked CVE whose EPSS score
-	// rose into a higher band (none on the first call).
+	// rose into a higher band, and epss_dropped (silent) for each that fell
+	// into a lower one (none on the first call).
 	SyncEPSS(ctx context.Context) (int, error)
 	// SyncSSVC emits ssvc_raised for each tracked CVE whose CISA SSVC
 	// exploitation rose to poc or active since the last call. The first call
