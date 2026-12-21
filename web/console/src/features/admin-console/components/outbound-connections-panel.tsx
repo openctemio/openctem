@@ -419,7 +419,7 @@ export function OutboundConnectionsPanel({
                       onValueChange={(v) => setRoutes((rs) => ({ ...rs, [c.class]: v }))}
                       disabled={!canEdit}
                     >
-                      <SelectTrigger className="w-48" aria-labelledby={`${id}-route-${c.class}`}>
+                      <SelectTrigger aria-labelledby={`${id}-route-${c.class}`}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
