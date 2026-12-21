@@ -24,6 +24,7 @@
   "queryFields.assets.freshness": "Đã cũ hoặc chưa từng quét",
   "queryFields.assets.has_findings": "Có phát hiện đang mở",
   "queryFields.assets.has_owner": "Đã có chủ sở hữu",
+  "queryFields.assets.health": "Thiếu thông tin hoặc liên kết mà loại tài sản cần có",
   "queryFields.assets.id": "Mã định danh của chính tài sản này",
   "queryFields.assets.internet_facing": "Truy cập được từ internet",
   "queryFields.assets.ip": "Địa chỉ hoặc dải, vd. ip=10.0.0.0/8",

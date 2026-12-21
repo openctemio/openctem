@@ -16,6 +16,7 @@ vi.mock('@/features/organization', async (orig) => ({
 vi.mock('@/lib/permissions', () => ({
   Permission: { AuditRead: 'audit:read' },
   useHasPermission: () => canRead,
+  usePermissions: () => ({ isAdmin: () => false }),
 }))
 vi.mock('@/hooks/use-list-params', () => ({
   useListParams: () => ({

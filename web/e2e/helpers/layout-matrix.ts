@@ -247,11 +247,11 @@ import { findTextClasses, type TextClassBreaks } from './text-classes'
  *                    and an empty strip on the right (Assets › Needs
  *                    attention at 2000 px, owner 2026-12-01). A page whose
  *                    only block is an empty state is not counted. A line
- *                    reads `content ends at N% of the page (X of Y px)`
- *                    A page that declares a narrower width (`PageStack
- *                    width="form" | "wide" | "prose"`, data-page-width) is
- *                    measured by edgeDisagree instead: its column is narrow
- *                    on purpose (web/docs/ui-style-contract.md, "Page widths")
+ *                    reads `content ends at N% of the page (X of Y px)`.
+ *                    The bar is 75%, and a form page is measured too: every
+ *                    page shares one frame (web/docs/ui-style-contract.md,
+ *                    "Page widths"). A tab strip's full-width rule is not
+ *                    content; the panel under it is (owner 2026-12-20)
  *   edgeDisagree     from 1440 px, a framed block (a border or a fill: a
  *                    card, a notice, a table, a section's hairline) in one
  *                    column of the page (the page stack, a settings column,
@@ -269,7 +269,22 @@ import { findTextClasses, type TextClassBreaks } from './text-classes'
  *                    2 px: over a settings form it ran the whole window
  *                    (owner 2026-12-19). A line reads
  *                    `notice "<text>" spans X..Y px, the page X..Y px`
- * The ones from unfilledPlaceholder to bareCounts, pageDeadRoom,
+ *   frameEdges       from 1440 px, a page whose stack or page header does not
+ *                    start and end within 2 px of the shell's one page frame
+ *                    (the content column less the 24 px page gutter), or a
+ *                    page with no page stack: a settings page centred at
+ *                    394..1738 px beside a list at 280..1873 px at 1920 px
+ *                    (owner 2026-12-20). The full-bleed views of
+ *                    FRAME_FULL_BLEED (a canvas that is the whole page) are
+ *                    the only routes left out. A line reads
+ *                    `page spans X..Y px, the page frame X..Y px`
+ *   narrowCanvas     from 1440 px, a chart, canvas or diagram (200 px and
+ *                    wider) in a framed card that leaves more than 30% of the
+ *                    card's inner width empty: a fixed-size drawing in a wide
+ *                    card. A line reads `svg W px in a C px card (N% empty)`
+ *   narrowTable      from 1440 px, a table under 90% of its frame's inner
+ *                    width. A line reads `table W px in a F px frame`
+ * The ones from unfilledPlaceholder to bareCounts, narrowCanvas, narrowTable,
  * edgeDisagree and noticeOffColumn are reported only for now
  * (MATRIX_REPORT_ONLY), and so are the kinds of
  * helpers/text-classes.ts (actionOverlap, tinyText, rawI18n, blankName,
@@ -324,6 +339,9 @@ export type MatrixBreaks = TextClassBreaks & {
   pageDeadRoom: string[]
   edgeDisagree: string[]
   noticeOffColumn: string[]
+  frameEdges: string[]
+  narrowCanvas: string[]
+  narrowTable: string[]
 }
 
 export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
@@ -355,6 +373,8 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'toolbarFields',
   'unlabelledField',
   'controlDeadRoom',
+  'frameEdges',
+  'pageDeadRoom',
 ]
 
 /**
@@ -378,7 +398,8 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'tokenTwice',
   'stripNoCue',
   'bareCounts',
-  'pageDeadRoom',
+  'narrowCanvas',
+  'narrowTable',
   'edgeDisagree',
   'noticeOffColumn',
   'cutBesideName',
@@ -389,6 +410,13 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'brokenTokens',
   'ungroupedNumber',
 ]
+
+/**
+ * Full-bleed views: the page is one canvas that fills the content column, so
+ * frameEdges does not measure it. Each entry names its view; nothing else is
+ * left out.
+ */
+export const FRAME_FULL_BLEED: Record<string, string> = {}
 
 /** Widths of the v2 matrix with the height of their device class. */
 export const MATRIX_V2: { width: number; height: number }[] = [
@@ -1130,6 +1158,9 @@ export async function findMatrixBreaks(
       pageDeadRoom: [] as string[],
       edgeDisagree: [] as string[],
       noticeOffColumn: [] as string[],
+      frameEdges: [] as string[],
+      narrowCanvas: [] as string[],
+      narrowTable: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
     if (!roots.length) return out
@@ -3654,22 +3685,31 @@ export async function findMatrixBreaks(
     // ---- pageDeadRoom: from 1440 px, the page's content ends in one corner.
     if (scope === 'main' && vw >= 1440) {
       const stack = document.querySelector('[data-slot=page-stack]')
-      // A declared narrow page is narrow on purpose: edgeDisagree and
-      // noticeOffColumn measure it against its own column.
-      if (stack && shown(stack) && !stack.hasAttribute('data-page-width')) {
+      // Every page shares one frame (frameEdges), a form page too. A tab
+      // strip's full-width rule is not content; the panel under it is (a
+      // tabbed page was skipped whole while its Tabs root was skipped).
+      if (stack && shown(stack)) {
         const sb = stack.getBoundingClientRect()
-        const SKIP = new Set(['page-header', 'page-tabs', 'tabs'])
-        const blocks = Array.from(stack.children).filter(
+        const SKIP = new Set(['page-header', 'page-tabs'])
+        const STRIP =
+          '[data-slot=tabs-list], [data-slot=tab-strip-frame], [data-slot=page-tabs], [role=tablist]'
+        // A transparent wrapper (display: contents, a ListSettle group) has
+        // no box: its children are the stack's blocks.
+        const flat = (els: Element[]): Element[] =>
+          els.flatMap((c) =>
+            getComputedStyle(c).display === 'contents' ? flat(Array.from(c.children)) : [c]
+          )
+        const blocks = flat(Array.from(stack.children)).filter(
           (c) => shown(c) && !SKIP.has(c.getAttribute('data-slot') ?? '')
         )
+        // Nothing to lay out yet: the page's data part is an empty state (a
+        // filter row or a tab strip may stand above it), and no block holds a
+        // table, a chart, a card or a metric strip.
+        const EMPTY = '[data-slot=empty-state], [data-slot=queue-empty]'
         const onlyEmpty =
-          blocks.length > 0 &&
-          blocks.every(
-            (b) =>
-              b.matches('[data-slot=empty-state], [data-slot=queue-empty]') ||
-              !!b.querySelector(
-                ':scope > [data-slot=empty-state], :scope > [data-slot=queue-empty]'
-              )
+          blocks.some((b) => b.matches(EMPTY) || !!b.querySelector(EMPTY)) &&
+          !blocks.some((b) =>
+            b.querySelector('table, canvas, [data-slot=card], [data-slot=metric-strip]')
           )
         // What paints: text, a border, a fill, media and controls.
         const paints = (el: Element) => {
@@ -3700,12 +3740,12 @@ export async function findMatrixBreaks(
             for (const el of all) {
               if (++looked > 6000) break
               const r = el.getBoundingClientRect()
-              if (r.width < 1 || r.height < 1 || !paints(el)) continue
+              if (r.width < 1 || r.height < 1 || el.closest(STRIP) || !paints(el)) continue
               right = Math.max(right, Math.min(r.right, sb.right))
             }
           }
           const used = (right - sb.left) / sb.width
-          if (height >= 200 && Number.isFinite(right) && used < 0.7) {
+          if (height >= 200 && Number.isFinite(right) && used < 0.75) {
             out.pageDeadRoom.push(
               `content ends at ${Math.round(used * 100)}% of the page (${Math.round(right - sb.left)} of ${Math.round(sb.width)} px)`
             )
@@ -3785,6 +3825,86 @@ export async function findMatrixBreaks(
       }
     }
 
+    // ---- frameEdges: from 1440 px, the page off the shell's one page frame.
+    if (scope === 'main' && vw >= 1440) {
+      const content = document.querySelector('#content')
+      if (content && shown(content)) {
+        const cr = content.getBoundingClientRect()
+        // The frame: the content column's inner box less the page gutter
+        // (PAGE_GUTTER, 24 px from 640 px): the same two edges on every page.
+        const gutter = 24
+        const left = cr.left + content.clientLeft + gutter
+        const right = cr.left + content.clientLeft + content.clientWidth - gutter
+        const edges = (el: Element, what: string) => {
+          const r = el.getBoundingClientRect()
+          if (Math.abs(r.left - left) > 2 || Math.abs(r.right - right) > 2)
+            out.frameEdges.push(
+              `${what} spans ${Math.round(r.left)}..${Math.round(r.right)} px, the page frame ${Math.round(left)}..${Math.round(right)} px`
+            )
+        }
+        const stack = content.querySelector('[data-slot=page-stack]')
+        if (!stack || !shown(stack)) {
+          if (content.querySelector('h1, table, form, [data-slot=empty-state]'))
+            out.frameEdges.push('no page stack: the page draws a frame of its own')
+        } else {
+          edges(stack, 'page')
+          const header = stack.querySelector(':scope > [data-slot=page-header]')
+          if (header && shown(header)) edges(header, 'page header')
+        }
+      }
+    }
+
+    const frameRoot = document.querySelector('main') ?? document.body
+    // ---- narrowCanvas: from 1440 px, a chart or diagram in a corner of its card.
+    if (scope === 'main' && vw >= 1440) {
+      const framed = (el: Element) => {
+        const cs = getComputedStyle(el)
+        return (
+          (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') ||
+          (parseFloat(cs.borderLeftWidth) > 0 && parseFloat(cs.borderRightWidth) > 0)
+        )
+      }
+      for (const el of Array.from(
+        frameRoot.querySelectorAll(':is(svg, canvas, .react-flow):not(svg *, .react-flow *)')
+      )) {
+        if (!shown(el)) continue
+        const r = el.getBoundingClientRect()
+        if (r.width < 200 || r.height < 120) continue
+        let card: Element | null = null
+        for (let p = el.parentElement; p && p !== frameRoot; p = p.parentElement)
+          if (framed(p) && p.getBoundingClientRect().width > 300) {
+            card = p
+            break
+          }
+        if (!card) continue
+        const cs = getComputedStyle(card)
+        const inner =
+          card.getBoundingClientRect().width -
+          parseFloat(cs.paddingLeft) -
+          parseFloat(cs.paddingRight) -
+          parseFloat(cs.borderLeftWidth) -
+          parseFloat(cs.borderRightWidth)
+        if (inner > 0 && r.width < 0.7 * inner && inner - r.width > 200)
+          out.narrowCanvas.push(
+            `${el.tagName.toLowerCase()} ${Math.round(r.width)} px in a ${Math.round(inner)} px card (${Math.round((1 - r.width / inner) * 100)}% empty) at ${selectorOf(el)}`
+          )
+      }
+    }
+
+    // ---- narrowTable: from 1440 px, a table that stops short of its frame.
+    if (scope === 'main' && vw >= 1440) {
+      for (const t of Array.from(frameRoot.querySelectorAll('table'))) {
+        if (!shown(t) || !t.parentElement) continue
+        const r = t.getBoundingClientRect()
+        const p = t.parentElement
+        const cs = getComputedStyle(p)
+        const inner = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+        if (inner > 400 && r.width < 0.9 * inner)
+          out.narrowTable.push(
+            `table ${Math.round(r.width)} px in a ${Math.round(inner)} px frame at ${selectorOf(t)}`
+          )
+      }
+    }
     for (const k of Object.keys(out) as (keyof typeof out)[]) out[k] = [...new Set(out[k])]
     return out
   }, scope)

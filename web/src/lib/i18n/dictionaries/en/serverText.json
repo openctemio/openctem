@@ -676,6 +676,7 @@
   "serverText.ticketmap.note_no_account_unassigned": "The user has no tracker account: left unassigned.",
   "serverText.ticketmap.note_no_assignee_fallback": "No assignee: the fallback account is used.",
   "serverText.ticketmap.note_value_not_allowed": "Value \"{value}\" is not allowed: field left out.",
+  "serverText.ticketmap.required_minimized": "Required field \"{name}\" gets no data: {attr} is above the data level \"{level}\".",
   "serverText.ticketmap.required_unmapped": "Required field \"{name}\" has no mapping.",
   "serverText.ticketmap.resolution_not_allowed": "{state}: resolution \"{resolution}\" does not exist.",
   "serverText.ticketmap.row_left_out": "Row for field {field} left out: it is not on the {issue_type} create screen of {project}.",

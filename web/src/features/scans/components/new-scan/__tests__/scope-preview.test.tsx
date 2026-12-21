@@ -69,7 +69,7 @@ describe('ScopePreview', () => {
       tier: undefined,
       targets: ['app.acme.io', 'promo.net'],
     })
-    expect(screen.getByText('Not in scope')).toBeInTheDocument()
+    expect(screen.getByText(/^Not decided/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Request access' })).toBeInTheDocument()
     // Allowed rows are folded while something is refused.
     expect(screen.queryByText('Allowed by *.acme.io')).not.toBeInTheDocument()

@@ -16,6 +16,7 @@ import {
   Moon,
   Search,
   Server,
+  ScanSearch,
   Settings,
   ShieldAlert,
   Sun,
@@ -55,6 +56,7 @@ import {
 } from '@/features/findings/lib/quick-views'
 import { useSavedViews } from '@/features/saved-views/api/use-saved-views'
 import { useCreateActions } from '@/hooks/use-create-actions'
+import { scopeCheckHref } from '@/features/scope/lib/scope-check-link'
 import { usePaletteSearch } from '@/features/command-palette/use-palette-search'
 import type { PaletteEntityKind } from '@/features/command-palette/palette-search'
 import { pickRecentPages, readRecentPages } from '@/features/command-palette/recent-pages'
@@ -337,6 +339,20 @@ export function CommandMenu() {
           </CommandGroup>
         )}
         {createGroup}
+        {!browsing && pages.has('/scope') && (
+          // The scope check opens on the Scope page; offered only when the
+          // caller may open that page (the same sidebar gate).
+          <CommandGroup heading={t('nav.palette.group.scope', 'Scope')}>
+            <CommandItem
+              value={t('scope.check.title', 'Is it in scope?')}
+              keywords={['scope', 'check', 'target', 'in scope', '>']}
+              onSelect={() => go(scopeCheckHref())}
+            >
+              <ScanSearch aria-hidden />
+              <span className="truncate">{t('scope.check.title', 'Is it in scope?')}</span>
+            </CommandItem>
+          </CommandGroup>
+        )}
         {searching && (quickViews.length > 0 || savedViews.length > 0) && (
           <CommandGroup heading={t('nav.palette.group.views', 'Findings views')}>
             {quickViews.map((v) => {

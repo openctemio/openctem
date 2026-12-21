@@ -1,10 +1,11 @@
 'use client'
 
-import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ExternalLink, MoreHorizontal, Pencil, ScanSearch, Trash2 } from 'lucide-react'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
+import { scopeCheckHref } from '@/features/scope/lib/scope-check-link'
 import type { TypeView } from '@/features/asset-types/lib/type-view'
 import { usePermissions } from '@/lib/permissions'
 import { toDisplayText } from '@/lib/untrusted-text'
@@ -23,6 +24,8 @@ interface AssetRowMenuProps {
   onEdit?: (asset: Asset) => void
   /** Ask to delete; absent without assets:delete. */
   onDelete?: (asset: Asset) => void
+  /** Offer "Is it in scope?" (a scannable type, and the caller may run the scope check). */
+  canCheckScope?: boolean
 }
 
 /**
@@ -39,6 +42,7 @@ export function AssetRowMenu({
   onScan,
   onEdit,
   onDelete,
+  canCheckScope = false,
 }: AssetRowMenuProps) {
   const { t } = useTranslation()
   const { can } = usePermissions()
@@ -52,6 +56,16 @@ export function AssetRowMenu({
       icon: ExternalLink,
       href: assetDetailHref(asset.id),
     },
+    ...(canCheckScope && asset.name
+      ? [
+          {
+            id: 'scope-check',
+            label: t('assets.inv.checkScope', 'Is it in scope?'),
+            icon: ScanSearch,
+            href: scopeCheckHref([asset.name]),
+          },
+        ]
+      : []),
     ...actions.map((a) => ({
       id: a.id,
       label: a.label,

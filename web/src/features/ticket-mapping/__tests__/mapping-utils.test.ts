@@ -3,14 +3,13 @@ import {
   allowedDirections,
   defaultTransform,
   layoutWorkflow,
-  normalizeSpec,
   rowFor,
   shapeOf,
-  unmappedRequired,
+  sortFieldsByState,
   workflowEdges,
 } from '../lib/mapping-utils'
 import { renderSample } from '../lib/template-sample'
-import type { CatalogAttribute, FieldMeta, MappingSpec } from '../types/ticket-mapping.types'
+import type { CatalogAttribute, FieldMeta, FieldState } from '../types/ticket-mapping.types'
 
 const sev: CatalogAttribute = {
   path: 'finding.severity',
@@ -48,13 +47,6 @@ const priority: FieldMeta = {
   required: false,
   has_default: true,
   schema: { type: 'priority' },
-}
-const team: FieldMeta = {
-  id: 'customfield_1',
-  name: 'Team',
-  required: true,
-  has_default: false,
-  schema: { type: 'option' },
 }
 const labels: FieldMeta = {
   id: 'labels',
@@ -104,19 +96,18 @@ describe('mapping-utils', () => {
     expect(defaultTransform(cves, text)).toBe('join')
   })
 
-  it('reports required fields without an outbound row', () => {
-    const spec: MappingSpec = normalizeSpec({
-      minimization: 'summary',
-      fields: [rowFor(sev, priority)],
-      status: {},
-      comments_in: false,
-      comments_out: true,
-    })
-    expect(unmappedRequired(spec, [priority, team]).map((f) => f.id)).toEqual(['customfield_1'])
-    const inbound = { ...rowFor(sev, team), direction: 'in' as const }
-    expect(unmappedRequired({ ...spec, fields: [inbound] }, [team]).map((f) => f.id)).toEqual([
-      'customfield_1',
+  it('orders fields: needs you, mapped, automatic, optional', () => {
+    const f = (id: string): FieldMeta => ({ ...text, id, name: id })
+    const states = new Map<string, FieldState>([
+      ['a', { field_id: 'a', name: 'a', required: false, state: 'optional' }],
+      ['b', { field_id: 'b', name: 'b', required: true, state: 'mapped', source: 'finding.title' }],
+      ['c', { field_id: 'c', name: 'c', required: true, state: 'needs_you', reason: 'unmapped' }],
+      ['d', { field_id: 'd', name: 'd', required: true, state: 'auto', auto: 'project' }],
+      ['e', { field_id: 'e', name: 'e', required: true, state: 'needs_you', reason: 'minimized' }],
     ])
+    expect(
+      sortFieldsByState([f('a'), f('b'), f('c'), f('d'), f('e'), f('x')], states).map((x) => x.id)
+    ).toEqual(['c', 'e', 'b', 'd', 'a', 'x'])
   })
 
   it('lays the workflow out by category and splits global transitions', () => {

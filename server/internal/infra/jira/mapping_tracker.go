@@ -84,6 +84,10 @@ func (t *trackerAdapter) ProjectMeta(ctx context.Context, projectKey, projectID,
 	if err != nil {
 		return nil, err
 	}
+	for i := range fields {
+		// Names are shown and matched trimmed and NFC-normalised; ids stay.
+		fields[i].Name = ticketmap.CleanName(fields[i].Name)
+	}
 	meta := &ticketmap.ProjectMeta{ProjectKey: projectKey, ProjectID: projectID, IssueTypeID: issueTypeID, Fields: fields}
 	if meta.ProjectID == "" {
 		var p struct {

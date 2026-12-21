@@ -11,6 +11,7 @@ import { get, post, put, del } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
 import type {
   CatalogView,
+  CheckResult,
   InboundPreview,
   IssueTypeRef,
   MappingProfile,
@@ -145,8 +146,9 @@ export const mappingApi = {
     }),
   setDryRun: (id: string, dryRun: boolean) =>
     post<void>(`${BASE}/${id}/dry-run`, { dry_run: dryRun }),
-  verify: (id: string, version = 0) =>
-    post<{ issues: ValidationIssue[] }>(`${BASE}/${id}/verify?version=${version}`, {}),
+  /** Checks a version (0 = the draft), or the editor's unsaved spec. */
+  verify: (id: string, version = 0, spec?: MappingSpec) =>
+    post<CheckResult>(`${BASE}/${id}/verify?version=${version}`, spec ? { spec } : {}),
   drift: (id: string) =>
     post<{ issues: ValidationIssue[]; drifted: boolean }>(`${BASE}/${id}/drift`, {}),
   diff: (id: string, from: number, to: number) =>

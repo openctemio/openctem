@@ -9,7 +9,7 @@ description: What a pull request in this repository needs before it is ready - v
   merge key by key), since a clean "merge develop" commit only re-runs CI (the merge queue tests every PR on
   top of the newest develop). It stops on a conflict it cannot resolve so you resolve it locally, warns about
   other open PRs touching the same files, then runs what CI's lint and static gates run (API: gofmt, vet,
-  staticcheck, golangci-lint on new code; web: prettier, eslint, tsc, separator gate, sorted catalogs). The
+  staticcheck, golangci-lint on new code; web: prettier, eslint, tsc, separator gate, sorted catalogs, the static gate/ratchet vitest files; a server change also runs the audit-action-labels test). The
   pre-push hook refuses a branch that conflicts with its base; one that is only behind but merges cleanly passes.
 - Several agents work at once: run it right before pushing, not only when the branch was created.
 

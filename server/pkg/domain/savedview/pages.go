@@ -118,9 +118,7 @@ var pages = []Page{
 
 	// Scoping and business context.
 	page("/scope", permission.ScopeRead),
-	page("/scope/domain-proof", permission.ScopeRead),
 	page("/scope/letters", permission.ScopeRead),
-	page("/scope/networks", permission.ScopeRead),
 	page("/programs", permission.ProgramsRead),
 	page("/business-services", permission.BusinessServicesRead),
 	page("/business-units", permission.AssetsRead),

@@ -93,19 +93,19 @@ export function inventoryLenses(
   return served.length > 0 ? served : ASSET_LENSES.map((l) => ({ id: l.id, label: l.label }))
 }
 
-/** One built-in view of the inventory: a lens (or all assets, or "Other") with its count. */
+/** One lens of the inventory's lens bar: a lens (or all assets, or "Other") with its count. */
 export interface AssetQuickView {
   /** `all`, a lens id, or `other`. */
   key: string
   /** English label; the i18n key is `assets.lens.<key>` (`assets.quickView.all` for all). */
   label: string
-  /** The list URL, with the list's own params (`?lens=` or `?types=`). */
-  href: string
+  /** The filter the view sets: a lens (`?lens=`), the types outside every lens (`?types=`), or none. */
+  patch: { lens?: AssetLens; types?: string[] }
   count: number
 }
 
 /**
- * The quick views listed under Assets in the sidebar: All assets, every lens
+ * The inventory's lens bar: All assets, every lens
  * that holds at least one asset, then "Other" for assets outside every lens.
  * The counts are the caller's data-scoped stats (the same response the list
  * page reads), so a count and the list it opens always agree.
@@ -115,23 +115,31 @@ export function assetQuickViews(
   total: number,
   counts: LensCounts
 ): AssetQuickView[] {
-  const views: AssetQuickView[] = [
-    { key: 'all', label: 'All assets', href: '/assets', count: total },
-  ]
+  const views: AssetQuickView[] = [{ key: 'all', label: 'All assets', patch: {}, count: total }]
   for (const l of inventoryLenses(registry)) {
     const n = counts.byLens[l.id] ?? 0
-    if (n > 0) views.push({ key: l.id, label: l.label, href: `/assets?lens=${l.id}`, count: n })
+    if (n > 0) views.push({ key: l.id, label: l.label, patch: { lens: l.id }, count: n })
   }
   if (counts.other > 0) {
-    const types = encodeURIComponent(counts.otherTypes.join(','))
     views.push({
       key: 'other',
       label: 'Other',
-      href: `/assets?types=${types}`,
+      patch: { types: [...counts.otherTypes] },
       count: counts.other,
     })
   }
   return views
+}
+
+/** Which lens-bar view the list's filters are (`undefined` when none is). */
+export function activeLens(
+  filters: { lens?: string; types?: string[] },
+  counts: LensCounts
+): string | undefined {
+  const params = new URLSearchParams()
+  if (filters.lens) params.set('lens', filters.lens)
+  if (filters.types?.length) params.set('types', filters.types.join(','))
+  return activeQuickView(params, counts)
 }
 
 /**

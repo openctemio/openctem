@@ -175,6 +175,9 @@ asset_groups.owner_email
 asset_groups.rule
 asset_groups.rule_editor_id
 asset_groups.rule_evaluated_at
+asset_health_runs.cursor_id
+asset_health_runs.refreshed_at
+asset_health_runs.started_at
 asset_liveness.dns_fail_last
 asset_liveness.dns_fail_since
 asset_liveness.last_alive_at
