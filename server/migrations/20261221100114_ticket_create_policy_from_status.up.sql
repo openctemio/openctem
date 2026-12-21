@@ -8,6 +8,9 @@
 -- keeps working as before. The hold reason check is swapped: added NOT VALID
 -- and then validated, so the small holds table is not locked for writes
 -- while it is checked.
+--
+-- lock-ok(constraint): ticket_create_policies holds one row per integration (a few per organization); checking the new check under the lock is instant.
+-- lock-ok(validate): ticket_create_holds holds only the findings waiting on a policy gate (a few thousand rows at most, purged on release); the add and the validate in one transaction hold the lock for milliseconds.
 
 ALTER TABLE ticket_create_policies
     ADD COLUMN IF NOT EXISTS create_from_status varchar(16) NOT NULL DEFAULT 'new';

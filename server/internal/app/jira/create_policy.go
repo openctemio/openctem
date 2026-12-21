@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/ticketing"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -344,19 +345,14 @@ func (g *PolicyGate) ReleaseWaitingAsync(ctx context.Context, tenantID shared.ID
 		return
 	}
 	ids := slices.Clone(findingIDs)
-	go func() {
+	safego.Go(g.logger, "jira-status-release", func() {
 		defer func() { <-g.statusSlots }()
-		defer func() {
-			if r := recover(); r != nil {
-				g.logger.Error("panic in ticket status release", "panic", r)
-			}
-		}()
 		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusReleaseTimeout)
 		defer cancel()
 		if _, err := g.ReleaseWaiting(bctx, tenantID, ids); err != nil {
 			g.logger.Warn("ticket status release failed", "tenant_id", tenantID.String(), "error", err)
 		}
-	}()
+	})
 }
 
 func (g *PolicyGate) releaseOne(ctx context.Context, c ticketpolicy.Candidate) (bool, error) {
