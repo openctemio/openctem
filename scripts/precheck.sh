@@ -22,13 +22,26 @@
 # --verify (the pre-push hook): never changes the branch; fails only when the
 # branch conflicts with its base (pushed or not), and tells you to run
 # `make precheck`. A branch that is merely behind but merges cleanly passes.
+#
+# PRECHECK_REMOTE=<ssh alias of a build host>: step 2 runs there on the
+# committed HEAD (scripts/precheck-remote.sh); step 1 stays here. When the
+# build host cannot run them, the same checks run here instead.
+# PRECHECK_LOCAL_LOCK=<file>: when the checks run on this machine, hold an
+# flock on this file meanwhile (a host that allows several pushes at once
+# runs at most one local lint at a time).
+# --checks (used on the build host): step 2 only, against BASE, on HEAD.
 set -euo pipefail
 top=$(git rev-parse --show-toplevel)
 cd "$top"
-verify=0
+verify=0 checks_only=0
 [ "${1:-}" = "--verify" ] && verify=1
+[ "${1:-}" = "--checks" ] && checks_only=1
 branch=$(git rev-parse --abbrev-ref HEAD)
 repo=${REPO:-openctemio/openctem}
+
+if [ "$checks_only" = 1 ]; then
+  base=${BASE:?--checks needs BASE}
+else
 
 if [ -z "${BASE:-}" ] && command -v gh >/dev/null 2>&1; then
   prbase=$(gh pr view "$branch" -R "$repo" --json baseRefName,state -q 'select(.state=="OPEN")|.baseRefName' 2>/dev/null || true)
@@ -82,6 +95,7 @@ if [ "$need_sync" = 1 ]; then
     git diff --quiet || git commit -qam "chore(i18n): sort catalogs after syncing with ${base#origin/}"
   fi
 fi
+fi # checks_only
 
 changed=$(git diff --name-only --diff-filter=ACMR "$(git merge-base "$base" HEAD)" HEAD)
 [ -z "$changed" ] && { echo "precheck: nothing changed against $base"; exit 0; }
@@ -92,6 +106,21 @@ if [ "$verify" = 0 ] && command -v gh >/dev/null 2>&1; then
     --jq ".[] | select(.headRefName != \"$branch\") | \"\(.number) \(.files[].path)\"" 2>/dev/null |
     awk 'NR==FNR { mine[$0]=1; next } ($2 in mine) { hit[$1]=hit[$1] " " $2 } END { for (n in hit) print "precheck: open PR #" n " also changes:" hit[n] }' \
       <(printf '%s\n' "$changed") - || true
+fi
+
+if [ "$checks_only" = 0 ] && [ -n "${PRECHECK_REMOTE:-}" ]; then
+  rc=0
+  bash "$top/scripts/precheck-remote.sh" "$base" || rc=$?
+  case "$rc" in
+    0) echo "precheck: ok (checked on the build host)"; exit 0 ;;
+    1) echo "precheck: failed on the build host (fix before pushing)"; exit 1 ;;
+    *) echo "precheck: the build host could not run the checks; running them here" ;;
+  esac
+fi
+
+if [ "$checks_only" = 0 ] && [ -n "${PRECHECK_LOCAL_LOCK:-}" ]; then
+  exec {local_lock}>"$PRECHECK_LOCAL_LOCK"
+  flock -n "$local_lock" || { echo "precheck: waiting for the local check slot ($PRECHECK_LOCAL_LOCK)"; flock "$local_lock"; }
 fi
 
 fail=0
