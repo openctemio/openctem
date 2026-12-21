@@ -6,7 +6,7 @@
   "ticketingIntegration.actions.deleteFailed": "Failed to delete the connection",
   "ticketingIntegration.actions.deleted": "{name} deleted",
   "ticketingIntegration.actions.disconnect": "Disconnect and keep history",
-  "ticketingIntegration.actions.disconnectFailed": "Failed to disconnect the connection",
+  "ticketingIntegration.actions.disconnectFailed": "Could not disconnect the connection",
   "ticketingIntegration.actions.disconnected": "{name} disconnected. Its issue links are kept.",
   "ticketingIntegration.actions.needsJira": "Needs a connected Jira integration",
   "ticketingIntegration.actions.routingRules": "Routing rules",

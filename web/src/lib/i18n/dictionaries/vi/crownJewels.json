@@ -56,7 +56,7 @@
   "crownJewels.loadError": "các tài sản trọng yếu",
   "crownJewels.mark.action": "Đánh dấu là tài sản trọng yếu",
   "crownJewels.mark.confirm": "Đánh dấu",
-  "crownJewels.mark.desc": "Các phát hiện của nó được ưu tiên cao hơn và hiện trước. Lượt quét chủ động trên nó có thể cần phê duyệt theo quy tắc quét của bạn.",
+  "crownJewels.mark.desc": "Các phát hiện của nó được ưu tiên cao hơn, và lượt quét chủ động trên nó có thể cần phê duyệt theo quy tắc quét của bạn.",
   "crownJewels.mark.reason": "Vì sao nó quan trọng",
   "crownJewels.mark.title": "Đánh dấu \"{name}\" là tài sản trọng yếu?",
   "crownJewels.metric.exposed": "Lộ ra internet",

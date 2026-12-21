@@ -467,8 +467,11 @@ jobs:
 
       # Copy rules for added or changed English strings (research/237 R12,
       # R18, R19): no marketing words, "successfully", exclamation marks, em
-      # dash asides or Title Case labels. `node scripts/check-copy.mjs --all`
-      # lists the existing strings to clean up.
+      # dash asides or Title Case labels; and UI rules v2 (section 10 of
+      # docs/ui-style-contract.md): word budgets per key role, one sentence in
+      # hints and descriptions, "Could not", "…", no audit/verify sentences,
+      # Vietnamese length. scripts/copy-debt.json counts the old strings and
+      # may only go down. `node scripts/check-copy.mjs --all` lists them.
       - name: Check copy
         if: github.event_name == 'pull_request'
         run: |

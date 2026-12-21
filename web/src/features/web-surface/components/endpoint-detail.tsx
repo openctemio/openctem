@@ -654,7 +654,7 @@ export function EndpointDetail({
         title={t('attackSurface.web.sheet.ignoreTitle', 'Ignore this endpoint?')}
         desc={t(
           'attackSurface.web.sheet.ignoreDesc',
-          'It leaves the lists and counts. Restore it any time.'
+          'It leaves the lists and counts until you restore it.'
         )}
         confirmText={t('attackSurface.web.sheet.ignore', 'Ignore')}
         destructive

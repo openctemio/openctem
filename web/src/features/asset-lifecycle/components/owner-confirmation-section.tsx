@@ -68,13 +68,10 @@ export function OwnerConfirmationSection({ value, onChange }: OwnerConfirmationS
     >
       <SettingsSwitchRow
         id="owner-confirmation-enabled"
-        label={t(
-          'settings.assetLifecycle.ownerConfirmation.enableLabel',
-          'Ask owners to confirm their key assets'
-        )}
+        label={t('settings.assetLifecycle.ownerConfirmation.enableLabel', 'Ask owners to confirm')}
         hint={t(
           'settings.assetLifecycle.ownerConfirmation.enableHint',
-          'Owners of crown jewels and critical public assets are asked now and then if they still own them. It never blocks anything and never removes an owner.'
+          'Owners of key assets are asked now and then; nothing is blocked or removed.'
         )}
         checked={value.enabled}
         onCheckedChange={(enabled) => onChange({ ...value, enabled })}
