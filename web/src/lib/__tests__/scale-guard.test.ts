@@ -19,6 +19,7 @@
  * NOT_A_SCALE with the reason.
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import ts from 'typescript'
@@ -181,7 +182,9 @@ describe('severity / criticality scale guard', () => {
   })
 
   it('catches a hand-written list (self-test)', () => {
-    const tmp = path.join(SRC_ROOT, 'lib', '__scale_guard_probe__.tsx')
+    // Outside src/: other guards read the whole tree while this one runs.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scale-guard-'))
+    const tmp = path.join(dir, 'probe.tsx')
     fs.writeFileSync(
       tmp,
       "export const A = ['critical', 'high', 'medium', 'low']\n" +
@@ -192,7 +195,7 @@ describe('severity / criticality scale guard', () => {
     try {
       expect(findHandWrittenScales(tmp)).toHaveLength(2)
     } finally {
-      fs.unlinkSync(tmp)
+      fs.rmSync(dir, { recursive: true, force: true })
     }
   })
 })

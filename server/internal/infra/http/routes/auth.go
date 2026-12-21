@@ -351,6 +351,31 @@ func registerUserRoutes(
 	}, middlewares...)
 }
 
+// registerAccountPromotionRoutes mounts the account side of a promotion to
+// platform administrator (docs/architecture/admin-promotion.md). Self-scoped:
+// the account is the session's, and the token must be one e-mailed to it.
+// Accepting checks a fresh authenticator code in the service (never the
+// step-up window or a password), so it has the code rate limit and the CSRF
+// check; declining has the CSRF check. No organization is needed.
+func registerAccountPromotionRoutes(router Router, h *handler.AccountPromotionHandler, authMiddleware, userSyncMiddleware Middleware) {
+	middlewares := []Middleware{authMiddleware}
+	if userSyncMiddleware != nil {
+		middlewares = append(middlewares, userSyncMiddleware)
+	}
+	codeRL := newAuthRateLimiter("account-admin-promotion").LoginMiddleware()
+	withCSRF := func(mws ...Middleware) []Middleware {
+		if csrfProtectionMiddleware != nil {
+			return append([]Middleware{csrfProtectionMiddleware}, mws...)
+		}
+		return mws
+	}
+	router.Group("/api/v1/me/admin-promotion", func(r Router) {
+		r.GET("/", h.Get)
+		r.POST("/accept", h.Accept, withCSRF(codeRL)...)
+		r.POST("/decline", h.Decline, withCSRF(codeRL)...)
+	}, middlewares...)
+}
+
 // registerIdentityLinkRoutes mounts Account > Security "Connected sign-in
 // methods" (auth/identity_link.go). Self-scoped: the account is the session's.
 // Linking and unlinking change how the account can be signed into, so each

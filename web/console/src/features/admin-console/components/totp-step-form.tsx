@@ -15,6 +15,11 @@ export interface TotpStep {
   status: 'mfa_required' | 'mfa_enrollment_required'
   otpauth_uri?: string
   secret?: string
+  /**
+   * An administrator promoted from an existing account: the first setup also
+   * needs a code from that account's own authenticator app.
+   */
+  account_code_required?: boolean
 }
 
 /** Maps a console API error to a message for the sign-in pages. */
@@ -54,14 +59,23 @@ export function TotpStepForm({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const enrolling = step.status === 'mfa_enrollment_required'
+  const [accountCode, setAccountCode] = useState('')
+  const [needAccountCode, setNeedAccountCode] = useState(!!step.account_code_required)
+  const askAccountCode = enrolling && needAccountCode
 
-  const send = async (value: string) => {
+  const send = async (value: string, account = accountCode) => {
     if (value.length !== TOTP_CODE_LENGTH || busy || disabled) return
+    if (askAccountCode && account.length !== TOTP_CODE_LENGTH) return
     setBusy(true)
     setError(null)
     try {
-      onVerified(await adminVerifyMFA(value))
+      onVerified(await adminVerifyMFA(value, askAccountCode ? account : undefined))
     } catch (err) {
+      if (err instanceof AdminApiError && err.code === 'ACCOUNT_CODE_REQUIRED') {
+        setNeedAccountCode(true)
+        setBusy(false)
+        return
+      }
       if (err instanceof AdminApiError && err.code === WEBAUTHN_REQUIRED && onWebAuthnRequired) {
         setBusy(false)
         setCode('')
@@ -76,6 +90,7 @@ export function TotpStepForm({
         )
       )
       setCode('')
+      setAccountCode('')
       setBusy(false)
     }
   }
@@ -116,6 +131,21 @@ export function TotpStepForm({
           )}
         </div>
       )}
+      {askAccountCode && (
+        <VerificationCodeInput
+          id="admin-account-code"
+          label={t('admin.login.accountCodeLabel', 'Code from your main account')}
+          value={accountCode}
+          onChange={setAccountCode}
+          onComplete={(c) => void send(code, c)}
+          disabled={busy || disabled}
+          required
+          hint={t(
+            'admin.login.accountCodeHint',
+            'Your account was promoted to administrator. Enter the 2FA code you use to sign in to the main site.'
+          )}
+        />
+      )}
       <VerificationCodeInput
         id="admin-code"
         label={t('components.verificationCode.label', 'Code from your authenticator app')}
@@ -125,12 +155,17 @@ export function TotpStepForm({
         disabled={busy || disabled}
         error={error}
         required
-        autoFocus
+        autoFocus={!askAccountCode}
       />
       <Button
         type="submit"
         className="w-full"
-        disabled={busy || disabled || code.length !== TOTP_CODE_LENGTH}
+        disabled={
+          busy ||
+          disabled ||
+          code.length !== TOTP_CODE_LENGTH ||
+          (askAccountCode && accountCode.length !== TOTP_CODE_LENGTH)
+        }
       >
         {busy && <Loader2 className="me-2 size-4 animate-spin" />}
         {enrolling

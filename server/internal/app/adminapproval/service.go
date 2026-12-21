@@ -448,6 +448,8 @@ func describe(a admin.ApprovalAction) string {
 		return "change the mail server platform e-mail is sent through"
 	case admin.ApprovalUserMFAReset:
 		return "reset a user's two-factor authentication"
+	case admin.ApprovalPromoteSuperAdmin:
+		return "make an existing account a super admin"
 	case admin.ApprovalPlatformAIDestination:
 		return "change where platform AI sends data (provider, server address or API key)"
 	case admin.ApprovalScopeNameException:

@@ -1001,19 +1001,32 @@ func (s *FindingActionsService) BulkRejectByFilter(
 
 // AutoAssignToOwnersResult is the result of auto-assign operation.
 type AutoAssignToOwnersResult struct {
-	Assigned   int            `json:"assigned"`
-	ByOwner    map[string]int `json:"by_owner"`
-	Unassigned int            `json:"unassigned"`
+	// Assigned counts the findings given to a person: the asset's primary
+	// user owner, else its secondary one (Secondary counts those).
+	Assigned int `json:"assigned"`
+	// ByOwner counts findings per assignee (user or team id).
+	ByOwner map[string]int `json:"by_owner"`
+	// Secondary counts the findings that went to a secondary owner because
+	// the asset has no primary user owner.
+	Secondary int `json:"secondary"`
+	// ToTeam counts the findings given to the owning team (a group owner)
+	// because the asset has no user owner.
+	ToTeam int `json:"to_team"`
+	// Unassigned counts the findings whose asset has no owner at all: they
+	// stay in the "No owner" queue (no_owner=true on the findings list).
+	Unassigned int `json:"unassigned"`
 	// Started counts the assigned findings that were confirmed and moved to
 	// in_progress (work started). A new finding stays new: assignment is not
 	// triage.
 	Started int `json:"started"`
 }
 
-// AutoAssignToOwners assigns open findings to their asset owners.
-// Only assigns findings that don't already have an assignee; closed findings
-// are never touched. A confirmed finding moves to in_progress (a lifecycle
-// edge); any other status is left as it is.
+// AutoAssignToOwners assigns open findings to their asset's owners along one
+// chain: the primary user owner, else the secondary user owner, else the
+// owning team (the finding is routed to the group), else it stays in the
+// "No owner" queue. Only findings without an assignee are touched; closed
+// findings never. A confirmed finding given to a person moves to in_progress
+// (a lifecycle edge); any other status is left as it is.
 func (s *FindingActionsService) AutoAssignToOwners(
 	ctx context.Context, tenantID string, assignerID string, filter vulnerability.FindingFilter,
 ) (*AutoAssignToOwnersResult, error) {
@@ -1038,15 +1051,9 @@ func (s *FindingActionsService) AutoAssignToOwners(
 	filter.ExcludeStatuses = vulnerability.ClosedFindingStatuses()
 	result := &AutoAssignToOwnersResult{ByOwner: make(map[string]int)}
 
-	// Cache asset lookups by ID across all pages so repeated findings on the same
-	// asset don't re-query it (mirror BulkFixApplied's dedup). Many findings
-	// typically share one asset, so this collapses an N+1 into one query/asset.
-	type assetInfo struct {
-		ownerID *shared.ID
-		name    string
-		found   bool
-	}
-	assetCache := make(map[shared.ID]assetInfo)
+	// Owner chains per asset, loaded once per page for the assets not seen
+	// yet: many findings share one asset.
+	chains := make(map[shared.ID]accesscontrol.AssigneeChain)
 
 	// The organization's lifecycle decides whether assigning starts work.
 	cands, candsErr := s.lifecycleCandidates(ctx, tid)
@@ -1064,84 +1071,132 @@ func (s *FindingActionsService) AutoAssignToOwners(
 		if len(findings.Data) == 0 {
 			break
 		}
+		if err := s.loadAssigneeChains(ctx, tid, findings.Data, chains); err != nil {
+			return nil, err
+		}
 
+		teams := make([]*accesscontrol.FindingGroupAssignment, 0)
 		for _, f := range findings.Data {
 			// Skip already assigned, and closed findings (the filter
 			// excludes them; a row that closed meanwhile is skipped too).
 			if f.AssignedTo() != nil || f.Status().IsClosed() {
 				continue
 			}
-
-			// Get asset owner (cached — dedup repeated assets across pages)
-			info, ok := assetCache[f.AssetID()]
-			if !ok {
-				if assetEntity, err := s.assetRepo.GetByID(ctx, f.TenantID(), f.AssetID()); err == nil {
-					// The assignee is the asset's primary user owner in
-					// asset_owners (the one owner model). A group primary is
-					// not an assignee.
-					var ownerID *shared.ID
-					if s.accessCtrlRepo != nil {
-						owners, oErr := s.accessCtrlRepo.GetPrimaryUserOwnersByAssetIDs(ctx, f.TenantID(), []shared.ID{f.AssetID()})
-						if oErr != nil {
-							s.logger.Warn("failed to load the asset's primary owner", "asset_id", f.AssetID(), "error", oErr)
-						} else if uid, ok := owners[f.AssetID()]; ok {
-							ownerID = &uid
-						}
-					}
-					info = assetInfo{ownerID: ownerID, name: assetEntity.Name(), found: true}
+			userID, groupID, level := chains[f.AssetID()].Pick()
+			switch {
+			case userID != nil:
+				if s.assignToOwner(ctx, f, *userID, aid, level, cands, candsErr, result) {
+					result.ByOwner[userID.String()]++
 				}
-				assetCache[f.AssetID()] = info
-			}
-			if !info.found {
-				continue
-			}
-
-			if info.ownerID == nil {
+			case groupID != nil:
+				fga, err := accesscontrol.NewFindingGroupAssignment(tid, f.ID(), *groupID, nil)
+				if err != nil {
+					s.logger.Warn("failed to route a finding to its owning team", "finding_id", f.ID(), "error", err)
+					continue
+				}
+				teams = append(teams, fga)
+			default:
 				result.Unassigned++
-				continue
 			}
-
-			if err := f.Assign(*info.ownerID, aid); err != nil {
-				continue
-			}
-
-			// Work starts on a confirmed finding (confirmed → in_progress is
-			// a lifecycle edge). A new finding is not triaged by assigning it,
-			// so it stays new; no other status is changed.
-			started := false
-			if f.Status() == vulnerability.FindingStatusConfirmed && s.lifecycleLetsWorkStart(ctx, cands, candsErr, f, aid) {
-				if err := f.TransitionStatus(vulnerability.FindingStatusInProgress, "", nil); err != nil {
-					s.logger.Warn("failed to start work on an assigned finding", "finding_id", f.ID(), "error", err)
-				} else {
-					started = true
+		}
+		if len(teams) > 0 {
+			// A finding already routed to that team is left as it is
+			// (ON CONFLICT DO NOTHING) and still counts: it is with the team.
+			if _, err := s.accessCtrlRepo.BulkCreateFindingGroupAssignments(ctx, teams); err != nil {
+				s.logger.Warn("failed to route findings to their owning teams", "count", len(teams), "error", err)
+			} else {
+				result.ToTeam += len(teams)
+				for _, fga := range teams {
+					result.ByOwner[fga.GroupID().String()]++
 				}
 			}
-
-			// The automatic move to in_progress writes its timeline entry in
-			// the same transaction as the assignment.
-			msg := "Assigned to the asset owner"
-			if started {
-				msg += ": work started"
-			}
-			moveCtx := vulnerability.WithStatusTransition(ctx, vulnerability.StatusTransition{
-				Source: "auto_assign", Reason: "assigned_to_owner", ActorType: "user", ActorID: aid.String(),
-				Message: msg,
-				Changes: map[string]any{"assigned_to": info.ownerID.String()},
-			})
-			if err := s.findingRepo.Update(moveCtx, f); err != nil {
-				s.logger.Warn("failed to assign finding", "finding_id", f.ID(), "error", err)
-				continue
-			}
-
-			result.Assigned++
-			if started {
-				result.Started++
-			}
-			result.ByOwner[info.name]++
 		}
 	}
 
 	return result, nil
+}
+
+// loadAssigneeChains adds the owner chains of the findings' assets not in
+// chains yet. Without the access-control repository every chain is empty.
+func (s *FindingActionsService) loadAssigneeChains(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding, chains map[shared.ID]accesscontrol.AssigneeChain) error {
+	if s.accessCtrlRepo == nil {
+		return nil
+	}
+	missing := make([]shared.ID, 0, len(findings))
+	seen := make(map[shared.ID]bool, len(findings))
+	for _, f := range findings {
+		id := f.AssetID()
+		if _, ok := chains[id]; ok || seen[id] || id.IsZero() {
+			continue
+		}
+		seen[id] = true
+		missing = append(missing, id)
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	got, err := s.accessCtrlRepo.GetAssigneeChainsByAssetIDs(ctx, tenantID, missing)
+	if err != nil {
+		return fmt.Errorf("failed to load the assets' owners: %w", err)
+	}
+	for _, id := range missing {
+		chains[id] = got[id] // an asset without owners caches the empty chain
+	}
+	return nil
+}
+
+// assignToOwner gives the finding to a user owner (the primary or, without
+// one, the secondary) and writes the timeline entry. False when nothing was
+// saved.
+func (s *FindingActionsService) assignToOwner(
+	ctx context.Context, f *vulnerability.Finding, userID, assignerID shared.ID, level string,
+	cands []lc.Candidate, candsErr error, result *AutoAssignToOwnersResult,
+) bool {
+	if err := f.Assign(userID, assignerID); err != nil {
+		return false
+	}
+
+	// Work starts on a confirmed finding (confirmed → in_progress is
+	// a lifecycle edge). A new finding is not triaged by assigning it,
+	// so it stays new; no other status is changed.
+	started := false
+	if f.Status() == vulnerability.FindingStatusConfirmed && s.lifecycleLetsWorkStart(ctx, cands, candsErr, f, assignerID) {
+		if err := f.TransitionStatus(vulnerability.FindingStatusInProgress, "", nil); err != nil {
+			s.logger.Warn("failed to start work on an assigned finding", "finding_id", f.ID(), "error", err)
+		} else {
+			started = true
+		}
+	}
+
+	// The automatic move to in_progress writes its timeline entry in
+	// the same transaction as the assignment.
+	msg := "Assigned to the asset owner"
+	reason := "assigned_to_owner"
+	if level == accesscontrol.AssigneeSecondary {
+		msg = "Assigned to the asset's secondary owner"
+		reason = "assigned_to_secondary_owner"
+	}
+	if started {
+		msg += ": work started"
+	}
+	moveCtx := vulnerability.WithStatusTransition(ctx, vulnerability.StatusTransition{
+		Source: "auto_assign", Reason: reason, ActorType: "user", ActorID: assignerID.String(),
+		Message: msg,
+		Changes: map[string]any{"assigned_to": userID.String()},
+	})
+	if err := s.findingRepo.Update(moveCtx, f); err != nil {
+		s.logger.Warn("failed to assign finding", "finding_id", f.ID(), "error", err)
+		return false
+	}
+
+	result.Assigned++
+	if level == accesscontrol.AssigneeSecondary {
+		result.Secondary++
+	}
+	if started {
+		result.Started++
+	}
+	return true
 }
 
 // --- Validation helpers ---

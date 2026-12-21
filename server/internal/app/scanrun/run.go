@@ -449,6 +449,9 @@ func predecessorsOf(template *scanworkflow.Workflow, step *scanworkflow.Step) []
 // sentinel errors errStageDeferred, errStageAlreadyPlanned and
 // *noInputsError tell the scheduler to wait, to leave it, or to settle it.
 func (s *Service) queueStepForExecutionWithSettings(ctx context.Context, run *scanrun.Run, step *scanworkflow.Step, stepRun *scanrun.StepRun, settings scanworkflow.Settings, preds []*scanworkflow.Step, o queueOpts) error {
+	// The tenant's excluded addresses are read once for the step, not once
+	// per chunk (scan/exclusion_memo.go).
+	ctx = scanapp.WithExclusionMemo(ctx, run.TenantID)
 	// The tool the step runs: its pinned tool, or the implementation of its
 	// capability the planner picks (F1: a capability-only step used to
 	// reach the sensor with no scanner). Every check below and the payload
@@ -566,6 +569,7 @@ func (s *Service) queueStepForExecutionWithSettings(ctx context.Context, run *sc
 func (s *Service) dispatchStep(ctx context.Context, run *scanrun.Run, step *scanworkflow.Step, resolved scanapp.StepTool,
 	stepRun *scanrun.StepRun, stepTargets *scanapp.StepTargets, wantsPlatform, splitForStream bool,
 ) error {
+	ctx = scanapp.WithExclusionMemo(ctx, run.TenantID)
 	// A path discovery step keeps the origins the shared gate lets through.
 	stepTargets, err := s.admitPathDiscovery(ctx, run, step, stepTargets, run.Context)
 	if err != nil {
@@ -595,53 +599,55 @@ func (s *Service) dispatchStep(ctx context.Context, run *scanrun.Run, step *scan
 		}
 		return tooClose
 	}
-	created := make([]*command.Command, 0, len(chunks))
+	// Every chunk's command is built first, then all of them are stored in
+	// one transaction with the step's queued state (storeStepCommands): a
+	// failure leaves none of them.
+	cmds := make([]*command.Command, 0, len(chunks))
 	for _, chunk := range chunks {
 		cmd, err := s.stepCommand(ctx, run, step, resolved, stepRun, chunk)
-		if err == nil {
-			// An active stage holds its hosts while a sensor runs the
-			// chunk, so no other sensor hits them at the same time; the
-			// sensor admits the chunk under the same keys (host_keys).
-			cmd.HostKeys = chunkHostKeys(resolved.Stage, resolved.HasStage, chunkTargets(chunk, run.Context))
-			if resolved.HasStage {
-				cmd.Payload, err = withHostKeys(cmd.Payload, cmd.HostKeys)
-			}
-		}
-		if err == nil {
-			// What the step's targets were gated with: the claim gates
-			// them again with it (claim-time scope re-check).
-			cmd.DispatchGate = stepDispatchGate(run, resolved)
-		}
-		if err == nil {
-			if zoneID != nil {
-				cmd.SetScanZone(*zoneID)
-			} else if usePlatform {
-				err = cmd.SetPlatformJob(s.calculateScanRunInitialPriority(cmd.Priority))
-			}
-			if err == nil {
-				err = s.commandRepo.Create(ctx, cmd)
-			}
-		}
 		if err != nil {
-			s.cancelStepCommands(ctx, created)
 			return err
 		}
-		if cmd.IsPlatformJob && s.sharedUse != nil {
-			s.sharedUse.ObserveSharedTargets(ctx, run.TenantID, chunkTargets(chunk, run.Context))
+		// An active stage holds its hosts while a sensor runs the chunk,
+		// so no other sensor hits them at the same time; the sensor admits
+		// the chunk under the same keys (host_keys).
+		cmd.HostKeys = chunkHostKeys(resolved.Stage, resolved.HasStage, chunkTargets(chunk, run.Context))
+		if resolved.HasStage {
+			if cmd.Payload, err = withHostKeys(cmd.Payload, cmd.HostKeys); err != nil {
+				return err
+			}
 		}
-		created = append(created, cmd)
+		// What the step's targets were gated with: the claim gates them
+		// again with it (claim-time scope re-check).
+		cmd.DispatchGate = stepDispatchGate(run, resolved)
+		if zoneID != nil {
+			cmd.SetScanZone(*zoneID)
+		} else if usePlatform {
+			if err := cmd.SetPlatformJob(s.calculateScanRunInitialPriority(cmd.Priority)); err != nil {
+				return err
+			}
+		}
+		cmds = append(cmds, cmd)
 	}
-	s.logger.Info("step queued", "step_key", step.StepKey, "commands", len(created),
+	// A later wave of a streamed step is queued already: its step run is
+	// left as it is.
+	queue := len(cmds) > 0 && stepRun.IsPending()
+	if err := s.storeStepCommands(ctx, run.TenantID, stepRun, cmds, queue); err != nil {
+		return err
+	}
+	if s.sharedUse != nil {
+		for i, chunk := range chunks {
+			if cmds[i].IsPlatformJob {
+				s.sharedUse.ObserveSharedTargets(ctx, run.TenantID, chunkTargets(chunk, run.Context))
+			}
+		}
+	}
+	s.logger.Info("step queued", "step_key", step.StepKey, "commands", len(cmds),
 		"zone_routed", zoneID != nil, "platform", usePlatform)
-
-	if len(created) == 0 || !stepRun.IsPending() {
-		return nil // a later wave of a streamed step that is queued already
+	if queue {
+		s.recordEffectiveConfig(ctx, run, step, resolved, stepRun, cmds[0])
 	}
-	s.recordEffectiveConfig(ctx, run, step, resolved, stepRun, created[0])
-	// Mark step as queued
-	stepRun.Queue()
-	stepRun.CommandID = &created[0].ID
-	return s.stepRunRepo.Update(ctx, stepRun)
+	return nil
 }
 
 // filterStepSeeds is the run's targets the step's tool can scan (nil when
@@ -903,18 +909,6 @@ func (s *Service) stepCommand(ctx context.Context, run *scanrun.Run, step *scanw
 	// step settles with its last command.
 	cmd.SetStepRunID(stepRun.ID)
 	return cmd, nil
-}
-
-// cancelStepCommands cancels the commands of a step already created when a
-// later one cannot be, so a step that reports a queue failure leaves no
-// chunk running.
-func (s *Service) cancelStepCommands(ctx context.Context, cmds []*command.Command) {
-	for _, c := range cmds {
-		c.Cancel()
-		if err := s.commandRepo.Update(ctx, c); err != nil {
-			s.logger.Warn("failed to cancel step command", "command_id", c.ID.String(), "error", err)
-		}
-	}
 }
 
 // routeToPlatform decides whether a step's commands go to the platform

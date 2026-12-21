@@ -573,12 +573,17 @@ func registerAdminRoutes(
 		}, adminMiddlewares...)
 	}
 
-	// Provisioning a platform administrator (always a new users-table
-	// account). Super admin only, with step-up; the service writes the audit
-	// row (console.admin_provisioned).
+	// Provisioning a platform administrator: a new users-table account by
+	// default, or the promotion of an existing account
+	// (docs/architecture/admin-promotion.md). Super admin only, with step-up
+	// on every write; the service writes the high audit rows
+	// (console.admin_provisioned, console.admin_promotion_*).
 	if h.AdminConsole != nil {
 		router.Group("/api/v1/admin/administrators", func(r Router) {
 			r.POST("/", h.AdminConsole.Provision, stepUp("admin.provision"))
+			r.POST("/promotions", h.AdminConsole.RequestPromotion, stepUp("admin.promote"))
+			r.GET("/promotions", h.AdminConsole.ListPromotions)
+			r.DELETE("/promotions/{id}", h.AdminConsole.CancelPromotion, stepUp("admin.promotion_cancel"))
 		}, adminMiddlewares...)
 
 		// The administrators' identity provider (System -> Admin sign-in):

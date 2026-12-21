@@ -375,6 +375,16 @@ func (h *JiraWebhookHandler) IncomingJiraWebhook(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Comments (when the project's profile imports them) and status changes
+	// of the issue go into its findings' timelines, once each.
+	if _, err := h.service.RecordTrackerHistory(r.Context(), tenantID, integrationID, payload); err != nil {
+		release()
+		h.logger.Error("jira webhook: recording the tracker history failed",
+			"tenant_id", tenantID.String(), "integration_id", integrationID.String(), "error", err)
+		apierror.InternalServerError("webhook processing failed").WriteJSON(w)
+		return
+	}
+
 	if err := h.service.HandleJiraWebhook(r.Context(), tenantID, integrationID, payload); err != nil {
 		// Released, so Jira's retry of this delivery is processed.
 		release()

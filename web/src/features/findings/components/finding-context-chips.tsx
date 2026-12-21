@@ -52,6 +52,8 @@ export interface FindingContextChipsProps {
   assetGroupId?: string | null
   /** Findings on crown jewels (`asset_crown_jewel=true`). */
   crownJewel?: boolean
+  /** The "No owner" queue (`no_owner=true`). */
+  noOwner?: boolean
   /** Remove one URL parameter (its `param`); every other filter stays. */
   onRemove: (param: string) => void
   className?: string
@@ -70,7 +72,8 @@ export function hasFindingContextFilters(p: Omit<FindingContextChipsProps, 'onRe
     p.ownerId ||
     p.ownerUnassigned ||
     p.assetGroupId ||
-    p.crownJewel
+    p.crownJewel ||
+    p.noOwner
   )
 }
 
@@ -86,6 +89,7 @@ export function FindingContextChips({
   ownerUnassigned,
   assetGroupId,
   crownJewel,
+  noOwner,
   onRemove,
   className,
 }: FindingContextChipsProps) {
@@ -187,6 +191,14 @@ export function FindingContextChips({
         label: t('findings.contextChips.crownJewels', 'Crown jewels'),
       })
     }
+    if (noOwner) {
+      out.push({
+        param: 'no_owner',
+        kind: t('findings.contextChips.owner', 'Owner'),
+        icon: UserRound,
+        label: t('findings.contextChips.noOwner', 'No owner'),
+      })
+    }
     if (assetGroupId) {
       out.push({
         param: 'asset_group_id',
@@ -209,6 +221,7 @@ export function FindingContextChips({
     ownerUnassigned,
     assetGroupId,
     crownJewel,
+    noOwner,
     validAssetId,
     validComponentId,
     assetLoading,

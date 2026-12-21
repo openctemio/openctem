@@ -635,7 +635,7 @@ export function ActivityPanel({
                   viewer={viewer}
                   popped={popped?.id === key ? popped.emoji : null}
                   onToggleReaction={
-                    onToggleReaction && viewer && !item.pending
+                    onToggleReaction && viewer && !item.pending && !item.fromTracker
                       ? (emoji) => void toggle(item, emoji)
                       : undefined
                   }
