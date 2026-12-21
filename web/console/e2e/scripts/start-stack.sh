@@ -76,7 +76,7 @@ log "console"
 (
   cd "$root/web"
   ADMIN_API_URL="http://127.0.0.1:${ADMIN_PORT}" BACKEND_API_URL="http://127.0.0.1:${API_PORT}" \
-    SECURE_COOKIES=false NODE_ENV=production \
+    NEXT_PUBLIC_APP_URL="$APP_URL" SECURE_COOKIES=false NODE_ENV=production \
     exec npx next start console --hostname 127.0.0.1 --port "$CONSOLE_PORT"
 ) >"$STACK_DIR/console.log" 2>&1 &
 echo $! >>"$STACK_DIR/pids"

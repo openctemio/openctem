@@ -52,8 +52,13 @@ test('the test sign-in opens the identity provider, cut off from the console', a
   const context = await browser.newContext({ storageState: STATE_FILE })
   const page = await context.newPage()
   const addresses: string[] = []
+  const posted: string[] = []
   context.on('request', (r) => {
-    if (r.isNavigationRequest()) addresses.push(r.url())
+    if (!r.isNavigationRequest()) return
+    addresses.push(r.url())
+    if (r.method() === 'POST' && /\/auth\/saml\/[^/]+\/test$/.test(r.url())) {
+      posted.push(r.postData() ?? '')
+    }
   })
   let token = ''
   page.on('response', async (res) => {
@@ -84,14 +89,45 @@ test('the test sign-in opens the identity provider, cut off from the console', a
 
   const run = steps.getByRole('button', { name: 'Test sign-in' })
   await expect(run).toBeEnabled()
+
+  // A blocked pop-up is said, not swallowed. window.open answers null then.
+  await page.evaluate(() => {
+    const w = window as unknown as { realOpen: typeof window.open }
+    w.realOpen = window.open
+    window.open = () => null
+  })
+  await run.click()
+  await expect(page.getByText('Allow pop-ups for this page and test again.')).toBeVisible()
+  await expect(run).toBeEnabled()
+  await page.evaluate(() => {
+    window.open = (window as unknown as { realOpen: typeof window.open }).realOpen
+  })
+
   const [popup] = await Promise.all([page.waitForEvent('popup'), run.click()])
   await popup.waitForURL((u) => u.origin === base && u.searchParams.has('SAMLRequest'))
   await expect(popup.getByText('Sign in here')).toBeVisible()
   expect(await popup.evaluate(() => window.opener)).toBeNull()
   expect(await popup.evaluate(() => document.referrer)).toBe('')
 
+  // The first page of the pop-up has the only policy that lets a form leave.
+  const first = await context.request.get('/saml-test-window')
+  expect(first.headers()['content-security-policy']).toBe(
+    "default-src 'none'; form-action https: http:; base-uri 'none'; frame-ancestors 'none'"
+  )
+  expect(first.headers()['referrer-policy']).toBe('no-referrer')
+  expect(first.headers()['x-content-type-options']).toBe('nosniff')
+  expect(first.headers()['cache-control']).toContain('no-store')
+  const other = await context.request.get('/organizations')
+  expect(other.headers()['content-security-policy']).toContain("form-action 'self'")
+
   expect(token).not.toBe('')
+  // The token was posted to the app, and no address the browser went to has it.
+  expect(posted).toEqual([`token=${token}`])
   expect(addresses.join('\n')).not.toContain(token)
+
+  const cdp = await context.newCDPSession(popup)
+  const { entries } = await cdp.send('Page.getNavigationHistory')
+  expect(entries.map((e) => e.url).join('\n')).not.toContain(token)
 
   await steps.getByRole('button', { name: 'Cancel' }).click()
   await expect(run).toBeEnabled()

@@ -255,6 +255,20 @@ export function SamlConfigForm({
             'The test opens in a pop-up. Allow pop-ups for this page and test again.'
           )
         )
+      } else if (outcome === 'app_url') {
+        toast.error(
+          t(
+            'admin.samlTest.appUrl',
+            "The console does not have the app's address. Set NEXT_PUBLIC_APP_URL on the console to the same value as APP_URL on the API."
+          )
+        )
+      } else if (outcome === 'idp_http') {
+        toast.error(
+          t(
+            'admin.samlTest.idpHttp',
+            "The provider's sign-in address uses http, so the test can't run from the console. To go on, open More and choose Turn on without testing."
+          )
+        )
       }
     } catch (e) {
       toast.error(

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { emptySamlConfig, type SamlConfig } from '@console/features/saml/types/saml.types'
 import type { AdminOrganization } from '@console/features/admin-console/types'
 
@@ -352,12 +353,12 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     closed: false,
     close: vi.fn(),
     opener: null as unknown,
-    location: { pathname: '/api/saml-test-window' },
+    location: { pathname: '/saml-test-window' },
     document: document.implementation.createHTMLDocument(''),
   }
   const started = {
     test_id: 't1',
-    url: 'https://app.example.com/api/v1/auth/saml/c1/test/abc',
+    url: 'https://app.example.com/api/v1/auth/saml/c1/test',
     token: 'one-time-token',
     expires_at: '2099-01-01T00:00:00Z',
   }
@@ -370,7 +371,7 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     popup.opener = window
     popup.document = document.implementation.createHTMLDocument('')
     popup.document.body.innerHTML =
-      '<form method="post"><input type="hidden" name="token"></form>'
+      '<form method="post" data-app-origin="https://app.example.com"><input type="hidden" name="token"></form>'
     Object.defineProperty(popup.document, 'readyState', { value: 'complete' })
     submitted.length = 0
     vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (
@@ -530,6 +531,23 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     await waitFor(() => expect(state.save).toHaveBeenCalled())
     expect(state.save.mock.calls[0][0]).toMatchObject({ enabled: true })
     expect(metadata.startSamlTest).not.toHaveBeenCalled()
+  })
+
+  it('an http sign-in address: says why, posts nowhere, Turn on without testing stays', async () => {
+    state.saml = { ...complete(), idp_sso_url: 'http://idp.corp.example/sso' }
+    const user = await setup()
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringMatching(/sign-in address uses http.*Turn on without testing/)
+      )
+    )
+    expect(submitted).toHaveLength(0)
+    expect(popup.close).toHaveBeenCalled()
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'More' }))
+    expect(
+      await screen.findByRole('menuitem', { name: 'Turn on without testing' })
+    ).not.toHaveAttribute('aria-disabled', 'true')
   })
 
   it('keeps who can join folded: Viewer by default, domains under Details', async () => {

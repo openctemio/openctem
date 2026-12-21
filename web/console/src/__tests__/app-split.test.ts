@@ -79,6 +79,8 @@ describe('the console app', () => {
       /^\/(organizations|users|security|health|system|scanning|sensors|requests|support)(\/[^ ]+)? (layout|page)$/,
       // About > Open-source licenses and the console build's notices.
       /^\/about\/licenses page$/,
+      // The first page of the SAML test pop-up (saml-test-window.test.ts).
+      /^\/saml-test-window route$/,
       /^\/api\/health route$/,
       /^\/api\/v1\/admin\/\[\.\.\.path\] route$/,
       /^\/api\/v1\/admin\/web-licenses route$/,
