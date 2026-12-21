@@ -105,9 +105,8 @@ func registerAssetRoutes(
 		r.POST("/{id}/lifecycle/snooze", h.SnoozeAssetLifecycle, middleware.Require(permission.AssetsWrite))
 		r.DELETE("/{id}/lifecycle/snooze", h.UnsnoozeAssetLifecycle, middleware.Require(permission.AssetsWrite))
 
-		// Sync and scan operations (repository assets)
+		// Sync operations (repository assets)
 		r.POST("/{id}/sync", h.Sync, middleware.Require(permission.AssetsWrite))
-		r.POST("/{id}/scan", h.TriggerScan, append([]Middleware{middleware.RequireAll(permission.AssetsWrite, permission.ScansExecute)}, scanTriggerLimit()...)...)
 
 		// Delete operations
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.AssetsDelete))

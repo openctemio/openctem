@@ -14,12 +14,10 @@ import type { Asset } from '../../types/asset.types'
 
 interface AssetRowMenuProps {
   asset: Asset
-  /** The list is one type: its own actions (a repository's Scan and Sync). */
+  /** The list is one type: its own actions (a repository's Sync). */
   typeView: TypeView | null
   /** Trigger size: dense (28) in a table row, the default; `icon` on a phone card. */
   size?: 'icon-sm' | 'icon'
-  /** Scanning sends work to the scanners at once, so the list asks first. */
-  onScan: (asset: Asset) => void
   /** Open the edit form; absent without assets:write. */
   onEdit?: (asset: Asset) => void
   /** Ask to delete; absent without assets:delete. */
@@ -31,7 +29,7 @@ interface AssetRowMenuProps {
 /**
  * An asset's action menu. The table row and the phone card render this one
  * component, so the two never offer different actions: the details page, the
- * asset's own actions (its link, copy, a repository's Scan and Sync), Edit,
+ * asset's own actions (its link, copy, a repository's Sync), Edit,
  * then Delete. An action shows only with its permissions (the API checks
  * again); one that does not apply to this asset is dimmed with the reason.
  */
@@ -39,7 +37,6 @@ export function AssetRowMenu({
   asset,
   typeView,
   size = 'icon-sm',
-  onScan,
   onEdit,
   onDelete,
   canCheckScope = false,
@@ -70,7 +67,7 @@ export function AssetRowMenu({
       id: a.id,
       label: a.label,
       icon: a.icon,
-      onSelect: () => (a.id === 'scan' ? onScan(asset) : void a.run(asset)),
+      onSelect: () => void a.run(asset),
       disabledReason: a.unavailable?.(asset),
     })),
     ...(onEdit

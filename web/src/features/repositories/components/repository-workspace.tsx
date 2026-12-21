@@ -14,7 +14,6 @@ import type { HealthState } from '@/lib/health-colors'
 import type { StatusTone } from '@/lib/status-colors'
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import { useTranslation } from '@/context/i18n-provider'
-import { ScanConfirmDialog } from '@/features/assets/components/scan-confirm-dialog'
 import { deleteAssetSafely } from '@/features/assets/lib/safe-delete'
 import { CIRepositorySummaryCard } from '@/features/ci-runners/components/ci-repository-summary'
 import { AssetDeleteDialogShared } from '@/features/assets/components/asset-delete-dialog-shared'
@@ -706,7 +705,6 @@ function OverviewTab({
   findings,
   activities,
   error,
-  onScan,
   onOpenTab,
 }: {
   repository: Repository
@@ -715,7 +713,6 @@ function OverviewTab({
   activities: ActivityLog[]
   /** The failed read behind the figures (findings or branches), if any. */
   error?: unknown
-  onScan?: () => void
   /** Opens another tab of the workspace (a figure's list). */
   onOpenTab?: (tab: 'findings' | 'branches') => void
 }) {
@@ -760,12 +757,6 @@ function OverviewTab({
               )}
             </p>
           </div>
-          {onScan && (
-            <Button size="sm" onClick={onScan} className="shrink-0">
-              <Play className="h-4 w-4" />
-              {t('assets.repository.runFirstScan', 'Run first scan')}
-            </Button>
-          )}
         </div>
       )}
       {/* Key figures: the shared metric strip, each number opening the tab it counts. */}
@@ -2086,10 +2077,8 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
   )
 
   const [isSyncing, setIsSyncing] = useState(false)
-  const [isScanning, setIsScanning] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
-  const [showScanDialog, setShowScanDialog] = useState(false)
 
   // Fetch repository data from API
   const {
@@ -2160,29 +2149,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
       toast.error(getErrorMessage(error, 'Failed to sync repository'))
     } finally {
       setIsSyncing(false)
-    }
-  }, [repository, mutateRepo, t])
-
-  const handleScan = useCallback(async () => {
-    if (!repository) return
-    setIsScanning(true)
-    try {
-      const response = await csrfFetch(`/api/v1/assets/${repository.id}/scan`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scanMode: 'full' }),
-      })
-      if (!response.ok) {
-        throw new Error(t('assets.repository.scanFailed', 'Failed to start the scan'))
-      }
-      toast.success(t('assets.repository.scanStarted', 'Scan started'))
-      mutateRepo()
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, t('assets.repository.scanFailed', 'Failed to start the scan'))
-      )
-    } finally {
-      setIsScanning(false)
     }
   }, [repository, mutateRepo, t])
 
@@ -2340,16 +2306,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                   ? t('assets.repository.header.syncing', 'Syncing...')
                   : t('assets.repository.header.sync', 'Sync')}
               </Button>
-              <Button size="sm" onClick={() => setShowScanDialog(true)} disabled={isScanning}>
-                {isScanning ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Play className="h-4 w-4" />
-                )}
-                {isScanning
-                  ? t('assets.repository.scanning', 'Scanning...')
-                  : t('assets.repository.scanNow', 'Scan now')}
-              </Button>
               <ActionMenu
                 title={repository.name}
                 label={t('common.rowActions.actionsFor', 'Actions for {name}', {
@@ -2395,16 +2351,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                     )}
                   </Button>
                 }
-              />
-
-              <ScanConfirmDialog
-                open={showScanDialog}
-                onOpenChange={setShowScanDialog}
-                names={[repository.name]}
-                onConfirm={async () => {
-                  setShowScanDialog(false)
-                  await handleScan()
-                }}
               />
 
               <AssetDeleteDialogShared
@@ -2458,7 +2404,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                 (findingsError && !findingsData ? findingsError : undefined) ??
                 (branchesError && !branchesData ? branchesError : undefined)
               }
-              onScan={() => setShowScanDialog(true)}
               onOpenTab={(tab) => {
                 if (tab !== 'branches' || branchesEnabled) setActiveTab(tab)
               }}

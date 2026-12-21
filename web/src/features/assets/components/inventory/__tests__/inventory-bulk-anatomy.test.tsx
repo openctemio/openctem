@@ -74,7 +74,6 @@ describe('asset bulk bar anatomy', () => {
       'Remove tags',
       'Add to unit',
       'Add to service',
-      'Scan',
       'Delete 2',
     ])
   })

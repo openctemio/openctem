@@ -48,7 +48,6 @@ import { usePermissions, Permission } from '@/lib/permissions'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
 import { bulkDeleteAssetsSafely, reportBulkDelete } from '../../lib/safe-delete'
 import { bulkActionsFor } from '../../lib/type-actions'
-import { ScanConfirmDialog } from '../scan-confirm-dialog'
 import { useAttributionBulkDecisions } from '../attribution-bulk-decisions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -298,12 +297,10 @@ export function useInventoryBulk({
   const [scopeOpen, setScopeOpen] = useState(false)
   const [outOfScopeOpen, setOutOfScopeOpen] = useState(false)
   const [contextDialog, setContextDialog] = useState<BusinessContextTarget | null>(null)
-  // Type actions (repository Scan / Sync) for the selected assets they fit.
+  // Type actions (repository Sync) for the selected assets they fit.
   const typeActions = bulkActionsFor(selected, t).filter((a) => a.permissions.every((p) => can(p)))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
-  // Scanning sends work to the scanners at once, so it asks first.
-  const [pendingScan, setPendingScan] = useState<(typeof typeActions)[number] | null>(null)
 
   const runTypeAction = async (action: (typeof typeActions)[number]) => {
     setBusy(true)
@@ -672,7 +669,7 @@ export function useInventoryBulk({
             section: 'type',
             label: a.label,
             icon: a.icon,
-            onSelect: () => (a.id === 'scan' ? setPendingScan(a) : void runTypeAction(a)),
+            onSelect: () => void runTypeAction(a),
             disabledReason: busyReason,
           })),
           ...(canDelete
@@ -715,17 +712,6 @@ export function useInventoryBulk({
           onDialogChange={setContextDialog}
         />
       )}
-
-      <ScanConfirmDialog
-        open={!!pendingScan}
-        onOpenChange={(open) => !open && setPendingScan(null)}
-        names={pendingScan ? selected.filter(pendingScan.applies).map((a) => a.name) : []}
-        onConfirm={async () => {
-          const action = pendingScan
-          setPendingScan(null)
-          if (action) await runTypeAction(action)
-        }}
-      />
 
       <ConfirmDialog
         open={confirmDelete}
