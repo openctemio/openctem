@@ -58,6 +58,7 @@
   "errors.NO_TICKETING_INTEGRATION": "No ticketing tool is connected. Connect Jira in the ticketing settings, then try again.",
   "errors.OPERATION_RUNNING": "You already have an operation running. Wait for it to finish.",
   "errors.ORGANIZATION_URL_NOT_AVAILABLE": "This URL is not available. Choose another one.",
+  "errors.OWNER_NOTHING_TO_CONFIRM": "There is nothing to confirm for this asset.",
   "errors.PIPELINE_NOT_FOUND": "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow.",
   "errors.QUERY_TIMEOUT": "This took too long to answer. Narrow the filter or search and try again.",
   "errors.RATE_LIMIT_EXCEEDED": "Too many requests. Wait a moment and try again.",
