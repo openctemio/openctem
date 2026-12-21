@@ -107,6 +107,7 @@ ci_unverified_refusals
 code_scan_settings
 collector_assets
 command_events
+command_lease_holders
 command_logs
 command_secret_grants
 commands

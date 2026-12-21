@@ -679,6 +679,7 @@
   "auditLog.action.sensor.key_renewal_refused": "Sensor API key renewal refused",
   "auditLog.action.sensor.key_renewed": "Sensor API key renewed",
   "auditLog.action.sensor.key_revoked": "Sensor key revoked",
+  "auditLog.action.sensor.late_results_applied": "Sensor late results applied",
   "auditLog.action.sensor.network_path_changed": "Sensor network path changed",
   "auditLog.action.sensor.opt_in_changed": "Sensor opt in changed",
   "auditLog.action.sensor.pairing_approved": "Sensor pairing approved",
