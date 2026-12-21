@@ -316,6 +316,24 @@ export function useDisableIntegrationApi(integrationId: string) {
 }
 
 /**
+ * "Disconnect and keep history" for a ticketing connection
+ * (POST /integrations/{id}/disconnect, integrations:manage plus step-up): it
+ * stops for good, its credentials are removed, its issue links stay.
+ */
+export function useDisconnectIntegrationApi(integrationId: string) {
+  const { currentTenant } = useTenant()
+
+  return useSWRMutation(
+    currentTenant && integrationId
+      ? `${BASE_URL}/${encodeURIComponent(integrationId)}/disconnect`
+      : null,
+    async (url: string) => {
+      return post<Integration>(url, {})
+    }
+  )
+}
+
+/**
  * Resume a Tenable.sc connector's stalled license rotation
  * (POST /integrations/{id}/coverage/reactivate, integrations:manage). Returns the
  * integration.

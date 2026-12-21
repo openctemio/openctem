@@ -93,6 +93,7 @@ var stepUpMovedToSensitive = []string{
 	"DELETE /api/v1/integrations/{id}",
 	"POST /api/v1/integrations/{id}/enable",
 	"POST /api/v1/integrations/{id}/disable",
+	"POST /api/v1/integrations/{id}/disconnect",
 	"PUT /api/v1/integrations/{id}/notification",
 	"POST /api/v1/integrations/{id}/jira-webhook/secret/rotate",
 	"PUT /api/v1/integrations/{id}/jira-webhook/secret",
