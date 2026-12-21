@@ -281,7 +281,7 @@
   "ticketMapping.suggest.codes": "Options start with system codes",
   "ticketMapping.suggest.fallback": "Others go to \"{option}\"",
   "ticketMapping.suggest.link": "A link back to the finding",
-  "ticketMapping.suggest.matched": "{matched} of {total} values matched",
+  "ticketMapping.suggest.matched": "{matched} of {total, plural, one {# value} other {# values}} matched",
   "ticketMapping.suggest.name": "The field name means this",
   "ticketMapping.suggest.template": "Built only from data this level allows",
   "ticketMapping.suggest.title": "The title, cut at 255 characters",

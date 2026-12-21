@@ -52,10 +52,14 @@ export function SuggestionLine({
       </span>
       {total > 0 && (
         <Badge variant="secondary">
-          {t('ticketMapping.suggest.matched', '{matched} of {total} values matched', {
-            matched: suggestion.matched ?? 0,
-            total,
-          })}
+          {t(
+            'ticketMapping.suggest.matched',
+            '{matched} of {total, plural, one {# value} other {# values}} matched',
+            {
+              matched: suggestion.matched ?? 0,
+              total,
+            }
+          )}
         </Badge>
       )}
       {suggestion.fallback && (
