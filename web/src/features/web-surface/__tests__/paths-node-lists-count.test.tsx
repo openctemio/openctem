@@ -35,9 +35,19 @@ vi.mock('@/hooks/use-mobile', () => ({
 }))
 vi.mock('@/hooks/use-url-param', async (orig) => ({
   ...(await orig<typeof import('@/hooks/use-url-param')>()),
-  useUrlFilter: () => [state.path, vi.fn()],
+  useUrlFilter: (key: string) => (key === 'endpoint' ? ['', vi.fn()] : [state.path, vi.fn()]),
 }))
 vi.mock('../components/endpoint-sheet', () => ({ EndpointSheet: () => null }))
+// A leaf with one endpoint shows that endpoint (its own findings list is
+// covered by endpoint-sheet.test.tsx).
+vi.mock('../components/endpoint-detail', () => ({
+  EndpointDetail: () => <div data-testid="endpoint-pane" />,
+}))
+vi.mock('../components/origin-web-section', () => ({
+  OriginSiteSummary: () => null,
+  OriginParametersTable: () => null,
+  OriginChangesTable: () => null,
+}))
 vi.mock('@/features/scans/components/lazy-dialogs', () => ({ LazyScanAssetsDialog: () => null }))
 
 globalThis.ResizeObserver ??= class {
@@ -162,6 +172,11 @@ describe('Paths tab: every node lists what it counts', () => {
         render(
           <OriginPathsTab assetId="a1" assetName="https://blog.example.com" canCrawl={false} />
         )
+        if (screen.queryByTestId('endpoint-pane')) {
+          expect(endpoints, `${node}: a sole endpoint`).toBe(1)
+          cleanup()
+          continue
+        }
         const pane = screen.getByTestId('path-node-pane')
         expect(pane.querySelectorAll('tbody tr').length, `${node}: endpoint rows`).toBe(endpoints)
         if (endpoints === 0) {

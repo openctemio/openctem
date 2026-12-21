@@ -225,6 +225,7 @@ export type AuditAction =
   | 'integration.deleted'
   | 'integration.enabled'
   | 'integration.disabled'
+  | 'integration.disconnected'
   | 'integration.credentials_changed'
   | 'integration.webhook_secret_read'
   | 'integration.webhook_secret_rotated'
@@ -411,6 +412,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_dismissed': 'Exploration step dismissed',
   'exploration.lead_state_changed': 'Exploration step state changed',
   'exploration.lead_verdict': 'Exploration step answered',
+  'integration.disconnected': 'Integration disconnected, history kept',
 }
 
 /**

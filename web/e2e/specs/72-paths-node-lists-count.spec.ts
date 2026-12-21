@@ -2,7 +2,7 @@ import type { Page, Route } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
- * The Paths tab never shows a dead end: a node of the path tree that counts N
+ * The Web tab's path tree never shows a dead end: a node of the path tree that counts N
  * open findings lists them, as its endpoints or, when no endpoint is recorded
  * there (a path a scanner requested and no crawl listed), as the findings
  * list. Checked at 1280 px (tree and node pane) and 390 px (drill-down list),
@@ -59,6 +59,33 @@ function counts(node: string) {
   return { endpoints: eps.length, findings: fds.length }
 }
 
+/** One endpoint as the API sends it; its id is its place in ENDPOINTS, so it is unique. */
+function endpointRow(e: Ep, originAssetId = 'x') {
+  const i = ENDPOINTS.indexOf(e)
+  return {
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    origin_asset_id: originAssetId,
+    origin: 'https://paths.example.com',
+    method: e.method,
+    path_template: e.path,
+    path_hash: 'h',
+    kind: 'page',
+    sources: [e.source],
+    example_path: e.path,
+    last_status: 200,
+    auth_state: 'unknown',
+    technologies: [],
+    labels: [],
+    state: 'active',
+    in_scope: true,
+    param_count: 0,
+    first_seen_at: new Date(Date.now() - 9e8).toISOString(),
+    last_seen_at: new Date(Date.now() - 3.6e6).toISOString(),
+    finding_count: e.findings,
+    top_severity: 'medium',
+  }
+}
+
 function level(node: string, here: boolean) {
   const at = (p: string) => (here ? p === node : under(p, node))
   const child = (p: string) => {
@@ -101,28 +128,7 @@ function level(node: string, here: boolean) {
       has_folders: f.deeper,
     })),
     folders_truncated: false,
-    endpoints: eps.map((e, i) => ({
-      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
-      origin_asset_id: 'x',
-      origin: 'https://paths.example.com',
-      method: e.method,
-      path_template: e.path,
-      path_hash: 'h',
-      kind: 'page',
-      sources: [e.source],
-      example_path: e.path,
-      last_status: 200,
-      auth_state: 'unknown',
-      technologies: [],
-      labels: [],
-      state: 'active',
-      in_scope: true,
-      param_count: 0,
-      first_seen_at: new Date(Date.now() - 9e8).toISOString(),
-      last_seen_at: new Date(Date.now() - 3.6e6).toISOString(),
-      finding_count: e.findings,
-      top_severity: 'medium',
-    })),
+    endpoints: eps.map((e) => endpointRow(e)),
     endpoint_total: eps.length,
     page: 1,
     per_page: 100,
@@ -160,60 +166,88 @@ async function originWithMockedPaths(page: Page): Promise<string> {
     const q = new URL(r.request().url()).searchParams
     return r.fulfill({ json: level(q.get('path') ?? '/', q.get('here') === 'true') })
   })
+  // The endpoint a sole-endpoint leaf shows (its parameters: none).
+  await page.route('**/api/v1/web-endpoints/**', (r: Route) => {
+    const url = new URL(r.request().url())
+    if (url.pathname.endsWith('/parameters')) return r.fulfill({ json: { data: [] } })
+    const epId = url.pathname.split('/').pop()
+    const e = ENDPOINTS.find((x) => endpointRow(x).id === epId)
+    return e ? r.fulfill({ json: endpointRow(e, id) }) : r.fallback()
+  })
   return id!
 }
 
-async function open(page: Page, id: string, node: string) {
-  await page.goto(`/assets/${id}?tab=paths&path=${encodeURIComponent(node)}`, { timeout: 60_000 })
-  await expect(page.getByTestId('path-node-address')).toContainText(node)
+/** Opens a node; true when the pane shows the node, false when it shows its one endpoint. */
+async function open(page: Page, id: string, node: string): Promise<boolean> {
+  await page.goto(`/assets/${id}?tab=web&path=${encodeURIComponent(node)}`, { timeout: 60_000 })
+  const address = page.getByTestId('path-node-address')
+  const endpoint = page.getByTestId('endpoint-detail')
+  await expect(address.or(endpoint).first()).toBeVisible()
+  if (await endpoint.isVisible()) return false
+  await expect(address).toContainText(node)
+  return true
 }
 
-test.describe('Paths tab: every node lists what it counts', { tag: ['@attack-surface'] }, () => {
-  test('1280 px: the node pane lists the endpoints or the findings it counts', async ({ page }) => {
-    test.setTimeout(180_000)
-    await page.setViewportSize({ width: 1280, height: 900 })
-    const id = await originWithMockedPaths(page)
-    for (const node of nodes()) {
-      const { endpoints, findings } = counts(node)
-      if (findings === 0 && endpoints === 0) continue
-      await open(page, id, node)
-      const pane = page.getByTestId('path-node-pane')
-      await expect(pane, `${node}: no pane`).toBeVisible()
-      if (endpoints > 0) {
-        await expect(pane.locator('tbody tr'), `${node}: endpoint rows`).toHaveCount(endpoints)
-      } else {
-        await expect(page.getByTestId('path-node-uncrawled'), `${node}: no note`).toBeVisible()
+test.describe(
+  'Web tab paths: every node lists what it counts',
+  { tag: ['@attack-surface'] },
+  () => {
+    test('1280 px: the node pane lists the endpoints or the findings it counts', async ({
+      page,
+    }) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width: 1280, height: 900 })
+      const id = await originWithMockedPaths(page)
+      for (const node of nodes()) {
+        const { endpoints, findings } = counts(node)
+        if (findings === 0 && endpoints === 0) continue
+        if (!(await open(page, id, node))) {
+          // A leaf with one endpoint shows that endpoint and the findings at its path.
+          expect(endpoints, `${node}: a sole endpoint`).toBe(1)
+          await expect(
+            page.getByTestId('endpoint-detail').getByTestId('path-findings').locator('li'),
+            `${node}: finding rows`
+          ).toHaveCount(findings)
+          continue
+        }
+        const pane = page.getByTestId('path-node-pane')
+        await expect(pane, `${node}: no pane`).toBeVisible()
+        if (endpoints > 0) {
+          await expect(pane.locator('tbody tr'), `${node}: endpoint rows`).toHaveCount(endpoints)
+        } else {
+          await expect(page.getByTestId('path-node-uncrawled'), `${node}: no note`).toBeVisible()
+        }
+        await expect(
+          pane.getByTestId('path-findings').locator('li'),
+          `${node}: finding rows`
+        ).toHaveCount(findings)
       }
-      await expect(
-        pane.getByTestId('path-findings').locator('li'),
-        `${node}: finding rows`
-      ).toHaveCount(findings)
-    }
-  })
+    })
 
-  test('390 px: every node with findings leads to them', async ({ page }) => {
-    test.setTimeout(180_000)
-    await page.setViewportSize({ width: 390, height: 844 })
-    const id = await originWithMockedPaths(page)
-    for (const node of nodes()) {
-      const { findings } = counts(node)
-      if (findings === 0) continue
-      await open(page, id, node)
-      const here = level(node, true)
-      const pane = page.getByTestId('path-node-pane')
-      await expect(pane, `${node}: no pane`).toBeVisible()
-      // On a phone a level lists its own endpoints and its sub-folders, and
-      // the findings at its own path: together they hold all N.
-      const drill = page.getByRole('list', { name: 'Paths at this level' }).locator('li > button')
-      await expect(drill, `${node}: drill rows`).toHaveCount(
-        here.endpoints.length + here.folders.length
-      )
-      const listed = here.node_findings.length
-      const below = here.folders.reduce((n, f) => n + f.findings, 0)
-      expect(listed + below, `${node}: findings reachable`).toBe(findings)
-      if (listed > 0) {
-        await expect(pane.getByTestId('path-findings').locator('li')).toHaveCount(listed)
+    test('390 px: every node with findings leads to them', async ({ page }) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width: 390, height: 844 })
+      const id = await originWithMockedPaths(page)
+      for (const node of nodes()) {
+        const { findings } = counts(node)
+        if (findings === 0) continue
+        await open(page, id, node)
+        const here = level(node, true)
+        const pane = page.getByTestId('path-node-pane')
+        await expect(pane, `${node}: no pane`).toBeVisible()
+        // On a phone a level lists its own endpoints and its sub-folders, and
+        // the findings at its own path: together they hold all N.
+        const drill = page.getByRole('list', { name: 'Paths at this level' }).locator('li > button')
+        await expect(drill, `${node}: drill rows`).toHaveCount(
+          here.endpoints.length + here.folders.length
+        )
+        const listed = here.node_findings.length
+        const below = here.folders.reduce((n, f) => n + f.findings, 0)
+        expect(listed + below, `${node}: findings reachable`).toBe(findings)
+        if (listed > 0) {
+          await expect(pane.getByTestId('path-findings').locator('li')).toHaveCount(listed)
+        }
       }
-    }
-  })
-})
+    })
+  }
+)

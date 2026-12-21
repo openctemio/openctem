@@ -44,6 +44,21 @@ describe('connectionNote', () => {
     }
   })
 
+  it('says a disconnected connection keeps its issue links, with a local date', () => {
+    const note = connectionNote(
+      {
+        status: 'disabled',
+        status_code: 'INTEGRATION_DISCONNECTED_KEEP_HISTORY',
+        status_message: 'Disconnected at 2026-12-20T10:00:00Z; issue links kept as history',
+      },
+      translator('en'),
+      'en'
+    )
+    expect(note?.tone).toBe('muted')
+    expect(note?.text).toMatch(/^Disconnected on .*kept as history\.$/)
+    expect(note?.text).not.toMatch(/2026-12-20T/)
+  })
+
   it('says nothing for a healthy connection', () => {
     expect(connectionNote({ status: 'connected' }, translator('en'), 'en')).toBeNull()
   })

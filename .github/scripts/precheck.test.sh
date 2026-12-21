@@ -51,9 +51,9 @@ chmod +x "$t/bin/npx" "$t/bin/node"
 printf '#!/usr/bin/env bash\ncase " $FAIL " in *" separators "*) exit 1 ;; esac\n' > "$t/main/web/scripts/check-separators.sh"
 
 pass=0 failed=0
-run() { # <expect ok|fail> <name> <FAIL words>
+run() { # <expect ok|fail> <name> <FAIL words> [precheck.sh argument]
   local out got
-  out=$(cd "$t/main" && FAIL="$3" BASE=origin/develop PATH="$t/bin:$PATH" bash scripts/precheck.sh 2>&1) && got=ok || got=fail
+  out=$(cd "$t/main" && FAIL="$3" BASE=origin/develop PATH="$t/bin:$PATH" bash scripts/precheck.sh ${4:-} 2>&1) && got=ok || got=fail
   if [ "$got" = ok ] && ! printf '%s' "$out" | grep -q 'precheck: ok'; then got="ok-without-message"; fi
   if [ "$got" = fail ] && printf '%s' "$out" | grep -q 'precheck: ok'; then got="fail-but-printed-ok"; fi
   if [ "$got" = "$1" ]; then echo "ok:   $2"; pass=$((pass + 1)); else echo "FAIL: $2 (want $1, got $got)"; failed=$((failed + 1)); fi
@@ -67,6 +67,20 @@ run fail "copy check fails" "copy"
 run fail "i18n sort check fails (last step)" "i18n"
 run fail "api lint fails" "lint"
 run fail "two steps fail" "eslint copy"
+
+# Remote mode (PRECHECK_REMOTE): the build host's result counts as is; when it
+# cannot run the checks (status 3) every check runs here instead, and the
+# local lock is taken. The stub stands for scripts/precheck-remote.sh.
+printf '#!/usr/bin/env bash\nexit "$REMOTE_RC"\n' > "$t/main/scripts/precheck-remote.sh"
+export PRECHECK_REMOTE=stub-host PRECHECK_LOCAL_LOCK="$t/local.lock"
+REMOTE_RC=0 run ok   "remote: checks passed on the build host" "type-check"
+REMOTE_RC=1 run fail "remote: checks failed on the build host" ""
+REMOTE_RC=3 run fail "remote: build host unavailable, a failing check runs here" "type-check"
+REMOTE_RC=3 run ok   "remote: build host unavailable, checks pass here" ""
+[ -e "$t/local.lock" ] && echo "ok:   remote: the local fallback took the local lock" && pass=$((pass + 1)) ||
+  { echo "FAIL: remote: the local fallback took no local lock"; failed=$((failed + 1)); }
+REMOTE_RC=0 run fail "--checks (on the build host) runs the checks itself" "lint" --checks
+unset PRECHECK_REMOTE PRECHECK_LOCAL_LOCK
 printf 'package pkg\nfunc (\n' > "$t/main/server/new.go"
 git -C "$t/main" commit -qam "unparsable"
 run fail "gofmt cannot parse a file" ""

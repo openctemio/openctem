@@ -56,6 +56,18 @@ func TestEntryChangeImpact_MatchesScopeStatus(t *testing.T) {
 		VALUES ($1, 'domain', 'intranet.imp.example.com', 'test', 'active', now())`, tenant.String()); err != nil {
 		t.Fatal(err)
 	}
+	// An address and a wildcard exclusion (each read once by the count, as
+	// the list reads them per asset); a pending one excludes nothing.
+	for _, x := range []string{
+		`'ip_address', '203.0.113.200', 'active', now()`,
+		`'domain', '*.b.imp.example.com', 'active', now()`,
+		`'domain', 'a.imp.example.com', 'pending', NULL`,
+	} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, status, approved_at, reason)
+			VALUES ($1, `+x+`, 'test')`, tenant.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ids := map[string]string{
 		"wild":    entry(tenant, "domain", "*.imp.example.com", "active", ""),
 		"deep":    entry(tenant, "domain", "**.b.imp.example.com", "active", ""),
@@ -126,6 +138,55 @@ func TestEntryChangeImpact_MatchesScopeStatus(t *testing.T) {
 		if g, w := got(c, scopeapp.ImpactEntering), truth(c, "not_covered", "active"); g != w {
 			t.Errorf("entering %v = %d, the list's status says %d", c, g, w)
 		}
+	}
+	// A new entry that does not exist yet (the add preview): the count equals
+	// the assets whose status really moves out of not covered when the entry
+	// is added in effect (rolled back). The other tenant's assets never count.
+	composedTruth := func(typ, pattern string) int {
+		t.Helper()
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		status := `SELECT a.id, ` + assetScopeStatusSQL("a") + ` AS s FROM assets a WHERE a.tenant_id = $1 AND a.deleted_at IS NULL`
+		if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE before_c ON COMMIT DROP AS `+status, tenant.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scope_targets (id, tenant_id, target_type, pattern, status, origin)
+			VALUES ($1, $2, $3, $4, 'active', 'manual')
+			ON CONFLICT ON CONSTRAINT unique_scope_target DO UPDATE SET status = 'active', expires_at = NULL`,
+			shared.NewID().String(), tenant.String(), typ, pattern); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (`+status+`) aft JOIN before_c b ON b.id = aft.id
+			WHERE b.s = 'not_covered' AND aft.s <> 'not_covered'`, tenant.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	someEntering := false
+	for _, c := range [][2]string{
+		{"ip_range", "198.51.100.1-198.51.100.20"}, {"cidr", "10.0.0.0/8"}, {"domain", "*.imp.local"},
+		{"repository", "repo.imp.example.com/team/*"}, {"domain", "*.imp.example.com"},
+		{"domain", "*.other-imp.example.org"}, {"domain", "intranet.imp.example.com"}, {"ip_address", "198.51.100.9"},
+	} {
+		g, err := cov.PatternImpact(ctx, tenant, nil, c[0], c[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := composedTruth(c[0], c[1]); g != w {
+			t.Errorf("new entry %v = %d, the list's status says %d", c, g, w)
+		}
+		someEntering = someEntering || g > 0
+	}
+	if !someEntering {
+		t.Fatal("no new entry brings anything into scope")
+	}
+	// A data scope of another tenant admits nothing.
+	if n, err := cov.PatternImpact(ctx, tenant, &shared.DataScope{TenantID: other}, "domain", "*.imp.local"); err != nil || n != 0 {
+		t.Fatalf("another tenant's data scope = %d, %v; want 0", n, err)
 	}
 	// Sanity: the cases are not all zero.
 	if got([]string{"wild", "deep", "exact"}, scopeapp.ImpactLeaving) == 0 || got([]string{"range", "repo"}, scopeapp.ImpactEntering) == 0 {
