@@ -923,6 +923,10 @@ const (
 	// MCP actions — read-only Model Context Protocol tool invocations by an
 	// `oct_` API key. Every tools/call is audited (success and error alike).
 	ActionMCPToolCalled Action = "mcp.tool_called"
+	// ActionAssistantToolCalled records one read tool call the in-product
+	// assistant made on the signed-in person's own session (same registry and
+	// gates as an MCP call; success, refusal and error alike).
+	ActionAssistantToolCalled Action = "assistant.tool_called"
 	// ActionMCPPromptGotten records a prompts/get: an AI client pulled a report
 	// section template pre-filled with campaign/finding context. Audited because
 	// it reads the same gated pentest data a tools/call does.
@@ -1101,7 +1105,7 @@ func (a Action) IsValid() bool {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged,
 		ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
-		ActionMCPToolCalled, ActionMCPPromptGotten,
+		ActionMCPToolCalled, ActionMCPPromptGotten, ActionAssistantToolCalled,
 		ActionAuditChainRebaselined, ActionAuditLogExported:
 		return true
 	}
@@ -1242,6 +1246,8 @@ func (a Action) Category() string {
 		return "remediation_campaign"
 	case ActionMCPToolCalled, ActionMCPPromptGotten:
 		return "mcp"
+	case ActionAssistantToolCalled:
+		return "assistant"
 	case ActionAuditChainRebaselined, ActionAuditLogExported:
 		return "audit"
 	case ActionSSOSAMLConfigUpdated, ActionSSOSAMLConfigDeleted,

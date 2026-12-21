@@ -48,6 +48,7 @@ import {
   CellText,
 } from '@/features/shared'
 import { AssetRowMenu } from './asset-row-menu'
+import { CrownJewelToggleDialogs } from '@/features/crown-jewels/components/crown-jewel-dialogs'
 import { AssetLivenessBadge, AssetStatusBadge } from '@/features/asset-lifecycle'
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
 import { CriticalityBadge, ExposureBadge } from '../classification-badges'
@@ -216,6 +217,7 @@ export function InventoryTable({
   const [selectedSnapshot, setSelectedAsset] = useState<Asset | null>(null)
   // The repository a row's Scan was clicked on, until the user confirms it.
   const [scanTarget, setScanTarget] = useState<Asset | null>(null)
+  const [crownTarget, setCrownTarget] = useState<Asset | null>(null)
   // The asset the drawer asked to delete: once the refreshed list no longer
   // holds it, the drawer closes instead of staying open on a deleted row.
   const [deleteRequestedId, setDeleteRequestedId] = useState<string | null>(null)
@@ -278,6 +280,7 @@ export function InventoryTable({
         size={size}
         onScan={setScanTarget}
         onEdit={canWriteAssets ? onEditAsset : undefined}
+        onToggleCrownJewel={canWriteAssets ? setCrownTarget : undefined}
         onDelete={canDeleteAssets ? onDeleteAsset : undefined}
         canCheckScope={!!typeView?.scannable && scopeAvailable}
       />
@@ -739,6 +742,11 @@ export function InventoryTable({
 
   return (
     <>
+      <CrownJewelToggleDialogs
+        target={crownTarget}
+        onClose={() => setCrownTarget(null)}
+        onDone={() => onAssetUpdated?.()}
+      />
       <ScanConfirmDialog
         open={!!scanTarget}
         onOpenChange={(open) => !open && setScanTarget(null)}

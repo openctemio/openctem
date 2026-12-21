@@ -9,6 +9,7 @@
 
 'use client'
 
+import { useEffect, useState } from 'react'
 import useSWR, { type SWRConfiguration } from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, put, del } from '@/lib/api/client'
@@ -837,4 +838,46 @@ export function useScopeAddMode(enabled = true) {
     /** The caller may add (or, under Strict, request) an entry. */
     canAdd: canWrite && (!isRequest || requestsAllowed),
   }
+}
+
+/** What adding one entry would do (POST /scope/targets/preview); saves nothing. */
+export interface ScopeEntryImpact {
+  would_confirm: number
+  /** Known assets the entry, once in effect, brings into scope; absent when not counted. */
+  assets_entering?: number
+}
+
+/** Wait this long after the last keystroke before asking (the preview shares the scope check limit). */
+const ENTRY_IMPACT_DELAY_MS = 600
+
+/**
+ * The impact of one entry being composed: asked once typing pauses, only
+ * while `enabled` (one valid value, a dialog open, a member who may add).
+ * A failed or limited read shows nothing, never a guessed zero.
+ */
+export function useScopeEntryImpact(targetType: string, pattern: string, enabled: boolean) {
+  const { currentTenant } = useTenant()
+  const [settled, setSettled] = useState<{ targetType: string; pattern: string } | null>(null)
+  useEffect(() => {
+    if (!enabled || !pattern) {
+      setSettled(null)
+      return
+    }
+    const id = window.setTimeout(() => setSettled({ targetType, pattern }), ENTRY_IMPACT_DELAY_MS)
+    return () => window.clearTimeout(id)
+  }, [enabled, targetType, pattern])
+  const key =
+    currentTenant && settled && settled.pattern === pattern && settled.targetType === targetType
+      ? ['scope-entry-impact', currentTenant.id, settled.targetType, settled.pattern]
+      : null
+  const { data, isLoading } = useSWR<ScopeEntryImpact>(
+    key,
+    () =>
+      post<ScopeEntryImpact>(`${BASE_URL}/targets/preview`, {
+        target_type: targetType,
+        pattern,
+      }),
+    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 60_000 }
+  )
+  return { assetsEntering: key ? data?.assets_entering : undefined, isLoading: !!key && isLoading }
 }

@@ -13,9 +13,10 @@
 
 import { useEffect, useEffectEvent, useState } from 'react'
 import Link from '@/components/link'
-import { Plus, Settings2, ShieldOff } from 'lucide-react'
+import { ChevronDown, Plus, Settings2 } from 'lucide-react'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
+import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import {
   MetricStrip,
   GatedSectionTabs,
@@ -228,20 +229,34 @@ export default function ScopePage() {
   const addLabel = isRequest
     ? t('scope.entry.titleRequest', 'Request access')
     : t('scope.entry.titleAdd', 'Add to scope')
-  const primary =
-    view === 'out'
-      ? canWrite && (
-          <Button size="sm" onClick={() => openExclude(true)}>
-            <ShieldOff className="h-4 w-4" />
-            {t('scope.putOut', 'Put out of scope')}
-          </Button>
-        )
-      : canAdd && (
-          <Button size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {addLabel}
-          </Button>
-        )
+  // One Add that never changes with the view: into scope or out of it.
+  const addLabelShort = t('scope.add', 'Add')
+  const addItems: ActionMenuEntry[] = [
+    ...(canAdd ? [{ id: 'in', label: addLabel, onSelect: () => setAddOpen(true) }] : []),
+    ...(canWrite
+      ? [
+          {
+            id: 'out',
+            label: t('scope.putOut', 'Put out of scope'),
+            onSelect: () => openExclude(true),
+          },
+        ]
+      : []),
+  ]
+  const primary = addItems.length > 0 && (
+    <ActionMenu
+      items={addItems}
+      title={addLabelShort}
+      label={addLabelShort}
+      trigger={
+        <Button size="sm">
+          <Plus className="h-4 w-4" aria-hidden />
+          {addLabelShort}
+          <ChevronDown className="h-4 w-4" aria-hidden />
+        </Button>
+      }
+    />
+  )
 
   const query = { search: q, kind, status, provider, page, perPage }
 
@@ -294,6 +309,7 @@ export default function ScopePage() {
                 activeProof={settings?.active_proof}
                 canAdd={canAdd}
                 onAdd={() => setAddOpen(true)}
+                onExclude={canWrite ? () => openExclude(true) : undefined}
               />
             }
           />
