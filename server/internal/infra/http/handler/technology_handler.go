@@ -115,8 +115,8 @@ func (h *TechnologyHandler) writeErr(w http.ResponseWriter, err error) {
 // @Param  version_contains  query  string  false  "version contains"
 // @Param  version_not  query  []string  false  "version: none of (comma list)"  collectionFormat(csv)
 // @Param  version_known  query  boolean  false  "version known equals"
-// @Param  category  query  []string  false  "category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, other)
-// @Param  category_not  query  []string  false  "category: none of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, other)
+// @Param  category  query  []string  false  "category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, operating_system, other)
+// @Param  category_not  query  []string  false  "category: none of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, operating_system, other)
 // @Param  source  query  []string  false  "source: any of (comma list)"  collectionFormat(csv)
 // @Param  source_contains  query  string  false  "source contains"
 // @Param  source_not  query  []string  false  "source: none of (comma list)"  collectionFormat(csv)
@@ -176,8 +176,8 @@ func (h *TechnologyHandler) List(w http.ResponseWriter, r *http.Request) {
 // @Param  version_contains  query  string  false  "version contains"
 // @Param  version_not  query  []string  false  "version: none of (comma list)"  collectionFormat(csv)
 // @Param  version_known  query  boolean  false  "version known equals"
-// @Param  category  query  []string  false  "category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, other)
-// @Param  category_not  query  []string  false  "category: none of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, other)
+// @Param  category  query  []string  false  "category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, operating_system, other)
+// @Param  category_not  query  []string  false  "category: none of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, operating_system, other)
 // @Param  source  query  []string  false  "source: any of (comma list)"  collectionFormat(csv)
 // @Param  source_contains  query  string  false  "source contains"
 // @Param  source_not  query  []string  false  "source: none of (comma list)"  collectionFormat(csv)

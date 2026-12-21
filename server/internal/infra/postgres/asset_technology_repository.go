@@ -79,11 +79,12 @@ func (r *AssetTechnologyRepository) Enrich(ctx context.Context, tenantID shared.
 // ListByAsset returns the asset's technologies, tenant-scoped.
 func (r *AssetTechnologyRepository) ListByAsset(ctx context.Context, tenantID, assetID shared.ID) ([]assettech.Technology, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT name_key, name, version, category, confidence, source, COALESCE(vendor, ''), COALESCE(cpe, ''), first_seen, last_seen,
-		       COALESCE(product_id::text, ''), in_set
-		  FROM asset_technologies
-		 WHERE tenant_id = $1 AND asset_id = $2
-		 ORDER BY category, name_key
+		SELECT t.name_key, t.name, t.version, t.category, t.confidence, t.source, COALESCE(t.vendor, ''), COALESCE(t.cpe, ''),
+		       t.first_seen, t.last_seen, COALESCE(t.product_id::text, ''), t.in_set,
+		       t.in_set OR (t.product_id IS NOT NULL AND `+currentSoftwareLinkSQL+`)
+		  FROM asset_technologies t
+		 WHERE t.tenant_id = $1 AND t.asset_id = $2
+		 ORDER BY t.category, t.name_key
 		 LIMIT $3`, tenantID.String(), assetID.String(), assettech.MaxListed)
 	if err != nil {
 		return nil, fmt.Errorf("list asset technologies: %w", err)
@@ -94,7 +95,7 @@ func (r *AssetTechnologyRepository) ListByAsset(ctx context.Context, tenantID, a
 		t := assettech.Technology{AssetID: assetID}
 		var cat, product string
 		if err := rows.Scan(&t.Key, &t.Name, &t.Version, &cat, &t.Confidence, &t.Source, &t.Vendor, &t.CPE, &t.FirstSeen, &t.LastSeen,
-			&product, &t.InSet); err != nil {
+			&product, &t.InSet, &t.Reported); err != nil {
 			return nil, fmt.Errorf("scan asset technology: %w", err)
 		}
 		t.Category = assettech.Category(cat)
