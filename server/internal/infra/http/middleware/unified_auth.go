@@ -23,7 +23,7 @@ import (
 const (
 	SessionIDKey         logger.ContextKey = "session_id"
 	PermissionsKey       logger.ContextKey = "permissions"
-	IsAdminKey           logger.ContextKey = "is_admin"
+	IsAdminKey                             = logger.ContextKeyIsAdmin
 	AuthProviderKey      logger.ContextKey = "auth_provider"
 	LocalClaimsKey       logger.ContextKey = "local_claims"
 	TenantMembershipsKey logger.ContextKey = "tenant_memberships"
