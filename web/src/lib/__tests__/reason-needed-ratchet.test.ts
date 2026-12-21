@@ -25,7 +25,6 @@ const HAS_HINT = /from '@\/components\/ui\/reason-needed'/
 
 /** Reason dialogs not yet moved to the shared hint. */
 const WITHOUT_HINT = [
-  'app/(dashboard)/(scoping)/crown-jewels/page.tsx',
   'features/attack-surface/components/easm-rule-dialog.tsx',
   'features/content-catalog/components/requests-tab.tsx',
   'features/exposures/components/exposure-severity-dialog.tsx',

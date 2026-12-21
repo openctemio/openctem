@@ -158,7 +158,7 @@ describe('WorkflowPreviewBody', () => {
     expect(list).toHaveTextContent('Matching rule not recorded')
     expect(screen.getByRole('link', { name: 'Exclusion old.acme.io' })).toHaveAttribute(
       'href',
-      '/scope?tab=out'
+      '/scope?view=out'
     )
   })
 

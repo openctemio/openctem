@@ -90,6 +90,7 @@
   "auditLog.action.assignment_rule.created": "Đã tạo quy tắc phân công",
   "auditLog.action.assignment_rule.deleted": "Đã xóa quy tắc phân công",
   "auditLog.action.assignment_rule.updated": "Đã cập nhật quy tắc phân công",
+  "auditLog.action.assistant.tool_called": "Trợ lý đã gọi một công cụ",
   "auditLog.action.attachment.deleted": "Đã xóa tệp đính kèm",
   "auditLog.action.attachment.infected_downloaded": "Đã tải xuống tệp đính kèm có mã độc",
   "auditLog.action.attachment.malware_detected": "Phát hiện mã độc trong tệp đính kèm",

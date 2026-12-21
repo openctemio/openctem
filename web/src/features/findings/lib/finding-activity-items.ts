@@ -233,9 +233,13 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
             ? target
               ? t('findings.activity.event.linkedTarget', 'linked {target}', { target })
               : t('findings.activity.event.linkedTicket', 'linked a ticket')
-            : target
-              ? t('findings.activity.event.unlinkedTarget', 'unlinked {target}', { target })
-              : t('findings.activity.event.unlinkedTicket', 'unlinked a ticket'),
+            : str(m.reason) === 'issue_deleted' && target
+              ? t('findings.activity.event.issueDeleted', 'saw {target} deleted in Jira', {
+                  target,
+                })
+              : target
+                ? t('findings.activity.event.unlinkedTarget', 'unlinked {target}', { target })
+                : t('findings.activity.event.unlinkedTicket', 'unlinked a ticket'),
       }
     }
     case 'duplicate_marked':

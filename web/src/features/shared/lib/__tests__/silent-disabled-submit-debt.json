@@ -12,7 +12,6 @@
   "console/src/features/verified-domains/components/add-domain-dialog.tsx": 1,
   "src/app/(dashboard)/(discovery)/scans/workflows/page.tsx": 1,
   "src/app/(dashboard)/(mobilization)/automations/page.tsx": 1,
-  "src/app/(dashboard)/(scoping)/crown-jewels/page.tsx": 1,
   "src/app/(dashboard)/findings/page.tsx": 1,
   "src/app/(dashboard)/settings/integrations/ticketing/page.tsx": 1,
   "src/app/(dashboard)/settings/pentest/report-templates/page.tsx": 1,

@@ -174,8 +174,8 @@ DNS checks watch every permanent domain entry with discovery on (origin
 §4.3). Existing seeds were folded into entries with `origin: seed_migration`.
 Only scope entries authorize active probes; a verified domain is proof only.
 
-**Web.** Scoping › Scope (`/scope?tab=proof`) has a **Domain
-proof** tab when the `attack_surface` module is on: prove control of a domain
+**Web.** Settings › Scope (`/settings/scope#proof`) has a **Proved
+domains** section when the `attack_surface` module is on: prove control of a domain
 with a DNS TXT record (`/api/v1/easm/verified-domains`); SSO domains are shown
 read-only. Code: `web/src/features/attack-surface/components/easm-domain-proof.tsx`.
 

@@ -40,8 +40,10 @@ const (
 	// MaxImmediatePerHour caps the immediate messages per organization.
 	MaxImmediatePerHour = 5
 	// gapWait is how long a gap in event ids is waited for (a transaction
-	// that took an id may not have committed yet).
-	gapWait   = 2 * time.Minute
+	// that took an id may not have committed yet: a large KEV or EPSS sync
+	// under load can take minutes). A gap older than this is skipped,
+	// counted and logged.
+	gapWait   = 15 * time.Minute
 	eventPage = 500
 	queuePage = 200
 	// baselinePerRun bounds the organizations baselined in one run.
@@ -125,6 +127,12 @@ type Stats struct {
 	Baselined int
 	Immediate int
 	Digests   int
+	// SkippedEventIDs counts event ids skipped as a gap that never
+	// committed (waited for gapWait).
+	SkippedEventIDs int64
+	// Truncated counts the alerts planned on their first
+	// threatalert.MaxAssets affected assets only.
+	Truncated int
 }
 
 // policy is one organization's effective settings for this run.
@@ -138,6 +146,7 @@ type policy struct {
 type runState struct {
 	policies map[shared.ID]*policy
 	touched  map[shared.ID]bool
+	st       *Stats
 }
 
 func (p *Planner) policyOf(ctx context.Context, rs *runState, tenantID shared.ID) *policy {
@@ -165,7 +174,7 @@ func (p *Planner) policyOf(ctx context.Context, rs *runState, tenantID shared.ID
 func (p *Planner) Run(ctx context.Context, budget time.Duration) (Stats, error) {
 	var st Stats
 	deadline := p.now().Add(budget)
-	rs := &runState{policies: map[shared.ID]*policy{}, touched: map[shared.ID]bool{}}
+	rs := &runState{policies: map[shared.ID]*policy{}, touched: map[shared.ID]bool{}, st: &st}
 	if err := p.fanOut(ctx, &st, deadline); err != nil {
 		return st, err
 	}
@@ -248,12 +257,18 @@ func (p *Planner) fanOut(ctx context.Context, st *Stats, deadline time.Time) err
 			return nil
 		}
 		// The page up to the first gap in event ids: an earlier id may
-		// still commit, so the events after it wait for the next run.
+		// still commit, so the events after it wait for the next run. A
+		// gap older than gapWait is skipped for good, and said so.
 		ready, next := len(events), cursor
 		for i, e := range events {
-			if e.ID != next+1 && p.now().Sub(e.At) < gapWait {
-				ready = i
-				break
+			if e.ID != next+1 {
+				if p.now().Sub(e.At) < gapWait {
+					ready = i
+					break
+				}
+				skipped := e.ID - next - 1
+				st.SkippedEventIDs += skipped
+				p.logger.Warn("vulnerability event ids skipped: never committed", "after", next, "before", e.ID, "skipped", skipped)
 			}
 			next = e.ID
 		}
@@ -534,6 +549,16 @@ func (p *Planner) plan(ctx context.Context, rs *runState, tenantID shared.ID, vu
 	assets, err := p.store.AffectedAssets(ctx, tenantID, vulnID)
 	if err != nil {
 		return err
+	}
+	if len(assets) > threatalert.MaxAssets {
+		// Confirmed and likely hosts come first, so only possibly
+		// affected ones are left out.
+		assets = assets[:threatalert.MaxAssets]
+		p.logger.Warn("emerging threat planned on its first affected assets only", "tenant_id", tenantID.String(),
+			"vuln_id", vulnID, "assets", threatalert.MaxAssets)
+		if rs.st != nil {
+			rs.st.Truncated++
+		}
 	}
 	if len(assets) == 0 {
 		if existing == nil || !existing.State.IsOpen() {
