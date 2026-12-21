@@ -132,9 +132,12 @@ type Fence struct {
 
 // LeaseRenewer extends the leases of the commands a sensor holds.
 type LeaseRenewer interface {
-	// RenewLeases renews the commands in ids that sensorID holds, or all it
-	// holds when all is set, whose lease has less than
-	// LeaseRenewBefore(lease, interval) left.
+	// RenewLeases renews the commands in ids that sensorID holds, or, when
+	// all is set (a sensor that does not report what it holds), every
+	// running command it holds, whose lease has less than
+	// LeaseRenewBefore(lease, interval) left. A claimed command that was
+	// never started and is not listed is not renewed: its lease is its start
+	// deadline.
 	RenewLeases(ctx context.Context, tenantID, sensorID shared.ID, ids []string, all bool, interval time.Duration) (int64, error)
 }
 
@@ -159,6 +162,22 @@ type OpenCanceler interface {
 type LeaseReaper interface {
 	RequeueExpiredLeases(ctx context.Context) ([]RequeuedCommand, error)
 }
+
+// LeaseExtender gives the commands whose lease ran out during a platform
+// gap (the API was down, or could not reach the database) one more lease
+// instead of re-queueing them: their sensors could not renew while the
+// platform was away, and their next heartbeat renews them. Only leases that
+// ran out within maxAge are extended, so a lease whose holder is really gone
+// is still taken back. Nothing else changes (no dispatch attempt, no epoch
+// move). Returns the number of leases extended.
+type LeaseExtender interface {
+	ExtendExpiredLeases(ctx context.Context, maxAge time.Duration) (int64, error)
+}
+
+// MaxPlatformGapExtension bounds LeaseExtender: a lease that ran out longer
+// ago than this is re-queued even after a platform gap. It keeps a replica
+// that restarts again and again from holding a dead sensor's work for ever.
+const MaxPlatformGapExtension = time.Hour
 
 // FencedUpdater applies a sensor-side state change only under the fence.
 type FencedUpdater interface {

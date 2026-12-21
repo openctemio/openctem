@@ -94,7 +94,7 @@ func New(cfg Config, httpClient *http.Client) (*App, error) {
 	}
 	cfg.APIURL, cfg.WebURL = strings.TrimRight(cfg.APIURL, "/"), strings.TrimRight(cfg.WebURL, "/")
 	if httpClient == nil {
-		httpClient = httpsec.SafeHTTPClient(20 * time.Second)
+		httpClient = httpsec.SafeHTTPClient(20*time.Second, httpsec.ForClass(httpsec.ClassSourceControl), httpsec.PlatformChosen())
 	}
 	// Never follow a redirect with a bearer token.
 	c := *httpClient
