@@ -31,6 +31,8 @@ vi.mock('../api/use-admin-users', () => ({
   confirmBreakGlassTest: vi.fn(),
   unbindAdminIdP: vi.fn(),
   provisionAdministrator: vi.fn(),
+  useAdminPromotions: vi.fn(() => ({ data: { data: [] }, mutate: vi.fn() })),
+  cancelAdminPromotion: vi.fn(),
 }))
 vi.mock('../api/use-platform-roles', () => ({
   usePlatformRoles: vi.fn(),

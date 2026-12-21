@@ -21,6 +21,10 @@ admin_audit_logs.resource_type
 admin_audit_logs.response_status
 admin_audit_logs.user_agent
 admin_credentials.mfa_secret_encrypted
+admin_promotions.admin_id
+admin_promotions.decided_at
+admin_promotions.linked_at
+admin_promotions.requested_by
 admin_recovery_codes.used_at
 admin_sessions.elevated_role
 admin_sessions.elevated_until

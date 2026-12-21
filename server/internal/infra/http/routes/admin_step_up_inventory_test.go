@@ -71,6 +71,8 @@ var adminWriteInventory = map[string]struct {
 
 	// Identity and privilege of administrators.
 	"POST /api/v1/admin/administrators/":                         {stepUpRoute, "creates an administrator"},
+	"POST /api/v1/admin/administrators/promotions":               {stepUpRoute, "asks an existing account to become an administrator"},
+	"DELETE /api/v1/admin/administrators/promotions/{id}":        {stepUpRoute, "withdraws a promotion"},
 	"POST /api/v1/admin/approvals/":                              {stepUpRoute, "asks another super admin to approve a protected action"},
 	"POST /api/v1/admin/approvals/{id}/approve":                  {stepUpRoute, "approves another super admin's protected action (fresh step-up)"},
 	"POST /api/v1/admin/approvals/{id}/reject":                   {stepUpRoute, "refuses another super admin's request"},

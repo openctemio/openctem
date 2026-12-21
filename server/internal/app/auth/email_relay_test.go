@@ -163,6 +163,9 @@ func TestEmailService_EveryMailMethodIsClassified(t *testing.T) {
 		// The administrator invitation is the same link for a platform
 		// administrator: no organization, so only the platform sender exists.
 		"SendAdminInvitationEmail",
+		// The accept link of a promotion to platform administrator: a
+		// platform act, sent by the platform sender only.
+		"SendAdminPromotionEmail",
 		// The ownership invitation of an organization with no member yet:
 		// no organization relay exists to carry it.
 		"SendOwnershipInvitation",
