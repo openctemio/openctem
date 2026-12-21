@@ -804,9 +804,12 @@ function useTabsThatFit(
  */
 export function useDetailTab<T extends string>(
   param: string,
-  values: readonly T[]
+  values: readonly T[],
+  /** Old tab names that now open another tab (a shared link keeps working). */
+  aliases?: Readonly<Record<string, T>>
 ): [T, (next: T) => void] {
-  const [raw, setRaw] = useUrlFilter(param, values[0])
+  const [stored, setRaw] = useUrlFilter(param, values[0])
+  const raw = aliases?.[stored] ?? stored
   const value = (values as readonly string[]).includes(raw) ? (raw as T) : values[0]
   // Never write the tab that is already active. Radix <Tabs> is controlled, so a
   // stray onValueChange with the current value would rewrite the URL, which a
