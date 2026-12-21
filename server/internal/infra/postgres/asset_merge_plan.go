@@ -259,6 +259,7 @@ var assetMergeSpecialRefs = map[string]string{
 	"dash_asset_day.asset_id":                  "derived dashboard facts: the merged asset's are deleted and the kept asset is marked for a recompute",
 	"dash_asset_rank.asset_id":                 "derived dashboard facts: the merged asset's are deleted and the kept asset is marked for a recompute",
 	"dash_dirty_assets.asset_id":               "the merged asset's change marks are deleted; the kept asset is marked",
+	"asset_health_facts.asset_id":              "derived health facts: a merged asset is no longer tracked, so the next health refresh drops its row (the list filter re-checks the live asset meanwhile); the kept asset's row is recomputed by the same refresh",
 	"dash_dirty_parked.asset_id":               "the merged asset's parked entry is deleted with its change marks; the kept asset is marked",
 	"compliance_posture.asset_id":              "derived compliance posture: the merged asset's rows are deleted and the kept asset is marked for a recompute",
 	"asset_dedup_review.keep_asset_id":         "other pending reviews about a merged asset are dropped",

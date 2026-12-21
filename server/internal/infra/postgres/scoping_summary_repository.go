@@ -21,8 +21,9 @@ import (
 //     is_crown_jewel. A crown jewel has an owner when an asset_owners row
 //     names a user or group of the tenant (the same test as the inventory's
 //     has_owner facet; asset_owners is the only owner store).
-//   - assets.in_business_unit: assets with a business_unit_assets row for one
-//     of the tenant's units. Group-level business units are not counted.
+//   - assets.in_business_unit: assets that are members of one of the
+//     tenant's units, directly or through an asset group linked to the unit
+//     (business_unit_members view).
 //   - business_services.with_assets: services with a business_service_assets
 //     row whose asset belongs to the tenant.
 //   - boundary: every scope target and exclusion, whatever its status (the
@@ -76,9 +77,9 @@ SELECT
 	(SELECT COUNT(*) FROM business_units bu WHERE bu.tenant_id = $1/*BUVIS*/),
 	(SELECT COUNT(*) FROM live_assets),
 	(SELECT COUNT(*) FROM live_assets la
-	  WHERE EXISTS (SELECT 1 FROM business_unit_assets bua
-	                  JOIN business_units bu ON bu.id = bua.business_unit_id AND bu.tenant_id = $1
-	                 WHERE bua.asset_id = la.id)),
+	  WHERE EXISTS (SELECT 1 FROM business_unit_members bum
+	                  JOIN business_units bu ON bu.id = bum.business_unit_id AND bu.tenant_id = $1
+	                 WHERE bum.tenant_id = $1 AND bum.asset_id = la.id)),
 	(SELECT COUNT(*) FROM scope_targets st WHERE st.tenant_id = $1 AND st.status = 'active'),
 	(SELECT COUNT(*) FROM scope_targets st WHERE st.tenant_id = $1 AND st.status = 'pending'),
 	(SELECT COUNT(*) FROM scope_exclusions se WHERE se.tenant_id = $1 AND se.status = 'active'),

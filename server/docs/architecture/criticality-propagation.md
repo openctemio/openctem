@@ -49,6 +49,23 @@ testable without a database.
 Both are **bounded by a depth cap and guarded by a visited set**, so a malformed
 or cyclic parent/edge chain terminates instead of looping.
 
+## Business-unit members
+
+An asset is a member of a business unit when it is linked directly
+(`business_unit_assets`) or when it belongs to an asset group whose
+`business_unit_id` is the unit. The `business_unit_members` view (migration
+`unit_members_from_groups`) is the union of both, with `via` = `direct` or
+`group`; it copies nothing, so removing the asset from the group, unlinking the
+group or deleting it ends the membership at once. Both rows of the view are
+tenant-checked (the group, the asset and the unit share one tenant), and the
+lookup resolves only the caller's own units.
+
+Re-scoring follows the link: triggers on `asset_group_members` (insert,
+delete) and `asset_groups` (unit changed, linked group deleted) queue the
+members for finding priority and asset risk, and a unit's criticality or
+parent change queues group members too. Links that existed before the
+migration are picked up by the daily reconcile.
+
 ## Where it feeds
 
 - **Finding priority** — `internal/app/finding/priority_explanation.go` builds
