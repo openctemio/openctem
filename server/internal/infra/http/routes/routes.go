@@ -976,6 +976,11 @@ func Register(
 	if h.RemediationCampaign != nil {
 		registerRemediationCampaignRoutes(router, h.RemediationCampaign, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleRemediation))
 	}
+	// One list of campaigns of every kind (Test and Fix); each kind keeps
+	// its own permission, module and visibility rule (campaigns_handler.go).
+	if h.Pentest != nil || h.RemediationCampaign != nil {
+		registerCampaignRoutes(router, handler.NewCampaignsHandler(h.Pentest, h.RemediationCampaign, h.ModuleGate, log), authMiddleware, userSync)
+	}
 	if h.RemediationTask != nil {
 		registerRemediationTaskRoutes(router, h.RemediationTask, h.JiraWebhook, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleRemediation), log)
 	}
