@@ -17,6 +17,7 @@ import { Activity, Building2, ChevronRight, Gavel, Globe, ShieldQuestion } from 
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { safeHref } from '@/lib/safe-href'
 import { PriorityClassBadge } from '../priority-class-badge'
 import { ScoreBreakdown } from './priority-explanation-card'
 import { useFindingPriorityExplanation } from '../../api/use-finding-priority-explanation'
@@ -193,7 +194,11 @@ export function PrioritySourceLinks({
         {t('findings.whyItMatters.source.label', 'Raised by')}
       </span>
       {links.map((l) => (
-        <Link key={l.key} href={l.href} className="font-medium underline underline-offset-2">
+        <Link
+          key={l.key}
+          href={safeHref(l.href) ?? '#'}
+          className="font-medium underline underline-offset-2"
+        >
           {l.label}
         </Link>
       ))}
