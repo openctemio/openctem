@@ -4,8 +4,8 @@ A target's owner sometimes sees requests from one of the organization's addresse
 "is this your scan?". The run log answers it: for every scan task it keeps what the task sent
 to each host, which checks it ran, and the address its traffic left from.
 
-Status: the platform side (storage, ingest, API) is built. The console view, the sensor side that
-fills the summary, and the full per-request log kept on the sensor are planned.
+Status: storage, ingest, API and the console views are built. The full per-request log kept on the
+sensor is planned.
 
 ## What a sensor reports
 
@@ -82,6 +82,25 @@ log. A row is about 250 bytes per host and up to about 30 KB per task with a ful
 | `GET /api/v1/scan-runs/{id}/log` | `scans:read`, scans module | The run's tasks and a page of host rows, most requests first (`limit` at most 1000, `offset`). |
 | `GET /api/v1/scan-runs/lookup?q=&from=&to=` | `scans:read`, scans module | "Was this us?": the tasks that sent requests to one host or address, or whose traffic left from that address, in the window (default 7 days, at most 90; at most 100 matches of each kind). |
 
+A lookup answers one of three things (`answer`):
+
+| `answer` | When |
+|---|---|
+| `yes` | At least one task matches. |
+| `no` | No task matches, and every task that could contact a target and ran in the window is fully recorded and visible to the caller. |
+| `not_recorded` | No task matches, but one could have. |
+
+A task "has no full run log" (`unrecorded_tasks`) when a sensor took it and it has none (a run from
+before this feature, an older sensor, a task still running, failed or timed out), when its log names
+no host, or when it reached more hosts than are kept. For an address, a task also counts when a host
+row lacks its addresses or is at the limit of 16; `unknown_source_tasks` counts recorded tasks whose
+own address is not known (a platform sensor, a proxy without a verified exit). Tasks of passive tools
+(`stage.ToolNetwork`: certificate logs, resolvers) send a target nothing and never count; a tool the
+catalog does not know does. `limited` says tasks about findings were left out for this caller. A
+run's own read carries the same `unrecorded_tasks`.
+
+The count reads one organization's tasks by when they ended (`idx_commands_run_log_coverage`).
+
 - Another organization's run is not found; a lookup only ever reads the caller's organization.
 - Tasks about a finding (retests, validation) follow the runs list: they are left out of a lookup for
   a caller without `findings:read` or with a restricted data scope, and a run about a finding is
@@ -89,11 +108,19 @@ log. A row is about 250 bytes per host and up to about 30 KB per task with a ful
 - The lookup takes one host name or one IP address; no wildcard, prefix or pattern search.
 - Every sensor-reported value is shown as text.
 
+## In the console
+
+- A run's sheet (Scans, Runs) has a **Run log** tab: hosts (requests, first and last request,
+  responses), tasks (sensor, the address the traffic left from) and the checks each task ran. It says
+  how many tasks have no full run log, and tells a run that was not recorded from one that sent
+  nothing.
+- **Was this us?** (`/scans/lookup`): one host or address and a time span. A pasted URL is cut to its
+  host in the browser; its path and query are never sent. A match opens the run on its Run log tab.
+- Times are shown to the second in the viewer's time zone, which is named with its UTC offset, because
+  they get compared with somebody else's log.
+
 ## Planned
 
-- Console: a Run log tab on the run page and a "Was this us?" lookup in the scans area.
-- Sensor: the core fills the summary from what its egress forwarder counted per host, tools add
-  their check ids (nuclei and httpx first).
 - Full per-request log kept on the sensor (time, method, host, path without query, check id,
   status; no bodies; secrets removed), 30 days by default, uploaded on request for one task
   (signed, audited, step-up to download).
