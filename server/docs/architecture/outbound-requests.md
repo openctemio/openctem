@@ -159,7 +159,10 @@ once, the others within the console cache bound; a stored value that no longer
 decrypts or validates falls back to the environment's routes and the page says
 so. The page's Test sends one GET through a class's route (saved or draft
 settings) and reports `httpsec.ClassifyEgress`'s code, never the body,
-addresses or credentials.
+addresses or credentials. A test needs no step-up, so in a draft a saved
+proxy password is reused only when the proxy keeps its saved scheme, host and
+port; a draft that moves a proxy elsewhere is tested without a password unless
+it carries its own.
 
 The environment's routes: `OPENCTEM_EGRESS_PROXY` / `OPENCTEM_EGRESS_NO_PROXY`,
 else the standard `HTTPS_PROXY` / `NO_PROXY`, read once at start-up; the

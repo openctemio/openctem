@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -448,8 +449,9 @@ type TestInput struct {
 	Class httpsec.Class
 	// URL is the https address to try; empty: the class's default.
 	URL string
-	// Draft, when set, is tested instead of the saved setting (its empty
-	// passwords are the stored ones).
+	// Draft, when set, is tested instead of the saved setting. An empty
+	// password reuses the stored one only when the proxy's address is the
+	// saved one (draftWithoutMovedPasswords).
 	Draft *Input
 }
 
@@ -465,7 +467,7 @@ func (s *Service) Test(ctx context.Context, in TestInput) (httpsec.ProbeResult, 
 		if err != nil {
 			prev = stored{}
 		}
-		next, _, err := s.next(prev, *in.Draft)
+		next, _, err := s.next(prev, draftWithoutMovedPasswords(prev, *in.Draft))
 		if err != nil {
 			return httpsec.ProbeResult{}, err
 		}
@@ -485,6 +487,42 @@ func (s *Service) Test(ctx context.Context, in TestInput) (httpsec.ProbeResult, 
 	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	return s.probe(pctx, routes, in.Class, platform, url)
+}
+
+// draftWithoutMovedPasswords drops the saved password of every draft proxy
+// whose address (scheme, host, port) differs from the saved proxy of the
+// same ID. A test runs without step-up, so a saved password is only ever
+// sent to the proxy it was saved for, never to an address a draft names.
+func draftWithoutMovedPasswords(prev stored, in Input) Input {
+	saved := make(map[string]string, len(prev.Proxies))
+	for _, p := range prev.Proxies {
+		saved[p.ID] = proxyEndpoint(p.URL)
+	}
+	out := in
+	out.Proxies = make([]ProxyInput, len(in.Proxies))
+	for i, p := range in.Proxies {
+		if p.Password == "" && !p.ClearPassword {
+			if ep, ok := saved[strings.TrimSpace(p.ID)]; !ok || ep == "" || ep != proxyEndpoint(p.URL) {
+				p.ClearPassword = true
+			}
+		}
+		out.Proxies[i] = p
+	}
+	return out
+}
+
+// proxyEndpoint is scheme://host:port of a proxy address with the default
+// port filled in; "" when it does not parse.
+func proxyEndpoint(raw string) string {
+	u, err := httpsec.ParseProxyURL(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443", "socks5": "1080"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 }
 
 // Refresh reloads the stored setting into the guard. A stored value that no
