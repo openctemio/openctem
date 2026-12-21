@@ -1784,6 +1784,9 @@
   "findings.priorityReason.kevReachable": "Known exploited (CISA KEV) and reachable from {count} entry points",
   "findings.priorityReason.lowLikelihood": "Low likelihood and impact",
   "findings.priorityReason.notReachable": "Not reachable by an attacker",
+  "findings.priorityReason.raisedByControlPlane": "Criticality raised to {criticality}: it controls {name}",
+  "findings.priorityReason.raisedByService": "Criticality raised to {criticality} by the business service {name}",
+  "findings.priorityReason.raisedByUnit": "Criticality raised to {criticality} by the business unit {name}",
   "findings.priorityReason.severityInternalOnly": "{severity} severity; reachable on internal networks only, not from the internet",
   "findings.priorityReason.severityNotReachable": "{severity} severity, but not reachable by an attacker",
   "findings.priorityReason.severityOpportunistic": "{severity} severity; fix when convenient",
@@ -2949,5 +2952,9 @@
   "findings.whyItMatters.riskSignals": "Risk signals",
   "findings.whyItMatters.setByRule": "Set by rule: {rule}",
   "findings.whyItMatters.setManually": "Set manually",
+  "findings.whyItMatters.source.crownJewel": "Crown jewel",
+  "findings.whyItMatters.source.label": "Raised by",
+  "findings.whyItMatters.source.service": "Business service {name}",
+  "findings.whyItMatters.source.unit": "Business unit {name}",
   "findings.whyItMatters.verifyOwnership": "Verify ownership"
 }
