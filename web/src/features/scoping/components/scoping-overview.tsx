@@ -133,6 +133,7 @@ export function ScopingOverview() {
         ) : isLoading || !data || !step ? (
           <PageStack>
             <Skeleton className="h-24 w-full rounded-lg" />
+            {/* metric-error-ok: a failed summary read shows the error state above instead of this strip */}
             <MetricStrip items={[]} loading />
           </PageStack>
         ) : (
@@ -143,6 +144,7 @@ export function ScopingOverview() {
               why={step.why}
               action={step.action}
             />
+            {/* metric-error-ok: a failed summary read shows the error state above instead of this strip */}
             <MetricStrip items={tiles} />
             <Collapsible>
               <CollapsibleTrigger asChild>
