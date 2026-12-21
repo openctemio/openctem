@@ -43,7 +43,7 @@ type tester struct {
 }
 
 func newTester() *tester {
-	return &tester{client: httpsec.SafeHTTPClient(10 * time.Second)}
+	return &tester{client: httpsec.SafeHTTPClient(10*time.Second, httpsec.ForClass(httpsec.ClassIdentity))}
 }
 
 type tokenAnswer struct {

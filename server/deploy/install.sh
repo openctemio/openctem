@@ -956,7 +956,7 @@ else
 	if [[ "$sensor" == yes ]]; then
 		feed_needs="the bundled sensor relays the feed. The sensor's host needs outbound HTTPS (443) to $feed_hosts."
 	else
-		feed_needs="direct. The api container needs outbound HTTPS (443) to $feed_hosts, or set OPENCTEM_HTTPSEC_FEED_PROXY or a mirror in .env, or designate a relay sensor in Console > Sensors and scanning > Threat intelligence > Feed delivery."
+		feed_needs="direct. The api container needs outbound HTTPS (443) to $feed_hosts, or set OPENCTEM_EGRESS_PROXY or a mirror in .env, or designate a relay sensor in Console > Sensors and scanning > Threat intelligence > Feed delivery."
 	fi
 	if [[ -n "$reuse" ]]; then
 		say "Vulnerability feed: the mode is set in the database; see Console > Sensors and scanning > Threat intelligence > Feed delivery."

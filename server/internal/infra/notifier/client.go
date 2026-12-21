@@ -285,7 +285,7 @@ func GetSeverityEmoji(severity string) string {
 // would hand the body and headers to a host the channel was not configured
 // with. allowLoopback is for unit tests against httptest servers only.
 func newHTTPClient(timeout time.Duration, allowLoopback bool) *http.Client {
-	hc := httpsec.SafeHTTPClient(timeout)
+	hc := httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassNotifications))
 	if allowLoopback {
 		hc = &http.Client{Timeout: timeout}
 	}

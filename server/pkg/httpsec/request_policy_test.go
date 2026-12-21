@@ -68,7 +68,7 @@ func TestRequestPolicyClient_ContextReachesTheDial(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, upstream.Listener.Addr().String())
 	}}
 	client := newSafeHTTPClient(2*time.Second, d)
-	client.Transport.(*http.Transport).DisableKeepAlives = true
+	mustBase(t, client).DisableKeepAlives = true
 
 	get := func(ctx context.Context) error {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://git.corp.test:"+port+"/", nil)
