@@ -209,6 +209,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/assets/{id}/web-paths/":                                 "test: TestWebPaths_TenantAndDataScope_DB",
 	"GET /api/v1/emerging-threats/{id}/response":                         "test: TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB",
 	"POST /api/v1/emerging-threats/{id}/response":                        "test: TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB",
+	"POST /api/v1/assets/{id}/owner-confirmation":                        "test: TestOwnerConfirmation_Answers",
 	"POST /api/v1/me/memberships/{id}/leave":                             "scope: the id only selects the caller's own membership (GetMembership with the token's user and that organization); any organization the caller is not a member of answers 404 and nothing is read or changed",
 }
 

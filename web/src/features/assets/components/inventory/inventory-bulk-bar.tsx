@@ -50,6 +50,7 @@ import { bulkDeleteAssetsSafely, reportBulkDelete } from '../../lib/safe-delete'
 import { bulkActionsFor } from '../../lib/type-actions'
 import { ScanConfirmDialog } from '../scan-confirm-dialog'
 import { useAttributionBulkDecisions } from '../attribution-bulk-decisions'
+import { useOwnerConfirmationActions } from '../attention/owner-confirmation-actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -170,6 +171,7 @@ export function useInventoryTableBulk({
   canWrite,
   onDone,
   decisions = false,
+  ownerConfirmation = false,
 }: {
   canWrite: boolean
   /** Refetch after a bulk change (the selection is cleared here). */
@@ -179,6 +181,12 @@ export function useInventoryTableBulk({
    * the lists where deciding is the job (Needs attention › Decide monitoring).
    */
   decisions?: boolean
+  /**
+   * Lead the bar with "Yes, mine" and "Not mine" (Needs attention › Owner not
+   * confirmed). The two answers are for every reader, so the bar shows
+   * without assets:write; the write actions go under More.
+   */
+  ownerConfirmation?: boolean
 }): {
   bulk: DataTableBulk<Asset> | undefined
   dialogs: ReactNode
@@ -209,21 +217,41 @@ export function useInventoryTableBulk({
       onDone()
     },
   })
-  const withDecisions = decisions && decide.available
-  const bulk: DataTableBulk<Asset> | undefined = actions.available
-    ? {
-        rowLabel: (a) => toDisplayText(a.name, 80),
-        checkboxLabel: (a) =>
-          t('assets.inv.selectAsset', 'Select asset {name}', { name: toDisplayText(a.name, 80) }),
-        noun: (count) => t('assets.bulk.selectedNoun', 'assets selected', { count }),
-        onSelectionChange: setSelection,
-        // Where deciding is the job, "Decide" is the bar's direct action and
-        // Assign owner / Set criticality move under More.
-        actions: withDecisions ? decide.actions : actions.actions,
-        more: withDecisions ? [...actions.directItems, ...actions.more] : actions.more,
-      }
-    : undefined
-  const dialogs = withDecisions ? (
+  const answers = useOwnerConfirmationActions({
+    ids: selectedIds,
+    onDone: () => {
+      clear()
+      onDone()
+    },
+  })
+  const withDecisions = decisions && !ownerConfirmation && decide.available
+  const bulk: DataTableBulk<Asset> | undefined =
+    ownerConfirmation || actions.available
+      ? {
+          rowLabel: (a) => toDisplayText(a.name, 80),
+          checkboxLabel: (a) =>
+            t('assets.inv.selectAsset', 'Select asset {name}', { name: toDisplayText(a.name, 80) }),
+          noun: (count) => t('assets.bulk.selectedNoun', 'assets selected', { count }),
+          onSelectionChange: setSelection,
+          // Where deciding is the job, "Decide" is the bar's direct action and
+          // Assign owner / Set criticality move under More.
+          actions: ownerConfirmation
+            ? answers.actions
+            : withDecisions
+              ? decide.actions
+              : actions.actions,
+          more:
+            ownerConfirmation || withDecisions
+              ? [...actions.directItems, ...actions.more]
+              : actions.more,
+        }
+      : undefined
+  const dialogs = ownerConfirmation ? (
+    <>
+      {answers.dialogs}
+      {actions.dialogs}
+    </>
+  ) : withDecisions ? (
     <>
       {decide.dialogs}
       {actions.dialogs}

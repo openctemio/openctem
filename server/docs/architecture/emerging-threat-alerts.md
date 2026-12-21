@@ -39,7 +39,7 @@ sequenceDiagram
   participant N as outbox, in-app, mailer
   C->>P: Run(ctx, 2m)
   P->>ST: fanOut, PlannerCursor, EventsAfter(cursor, 500)
-  P->>P: stop at an id gap younger than 2 min
+  P->>P: stop at an id gap younger than 15 min (older: skipped, counted, logged)
   P->>ST: TenantsAffectedBy(page vuln ids), one query per page
   P->>ST: Enqueue (tenant, vuln), ResolveVuln for rejected (rejected_upstream), SetPlannerCursor
   P->>ST: baselines, TenantsWithoutBaseline(10), ActiveWindowVulns(30 d events, 90 d KEV)
@@ -132,11 +132,13 @@ The importer's status metadata reports a refused cards stream in
     reads the CVE records whose `synced_at` passed the cursor (keyset
     `(synced_at, cve_id)`, pages of 1000), compares each with its stored
     state (`vulnevent.Diff`) and writes events, states and the cursor in one
-    transaction. The first run only records the state.
+    transaction. The first run only records the state. A lower severity
+    emits `severity_down`; a rejected or withdrawn record published again
+    emits `unrejected`.
   - `EmitKEV` after every KEV refresh: catalog CVEs not marked `in_kev` emit
-    `kev_added`; removals are recorded without an event.
+    `kev_added`; CVEs that left the catalog emit `kev_removed`.
   - `EmitEPSS` after every EPSS refresh: tracked CVEs whose band (0.1, 0.5)
-    rose emit `epss_crossed`.
+    rose emit `epss_crossed`; those whose band fell emit `epss_dropped`.
   - `EmitSSVC` after every import (the import controller): tracked CVEs whose
     CISA SSVC exploitation rank rose (none 0, poc 1, active 2) emit
     `ssvc_raised`. Nothing happens until a stream was applied, the first call
@@ -145,6 +147,17 @@ The importer's status metadata reports a refused cards stream in
   - `Prune`: events older than two years.
 - The emitter compares stored state, so a sync an operator runs by hand is
   picked up by the next scheduled run, and a replay emits nothing.
+
+### Silent events
+
+`kev_removed`, `severity_down` and `epss_dropped` lower urgency
+(`vulnevent.SilentKinds`). The planner fans them out like any event, so the
+open alerts of the vulnerability are planned again within a minute: the KEV
+mark, the score and the level follow the new facts. They never open an alert
+(they do not count toward the active window), never become the alert's last
+event, and never send a message. They show in the alert's history.
+`unrejected` is material: the alerts the rejection closed are planned again
+and reopen while hosts are affected.
 
 ## KEV refresh (shipped)
 
@@ -165,7 +178,10 @@ Planner (`internal/app/threatalert.Planner`, controller
 `threat-alert-planner`, every minute, exclusive, 2-minute budget):
 
 1. **Fan-out.** Events after the planner cursor, in id order; an id gap
-   younger than two minutes is waited for (a transaction may still commit).
+   younger than fifteen minutes is waited for (a transaction may still commit:
+   a large KEV or EPSS sync under load can take minutes). An older gap is
+   skipped for good; the run counts the skipped ids (`skipped_event_ids` in the
+   run log) and logs a warning with the ids around it.
    Each event queues the organizations with an open finding for the
    vulnerability or a possibly affected asset (`asset_software` whose
    version did not parse or is unknown, on a product the CVE names). The
@@ -186,7 +202,9 @@ Planner (`internal/app/threatalert.Planner`, controller
 3. **Plan** each queued (organization, vulnerability): the alert opens only
    inside the active window; affected assets are the open findings
    (confirmed, or likely below 80% match confidence) and the possibly
-   affected assets; the score and the level follow RFC-117 §3.2; no
+   affected assets, at most 20,000 per alert (confirmed and likely first; an
+   alert planned on the first 20,000 only is logged and counted as
+   `truncated` in the run log); the score and the level follow RFC-117 §3.2; no
    affected asset left resolves the alert (`fixed`); a suppression is lifted
    when it expires, by a stronger match, or by a KEV addition when the
    reason allows it. An alert already announced goes into the next digest

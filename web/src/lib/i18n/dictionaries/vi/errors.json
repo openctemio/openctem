@@ -58,6 +58,7 @@
   "errors.NO_TICKETING_INTEGRATION": "Chưa kết nối hệ thống phiếu nào. Hãy kết nối Jira trong phần cài đặt hệ thống phiếu rồi thử lại.",
   "errors.OPERATION_RUNNING": "Bạn đang có một thao tác chạy. Đợi thao tác đó hoàn tất.",
   "errors.ORGANIZATION_URL_NOT_AVAILABLE": "Địa chỉ URL này không dùng được. Hãy chọn địa chỉ khác.",
+  "errors.OWNER_NOTHING_TO_CONFIRM": "Tài sản này không có gì cần xác nhận.",
   "errors.PIPELINE_NOT_FOUND": "Không tìm thấy quy trình của lượt quét này: có thể nó đã bị xóa. Hãy sửa lượt quét và chọn quy trình khác.",
   "errors.QUERY_TIMEOUT": "Truy vấn mất quá nhiều thời gian. Thu hẹp bộ lọc hoặc từ khóa rồi thử lại.",
   "errors.RATE_LIMIT_EXCEEDED": "Quá nhiều yêu cầu. Đợi một lát rồi thử lại.",

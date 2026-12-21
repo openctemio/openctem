@@ -77,6 +77,7 @@ var registry = map[Code]Spec{
 	CodeContentBundleRefused:      {http.StatusUnprocessableEntity, "This content bundle was refused."},
 	CodeTicketEgressRefused:       {http.StatusForbidden, "The organization's data policy does not allow sending this to the ticketing service."},
 	CodeTicketBelowThreshold:      {http.StatusConflict, "This finding is below the ticketing threshold."},
+	CodeOwnerNothingToConfirm:     {http.StatusConflict, "There is nothing to confirm for this asset."},
 	CodeRotationNotStalled:        {http.StatusConflict, "The rotation is not stalled."},
 	CodeReleaseFeedTooLarge:       {http.StatusRequestEntityTooLarge, "The file is larger than the release feed limit."},
 
@@ -152,6 +153,7 @@ const (
 	CodeContentBundleRefused      Code = "CONTENT_BUNDLE_REFUSED"
 	CodeTicketEgressRefused       Code = "TICKET_EGRESS_REFUSED"
 	CodeTicketBelowThreshold      Code = "TICKET_BELOW_THRESHOLD"
+	CodeOwnerNothingToConfirm     Code = "OWNER_NOTHING_TO_CONFIRM"
 	CodeRotationNotStalled        Code = "ROTATION_NOT_STALLED"
 	CodeReleaseFeedTooLarge       Code = "RELEASE_FEED_TOO_LARGE"
 
