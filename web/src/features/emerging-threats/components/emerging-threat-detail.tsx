@@ -196,11 +196,13 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
         <CardTitle className="text-base">{t('emergingThreats.detail.exploitStatus')}</CardTitle>
       </CardHeader>
       <CardContent>
-        <dl className="grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+        {/* Each value right after its label: no width cap on the card's
+            content, and no value pushed to the far edge of a wide card. */}
+        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1 text-sm">
           {rows.map(([label, value]) => (
             <div key={label} className="contents">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="text-end">{value}</dd>
+              <dd className="min-w-0 break-words">{value}</dd>
             </div>
           ))}
         </dl>

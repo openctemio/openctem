@@ -263,6 +263,8 @@
   "assets.chip.lastSeen": "Thấy lần cuối",
   "assets.chip.lessThan": "{field} nhỏ hơn {value}",
   "assets.chip.minRisk": "Điểm rủi ro từ {value}",
+  "assets.chip.missingDetails": "Thiếu thông tin",
+  "assets.chip.missingLink": "Thiếu liên kết",
   "assets.chip.moreThan": "{field} lớn hơn {value}",
   "assets.chip.programAssets": "Tài sản chương trình: {value}",
   "assets.chip.subType": "Loại con",
