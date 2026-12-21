@@ -17,7 +17,10 @@ const (
 	EnvFeedNoProxy = "OPENCTEM_HTTPSEC_FEED_NO_PROXY"
 )
 
-const schemeHTTPS = "https"
+const (
+	schemeHTTPS  = "https"
+	schemeSOCKS5 = "socks5"
+)
 
 // FeedHTTPClient is the client of the platform's own feed fetchers: the
 // public data class, platform-chosen destinations. Never use it for a URL an
