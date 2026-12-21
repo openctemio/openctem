@@ -43,9 +43,9 @@ func (c *ThreatAlertPlannerController) Exclusive() bool { return true }
 // Reconcile runs one pass.
 func (c *ThreatAlertPlannerController) Reconcile(ctx context.Context) (int, error) {
 	st, err := c.planner.Run(ctx, threatAlertBudget)
-	if st.Events > 0 || st.Planned > 0 || st.Baselined > 0 || st.Immediate > 0 || st.Digests > 0 {
+	if st.Events > 0 || st.Planned > 0 || st.Baselined > 0 || st.Immediate > 0 || st.Digests > 0 || st.SkippedEventIDs > 0 {
 		c.logger.Info("emerging-threat alerts", "events", st.Events, "planned", st.Planned, "baselined", st.Baselined,
-			"immediate", st.Immediate, "digests", st.Digests)
+			"immediate", st.Immediate, "digests", st.Digests, "skipped_event_ids", st.SkippedEventIDs, "truncated", st.Truncated)
 	}
 	if err != nil {
 		c.logger.Warn("emerging-threat planning failed", "error", err)

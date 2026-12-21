@@ -405,24 +405,14 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		return
 	}
 
-	// A tool of a module the organization has off answers as the module's REST
-	// route does (the module gate runs before the permission check there too).
-	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.Write || tool.Propose) {
+	// The module gate and the permission check are the shared core every
+	// caller of the registry runs (toolGate); MCP adds the scope challenge.
+	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultDenied, true, 0)
-		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}))
-		return
-	}
-
-	// Enforce the key's scope: an MCP key can call a tool only if it carries the
-	// tool's required permission — the same gate the equivalent REST route uses.
-	// API keys are never admin, so HasPermission consults only the key's scopes.
-	if tool.RequiredPerm != "" && !middleware.HasPermission(ctx, tool.RequiredPerm) {
-		h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultDenied, true, 0)
-		if h.writeScopeChallenge(w, r, req.ID, tool.RequiredPerm) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.RequiredPerm) {
 			return
 		}
-		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection lacks the permission this tool needs (" + tool.RequiredPerm + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}))
+		h.writeResult(w, req.ID, toolErrorResult(*terr))
 		return
 	}
 
@@ -453,16 +443,45 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		callArgs = canonical
 	}
 
-	result, err := tool.call(ctx, tenantID, callArgs)
-	if err != nil {
-		// MCP convention: tool execution failures are a normal result with
-		// isError=true, not a JSON-RPC protocol error. The error is typed
-		// (classifyMCPError): absent and inaccessible items share one answer,
-		// and internal detail is never returned (logged in full here).
-		h.logger.Warn("mcp tool error", "tool", tool.Name, "error", logger.SanitizeError(err))
-		h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultFailure, true, 0)
-		h.writeResult(w, req.ID, toolErrorResult(classifyMCPError(err)))
+	text, terr := h.execTool(ctx, tenantID, tool, callArgs)
+	if terr != nil {
+		h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultFailure, true, len(text))
+		h.writeResult(w, req.ID, toolErrorResult(*terr))
 		return
+	}
+	h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultSuccess, false, len(text))
+	h.writeResult(w, req.ID, toolResult(string(text), false))
+}
+
+// toolGate is the authorization every caller of the tool registry runs before
+// a tool executes, at call time: the module gate (a tool of a module the
+// organization has off answers as the module's REST route does, and that gate
+// runs before the permission check there too), then the caller's permission,
+// the same HasPermission check the tool's REST route uses. For an MCP key
+// that is the key's scopes (keys are never admin); for the in-product
+// assistant it is the person's own session.
+func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpTool) *mcpError {
+	if !h.moduleEnabled(ctx, tenantID, tool.Module, tool.Write || tool.Propose) {
+		return &mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
+	}
+	if tool.RequiredPerm != "" && !middleware.HasPermission(ctx, tool.RequiredPerm) {
+		return &mcpError{Code: mcpErrPermissionDenied,
+			Message: "this connection lacks the permission this tool needs (" + tool.RequiredPerm + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
+	}
+	return nil
+}
+
+// execTool runs a tool's executor and returns its guarded, size-capped JSON
+// text, or a typed error. Executor failures are typed (classifyMCPError):
+// absent and inaccessible items share one answer, and internal detail is
+// never returned (logged in full here). On a result over the cap the text is
+// returned only for its size (the caller audits it), never sent.
+func (h *MCPHandler) execTool(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) ([]byte, *mcpError) {
+	result, err := tool.call(ctx, tenantID, args)
+	if err != nil {
+		h.logger.Warn("mcp tool error", "tool", tool.Name, "error", logger.SanitizeError(err))
+		e := classifyMCPError(err)
+		return nil, &e
 	}
 	// Result guard (mcp_guard.go): a result that did not go through
 	// untrustedResult (counts, aggregates) is cleaned the same way, so no tool
@@ -472,17 +491,13 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	}
 	text, mErr := json.Marshal(result)
 	if mErr != nil {
-		h.writeError(w, req.ID, rpcInternalError, "internal error")
-		return
+		return nil, &mcpError{Code: mcpErrInternal, Message: "the server could not complete this call; try again later", Retryable: true}
 	}
 	if len(text) > mcpMaxResultBytes {
 		h.logger.Warn("mcp result over cap", "tool", tool.Name, "size", len(text))
-		h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultFailure, true, len(text))
-		h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrResultTooLarge, Message: mcpResultTooLargeMessage}))
-		return
+		return text, &mcpError{Code: mcpErrResultTooLarge, Message: mcpResultTooLargeMessage}
 	}
-	h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultSuccess, false, len(text))
-	h.writeResult(w, req.ID, toolResult(string(text), false))
+	return text, nil
 }
 
 // auditToolCall records one MCP tools/call. It is nil-safe (no audit service →
@@ -502,10 +517,10 @@ func (h *MCPHandler) auditToolCall(r *http.Request, tenantID, toolName string, a
 		Severity:     auditdom.SeverityLow,
 		Message:      "MCP tool called: " + toolName,
 		Metadata: map[string]any{
-			"tool":           toolName,
-			"is_error":       isError,
+			mcpAuditTool:     toolName,
+			mcpAuditIsError:  isError,
 			"result_size":    resultSize,
-			"args":           sanitizeMCPArgs(args),
+			mcpAuditArgs:     sanitizeMCPArgs(args),
 			"api_key_id":     middleware.GetAPIKeyID(ctx),
 			"api_key_prefix": middleware.GetAPIKeyPrefix(ctx),
 		},
@@ -521,6 +536,13 @@ func (h *MCPHandler) auditToolCall(r *http.Request, tenantID, toolName string, a
 	}
 	auditapp.RecordOrWarn(ctx, h.logger, h.audit, actx, event)
 }
+
+// Metadata keys of the tool and prompt audit rows (MCP and the assistant).
+const (
+	mcpAuditTool    = "tool"
+	mcpAuditIsError = "is_error"
+	mcpAuditArgs    = "args"
+)
 
 // auditPromptGet records one MCP prompts/get. Nil-safe like auditToolCall. The
 // args summary is sanitized identically (only id/enum-like scalars kept), so the
@@ -539,8 +561,8 @@ func (h *MCPHandler) auditPromptGet(r *http.Request, tenantID, promptName string
 		Message:      "MCP prompt fetched: " + promptName,
 		Metadata: map[string]any{
 			"prompt":         promptName,
-			"is_error":       isError,
-			"args":           sanitizeMCPArgs(args),
+			mcpAuditIsError:  isError,
+			mcpAuditArgs:     sanitizeMCPArgs(args),
 			"api_key_id":     middleware.GetAPIKeyID(ctx),
 			"api_key_prefix": middleware.GetAPIKeyPrefix(ctx),
 		},

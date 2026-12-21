@@ -1079,6 +1079,15 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		attentionSuggestions = svc.RelationshipSuggestion
 	}
 	handlers.Asset.SetAttentionSources(attentionSuggestions, handlers.AdminDedup, svc.ModuleGate)
+	// Owner confirmation answers: stored by the confirmation store, checked
+	// against the caller's data scope, audited, and a "not mine" tells the
+	// owners and administrators.
+	ownerConfirmation := assetapp.NewOwnerConfirmationService(postgres.NewOwnerConfirmationRepository(deps.DB), svc.DataScope, log)
+	ownerConfirmation.SetAudit(svc.Audit)
+	if repos.MemberLifecycle != nil && svc.Notification != nil {
+		ownerConfirmation.SetNotifications(repos.MemberLifecycle, svc.Notification)
+	}
+	handlers.Asset.SetOwnerConfirmation(ownerConfirmation)
 
 	if svc.SSO != nil {
 		handlers.SSO = handler.NewSSOHandler(svc.SSO, log)

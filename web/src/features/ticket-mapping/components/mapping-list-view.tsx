@@ -20,6 +20,7 @@ import {
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
 import { useMappingProfiles } from '../api/use-ticket-mapping-api'
+import { mappingStatusText } from '../lib/mapping-status'
 import { CreateMappingDialog, type MappingPreset } from './create-mapping-dialog'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -56,20 +57,6 @@ export function MappingListView() {
   const [createOpen, setCreateOpen] = useState(Boolean(preset))
   const { data, error, isLoading, mutate } = useMappingProfiles()
   const profiles = data?.data ?? []
-
-  // The state in plain words: never published, published, or published
-  // with unpublished changes (Publish is in the editor).
-  const statusText = (p: (typeof profiles)[number]) => {
-    if (p.published_version === 0) {
-      return t('ticketMapping.list.draftOnly', 'Draft, not published')
-    }
-    if (p.draft_version > 0) {
-      return t('ticketMapping.list.publishedWithDraft', 'Published v{v}, changes not published', {
-        v: p.published_version,
-      })
-    }
-    return t('ticketMapping.list.published', 'Published v{v}', { v: p.published_version })
-  }
 
   const newButton = (
     <Can permission={Permission.IntegrationsManage}>
@@ -157,7 +144,7 @@ export function MappingListView() {
                           </span>
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <Badge variant="outline">{statusText(p)}</Badge>
+                          <Badge variant="outline">{mappingStatusText(p, t)}</Badge>
                           {p.dry_run && (
                             <Badge
                               variant="secondary"

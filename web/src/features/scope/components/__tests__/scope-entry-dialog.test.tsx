@@ -12,6 +12,11 @@ import { enter } from '@/test/user-input'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
+// The impact line has its own tests (scope-entry-impact.test.tsx).
+vi.mock('../../api/use-scope-api', async (orig) => ({
+  ...(await orig<typeof import('../../api/use-scope-api')>()),
+  useScopeEntryImpact: () => ({ assetsEntering: undefined, isLoading: false }),
+}))
 const perms = vi.hoisted(() => ({ approve: true }))
 vi.mock('@/lib/permissions', async (orig) => {
   const actual = await orig<typeof import('@/lib/permissions')>()
@@ -480,6 +485,29 @@ describe('ScopeEntryDialog: a pasted list', () => {
     expect(await screen.findByTestId('scope-list-too-many')).toHaveTextContent(
       'at most 1,000 values and this one has 1,001'
     )
+  })
+
+  it('a chosen list file joins the box and gets the same preview; nothing is sent', async () => {
+    const user = userEvent.setup({ delay: null })
+    const { container } = wrap(<ScopeEntryDialog open onOpenChange={() => {}} />)
+    await screen.findByLabelText('What')
+    const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['acme.io\r\n203.0.113.7\r\n'], 'scope.csv', { type: 'text/csv' })
+    await user.upload(input, file)
+    const preview = await screen.findByTestId('scope-list-preview')
+    expect(within(preview).getAllByRole('listitem')).toHaveLength(2)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('refuses a list file over 1 MB without reading it into the box', async () => {
+    const user = userEvent.setup({ delay: null })
+    wrap(<ScopeEntryDialog open onOpenChange={() => {}} />)
+    const box = (await screen.findByLabelText('What')) as HTMLTextAreaElement
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const big = new File(['a'.repeat(1024 * 1024 + 1)], 'big.txt', { type: 'text/plain' })
+    await user.upload(input, big)
+    expect(await screen.findByText(/over 1 MB/)).toBeInTheDocument()
+    expect(box.value).toBe('')
   })
 
   it('one value keeps the single path', async () => {

@@ -1,9 +1,10 @@
 'use client'
 
 /**
- * Empty In scope tab: targets no entry covers get only what the unclassified
- * setting allows (RFC-054 §16), so the empty state is the three steps to give
- * them the scan's full intensity. The proof step's wording follows the operator's active-proof mode.
+ * Empty In scope view: the first run in three steps. Paste what you own,
+ * check what it brings into scans (the add dialog counts it), done. Until an
+ * entry covers them, found assets are Not decided and get light checks only.
+ * Design: server/docs/rfcs/RFC-054-scope-model.md.
  */
 
 import { Plus } from 'lucide-react'
@@ -13,56 +14,61 @@ import { useTranslation } from '@/context/i18n-provider'
 
 type Translate = (key: string, fallback?: string) => string
 
+/** The proof sentence of step 2, only where the platform requires proof. */
 export function proofStepText(activeProof: string | undefined, t?: Translate): string {
   const tr: Translate = t ?? ((_key, fallback) => fallback ?? '')
-  switch (activeProof) {
-    case 'platform_sensors':
-      return tr(
+  return activeProof === 'platform_sensors'
+    ? tr(
         'scope.onboarding.proofPlatform',
-        "Required for scans on the platform's shared sensors; optional on your own sensors."
+        "Scans on the platform's shared sensors also need a DNS TXT record for each domain."
       )
-    default:
-      return tr(
-        'scope.onboarding.proofOptional',
-        'Optional: it shows your team the domain is proven yours.'
-      )
-  }
+    : ''
 }
 
 export function ScopeOnboarding({
   activeProof,
   canAdd,
   onAdd,
+  onExclude,
 }: {
   activeProof?: string
   canAdd: boolean
   onAdd: () => void
+  /** Opens Put out of scope; the step-3 link is hidden without it. */
+  onExclude?: () => void
 }) {
   const { t } = useTranslation()
+  const proof = proofStepText(activeProof, t)
   const steps = [
     {
-      title: t('scope.onboarding.step1.title', 'Add your domain'),
+      title: t('scope.onboarding.step1.title', 'Paste what you own'),
       body: t(
         'scope.onboarding.step1.body',
-        'Example.com covers example.com and every name below it.'
+        'Domains, IP ranges, repositories, cloud accounts. One per line.'
       ),
     },
     {
-      title: t('scope.onboarding.step2.title', 'Prove you own it'),
-      body: t('scope.onboarding.step2.body', 'A DNS TXT record, about two minutes. {proof}', {
-        proof: proofStepText(activeProof, t),
-      }),
+      title: t('scope.onboarding.step2.title', 'Check the impact'),
+      body: [
+        t(
+          'scope.onboarding.step2.body',
+          'Before you save, it shows how many known assets join scans.'
+        ),
+        proof,
+      ]
+        .filter(Boolean)
+        .join(' '),
     },
     {
-      title: t('scope.onboarding.step3.title', 'Discovery finds the rest'),
+      title: t('scope.onboarding.step3.title', 'Done'),
       body: t(
         'scope.onboarding.step3.body',
-        'Certificate logs and scans find names under it. They join your inventory automatically.'
+        'Names found later under your entries join on their own.'
       ),
     },
   ]
   return (
-    <Card>
+    <Card data-testid="scope-first-run">
       <CardContent className="space-y-5">
         <div className="space-y-1">
           <h2 className="text-base font-semibold">
@@ -71,7 +77,7 @@ export function ScopeOnboarding({
           <p className="text-sm text-muted-foreground">
             {t(
               'scope.onboarding.description',
-              'Until a scope entry covers a target, it gets what Scan unclassified assets allows (low-impact checks by default).'
+              'Until then, found assets are Not decided: light checks only.'
             )}
           </p>
         </div>
@@ -91,11 +97,23 @@ export function ScopeOnboarding({
             </li>
           ))}
         </ol>
-        {canAdd && (
-          <Button size="sm" onClick={onAdd}>
-            <Plus className="h-4 w-4" />
-            {t('scope.onboarding.step1.title', 'Add your domain')}
-          </Button>
+        {(canAdd || onExclude) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {canAdd && (
+              <Button size="sm" onClick={onAdd}>
+                <Plus className="h-4 w-4" />
+                {t('scope.onboarding.add', 'Add what you own')}
+              </Button>
+            )}
+            {onExclude && (
+              <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                {t('scope.onboarding.neverTouch', 'Anything we must never touch?')}
+                <Button variant="link" size="sm" onClick={onExclude}>
+                  {t('scope.putOut', 'Put out of scope')}
+                </Button>
+              </span>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

@@ -71,7 +71,7 @@ var Registry = []Definition{
 		UserFacing: true,
 		Permission: "assets:read",
 		MCP:        []string{"list_assets", "search_assets", "get_asset"},
-		Jobs:       []string{"AssetGroupRulesController", "AssetIdentityBackfillController", "AssetTechnologyBackfillController", "AssetSoftwareLinkBackfillController", "AssetChangeTimelineController", "AssetLifecycleController", "AssetLivenessController", "AssetPurgeController", "AssetRiskScoreController", "AssetRiskReconcileController", "AssetDomainMembershipController", "AssetPortsController", "AssetHealthController", "OwnerResolutionController", "DataExpirationController", "DomainReverifyController"},
+		Jobs:       []string{"AssetGroupRulesController", "AssetIdentityBackfillController", "AssetTechnologyBackfillController", "AssetSoftwareLinkBackfillController", "AssetChangeTimelineController", "AssetLifecycleController", "AssetLivenessController", "AssetPurgeController", "AssetRiskScoreController", "AssetRiskReconcileController", "AssetDomainMembershipController", "AssetPortsController", "AssetHealthController", "OwnerConfirmationController", "OwnerResolutionController", "DataExpirationController", "DomainReverifyController"},
 	},
 	{
 		ID: ModuleFindings, Slug: "findings", Name: "Findings",
@@ -452,7 +452,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "integrations:read",
-		Jobs:       []string{"SCMSyncController", "DefectDojoSyncController", "TenableSCSyncController", "EdgeSyncController", "TicketHoldReleaseController"},
+		Jobs:       []string{"SCMSyncController", "DefectDojoSyncController", "TenableSCSyncController", "EdgeSyncController", "TicketHoldReleaseController", "TicketIssueCheckController"},
 	},
 	{
 		ID: ModuleSensors, Slug: "sensors", Name: "Sensors",
