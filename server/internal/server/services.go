@@ -55,6 +55,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
 	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
+	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
 	"github.com/openctemio/openctem/server/internal/app/sensorgrant"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
@@ -1110,6 +1111,9 @@ type Services struct {
 	LeakedSecretPolicy *leakedsecretpolicy.Service
 	// PrivateDestinations: the console's private ranges for outbound requests.
 	PrivateDestinations *privatedestinations.Service
+	// OutboundProxy: the console's outbound routes (direct or through a
+	// proxy, per destination type).
+	OutboundProxy *outboundproxy.Service
 	// VulnFeedSources is where the vulnerability feed is fetched from (the
 	// console setting over the environment); nil without the settings store.
 	VulnFeedSources *vulnfeedsources.Service
@@ -1280,6 +1284,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.PrivateDestinations.SetSignupOpen(cfg.Auth.SignupMode == config.SignupModeOpen)
 		// Every replica applies the console ranges now and keeps them current.
 		s.PrivateDestinations.Start(context.Background())
+		s.OutboundProxy = outboundproxy.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder, log)
+		// Every replica applies the saved routes now and keeps them current.
+		s.OutboundProxy.Start(context.Background())
 	}
 	s.initVulnFeedSources(cfg, repos, log)
 	s.IdleWorkspaces = lifecycleapp.NewService(repos.IdleLifecycle, s.Audit, repos.AdminAuditLog, repos.Admin, nil, log)

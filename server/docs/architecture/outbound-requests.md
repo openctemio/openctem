@@ -145,7 +145,26 @@ route table closes idle connections. Each class follows the main proxy, goes
 direct, or uses another proxy. Proxy schemes: `http`, `https` (TLS to the
 proxy) and `socks5`; sign-in is Basic (or SOCKS5 user and password).
 
-Where the routes come from: `OPENCTEM_EGRESS_PROXY` / `OPENCTEM_EGRESS_NO_PROXY`,
+Where the routes come from: the console setting System > Outbound connections
+(platform setting `network.outbound`, `internal/app/outboundproxy`) once it is
+saved in console mode; before that, or after "Server settings" is chosen, the
+environment's routes. The console setting holds the proxies (passwords
+encrypted with `APP_ENCRYPTION_KEY` in one value, write-only, covered by
+`cmd/rekey`), the default route, a route per class, the reach-directly list,
+the names the proxy may look up and the CA bundle. A change needs
+`platform.settings.network`, a fresh step-up and a reason; it is audited
+critical (passwords recorded as changed or not, the CA bundle by subject and
+SHA-256) and every administrator is told. The saving server applies it at
+once, the others within the console cache bound; a stored value that no longer
+decrypts or validates falls back to the environment's routes and the page says
+so. The page's Test sends one GET through a class's route (saved or draft
+settings) and reports `httpsec.ClassifyEgress`'s code, never the body,
+addresses or credentials. A test needs no step-up, so in a draft a saved
+proxy password is reused only when the proxy keeps its saved scheme, host and
+port; a draft that moves a proxy elsewhere is tested without a password unless
+it carries its own.
+
+The environment's routes: `OPENCTEM_EGRESS_PROXY` / `OPENCTEM_EGRESS_NO_PROXY`,
 else the standard `HTTPS_PROXY` / `NO_PROXY`, read once at start-up; the
 deprecated `OPENCTEM_HTTPSEC_FEED_PROXY` routes `public_data` only, when neither
 is set. A malformed value stops the start, and the refusal never repeats the
