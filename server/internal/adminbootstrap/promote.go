@@ -52,7 +52,7 @@ func Promote(ctx context.Context, db *sql.DB, o PromoteOptions, out io.Writer) e
 		return errors.New("a valid -email is required")
 	}
 	if o.Role == "" {
-		o.Role = "ops_admin"
+		o.Role = string(admin.AdminRoleOpsAdmin)
 	}
 	if !admin.AdminRole(o.Role).IsValid() {
 		return errors.New("invalid role. Must be one of: super_admin, ops_admin, readonly")

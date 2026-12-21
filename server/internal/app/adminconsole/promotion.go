@@ -40,6 +40,9 @@ const (
 	ActionAdminDemoted = "console.admin_demoted"
 )
 
+// auditRole is the audit body key of the role a promotion names.
+const auditRole = "role"
+
 // PromotionAccount is what the console needs to know about the account a
 // promotion names.
 type PromotionAccount struct {
@@ -225,7 +228,7 @@ func (s *Service) RequestPromotion(ctx context.Context, actor *admin.AdminUser, 
 		return nil, ErrPromotionEmailFailed
 	}
 	s.promotionAudit(ctx, actor, "", ActionPromotionRequested, p, client, map[string]interface{}{
-		"role": string(p.Role), "expires_at": p.ExpiresAt.UTC().Format(time.RFC3339),
+		auditRole: string(p.Role), "expires_at": p.ExpiresAt.UTC().Format(time.RFC3339),
 	})
 	s.NotifyRosterChange(ctx, actor, RosterAdminPromotion,
 		fmt.Sprintf("asked to make the existing account %s a %s (they must accept with their own two-step sign-in within %d hours)",
@@ -310,7 +313,7 @@ func (s *Service) AcceptPromotion(ctx context.Context, userID shared.ID, token, 
 		return nil, err
 	}
 	s.promotionAudit(ctx, nil, acc.Email, ActionPromotionAccepted, p, client, map[string]interface{}{
-		"role": string(p.Role), "confirmed_by": "account sign-in and a fresh two-step code",
+		auditRole: string(p.Role), "confirmed_by": "account sign-in and a fresh two-step code",
 	})
 	s.notifyRoster(ctx, nil, acc.Email, RosterAdminPromotion,
 		fmt.Sprintf("accepted becoming a %s with their existing account; the console creates the administrator at their first console sign-in",
@@ -396,7 +399,7 @@ func (s *Service) linkPromotion(ctx context.Context, p *admin.Promotion) error {
 		}
 		return err
 	}
-	s.promotionAudit(ctx, a, "", ActionPromotionLinked, p, ClientInfo{}, map[string]interface{}{"role": string(p.Role)})
+	s.promotionAudit(ctx, a, "", ActionPromotionLinked, p, ClientInfo{}, map[string]interface{}{auditRole: string(p.Role)})
 	s.NotifyRosterChange(ctx, a, RosterAdminAdded,
 		fmt.Sprintf("is now a %s (an existing account that accepted the promotion)", roleLabel(p.Role)), ClientInfo{})
 	return nil
@@ -462,7 +465,7 @@ func (s *Service) RecordDemotion(ctx context.Context, actor, target *admin.Admin
 			Resource("admin_user", ptr(target.ID()), target.Email()).
 			Context(client.IP, client.UserAgent).
 			Request("", "", addReason(map[string]interface{}{
-				"role": string(target.Role()), "account_kept": true, "organizations_changed": false,
+				auditRole: string(target.Role()), "account_kept": true, "organizations_changed": false,
 			}, reason)).
 			High().
 			Build()

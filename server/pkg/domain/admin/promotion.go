@@ -48,7 +48,7 @@ type Promotion struct {
 
 // PromotionRepository stores promotions. The account side (accept, decline)
 // changes only status and decided_at, the columns the app database role may
-// write; creating, cancelling and linking the administrator are the console's.
+// write; creating, canceling and linking the administrator are the console's.
 type PromotionRepository interface {
 	// Create stores a pending promotion. A second pending promotion for the
 	// same account is ErrPromotionPending.

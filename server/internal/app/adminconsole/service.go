@@ -408,7 +408,7 @@ func (s *Service) VerifyMFA(ctx context.Context, pendingToken, code string, clie
 // the linked account's own authenticator app. Only the first enrolment of a
 // promoted administrator needs it (admin.ErrPromotionAccountCodeRequired
 // without it): whoever holds only the account's inbox (a password reset) or
-// an identity provider token for its address cannot enrol the console
+// an identity provider token for its address cannot enroll the console
 // factor first.
 func (s *Service) VerifyMFAWithAccountCode(ctx context.Context, pendingToken, code, accountCode string, client ClientInfo) (string, *admin.AdminUser, error) {
 	sess, a, err := s.pendingSession(ctx, pendingToken)
