@@ -276,7 +276,15 @@ func EnvRoutesFrom(getenv func(string) string) (*Routes, error) {
 		s.Routes[ClassPublicData] = "feed"
 		s.NoProxy = splitList(feedNoProxy)
 	}
-	return CompileRoutes(s)
+	r, err := CompileRoutes(s)
+	if err != nil {
+		key := mainKey
+		if mainURL == "" {
+			key = EnvFeedProxy
+		}
+		return nil, fmt.Errorf("%s: %w", key, err)
+	}
+	return r, nil
 }
 
 // ValidateEnvRoutes checks the environment's route settings without applying
