@@ -228,7 +228,9 @@ func (r *ThreatAlertRepository) cveVuln(ctx context.Context, vulnID string, even
 		LEFT JOIN epss_scores e ON e.cve_id = x.id
 		LEFT JOIN vuln_ssvc ss ON ss.cve_id = x.id
 		LEFT JOIN LATERAL (
-			SELECT kind, at, source_at FROM vuln_events WHERE vuln_id = x.id AND at >= $2 ORDER BY at DESC, id DESC LIMIT 1
+			SELECT kind, at, source_at FROM vuln_events
+			WHERE vuln_id = x.id AND at >= $2 AND kind NOT IN `+vulnevent.SilentKindsSQL()+`
+			ORDER BY at DESC, id DESC LIMIT 1
 		) ev ON true`, vulnID, eventsSince).
 		Scan(&known, &sev, &vector, &desc, &status, &score, &published, &inKEV, &kevAdded, &ransomware, &epss, &lastKind, &lastAt, &lastSource, &ssvcExpl)
 	if err != nil {
@@ -708,7 +710,7 @@ func (r *ThreatAlertRepository) TenantsWithoutBaseline(ctx context.Context, limi
 func (r *ThreatAlertRepository) ActiveWindowVulns(ctx context.Context, tenantID shared.ID, eventsSince, kevSince time.Time) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH win AS (
-			SELECT DISTINCT vuln_id FROM vuln_events WHERE at >= $2 AND kind <> 'rejected'
+			SELECT DISTINCT vuln_id FROM vuln_events WHERE at >= $2 AND kind <> 'rejected' AND kind NOT IN `+vulnevent.SilentKindsSQL()+`
 			UNION
 			SELECT cve_id FROM kev_catalog WHERE date_added >= $3::date
 		)

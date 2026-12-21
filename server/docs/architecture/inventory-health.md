@@ -22,6 +22,7 @@ All four come from one read, `GET /api/v1/assets/attention/summary`
 | Per-type rules in `configs/asset-types.yaml` (`recommended_fields`, `expected_links`), generated into the Go registry | **Shipped** |
 | Stored health facts (`asset_health_facts`), the reconciler that refreshes them, the `health` list filter and the figures in the attention summary | **Shipped** |
 | The health line on the inventory page and the two Needs attention reasons | **Shipped** |
+| Ownership that goes stale is asked about separately: [owner confirmation](owner-confirmation.md) | Shipped there |
 
 ## Rules per type
 
