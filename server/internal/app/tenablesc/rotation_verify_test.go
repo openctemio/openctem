@@ -245,3 +245,16 @@ func TestRotation_RemovalBeforeAFailureIsAudited(t *testing.T) {
 		t.Fatalf("a capacity refusal after a purge waits, never pauses or purges again: %+v", s)
 	}
 }
+
+// Aging scans into the coverage repository, whose data Tenable.sc ages out:
+// it counts as a rotation repository (a "fixed" row from it closes nothing,
+// and an address there is the same machine as in the organization's own).
+func TestRotationRepositories_AgingNamesTheCoverageRepository(t *testing.T) {
+	ctx := context.Background()
+	e, _ := rotationEnv(t, "aging")
+	cmd, _ := dispatchBatch(t, e, 2, "192.0.2.1")
+	active, repos, err := e.svc.RotationRepositories(ctx, e.tenant, cmd.ID)
+	if err != nil || !active || !repos["5"] || len(repos) != 1 {
+		t.Fatalf("aging: %v %v %v", active, repos, err)
+	}
+}

@@ -296,5 +296,14 @@ func (s *Service) RotationRepositories(ctx context.Context, tenantID, commandID 
 		// An unreadable config: the remembered repositories still count.
 		return len(repos) > 0, repos, nil //nolint:nilerr // decided from the remembered repositories
 	}
+	// Aging scans into the coverage repository, whose data Tenable.sc
+	// ages out: it is a rotation repository too (an address there is the
+	// same machine as in the organization's own repositories, and a "fixed"
+	// row from it proves nothing).
+	if tc.Rotation == scancoverage.RotationAging {
+		if id, ok, err := intValue(intg.Config()["coverage_repository_id"]); err == nil && ok && id > 0 {
+			repos[strconv.Itoa(id)] = true
+		}
+	}
 	return rotationRemoves(tc) || len(repos) > 0, repos, nil
 }

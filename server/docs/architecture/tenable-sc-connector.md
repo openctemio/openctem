@@ -371,7 +371,8 @@ Tenable.sc Administrator key, configured only on the connector.
     from batch results, `rotation_repository_ids`), and while the connector
     rotates but no rotation repository is known yet, every mitigated row of
     its commands (fail closed). A rotated-out host's findings close only
-    when a later batch scans it and no longer finds the vulnerability. A refusal before launch (the sensor created nothing, error
+    when a later batch scans the same machine and its host check proves
+    the vulnerability is gone ([Closing by evidence](#closing-by-evidence)). A refusal before launch (the sensor created nothing, error
     "tenable.sc connector refused the job") keeps the pending purge or
     recycle for the next batch and does not stall.
   - A `Blocked` import (`IMPORT_BLOCKED`) imported nothing: it never stalls
@@ -401,8 +402,64 @@ Tenable.sc Administrator key, configured only on the connector.
   state holds the eligible and assessed counts of the cycle and an ETA; when
   every eligible asset was assessed the next cycle starts
   (`metadata.tenable_sync.cycle*`).
-- **Results** auto-resolve by coverage only for the batch's covered assets,
-  only from a completed, `full` scan.
+- **Results** close findings only by per-host evidence
+  ([Closing by evidence](#closing-by-evidence)), never because a batch did
+  not report them.
+
+## Closing by evidence
+
+Tenable.sc forgets hosts: license rotation, aging, purge and recycle remove
+them, and a scan that did not log in or did not run a check reports nothing
+for it. So the absence of a row never closes a `tenable_sc` finding, and
+neither does a "mitigated" row on its own. A finding closes only when a host
+check of the same machine, taken after the finding was last seen, proves
+the check ran and did not find it (`pkg/domain/vaevidence`,
+`internal/app/ingest/va_evidence.go`).
+
+- **Host check**: the connector reports one per scanned host, as the
+  machine asset's `tenable_host_check` property (schema `v: 1`): scan result
+  id, time, whether the scan completed and the host answered, the
+  credentialed login (`yes`, `no`, `failed`, `unknown`), the plugin feed
+  version, the policy (families, plugins), the open ports, and what it found
+  (`plugin:port/proto`) with whether that list is complete. Only a report
+  bound to a connector command of the same tool is read; lists are capped
+  (5,000 entries; a capped list is incomplete) and a time more than an hour
+  ahead is refused. A connector release that sends no host checks closes
+  nothing.
+- **Machine identity**: each sighting remembers its machine (host UUID,
+  MAC addresses, FQDN, NetBIOS name, address and repository) in
+  `va_finding_keys`. A check is the same machine when the host UUID
+  matches, else a MAC matches, else the name matches in the same address
+  space, else the address matches in the same address space and neither
+  side has a strong id that disagrees. A different host UUID on the same
+  address (DHCP reuse, a reimaged host) is another machine: nothing closes.
+  An address in the connector's rotation repository counts as the same
+  address space as the organization's repositories. Findings stored before
+  this change (no remembered machine) match by address only, and never
+  against a check that carries a host UUID they cannot confirm.
+- **Rule**: the check must be completed, the host alive, the plugin in the
+  policy (by id or family), the feed not older than the plugin, the port
+  (if any) open, and for a local or combined plugin the login must have
+  succeeded. A passive or event plugin is never verified by a scan.
+  The newest same-machine check that fails gives the reason the finding
+  stays open: `no_check`, `different_machine`, `scan_incomplete`,
+  `host_down`, `login_failed`, `not_in_policy`, `feed_older`,
+  `plugin_unknown`, `port_not_open`, `result_incomplete`, `passive_check`,
+  `identity_unknown`.
+- **Mitigated rows** (rotation off): a row Tenable.sc reports mitigated
+  closes the finding only with such a check. One that waits for its check
+  is evaluated again when the sync settles, once the host checks are in.
+- **Rescans** (rotation on, Scan now, rescan after a fix): a completed
+  connector scan evaluates the open findings of the machines it checked;
+  the run-wide "not reported, so fixed" rule is not used for this tool.
+- **Switching rotation on or off** closes nothing and loses nothing: the
+  rule is the same in both modes; only where the evidence comes from
+  differs, and every evaluation is kept (`va_finding_checks`: result,
+  reason, check, time) for the finding page.
+- **Isolation**: every read and write filters on the tenant; the
+  connector's report is from the tenant's own sensor key; findings from a
+  person (pentest, manual, bug bounty, red team), secrets and branch
+  findings are never closed this way.
 
 ## Scan now and rescan after a fix
 
@@ -429,13 +486,12 @@ finding the connector reported (its asset), for example after a fix.
   go to that run only (the stored scan keeps none): two members scanning at
   once never trade targets. The connector's own refusals (sensor not running
   the connector, integration disabled, grant) answer 409 with their codes.
-- **Closing the finding**: nothing closes a finding directly. A completed,
-  `full` rescan closes the findings it no longer reports through coverage
-  auto-resolve, governed by `INGEST_COVERAGE_AUTO_RESOLVE` (default
-  `enforce`: the organization's closing mode decides; `dry_run` only logs
-  and audits what it would close). Its candidate rules apply (same tool, covered assets, findings last
-  seen by a scan run of the same scan profile), so a finding only an import
-  or a `connector_sync` reported is not closed by a rescan.
+- **Closing the finding**: nothing closes a finding directly. The rescan
+  is a retest: it closes a finding only when its host check proves the
+  check ran on the same machine and did not find it
+  ([Closing by evidence](#closing-by-evidence)), governed by
+  `INGEST_COVERAGE_AUTO_RESOLVE` (default `enforce`: the organization's
+  closing mode decides; `dry_run` only logs and audits what it would close).
 
 ## Web
 
