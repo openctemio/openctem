@@ -1972,6 +1972,37 @@ var registryServiceKinds = []ServiceKindDefinition{
 	{ID: "echo", Label: "Echo", LabelVI: "Echo", Category: "other", TCP: []int{7}, UDP: []int{7}},
 }
 
+// registryHealthFields are the recommended fields per stored pair
+// (sub_type "" = every sub-type of the type).
+var registryHealthFields = []HealthFieldRule{
+	{Type: "domain", SubType: "", Field: "owner"},
+	{Type: "subdomain", SubType: "", Field: "owner"},
+	{Type: "application", SubType: "", Field: "owner"},
+	{Type: "application", SubType: "", Field: "criticality"},
+	{Type: "host", SubType: "", Field: "owner"},
+	{Type: "host", SubType: "", Field: "environment"},
+	{Type: "host", SubType: "", Field: "criticality"},
+	{Type: "cloud_account", SubType: "", Field: "owner"},
+	{Type: "cloud_account", SubType: "", Field: "environment"},
+	{Type: "kubernetes", SubType: "cluster", Field: "owner"},
+	{Type: "kubernetes", SubType: "cluster", Field: "environment"},
+	{Type: "repository", SubType: "", Field: "owner"},
+	{Type: "database", SubType: "", Field: "owner"},
+	{Type: "database", SubType: "", Field: "criticality"},
+	{Type: "database", SubType: "", Field: "data_classification"},
+	{Type: "storage", SubType: "", Field: "owner"},
+	{Type: "storage", SubType: "", Field: "data_classification"},
+}
+
+// registryHealthLinks are the alternatives of the expected links per
+// stored pair: a link is missing when none of its alternatives holds.
+var registryHealthLinks = []HealthLinkRule{
+	{Type: "service", SubType: "open_port", Link: "address", Relationship: "exposes", Direction: "in", Peers: []TypeRef{{Type: "ip_address", SubType: ""}, {Type: "host", SubType: ""}}},
+	{Type: "kubernetes", SubType: "workload", Link: "cluster", Relationship: "contains", Direction: "in", Peers: []TypeRef{{Type: "kubernetes", SubType: "cluster"}}},
+	{Type: "kubernetes", SubType: "workload", Link: "cluster", Relationship: "runs_on", Direction: "out", Peers: []TypeRef{{Type: "kubernetes", SubType: "cluster"}}},
+	{Type: "kubernetes", SubType: "namespace", Link: "cluster", Relationship: "contains", Direction: "in", Peers: []TypeRef{{Type: "kubernetes", SubType: "cluster"}}},
+}
+
 // TypeAliases maps legacy types to their consolidated core type + sub_type,
 // from the `alias_of` entries and the `type_inputs` of the registry. Used by
 // ingest to normalize incoming data.

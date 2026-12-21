@@ -29,6 +29,22 @@ var (
 	schemaAssignee = FieldSchema{Type: "user", System: "assignee"}
 )
 
+// Description templates of the presets. Every path is allowed at the
+// summary data level, so they are also what a required Description is
+// filled with when the data level blocks the full description.
+const (
+	findingDescriptionTemplate = "Asset: {{ finding.asset_name | default:\"-\" }}\nLocation: {{ finding.location | default:\"-\" }}\nCVE: {{ finding.cve_ids | join:\", \" | default:\"-\" }}\nSLA due: {{ finding.sla_deadline | date | default:\"-\" }}\n\nFix: {{ finding.fix_guidance | default:\"see the finding\" }}\n\nOpen in OpenCTEM: {{ finding.url }}"
+	taskDescriptionTemplate    = "Remediation task with {{ task.finding_count }} findings: {{ task.url }}"
+)
+
+// DescriptionTemplate is the description template of an object kind.
+func DescriptionTemplate(kind ObjectKind) string {
+	if kind == ObjectTask {
+		return taskDescriptionTemplate
+	}
+	return findingDescriptionTemplate
+}
+
 func severityPriorityMap() Transform {
 	return Transform{Kind: TransformValueMap, Map: map[string]string{
 		"critical": "Highest", "high": "High", "medium": "Medium", "low": "Low", "info": "Lowest",
@@ -52,8 +68,8 @@ func Presets(kind ObjectKind) []Preset {
 				}}},
 			{ID: "minimal", ObjectKind: ObjectTask, Description: "Title and a link back only.",
 				Spec: Spec{Minimization: MinTitleOnly, Fields: []Row{
-					{ID: "summary", Source: Source{Kind: SourceAttr, Attr: "task.title"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
-					{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Remediation task with {{ task.finding_count }} findings: {{ task.url }}"}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
+					{ID: "summary", Source: Source{Kind: SourceAttr, Attr: taskTitleAttr}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
+					{ID: "description", Source: Source{Kind: SourceTemplate, Template: taskDescriptionTemplate}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 				}}},
 		}
 	}
@@ -61,7 +77,7 @@ func Presets(kind ObjectKind) []Preset {
 		{ID: "security_bug", ObjectKind: ObjectFinding, Description: "Security bug in a software project: severity as priority, CVEs as labels, SLA as due date.",
 			Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
 				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity | upper }}] {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
-				{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Asset: {{ finding.asset_name | default:\"-\" }}\nLocation: {{ finding.location | default:\"-\" }}\nCVE: {{ finding.cve_ids | join:\", \" | default:\"-\" }}\nSLA due: {{ finding.sla_deadline | date | default:\"-\" }}\n\nFix: {{ finding.fix_guidance | default:\"see the finding\" }}\n\nOpen in OpenCTEM: {{ finding.url }}"},
+				{ID: "description", Source: Source{Kind: SourceTemplate, Template: findingDescriptionTemplate},
 					Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "finding.severity"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: severityPriorityMap()},
 				{ID: "labels", Source: Source{Kind: SourceAttr, Attr: "finding.cve_ids"}, Target: Target{FieldID: "labels", Name: "Labels", Schema: schemaLabels}, Direction: DirOut, Sync: SyncAlways, Transform: Transform{Kind: TransformList}},

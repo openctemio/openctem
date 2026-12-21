@@ -43,6 +43,11 @@ func TestIssues_CodesAndParams(t *testing.T) {
 		attrRow("k", "finding.assignee", "customfield_nope", DirIn, Transform{}),
 		attrRow("l", "finding.title", "customfield_nope2", DirOut, Transform{}),
 	}}, secMeta())...)
+	requiredDesc := secMeta()
+	requiredDesc.Fields[1].Required = true
+	all = append(all, Validate(ObjectFinding, Spec{Minimization: MinSummary, Fields: []Row{
+		attrRow("a", "finding.description", "description", DirOut, Transform{}),
+	}}, requiredDesc)...)
 	all = append(all, Validate(ObjectFinding, Spec{Minimization: MinFull, Fields: []Row{
 		attrRow("a", "finding.assignee", "description", DirIn, Transform{}),
 		attrRow("b", "finding.title", "customfield_7", DirOut, Transform{}),
@@ -124,7 +129,7 @@ func TestIssues_CodesAndParams(t *testing.T) {
 		"winner_sync":             nil,
 		"tracker_unreachable":     nil,
 		"no_metadata":             nil,
-		"summary_default":         nil,
+		"required_minimized":      {"name", "attr", "level"},
 		"no_workflow":             nil,
 		"status_missing":          {"state", "status"},
 		"inbound_status_missing":  {"index"},

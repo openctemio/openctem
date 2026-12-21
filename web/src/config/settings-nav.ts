@@ -736,6 +736,11 @@ const coreSettingsNav: SettingsNavGroup[] = [
             title: 'Scope approval policy',
             keywords: ['approvers', 'who widens scope', 'one-off', 'auto-join'],
           },
+          {
+            id: 'proof',
+            title: 'Proved domains',
+            keywords: ['domain proof', 'verified domain', 'dns txt', 'prove ownership'],
+          },
         ],
       },
       {

@@ -218,10 +218,20 @@ describe('FindingProofOfFix', () => {
     render(<Block />)
     const summary = document.querySelector('[data-slot="proof-summary"]') as HTMLElement
     expect(summary).toHaveTextContent(
-      'Critical: needs a passing retest, or the checklist signed off by someone other than the resolver.'
+      'To close: a passing retest, or a checklist another person signs.'
     )
     expect(within(summary).getByText('Not proven yet')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/ · /)
+  })
+
+  it('says no proof is needed, never Proven, when a note closes it', () => {
+    // The organization lets a note close even a critical finding.
+    mockPlan = dependencyPlan({ requirement: 'note', proof_present: true })
+    render(<Block />)
+    const summary = document.querySelector('[data-slot="proof-summary"]') as HTMLElement
+    expect(within(summary).getByText('No proof needed')).toBeInTheDocument()
+    expect(summary).toHaveTextContent('A note is enough to close it.')
+    expect(summary).not.toHaveTextContent(/Proven|Critical/)
   })
 
   it('reads Proven, with no primary button, once the proof is recorded', () => {
@@ -233,6 +243,9 @@ describe('FindingProofOfFix', () => {
     })
     render(<Block />)
     expect(screen.getByText('Proven')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="proof-summary"]')).toHaveTextContent(
+      'Ready to close.'
+    )
     expect(row('evidence_review')).toHaveAttribute('data-state', 'passed')
     expect(within(row('evidence_review')).getByText('Signed off')).toBeInTheDocument()
     expect(document.querySelector('[data-primary="true"]')).toBeNull()

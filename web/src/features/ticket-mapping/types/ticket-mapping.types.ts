@@ -122,6 +122,8 @@ export interface FieldMeta {
   required: boolean
   has_default: boolean
   schema: FieldSchema
+  /** The Jira default's name, when it has one. */
+  default?: string
   allowed_values?: AllowedValue[]
 }
 
@@ -189,6 +191,34 @@ export interface ValidationIssue {
   params?: Record<string, unknown>
   /** The exact sentence when `code` is shared by several; wins over `code` for wording. */
   message_code?: string
+}
+
+/** The state of one Jira field under a spec. The server computes it with the
+ *  same rule as the check, so the field list and the problems always agree. */
+export interface FieldState {
+  field_id: string
+  name: string
+  required: boolean
+  state: 'mapped' | 'auto' | 'needs_you' | 'optional'
+  row_id?: string
+  /** Attribute path, 'template' or 'const' of the row writing the field. */
+  source?: string
+  suggested?: boolean
+  /** How an 'auto' field is set. */
+  auto?: 'project' | 'issue_type' | 'title' | 'tracker_default'
+  /** The Jira default's name, when it has one ('Medium'). */
+  default?: string
+  /** Why a field needs the admin; attr is the attribute the data level blocks. */
+  reason?: 'unmapped' | 'minimized'
+  attr?: string
+  /** A row that would cover a field that needs the admin. */
+  suggestion?: MappingRow
+}
+
+/** A check of a spec: issues and field states from one Jira read. */
+export interface CheckResult {
+  issues: ValidationIssue[]
+  field_states: FieldState[]
 }
 
 export interface CatalogAttribute {
