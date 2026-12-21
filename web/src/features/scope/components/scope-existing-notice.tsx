@@ -39,14 +39,16 @@ import {
 } from '../api/use-scope-api'
 import { SCOPE_EXISTING_TEXT, scopeErrorMessage, type ScopeDuplicate } from '../lib/scope-codes'
 import { canApproveEntry } from '../lib/scope-entry'
+import { scopeViewHref } from '../lib/scope-view'
 
 const KNOWN = ['pending', 'active', 'inactive', 'expired', 'rejected'] as const
 
-/** Where the existing row is listed: the tab, search and status filter. */
+/** Where the existing row is listed: the view, search and status filter. */
 export function existingHref(dup: ScopeDuplicate, pattern: string): string {
-  const q = new URLSearchParams({ tab: dup.kind === 'entry' ? 'in' : 'out', q: pattern })
-  if (dup.kind === 'entry' && dup.status === 'rejected') q.set('status', 'rejected')
-  return `/scope?${q.toString()}`
+  return scopeViewHref(dup.kind === 'entry' ? 'in' : 'out', {
+    q: pattern,
+    status: dup.kind === 'entry' && dup.status === 'rejected' ? 'rejected' : undefined,
+  })
 }
 
 interface ScopeExistingNoticeProps {
@@ -194,7 +196,7 @@ export function ScopeExistingNotice({ dup, pattern, onDone, onShow }: ScopeExist
         )}
         {status === 'pending' && !pendingOpen && (
           <Link
-            href="/scope?tab=approvals"
+            href="/scope?view=waiting"
             className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
           >
             {t('scope.existing.openApprovals', 'Open approvals')}

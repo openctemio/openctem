@@ -2,8 +2,12 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import {
+  AlignLeft,
   ArrowLeft,
   ArrowLeftRight,
+  GitBranch,
+  Link2,
+  Users,
   ArrowRight,
   Asterisk,
   Check,
@@ -41,6 +45,7 @@ import {
   rowFor,
   shapeOf,
   fieldGroup,
+  type FieldGroup,
   sortFieldsByState,
   templateSnippets,
 } from '../lib/mapping-utils'
@@ -86,6 +91,15 @@ interface Props {
 function FieldIcon({ field }: { field?: FieldMeta }) {
   const shape = shapeOf(field?.schema)
   const cls = 'h-3.5 w-3.5 shrink-0 text-muted-foreground'
+  const custom = field?.schema?.custom ?? ''
+  if (field?.schema?.type === 'array' && field.schema.items === 'user') {
+    return <Users className={cls} aria-hidden />
+  }
+  if (custom.endsWith(':url') || custom === 'url') return <Link2 className={cls} aria-hidden />
+  if (custom.endsWith(':textarea') || field?.id === 'description') {
+    return <AlignLeft className={cls} aria-hidden />
+  }
+  if (field?.id === 'parent') return <GitBranch className={cls} aria-hidden />
   switch (shape) {
     case 'number':
       return <Hash className={cls} aria-hidden />
@@ -205,17 +219,27 @@ export function FieldMapper({
   const attrByPath = useMemo(() => new Map(attrs.map((a) => [a.path, a])), [attrs])
   const fieldById = useMemo(() => new Map(fields.map((f) => [f.id, f])), [fields])
   const byRow = useMemo(() => issuesByRow(issues), [issues])
+  const [fieldShow, setFieldShow] = useState<FieldGroup | 'all'>('all')
   const stateById = useMemo(
     () => new Map((fieldStates ?? []).map((s) => [s.field_id, s])),
     [fieldStates]
   )
 
   const shownAttrs = attrs.filter((a) => a.path.toLowerCase().includes(attrQuery.toLowerCase()))
+  // Parent is a sub-task's link to its issue: listed only where Jira
+  // requires it (a sub-task type), never as noise on other types.
+  const listed = fields.filter((f) => f.id !== 'parent' || f.required)
+  const groupCounts = useMemo(() => {
+    const c: Record<FieldGroup, number> = { needs_you: 0, mapped: 0, worth_adding: 0, optional: 0 }
+    for (const f of listed) c[fieldGroup(stateById.get(f.id))]++
+    return c
+  }, [listed, stateById])
   const shownFields = sortFieldsByState(
-    fields.filter(
+    listed.filter(
       (f) =>
-        f.name.toLowerCase().includes(fieldQuery.toLowerCase()) ||
-        f.id.toLowerCase().includes(fieldQuery.toLowerCase())
+        (fieldShow === 'all' || fieldGroup(stateById.get(f.id)) === fieldShow) &&
+        (f.name.toLowerCase().includes(fieldQuery.toLowerCase()) ||
+          f.id.toLowerCase().includes(fieldQuery.toLowerCase()))
     ),
     stateById
   )
@@ -343,13 +367,36 @@ export function FieldMapper({
             <h3 id="tm-jira" className="text-sm font-semibold">
               {t('ticketMapping.fields.jira', 'Jira fields')}
             </h3>
-            <Input
-              value={fieldQuery}
-              onChange={(e) => setFieldQuery(e.target.value)}
-              placeholder={t('ticketMapping.common.search', 'Search')}
-              aria-label={t('ticketMapping.fields.searchFields', 'Search Jira fields')}
-              className="w-full sm:w-48"
-            />
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <Select
+                value={fieldShow}
+                onValueChange={(v) => setFieldShow(v as FieldGroup | 'all')}
+              >
+                <SelectTrigger
+                  className="w-full sm:w-fit"
+                  aria-label={t('ticketMapping.fields.show', 'Show')}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">
+                    {t('ticketMapping.fields.showAll', 'All fields ({n})', { n: listed.length })}
+                  </SelectItem>
+                  {(['needs_you', 'mapped', 'worth_adding', 'optional'] as const).map((g) => (
+                    <SelectItem key={g} value={g}>
+                      {t(`ticketMapping.group.${g}`, g)} ({groupCounts[g]})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                value={fieldQuery}
+                onChange={(e) => setFieldQuery(e.target.value)}
+                placeholder={t('ticketMapping.common.search', 'Search')}
+                aria-label={t('ticketMapping.fields.searchFields', 'Search Jira fields')}
+                className="w-full sm:w-48"
+              />
+            </div>
           </div>
           {pickedAttr && (
             <p className="border-b bg-primary/5 px-3 py-2 text-xs">
@@ -489,7 +536,7 @@ export function FieldMapper({
             }}
           >
             <Wand2 className="me-1 h-4 w-4" aria-hidden />
-            {t('ticketMapping.fields.addTemplate', 'Template row')}
+            {t('ticketMapping.fields.addTemplate', 'Add a template')}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => onTargetDone?.()}>
             {t('ticketMapping.common.cancel', 'Cancel')}
@@ -505,9 +552,17 @@ export function FieldMapper({
           </h3>
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => addTemplateRow()}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => addTemplateRow()}
+                title={t(
+                  'ticketMapping.fields.addTemplateHint',
+                  'Text with placeholders, for a field no single attribute fills'
+                )}
+              >
                 <Wand2 className="me-1 h-4 w-4" aria-hidden />
-                {t('ticketMapping.fields.addTemplate', 'Template row')}
+                {t('ticketMapping.fields.addTemplate', 'Add a template')}
               </Button>
               {onSuggest && (
                 <Button variant="outline" size="sm" onClick={onSuggest}>

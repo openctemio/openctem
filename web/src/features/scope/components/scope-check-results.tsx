@@ -78,7 +78,7 @@ export function refusedFromError(err: unknown): ScopeRefusal[] {
 export function fixHref(fix: ApiScopeFix, rule?: ScopeRefusal['rule']): string | null {
   switch (fix.action) {
     case 'remove_exclusion':
-      return '/scope?tab=exclusions'
+      return '/scope?view=out'
     case 'review_asset':
       return rule?.kind === 'asset' && isLinkableAssetId(rule.id)
         ? assetDetailHref(rule.id)
@@ -87,7 +87,7 @@ export function fixHref(fix: ApiScopeFix, rule?: ScopeRefusal['rule']): string |
       // The zones tab with the Add zone form open (`?new=zone`).
       return '/sensors?tab=zones&new=zone'
     case 'raise_tier':
-      return '/scope?tab=targets'
+      return '/scope'
     default:
       return null
   }
