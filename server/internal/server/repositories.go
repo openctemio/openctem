@@ -160,6 +160,7 @@ type Repositories struct {
 	SensorHeartbeatHistory *postgres.SensorHeartbeatHistoryRepository
 	// CommandLog keeps the per-task logs sensors send (command_logs).
 	CommandLog *postgres.CommandLogRepository
+	RunLog     *postgres.RunLogRepository
 	Command    *postgres.CommandRepository
 	// ToolDurationStats are the learned per-target durations (research/122).
 	ToolDurationStats *postgres.ToolDurationStatsRepository
@@ -561,6 +562,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		CommandEvent:           postgres.NewCommandEventRepository(db),
 		SensorHeartbeatHistory: postgres.NewSensorHeartbeatHistoryRepository(db),
 		CommandLog:             postgres.NewCommandLogRepository(db),
+		RunLog:                 postgres.NewRunLogRepository(db),
 		Command:                postgres.NewCommandRepository(db),
 		ToolDurationStats:      postgres.NewToolDurationStatsRepository(db),
 		SensorContentPolicy:    postgres.NewSensorContentPolicyRepository(db),
