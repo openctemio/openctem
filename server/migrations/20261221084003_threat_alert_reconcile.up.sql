@@ -79,6 +79,9 @@ BEGIN
     SELECT ta.tenant_id, ta.vuln_id FROM threat_alert_assets taa
       JOIN threat_alerts ta ON ta.tenant_id = taa.tenant_id AND ta.id = taa.alert_id
      WHERE taa.tenant_id = OLD.tenant_id AND taa.asset_id = OLD.id
+       -- A tenant delete cascades to its assets: its row is already gone, so
+       -- queueing would violate the queue's foreign key.
+       AND EXISTS (SELECT 1 FROM tenants t WHERE t.id = taa.tenant_id)
     ON CONFLICT (tenant_id, vuln_id) DO NOTHING;
     IF TG_OP = 'DELETE' THEN
         RETURN OLD;

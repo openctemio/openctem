@@ -9,6 +9,10 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnevent"
 )
 
+// MaxAssets is how many affected assets one alert holds; an organization
+// with more is planned on the first MaxAssets (confirmed and likely first).
+const MaxAssets = 20000
+
 // QueueItem is one organization and vulnerability waiting to be planned.
 type QueueItem struct {
 	TenantID shared.ID
@@ -97,7 +101,8 @@ type PlannerStore interface {
 	// AffectedAssets lists the organization's affected assets: open
 	// findings for the vulnerability (confirmed or likely) and assets
 	// running a product the vulnerability names whose version is unknown
-	// (possible).
+	// (possible), confirmed and likely first, at most MaxAssets+1 (one more
+	// says the list is longer).
 	AffectedAssets(ctx context.Context, tenantID shared.ID, vulnID string) ([]Asset, error)
 	// PlannedAssets lists the assets the alert held when it was last
 	// planned (id, name and match kind), so the planner can tell a new host

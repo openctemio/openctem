@@ -342,7 +342,7 @@ func (r *ThreatAlertRepository) affectedAssets(ctx context.Context, tenantID sha
 		FROM rows x
 		JOIN assets a ON a.tenant_id = $1 AND a.id = x.asset_id AND a.status <> 'archived'
 		ORDER BY x.possible, a.name
-		LIMIT 5000`, tenantID.String(), pq.Array(cves), cardID)
+		LIMIT $4`, tenantID.String(), pq.Array(cves), cardID, threatalert.MaxAssets+1)
 	if err != nil {
 		return nil, fmt.Errorf("affected assets: %w", err)
 	}

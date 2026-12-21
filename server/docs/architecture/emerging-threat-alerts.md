@@ -39,7 +39,7 @@ sequenceDiagram
   participant N as outbox, in-app, mailer
   C->>P: Run(ctx, 2m)
   P->>ST: fanOut, PlannerCursor, EventsAfter(cursor, 500)
-  P->>P: stop at an id gap younger than 2 min
+  P->>P: stop at an id gap younger than 15 min (older: skipped, counted, logged)
   P->>ST: TenantsAffectedBy(page vuln ids), one query per page
   P->>ST: Enqueue (tenant, vuln), ResolveVuln for rejected (rejected_upstream), SetPlannerCursor
   P->>ST: baselines, TenantsWithoutBaseline(10), ActiveWindowVulns(30 d events, 90 d KEV)
@@ -200,7 +200,10 @@ Planner (`internal/app/threatalert.Planner`, controller
 `threat-alert-planner`, every minute, exclusive, 2-minute budget):
 
 1. **Fan-out.** Events after the planner cursor, in id order; an id gap
-   younger than two minutes is waited for (a transaction may still commit).
+   younger than fifteen minutes is waited for (a transaction may still commit:
+   a large KEV or EPSS sync under load can take minutes). An older gap is
+   skipped for good; the run counts the skipped ids (`skipped_event_ids` in the
+   run log) and logs a warning with the ids around it.
    Each event queues the organizations with an open finding for the
    vulnerability or a possibly affected asset (`asset_software` whose
    version did not parse or is unknown, on a product the CVE names). The
@@ -221,7 +224,9 @@ Planner (`internal/app/threatalert.Planner`, controller
 3. **Plan** each queued (organization, vulnerability): the alert opens only
    inside the active window; affected assets are the open findings
    (confirmed, or likely below 80% match confidence) and the possibly
-   affected assets; the score and the level follow RFC-117 §3.2; no
+   affected assets, at most 20,000 per alert (confirmed and likely first; an
+   alert planned on the first 20,000 only is logged and counted as
+   `truncated` in the run log); the score and the level follow RFC-117 §3.2; no
    affected asset left resolves the alert (`fixed`); a suppression is lifted
    when it expires, by a stronger match, or by a KEV addition when the
    reason allows it. An alert already announced goes into the next digest

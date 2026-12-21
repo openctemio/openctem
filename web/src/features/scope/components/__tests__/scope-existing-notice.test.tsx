@@ -12,6 +12,11 @@ import type { ReactNode } from 'react'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
+// The impact line has its own tests (scope-entry-impact.test.tsx).
+vi.mock('../../api/use-scope-api', async (orig) => ({
+  ...(await orig<typeof import('../../api/use-scope-api')>()),
+  useScopeEntryImpact: () => ({ assetsEntering: undefined, isLoading: false }),
+}))
 const perms = vi.hoisted(() => ({ approve: true, approveExclusions: true }))
 vi.mock('@/lib/permissions', async (orig) => {
   const actual = await orig<typeof import('@/lib/permissions')>()
@@ -124,7 +129,7 @@ describe('ScopeEntryDialog on a duplicate', () => {
     )
     expect(screen.getByRole('link', { name: 'Open approvals' })).toHaveAttribute(
       'href',
-      '/scope?tab=approvals'
+      '/scope?view=waiting'
     )
     api.post.mockResolvedValueOnce({ id: 'e1', status: 'active' })
     await user.click(await screen.findByRole('button', { name: 'Approve' }))
@@ -197,7 +202,7 @@ describe('ScopeEntryDialog on a duplicate', () => {
     ).toBeNull()
     expect(screen.getByRole('link', { name: 'Show it' })).toHaveAttribute(
       'href',
-      '/scope?tab=in&q=*.example.com&status=rejected'
+      '/scope?q=*.example.com&status=rejected'
     )
   })
 
@@ -213,7 +218,7 @@ describe('ScopeEntryDialog on a duplicate', () => {
     expect(await screen.findByTestId('scope-existing')).toHaveTextContent('is already in scope.')
     await user.click(screen.getByRole('button', { name: 'Show it' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(show).toHaveBeenCalledWith(expect.stringContaining('tab=in'))
+    expect(show).toHaveBeenCalledWith('/scope?q=*.example.com')
   })
 
   it('another error keeps the plain message', async () => {

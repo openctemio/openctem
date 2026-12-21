@@ -1,0 +1,176 @@
+package handler
+
+// The assistant's registry view acts with exactly the asking person's
+// permissions (docs/architecture/ai-assistant.md): only the person's own
+// session may call it, only read tools are in it, the permission is checked
+// on the context of each call, the tenant is the session's, and the
+// administrator bypass is the session's own, never a delegated credential's.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+const (
+	stTenant = "11111111-1111-1111-1111-111111111111"
+	stUser   = "22222222-2222-2222-2222-222222222222"
+)
+
+// stRecorder records what an executor saw.
+type stRecorder struct {
+	tenant string
+	user   string
+	admin  bool
+	calls  int
+}
+
+func newSessionToolsHandler(rec *stRecorder) *MCPHandler {
+	read := func(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
+		rec.calls++
+		rec.tenant, rec.user, rec.admin = tenantID, actingUser(ctx), callerIsAdmin(ctx)
+		return map[string]any{"ok": true, "title": "text\u202ewith a hidden control"}, nil
+	}
+	return &MCPHandler{
+		logger: logger.NewNop(),
+		tools: []mcpTool{
+			{Name: "read_it", RequiredPerm: "findings:read", call: read},
+			{Name: "write_it", RequiredPerm: "findings:read", Write: true, call: read},
+			{Name: "propose_it", RequiredPerm: "findings:read", Propose: true, call: read},
+		},
+	}
+}
+
+func sessionCtx(admin bool, perms ...string) context.Context {
+	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, stTenant)
+	ctx = context.WithValue(ctx, middleware.UserIDKey, stUser)
+	ctx = context.WithValue(ctx, middleware.AuthProviderKey, middleware.AuthProviderLocal)
+	ctx = context.WithValue(ctx, middleware.IsAdminKey, admin)
+	return context.WithValue(ctx, middleware.FetchedPermissionsKey, perms)
+}
+
+func TestSessionTools_ReadToolAsThePerson(t *testing.T) {
+	rec := &stRecorder{}
+	h := newSessionToolsHandler(rec)
+	tools := h.SessionTools(httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", nil))
+
+	res := tools.Call(sessionCtx(false, "findings:read"), "read_it", nil)
+	if res.Failed() {
+		t.Fatalf("read refused: %+v", res)
+	}
+	if rec.tenant != stTenant || rec.user != stUser || rec.admin {
+		t.Fatalf("executor saw tenant=%q user=%q admin=%v", rec.tenant, rec.user, rec.admin)
+	}
+	if strings.Contains(res.Text, "\u202e") {
+		t.Fatalf("result not guarded: %q", res.Text)
+	}
+
+	// An administrator's session passes the bypass its REST request has.
+	if res := tools.Call(sessionCtx(true), "read_it", nil); res.Failed() || !rec.admin {
+		t.Fatalf("admin session: %+v admin=%v", res, rec.admin)
+	}
+}
+
+func TestSessionTools_OnlyReadTools(t *testing.T) {
+	rec := &stRecorder{}
+	h := newSessionToolsHandler(rec)
+	tools := h.SessionTools(nil)
+	ctx := sessionCtx(true)
+
+	for _, name := range []string{"write_it", "propose_it", "no_such_tool"} {
+		if res := tools.Call(ctx, name, nil); res.ErrorCode != SessionToolUnknown {
+			t.Fatalf("%s: want %s, got %+v", name, SessionToolUnknown, res)
+		}
+	}
+	if rec.calls != 0 {
+		t.Fatalf("a refused tool ran %d times", rec.calls)
+	}
+	list := tools.List(ctx)
+	if len(list) != 1 || list[0].Name != "read_it" {
+		t.Fatalf("listed %+v, want read_it only", list)
+	}
+}
+
+func TestSessionTools_PermissionCheckedOnEachCall(t *testing.T) {
+	rec := &stRecorder{}
+	tools := newSessionToolsHandler(rec).SessionTools(nil)
+
+	if res := tools.Call(sessionCtx(false, "findings:read"), "read_it", nil); res.Failed() {
+		t.Fatalf("first call refused: %+v", res)
+	}
+	// The permission is revoked between two calls of one conversation: the
+	// context of the next call carries the refreshed set.
+	res := tools.Call(sessionCtx(false), "read_it", nil)
+	if res.ErrorCode != mcpErrPermissionDenied {
+		t.Fatalf("revoked permission: want %s, got %+v", mcpErrPermissionDenied, res)
+	}
+	if rec.calls != 1 {
+		t.Fatalf("executor ran %d times, want 1", rec.calls)
+	}
+	if got := tools.List(sessionCtx(false)); len(got) != 0 {
+		t.Fatalf("a tool without its permission is listed: %+v", got)
+	}
+}
+
+func TestSessionTools_RefusesDelegatedCredentials(t *testing.T) {
+	rec := &stRecorder{}
+	tools := newSessionToolsHandler(rec).SessionTools(nil)
+	for _, provider := range []string{middleware.AuthProviderAPIKey, middleware.AuthProviderMCPOAuth} {
+		ctx := context.WithValue(sessionCtx(true, "findings:read"), middleware.AuthProviderKey, provider)
+		if res := tools.Call(ctx, "read_it", nil); res.ErrorCode != SessionToolNotSession {
+			t.Fatalf("%s: want %s, got %+v", provider, SessionToolNotSession, res)
+		}
+		if len(tools.List(ctx)) != 0 {
+			t.Fatalf("%s: tools listed for a delegated credential", provider)
+		}
+	}
+	// No user or no tenant: refused.
+	noUser := context.WithValue(sessionCtx(true), middleware.UserIDKey, "")
+	noTenant := context.WithValue(sessionCtx(true), middleware.TenantIDKey, "")
+	for _, ctx := range []context.Context{noUser, noTenant} {
+		if res := tools.Call(ctx, "read_it", nil); res.ErrorCode != SessionToolNotSession {
+			t.Fatalf("want %s, got %+v", SessionToolNotSession, res)
+		}
+	}
+	if rec.calls != 0 {
+		t.Fatalf("executor ran %d times", rec.calls)
+	}
+}
+
+// A delegated credential never gets the administrator bypass, even if the
+// context claims it: the MCP path keeps "never admin" whatever happens.
+func TestCallerIsAdmin_NeverForDelegatedCredentials(t *testing.T) {
+	for _, provider := range []string{middleware.AuthProviderAPIKey, middleware.AuthProviderMCPOAuth} {
+		ctx := context.WithValue(sessionCtx(true), middleware.AuthProviderKey, provider)
+		if callerIsAdmin(ctx) {
+			t.Fatalf("%s: delegated credential got the admin bypass", provider)
+		}
+	}
+	keyCtx := context.WithValue(sessionCtx(true), middleware.APIKeyIDKey, "key-1")
+	if callerIsAdmin(keyCtx) {
+		t.Fatal("an oct_ key context got the admin bypass")
+	}
+	if !callerIsAdmin(sessionCtx(true)) || callerIsAdmin(sessionCtx(false)) {
+		t.Fatal("a session's bypass must be its own IsAdmin")
+	}
+}
+
+// The MCP endpoint keeps refusing an administrator-flagged key context the
+// bypass: the executor sees admin=false.
+func TestMCPToolCall_KeyNeverAdmin(t *testing.T) {
+	rec := &stRecorder{}
+	h := newSessionToolsHandler(rec)
+	ctx := context.WithValue(sessionCtx(true, "findings:read"), middleware.AuthProviderKey, middleware.AuthProviderAPIKey)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_it","arguments":{}}}`
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", strings.NewReader(body)))
+	if rec.calls != 1 || rec.admin {
+		t.Fatalf("calls=%d admin=%v body=%s", rec.calls, rec.admin, w.Body.String())
+	}
+}
