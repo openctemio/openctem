@@ -44,7 +44,7 @@ func (f *fakeConversations) DeleteAll(_ context.Context, c assistantapp.Caller, 
 }
 
 func assistantRequest(method, target, tenantID, userID, provider string) *http.Request {
-	r := httptest.NewRequest(method, target, nil)
+	r := httptest.NewRequestWithContext(context.Background(), method, target, nil)
 	ctx := context.WithValue(r.Context(), middleware.TenantIDKey, tenantID)
 	ctx = context.WithValue(ctx, middleware.UserIDKey, userID)
 	if provider != "" {

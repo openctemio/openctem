@@ -518,7 +518,7 @@
   "serverText.settings.ai_assistant.enabled": "members can now ask the assistant",
   "serverText.settings.ai_assistant.keep_prompts": "the text sent to the AI provider is now kept with each answer",
   "serverText.settings.ai_assistant.limits_raised": "people may now ask more questions",
-  "serverText.settings.ai_assistant.retention_longer": "conversations are now kept {days} days",
+  "serverText.settings.ai_assistant.retention_longer": "conversations are now kept {days, plural, one {# day} other {# days}}",
   "serverText.settings.ai_assistant_widened.body": "{who} changed the assistant settings: {changes}.",
   "serverText.settings.ai_assistant_widened.title": "Assistant settings widened",
   "serverText.settings.ai_auto_triage_widened.body": "{who} changed automatic AI triage: new findings of severity {severities} are now sent to the AI provider without a person asking.",

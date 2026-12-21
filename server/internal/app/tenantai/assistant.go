@@ -180,7 +180,7 @@ func assistantLoosenedMessage(reasons []string, next assistant.Settings) *notifi
 		case assistant.LoosenKeepPrompts:
 			items = append(items, notificationdom.Msg("settings.ai_assistant.keep_prompts"))
 		case assistant.LoosenRetention:
-			items = append(items, notificationdom.Msg("settings.ai_assistant.retention_longer", "days", fmt.Sprint(next.RetentionDays)))
+			items = append(items, notificationdom.Msg("settings.ai_assistant.retention_longer", "days", next.RetentionDays))
 		case assistant.LoosenLimits:
 			items = append(items, notificationdom.Msg("settings.ai_assistant.limits_raised"))
 		}

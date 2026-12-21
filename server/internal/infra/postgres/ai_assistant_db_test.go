@@ -28,7 +28,7 @@ func TestAIAssistantRepository_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = raw.Close() })
-	if err := raw.Ping(); err != nil {
+	if err := raw.PingContext(context.Background()); err != nil {
 		testdb.Skipf(t, "cannot reach DATABASE_URL: %v", err)
 	}
 	ctx := context.Background()
