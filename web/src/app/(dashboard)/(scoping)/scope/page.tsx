@@ -309,6 +309,7 @@ export default function ScopePage() {
                 activeProof={settings?.active_proof}
                 canAdd={canAdd}
                 onAdd={() => setAddOpen(true)}
+                onExclude={canWrite ? () => openExclude(true) : undefined}
               />
             }
           />
