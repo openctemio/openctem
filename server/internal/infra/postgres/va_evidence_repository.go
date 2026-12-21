@@ -23,6 +23,9 @@ type VAEvidenceRepository struct {
 	db *DB
 }
 
+// vaActorIntegration is the actor type of a close its source asserted.
+const vaActorIntegration = "integration"
+
 // NewVAEvidenceRepository creates the repository.
 func NewVAEvidenceRepository(db *DB) *VAEvidenceRepository { return &VAEvidenceRepository{db: db} }
 
@@ -311,7 +314,7 @@ func (r *VAEvidenceRepository) FindingFactsFor(ctx context.Context, tenantID sha
 // host check and command; the same evaluation again adds nothing).
 func (r *VAEvidenceRepository) RecordFindingChecks(ctx context.Context, tenantID shared.ID, tool string, trig vaevidence.Trigger,
 	commandID *shared.ID, results []vaevidence.Result) error {
-	cmd := "00000000-0000-0000-0000-000000000000"
+	cmd := uuidBeforeAll // no command
 	if commandID != nil && !commandID.IsZero() {
 		cmd = commandID.String()
 	}
@@ -377,12 +380,12 @@ func (r *VAEvidenceRepository) ResolveVerified(ctx context.Context, tenantID sha
 	for i, id := range ids {
 		idStrs[i] = id.String()
 	}
-	t := findingTransition{ActivityType: "auto_resolved", Source: "auto", Reason: "not_found_on_rescan", ActorType: "scanner",
+	t := findingTransition{ActivityType: "auto_resolved", Source: fileCloseSource, Reason: "not_found_on_rescan", ActorType: "scanner",
 		ActorName: "system: rescan", Message: "Not found on rescan: the scan finished, the host answered and the check ran",
 		Changes: map[string]any{"scanner": tool}}
 	verification := "covered_scan"
 	if trig == vaevidence.TriggerMitigated {
-		t = findingTransition{ActivityType: "auto_resolved", Source: "auto", Reason: "source_mitigated", ActorType: "integration",
+		t = findingTransition{ActivityType: "auto_resolved", Source: fileCloseSource, Reason: "source_mitigated", ActorType: vaActorIntegration,
 			ActorName: "system: source reported mitigated", Message: "Its source reported it mitigated, confirmed by its scan of the host",
 			Changes: map[string]any{"scanner": tool}}
 		verification = "source_reported"

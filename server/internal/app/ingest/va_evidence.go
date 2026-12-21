@@ -44,6 +44,14 @@ import (
 )
 
 // vaEvidenceTools are the tools whose findings close only by evidence.
+// Repeated keys and values of this file.
+const (
+	vaProtoTCP      = "tcp"
+	vaKeyObservedAt = "observed_at"
+	vaKeyScanID     = "scan_id"
+	vaKeyCount      = "count"
+)
+
 var vaEvidenceTools = map[string]bool{"tenable_sc": true}
 
 // IsVAEvidenceTool reports whether a tool's findings close only by evidence.
@@ -186,7 +194,7 @@ func (r *vaReport) key(fingerprint string, f *ctis.Finding) (vaevidence.Key, boo
 	if n := f.Network; n != nil && n.Port > 0 && n.Port <= 65535 {
 		k.Port, k.Proto = n.Port, strings.ToLower(string(n.Transport))
 		if k.Proto == "" {
-			k.Proto = "tcp"
+			k.Proto = vaProtoTCP
 		}
 	}
 	k.PluginType = strings.ToLower(vaText(vaString(f.Properties[vaPluginTypeProperty])))
@@ -521,8 +529,8 @@ func (s *Service) proposeVA(ctx context.Context, tenantID, commandID shared.ID, 
 		return
 	}
 	at := time.Now().UTC()
-	evidence := map[string]any{"source": "connector", evidenceTool: tool, "command_id": commandID.String(),
-		"verified_by": "host_check", "observed_at": at.Format(time.RFC3339)}
+	evidence := map[string]any{"source": "connector", evidenceTool: tool, keyCommandID: commandID.String(),
+		"verified_by": "host_check", vaKeyObservedAt: at.Format(time.RFC3339)}
 	recs := make([]vulnerability.ClosureProposalRecord, len(ids))
 	for i, id := range ids {
 		recs[i] = vulnerability.ClosureProposalRecord{FindingID: id, Method: method, Evidence: evidence, EvidenceAt: at}
@@ -561,7 +569,7 @@ func (s *Service) evaluateVARescan(ctx context.Context, tenantID, commandID shar
 	out := CoverageOutcome{Mode: mode}
 	switch {
 	case mode == CoverageAutoResolveOff:
-		out.Reason = "disabled"
+		out.Reason = coverageDisabled
 		return out
 	case s.vaStore == nil:
 		out.Reason = vaReasonNoStore
@@ -607,7 +615,7 @@ func (s *Service) evaluateVARescan(ctx context.Context, tenantID, commandID shar
 	}
 	q := ingestreport.CoverageQuery{ToolName: tool, CommandID: commandID}
 	out.Held = s.coverageGuard.Holds(len(ev.fixed), len(candidates))
-	ctx = vulnerability.WithTransitionEvidence(ctx, map[string]any{"scanner": tool, "scan_id": commandID.String(), "verified_by": "host_check"})
+	ctx = vulnerability.WithTransitionEvidence(ctx, map[string]any{"scanner": tool, vaKeyScanID: commandID.String(), "verified_by": "host_check"})
 	switch {
 	case out.Held:
 		if mode == CoverageAutoResolveEnforce {
@@ -650,7 +658,7 @@ func (s *Service) auditVAClosed(ctx context.Context, tenantID, commandID shared.
 	event.ResourceName = logValue(tool)
 	event.Message = "findings closed by evidence: a host check proved the check ran and did not find them"
 	event.Metadata = map[string]any{
-		"trigger": trig.Name(), "tool_name": logValue(tool), "count": len(closed), "proposed": proposed,
+		"trigger": trig.Name(), "tool_name": logValue(tool), vaKeyCount: len(closed), "proposed": proposed,
 		auditFindingIDs: listed, auditFindingIDsTruncated: len(closed) > maxAuditedFindingIDs,
 	}
 	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {

@@ -16,7 +16,7 @@ import (
 func vaSeedAsset(t *testing.T, db *sql.DB, tenant shared.ID, name, typ, repo string) shared.ID {
 	t.Helper()
 	id := shared.NewID()
-	if _, err := db.Exec(`INSERT INTO assets (id, tenant_id, name, asset_type, status, criticality, properties)
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO assets (id, tenant_id, name, asset_type, status, criticality, properties)
 		VALUES ($1, $2, $3, $4, 'active', 'medium', jsonb_build_object('tenable_repository_id', $5::text))`,
 		id.String(), tenant.String(), name, typ, repo); err != nil {
 		t.Fatalf("seed asset: %v", err)
@@ -29,7 +29,7 @@ func vaSeedFinding(t *testing.T, db *sql.DB, tenant, asset shared.ID, tool, rule
 	t.Helper()
 	id := shared.NewID()
 	fp := "fp-" + id.String()
-	if _, err := db.Exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, rule_id, message,
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, rule_id, message,
 			severity, status, fingerprint, last_seen_at, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, 'evidence test', 'high', $7, $8, $9, NOW(), NOW())`,
 		id.String(), tenant.String(), asset.String(), source, tool, ruleID, status, fp,
@@ -41,7 +41,7 @@ func vaSeedFinding(t *testing.T, db *sql.DB, tenant, asset shared.ID, tool, rule
 
 func vaStatus(t *testing.T, db *sql.DB, id shared.ID) (status, verification string) {
 	t.Helper()
-	if err := db.QueryRow(`SELECT status, COALESCE(verification, '') FROM findings WHERE id = $1`, id.String()).
+	if err := db.QueryRowContext(context.Background(), `SELECT status, COALESCE(verification, '') FROM findings WHERE id = $1`, id.String()).
 		Scan(&status, &verification); err != nil {
 		t.Fatalf("read finding: %v", err)
 	}
