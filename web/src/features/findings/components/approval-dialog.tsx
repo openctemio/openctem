@@ -67,7 +67,24 @@ interface ApprovalDialogProps {
    * person still picks the reason, edits the note and sends the request.
    */
   initialJustification?: string
+  /**
+   * Sends the request another way than the shared approvals route (a pentest
+   * finding's risk acceptance goes through its campaign's status route,
+   * which checks the campaign role). Answers like the shared route.
+   */
+  submitRequest?: (body: ApprovalRequestBody) => Promise<ApprovalRequestResult | undefined>
 }
+
+/** The body of an approval request. */
+export interface ApprovalRequestBody {
+  requested_status: string
+  justification: string
+  closure_reason: string
+  expires_at?: string
+}
+
+/** What a request answers: a pending request, or one decided alone. */
+export type ApprovalRequestResult = ApiApproval & { single_person?: boolean }
 
 export function ApprovalDialog({
   findingId,
@@ -77,6 +94,7 @@ export function ApprovalDialog({
   onSuccess,
   maxAcceptanceDays,
   initialJustification,
+  submitRequest,
 }: ApprovalDialogProps) {
   const { t } = useTranslation()
   // How a request of this status would be decided now: the tier and why, who
@@ -115,7 +133,9 @@ export function ApprovalDialog({
   // An accepted risk always ends: 90 days ahead unless changed, at most a year.
   const [expiresAt, setExpiresAt] = useState(() => acceptanceDate(defaultDays))
   const [step, setStep] = useState<'input' | 'confirm'>('input')
-  const { trigger: requestApproval, isMutating } = useRequestApproval(findingId)
+  const { trigger: requestApproval, isMutating: requesting } = useRequestApproval(findingId)
+  const [sending, setSending] = useState(false)
+  const isMutating = requesting || sending
   // The organization's false-positive or risk acceptance level may let a
   // person with approval permission decide alone.
   const isAccepted = targetStatus === 'accepted'
@@ -188,14 +208,18 @@ export function ApprovalDialog({
     }
 
     try {
-      const result = await requestApproval({
+      const body: ApprovalRequestBody = {
         requested_status: targetStatus,
         justification: justification.trim(),
         closure_reason: reason,
         ...(showExpiryPicker && expiresAt
           ? { expires_at: new Date(`${expiresAt}T00:00:00`).toISOString() }
           : {}),
-      })
+      }
+      setSending(true)
+      const result = submitRequest
+        ? await submitRequest(body).finally(() => setSending(false))
+        : await requestApproval(body).finally(() => setSending(false))
       writeLastReason(targetStatus, reason)
       const appliedAlone =
         (result as { status?: string; single_person?: boolean } | undefined)?.single_person === true

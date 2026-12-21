@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // =============================================================================
@@ -190,10 +191,8 @@ func TestPentestStatusTransitionRoles_AllowedTransitions(t *testing.T) {
 		{"lead: draft→confirmed", "draft", "confirmed", pentest.CampaignRoleLead},
 		{"lead: draft→in_review", "draft", "in_review", pentest.CampaignRoleLead},
 		{"lead: draft→false_positive", "draft", "false_positive", pentest.CampaignRoleLead},
-		{"lead: draft→accepted", "draft", "accepted", pentest.CampaignRoleLead},
 		{"lead: in_review→confirmed", "in_review", "confirmed", pentest.CampaignRoleLead},
 		{"lead: in_review→false_positive", "in_review", "false_positive", pentest.CampaignRoleLead},
-		{"lead: in_review→accepted", "in_review", "accepted", pentest.CampaignRoleLead},
 		{"lead: confirmed→in_progress", "confirmed", "in_progress", pentest.CampaignRoleLead},
 		{"lead: confirmed→false_positive", "confirmed", "false_positive", pentest.CampaignRoleLead},
 		{"lead: confirmed→accepted", "confirmed", "accepted", pentest.CampaignRoleLead},
@@ -256,6 +255,11 @@ func TestPentestStatusTransitionRoles_DeniedTransitions(t *testing.T) {
 		{"tester: draft→false_positive DENIED", "draft", "false_positive", pentest.CampaignRoleTester},
 		{"tester: confirmed→false_positive DENIED", "confirmed", "false_positive", pentest.CampaignRoleTester},
 		{"tester: confirmed→accepted DENIED", "confirmed", "accepted", pentest.CampaignRoleTester},
+		{"client: confirmed→accepted DENIED", "confirmed", "accepted", pentest.CampaignRoleClient},
+		{"observer: confirmed→accepted DENIED", "confirmed", "accepted", pentest.CampaignRoleObserver},
+		// A draft or a finding in review is not a risk to accept yet.
+		{"lead: draft→accepted DENIED (unpublished)", "draft", "accepted", pentest.CampaignRoleLead},
+		{"lead: in_review→accepted DENIED (unpublished)", "in_review", "accepted", pentest.CampaignRoleLead},
 		{"tester: resolved→in_progress DENIED", "resolved", "in_progress", pentest.CampaignRoleTester},
 		{"tester: false_positive→draft DENIED", "false_positive", "draft", pentest.CampaignRoleTester},
 		{"tester: accepted→draft DENIED", "accepted", "draft", pentest.CampaignRoleTester},
@@ -613,46 +617,54 @@ func TestCTEMStatusMapping_UnknownStatus(t *testing.T) {
 // 9. Scope Validation (6.18, E25)
 // =============================================================================
 
-func TestValidateFindingScope_InScope(t *testing.T) {
-	assetID := shared.NewID()
-	scopeAssetIDs := []string{assetID.String(), shared.NewID().String()}
-
-	warning := pentest.ValidateFindingScope(scopeAssetIDs, nil, assetID.String())
-	assert.Empty(t, warning, "asset in scope → no warning")
+func TestOutsideCampaignScope_DirectAsset(t *testing.T) {
+	assetID := shared.NewID().String()
+	assert.False(t, pentest.OutsideCampaignScope([]string{assetID, shared.NewID().String()}, nil, assetID, false),
+		"a direct asset of the campaign is in scope")
 }
 
-func TestValidateFindingScope_OutOfScope(t *testing.T) {
-	assetID := shared.NewID()
-	scopeAssetIDs := []string{shared.NewID().String()}
-
-	// E25: Allowed but with warning
-	warning := pentest.ValidateFindingScope(scopeAssetIDs, nil, assetID.String())
-	assert.NotEmpty(t, warning, "E25: asset not in scope → warning")
+func TestOutsideCampaignScope_OtherAsset(t *testing.T) {
+	assert.True(t, pentest.OutsideCampaignScope([]string{shared.NewID().String()}, nil, shared.NewID().String(), false),
+		"an asset that is neither listed nor in a group is flagged")
 }
 
-func TestValidateFindingScope_NoScopeDefined(t *testing.T) {
-	assetID := shared.NewID()
-	// No scope = no validation = no warning
-	warning := pentest.ValidateFindingScope(nil, nil, assetID.String())
-	assert.Empty(t, warning, "no scope defined → skip validation")
+func TestOutsideCampaignScope_NoScopeFlagsNothing(t *testing.T) {
+	assert.False(t, pentest.OutsideCampaignScope(nil, nil, shared.NewID().String(), false))
+	assert.False(t, pentest.OutsideCampaignScope([]string{}, []string{}, shared.NewID().String(), false))
 }
 
-func TestValidateFindingScope_EmptyScope(t *testing.T) {
-	assetID := shared.NewID()
-	// Empty arrays = no scope defined
-	warning := pentest.ValidateFindingScope([]string{}, []string{}, assetID.String())
-	assert.Empty(t, warning, "empty scope arrays → skip validation")
+func TestOutsideCampaignScope_GroupMembership(t *testing.T) {
+	groups := []string{shared.NewID().String()}
+	asset := shared.NewID().String()
+	assert.False(t, pentest.OutsideCampaignScope(nil, groups, asset, true), "a member of a campaign group is in scope")
+	assert.True(t, pentest.OutsideCampaignScope(nil, groups, asset, false), "not a member of any campaign group: flagged")
 }
 
-func TestValidateFindingScope_InAssetGroup(t *testing.T) {
-	assetID := shared.NewID()
-	groupID := shared.NewID()
+func TestOutsideCampaignScope_NoAssetFlagsNothing(t *testing.T) {
+	assert.False(t, pentest.OutsideCampaignScope([]string{shared.NewID().String()}, nil, "", false),
+		"free-text targets cannot be compared")
+}
 
-	// Asset not in direct scope but in a group
-	// Scope validation only checks assetIDs (group membership checked elsewhere)
-	// If only groups defined (no assetIDs), skip direct asset check
-	warning := pentest.ValidateFindingScope(nil, []string{groupID.String()}, assetID.String())
-	assert.Empty(t, warning, "only groups defined → skip direct asset check")
+func TestCanRequestRiskAcceptance_PublishedOpenOnly(t *testing.T) {
+	for st, want := range map[vulnerability.FindingStatus]bool{
+		vulnerability.FindingStatusDraft:         false,
+		vulnerability.FindingStatusInReview:      false,
+		vulnerability.FindingStatusConfirmed:     true,
+		vulnerability.FindingStatusInProgress:    true,
+		vulnerability.FindingStatusFixApplied:    true,
+		vulnerability.FindingStatusResolved:      false,
+		vulnerability.FindingStatusFalsePositive: false,
+		vulnerability.FindingStatusAccepted:      false,
+		vulnerability.FindingStatusDuplicate:     false,
+	} {
+		assert.Equal(t, want, pentest.CanRequestRiskAcceptance(st), "status %s", st)
+	}
+	for role, want := range map[pentest.CampaignRole]bool{
+		pentest.CampaignRoleLead: true, pentest.CampaignRoleReviewer: true,
+		pentest.CampaignRoleTester: false, pentest.CampaignRoleObserver: false, pentest.CampaignRoleClient: false,
+	} {
+		assert.Equal(t, want, role.CanAcceptRisk(), "role %s", role)
+	}
 }
 
 // =============================================================================
