@@ -20,6 +20,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState, RelativeTime } from '@/features/shared'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { SettingsBlock } from '@/features/shared/components/settings-fields'
 import { SettingsSection } from '@/features/shared/components/settings-section'
@@ -58,6 +59,8 @@ interface ProxyRow {
   username: string
   password: string
   passwordSet: boolean
+  /** The saved address: a test sends the saved password only there. */
+  savedUrl: string
   clear: boolean
 }
 
@@ -155,6 +158,7 @@ export function OutboundConnectionsPanel({
   onSaved,
 }: OutboundConnectionsPanelProps) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const id = useId()
 
   const initial = useMemo(() => {
@@ -167,6 +171,7 @@ export function OutboundConnectionsPanel({
       username: p.username ?? '',
       password: '',
       passwordSet: p.password_set,
+      savedUrl: p.url,
       clear: false,
     }))
     if (!rows.some((r) => r.id === MAIN)) {
@@ -177,6 +182,7 @@ export function OutboundConnectionsPanel({
         username: '',
         password: '',
         passwordSet: false,
+        savedUrl: '',
         clear: false,
       })
     }
@@ -252,6 +258,7 @@ export function OutboundConnectionsPanel({
         username: '',
         password: '',
         passwordSet: false,
+        savedUrl: '',
         clear: false,
       },
     ])
@@ -488,7 +495,7 @@ export function OutboundConnectionsPanel({
             value={noProxy}
             onChange={setNoProxy}
             canEdit={canEdit}
-            placeholder={'git.example.com\n.internal.example.com'}
+            placeholder={example('git.example.com\n.internal.example.com')}
           />
           <ListField
             id={`${id}-lookup`}
@@ -500,7 +507,7 @@ export function OutboundConnectionsPanel({
             value={lookup}
             onChange={setLookup}
             canEdit={canEdit}
-            placeholder={'gitlab.example.com\n*.example.net'}
+            placeholder={example('gitlab.example.com\n*.example.net')}
           />
           <ListField
             id={`${id}-ca`}
@@ -512,7 +519,7 @@ export function OutboundConnectionsPanel({
             value={ca}
             onChange={setCa}
             canEdit={canEdit}
-            placeholder="-----BEGIN CERTIFICATE-----"
+            placeholder={example('-----BEGIN CERTIFICATE-----')}
             mono
           />
           {settings.ca_certs.length > 0 && (
@@ -570,6 +577,9 @@ function ProxyFields({
   t: TFn
 }) {
   const id = useId()
+  const example = useExamplePlaceholder()
+  const moved =
+    row.passwordSet && !row.clear && row.password === '' && row.url.trim() !== row.savedUrl
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <div className="space-y-1.5 sm:col-span-3">
@@ -579,7 +589,7 @@ function ProxyFields({
           value={row.url}
           onChange={(e) => onChange({ url: e.target.value })}
           disabled={!canEdit}
-          placeholder="http://proxy.example.com:3128"
+          placeholder={example('http://proxy.example.com:3128')}
           autoComplete="off"
           spellCheck={false}
           className="font-mono"
@@ -617,6 +627,14 @@ function ProxyFields({
             </Button>
           )}
         </div>
+        {moved && (
+          <p className="text-cap text-muted-foreground">
+            {t(
+              'admin.outbound.passwordMoved',
+              'Type the password again to test the new address. A test never sends the saved one there.'
+            )}
+          </p>
+        )}
       </div>
     </div>
   )

@@ -1851,6 +1851,7 @@
   "admin.outbound.pageDescription": "How the platform reaches code hosts, AI providers, Jira, webhooks and feeds.",
   "admin.outbound.pageTitle": "Outbound connections",
   "admin.outbound.passwordClear": "Remove",
+  "admin.outbound.passwordMoved": "Type the password again to test the new address. A test never sends the saved one there.",
   "admin.outbound.passwordSet": "Set. Type to replace.",
   "admin.outbound.problem.blocked": "The address is blocked: it is on the platform’s own network or a private range that is not opened.",
   "admin.outbound.problem.dns": "This server cannot look up the name. Use a proxy, or check the server’s DNS.",

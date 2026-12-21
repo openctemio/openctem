@@ -1851,6 +1851,7 @@
   "admin.outbound.pageDescription": "Cách nền tảng kết nối tới máy chủ mã nguồn, nhà cung cấp AI, Jira, webhook và các nguồn dữ liệu.",
   "admin.outbound.pageTitle": "Kết nối ra ngoài",
   "admin.outbound.passwordClear": "Xóa",
+  "admin.outbound.passwordMoved": "Nhập lại mật khẩu để thử địa chỉ mới. Lần thử không gửi mật khẩu đã lưu tới đó.",
   "admin.outbound.passwordSet": "Đã đặt. Nhập để thay.",
   "admin.outbound.problem.blocked": "Địa chỉ bị chặn: nó thuộc mạng riêng của nền tảng hoặc một dải riêng chưa được mở.",
   "admin.outbound.problem.dns": "Máy chủ này không tra được tên miền. Hãy dùng proxy hoặc kiểm tra DNS của máy chủ.",

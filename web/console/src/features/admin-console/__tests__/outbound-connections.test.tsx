@@ -94,7 +94,7 @@ describe('outbound connections', () => {
     )
   })
 
-  it('never shows a saved password, only that one is set', () => {
+  it('never shows a saved password, and asks for it again when the address moves', async () => {
     render(
       <OutboundConnectionsPanel
         settings={{
@@ -117,6 +117,11 @@ describe('outbound connections', () => {
     const pw = screen.getByLabelText('Password') as HTMLInputElement
     expect(pw.value).toBe('')
     expect(pw.placeholder).toBe('Set. Type to replace.')
+    expect(screen.queryByText(/Type the password again/)).toBeNull()
+    await userEvent.type(screen.getByLabelText('Proxy address'), '0')
+    expect(screen.getByText(/Type the password again/)).toBeInTheDocument()
+    await userEvent.type(pw, 'new')
+    expect(screen.queryByText(/Type the password again/)).toBeNull()
   })
 
   it('tests a type and names the fix', async () => {
