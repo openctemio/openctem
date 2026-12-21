@@ -1509,7 +1509,7 @@ can hold `packages: write` without such a guard.
 2. `contract` (its own job, `contents: read` only) generates the contract files
    the web images compile against and hands them over as an artifact.
 3. Missing images build in a matrix (api, and web + console in one
-   job). Inside a lock (job concurrency keyed by image group and key) the job
+   job). Inside a lock (job concurrency keyed by image group, key and commit: GitHub cancels all but one waiting job of a group) the job
    checks again, so two workflows racing on one key build once. The build uses
    buildx with the registry cache `ci-images/<image>:buildcache`, written by
    pushes to `develop` only (never by a merge-queue run), and kept in the
