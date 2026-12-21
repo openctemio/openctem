@@ -319,7 +319,7 @@ hierarchy.
 
 One read gives every reason's count (`validate_primary`, `decide_monitoring`,
 `unscanned`, `no_owner`, `context`, `missing_details`, `missing_link`,
-`relationships`, `duplicates`, each `{count, capped}`), for the tab's number,
+`owner_not_confirmed` (see [owner-confirmation.md](owner-confirmation.md)), `relationships`, `duplicates`, each `{count, capped}`), for the tab's number,
 the "N reasons need work" line and the reasons list, plus the inventory health
 figure `not_seen_lately` (stale assets; see
 [inventory-health.md](inventory-health.md)). Same permission as the asset list

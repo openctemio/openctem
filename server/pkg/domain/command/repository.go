@@ -84,11 +84,6 @@ type Repository interface {
 	// Returns the number of jobs updated.
 	UpdateQueuePriorities(ctx context.Context) (int64, error)
 
-	// RecoverStuckJobs returns stuck jobs to the queue.
-	// A job is stuck if it's assigned but the sensor is offline or hasn't progressed.
-	// Returns the number of jobs recovered.
-	RecoverStuckJobs(ctx context.Context, stuckThresholdMinutes int, maxRetries int) (int64, error)
-
 	// FindQueueExpiredPlatformJobs returns platform jobs that have waited in the
 	// queue longer than maxQueueMinutes.
 	//
@@ -111,11 +106,6 @@ type Repository interface {
 	// ==========================================================================
 	// Tenant Command Recovery Methods
 	// ==========================================================================
-
-	// RecoverStuckTenantCommands returns stuck tenant commands to the pool.
-	// A command is stuck if it's assigned to an offline sensor or hasn't been picked up.
-	// Returns the number of commands recovered.
-	RecoverStuckTenantCommands(ctx context.Context, stuckThresholdMinutes int, maxRetries int) (int64, error)
 
 	// ReleasePendingFromUnavailableSensors unpins pending scan work that was
 	// routed to a sensor which is now offline or no longer active, so another

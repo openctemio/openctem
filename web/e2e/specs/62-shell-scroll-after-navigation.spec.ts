@@ -11,9 +11,7 @@ import { test, expect } from '../fixtures/authenticated-page'
  * have no ancestor of the page scroller that can scroll.
  */
 
-const LISTS = [
-  { path: '/findings', views: /findings views/i },
-] as const
+const LISTS = [{ path: '/findings', views: /findings views/i }] as const
 
 async function readShell(page: Page) {
   return page.evaluate(() => {
