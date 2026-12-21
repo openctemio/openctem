@@ -84,5 +84,20 @@ unset PRECHECK_REMOTE PRECHECK_LOCAL_LOCK
 printf 'package pkg\nfunc (\n' > "$t/main/server/new.go"
 git -C "$t/main" commit -qam "unparsable"
 run fail "gofmt cannot parse a file" ""
+
+# A pushed branch that is behind its base but merges cleanly is checked as it
+# is: the API lint must compare with the merge base, not the base's newer tip
+# (otherwise lines the base changed since count as the branch's new code).
+git -C "$t/main" push -q origin feature
+mb=$(git -C "$t/main" rev-parse HEAD~2)
+git -C "$t/main" checkout -q develop
+printf 'package pkg\n\nvar later = 1\n' > "$t/main/server/later.go"
+git -C "$t/main" add server/later.go && git -C "$t/main" commit -q -m "base moves on" && git -C "$t/main" push -q origin develop
+git -C "$t/main" checkout -q feature
+git -C "$t/main" revert --no-edit HEAD >/dev/null && git -C "$t/main" push -q origin feature
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s/make.args"\n' "$t" > "$t/bin/make"
+run ok "behind but clean: checked as it is" ""
+if grep -qx "BASE_REF=$mb" "$t/make.args"; then echo "ok:   api lint compares with the merge base"; pass=$((pass + 1));
+else echo "FAIL: api lint compares with the merge base (got: $(tr '\n' ' ' < "$t/make.args"))"; failed=$((failed + 1)); fi
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]
