@@ -2,10 +2,8 @@
 
 The source for how the console words things. Section 10 of
 [`ui-style-contract.md`](../ui-style-contract.md) ("Words and decoration")
-holds the rules; this page holds the tables they point to. `scripts/check-copy.mjs`
-enforces the budgets and the banned forms on every added or changed English
-string, and `scripts/copy-debt.json` counts the older strings that still break
-them (the counts only go down).
+holds the rules; this page holds the tables they point to. The copy check
+(`scripts/check-copy.mjs`) runs on every added or changed English string.
 
 ## Word budgets
 
