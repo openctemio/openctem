@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/businessunit"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -169,19 +167,9 @@ func (h *BusinessUnitHandler) handleError(w http.ResponseWriter, err error) {
 	if writeUniqueConflict(w, err) {
 		return
 	}
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("business unit").WriteJSON(w)
-	case errors.Is(err, asset.ErrBusinessContextForbidden):
-		apierror.Forbidden(msgBusinessContextForbidden).WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("this unit holds assets outside your data scope").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("business unit error", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("internal error").WriteJSON(w)
-	}
+	// Not found answers with the resource name; a refused change (permission,
+	// data scope) or an invalid input with the service's own sentence.
+	apierror.WriteServiceError(w, h.logger, err, "business unit")
 }
 
 type CreateBURequest struct {

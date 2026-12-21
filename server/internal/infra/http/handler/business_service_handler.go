@@ -415,7 +415,7 @@ func (h *BusinessServiceHandler) Update(w http.ResponseWriter, r *http.Request) 
 	// Criticality reaches every linked asset: changing it needs the
 	// permission that changes priority inputs, and lowering it a reason.
 	if err := assetapp.CheckContextChange(canChangeBusinessContext(r), before.Criticality, req.Criticality, req.Reason); err != nil {
-		writeContextChangeError(w, err)
+		writeContextChangeError(w, h.logger, err)
 		return
 	}
 	scope, err := h.readerScope(r, tenantID)
@@ -732,24 +732,11 @@ func (h *BusinessServiceHandler) loadServiceForAudit(ctx context.Context, tenant
 }
 
 // writeContextChangeError answers a refused business-context change: 403
-// without the permission, 400 without a reason.
-func writeContextChangeError(w http.ResponseWriter, err error) {
-	if errors.Is(err, shared.ErrForbidden) {
-		apierror.Forbidden(msgBusinessContextForbidden).WriteJSON(w)
-		return
-	}
-	if errors.Is(err, assetapp.ErrReasonRequired) {
-		apierror.BadRequest(msgReasonRequired).WriteJSON(w)
-		return
-	}
-	apierror.BadRequest("invalid request").WriteJSON(w)
+// without the permission, 400 without a reason, each with the service's
+// own sentence.
+func writeContextChangeError(w http.ResponseWriter, log *logger.Logger, err error) {
+	apierror.WriteServiceError(w, log, err, "business service")
 }
-
-// Fixed texts for a refused business-context change.
-const (
-	msgBusinessContextForbidden = "changing criticality, placement or assets of a business unit or service needs the permission to manage priority rules"
-	msgReasonRequired           = "a reason is required to lower criticality"
-)
 
 // BusinessServiceResponse is the JSON response for a business service.
 type BusinessServiceResponse struct {
