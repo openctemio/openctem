@@ -136,7 +136,8 @@ import { InventoryAddFilter, InventoryFilterBar } from './inventory-filter-bar'
 import { InventoryProviderChip } from './inventory-provider-chip'
 import { inventoryChips } from '../../lib/inventory-chips'
 import { propertyLabel as attributeLabel } from '@/features/asset-types/lib/property-schema'
-import { inventoryLenses, lensCounts } from '../../lib/inventory-lenses'
+import { activeLens, inventoryLenses, lensCounts } from '../../lib/inventory-lenses'
+import { InventoryLensSelect } from './inventory-lens-select'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 
 /** Translate the inventory filter model into the useAssets query shape. */
@@ -759,7 +760,15 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   // lens, else every asset. "Modified" says the filter differs from that view
   // (a saved view changed, or filters added to a built-in one); Reset goes
   // back to it. Saving is in the Views menu, on the chips row on a phone.
-  const viewTitle = activeView?.name ?? scopeLabel ?? t('assets.quickView.all', 'All assets')
+  // "Other" (the types outside every lens) is a lens of the bar too: it names the list.
+  const otherLabel =
+    !typeView &&
+    !filters.lens &&
+    activeLens(filters, lensCounts(registry, stats.byTypeSubType)) === 'other'
+      ? t('assets.lens.other', 'Other')
+      : undefined
+  const viewTitle =
+    activeView?.name ?? scopeLabel ?? otherLabel ?? t('assets.quickView.all', 'All assets')
   const titleModified = activeView ? viewModified : activeCount > 0 || Boolean(filters.search)
   const resetView = () => (activeView ? void discardViewChanges() : clearAll())
   // Save view opens the one save dialog, which the Views menu owns (anyone
@@ -1120,6 +1129,13 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                       stats={scopeLabel ? typeStats : stats}
                       onChange={setFilters}
                       onOpenChange={(open) => open && setFacetsWanted(true)}
+                    />
+                    <InventoryLensSelect
+                      registry={registry}
+                      total={stats.total}
+                      byTypeSubType={stats.byTypeSubType}
+                      filters={filters}
+                      onChange={setFilters}
                     />
                   </>
                 }

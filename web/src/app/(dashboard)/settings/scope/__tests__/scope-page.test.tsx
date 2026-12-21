@@ -21,6 +21,14 @@ vi.mock('@/features/scope', () => ({
 vi.mock('@/features/scope/components/scope-settings-form', () => ({
   ScopeSettingsForm: () => <div data-testid="scope-form" />,
 }))
+// Proved domains: the attack surface module's panel, shown when the module is on.
+const modules = vi.hoisted(() => ({ attackSurface: true }))
+vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
+  useModuleEnabled: (id: string) => id === 'attack_surface' && modules.attackSurface,
+}))
+vi.mock('@/features/attack-surface/components/easm-domain-proof', () => ({
+  EASMDomainProofPanel: () => <div data-testid="proved-domains" />,
+}))
 const perms = vi.hoisted(() => ({ approve: true }))
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),
@@ -34,6 +42,7 @@ beforeEach(() => {
   state.error = undefined
   state.isLoading = false
   perms.approve = true
+  modules.attackSurface = true
   mutate.mockReset()
 })
 
@@ -70,5 +79,16 @@ describe('/settings/scope', () => {
     state.data = { one_off_targets: 'admins' }
     render(<ScopeSettingsPage />)
     expect(screen.queryByText(/View only/)).not.toBeInTheDocument()
+  })
+
+  it('shows Proved domains under the policy only with the attack surface module', () => {
+    state.data = { one_off_targets: 'admins' }
+    const { unmount } = render(<ScopeSettingsPage />)
+    expect(screen.getByTestId('proved-domains')).toBeInTheDocument()
+    expect(screen.getByText('Proved domains')).toBeInTheDocument()
+    unmount()
+    modules.attackSurface = false
+    render(<ScopeSettingsPage />)
+    expect(screen.queryByTestId('proved-domains')).not.toBeInTheDocument()
   })
 })

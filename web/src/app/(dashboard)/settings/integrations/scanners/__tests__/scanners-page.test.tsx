@@ -13,6 +13,10 @@ import { TENABLE_CONNECTOR_ENABLED } from '@/features/integrations/config/featur
 
 const mockUseIntegrations = vi.fn()
 
+vi.mock('@/features/integrations/components/scanners/defectdojo-sync-card', () => ({
+  DefectDojoSyncCard: () => null,
+}))
+
 vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   useIntegrationsApi: () => mockUseIntegrations(),
   useDeleteIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),

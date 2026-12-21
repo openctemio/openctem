@@ -101,7 +101,7 @@ describe('QuickScanDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: /Start scan/ }))
 
     expect(await screen.findByText('2 targets may not be scanned')).toBeInTheDocument()
-    expect(screen.getByText('Not in scope')).toBeInTheDocument()
+    expect(screen.getByText(/^Not decided/)).toBeInTheDocument()
     expect(screen.getByText('Marked not ours')).toBeInTheDocument()
   })
 

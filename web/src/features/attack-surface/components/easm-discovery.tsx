@@ -10,7 +10,7 @@
  * budget still decide every target. The API is the only authority.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Download, Play, RefreshCw, ShieldX, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -242,7 +242,11 @@ function StageCard({ index, row, canRun, blockedReason, busy, onRun }: StageCard
   )
 }
 
-export function EASMDiscovery() {
+/**
+ * `after`: a section under the stages, inside the page (the page passes the
+ * networks discovery looks up).
+ */
+export function EASMDiscovery({ after }: { after?: ReactNode } = {}) {
   const { t } = useTranslation()
   const text = useStageText()
   const { can } = usePermissions()
@@ -497,6 +501,7 @@ export function EASMDiscovery() {
           )}
         </p>
       </div>
+      {after}
       <ConfirmDialog
         open={confirmAbort}
         onOpenChange={setConfirmAbort}

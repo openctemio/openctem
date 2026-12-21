@@ -214,7 +214,7 @@ Planned pages that do not exist today start inside the budget.
 |  | Services tab | `GET /api/v1/business-services` | tab open | working | read | shipped |
 |  | Units tab | `GET /api/v1/business-units` | tab open | working | read | shipped |
 | Scope (/scope) | Figure strip (In scope 1,204, Excluded 38, Pending proof 3, Found but unknown 57) | `GET /api/v1/scope/stats` | first view | snapshot | scope read | shipped |
-|  | Domain proof tab | `GET /api/v1/easm/verified-domains` | first view | working | read | shipped |
+|  | Proved domains (Settings > Scope) | `GET /api/v1/easm/verified-domains` | first view | working | read | shipped |
 |  | Networks tab | `GET /api/v1/easm/network-seeds` | tab open | working | read | shipped |
 |  | Programs tab | `GET /api/v1/programs` | tab open | working | read | shipped |
 |  | Letters tab | `GET /api/v1/scope/letters` | tab open | working | read | shipped |

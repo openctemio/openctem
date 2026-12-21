@@ -24,6 +24,7 @@ import { ToolHTTPPolicyFields } from './tool-http-policy-fields'
 import { SensorIdentityPolicySwitch } from './sensor-identity-policy-switch'
 import { SensorKeyBindPolicySwitch } from './sensor-key-bind-policy-switch'
 import { SharedSensorsOptOutSwitch } from './shared-sensors-opt-out-switch'
+import { SensorResultPolicySwitches } from './sensor-result-policy-switches'
 
 /** The scan-job part of the security section: what this page saves. */
 export interface SensorJobForm {
@@ -231,6 +232,15 @@ export function SensorJobSafetySettings() {
         <div id="shared-sensors">
           <SharedSensorsOptOutSwitch />
         </div>
+      </SettingsSection>
+
+      <SettingsSection
+        framed
+        id="sensor-results"
+        title={t('sensors.resultPolicy.title')}
+        description={t('sensors.resultPolicy.desc')}
+      >
+        <SensorResultPolicySwitches />
       </SettingsSection>
 
       {canEdit && (

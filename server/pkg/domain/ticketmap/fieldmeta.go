@@ -11,10 +11,12 @@ type AllowedValue struct {
 // FieldMeta describes one tracker field of a project and issue type, as the
 // tracker's create metadata reports it.
 type FieldMeta struct {
-	ID            string         `json:"id"`
-	Name          string         `json:"name"`
-	Required      bool           `json:"required"`
-	HasDefault    bool           `json:"has_default"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Required   bool   `json:"required"`
+	HasDefault bool   `json:"has_default"`
+	// Default names the tracker's default value when it has a name.
+	Default       string         `json:"default,omitempty"`
 	Schema        FieldSchema    `json:"schema"`
 	AllowedValues []AllowedValue `json:"allowed_values,omitempty"`
 }
