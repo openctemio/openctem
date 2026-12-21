@@ -2,11 +2,13 @@
 
 /**
  * The test sign-in of a SAML setup: starts a test with the draft values,
- * posts the one-time token into a popup cut off from this page, then polls the result every 2 seconds
- * until it is no longer pending or 10 minutes have passed, and closes the
- * popup. The test never signs anyone in: it reads back only what the
- * identity provider sent. Cancelling, finishing and leaving the page all
- * stop the polling and close the popup.
+ * posts the one-time token into a popup cut off from this page, then polls the
+ * result every 2 seconds until it is no longer pending or 10 minutes have
+ * passed. The test never signs anyone in: it reads back only what the identity
+ * provider sent. Cancelling, finishing and leaving the page all stop the
+ * polling. They close a popup that is still on the console's own page; once it
+ * has gone to another site this page has no hold on it any more, and the last
+ * page it shows says that it can be closed.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'

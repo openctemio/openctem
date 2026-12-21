@@ -57,5 +57,7 @@ export const config = {
         { type: 'header', key: 'purpose', value: 'prefetch' },
       ],
     },
+    // Never without its policy, whatever headers a request carries.
+    '/saml-test-window',
   ],
 }

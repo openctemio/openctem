@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { GET } from '@console/app/saml-test-window/route'
 import { SAML_TEST_WINDOW } from '@console/lib/saml-test-window'
-import { proxy } from '@console/proxy'
+import { config, proxy } from '@console/proxy'
 
 const CONSOLE = 'https://console.example.com'
 
@@ -49,6 +49,10 @@ describe('SAML test window', () => {
     expect(policy(SAML_TEST_WINDOW)).toBe(
       `default-src 'none'; form-action ${targets}; base-uri 'none'; frame-ancestors 'none'`
     )
+  })
+
+  it('is covered whatever headers a request carries', () => {
+    expect(config.matcher).toContain(SAML_TEST_WINDOW)
   })
 
   it('is an empty form that names only the configured app', async () => {

@@ -758,7 +758,7 @@ export function SamlConfigForm({
         <p className="text-body text-muted-foreground">
           {t(
             'admin.ssoSetup.test.hintSaml2',
-            '{provider} opens in a window. Sign in with an account assigned to the app. Nothing is saved and nobody is signed in to {product}.',
+            'A window opens at {provider}. Sign in with an account assigned to the app. Nothing is saved and nobody is signed in to {product}.',
             { provider: vendorName }
           )}
         </p>
@@ -777,7 +777,11 @@ export function SamlConfigForm({
                 </Button>
               </div>
             ) : (
-              <Button onClick={() => void runTest()} disabled={!draftComplete}>
+              <Button
+                variant={tested ? 'outline' : 'default'}
+                onClick={() => void runTest()}
+                disabled={!draftComplete}
+              >
                 {t('admin.ssoSetup.test.run', 'Test sign-in')}
               </Button>
             )}
