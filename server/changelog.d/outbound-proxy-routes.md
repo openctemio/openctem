@@ -6,6 +6,9 @@
 - Every destination is still checked before the proxy sees it: blocked addresses and names that resolve into
   blocked ranges are refused, internal addresses the installation opened are reached directly, and a name the
   server cannot resolve goes to the proxy only for the platform's own destinations or a known public service.
+  A name the server resolves is sent to the proxy as the checked address (the TLS name stays the same), so the
+  proxy cannot resolve it again to an internal address. Every proxied request is a CONNECT tunnel, so the proxy
+  must allow CONNECT to the destination's port (plain `http://` destinations included).
 - E-mail (SMTP) is not proxied.
 - Docs: server/docs/architecture/outbound-requests.md
 

@@ -6,13 +6,16 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -154,13 +157,23 @@ func TestEnvRoutes(t *testing.T) {
 	}
 }
 
-func decide(t *testing.T, r *Routes, d guardedDialer, opts clientOptions, raw string) (*url.URL, error) {
+// decide runs the guard for raw and returns the proxy target ("" for a
+// direct dial).
+func decide(t *testing.T, r *Routes, d guardedDialer, opts clientOptions, raw string) (string, error) {
 	t.Helper()
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, raw, nil)
+	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return decideProxy(req, d, opts, r, r.routeFor(opts.class))
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	dec, err := decideRoute(context.Background(), net.JoinHostPort(u.Hostname(), port), d, opts, r)
+	if err != nil || dec.direct {
+		return "", err
+	}
+	return dec.target, nil
 }
 
 // The guard judges every destination before the proxy sees it.
@@ -179,28 +192,31 @@ func TestDecideProxyGuard(t *testing.T) {
 	org := clientOptions{class: ClassSourceControl}
 	platform := clientOptions{class: ClassPublicData, platform: true}
 
+	// A name the server resolves goes to the proxy as the checked address
+	// (pinned); only an allowed unresolvable name goes by name.
 	proxied := []struct {
-		opts clientOptions
-		url  string
+		opts   clientOptions
+		url    string
+		target string
 	}{
-		{org, "https://public.example.com/x"},
-		{org, "https://203.0.113.50/x"},
-		{org, "http://public.example.com/plain"},
-		{platform, "https://feed.unknown.example/x"},
-		{org, "https://api.github.com/repos"},   // known service, unresolvable here
-		{org, "https://code.git.example.net/x"}, // administrator's lookup list
+		{org, "https://public.example.com/x", "203.0.113.10:443"},
+		{org, "https://203.0.113.50/x", "203.0.113.50:443"},
+		{org, "http://public.example.com/plain", "203.0.113.10:80"},
+		{platform, "https://feed.unknown.example/x", "feed.unknown.example:443"},
+		{org, "https://api.github.com/repos", "api.github.com:443"},         // known service, unresolvable here
+		{org, "https://code.git.example.net/x", "code.git.example.net:443"}, // administrator's lookup list
 	}
 	for _, c := range proxied {
-		p, err := decide(t, r, d, c.opts, c.url)
-		if err != nil || p == nil || p.Host != "10.1.2.3:3128" {
-			t.Errorf("%s: want the proxy, got %v %v", c.url, p, err)
+		target, err := decide(t, r, d, c.opts, c.url)
+		if err != nil || target != c.target {
+			t.Errorf("%s: want the proxy to %s, got %q %v", c.url, c.target, target, err)
 		}
 	}
 	for _, raw := range []string{"https://169.254.169.254/latest/meta-data", "https://meta.example.com/",
 		"https://metadata.google.internal/", "https://[fd00:ec2::254]/", "https://10.0.0.7/",
 		"https://inside.example.com/", "https://mixed.example.com/", "https://[::ffff:169.254.169.254]/"} {
 		if p, err := decide(t, r, d, org, raw); !errors.Is(err, ErrBlockedDestination) {
-			t.Errorf("%s: want ErrBlockedDestination, got %v %v", raw, p, err)
+			t.Errorf("%s: want ErrBlockedDestination, got %q %v", raw, p, err)
 		}
 	}
 	// An organization-chosen name the server cannot resolve and that is not
@@ -208,8 +224,8 @@ func TestDecideProxyGuard(t *testing.T) {
 	// name that does not resolve.
 	p, err := decide(t, r, d, org, "https://secret.corp.example/")
 	var lookup *ProxyLookupError
-	if p != nil || !errors.As(err, &lookup) || !errors.Is(err, ErrUnresolvable) {
-		t.Fatalf("unlisted unresolvable name: %v %v", p, err)
+	if p != "" || !errors.As(err, &lookup) || !errors.Is(err, ErrUnresolvable) {
+		t.Fatalf("unlisted unresolvable name: %q %v", p, err)
 	}
 	if ClassifyEgress(err) != EgressLookupNotAllowed || ClassifyOutbound(err).Kind != OutboundUnreachable {
 		t.Fatalf("classification: %s %s", ClassifyEgress(err), ClassifyOutbound(err).Kind)
@@ -220,8 +236,8 @@ func TestDecideProxyGuard(t *testing.T) {
 	}
 	// Reach-directly entries and loopback names take the guarded direct dial.
 	for _, raw := range []string{"https://a.internal.example/", "https://mirror.example.org/", "https://localhost/", "https://127.0.0.1/"} {
-		if p, err := decide(t, r, d, org, raw); p != nil || err != nil {
-			t.Errorf("%s: want direct, got %v %v", raw, p, err)
+		if p, err := decide(t, r, d, org, raw); p != "" || err != nil {
+			t.Errorf("%s: want direct, got %q %v", raw, p, err)
 		}
 	}
 }
@@ -232,8 +248,8 @@ func TestDecideProxyPrivateGoesDirect(t *testing.T) {
 	res := &tableResolver{answers: map[string][]string{"llm.internal.example": {"10.9.9.9"}}}
 	d := guardedDialer{resolver: res, privateOK: true, dial: refuseDial(t)}
 	for _, raw := range []string{"https://llm.internal.example/v1", "https://10.9.9.9/v1"} {
-		if p, err := decide(t, r, d, clientOptions{class: ClassAI, platform: true}, raw); p != nil || err != nil {
-			t.Errorf("%s: want direct, got %v %v", raw, p, err)
+		if p, err := decide(t, r, d, clientOptions{class: ClassAI, platform: true}, raw); p != "" || err != nil {
+			t.Errorf("%s: want direct, got %q %v", raw, p, err)
 		}
 	}
 	// The per-request client without the installation mark stays strict.
@@ -246,17 +262,18 @@ func TestDecideProxyPrivateGoesDirect(t *testing.T) {
 // The proxy may be on a private address; any other private destination
 // dialed directly stays blocked.
 func TestProxiedTransportDialPolicy(t *testing.T) {
+	fp := newFakeProxy(t, "200 Connection established")
 	var dialed []string
-	d := guardedDialer{resolver: net.DefaultResolver, dial: func(_ context.Context, _, addr string) (net.Conn, error) {
+	d := proxyDialer(fp)
+	inner := d.dial
+	d.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		dialed = append(dialed, addr)
-		c1, c2 := net.Pipe()
-		_ = c2.Close()
-		return c1, nil
-	}}
+		return inner(ctx, network, addr)
+	}
 	r := mainProxy(t, "http://10.1.2.3:3128")
 	tr := buildProxiedTransport(newGuardedTransport(d), d, clientOptions{class: ClassOther}, r, r.routeFor(ClassOther))
-	if c, err := tr.DialContext(context.Background(), "tcp", "10.1.2.3:3128"); err != nil {
-		t.Fatalf("proxy dial refused: %v", err)
+	if c, err := tr.DialContext(context.Background(), "tcp", "203.0.113.60:443"); err != nil {
+		t.Fatalf("tunnel through the private proxy refused: %v", err)
 	} else {
 		_ = c.Close()
 	}
@@ -485,5 +502,115 @@ func TestProbeRoute(t *testing.T) {
 		if !strings.HasPrefix(DefaultProbeURL(c), "https://") {
 			t.Errorf("%s has no probe URL", c)
 		}
+	}
+}
+
+// tunnelProxy answers CONNECT with 200 and pipes the tunnel to upstream,
+// recording each CONNECT target.
+func tunnelProxy(t *testing.T, upstream string) (*fakeProxy, func() []string) {
+	t.Helper()
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	fp := &fakeProxy{ln: ln}
+	var targets []string
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				br := bufio.NewReader(c)
+				req, err := http.ReadRequest(br)
+				if err != nil {
+					return
+				}
+				fp.mu.Lock()
+				targets = append(targets, req.Method+" "+req.Host)
+				fp.mu.Unlock()
+				up, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", upstream)
+				if err != nil {
+					return
+				}
+				defer func() { _ = up.Close() }()
+				_, _ = c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
+				go func() { _, _ = io.Copy(up, br) }()
+				_, _ = io.Copy(c, up)
+			}(c)
+		}
+	}()
+	return fp, func() []string {
+		fp.mu.Lock()
+		defer fp.mu.Unlock()
+		return append([]string(nil), targets...)
+	}
+}
+
+// A name the server resolves is pinned: the proxy is asked for the checked
+// address, so it cannot resolve the name again to an internal one, while
+// TLS (server name, certificate) and the Host header keep the name. An
+// allowed unresolvable name still goes by name; any other unresolvable
+// name never reaches the proxy.
+func TestRoutedClientPinsResolvedNames(t *testing.T) {
+	var mu sync.Mutex
+	var sni, host string
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		host = r.Host
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	srv.TLS = &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+		mu.Lock()
+		sni = h.ServerName
+		mu.Unlock()
+		return nil, nil
+	}}
+	srv.StartTLS()
+	defer srv.Close()
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+
+	fp, targets := tunnelProxy(t, srv.Listener.Addr().String())
+	r := mainProxy(t, "http://10.1.2.3:3128", func(s *RouteSettings) { s.CABundle = caPEM })
+	withRoutes(t, r)
+	d := proxyDialer(fp)
+	d.resolver = &tableResolver{answers: map[string][]string{"example.com": {"203.0.113.70"}}}
+	get := func(class Class, raw string) error {
+		c := newSafeHTTPClient(3*time.Second, d, ForClass(class))
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, raw, nil)
+		resp, err := c.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return err
+	}
+	if err := get(ClassNotifications, "https://example.com/hook"); err != nil {
+		t.Fatalf("pinned request: %v", err)
+	}
+	if got := targets(); len(got) != 1 || got[0] != "CONNECT 203.0.113.70:443" {
+		t.Fatalf("proxy was asked for %v, want the checked address", got)
+	}
+	mu.Lock()
+	gotSNI, gotHost := sni, host
+	mu.Unlock()
+	if gotSNI != "example.com" || gotHost != "example.com" {
+		t.Fatalf("server name %q, Host %q: want the destination's name", gotSNI, gotHost)
+	}
+	// A known service of the class the server cannot resolve: by name (the
+	// test upstream's certificate does not name it, so TLS fails after the
+	// tunnel; only the CONNECT matters here).
+	_ = get(ClassSourceControl, "https://api.github.com/repos")
+	if got := targets(); len(got) != 2 || got[1] != "CONNECT api.github.com:443" {
+		t.Fatalf("known service: proxy was asked for %v", got)
+	}
+	// Any other name the server cannot resolve never reaches the proxy.
+	err := get(ClassNotifications, "https://secret.corp.example/hook")
+	var lookup *ProxyLookupError
+	if !errors.As(err, &lookup) || len(targets()) != 2 {
+		t.Fatalf("unlisted unresolvable name: %v, proxy saw %v", err, targets())
 	}
 }

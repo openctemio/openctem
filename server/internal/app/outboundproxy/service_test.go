@@ -199,3 +199,61 @@ func TestTestUsesDraft(t *testing.T) {
 		t.Fatalf("unknown class: %v", err)
 	}
 }
+
+// A connection test runs without step-up: a draft that moves a proxy to
+// another address never takes the saved password there; the same address
+// (written differently) keeps it.
+func TestTestNeverSendsSavedPasswordElsewhere(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _, _ := newSvc(t)
+	if _, err := svc.Update(ctx, cst.SuperAdmin(t), consoleInput(), "x", 0, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	var sends bool
+	svc.SetProber(func(_ context.Context, r *httpsec.Routes, _ httpsec.Class, _ bool, _ string) (httpsec.ProbeResult, error) {
+		sends = r.ProxySendsPassword("main")
+		return httpsec.ProbeResult{Problem: httpsec.EgressOK}, nil
+	})
+	cases := []struct {
+		url  string
+		want bool
+	}{
+		{"http://proxy.example.com:3128", true},
+		{"HTTP://Proxy.Example.com:3128/", true},
+		{"http://attacker.example.net:3128", false},
+		{"http://proxy.example.com:8080", false},
+		{"https://proxy.example.com:3128", false},
+		{"socks5://proxy.example.com:3128", false},
+	}
+	for _, c := range cases {
+		draft := consoleInput()
+		draft.Proxies[0].Password = ""
+		draft.Proxies[0].URL = c.url
+		if _, err := svc.Test(ctx, TestInput{Class: httpsec.ClassAI, Draft: &draft}); err != nil {
+			t.Fatalf("%s: %v", c.url, err)
+		}
+		if sends != c.want {
+			t.Errorf("%s: saved password sent = %v, want %v", c.url, sends, c.want)
+		}
+	}
+	// A saved password never follows a renamed proxy either.
+	draft := consoleInput()
+	draft.Proxies[0].ID, draft.Default, draft.Proxies[0].Password = "other", "other", ""
+	svc.SetProber(func(_ context.Context, r *httpsec.Routes, _ httpsec.Class, _ bool, _ string) (httpsec.ProbeResult, error) {
+		sends = r.ProxySendsPassword("other")
+		return httpsec.ProbeResult{Problem: httpsec.EgressOK}, nil
+	})
+	if _, err := svc.Test(ctx, TestInput{Class: httpsec.ClassAI, Draft: &draft}); err != nil || sends {
+		t.Fatalf("renamed proxy: %v sends=%v", err, sends)
+	}
+	// A draft with its own password uses it.
+	draft = consoleInput()
+	draft.Proxies[0].URL = "http://proxy2.example.com:3128"
+	svc.SetProber(func(_ context.Context, r *httpsec.Routes, _ httpsec.Class, _ bool, _ string) (httpsec.ProbeResult, error) {
+		sends = r.ProxySendsPassword("main")
+		return httpsec.ProbeResult{Problem: httpsec.EgressOK}, nil
+	})
+	if _, err := svc.Test(ctx, TestInput{Class: httpsec.ClassAI, Draft: &draft}); err != nil || !sends {
+		t.Fatalf("draft password: %v sends=%v", err, sends)
+	}
+}

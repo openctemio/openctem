@@ -596,6 +596,17 @@ func (r *Routes) Views() []RouteView {
 	return out
 }
 
+// ProxySendsPassword reports whether proxy id signs in with a non-empty
+// password (never the password itself).
+func (r *Routes) ProxySendsPassword(id string) bool {
+	p := r.proxies[id]
+	if p == nil || p.url.User == nil {
+		return false
+	}
+	pw, _ := p.url.User.Password()
+	return pw != ""
+}
+
 // ProxyAddresses lists the proxies as scheme://host:port (no credentials).
 func (r *Routes) ProxyAddresses() map[string]string {
 	out := map[string]string{}
