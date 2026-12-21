@@ -44,6 +44,10 @@ type ctemFacts struct {
 	qualityCalls int
 	// The emerging-threats breakdown.
 	threats dashboard.EmergingThreatCounts
+	// The ticket noise breakdowns.
+	ticketTeams   []dashboard.TicketTeamRow
+	ticketNoise   dashboard.TicketNoiseCounts
+	ticketTenants []shared.ID
 }
 
 func (f *ctemFacts) FactsBuiltAt(context.Context, shared.ID) (*time.Time, error) {
@@ -179,6 +183,18 @@ func (f *ctemFacts) ClosedByTool(_ context.Context, s dashboard.ReadScope, from 
 	f.since = from
 	f.qualityCalls++
 	return f.toolClosed, nil
+}
+
+func (f *ctemFacts) TicketsByTeam(_ context.Context, tenantID shared.ID, from time.Time) ([]dashboard.TicketTeamRow, error) {
+	f.ticketTenants = append(f.ticketTenants, tenantID)
+	f.since = from
+	return f.ticketTeams, nil
+}
+
+func (f *ctemFacts) TicketNoise(_ context.Context, tenantID shared.ID, from time.Time) (dashboard.TicketNoiseCounts, error) {
+	f.ticketTenants = append(f.ticketTenants, tenantID)
+	f.since = from
+	return f.ticketNoise, nil
 }
 
 func (f *ctemFacts) EmergingThreats(_ context.Context, s dashboard.ReadScope) (dashboard.EmergingThreatCounts, error) {

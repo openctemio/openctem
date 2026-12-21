@@ -162,6 +162,14 @@ type FactReader interface {
 	// ClosedByTool counts, per tool, the findings in scope closed since from
 	// and those of them closed as false positive.
 	ClosedByTool(ctx context.Context, scope ReadScope, from time.Time) ([]ToolClosedRow, error)
+	// TicketsByTeam counts, per owning team, the tracker issues the
+	// organization's findings and tasks got since from (organization reads
+	// only).
+	TicketsByTeam(ctx context.Context, tenantID shared.ID, from time.Time) ([]TicketTeamRow, error)
+	// TicketNoise counts the organization's tracker issues since from by how
+	// many findings each carries, the issues out of step with their
+	// findings now, and how the findings behind an issue closed since from.
+	TicketNoise(ctx context.Context, tenantID shared.ID, from time.Time) (TicketNoiseCounts, error)
 	// EmergingThreats counts the emerging-threat alerts with at least one
 	// asset in scope, with the alert list's own summary statement.
 	EmergingThreats(ctx context.Context, scope ReadScope) (EmergingThreatCounts, error)
@@ -201,6 +209,28 @@ type ToolClosedRow struct {
 	// Closed: closed statuses with resolved_at in the window. FalsePositive:
 	// of them, closed as false positive.
 	Closed, FalsePositive int64
+}
+
+// TicketTeamRow is one owning team's tracker issues in a window. GroupID is
+// nil for issues with no team (the task has no group, the finding no group
+// routing and its asset no group owner); Name is the group's name.
+type TicketTeamRow struct {
+	GroupID *shared.ID
+	Name    string
+	Tickets int64
+}
+
+// TicketNoiseCounts are the noise figures of the organization's tracker
+// issues (docs/architecture/dashboards.md, "Ticket noise").
+type TicketNoiseCounts struct {
+	// Issues created in the window by the findings each carries.
+	Tickets, Findings1, Findings2to4, Findings5Plus int64
+	// Active issues out of step now: the finding is closed but the issue is
+	// not done, or the issue is done but the finding is open.
+	ClosedFindingOpenIssue, DoneIssueOpenFinding int64
+	// Findings behind an issue closed in the window, and of them reopened
+	// since, closed as false positive and closed as duplicate.
+	Closed, Reopened, FalsePositive, Duplicate int64
 }
 
 // EmergingThreatCounts are the emerging-threat alerts of a scope: Seen is
