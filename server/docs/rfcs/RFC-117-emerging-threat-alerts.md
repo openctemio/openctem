@@ -28,7 +28,9 @@ This RFC adds:
 4. delivery through the existing notification channels, in-app notifications
    and the per-user e-mail digest preference;
 5. an **Emerging threats** page with triage (new, acknowledged, remediating,
-   not affected) and a remediation task from the alert's findings.
+   not affected) and "Start response": a remediation campaign with one task
+   per owner (one task when one owner has every finding) from the alert's
+   findings.
 
 ## 2. Vulnerability event log
 
@@ -233,10 +235,13 @@ queue, the reviewer permission, notifications and review metrics are planned
 | `POST /api/v1/emerging-threats/{id}/state` | `findings:triage` |
 | `GET, PUT /api/v1/organization/settings/emerging-threats` | administrator (audited) |
 
-All routes sit behind the `threat_intel` module. A remediation task is
-created with the existing `POST /api/v1/remediation/tasks` (gate
-`findings:remediation:write`), from the alert's open findings that are not
-in an active task yet.
+All routes sit behind the `threat_intel` module. "Start response"
+(`GET` preview and `POST` start on `/api/v1/emerging-threats/{id}/response`,
+gate `findings:vulnerabilities:read` and `findings:remediation:write`) makes
+a remediation campaign with one task per owner, or one task, from the
+alert's open findings that are not in an active task yet, through the
+campaign and task services (`docs/architecture/emerging-threat-alerts.md`,
+"Start response").
 
 No new permission. Data scope: a member sees an alert only when at least one
 of its assets is in their scope; the counts, the assets and the findings of

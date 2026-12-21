@@ -295,6 +295,7 @@
   "auditLog.action.edge_link.object_refused": "Đã từ chối một gói dữ liệu từ edge",
   "auditLog.action.edge_link.pairing_expired": "Mã ghép nối liên kết edge đã hết hạn",
   "auditLog.action.edge_link.revoked": "Đã thu hồi liên kết edge",
+  "auditLog.action.emerging_threat.response_started": "Đã bắt đầu phản hồi mối đe dọa mới nổi",
   "auditLog.action.emerging_threat.state_changed": "Đã đổi trạng thái mối đe dọa mới nổi",
   "auditLog.action.exploration.lead_approved": "Đã duyệt bước khám phá",
   "auditLog.action.exploration.lead_dismissed": "Đã bỏ qua bước khám phá",

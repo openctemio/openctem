@@ -2561,7 +2561,11 @@ func emergingThreatHandler(svc *Services, log *logger.Logger) *handler.EmergingT
 	if svc.ThreatAlerts == nil || svc.DataScope == nil {
 		return nil
 	}
-	return handler.NewEmergingThreatHandler(svc.ThreatAlerts, svc.DataScope, log)
+	h := handler.NewEmergingThreatHandler(svc.ThreatAlerts, svc.DataScope, log)
+	if svc.ThreatResponse != nil {
+		h.SetResponse(svc.ThreatResponse)
+	}
+	return h
 }
 
 // aiAnalysisHandler is nil when the AI agent service is not built.

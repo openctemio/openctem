@@ -96,6 +96,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"ScopeEffectsController":              SQLBatched,
 	"AssetLivenessController":             SQLBatched,
 	"RemediationTaskQueryController":      SQLBatched,
+	"ThreatAlertResponseController":       SQLBatched,
 	"ThreatAlertPlannerController":        SQLBatched,
 	"ThreatModelRefreshController":        SQLBatched,
 	"SLAEscalationController":             SQLBatched,

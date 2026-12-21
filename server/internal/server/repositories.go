@@ -30,6 +30,7 @@ type Repositories struct {
 	AdvisoryCards           *postgres.AdvisoryCardRepository            // advisory cards from the signed bundle (RFC-117)
 	VulnEvent               *postgres.VulnEventRepository               // material vulnerability changes (RFC-117)
 	ThreatAlert             *postgres.ThreatAlertRepository             // emerging-threat alerts (RFC-117)
+	ThreatAlertResponse     *postgres.ThreatAlertResponseRepository     // responses to emerging-threat alerts
 	SoftwareMatch           *postgres.SoftwareMatchRepository           // Inventory vulnerability matcher (RFC-066)
 	AssetAttributeSources   *postgres.AssetAttributeSourceRepository    // Per-source asset attribute values (RFC-069)
 	AssetFreshness          *postgres.AssetFreshnessRepository          // Last observation per attribute class (RFC-075)
@@ -442,6 +443,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		AdvisoryCards:           postgres.NewAdvisoryCardRepository(db),
 		VulnEvent:               postgres.NewVulnEventRepository(db),
 		ThreatAlert:             postgres.NewThreatAlertRepository(db),
+		ThreatAlertResponse:     postgres.NewThreatAlertResponseRepository(db),
 		SoftwareMatch:           postgres.NewSoftwareMatchRepository(db),
 		AssetAttributeSources:   postgres.NewAssetAttributeSourceRepository(db),
 		AssetFreshness:          postgres.NewAssetFreshnessRepository(db),
