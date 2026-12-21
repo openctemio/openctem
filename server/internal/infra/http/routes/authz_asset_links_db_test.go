@@ -5,6 +5,7 @@ package routes
 // linked asset or finding.
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestAssetLinks_ControlUpdateDeleteTestNeedAllLinksInScope(t *testing.T) {
 func TestAssetLinks_BusinessServiceDeleteNeedsAllLinksInScope(t *testing.T) {
 	h := newDSHarness(t)
 	authz170Mount(t, h)
-	perms := []string{permission.BusinessServicesRead.String(), permission.BusinessServicesWrite.String()}
+	perms := []string{permission.BusinessServicesRead.String(), permission.BusinessServicesWrite.String(), permission.PriorityRulesWrite.String()}
 	svc := shared.NewID()
 	h.exec(`INSERT INTO business_services (id, tenant_id, name, criticality) VALUES ($1, $2, 'svc', 'low')`, svc.String(), h.tenant.String())
 	h.exec(`INSERT INTO business_service_assets (tenant_id, service_id, asset_id) VALUES ($1, $2, $3)`, h.tenant.String(), svc.String(), h.assetB.String())
@@ -82,7 +83,7 @@ func TestAssetLinks_BusinessServiceDeleteNeedsAllLinksInScope(t *testing.T) {
 		t.Errorf("DELETE service linking an out-of-scope asset = %d, want 403", st)
 	}
 	var n int
-	_ = h.db.QueryRow(`SELECT count(*) FROM business_services WHERE id=$1`, svc.String()).Scan(&n)
+	_ = h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM business_services WHERE id=$1`, svc.String()).Scan(&n)
 	if n != 1 {
 		t.Errorf("service was deleted by a caller who cannot act on its asset")
 	}
@@ -91,5 +92,46 @@ func TestAssetLinks_BusinessServiceDeleteNeedsAllLinksInScope(t *testing.T) {
 	}
 	if st, _ := authz170Do(t, h, h.owner, true, perms, http.MethodDelete, p, nil); st != http.StatusNoContent {
 		t.Errorf("admin DELETE = %d, want 204", st)
+	}
+}
+
+// A service's criticality and asset links set the effective criticality of
+// its assets: without the priority rules permission a caller edits only the
+// rest, and lowering the criticality needs a reason.
+func TestBusinessServiceContextChange_NeedsPermissionAndReason(t *testing.T) {
+	h := newDSHarness(t)
+	authz170Mount(t, h)
+	plain := []string{permission.BusinessServicesRead.String(), permission.BusinessServicesWrite.String()}
+	manage := append(append([]string{}, plain...), permission.PriorityRulesWrite.String())
+	svc := shared.NewID()
+	h.exec(`INSERT INTO business_services (id, tenant_id, name, criticality) VALUES ($1, $2, 'svc', 'critical')`, svc.String(), h.tenant.String())
+	p := "/api/v1/business-services/" + svc.String()
+
+	if st, b := authz170Do(t, h, h.memberA, false, plain, http.MethodPut, p, map[string]any{"name": "svc2", "criticality": "critical"}); st != http.StatusOK {
+		t.Errorf("rename keeping criticality = %d (%.200s), want 200", st, b)
+	}
+	if st, _ := authz170Do(t, h, h.memberA, false, plain, http.MethodPut, p, map[string]any{"name": "svc2", "criticality": "low", "reason": "x"}); st != http.StatusForbidden {
+		t.Errorf("criticality change without permission = %d, want 403", st)
+	}
+	if st, _ := authz170Do(t, h, h.memberA, false, plain, http.MethodPost, p+"/assets", map[string]any{"asset_id": h.assetA.String()}); st != http.StatusForbidden {
+		t.Errorf("link without permission = %d, want 403", st)
+	}
+	if st, _ := authz170Do(t, h, h.memberA, false, plain, http.MethodDelete, p, nil); st != http.StatusForbidden {
+		t.Errorf("delete without permission = %d, want 403", st)
+	}
+	if st, _ := authz170Do(t, h, h.memberA, false, manage, http.MethodPut, p, map[string]any{"name": "svc2", "criticality": "low"}); st != http.StatusBadRequest {
+		t.Errorf("lowering without a reason = %d, want 400", st)
+	}
+	var crit string
+	_ = h.db.QueryRowContext(context.Background(), `SELECT criticality FROM business_services WHERE id=$1`, svc.String()).Scan(&crit)
+	if crit != "critical" {
+		t.Fatalf("a refused change applied: %q", crit)
+	}
+	if st, b := authz170Do(t, h, h.memberA, false, manage, http.MethodPut, p, map[string]any{"name": "svc2", "criticality": "low", "reason": "decommissioned"}); st != http.StatusOK {
+		t.Errorf("lowering with a reason = %d (%.200s), want 200", st, b)
+	}
+	// Raising needs the permission but no reason.
+	if st, _ := authz170Do(t, h, h.memberA, false, manage, http.MethodPut, p, map[string]any{"name": "svc2", "criticality": "high"}); st != http.StatusOK {
+		t.Errorf("raising = %d, want 200", st)
 	}
 }

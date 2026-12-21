@@ -131,6 +131,29 @@ target"), `asset_relationship.updated`, and `asset_relationship.approved` (one
 entry per approval of relationship suggestions, with the number of
 relationships it created), all low severity, after the write succeeded.
 
+## Business units and services
+
+A business unit's or service's criticality reaches every asset linked to it
+(effective criticality is the highest of the asset, its units with their
+parents, and its services), and so the priority class of the assets'
+findings.
+
+- Changing a criticality, a unit's parent, or the assets linked (add, remove,
+  link, unlink), and deleting a service, need `ctem:priority_rules:write` in
+  addition to the area's write permission: owners, administrators and the
+  program lead role. Members keep creating units and services and editing
+  names, descriptions and owners. A change that keeps the stored criticality
+  needs nothing more.
+- Lowering a criticality needs a reason (at most 1000 characters; 400
+  without one).
+- A restricted caller changes a unit's criticality or parent only when every
+  asset of the unit is in their data scope (403 otherwise), as for services.
+- Audited after the write succeeded, with the values before and after:
+  `business_unit.created|updated|asset_added|asset_removed` and
+  `business_service.created|updated|asset_linked|asset_unlinked`. An update
+  that lowers the criticality is High severity and carries the reason and
+  `criticality_lowered` in metadata. The owner e-mail is never recorded.
+
 Template sources, finding comments and the other objects listed in the audit
 action catalog (`pkg/domain/audit`) were already audited. Bulk asset-group
 delete takes at most 100 ids.

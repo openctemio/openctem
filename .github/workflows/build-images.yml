@@ -15,9 +15,9 @@ name: Build images
 #            CI_IMAGE_MAX_AGE_HOURS (6): an older image may carry packages with
 #            a newer advisory, so it counts as missing. Then nothing is built.
 #   missing  buildx build with the registry cache (written by develop pushes
-#            only), push, attest. Two callers racing on one key take a lock
-#            (job concurrency keyed by image group + key); the second finds the
-#            image when its turn comes.
+#            only), push, attest. The two callers of one commit take a lock
+#            (job concurrency keyed by image group + key + commit); the second
+#            finds the image when its turn comes.
 #
 # Trust. Tags: a push to develop or main writes `<key>`, the only tag every
 # consumer trusts. A merge-queue run writes `q-<commit sha>-<key>`, which only
@@ -183,10 +183,14 @@ jobs:
       packages: write
       id-token: write # the attestation's signing identity
       attestations: write
-    # Two callers racing on one key build once: the second waits here, then its
-    # "already built" check below finds the image.
+    # The two callers of one commit build once: the second waits here, then its
+    # "already built" check below finds the image. The commit is part of the
+    # lock because GitHub keeps one waiting job per group and cancels the rest:
+    # two queue entries with the same server tree made four callers, and the
+    # cancelled one failed a good pull request. Queue images carry the commit in
+    # their tag, so two entries could never share one anyway.
     concurrency:
-      group: ci-image-${{ matrix.group }}-${{ matrix.gkey }}
+      group: ci-image-${{ matrix.group }}-${{ matrix.gkey }}-${{ github.sha }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
@@ -346,7 +350,7 @@ jobs:
       id-token: write
       attestations: write
     concurrency:
-      group: ${{ format('ci-image-allinone-{0}', fromJSON(needs.plan.outputs.keys).allinone) }}
+      group: ${{ format('ci-image-allinone-{0}-{1}', fromJSON(needs.plan.outputs.keys).allinone, github.sha) }}
       cancel-in-progress: false
     # No job-level GH_TOKEN: only the steps that resolve images set it.
     env:
