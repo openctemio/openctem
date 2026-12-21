@@ -369,6 +369,16 @@ func build(scanned bool) *filterspec.Registry {
 				HealthMissingDetails: healthFilterSQL("missing_fields", MissingFieldsSQL("a")),
 				HealthMissingLink:    healthFilterSQL("missing_links", MissingLinksSQL("a")),
 			}},
+		// Owner confirmation (owner_confirmation.go): the stored question
+		// about the asset's owners.
+		filterspec.Field{Name: "owner_confirmation", Type: filterspec.TypeEnum,
+			Enum: []string{OwnerConfirmationDue, OwnerConfirmationDisputed, OwnerConfirmationOpen}, Ops: onlyEq, SQL: colID,
+			Doc: "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed)",
+			EnumTemplates: map[string]string{
+				OwnerConfirmationDue:      ownerConfirmationFilterSQL("'due'"),
+				OwnerConfirmationDisputed: ownerConfirmationFilterSQL("'disputed'"),
+				OwnerConfirmationOpen:     ownerConfirmationFilterSQL("'due', 'disputed'"),
+			}},
 		filterspec.Field{Name: "under", Type: filterspec.TypeString, Ops: onlyIn, SQL: colName, MaxValues: maxUnderValues,
 			Normalize: normalizeUnder, Doc: "names equal to or below these DNS names",
 			Templates: map[filterspec.Op]string{filterspec.OpIn: underSQL}},

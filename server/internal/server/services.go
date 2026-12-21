@@ -3743,6 +3743,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Wire in-app notification service to pentest service
 	s.Pentest.SetUserNotificationService(s.Notification)
 
+	// A Jira issue deleted in the tracker: timeline entry and a notice to the
+	// finding's assignee (the finding itself is never changed).
+	if s.JiraSync != nil {
+		s.JiraSync.SetIssueDeletedNotices(s.FindingActivity, s.Notification)
+	}
+
 	// The content catalog tells owners and administrators when install
 	// approval is being switched off (RFC-099).
 	s.ContentCatalog.SetNotifier(s.Notification)
@@ -4124,6 +4130,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 
 	// SAML 2.0 SP (RFC-009 9d/9e): reuses SSO's session/provisioning tail.
 	s.SAML = auth.NewSAMLService(repos.SAMLProvider, repos.Tenant, s.SSO, log)
+	// The sign-in page lists the organization's SAML connection, and
+	// Require SSO counts it as a usable path.
+	s.SSO.SetSAMLLookup(s.SAML)
 	// Each assertion is accepted once across every replica; without Redis the
 	// IDs are kept in process (single replica only).
 	if redisClient != nil {

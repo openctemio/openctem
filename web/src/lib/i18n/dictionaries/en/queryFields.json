@@ -36,6 +36,7 @@
   "queryFields.assets.name": "Asset name, e.g. name~api",
   "queryFields.assets.network": "Within a network range",
   "queryFields.assets.owner": "Identifier of an owner",
+  "queryFields.assets.owner_confirmation": "Owner confirmation: waiting, said not theirs, or either",
   "queryFields.assets.port": "Open port, e.g. port=443",
   "queryFields.assets.primary": "One of the organization's root domains",
   "queryFields.assets.program_assets": "Bug-bounty program assets: only or exclude",

@@ -29,10 +29,20 @@ type toolInputError struct{ msg string }
 
 func (e toolInputError) Error() string { return e.msg }
 
-// actingUser returns the API key's owning user (from context, set by
-// APIKeyAuth). Tools pass this with isAdmin=false so a key sees exactly the
-// data-scope of the user it was minted for — never an admin-wide view.
+// actingUser returns the caller's user: the API key's or MCP connection's
+// owning user (set by APIKeyAuth), or the signed-in person when the tools run
+// for the in-product assistant on the person's own session.
 func actingUser(ctx context.Context) string { return middleware.GetUserID(ctx) }
+
+// callerIsAdmin is the administrator bypass a tool read passes to the
+// services: exactly what the person's own REST request passes
+// (middleware.IsAdmin) when the tools run on the person's session, and never
+// for a delegated credential (an `oct_` key or an MCP connection), whatever the
+// context says. A tool therefore returns what the same caller gets from the
+// REST endpoint, never more (docs/architecture/ai-assistant.md).
+func callerIsAdmin(ctx context.Context) bool {
+	return !middleware.IsDelegatedCredential(ctx) && middleware.IsAdmin(ctx)
+}
 
 // mcpDefaultLimit / mcpMaxLimit bound how many rows a list tool returns, so an
 // AI client can't pull an unbounded result set into its context.
@@ -450,7 +460,7 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 		return nil, err
 	}
 	// Scoped read: the key owner's data-scope + pentest membership apply.
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), false)
+	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -526,17 +536,18 @@ type activeCVEArgs struct {
 	Limit    int      `json:"limit"`
 }
 
-// mcpFilterCaller is the caller of a compiled findings read made by an MCP
-// connection: the key owner, never with the administrator bypass, and on
-// the owner's own scope rows unless the connection was allowed to read all
-// organization data (middleware.ReadsOnOwnScope, the same decision the
-// data-scope enforcer and every REST read make). One caller for every MCP
-// findings tool, so their counts agree.
+// mcpFilterCaller is the caller of a compiled findings read made by a tool:
+// the key owner (never with the administrator bypass) or the signed-in person
+// (with the bypass their REST request has, callerIsAdmin), and on the owner's
+// own scope rows unless the connection was allowed to read all organization
+// data (middleware.ReadsOnOwnScope, the same decision the data-scope enforcer
+// and every REST read make). One caller for every findings tool, so their
+// counts agree.
 func mcpFilterCaller(ctx context.Context, tenantID string) finding.FilterCaller {
 	return finding.FilterCaller{
 		TenantID: tenantID,
 		UserID:   actingUser(ctx),
-		IsAdmin:  false,
+		IsAdmin:  callerIsAdmin(ctx),
 		APIKey:   middleware.ReadsOnOwnScope(ctx),
 		Has:      func(p string) bool { return middleware.HasPermission(ctx, p) },
 	}
@@ -617,7 +628,7 @@ func (h *MCPHandler) toolExplainPriority(ctx context.Context, tenantID string, r
 	// If the key's data-scope / pentest membership can't read it, this returns the
 	// not-found/denied error and we never reveal priority factors — parity with
 	// get_finding's 404 for out-of-scope findings.
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), false)
+	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +659,7 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, err
 	}
-	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), false)
+	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -753,8 +764,8 @@ func (h *MCPHandler) toolListAssets(ctx context.Context, tenantID string, raw js
 
 	in := asset.ListAssetsInput{
 		TenantID:     tenantID,
-		ActingUserID: actingUser(ctx), // confine to the key owner's data-scope
-		IsAdmin:      false,           // API keys never get admin bypass
+		ActingUserID: actingUser(ctx),    // confine to the caller's data scope
+		IsAdmin:      callerIsAdmin(ctx), // never for a key or MCP connection
 		Search:       a.Search,
 		Sort:         "-risk_score", // riskiest first
 		Page:         page,

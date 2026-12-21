@@ -78,6 +78,23 @@ type SAMLConfigInput struct {
 	Enabled        bool
 }
 
+// ActiveSAMLConnection implements SAMLConnectionLookup: the tenant's connection
+// address key when it is enabled and has the IdP entity id, SSO URL and
+// certificate every sign-in needs. Disabled or incomplete: ok is false.
+func (s *SAMLService) ActiveSAMLConnection(ctx context.Context, tenantID shared.ID) (string, bool, error) {
+	p, err := s.repo.GetByTenant(ctx, tenantID)
+	if err != nil {
+		if errors.Is(err, samldom.ErrNotFound) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	if !p.Enabled() || p.IDPEntityID() == "" || p.IDPSSOURL() == "" || p.IDPCertificate() == "" {
+		return "", false, nil
+	}
+	return p.PathKey(), true, nil
+}
+
 // GetConfig returns the tenant's SAML config (samldom.ErrNotFound when absent).
 func (s *SAMLService) GetConfig(ctx context.Context, tenantID shared.ID) (*samldom.SAMLProvider, error) {
 	return s.repo.GetByTenant(ctx, tenantID)
