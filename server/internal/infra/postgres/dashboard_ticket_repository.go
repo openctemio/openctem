@@ -7,6 +7,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -108,7 +109,10 @@ func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, scope dashb
 	)
 	SELECT COUNT(*), COUNT(*) FILTER (WHERE n <= 1), COUNT(*) FILTER (WHERE n BETWEEN 2 AND 4), COUNT(*) FILTER (WHERE n >= 5)
 	FROM sized`
-	if err := r.queryRow(ctx, q, b.args, &c.Tickets, &c.Findings1, &c.Findings2to4, &c.Findings5Plus); err != nil {
+	row, cancel := r.queryRow(ctx, q, b.args)
+	err := row.Scan(&c.Tickets, &c.Findings1, &c.Findings2to4, &c.Findings5Plus)
+	cancel()
+	if err != nil {
 		return c, fmt.Errorf("findings per ticket: %w", err)
 	}
 
@@ -122,7 +126,10 @@ func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, scope dashb
 		FROM ticket_links tl
 		JOIN findings f ON f.id = tl.finding_id AND f.tenant_id = tl.tenant_id
 		WHERE tl.tenant_id = $1 AND tl.state = 'active' AND tl.role = 'own' AND ` + nb.sql()
-	if err := r.queryRow(ctx, q, nb.args, &c.ClosedFindingOpenIssue, &c.DoneIssueOpenFinding); err != nil {
+	row, cancel = r.queryRow(ctx, q, nb.args)
+	err = row.Scan(&c.ClosedFindingOpenIssue, &c.DoneIssueOpenFinding)
+	cancel()
+	if err != nil {
 		return c, fmt.Errorf("tickets out of step: %w", err)
 	}
 
@@ -145,15 +152,18 @@ func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, scope dashb
 			COUNT(*) FILTER (WHERE f.status = 'duplicate' AND f.resolved_at >= ` + since + `)
 		FROM findings f JOIN ticketed t ON t.id = f.id
 		WHERE ` + b.sql() + ` AND (` + closed + ` OR f.last_reopened_at >= ` + since + `)`
-	if err := r.queryRow(ctx, q, b.args, &c.Closed, &c.Reopened, &c.FalsePositive, &c.Duplicate); err != nil {
+	row, cancel = r.queryRow(ctx, q, b.args)
+	err = row.Scan(&c.Closed, &c.Reopened, &c.FalsePositive, &c.Duplicate)
+	cancel()
+	if err != nil {
 		return c, fmt.Errorf("ticket outcomes: %w", err)
 	}
 	return c, nil
 }
 
-// queryRow scans one row of q within the widget query timeout.
-func (r *DashboardWidgetRepository) queryRow(ctx context.Context, q string, args []any, dest ...any) error {
+// queryRow runs a one-row read within the widget query timeout. The caller
+// scans the row, then calls the cancel function.
+func (r *DashboardWidgetRepository) queryRow(ctx context.Context, q string, args []any) (*sql.Row, context.CancelFunc) {
 	qctx, cancel := context.WithTimeout(ctx, widgetQueryTimeout)
-	defer cancel()
-	return r.db.QueryRowContext(qctx, q, args...).Scan(dest...)
+	return r.db.QueryRowContext(qctx, q, args...), cancel
 }
