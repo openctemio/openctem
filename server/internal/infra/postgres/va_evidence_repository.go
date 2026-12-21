@@ -195,9 +195,9 @@ func (r *VAEvidenceRepository) HostChecksFor(ctx context.Context, tenantID share
 
 // OpenFindingsForHosts returns the open findings of tool whose recorded
 // machine has one of the addresses or host names (names) or host ids, plus
-// open findings of tool with no recorded key on an asset named by one of
-// the names, or a service of one (findings sighted before keys were
-// recorded). Never a human-sourced, repository or closed finding.
+// open findings of tool with no recorded key on an asset named exactly by
+// one of the names (findings sighted before keys were recorded; the caller
+// passes the service names host:port/proto it wants). Never a human-sourced, repository or closed finding.
 func (r *VAEvidenceRepository) OpenFindingsForHosts(ctx context.Context, tenantID shared.ID, tool string, names, hostUUIDs []string) ([]shared.ID, error) {
 	if len(names) == 0 && len(hostUUIDs) == 0 {
 		return nil, nil
@@ -216,7 +216,7 @@ func (r *VAEvidenceRepository) OpenFindingsForHosts(ctx context.Context, tenantI
 		FROM assets a
 		JOIN findings f ON f.tenant_id = a.tenant_id AND f.asset_id = a.id
 		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL
-			AND (a.name = ANY($3) OR (a.asset_type = 'service' AND regexp_replace(a.name, ':[0-9]+/[a-z]+$', '') = ANY($3)))
+			AND a.name = ANY($3)
 			AND f.tool_name = $2
 			AND f.branch_id IS NULL
 			AND f.status IN `+autoResolveFromSQL+`

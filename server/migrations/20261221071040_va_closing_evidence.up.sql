@@ -42,7 +42,8 @@ CREATE TABLE va_finding_keys (
 
 CREATE INDEX idx_va_finding_keys_ip ON va_finding_keys (tenant_id, tool_name, ip) WHERE ip <> '';
 CREATE INDEX idx_va_finding_keys_host ON va_finding_keys (tenant_id, tool_name, host_uuid) WHERE host_uuid <> '';
-CREATE INDEX idx_va_finding_keys_plugin ON va_finding_keys (tenant_id, tool_name, plugin_id);
+CREATE INDEX idx_va_finding_keys_fqdn ON va_finding_keys (tenant_id, tool_name, fqdn) WHERE fqdn <> '';
+CREATE INDEX idx_va_finding_keys_plugin ON va_finding_keys (tenant_id, tool_name, plugin_id, plugin_mod_date DESC) WHERE plugin_mod_date IS NOT NULL;
 
 COMMENT ON TABLE va_finding_keys IS
     'Network scanner findings: the machine and check of the last sighting, so a later rescan can be tied to the finding.';
@@ -79,6 +80,7 @@ CREATE TABLE va_host_checks (
 CREATE UNIQUE INDEX uq_va_host_checks_scan ON va_host_checks (tenant_id, tool_name, ip, repository_id, host_uuid, scan_ref, checked_at);
 CREATE INDEX idx_va_host_checks_ip ON va_host_checks (tenant_id, tool_name, ip, checked_at DESC) WHERE ip <> '';
 CREATE INDEX idx_va_host_checks_host ON va_host_checks (tenant_id, tool_name, host_uuid, checked_at DESC) WHERE host_uuid <> '';
+CREATE INDEX idx_va_host_checks_fqdn ON va_host_checks (tenant_id, tool_name, fqdn, checked_at DESC) WHERE fqdn <> '';
 CREATE INDEX idx_va_host_checks_command ON va_host_checks (tenant_id, command_id) WHERE command_id IS NOT NULL;
 
 COMMENT ON TABLE va_host_checks IS

@@ -112,7 +112,7 @@ func TestVAEvidenceRepository(t *testing.T) {
 		t.Fatalf("checks by host id: %+v", got)
 	}
 
-	open, err := repo.OpenFindingsForHosts(ctx, tenant, tool, []string{"198.51.100.5"}, []string{"host-a"})
+	open, err := repo.OpenFindingsForHosts(ctx, tenant, tool, []string{"198.51.100.5", "198.51.100.5:445/tcp"}, []string{"host-a"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -585,17 +585,7 @@ func (s *Service) evaluateVARescan(ctx context.Context, tenantID, commandID shar
 		out.Reason = vaReasonNoChecks
 		return out
 	}
-	var names, uuids []string
-	for _, c := range checks {
-		for _, n := range []string{c.Identity.IP, c.Identity.FQDN} {
-			if n != "" {
-				names = append(names, n)
-			}
-		}
-		if c.Identity.HostUUID != "" {
-			uuids = append(uuids, c.Identity.HostUUID)
-		}
-	}
+	names, uuids := vaCheckedNames(checks)
 	candidates, err := s.vaStore.OpenFindingsForHosts(ctx, tenantID, tool, names, uuids)
 	if err != nil {
 		out.Reason = vaReasonEvalFailed
@@ -666,4 +656,49 @@ func (s *Service) auditVAClosed(ctx context.Context, tenantID, commandID shared.
 	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
 		s.logger.Warn("failed to write evidence close audit log", "error", err)
 	}
+}
+
+// vaCheckedNames lists the inventory names the checks cover: each machine's
+// address and FQDN, and its service assets (host:port/proto) on the ports
+// the check saw open or found something on, plus the host UUIDs. Exact
+// names keep the lookup on the assets' (tenant_id, name) index. A finding
+// stored before its machine was remembered, on a port the check neither saw
+// open nor reported, is not a candidate: it could not be verified anyway
+// (the port must be open) and stays open.
+func vaCheckedNames(checks []vaevidence.HostCheck) (names, uuids []string) {
+	seen := map[string]bool{}
+	add := func(n string) {
+		if n != "" && !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for i := range checks {
+		c := &checks[i]
+		var ports []string
+		ports = append(ports, c.OpenPorts...)
+		for _, f := range c.Found {
+			if _, port, ok := strings.Cut(f, ":"); ok && !strings.HasPrefix(port, "0/") {
+				ports = append(ports, port)
+			}
+		}
+		for _, host := range []string{c.Identity.IP, c.Identity.FQDN} {
+			if host == "" {
+				continue
+			}
+			add(host)
+			prefix := host
+			if strings.Contains(host, ":") { // an IPv6 address
+				prefix = "[" + host + "]"
+			}
+			for _, p := range ports {
+				add(prefix + ":" + p)
+			}
+		}
+		if c.Identity.HostUUID != "" && !seen["uuid:"+c.Identity.HostUUID] {
+			seen["uuid:"+c.Identity.HostUUID] = true
+			uuids = append(uuids, c.Identity.HostUUID)
+		}
+	}
+	return names, uuids
 }

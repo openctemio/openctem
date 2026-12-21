@@ -387,3 +387,16 @@ func TestVAEvidence_ReevaluateMitigatedAfterTheSync(t *testing.T) {
 	assert.Equal(t, []shared.ID{id}, store.resolved)
 	assert.Equal(t, 0, svc.ReevaluateMitigated(context.Background(), shared.NewID(), cmd, "nuclei"), "another tool is never evaluated")
 }
+
+func TestVACheckedNames(t *testing.T) {
+	c := goodCheck("187201:445/tcp", "11219:22/tcp")
+	c.Identity.FQDN = "host-a.example.com"
+	v6 := vaevidence.HostCheck{Identity: vaevidence.Identity{IP: "2001:db8::5"}, OpenPorts: []string{"443/tcp"}}
+	names, uuids := vaCheckedNames([]vaevidence.HostCheck{c, c, v6})
+	assert.ElementsMatch(t, []string{
+		"198.51.100.5", "198.51.100.5:445/tcp", "198.51.100.5:22/tcp",
+		"host-a.example.com", "host-a.example.com:445/tcp", "host-a.example.com:22/tcp",
+		"2001:db8::5", "[2001:db8::5]:443/tcp",
+	}, names)
+	assert.Equal(t, []string{"host-a"}, uuids)
+}
