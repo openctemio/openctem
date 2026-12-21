@@ -820,6 +820,11 @@ export function SamlConfigForm({
                 )}
               </p>
             )}
+            {!live && !tested && (
+              <p className="text-body text-muted-foreground">
+                {t('admin.ssoSetup.enable.needsTest', 'Test sign-in first.')}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               {live ? (
                 <>
@@ -846,9 +851,7 @@ export function SamlConfigForm({
                 </Button>
               ) : (
                 <>
-                  <Button onClick={() => void runTest()} disabled={!draftComplete || testBusy}>
-                    {t('admin.ssoSetup.test.run', 'Test sign-in')}
-                  </Button>
+                  <Button disabled>{t('admin.ssoSetup.enable.turnOn', 'Turn on')}</Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost">

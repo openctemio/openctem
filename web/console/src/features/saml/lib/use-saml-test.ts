@@ -21,6 +21,10 @@ export const POLL_MS = 2000
 export const TEST_TIMEOUT_MS = 10 * 60 * 1000
 const MAX_POLL_ERRORS = 3
 const POPUP_NAME = 'openctem-saml-test'
+/** The popup's first page: app/api/saml-test-window/route.ts. */
+const SAML_TEST_WINDOW = '/api/saml-test-window'
+const FORM_WAIT_MS = 50
+const FORM_TIMEOUT_MS = 10_000
 
 export type SamlTestPhase = 'idle' | 'starting' | 'pending' | 'done'
 
@@ -30,37 +34,47 @@ export function samlDraftKey(d: SamlTestDraft): string {
 }
 
 /**
- * Opens an empty popup and cuts its link back to this page at once
- * (opener = null), before any other site loads in it: the identity provider
- * page can then neither read nor navigate the console. It must run inside the
- * click handler, or the browser blocks the popup.
+ * Opens the popup on the console's own empty form page and cuts its link back
+ * to this page at once (opener = null), before any other site loads in it: the
+ * identity provider page can then neither read nor navigate the console. It
+ * must run inside the click handler, or the browser blocks the popup. The form
+ * page has its own policy, because this page's one lets a form go only to the
+ * console (app/api/saml-test-window/route.ts).
  */
 export function openDetachedPopup(): Window | null {
-  const w = window.open('about:blank', POPUP_NAME, 'popup,width=520,height=720')
+  const w = window.open(SAML_TEST_WINDOW, POPUP_NAME, 'popup,width=520,height=720')
   if (!w) return null
   w.opener = null
   return w
 }
 
+/** The popup's form once its page has loaded; null while it has not, or when it was closed. */
+function popupForm(w: Window): HTMLFormElement | null {
+  try {
+    if (w.location.pathname !== SAML_TEST_WINDOW || w.document.readyState !== 'complete')
+      return null
+    return w.document.querySelector('form')
+  } catch {
+    return null
+  }
+}
+
 /**
- * Starts the test in the popup with a POST: the token travels in the body of a
- * form the popup submits itself, never in an address, and is not kept. The
- * popup's own (empty, same-origin) document holds the form, so no window name
- * or opener is needed.
+ * Starts the test in the popup with a POST: the token travels in the body of
+ * the form page's own form, never in an address, and is not kept. Waits for
+ * that page to load; throws when it does not (for example a closed popup).
  */
-export function submitTestToken(w: Window, url: string, token: string) {
-  const doc = w.document
-  const form = doc.createElement('form')
-  form.method = 'POST'
+export async function submitTestToken(w: Window, url: string, token: string) {
+  let form = popupForm(w)
+  for (let waited = 0; !form; waited += FORM_WAIT_MS) {
+    if (w.closed || waited >= FORM_TIMEOUT_MS) throw new Error('the test window did not open')
+    await new Promise((resolve) => setTimeout(resolve, FORM_WAIT_MS))
+    form = popupForm(w)
+  }
   form.action = url
-  form.target = '_self'
-  form.setAttribute('rel', 'noopener noreferrer')
-  const input = doc.createElement('input')
-  input.type = 'hidden'
-  input.name = 'token'
+  const input = form.querySelector<HTMLInputElement>('input[name="token"]')
+  if (!input) throw new Error('the test window did not open')
   input.value = token
-  form.appendChild(input)
-  doc.body.appendChild(form)
   form.submit()
 }
 
@@ -106,7 +120,8 @@ export function useSamlSignInTest(tenantId: string) {
         const started = await startSamlTest(tenantId, draft)
         if (gen !== generation.current) return 'started'
         if (!/^https?:\/\//i.test(started.url)) throw new Error('unexpected test address')
-        submitTestToken(w, started.url, started.token)
+        await submitTestToken(w, started.url, started.token)
+        if (gen !== generation.current) return 'started'
         setPhase('pending')
         const deadline = Date.now() + TEST_TIMEOUT_MS
         let errors = 0

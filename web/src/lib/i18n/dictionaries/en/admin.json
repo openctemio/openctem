@@ -2679,6 +2679,7 @@
   "admin.ssoSetup.domain.title": "Verify the email domain",
   "admin.ssoSetup.enable.appliesNow": "This organization has no owner yet, so saving applies at once.",
   "admin.ssoSetup.enable.more": "More",
+  "admin.ssoSetup.enable.needsTest": "Test sign-in first.",
   "admin.ssoSetup.enable.ownerApproves": "This organization has an owner: saving sends the change to them, and it takes effect when an owner approves it under Settings > Sign-in.",
   "admin.ssoSetup.enable.status": "Sign-in",
   "admin.ssoSetup.enable.testFirst": "The provider values changed. Test sign-in before you save.",

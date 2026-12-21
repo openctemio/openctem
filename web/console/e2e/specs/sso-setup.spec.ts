@@ -75,7 +75,7 @@ test.describe.serial('organization single sign-on setup', () => {
     const steps = page.getByTestId('sso-setup-steps')
     await expect(steps.getByRole('heading', { level: 3 })).toHaveText(STEP_TITLES)
     await expect(steps.getByTestId('step-needs-role')).toHaveCount(0)
-    await expect(steps.getByRole('button', { name: 'Test sign-in' }).first()).toBeVisible()
+    await expect(steps.getByRole('button', { name: 'Test sign-in' })).toBeVisible()
     await expect(steps.getByRole('button', { name: 'Enter details by hand' })).toBeVisible()
     await expect(steps.locator('#idp_entity_id')).toHaveCount(0)
   })

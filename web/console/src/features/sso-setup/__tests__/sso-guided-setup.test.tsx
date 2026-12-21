@@ -259,7 +259,7 @@ describe('SSO guided setup: a super admin', () => {
     )
     // The draft is testable at once; nothing was saved.
     expect(state.save).not.toHaveBeenCalled()
-    expect(steps().getAllByRole('button', { name: 'Test sign-in' })[0]).toBeEnabled()
+    expect(steps().getByRole('button', { name: 'Test sign-in' })).toBeEnabled()
   })
 
   it('keeps the manual fields folded under Enter details by hand', async () => {
@@ -352,6 +352,7 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     closed: false,
     close: vi.fn(),
     opener: null as unknown,
+    location: { pathname: '/api/saml-test-window' },
     document: document.implementation.createHTMLDocument(''),
   }
   const started = {
@@ -360,7 +361,7 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     token: 'one-time-token',
     expires_at: '2099-01-01T00:00:00Z',
   }
-  const submitted: { action: string; target: string; token: string }[] = []
+  const submitted: { action: string; token: string }[] = []
   let open: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
@@ -368,13 +369,15 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     popup.close = vi.fn()
     popup.opener = window
     popup.document = document.implementation.createHTMLDocument('')
+    popup.document.body.innerHTML =
+      '<form method="post"><input type="hidden" name="token"></form>'
+    Object.defineProperty(popup.document, 'readyState', { value: 'complete' })
     submitted.length = 0
     vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (
       this: HTMLFormElement
     ) {
       submitted.push({
         action: this.getAttribute('action') ?? '',
-        target: this.target,
         token: (this.elements.namedItem('token') as HTMLInputElement).value,
       })
     })
@@ -425,7 +428,6 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     // address, and the popup cannot reach back to the console.
     expect(submitted[0]).toEqual({
       action: started.url,
-      target: '_self',
       token: 'one-time-token',
     })
     expect(popup.opener).toBeNull()
@@ -456,7 +458,7 @@ describe('SSO guided setup: test sign-in before turning on', () => {
         'Okta sent no permanent user ID. Set the name identifier format to Persistent and test again.'
       )
     ).toBeInTheDocument()
-    expect(stepOf('Turn on').queryByRole('button', { name: 'Turn on' })).toBeNull()
+    expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeDisabled()
   })
 
   it('Cancel stops the wait and closes the popup', async () => {
@@ -479,8 +481,9 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     })
     const user = await setup()
     // Untested: the primary action is the test, Turn on is not offered.
-    expect(stepOf('Turn on').queryByRole('button', { name: 'Turn on' })).toBeNull()
-    expect(stepOf('Turn on').getByRole('button', { name: 'Test sign-in' })).toBeEnabled()
+    expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeDisabled()
+    expect(stepOf('Turn on').getByText('Test sign-in first.')).toBeInTheDocument()
+    expect(steps().getAllByRole('button', { name: 'Test sign-in' })).toHaveLength(1)
     await user.click(stepOf('Turn on').getByRole('button', { name: 'More' }))
     expect(await screen.findByRole('menuitem', { name: 'Turn on without testing' })).toBeVisible()
     await user.keyboard('{Escape}')
@@ -488,7 +491,10 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
     await waitFor(() => expect(submitted).toHaveLength(1))
     await poll()
-    await user.click(await stepOf('Turn on').findByRole('button', { name: 'Turn on' }))
+    await waitFor(() =>
+      expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeEnabled()
+    )
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'Turn on' }))
     await waitFor(() => expect(state.save).toHaveBeenCalled())
     expect(state.save.mock.calls[0][0]).toMatchObject({ enabled: true, idp_entity_id: OKTA })
   })
@@ -505,12 +511,14 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
     await waitFor(() => expect(submitted).toHaveLength(1))
     await poll()
-    expect(await stepOf('Turn on').findByRole('button', { name: 'Turn on' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeEnabled()
+    )
     await user.click(
       stepOf("Paste Okta's metadata URL").getByRole('button', { name: 'Enter details by hand' })
     )
     await user.type(screen.getByLabelText('IdP entity ID (issuer)'), 'x')
-    expect(stepOf('Turn on').queryByRole('button', { name: 'Turn on' })).toBeNull()
+    expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeDisabled()
     expect(stepOf('Test sign-in').getByText(/values changed since this test/)).toBeInTheDocument()
     expect(stepOf('Turn on').getByRole('button', { name: 'More' })).toBeInTheDocument()
   })

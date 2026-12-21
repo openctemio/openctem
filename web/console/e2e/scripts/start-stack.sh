@@ -45,10 +45,12 @@ fi
 log "migrations"
 "$BIN_DIR/openctem-migrate" -path="$root/server/migrations" -database "$DATABASE_URL" up >"$STACK_DIR/migrate.log" 2>&1
 
-# The console's origin is the one the browser uses; the API checks it.
+# The console's origin is the one the browser uses; the API checks it. The
+# app's public address is another origin, as in an installation: the API's own.
 CONSOLE_URL="http://127.0.0.1:${CONSOLE_PORT}"
+APP_URL="http://127.0.0.1:${API_PORT}"
 api_env=(
-  APP_ENV=staging APP_URL="$CONSOLE_URL" ADMIN_PUBLIC_URL="$CONSOLE_URL"
+  APP_ENV=staging APP_URL="$APP_URL" ADMIN_PUBLIC_URL="$CONSOLE_URL"
   CORS_ALLOWED_ORIGINS="$CONSOLE_URL" AUTH_COOKIE_SECURE=false
   SERVER_HOST=127.0.0.1 SERVER_PORT="$API_PORT" ADMIN_LISTEN_ADDR="127.0.0.1:${ADMIN_PORT}"
   DB_HOST="$DB_HOST" DB_PORT="$DB_PORT" DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB_NAME" DB_SSLMODE=disable

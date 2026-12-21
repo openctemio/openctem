@@ -12,18 +12,29 @@ const draft = {
   idp_certificate: 'c',
 }
 
+/** The popup's form page as the browser has it once loaded. */
+function formPage(): Document {
+  const doc = document.implementation.createHTMLDocument('')
+  doc.body.innerHTML = '<form method="post"><input type="hidden" name="token"></form>'
+  Object.defineProperty(doc, 'readyState', { value: 'complete' })
+  return doc
+}
+
 describe('useSamlSignInTest', () => {
   const popup = {
     closed: false,
     close: vi.fn(),
     opener: null as unknown,
-    document: document.implementation.createHTMLDocument(''),
+    location: { pathname: '' },
+    document: formPage(),
   }
   beforeEach(() => {
     vi.useFakeTimers()
     popup.close = vi.fn()
     popup.opener = window
-    popup.document = document.implementation.createHTMLDocument('')
+    popup.closed = false
+    popup.location = { pathname: '/api/saml-test-window' }
+    popup.document = formPage()
     vi.stubGlobal('open', vi.fn().mockReturnValue(popup))
     api.startSamlTest.mockResolvedValue({
       test_id: 't1',
@@ -56,28 +67,54 @@ describe('useSamlSignInTest', () => {
     await act(async () => {
       await result.current.start(draft)
     })
-    expect(window.open).toHaveBeenCalledWith('about:blank', expect.any(String), expect.any(String))
+    expect(window.open).toHaveBeenCalledWith(
+      '/api/saml-test-window', expect.any(String), expect.any(String))
     expect(openerAtStart).toBeNull()
     expect(popup.opener).toBeNull()
   })
 
-  it('posts the token from a form in the popup, never in an address', async () => {
+  it('posts the token from the form page in the popup, never in an address', async () => {
     api.getSamlTest.mockResolvedValue({ test_id: 't1', status: 'pending' })
     const { result } = renderHook(() => useSamlSignInTest('o1'))
     await act(async () => {
       await result.current.start(draft)
     })
     expect(HTMLFormElement.prototype.submit).toHaveBeenCalledTimes(1)
-    const form = popup.document.querySelector('form')
-    expect(form).not.toBeNull()
-    expect(form!.method).toBe('post')
-    expect(form!.action).toBe('https://app.example.com/test/x')
-    expect(form!.target).toBe('_self')
-    expect(form!.getAttribute('rel')).toContain('noopener')
-    expect(form!.getAttribute('rel')).toContain('noreferrer')
-    expect(form!.querySelector<HTMLInputElement>('input[name="token"]')!.value).toBe('tok')
+    const form = popup.document.querySelector('form')!
+    expect(form.method).toBe('post')
+    expect(form.action).toBe('https://app.example.com/test/x')
+    expect(form.querySelector<HTMLInputElement>('input[name="token"]')!.value).toBe('tok')
     expect(document.querySelector('form')).toBeNull()
     expect(String(vi.mocked(window.open).mock.calls[0]?.[0])).not.toContain('tok')
+  })
+
+  it('waits for the form page to load before it posts', async () => {
+    api.getSamlTest.mockResolvedValue({ test_id: 't1', status: 'pending' })
+    popup.location = { pathname: 'blank' }
+    const { result } = renderHook(() => useSamlSignInTest('o1'))
+    let started: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      started = result.current.start(draft)
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(HTMLFormElement.prototype.submit).not.toHaveBeenCalled()
+    popup.location = { pathname: '/api/saml-test-window' }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100)
+      await started
+    })
+    expect(HTMLFormElement.prototype.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('says so when the popup is closed before the form page loads', async () => {
+    popup.location = { pathname: 'blank' }
+    popup.closed = true
+    const { result } = renderHook(() => useSamlSignInTest('o1'))
+    await act(async () => {
+      await expect(result.current.start(draft)).rejects.toThrow('did not open')
+    })
+    expect(HTMLFormElement.prototype.submit).not.toHaveBeenCalled()
+    expect(result.current.phase).toBe('idle')
   })
 
   it('reports a blocked popup without calling the API', async () => {
