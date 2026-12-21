@@ -13,7 +13,11 @@
 # 2. Checks: what CI's lint and static gates check, for the components the
 #    branch changes. API: gofmt, go vet, staticcheck, golangci-lint on new
 #    code (`make -C server lint-ci`). Web: prettier, eslint on changed files,
-#    tsc, the separator gate and sorted message catalogs.
+#    tsc, the separator gate, sorted message catalogs and the static gate
+#    tests (repo-wide ratchet/guard vitest files that scan source and
+#    dictionaries, e.g. a new audit action without a label; they ran only in
+#    CI's "Web tests" before). A server change runs the audit-action-labels
+#    test too, since a new audit action there needs its label in the web.
 #
 # --verify (the pre-push hook): never changes the branch; fails only when the
 # branch conflicts with its base (pushed or not), and tells you to run
@@ -92,6 +96,14 @@ fi
 
 fail=0
 
+# Every step is its own command with its own status: a subshell group
+# `( a; b; c ) || fail=1` runs under no `set -e`, so only c's status counted
+# (an eslint killed for lack of memory still ended in "precheck: ok").
+step() { # <name> <command...>, run in web/
+  local name=$1; shift
+  (cd web && "$@") || { echo "precheck: FAILED: $name"; fail=1; }
+}
+
 if printf '%s\n' "$changed" | grep -q '^server/.*\.go$'; then
   echo "precheck: api"
   # A gofmt that cannot parse a file exits non-zero: that fails the step too.
@@ -111,13 +123,6 @@ if printf '%s\n' "$changed" | grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?
     make -s generate || fail=1
   fi
   files=$(printf '%s\n' "$changed" | grep -E '^web/src/.*\.(ts|tsx)$' | sed 's#^web/##' || true)
-  # Every step is its own command with its own status: a subshell group
-  # `( a; b; c ) || fail=1` runs under no `set -e`, so only c's status counted
-  # (an eslint killed for lack of memory still ended in "precheck: ok").
-  step() { # <name> <command...>, run in web/
-    local name=$1; shift
-    (cd web && "$@") || { echo "precheck: FAILED: $name"; fail=1; }
-  }
   if [ -n "$files" ]; then
     # shellcheck disable=SC2086
     step prettier npx --no-install prettier --check $files
@@ -128,6 +133,16 @@ if printf '%s\n' "$changed" | grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?
   step separators bash scripts/check-separators.sh "$base"
   step copy node scripts/check-copy.mjs "$base"
   step i18n-sort node scripts/i18n-json.mjs sort --check
+  # Static gate tests: vitest files that read source files or dictionaries
+  # and render no component (they use readFileSync/readdirSync/globSync and
+  # no @testing-library). The folders are scanned, so a new gate is picked up
+  # without editing this script; component tests are left to CI.
+  gate_tests=$(cd web && grep -lE 'readFileSync|readdirSync|globSync' src/lib/__tests__/*.test.ts src/lib/api/__tests__/*.test.ts src/lib/i18n/__tests__/*.test.ts | xargs grep -LE '@testing-library|renderHook|\brender\(' || true)
+  # shellcheck disable=SC2086
+  [ -n "$gate_tests" ] && step "gate tests" npx --no-install vitest run $gate_tests
+elif printf '%s\n' "$changed" | grep -q '^server/' && [ -d web/node_modules ]; then
+  # A server change may add an audit action: the web needs its label.
+  step "audit action labels" npx --no-install vitest run src/lib/api/__tests__/audit-action-labels.test.ts
 fi
 
 [ "$fail" = 0 ] && echo "precheck: ok" || { echo "precheck: failed (fix before pushing)"; exit 1; }

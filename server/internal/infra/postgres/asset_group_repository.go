@@ -1162,3 +1162,45 @@ func (r *AssetGroupRepository) CountAssetsByType(ctx context.Context, groupID sh
 
 	return counts, nil
 }
+
+// FilterGroupAssetIDs returns the subset of assetIDs that are members of the
+// asset group groupID of tenantID (import-only API keys limited to a group).
+// Both the group and the assets must be the tenant's: a group of another
+// tenant, or one that no longer exists, matches nothing.
+func (r *AssetGroupRepository) FilterGroupAssetIDs(ctx context.Context, tenantID, groupID shared.ID, assetIDs []shared.ID) ([]shared.ID, error) {
+	if len(assetIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT a.id
+		FROM asset_group_members m
+		JOIN asset_groups ag ON ag.id = m.asset_group_id AND ag.tenant_id = $1
+		JOIN assets a ON a.id = m.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL
+		WHERE m.asset_group_id = $2 AND m.asset_id = ANY($3::uuid[])`,
+		tenantID.String(), groupID.String(), pq.Array(memberIDStrings(assetIDs)))
+	if err != nil {
+		return nil, fmt.Errorf("filter group assets: %w", err)
+	}
+	defer rows.Close()
+	out := make([]shared.ID, 0, len(assetIDs))
+	for rows.Next() {
+		var id shared.ID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan group asset: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// GroupInTenant reports whether groupID is an asset group of tenantID.
+func (r *AssetGroupRepository) GroupInTenant(ctx context.Context, tenantID, groupID shared.ID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM asset_groups WHERE tenant_id = $1 AND id = $2)`,
+		tenantID.String(), groupID.String()).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check asset group: %w", err)
+	}
+	return ok, nil
+}

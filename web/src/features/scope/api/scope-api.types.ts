@@ -285,6 +285,8 @@ export interface ScopeTargetFilters {
   sort_order?: 'asc' | 'desc'
   /** status_counts: the answer also counts every entry per status. */
   include?: 'status_counts'
+  /** Only entries on this provider's shared addresses. */
+  provider?: string
 }
 
 export interface ScopeExclusionFilters {
@@ -375,3 +377,34 @@ export interface ApiScopeProviderKeep {
   provider: string
   kept: ApiScopeProviderEntry[]
 }
+
+// ============================================
+// Bulk entry changes
+// ============================================
+
+/** One action on many entries (POST /scope/targets/bulk/actions). */
+export type BulkScopeTargetAction =
+  'activate' | 'deactivate' | 'set_max_tier' | 'set_expiry' | 'add_tags' | 'remove_tags'
+
+export interface BulkScopeTargetActionInput {
+  action: BulkScopeTargetAction
+  target_ids: string[]
+  max_tier?: 't0' | 't1' | 't2'
+  expires_at?: string
+  clear_expiry?: boolean
+  tags?: string[]
+}
+
+export type ApiBulkScopeTargetActionResponse =
+  Schemas['internal_infra_http_handler.BulkScopeTargetActionResponse']
+export type ApiBulkScopeTargetActionResult =
+  Schemas['internal_infra_http_handler.BulkScopeTargetActionResult']
+
+/** What the preview counts: activate brings assets in; the rest take them out. */
+export type BulkScopeTargetPreviewAction = 'activate' | 'deactivate' | 'delete' | 'exclude'
+
+export type ApiBulkScopeTargetPreview =
+  Schemas['internal_infra_http_handler.BulkScopeTargetPreviewResponse']
+
+export type ApiScopeProviderCounts =
+  Schemas['internal_infra_http_handler.ScopeProviderCountsResponse']

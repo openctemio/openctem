@@ -117,7 +117,7 @@ flag before and after.
   work in progress alone (someone decided to fix it).
 - Never: findings already `false_positive`, `accepted`, `duplicate`,
   or `resolved`; findings a person reported (sources
-  `pentest`, `manual`, `bug_bounty`, `red_team`); other organizations'
+  `pentest`, `manual`, `bug_bounty`, `red_team`, `audit`, `incident`); other organizations'
   findings; findings of other assets when the rule is asset-bound; findings
   without a file path when the rule has a path condition.
 - Matching is the rule's own matcher. SQL narrows the candidates (tenant, open

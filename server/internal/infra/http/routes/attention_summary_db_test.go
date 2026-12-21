@@ -22,6 +22,9 @@ type attentionSummary struct {
 	Unscanned        attentionCount  `json:"unscanned"`
 	NoOwner          attentionCount  `json:"no_owner"`
 	Context          attentionCount  `json:"context"`
+	MissingDetails   attentionCount  `json:"missing_details"`
+	MissingLink      attentionCount  `json:"missing_link"`
+	NotSeenLately    attentionCount  `json:"not_seen_lately"`
 	Relationships    *attentionCount `json:"relationships"`
 	Duplicates       *attentionCount `json:"duplicates"`
 }
@@ -30,6 +33,7 @@ func (s attentionSummary) byID(id string) int64 {
 	return map[string]int64{
 		"validate_primary": s.ValidatePrimary.Count, "decide_monitoring": s.DecideMonitoring.Count,
 		"unscanned": s.Unscanned.Count, "no_owner": s.NoOwner.Count, "context": s.Context.Count,
+		"missing_details": s.MissingDetails.Count, "missing_link": s.MissingLink.Count,
 	}[id]
 }
 

@@ -16,6 +16,10 @@ type AssetInfo struct {
 	Name        string
 	Type        string
 	Criticality string
+	// Tags and Environment (the asset's "environment" property) feed the
+	// derived environment and system-code attributes.
+	Tags        []string
+	Environment string
 }
 
 // UserInfo is what a mapping may show about an assignee.
@@ -37,6 +41,7 @@ func FindingValues(f *vulnerability.Finding, asset *AssetInfo, assignee *UserInf
 		"finding.severity":      ticketmapdom.Text(string(f.Severity())),
 		"finding.status":        ticketmapdom.Text(string(f.Status())),
 		"finding.source":        ticketmapdom.Text(string(f.Source())),
+		"finding.source_kind":   ticketmapdom.Text(ticketmapdom.FindingSourceKind(string(f.Source()), f.Tags())),
 		"finding.tool":          ticketmapdom.Text(f.ToolName()),
 		"finding.is_kev":        ticketmapdom.Bool(f.IsInKEV()),
 		"finding.tags":          ticketmapdom.List(f.Tags()...),
@@ -93,6 +98,12 @@ func FindingValues(f *vulnerability.Finding, asset *AssetInfo, assignee *UserInf
 		v["finding.asset_name"] = ticketmapdom.Text(asset.Name)
 		v["finding.asset_type"] = ticketmapdom.Text(asset.Type)
 		v["finding.asset_criticality"] = ticketmapdom.Text(asset.Criticality)
+		if env := ticketmapdom.Environment(asset.Environment, asset.Tags); env != "" {
+			v["finding.environment"] = ticketmapdom.Text(env)
+		}
+		if codes := ticketmapdom.SystemCodes(asset.Tags); len(codes) > 0 {
+			v["finding.asset_systems"] = ticketmapdom.List(codes...)
+		}
 	}
 	if assignee != nil {
 		v["finding.assignee"] = ticketmapdom.UserValue(ticketmapdom.UserRef{ID: assignee.ID, Email: assignee.Email, Name: assignee.Name})

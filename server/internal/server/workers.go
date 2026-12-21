@@ -1101,6 +1101,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// fill on every asset and edge change (docs/architecture/asset-domain-membership.md).
 	w.ControllerManager.Register(controller.NewAssetDomainMembershipController(postgres.NewAssetDomainMembershipRepository(&postgres.DB{DB: deps.DB}), 0,
 		log.With("controller", "asset-domain-membership")))
+	// Inventory health: refresh each tenant's health facts in batches
+	// (docs/architecture/inventory-health.md).
+	w.ControllerManager.Register(controller.NewAssetHealthController(postgres.NewAssetHealthRepository(&postgres.DB{DB: deps.DB}), 0,
+		log.With("controller", "asset-health")))
 	// Open ports of assets: drain the queue that database triggers fill on
 	// every port, address and edge change (docs/architecture/asset-ports.md).
 	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,

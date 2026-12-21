@@ -54,6 +54,8 @@ type Service struct {
 	dataScope DataScopeResolver
 	// exclusionMatches backs the bulk exclusion preview (bulk_exclusions.go).
 	exclusionMatches ExclusionMatchCounter
+	// entryImpact backs the bulk entry change preview (entry_impact.go).
+	entryImpact EntryImpactCounter
 	// effects closes and reopens findings after exclusion changes (effects.go).
 	effects *Effects
 	// The scope join after a committed change (join.go).
@@ -531,6 +533,9 @@ type ListTargetsInput struct {
 	PerPage     int      `validate:"min=0,max=100"`
 	// ExcludeProgramIDs: entries of these programs are not listed.
 	ExcludeProgramIDs []string
+	// Provider keeps only the entries on this provider's shared addresses
+	// (ProviderEntryIDs); empty: no such filter.
+	Provider string `validate:"max=100"`
 }
 
 // ListTargets retrieves scope targets with filtering and pagination.
@@ -567,6 +572,16 @@ func (s *Service) ListTargets(ctx context.Context, input ListTargetsInput) (pagi
 		filter.Search = &input.Search
 	}
 	filter.ExcludeProgramIDs = input.ExcludeProgramIDs
+	if input.Provider != "" {
+		ids, err := s.ProviderEntryIDs(ctx, input.TenantID, input.Provider)
+		if err != nil {
+			return pagination.Result[*scopedom.Target]{}, err
+		}
+		filter.IDs = ids
+		if filter.IDs == nil {
+			filter.IDs = []string{}
+		}
+	}
 
 	page := pagination.New(input.Page, input.PerPage)
 	return s.targetRepo.List(ctx, filter, page)

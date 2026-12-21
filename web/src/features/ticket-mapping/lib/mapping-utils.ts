@@ -90,20 +90,33 @@ export function rowFor(attr: CatalogAttribute, field: FieldMeta): MappingRow {
     source: { kind: 'attr', attr: attr.path },
     target: { field_id: field.id, name: field.name, schema: field.schema },
     direction: 'out',
-    sync: 'always',
+    // The summary is set once, on create: a site's automation may rewrite
+    // it (a prefix), and a later sync must not fight it.
+    sync: field.id === 'summary' ? 'create' : 'always',
     transform: { kind: defaultTransform(attr, field), map: {} },
   }
 }
 
-const STATE_ORDER: Record<FieldState['state'], number> = {
+/** List groups of the Jira fields, in display order. */
+export type FieldGroup = 'needs_you' | 'mapped' | 'worth_adding' | 'optional'
+
+/** The list group of a field: needs you, mapped or set automatically, worth
+ *  adding (optional with a strong suggestion), optional. */
+export function fieldGroup(state?: FieldState): FieldGroup {
+  if (!state) return 'optional'
+  if (state.state === 'needs_you') return 'needs_you'
+  if (state.state === 'mapped' || state.state === 'auto') return 'mapped'
+  return state.suggestion ? 'worth_adding' : 'optional'
+}
+
+const GROUP_ORDER: Record<FieldGroup, number> = {
   needs_you: 0,
   mapped: 1,
-  auto: 2,
+  worth_adding: 2,
   optional: 3,
 }
 
-/** Jira fields in list order: the ones that need the admin first, then
- *  mapped, set automatically, optional. States come from the server's check
+/** Jira fields in list order by group. States come from the server's check
  *  (one rule for the list and the problems); a field without a state goes
  *  last. The sort is stable, so Jira's order holds within a group. */
 export function sortFieldsByState(
@@ -112,7 +125,7 @@ export function sortFieldsByState(
 ): FieldMeta[] {
   const rank = (f: FieldMeta) => {
     const s = states.get(f.id)
-    return s ? STATE_ORDER[s.state] : 4
+    return s ? GROUP_ORDER[fieldGroup(s)] : 4
   }
   return [...fields].sort((a, b) => rank(a) - rank(b))
 }

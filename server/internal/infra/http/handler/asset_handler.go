@@ -767,6 +767,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
 // @Param  has_owner  query  boolean  false  "has owner equals"
+// @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  under  query  []string  false  "names equal to or below these DNS names: any of (comma list)"  collectionFormat(csv)
 // @Param  domain  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): any of (comma list)"  collectionFormat(csv)
 // @Param  domain_not  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): none of (comma list)"  collectionFormat(csv)
@@ -944,6 +945,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
 // @Param  has_owner  query  boolean  false  "has owner equals"
+// @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  under  query  []string  false  "names equal to or below these DNS names: any of (comma list)"  collectionFormat(csv)
 // @Param  domain  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): any of (comma list)"  collectionFormat(csv)
 // @Param  domain_not  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): none of (comma list)"  collectionFormat(csv)

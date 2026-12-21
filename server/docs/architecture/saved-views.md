@@ -119,9 +119,7 @@ the build, and so does a registered key missing from the table below.
 | `scans.runs` | `/scans/runs` | `scans:read` |
 | `scans.workflows` | `/scans/workflows` | `scans:workflows:read` |
 | `scope` | `/scope` | `attack_surface:scope:read` |
-| `scope.domain-proof` | `/scope/domain-proof` | `attack_surface:scope:read` |
 | `scope.letters` | `/scope/letters` | `attack_surface:scope:read` |
-| `scope.networks` | `/scope/networks` | `attack_surface:scope:read` |
 | `sensors` | `/sensors` | `sensors:read` |
 | `settings.api-keys` | `/settings/api-keys` | `integrations:api_keys:read` |
 | `settings.asset-sources` | `/settings/asset-sources` | `team:update` |
