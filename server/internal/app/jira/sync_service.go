@@ -210,6 +210,10 @@ type SyncService struct {
 
 	// activity records inbound status changes with the integration as actor.
 	activity StatusActivityRecorder
+	// deletedRecorder and deletedNotifier tell people about a deleted issue
+	// (issue_deleted.go); nil: the links still move to deleted.
+	deletedRecorder IssueDeletedRecorder
+	deletedNotifier IssueDeletedNotifier
 
 	// applier, workItems and refusalGuard serve inbound status changes.
 	applier      InboundStatusApplier
@@ -1087,6 +1091,10 @@ var ErrInboundNoIntegration = fmt.Errorf("%w: an inbound delivery names its inte
 func (s *SyncService) HandleJiraWebhook(ctx context.Context, tenantID, integrationID shared.ID, payload WebhookPayload) error {
 	if integrationID.IsZero() {
 		return ErrInboundNoIntegration
+	}
+	if payload.WebhookEvent == WebhookIssueDeleted {
+		// Unlinks only: a deleted issue never changes a finding's status.
+		return s.handleIssueDeleted(ctx, tenantID, integrationID, payload.Issue)
 	}
 	if payload.Changelog == nil {
 		// No changes — nothing to sync.
