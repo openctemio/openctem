@@ -75,9 +75,10 @@ describe('Validation section', () => {
     expect(matchRoutePermission('/pentest/campaigns/x')?.permission).toBe(
       Permission.PentestCampaignsRead
     )
-    // The list has no route gate of its own: it needs either kind's read
-    // permission, and the API answers 403 with neither.
-    expect(matchRoutePermission('/campaigns')).toBeUndefined()
+    // The list opens with either kind's read permission.
+    const list = matchRoutePermission('/campaigns')!
+    expect(list.permission).toBe(Permission.PentestCampaignsRead)
+    expect(list.orPermissions).toEqual([Permission.RemediationRead])
     expect(matchRoutePermission('/pentest/findings/new')?.permission).toBe(
       Permission.PentestFindingsWrite
     )
