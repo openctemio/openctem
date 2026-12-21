@@ -163,7 +163,7 @@ func (r *ThreatAlertRepository) cardCandidates(ctx context.Context, tenantID sha
 		JOIN assets a ON a.tenant_id = $1 AND a.id = s.asset_id AND a.status <> 'archived'
 		WHERE acp.card_id = $2
 		ORDER BY a.name, s.asset_id
-		LIMIT 5000`, tenantID.String(), c.ID)
+		LIMIT $3`, tenantID.String(), c.ID, threatalert.MaxAssets+1)
 	if err != nil {
 		return nil, fmt.Errorf("card candidates: %w", err)
 	}

@@ -149,12 +149,14 @@ describe('MappingEditor check', () => {
     const user = userEvent.setup()
     render(<MappingEditor id="mp1" />)
     expect(await screen.findByText('Severity: needs_you')).toBeInTheDocument()
-    expect(await screen.findByText(/has no mapping/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '1 field needs you' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Suggest rows' }))
 
     expect(await screen.findByText('Severity: mapped')).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByText(/has no mapping/)).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: /needs? you/ })).not.toBeInTheDocument()
+    )
     // The last check carried the unsaved spec with the suggested row.
     const last = api.verify.mock.calls.at(-1) as [string, number, MappingSpec]
     expect(last[2].fields.map((r) => r.id)).toContain(severityRow.id)

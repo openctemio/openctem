@@ -97,11 +97,62 @@ Detector (`tests/integration/asset_technologies_software_test.go`): for an asset
 (product, version) of its open, non-package version-match findings built on a current link is a
 technology of the asset with that product and version.
 
+## Operating systems
+
+A scanner states what an asset runs as one reading ("Linux Kernel 5.14.0-570.22.1.el9_6.x86_64 on
+Rocky Linux release 9.6 (Blue Onyx)" from the Nessus `operating-system` host property, nmap's best
+`osmatch`, "Microsoft Windows Server 2019 Standard Build 17763") and sometimes CPE names (the
+`cpe-N` host properties, `identity_hints.os_cpe`). A technology a tool files under an operating
+system category (`operating-system`, `Operating systems`, `os`) and the CPE hint are one reading.
+
+- **Split.** `software.ParseOS` (`pkg/domain/software/osfacts.go`) turns the reading into at most
+  two components: the system (distribution or edition: `cpe:2.3:o:rocky:rocky_linux:9.6`) and, for
+  Linux, the kernel (`linux:linux_kernel`, upstream version `5.14.0`, vendor build
+  `570.22.1.el9_6`, architecture `x86_64`). A kernel a distribution names without its release gets
+  the distribution as its build. A range guess ("Linux 4.15 - 5.8") names no version. Windows
+  editions map to `microsoft:windows_server_<year>` (`_r2`) or `windows_<n>`, with the NT build
+  (`10.0.17763`, plus the update revision when given). Names, versions and CPE parts come only from
+  a fixed table or digit patterns; the reading itself is kept as evidence only.
+- **Scanner CPEs win.** An OS CPE the scanner gives replaces the identity the text suggests; its
+  version wins unless the text's extends it (CPE `22`, text `22.04`). A reading the parser does not
+  know stays a technology as the tool named it (category Operating systems).
+- **One name everywhere.** Ingest replaces the reading by its components before the technologies
+  set, the technology rows and the software inventory read it (`internal/app/ingest/os_facts.go`):
+  the set holds "Rocky Linux:9.6" and "Linux Kernel:5.14.0-570.22.1.el9_6", so a kernel update is a
+  version change of one row, never a new row. A component becomes software (source `os`, evidence =
+  the reading) when it has a version or a scanner CPE named it; a scanner at confidence 80 or more
+  is an active probe for the version history. The hint alone (no reading) adds software only.
+- **One row per component.** `SyncSoftwareTechnologies` picks the row a link stands for: a row the
+  set shows before a row only a link kept; then the row already naming the product, the row with
+  the product's CPE identity, the row named like it (`_` = space), and for an operating system link
+  the row of the whole reading (stored before the split). Another row only a link kept for the same
+  product is removed (the chosen row shows the same link); another set row stops naming it. Its
+  last seen is the latest of its sources. `still_reported` is false only when neither the set nor a
+  current link shows the row.
+- **CVE matching.** A vendor ships fixes without changing the version a scanner reads (back-ports
+  in a distribution kernel, cumulative updates on Windows), so upstream ranges on that version give
+  false positives. The matcher reads an `os` link only when `software.OSVersionMatchable` holds: an
+  upstream kernel (no vendor build, three version parts) or a Windows build with its update
+  revision. Any other `os` link is a vendor build: the Software tab shows "Vendor build" ("CVEs come
+  from the scanner's checks and the vendor's advisories") and `vendor_updates: true`; a finding the
+  matcher made on it before stays as it is (its link reports the version not evaluated, so the
+  missing match never closes it).
+
+- **Stored readings.** The software link job (`internal/app/assettech/software_links.go`,
+  version 2) splits the readings stored before this: a row in category other or operating_system
+  whose name the parser knows moves to Operating systems and its components become software (seen
+  at the row's last sighting, the row's confidence), so the sync above merges the hint's
+  link-only row into it. It only sets categories and adds links; it is resumable per tenant and a
+  second run changes nothing. The next scan of the asset replaces the reading row with the
+  component rows.
+
+Detector: `tests/integration/os_software_components_test.go`.
+
 ## Categories and kinds
 
 | Category | Kind |
 |---|---|
-| web_server, framework, language, js_library, other | software |
+| web_server, framework, language, js_library, operating_system, other | software |
 | cdn, hosting, waf | infrastructure |
 | security_header | http_security |
 | analytics | marketing |
