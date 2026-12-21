@@ -200,7 +200,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
             </DialogHeader>
             <DialogBody>
               <div className="space-y-4 py-4">
-                <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
+                <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-body">
                   <dt className="text-muted-foreground">
                     {t('admin.createAdminDialog.email', 'Email')}
                   </dt>
@@ -212,7 +212,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                   </dt>
                   <dd>{roleName(t, role)}</dd>
                 </dl>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-cap text-muted-foreground">
                   {t(
                     'admin.createAdminDialog.promoteConditions',
                     'They need 2FA on and must confirm by signing in. Every console sign-in of theirs alerts all administrators.'

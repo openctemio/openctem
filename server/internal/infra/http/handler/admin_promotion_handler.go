@@ -60,7 +60,7 @@ type AdminPromotionResponse struct {
 	Reason           string    `json:"reason"`
 	RequestedByEmail string    `json:"requested_by_email,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
-	ExpiresAt        time.Time `json:"expires_at"`
+	ExpiresAt        time.Time `json:"expires_at,omitzero"`
 }
 
 // AdminPromotionListResponse lists the waiting promotions.
@@ -96,11 +96,8 @@ func writePromotionError(w http.ResponseWriter, log *logger.Logger, err error) {
 		apierror.ServiceUnavailable("The email to the account could not be sent, so nothing was changed. Try again.").WriteJSON(w)
 	case errors.Is(err, adminconsole.ErrPromotionsUnavailable):
 		apierror.ServiceUnavailable("Promoting an existing account is not available on this server.").WriteJSON(w)
-	case shared.IsValidation(err):
-		apierror.BadRequest(sanitizeLogField(err.Error())).WriteJSON(w)
 	default:
-		log.Error("admin promotion", "error", sanitizeLogField(err.Error()))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, log, err, "promotion")
 	}
 }
 
@@ -255,7 +252,7 @@ type AccountPromotionResponse struct {
 type AccountPromotionPending struct {
 	Role             string    `json:"role"`
 	RequestedByEmail string    `json:"requested_by_email,omitempty"`
-	ExpiresAt        time.Time `json:"expires_at"`
+	ExpiresAt        time.Time `json:"expires_at,omitzero"`
 }
 
 // AccountPromotionAnswer is the body of accept and decline. The token is the
