@@ -20,6 +20,7 @@ package handler
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -128,7 +129,7 @@ func (h *CampaignsHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	q, err := parseCampaignListQuery(r)
 	if err != nil {
-		apierror.BadRequest(err.Error()).WriteJSON(w)
+		campaignFilterError(err).WriteJSON(w)
 		return
 	}
 
@@ -198,25 +199,25 @@ func parseCampaignListQuery(r *http.Request) (campaignListQuery, error) {
 	v := r.URL.Query()
 	q := campaignListQuery{kinds: map[campaign.Kind]bool{}, search: strings.TrimSpace(v.Get("search"))}
 	if len(q.search) > 200 {
-		return q, errString("search is too long")
+		return q, campaignQueryError{field: "search"}
 	}
 	if k := v.Get("kind"); k != "" {
 		kind := campaign.Kind(k)
 		if !kind.Valid() {
-			return q, errString("kind must be test or fix")
+			return q, campaignQueryError{field: "kind"}
 		}
 		q.kinds[kind] = true
 	}
 	for _, t := range splitCampaignList(v.Get("type")) {
 		if _, ok := campaign.Lookup(t); !ok {
-			return q, errString("unknown campaign type: " + t)
+			return q, campaignQueryError{field: "type"}
 		}
 		q.types = append(q.types, t)
 	}
 	for _, s := range splitCampaignList(v.Get("stage")) {
 		st := campaign.Stage(s)
 		if !slices.Contains(campaign.AllStages(), st) {
-			return q, errString("unknown stage: " + s)
+			return q, campaignQueryError{field: "stage"}
 		}
 		q.stages = append(q.stages, st)
 	}
@@ -240,9 +241,22 @@ func splitCampaignList(s string) []string {
 	return out
 }
 
-type errString string
+// campaignFilterError answers a refused list filter: the parser names the
+// filter, the sentence comes from the registered code.
+func campaignFilterError(err error) *apierror.Error {
+	field := ""
+	var qe campaignQueryError
+	if errors.As(err, &qe) {
+		field = qe.field
+	}
+	return apierror.FromCode(apierror.CodeInvalidFilter).WithParams(apierror.Params{"field": field})
+}
 
-func (e errString) Error() string { return string(e) }
+// campaignQueryError names the list filter that was refused. Its text is for
+// logs only; the response carries the field, never this text.
+type campaignQueryError struct{ field string }
+
+func (e campaignQueryError) Error() string { return "invalid campaign list filter: " + e.field }
 
 // typesOf keeps the requested types of kind; ok is false when types were
 // asked for and none is of this kind (the kind is then left out).
