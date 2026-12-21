@@ -174,7 +174,7 @@ export function JiraWebhookDialog({
                 className="text-primary underline-offset-4 hover:underline"
               >
                 {t(
-                  'settings.jiraWebhook.createMapping',
+                  'settings.jiraWebhook.mappingsLink',
                   'Create a ticket mapping to choose per status'
                 )}
               </Link>
