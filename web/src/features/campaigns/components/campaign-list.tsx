@@ -280,7 +280,7 @@ export function CampaignList() {
                     setSearch(v)
                     firstPage()
                   },
-                  placeholder: t('campaigns.search', 'Search campaigns'),
+                  placeholder: t('campaigns.search', 'Search campaigns…'),
                 }}
                 toolbarStart={
                   <>

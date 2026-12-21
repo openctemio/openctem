@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { OptionCards } from '@/components/ui/option-cards'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { CAMPAIGN_TYPES, createCampaign, type CampaignKind } from '../api/campaigns-api'
@@ -55,6 +56,7 @@ export function NewCampaignDialog({
   const [name, setName] = useState('')
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
+  const [nameError, setNameError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ sentence: string; reference?: string } | null>(null)
 
@@ -66,6 +68,7 @@ export function NewCampaignDialog({
     setName('')
     setStart('')
     setEnd('')
+    setNameError(null)
     setFailure(null)
   }, [open, initialKind, kinds])
 
@@ -97,10 +100,19 @@ export function NewCampaignDialog({
   )
 
   const badDates = !!start && !!end && end < start
-  const canSubmit = !!name.trim() && !badDates && !busy
+  const nameField = fieldErrorProps(`${ids}-name`, nameError)
 
   const submit = async () => {
-    if (!canSubmit) return
+    if (busy) return
+    if (!name.trim()) {
+      setNameError(t('campaigns.new.nameMissing', 'Enter a name for the campaign.'))
+      document.getElementById(`${ids}-name`)?.focus()
+      return
+    }
+    if (badDates) {
+      document.getElementById(`${ids}-end`)?.focus()
+      return
+    }
     setBusy(true)
     setFailure(null)
     try {
@@ -162,8 +174,13 @@ export function NewCampaignDialog({
                 maxLength={255}
                 required
                 aria-required
-                onChange={(e) => setName(e.target.value)}
+                {...nameField.control}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  setNameError(null)
+                }}
               />
+              <FieldError {...nameField.message} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -214,7 +231,7 @@ export function NewCampaignDialog({
             >
               {t('campaigns.new.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button type="submit" disabled={busy}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t('campaigns.new.create', 'Create')}
             </Button>
