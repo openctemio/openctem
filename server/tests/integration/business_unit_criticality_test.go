@@ -89,6 +89,7 @@ func TestBusinessUnitCriticalityRoundTrip(t *testing.T) {
 	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
 		TenantID: tenant.String(), ID: child.ID().String(),
 		Name: "__test-child", Criticality: strptr("low"), RiskTolerance: strptr("high"),
+		CanChangeContext: true, Reason: "moved to the archive estate",
 	}); err != nil {
 		t.Fatalf("update child: %v", err)
 	}
@@ -98,6 +99,31 @@ func TestBusinessUnitCriticalityRoundTrip(t *testing.T) {
 	}
 
 	// --- Rejections ---
+
+	// Changing criticality or placement needs the business-context
+	// permission; lowering criticality needs a reason.
+	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
+		TenantID: tenant.String(), ID: child.ID().String(), Name: "__test-child", Criticality: strptr("high"),
+	}); !errors.Is(err, shared.ErrForbidden) {
+		t.Errorf("criticality change without permission: want ErrForbidden, got %v", err)
+	}
+	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
+		TenantID: tenant.String(), ID: child.ID().String(), Name: "__test-child", ParentID: strptr(""),
+	}); !errors.Is(err, shared.ErrForbidden) {
+		t.Errorf("parent change without permission: want ErrForbidden, got %v", err)
+	}
+	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
+		TenantID: tenant.String(), ID: parent.ID().String(), Name: "__test-parent", Criticality: strptr("medium"),
+		CanChangeContext: true,
+	}); !errors.Is(err, shared.ErrValidation) {
+		t.Errorf("lowering without a reason: want ErrValidation, got %v", err)
+	}
+	if err := svc.AddAsset(ctx, tenant.String(), child.ID().String(), shared.NewID().String(), false); !errors.Is(err, shared.ErrForbidden) {
+		t.Errorf("add asset without permission: want ErrForbidden, got %v", err)
+	}
+	if got, _ := repo.GetByID(ctx, tenant, cid); got.Criticality() != businessunit.CriticalityLow {
+		t.Errorf("refused changes must not apply: crit=%q", got.Criticality())
+	}
 
 	// Invalid enum.
 	if _, err := svc.Create(ctx, assetapp.CreateBusinessUnitInput{
@@ -110,6 +136,7 @@ func TestBusinessUnitCriticalityRoundTrip(t *testing.T) {
 	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
 		TenantID: tenant.String(), ID: parent.ID().String(),
 		Name: "__test-parent", ParentID: strptr(parent.ID().String()),
+		CanChangeContext: true,
 	}); !errors.Is(err, shared.ErrValidation) {
 		t.Errorf("self-parent: want ErrValidation, got %v", err)
 	}
@@ -124,6 +151,7 @@ func TestBusinessUnitCriticalityRoundTrip(t *testing.T) {
 	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
 		TenantID: tenant.String(), ID: child.ID().String(),
 		Name: "__test-child", ParentID: strptr(otherBU.ID().String()),
+		CanChangeContext: true,
 	}); !errors.Is(err, shared.ErrValidation) {
 		t.Errorf("cross-tenant parent: want ErrValidation, got %v", err)
 	}
@@ -132,6 +160,7 @@ func TestBusinessUnitCriticalityRoundTrip(t *testing.T) {
 	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
 		TenantID: tenant.String(), ID: parent.ID().String(),
 		Name: "__test-parent", ParentID: strptr(child.ID().String()),
+		CanChangeContext: true,
 	}); !errors.Is(err, shared.ErrValidation) {
 		t.Errorf("cycle: want ErrValidation, got %v", err)
 	}
@@ -140,6 +169,7 @@ func TestBusinessUnitCriticalityRoundTrip(t *testing.T) {
 	if _, err := svc.Update(ctx, assetapp.UpdateBusinessUnitInput{
 		TenantID: tenant.String(), ID: child.ID().String(),
 		Name: "__test-child", ParentID: strptr(shared.NewID().String()),
+		CanChangeContext: true,
 	}); !errors.Is(err, shared.ErrValidation) {
 		t.Errorf("bogus parent: want ErrValidation, got %v", err)
 	}

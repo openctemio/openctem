@@ -147,7 +147,7 @@ func (s *Service) triggerConnectorScan(ctx context.Context, sc *scan.Scan, resol
 	if err := s.runRepo.CreateRunIfUnderLimit(ctx, run, MaxConcurrentRunsPerScan, MaxConcurrentRunsPerTenant); err != nil {
 		return nil, err
 	}
-	stepRun := s.createSingleScanStepRun(ctx, run)
+	stepRun := s.newSingleScanStepRun(ctx, run)
 
 	bk := map[string]string{"run_id": run.ID.String(), "scan_id": sc.ID.String()}
 	if stepRun != nil {
@@ -158,7 +158,8 @@ func (s *Service) triggerConnectorScan(ctx context.Context, sc *scan.Scan, resol
 	cmd, err := s.connectorScans.NewScanCommand(ctx, sc.TenantID, sc.ScannerConfig, gated.Allowed, bk)
 	if err == nil {
 		cmd.DispatchGate = connectorDispatchGate(sc, triggeredBy)
-		err = s.commandRepo.Create(ctx, cmd)
+		// The step run is stored with the command, queued on it.
+		err = s.storeRunCommands(ctx, sc.TenantID, stepRun, []*command.Command{cmd})
 	}
 	if err != nil {
 		run.Fail("Failed to create command: " + err.Error())
@@ -174,12 +175,7 @@ func (s *Service) triggerConnectorScan(ctx context.Context, sc *scan.Scan, resol
 		return nil, afterRunCreated(fmt.Errorf("failed to create connector scan command: %w", err))
 	}
 	if stepRun != nil {
-		stepRun.CommandID = &cmd.ID
-		stepRun.Queue()
-		if err := s.stepRunRepo.Update(ctx, stepRun); err != nil {
-			s.logger.Warn("failed to link step run to command",
-				"run_id", run.ID.String(), "command_id", cmd.ID.String(), "error", err)
-		}
+		run.AddStepRun(stepRun)
 	}
 	return run, nil
 }

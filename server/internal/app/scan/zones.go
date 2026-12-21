@@ -475,7 +475,9 @@ func recordZonePlan(plan *zonePlan, runContext map[string]any) error {
 // createZoneCommands creates one command per batch of a zoned single-scanner
 // run. Zone batches are stamped with their zone and pinned to the chosen
 // sensor; they are never platform jobs (RFC-023 D14). Unzoned public batches
-// follow the pre-zone platform/tenant rules.
+// follow the pre-zone platform/tenant rules. Every command is built first and
+// then stored with the step run in one transaction (storeRunCommands): a
+// failure leaves none of them.
 func (s *Service) createZoneCommands(ctx context.Context, sc *scan.Scan, run *scanrun.Run, stepRun *scanrun.StepRun, plan *zonePlan, usePlatform bool) error {
 	rs := ruleSourcesOfRun(run.Context)
 	templates, err := s.customTemplatesFor(ctx, sc, rs)
@@ -484,23 +486,20 @@ func (s *Service) createZoneCommands(ctx context.Context, sc *scan.Scan, run *sc
 	}
 	batchContext := batchRunContext(run.Context)
 
-	created := make([]*command.Command, 0, len(plan.Batches))
+	cmds := make([]*command.Command, 0, len(plan.Batches))
 	for _, b := range plan.Batches {
 		cfg := batchScannerConfig(sc.ScannerConfig, b.Targets)
 		payloadMap := s.scannerPayload(sc, run, stepRun, cfg, batchContext, b.Targets, templates)
 		withRuleSources(payloadMap, rs)
 		if err := s.attachJobExclusions(ctx, sc.TenantID, payloadMap, b.Targets); err != nil {
-			s.cancelCreated(ctx, created)
 			return err
 		}
 		payload, err := json.Marshal(payloadMap)
 		if err != nil {
-			s.cancelCreated(ctx, created)
 			return err
 		}
 		cmd, err := command.NewCommand(sc.TenantID, command.CommandTypeScan, CommandPriorityOf(run), payload)
 		if err != nil {
-			s.cancelCreated(ctx, created)
 			return err
 		}
 		if stepRun != nil {
@@ -513,50 +512,27 @@ func (s *Service) createZoneCommands(ctx context.Context, sc *scan.Scan, run *sc
 			if b.SensorID != nil {
 				cmd.SetSensorID(*b.SensorID)
 			}
-		} else {
+		} else if usePlatform {
 			// Unzoned batches follow the routing decided before the run
 			// was created (decideSensorRouting); nothing is re-decided here.
-			if usePlatform {
-				if err := cmd.SetPlatformJob(s.calculateInitialPriority(cmd.Priority)); err != nil {
-					s.cancelCreated(ctx, created)
-					return err
-				}
-				if err := s.stampInstanceZone(ctx, cmd, b.Targets); err != nil {
-					s.cancelCreated(ctx, created)
-					return err
-				}
+			if err := cmd.SetPlatformJob(s.calculateInitialPriority(cmd.Priority)); err != nil {
+				return err
+			}
+			if err := s.stampInstanceZone(ctx, cmd, b.Targets); err != nil {
+				return err
 			}
 		}
-		if err := s.commandRepo.Create(ctx, cmd); err != nil {
-			s.cancelCreated(ctx, created)
-			return err
-		}
-		if cmd.IsPlatformJob {
-			s.observeSharedTargets(ctx, sc.TenantID, b.Targets)
-		}
-		created = append(created, cmd)
+		cmds = append(cmds, cmd)
 	}
-
-	if stepRun != nil && len(created) > 0 {
-		stepRun.CommandID = &created[0].ID
-		stepRun.Queue()
-		if err := s.stepRunRepo.Update(ctx, stepRun); err != nil {
-			s.logger.Warn("failed to link step run to command",
-				"run_id", run.ID.String(), "command_id", created[0].ID.String(), "error", err)
+	if err := s.storeRunCommands(ctx, sc.TenantID, stepRun, cmds); err != nil {
+		return err
+	}
+	for i, b := range plan.Batches {
+		if cmds[i].IsPlatformJob {
+			s.observeSharedTargets(ctx, sc.TenantID, b.Targets)
 		}
 	}
 	return nil
-}
-
-// cancelCreated cancels the batches already created when a later one fails,
-// so a run that reports failure does not leave half of its jobs running.
-func (s *Service) cancelCreated(ctx context.Context, cmds []*command.Command) {
-	for _, c := range cmds {
-		c.Cancel()
-		if err := s.commandRepo.Update(ctx, c); err != nil {
-			s.logger.Warn("failed to cancel batch command", "command_id", c.ID.String(), "error", err)
-		}
-	}
 }
 
 // batchScannerConfig returns the scanner config for one batch: any target
