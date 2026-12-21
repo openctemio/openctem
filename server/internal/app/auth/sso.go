@@ -224,7 +224,7 @@ func NewSSOService(
 	// dialer refuses to connect to loopback / RFC1918 / link-local / IPv6
 	// private ranges at transport level, even if validateTenantIdentifier
 	// (Okta whitelist) is bypassed by a future provider addition.
-	httpClient := httpsec.SafeHTTPClient(30 * time.Second)
+	httpClient := httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassIdentity))
 
 	return &SSOService{
 		ipRepo:           ipRepo,

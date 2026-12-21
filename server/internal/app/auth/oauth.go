@@ -233,8 +233,8 @@ func NewOAuthService(
 		// config. Using SafeHTTPClient remains valuable: if a follow-
 		// redirect ever lands on a tenant-controlled host, the dialer
 		// refuses the connection instead of silently following.
-		httpClient:   httpsec.SafeHTTPClient(30 * time.Second),
-		oidcVerifier: newOIDCClient(httpsec.SafeHTTPClient(30 * time.Second)),
+		httpClient:   httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassIdentity)),
+		oidcVerifier: newOIDCClient(httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassIdentity))),
 		pkceStore:    NewMemoryPKCEStore(),
 	}
 }
