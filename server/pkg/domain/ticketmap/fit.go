@@ -291,15 +291,6 @@ func hasShape(shapes []targetShape, s targetShape) bool {
 	return false
 }
 
-func matchesAny(name string, words []string) bool {
-	for _, w := range words {
-		if matchesPhrase(name, w) {
-			return true
-		}
-	}
-	return false
-}
-
 // matchesPhrase reports whether the normalized words of phrase appear in
 // name as whole words, in order. A one-word phrase of four letters or more
 // also matches the start of a word ("CVSSv3", "duedate").
