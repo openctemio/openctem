@@ -487,6 +487,29 @@ describe('ScopeEntryDialog: a pasted list', () => {
     )
   })
 
+  it('a chosen list file joins the box and gets the same preview; nothing is sent', async () => {
+    const user = userEvent.setup({ delay: null })
+    const { container } = wrap(<ScopeEntryDialog open onOpenChange={() => {}} />)
+    await screen.findByLabelText('What')
+    const input = container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['acme.io\r\n203.0.113.7\r\n'], 'scope.csv', { type: 'text/csv' })
+    await user.upload(input, file)
+    const preview = await screen.findByTestId('scope-list-preview')
+    expect(within(preview).getAllByRole('listitem')).toHaveLength(2)
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('refuses a list file over 1 MB without reading it into the box', async () => {
+    const user = userEvent.setup({ delay: null })
+    wrap(<ScopeEntryDialog open onOpenChange={() => {}} />)
+    const box = (await screen.findByLabelText('What')) as HTMLTextAreaElement
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const big = new File(['a'.repeat(1024 * 1024 + 1)], 'big.txt', { type: 'text/plain' })
+    await user.upload(input, big)
+    expect(await screen.findByText(/over 1 MB/)).toBeInTheDocument()
+    expect(box.value).toBe('')
+  })
+
   it('one value keeps the single path', async () => {
     api.post.mockResolvedValue({ pattern: '*.acme.io', status: 'active' })
     const user = await paste('acme.io')
