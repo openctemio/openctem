@@ -154,7 +154,7 @@ const (
 	PlacementScopeHeld = "scope_held"
 	// PlacementProgramHeld: the program rules of the job's target (testing
 	// hours, identification, rate caps) could not be read or the sensor
-	// cannot honour them.
+	// cannot honor them.
 	PlacementProgramHeld = "program_held"
 	// PlacementToolSettingsHeld: the organization's tool settings for the
 	// job could not be checked against the sensor's tool, or do not fit it.
@@ -259,7 +259,7 @@ var withheldText = map[string]string{
 	PlacementSourceRetired:             "the organization stopped using this tool on the sensor as a source",
 	PlacementWindowClosed:              "its scan window is closed",
 	PlacementScopeHeld:                 "its targets are limited to ports or paths the sensor does not enforce, or the scope check could not run",
-	PlacementProgramHeld:               "the program rules of its target cannot be honoured by the sensor now",
+	PlacementProgramHeld:               "the program rules of its target cannot be honored by the sensor now",
 	PlacementToolSettingsHeld:          "the organization's tool settings do not fit the sensor's tool",
 	PlacementEgressUnsupported:         "the sensor cannot use the organization's proxy pool",
 	PlacementEgressValidateUnsupported: "the sensor cannot send validation checks through the proxy pool",

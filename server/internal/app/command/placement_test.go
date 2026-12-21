@@ -111,7 +111,7 @@ func TestWithheldText(t *testing.T) {
 		commanddom.PlacementIntensity:         "withheld: the job's tier is above the scan's intensity",
 		commanddom.PlacementLocalPolicy:       "withheld: the sensor's local policy refuses it",
 		commanddom.PlacementPolicyUnavailable: "withheld: the sensor's policy could not be read",
-		commanddom.PlacementProgramHeld:       "withheld: the program rules of its target cannot be honoured by the sensor now",
+		commanddom.PlacementProgramHeld:       "withheld: the program rules of its target cannot be honored by the sensor now",
 		commanddom.PlacementWindowClosed:      "withheld: its scan window is closed",
 		"something_new":                       "withheld: something_new",
 	} {
