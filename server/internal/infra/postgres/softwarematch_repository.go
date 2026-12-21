@@ -17,6 +17,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/softwarematch"
 	"github.com/openctemio/openctem/server/pkg/domain/vulncatalog"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -311,7 +312,8 @@ func (r *SoftwareMatchRepository) matches(ctx context.Context, where string, lim
 			r.description, COALESCE(r.severity, ''), r.cvss_score, COALESCE(r.cvss_vector, ''), r.cwes,
 			(k.cve_id IS NOT NULL), COALESCE(e.epss_score, 0),
 			s.source = 'package', COALESCE(v.purl, ''),
-			a.name, a.asset_type, a.created_at
+			a.name, a.asset_type, a.created_at,
+			s.source, COALESCE(p.cpe_vendor, ''), COALESCE(p.cpe_product, '')
 		FROM asset_software s
 		JOIN assets a ON a.id = s.asset_id AND a.tenant_id = s.tenant_id
 		JOIN software_products p ON p.id = s.product_id
@@ -335,14 +337,21 @@ func (r *SoftwareMatchRepository) matches(ctx context.Context, where string, lim
 		var desc sql.NullString
 		var score sql.NullFloat64
 		var reasons, cwes []string
+		var source, cpeVendor, cpeProduct string
 		if err := rows.Scan(&asset, &m.InternetFacing, &m.LinkConfidence, &m.Location, &m.Port, &m.Transport, &m.Evidence,
 			&pid, &m.Product, &m.Vendor, &vid, &m.Version, &m.Qualifier,
 			&m.Result.CVEID, &m.Result.AffectedID, &m.Result.RangeText, &m.Result.AllVersions, &m.Result.Adjustment,
 			pq.Array(&reasons), &cond, &m.ConditionMet,
 			&desc, &m.CVE.Severity, &score, &m.CVE.CVSSVector, pq.Array(&cwes),
 			&m.CVE.InKEV, &m.CVE.EPSS, &m.Package, &m.PURL,
-			&m.AssetName, &m.AssetType, &m.AssetCreatedAt); err != nil {
+			&m.AssetName, &m.AssetType, &m.AssetCreatedAt,
+			&source, &cpeVendor, &cpeProduct); err != nil {
 			return nil, fmt.Errorf("tenant matches: %w", err)
+		}
+		if !osLinkMatchable(source, cpeVendor, cpeProduct, m.Version, m.Qualifier) {
+			// An operating system build its vendor patches in place: its
+			// CVEs come from the scanner's checks, not from the version.
+			continue
 		}
 		m.AssetID, m.ProductID, m.VersionID = shared.MustIDFromString(asset), shared.MustIDFromString(pid), shared.MustIDFromString(vid)
 		m.Result.Reasons = reasons
@@ -473,32 +482,49 @@ func (r *SoftwareMatchRepository) ExistingFingerprints(ctx context.Context, tena
 	return out, rows.Err()
 }
 
+// osLinkMatchable reports whether a link's version may be matched against
+// version ranges: every link but an operating system build its vendor
+// patches in place (software.OSVersionMatchable).
+func osLinkMatchable(source, cpeVendor, cpeProduct, version, qualifier string) bool {
+	return source != software.SourceOS || software.OSVersionMatchable(cpeVendor, cpeProduct, version, qualifier)
+}
+
 // LinkStates (see softwarematch.Store).
 func (r *SoftwareMatchRepository) LinkStates(ctx context.Context, tenantID shared.ID, keys []softwarematch.LinkKey, currentSince time.Time) (map[softwarematch.LinkKey]softwarematch.LinkInfo, error) {
 	out := make(map[softwarematch.LinkKey]softwarematch.LinkInfo, len(keys))
 	for _, k := range keys {
-		var current bool
 		var evaluated sql.NullBool
-		var product, from sql.NullString
+		var currentSource, product, from, qualifier, cpeVendor, cpeProduct sql.NullString
 		// The finding's own version still counts as current while it is
 		// not superseded, established or candidate: a version seen
 		// recently and not displaced is not disproven.
 		err := r.db.QueryRowContext(ctx, `
 			SELECT
-				EXISTS (SELECT 1 FROM asset_software WHERE tenant_id = $1 AND asset_id = $2 AND product_id = $3
-					AND software_version_id = $4 AND location = $5 AND superseded_at IS NULL AND gone_at IS NULL AND last_seen_at >= $6),
+				(SELECT source FROM asset_software WHERE tenant_id = $1 AND asset_id = $2 AND product_id = $3
+					AND software_version_id = $4 AND location = $5 AND superseded_at IS NULL AND gone_at IS NULL AND last_seen_at >= $6
+					ORDER BY last_seen_at DESC LIMIT 1),
 				(SELECT matched_at IS NOT NULL FROM software_versions WHERE id = $4 AND (tenant_id IS NULL OR tenant_id = $1)),
 				(SELECT name FROM software_products WHERE id = $3 AND (tenant_id IS NULL OR tenant_id = $1)),
-				(SELECT raw FROM software_versions WHERE id = $4 AND (tenant_id IS NULL OR tenant_id = $1))`,
+				(SELECT raw FROM software_versions WHERE id = $4 AND (tenant_id IS NULL OR tenant_id = $1)),
+				(SELECT qualifier FROM software_versions WHERE id = $4 AND (tenant_id IS NULL OR tenant_id = $1)),
+				(SELECT cpe_vendor FROM software_products WHERE id = $3 AND (tenant_id IS NULL OR tenant_id = $1)),
+				(SELECT cpe_product FROM software_products WHERE id = $3 AND (tenant_id IS NULL OR tenant_id = $1))`,
 			tenantID.String(), k.AssetID.String(), k.ProductID.String(), k.VersionID.String(), k.Location, currentSince).
-			Scan(&current, &evaluated, &product, &from)
+			Scan(&currentSource, &evaluated, &product, &from, &qualifier, &cpeVendor, &cpeProduct)
 		if err != nil {
 			return nil, fmt.Errorf("link state: %w", err)
 		}
+		current := currentSource.Valid
 		info := softwarematch.LinkInfo{State: softwarematch.LinkGone, VersionEvaluated: evaluated.Valid && evaluated.Bool,
 			Product: product.String, FromVersion: from.String}
 		if current {
 			info.State = softwarematch.LinkCurrent
+			if !osLinkMatchable(currentSource.String, cpeVendor.String, cpeProduct.String, from.String, qualifier.String) {
+				// The matcher no longer reads this build's version: its
+				// missing match says nothing about the CVE, so a finding
+				// made before stays as it is (never closed as fixed).
+				info.VersionEvaluated = false
+			}
 			out[k] = info
 			continue
 		}

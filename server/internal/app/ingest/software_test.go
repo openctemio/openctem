@@ -48,7 +48,7 @@ func TestSoftwareObservations(t *testing.T) {
 		{"jQuery", "", "", software.SourceTechnology, ""},
 		{"Apache", "2.4.6 (CentOS)", "", software.SourceService, ""},
 		{"OpenSSL", "1.0.2k-fips", "", software.SourceService, ""},
-		{"", "", "cpe:/o:canonical:ubuntu_linux:20.04", software.SourceOS, ""},
+		{"Ubuntu", "20.04", "cpe:2.3:o:canonical:ubuntu_linux:20.04:*:*:*:*:*:*:*", software.SourceOS, ""},
 	}
 	if len(rows) != len(want) {
 		t.Fatalf("got %d observations: %+v", len(rows), rows)
