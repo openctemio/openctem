@@ -461,3 +461,29 @@ func TestRedactAndStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeRoute(t *testing.T) {
+	fp := newFakeProxy(t, "407 Proxy Authentication Required")
+	r := mainProxy(t, "http://10.1.2.3:3128")
+	prev := defaultDialer
+	defaultDialer = proxyDialer(fp)
+	t.Cleanup(func() { defaultDialer = prev })
+	res, err := ProbeRoute(context.Background(), r, ClassAI, false, "https://203.0.113.60/v1/models")
+	if err != nil || res.Problem != EgressProxyAuth || res.Route != "http://10.1.2.3:3128" {
+		t.Fatalf("probe %+v %v", res, err)
+	}
+	res, _ = ProbeRoute(context.Background(), r, ClassAI, false, "https://never.resolves.example/")
+	if res.Problem != EgressLookupNotAllowed {
+		t.Fatalf("unlisted name: %+v", res)
+	}
+	for _, bad := range []string{"http://203.0.113.60/", "ftp://x", "https://u:p@203.0.113.60/", ""} {
+		if _, err := ProbeRoute(context.Background(), r, ClassAI, false, bad); !errors.Is(err, ErrProbeURL) {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	for _, c := range Classes() {
+		if !strings.HasPrefix(DefaultProbeURL(c), "https://") {
+			t.Errorf("%s has no probe URL", c)
+		}
+	}
+}

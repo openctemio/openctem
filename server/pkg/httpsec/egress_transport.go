@@ -37,13 +37,18 @@ func newRoutedTransport(base *http.Transport, d guardedDialer, opts clientOption
 // RoundTrip implements http.RoundTripper.
 func (rt *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	routes := CurrentRoutes()
+	if rt.opts.fixed {
+		routes = rt.opts.routes
+	}
 	p := routes.routeFor(rt.opts.class)
 	var tr http.RoundTripper = rt.base
 	if p != nil {
 		tr = rt.proxiedTransport(routes, p)
 	}
 	resp, err := tr.RoundTrip(req)
-	recordOutcome(rt.opts.class, err)
+	if !rt.opts.fixed {
+		recordOutcome(rt.opts.class, err)
+	}
 	if err != nil && p != nil {
 		err = redactError(routes, err)
 	}

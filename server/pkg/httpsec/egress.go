@@ -75,6 +75,11 @@ type ClientOption func(*clientOptions)
 type clientOptions struct {
 	class    Class
 	platform bool
+	// routes, when set, replaces the routes in force (a test of unsaved
+	// settings).
+	routes *Routes
+	// fixed: routes is set, even to nil (every class direct).
+	fixed bool
 }
 
 // ForClass sets the destination class the client's route is chosen for.
@@ -93,6 +98,12 @@ func ForClass(c Class) ClientOption {
 // class or on the administrator's lookup list.
 func PlatformChosen() ClientOption {
 	return func(o *clientOptions) { o.platform = true }
+}
+
+// UsingRoutes makes the client use r instead of the routes in force (nil:
+// every class direct). For a connection test of settings not saved yet.
+func UsingRoutes(r *Routes) ClientOption {
+	return func(o *clientOptions) { o.routes, o.fixed = r, true }
 }
 
 func resolveOptions(opts []ClientOption) clientOptions {
