@@ -5,6 +5,7 @@ type Translate = (key: string, fallback: string, vars?: Record<string, string | 
 const ACTION_FALLBACK: Record<string, string> = {
   'admin.grant_super_admin': 'Make a super admin',
   'admin.revoke_super_admin': 'Remove a super admin',
+  'admin.promote_super_admin': 'Make an existing account a platform owner',
   'console_mfa.disable': 'Stop requiring security keys',
   'platform_idp.remove': "Remove or relax the administrators' identity provider",
   'platform_email.relay': 'Change the mail server platform email is sent through',

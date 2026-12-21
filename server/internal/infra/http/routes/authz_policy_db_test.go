@@ -104,6 +104,9 @@ func newAuthzPolicyHarness(t *testing.T) *authzPolicyHarness {
 	userRepo := postgres.NewUserRepository(db)
 	roleRepo := postgres.NewRoleRepository(db)
 	auditSvc := auditapp.NewAuditService(postgres.NewAuditRepository(db), log)
+	buHandler := handler.NewBusinessUnitHandler(
+		asset.NewBusinessUnitService(postgres.NewBusinessUnitRepository(db), postgres.NewAssetRepository(db), log), log)
+	buHandler.SetAuditService(auditSvc)
 	keys := apikey.NewService(postgres.NewAPIKeyRepository(db), "authz-policy-pepper", log)
 	tenantSvc := tenantapp.NewTenantService(tenantRepo, log, tenantapp.WithTenantAuditService(auditSvc))
 	tenantSvc.SetLifecycleRepository(postgres.NewMemberLifecycleRepository(db))
@@ -139,8 +142,7 @@ func newAuthzPolicyHarness(t *testing.T) *authzPolicyHarness {
 		Scope: handler.NewScopeHandler(scopeapp.NewService(postgres.NewScopeTargetRepository(db),
 			postgres.NewScopeExclusionRepository(db),
 			postgres.NewAssetRepository(db), log), v, log),
-		BusinessUnit: handler.NewBusinessUnitHandler(
-			asset.NewBusinessUnitService(postgres.NewBusinessUnitRepository(db), postgres.NewAssetRepository(db), log), log),
+		BusinessUnit: buHandler,
 		// Not about step-up (step_up_db_test.go is): every session is fresh.
 		StepUp: alwaysSteppedUp{},
 	}, cfg, log, authCfg, tenantRepo, tenantapp.NewUserService(userRepo, log), nil, nil, nil)

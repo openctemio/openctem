@@ -198,6 +198,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/auth/saml/{connection}/login":                           "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
 	"GET /api/v1/auth/saml/{connection}/metadata":                        "scope: public SP metadata built from the path key and APP_URL only; it reads no row of any organization",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":             "scope: platform console write under the console's tenant scope middleware; it reserves an id for that organization only and reads nothing of another",
+	"DELETE /api/v1/admin/administrators/promotions/{id}":                "scope: platform console, super admin only; an admin promotion belongs to no organization and the id names the console's own row",
 	"POST /api/v1/auth/saml/{connection}/acs":                            "test: TestSAMLConnection_ResponseForAnotherConnectionIsRefused",
 	"GET /api/v1/assets/{id}/addresses":                                  "test: TestNameAddresses_DataScopeAndTenant",
 	"POST /api/v1/ci/trust-configs/{id}/allow":                           "test: TestCIRefusal_WorkflowValueAndAllow",

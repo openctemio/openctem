@@ -25,6 +25,7 @@ import {
 import { ShellBannerSlot } from '@/components/layout/shell-banner-slot'
 import { pendingLinkCookieName } from '@/features/auth/lib/oauth-cookies'
 import { OwnershipInvitationBanner } from '@/features/account/components/ownership-invitation-banner'
+import { AdminPromotionBanner } from '@/features/account/components/admin-promotion-banner'
 
 type SiteLayoutProps = {
   children?: React.ReactNode
@@ -93,6 +94,7 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                         <SupportAccessBanner />
                         {/* An organization created for this account waits for it to accept ownership. */}
                         <OwnershipInvitationBanner className="mt-2" />
+                        <AdminPromotionBanner className="mt-2" />
                       </ShellBannerSlot>
                       {children}
                       {/* The platform's vulnerability data is out of date: every user is

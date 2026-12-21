@@ -46,7 +46,6 @@ echo internal/infra/http/handler/attachment_handler.go:AttachmentHandler.UpdateS
 echo internal/infra/http/handler/attachment_handler.go:AttachmentHandler.Upload 2
 echo internal/infra/http/handler/bounty_program_handler.go:BountyProgramHandler.Sync 1
 echo internal/infra/http/handler/bounty_program_handler.go:BountyProgramHandler.writeError 2
-echo internal/infra/http/handler/business_unit_handler.go:BusinessUnitHandler.handleError 1
 echo internal/infra/http/handler/capability_handler.go:CapabilityHandler.Create 1
 echo internal/infra/http/handler/capability_handler.go:CapabilityHandler.Update 1
 echo internal/infra/http/handler/ci_admin_handler.go:CIAdminHandler.CreateGatePolicy 1
@@ -231,7 +230,6 @@ hand-map internal/infra/http/handler/assignment_rule_handler.go:AssignmentRuleHa
 hand-map internal/infra/http/handler/attachment_handler.go:writeAttachmentAccessError 1
 hand-map internal/infra/http/handler/attack_surface_handler.go:AttackSurfaceHandler.GetAttackPathsToAsset 1
 hand-map internal/infra/http/handler/bounty_program_handler.go:BountyProgramHandler.writeError 5
-hand-map internal/infra/http/handler/business_unit_handler.go:BusinessUnitHandler.handleError 2
 hand-map internal/infra/http/handler/capability_handler.go:CapabilityHandler.handleError 4
 hand-map internal/infra/http/handler/ci_admin_handler.go:CIAdminHandler.writeErr 4
 hand-map internal/infra/http/handler/ci_runner_handler.go:CIRunnerHandler.AuthenticateRun 1

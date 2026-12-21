@@ -90,7 +90,7 @@ func TestAuthz170F2_BusinessService_OutOfScopeWriteAndCount(t *testing.T) {
 	svc := shared.NewID()
 	h.exec(`INSERT INTO business_services (id, tenant_id, name, criticality) VALUES ($1, $2, 'payments', 'low')`, svc.String(), h.tenant.String())
 	h.exec(`INSERT INTO business_service_assets (tenant_id, service_id, asset_id) VALUES ($1, $2, $3)`, h.tenant.String(), svc.String(), h.assetB.String())
-	perms := []string{permission.BusinessServicesRead.String(), permission.BusinessServicesWrite.String()}
+	perms := []string{permission.BusinessServicesRead.String(), permission.BusinessServicesWrite.String(), permission.PriorityRulesWrite.String()}
 
 	status, body := authz170Do(t, h, h.memberA, false, perms, http.MethodGet, "/api/v1/business-services/", nil)
 	if status == http.StatusOK && strings.Contains(body, `"asset_count":1`) {

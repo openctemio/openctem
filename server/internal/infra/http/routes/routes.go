@@ -343,7 +343,10 @@ type Handlers struct {
 	// directory per administrator (bulk harvesting of accounts).
 	AdminDirectoryReadLimiter *middleware.AdminMappingRateLimiter
 	AdminConsole              *handler.AdminConsoleHandler
-	AdminAuditChain           *handler.AdminAuditChainHandler
+	// AccountPromotion: the account's answer to a promotion to platform
+	// administrator (main site, /api/v1/me/admin-promotion).
+	AccountPromotion *handler.AccountPromotionHandler
+	AdminAuditChain  *handler.AdminAuditChainHandler
 	// AccessRequest: the request-access queue (public form + console).
 	AccessRequest *handler.AccessRequestHandler
 	// Limits: per-organization limits and feature denies (console
@@ -702,6 +705,9 @@ func Register(
 	// User routes (protected with user sync for OIDC)
 	if h.User != nil {
 		registerUserRoutes(router, h.User, h.LocalAuth, authMiddleware, userSync, authCfg.Provider)
+	}
+	if h.AccountPromotion != nil {
+		registerAccountPromotionRoutes(router, h.AccountPromotion, authMiddleware, userSync)
 	}
 	// Linked sign-in methods exist only where social sign-in is configured.
 	if h.OAuth != nil {

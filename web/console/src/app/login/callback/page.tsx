@@ -60,7 +60,12 @@ export default function AdminIdPCallbackPage() {
         }
         setPhase({
           kind: 'code',
-          step: { status: res.status, otpauth_uri: res.otpauth_uri, secret: res.secret },
+          step: {
+            status: res.status,
+            otpauth_uri: res.otpauth_uri,
+            secret: res.secret,
+            account_code_required: res.account_code_required,
+          },
         })
       })
       .catch((e) => setPhase({ kind: 'failed', message: adminErrorMessage(e, '') }))
