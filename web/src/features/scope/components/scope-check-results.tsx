@@ -48,6 +48,7 @@ import {
 } from '../lib/scope-codes'
 import { ScopeEntryDialog, type ScopeEntryDraft } from './scope-entry-dialog'
 import { ScopePendingEntry } from './scope-pending-entry'
+import { ScopeCheckPath } from './scope-check-path'
 import { useScopeSettingsApi } from '../api/use-scope-api'
 
 /** A refusal as `TARGET_OUT_OF_SCOPE` lists it in `details.refused[]`. */
@@ -324,6 +325,8 @@ interface ScopeCheckRowProps extends CheckContext {
   result: ApiScopeCheckResult | ScopeRefusal
   onApplied?: () => void
   className?: string
+  /** Show the decision path under the answer ("Is it in scope?"). */
+  path?: boolean
 }
 
 /** One target: allowed (and through what) or refused (why, and the fixes). */
@@ -333,6 +336,7 @@ export function ScopeCheckRow({
   className,
   probeTier,
   sensorPreference,
+  path = false,
 }: ScopeCheckRowProps) {
   const { t } = useTranslation()
   // scope:read, the same permission the check needs; SWR shares one request.
@@ -341,6 +345,13 @@ export function ScopeCheckRow({
     ?.unclassified_scans_effective
   const allowed = 'allowed' in result && result.allowed === true
   const target = result.target ?? ''
+  const undecided = notDecidedText(t, notDecidedMode(notDecidedEffective))
+  const pathView = path ? (
+    <ScopeCheckPath
+      result={{ ...result, allowed } as ApiScopeCheckResult}
+      undecidedLabel={undecided.label}
+    />
+  ) : null
   if (allowed) {
     const r = result as ApiScopeCheckResult
     return (
@@ -350,7 +361,12 @@ export function ScopeCheckRow({
           aria-label={t('scope.check.allowed', 'Allowed')}
         />
         <div className="min-w-0">
-          <span className="break-all font-mono text-xs">{target}</span>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="break-all font-mono text-xs">{target}</span>
+            {path && (
+              <span className="text-xs font-medium">{t('scope.verdict.tested', 'Tested')}</span>
+            )}
+          </div>
           <p className="text-xs text-muted-foreground">
             {r.zone?.name
               ? t('scope.check.viaZone', '{via}, zone {zone}', {
@@ -359,6 +375,7 @@ export function ScopeCheckRow({
                 })
               : viaText(r.via, t)}
           </p>
+          {pathView}
         </div>
       </li>
     )
@@ -367,7 +384,7 @@ export function ScopeCheckRow({
   if (code === 'no_entry') {
     // In neither list: automatic coverage still gives it what the Not
     // decided setting allows, so it is never shown as refused.
-    const nd = notDecidedText(t, notDecidedMode(notDecidedEffective))
+    const nd = undecided
     return (
       <li
         className={cn('flex min-w-0 items-start gap-2 py-1.5 text-sm', className)}
@@ -385,6 +402,7 @@ export function ScopeCheckRow({
             <span className="text-xs font-medium">{nd.label}</span>
           </div>
           <p className="text-xs text-muted-foreground">{nd.hint}</p>
+          {pathView}
           <ScopeFixButtons fixes={result.fixes ?? []} rule={result.rule} onApplied={onApplied} />
         </div>
       </li>
@@ -412,6 +430,7 @@ export function ScopeCheckRow({
           {scopeRefusalMessage(t, code, result.message)}
           {result.rule?.pattern ? ` (${result.rule.pattern})` : ''}
         </p>
+        {pathView}
         {code === 'entry_pending' && result.rule?.id ? (
           // Who can approve, reminders and every other blocker; never an
           // Approve button for the person who asked.
@@ -502,6 +521,8 @@ interface ScopeCheckListProps extends CheckContext {
   /** Rows shown before "and N more". */
   limit?: number
   className?: string
+  /** Each row shows its decision path. */
+  showPath?: boolean
 }
 
 /** Refused targets first, each with its fixes; allowed ones after (optional). */
@@ -513,6 +534,7 @@ export function ScopeCheckList({
   className,
   probeTier,
   sensorPreference,
+  showPath = false,
 }: ScopeCheckListProps) {
   const { t } = useTranslation()
   const refused = results.filter((r) => !('allowed' in r && r.allowed))
@@ -530,6 +552,7 @@ export function ScopeCheckList({
             onApplied={onApplied}
             probeTier={probeTier}
             sensorPreference={sensorPreference}
+            path={showPath}
           />
         ))}
       </ul>
