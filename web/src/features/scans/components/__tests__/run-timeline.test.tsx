@@ -8,6 +8,7 @@ import {
   eventActor,
   eventLabel,
   movedSentence,
+  narrowedSentence,
   tasksWaitingForSensor,
 } from '../run-timeline'
 
@@ -70,6 +71,31 @@ describe('movedSentence', () => {
     const text = movedSentence({ ...moved, platform: true, code: 'moved.tool_crashed' })
     expect(text).toContain('Shared sensors')
     expect(text).not.toContain('abcdef12')
+  })
+})
+
+describe('narrowedSentence', () => {
+  it('says how many targets the scope change left out', () => {
+    expect(
+      narrowedSentence({ event: 'changed', code: 'narrowed.scope', left_out: 2, total: 5 })
+    ).toBe('2 targets of 5 left out before the task started: the scope changed while it was queued.')
+    expect(
+      narrowedSentence({ event: 'changed', code: 'narrowed.scope', left_out: 1, total: 3 })
+    ).toContain('1 target of 3')
+  })
+
+  it('still explains a narrowing without counts, and a clamp', () => {
+    expect(narrowedSentence({ event: 'changed', code: 'narrowed.scope' })).toContain(
+      'Some targets were left out'
+    )
+    expect(narrowedSentence({ event: 'changed', code: 'narrowed.clamped' })).toContain(
+      'low-impact checks or web ports only'
+    )
+  })
+
+  it('is null for other events', () => {
+    expect(narrowedSentence({ event: 'requeued', code: 'narrowed.scope' })).toBeNull()
+    expect(narrowedSentence({ event: 'changed', code: 'something.else' })).toBeNull()
   })
 })
 

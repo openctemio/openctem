@@ -14,6 +14,8 @@ package command
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -99,6 +101,18 @@ func clampPayload(payload json.RawMessage, tool string, lowImpact, webPorts bool
 	return out, true
 }
 
+// clampedMessage is the event message of a job clamped at claim.
+func clampedMessage(refused map[string]string) string {
+	var caps []string
+	if hasCode(refused, scopedom.RefusalLowImpact) {
+		caps = append(caps, "low-impact checks only")
+	}
+	if hasCode(refused, scopedom.RefusalWebPortsOnly) {
+		caps = append(caps, "web ports only")
+	}
+	return fmt.Sprintf("%d targets limited at claim: the scope now allows %s", len(refused), strings.Join(caps, " and "))
+}
+
 // clampAtClaim clamps j's payload to the caps its refusals name and keeps
 // the job; false when it cannot (the caller fails or narrows it as usual).
 func (s *Service) clampAtClaim(ctx context.Context, j recheckJob, refused map[string]string,
@@ -116,7 +130,9 @@ func (s *Service) clampAtClaim(ctx context.Context, j recheckJob, refused map[st
 	if !ok {
 		return false
 	}
-	won, err := store.NarrowPendingPayload(ctx, j.cmd, payload)
+	won, err := store.NarrowPendingPayload(ctx, j.cmd, payload, commanddom.ChangeNote{
+		Code: commanddom.NarrowedClampedCode, Message: clampedMessage(refused),
+	})
 	if err != nil || !won {
 		outcomes[j.cmd.ID] = recheckWithheld
 		return true
