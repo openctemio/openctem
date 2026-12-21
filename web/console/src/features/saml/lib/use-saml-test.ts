@@ -2,7 +2,7 @@
 
 /**
  * The test sign-in of a SAML setup: starts a test with the draft values,
- * opens the one-time link in a popup, then polls the result every 2 seconds
+ * posts the one-time token into a popup cut off from this page, then polls the result every 2 seconds
  * until it is no longer pending or 10 minutes have passed, and closes the
  * popup. The test never signs anyone in: it reads back only what the
  * identity provider sent. Cancelling, finishing and leaving the page all
@@ -30,26 +30,38 @@ export function samlDraftKey(d: SamlTestDraft): string {
 }
 
 /**
- * Opens the test in the popup with a POST: the token travels in the body of a
- * hidden form aimed at the popup, never in an address, and is not kept.
+ * Opens an empty popup and cuts its link back to this page at once
+ * (opener = null), before any other site loads in it: the identity provider
+ * page can then neither read nor navigate the console. It must run inside the
+ * click handler, or the browser blocks the popup.
  */
-function submitTestToken(url: string, token: string) {
-  const form = document.createElement('form')
+export function openDetachedPopup(): Window | null {
+  const w = window.open('about:blank', POPUP_NAME, 'popup,width=520,height=720')
+  if (!w) return null
+  w.opener = null
+  return w
+}
+
+/**
+ * Starts the test in the popup with a POST: the token travels in the body of a
+ * form the popup submits itself, never in an address, and is not kept. The
+ * popup's own (empty, same-origin) document holds the form, so no window name
+ * or opener is needed.
+ */
+export function submitTestToken(w: Window, url: string, token: string) {
+  const doc = w.document
+  const form = doc.createElement('form')
   form.method = 'POST'
   form.action = url
-  form.target = POPUP_NAME
-  form.style.display = 'none'
-  const input = document.createElement('input')
+  form.target = '_self'
+  form.setAttribute('rel', 'noopener noreferrer')
+  const input = doc.createElement('input')
   input.type = 'hidden'
   input.name = 'token'
   input.value = token
   form.appendChild(input)
-  document.body.appendChild(form)
-  try {
-    form.submit()
-  } finally {
-    form.remove()
-  }
+  doc.body.appendChild(form)
+  form.submit()
 }
 
 export type StartOutcome = 'started' | 'popup_blocked' | 'failed'
@@ -82,7 +94,7 @@ export function useSamlSignInTest(tenantId: string) {
       stop()
       const gen = generation.current
       const key = samlDraftKey(draft)
-      const w = window.open('', POPUP_NAME, 'popup,width=520,height=720')
+      const w = openDetachedPopup()
       if (!w) {
         setPhase('idle')
         return 'popup_blocked'
@@ -94,7 +106,7 @@ export function useSamlSignInTest(tenantId: string) {
         const started = await startSamlTest(tenantId, draft)
         if (gen !== generation.current) return 'started'
         if (!/^https?:\/\//i.test(started.url)) throw new Error('unexpected test address')
-        submitTestToken(started.url, started.token)
+        submitTestToken(w, started.url, started.token)
         setPhase('pending')
         const deadline = Date.now() + TEST_TIMEOUT_MS
         let errors = 0

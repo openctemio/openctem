@@ -348,7 +348,12 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     enabled: false,
     ...over,
   })
-  const popup = { closed: false, close: vi.fn(), location: { href: '' } }
+  const popup = {
+    closed: false,
+    close: vi.fn(),
+    opener: null as unknown,
+    document: document.implementation.createHTMLDocument(''),
+  }
   const started = {
     test_id: 't1',
     url: 'https://app.example.com/api/v1/auth/saml/c1/test/abc',
@@ -361,7 +366,8 @@ describe('SSO guided setup: test sign-in before turning on', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     popup.close = vi.fn()
-    popup.location = { href: '' }
+    popup.opener = window
+    popup.document = document.implementation.createHTMLDocument('')
     submitted.length = 0
     vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (
       this: HTMLFormElement
@@ -415,12 +421,14 @@ describe('SSO guided setup: test sign-in before turning on', () => {
       idp_certificate: PEM,
     })
     await waitFor(() => expect(submitted).toHaveLength(1))
-    // The token goes in a POST body aimed at the popup, never in an address.
+    // The token goes in a POST body sent by the popup itself, never in an
+    // address, and the popup cannot reach back to the console.
     expect(submitted[0]).toEqual({
       action: started.url,
-      target: 'openctem-saml-test',
+      target: '_self',
       token: 'one-time-token',
     })
+    expect(popup.opener).toBeNull()
     expect(started.url).not.toContain('?')
     expect(stepOf('Test sign-in').getByText('Waiting for Okta...')).toBeInTheDocument()
     await poll()
