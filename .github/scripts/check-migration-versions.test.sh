@@ -17,10 +17,10 @@ mig() { # mig <repo> <version> <name>
 }
 commit() { git -C "$1" add -A; git -C "$1" commit -qm "$2"; }
 
-# expect <name> <0|1> <repo> [base] [output-substring]
+# expect <name> <0|1> <repo> [base] [output-substring]   (LIVE=<ref>: live base)
 expect() {
   local name="$1" want="$2" d="$3" base="${4:-}" needle="${5:-}" out rc=0
-  out="$(cd "$d" && MIGRATION_DUPLICATE="${MODE:-error}" bash "$script" ${base:+"$base"} 2>&1)" || rc=$?
+  out="$(cd "$d" && MIGRATION_DUPLICATE="${MODE:-error}" bash "$script" ${base:+"$base"} ${LIVE:+"$LIVE"} 2>&1)" || rc=$?
   if [[ "$rc" -ne "$want" ]] || [[ -n "$needle" && "$out" != *"$needle"* ]]; then
     echo "FAIL: $name (exit $rc, want $want)"; echo "$out"; failed=$((failed + 1))
   else
@@ -157,6 +157,45 @@ git -C "$d" checkout -q main; mig "$d" 000008 ahead; commit "$d" "develop moved 
 git -C "$d" branch before-push
 git -C "$d" merge -q --no-ff -m "direct merge" feature
 expect "direct merge with a duplicate version fails" 1 "$d" before-push "used more than once"
+
+# 11. pull_request: develop gained migrations after the tested merge was made.
+# The base is the merge's first parent, the live base is develop as it is now.
+# pr_merge <repo>: branch pr merged into main (HEAD detached), then main moves on.
+pr_merge() {
+  git -C "$1" checkout -q --detach main
+  git -C "$1" merge -q --no-ff -m "test merge" pr
+  git -C "$1" tag -f run >/dev/null
+  git -C "$1" checkout -q main
+}
+new_pr() { d="$(repo)"; mig "$d" 000001 a; mig "$d" "$T3" b; commit "$d" base; git -C "$d" checkout -q -b pr; }
+
+new_pr; mig "$d" "$T1" mine; commit "$d" pr; pr_merge "$d"
+mig "$d" "$T2" landed; commit "$d" "develop moved on"; git -C "$d" checkout -q run
+expect "comparing the fixed merge with the live base is the false failure" 1 "$d" main "${T2}_landed.up.sql is removed or renamed"
+MODE=warning LIVE=main expect "develop gained a migration after the merge commit: passes" 0 "$d" 'HEAD^1' "migration versions OK"
+
+new_pr; mig "$d" "$T2" mine; commit "$d" pr; pr_merge "$d"
+mig "$d" "$T2" landed; commit "$d" "develop took the version"; git -C "$d" checkout -q run
+MODE=warning LIVE=main expect "a version develop took after the merge commit is reported" 0 "$d" 'HEAD^1' "::warning::migration version $T2 is used more than once: ${T2}_landed ${T2}_mine"
+LIVE=main expect "error mode: a version the live base took fails" 1 "$d" 'HEAD^1' "::error::migration version $T2"
+
+for change in delete rename edit; do
+  new_pr
+  case "$change" in
+    delete) git -C "$d" rm -q "server/migrations/${T3}_b.up.sql"; want="removed or renamed" ;;
+    rename) git -C "$d" mv "server/migrations/${T3}_b.up.sql" "server/migrations/${T1}_b.up.sql"; want="removed or renamed" ;;
+    edit)   echo "SELECT 1;" >> "$d/server/migrations/${T3}_b.up.sql"; want="changed" ;;
+  esac
+  commit "$d" "pr: $change"; pr_merge "$d"
+  mig "$d" "$T2" landed; commit "$d" "develop moved on"; git -C "$d" checkout -q run
+  MODE=warning LIVE=main expect "pull_request: $change of a merged migration still fails" 1 "$d" 'HEAD^1' "${T3}_b.up.sql is $want, but it has merged"
+done
+
+# A baseline removes files the live base still has: not a duplicate.
+d="$(repo)"; mig "$d" 000001 a; mig "$d" 000009 c; commit "$d" base; git -C "$d" checkout -q -b pr
+git -C "$d" rm -q server/migrations/00000[19]_*; mig "$d" 000009 baseline; commit "$d" squash; pr_merge "$d"; git -C "$d" checkout -q run
+MODE=warning LIVE=main expect "baseline with an unchanged live base passes" 0 "$d" 'HEAD^1'
+MODE=warning LIVE=gone expect "a live base that is not in the clone fails" 1 "$d" 'HEAD^1' "is not in this clone"
 
 echo "$pass passed, $failed failed"
 [[ "$failed" -eq 0 ]]
