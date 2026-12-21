@@ -148,6 +148,17 @@ const (
 	// (docs/architecture/source-retirement.md); the job waits for another
 	// sensor of the organization that runs the tool.
 	PlacementSourceRetired = "source_retired"
+	// PlacementScopeHeld: the scope check at the claim kept the job from the
+	// sensor: its targets are limited to some ports or paths and the sensor
+	// does not enforce scope limits, or the check could not run.
+	PlacementScopeHeld = "scope_held"
+	// PlacementProgramHeld: the program rules of the job's target (testing
+	// hours, identification, rate caps) could not be read or the sensor
+	// cannot honour them.
+	PlacementProgramHeld = "program_held"
+	// PlacementToolSettingsHeld: the organization's tool settings for the
+	// job could not be checked against the sensor's tool, or do not fit it.
+	PlacementToolSettingsHeld = "tool_settings_held"
 )
 
 // PayloadKeyRequiredFeatures lists what a sensor must enforce to take the
@@ -239,13 +250,21 @@ type PlacementReader interface {
 // a withheld command can carry (the grant codes are built from their
 // dimension).
 var withheldText = map[string]string{
-	PlacementIntensity:          "the job's tier is above the scan's intensity",
-	PlacementActiveScanning:     "active scanning is not available for this organization",
-	PlacementPolicyUnavailable:  "the sensor's policy could not be read",
-	PlacementPrivateNeedsPolicy: "private targets need a sensor with a local policy",
-	PlacementOptInDisabled:      "the organization has not enabled this sensor opt-in",
-	PlacementLocalPolicy:        "the sensor's local policy refuses it",
-	PlacementSourceRetired:      "the organization stopped using this tool on the sensor as a source",
+	PlacementIntensity:                 "the job's tier is above the scan's intensity",
+	PlacementActiveScanning:            "active scanning is not available for this organization",
+	PlacementPolicyUnavailable:         "the sensor's policy could not be read",
+	PlacementPrivateNeedsPolicy:        "private targets need a sensor with a local policy",
+	PlacementOptInDisabled:             "the organization has not enabled this sensor opt-in",
+	PlacementLocalPolicy:               "the sensor's local policy refuses it",
+	PlacementSourceRetired:             "the organization stopped using this tool on the sensor as a source",
+	PlacementWindowClosed:              "its scan window is closed",
+	PlacementScopeHeld:                 "its targets are limited to ports or paths the sensor does not enforce, or the scope check could not run",
+	PlacementProgramHeld:               "the program rules of its target cannot be honoured by the sensor now",
+	PlacementToolSettingsHeld:          "the organization's tool settings do not fit the sensor's tool",
+	PlacementEgressUnsupported:         "the sensor cannot use the organization's proxy pool",
+	PlacementEgressValidateUnsupported: "the sensor cannot send validation checks through the proxy pool",
+	PlacementEgressHostDirect:          "the sensor's proxy pool sends traffic directly from its host",
+	PlacementEgressPoolQuarantined:     "every proxy of the sensor's pool is quarantined",
 }
 
 // WithheldTexts returns the English phrase of each non-grant withheld code.

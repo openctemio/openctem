@@ -207,6 +207,24 @@ func (s *Service) proxyRequiredFor(ctx context.Context, tenantID shared.ID) (boo
 	return req, nil
 }
 
+// heldReasons is the placement code of each command among cmds that
+// withoutEgressJobs drops (nil when it drops none).
+func (d egressDecision) heldReasons(cmds []*commanddom.Command) map[shared.ID]string {
+	if !d.blocked && !d.validateBlocked {
+		return nil
+	}
+	var out map[shared.ID]string
+	for _, c := range cmds {
+		if r := d.holdReason(c.Type); r != "" {
+			if out == nil {
+				out = map[shared.ID]string{}
+			}
+			out[c.ID] = r
+		}
+	}
+	return out
+}
+
 // withoutEgressJobs drops the commands the sensor cannot run through its
 // pool (scan and retest jobs when it cannot honor one, validate jobs when
 // its validate executor does not); the rest go out as usual. They stay
