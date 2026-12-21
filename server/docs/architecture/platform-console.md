@@ -36,7 +36,7 @@ doing, and ends with one Settings entry:
 
 On a settings page the sidebar shows the settings rail instead (sections with
 `rail: 'settings'`), led by "Back to console" (the last console page outside
-the rail, same-origin only): General (Configuration, Keys and trust, Private networks, Legal), Sign-in and
+the rail, same-origin only): General (Configuration, Keys and trust, Private networks, Outbound connections, Legal), Sign-in and
 sign-up (Sign-up, Social login, CAPTCHA, Admin sign-in), Organizations
 (Limits, Two-factor), Scanning (Scan approval, Scan identification, Platform
 scanning), Notifications (E-mail, Alerts), AI (AI provider). The palette lists

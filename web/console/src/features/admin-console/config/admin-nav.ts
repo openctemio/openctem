@@ -357,6 +357,13 @@ const coreAdminNav: AdminNavSection[] = [
         ],
       },
       {
+        title: 'Outbound connections',
+        i18nKey: 'admin.nav.outboundConnections',
+        url: '/system/outbound-connections',
+        icon: Network,
+        keywords: ['proxy', 'outbound', 'egress', 'https_proxy', 'firewall', 'internet', 'ca'],
+      },
+      {
         title: 'Legal',
         i18nKey: 'admin.nav.legal',
         url: '/system/legal',

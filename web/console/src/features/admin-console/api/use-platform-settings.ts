@@ -9,6 +9,9 @@ import type {
   EmailRelaySettings,
   FeedFreshnessLimits,
   LeakedSecretStorageSettings,
+  OutboundConnectionsInput,
+  OutboundConnectionsSettings,
+  OutboundTestResult,
   PrivateDestinationsSettings,
   DestinationTestResult,
   MFAFloor,
@@ -40,6 +43,7 @@ const MFA_FLOOR = '/settings/auth-mfa'
 const EMAIL_RELAY = '/settings/email-relay'
 const LEAKED_SECRETS = '/settings/leaked-secret-storage'
 const PRIVATE_DESTINATIONS = '/settings/private-destinations'
+const OUTBOUND = '/settings/outbound-connections'
 const SCAN_IDENT = '/settings/scan-identification'
 const VULNFEED_SOURCES = '/settings/vulnfeed-sources'
 const FEED_FRESHNESS = '/settings/feed-freshness'
@@ -56,6 +60,9 @@ export const useLeakedSecretStorage = () =>
   useSWR<LeakedSecretStorageSettings>(LEAKED_SECRETS, adminFetcher)
 export const usePrivateDestinations = () =>
   useSWR<PrivateDestinationsSettings>(PRIVATE_DESTINATIONS, adminFetcher)
+
+export const useOutboundConnections = () =>
+  useSWR<OutboundConnectionsSettings>(OUTBOUND, adminFetcher)
 export const useScanIdentification = () =>
   useSWR<ScanIdentificationSettings>(SCAN_IDENT, adminFetcher)
 export const useFeedFreshnessLimits = () =>
@@ -117,6 +124,22 @@ export function testPrivateDestination(host: string) {
     method: 'POST',
     body: { host },
   })
+}
+
+/** Platform owner, fresh step-up and a reason; every administrator is notified. */
+export function saveOutboundConnections(
+  input: OutboundConnectionsInput & { reason: string; version: number }
+) {
+  return adminFetch<OutboundConnectionsSettings>(OUTBOUND, { method: 'PUT', body: input })
+}
+
+/** One request through a type's route, under the saved settings or a draft. */
+export function testOutboundConnection(input: {
+  class: string
+  url?: string
+  draft?: OutboundConnectionsInput
+}) {
+  return adminFetch<OutboundTestResult>(`${OUTBOUND}/test`, { method: 'POST', body: input })
 }
 
 /** Platform owner, fresh step-up and a reason; every administrator is notified. */
