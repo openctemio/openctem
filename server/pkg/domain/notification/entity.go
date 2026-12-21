@@ -100,6 +100,10 @@ const (
 	// TypeEmergingThreatDigest is the daily emerging-threat digest (muting
 	// it opts out of the digest, in-app and email).
 	TypeEmergingThreatDigest = "emerging_threat_digest"
+	// TypeOwnerConfirmation asks the owner of a key asset to confirm they
+	// still own it, and tells owners and administrators when a person says
+	// an asset is not theirs (docs/architecture/owner-confirmation.md).
+	TypeOwnerConfirmation = "owner_confirmation"
 )
 
 // Notification represents an in-app notification.
@@ -384,7 +388,7 @@ func IsValidType(t string) bool {
 		TypeMemberLifecycle, TypeCISecurity, TypeSensorSecurity, TypeScopeChange,
 		TypeScanWindowOverride, TypeScanApproval, TypeAttackSurfaceDigest, TypeCoverageGap,
 		TypeFindingApproval, TypeFindingApprovalDigest, TypeMCPAccessRequest,
-		TypeEmergingThreat, TypeEmergingThreatDigest:
+		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation:
 		return true
 	}
 	return false

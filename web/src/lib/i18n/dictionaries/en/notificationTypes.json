@@ -54,6 +54,7 @@
   "notificationTypes.message.templatePlaceholder": "Leave empty for the default layout",
   "notificationTypes.message.variables": "Variables:",
   "notificationTypes.other.name": "Notification",
+  "notificationTypes.owner_confirmation.name": "Owner confirmation",
   "notificationTypes.role_changed.name": "My role changed",
   "notificationTypes.scan_completed.name": "Scan completed",
   "notificationTypes.scan_failed.name": "Scan failed",
