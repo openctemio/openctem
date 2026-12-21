@@ -42,6 +42,17 @@ func runLogOptAddr(a netip.Addr) any {
 	return a.String()
 }
 
+// addrsPartial reports whether a host lacks its full list of addresses: it
+// names none, or as many as are kept.
+func addrsPartial(hosts []runlog.Host) bool {
+	for _, h := range hosts {
+		if len(h.Addrs) == 0 || len(h.Addrs) >= runlog.MaxAddrs {
+			return true
+		}
+	}
+	return false
+}
+
 // Save stores a task's run log once. Proxy endpoint ids are kept only when
 // the platform handed them to this task (proxy_command_egress).
 func (r *RunLogRepository) Save(ctx context.Context, e runlog.Entry) (bool, error) {
@@ -62,16 +73,16 @@ func (r *RunLogRepository) Save(ctx context.Context, e runlog.Entry) (bool, erro
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO scan_run_logs (tenant_id, command_id, scan_run_id, step_key, sensor_id, about_finding,
 		    tool, tool_version, egress_via, seen_ip, endpoint_ids, checks, checks_total, hosts_total,
-		    started_at, completed_at)
+		    started_at, completed_at, addrs_partial)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet,
 		    ARRAY(SELECT DISTINCT x FROM unnest($11::uuid[]) AS x
 		           WHERE x IN (SELECT unnest(p.endpoint_ids) FROM proxy_command_egress p
 		                        WHERE p.tenant_id = $1 AND p.command_id = $2)),
-		    COALESCE($12::text[], '{}'), $13, $14, $15, $16)
+		    COALESCE($12::text[], '{}'), $13, $14, $15, $16, $17)
 		ON CONFLICT (tenant_id, command_id) DO NOTHING`,
 		e.TenantID.String(), e.CommandID.String(), runLogOptID(e.ScanRunID), e.StepKey, runLogOptID(e.SensorID), e.AboutFinding,
 		e.Log.Tool, e.Log.ToolVersion, e.Log.Via, runLogOptAddr(e.SeenIP), pq.Array(eps), pq.Array(e.Log.Checks),
-		e.Log.ChecksTotal, e.Log.HostsTotal, started, e.CompletedAt)
+		e.Log.ChecksTotal, e.Log.HostsTotal, started, e.CompletedAt, addrsPartial(e.Log.Hosts))
 	if err != nil {
 		return false, fmt.Errorf("insert run log: %w", err)
 	}
@@ -342,21 +353,30 @@ func appendMatches(out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Ma
 	return out, nil
 }
 
+// coverageTasksSQL are the tasks a sensor took whose type can contact targets
+// ($1 the organization); idx_commands_run_log_coverage.
+const coverageTasksSQL = `
+	SELECT c.id, c.tenant_id, c.payload FROM commands c
+	 WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')
+	   AND c.acknowledged_at IS NOT NULL`
+
 // Coverage counts the tasks of a run, or those that ran in a window, by
 // tool, with how many have no full run log. A task that ended without an end
 // time is read as ended within three days of its start (a scan runs for at
 // most one).
 func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q runlog.CoverageQuery) ([]runlog.ToolCoverage, error) {
-	args := []any{tenantID.String(), q.Addr, runlog.MaxHosts, runlog.MaxAddrs}
-	where := `c.payload->>'scan_run_id' = $5`
+	args := []any{tenantID.String(), q.Addr, runlog.MaxHosts}
+	var tasks, join string
 	if q.RunID != nil {
-		args = append(args, q.RunID.String())
+		args = append(args, q.RunID.String(), q.RunID.String())
+		tasks = coverageTasksSQL + ` AND c.payload->>'scan_run_id' = $4`
+		join = ` AND l.scan_run_id = $5::uuid`
 	} else {
 		args = append(args, q.From, q.To)
-		where = `COALESCE(c.completed_at, 'infinity'::timestamptz) >= $5
-		    AND COALESCE(c.started_at, c.acknowledged_at) <= $6
-		    AND (c.completed_at IS NOT NULL OR c.status IN ('acknowledged', 'running')
-		         OR COALESCE(c.started_at, c.acknowledged_at) >= $5::timestamptz - interval '3 days')`
+		tasks = coverageTasksSQL + ` AND c.completed_at >= $4 AND COALESCE(c.started_at, c.acknowledged_at) <= $5
+			UNION ALL` + coverageTasksSQL + ` AND c.completed_at IS NULL AND COALESCE(c.started_at, c.acknowledged_at) <= $5
+			   AND (c.status IN ('acknowledged', 'running')
+			        OR COALESCE(c.started_at, c.acknowledged_at) >= $4::timestamptz - interval '3 days')`
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.tool, count(*), count(*) FILTER (WHERE t.unrecorded),
@@ -364,10 +384,7 @@ func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q r
 		  FROM (
 		       SELECT COALESCE(NULLIF(c.payload->>'scanner', ''), NULLIF(c.payload->>'preferred_tool', ''), '') AS tool,
 		              (l.command_id IS NULL OR l.hosts_total = 0 OR l.hosts_total > $3
-		               OR ($2 AND EXISTS (
-		                   SELECT 1 FROM scan_run_log_hosts h
-		                    WHERE h.tenant_id = l.tenant_id AND h.command_id = l.command_id
-		                      AND cardinality(h.addrs) IN (0, $4)))) AS unrecorded,
+		               OR ($2 AND l.addrs_partial)) AS unrecorded,
 		              ($2 AND CASE l.egress_via
 		                  WHEN 'direct' THEN l.seen_ip IS NULL
 		                  WHEN 'proxy' THEN cardinality(l.endpoint_ids) = 0 OR EXISTS (
@@ -375,10 +392,8 @@ func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q r
 		                       WHERE NOT EXISTS (SELECT 1 FROM proxy_endpoint_exits x
 		                                          WHERE x.tenant_id = l.tenant_id AND x.endpoint_id = e.id))
 		                  ELSE true END) AS unknown_source
-		         FROM commands c
-		         LEFT JOIN scan_run_logs l ON l.tenant_id = c.tenant_id AND l.command_id = c.id
-		        WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')
-		          AND c.acknowledged_at IS NOT NULL AND `+where+`) t
+		         FROM (`+tasks+`) c
+		         LEFT JOIN scan_run_logs l ON l.tenant_id = c.tenant_id AND l.command_id = c.id`+join+`) t
 		 GROUP BY t.tool`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("run log coverage: %w", err)

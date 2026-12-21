@@ -28,7 +28,15 @@ import type { RunLog, RunLogHost, RunLogTask } from '@/lib/api/generated'
 import { formatNumber } from '@/lib/app-locale'
 import { DEFAULT_TABLE_PAGE_SIZE } from '@/lib/page-size-options'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { LogCount, LogLeftFrom, LogSensor, LogTime, LogTimeZone, LogTool } from './run-log-cells'
+import {
+  LogCount,
+  LOG_TIME_SIZE,
+  LogLeftFrom,
+  LogSensor,
+  LogTime,
+  LogTimeZone,
+  LogTool,
+} from './run-log-cells'
 
 const STATUS_CLASSES = ['2xx', '3xx', '4xx', '5xx', 'error'] as const
 
@@ -67,7 +75,7 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
       {
         id: 'host',
         header: t('scans.runLog.col.host'),
-        meta: { kind: 'name', label: t('scans.runLog.col.host') },
+        meta: { kind: 'asset', pin: 'start', label: t('scans.runLog.col.host') },
         cell: ({ row }) => {
           const host = toDisplayText(row.original.host, 253)
           return (
@@ -93,22 +101,32 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
         },
       },
       {
-        id: 'requests',
-        header: t('scans.runLog.col.requests'),
-        meta: { kind: 'number', label: t('scans.runLog.col.requests'), cardFigure: true },
-        cell: ({ row }) => <LogCount value={row.original.requests} />,
-      },
-      {
         id: 'first',
         header: t('scans.runLog.col.first'),
-        meta: { kind: 'text', label: t('scans.runLog.col.first'), cardFigure: true },
+        meta: {
+          kind: 'text',
+          label: t('scans.runLog.col.first'),
+          ...LOG_TIME_SIZE,
+          cardFigure: true,
+        },
         cell: ({ row }) => <LogTime value={row.original.first_at} />,
       },
       {
         id: 'last',
         header: t('scans.runLog.col.last'),
-        meta: { kind: 'text', label: t('scans.runLog.col.last'), cardFigure: true },
+        meta: {
+          kind: 'text',
+          label: t('scans.runLog.col.last'),
+          ...LOG_TIME_SIZE,
+          cardFigure: true,
+        },
         cell: ({ row }) => <LogTime value={row.original.last_at} />,
+      },
+      {
+        id: 'requests',
+        header: t('scans.runLog.col.requests'),
+        meta: { kind: 'number', label: t('scans.runLog.col.requests') },
+        cell: ({ row }) => <LogCount value={row.original.requests} />,
       },
       {
         id: 'responses',
@@ -149,19 +167,24 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
       {
         id: 'hosts',
         header: t('scans.runLog.col.hosts'),
-        meta: { kind: 'number', label: t('scans.runLog.col.hosts') },
+        meta: { kind: 'number', label: t('scans.runLog.col.hosts'), dropOrder: 2 },
         cell: ({ row }) => <LogCount value={row.original.hosts_total} />,
       },
       {
         id: 'started',
         header: t('scans.runLog.col.started'),
-        meta: { kind: 'text', label: t('scans.runLog.col.started'), cardFigure: true },
+        meta: {
+          kind: 'text',
+          label: t('scans.runLog.col.started'),
+          ...LOG_TIME_SIZE,
+          cardFigure: true,
+        },
         cell: ({ row }) => <LogTime value={row.original.started_at} />,
       },
       {
         id: 'ended',
         header: t('scans.runLog.col.ended'),
-        meta: { kind: 'text', label: t('scans.runLog.col.ended'), dropOrder: 1 },
+        meta: { kind: 'text', label: t('scans.runLog.col.ended'), ...LOG_TIME_SIZE, dropOrder: 1 },
         cell: ({ row }) => <LogTime value={row.original.completed_at} />,
       },
     ],
@@ -218,7 +241,7 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
             pagination={pagination}
             onPaginationChange={setPagination}
             getRowId={(h) => `${h.task_id} ${h.host}`}
-            showToolbar={false}
+            showSearch={false}
             stickyHeader={false}
             paginationNoun={t('scans.runLog.hostsNoun')}
             emptyState={<EmptyState card={false} title={t('scans.runLog.noHosts')} />}
@@ -231,7 +254,7 @@ export function RunLogTab({ runId, refreshInterval }: { runId: string; refreshIn
             caption={t('scans.runDetail.tasks')}
             isLoading={isLoading}
             getRowId={(x) => x.task_id ?? ''}
-            showToolbar={false}
+            showSearch={false}
             stickyHeader={false}
             showPagination={tasks.length > DEFAULT_TABLE_PAGE_SIZE}
           />

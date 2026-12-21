@@ -93,7 +93,8 @@ A lookup answers one of three things (`answer`):
 A task "has no full run log" (`unrecorded_tasks`) when a sensor took it and it has none (a run from
 before this feature, an older sensor, a task still running, failed or timed out), when its log names
 no host, or when it reached more hosts than are kept. For an address, a task also counts when a host
-row lacks its addresses or is at the limit of 16; `unknown_source_tasks` counts recorded tasks whose
+row lacks its addresses or is at the limit of 16 (`scan_run_logs.addrs_partial`, written with the
+run log); `unknown_source_tasks` counts recorded tasks whose
 own address is not known (a platform sensor, a proxy without a verified exit). Tasks of passive tools
 (`stage.ToolNetwork`: certificate logs, resolvers) send a target nothing and never count; a tool the
 catalog does not know does. `limited` says tasks about findings were left out for this caller. A
@@ -114,7 +115,7 @@ The count reads one organization's tasks by when they ended (`idx_commands_run_l
   responses), tasks (sensor, the address the traffic left from) and the checks each task ran. It says
   how many tasks have no full run log, and tells a run that was not recorded from one that sent
   nothing.
-- **Was this us?** (`/scans/lookup`): one host or address and a time span. A pasted URL is cut to its
+- **Was this us?** (`/scans/lookup?host=&from=&to=`): one host or address and a time span. A pasted URL is cut to its
   host in the browser; its path and query are never sent. A match opens the run on its Run log tab.
 - Times are shown to the second in the viewer's time zone, which is named with its UTC offset, because
   they get compared with somebody else's log.

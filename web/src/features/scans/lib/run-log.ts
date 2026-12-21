@@ -19,9 +19,20 @@ export const LOOKUP_DEFAULT_DAYS = 7
 export const LOOKUP_MAX_DAYS = 90
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** "Dec 20, 2026, 3:01:02 PM", in the viewer's time zone. */
-export function formatLogTime(value?: string | null): string {
-  return formatDateTime(value, { dateStyle: 'medium', timeStyle: 'medium' })
+/**
+ * "Dec 20, 15:01:02" in the viewer's time zone: 24 hours, as logs write it,
+ * and the year only when it is not this one.
+ */
+export function formatLogTime(value: string, now: Date = new Date()): string {
+  return formatDateTime(value, {
+    ...(new Date(value).getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  })
 }
 
 /** "UTC+7", "UTC+5:30", "UTC". */
@@ -39,9 +50,11 @@ function utcOffset(at: Date, timeZone: string): string {
  */
 export function timeZoneLabel(from?: string | null, to?: string | null): string {
   const zone = viewerTimeZone()
+  // Browsers still report the old name of this one zone.
+  const name = zone === 'Asia/Saigon' ? 'Asia/Ho_Chi_Minh' : zone
   const dates = [from, to].map((v) => (v ? new Date(v) : null)).filter((d) => !!d && !isNaN(+d))
   const offsets = new Set((dates.length ? dates : [new Date()]).map((d) => utcOffset(d!, zone)))
-  return [zone, ...offsets].filter((x, i, all) => x && all.indexOf(x) === i).join(', ')
+  return [name, ...offsets].filter((x, i, all) => x && all.indexOf(x) === i).join(', ')
 }
 
 /** The value of a datetime-local field for an instant, in the viewer's time zone. */

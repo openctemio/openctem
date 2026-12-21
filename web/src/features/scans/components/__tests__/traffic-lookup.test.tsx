@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 
@@ -63,6 +63,7 @@ describe('Was this us?', () => {
     const url = new URL(getMock.mock.calls[0][0], 'http://x')
     expect(url.pathname).toBe('/api/v1/scan-runs/lookup')
     expect(url.searchParams.get('q')).toBe('app.example.com')
+    expect(new URLSearchParams(window.location.search).get('q')).toBeNull()
     expect(url.search + window.location.search).not.toContain('secret')
   })
 
@@ -70,12 +71,14 @@ describe('Was this us?', () => {
     wrap(<TrafficLookup />)
     await userEvent.type(screen.getByLabelText('Host or IP address'), '198.51.100.0/24')
     await userEvent.click(screen.getByRole('button', { name: 'Look up' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter one host name or one IP address.')
+    const field = screen.getByLabelText('Host or IP address')
+    expect(field).toHaveAccessibleDescription('Enter one host name or one IP address.')
+    await waitFor(() => expect(field).toHaveFocus())
     expect(getMock).not.toHaveBeenCalled()
   })
 
   it('never says no when a task is not recorded or the reader cannot see all', async () => {
-    openAt('?q=app.example.com')
+    openAt('?host=app.example.com')
     getMock.mockResolvedValue(
       answer({ answer: 'not_recorded', tasks: 5, unrecorded_tasks: 2, limited: true })
     )
@@ -87,7 +90,7 @@ describe('Was this us?', () => {
   })
 
   it('shows the matching tasks and names the time zone', async () => {
-    openAt('?q=198.51.100.7')
+    openAt('?host=198.51.100.7')
     const m = {
       task,
       requests: 512,

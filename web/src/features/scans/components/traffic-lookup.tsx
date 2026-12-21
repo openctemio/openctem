@@ -18,6 +18,12 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { DataTable, DetailCallout, EmptyState, ErrorState, PageStack } from '@/features/shared'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { useUrlParams, pushUrlSearch } from '@/hooks/use-url-param'
 import { get } from '@/lib/api/client'
 import { scanRunEndpoints } from '@/lib/api/endpoints'
@@ -32,12 +38,21 @@ import {
   lookupSubject,
   toLocalField,
 } from '../lib/run-log'
-import { LogCount, LogLeftFrom, LogSensor, LogTime, LogTimeZone, LogTool } from './run-log-cells'
+import {
+  LogCount,
+  LOG_TIME_SIZE,
+  LogLeftFrom,
+  LogSensor,
+  LogTime,
+  LogTimeZone,
+  LogTool,
+} from './run-log-cells'
 
 type Errors = { q?: string; span?: string }
 
 function LookupForm({ q, from, to }: { q: string; from: string; to: string }) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const [subject, setSubject] = useState(q)
   const [span, setSpan] = useState(() => {
     const d = defaultLookupSpan()
@@ -45,8 +60,12 @@ function LookupForm({ q, from, to }: { q: string; from: string; to: string }) {
   })
   const [errors, setErrors] = useState<Errors>({})
 
-  const submit = (e: FormEvent) => {
+  const qError = fieldErrorProps('lookup-q', errors.q)
+  const spanError = fieldErrorProps('lookup-span', errors.span)
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    const form = e.currentTarget
     const found = lookupSubject(subject)
     const next = { from: fromLocalField(span.from), to: fromLocalField(span.to, true) }
     const problem = lookupSpanProblem(next.from, next.to)
@@ -54,10 +73,13 @@ function LookupForm({ q, from, to }: { q: string; from: string; to: string }) {
       q: found ? undefined : t('scans.lookup.badSubject'),
       span: problem ? t(`scans.lookup.span.${problem}`) : undefined,
     })
-    if (!found || problem) return
+    if (!found || problem) {
+      focusFirstInvalid(form)
+      return
+    }
     setSubject(found)
     const params = new URLSearchParams(window.location.search)
-    params.set('q', found)
+    params.set('host', found)
     params.set('from', next.from)
     params.set('to', next.to)
     pushUrlSearch(params)
@@ -72,12 +94,11 @@ function LookupForm({ q, from, to }: { q: string; from: string; to: string }) {
             id="lookup-q"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
-            placeholder="app.example.com"
+            placeholder={example('app.example.com')}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            aria-invalid={!!errors.q}
-            aria-describedby={errors.q ? 'lookup-q-error' : undefined}
+            {...qError.control}
           />
         </div>
         <div className="space-y-1.5 max-md:w-full">
@@ -87,8 +108,7 @@ function LookupForm({ q, from, to }: { q: string; from: string; to: string }) {
             type="datetime-local"
             value={span.from}
             onChange={(e) => setSpan((s) => ({ ...s, from: e.target.value }))}
-            aria-invalid={!!errors.span}
-            aria-describedby={errors.span ? 'lookup-span-error' : undefined}
+            {...spanError.control}
           />
         </div>
         <div className="space-y-1.5 max-md:w-full">
@@ -98,8 +118,7 @@ function LookupForm({ q, from, to }: { q: string; from: string; to: string }) {
             type="datetime-local"
             value={span.to}
             onChange={(e) => setSpan((s) => ({ ...s, to: e.target.value }))}
-            aria-invalid={!!errors.span}
-            aria-describedby={errors.span ? 'lookup-span-error' : undefined}
+            {...spanError.control}
           />
         </div>
         <Button type="submit" className="max-md:w-full">
@@ -107,16 +126,8 @@ function LookupForm({ q, from, to }: { q: string; from: string; to: string }) {
           {t('scans.lookup.submit')}
         </Button>
       </div>
-      {errors.q && (
-        <p id="lookup-q-error" role="alert" className="text-xs text-destructive">
-          {errors.q}
-        </p>
-      )}
-      {errors.span && (
-        <p id="lookup-span-error" role="alert" className="text-xs text-destructive">
-          {errors.span}
-        </p>
-      )}
+      <FieldError {...qError.message} />
+      <FieldError {...spanError.message} />
       <LogTimeZone from={fromLocalField(span.from)} to={fromLocalField(span.to)} />
     </form>
   )
@@ -197,14 +208,24 @@ function Matches({ matches }: { matches: RunLogMatch[] }) {
         id: 'first',
         header: t('scans.runLog.col.first'),
         accessorFn: (m) => m.first_at ?? '',
-        meta: { kind: 'text', label: t('scans.runLog.col.first'), cardFigure: true },
+        meta: {
+          kind: 'text',
+          label: t('scans.runLog.col.first'),
+          ...LOG_TIME_SIZE,
+          cardFigure: true,
+        },
         cell: ({ row }) => <LogTime value={row.original.first_at} />,
       },
       {
         id: 'last',
         header: t('scans.runLog.col.last'),
         accessorFn: (m) => m.last_at ?? '',
-        meta: { kind: 'text', label: t('scans.runLog.col.last'), cardFigure: true },
+        meta: {
+          kind: 'text',
+          label: t('scans.runLog.col.last'),
+          ...LOG_TIME_SIZE,
+          cardFigure: true,
+        },
         cell: ({ row }) => <LogTime value={row.original.last_at} />,
       },
       {
@@ -258,7 +279,8 @@ function Matches({ matches }: { matches: RunLogMatch[] }) {
 export function TrafficLookup() {
   const { t } = useTranslation()
   const params = useUrlParams()
-  const q = params.get('q') ?? ''
+  // Not `q`: the Runs list, opened from a match, would take it as its search.
+  const q = params.get('host') ?? ''
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
   const { data, error, isLoading, mutate } = useSWR<RunLogLookup>(

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   defaultLookupSpan,
+  formatLogTime,
   fromLocalField,
   leftFrom,
   lookupSpanProblem,
@@ -45,6 +46,13 @@ describe('the time span', () => {
     ['2026-01-01T00:00:00Z', '2026-12-19T00:00:00Z', 'long'],
     ['2026-12-13T00:00:00Z', '2026-12-20T00:00:00Z', null],
   ])('%s to %s: %s', (from, to, want) => expect(lookupSpanProblem(from, to)).toBe(want))
+
+  it('shows seconds on a 24 hour clock, and another year', () => {
+    const at = new Date(2026, 11, 20, 15, 1, 2)
+    expect(formatLogTime(at.toISOString(), at)).toMatch(/15:01:02/)
+    expect(formatLogTime(at.toISOString(), at)).not.toMatch(/2026|PM/)
+    expect(formatLogTime(at.toISOString(), new Date(2027, 1, 1))).toMatch(/2026/)
+  })
 
   it('names the time zone with its offset', () => {
     expect(timeZoneLabel('2026-12-20T00:00:00Z', '2026-12-20T00:00:00Z')).toMatch(/UTC|GMT/)

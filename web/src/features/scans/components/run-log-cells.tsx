@@ -2,19 +2,30 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import type { DataTableColumnMeta } from '@/features/shared/components/data-table/column-meta'
 import type { RunLogTask } from '@/lib/api/generated'
-import { formatNumber } from '@/lib/app-locale'
+import { formatDateTime, formatNumber } from '@/lib/app-locale'
 import { toolDisplayLabel } from '@/lib/tool-display-name'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { formatLogTime, leftFrom, timeZoneLabel } from '../lib/run-log'
 
 /** The cells the run log tab and the "Was this us?" lookup share. */
 
+/** Sizing of a time column: never narrower than its time. */
+export const LOG_TIME_SIZE = {
+  minWidth: 136,
+  sizeReason: 'a cut time loses its seconds, the part that is compared with another log',
+} satisfies DataTableColumnMeta
+
 export function LogTime({ value }: { value?: string | null }) {
   const { t } = useTranslation()
   if (!value) return <EmptyCell title={t('common.notRecorded', 'Not recorded')} />
   return (
-    <time dateTime={value} className="whitespace-nowrap tabular-nums">
+    <time
+      dateTime={value}
+      title={`${formatDateTime(value, { dateStyle: 'medium', timeStyle: 'medium' })} (${timeZoneLabel(value)})`}
+      className="whitespace-nowrap tabular-nums"
+    >
       {formatLogTime(value)}
     </time>
   )
