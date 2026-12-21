@@ -297,7 +297,7 @@ func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) 
 		case errors.Is(err, adminconsole.ErrInvitationNeedsEmail):
 			writeInvitationNeedsEmail(w)
 		case errors.Is(err, admin.ErrEmailHasAccount):
-			apierror.Conflict("An account with this email already exists. Platform administrators get a new, dedicated account: use another email.").WriteJSON(w)
+			apierror.Conflict("This email already has an account. A platform administrator uses a separate account, so a stolen everyday login cannot run the platform. Use another address for the same person, such as name+admin@company.com.").WriteJSON(w)
 		case shared.IsValidation(err):
 			apierror.BadRequest(sanitizeLogField(err.Error())).WriteJSON(w)
 		default:

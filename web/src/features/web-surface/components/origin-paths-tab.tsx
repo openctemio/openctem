@@ -1,13 +1,17 @@
 'use client'
 
 /**
- * Paths: a web origin's endpoints and findings as a tree of path segments
- * (server/docs/architecture/web-surface.md, "Path tree").
+ * The Web tab of an origin asset: its endpoints and findings as a tree of
+ * path segments (server/docs/architecture/web-surface.md, "Path tree"), the
+ * site summary at the root, and the site's parameters and changes as
+ * overlays from the toolbar.
  *
- * - From 1024 px: the tree on the start side (its width dragged by the
- *   viewer and remembered), the selected node beside it (PathNodePane: its
- *   address, its endpoints, its findings). A row opens the endpoint sheet (an
- *   overlay, never a third panel).
+ * - From 1024 px: two panes. The tree on the start side (the host whole
+ *   above it, its width dragged by the viewer and remembered), the detail
+ *   beside it: the selected node (PathNodePane: its address, its endpoints,
+ *   its findings), or one endpoint (EndpointDetail) in its place when a row
+ *   is picked or the node is a leaf with one endpoint. Never a third panel,
+ *   never a sheet over the pane.
  * - Below 1024 px: one level at a time, as a list with a breadcrumb; a path
  *   drills in, an endpoint opens the sheet, the findings at the path follow.
  *
@@ -19,9 +23,19 @@
  * show.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { SortingState } from '@tanstack/react-table'
-import { Braces, ChevronRight, Download, File, Folder, Radar, Route } from 'lucide-react'
+import {
+  Braces,
+  ChevronRight,
+  Download,
+  File,
+  Folder,
+  History,
+  ListTree,
+  Radar,
+  Route,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -34,6 +48,7 @@ import {
   ToolbarAction,
 } from '@/features/shared'
 import { ResizableSplit } from '@/features/shared/components/resizable-split'
+import { DetailHeader, DetailSheet } from '@/features/shared/components/detail-sheet-layout'
 import { useIsMobile, useIsTablet } from '@/hooks/use-mobile'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -47,9 +62,11 @@ import {
   pathTrail,
   type PathFilters,
 } from '../lib/web-paths-url'
+import { EndpointDetail } from './endpoint-detail'
 import { EndpointSheet } from './endpoint-sheet'
+import { OriginChangesTable, OriginParametersTable, OriginSiteSummary } from './origin-web-section'
 import { PathNodePane, sortParam } from './path-node-pane'
-import { FindingsCount, NodeCounts, PathTree, PathTreeColumns } from './path-tree'
+import { FindingsCount, NodeCounts, PathTree, PathTreeColumns, PathTreeHost } from './path-tree'
 import { PathsFilterButton, PathsFilterChips } from './paths-filters'
 import { ExcludedBadge, MethodBadge, PathText } from './web-surface-badges'
 
@@ -59,7 +76,14 @@ export interface OriginPathsTabProps {
   assetName: string
   /** The viewer may start a scan of this asset now (the page's scan gate). */
   canCrawl: boolean
+  /** The asset's properties (`asset.metadata`), read for the security headers. */
+  properties?: unknown
+  /** What a sensor saw when it fetched the site, shown at the root. */
+  siteEvidence?: ReactNode
 }
+
+/** The site's parameters or changes, each a table in an overlay. */
+type SiteList = 'parameters' | 'changes' | null
 
 /** The phone and tablet form: one level as a list, a breadcrumb back up. */
 function PathDrillList({
@@ -170,7 +194,13 @@ function PathDrillList({
   )
 }
 
-export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabProps) {
+export function OriginPathsTab({
+  assetId,
+  assetName,
+  canCrawl,
+  properties,
+  siteEvidence,
+}: OriginPathsTabProps) {
   const { t } = useTranslation()
   const phone = useIsMobile()
   const tablet = useIsTablet()
@@ -184,7 +214,10 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 50 })
   const [sorting, setSorting] = useState<SortingState>([])
   const sort = sortParam(sorting)
-  const [selected, setSelected] = useState<string | null>(null)
+  // The picked endpoint, in the URL so a link opens it: the detail pane on a
+  // wide screen, the sheet on a narrow one (never both).
+  const [endpointParam, setEndpointParam] = useUrlFilter('endpoint', '')
+  const [siteList, setSiteList] = useState<SiteList>(null)
   const [crawlOpen, setCrawlOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
 
@@ -192,9 +225,17 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
   const goTo = useCallback(
     (p: string) => {
       setRawPath(p)
+      setEndpointParam('')
       setPagination((s) => ({ ...s, pageIndex: 0 }))
     },
-    [setRawPath]
+    [setRawPath, setEndpointParam]
+  )
+  const openEndpoint = useCallback(
+    (id: string) => {
+      setSiteList(null)
+      setEndpointParam(id)
+    },
+    [setEndpointParam]
   )
   const onFilters = (f: PathFilters) => {
     setBase({ ...f, q: '' })
@@ -220,6 +261,19 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
   const data = level.data
   const totals = root.data?.totals
   const origin = data?.endpoints[0]?.origin || assetName
+  const host = assetName.replace(/^https?:\/\//i, '')
+  // A leaf with one endpoint is that endpoint: the pane shows it at once
+  // instead of a one-row table and the same findings again.
+  const soleEndpoint =
+    !compact &&
+    !!data &&
+    data.folders.length === 0 &&
+    data.endpoint_total === 1 &&
+    data.endpoints.length === 1 &&
+    path !== '/'
+      ? (data.endpoints[0].id ?? null)
+      : null
+  const shownEndpoint = endpointParam || soleEndpoint
 
   const exportCsv = async () => {
     setExporting(true)
@@ -281,7 +335,7 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
   // Never crawled and no finding at a path: say so, with the one thing to do.
   if (totals && totals.recorded === 0 && totals.findings === 0 && !filters.q) {
     return (
-      <>
+      <div className="flex min-w-0 flex-col gap-page" data-testid="origin-paths">
         <EmptyState
           icon={Route}
           title={t('attackSurface.paths.emptyTitle', 'This site has not been crawled yet')}
@@ -298,8 +352,10 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
             ) : undefined
           }
         />
+        <OriginSiteSummary assetId={assetId} properties={properties} />
+        {siteEvidence}
         {crawlDialog}
-      </>
+      </div>
     )
   }
 
@@ -318,7 +374,7 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
         setSorting(s)
         resetPage()
       }}
-      onEndpoint={setSelected}
+      onEndpoint={openEndpoint}
       onClearFilters={clearFilters}
       onShowAllPaths={() => {
         clearFilters()
@@ -328,6 +384,14 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
       onCrawl={() => setCrawlOpen(true)}
       findingsScope={compact ? 'here' : 'under'}
       originFindings={totals?.origin_findings ?? 0}
+      siteSummary={
+        <OriginSiteSummary
+          assetId={assetId}
+          properties={properties}
+          onUntested={() => onFilters({ ...base, scope: 'out' })}
+        />
+      }
+      siteEvidence={siteEvidence}
     >
       {compact ? (
         <PathDrillList
@@ -337,11 +401,27 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
           endpoints={data?.endpoints ?? []}
           loading={level.isLoading}
           onPath={goTo}
-          onEndpoint={setSelected}
+          onEndpoint={openEndpoint}
         />
       ) : null}
     </PathNodePane>
   )
+
+  const rescan = canCrawl ? () => setCrawlOpen(true) : undefined
+  const detail =
+    !compact && shownEndpoint ? (
+      <EndpointDetail
+        key={shownEndpoint}
+        endpointId={shownEndpoint}
+        variant="pane"
+        // A sole endpoint has no list to go back to.
+        onBack={endpointParam ? () => setEndpointParam('') : undefined}
+        onChanged={() => void level.mutate()}
+        onRescan={rescan}
+      />
+    ) : (
+      pane
+    )
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="origin-paths">
@@ -356,12 +436,24 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
         }}
         filter={<PathsFilterButton filters={base} onFilters={onFilters} />}
         end={
-          <ToolbarAction
-            icon={Download}
-            label={t('attackSurface.paths.exportHere', 'Export CSV')}
-            onClick={() => void exportCsv()}
-            disabled={exporting}
-          />
+          <>
+            <ToolbarAction
+              icon={ListTree}
+              label={t('attackSurface.originWeb.tab.parameters', 'Parameters')}
+              onClick={() => setSiteList('parameters')}
+            />
+            <ToolbarAction
+              icon={History}
+              label={t('attackSurface.originWeb.tab.changes', 'Changes')}
+              onClick={() => setSiteList('changes')}
+            />
+            <ToolbarAction
+              icon={Download}
+              label={t('attackSurface.paths.exportHere', 'Export CSV')}
+              onClick={() => void exportCsv()}
+              disabled={exporting}
+            />
+          </>
         }
         below={
           <PathsFilterChips
@@ -388,6 +480,7 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
               aria-label={t('attackSurface.paths.treeLabel', 'Paths of this site')}
               className="sticky top-[calc(var(--app-header-h,3.5rem)+0.5rem)] max-h-[calc(100dvh-var(--app-header-h,3.5rem)-2rem)] min-h-64 overflow-auto rounded-lg border bg-card"
             >
+              <PathTreeHost host={host} />
               <PathTreeColumns />
               <div className="px-1">
                 <PathTree
@@ -395,7 +488,7 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
                   filters={filters}
                   selected={path}
                   onSelect={goTo}
-                  rootLabel={assetName.replace(/^https?:\/\//i, '')}
+                  rootLabel="/"
                   rootEndpoints={totals?.endpoints ?? 0}
                   rootFindings={totals?.findings ?? 0}
                   rootSeverity={totals?.top_severity}
@@ -404,14 +497,40 @@ export function OriginPathsTab({ assetId, assetName, canCrawl }: OriginPathsTabP
             </nav>
           }
         >
-          {pane}
+          {detail}
         </ResizableSplit>
       )}
-      <EndpointSheet
-        endpointId={selected}
-        onClose={() => setSelected(null)}
-        onChanged={() => void level.mutate()}
-      />
+      {compact && (
+        <EndpointSheet
+          endpointId={endpointParam || null}
+          onClose={() => setEndpointParam('')}
+          onChanged={() => void level.mutate()}
+          onRescan={rescan}
+        />
+      )}
+      <DetailSheet
+        open={siteList !== null}
+        onOpenChange={(open) => !open && setSiteList(null)}
+        width="wide"
+        header={
+          <DetailHeader
+            title={
+              siteList === 'changes'
+                ? t('attackSurface.originWeb.tab.changes', 'Changes')
+                : t('attackSurface.originWeb.tab.parameters', 'Parameters')
+            }
+            meta={[host]}
+            onClose={() => setSiteList(null)}
+          />
+        }
+      >
+        {siteList === 'parameters' && (
+          <OriginParametersTable assetId={assetId} onEndpoint={openEndpoint} />
+        )}
+        {siteList === 'changes' && (
+          <OriginChangesTable assetId={assetId} onEndpoint={openEndpoint} />
+        )}
+      </DetailSheet>
       {crawlDialog}
     </div>
   )
