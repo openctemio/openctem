@@ -623,6 +623,21 @@ func registerNotificationRoutes(
 	}, tenantMiddlewares...)
 }
 
+// registerAssistantRoutes wires the person's own assistant conversations
+// (docs/architecture/ai-assistant.md). Self-scoped: the tenant and the person
+// come from the session and the repository filters on both, so no
+// permission gate applies; the handler refuses API keys and MCP connections.
+func registerAssistantRoutes(router Router, h *handler.AssistantHandler, authMiddleware, userSyncMiddleware Middleware) {
+	if h == nil {
+		return
+	}
+	router.Group("/api/v1/assistant", func(r Router) {
+		r.GET("/conversations", h.ListConversations)
+		r.DELETE("/conversations", h.DeleteAllConversations)
+		r.DELETE("/conversations/{id}", h.DeleteConversation)
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+}
+
 // registerPlatformScanningRoutes registers platform scanning as a tenant sees
 // it: an aggregated service, for anyone who reads sensors or scans. No tenant
 // route reads or manages a platform sensor itself (admin console, RFC-022).

@@ -636,6 +636,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.AccessRequest, log.With("controller", "access-request-retention")))
 	}
 
+	// Assistant conversations go once their organization's retention has
+	// passed since the last message.
+	if svc.AssistantConversations != nil {
+		w.ControllerManager.Register(controller.NewAssistantRetentionController(
+			svc.AssistantConversations, log.With("controller", "assistant-retention")))
+	}
+
 	// Sign-up events are kept 90 days.
 	if svc.SignupEvents != nil {
 		w.ControllerManager.Register(controller.NewSignupEventRetentionController(

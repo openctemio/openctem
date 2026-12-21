@@ -90,6 +90,8 @@
   "auditLog.action.assignment_rule.created": "Assignment rule created",
   "auditLog.action.assignment_rule.deleted": "Assignment rule deleted",
   "auditLog.action.assignment_rule.updated": "Assignment rule updated",
+  "auditLog.action.assistant.conversations_deleted": "Assistant conversations deleted",
+  "auditLog.action.assistant.settings_updated": "Assistant settings changed",
   "auditLog.action.attachment.deleted": "Attachment deleted",
   "auditLog.action.attachment.infected_downloaded": "Attachment infected downloaded",
   "auditLog.action.attachment.malware_detected": "Attachment malware detected",

@@ -587,6 +587,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TenantAI != nil {
 		aiSettings = handler.NewAISettingsHandler(svc.TenantAI, v, log)
 	}
+	var assistantH *handler.AssistantHandler
+	if svc.AssistantConversations != nil {
+		assistantH = handler.NewAssistantHandler(svc.AssistantConversations, log)
+	}
 	var aiMasking *handler.AIMaskingHandler
 	if svc.AIMasking != nil {
 		aiMasking = handler.NewAIMaskingHandler(svc.AIMasking, v, log)
@@ -655,6 +659,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPSettings:           mcpSettings,
 		AISettings:            aiSettings,
 		AIMasking:             aiMasking,
+		Assistant:             assistantH,
 		MCPConnections:        mcpConnections,
 		MCPClients:            mcpClients,
 		APIKeyAuth:            apiKeyAuth,

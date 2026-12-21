@@ -121,6 +121,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 	"/api/v1/mcp-access":              {isoSQL, nil, sqlHow + "; the caller's own connections"},
 	"/api/v1/notification-outbox":     {isoSQL, nil, sqlHow},
 	"/api/v1/notifications":           {isoSQL, nil, sqlHow + "; the caller's own notices"},
+	"/api/v1/assistant":               {isoSQL, nil, sqlHow + "; the caller's own conversations (tenant_id AND user_id)"},
 	"/api/v1/operations":              {isoSQL, nil, sqlHow + "; read by its creator only"},
 	"/api/v1/organization":            {isoSQL, nil, sqlHow + "; the token's organization is the only one addressable"},
 	"/api/v1/pentest":                 {isoSQL, nil, sqlHow + "; campaign membership applies on top"},
@@ -181,7 +182,10 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
 	// A finding's ticket route: another organization's finding answers 404
 	// (data-scope guard), tested for both the saved table and draft routes.
-	"GET /api/v1/findings/{id}/ticket-route":               "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	"GET /api/v1/findings/{id}/ticket-route": "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// A person's own assistant conversation: another organization (and another
+	// person of the same one) gets not found on every statement.
+	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAIAssistantRepository_DB",
 	"POST /api/v1/findings/{id}/ticket-route/test":         "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	"GET /api/v1/pentest/groups/{group_id}/campaign-roles": "test: TestPentestCampaignGroupGrants_TenantIsolationAndLead",
 	// Public SAML addresses: the path key selects one connection, its tenant

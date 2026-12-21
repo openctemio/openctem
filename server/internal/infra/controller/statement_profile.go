@@ -64,6 +64,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"WebSurfaceRetentionController":       SQLBatched,
 	"WebVerifyController":                 SQLBatched,
 	"AccessRequestRetentionController":    SQLBatched,
+	"AssistantRetentionController":        SQLBatched,
 	"SignupEventRetentionController":      SQLBatched,
 	"DataExpirationController":            SQLBatched,
 	"PurgeController":                     SQLBatched,
