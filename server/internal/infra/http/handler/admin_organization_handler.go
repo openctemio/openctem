@@ -836,11 +836,14 @@ func (h *AdminOrganizationHandler) ChangePendingOwnerEmail(w http.ResponseWriter
 			apierror.Conflict("This owner has already set a password or signed in, or belongs to another organization too. Only an owner who has not set a password yet can get a new email here.").WriteJSON(w)
 		case errors.Is(err, tenantapp.ErrAccountExists):
 			apierror.Conflict("An account with this email already exists. Use another email.").WriteJSON(w)
+		//errmap:ok an unknown owner answers a fixed 404 sentence for the admin console
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("owner").WriteJSON(w)
 		case errors.Is(err, tenantapp.ErrEmailDomainNotAllowed):
 			apierror.BadRequest("This organization does not allow that email domain.").WriteJSON(w)
+		//errmap:ok a validation failure of the new email is shown to the platform admin as a plain sentence
 		case shared.IsValidation(err):
+			//errmap:ok the field prefix is removed so the platform admin reads a plain sentence
 			msg := err.Error()
 			if idx := strings.Index(msg, ": "); idx != -1 {
 				msg = msg[idx+2:]
