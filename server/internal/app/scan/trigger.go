@@ -213,6 +213,9 @@ func (s *Service) explainMissingReference(sc *scan.Scan, err error) error {
 // An error before the run exists is a refusal (TriggerScan records it as a
 // blocked run); one after is wrapped with afterRunCreated.
 func (s *Service) triggerLoadedScan(ctx context.Context, sc *scan.Scan, input TriggerScanExecInput) (*scanrun.Run, error) {
+	// The tenant's excluded addresses are read once for the whole trigger
+	// (exclusion_memo.go), not once per job.
+	ctx = WithExclusionMemo(ctx, sc.TenantID)
 	if sc.SettingsUnreadable != "" {
 		// Never run with guessed settings: the stored ones did not decode.
 		return nil, fmt.Errorf("%w: this scan's saved step settings could not be read; open it, check its steps and save it again",
@@ -799,8 +802,9 @@ func (s *Service) triggerSingleScan(ctx context.Context, sc *scan.Scan, triggerT
 	// (OnStepCompleted / OnStepFailed) works by looking the step up on the run
 	// by step_key; a run with no step rows can never be advanced, so before
 	// this it could only ever end by being reaped as a timeout — including when
-	// the scanner had reported a real, specific error.
-	stepRun := s.createSingleScanStepRun(ctx, run)
+	// the scanner had reported a real, specific error. It is stored with the
+	// commands, in one transaction.
+	stepRun := s.newSingleScanStepRun(ctx, run)
 
 	// Create the command(s) for the scanner
 	if plan != nil {
@@ -816,18 +820,22 @@ func (s *Service) triggerSingleScan(ctx context.Context, sc *scan.Scan, triggerT
 		}
 		return nil, afterRunCreated(cmdErr)
 	}
+	if stepRun != nil {
+		run.AddStepRun(stepRun)
+	}
 
 	return run, nil
 }
 
-// createSingleScanStepRun creates the one step run that tracks a single-scanner
-// execution, using the quick-scan template's seeded step.
+// newSingleScanStepRun builds the one step run that tracks a single-scanner
+// execution, from the quick-scan template's seeded step. It is stored with
+// the run's commands (storeRunCommands).
 //
-// Returns nil when the step cannot be resolved or stored. That is not fatal —
-// the scan itself still dispatches — but the run then has no step to complete,
+// Returns nil when the step cannot be resolved. That is not fatal — the
+// scan itself still dispatches — but the run then has no step to complete,
 // so it falls back to being reaped by MarkTimedOutRuns. The warning is the
 // signal that the seeded template is missing.
-func (s *Service) createSingleScanStepRun(ctx context.Context, run *scanrun.Run) *scanrun.StepRun {
+func (s *Service) newSingleScanStepRun(ctx context.Context, run *scanrun.Run) *scanrun.StepRun {
 	steps, err := s.stepRepo.GetByScanWorkflowID(ctx, run.ScanWorkflowID)
 	if err != nil || len(steps) == 0 {
 		s.logger.Warn("quick scan template has no steps; run cannot report completion",
@@ -838,15 +846,7 @@ func (s *Service) createSingleScanStepRun(ctx context.Context, run *scanrun.Run)
 	// steps[0] is the lowest step_order: GetByScanWorkflowID sorts ASC. A single
 	// scan dispatches one scanner command, so one step run is what completion
 	// is measured against — matching the SetTotalSteps(1) above.
-	step := steps[0]
-	stepRun := scanrun.NewStepRunForStep(run.ID, step)
-	if err := s.stepRunRepo.Create(ctx, stepRun); err != nil {
-		s.logger.Warn("failed to create step run for single scan",
-			"run_id", run.ID.String(), "error", err)
-		return nil
-	}
-	run.AddStepRun(stepRun)
-	return stepRun
+	return scanrun.NewStepRunForStep(run.ID, steps[0])
 }
 
 // scheduleWorkflowSteps starts a new workflow run: every step without
@@ -976,7 +976,7 @@ type EmbeddedTemplate struct {
 // createScannerCommand creates a command for a single scanner execution.
 // Uses SensorSelector to determine whether to use tenant or platform sensors.
 //
-// stepRun may be nil — see createSingleScanStepRun. When it is present the
+// stepRun may be nil — see newSingleScanStepRun. When it is present the
 // payload carries the keys the command handler needs to report the step back
 // (`scan_run_id`, `step_key`, `scan_run_step_id`); `run_id` is kept because the
 // sensor SDK reads it.
@@ -1017,25 +1017,14 @@ func (s *Service) createScannerCommand(ctx context.Context, sc *scan.Scan, run *
 		}
 	}
 
-	if err := s.commandRepo.Create(ctx, cmd); err != nil {
+	// The step run is stored with the command, queued on it, so the step
+	// never stays 'pending' after the command was dispatched.
+	if err := s.storeRunCommands(ctx, sc.TenantID, stepRun, []*command.Command{cmd}); err != nil {
 		return err
 	}
 	if usePlatform {
 		s.observeSharedTargets(ctx, sc.TenantID, targets)
 	}
-
-	// Link the step run to the command it is waiting on, matching the workflow
-	// path. Without the link a step stays 'pending' forever in the UI even
-	// after the command has been dispatched.
-	if stepRun != nil {
-		stepRun.CommandID = &cmd.ID
-		stepRun.Queue()
-		if err := s.stepRunRepo.Update(ctx, stepRun); err != nil {
-			s.logger.Warn("failed to link step run to command",
-				"run_id", run.ID.String(), "command_id", cmd.ID.String(), "error", err)
-		}
-	}
-
 	return nil
 }
 
