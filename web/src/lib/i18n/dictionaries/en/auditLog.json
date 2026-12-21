@@ -397,6 +397,7 @@
   "auditLog.action.integration.deleted": "Integration deleted",
   "auditLog.action.integration.delivery_redelivered": "Integration delivery redelivered",
   "auditLog.action.integration.disabled": "Integration disabled",
+  "auditLog.action.integration.disconnected": "Integration disconnected, history kept",
   "auditLog.action.integration.enabled": "Integration enabled",
   "auditLog.action.integration.sync_requested": "Integration sync requested",
   "auditLog.action.integration.updated": "Integration updated",

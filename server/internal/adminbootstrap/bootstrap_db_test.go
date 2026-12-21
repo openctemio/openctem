@@ -306,5 +306,7 @@ func TestInvite_DB(t *testing.T) {
 	// An address that already has an account is refused.
 	if err := Invite(ctx, db, InviteOptions{Email: "bob@example.com", Role: "readonly"}, &out); err == nil {
 		t.Fatal("an existing email must be refused")
+	} else if !strings.Contains(err.Error(), "name+admin@company.com") {
+		t.Fatalf("the refusal must say what to do instead: %v", err)
 	}
 }
