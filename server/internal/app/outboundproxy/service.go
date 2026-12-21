@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
@@ -568,7 +569,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 // ctx ends.
 func (s *Service) Start(ctx context.Context) {
 	s.refreshOnce(ctx)
-	go func() {
+	safego.Go(s.log, "outbound-connections:refresh-loop", func() {
 		t := time.NewTicker(RefreshInterval)
 		defer t.Stop()
 		for {
@@ -576,10 +577,11 @@ func (s *Service) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				s.refreshOnce(ctx)
+				// A panic in one tick must not end the refresh.
+				_ = safego.Run(s.log, "outbound-connections:refresh", func() { s.refreshOnce(ctx) })
 			}
 		}
-	}()
+	})
 }
 
 func (s *Service) refreshOnce(ctx context.Context) {
