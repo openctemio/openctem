@@ -1,0 +1,168 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+)
+
+// The tool registry as the in-product assistant reads it. Design and the
+// permission rule: docs/architecture/ai-assistant.md.
+//
+// Security model: the assistant acts with exactly the asking person's
+// permissions, never more.
+//   - Only the person's own session may use it: a delegated credential (an
+//     `oct_` key or an MCP connection) is refused, so the view never runs with
+//     a key's scopes or an AI principal.
+//   - Read tools only: a tool that changes data (Write) or files a request
+//     (Propose) is not part of the view and answers as an unknown tool.
+//   - Every call runs the same core as an MCP call (toolGate, execTool): the
+//     module gate and the permission check at call time on the context the
+//     caller passes, the executor with the person's data scope and the same
+//     administrator bypass their REST request has (callerIsAdmin), the result
+//     guard and the size cap. Nothing is cached between calls or people.
+//   - The tenant is the session's; tool arguments never carry one.
+//   - Every call is audited (assistant.tool_called) with the same sanitised
+//     argument summary as an MCP call.
+
+// SessionTool is one tool the assistant may call.
+type SessionTool struct {
+	Name        string
+	Description string
+	InputSchema json.RawMessage
+}
+
+// SessionToolResult is the outcome of one call: the guarded JSON text, or a
+// typed error whose message is safe to show.
+type SessionToolResult struct {
+	Text         string
+	ErrorCode    string
+	ErrorMessage string
+	Retryable    bool
+}
+
+// Failed reports a refused or failed call.
+func (r SessionToolResult) Failed() bool { return r.ErrorCode != "" }
+
+// Error codes of a refused call besides the MCP codes.
+const (
+	// SessionToolUnknown is a name that is not a read tool of the view.
+	SessionToolUnknown = "unknown_tool"
+	// SessionToolNotSession is a call that does not come from a person's
+	// own session.
+	SessionToolNotSession = "session_required"
+)
+
+// SessionTools is the registry view bound to one request of the person's
+// session (the request names the audit entry's client address and agent).
+type SessionTools struct {
+	h *MCPHandler
+	r *http.Request
+}
+
+// SessionTools returns the view for r. The view refuses every call when r
+// was not made by a person's own session.
+func (h *MCPHandler) SessionTools(r *http.Request) SessionTools {
+	return SessionTools{h: h, r: r}
+}
+
+// sessionCaller reports whether ctx is a person's own session in a tenant.
+func sessionCaller(ctx context.Context) bool {
+	return !middleware.IsDelegatedCredential(ctx) && middleware.GetUserID(ctx) != "" && middleware.GetTenantID(ctx) != ""
+}
+
+// sessionReadTool reports whether t belongs to the view.
+func sessionReadTool(t *mcpTool) bool { return !t.Write && !t.Propose }
+
+// List returns the read tools the person can run now: those whose module is
+// on and whose permission the session holds.
+func (s SessionTools) List(ctx context.Context) []SessionTool {
+	if s.h == nil || !sessionCaller(ctx) {
+		return nil
+	}
+	tenantID := middleware.GetTenantID(ctx)
+	out := make([]SessionTool, 0, len(s.h.tools))
+	for i := range s.h.tools {
+		t := &s.h.tools[i]
+		if !sessionReadTool(t) || s.h.toolGate(ctx, tenantID, t) != nil {
+			continue
+		}
+		out = append(out, SessionTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
+	}
+	return out
+}
+
+// Call runs one read tool as the person. ctx is the person's request
+// context, possibly with a permission set refreshed since the request began:
+// the gate reads it at this moment, so a permission revoked mid-conversation
+// refuses the next call.
+func (s SessionTools) Call(ctx context.Context, name string, args json.RawMessage) SessionToolResult {
+	if s.h == nil || !sessionCaller(ctx) {
+		return SessionToolResult{ErrorCode: SessionToolNotSession, ErrorMessage: "the assistant runs only on your own signed-in session"}
+	}
+	tenantID := middleware.GetTenantID(ctx)
+	var tool *mcpTool
+	for i := range s.h.tools {
+		if s.h.tools[i].Name == name && sessionReadTool(&s.h.tools[i]) {
+			tool = &s.h.tools[i]
+			break
+		}
+	}
+	if tool == nil {
+		s.audit(ctx, tenantID, name, args, auditdom.ResultDenied, true, 0)
+		return SessionToolResult{ErrorCode: SessionToolUnknown, ErrorMessage: "no such read tool"}
+	}
+	if terr := s.h.toolGate(ctx, tenantID, tool); terr != nil {
+		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultDenied, true, 0)
+		return failedResult(*terr)
+	}
+	text, terr := s.h.execTool(ctx, tenantID, tool, args)
+	if terr != nil {
+		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultFailure, true, len(text))
+		return failedResult(*terr)
+	}
+	s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultSuccess, false, len(text))
+	return SessionToolResult{Text: string(text)}
+}
+
+func failedResult(e mcpError) SessionToolResult {
+	return SessionToolResult{ErrorCode: e.Code, ErrorMessage: e.Message, Retryable: e.Retryable}
+}
+
+// audit records one assistant tool call. Nil-safe like auditToolCall; the
+// argument summary is sanitised the same way (ids and enum-like scalars
+// only), so the trail never holds free text or result data.
+func (s SessionTools) audit(ctx context.Context, tenantID, toolName string, args json.RawMessage, result auditdom.Result, isError bool, resultSize int) {
+	if s.h.audit == nil {
+		return
+	}
+	event := auditapp.AuditEvent{
+		Action:       auditdom.ActionAssistantToolCalled,
+		ResourceType: auditdom.ResourceTypeMCPTool,
+		ResourceID:   toolName,
+		Result:       result,
+		Severity:     auditdom.SeverityLow,
+		Message:      "Assistant tool called: " + toolName,
+		Metadata: map[string]any{
+			"tool":        toolName,
+			"is_error":    isError,
+			"result_size": resultSize,
+			"args":        sanitizeMCPArgs(args),
+		},
+	}
+	actx := auditapp.AuditContext{
+		TenantID:   tenantID,
+		ActorID:    middleware.GetUserID(ctx),
+		ActorEmail: auditActorEmail(ctx),
+		RequestID:  middleware.GetRequestID(ctx),
+	}
+	if s.r != nil {
+		actx.ActorIP = auditClientIP(s.r)
+		actx.UserAgent = s.r.UserAgent()
+	}
+	auditapp.RecordOrWarn(ctx, s.h.logger, s.h.audit, actx, event)
+}
