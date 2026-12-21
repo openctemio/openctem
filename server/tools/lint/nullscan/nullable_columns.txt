@@ -2237,6 +2237,7 @@ threat_models.threats_total
 ticket_create_policies.updated_by
 ticket_links.campaign_id
 ticket_links.created_by
+ticket_links.drift_checked_at
 ticket_links.external_updated_at
 ticket_links.finding_id
 ticket_links.last_synced_at
