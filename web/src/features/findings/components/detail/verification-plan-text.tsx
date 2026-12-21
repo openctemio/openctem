@@ -32,6 +32,7 @@ import {
   saveVerificationChecklist,
   useVerificationChecklist,
   verificationChecklistKey,
+  type VerificationPlan,
 } from '../../api/use-finding-verification'
 import { findingTransitionsKey } from '../../api/use-finding-transitions'
 
@@ -49,7 +50,7 @@ const METHOD_HELP: Record<string, string> = {
   retest: 'Re-runs the check that found it against its target.',
   covered_scan:
     'Closes on its own when a full scan with the same tool covers the asset and no longer finds it.',
-  safe_check: 'Checks that the target is still reachable. Advisory: it never proves a fix.',
+  safe_check: 'Checks the target still answers. It cannot prove a fix.',
   rotation_proof:
     'The credential was revoked at the provider and replaced. Record it in the checklist.',
   evidence_review: 'The verification checklist, signed off as the risk tier requires.',
@@ -84,8 +85,7 @@ const REASON: Record<string, string> = {
   source_not_scanned: 'No scanner re-runs a finding reported by a person',
   coverage_auto_resolve_review: 'Automatic closing by scan is in review mode on this platform',
   coverage_auto_resolve_off: 'Automatic closing by scan is off on this platform',
-  coverage_critical_review:
-    'Critical findings wait for review in auto mode: when a covered scan no longer finds it, a person confirms the close in Ready to close',
+  coverage_critical_review: 'Critical risk: a person confirms the close in Ready to close.',
   coverage_org_review:
     'Your organization reviews every automatic close: a covered scan that no longer finds it proposes the close in Ready to close',
   coverage_org_off: 'Automatic closing is off for your organization: a person closes the finding',
@@ -93,18 +93,15 @@ const REASON: Record<string, string> = {
   finding_closed: 'The finding is closed',
 }
 
-/** What a person's resolve needs at the risk tier, in plain words. */
-const NEED: Record<string, string> = {
-  second_person_or_retest:
-    'needs a passing retest, or the checklist signed off by someone other than the resolver',
-  checklist_or_retest: 'needs a passing retest or the completed checklist',
-  note: 'a note is enough to resolve it',
-}
-
-const TIER: Record<string, string> = {
-  critical: 'Critical',
-  high: 'High',
-  standard: 'Standard',
+/**
+ * What closing the finding takes, in plain words (12 words at most). With
+ * proof recorded it is ready; where the organization asks no proof, a note
+ * closes it, so the line never says "proven" next to a rule it did not meet.
+ */
+const CLOSE: Record<string, string> = {
+  second_person_or_retest: 'To close: a passing retest, or a checklist another person signs.',
+  checklist_or_retest: 'To close: a passing retest or the completed checklist.',
+  note: 'A note is enough to close it.',
 }
 
 export function methodLabel(t: Translate, kind: string): string {
@@ -120,14 +117,16 @@ export function methodReason(t: Translate, reason?: string): string {
   return t(`findings.verification.reason.${reason}`, REASON[reason] ?? reason)
 }
 
-/** "Critical: needs a passing retest, or the checklist signed off by ...". */
-export function requirementLine(t: Translate, tier: string, requirement: string): string {
-  const need = NEED[requirement]
-  if (!need) return ''
-  return t('findings.proof.requirementLine', '{tier}: {need}.', {
-    tier: t(`findings.proof.tier.${tier}`, TIER[tier] ?? tier),
-    need: t(`findings.proof.need.${requirement}`, need),
-  })
+/** The close line under the proof state; '' for a requirement it does not know. */
+export function closeLine(
+  t: Translate,
+  plan: Pick<VerificationPlan, 'requirement' | 'proof_present'>
+): string {
+  if (plan.requirement !== 'note' && plan.proof_present) {
+    return t('findings.proof.close.ready', 'Ready to close.')
+  }
+  const line = CLOSE[plan.requirement]
+  return line ? t(`findings.proof.close.${plan.requirement}`, line) : ''
 }
 
 const ITEMS = ['exposure_cleared', 'evidence_attached', 'register_updated'] as const

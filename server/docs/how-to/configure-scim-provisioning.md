@@ -62,10 +62,13 @@ Azure AD member-op styles.
   owner configured** (a group named "admin" is not enough). `owner` is **never**
   assignable via SCIM.
 
-> **Group→role mapping is API-only.** The SCIM settings page manages tokens
-> and shows the base URL; custom mappings (e.g. an IdP group
-> `Acme-OpenCTEM-Admins` → `admin`) are configured **via the API only**:
-> `PUT /api/v1/scim-tokens/group-mappings` with
+> **Group→role mapping.** Settings > Directory sync (SCIM) > **Group roles**
+> lists the custom mappings (e.g. an IdP group `Acme-OpenCTEM-Admins` →
+> `admin`). Add, change or remove a group and save; saving asks for a recent
+> second factor and re-applies the roles of every current group member. Only
+> the owner can add, change or remove an `admin` mapping (the rows are locked
+> for an administrator). The same list is `GET`/`PUT
+> /api/v1/scim-tokens/group-mappings` with
 > `{"mappings":{"Acme-OpenCTEM-Admins":"admin"}}`. Without a mapped group nothing
 > is raised (people stay `viewer`); only an administrator who leaves the admin
 > group falls back to `member`.
@@ -75,7 +78,7 @@ Azure AD member-op styles.
 | Symptom | Cause / fix |
 |---------|-------------|
 | IdP gets 401 | Token revoked, expired or wrong — check its status in the tokens table; rotate it, or generate a new one if lost (one-time reveal). |
-| New users all land as `viewer` | Expected unless a group→role mapping applies (API-only, above). |
+| New users all land as `viewer` | Expected unless a group→role mapping applies (Group roles, above). |
 | Can't set someone as owner via IdP | By design — `owner` is never SCIM-assignable. |
 | Admin group members are not promoted | The admin mapping was not saved by the owner (or predates migration `000911`). Have the owner `PUT` the mappings again. |
 | `403` saving group mappings | Only the owner can add, change or remove a mapping to `admin`. |

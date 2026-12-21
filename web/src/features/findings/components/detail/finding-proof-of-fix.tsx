@@ -91,7 +91,7 @@ import {
   methodHelp,
   methodLabel,
   methodReason,
-  requirementLine,
+  closeLine,
 } from './verification-plan-text'
 
 type Translate = ReturnType<typeof useTranslation>['t']
@@ -276,7 +276,7 @@ function Frame({
   )
 }
 
-/** The overall state and what the risk tier needs, in one line. */
+/** The overall state and what closing takes, in one line. */
 function ProofSummary({
   plan,
   running,
@@ -286,25 +286,33 @@ function ProofSummary({
   running: boolean
   t: Translate
 }) {
-  const requirement = requirementLine(t, plan.tier, plan.requirement)
-  const overall = plan.proof_present
-    ? { state: 'ok' as const, value: 'proven', label: t('findings.proof.proven', 'Proven') }
-    : running
+  const requirement = closeLine(t, plan)
+  // A note-only close is "no proof needed", never "proven": nothing was proven.
+  const overall =
+    plan.requirement === 'note'
       ? {
-          state: 'run' as const,
-          value: 'running',
-          label: t('findings.proof.running', 'Retest running'),
+          state: 'ok' as const,
+          value: 'not_required',
+          label: t('findings.proof.noProofNeeded', 'No proof needed'),
         }
-      : {
-          state: 'queued' as const,
-          value: 'not_proven',
-          label: t('findings.proof.notProven', 'Not proven yet'),
-        }
+      : plan.proof_present
+        ? { state: 'ok' as const, value: 'proven', label: t('findings.proof.proven', 'Proven') }
+        : running
+          ? {
+              state: 'run' as const,
+              value: 'running',
+              label: t('findings.proof.running', 'Retest running'),
+            }
+          : {
+              state: 'queued' as const,
+              value: 'not_proven',
+              label: t('findings.proof.notProven', 'Not proven yet'),
+            }
   return (
     <p
       data-slot="proof-summary"
       data-tier={plan.tier}
-      className="flex max-w-3xl flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
+      className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
     >
       <HealthStatus state={overall.state} label={overall.label} value={overall.value} />
       {requirement && <span className="min-w-0 text-muted-foreground">{requirement}</span>}

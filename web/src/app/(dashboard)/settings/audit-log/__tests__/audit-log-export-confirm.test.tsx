@@ -28,6 +28,7 @@ vi.mock('@/context/i18n-provider', () => ({
 vi.mock('@/lib/permissions', () => ({
   Permission: { AuditRead: 'audit:read' },
   useHasPermission: () => true,
+  usePermissions: () => ({ isAdmin: () => false }),
 }))
 vi.mock('@/hooks/use-url-param', () => ({
   useUrlFilter: (_k: string, d: string) => [d, vi.fn()],

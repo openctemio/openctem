@@ -279,9 +279,10 @@ export function InventoryTable({
         onScan={setScanTarget}
         onEdit={canWriteAssets ? onEditAsset : undefined}
         onDelete={canDeleteAssets ? onDeleteAsset : undefined}
+        canCheckScope={!!typeView?.scannable && scopeAvailable}
       />
     ),
-    [typeView, canWriteAssets, canDeleteAssets, onEditAsset, onDeleteAsset]
+    [typeView, canWriteAssets, canDeleteAssets, onEditAsset, onDeleteAsset, scopeAvailable]
   )
 
   // The IP addresses list (the tab, or the type picked another way) has its own columns.

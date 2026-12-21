@@ -8,6 +8,7 @@ import type {
   Direction,
   FieldMeta,
   FieldSchema,
+  FieldState,
   MappingRow,
   MappingSpec,
   TransformKind,
@@ -94,18 +95,26 @@ export function rowFor(attr: CatalogAttribute, field: FieldMeta): MappingRow {
   }
 }
 
-/** Required fields of the destination that no outbound row writes. */
-export function unmappedRequired(spec: MappingSpec, fields: FieldMeta[]): FieldMeta[] {
-  const written = new Set(
-    spec.fields.filter((r) => r.direction !== 'in').map((r) => r.target.field_id)
-  )
-  return fields.filter(
-    (f) =>
-      f.required &&
-      !f.has_default &&
-      !written.has(f.id) &&
-      !['project', 'issuetype', 'summary'].includes(f.id)
-  )
+const STATE_ORDER: Record<FieldState['state'], number> = {
+  needs_you: 0,
+  mapped: 1,
+  auto: 2,
+  optional: 3,
+}
+
+/** Jira fields in list order: the ones that need the admin first, then
+ *  mapped, set automatically, optional. States come from the server's check
+ *  (one rule for the list and the problems); a field without a state goes
+ *  last. The sort is stable, so Jira's order holds within a group. */
+export function sortFieldsByState(
+  fields: FieldMeta[],
+  states: Map<string, FieldState>
+): FieldMeta[] {
+  const rank = (f: FieldMeta) => {
+    const s = states.get(f.id)
+    return s ? STATE_ORDER[s.state] : 4
+  }
+  return [...fields].sort((a, b) => rank(a) - rank(b))
 }
 
 /** Validation issues grouped by row id ('' = the profile as a whole). */

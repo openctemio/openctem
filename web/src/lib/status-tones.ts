@@ -121,6 +121,20 @@ export const STATUS_TONES = {
       labelKey: 'findings.receiptHistory.status.partial',
     },
   },
+  // A sensor report held for review (api RFC-040 §5.3).
+  heldResult: {
+    pending: { tone: 'triage', icon: DashedCircleGlyph, labelKey: 'sensors.held.status.pending' },
+    accepted: {
+      tone: 'resolved',
+      icon: CheckCircleGlyph,
+      labelKey: 'sensors.held.status.accepted',
+    },
+    discarded: {
+      tone: 'closed',
+      icon: SlashedCircleGlyph,
+      labelKey: 'sensors.held.status.discarded',
+    },
+  },
   // Web page monitoring watches (RFC-138): the outcome of the last check.
   webWatch: {
     pending: { tone: 'triage', icon: DashedCircleGlyph, labelKey: 'pageMonitor.state.pending' },

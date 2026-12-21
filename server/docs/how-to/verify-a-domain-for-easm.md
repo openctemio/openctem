@@ -19,7 +19,7 @@ organization with the Attack surface module. Removing a domain needs
 
 ## Steps
 
-1. Open **Scoping › Scope › Domain proof**. Type the domain and select
+1. Open **Settings › Scanning › Scope policy**, section **Proved domains**. Type the domain and select
    **Prove a domain** (for a domain already listed, select **Check** on its
    row).
 2. Select **Start verification**.

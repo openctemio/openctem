@@ -90,10 +90,16 @@ export function SignalChip({ signal }: { signal: RiskSignal }) {
   )
 }
 
-function ScoreDetails({ findingId }: { findingId: string }) {
+function ScoreDetails({
+  findingId,
+  priorityClass,
+}: {
+  findingId: string
+  priorityClass?: PriorityClass | null
+}) {
   const { t } = useTranslation()
   const { explanation, isLoading } = useFindingPriorityExplanation(findingId)
-  if (isLoading) return <Skeleton className="mt-2 h-28 w-full max-w-md" />
+  if (isLoading) return <Skeleton className="mt-2 h-28 w-full" />
   if (!explanation) {
     return (
       <p className="mt-2 text-sm text-muted-foreground">
@@ -102,7 +108,7 @@ function ScoreDetails({ findingId }: { findingId: string }) {
     )
   }
   return (
-    <div className="mt-2 max-w-md space-y-2">
+    <div className="mt-2 space-y-2">
       {explanation.source === 'rule' && explanation.rule_name && (
         <Badge variant="secondary" className="gap-1">
           <Gavel className="h-3 w-3" aria-hidden />
@@ -111,7 +117,9 @@ function ScoreDetails({ findingId }: { findingId: string }) {
           })}
         </Badge>
       )}
-      {explanation.score_breakdown && <ScoreBreakdown breakdown={explanation.score_breakdown} />}
+      {explanation.score_breakdown && (
+        <ScoreBreakdown breakdown={explanation.score_breakdown} priorityClass={priorityClass} />
+      )}
     </div>
   )
 }
@@ -150,6 +158,8 @@ export function FindingWhyItMatters({
   className,
 }: FindingWhyItMattersProps) {
   const { t } = useTranslation()
+  // Closed until asked for: the page loads from the finding's view alone, and
+  // the score breakdown is read only once someone opens it.
   const [scoreOpen, setScoreOpen] = useState(false)
   const signals = riskSignals(finding, t)
   const pc = finding.priorityClass
@@ -177,7 +187,6 @@ export function FindingWhyItMatters({
             <PriorityClassSla
               priorityClass={pc}
               assetId={slaAsset}
-              severity={finding.severity}
               variant="sentence"
               className="text-sm text-muted-foreground"
             />
@@ -233,13 +242,15 @@ export function FindingWhyItMatters({
             ))}
           </ul>
         ) : (
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          // Each group is as wide as its chips and the groups share a row, so
+          // chips wrap only at the column edge, not at a third of it.
+          <div data-slot="signal-groups" className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
             {GROUPS.map((g) => {
               const items = signals.filter((s) => s.group === g.key)
               if (items.length === 0) return null
               const Icon = g.icon
               return (
-                <div key={g.key} className="min-w-0">
+                <div key={g.key} className="max-w-full min-w-0">
                   <h3 className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Icon className="h-3.5 w-3.5" aria-hidden />
                     {t(g.labelKey, g.label)}
@@ -257,6 +268,7 @@ export function FindingWhyItMatters({
 
       {pc && !compact && (
         <details
+          open={scoreOpen}
           className="group mt-3 text-sm"
           onToggle={(e) => setScoreOpen((e.target as HTMLDetailsElement).open)}
         >
@@ -267,7 +279,7 @@ export function FindingWhyItMatters({
             />
             {t('findings.whyItMatters.howScored', 'How this was scored')}
           </summary>
-          {scoreOpen && <ScoreDetails findingId={finding.id} />}
+          {scoreOpen && <ScoreDetails findingId={finding.id} priorityClass={pc} />}
         </details>
       )}
     </section>

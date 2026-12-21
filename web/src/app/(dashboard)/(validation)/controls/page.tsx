@@ -46,6 +46,7 @@ import {
   focusFirstInvalid,
 } from '@/features/shared/components/forms/field-error'
 import { LinkAssetsDialog } from '@/features/controls/components/link-assets-dialog'
+import { LinkFindingsDialog } from '@/features/controls/components/link-findings-dialog'
 import {
   CONTROL_TYPES,
   MAX_REDUCTION_PERCENT,
@@ -117,6 +118,7 @@ export default function CompensatingControlsPage() {
   const [testResult, setTestResult] = useState<TestResult>('pass')
   const [deleteControl, setDeleteControl] = useState<CompensatingControl | null>(null)
   const [linkControl, setLinkControl] = useState<CompensatingControl | null>(null)
+  const [linkFindingsControl, setLinkFindingsControl] = useState<CompensatingControl | null>(null)
   const [isCreating, setIsCreating] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; reduction?: string }>({})
   const formRef = useRef<HTMLDivElement>(null)
@@ -357,6 +359,12 @@ export default function CompensatingControlsPage() {
                       label: t('validation.controls.linkAssets', 'Link assets'),
                       icon: Link2,
                       onSelect: () => setLinkControl(control),
+                    },
+                    {
+                      id: 'link-findings',
+                      label: t('validation.controls.linkFindings.action', 'Link findings'),
+                      icon: Link2,
+                      onSelect: () => setLinkFindingsControl(control),
                     },
                     {
                       id: 'test',
@@ -619,6 +627,14 @@ export default function CompensatingControlsPage() {
       <LinkAssetsDialog
         control={linkControl}
         onOpenChange={(open) => !open && setLinkControl(null)}
+        onLinked={() => {
+          void mutate()
+        }}
+      />
+
+      <LinkFindingsDialog
+        control={linkFindingsControl}
+        onOpenChange={(open) => !open && setLinkFindingsControl(null)}
         onLinked={() => {
           void mutate()
         }}

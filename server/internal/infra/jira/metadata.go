@@ -140,6 +140,7 @@ type rawField struct {
 	HasDefaultValue bool                  `json:"hasDefaultValue"`
 	Schema          ticketmap.FieldSchema `json:"schema"`
 	AllowedValues   []rawAllowed          `json:"allowedValues"`
+	DefaultValue    json.RawMessage       `json:"defaultValue"`
 }
 
 // maxAllowedValues bounds a field's allowed values kept for the editor.
@@ -151,6 +152,16 @@ func (f rawField) meta() ticketmap.FieldMeta {
 		id = f.Key
 	}
 	m := ticketmap.FieldMeta{ID: id, Name: f.Name, Required: f.Required, HasDefault: f.HasDefaultValue, Schema: f.Schema}
+	if f.HasDefaultValue && len(f.DefaultValue) > 0 {
+		// Only a named default is shown ("Medium"); other shapes stay unnamed.
+		var d rawAllowed
+		if json.Unmarshal(f.DefaultValue, &d) == nil {
+			m.Default = ticketmap.CleanName(d.Name)
+			if m.Default == "" {
+				m.Default = ticketmap.CleanName(d.Value)
+			}
+		}
+	}
 	for i, a := range f.AllowedValues {
 		if i >= maxAllowedValues {
 			break
