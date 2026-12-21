@@ -124,7 +124,7 @@ describe('ScopeEntryDialog on a duplicate', () => {
     )
     expect(screen.getByRole('link', { name: 'Open approvals' })).toHaveAttribute(
       'href',
-      '/scope?tab=approvals'
+      '/scope?view=waiting'
     )
     api.post.mockResolvedValueOnce({ id: 'e1', status: 'active' })
     await user.click(await screen.findByRole('button', { name: 'Approve' }))
@@ -197,7 +197,7 @@ describe('ScopeEntryDialog on a duplicate', () => {
     ).toBeNull()
     expect(screen.getByRole('link', { name: 'Show it' })).toHaveAttribute(
       'href',
-      '/scope?tab=in&q=*.example.com&status=rejected'
+      '/scope?q=*.example.com&status=rejected'
     )
   })
 
@@ -213,7 +213,7 @@ describe('ScopeEntryDialog on a duplicate', () => {
     expect(await screen.findByTestId('scope-existing')).toHaveTextContent('is already in scope.')
     await user.click(screen.getByRole('button', { name: 'Show it' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(show).toHaveBeenCalledWith(expect.stringContaining('tab=in'))
+    expect(show).toHaveBeenCalledWith('/scope?q=*.example.com')
   })
 
   it('another error keeps the plain message', async () => {
