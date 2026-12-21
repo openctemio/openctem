@@ -61,6 +61,29 @@ export function disabledByUserAt(
 }
 
 /**
+ * The status code of a ticketing connection stopped with "Disconnect and keep
+ * history" (server: integration.StatusCodeDisconnectedKeepHistory). Its
+ * English message is "Disconnected at <RFC 3339 time>; issue links kept as
+ * history".
+ */
+export const DISCONNECTED_KEEP_HISTORY_CODE = 'INTEGRATION_DISCONNECTED_KEEP_HISTORY'
+const DISCONNECTED_PREFIX = 'Disconnected at '
+
+/** When the connection was disconnected with its history kept, else null. */
+export function disconnectedAt(
+  status: { status?: string; status_code?: string; status_message?: string } | undefined
+): Date | null {
+  if (!status || status.status !== 'disabled') return null
+  if (status.status_code !== DISCONNECTED_KEEP_HISTORY_CODE) return null
+  const msg = status.status_message ?? ''
+  const raw = msg.startsWith(DISCONNECTED_PREFIX)
+    ? msg.slice(DISCONNECTED_PREFIX.length).split(';')[0].trim()
+    : ''
+  const d = new Date(raw)
+  return Number.isNaN(d.getTime()) ? new Date(NaN) : d
+}
+
+/**
  * The one line under a connection's name or status in a list (hub, SCM,
  * notifications, SIEM, ticketing): why it failed, in the reader's language,
  * or when it was turned off, with the time in the reader's locale. Never the
@@ -79,6 +102,20 @@ export function connectionNote(
   locale: string
 ): { text: string; tone: 'error' | 'muted' } | null {
   if (!i) return null
+  const gone = disconnectedAt(i)
+  if (gone) {
+    const when = Number.isNaN(gone.getTime()) ? '' : formatAbsoluteTime(gone, locale)
+    return {
+      text: when
+        ? t(
+            'integrationsHub.note.disconnectedAt',
+            'Disconnected on {date}. Issue links are kept as history.',
+            { date: when }
+          )
+        : t('integrationsHub.note.disconnected', 'Disconnected. Issue links are kept as history.'),
+      tone: 'muted',
+    }
+  }
   const off = disabledByUserAt(i)
   if (off) {
     const when = Number.isNaN(off.getTime()) ? '' : formatAbsoluteTime(off, locale)

@@ -35,6 +35,8 @@
   "integrationsHub.metrics.pending": "Pending",
   "integrationsHub.note.disabled": "Turned off by a member",
   "integrationsHub.note.disabledAt": "Turned off on {date}",
+  "integrationsHub.note.disconnected": "Disconnected. Issue links are kept as history.",
+  "integrationsHub.note.disconnectedAt": "Disconnected on {date}. Issue links are kept as history.",
   "integrationsHub.searchPlaceholder": "Search integrations…",
   "integrationsHub.status.connected": "Connected",
   "integrationsHub.status.disabled": "Disabled",

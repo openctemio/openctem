@@ -493,9 +493,17 @@ func (h *IntegrationHandler) handleValidationError(w http.ResponseWriter, err er
 //     the status. We substring-match 401/403/404/429 as a safety net so
 //     operators still see an actionable 4xx instead of a 500.
 func (h *IntegrationHandler) handleServiceError(w http.ResponseWriter, err error) {
+	var linked *integration.TicketLinksError
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Integration").WriteJSON(w)
+	case errors.As(err, &linked):
+		// Deleting would delete the issue links with it: refuse, and name
+		// the action that keeps them.
+		apierror.New(http.StatusConflict, apierror.Code("INTEGRATION_HAS_TICKET_LINKS"),
+			fmt.Sprintf("This connection still links %d tracker issues. Deleting it would lose those links and their history. Use \"Disconnect and keep history\" instead.", linked.Links)).
+			WithDetails(map[string]any{"ticket_links": linked.Links}).
+			WriteJSON(w)
 	case errors.Is(err, shared.ErrAlreadyExists), errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("Integration already exists").WriteJSON(w)
 	case errors.Is(err, integrationapp.ErrSCMOrganizationRequired):
@@ -1177,6 +1185,41 @@ func (h *IntegrationHandler) Disable(w http.ResponseWriter, r *http.Request) {
 	}
 	h.auditIntegration(r, auditdom.ActionIntegrationDisabled, id, intg.Name(), nil, nil,
 		auditdom.SeverityMedium, fmt.Sprintf("Integration %q disabled", intg.Name()), nil)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(toIntegrationResponse(intg))
+}
+
+// DisconnectKeepHistory handles POST /api/v1/integrations/{id}/disconnect
+// @Summary      Disconnect a ticketing integration and keep its history
+// @Description  Turns a ticketing integration off for good, removes its credentials and inbound webhook secret, and keeps its issue links as read-only history. Use it instead of delete when the integration has issue links.
+// @Tags         Integrations
+// @Produce      json
+// @Param        id   path      string  true  "Integration ID"  format(uuid)
+// @Success      200  {object}  IntegrationResponse
+// @Failure      400  {object}  map[string]string  "Not a ticketing integration"
+// @Failure      401  {object}  map[string]string  "Unauthorized"
+// @Failure      403  {object}  map[string]string  "Forbidden - insufficient permissions"
+// @Failure      404  {object}  map[string]string  "Not found"
+// @Security     BearerAuth
+// @Router       /integrations/{id}/disconnect [post]
+func (h *IntegrationHandler) DisconnectKeepHistory(w http.ResponseWriter, r *http.Request) {
+	tenantID := middleware.MustGetTenantID(r.Context())
+
+	id := r.PathValue("id")
+	if id == "" {
+		apierror.BadRequest("Integration ID is required").WriteJSON(w)
+		return
+	}
+
+	intg, err := h.service.DisconnectKeepHistory(r.Context(), id, tenantID)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	h.auditIntegration(r, auditdom.ActionIntegrationDisconnected, id, intg.Name(), nil, nil,
+		auditdom.SeverityHigh, fmt.Sprintf("Integration %q disconnected; its issue links are kept as history", intg.Name()), nil)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
