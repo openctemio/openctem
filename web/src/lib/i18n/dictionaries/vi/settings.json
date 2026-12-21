@@ -414,6 +414,7 @@
   "settings.anchor.scan-identification.headers": "Tiêu đề HTTP của yêu cầu",
   "settings.anchor.scan-identification.user-agent": "User-Agent của công cụ quét",
   "settings.anchor.scim.scim-endpoint": "Địa chỉ đồng bộ thư mục và token",
+  "settings.anchor.scope-policy.proof": "Tên miền đã chứng minh",
   "settings.anchor.scope-policy.scope-approval-policy": "Chính sách phê duyệt phạm vi",
   "settings.anchor.sensor-safety.opt-ins": "Gọi lại ngoài băng và mẫu tùy chỉnh",
   "settings.anchor.sensor-safety.private-targets": "Mục tiêu nội bộ cần chính sách cục bộ của sensor",
