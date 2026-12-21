@@ -120,6 +120,10 @@ const (
 	// ReasonOutOfContract: a report bound to a command carried asset types
 	// its tool does not produce (research/27 G12, output-type binding).
 	ReasonOutOfContract Reason = "out_of_contract"
+	// ReasonLateRun: a late report (its run lost the lease) carried items
+	// outside that run's targets or its tool's contract. Never released
+	// automatically: only a person accepts it.
+	ReasonLateRun Reason = "late_run"
 )
 
 // Protocol is the results protocol the report arrived on; it decides how an

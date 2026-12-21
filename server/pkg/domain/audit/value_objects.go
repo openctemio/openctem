@@ -485,6 +485,11 @@ const (
 	// command that lie outside the command's targets: recorded as
 	// discoveries that grant nothing, and refused past the per-report cap.
 	ActionSensorResultsOutsideJob Action = "sensor.results_outside_job"
+	// ActionSensorLateResultsApplied records a late report applied as
+	// observations: the results of a run that lost its lease, sent by the
+	// sensor that held it, kept inside that run's targets and tool. It
+	// never completes or settles the run that replaced the lost one.
+	ActionSensorLateResultsApplied Action = "sensor.late_results_applied"
 	// ActionSensorResultContractMismatch records a verified first-party
 	// tool reporting a type its signed descriptor does not declare: the
 	// in-scope part was ingested and flagged.
@@ -1014,7 +1019,7 @@ func (a Action) IsValid() bool {
 		ActionSensorContentRefreshRequested, ActionSensorContentPolicyUpdated, ActionSensorCommandsReleased,
 		ActionSensorResultsQuarantined, ActionSensorResultsAccepted, ActionSensorResultsDiscarded,
 		ActionSensorResultPolicyUpdated, ActionSensorResultsOutsideJob, ActionSensorResultAutoAccepted,
-		ActionSensorResultContractMismatch,
+		ActionSensorResultContractMismatch, ActionSensorLateResultsApplied,
 		ActionSensorPairingExpected, ActionSensorPairingApproved, ActionSensorPairingDenied, ActionSensorPairingCompleted, ActionSensorPairingSuperseded, ActionSensorPairingLookupLocked, ActionSensorPairingCodeRefused,
 		ActionSensorRepaired, ActionSensorKeyRevoked, ActionSensorIdentityPolicySet, ActionSensorKeyBound, ActionSensorKeyBindRefused,
 		ActionSensorEnrollmentTokenCreated, ActionSensorEnrollmentTokenRevoked, ActionSensorEnrolled, ActionSensorEnrollmentRefused,
