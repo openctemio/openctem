@@ -58,7 +58,7 @@ func Presets(kind ObjectKind) []Preset {
 		return []Preset{
 			{ID: "security_task", ObjectKind: ObjectTask, Description: "Remediation task in a delivery project: findings table, priority, due date, owner.",
 				Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
-					{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "{{ task.title | truncate:240 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
+					{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "{{ task.title | truncate:240 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 					{ID: "description", Source: Source{Kind: SourceAttr, Attr: "task.findings_table"}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 					{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "task.priority"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways,
 						Transform: Transform{Kind: TransformValueMap, Map: map[string]string{"critical": "Highest", "high": "High", "medium": "Medium", "low": "Low"}, Default: "Medium"}},
@@ -68,7 +68,7 @@ func Presets(kind ObjectKind) []Preset {
 				}}},
 			{ID: "minimal", ObjectKind: ObjectTask, Description: "Title and a link back only.",
 				Spec: Spec{Minimization: MinTitleOnly, Fields: []Row{
-					{ID: "summary", Source: Source{Kind: SourceAttr, Attr: taskTitleAttr}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
+					{ID: "summary", Source: Source{Kind: SourceAttr, Attr: taskTitleAttr}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 					{ID: "description", Source: Source{Kind: SourceTemplate, Template: taskDescriptionTemplate}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 				}}},
 		}
@@ -76,7 +76,7 @@ func Presets(kind ObjectKind) []Preset {
 	return []Preset{
 		{ID: "security_bug", ObjectKind: ObjectFinding, Description: "Security bug in a software project: severity as priority, CVEs as labels, SLA as due date.",
 			Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
-				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity | upper }}] {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
+				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity | upper }}] {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "description", Source: Source{Kind: SourceTemplate, Template: findingDescriptionTemplate},
 					Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "finding.severity"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: severityPriorityMap()},
@@ -86,14 +86,14 @@ func Presets(kind ObjectKind) []Preset {
 			}}},
 		{ID: "service_desk_incident", ObjectKind: ObjectFinding, Description: "Incident in a service-desk project for a SOC hand-off: urgent findings, minimal technical text.",
 			Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
-				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "Security exposure: {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
+				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "Security exposure: {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Severity: {{ finding.severity }} ({{ finding.priority_class | default:\"unprioritized\" }})\nKnown exploited: {{ finding.is_kev }}\nAsset: {{ finding.asset_name | default:\"-\" }}\nDetails: {{ finding.url }}"},
 					Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "finding.severity"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: severityPriorityMap()},
 			}}},
 		{ID: "minimal", ObjectKind: ObjectFinding, Description: "Title, severity and a link back only.",
 			Spec: Spec{Minimization: MinTitleOnly, Fields: []Row{
-				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity }}] {{ finding.title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
+				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity }}] {{ finding.title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Open in OpenCTEM: {{ finding.url }}"}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncCreate},
 			}}},
 	}

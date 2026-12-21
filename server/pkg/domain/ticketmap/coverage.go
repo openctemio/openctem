@@ -39,6 +39,7 @@ const (
 // Tracker field ids and attributes the coverage rules name.
 const (
 	summaryField     = "summary"
+	summaryName      = "Summary"
 	descriptionField = "description"
 	taskTitleAttr    = "task.title"
 	findingTitleAttr = "finding.title"
