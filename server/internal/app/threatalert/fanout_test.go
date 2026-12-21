@@ -130,13 +130,22 @@ func TestFanOutBatchesAPageAndStopsAtAGap(t *testing.T) {
 		}
 	}
 
-	// Once the gap is old enough the rest goes.
+	// Ten minutes later the id may still commit (a long sync): wait.
+	SetClockForTest(p, func() time.Time { return now.Add(10 * time.Minute) })
+	if err := p.fanOut(context.Background(), &stats, now.Add(11*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if st.cursor != 5 || stats.SkippedEventIDs != 0 {
+		t.Fatalf("gap skipped after 10 minutes: cursor %d, skipped %d", st.cursor, stats.SkippedEventIDs)
+	}
+
+	// Once the gap is old enough the rest goes, and the skip is counted.
 	SetClockForTest(p, func() time.Time { return now.Add(time.Hour) })
 	if err := p.fanOut(context.Background(), &stats, now.Add(2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if st.cursor != 7 || len(st.queued) != 5 {
-		t.Fatalf("after the gap: cursor %d, queued %d; want 7 and 5", st.cursor, len(st.queued))
+	if st.cursor != 7 || len(st.queued) != 5 || stats.SkippedEventIDs != 1 {
+		t.Fatalf("after the gap: cursor %d, queued %d, skipped %d; want 7, 5 and 1", st.cursor, len(st.queued), stats.SkippedEventIDs)
 	}
 }
 

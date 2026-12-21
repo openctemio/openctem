@@ -12,3 +12,10 @@ export {
   type LifecycleFormStatus,
 } from './components/lifecycle-settings-form'
 export { DryRunDialog } from './components/dry-run-dialog'
+export {
+  OwnerConfirmationSection,
+  ownerConfirmationFormFrom,
+  ownerConfirmationPayload,
+  ownerConfirmationError,
+  type OwnerConfirmationForm,
+} from './components/owner-confirmation-section'

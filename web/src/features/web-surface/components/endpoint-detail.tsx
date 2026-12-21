@@ -578,7 +578,7 @@ export function EndpointDetail({
             title={t('attackSurface.web.sheet.neverTested', 'Never tested')}
             actions={
               <Button variant="outline" size="sm" asChild>
-                <Link href="/scope?tab=exclusions">
+                <Link href="/scope?view=out">
                   {t('attackSurface.web.sheet.openExclusion', 'Open the exclusion')}
                 </Link>
               </Button>

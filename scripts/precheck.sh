@@ -169,6 +169,12 @@ if printf '%s\n' "$changed" | grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?
   gate_tests=$(cd web && grep -lE 'readFileSync|readdirSync|globSync' src/lib/__tests__/*.test.ts src/lib/api/__tests__/*.test.ts src/lib/i18n/__tests__/*.test.ts | xargs grep -LE '@testing-library|renderHook|\brender\(' || true)
   # shellcheck disable=SC2086
   [ -n "$gate_tests" ] && step "gate tests" npx --no-install vitest run $gate_tests
+  # Repo-wide ratchets and guards (kit-restyle, silent-disabled-submit,
+  # select-trigger-width, a11y, ...): they count the whole tree, so any web
+  # change can trip one, even in a file the test does not import. Seconds each.
+  ratchets=$(cd web && find src console \( -name '*-ratchet.test.ts' -o -name '*-guard.test.ts' -o -name 'silent-disabled-submit.test.ts' \) 2>/dev/null | sort || true)
+  # shellcheck disable=SC2086
+  [ -n "$ratchets" ] && step "ratchet tests" npx --no-install vitest run $ratchets
 elif printf '%s\n' "$changed" | grep -q '^server/' && [ -d web/node_modules ]; then
   # A server change may add an audit action: the web needs its label.
   step "audit action labels" npx --no-install vitest run src/lib/api/__tests__/audit-action-labels.test.ts

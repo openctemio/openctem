@@ -3,7 +3,12 @@ package assettech
 // Software links for stored technologies whose version is hidden
 // (docs/architecture/vulnerability-matching.md, "Version hidden"): ingest
 // now links a detection of a curated public product without a version; this
-// job does the same once for the technologies stored before it did.
+// job does the same once for the technologies stored before it did. Since
+// version 2 it also splits the operating system readings stored before
+// ingest did (docs/architecture/asset-technologies.md, "Operating systems"):
+// the row gets category operating_system and its components become software,
+// which merges the row a version-less OS CPE hint left. It only adds links
+// and sets categories; it removes nothing.
 
 import (
 	"context"
@@ -16,17 +21,22 @@ import (
 )
 
 // SoftwareLinkVersion is bumped when every tenant must be linked again (the
-// curated list gained names that stored technologies may carry).
-const SoftwareLinkVersion = 1
+// curated list gained names that stored technologies may carry). Version 2:
+// operating system readings.
+const SoftwareLinkVersion = 2
 
 // softwareLinkBatch is the technologies one batch reads and links.
 const softwareLinkBatch = 500
 
-// VersionlessTechnology is one stored technology with no version.
+// VersionlessTechnology is one stored technology the job reads: one with no
+// version, or one in category other or operating_system whose name may be an
+// operating system reading.
 type VersionlessTechnology struct {
 	AssetID    shared.ID
 	Key        string
 	Name       string
+	CPE        string
+	Category   assettech.Category
 	Confidence int
 	LastSeen   time.Time
 }
@@ -46,9 +56,13 @@ type SoftwareLinkStore interface {
 	PendingSoftwareLinkTenants(ctx context.Context, version int) ([]shared.ID, error)
 	SoftwareLinkProgress(ctx context.Context, tenantID shared.ID, version int) (SoftwareLinkProgress, error)
 	// ScanVersionlessTechnologies returns the tenant's next technologies
-	// with no version and no CPE whose key is one of keys, in (asset_id,
-	// name_key) order after the given position.
+	// with no version and no CPE whose key is one of keys, and those in
+	// category other or operating_system whose key names an operating
+	// system word, in (asset_id, name_key) order after the given position.
 	ScanVersionlessTechnologies(ctx context.Context, tenantID shared.ID, afterAsset, afterKey string, keys []string, limit int) ([]VersionlessTechnology, error)
+	// SetCategories sets the category of technologies still in category
+	// other (BackfillStore.SetCategories).
+	SetCategories(ctx context.Context, tenantID shared.ID, rows []BackfillRow, cats []assettech.Category) error
 	// SaveSoftwareLinkProgress records the position reached; done marks the
 	// tenant finished at version.
 	SaveSoftwareLinkProgress(ctx context.Context, tenantID shared.ID, version int, p SoftwareLinkProgress, done bool) error
@@ -144,7 +158,19 @@ func (b *SoftwareLinkBackfill) RunTenant(ctx context.Context, tenantID shared.ID
 // link writes the links of one batch and queues its assets for matching.
 func (b *SoftwareLinkBackfill) link(ctx context.Context, tenantID shared.ID, rows []VersionlessTechnology) (int, error) {
 	obs := make([]software.AssetObservation, 0, len(rows))
+	var osRows []BackfillRow
 	for _, r := range rows {
+		if parts := osReading(r); len(parts) > 0 {
+			if r.Category == assettech.CategoryOther {
+				osRows = append(osRows, BackfillRow{AssetID: r.AssetID, Key: r.Key})
+			}
+			for _, c := range parts {
+				if o, ok := c.Observation(r.Name, r.Confidence); ok {
+					obs = append(obs, software.AssetObservation{AssetID: r.AssetID, Obs: o, ObservedAt: r.LastSeen})
+				}
+			}
+			continue
+		}
 		if !assettech.IsSoftwareCandidate(r.Name, "", "", nil) {
 			continue
 		}
@@ -154,6 +180,15 @@ func (b *SoftwareLinkBackfill) link(ctx context.Context, tenantID shared.ID, row
 				ToolConfidence: r.Confidence},
 			ObservedAt: r.LastSeen,
 		})
+	}
+	if len(osRows) > 0 {
+		cats := make([]assettech.Category, len(osRows))
+		for i := range cats {
+			cats[i] = assettech.CategoryOperatingSystem
+		}
+		if err := b.store.SetCategories(ctx, tenantID, osRows, cats); err != nil {
+			return 0, err
+		}
 	}
 	links, err := software.BuildLinks(ctx, b.software, tenantID, obs)
 	if err != nil || len(links) == 0 {
@@ -167,4 +202,14 @@ func (b *SoftwareLinkBackfill) link(ctx context.Context, tenantID shared.ID, row
 		b.sink.SoftwareChanged(tenantID, res.ChangedAssets)
 	}
 	return res.Inserted, nil
+}
+
+// osReading is the components of a stored operating system reading: a row
+// in category other or operating_system whose name (with its CPE) the
+// parser knows. Any other row has none.
+func osReading(r VersionlessTechnology) []software.OSComponent {
+	if r.Category != assettech.CategoryOther && r.Category != assettech.CategoryOperatingSystem {
+		return nil
+	}
+	return software.ParseOS(r.Name, r.CPE)
 }
