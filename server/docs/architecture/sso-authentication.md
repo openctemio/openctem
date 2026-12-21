@@ -546,8 +546,9 @@ person links the organization's sign-in from their own account instead
 This is how an organization's first owner, created by local sign-up, gets
 the organization's sign-in, and so how "Require single sign-on" becomes
 possible for them (the link counts as their sign-in through the organization's
-identity provider). OIDC providers only (Entra ID, Okta, Google Workspace);
-SAML linking is a follow-up.
+identity provider). OIDC providers only (Entra ID, Okta, Google Workspace):
+a SAML connection is listed on the sign-in page but has no link row, because a
+SAML identity binds on its first SAML sign-in.
 
 | Route | Gate |
 |---|---|
@@ -639,8 +640,9 @@ Single sign-on tab, via `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement`
 (super admin, step-up, audited).
 
 **Can't-enable guard:** enabling `sso_enforced` is refused (400, `ErrValidation`)
-unless the tenant has a *usable* SSO path — an active per-tenant identity
-provider (`SSOService.HasUsableSSOPath`, which reuses
+unless the tenant has a *usable* SSO path: an active per-tenant identity
+provider or an enabled, complete SAML connection (IdP entity id, SSO URL and
+certificate set) (`SSOService.HasUsableSSOPath`, which reuses
 the exact `GetProvidersForTenant` resolution the login page uses). This stops an
 admin enforcing SSO with no way for anyone to sign in. If the checker is not
 wired the guard is skipped (logged) — the owner break-glass below is the real
@@ -769,9 +771,6 @@ used for an organization that requires 2FA (`mfa_required`) gets
   without `enforceSSOPolicy` / `enforceMFAPolicy`. The per-request SSO gate still
   refuses a non-SSO token for an SSO-enforced organization; the 2FA requirement
   applies from the next refresh (within one access-token lifetime).
-- **`HasUsableSSOPath` covers OIDC/env only**, not SAML-only tenants; a
-  SAML-only tenant can't yet pass the *can't-enable* guard (the owner break-glass
-  still prevents any lock-out).
 
 ## Default role of just-in-time members
 

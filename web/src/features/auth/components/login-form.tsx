@@ -60,7 +60,7 @@ import { TurnstileWidget } from './turnstile-widget'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
 import { initiateSSOLogin } from '@/features/sso/actions/sso-auth-actions'
-import { type SSOProviderType } from '@/features/sso/types/sso.types'
+import { type SSOLoginProviderType, type SSOProviderType } from '@/features/sso/types/sso.types'
 import { identityProviderLabel } from '@/lib/identity-provider-label'
 
 // ============================================
@@ -138,7 +138,7 @@ export function LoginForm({
 }: LoginFormProps) {
   const [isPending, startTransition] = useTransition()
   const [loadingProvider, setLoadingProvider] = useState<SocialProvider | null>(null)
-  const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOProviderType | null>(null)
+  const [loadingSSOProvider, setLoadingSSOProvider] = useState<SSOLoginProviderType | null>(null)
   // Set when the password was right but a second factor is needed.
   const [mfaPurpose, setMfaPurpose] = useState<MfaPurpose | null>(null)
   const [mfaOrgs, setMfaOrgs] = useState<string[] | undefined>(undefined)
@@ -396,6 +396,21 @@ export function LoginForm({
     }
   }
 
+  /**
+   * SAML sign-in starts with a full-page visit to the connection's login
+   * address (the SAML service redirects on to the identity provider and,
+   * after the assertion, back into the app).
+   */
+  function handleSAMLLogin(connection: string) {
+    startAttempt()
+    setLoadingSSOProvider('saml')
+    // A backend address (not a Next.js page): a full-page visit is required.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign(
+      `/api/v1/auth/saml/${encodeURIComponent(connection)}/login${reauth ? '?reauth=1' : ''}`
+    )
+  }
+
   const isLoading = isPending || loadingProvider !== null || loadingSSOProvider !== null
 
   const pendingDeletionDialog = pendingDeletion && (
@@ -584,9 +599,12 @@ export function LoginForm({
 
             <div className="grid gap-2">
               {ssoProviders.map((provider) => {
-                const label = t('auth.login.signInWith', 'Sign in with {provider}', {
-                  provider: provider.display_name,
-                })
+                const isSAML = provider.provider === 'saml'
+                const label = isSAML
+                  ? t('auth.login.continueWithSSO', 'Continue with single sign-on')
+                  : t('auth.login.signInWith', 'Sign in with {provider}', {
+                      provider: provider.display_name,
+                    })
                 // min-w-0 + truncate: an identity provider's long display name
                 // ends in an ellipsis instead of widening the card past its edge.
                 return (
@@ -595,7 +613,11 @@ export function LoginForm({
                     variant="outline"
                     type="button"
                     disabled={isLoading}
-                    onClick={() => handleSSOLogin(provider.provider)}
+                    onClick={() =>
+                      provider.provider === 'saml'
+                        ? handleSAMLLogin(provider.id)
+                        : handleSSOLogin(provider.provider)
+                    }
                     className="w-full min-w-0"
                     title={label}
                   >
