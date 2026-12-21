@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react'
+import Link from '@/components/link'
 import { Copy, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -36,8 +37,24 @@ import {
 } from '../api/use-integrations-api'
 import type { Integration } from '../types/integration.types'
 import { BreakText } from '@/features/shared/components/break-text'
+import { useMappingProfiles } from '@/features/ticket-mapping/api/use-ticket-mapping-api'
 
 const MIN_SECRET_LENGTH = 16
+const PROFILE_PAGE = 100
+
+/**
+ * Whether status changes from this connection follow the built-in map: no
+ * published finding mapping of the connection was found (undefined while
+ * unknown, or when the list is longer than one page).
+ */
+function useOnBuiltInMap(integrationId: string): boolean | undefined {
+  const { data } = useMappingProfiles(1, PROFILE_PAGE)
+  if (!data || data.total > data.data.length) return undefined
+  return !data.data.some(
+    (p) =>
+      p.integration_id === integrationId && p.object_kind === 'finding' && p.published_version > 0
+  )
+}
 
 /** The absolute URL Jira must call: the console's origin plus the path. */
 export function absoluteWebhookUrl(path: string, origin: string): string {
@@ -82,6 +99,7 @@ export function JiraWebhookDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
+  const builtInMap = useOnBuiltInMap(integration.id)
   const { data, isLoading, mutate } = useJiraWebhookApi(open ? integration.id : null)
   const { trigger: rotate, isMutating: rotating } = useRotateJiraWebhookSecretApi(integration.id)
   const { trigger: setSecret, isMutating: saving } = useSetJiraWebhookSecretApi(integration.id)
@@ -145,6 +163,23 @@ export function JiraWebhookDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
+          {builtInMap && (
+            <p className="text-sm text-muted-foreground" data-testid="jira-builtin-map-note">
+              {t(
+                'settings.jiraWebhook.builtInMap',
+                'This connection has no ticket mapping, so Jira statuses follow the built-in rules. A move to Done, Resolved or Closed only claims a fix: {product} verifies it with a retest or a reviewer before the finding closes.'
+              )}{' '}
+              <Link
+                href="/settings/integrations/ticketing/mappings"
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                {t(
+                  'settings.jiraWebhook.mappingsLink',
+                  'Create a ticket mapping to choose per status'
+                )}
+              </Link>
+            </p>
+          )}
           {isLoading || !data ? (
             <Skeleton className="h-24 w-full" />
           ) : (

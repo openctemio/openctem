@@ -98,7 +98,7 @@ func (f *fakeRepo) ApplyVEXDocument(_ context.Context, _ shared.ID, ids []shared
 	if closeIt {
 		for _, c := range f.cands {
 			for _, id := range ids {
-				if c.ID == id && openStatuses[c.Status] && !protectedSources[c.Source] {
+				if c.ID == id && openStatuses[c.Status] && !protectedSources(c.Source) {
 					closed = append(closed, id)
 				}
 			}

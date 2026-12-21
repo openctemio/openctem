@@ -199,3 +199,11 @@ type MatchResult struct {
 	MatchedTargetIDs    []shared.ID `json:"matched_target_ids,omitempty"`
 	MatchedExclusionIDs []shared.ID `json:"matched_exclusion_ids,omitempty"`
 }
+
+// AddressPattern is an address, CIDR or range entry's id and pattern, the
+// only fields the shared provider filter reads.
+type AddressPattern struct {
+	ID         shared.ID
+	TargetType TargetType
+	Pattern    string
+}

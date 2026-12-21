@@ -63,6 +63,10 @@ const (
 	// ActionTicketCreatedBelowThreshold: a person created an issue for a
 	// finding below the integration's create policy (confirmed override).
 	ActionTicketCreatedBelowThreshold Action = "ticket.created_below_threshold"
+	// ActionTicketStatusNoRule: an issue moved to a status the ticket
+	// mapping has no rule for; nothing changed and a note was posted on
+	// the issue (integration, issue, status id and outcome in metadata).
+	ActionTicketStatusNoRule Action = "ticket.status_no_rule"
 )
 
 // Resource types for the configuration-change actions.
@@ -118,6 +122,7 @@ var configActions = map[Action]struct{}{
 	ActionImportMappingUpdated:            {},
 	ActionImportMappingDeleted:            {},
 	ActionTicketCreatedBelowThreshold:     {},
+	ActionTicketStatusNoRule:              {},
 }
 
 var configResourceTypes = map[ResourceType]struct{}{
