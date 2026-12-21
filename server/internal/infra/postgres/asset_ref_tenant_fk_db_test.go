@@ -76,8 +76,9 @@ func TestAssetRefTenantFKs_Schema(t *testing.T) {
 	// exploration_links.asset_id).
 	// 1 from the addresses of assets (asset_ip_addresses).
 	// 1 from the aliases of merged assets (asset_aliases).
-	if n != 69 || !allValid.Bool {
-		t.Fatalf("composite asset foreign keys: %d (all validated: %v), want 69 validated", n, allValid.Bool)
+	// 1 from the inventory health facts (asset_health_facts).
+	if n != 70 || !allValid.Bool {
+		t.Fatalf("composite asset foreign keys: %d (all validated: %v), want 70 validated", n, allValid.Bool)
 	}
 	// Every single-column reference to assets(id) from a table that has a
 	// tenant_id is covered by a composite key: a new table referencing

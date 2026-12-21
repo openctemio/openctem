@@ -193,6 +193,10 @@ func (p policy) approvals(tier scopedom.Tier, request bool) int {
 // organization's sensitive rule says (scope and exclusion approvals are
 // sensitive: off unless the organization turns the tier on). Fails closed
 // without a gate.
+// RequireStepUp asks for the recent re-authentication a widening change
+// needs (a bulk change asks it once for the whole batch).
+func (s *Service) RequireStepUp(ctx context.Context, a Actor) error { return s.requireStepUp(ctx, a) }
+
 func (s *Service) requireStepUp(ctx context.Context, a Actor) error {
 	if a.system() {
 		return nil

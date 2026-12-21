@@ -8,6 +8,224 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.34.0 (2026-12-20)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Behaviour change: the platform console binds to loopback by default**: an install that reached the console on `<host>:8443` from a LAN or VPN must set `OPENCTEM_ADMIN_BIND=<that interface's IPv4 address>` in `.env`. Behind a proxy or load balancer, list it in `OPENCTEM_TRUSTED_PROXIES`. The all-in-one image published on loopback needs `-e OPENCTEM_ADMIN_BIND=127.0.0.1`.
+- **Behaviour change: SAML sign-in identifies people by a permanent user ID**: before upgrading**, set the NameID format of the OpenCTEM application at your identity provider to Persistent (an ID that never changes, not the email address). Without it, SAML sign-ins are refused after the upgrade. Entra ID connections need no change.
+- **Removed: platform-wide Entra ID sign-in from environment variables**: the API refuses to start while any `SSO_ENTRA_*` variable is set. Before upgrading, add a Microsoft Entra ID identity provider to each organization that used it (Organizations, the organization, Sign-in), then unset the variables.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: the platform console binds to loopback by default (`console-loopback-bind.md`)
+- Behaviour change: SAML sign-in identifies people by a permanent user ID (`saml-stable-user-id.md`)
+- Removed: platform-wide Entra ID sign-in from environment variables (`remove-entra-env-fallback.md`)
+
+#### Database migrations
+
+- Fixed: merging assets keeps what the merged asset knew (`asset-merge-keeps-everything.md`)
+- Fixed: turning blocking on for one repository no longer makes the other repositories of the organization block (`ci-blocking-stays-in-its-repository.md`)
+- Fixed: "Only the default branch" no longer gives a workflow that every pull request job fails on (`ci-setup-default-branch-snippet.md`)
+- Fixed: "Open in CI/CD" on a repository opens the runs of that repository (`cicd-repository-filter.md`)
+- Fixed: the sensor job poll computes lane use and run counts once (`claim-query-counts-once.md`)
+- Behaviour change: the platform console binds to loopback by default (`console-loopback-bind.md`)
+- Added: verified upgrade with `install.sh --upgrade-from` and `--upgrade` (`console-loopback-bind.md`)
+- Changed: pages use wide screens with one width system (`page-widths.md`)
+- Changed: codeless sensor pairing is bound to one organization (`pairing-org-binding.md`)
+- Changed: pentest campaign reports, retests and admin actions follow the campaign roles (`pentest-campaign-access.md`)
+- Added: quick scans of assets by id, and runs by sensor (`quick-scan-assets-runs-by-sensor.md`)
+- Changed: Release feed: check each image's signature before recording its digest (`release-feed-verify-image-signature.md`)
+- Removed: platform-wide Entra ID sign-in from environment variables (`remove-entra-env-fallback.md`)
+- Changed: repository page shows a CI/CD summary instead of scan switches that were never saved (`repo-page-ci-summary.md`)
+- Behaviour change: SAML sign-in identifies people by a permanent user ID (`saml-stable-user-id.md`)
+- Changed: sensor polls claim what they list; scan starts limited per member (`sensor-claim-and-trigger-limits.md`)
+- Changed: sensor install commands show the real host name and run a pinned image (`sensor-snippets-host-name-digest.md`)
+- Fixed: Tenable.sc license rotation removes a batch only after its results are saved (`tenable-rotation-safety.md`)
+- Fixed: the role sheet's "By feature" list fits a phone (`web-roles-by-feature-phone.md`)
+
+#### API contract changes
+
+- Fixed: merging assets keeps what the merged asset knew (`asset-merge-keeps-everything.md`)
+- Fixed: turning blocking on for one repository no longer makes the other repositories of the organization block (`ci-blocking-stays-in-its-repository.md`)
+- Fixed: "Only the default branch" no longer gives a workflow that every pull request job fails on (`ci-setup-default-branch-snippet.md`)
+- Fixed: "Open in CI/CD" on a repository opens the runs of that repository (`cicd-repository-filter.md`)
+- Fixed: the sensor job poll computes lane use and run counts once (`claim-query-counts-once.md`)
+- Behaviour change: the platform console binds to loopback by default (`console-loopback-bind.md`)
+- Added: verified upgrade with `install.sh --upgrade-from` and `--upgrade` (`console-loopback-bind.md`)
+- Changed: pages use wide screens with one width system (`page-widths.md`)
+- Changed: codeless sensor pairing is bound to one organization (`pairing-org-binding.md`)
+- Changed: pentest campaign reports, retests and admin actions follow the campaign roles (`pentest-campaign-access.md`)
+- Added: quick scans of assets by id, and runs by sensor (`quick-scan-assets-runs-by-sensor.md`)
+- Changed: Release feed: check each image's signature before recording its digest (`release-feed-verify-image-signature.md`)
+- Removed: platform-wide Entra ID sign-in from environment variables (`remove-entra-env-fallback.md`)
+- Changed: repository page shows a CI/CD summary instead of scan switches that were never saved (`repo-page-ci-summary.md`)
+- Behaviour change: SAML sign-in identifies people by a permanent user ID (`saml-stable-user-id.md`)
+- Changed: sensor polls claim what they list; scan starts limited per member (`sensor-claim-and-trigger-limits.md`)
+- Changed: sensor install commands show the real host name and run a pinned image (`sensor-snippets-host-name-digest.md`)
+- Fixed: Tenable.sc license rotation removes a batch only after its results are saved (`tenable-rotation-safety.md`)
+- Fixed: the role sheet's "By feature" list fits a phone (`web-roles-by-feature-phone.md`)
+
+### Behaviour change: the platform console binds to loopback by default
+
+- Compose publishes the console port (`OPENCTEM_ADMIN_SITE=port`) on `127.0.0.1` by default instead of
+  `GATEWAY_BIND`. Reach it with an SSH tunnel, or publish it on one private or VPN IPv4 address of the
+  host with `OPENCTEM_ADMIN_BIND` (`setup.sh` and `install.sh --admin-bind <address>`).
+- The gateway's console site accepts direct peers on its own Docker networks only when they are trusted
+  proxies (`OPENCTEM_TRUSTED_PROXIES`), or the host itself while the console port is published on
+  loopback. New setting `OPENCTEM_ADMIN_RELAY_DENY` (`auto` in a container: the container's own networks;
+  `none`; or CIDRs). It warns about an IPv6 or every-interface console publish.
+- The console site refuses requests forwarded by a proxy that is not a trusted proxy, in every TLS mode;
+  TLS mode `http` without `OPENCTEM_TRUSTED_PROXIES` says so at start.
+- The API has a matching setting, `ADMIN_DENY_PEER_CIDRS` (CIDRs or `auto`): console requests from a peer
+  in it that is not in `SERVER_TRUSTED_PROXIES` get 403. Compose sets it to the stack network.
+- **Upgrade note:** an install that reached the console on `<host>:8443` from a LAN or VPN must set
+  `OPENCTEM_ADMIN_BIND=<that interface's IPv4 address>` in `.env`. Behind a proxy or load balancer, list
+  it in `OPENCTEM_TRUSTED_PROXIES`. The all-in-one image published on loopback needs
+  `-e OPENCTEM_ADMIN_BIND=127.0.0.1`.
+- Docs: server/docs/deployment/docker.md#platform-console
+
+### Behaviour change: SAML sign-in identifies people by a permanent user ID
+
+- A SAML connection finds a returning person by a permanent user ID: a NameID in the `persistent` format, or the Microsoft Entra ID object id. The service provider metadata now asks for `persistent` (it asked for `emailAddress`), and the sign-in request names no NameID format.
+- Every connection, including those that exist at the upgrade, refuses a sign-in whose assertion has no permanent user ID, with the message "set the SAML NameID format to Persistent". The first sign-in with a permanent user ID records it.
+- Owners keep break-glass (password plus second factor) in an organization that requires SSO.
+- Migration `saml_legacy_email_match` adds one column to `saml_providers` (no data rewritten, no API stop).
+- **Upgrade note: before upgrading**, set the NameID format of the OpenCTEM application at your identity provider to Persistent (an ID that never changes, not the email address). Without it, SAML sign-ins are refused after the upgrade. Entra ID connections need no change.
+- Docs: server/docs/architecture/saml-sso.md
+
+### Removed: platform-wide Entra ID sign-in from environment variables
+
+- The `SSO_ENTRA_*` environment variables are removed. An organization signs in only through the identity providers configured for it in the admin console. `GET /api/v1/auth/providers` no longer returns `sso_env_entra_enabled`.
+- **Upgrade note:** the API refuses to start while any `SSO_ENTRA_*` variable is set. Before upgrading, add a Microsoft Entra ID identity provider to each organization that used it (Organizations, the organization, Sign-in), then unset the variables.
+- Docs: server/docs/how-to/configure-entraid.md
+
+### Added: verified upgrade with `install.sh --upgrade-from` and `--upgrade`
+
+- `./install.sh --upgrade-from <current install directory>`, run in the new release's bundle directory,
+  moves `.env` and the files the install created, verifies every release image's signature and pins its
+  digest before starting, and once the stack is healthy removes `.env`, its backups, `certs/` and
+  `backup-secrets/` from the old directory (an `UPGRADED.txt` names the new one). `./install.sh --upgrade`
+  does the same in place for a git checkout at the new release tag. A lower release is refused.
+- Docs: server/docs/deployment/docker.md (Upgrading)
+
+### Added: quick scans of assets by id, and runs by sensor
+
+- `POST /scans/quick` takes `asset_ids` (named by the server, refused as a whole when one is outside the caller's scope, another organization's or unknown) and `sensor_preference`, `scan_zone_id` and `profile_id`, each checked against the organization before anything is stored. `targets` is no longer required when asset ids are given.
+- `GET /scan-runs?sensor_id=<id>` (and `sensor_id_not`) lists the runs a sensor took a task of, inside the caller's organization.
+- Docs: server/docs/architecture/scan-targets.md, server/docs/architecture/list-query-contract.md
+
+### Changed: pages use wide screens with one width system
+
+- Settings, account and form pages are one centred column; on a 1920 px screen and wider each settings section's title and description stand beside its settings, so the page uses the screen instead of leaving an empty strip on the right. Lists, dashboards and record pages keep the full width.
+- Paragraphs and hints wrap at one reading width whatever their text size, so text in one page ends at the same edge.
+- Notices (in the page, and the shell's notices such as the vulnerability data notice) line up with the page's column instead of running the whole window. Applies to the web app and the platform console.
+- Docs: web/docs/ui-style-contract.md (Sizes, Page widths); web/docs/ui/page-widths.md
+
+### Changed: codeless sensor pairing is bound to one organization
+
+- A sensor that starts pairing without a console code is now bound to one organization: the one its join hint names, or the installation's only organization (a re-pair is bound by the sensor it re-pairs). Only that organization can look up, approve or refuse its code; another organization gets the usual not-found answer, and the intended organization gets an audit entry.
+- On an installation with several organizations, a sensor that starts without a code, token or organization is refused (`pairing-organization-required`): use the console's pairing code (the Add sensor dialog) until sensors send the join hint.
+- Open codeless pairing requests are capped per organization (100 each) instead of platform-wide, and the platform-wide start budget is replaced by these per-organization caps (the per-address budgets stay).
+- Migration `sensor_pairings_org_hint` adds a nullable column and a partial index on `sensor_pairings` (small table, no backfill, no API stop). Requests open during the upgrade cannot be claimed; sensors open a new one within 10 minutes. Paired sensors are not affected.
+- Docs: server/docs/rfcs/RFC-052-sensor-pairing-and-authorization.md
+
+### Changed: pentest campaign reports, retests and admin actions follow the campaign roles
+
+- A report is delivered only when every finding it contains is published to the client. Each stored report now records its findings; delivering one that holds a draft, a finding in review or a finding decided before publishing answers 409 (generate it again without them). A report delivered before this release is shown to campaign clients only when its options asked for published findings; otherwise the lead generates and delivers it again.
+- Campaign clients see each retest's result and date, not the testers' notes, evidence or identity, and cannot open retest evidence files.
+- Organization admins act through their campaign role: an admin who is a client, observer or tester on the team is treated as one. An admin who is not on the team keeps the organization override for finding changes (recorded in the audit log with `admin_override`), but the campaign lock (completed, canceled, archived) now applies to everyone. Only the campaign lead changes the phase; an admin makes themselves lead first.
+- Campaign asset and asset group links must belong to the organization (and assets to the caller's data scope); links already on a campaign never block an edit.
+- Upgrade: no migration, no downtime.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Changed: Release feed: check each image's signature before recording its digest
+
+- The release feed build and the release cut now verify each component image's cosign signature against that component's own release workflow (at the release tag) before recording its digest. An image that fails the check is not recorded: the feed build fails and the previous feed stays published, and the cut stops with the image named.
+- Docs: server/docs/architecture/version-check.md, server/docs/rfcs/RFC-037-versioning-and-release-train.md
+
+### Changed: repository page shows a CI/CD summary instead of scan switches that were never saved
+
+- The repository Settings tab no longer shows the Auto scan, Scan on push and Scan on pull request switches or the branch pattern list: they were never saved, so changing them did nothing.
+- A CI/CD card shows the last run (time and result), the gate setting in force (read-only) with a link to change it, and an Open in CI/CD link. It needs the CI read permission and shows only runs of repositories the caller may see.
+- Docs: none (the docs site does not describe the removed switches; the card is a read-only view of existing CI data)
+
+### Changed: sensor polls claim what they list; scan starts limited per member
+
+- A sensor's poll of `GET /api/v2/sensor/commands` now always claims the
+  commands it returns, up to the sensor's free slots, with or without the
+  `capacity` feature; a claim by id takes a scan only into a free slot.
+  Sensors on sdk-go v0.18.0 or later already claim this way and need no
+  change.
+- Scan triggers, quick scans and previews, emergency runs, asset scans and
+  discovery runs are rate limited per member and per organization, counted in
+  the shared rate-limit store, on every install.
+- Docs: server/docs/architecture/job-dispatch.md
+
+### Changed: sensor install commands show the real host name and run a pinned image
+
+- The Docker, Compose and Kubernetes install commands now give the sensor this host's name (`--hostname "$(hostname)"`, `OPENCTEM_HOST_NAME` for Compose, the node name for Kubernetes), so the person approving a new sensor sees the machine it runs on instead of a container id.
+- The sensor image in the install commands is pinned by digest (`image:tag@sha256:...`), taken from `versions.yaml` or the signed release feed. `refresh-latest.sh` writes the digest together with `latest`, and `sync-versions.sh --check` fails a first-party product that has none.
+- Pairing commands no longer mention "the key above" or a `.env` key, which a pairing install does not have.
+- Docs: server/docs/architecture/sensors.md
+
+### Fixed: merging assets keeps what the merged asset knew
+
+- A merge now folds the merged asset into the kept one instead of carrying over only the crown-jewel flag: tags and compliance scope are united, properties are deep-merged, empty fields are filled, flags and first/last seen take the stronger value, and state history is copied onto the kept asset.
+- Criticality, owner, exposure and data classification are decided again from the per-source records that moved, so a person's edit wins. Values the one row cannot hold together are kept side by side in the merged asset's alias record.
+- The merged asset's id is kept as an alias (new table `asset_aliases`): old links and history open the surviving asset. Applies to reviewed merges, the canonical-name merge and the repository-identity merge.
+- Migration: adds the table `asset_aliases`; changes no existing data, no downtime.
+- Docs: server/docs/architecture/deduplication.md
+
+### Fixed: turning blocking on for one repository no longer makes the other repositories of the organization block
+
+- Before, the first enforce verdict of one repository (or business unit) switched the built-in CI gate mode of the whole organization to enforce for good, so repositories nobody had switched started failing merges. Now a repository's or business unit's policy affects only its own scope, and the built-in mode stays warn.
+- The only organizations that keep the built-in enforce mode are those the gate had already judged in enforce mode under the built-in policy before 2026-12-18 UTC. That set is decided once per organization from runs created before that date, stored on the tenant (new column `tenants.ci_builtin_enforce`, empty until first read), and never grows.
+- The gate no longer reads all of an organization's runs on every evaluation: it reads one tenant row. The one-time decision is a bounded read through the existing tenant/created index. Migration `20261220063941_tenants_ci_builtin_enforce` only adds a nullable column (no data change, no backfill).
+- Docs: server/docs/rfcs/RFC-077-ci-enforced-gate-and-pr-feedback.md (section 10)
+
+### Fixed: "Only the default branch" no longer gives a workflow that every pull request job fails on
+
+- The setup wizard's "Only the default branch" choice set the branch rule to the default branch, but the GitHub workflow it showed still ran on pull requests, and a pull request is matched as `pull/<number>`, so every such job was refused. The workflow now runs on pushes to the default branch only for that choice, and the connection's snippet follows its branch rules the same way.
+- The CI runner identity RFC and the built-in policy description now match the code: a GitHub pull request never matches on its source branch, and the built-in gate default is warn (not blocking).
+
+Docs: server/docs/how-to/connect-ci-pipelines.md
+
+### Fixed: "Open in CI/CD" on a repository opens the runs of that repository
+
+- The CI/CD page now reads `?repository=` from the address: it opens the Runs tab filtered to that repository, shows the repository name as a chip you can remove, and keeps the filter in the address so the link can be shared and Back works.
+
+Docs: none (a fix of a link added in the previous release; no setting or guide changes)
+
+### Fixed: the sensor job poll computes lane use and run counts once
+
+- The organization poll recomputed the sensor's last-hour lane use and each run's held count once per pending command, so a poll took seconds on a deep queue and grew with the sensor's recent history. Both are now computed once per poll; the order, fairness, tenant and sensor filters and the claim itself are unchanged.
+- Docs: server/docs/architecture/job-dispatch.md
+
+### Fixed: Tenable.sc license rotation removes a batch only after its results are saved
+
+- With rotation `purge` or `recycle`, the next batch removes the previous batch's data from Tenable.sc only once
+  every result of that batch is confirmed saved (every report completed, as many reports and at least as many
+  saved hosts as the connector says it sent, nothing refused). Otherwise rotation pauses with a plain reason
+  and the batch's targets stay due. Before, a report that failed or expired at ingest still armed the removal.
+- Resuming a paused rotation (`POST /api/v1/integrations/{id}/coverage/reactivate`) now asks for step-up. A
+  resumed purge rotation never purges the paused batch; only a recycle rotation recycles on resume.
+- Every removal the connector reports is audited (repository, number of addresses, batch ids; never the
+  addresses).
+- A "fixed" row from a rotation repository never closes a finding: source-asserted resolve drops mitigated rows
+  of the connector's rotation repositories, and all of its mitigated rows while those are not known yet.
+- A purge counts as done once the addresses left the rotation repository, even when Tenable.sc has not
+  refreshed its license count yet; the license guard before each launch still keeps the license from being
+  exceeded.
+- Docs: https://docs.openctem.io/user-guide/10-settings-and-integrations/
+
+### Fixed: the role sheet's "By feature" list fits a phone
+
+- Opening a feature (for example Findings) in a role's "By feature" tab no longer makes the sheet scroll sideways on a phone. Long permission names and ids wrap inside the row, and the indent is smaller on narrow screens.
+- Docs: none (layout fix, no behaviour change)
+
 ## v0.33.4 (2026-12-19)
 
 ### Changed: provider shared address ranges refreshed
