@@ -103,6 +103,10 @@ describe('FindingWhyItMatters', () => {
     expect(within(panel).getByRole('list', { name: 'Business impact' })).toHaveTextContent(
       'Critical asset'
     )
+    // The groups share one wrapping row sized to their chips, not three fixed thirds.
+    const groups = panel.querySelector('[data-slot="signal-groups"]') as HTMLElement
+    expect(groups.className).toMatch(/\bflex-wrap\b/)
+    expect(groups.className).not.toMatch(/grid-cols/)
     // Each chip says which way it pushes, for screen readers.
     expect(within(panel).getByText('Internet-facing').parentElement).toHaveTextContent(
       'raises priority'
@@ -205,6 +209,9 @@ describe('FindingWhyItMatters', () => {
     expect(document.querySelector('[data-slot="sla-basis"]')).toHaveTextContent(
       'The deadline follows the priority (P2: 15 days), not the severity (Critical: 2 days).'
     )
+    // Said once: the "fix within" text carries no tooltip repeating it.
+    expect(document.querySelector('[data-slot="priority-class-sla"]')).not.toHaveAttribute('title')
+    expect(screen.getAllByText(/The deadline follows the priority/)).toHaveLength(1)
   })
 
   it('renders nothing without a priority or any signal', () => {

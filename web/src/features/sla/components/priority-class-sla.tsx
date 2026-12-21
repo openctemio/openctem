@@ -59,18 +59,11 @@ interface PriorityClassSlaProps {
   priorityClass: SlaPriorityClass
   /** The asset whose policy applies; omit for the organization's windows. */
   assetId?: string | null
-  /**
-   * The finding's severity. With it the sentence says what the window is
-   * based on when the severity's own window differs (a critical finding at
-   * P2 gets the P2 window, not the critical one).
-   */
-  severity?: string
   /** `label` renders "SLA: 5 days"; `sentence` renders "fix within 5 days". */
   variant?: 'label' | 'sentence'
   className?: string
 }
 
-/** Renders nothing until the window is known. */
 /**
  * Why the deadline is what it is, when the severity's own window differs:
  * "The deadline follows the priority (P2: 15 days), not the severity
@@ -112,11 +105,15 @@ function slaBasis(
   )
 }
 
+/**
+ * Renders nothing until the window is known. Why the window differs from the
+ * severity's is printed by the caller (usePrioritySlaBasis), never repeated
+ * here as a tooltip.
+ */
 export function PriorityClassSla({
   priorityClass,
   assetId,
   variant = 'label',
-  severity,
   className,
 }: PriorityClassSlaProps) {
   const { t } = useTranslation()
@@ -128,9 +125,8 @@ export function PriorityClassSla({
     variant === 'sentence'
       ? t('findings.sla.fixWithin', 'fix within {window}', { window })
       : t('findings.sla.label', 'SLA: {window}', { window })
-  const basis = slaBasis(t, data, priorityClass, severity)
   return (
-    <span className={className} data-slot="priority-class-sla" title={basis}>
+    <span className={className} data-slot="priority-class-sla">
       {text}
     </span>
   )

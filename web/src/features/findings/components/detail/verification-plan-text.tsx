@@ -32,6 +32,7 @@ import {
   saveVerificationChecklist,
   useVerificationChecklist,
   verificationChecklistKey,
+  type VerificationPlan,
 } from '../../api/use-finding-verification'
 import { findingTransitionsKey } from '../../api/use-finding-transitions'
 
@@ -92,18 +93,15 @@ const REASON: Record<string, string> = {
   finding_closed: 'The finding is closed',
 }
 
-/** What a person's resolve needs at the risk tier, in plain words. */
-const NEED: Record<string, string> = {
-  second_person_or_retest:
-    'needs a passing retest, or the checklist signed off by someone other than the resolver',
-  checklist_or_retest: 'needs a passing retest or the completed checklist',
-  note: 'no proof needed, a note is enough to resolve it',
-}
-
-const TIER: Record<string, string> = {
-  critical: 'Critical risk',
-  high: 'High risk',
-  standard: 'Standard risk',
+/**
+ * What closing the finding takes, in plain words (12 words at most). With
+ * proof recorded it is ready; where the organization asks no proof, a note
+ * closes it, so the line never says "proven" next to a rule it did not meet.
+ */
+const CLOSE: Record<string, string> = {
+  second_person_or_retest: 'To close: a passing retest, or a checklist another person signs.',
+  checklist_or_retest: 'To close: a passing retest or the completed checklist.',
+  note: 'A note is enough to close it.',
 }
 
 export function methodLabel(t: Translate, kind: string): string {
@@ -119,14 +117,16 @@ export function methodReason(t: Translate, reason?: string): string {
   return t(`findings.verification.reason.${reason}`, REASON[reason] ?? reason)
 }
 
-/** "Critical: needs a passing retest, or the checklist signed off by ...". */
-export function requirementLine(t: Translate, tier: string, requirement: string): string {
-  const need = NEED[requirement]
-  if (!need) return ''
-  return t('findings.proof.requirementLine', '{tier}: {need}.', {
-    tier: t(`findings.proof.tier.${tier}`, TIER[tier] ?? tier),
-    need: t(`findings.proof.need.${requirement}`, need),
-  })
+/** The close line under the proof state; '' for a requirement it does not know. */
+export function closeLine(
+  t: Translate,
+  plan: Pick<VerificationPlan, 'requirement' | 'proof_present'>
+): string {
+  if (plan.requirement !== 'note' && plan.proof_present) {
+    return t('findings.proof.close.ready', 'Ready to close.')
+  }
+  const line = CLOSE[plan.requirement]
+  return line ? t(`findings.proof.close.${plan.requirement}`, line) : ''
 }
 
 const ITEMS = ['exposure_cleared', 'evidence_attached', 'register_updated'] as const
