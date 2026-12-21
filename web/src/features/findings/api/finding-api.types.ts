@@ -40,6 +40,8 @@ export type FindingSource =
   | 'pentest' // Penetration testing engagement
   | 'bug_bounty' // Bug bounty program submission
   | 'red_team' // Red team exercise
+  | 'audit' // Internal or external audit
+  | 'incident' // Follow-up of a security incident
   // External sources
   | 'external' // Imported from external tools/systems
   | 'threat_intel' // Threat intelligence feeds
