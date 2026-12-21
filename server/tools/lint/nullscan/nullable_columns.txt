@@ -2290,6 +2290,8 @@ tools.tenant_id
 tools.update_cmd
 tools.version_cmd
 tools.version_regex
+tracker_history_imports.activity_id
+tracker_history_imports.source_updated_at
 user_dashboards.flow_panel_at
 user_dashboards.next_refresh_at
 user_dashboards.paused_at
