@@ -402,6 +402,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'storage_config.updated': 'Evidence storage changed',
   'integration.webhook_secret_read': 'Webhook secret viewed',
   'integration.webhook_secret_rotated': 'Webhook secret rotated',
+  'ticket.status_no_rule': 'Jira status with no mapping rule',
   'notification_outbox.retried': 'Notification retried',
   'notification_outbox.deleted': 'Notification deleted',
   // A lead is a "next step" in the console.

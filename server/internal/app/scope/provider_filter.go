@@ -11,12 +11,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/edgeaddr"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
-// maxProviderScan bounds the entries the provider filter reads.
+// maxProviderScan bounds the candidate entries the provider filter reads.
 const maxProviderScan = 20000
 
 // ProviderCount is one provider with entries on its shared addresses.
@@ -27,15 +28,43 @@ type ProviderCount struct {
 	Entries int
 }
 
-// providerEntriesAll reads every entry of the tenant (every status), page by
-// page, and keeps those on a provider's shared addresses. Program entries are
-// another organization's scope and never listed.
-func (s *Service) providerEntriesAll(ctx context.Context, tenantID string) ([]providerEntry, error) {
-	if _, err := shared.IDFromString(tenantID); err != nil {
+// filterEntry is an entry on a provider's shared addresses, as the filter
+// needs it: its id and the provider.
+type filterEntry struct {
+	id string
+	r  edgeaddr.Result
+}
+
+// addressPatternLister reads the candidates of the filter (address, CIDR and
+// range entries, program entries left out) as id, type and pattern only, in
+// one bounded read. The Postgres repository has it.
+type addressPatternLister interface {
+	ListAddressPatterns(ctx context.Context, tenantID shared.ID, limit int) ([]scopedom.AddressPattern, error)
+}
+
+// providerEntriesAll finds the tenant's entries (every status) on a
+// provider's shared addresses, reading at most maxProviderScan candidates.
+// Program entries are another organization's scope and never listed.
+func (s *Service) providerEntriesAll(ctx context.Context, tenantID string) ([]filterEntry, error) {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
+	var out []filterEntry
+	if l, ok := s.targetRepo.(addressPatternLister); ok {
+		rows, err := l.ListAddressPatterns(ctx, tid, maxProviderScan)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range rows {
+			if r, ok := scopedom.SharedProviderEntry(p.TargetType, p.Pattern); ok {
+				out = append(out, filterEntry{id: p.ID.String(), r: r})
+			}
+		}
+		return out, nil
+	}
+	// A repository without the narrow read: page through the entries.
 	const size = 100
-	var out []providerEntry
 	read := 0
 	for page := 1; read < maxProviderScan; page++ {
 		res, err := s.targetRepo.List(ctx, scopedom.TargetFilter{TenantID: &tenantID}, pagination.New(page, size))
@@ -48,7 +77,7 @@ func (s *Service) providerEntriesAll(ctx context.Context, tenantID string) ([]pr
 				continue
 			}
 			if r, ok := scopedom.SharedProviderEntry(t.TargetType(), t.Pattern()); ok {
-				out = append(out, providerEntry{t: t, r: r})
+				out = append(out, filterEntry{id: t.ID().String(), r: r})
 			}
 		}
 		if len(res.Data) < size || (res.Total > 0 && int64(read) >= res.Total) {
@@ -69,7 +98,7 @@ func (s *Service) ProviderEntryIDs(ctx context.Context, tenantID, provider strin
 	var ids []string
 	for _, e := range all {
 		if e.r.Provider == provider {
-			ids = append(ids, e.t.ID().String())
+			ids = append(ids, e.id)
 		}
 	}
 	return ids, nil

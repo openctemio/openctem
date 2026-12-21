@@ -39,6 +39,7 @@ const (
 // Tracker field ids and attributes the coverage rules name.
 const (
 	summaryField     = "summary"
+	summaryName      = "Summary"
 	descriptionField = "description"
 	taskTitleAttr    = "task.title"
 	findingTitleAttr = "finding.title"
@@ -63,10 +64,10 @@ type FieldState struct {
 	// data level blocks (ReasonMinimized).
 	Reason string `json:"reason,omitempty"`
 	Attr   string `json:"attr,omitempty"`
-	// Suggestion is a row that would cover a field that needs the admin,
-	// when its name and type make the meaning clear. It never uses an
-	// attribute the data level blocks.
-	Suggestion *Row `json:"suggestion,omitempty"`
+	// Suggestion would cover the field: for one that needs the admin when
+	// its name and type make the meaning clear, for an optional one only when
+	// strong. It never uses an attribute the data level blocks.
+	Suggestion *Suggestion `json:"suggestion,omitempty"`
 }
 
 // CleanName is a tracker name as shown and compared: NFC-normalised, with
@@ -129,11 +130,16 @@ func FieldStates(kind ObjectKind, s Spec, meta ProjectMeta) []FieldState {
 		default:
 			st.State = FieldOptional
 		}
-		if st.State == FieldNeedsYou {
-			if sug, ok := suggestFor(kind, f, level); ok {
-				sug.ID, sug.Suggested = "suggest-"+f.ID, true
+		// Every field that is not covered well gets a suggestion: always when
+		// it needs the admin, and for optional fields or a Jira default only
+		// when the suggestion is strong ("worth adding").
+		offer := st.State == FieldNeedsYou ||
+			(!written && (st.State == FieldOptional || st.Auto == AutoJiraDefault))
+		if offer && f.ID != "parent" {
+			if sug, ok := Suggest(kind, f, level); ok && (st.State == FieldNeedsYou || sug.Strong) {
+				sug.Row.ID, sug.Row.Suggested = "suggest-"+f.ID, true
 				if st.RowID != "" {
-					sug.ID = st.RowID // replaces the blocked row
+					sug.Row.ID = st.RowID // replaces the blocked row
 				}
 				st.Suggestion = &sug
 			}

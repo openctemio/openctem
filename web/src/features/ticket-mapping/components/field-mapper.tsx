@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -40,11 +40,13 @@ import {
   newRowId,
   rowFor,
   shapeOf,
+  fieldGroup,
   sortFieldsByState,
   templateSnippets,
 } from '../lib/mapping-utils'
 import { issueText } from '../lib/issue-text'
 import { renderSample } from '../lib/template-sample'
+import { SuggestionLine } from './suggestion-line'
 import type {
   CatalogView,
   Direction,
@@ -70,6 +72,8 @@ interface Props {
   readOnly: boolean
   /** Maps a field that needs the admin (its suggestion, else pick a source). */
   onMapField?: (fieldId: string) => void
+  /** The admin picks the source of a field instead of the suggestion. */
+  onPickField?: (fieldId: string) => void
   onSuggest?: () => void
   /** A field the admin chose to map (from the problems list): the next
    *  attribute picked on the left is connected to it. */
@@ -114,6 +118,7 @@ function FieldStateCell({
 }) {
   const { t } = useTranslation()
   if (!state || state.state === 'optional') return null
+  if (state.state === 'needs_you' && state.suggestion) return null
   if (state.state === 'needs_you') {
     return onMap && !readOnly ? (
       <Button
@@ -184,6 +189,7 @@ export function FieldMapper({
   issues,
   readOnly,
   onMapField,
+  onPickField,
   onSuggest,
   targetFieldId,
   onTargetDone,
@@ -353,75 +359,103 @@ export function FieldMapper({
             </p>
           )}
           <ul className="max-h-80 overflow-y-auto p-2">
-            {shownFields.map((f) => {
+            {shownFields.map((f, idx) => {
               const st = stateById.get(f.id)
               const needsYou = st?.state === 'needs_you'
+              const grp = fieldGroup(st)
+              const header =
+                fieldStates &&
+                fieldStates.length > 0 &&
+                (idx === 0 || fieldGroup(stateById.get(shownFields[idx - 1].id)) !== grp)
+              // Needs you: always the suggestion; optional or a Jira default:
+              // only a strong one ("worth adding").
+              const sug =
+                st?.suggestion &&
+                (needsYou || grp === 'worth_adding' || st.auto === 'tracker_default')
+                  ? st.suggestion
+                  : undefined
               return (
-                <li
-                  key={f.id}
-                  className={cn(
-                    'group flex items-center justify-between gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted',
-                    needsYou && 'bg-destructive/5'
+                <Fragment key={f.id}>
+                  {header && (
+                    <li className="px-2 pb-1 pt-3 text-xs font-medium text-muted-foreground first:pt-1">
+                      {t(`ticketMapping.group.${grp}`, grp)}
+                    </li>
                   )}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    const p = e.dataTransfer.getData('text/x-openctem-attr')
-                    if (p) connect(p, f)
-                  }}
-                >
-                  <button
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => pickedAttr && connect(pickedAttr, f)}
+                  <li
                     className={cn(
-                      'flex min-w-0 flex-1 items-center gap-2 py-0.5 text-start',
-                      pickedAttr && 'cursor-copy'
+                      'group flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md px-2 py-1 text-sm hover:bg-muted',
+                      needsYou && 'bg-destructive/5'
                     )}
-                    title={f.id}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      const p = e.dataTransfer.getData('text/x-openctem-attr')
+                      if (p) connect(p, f)
+                    }}
                   >
-                    <FieldIcon field={f} />
-                    <span className={cn('truncate', needsYou && 'text-destructive')}>
-                      {st?.name || f.name}
-                    </span>
-                    {f.required && (
-                      <Asterisk
-                        className="h-3 w-3 shrink-0 text-muted-foreground"
-                        aria-label={t('ticketMapping.fields.required', 'required')}
+                    <button
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() => pickedAttr && connect(pickedAttr, f)}
+                      className={cn(
+                        'flex min-w-0 flex-1 items-center gap-2 py-0.5 text-start',
+                        pickedAttr && 'cursor-copy'
+                      )}
+                      title={f.id}
+                    >
+                      <FieldIcon field={f} />
+                      <span className={cn('truncate', needsYou && 'text-destructive')}>
+                        {st?.name || f.name}
+                      </span>
+                      {f.required && (
+                        <Asterisk
+                          className="h-3 w-3 shrink-0 text-muted-foreground"
+                          aria-label={t('ticketMapping.fields.required', 'required')}
+                        />
+                      )}
+                      <span className="hidden truncate font-mono text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 sm:inline">
+                        {f.id}
+                      </span>
+                    </button>
+                    <span className="flex shrink-0 items-center gap-1">
+                      {(f.allowed_values?.length ?? 0) > 0 && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Badge variant="secondary">
+                              {t('ticketMapping.fields.values', '{n} values', {
+                                n: f.allowed_values?.length ?? 0,
+                              })}
+                            </Badge>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">
+                            {(f.allowed_values ?? [])
+                              .slice(0, 20)
+                              .map((v) => v.name)
+                              .join(', ')}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      <FieldStateCell
+                        state={st}
+                        readOnly={readOnly}
+                        onMap={onMapField ? () => onMapField(f.id) : undefined}
+                        onAccept={() => {
+                          if (st?.row_id) acceptRow(st.row_id)
+                          else if (st?.auto === 'title') acceptTitle(f)
+                        }}
                       />
-                    )}
-                    <span className="hidden truncate font-mono text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 sm:inline">
-                      {f.id}
                     </span>
-                  </button>
-                  <span className="flex shrink-0 items-center gap-1">
-                    {(f.allowed_values?.length ?? 0) > 0 && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Badge variant="secondary">
-                            {t('ticketMapping.fields.values', '{n} values', {
-                              n: f.allowed_values?.length ?? 0,
-                            })}
-                          </Badge>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs">
-                          {(f.allowed_values ?? [])
-                            .slice(0, 20)
-                            .map((v) => v.name)
-                            .join(', ')}
-                        </TooltipContent>
-                      </Tooltip>
+                    {sug && (
+                      <div className="w-full ps-6">
+                        <SuggestionLine
+                          suggestion={sug}
+                          readOnly={readOnly}
+                          onAccept={onMapField ? () => onMapField(f.id) : undefined}
+                          onChange={onPickField ? () => onPickField(f.id) : undefined}
+                        />
+                      </div>
                     )}
-                    <FieldStateCell
-                      state={st}
-                      readOnly={readOnly}
-                      onMap={onMapField ? () => onMapField(f.id) : undefined}
-                      onAccept={() => {
-                        if (st?.row_id) acceptRow(st.row_id)
-                        else if (st?.auto === 'title') acceptTitle(f)
-                      }}
-                    />
-                  </span>
-                </li>
+                  </li>
+                </Fragment>
               )
             })}
             {shownFields.length === 0 && (

@@ -33,6 +33,8 @@ export const ALL_FINDING_SOURCES: FindingSource[] = [
   'pentest',
   'bug_bounty',
   'red_team',
+  'audit',
+  'incident',
   'external',
   'threat_intel',
   'vendor',
