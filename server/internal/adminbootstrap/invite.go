@@ -78,7 +78,7 @@ func Invite(ctx context.Context, db *sql.DB, o InviteOptions, out io.Writer) err
 		return fmt.Errorf("looking up %s: %w", o.Email, err)
 	}
 	if exists {
-		return fmt.Errorf("an account or administrator with email %s already exists. A platform administrator gets a new, dedicated account: use another email", o.Email)
+		return fmt.Errorf("%s already has an account or is already an administrator. A platform administrator uses a separate account, so a stolen everyday login cannot run the platform. Use another address for the same person, such as name+admin@company.com", o.Email)
 	}
 	userID := uuid.New().String()
 	if _, err := tx.ExecContext(ctx, `

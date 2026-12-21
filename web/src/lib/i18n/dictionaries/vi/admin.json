@@ -881,6 +881,7 @@
   "admin.createAdminDialog.createFailed": "Không thể tạo quản trị viên",
   "admin.createAdminDialog.done": "Xong",
   "admin.createAdminDialog.email": "Email",
+  "admin.createAdminDialog.emailHint": "Dùng địa chỉ chưa có tài khoản, ví dụ ten+admin@congty.com.",
   "admin.createAdminDialog.invitationLink": "Liên kết mời",
   "admin.createAdminDialog.invitationLinkShownOnce": "Nền tảng này không gửi được email. Chỉ đưa liên kết này cho quản trị viên mới. Liên kết chỉ hiện một lần, chỉ dùng một lần và hết hạn sau 24 giờ.",
   "admin.createAdminDialog.invitationNotSent": "Đã thêm quản trị viên nhưng không gửi được email mời. Họ có thể dùng Quên mật khẩu ở trang đăng nhập.",

@@ -321,3 +321,35 @@ describe('ConfirmSample', () => {
     expect(screen.queryByText(/more/)).toBeNull()
   })
 })
+
+describe('ConfirmDialog consequences and the Audited mark', () => {
+  it('lists the consequences inside the description', () => {
+    renderDialog({ consequences: ['Sessions end', 'API keys suspended'] })
+    const list = screen.getByTestId('confirm-consequences')
+    expect(list.querySelectorAll('li')).toHaveLength(2)
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      expect.stringContaining('Sessions end')
+    )
+  })
+
+  it('warns in development past three consequences and still shows them all', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    renderDialog({ consequences: ['a', 'b', 'c', 'd'] })
+    expect(screen.getByTestId('confirm-consequences').querySelectorAll('li')).toHaveLength(4)
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('shows no mark and no list by default', () => {
+    renderDialog()
+    expect(screen.queryByTestId('confirm-audited')).toBeNull()
+    expect(screen.queryByTestId('confirm-consequences')).toBeNull()
+  })
+
+  it('shows the Audited mark, with a custom tooltip read to screen readers', () => {
+    renderDialog({ audited: 'Recorded in the admin audit log. Other administrators are e-mailed.' })
+    const mark = screen.getByTestId('confirm-audited')
+    expect(mark).toHaveTextContent('Audited')
+    expect(mark).toHaveTextContent('Other administrators are e-mailed.')
+  })
+})

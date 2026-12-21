@@ -483,6 +483,23 @@ func (i *Integration) SetDisabledByUser(at time.Time) {
 	i.updatedAt = time.Now()
 }
 
+// StatusCodeDisconnectedKeepHistory is the status code of a tracker
+// connection that was disconnected with "Disconnect and keep history": it is
+// off, its credentials are gone, and the issue links it made stay as
+// read-only history.
+const StatusCodeDisconnectedKeepHistory = "INTEGRATION_DISCONNECTED_KEEP_HISTORY"
+
+// DisconnectKeepHistory turns the connection off for good and drops its
+// stored credentials, so nothing can reach the tracker with it again until
+// new credentials are saved. Its links and settings are kept.
+func (i *Integration) DisconnectKeepHistory(at time.Time) {
+	i.status = StatusDisabled
+	i.statusMessage = "Disconnected at " + at.UTC().Format(time.RFC3339) + "; issue links kept as history"
+	i.statusCode = StatusCodeDisconnectedKeepHistory
+	i.credentialsEncrypted = ""
+	i.updatedAt = time.Now()
+}
+
 // RestoreStatusCode sets the stored failure code when the integration is
 // read back from storage.
 func (i *Integration) RestoreStatusCode(code string) { i.statusCode = code }

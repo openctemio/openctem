@@ -110,6 +110,7 @@ func TestScopeBulkRoutes_TakeTheScopeCheckBudget_DB(t *testing.T) {
 		{"actions", http.MethodPost, "/api/v1/scope/targets/bulk/actions", `{"action":"add_tags","tags":["x"],"target_ids":["` + shared.NewID().String() + `"]}`},
 		{"providers", http.MethodGet, "/api/v1/scope/targets/providers", ""},
 		{"provider filter", http.MethodGet, "/api/v1/scope/targets/?provider=nobody", ""},
+		{"entry preview", http.MethodPost, "/api/v1/scope/targets/preview", `{"target_type":"domain","pattern":"*.example.com"}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
