@@ -216,7 +216,7 @@ func (h *MCPHandler) toolSearchAssets(ctx context.Context, tenantID string, raw 
 	if spec, err = withMCPFilter(ctx, tenantID, querylang.Assets, assetlist.Fields, spec, a.Filter); err != nil {
 		return nil, err
 	}
-	caller := asset.ListCaller{TenantID: tenantID, UserID: actingUser(ctx), IsAdmin: false, APIKey: middleware.ReadsOnOwnScope(ctx)}
+	caller := asset.ListCaller{TenantID: tenantID, UserID: actingUser(ctx), IsAdmin: callerIsAdmin(ctx), APIKey: middleware.ReadsOnOwnScope(ctx)}
 	res, err := h.assets.ListAssetsWhere(ctx, caller, asset.ListQuery{Spec: spec})
 	if err != nil {
 		return nil, filterInputError(err)
@@ -395,7 +395,7 @@ func (h *MCPHandler) resolveAssetRef(ctx context.Context, tenantID, id, name str
 		return "", nil, toolInputError{"asset_id or name is required"}
 	}
 	res, err := h.assets.ListAssets(ctx, asset.ListAssetsInput{
-		TenantID: tenantID, ActingUserID: actingUser(ctx), IsAdmin: false, Name: name, Page: 1, PerPage: mcpMaxLimit,
+		TenantID: tenantID, ActingUserID: actingUser(ctx), IsAdmin: callerIsAdmin(ctx), Name: name, Page: 1, PerPage: mcpMaxLimit,
 	})
 	if err != nil {
 		return "", nil, err
