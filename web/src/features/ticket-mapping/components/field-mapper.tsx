@@ -373,7 +373,7 @@ export function FieldMapper({
                 onValueChange={(v) => setFieldShow(v as FieldGroup | 'all')}
               >
                 <SelectTrigger
-                  className="w-full sm:w-44"
+                  className="w-full sm:w-fit"
                   aria-label={t('ticketMapping.fields.show', 'Show')}
                 >
                   <SelectValue />
