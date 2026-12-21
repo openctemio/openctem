@@ -244,6 +244,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	adminConsoleSvc.SetInvitationMailer(adminInvitationMailer{email: svc.Email})
 	adminConsoleSvc.SetRosterChangeNotifier(rosterChangeMailer{email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
+	// Promoting an existing account (docs/architecture/admin-promotion.md):
+	// the console pool writes the promotions; on a tenant-only plane the app
+	// pool may change only their status (the account's answer).
+	adminConsoleSvc.SetPromotions(postgres.NewAdminPromotionRepository(adminDBOf(repos, deps.DB)),
+		adminAccountDirectory{auth: svc.Auth}, adminPromotionMailer{email: svc.Email})
 	// Recovery codes and the console MFA policy need only the factor store;
 	// security keys (RFC-078) also need the console origin as relying party.
 	if repos.AdminFactor != nil && repos.PlatformSetting != nil {
@@ -942,6 +947,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Searching and opening accounts: generous for a person, a wall for a script.
 		AdminDirectoryReadLimiter: middleware.NewAdminMappingRateLimiter(middleware.AdminMappingRateLimitConfig{WriteRequestsPerMin: 120}, log),
 		AdminConsole:              handler.NewAdminConsoleHandler(adminConsoleSvc, cfg.Auth.CookieSecure, log).WithApprovals(adminApprovals),
+		AccountPromotion:          handler.NewAccountPromotionHandler(adminConsoleSvc, log),
 		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
 		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
 			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
@@ -964,7 +970,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminMappingRateLimiter: middleware.NewAdminMappingRateLimiter(middleware.DefaultAdminMappingRateLimitConfig(), log),
 
 		// Admin Management (CRUD for admin users, audit logs, and target mappings)
-		AdminUser:          handler.NewAdminUserHandler(repos.Admin, log).WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals),
+		AdminUser:          handler.NewAdminUserHandler(repos.Admin, log).WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals).WithPromotions(adminConsoleSvc),
 		AdminAudit:         handler.NewAdminAuditHandler(repos.AdminAuditLog, log),
 		AdminTargetMapping: handler.NewAdminTargetMappingHandler(repos.TargetMapping, log),
 

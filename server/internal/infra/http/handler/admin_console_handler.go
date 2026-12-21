@@ -87,11 +87,17 @@ type AdminLoginResponse struct {
 	// Methods lists the second factors this administrator may use, in order
 	// of preference: webauthn, totp, recovery_code.
 	Methods []string `json:"methods,omitempty"`
+	// AccountCodeRequired (enrolment of an administrator promoted from an
+	// existing account): send account_code with the code on POST /auth/mfa.
+	AccountCodeRequired bool `json:"account_code_required,omitempty"`
 }
 
 // AdminMFARequest is the TOTP step.
 type AdminMFARequest struct {
 	Code string `json:"code"`
+	// AccountCode is a fresh code from the account's own authenticator app,
+	// needed only for the first enrolment of a promoted administrator.
+	AccountCode string `json:"account_code,omitempty"`
 }
 
 // AdminProvisionRequest makes someone a platform administrator.
@@ -222,7 +228,7 @@ func (h *AdminConsoleHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// the count an attacker is building against the address (the entries decay
 	// with LoginFailureWindow).
 	h.setCookie(w, middleware.AdminMFACookie, res.PendingToken, adminAuthPath, int(admin.PendingMFATTL.Seconds()), true)
-	writeJSON(w, http.StatusOK, AdminLoginResponse{Status: string(res.Status), OTPAuthURI: res.OTPAuthURI, Secret: res.Secret, Methods: res.Methods})
+	writeJSON(w, http.StatusOK, AdminLoginResponse{Status: string(res.Status), OTPAuthURI: res.OTPAuthURI, Secret: res.Secret, Methods: res.Methods, AccountCodeRequired: res.AccountCodeRequired})
 }
 
 // Provision handles POST /api/v1/admin/administrators (super admin).
@@ -297,7 +303,10 @@ func (h *AdminConsoleHandler) Provision(w http.ResponseWriter, r *http.Request) 
 		case errors.Is(err, adminconsole.ErrInvitationNeedsEmail):
 			writeInvitationNeedsEmail(w)
 		case errors.Is(err, admin.ErrEmailHasAccount):
-			apierror.Conflict("This email already has an account. A platform administrator uses a separate account, so a stolen everyday login cannot run the platform. Use another address for the same person, such as name+admin@company.com.").WriteJSON(w)
+			// The console offers to promote the existing account instead
+			// (admin_promotion_handler.go); the code tells it when.
+			apierror.New(http.StatusConflict, CodeEmailHasAccount,
+				"This email already has an account. A platform administrator uses a separate account, so a stolen everyday login cannot run the platform. Use another address for the same person, such as name+admin@company.com.").WriteJSON(w)
 		case shared.IsValidation(err):
 			apierror.BadRequest(sanitizeLogField(err.Error())).WriteJSON(w)
 		default:
@@ -382,8 +391,13 @@ func (h *AdminConsoleHandler) VerifyMFA(w http.ResponseWriter, r *http.Request) 
 	if c, err := r.Cookie(middleware.AdminMFACookie); err == nil {
 		pending = c.Value
 	}
-	token, a, err := h.svc.VerifyMFA(r.Context(), pending, req.Code, clientInfo(r))
+	token, a, err := h.svc.VerifyMFAWithAccountCode(r.Context(), pending, req.Code, req.AccountCode, clientInfo(r))
 	if err != nil {
+		if errors.Is(err, admin.ErrPromotionAccountCodeRequired) {
+			apierror.New(http.StatusBadRequest, CodeAccountCodeRequired,
+				"Also enter a code from the authenticator app of your account.").WriteJSON(w)
+			return
+		}
 		if errors.Is(err, admin.ErrInvalidMFACode) {
 			apierror.Unauthorized("Invalid or expired verification code").WriteJSON(w)
 			return

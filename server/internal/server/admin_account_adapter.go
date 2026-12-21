@@ -9,6 +9,7 @@ import (
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 )
 
 // adminAccountDirectory lets the admin console (RFC-022) check an account's
@@ -53,6 +54,80 @@ func (d adminAccountDirectory) CreateInvitedAccount(ctx context.Context, email, 
 		return shared.ID{}, adminconsole.Invitation{}, err
 	}
 	return acc.User.ID(), adminconsole.Invitation{Token: acc.SetupToken, ExpiresAt: acc.ExpiresAt}, nil
+}
+
+var _ adminconsole.PromotionAccounts = adminAccountDirectory{}
+
+func toPromotionAccount(u *userdom.User, twoStep bool) *adminconsole.PromotionAccount {
+	return &adminconsole.PromotionAccount{
+		UserID: u.ID(), Email: u.Email(), Name: u.Name(),
+		CanSignIn: u.CanLogin(), EmailVerified: u.EmailVerified(), TwoStepOn: twoStep,
+	}
+}
+
+func (d adminAccountDirectory) PromotionAccountByEmail(ctx context.Context, email string) (*adminconsole.PromotionAccount, error) {
+	u, twoStep, err := d.auth.PromotionAccountByEmail(ctx, email)
+	if err != nil {
+		if shared.IsNotFound(err) {
+			return nil, admin.ErrPromotionNoAccount
+		}
+		return nil, err
+	}
+	return toPromotionAccount(u, twoStep), nil
+}
+
+func (d adminAccountDirectory) PromotionAccountByID(ctx context.Context, userID shared.ID) (*adminconsole.PromotionAccount, error) {
+	u, twoStep, err := d.auth.PromotionAccountByID(ctx, userID)
+	if err != nil {
+		if shared.IsNotFound(err) {
+			return nil, admin.ErrPromotionNoAccount
+		}
+		return nil, err
+	}
+	return toPromotionAccount(u, twoStep), nil
+}
+
+// VerifyAccountCode checks a fresh code from the account's own authenticator
+// app (auth.VerifyFreshTOTP: a code once, never a password or a recovery
+// code, a wrong one counts toward the account lockout).
+func (d adminAccountDirectory) VerifyAccountCode(ctx context.Context, userID shared.ID, code string) error {
+	err := d.auth.VerifyFreshTOTP(ctx, userID.String(), code)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, authapp.ErrTOTPNotEnrolled):
+		return admin.ErrPromotionNeedsTwoStep
+	case errors.Is(err, authapp.ErrAccountLocked):
+		return admin.ErrAccountLocked
+	default:
+		return admin.ErrInvalidMFACode
+	}
+}
+
+// adminPromotionMailer e-mails the accept link of a promotion through the
+// platform's system SMTP.
+type adminPromotionMailer struct {
+	email *authapp.EmailService
+}
+
+var _ adminconsole.PromotionMailer = adminPromotionMailer{}
+
+func (m adminPromotionMailer) CanDeliver(context.Context) bool {
+	return m.email != nil && m.email.CanDeliverSystem()
+}
+
+func (m adminPromotionMailer) PromotionURL(token string) string {
+	if m.email == nil {
+		return ""
+	}
+	return m.email.AdminPromotionURL(token)
+}
+
+func (m adminPromotionMailer) SendAdminPromotion(ctx context.Context, email, name, requestedBy string, role admin.AdminRole, token string, expiresIn time.Duration) error {
+	if m.email == nil {
+		return errors.New("platform e-mail is not available")
+	}
+	return m.email.SendAdminPromotionEmail(ctx, email, name, requestedBy, adminconsole.RoleLabel(role), token, time.Now().Add(expiresIn))
 }
 
 // adminInvitationMailer delivers a new administrator's set-password link

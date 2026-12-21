@@ -76,6 +76,11 @@ var tenantlessRoutes = []string{
 	"GET /api/v1/me/ownership-invitations",
 	"POST /api/v1/me/ownership-invitations/{id}/accept",
 	"POST /api/v1/me/ownership-invitations/{id}/decline",
+	// A promotion to platform administrator addressed to this account (a
+	// platform administrator may belong to no organization).
+	"GET /api/v1/me/admin-promotion",
+	"POST /api/v1/me/admin-promotion/accept",
+	"POST /api/v1/me/admin-promotion/decline",
 	// Session: step-up and sign-out.
 	"GET /api/v1/auth/step-up",
 	"POST /api/v1/auth/step-up",

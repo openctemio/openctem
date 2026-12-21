@@ -53,6 +53,9 @@ type AdminIdPCallbackResponse struct {
 	// Methods lists the second factors this administrator may use, in order
 	// of preference (webauthn, totp, recovery_code).
 	Methods []string `json:"methods,omitempty"`
+	// AccountCodeRequired (enrolment of an administrator promoted from an
+	// existing account): send account_code with the code on POST /auth/mfa.
+	AccountCodeRequired bool `json:"account_code_required,omitempty"`
 }
 
 // PlatformIdPRequest configures the administrators' identity provider. An
@@ -203,7 +206,7 @@ func (h *AdminConsoleHandler) IdPCallback(w http.ResponseWriter, r *http.Request
 	h.setCookie(w, middleware.AdminMFACookie, res.Second.PendingToken, adminAuthPath, int(admin.PendingMFATTL.Seconds()), true)
 	writeJSON(w, http.StatusOK, AdminIdPCallbackResponse{
 		Status: string(res.Status), OTPAuthURI: res.Second.OTPAuthURI, Secret: res.Second.Secret,
-		Methods: res.Second.Methods,
+		Methods: res.Second.Methods, AccountCodeRequired: res.Second.AccountCodeRequired,
 	})
 }
 

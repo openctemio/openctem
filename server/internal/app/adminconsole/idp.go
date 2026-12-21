@@ -563,7 +563,9 @@ func (s *Service) CompleteIdPLogin(ctx context.Context, cookieState, state, code
 		return &IdPLoginResult{Status: second.Status, Second: second, Admin: a}, nil
 	}
 
-	if note, ok := trustedIdPMFA(p, claims); ok && !s.webAuthnOverridesIdPMFA(ctx, a) {
+	// For an administrator promoted from an existing account the IdP's MFA
+	// never replaces the console second factor (promotion.go).
+	if note, ok := trustedIdPMFA(p, claims); ok && !s.webAuthnOverridesIdPMFA(ctx, a) && !s.promotedOrUnknown(ctx, a) {
 		token, err := s.openVerifiedSession(ctx, a, admin.AuthMethodIdP, client, "identity provider; second factor by the IdP ("+note+")")
 		if err != nil {
 			return nil, err
@@ -607,6 +609,12 @@ func (s *Service) matchAdmin(ctx context.Context, p *admin.PlatformIdP, claims *
 		return nil, false, s.failIdP(ctx, idpFailure{reason: "identity without a subject", email: email}, client)
 	}
 	a, err = s.admins.GetByEmail(ctx, email)
+	if admin.IsAdminNotFound(err) && s.promotions != nil {
+		// An account that accepted a promotion becomes an administrator on
+		// its first console sign-in (promotion.go).
+		s.linkAcceptedPromotions(ctx, nil)
+		a, err = s.admins.GetByEmail(ctx, email)
+	}
 	if err != nil {
 		if admin.IsAdminNotFound(err) {
 			return nil, false, s.failIdP(ctx, idpFailure{reason: "no administrator for this identity (no JIT creation)", email: email}, client)
