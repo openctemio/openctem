@@ -1988,6 +1988,10 @@ func newAssetAttributionHandler(repos *Repositories, svc *Services, log *logger.
 		h.SetScopeReader(svc.ActiveGate)       // scope_status, covered_by (RFC-054 §6.6)
 		h.SetCertificateReader(svc.ActiveGate) // certificate standing (RFC-054 §19)
 	}
+	if svc.Scope != nil {
+		// excluded: the match a scan applies (values, resolved addresses).
+		h.SetExclusionReader(easmapp.NewAssetExclusions(svc.Scope, repos.Attribution))
+	}
 	if svc.Audit != nil {
 		h.SetAuditService(svc.Audit)
 	}

@@ -647,7 +647,9 @@ The review queue already exists (RFC-036 §6.10); the web uses it as the
   (`in_scope`, `out_of_scope`, `internal` for zone-gated names,
   `not_applicable` for repositories and cloud resources) and `covered_by`
   (as above); `active_checks_allowed` / `active_checks_blocked_by` use the
-  same gate, with `blocked_code` (a §6.5 code).
+  same gate, with `blocked_code` (a §6.5 code). An asset an active scope
+  exclusion covers answers `scope_status: "excluded"` with `blocked_code`
+  `excluded` and `active_checks_allowed: false`, matched as a scan matches it.
 - **`GET /api/v1/attack-surface/stats`**: every count uses §4.4;
   `recent_changes[]` items add `asset_id`, `attribution_state`
   (`confirmed`, `needs_review`, `candidate`, `dependency`, `monitor_only`,
