@@ -244,6 +244,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	adminConsoleSvc.SetInvitationMailer(adminInvitationMailer{email: svc.Email})
 	adminConsoleSvc.SetRosterChangeNotifier(rosterChangeMailer{email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
+	// Promoting an existing account (docs/architecture/admin-promotion.md):
+	// the console pool writes the promotions; on a tenant-only plane the app
+	// pool may change only their status (the account's answer).
+	adminConsoleSvc.SetPromotions(postgres.NewAdminPromotionRepository(adminDBOf(repos, deps.DB)),
+		adminAccountDirectory{auth: svc.Auth}, adminPromotionMailer{email: svc.Email})
 	// Recovery codes and the console MFA policy need only the factor store;
 	// security keys (RFC-078) also need the console origin as relying party.
 	if repos.AdminFactor != nil && repos.PlatformSetting != nil {
@@ -671,7 +676,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Core
 		Asset:  assetHandler,
 		Tenant: tenantHandler,
-		User:   newUserHandler(svc, repos, v, log),
+		User:   newUserHandler(svc, repos, adminConsoleSvc, v, log),
 		Audit:  handler.NewAuditHandler(svc.Audit, v, log).SetDataScope(svc.DataScope),
 
 		// Assets & Components
@@ -943,6 +948,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Searching and opening accounts: generous for a person, a wall for a script.
 		AdminDirectoryReadLimiter: middleware.NewAdminMappingRateLimiter(middleware.AdminMappingRateLimitConfig{WriteRequestsPerMin: 120}, log),
 		AdminConsole:              handler.NewAdminConsoleHandler(adminConsoleSvc, cfg.Auth.CookieSecure, log).WithApprovals(adminApprovals),
+		AccountPromotion:          handler.NewAccountPromotionHandler(adminConsoleSvc, log),
 		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
 		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
 			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
@@ -965,7 +971,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminMappingRateLimiter: middleware.NewAdminMappingRateLimiter(middleware.DefaultAdminMappingRateLimitConfig(), log),
 
 		// Admin Management (CRUD for admin users, audit logs, and target mappings)
-		AdminUser:          handler.NewAdminUserHandler(repos.Admin, log).WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals),
+		AdminUser:          handler.NewAdminUserHandler(repos.Admin, log).WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals).WithPromotions(adminConsoleSvc),
 		AdminAudit:         handler.NewAdminAuditHandler(repos.AdminAuditLog, log),
 		AdminTargetMapping: handler.NewAdminTargetMappingHandler(repos.TargetMapping, log),
 
@@ -1075,6 +1081,15 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		attentionSuggestions = svc.RelationshipSuggestion
 	}
 	handlers.Asset.SetAttentionSources(attentionSuggestions, handlers.AdminDedup, svc.ModuleGate)
+	// Owner confirmation answers: stored by the confirmation store, checked
+	// against the caller's data scope, audited, and a "not mine" tells the
+	// owners and administrators.
+	ownerConfirmation := assetapp.NewOwnerConfirmationService(postgres.NewOwnerConfirmationRepository(deps.DB), svc.DataScope, log)
+	ownerConfirmation.SetAudit(svc.Audit)
+	if repos.MemberLifecycle != nil && svc.Notification != nil {
+		ownerConfirmation.SetNotifications(repos.MemberLifecycle, svc.Notification)
+	}
+	handlers.Asset.SetOwnerConfirmation(ownerConfirmation)
 
 	if svc.SSO != nil {
 		handlers.SSO = handler.NewSSOHandler(svc.SSO, log)
@@ -2172,7 +2187,7 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if repos.CIRun == nil || svc.Ingest == nil {
 		return nil
 	}
-	verifier := oidc.NewClient(httpsec.SafeHTTPClient(10*time.Second), func(raw string) error {
+	verifier := oidc.NewClient(httpsec.SafeHTTPClient(10*time.Second, httpsec.ForClass(httpsec.ClassIdentity)), func(raw string) error {
 		_, err := httpsec.ValidateURL(raw)
 		return err
 	})
@@ -2535,8 +2550,9 @@ func byIDGuardAsserter(svc *Services) middleware.DataScopeAsserter {
 }
 
 // newUserHandler builds the user handler with self-service account deletion.
-func newUserHandler(svc *Services, repos *Repositories, v *validator.Validator, log *logger.Logger) *handler.UserHandler {
+func newUserHandler(svc *Services, repos *Repositories, console *adminconsole.Service, v *validator.Validator, log *logger.Logger) *handler.UserHandler {
 	h := handler.NewUserHandler(svc.User, svc.Tenant, v, log)
+	h.SetAdminPromotionExpiry(console.PendingPromotionExpiry)
 	if svc.AccountDeletion != nil {
 		h.SetAccountDeletion(svc.AccountDeletion)
 	}

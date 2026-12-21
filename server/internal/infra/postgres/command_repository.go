@@ -55,8 +55,9 @@ func NewCommandRepository(db *DB) *CommandRepository {
 
 // Create persists a new command.
 func (r *CommandRepository) Create(ctx context.Context, cmd *command.Command) error {
-	// The one point every command is created through: a web job gets its
-	// web scope here, or is refused, whatever path built it.
+	// Every command is created here or in CreateBatch, both through the
+	// guard: a web job gets its web scope, or is refused, whatever path
+	// built it.
 	if err := r.guardCreate(ctx, cmd); err != nil {
 		return err
 	}
@@ -66,50 +67,9 @@ func (r *CommandRepository) Create(ctx context.Context, cmd *command.Command) er
 		r.releaseGuard(ctx, cmd)
 		return err
 	}
-	query := `
-		INSERT INTO commands (
-			id, tenant_id, sensor_id, type, priority, payload,
-			status, error_message,
-			created_at, expires_at, acknowledged_at, started_at, completed_at,
-			result, scheduled_at, schedule_id, scan_run_step_id,
-			is_platform_job,
-			auth_token_hash, auth_token_prefix, auth_token_expires_at,
-			queue_priority, queued_at, dispatch_attempts, scan_zone_id,
-			host_keys, dispatch_gate, instance_scan_zone_id
-		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
-	`
-
-	_, err := r.db.ExecContext(ctx, query,
-		cmd.ID.String(),
-		cmd.TenantID.String(),
-		nullIDString(cmd.SensorID),
-		string(cmd.Type),
-		string(cmd.Priority),
-		cmd.Payload,
-		string(cmd.Status),
-		cmd.ErrorMessage,
-		cmd.CreatedAt,
-		nullTime(cmd.ExpiresAt),
-		nullTime(cmd.AcknowledgedAt),
-		nullTime(cmd.StartedAt),
-		nullTime(cmd.CompletedAt),
-		nullJSON(cmd.Result),
-		nullTime(cmd.ScheduledAt),
-		nullIDString(cmd.ScheduleID),
-		nullIDString(cmd.StepRunID),
-		cmd.IsPlatformJob,
-		nullString(cmd.AuthTokenHash),
-		nullString(cmd.AuthTokenPrefix),
-		nullTime(cmd.AuthTokenExpiresAt),
-		cmd.QueuePriority,
-		nullTime(cmd.QueuedAt),
-		cmd.DispatchAttempts,
-		nullIDString(cmd.ScanZoneID),
-		hostKeysArg(cmd.HostKeys),
-		dispatchGateArg(cmd.DispatchGate),
-		nullIDString(cmd.InstanceScanZoneID),
-	)
+	query := `INSERT INTO commands (` + commandInsertColumns + `)
+		VALUES (` + placeholderRow(1, commandInsertColumnCount) + `)`
+	_, err := r.db.ExecContext(ctx, query, commandInsertArgs(cmd, cmd.TenantID)...)
 
 	if err != nil {
 		r.releaseGuard(ctx, cmd)
@@ -1395,25 +1355,6 @@ func (r *CommandRepository) UpdateQueuePriorities(ctx context.Context) (int64, e
 	return rowsAffected, nil
 }
 
-// RecoverStuckJobs returns stuck platform jobs to the queue.
-// Uses a database function for atomic recovery.
-//
-// maxRetries used to be accepted and dropped on the floor: only the threshold
-// was bound and the SQL hardcoded `dispatch_attempts < 3`. See migration
-// 000200, which also fixes the WHERE clause that made the function unable to
-// match any row at all.
-func (r *CommandRepository) RecoverStuckJobs(ctx context.Context, stuckThresholdMinutes int, maxRetries int) (int64, error) {
-	query := `SELECT recover_stuck_platform_jobs($1::INTEGER, $2::INTEGER)`
-
-	var recovered int64
-	err := r.db.QueryRowContext(ctx, query, stuckThresholdMinutes, maxRetries).Scan(&recovered)
-	if err != nil {
-		return 0, fmt.Errorf("failed to recover stuck platform jobs: %w", err)
-	}
-
-	return recovered, nil
-}
-
 // FindQueueExpiredPlatformJobs returns platform jobs still waiting in the queue
 // past maxQueueMinutes, so the caller can expire them *and* tell the owning
 // scan run why.
@@ -1682,22 +1623,6 @@ func routedScanWork(alias string) string {
 func pinnedOnClaimSQL(alias string) string {
 	return "CASE WHEN " + alias + ".sensor_id IS NOT NULL AND NOT (" + routedScanWork(alias) +
 		") AND " + alias + ".is_platform_job = FALSE THEN " + alias + ".sensor_id ELSE " + alias + ".pinned_sensor_id END"
-}
-
-// RecoverStuckTenantCommands returns stuck tenant commands to the pool.
-// A command is stuck if it's assigned to an offline sensor or hasn't been picked up.
-// Uses a database function for atomic recovery.
-// Returns the number of commands recovered.
-func (r *CommandRepository) RecoverStuckTenantCommands(ctx context.Context, stuckThresholdMinutes int, maxRetries int) (int64, error) {
-	query := `SELECT recover_stuck_tenant_commands($1::INTEGER, $2::INTEGER)`
-
-	var recovered int64
-	err := r.db.QueryRowContext(ctx, query, stuckThresholdMinutes, maxRetries).Scan(&recovered)
-	if err != nil {
-		return 0, fmt.Errorf("failed to recover stuck tenant commands: %w", err)
-	}
-	r.changedMany(recovered)
-	return recovered, nil
 }
 
 // FailExhaustedCommands marks commands that exceeded max dispatch attempts, or

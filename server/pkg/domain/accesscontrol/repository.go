@@ -41,6 +41,11 @@ type Repository interface {
 	// primary user owner: the earliest-assigned 'primary' row naming a user who
 	// is a member of the tenant. Assets without one are absent from the map.
 	GetPrimaryUserOwnersByAssetIDs(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (map[shared.ID]shared.ID, error)
+	// GetAssigneeChainsByAssetIDs returns, per asset of the tenant that has
+	// one, who its findings go to: the primary and secondary user owners
+	// (active members) and the primary and secondary group owners (active
+	// groups of the tenant), the earliest named of each kind.
+	GetAssigneeChainsByAssetIDs(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (map[shared.ID]AssigneeChain, error)
 	// FilterAssetsOwnedByUser returns the subset of assetIDs (of the tenant)
 	// for which the user is a responsible owner: a 'primary' or 'secondary'
 	// row naming the user directly.

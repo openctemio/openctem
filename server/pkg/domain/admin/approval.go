@@ -66,6 +66,10 @@ const (
 	// is turned off by the console ("user:<id>"), for a person who lost their
 	// device and codes and has no organization administrator to reset them.
 	ApprovalUserMFAReset ApprovalAction = "user.reset_mfa"
+	// ApprovalPromoteSuperAdmin: an existing account ("user:<id>") is asked
+	// to become a super admin (docs/architecture/admin-promotion.md). Its own
+	// action, so an approval for a new dedicated account never covers it.
+	ApprovalPromoteSuperAdmin ApprovalAction = "admin.promote_super_admin"
 	// ApprovalPlatformAIDestination: platform AI is saved turned on with a
 	// destination other than the last one applied while on: provider, base
 	// URL, private-network switch or API key. The target is the new
@@ -126,7 +130,7 @@ func (a ApprovalAction) ValidTarget(target string) bool {
 		return approvalSignupTarget.MatchString(target)
 	case ApprovalAuditChainRebaseline, ApprovalOrgPurge:
 		return approvalIDTarget.MatchString(target) && strings.HasPrefix(target, "tenant:")
-	case ApprovalUserMFAReset:
+	case ApprovalUserMFAReset, ApprovalPromoteSuperAdmin:
 		return approvalIDTarget.MatchString(target) && strings.HasPrefix(target, "user:")
 	}
 	return false
@@ -138,7 +142,8 @@ func (a ApprovalAction) IsValid() bool {
 	case ApprovalGrantSuperAdmin, ApprovalRevokeSuperAdmin, ApprovalConsoleMFAOff,
 		ApprovalPlatformIdPRemove, ApprovalSignupOpen, ApprovalAuditChainRebaseline, ApprovalOrgPurge,
 		ApprovalPlatformIdPChange, ApprovalResetCredentials, ApprovalUserMFAReset, ApprovalPlatformAIDestination,
-		ApprovalPlatformEmailRelay, ApprovalScopeNameException, ApprovalScopeGovernmentRuleOff:
+		ApprovalPlatformEmailRelay, ApprovalScopeNameException, ApprovalScopeGovernmentRuleOff,
+		ApprovalPromoteSuperAdmin:
 		return true
 	}
 	return false

@@ -2306,6 +2306,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetAssetRouteResolver(assetRoutes)
 	// Inbound status changes are recorded with the integration as the actor.
 	s.JiraSync.SetActivityRecorder(s.FindingActivity)
+	// Comments (when the project's profile imports them) and status changes
+	// of a linked issue are copied into its findings' timelines.
+	if deps.DB != nil {
+		s.JiraSync.SetTrackerHistoryStore(postgres.NewTrackerHistoryRepository(&postgres.DB{DB: deps.DB}))
+	}
 	// Inbound status changes go through the finding service rules (transition
 	// map, gates, "mark fixed" with proof of fix) for every finding linked to
 	// the issue; refusals are commented back once per window (all replicas).
@@ -3739,6 +3744,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Wire in-app notification service to pentest service
 	s.Pentest.SetUserNotificationService(s.Notification)
 
+	// A Jira issue deleted in the tracker: timeline entry and a notice to the
+	// finding's assignee (the finding itself is never changed).
+	if s.JiraSync != nil {
+		s.JiraSync.SetIssueDeletedNotices(s.FindingActivity, s.Notification)
+	}
+
 	// The content catalog tells owners and administrators when install
 	// approval is being switched off (RFC-099).
 	s.ContentCatalog.SetNotifier(s.Notification)
@@ -4120,6 +4131,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 
 	// SAML 2.0 SP (RFC-009 9d/9e): reuses SSO's session/provisioning tail.
 	s.SAML = auth.NewSAMLService(repos.SAMLProvider, repos.Tenant, s.SSO, log)
+	// The sign-in page lists the organization's SAML connection, and
+	// Require SSO counts it as a usable path.
+	s.SSO.SetSAMLLookup(s.SAML)
 	// Each assertion is accepted once across every replica; without Redis the
 	// IDs are kept in process (single replica only).
 	if redisClient != nil {

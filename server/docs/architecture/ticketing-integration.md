@@ -632,6 +632,75 @@ link (or the issue being deleted) clears them; deleting the organization
 deletes its links. A tracker account is not a member, so member erasure has
 nothing to remove; erasure on a tracker-side signal comes with OAuth.
 
+## Tracker history on the finding timeline
+
+Comments and status changes of a linked Jira issue are copied into the
+timeline of every finding linked to the issue on the delivering integration
+(`internal/app/jira/tracker_history.go`), so the history stays in OpenCTEM
+when Jira is no longer used.
+
+- **Comments** (`comment_created`, `comment_updated` deliveries) are copied
+  only when the published mapping profile of the issue's project has
+  "Import Jira comments to the timeline" on (`Spec.CommentsIn`), and only
+  when the comment is public in Jira: a comment restricted to a role or a
+  group (`visibility`) or an internal service-desk note (`jsdPublic: false`)
+  is never copied, since finding viewers are not its audience. The text is
+  masked before it is stored (`safetext.RedactSecrets`, then
+  `safetext.MaskEmails`), capped at 10,000 characters, and stored as a
+  `tracker_comment` entry with the author's display name, the issue key and
+  the time Jira gives (names are e-mail-masked too). All later edits of a
+  comment share one "edited" entry, replaced in place by a newer edit (an
+  older, late delivery changes nothing). The web console shows it as a
+  read-only comment card marked "From Jira" (no edit, delete or reactions).
+  A deleted Jira comment stays in the timeline (history is kept).
+- **Status changes** (an issue update with a status item in its changelog)
+  are always recorded as `tracker_status_changed` (from, to, the Jira user's
+  display name, the time). Moving the finding stays with the inbound status
+  rules above; the entry itself changes nothing.
+- **Once each.** `tracker_history_imports` keys every entry by tenant,
+  finding, integration, kind and the tracker's own id (comment id, comment id
+  plus `@edit`, changelog id) and keeps the edit time (`source_updated_at`). The key and the timeline entry are written in
+  one transaction, so a redelivered webhook adds nothing.
+- **Scope.** Only findings linked to the issue (finding links, active) on the
+  delivering integration of the tenant the signed delivery belongs to receive
+  the entry; the key's foreign key is on `(finding_id, tenant_id)`. Who can
+  read an entry follows the finding's data scope like every timeline entry.
+- The Jira webhook must send the comment events too: subscribe it to
+  **Issue updated**, **Comment created** and **Comment updated**.
+
+Known limit: comments the integration itself posts to the issue come back as
+copied comments under the integration account's name.
+
+Planned: a final import of each linked issue's comments and status history
+when a connection is disconnected.
+
+### Deleted issues
+
+An issue deleted in Jira never closes or changes a finding. It is found in two
+ways (`internal/app/jira/issue_deleted.go`):
+
+- the signed `jira:issue_deleted` webhook of the integration (subscribe to the
+  "issue deleted" event next to "issue updated"). The issue's active links of
+  that integration are matched by id, then key. When the integration can still
+  read the issue, the event is ignored: a forged or misrouted event cannot
+  unlink a live issue.
+- the daily check (`TicketIssueCheckController`, hourly passes of at most 200
+  tracker reads, each active link at most once a day; `drift_checked_at`,
+  `idx_ticket_links_drift_check`). An issue the tracker no longer has, in a
+  project the integration still lists, is deleted. An issue in a project the
+  integration cannot list any more gets a sync error instead (access lost, not
+  deleted). When more than half of one integration's checked links (and at
+  least 5) look deleted in one pass, nothing changes and a warning is logged:
+  that is lost access far more often than mass deletion.
+
+Then each link moves to state `deleted` (the row stays as history, its external
+assignee is cleared), the issue's URL leaves the finding's ticket list, the
+finding's timeline gets an `unlinked` entry with reason `issue_deleted`, and
+the finding's assignee (else the person who made the link) gets an in-app
+notice. The finding keeps its status. The finding page shows "SEC-12 was
+deleted in Jira" with "Create a new ticket": a new issue is made only when a
+person asks.
+
 ## Leaving a tracker: delete refused, disconnect keeps history
 
 Deleting a ticketing integration would delete its issue links with it (the

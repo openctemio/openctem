@@ -598,9 +598,6 @@ func (m *mockCommandRepo) GetQueuedPlatformJobs(_ context.Context, _ int) ([]*co
 	return nil, nil
 }
 func (m *mockCommandRepo) UpdateQueuePriorities(_ context.Context) (int64, error) { return 0, nil }
-func (m *mockCommandRepo) RecoverStuckJobs(_ context.Context, _, _ int) (int64, error) {
-	return 0, nil
-}
 func (m *mockCommandRepo) FindQueueExpiredPlatformJobs(_ context.Context, _ int) ([]*commanddom.Command, error) {
 	return nil, nil
 }
@@ -614,9 +611,6 @@ func (m *mockCommandRepo) GetPlatformJobsBySensor(_ context.Context, _ shared.ID
 	return nil, nil
 }
 func (m *mockCommandRepo) ReleasePendingFromUnavailableSensors(_ context.Context) (int64, error) {
-	return 0, nil
-}
-func (m *mockCommandRepo) RecoverStuckTenantCommands(_ context.Context, _, _ int) (int64, error) {
 	return 0, nil
 }
 func (m *mockCommandRepo) FailExhaustedCommands(_ context.Context, _ int) (int64, error) {

@@ -22,6 +22,7 @@ import {
   resetAdminCredentials,
   unbindAdminIdP,
   updateAdminUser,
+  useAdminPromotions,
   useAdminUsers,
 } from '@console/features/admin-console/api/use-admin-users'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
@@ -39,6 +40,7 @@ import {
   adminHas,
 } from '@console/features/admin-console/types'
 import { useTranslation } from '@/context/i18n-provider'
+import { PendingPromotions } from '@console/features/admin-console/components/pending-promotions'
 import { roleName } from '@console/features/admin-console/lib/role-name'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 
@@ -118,6 +120,8 @@ export default function AdministratorsPage() {
   const me = useAdmin()
   const isSuper = adminHas(me, 'platform.admins.read')
   const { data, error, isLoading, mutate } = useAdminUsers(1, isSuper)
+  // The same SWR key as the list of waiting promotions: a new one shows at once.
+  const { mutate: mutatePromotions } = useAdminPromotions(isSuper)
   const [pending, setPending] = useState<Pending | null>(null)
   const admins = useMemo(() => data?.data ?? [], [data])
 
@@ -533,7 +537,12 @@ export default function AdministratorsPage() {
             'People who administer this installation. Separate from organization accounts.'
           )}
         >
-          <CreateAdminDialog onCreated={() => void mutate()} />
+          <CreateAdminDialog
+            onCreated={() => {
+              void mutate()
+              void mutatePromotions()
+            }}
+          />
         </PageHeader>
         <DataTable
           // The list's name and count start the toolbar row (no row of their own).
@@ -586,6 +595,7 @@ export default function AdministratorsPage() {
             },
           }}
         />
+        <PendingPromotions enabled={isSuper} />
         <AdminConfirmDialog
           open={pending !== null}
           onOpenChange={(open) => !open && setPending(null)}

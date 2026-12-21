@@ -21,6 +21,7 @@ export function queueContextFilters(f: FindingApiFilters): FindingApiFilters {
     asset_owner_unassigned: f.asset_owner_unassigned,
     asset_group_id: f.asset_group_id,
     asset_crown_jewel: f.asset_crown_jewel,
+    no_owner: f.no_owner,
   }
 }
 

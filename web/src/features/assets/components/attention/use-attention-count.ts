@@ -24,6 +24,7 @@ export const ATTENTION_REASON_IDS: readonly AttentionReasonDef['id'][] = [
   'context',
   'missing_details',
   'missing_link',
+  'owner_not_confirmed',
   'relationships',
   'duplicates',
 ]

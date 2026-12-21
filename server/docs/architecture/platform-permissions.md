@@ -126,6 +126,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/access-requests/{id}/approve` | `platform.tenants.create` |
 | `POST /api/v1/admin/access-requests/{id}/reject` | `platform.tenants.create` |
 | `POST /api/v1/admin/administrators/` | `platform.admins.manage` |
+| `GET /api/v1/admin/administrators/promotions` | `platform.admins.manage` |
+| `POST /api/v1/admin/administrators/promotions` | `platform.admins.manage` |
+| `DELETE /api/v1/admin/administrators/promotions/{id}` | `platform.admins.manage` |
 | `GET /api/v1/admin/announcements/` | `platform.settings.read` |
 | `POST /api/v1/admin/announcements/` | `platform.announcements.write` |
 | `POST /api/v1/admin/announcements/{announcement_id}/cancel` | `platform.announcements.write` |

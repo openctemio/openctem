@@ -60,7 +60,7 @@ func NewOpenAIProvider(cfg OpenAIConfig) (*OpenAIProvider, error) {
 		endpoint:   openAIAPIURL,
 		apiKey:     cfg.APIKey,
 		model:      model,
-		httpClient: httpsec.SafeHTTPClient(timeout),
+		httpClient: httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI)),
 		maxRetries: maxRetries,
 	}, nil
 }

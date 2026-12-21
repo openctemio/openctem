@@ -31,6 +31,9 @@ type mergeKey struct {
 // mergeColUserID is the person column of the per-person keys below.
 const mergeColUserID = "user_id"
 
+// mergeColKind is the entry kind column of the tracker history key.
+const mergeColKind = "kind"
+
 // mergeRef is one column that references assets.id.
 type mergeRef struct {
 	table  string
@@ -259,6 +262,7 @@ var assetMergeSpecialRefs = map[string]string{
 	"dash_asset_day.asset_id":                  "derived dashboard facts: the merged asset's are deleted and the kept asset is marked for a recompute",
 	"dash_asset_rank.asset_id":                 "derived dashboard facts: the merged asset's are deleted and the kept asset is marked for a recompute",
 	"dash_dirty_assets.asset_id":               "the merged asset's change marks are deleted; the kept asset is marked",
+	"asset_owner_confirmations.asset_id":       "the kept asset keeps its own confirmation; a merged asset's row goes with it, and every answer stays in the audit log",
 	"asset_health_facts.asset_id":              "derived health facts: a merged asset is no longer tracked, so the next health refresh drops its row (the list filter re-checks the live asset meanwhile); the kept asset's row is recomputed by the same refresh",
 	"dash_dirty_parked.asset_id":               "the merged asset's parked entry is deleted with its change marks; the kept asset is marked",
 	"compliance_posture.asset_id":              "derived compliance posture: the merged asset's rows are deleted and the kept asset is marked for a recompute",

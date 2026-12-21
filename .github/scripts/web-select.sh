@@ -42,4 +42,9 @@ done <<<"$changed"
 
 related="$(npx vitest list --filesOnly --changed "$base" 2>/dev/null)" || { echo ALL; exit 0; }
 gates="$(grep -rlE 'readFileSync|readdirSync|existsSync|readFile\(|globSync|import\.meta\.glob|fast-glob' src console --include='*.test.ts' --include='*.test.tsx' 2>/dev/null || true)"
-printf '%s\n%s\n' "$related" "$gates" | grep -E '\.test\.tsx?$' | LC_ALL=C sort -u || true
+# Ratchets and guards by file name or helper import: kit-restyle-ratchet reads
+# the tree through scripts/kit-restyle.mjs, so no fs call shows in the test file
+# and the grep above misses it (a stale debt entry reached develop that way).
+named="$(find src console \( -name '*-ratchet.test.ts*' -o -name '*-guard.test.ts*' -o -name '*-guards.test.ts*' -o -name 'silent-disabled-submit*.test.ts*' -o -name '*anatomy*.test.ts*' \) 2>/dev/null || true)"
+helper="$(grep -rlE "from '(\.\./)+scripts/" src console --include='*.test.ts' --include='*.test.tsx' 2>/dev/null || true)"
+printf '%s\n%s\n%s\n%s\n' "$related" "$gates" "$named" "$helper" | grep -E '\.test\.tsx?$' | LC_ALL=C sort -u || true

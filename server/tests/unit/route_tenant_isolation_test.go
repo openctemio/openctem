@@ -195,6 +195,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/auth/saml/{connection}/metadata":                        "scope: public SP metadata built from the path key and APP_URL only; it reads no row of any organization",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":             "scope: platform console write under the console's tenant scope middleware; it reserves an id for that organization only and reads nothing of another",
 	"POST /api/v1/admin/platform-users/{user_id}/owner-email":            "scope: platform console write behind support role, fresh step-up and audit; the organization comes from the body and the service changes only a pending owner of exactly that organization (any other user answers not pending or not found)",
+	"DELETE /api/v1/admin/administrators/promotions/{id}":                "scope: platform console, super admin only; an admin promotion belongs to no organization and the id names the console's own row",
 	"POST /api/v1/auth/saml/{connection}/acs":                            "test: TestSAMLConnection_ResponseForAnotherConnectionIsRefused",
 	"GET /api/v1/assets/{id}/addresses":                                  "test: TestNameAddresses_DataScopeAndTenant",
 	"POST /api/v1/ci/trust-configs/{id}/allow":                           "test: TestCIRefusal_WorkflowValueAndAllow",
@@ -208,6 +209,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/approvals/batches/{id}/self-approve":                   "test: TestGroupException_SoleOwnerSelfApprove_DB",
 	"POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject":      "test: TestGroupException_LeaveOutMember_DB",
 	"GET /api/v1/assets/{id}/web-paths/":                                 "test: TestWebPaths_TenantAndDataScope_DB",
+	"POST /api/v1/assets/{id}/owner-confirmation":                        "test: TestOwnerConfirmation_Answers",
 	"POST /api/v1/me/memberships/{id}/leave":                             "scope: the id only selects the caller's own membership (GetMembership with the token's user and that organization); any organization the caller is not a member of answers 404 and nothing is read or changed",
 }
 

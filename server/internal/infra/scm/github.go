@@ -41,7 +41,7 @@ func NewGitHubClient(config Config) (*GitHubClient, error) {
 
 	return &GitHubClient{
 		config:     config,
-		httpClient: httpsec.SafeHTTPClient(30 * time.Second),
+		httpClient: httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassSourceControl)),
 		baseURL:    baseURL,
 	}, nil
 }

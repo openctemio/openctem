@@ -158,11 +158,12 @@ the trusted root from the same medium as the artifacts it verifies.
 All outbound calls go through the SSRF-guarded client: an internal mirror on
 a private address needs its range opened, in the console (System > Private
 networks) or in `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS`.
-`HTTPS_PROXY` is not read. Where the only way out is a corporate proxy, set
-`OPENCTEM_HTTPSEC_FEED_PROXY` (Ansible: `openctem_feed_proxy`): the platform's
-own feeds (vulnerability bundles, KEV, EPSS, CTEM-ID, program feed, release
-feed) then go through it, and nothing an organization configures does
-(`docs/architecture/outbound-requests.md`, "Platform feed proxy").
+Where the only way out is a corporate proxy, set `OPENCTEM_EGRESS_PROXY` (or
+the standard `HTTPS_PROXY`): the platform's outbound requests (feeds,
+integrations, sign-in providers) then go through it, each destination checked
+first (`docs/architecture/outbound-requests.md`, "Outbound proxy"). The older
+`OPENCTEM_HTTPSEC_FEED_PROXY` (Ansible: `openctem_feed_proxy`) still routes the
+feeds only.
 
 ### Outbound hosts to allow
 
@@ -212,7 +213,8 @@ webhook, and every user sees a banner.
 
 Docker Compose passes the feed settings of `.env` to the API container
 (`VULNFEED_BASE_URL`, `VULNFEED_MIRRORS`, `VULNFEED_BUNDLE_DIR`,
-`VULNFEED_ROOT_KEY_ID`, `OPENCTEM_HTTPSEC_FEED_PROXY`,
+`VULNFEED_ROOT_KEY_ID`, `OPENCTEM_EGRESS_PROXY`, `OPENCTEM_EGRESS_NO_PROXY`,
+`OPENCTEM_HTTPSEC_FEED_PROXY`,
 `OPENCTEM_HTTPSEC_FEED_NO_PROXY`, `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS`);
 empty means the defaults. `VULNFEED_BUNDLE_DIR` also needs the folder mounted
 read-only into the API container, in an extra compose file listed in

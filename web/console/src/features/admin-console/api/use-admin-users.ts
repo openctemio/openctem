@@ -87,3 +87,45 @@ export function unbindAdminIdP(id: string, proof: AdminRosterProof) {
     stepUpCode: proof.totp_code || undefined,
   })
 }
+
+/** A promotion of an existing account, waiting for the account to accept. */
+export interface AdminPromotionRecord {
+  id: string
+  email: string
+  role: AdminRole
+  reason: string
+  requested_by_email?: string
+  created_at: string
+  expires_at: string
+}
+
+/**
+ * Ask the account that already uses this email to become an administrator.
+ * They must have two-step sign-in on and accept with their own sign-in and a
+ * fresh code; the link goes only to their inbox. A super admin role also
+ * needs a second super admin's approval (the API answers 428 and the
+ * console's approval dialog opens).
+ */
+export function requestAdminPromotion(input: { email: string; role: AdminRole; reason: string }) {
+  return adminFetch<AdminPromotionRecord>('/administrators/promotions', {
+    method: 'POST',
+    body: input,
+  })
+}
+
+/** Promotions waiting for their account (super admins only). */
+export function useAdminPromotions(enabled = true) {
+  return useSWR<{ data: AdminPromotionRecord[] }>(
+    enabled ? '/administrators/promotions' : null,
+    adminFetcher
+  )
+}
+
+/** Withdraw a waiting promotion; its link stops working. */
+export function cancelAdminPromotion(id: string, proof: AdminRosterProof) {
+  return adminFetch<void>(`/administrators/promotions/${id}`, {
+    method: 'DELETE',
+    body: { reason: proof.reason },
+    stepUpCode: proof.totp_code || undefined,
+  })
+}
