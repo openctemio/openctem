@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 
@@ -378,6 +379,8 @@ func (h *BusinessServiceHandler) Create(w http.ResponseWriter, r *http.Request) 
 	if scope, err := h.readerScope(r, tenantID); err != nil || scope.Restricted() {
 		bs.OwnerEmail = ""
 	}
+	h.recordChange(r, h.logger, auditdom.ActionBusinessServiceCreated, auditdom.ResourceTypeBusinessService,
+		bs.ID, bs.Name, nil, serviceAuditViewOf(bs), auditdom.SeverityLow, "Business service created")
 
 	writeJSON(w, http.StatusCreated, bs)
 }
@@ -399,6 +402,22 @@ func (h *BusinessServiceHandler) Update(w http.ResponseWriter, r *http.Request) 
 	if !h.requireActOnLinks(w, r, tenantID, id) {
 		return
 	}
+	before, err := h.loadServiceForAudit(r.Context(), tenantID, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		apierror.NotFound("business service").WriteJSON(w)
+		return
+	}
+	if err != nil {
+		h.logger.Error("business service update load", "error", err)
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
+	}
+	// Criticality reaches every linked asset: changing it needs the
+	// permission that changes priority inputs, and lowering it a reason.
+	if err := assetapp.CheckContextChange(canChangeBusinessContext(r), before.Criticality, req.Criticality, req.Reason); err != nil {
+		writeContextChangeError(w, h.logger, err)
+		return
+	}
 	scope, err := h.readerScope(r, tenantID)
 	if err != nil {
 		h.logger.Error("business service update scope", "error", err)
@@ -406,8 +425,10 @@ func (h *BusinessServiceHandler) Update(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	// The owner email is hidden from a restricted caller, so their edit
-	// form never holds it: $15 keeps the stored value.
-	_, countCol, scopeArgs := serviceReadFrame(scope, 16)
+	// form never holds it: $15 keeps the stored value. $16 is the
+	// criticality the decision above was made on: a concurrent change
+	// makes the update miss (409) instead of bypassing it.
+	_, countCol, scopeArgs := serviceReadFrame(scope, 17)
 
 	row := h.db.QueryRowContext(r.Context(),
 		`UPDATE business_services
@@ -423,7 +444,7 @@ func (h *BusinessServiceHandler) Update(w http.ResponseWriter, r *http.Request) 
 		        owner_name = $13,
 		        owner_email = CASE WHEN $15::boolean THEN owner_email ELSE $14 END,
 		        updated_at = NOW()
-		  WHERE tenant_id = $1 AND id = $2
+		  WHERE tenant_id = $1 AND id = $2 AND criticality IS NOT DISTINCT FROM $16
 		 RETURNING id, name, description, criticality, compliance_scope,
 		           handles_pii, handles_phi, handles_financial,
 		           availability_target, rpo_minutes, rto_minutes,
@@ -433,19 +454,22 @@ func (h *BusinessServiceHandler) Update(w http.ResponseWriter, r *http.Request) 
 			pq.StringArray(req.ComplianceScope),
 			req.HandlesPII, req.HandlesPHI, req.HandlesFinancial,
 			nilFloat64(req.AvailabilityTarget), nilInt(req.RPOMinutes), nilInt(req.RTOMinutes),
-			req.OwnerName, req.OwnerEmail, scope.Restricted()}, scopeArgs...)...,
+			req.OwnerName, req.OwnerEmail, scope.Restricted(), before.Criticality}, scopeArgs...)...,
 	)
 
 	bs, err := scanBusinessService(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			apierror.NotFound("business service").WriteJSON(w)
+			apierror.Conflict("the business service changed meanwhile; reload and try again").WriteJSON(w)
 			return
 		}
 		h.logger.Error("business service update", "error", err)
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return
 	}
+	h.recordContextChange(r, auditdom.ActionBusinessServiceUpdated, auditdom.ResourceTypeBusinessService,
+		bs.ID, bs.Name, before, serviceAuditViewOf(bs), before.Criticality, bs.Criticality, req.Reason,
+		"Business service updated")
 	presentService(&bs, scope)
 
 	writeJSON(w, http.StatusOK, bs)
@@ -532,6 +556,8 @@ func (h *BusinessServiceHandler) LinkAsset(w http.ResponseWriter, r *http.Reques
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return
 	}
+	h.recordAssetLink(r, auditdom.ActionBusinessServiceAssetLinked, auditdom.ResourceTypeBusinessService, id,
+		req.AssetID, "Asset linked to business service")
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -567,6 +593,8 @@ func (h *BusinessServiceHandler) UnlinkAsset(w http.ResponseWriter, r *http.Requ
 		apierror.NotFound("link not found").WriteJSON(w)
 		return
 	}
+	h.recordAssetLink(r, auditdom.ActionBusinessServiceAssetUnlinked, auditdom.ResourceTypeBusinessService, id,
+		assetID, "Asset unlinked from business service")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -657,6 +685,57 @@ type CreateBusinessServiceRequest struct {
 	RTOMinutes         *int     `json:"rto_minutes"`
 	OwnerName          string   `json:"owner_name"`
 	OwnerEmail         string   `json:"owner_email"`
+	// Reason is required when an update lowers the criticality; it is kept
+	// in the audit log.
+	Reason string `json:"reason,omitempty"`
+}
+
+// businessServiceAuditView is what the audit log records of a service
+// before and after a change (never the owner e-mail).
+type businessServiceAuditView struct {
+	Name               string   `json:"name"`
+	Description        string   `json:"description"`
+	Criticality        string   `json:"criticality"`
+	ComplianceScope    []string `json:"compliance_scope"`
+	HandlesPII         bool     `json:"handles_pii"`
+	HandlesPHI         bool     `json:"handles_phi"`
+	HandlesFinancial   bool     `json:"handles_financial"`
+	AvailabilityTarget float64  `json:"availability_target"`
+	RPOMinutes         int      `json:"rpo_minutes"`
+	RTOMinutes         int      `json:"rto_minutes"`
+	OwnerName          string   `json:"owner_name"`
+}
+
+func serviceAuditViewOf(bs BusinessServiceResponse) businessServiceAuditView {
+	return businessServiceAuditView{
+		Name: bs.Name, Description: bs.Description, Criticality: bs.Criticality,
+		ComplianceScope: bs.ComplianceScope, HandlesPII: bs.HandlesPII, HandlesPHI: bs.HandlesPHI,
+		HandlesFinancial: bs.HandlesFinancial, AvailabilityTarget: bs.AvailabilityTarget,
+		RPOMinutes: bs.RPOMinutes, RTOMinutes: bs.RTOMinutes, OwnerName: bs.OwnerName,
+	}
+}
+
+// loadServiceForAudit reads the stored service of the tenant (sql.ErrNoRows
+// when absent). The caller already checked the caller may change it.
+func (h *BusinessServiceHandler) loadServiceForAudit(ctx context.Context, tenantID, id string) (businessServiceAuditView, error) {
+	row := h.db.QueryRowContext(ctx,
+		`SELECT id, name, description, criticality, compliance_scope,
+		        handles_pii, handles_phi, handles_financial,
+		        availability_target, rpo_minutes, rto_minutes,
+		        owner_name, owner_email, created_at, updated_at, 0
+		   FROM business_services WHERE tenant_id = $1 AND id = $2`, tenantID, id)
+	bs, err := scanBusinessService(row)
+	if err != nil {
+		return businessServiceAuditView{}, err
+	}
+	return serviceAuditViewOf(bs), nil
+}
+
+// writeContextChangeError answers a refused business-context change: 403
+// without the permission, 400 without a reason, each with the service's
+// own sentence.
+func writeContextChangeError(w http.ResponseWriter, log *logger.Logger, err error) {
+	apierror.WriteServiceError(w, log, err, "business service")
 }
 
 // BusinessServiceResponse is the JSON response for a business service.

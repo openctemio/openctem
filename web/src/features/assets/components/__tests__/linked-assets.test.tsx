@@ -49,6 +49,7 @@ vi.mock('@/lib/permissions', async (orig) => {
   return {
     ...actual,
     usePermissions: () => ({ can: (p: string) => perms.includes(p) }),
+    useHasPermission: (p: string) => perms.includes(p),
     useNavItemAccess:
       () =>
       ({ module, permission }: { module?: string; permission?: string }) =>
@@ -74,7 +75,12 @@ const wrap = (ui: ReactNode) =>
 beforeEach(() => {
   vi.clearAllMocks()
   assetsHook.calls = []
-  perms = ['assets:write', 'ctem:business_services:write', 'ctem:business_services:read']
+  perms = [
+    'assets:write',
+    'ctem:business_services:write',
+    'ctem:business_services:read',
+    'ctem:priority_rules:write',
+  ]
   modules = ['business_units', 'business_services']
   api.post.mockResolvedValue(undefined)
   api.del.mockResolvedValue(undefined)
@@ -185,6 +191,13 @@ describe('BusinessUnitAssets', () => {
     expect(screen.queryByRole('button', { name: 'Link assets' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Unlink web-01' })).toBeNull()
   })
+
+  it('is read-only without the priority rules permission (links set criticality)', () => {
+    perms = ['assets:write']
+    wrap(<BusinessUnitAssets unit={{ id: 'bu1', name: 'Payments' }} />)
+    expect(screen.queryByRole('button', { name: 'Link assets' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Unlink web-01' })).toBeNull()
+  })
 })
 
 describe('BusinessServiceAssets', () => {
@@ -226,8 +239,16 @@ describe('InventoryBusinessContextActions', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('shows neither action without the priority rules permission', () => {
+    perms = ['assets:write', 'ctem:business_services:write']
+    const { container } = wrap(
+      <InventoryBusinessContextActions selected={selected} onDone={vi.fn()} />
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+
   it('hides Add to service without the services write permission', () => {
-    perms = ['assets:write']
+    perms = ['assets:write', 'ctem:priority_rules:write']
     wrap(<InventoryBusinessContextActions selected={selected} onDone={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Add to unit' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add to service' })).toBeNull()
