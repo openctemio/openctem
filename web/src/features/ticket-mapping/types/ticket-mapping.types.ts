@@ -211,8 +211,21 @@ export interface FieldState {
   /** Why a field needs the admin; attr is the attribute the data level blocks. */
   reason?: 'unmapped' | 'minimized'
   attr?: string
-  /** A row that would cover a field that needs the admin. */
-  suggestion?: MappingRow
+  /** A row that would cover the field, with why; on optional fields only
+   *  when strong ("worth adding"). */
+  suggestion?: FieldSuggestion
+}
+
+/** The server's suggestion for one Jira field (one rule for every caller). */
+export interface FieldSuggestion {
+  row: MappingRow
+  reason: 'title' | 'template' | 'name' | 'values' | 'codes' | 'link'
+  /** matched of total values found an option (choice fields). */
+  matched?: number
+  total?: number
+  /** The option unmatched values go to. */
+  fallback?: string
+  strong?: boolean
 }
 
 /** A check of a spec: issues and field states from one Jira read. */

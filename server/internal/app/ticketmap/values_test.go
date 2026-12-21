@@ -57,3 +57,18 @@ func TestFindingValues_EgressContentRules(t *testing.T) {
 		}
 	}
 }
+
+func TestFindingValues_DerivedFromAsset(t *testing.T) {
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceVA, "scanner", vulnerability.SeverityHigh, "Old TLS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := FindingValues(f, &AssetInfo{Name: "portal.example.com", Tags: []string{"env:prod", "system:APP-007"}}, nil, "https://app.example.test")
+	if v["finding.source_kind"].String() != "scanner" || v["finding.environment"].String() != "production" ||
+		strings.Join(v["finding.asset_systems"].Strings(), ",") != "app007" {
+		t.Fatalf("derived values: %v %v %v", v["finding.source_kind"], v["finding.environment"], v["finding.asset_systems"])
+	}
+	if _, ok := FindingValues(f, &AssetInfo{Name: "x"}, nil, "")["finding.environment"]; ok {
+		t.Fatal("no environment is invented")
+	}
+}
