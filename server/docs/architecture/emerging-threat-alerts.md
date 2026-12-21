@@ -167,11 +167,13 @@ The importer's status metadata reports a refused cards stream in
     reads the CVE records whose `synced_at` passed the cursor (keyset
     `(synced_at, cve_id)`, pages of 1000), compares each with its stored
     state (`vulnevent.Diff`) and writes events, states and the cursor in one
-    transaction. The first run only records the state.
+    transaction. The first run only records the state. A lower severity
+    emits `severity_down`; a rejected or withdrawn record published again
+    emits `unrejected`.
   - `EmitKEV` after every KEV refresh: catalog CVEs not marked `in_kev` emit
-    `kev_added`; removals are recorded without an event.
+    `kev_added`; CVEs that left the catalog emit `kev_removed`.
   - `EmitEPSS` after every EPSS refresh: tracked CVEs whose band (0.1, 0.5)
-    rose emit `epss_crossed`.
+    rose emit `epss_crossed`; those whose band fell emit `epss_dropped`.
   - `EmitSSVC` after every import (the import controller): tracked CVEs whose
     CISA SSVC exploitation rank rose (none 0, poc 1, active 2) emit
     `ssvc_raised`. Nothing happens until a stream was applied, the first call
@@ -180,6 +182,17 @@ The importer's status metadata reports a refused cards stream in
   - `Prune`: events older than two years.
 - The emitter compares stored state, so a sync an operator runs by hand is
   picked up by the next scheduled run, and a replay emits nothing.
+
+### Silent events
+
+`kev_removed`, `severity_down` and `epss_dropped` lower urgency
+(`vulnevent.SilentKinds`). The planner fans them out like any event, so the
+open alerts of the vulnerability are planned again within a minute: the KEV
+mark, the score and the level follow the new facts. They never open an alert
+(they do not count toward the active window), never become the alert's last
+event, and never send a message. They show in the alert's history.
+`unrejected` is material: the alerts the rejection closed are planned again
+and reopen while hosts are affected.
 
 ## KEV refresh (shipped)
 

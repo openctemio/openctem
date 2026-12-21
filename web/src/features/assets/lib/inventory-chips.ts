@@ -202,6 +202,13 @@ export function inventoryChips(filters: InventoryFilters, ctx: ChipContext): Inv
       clear: without('health'),
     })
   }
+  if (filters.ownerConfirmation) {
+    chips.push({
+      key: 'ownerConfirmation',
+      text: t('assets.chip.ownerNotConfirmed', 'Owner not confirmed'),
+      clear: without('ownerConfirmation'),
+    })
+  }
   if (filters.freshness) {
     chips.push({
       key: 'freshness',

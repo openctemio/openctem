@@ -35,7 +35,7 @@ var _ remediation.CampaignRepository = (*RemediationCampaignRepository)(nil)
 
 const rcSelectCols = `c.id, c.tenant_id, c.name, c.description, c.status, c.priority,
 	c.assigned_to, c.assigned_team, c.start_date, c.due_date, c.completed_at,
-	c.tags, c.created_by, c.created_at, c.updated_at, c.version`
+	c.tags, c.created_by, c.created_at, c.updated_at, c.version, c.type`
 
 // liveTaskStates are the task states that still take work.
 const liveTaskStatesSQL = `('open', 'in_progress', 'verifying', 'on_hold')`
@@ -51,20 +51,23 @@ func (r *RemediationCampaignRepository) scanCampaign(scan func(dest ...any) erro
 		createdBy                       sql.NullString
 		createdAt, updatedAt            time.Time
 		version                         int
+		campaignType                    string
 	)
 	if err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &name, &description, &status, &priority,
 		&assignedTo, &assignedTeam, &startDate, &dueDate, &completedAt,
-		&tags, &createdBy, &createdAt, &updatedAt, &version); err != nil {
+		&tags, &createdBy, &createdAt, &updatedAt, &version, &campaignType); err != nil {
 		return nil, err
 	}
-	return remediation.ReconstituteCampaign(
+	c := remediation.ReconstituteCampaign(
 		id, tenantID, name, description,
 		remediation.CampaignStatus(status), remediation.CampaignPriority(priority),
 		rtNullID(assignedTo), rtNullID(assignedTeam),
 		rtTimePtr(startDate), rtTimePtr(dueDate), rtTimePtr(completedAt),
 		[]string(tags), rtNullID(createdBy),
 		createdAt, updatedAt, version,
-	), nil
+	)
+	c.RestoreType(campaignType)
+	return c, nil
 }
 
 // Create inserts a campaign.
@@ -72,13 +75,13 @@ func (r *RemediationCampaignRepository) Create(ctx context.Context, c *remediati
 	_, err := r.db.ExecContext(ctx, `INSERT INTO remediation_campaigns (
 		id, tenant_id, name, description, status, priority,
 		assigned_to, assigned_team, start_date, due_date,
-		tags, created_by, created_at, updated_at, version
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		tags, created_by, created_at, updated_at, version, type
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 		c.ID().String(), c.TenantID().String(),
 		c.Name(), c.Description(), string(c.Status()), string(c.Priority()),
 		idArg(c.AssignedTo()), idArg(c.AssignedTeam()), c.StartDate(), c.DueDate(),
 		pq.StringArray(c.Tags()), idArg(c.CreatedBy()),
-		c.CreatedAt(), c.UpdatedAt(), c.Version(),
+		c.CreatedAt(), c.UpdatedAt(), c.Version(), c.Type(),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create remediation campaign: %w", err)

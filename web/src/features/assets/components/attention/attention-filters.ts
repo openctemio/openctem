@@ -9,6 +9,7 @@ export type AttentionReason =
   | 'unscanned'
   | 'missing_details'
   | 'missing_link'
+  | 'owner_not_confirmed'
 
 /**
  * The monitoring states that wait for a person: a name awaiting review, or a
@@ -29,4 +30,5 @@ export const ATTENTION_FILTERS: Record<AttentionReason, InventoryFilters> = {
   unscanned: { coverage: 'uncovered' },
   missing_details: { health: 'missing_details' },
   missing_link: { health: 'missing_link' },
+  owner_not_confirmed: { ownerConfirmation: 'open' },
 }
