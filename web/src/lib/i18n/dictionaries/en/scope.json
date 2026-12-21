@@ -1,4 +1,5 @@
 {
+  "scope.add": "Add",
   "scope.allKinds": "All kinds",
   "scope.approvals.adds": "Adds to scope",
   "scope.approvals.approve": "Approve",
@@ -232,6 +233,8 @@
   "scope.entry.errKind": "This is not a domain, IP address, IP range, URL, repository or cloud account. Pick its kind, or check the spelling.",
   "scope.entry.errSave": "Could not save the scope entry.",
   "scope.entry.expiresOn": "expires on {date}",
+  "scope.entry.impactEntering": "Brings {count, plural, one {# known asset} other {# known assets}} into scans.",
+  "scope.entry.impactNone": "No known asset is added now.",
   "scope.entry.kind": "Kind",
   "scope.entry.kindColon": "Kind:",
   "scope.entry.kindsHint": "A domain, IP address, IP range, URL, repository or cloud account.",

@@ -1,4 +1,5 @@
 {
+  "scope.add": "Thêm",
   "scope.allKinds": "Mọi loại",
   "scope.approvals.adds": "Thêm vào phạm vi",
   "scope.approvals.approve": "Duyệt",
@@ -232,6 +233,8 @@
   "scope.entry.errKind": "Đây không phải tên miền, địa chỉ IP, dải IP, URL, kho mã hay tài khoản đám mây. Hãy chọn loại hoặc kiểm tra chính tả.",
   "scope.entry.errSave": "Không lưu được mục phạm vi.",
   "scope.entry.expiresOn": "hết hạn ngày {date}",
+  "scope.entry.impactEntering": "Đưa {count} tài sản đã biết vào lượt quét.",
+  "scope.entry.impactNone": "Hiện chưa thêm tài sản đã biết nào.",
   "scope.entry.kind": "Loại",
   "scope.entry.kindColon": "Loại:",
   "scope.entry.kindsHint": "Tên miền, địa chỉ IP, dải IP, URL, kho mã hoặc tài khoản đám mây.",

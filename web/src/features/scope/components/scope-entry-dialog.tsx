@@ -51,6 +51,7 @@ import {
   createScopeTarget,
   createScopeTargetsBulk,
   invalidateScopeCache,
+  useScopeEntryImpact,
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeTarget, ScopeTier } from '../api/scope-api.types'
@@ -310,6 +311,10 @@ export function ScopeEntryDialog({
   const proofNeeded = !!proofRoot && proofMode === 'platform_sensors'
   const proofRow = proofNeeded ? domainFor(proofRoot, verifiedDomains) : undefined
   const proofMissing = !multi && proofNeeded && proofRow?.status !== 'verified'
+
+  // What the entry changes, before it is saved: the known assets it brings
+  // into scans (one value only; a list shows its own preview).
+  const impact = useScopeEntryImpact(type, pattern, open && !multi && !!pattern)
 
   const validate = (): string | null => {
     if (multi) {
@@ -730,6 +735,17 @@ export function ScopeEntryDialog({
                   {expiring &&
                     ` ${t('scope.entry.outcomeExpires', 'It stops on {date}.', { date: expiresOn })}`}
                 </p>
+                {typeof impact.assetsEntering === 'number' && (
+                  <p className="text-muted-foreground" data-testid="entry-impact">
+                    {impact.assetsEntering > 0
+                      ? t(
+                          'scope.entry.impactEntering',
+                          'Brings {count, plural, one {# known asset} other {# known assets}} into scans.',
+                          { count: impact.assetsEntering }
+                        )
+                      : t('scope.entry.impactNone', 'No known asset is added now.')}
+                  </p>
+                )}
                 {proofMissing && (
                   <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
                     <p className="min-w-0 flex-1 text-xs text-muted-foreground">

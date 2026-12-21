@@ -12,6 +12,11 @@ import { enter } from '@/test/user-input'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
+// The impact line has its own tests (scope-entry-impact.test.tsx).
+vi.mock('../../api/use-scope-api', async (orig) => ({
+  ...(await orig<typeof import('../../api/use-scope-api')>()),
+  useScopeEntryImpact: () => ({ assetsEntering: undefined, isLoading: false }),
+}))
 const perms = vi.hoisted(() => ({ approve: true }))
 vi.mock('@/lib/permissions', async (orig) => {
   const actual = await orig<typeof import('@/lib/permissions')>()
