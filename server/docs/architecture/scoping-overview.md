@@ -3,8 +3,23 @@
 **Status: SHIPPED.** Proposal: the scoping information-architecture proposal (archived ui repository) (sections 5.2
 and 5.3, decision D9).
 
-The Scoping overview (`/scoping` in the UI) answers one question: is our scope
-written down for this cycle? It reads one endpoint. The cycle detail page links
+The Scoping overview (`/scoping` in the UI) shows one next step, one figure
+per Scoping page (each opens its page) and, folded behind "Checklist", the
+readiness rows for auditors. It reads one endpoint.
+
+The next step comes from fixed, ranked rules in the console
+(`web/src/features/scoping/readiness.ts`, `nextStep`); the first that applies
+wins, a rule about a module that is off is skipped, and nothing here blocks a
+scan:
+
+1. no scope entry in effect: "Add what you own" (Scope);
+2. no crown jewel: "Mark what matters most" (Crown jewels);
+3. no active cycle: open the planned or reviewed cycle, else "Start a cycle"
+   (only with `ctem:cycles:write`; `/cycles?new=1` opens the create dialog);
+4. services without linked assets: "Link assets to N services";
+5. crown jewels without a threat model: "Check threats for N crown jewels";
+6. crown jewels without an owner: "Give N crown jewels an owner";
+7. otherwise "Scoping is set up", with the cycle as the link. The cycle detail page links
 attacker profiles to a cycle and needs to list and unlink them.
 
 | Where | What |
