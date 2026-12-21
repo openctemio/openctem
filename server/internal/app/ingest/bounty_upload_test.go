@@ -46,7 +46,7 @@ func TestUploadedBountyReport(t *testing.T) {
 	}
 }
 
-// Only a person's upload honours the option: a sensor's or a CI run's report
+// Only a person's upload honors the option: a sensor's or a CI run's report
 // that sets it cannot plant a person-owned finding.
 func TestBountyModeForOnlyUploads(t *testing.T) {
 	upload := Input{Options: Options{BountyReports: BountyReportsFull,

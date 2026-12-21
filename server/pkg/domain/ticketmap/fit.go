@@ -244,8 +244,6 @@ var (
 		"pentest":    {"pentest", "pen test", "penetration test", "penetration testing", "kiem thu xam nhap"},
 		"bug_bounty": {"bug bounty", "bounty"},
 		"red_team":   {"red team"},
-		"audit":      {"audit", "kiem toan"},
-		"incident":   {"incident", "su co"},
 		"manual":     {"manual", "thu cong"},
 		"_other":     {"other", "others", "khac", "unknown", "misc"},
 	}

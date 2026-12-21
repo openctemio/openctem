@@ -13,7 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// bountyModeFor is the BountyReportMode an ingest honours: the option only
+// bountyModeFor is the BountyReportMode an ingest honors: the option only
 // for a person's upload (no sensor, an upload receipt). A sensor, connector
 // or CI report that sets it is ignored, so no producer can plant a
 // person-owned finding.
