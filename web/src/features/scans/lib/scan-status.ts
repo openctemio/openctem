@@ -131,14 +131,79 @@ export function runMessage(
 ): string | undefined {
   if (!run) return undefined
   const code = run.refusal_code ?? ''
-  const known = REFUSAL_CODES.has(code)
-  const label = code ? (known ? t(`scans.refusal.${code}`) : code) : ''
-  // The message can carry sensor or tool text: control and direction
-  // characters are shown as escapes, never applied.
+  const label = code ? (REFUSAL_CODES.has(code) ? t(`scans.refusal.${code}`) : code) : ''
+  const message = runExtraMessage(run, t, locale) ?? ''
+  if (label && message) return `${label}: ${message}`
+  return label || message || undefined
+}
+
+/** The translated reason of a refusal code, or undefined for any other code. */
+export function runRefusalReason(
+  run: { refusal_code?: string } | null | undefined,
+  t: Translate = enTranslate
+): string | undefined {
+  const code = run?.refusal_code ?? ''
+  return REFUSAL_CODES.has(code) ? t(`scans.refusal.${code}`) : undefined
+}
+
+/** Words too common to tell a restatement from new information. */
+const FILLER = new Set([
+  'a',
+  'an',
+  'the',
+  'of',
+  'is',
+  'are',
+  'by',
+  'to',
+  'in',
+  'for',
+  'and',
+  'this',
+  'that',
+  'it',
+  'be',
+  'your',
+])
+
+/** The words of a sentence, lower-cased, without filler. */
+function contentWords(text: string): string[] {
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !FILLER.has(w))
+}
+
+/**
+ * Whether a server message only says again what the translated reason says:
+ * at least 70% of the reason's words are in it, and it adds at most three
+ * words of its own (a scan name, "nothing to scan"). A message that names
+ * steps, tools or counts adds more than that and is kept.
+ */
+export function restatesReason(message: string, reason: string): boolean {
+  const have = new Set(contentWords(message))
+  const want = contentWords(reason)
+  if (want.length === 0) return false
+  if (want.filter((w) => have.has(w)).length / want.length < 0.7) return false
+  const extra = [...have].filter((w) => !want.includes(w))
+  return extra.length <= 3
+}
+
+/**
+ * The server's message, when it adds something to the reason shown: not for a
+ * known code in a non-English locale (the message is English), and not when it
+ * only restates the translated reason. Control and direction characters are
+ * shown as escapes, never applied (the message can carry sensor or tool text).
+ */
+export function runExtraMessage(
+  run: { refusal_code?: string; error_message?: string } | null | undefined,
+  t: Translate = enTranslate,
+  locale: string = 'en'
+): string | undefined {
+  if (!run) return undefined
   const message = toDisplayText(run.error_message?.trim() ?? '')
-  const showMessage = message !== '' && (!known || locale.toLowerCase().startsWith('en'))
-  if (label && showMessage) return `${label}: ${message}`
-  return label || (showMessage ? message : '') || undefined
+  if (message === '') return undefined
+  const reason = runRefusalReason(run, t)
+  if (reason === undefined) return message
+  if (!locale.toLowerCase().startsWith('en')) return undefined
+  return restatesReason(message, reason) ? undefined : message
 }
 
 /** One line on why a blocked or failed run ended, for hover text. */

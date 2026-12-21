@@ -36,7 +36,7 @@ import { scanRunEndpoints } from '@/lib/api/endpoints'
 import type { ScanRun } from '@/lib/api/scan-types'
 import { copyToClipboard } from '@/lib/clipboard'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { runMessage } from '@/features/scans/lib/scan-status'
+import { runExtraMessage, runMessage, runRefusalReason } from '@/features/scans/lib/scan-status'
 import { formatScanDuration } from '@/features/scans/lib/format'
 import {
   elapsedMs,
@@ -73,6 +73,11 @@ function durationOf(run: ScanRun, t: Translate): string | null {
   if (ms === undefined) return null
   const label = ms < 1000 ? '<1s' : formatScanDuration(ms)
   return run.completed_at ? label : t('scans.runDetail.soFar', undefined, { duration: label })
+}
+
+/** The text with its first letter in lower case, to follow "Blocked: ". */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 /** The callout over a run's message: what its status means, in its tone. */
@@ -125,6 +130,12 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
   )
   const duration = run ? durationOf(run, t) : null
   const progress = run ? runTaskProgress(run.task_summary, t) : null
+  // A blocked run's reason is said once, in the callout's title; its message
+  // follows only when it says more than the reason.
+  const blockedReason = run?.status === 'blocked' ? runRefusalReason(run, t) : undefined
+  const blockedMessage = blockedReason
+    ? runExtraMessage(run, t, locale)
+    : runMessage(run, t, locale)
   const deadline = run ? runDeadline(run, t) : null
   // A run that executes no scan workflow (a retest) has no stages or
   // dispatch plan; it is about a finding instead.
@@ -261,17 +272,27 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
           </div>
         ) : (
           <div className="space-y-5">
-            {run.error_message && (
+            {(run.error_message || (run.status === 'blocked' && blockedReason)) && (
               <DetailCallout
                 tone={runOutcomeCallout(run.status, t).tone}
                 icon={CircleAlert}
-                title={runOutcomeCallout(run.status, t).title}
+                title={
+                  run.status === 'blocked' && blockedReason
+                    ? t('scans.runDetail.blockedWhy', 'Blocked: {reason}', {
+                        reason: lowerFirst(blockedReason),
+                      })
+                    : runOutcomeCallout(run.status, t).title
+                }
               >
                 {/* Sensor and tool output can shape this text: control and
-                  direction characters are shown as escapes, never applied. */}
-                <span dir="auto" className="break-words [unicode-bidi:isolate]">
-                  {runMessage(run, t, locale)}
-                </span>
+                  direction characters are shown as escapes, never applied.
+                  A blocked run's reason is the title; the message follows only
+                  when it says more than that. */}
+                {(blockedMessage ?? '') !== '' && (
+                  <span dir="auto" className="block break-words [unicode-bidi:isolate]">
+                    {blockedMessage}
+                  </span>
+                )}
                 {run.refusal_code && (
                   <span className="mt-1 block font-mono text-meta text-muted-foreground">
                     {toDisplayText(run.refusal_code)}
