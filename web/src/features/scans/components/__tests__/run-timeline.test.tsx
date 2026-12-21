@@ -78,7 +78,9 @@ describe('narrowedSentence', () => {
   it('says how many targets the scope change left out', () => {
     expect(
       narrowedSentence({ event: 'changed', code: 'narrowed.scope', left_out: 2, total: 5 })
-    ).toBe('2 targets of 5 left out before the task started: the scope changed while it was queued.')
+    ).toBe(
+      '2 targets of 5 left out before the task started: the scope changed while it was queued.'
+    )
     expect(
       narrowedSentence({ event: 'changed', code: 'narrowed.scope', left_out: 1, total: 3 })
     ).toContain('1 target of 3')
