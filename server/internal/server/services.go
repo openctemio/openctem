@@ -3746,6 +3746,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Wire in-app notification service to pentest service
 	s.Pentest.SetUserNotificationService(s.Notification)
 
+	// A Jira issue deleted in the tracker: timeline entry and a notice to the
+	// finding's assignee (the finding itself is never changed).
+	if s.JiraSync != nil {
+		s.JiraSync.SetIssueDeletedNotices(s.FindingActivity, s.Notification)
+	}
+
 	// The content catalog tells owners and administrators when install
 	// approval is being switched off (RFC-099).
 	s.ContentCatalog.SetNotifier(s.Notification)

@@ -407,6 +407,7 @@ export type TechnologyCategory =
   | 'waf'
   | 'analytics'
   | 'security_header'
+  | 'operating_system'
   | 'other'
 
 /** One technology detected on an asset, as asset responses embed it. */

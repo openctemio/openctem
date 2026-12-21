@@ -11,14 +11,17 @@
  *  - More: Edit (when it is not the main action), the lifecycle snooze
  *    (assets:write, as the API), Mark out of scope (scope:write or
  *    assets:write, while the answer still allows it), Archive (assets:write,
- *    with Undo), then the page's links.
+ *    with Undo), Mark as crown jewel or Remove from crown jewels (assets:write;
+ *    removal shows its impact and may need a reason or approval), then the
+ *    page's links.
  *
  * Every action opens the dialog the inventory and its drawer already use, with
  * the same gate and the same request; the API checks each one again.
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { Archive, Ban, Clock, Pencil, Play } from 'lucide-react'
+import { Archive, Ban, Clock, Crown, Pencil, Play } from 'lucide-react'
+import { CrownJewelToggleDialogs } from '@/features/crown-jewels/components/crown-jewel-dialogs'
 import { type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
@@ -79,6 +82,7 @@ export function useAssetPageActions(asset: Asset, onChanged: () => void): AssetP
   })
   const [scanOpen, setScanOpen] = useState(false)
   const [outOpen, setOutOpen] = useState(false)
+  const [crownOpen, setCrownOpen] = useState(false)
 
   const main: 'scan' | 'edit' | null = canScan ? 'scan' : canEdit ? 'edit' : null
   const primary =
@@ -144,6 +148,16 @@ export function useAssetPageActions(asset: Asset, onChanged: () => void): AssetP
       onSelect: () => setOutOpen(true),
     })
   }
+  if (canEdit) {
+    menu.push({
+      id: 'crown-jewel',
+      label: asset.isCrownJewel
+        ? t('crownJewels.unmark.action', 'Remove from crown jewels')
+        : t('crownJewels.mark.action', 'Mark as crown jewel'),
+      icon: Crown,
+      onSelect: () => setCrownOpen(true),
+    })
+  }
   if (archive.allowed && asset.status !== 'archived') {
     menu.push({
       id: 'archive',
@@ -160,6 +174,13 @@ export function useAssetPageActions(asset: Asset, onChanged: () => void): AssetP
     <>
       {forms.dialogs}
       {canEdit && snooze.dialog}
+      {canEdit && (
+        <CrownJewelToggleDialogs
+          target={crownOpen ? asset : null}
+          onClose={() => setCrownOpen(false)}
+          onDone={onChanged}
+        />
+      )}
       {canExclude && (
         <MarkOutOfScopeAction
           selected={selected}
