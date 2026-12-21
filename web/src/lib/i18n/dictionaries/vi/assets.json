@@ -636,6 +636,7 @@
   "assets.identity.strong": "Mạnh",
   "assets.identity.weak": "Yếu",
   "assets.inv.actionsFor": "Thao tác cho {name}",
+  "assets.inv.checkScope": "Có trong phạm vi?",
   "assets.inv.col.internet": "Internet",
   "assets.inv.col.labels": "Nhãn",
   "assets.inv.col.owner": "Chủ sở hữu",
