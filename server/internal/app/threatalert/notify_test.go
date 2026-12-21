@@ -98,14 +98,14 @@ func (namedAssets) AffectedAssets(context.Context, shared.ID, string) ([]threata
 
 // Digest and summary text group large counts and agree nouns with them.
 func TestDigestTextPlainNumbers(t *testing.T) {
-	d := threatalert.Digest{Immediate: 1200, Digest: 1, Listed: 25000, Resolved: 0, KEV: 1, Top: []threatalert.DigestItem{
+	d := threatalert.Digest{Immediate: 1200, Digest: 1, Listed: 25000, Resolved: 3, Fixed: 1, KEV: 1, Top: []threatalert.DigestItem{
 		{VulnID: "CVE-2099-0001", Title: "CVE-2099-0001", ETS: 91, Confirmed: 2147483647, InternetFacing: 4096},
 	}}
 	title, body := digestText(d, false)
 	if title != "Emerging threats: 1,200 urgent, 1 new to review" {
 		t.Errorf("title %q", title)
 	}
-	for _, want := range []string{"1,200 urgent", "25,000 listed only", "1 is in the CISA KEV catalog",
+	for _, want := range []string{"1,200 urgent", "25,000 listed only", "3 closed (1 fixed)", "1 is in the CISA KEV catalog",
 		"2,147,483,647 hosts confirmed, 4,096 internet-facing"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body misses %q: %s", want, body)

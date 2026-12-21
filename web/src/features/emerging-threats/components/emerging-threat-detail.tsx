@@ -83,6 +83,14 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
               <LevelBadge level={alert.level} />
               <StateBadge state={alert.state} />
               <span>{t(`emergingThreats.tier.${alert.tier}`)}</span>
+              {alert.state === 'resolved' && alert.state_reason && (
+                <span>
+                  {t(
+                    `emergingThreats.closedReason.${alert.state_reason}`,
+                    alert.state_reason
+                  )}
+                </span>
+              )}
               {alert.state === 'not_affected' && (
                 <span>
                   {t(

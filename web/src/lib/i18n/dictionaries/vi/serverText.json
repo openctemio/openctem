@@ -632,7 +632,7 @@
   "serverText.team.role.owner": "chủ sở hữu",
   "serverText.team.role_changed.body": "Vai trò của bạn trong nhóm \"{team}\" đã đổi từ {old_role} sang {new_role}.",
   "serverText.team.role_changed.title": "Vai trò của bạn trong nhóm \"{team}\" đã thay đổi",
-  "serverText.threat.digest.body": "Từ bản tổng hợp trước: {urgent} khẩn cấp, {review} cần xem xét, {listed} chỉ liệt kê, {resolved} đã xử lý. {kev} mục có trong danh mục CISA KEV.",
+  "serverText.threat.digest.body": "Từ bản tổng hợp trước: {urgent} khẩn cấp, {review} cần xem xét, {listed} chỉ liệt kê, {resolved} đã đóng ({fixed} đã khắc phục). {kev} mục có trong danh mục CISA KEV.",
   "serverText.threat.digest.title": "Mối đe dọa mới nổi: {urgent} khẩn cấp, {review} mới cần xem xét",
   "serverText.threat.digest_baseline.body": "Hôm nay có {count} lỗ hổng đang bị khai thác ảnh hưởng đến máy chủ của bạn. Từ giờ bạn chỉ được báo về các lỗ hổng mới. Mở danh sách để xem.",
   "serverText.threat.digest_baseline.title": "Mối đe dọa mới nổi: hôm nay có {count} lỗ hổng đang bị khai thác ảnh hưởng đến máy chủ của bạn",

@@ -43,10 +43,11 @@ sequenceDiagram
   P->>ST: TenantsAffectedBy(page vuln ids), one query per page
   P->>ST: Enqueue (tenant, vuln), ResolveVuln for rejected (rejected_upstream), SetPlannerCursor
   P->>ST: baselines, TenantsWithoutBaseline(10), ActiveWindowVulns(30 d events, 90 d KEV)
+  P->>ST: ReconcileDue(6 h, 20 tenants): queue every open alert of the tenants due
   loop Dequeue(200) until the deadline
     P->>ST: plan, Vuln, AlertByVuln, AffectedAssets(tenant, vuln)
     P->>P: Score, LevelFor(settings), state transitions
-    P->>ST: SaveAlert(alert, assets)
+    P->>ST: SaveAlert(alert, assets), or HostCloseReasons + ResolveAlert when no host is left
   end
   P->>ST: TenantsWithPendingImmediate(200)
   P->>N: flush per touched tenant: quiet hours, override, 5 per hour, one N more per hour
@@ -67,7 +68,7 @@ stateDiagram-v2
   Open --> NotAffected: POST state, reason required, every asset in scope (else 409)
   NotAffected --> Open: plan, suppression expired (180 d), possible became confirmed, or KEV added (ReopenedBy), state new
   NotAffected --> Open: POST state new, acknowledged or remediating
-  Open --> Resolved: plan, no affected asset left (fixed), or ResolveVuln (rejected_upstream)
+  Open --> Resolved: plan, no affected host left (fixed, asset_gone, out_of_scope, no_longer_matches), or ResolveVuln (rejected_upstream)
   Resolved --> Open: plan, affected again (state new, NotifiedLevel reset), or POST state
   note right of Open
     new, acknowledged or remediating
@@ -78,6 +79,39 @@ stateDiagram-v2
   state (no source-state check); `resolved` is set only by the planner. A `not_affected` decision
   on a KEV vulnerability is audited at high severity. The planner's `SaveAlert` refuses to
   overwrite a triage decision made after it read the alert (`ErrStale`) and plans it again.
+
+### Keeping alerts current
+
+An alert is planned again whenever something it depends on may have changed, not only when a new
+public event arrives (migration `threat_alert_reconcile`):
+
+- **Finding changes:** a trigger on `findings` queues the organization's alert of the finding's CVE,
+  and every alert that holds the finding, when a finding with a CVE is inserted or its status changes
+  (a person, a scan, the matcher, the out-of-scope pass).
+- **Host changes:** a trigger on `assets` queues the alerts that hold an asset when its status changes
+  (archived, restored) or before it is deleted.
+- **Periodic re-plan:** every run, `ReconcileDue` queues every open alert of up to 20 organizations not
+  re-planned for six hours (`threat_alert_tenant_state.reconciled_at`), oldest first. KEV, EPSS and
+  severity changes, and anything the triggers do not see, reach open alerts within six hours.
+- A re-plan updates the stored facts, score, level and host counts. It sends a message only for what
+  sends one anyway (a new urgent alert, possible becoming confirmed, a new host or a stronger tier),
+  never for a lower score or fewer hosts.
+- The run log counts the alerts queued by the re-plan (`reconciled`) and the alerts closed by reason
+  (`closed_by_reason`).
+
+**Close reasons.** When no host is affected any more, the alert closes with the reason most of its hosts
+left for (`threatalert.CloseReasonFor`, a tie goes to the first in this list):
+
+| Reason | A host counts here when |
+|---|---|
+| `fixed` | its finding was resolved as fixed or mitigated, or resolved with no recorded reason |
+| `asset_gone` | the asset was archived or deleted, or its finding was closed as an obsolete asset |
+| `out_of_scope` | its finding was closed because the asset went out of scope |
+| `no_longer_matches` | anything else: the advisory's range narrowed, the finding was closed as a false positive, a duplicate or an accepted risk, or the product is no longer seen |
+
+Only `fixed` is a fix: the digest counts it apart from the other closes. The hosts an alert held stay on
+it when it closes (they were deleted before), so a closed alert still shows what it affected and the
+scoped list and digest still count it. Alerts closed before this change keep their `fixed` reason.
 
 ### Level (`threatalert.LevelFor`)
 

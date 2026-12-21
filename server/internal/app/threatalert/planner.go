@@ -48,6 +48,13 @@ const (
 	baselinePerRun = 10
 	pendingSweep   = 200
 	moduleID       = "threat_intel"
+	// ReconcileEvery is how often every open alert of an organization is
+	// re-planned even when no event or finding change queued it: patched
+	// hosts, closed findings, KEV and EPSS changes and scope changes all
+	// reach its facts and host counts within this time.
+	ReconcileEvery = 6 * time.Hour
+	// reconcilePerRun bounds the organizations re-planned in one run.
+	reconcilePerRun = 20
 )
 
 // TenantReader loads an organization (its settings).
@@ -125,6 +132,20 @@ type Stats struct {
 	Baselined int
 	Immediate int
 	Digests   int
+	// Reconciled counts the open alerts queued by the periodic re-plan.
+	Reconciled int
+	// Closed counts the alerts closed because no host is affected any
+	// more, by reason (threatalert.CloseReasons).
+	Closed map[string]int
+}
+
+// ClosedTotal is how many alerts closed in the run.
+func (s Stats) ClosedTotal() int {
+	n := 0
+	for _, c := range s.Closed {
+		n += c
+	}
+	return n
 }
 
 // policy is one organization's effective settings for this run.
@@ -138,6 +159,7 @@ type policy struct {
 type runState struct {
 	policies map[shared.ID]*policy
 	touched  map[shared.ID]bool
+	st       *Stats
 }
 
 func (p *Planner) policyOf(ctx context.Context, rs *runState, tenantID shared.ID) *policy {
@@ -165,7 +187,7 @@ func (p *Planner) policyOf(ctx context.Context, rs *runState, tenantID shared.ID
 func (p *Planner) Run(ctx context.Context, budget time.Duration) (Stats, error) {
 	var st Stats
 	deadline := p.now().Add(budget)
-	rs := &runState{policies: map[shared.ID]*policy{}, touched: map[shared.ID]bool{}}
+	rs := &runState{policies: map[shared.ID]*policy{}, touched: map[shared.ID]bool{}, st: &st}
 	if err := p.fanOut(ctx, &st, deadline); err != nil {
 		return st, err
 	}
@@ -179,6 +201,18 @@ func (p *Planner) Run(ctx context.Context, budget time.Duration) (Stats, error) 
 	}
 	if err := p.baselines(ctx, rs, &st, deadline); err != nil {
 		return st, err
+	}
+	// Open alerts not re-planned for a while are queued again, so what
+	// changed without an event (a patched host, a closed finding, an
+	// archived asset, a KEV removal) reaches them.
+	now := p.now()
+	if tenants, queued, err := p.store.ReconcileDue(ctx, now.Add(-ReconcileEvery), now, reconcilePerRun); err != nil {
+		p.logger.Warn("emerging threats not re-planned", "error", err)
+	} else {
+		st.Reconciled = queued
+		if tenants > 0 {
+			p.logger.Info("emerging threats queued for re-plan", "organizations", tenants, "alerts", queued)
+		}
 	}
 	// Items that failed to plan go back to the queue after this loop (not
 	// inside it: a persistent failure would spin until the deadline).
@@ -539,11 +573,7 @@ func (p *Planner) plan(ctx context.Context, rs *runState, tenantID shared.ID, vu
 		if existing == nil || !existing.State.IsOpen() {
 			return nil
 		}
-		existing.State, existing.StateReason, existing.ResolvedAt = threatalert.StateResolved, threatalert.ReasonFixed, &now
-		existing.StateChangedAt = &now
-		existing.DigestPending = true
-		existing.Counts(nil)
-		return p.store.SaveAlert(ctx, existing, nil)
+		return p.close(ctx, rs, existing, now)
 	}
 	b, tier := threatalert.Score(*v, assets, now)
 	level := threatalert.LevelFor(b, tier, *v, assets, pol.settings, pol.vm.SeverityPasses(v.Severity))
@@ -625,6 +655,29 @@ func (p *Planner) plan(ctx context.Context, rs *runState, tenantID shared.ID, vu
 	}
 	if a.State.IsOpen() && level == threatalert.LevelImmediate && a.NotifiedLevel != string(threatalert.LevelImmediate) {
 		rs.touched[tenantID] = true
+	}
+	return nil
+}
+
+// close resolves an open alert that no longer affects any host, with the
+// reason most of its hosts left for; only ReasonFixed counts as a fix. The
+// hosts it held stay on it.
+func (p *Planner) close(ctx context.Context, rs *runState, a *threatalert.Alert, now time.Time) error {
+	hosts, err := p.store.HostCloseReasons(ctx, a.TenantID, a.ID)
+	if err != nil {
+		return err
+	}
+	a.State, a.StateReason, a.ResolvedAt = threatalert.StateResolved, threatalert.CloseReasonFor(hosts), &now
+	a.StateChangedAt = &now
+	a.DigestPending = true
+	if err := p.store.ResolveAlert(ctx, a); err != nil {
+		return err
+	}
+	if rs.st != nil {
+		if rs.st.Closed == nil {
+			rs.st.Closed = map[string]int{}
+		}
+		rs.st.Closed[a.StateReason]++
 	}
 	return nil
 }

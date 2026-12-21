@@ -223,6 +223,20 @@ Migration `remediation_campaigns_hold_tasks` (docs/architecture/remediation-camp
   reported. Idempotent. Not called by Go: the migration runs it, the contract step runs it once more and drops both
   functions.
 
+## Emerging-threat alert queue functions
+
+Migration `threat_alert_reconcile`; see [emerging-threat-alerts.md](emerging-threat-alerts.md#keeping-alerts-current).
+
+- `threat_alert_queue_for_finding()` - trigger function (`trg_findings_threat_alert_queue`, `AFTER UPDATE OF
+  status` when the status changes, and `trg_findings_threat_alert_queue_insert`, `AFTER INSERT`; both only for a
+  finding with a CVE): queues the organization's alert of the finding's CVE and the alerts that hold the finding
+  in `threat_alert_queue` (`ON CONFLICT DO NOTHING`). Go: the planner dequeues them (`ThreatAlertRepository.Dequeue`).
+- `threat_alert_queue_for_asset()` - trigger function (`trg_assets_threat_alert_queue`, `AFTER UPDATE OF status`
+  when it changes; `trg_assets_threat_alert_queue_delete`, `BEFORE DELETE`, while the alert's asset rows still
+  exist): queues the alerts that hold the asset.
+- `threat_alert_tenant_state.reconciled_at` - when the planner last queued every open alert of the organization
+  (`ThreatAlertRepository.ReconcileDue`, every six hours).
+
 ## Best Practices
 
 1. **Never add a `finding_count` column** - Keep it calculated dynamically
