@@ -225,6 +225,7 @@ export type AuditAction =
   | 'integration.deleted'
   | 'integration.enabled'
   | 'integration.disabled'
+  | 'integration.disconnected'
   | 'integration.credentials_changed'
   | 'integration.webhook_secret_read'
   | 'integration.webhook_secret_rotated'
@@ -408,6 +409,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'asset.owner_confirmed': 'Owner confirmed an asset',
   'asset.owner_disputed': 'Owner said an asset is not theirs',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
+  'integration.disconnected': 'Integration disconnected, history kept',
 }
 
 /**

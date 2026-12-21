@@ -135,7 +135,6 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
 vi.mock('@/features/web-surface/components/origin-web-section', () => ({
   isWebOriginType: (type?: string, subType?: string | null) =>
     type === 'http_service' || type === 'website' || (type === 'service' && subType === 'http'),
-  OriginWebSection: () => <section>origin-web</section>,
 }))
 vi.mock('@/features/web-surface/components/origin-paths-tab', () => ({
   OriginPathsTab: ({ canCrawl }: { canCrawl: boolean }) => (
@@ -150,8 +149,13 @@ vi.mock('@/features/shared/components/detail-sheet-layout', async (orig) => {
   const React = await import('react')
   return {
     ...(await orig<typeof import('@/features/shared/components/detail-sheet-layout')>()),
-    useDetailTab: (_param: string, values: readonly string[]) => {
-      const [raw, setRaw] = React.useState(state.tab ?? values[0])
+    useDetailTab: (
+      _param: string,
+      values: readonly string[],
+      aliases?: Readonly<Record<string, string>>
+    ) => {
+      const [stored, setRaw] = React.useState(state.tab ?? values[0])
+      const raw = aliases?.[stored] ?? stored
       return [values.includes(raw) ? raw : values[0], setRaw]
     },
   }
@@ -335,17 +339,20 @@ describe('/assets/[id]', () => {
     expect(screen.queryByText('origin-web')).toBeNull()
   })
 
-  it('has a Paths tab for a web origin only, with Crawl following the scan gate', async () => {
+  it("holds a web origin's paths in its Web tab, one tab, with Crawl following the scan gate", async () => {
     state.asset = { ...BASE, type: 'service', subType: 'http' }
-    state.tab = 'paths'
+    state.tab = 'web'
     state.primary = true
     const { unmount } = render(<AssetDetailPage />)
-    expect(screen.getByRole('tab', { name: /Paths/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: /Web/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: /Paths/ })).toBeNull()
     expect(await screen.findByText('origin-paths-crawl')).toBeInTheDocument()
     unmount()
-    state.asset = { ...BASE, name: '203.0.113.10', type: 'ip_address' }
+    // An old ?tab=paths link opens the Web tab.
+    state.tab = 'paths'
     render(<AssetDetailPage />)
-    expect(screen.queryByRole('tab', { name: /Paths/ })).toBeNull()
+    expect(screen.getByRole('tab', { name: /Web/ })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText('origin-paths-crawl')).toBeInTheDocument()
   })
 
   it('has a Technologies tab with its count only when probes found any', async () => {

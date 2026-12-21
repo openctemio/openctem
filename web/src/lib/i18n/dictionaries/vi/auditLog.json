@@ -398,6 +398,7 @@
   "auditLog.action.integration.deleted": "Đã xóa tích hợp",
   "auditLog.action.integration.delivery_redelivered": "Đã gửi lại dữ liệu cho tích hợp",
   "auditLog.action.integration.disabled": "Đã tắt tích hợp",
+  "auditLog.action.integration.disconnected": "Đã ngắt tích hợp, giữ lịch sử",
   "auditLog.action.integration.enabled": "Đã bật tích hợp",
   "auditLog.action.integration.sync_requested": "Đã yêu cầu đồng bộ tích hợp",
   "auditLog.action.integration.updated": "Đã cập nhật tích hợp",

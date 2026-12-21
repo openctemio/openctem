@@ -95,6 +95,9 @@ type Request struct {
 	// CanApprove: the uploader holds findings:approve. Without it a VEX
 	// document never requests a false positive.
 	CanApprove bool
+	// CanTriage: the uploader holds findings:triage. Without it a bounty
+	// report keeps no reward and no disclosure.
+	CanTriage bool
 	// Format forces the format of a single file (empty: detected).
 	Format importer.Format
 	// Mapping converts the file through an organization's import mapping
@@ -516,6 +519,13 @@ func (s *Service) ingestReport(ctx context.Context, req Request, report *ctis.Re
 	if req.Mapping != nil {
 		in.Options.SourceName = req.Mapping.SourceName()
 	}
+	if format == importer.FormatBountyReport {
+		// Disclosure reports are bug_bounty findings with their report object.
+		in.Options.BountyReports = ingest.BountyReportsCore
+		if req.CanTriage {
+			in.Options.BountyReports = ingest.BountyReportsFull
+		}
+	}
 	// The ingest service takes its tenant from a sensor record; this one
 	// carries only the tenant. The uploader's rights come from Actor.
 	tid := req.TenantID
@@ -535,7 +545,7 @@ func (s *Service) ingestReport(ctx context.Context, req Request, report *ctis.Re
 // (the same sets as the repository's guard; the repository re-checks).
 var (
 	openStatuses     = map[string]bool{"new": true, "open": true, "confirmed": true, "in_progress": true, "fix_applied": true}
-	protectedSources = map[string]bool{"pentest": true, "manual": true, "bug_bounty": true, "red_team": true}
+	protectedSources = func(src string) bool { return vulnerability.FindingSource(src).IsPersonOwned() }
 )
 
 // ApplyVEXStatements applies the statements of a converted VEX document
@@ -590,7 +600,7 @@ func (s *Service) applyVEX(ctx context.Context, req Request, stmts []importer.VE
 		var closable []shared.ID
 		if notAffected {
 			for _, c := range cands {
-				if openStatuses[c.Status] && !protectedSources[c.Source] {
+				if openStatuses[c.Status] && !protectedSources(c.Source) {
 					closable = append(closable, c.ID)
 				}
 			}

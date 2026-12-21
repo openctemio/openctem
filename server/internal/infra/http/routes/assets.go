@@ -299,16 +299,18 @@ func registerScopeRoutes(
 	// Scope Target routes
 	router.Group("/api/v1/scope/targets", func(r Router) {
 		// Read operations
-		r.GET("/", h.ListTargets, middleware.Require(permission.ScopeRead))
+		// ?provider= reads the whole scope: it takes the scope check budget.
+		r.GET("/", h.ListTargets, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimitWithQuery("provider")...)...)
 		// The providers whose shared addresses the entries name (the list's
 		// shared provider filter, ?provider=).
-		r.GET("/providers", h.ListTargetProviders, middleware.Require(permission.ScopeRead))
+		r.GET("/providers", h.ListTargetProviders, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
 		r.GET("/{id}", h.GetTarget, middleware.Require(permission.ScopeRead))
 
 		// Write operations
 		r.POST("/", h.CreateTarget, middleware.Require(permission.ScopeWrite))
-		// What a new entry would do (names it would confirm); writes nothing.
-		r.POST("/preview", h.PreviewTarget, middleware.Require(permission.ScopeWrite))
+		// What a new entry would do (names it would confirm, assets it would
+		// bring into scope); writes nothing. It counts like a scope check.
+		r.POST("/preview", h.PreviewTarget, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
 		r.PUT("/{id}", h.UpdateTarget, middleware.Require(permission.ScopeWrite))
 		r.POST("/{id}/activate", h.ActivateTarget, middleware.Require(permission.ScopeWrite))
 		r.POST("/{id}/deactivate", h.DeactivateTarget, middleware.Require(permission.ScopeWrite))
@@ -340,8 +342,9 @@ func registerScopeRoutes(
 		// service call (same rules); a widening batch asks step-up once,
 		// before any entry changes. Per-entry results, audited with a batch
 		// id. The preview counts the visible assets it moves; read-only.
-		r.POST("/bulk/actions", h.BulkTargetAction, middleware.Require(permission.ScopeWrite))
-		r.POST("/bulk/preview", h.PreviewBulkTargetAction, middleware.Require(permission.ScopeRead))
+		// Both take the scope check budget (per person and organization).
+		r.POST("/bulk/actions", h.BulkTargetAction, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
+		r.POST("/bulk/preview", h.PreviewBulkTargetAction, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
 
 		// Delete operations
 		r.DELETE("/{id}", h.DeleteTarget, middleware.Require(permission.ScopeDelete))

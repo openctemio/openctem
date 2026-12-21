@@ -159,6 +159,10 @@ func (h *AttackerProfileHandler) Create(w http.ResponseWriter, r *http.Request) 
 		apierror.BadRequest(invalidProfileTypeMsg).WriteJSON(w)
 		return
 	}
+	if p := attackerprofile.CheckCapabilityLevels(req.Capabilities, nil); p != nil {
+		apierror.BadRequest(p.Message()).WriteJSON(w)
+		return
+	}
 
 	capJSON, err := json.Marshal(req.Capabilities)
 	if err != nil {
@@ -212,6 +216,29 @@ func (h *AttackerProfileHandler) Update(w http.ResponseWriter, r *http.Request) 
 	}
 	if !attackerprofile.ProfileType(req.ProfileType).IsValid() {
 		apierror.BadRequest(invalidProfileTypeMsg).WriteJSON(w)
+		return
+	}
+	// A value the profile already holds stays accepted, so an older profile
+	// can still be edited without touching that field.
+	var storedNetwork, storedCredential sql.NullString
+	switch err := h.db.QueryRowContext(r.Context(),
+		`SELECT capabilities->>'network_access', capabilities->>'credential_level'
+		   FROM attacker_profiles WHERE tenant_id = $1 AND id = $2`, tenantID, id,
+	).Scan(&storedNetwork, &storedCredential); {
+	case errors.Is(err, sql.ErrNoRows):
+		apierror.NotFound("attacker profile not found").WriteJSON(w)
+		return
+	case err != nil:
+		h.logger.Error("attacker profile read", "error", err)
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
+	}
+	keep := map[string]string{
+		attackerprofile.CapNetworkAccess:   storedNetwork.String,
+		attackerprofile.CapCredentialLevel: storedCredential.String,
+	}
+	if p := attackerprofile.CheckCapabilityLevels(req.Capabilities, keep); p != nil {
+		apierror.BadRequest(p.Message()).WriteJSON(w)
 		return
 	}
 
