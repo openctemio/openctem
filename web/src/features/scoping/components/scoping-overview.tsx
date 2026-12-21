@@ -67,7 +67,7 @@ function ReadinessList({ rows }: { rows: ReadinessRow[] }) {
                 <p className={cn('text-sm', !r.ready && 'font-medium')}>{r.label}</p>
                 <p className="text-sm text-muted-foreground tabular-nums sm:text-end">{r.value}</p>
               </div>
-              <Button asChild size="sm" variant={r.ready ? 'ghost' : 'outline'} className="h-7">
+              <Button asChild size="sm" variant={r.ready ? 'ghost' : 'outline'}>
                 <Link
                   href={r.href}
                   aria-label={t('scoping.overview.rowAction', '{action}: {label}', {
@@ -148,7 +148,7 @@ export function ScopingOverview() {
             <MetricStrip items={tiles} />
             <Collapsible>
               <CollapsibleTrigger asChild>
-                <Button variant="link" size="sm" className="h-auto px-0">
+                <Button variant="link" size="inline">
                   {t('scoping.overview.checklist', 'Checklist ({ready} of {total} ready)', score)}
                 </Button>
               </CollapsibleTrigger>
