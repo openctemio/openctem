@@ -18,6 +18,7 @@ export const TECHNOLOGY_CATEGORIES = [
   'waf',
   'analytics',
   'security_header',
+  'operating_system',
   'other',
 ] as const
 export type TechnologyCategory = (typeof TECHNOLOGY_CATEGORIES)[number]

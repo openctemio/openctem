@@ -19,7 +19,7 @@ export interface ExcludedTargetItem {
 }
 
 /** Scoping > Out of scope. */
-export const OUT_OF_SCOPE_HREF = '/scope?tab=out'
+export const OUT_OF_SCOPE_HREF = '/scope?view=out'
 
 export function ExcludedTargetsList({
   items,

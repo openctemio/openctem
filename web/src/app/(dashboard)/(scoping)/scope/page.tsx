@@ -3,22 +3,21 @@
 /**
  * Scoping › Scope (research/53, RFC-054): what scans may touch.
  *
- * Two lists, In scope (entries) and Out of scope (exclusions, which always
- * win), each listing every row (pending ones with their pill), plus
- * Approvals: every change waiting for a second person, shown while the
- * organization requires approvals or something still waits. No inline
- * toggles; widening actions say they may need approval and go through
- * step-up. The tab and filters live in the URL.
+ * Four views, picked from the strip's counts: In scope (entries), Out of
+ * scope (exclusions, which always win), Not decided (found assets in neither
+ * list, and shared provider addresses to settle) and Waiting (changes for a
+ * second person, shown while the organization requires approvals or
+ * something still waits). No inline toggles; widening actions say they may
+ * need approval and go through step-up. The view and filters live in the URL.
  */
 
 import { useEffect, useEffectEvent, useState } from 'react'
 import Link from '@/components/link'
-import { Plus, Settings2, ShieldOff } from 'lucide-react'
+import { ChevronDown, Plus, Settings2 } from 'lucide-react'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
+import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import {
-  FilterSelect,
-  ListToolbar,
   MetricStrip,
   GatedSectionTabs,
   PageHeader,
@@ -49,13 +48,15 @@ import { ScopeApprovals } from '@/features/scope/components/scope-approvals'
 import { ScopeOnboarding } from '@/features/scope/components/scope-onboarding'
 import { ScopeProviderAddressesCard } from '@/features/scope/components/scope-provider-addresses-card'
 import { ScopeCheckTool } from '@/features/scope/components/scope-check-tool'
+import { notDecidedMode, notDecidedText } from '@/features/scope/components/scope-check-results'
 import { useScopeStatsApi } from '@/features/scope/api/use-scope-api'
-import { useEASMVerifiedDomains } from '@/features/attack-surface/hooks/use-easm-verified-domains'
+import { parseScopeView, type ScopeView } from '@/features/scope/lib/scope-view'
+import { AssetsQueue } from '@/features/assets/components/attention/attention-assets-queue'
+import type { InventoryFilters } from '@/features/assets/lib/inventory-url'
 import { useTranslation } from '@/context/i18n-provider'
 
-// Domain proof and Networks are their own pages (route tabs of Scope).
-const TABS = ['in', 'out', 'approvals'] as const
-type ScopeTab = (typeof TABS)[number]
+/** Not decided: found assets that no entry covers and no exclusion removes. */
+const NOT_DECIDED: InventoryFilters = { scopeStatus: ['not_covered'] }
 
 export default function ScopePage() {
   const { t } = useTranslation()
@@ -64,9 +65,11 @@ export default function ScopePage() {
   // without scope:approve requests (and only when requests are accepted).
   const { settings, entriesNeedApproval, isRequest, canAdd } = useScopeAddMode()
 
-  const [tabParam, setTabParam] = useUrlFilter('tab', 'in')
-  const tabVisible = (name: string) =>
-    (TABS as readonly string[]).includes(name) && (name !== 'approvals' || showApprovals)
+  // `?view=`, or an older link's `?tab=` (entries, exclusions, approvals).
+  const viewParam = useUrlParam('view')
+  const [, setViewParam] = useUrlFilter('view', 'in')
+  const [legacyTab, setLegacyTab] = useUrlFilter('tab', '')
+  const requested = parseScopeView(viewParam ?? legacyTab)
 
   const [q, setQ] = useUrlFilter('q', '')
   // `?check=<targets>` opens "Is it in scope?" filled in (asset menu, palette).
@@ -112,18 +115,19 @@ export default function ScopePage() {
     }
   }
 
-  const selectTab = (next: string) => {
-    if (next === tab) return
+  const selectView = (next: ScopeView) => {
+    if (next === view) return
     setSearchInput('')
     setQ('')
     setKind('all')
     setStatus('all')
     setPage(1)
-    setTabParam(next)
+    setLegacyTab('')
+    setViewParam(next)
   }
   const onPagination = list.setPagination
 
-  // The add dialogs' "Show it" for an existing row: its tab, searched.
+  // The add dialogs' "Show it" for an existing row: its view, searched.
   const showExisting = (href: string) => {
     const p = new URL(href, 'http://local').searchParams
     const next = p.get('q') ?? ''
@@ -132,17 +136,15 @@ export default function ScopePage() {
     setKind('all')
     setStatus(p.get('status') ?? 'all')
     setPage(1)
-    setTabParam(p.get('tab') ?? 'in')
+    setLegacyTab('')
+    setViewParam(parseScopeView(p.get('view') ?? p.get('tab')))
   }
 
-  // Counts for the tabs, the strip and the approvals: two requests (entries,
-  // exclusions), each counting every status; the lists load their own rows.
-  // While the entries list is shown it carries the entry counts itself.
+  // Counts for the strip: two requests (entries, exclusions), each counting
+  // every status; the lists load their own rows. While the entries list is
+  // shown it carries the entry counts itself.
   const [listCounts, setListCounts] = useState<Record<string, number> | undefined>(undefined)
-  // The exclusion counts only show in the Show menu (and the approvals
-  // badge): read them when the menu opens or another list is shown.
-  const [menuOpened, setMenuOpened] = useState(false)
-  const counts = useScopeStatusCounts(tabParam === 'in', tabParam !== 'in' || menuOpened)
+  const counts = useScopeStatusCounts(requested === 'in', true)
   const entryCounts = counts.targets ?? listCounts
   const inEntries = entryCounts
     ? sumStatusCounts(entryCounts, ['active', 'pending', 'expired', 'inactive'])
@@ -153,134 +155,110 @@ export default function ScopePage() {
   const pending = (entryCounts?.pending ?? 0) + (counts.exclusions?.pending ?? 0)
   // Without approvals in force and nothing waiting there is nothing to decide.
   const showApprovals = entriesNeedApproval || pending > 0
-  const tab: ScopeTab = tabVisible(tabParam) ? (tabParam as ScopeTab) : 'in'
+  const view: ScopeView = requested === 'waiting' && !showApprovals ? 'in' : requested
 
-  // The strip counts what is in effect and each metric opens exactly those
-  // rows (its tab filtered to status active); the tabs count every row they
-  // list, whatever its status.
-  const openInEffect = (next: 'in' | 'out') => {
-    // Clicking the tile that is already showing its rows clears the filter.
-    if (tab === next && status === 'active') {
-      setStatus('all')
-      setPage(1)
-      return
-    }
-    selectTab(next)
-    setStatus('active')
-  }
-  // The summary counts known targets (the internet-facing inventory the
-  // caller may see, GET /scope/stats): in scope, excluded, found but covered
-  // by no entry; and the domains still waiting for their DNS proof. A count
-  // the server does not send yet reads "Not measured", never a guess.
+  // The strip is the view switch: each tile is one view with its count.
+  // In and Out count rules (every row, whatever its status), Not decided
+  // counts found assets (GET /scope/stats, the internet-facing inventory the
+  // caller may see), Waiting counts changes. A count the server does not
+  // send yet reads "Not measured", never a guess; asset and rule counts never
+  // share a label ("Covers n known assets" under In scope).
   const stats = useScopeStatsApi()
   const inventory = stats.data as
-    | (typeof stats.data & { inventory_excluded?: number; inventory_not_covered?: number })
-    | undefined
-  const proofs = useEASMVerifiedDomains()
-  const pendingProof = proofs.domains.filter((d) => d.status !== 'verified').length
-  const counted = (n: number | undefined) => ({
-    value:
-      typeof n === 'number' || stats.isLoading
-        ? (n ?? '')
-        : t('scope.strip.notMeasured', 'Not measured'),
-  })
+    (typeof stats.data & { inventory_not_covered?: number }) | undefined
+  const covered = inventory?.inventory_in_scope
+  const undecidedCount = inventory?.inventory_not_covered
   const metrics: MetricStripItem[] = [
     {
       key: 'in',
-      label: t('scope.strip.inScope', 'Assets in scope'),
-      ...counted(inventory?.inventory_in_scope),
-      description: t(
-        'scope.strip.inScopeHint',
-        'Known internet-facing targets an entry in effect covers. Opens the entries in effect.'
-      ),
-      onClick: () => openInEffect('in'),
-      active: tab === 'in' && status === 'active',
+      label: t('scope.view.in', 'In scope'),
+      value: inEntries ?? '',
+      hint:
+        typeof covered === 'number'
+          ? t(
+              'scope.view.inCovers',
+              'Covers {count, plural, one {# known asset} other {# known assets}}',
+              { count: covered }
+            )
+          : undefined,
+      description: t('scope.view.inHint', 'We test these.'),
+      onClick: () => selectView('in'),
+      active: view === 'in',
     },
     {
       key: 'out',
-      label: t('scope.strip.excluded', 'Assets excluded'),
-      ...counted(inventory?.inventory_excluded),
-      description: t(
-        'scope.strip.excludedHint',
-        'Known internet-facing targets an exclusion in effect removes. Opens the exclusions in effect.'
-      ),
-      onClick: () => openInEffect('out'),
-      active: tab === 'out' && status === 'active',
+      label: t('scope.view.out', 'Out of scope'),
+      value: outRows ?? '',
+      description: t('scope.view.outHint', 'Never touched by any scan. Always wins.'),
+      onClick: () => selectView('out'),
+      active: view === 'out',
     },
-    ...(proofs.enabled
+    {
+      key: 'undecided',
+      label: t('scope.view.undecided', 'Not decided'),
+      value:
+        typeof undecidedCount === 'number' || stats.isLoading
+          ? (undecidedCount ?? '')
+          : t('scope.strip.notMeasured', 'Not measured'),
+      description: t('scope.view.undecidedHint', 'Found, in neither list.'),
+      onClick: () => selectView('undecided'),
+      active: view === 'undecided',
+    },
+    ...(showApprovals
       ? ([
           {
-            key: 'proof',
-            label: t('scope.strip.pendingProof', 'Pending proof'),
-            value: proofs.isLoading ? '' : pendingProof,
-            tone: pendingProof > 0 ? 'warning' : 'default',
-            description: t(
-              'scope.strip.pendingProofHint',
-              'Domains waiting for their DNS TXT record to be found.'
-            ),
-            href: '/settings/scope#proof',
+            key: 'waiting',
+            label: t('scope.view.waiting', 'Waiting'),
+            value: pending,
+            tone: pending > 0 ? 'warning' : 'default',
+            description: t('scope.view.waitingHint', 'Changes that need another person.'),
+            onClick: () => selectView('waiting'),
+            active: view === 'waiting',
           },
         ] satisfies MetricStripItem[])
       : []),
-    {
-      key: 'unknown',
-      label: t('scope.strip.foundUnknown', 'Internet-facing assets no entry covers'),
-      ...counted(inventory?.inventory_not_covered),
-      description: t(
-        'scope.strip.foundUnknownHint',
-        'Internet-facing targets discovery found that no entry covers and no exclusion removes.'
-      ),
-      href: '/assets?scope_status=not_covered',
-    },
   ]
+  const undecided = notDecidedText(
+    t,
+    notDecidedMode(
+      (settings as { unclassified_scans_effective?: string } | undefined)
+        ?.unclassified_scans_effective
+    )
+  )
 
   const addLabel = isRequest
     ? t('scope.entry.titleRequest', 'Request access')
     : t('scope.entry.titleAdd', 'Add to scope')
-  const primary =
-    tab === 'out'
-      ? canWrite && (
-          <Button size="sm" onClick={() => openExclude(true)}>
-            <ShieldOff className="h-4 w-4" />
-            {t('scope.putOut', 'Put out of scope')}
-          </Button>
-        )
-      : canAdd && (
-          <Button size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {addLabel}
-          </Button>
-        )
-
-  const query = { search: q, kind, status, provider, page, perPage }
-
-  // Which list the page shows (entries, exclusions, changes waiting for
-  // approval): a token first in the list's toolbar, not a second tab row
-  // under the Scope tabs (research/249 R21). Counts are every row each list
-  // holds, whatever its status.
-  const listSelect = (
-    <FilterSelect<ScopeTab>
-      label={t('scope.show.label', 'Show')}
-      value={tab}
-      clearable={false}
-      foldLabel
-      onOpenChange={(open) => open && setMenuOpened(true)}
-      options={[
-        { value: 'in', label: t('scope.tabs.entries', 'Entries'), count: inEntries },
-        { value: 'out', label: t('scope.tabs.exclusions', 'Exclusions'), count: outRows },
-        ...(showApprovals
-          ? [
-              {
-                value: 'approvals' as const,
-                label: t('scope.tabs.approvals', 'Approvals'),
-                count: pending,
-              },
-            ]
-          : []),
-      ]}
-      onChange={(v) => selectTab(v || 'in')}
+  // One Add that never changes with the view: into scope or out of it.
+  const addLabelShort = t('scope.add', 'Add')
+  const addItems: ActionMenuEntry[] = [
+    ...(canAdd ? [{ id: 'in', label: addLabel, onSelect: () => setAddOpen(true) }] : []),
+    ...(canWrite
+      ? [
+          {
+            id: 'out',
+            label: t('scope.putOut', 'Put out of scope'),
+            onSelect: () => openExclude(true),
+          },
+        ]
+      : []),
+  ]
+  const primary = addItems.length > 0 && (
+    <ActionMenu
+      items={addItems}
+      title={addLabelShort}
+      label={addLabelShort}
+      trigger={
+        <Button size="sm">
+          <Plus className="h-4 w-4" aria-hidden />
+          {addLabelShort}
+          <ChevronDown className="h-4 w-4" aria-hidden />
+        </Button>
+      }
     />
   )
+
+  const query = { search: q, kind, status, provider, page, perPage }
 
   return (
     <Main>
@@ -303,21 +281,11 @@ export default function ScopePage() {
         </PageHeader>
         <GatedSectionTabs tabs={SCOPE_SECTION_TABS} label={t('scope.sections', 'Scope sections')} />
 
-        <MetricStrip
-          loading={stats.isLoading}
-          error={
-            stats.error ? t('scope.strip.failed', 'Could not read the scope summary.') : undefined
-          }
-          items={metrics}
-        />
+        {/* metric-error-ok: the strip is the view switch and stays usable; a failed summary read shows "Not measured" on Not decided and a failed count read leaves its tile blank, never 0 */}
+        <MetricStrip items={metrics} />
 
-        {/* Scope entries on provider shared addresses: only while there is
-            something to decide. */}
-        {tab === 'in' && <ScopeProviderAddressesCard enabled={(inEntries ?? 0) > 0} />}
-
-        {tab === 'in' ? (
+        {view === 'in' ? (
           <ScopeEntriesTable
-            leading={listSelect}
             onNoLongerOurs={noLongerOurs}
             onStatusCounts={setListCounts}
             query={query}
@@ -341,12 +309,12 @@ export default function ScopePage() {
                 activeProof={settings?.active_proof}
                 canAdd={canAdd}
                 onAdd={() => setAddOpen(true)}
+                onExclude={canWrite ? () => openExclude(true) : undefined}
               />
             }
           />
-        ) : tab === 'out' ? (
+        ) : view === 'out' ? (
           <ScopeExclusionsTable
-            leading={listSelect}
             query={query}
             searchInput={searchInput}
             onSearchInput={setSearchInput}
@@ -360,11 +328,32 @@ export default function ScopePage() {
             }}
             onPagination={onPagination}
           />
-        ) : (
+        ) : view === 'undecided' ? (
           <>
-            <ListToolbar start={listSelect} />
-            <ScopeApprovals />
+            {/* What scans do with these today, and where to change it. */}
+            <p className="text-sm text-muted-foreground" data-testid="scope-undecided-policy">
+              {undecided.label}.{' '}
+              <Link
+                href="/settings/scope"
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                {t('scope.view.change', 'Change')}
+              </Link>
+            </p>
+            {/* Scope entries on provider shared addresses: only while there
+                is something to decide (they are held until answered). */}
+            <ScopeProviderAddressesCard enabled={(inEntries ?? 0) > 0} />
+            <AssetsQueue
+              base={NOT_DECIDED}
+              emptyTitle={t('scope.view.undecidedEmpty', 'Nothing to decide')}
+              emptyHint={t(
+                'scope.view.undecidedEmptyHint',
+                'Every found asset is in scope or out of scope.'
+              )}
+            />
           </>
+        ) : (
+          <ScopeApprovals />
         )}
       </PageStack>
       <ScopeEntryDialog open={addOpen} onOpenChange={setAddOpen} onShowExisting={showExisting} />
