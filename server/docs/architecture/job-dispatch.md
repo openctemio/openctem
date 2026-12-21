@@ -561,9 +561,21 @@ Reference: [command leases](sensors.md#command-leases-rfc-035-d6).
 
 - A claim sets `lease_expires_at = now + SENSOR_COMMAND_LEASE` (default 3
   minutes, clamped to 1–30 minutes) and increments `lease_epoch`.
-- The heartbeat carries the ids the sensor runs and their progress; the
+- The heartbeat carries the ids the sensor holds and their progress; the
   platform renews those leases (`RenewLeases`), writing only when less than
-  about half the lease is left, so a heartbeat does not always write.
+  about half the lease is left, so a heartbeat does not always write. A sensor
+  that does not report what it holds renews only its running commands: a
+  claimed command that is never started and never listed returns after one
+  lease (the lease is its start deadline).
+- **Platform gap.** The first recovery pass of an API process, and a pass that
+  comes more than half a lease after the previous successful one (the process
+  stalled, the database was unreachable), extends the leases that ran out
+  within the last hour by one lease instead of re-queuing them
+  (`ExtendExpiredLeases`): no sensor could renew while the platform was away.
+  Holder, epoch and attempts stay as they were, so a holder that is really
+  gone loses the command one lease later. Stalls are not judged on that pass.
+  Metric `command_leases_extended_after_gap_total`; log
+  `platform gap: expired command leases extended`.
 - The advised heartbeat interval is capped below the lease
   (`MaxIntervalBound`), so one missed heartbeat does not lose a job.
 - Start, complete and fail are fenced (`FencedUpdate`): they apply only if the
@@ -690,12 +702,12 @@ flowchart TD
   `moved.tool_crashed`, `moved.sensor_offline`); the run page renders a
   sentence from the code in English and Vietnamese.
 - **Poison:** a command that keeps losing its holder fails after 3 attempts.
-- Two older recovery functions still run on the same tick
-  (`recover_stuck_platform_jobs`: shared jobs acknowledged for 30 minutes;
-  `recover_stuck_tenant_commands`: acknowledged commands without a lease for
-  10 minutes). Both add an attempt but no `requeue_count` or backoff, and the
-  tenant one unpins addressed commands. See
-  [planned changes](#known-limits-and-planned-changes).
+- The lease is the only recovery mechanism for held work, shared jobs
+  included. The two older SQL sweeps (`recover_stuck_platform_jobs`,
+  `recover_stuck_tenant_commands`) were removed by migration
+  `20261221084056_drop_stuck_command_recovery_functions`, which also gives a
+  held command without a lease (claimed before leases existed) an expired one,
+  so the reaper takes it back.
 
 ## Results and completion
 
@@ -793,13 +805,12 @@ change and this page updated when it lands:
   ticks can be claimed once more.
 - **Claim by id and slots.** The claim by id does not apply the slot cap
   (`capToFreeSlots`); today's SDK keeps its own local limit.
-- **Platform outages.** After an outage longer than the lease, the controller
-  re-queues running work whose sensors could not renew, and charges an
-  attempt. Planned: extend leases after a platform-side gap instead of
-  re-queuing, and charge attempts only for holder failures.
-- **One recovery mechanism.** The two older recovery functions overlap the
-  lease. Planned: remove them; renew only running commands the sensor lists, so
-  an acknowledged command that never starts returns after one lease.
+- **Platform outages.** The platform extends leases after its own gap (see
+  "Platform gap" above), but a sensor still stops a job whose lease it could
+  not renew for longer than the lease plus its grace, and keeps its results
+  out. Planned in sdk-go: keep running and send the results late while the
+  platform is unreachable. A gap that only cut sensors off (ingress down while
+  the API and database ran) is not detected.
 - **Shared sensors and the doorbell.** The doorbell does not compute pending
   work for shared sensors, so they rely on the 5-minute safety poll. Planned:
   wake shared streams and report shared pending work.

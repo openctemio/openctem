@@ -2406,9 +2406,11 @@ A sensor holds every command it claims under a **lease** (migration 000260:
     `X-OpenCTEM-Lease-Epoch` on `complete` and `fail`; a different current
     epoch refuses the change.
   - **Duplicate ids.** The SDK never runs the same command id twice at once.
-- **Legacy reaper.** The 10-minute reaper for `acknowledged` commands
-  (`recover_stuck_tenant_commands`) only handles commands without a lease
-  (claimed before migration 000260).
+- **One mechanism.** The lease is the only recovery for held commands; the
+  older SQL reapers were removed (migration
+  `20261221084056_drop_stuck_command_recovery_functions`). After a platform
+  gap, leases that ran out get one more lease instead of being re-queued
+  ([job dispatch](job-dispatch.md#holding-a-job-leases-heartbeat-progress)).
 
 ### Task budgets, progress and stalls
 

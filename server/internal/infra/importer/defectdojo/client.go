@@ -43,7 +43,7 @@ func NewClient(baseURL, token string, httpClient *http.Client) *Client {
 		// SSRF-safe default: the dialer rejects connections to internal /
 		// metadata ranges, and CheckRedirect re-validates every redirect
 		// target so a 30x cannot bounce the request onto an internal host.
-		httpClient = httpsec.SafeHTTPClient(30 * time.Second)
+		httpClient = httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassImports))
 		httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			// Default policy first: no https to http downgrade (the
 			// Authorization token would be resent in clear text) and a hop limit.

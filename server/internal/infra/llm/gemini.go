@@ -58,7 +58,7 @@ func NewGeminiProvider(cfg GeminiConfig) (*GeminiProvider, error) {
 	return &GeminiProvider{
 		apiKey:     cfg.APIKey,
 		model:      model,
-		httpClient: httpsec.SafeHTTPClient(timeout),
+		httpClient: httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI)),
 		maxRetries: maxRetries,
 	}, nil
 }

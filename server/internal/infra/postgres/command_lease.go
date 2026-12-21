@@ -37,10 +37,12 @@ func (r *CommandRepository) renewBeforeSeconds(interval time.Duration) float64 {
 }
 
 // RenewLeases extends the leases of the commands sensorID holds: those in
-// ids, or every one it holds when all is set (a sensor that does not report
-// what it runs). Only claimed or running commands still held by the sensor
-// are touched; anything re-queued or claimed by another sensor is left
-// alone. A lease with more than command.LeaseRenewBefore(lease, interval)
+// ids (claimed or running), or, when all is set (a sensor that does not
+// report what it holds), every running one. A claimed command that was never
+// started is renewed only when the sensor lists it: unlisted, its lease is
+// its start deadline, so a sensor cannot keep claimed work it never runs.
+// Only commands still held by the sensor are touched; anything re-queued or
+// claimed by another sensor is left alone. A lease with more than command.LeaseRenewBefore(lease, interval)
 // left is not written (interval is the heartbeat interval the sensor
 // follows). Returns the number of leases renewed.
 func (r *CommandRepository) RenewLeases(ctx context.Context, tenantID, sensorID shared.ID, ids []string, all bool, interval time.Duration) (int64, error) {
@@ -51,8 +53,8 @@ func (r *CommandRepository) RenewLeases(ctx context.Context, tenantID, sensorID 
 		UPDATE commands
 		SET lease_expires_at = NOW() + make_interval(secs => $3)
 		WHERE tenant_id = $1 AND sensor_id = $2
-		  AND status IN ('acknowledged', 'running')
-		  AND ($4::boolean OR id::text = ANY($5::text[]))
+		  AND (($4::boolean AND status = 'running')
+		       OR (status IN ('acknowledged', 'running') AND id::text = ANY($5::text[])))
 		  AND (lease_expires_at IS NULL OR lease_expires_at < NOW() + make_interval(secs => $6))`
 	res, err := r.db.ExecContext(ctx, query, tenantID.String(), sensorID.String(), r.leaseSeconds(), all, pq.Array(ids),
 		r.renewBeforeSeconds(interval))
@@ -200,6 +202,39 @@ func (r *CommandRepository) RequeueExpiredLeases(ctx context.Context) ([]command
 		return nil, fmt.Errorf("failed to re-queue commands with an expired lease: %w", err)
 	}
 	return r.collectRequeued(rows)
+}
+
+// ExtendExpiredLeases gives every held command whose lease ran out within
+// maxAge one more lease, from now (command.LeaseExtender). It runs instead of
+// RequeueExpiredLeases on the first recovery pass after a platform gap: the
+// holders could not renew while the platform was away. The epoch, the
+// holder and the dispatch attempts stay as they are, so a holder that is
+// really gone loses the command one lease later, as usual.
+func (r *CommandRepository) ExtendExpiredLeases(ctx context.Context, maxAge time.Duration) (int64, error) {
+	if maxAge <= 0 {
+		return 0, nil
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE commands c
+		SET lease_expires_at = NOW() + make_interval(secs => $1)
+		FROM (
+			SELECT id FROM commands
+			WHERE status IN ('acknowledged', 'running')
+			  AND lease_expires_at IS NOT NULL
+			  AND lease_expires_at < NOW()
+			  AND lease_expires_at >= NOW() - make_interval(secs => $2)
+			FOR UPDATE SKIP LOCKED
+		) expired
+		WHERE c.id = expired.id`,
+		r.leaseSeconds(), maxAge.Seconds())
+	if err != nil {
+		return 0, fmt.Errorf("failed to extend expired command leases: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("failed to read rows affected: %w", err)
+	}
+	return n, nil
 }
 
 // pinnedGoneSQL is true for a command addressed to one sensor on purpose

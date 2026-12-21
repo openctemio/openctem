@@ -41,17 +41,37 @@ tenant's user or group, an unknown id, an inactive member) answers the same
 
 | Term | Definition | Used by |
 |---|---|---|
-| **Primary user owner** | The earliest-assigned `primary` row that names a user who is a member of the tenant | Finding auto-assign (`POST /findings/actions/assign-to-owners`), "by owner" finding groups (`group_by=owner_id`) |
+| **Primary user owner** | The earliest-assigned `primary` row that names a user who is a member of the tenant | The first step of finding auto-assign (`POST /findings/actions/assign-to-owners`), "by owner" finding groups (`group_by=owner_id`) |
 | **Responsible owner** | A user named directly by a `primary` or `secondary` row | "Assigned to me" (`assigned_to_me=true` on findings and finding groups, the My Work page), who may mark a finding `fix_applied` |
 | **Owned asset** | An asset with at least one row (user or group) | Inventory `has_owner`, Scoping `crown_jewels.with_owner`, data-quality "with owner", the risk snapshot ownership % |
 
-Finding auto-assign assigns only open, unassigned findings in the caller's
-data scope. A `confirmed` finding moves to `in_progress`; a `new` finding stays
-`new` (assignment is not triage); closed findings are never touched.
+Finding auto-assign ("Assign to owners") assigns only open, unassigned
+findings in the caller's data scope, along one chain per asset
+(`accesscontrol.AssigneeChain`, `GetAssigneeChainsByAssetIDs`, one query per
+page of 100 findings):
+
+1. the primary user owner (earliest named, an active member of the tenant);
+2. else the secondary user owner (same rule), with the timeline reason
+   `assigned_to_secondary_owner`;
+3. else the owning team: the earliest primary group owner, else the earliest
+   secondary one, an active group of the tenant. The finding is routed to the
+   group (`finding_group_assignments`, no rule), the same routing assignment
+   rules use: group members see it under "my team", and no person is named;
+4. else the finding stays unassigned, in the **No owner** queue: the findings
+   list filter `no_owner=true` (no person assignee, not routed to a team, no
+   responsible owner that is an active member or active group). The result's
+   toast links to it.
+
+A suspended or offboarded member, an inactive group, a stakeholder or informed
+owner never takes part. The response counts `assigned` (people), `secondary`,
+`to_team` and `unassigned` (the No owner queue). A `confirmed` finding given to
+a person moves to `in_progress`; a `new` finding stays `new` (assignment is not
+triage); closed findings are never touched.
 
 The new-finding in-app notice goes to the earliest-assigned primary owner when
 that owner is a user, and to the whole tenant otherwise. A group primary owner
-is never a finding assignee: a finding is assigned to a user. Members of a group owner do not count as responsible owners for
+is never a person assignee: auto-assign routes the finding to that group
+instead (see above). Members of a group owner do not count as responsible owners for
 "assigned to me".
 
 ## The owner reference (`owner_ref`)
