@@ -403,7 +403,13 @@ func registerScanWorkflowRoutes(
 
 	router.Group("/api/v1/scan-runs", func(r Router) {
 		r.GET("/", h.ListRuns, middleware.Require(permission.ScansRead))
+		// "Was this us?": the tasks that sent requests to a host or an
+		// address, or whose traffic left from an address, in a window.
+		r.GET("/lookup", h.LookupRunLog, middleware.Require(permission.ScansRead))
 		r.GET("/{id}", h.GetRun, middleware.Require(permission.ScansRead))
+		// What each task sent to each host, the checks it ran and where its
+		// traffic left from.
+		r.GET("/{id}/run-log", h.GetRunLog, middleware.Require(permission.ScansRead))
 		// A run's tasks, paged by cursor (the run read embeds the first page).
 		r.GET("/{id}/tasks", h.ListRunTasks, middleware.Require(permission.ScansRead))
 		// One task's log lines, as its sensor sent them (RFC-029 4.4.1).

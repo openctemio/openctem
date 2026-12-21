@@ -56,6 +56,7 @@ func TestScanRunRoutes_FollowScanPermissions(t *testing.T) {
 		"/api/v1/scan-runs/" + testRunID + "/stages",
 		"/api/v1/scan-runs/" + testRunID + "/map",
 		"/api/v1/scan-runs/" + testRunID + "/outputs?step_key=ports",
+		"/api/v1/scan-runs/" + testRunID + "/run-log",
 	}
 	for _, path := range read {
 		if code, reached := serveScanWorkflowRoutes(t, []string{permission.ScanWorkflowsRead.String(), permission.ScanWorkflowsWrite.String()}, http.MethodGet, path); reached || code != http.StatusForbidden {
@@ -64,6 +65,16 @@ func TestScanRunRoutes_FollowScanPermissions(t *testing.T) {
 		if _, reached := serveScanWorkflowRoutes(t, []string{permission.ScansRead.String()}, http.MethodGet, path); !reached {
 			t.Errorf("GET %s with scans:read: did not reach the handler", path)
 		}
+	}
+
+	// The run log lookup answers without a service (an empty answer), so
+	// reaching it reads as 200.
+	lookup := "/api/v1/scan-runs/lookup?q=app.example.com"
+	if code, reached := serveScanWorkflowRoutes(t, []string{permission.ScanWorkflowsRead.String()}, http.MethodGet, lookup); reached || code != http.StatusForbidden {
+		t.Errorf("lookup with scans:workflows:read only: code=%d reached=%v, want 403", code, reached)
+	}
+	if code, reached := serveScanWorkflowRoutes(t, []string{permission.ScansRead.String()}, http.MethodGet, lookup); !reached && code != http.StatusOK {
+		t.Errorf("lookup with scans:read: code=%d, want 200", code)
 	}
 
 	cancel := "/api/v1/scan-runs/" + testRunID + "/cancel"

@@ -1,0 +1,348 @@
+package postgres
+
+// Scan run log storage (docs/architecture/scan-run-log.md): one row per
+// task in scan_run_logs, one per task and host in scan_run_log_hosts. Every
+// query filters on tenant_id.
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/pkg/domain/runlog"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// RunLogRepository is the postgres runlog.Repository.
+type RunLogRepository struct {
+	db *DB
+}
+
+// NewRunLogRepository returns a run log repository on db.
+func NewRunLogRepository(db *DB) *RunLogRepository { return &RunLogRepository{db: db} }
+
+var _ runlog.Repository = (*RunLogRepository)(nil)
+
+func runLogOptID(id *shared.ID) any {
+	if id == nil {
+		return nil
+	}
+	return id.String()
+}
+
+func runLogOptAddr(a netip.Addr) any {
+	if !a.IsValid() {
+		return nil
+	}
+	return a.String()
+}
+
+// Save stores a task's run log once. Proxy endpoint ids are kept only when
+// the platform handed them to this task (proxy_command_egress).
+func (r *RunLogRepository) Save(ctx context.Context, e runlog.Entry) (bool, error) {
+	eps := make([]string, 0, len(e.Log.Endpoints))
+	for _, id := range e.Log.Endpoints {
+		eps = append(eps, id.String())
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin run log: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var started any
+	if e.StartedAt != nil {
+		started = *e.StartedAt
+	}
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO scan_run_logs (tenant_id, command_id, scan_run_id, step_key, sensor_id, about_finding,
+		    tool, tool_version, egress_via, seen_ip, endpoint_ids, checks, checks_total, hosts_total,
+		    started_at, completed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet,
+		    ARRAY(SELECT DISTINCT x FROM unnest($11::uuid[]) AS x
+		           WHERE x IN (SELECT unnest(p.endpoint_ids) FROM proxy_command_egress p
+		                        WHERE p.tenant_id = $1 AND p.command_id = $2)),
+		    COALESCE($12::text[], '{}'), $13, $14, $15, $16)
+		ON CONFLICT (tenant_id, command_id) DO NOTHING`,
+		e.TenantID.String(), e.CommandID.String(), runLogOptID(e.ScanRunID), e.StepKey, runLogOptID(e.SensorID), e.AboutFinding,
+		e.Log.Tool, e.Log.ToolVersion, e.Log.Via, runLogOptAddr(e.SeenIP), pq.Array(eps), pq.Array(e.Log.Checks),
+		e.Log.ChecksTotal, e.Log.HostsTotal, started, e.CompletedAt)
+	if err != nil {
+		return false, fmt.Errorf("insert run log: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	if len(e.Log.Hosts) > 0 {
+		if err := insertRunLogHosts(ctx, tx, e); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit run log: %w", err)
+	}
+	return true, nil
+}
+
+func insertRunLogHosts(ctx context.Context, tx *sql.Tx, e runlog.Entry) error {
+	n := len(e.Log.Hosts)
+	hosts, addrs := make([]string, n), make([]string, n)
+	reqs, conns := make([]int64, n), make([]int64, n)
+	firsts, lasts := make([]time.Time, n), make([]time.Time, n)
+	s2, s3, s4, s5, se := make([]int64, n), make([]int64, n), make([]int64, n), make([]int64, n), make([]int64, n)
+	checks, outside := make([]int64, n), make([]bool, n)
+	for i, h := range e.Log.Hosts {
+		hosts[i] = h.Host
+		parts := make([]string, len(h.Addrs))
+		for j, a := range h.Addrs {
+			parts[j] = a.String()
+		}
+		addrs[i] = strings.Join(parts, ",")
+		reqs[i], conns[i] = h.Requests, h.Connections
+		firsts[i], lasts[i] = h.FirstAt, h.LastAt
+		s2[i], s3[i], s4[i], s5[i], se[i] = h.Status.S2xx, h.Status.S3xx, h.Status.S4xx, h.Status.S5xx, h.Status.Error
+		checks[i], outside[i] = int64(h.ChecksTotal), h.OutsideTargets
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO scan_run_log_hosts (tenant_id, command_id, host, addrs, requests, connections, first_at, last_at,
+		    status_2xx, status_3xx, status_4xx, status_5xx, status_error, checks_total, outside_targets)
+		SELECT $1, $2, u.host, COALESCE(string_to_array(NULLIF(u.addrs, ''), ',')::inet[], '{}'),
+		       u.reqs, u.conns, u.first_at, u.last_at, u.s2, u.s3, u.s4, u.s5, u.se, u.checks::int, u.outside
+		  FROM unnest($3::text[], $4::text[], $5::bigint[], $6::bigint[], $7::timestamptz[], $8::timestamptz[],
+		              $9::bigint[], $10::bigint[], $11::bigint[], $12::bigint[], $13::bigint[], $14::bigint[], $15::bool[])
+		       AS u(host, addrs, reqs, conns, first_at, last_at, s2, s3, s4, s5, se, checks, outside)
+		ON CONFLICT (tenant_id, command_id, host) DO NOTHING`,
+		e.TenantID.String(), e.CommandID.String(), pq.Array(hosts), pq.Array(addrs), pq.Array(reqs), pq.Array(conns),
+		pq.Array(firsts), pq.Array(lasts), pq.Array(s2), pq.Array(s3), pq.Array(s4), pq.Array(s5), pq.Array(se),
+		pq.Array(checks), pq.Array(outside))
+	if err != nil {
+		return fmt.Errorf("insert run log hosts: %w", err)
+	}
+	return nil
+}
+
+// taskColumns reads a task header (alias l) with its sensor's name and the
+// verified exit addresses of its proxy endpoints.
+const runLogTaskColumns = `
+	l.command_id, l.scan_run_id, l.step_key, l.sensor_id, COALESCE(s.name, ''),
+	l.tool, l.tool_version, l.egress_via, COALESCE(host(l.seen_ip), ''),
+	ARRAY(SELECT DISTINCT host(x.address) FROM proxy_endpoint_exits x
+	       WHERE x.tenant_id = l.tenant_id AND x.endpoint_id = ANY(l.endpoint_ids) ORDER BY 1),
+	l.checks, l.checks_total, l.hosts_total, l.started_at, l.completed_at`
+
+const runLogTaskFrom = `
+	scan_run_logs l
+	LEFT JOIN sensors s ON s.id = l.sensor_id AND s.tenant_id = l.tenant_id`
+
+func scanRunLogTask(sc interface{ Scan(...any) error }, extra ...any) (runlog.Task, error) {
+	var (
+		t                 runlog.Task
+		cmd               string
+		run, sensor       sql.NullString
+		started           sql.NullTime
+		exits, checks     pq.StringArray
+		checksTot, hostsT int
+	)
+	dest := append([]any{&cmd, &run, &t.StepKey, &sensor, &t.SensorName, &t.Tool, &t.ToolVersion, &t.Via, &t.SeenIP,
+		&exits, &checks, &checksTot, &hostsT, &started, &t.CompletedAt}, extra...)
+	if err := sc.Scan(dest...); err != nil {
+		return t, err
+	}
+	t.CommandID = shared.MustIDFromString(cmd)
+	if run.Valid {
+		id := shared.MustIDFromString(run.String)
+		t.ScanRunID = &id
+	}
+	if sensor.Valid {
+		id := shared.MustIDFromString(sensor.String)
+		t.SensorID = &id
+	}
+	if started.Valid {
+		v := started.Time
+		t.StartedAt = &v
+	}
+	t.ExitAddrs, t.Checks, t.ChecksTotal, t.HostsTotal = []string(exits), []string(checks), checksTot, hostsT
+	if t.ExitAddrs == nil {
+		t.ExitAddrs = []string{}
+	}
+	if t.Checks == nil {
+		t.Checks = []string{}
+	}
+	return t, nil
+}
+
+const runLogHostColumns = `h.host, ARRAY(SELECT host(a) FROM unnest(h.addrs) a), h.requests, h.connections, h.first_at, h.last_at,
+	h.status_2xx, h.status_3xx, h.status_4xx, h.status_5xx, h.status_error, h.checks_total, h.outside_targets`
+
+func runLogHostDest(h *runlog.Host, addrs *pq.StringArray) []any {
+	return []any{&h.Host, addrs, &h.Requests, &h.Connections, &h.FirstAt, &h.LastAt,
+		&h.Status.S2xx, &h.Status.S3xx, &h.Status.S4xx, &h.Status.S5xx, &h.Status.Error, &h.ChecksTotal, &h.OutsideTargets}
+}
+
+func addrsOf(in pq.StringArray) []netip.Addr {
+	out := make([]netip.Addr, 0, len(in))
+	for _, s := range in {
+		if a, err := netip.ParseAddr(s); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// maxRunLogTasks bounds the task headers a run read returns.
+const maxRunLogTasks = 1000
+
+// ListForRun reads a run's tasks and a page of their hosts.
+func (r *RunLogRepository) ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (runlog.RunPage, error) {
+	page := runlog.RunPage{Tasks: []runlog.Task{}, Hosts: []runlog.HostRow{}}
+	tasks, err := r.runTasks(ctx, tenantID, runID)
+	if err != nil {
+		return page, err
+	}
+	page.Tasks = tasks
+	if len(page.Tasks) == 0 {
+		return page, nil
+	}
+	hrows, err := r.db.QueryContext(ctx, `
+		SELECT h.command_id, `+runLogHostColumns+`, count(*) OVER ()
+		  FROM scan_run_log_hosts h
+		  JOIN scan_run_logs l ON l.tenant_id = h.tenant_id AND l.command_id = h.command_id
+		 WHERE l.tenant_id = $1 AND l.scan_run_id = $2
+		 ORDER BY h.requests DESC, h.host, h.command_id
+		 LIMIT $3 OFFSET $4`, tenantID.String(), runID.String(), limit, offset)
+	if err != nil {
+		return page, fmt.Errorf("list run log hosts: %w", err)
+	}
+	defer func() { _ = hrows.Close() }()
+	for hrows.Next() {
+		var (
+			row   runlog.HostRow
+			cmd   string
+			addrs pq.StringArray
+		)
+		dest := append([]any{&cmd}, runLogHostDest(&row.Host, &addrs)...)
+		dest = append(dest, &page.HostsTotal)
+		if err := hrows.Scan(dest...); err != nil {
+			return page, fmt.Errorf("scan run log host: %w", err)
+		}
+		row.CommandID = shared.MustIDFromString(cmd)
+		row.Addrs = addrsOf(addrs)
+		page.Hosts = append(page.Hosts, row)
+	}
+	if err := hrows.Err(); err != nil {
+		return page, fmt.Errorf("list run log hosts: %w", err)
+	}
+	if len(page.Hosts) == 0 && offset > 0 {
+		// Past the last page: the total is still told.
+		if err := r.db.QueryRowContext(ctx, `
+			SELECT count(*) FROM scan_run_log_hosts h
+			  JOIN scan_run_logs l ON l.tenant_id = h.tenant_id AND l.command_id = h.command_id
+			 WHERE l.tenant_id = $1 AND l.scan_run_id = $2`, tenantID.String(), runID.String()).Scan(&page.HostsTotal); err != nil {
+			return page, fmt.Errorf("count run log hosts: %w", err)
+		}
+	}
+	return page, nil
+}
+
+// runTasks reads a run's task headers.
+func (r *RunLogRepository) runTasks(ctx context.Context, tenantID, runID shared.ID) ([]runlog.Task, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+runLogTaskColumns+` FROM `+runLogTaskFrom+`
+		WHERE l.tenant_id = $1 AND l.scan_run_id = $2
+		ORDER BY l.completed_at, l.command_id LIMIT $3`, tenantID.String(), runID.String(), maxRunLogTasks)
+	if err != nil {
+		return nil, fmt.Errorf("list run log tasks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []runlog.Task{}
+	for rows.Next() {
+		t, err := scanRunLogTask(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan run log task: %w", err)
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list run log tasks: %w", err)
+	}
+	return out, nil
+}
+
+// Lookup finds the tasks a host or an address matches in a window: as a
+// target (the host, or an address of it) and, for an address, as the
+// source the traffic left from (the address the platform saw the sensor at,
+// or a verified exit address of a proxy endpoint the task used).
+func (r *RunLogRepository) Lookup(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.Match, error) {
+	limit := q.Limit
+	if limit <= 0 || limit > runlog.MaxLookupRows {
+		limit = runlog.MaxLookupRows
+	}
+	out := []runlog.Match{}
+	target := q.Host
+	var addr any
+	if q.Addr.IsValid() {
+		target = q.Addr.String()
+		addr = q.Addr.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT `+runLogTaskColumns+`, h.host, h.requests, 1, h.first_at, h.last_at
+		  FROM scan_run_log_hosts h
+		  JOIN `+runLogTaskFrom+` ON l.tenant_id = h.tenant_id AND l.command_id = h.command_id
+		 WHERE h.tenant_id = $1
+		   AND (h.host = $2 OR ($3::inet IS NOT NULL AND h.addrs @> ARRAY[$3::inet]))
+		   AND h.last_at >= $4 AND h.first_at <= $5
+		   AND ($6 OR NOT l.about_finding)
+		 ORDER BY h.last_at DESC, h.command_id
+		 LIMIT $7`, tenantID.String(), target, addr, q.From, q.To, q.IncludeFindingTasks, limit)
+	if err != nil {
+		return nil, fmt.Errorf("run log lookup by target: %w", err)
+	}
+	if out, err = appendMatches(out, rows, runlog.MatchTarget); err != nil {
+		return nil, err
+	}
+	if addr == nil {
+		return out, nil
+	}
+	rows, err = r.db.QueryContext(ctx, `
+		SELECT `+runLogTaskColumns+`, '', COALESCE(agg.requests, 0), COALESCE(agg.hosts, 0),
+		       COALESCE(agg.first_at, COALESCE(l.started_at, l.completed_at)), COALESCE(agg.last_at, l.completed_at)
+		  FROM `+runLogTaskFrom+`
+		  LEFT JOIN LATERAL (
+		       SELECT sum(h.requests)::bigint AS requests, count(*)::int AS hosts,
+		              min(h.first_at) AS first_at, max(h.last_at) AS last_at
+		         FROM scan_run_log_hosts h
+		        WHERE h.tenant_id = l.tenant_id AND h.command_id = l.command_id) agg ON true
+		 WHERE l.tenant_id = $1
+		   AND (l.seen_ip = $2::inet
+		        OR (cardinality(l.endpoint_ids) > 0 AND l.endpoint_ids && ARRAY(
+		            SELECT x.endpoint_id FROM proxy_endpoint_exits x WHERE x.tenant_id = $1 AND x.address = $2::inet)))
+		   AND l.completed_at >= $3 AND COALESCE(l.started_at, l.completed_at) <= $4
+		   AND ($5 OR NOT l.about_finding)
+		 ORDER BY l.completed_at DESC, l.command_id
+		 LIMIT $6`, tenantID.String(), addr, q.From, q.To, q.IncludeFindingTasks, limit)
+	if err != nil {
+		return nil, fmt.Errorf("run log lookup by source: %w", err)
+	}
+	return appendMatches(out, rows, runlog.MatchSource)
+}
+
+func appendMatches(out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Match, error) {
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		m := runlog.Match{Kind: kind}
+		t, err := scanRunLogTask(rows, &m.Host, &m.Requests, &m.Hosts, &m.FirstAt, &m.LastAt)
+		if err != nil {
+			return nil, fmt.Errorf("scan run log match: %w", err)
+		}
+		m.Task = t
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("run log lookup: %w", err)
+	}
+	return out, nil
+}

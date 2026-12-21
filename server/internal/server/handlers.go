@@ -9,6 +9,7 @@ import (
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	navpinapp "github.com/openctemio/openctem/server/internal/app/navpin"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
+	runlogapp "github.com/openctemio/openctem/server/internal/app/runlog"
 
 	"context"
 	"database/sql"
@@ -174,6 +175,12 @@ func WireAssetLifecycleWorker(w *assetapp.AssetLifecycleWorker) {
 	if lastTenantHandler != nil {
 		lastTenantHandler.SetAssetLifecycleWorker(w)
 	}
+}
+
+// withRunLog serves the run page's run log and the "was this us?" lookup.
+func withRunLog(h *handler.ScanWorkflowHandler, rl *runlogapp.Service) *handler.ScanWorkflowHandler {
+	h.SetRunLog(rl)
+	return h
 }
 
 // newScanWorkflowHandler builds the scan workflow handler with the run page's task
@@ -349,6 +356,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Per-task logs from sensors (RFC-029 §4.4.1), shown on the run page.
 	commandLogs := commandlog.NewService(repos.CommandLog)
 	commandHandler.SetCommandLogs(commandLogs)
+	// Per-task run logs (what each task sent to each host), stored when a
+	// task completes and read on the run page and the "was this us?" lookup.
+	runLogs := runlogapp.NewService(repos.RunLog, commandLogs)
+	commandHandler.SetRunLog(runLogs)
 	commandHandler.SetFindingScope(svc.DataScope)
 	commandHandler.SetCoverageEvaluator(svc.Ingest)
 
@@ -833,7 +844,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
-		ScanWorkflow: withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots),
+		ScanWorkflow: withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs),
 
 		// Workflows
 		Workflow: handler.NewWorkflowHandler(svc.Workflow, v, log),
