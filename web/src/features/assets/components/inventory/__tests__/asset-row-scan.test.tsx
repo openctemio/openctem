@@ -139,6 +139,38 @@ describe('row Scan now', () => {
     expect(state.trigger).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [
+      'the scope answer says excluded',
+      {},
+      { active_checks_allowed: true, state: 'confirmed', scope_status: 'excluded' },
+    ],
+    [
+      'the scan gate gives the code excluded',
+      {},
+      { active_checks_allowed: true, state: 'confirmed', blocked_code: 'excluded' },
+    ],
+    [
+      "the row's own triage says excluded, even while the gate loads and though ownership allows it",
+      { triage: { scopeStatus: 'excluded', scanRefusalCode: 'excluded', scanAllowed: false } },
+      undefined,
+    ],
+    [
+      "the row's triage says excluded while ownership allows it",
+      { triage: { scopeStatus: 'excluded' } },
+      { active_checks_allowed: true, state: 'confirmed', scope_status: 'in_scope' },
+    ],
+  ])('is dimmed with the exclusion reason when %s', async (_name, extra, attribution) => {
+    state.attribution = attribution
+    await open({ ...asset('domain', 'excluded.example.com'), ...extra } as Asset)
+    const item = await screen.findByRole('menuitem', { name: /Scan now/ })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent('An active scope exclusion covers this target.')
+    await userEvent.click(item)
+    expect(screen.queryByTestId('scan-assets-dialog')).not.toBeInTheDocument()
+    expect(state.trigger).not.toHaveBeenCalled()
+  })
+
   it('is not clickable while the gate loads, and when it fails', async () => {
     state.attribution = undefined
     await open(asset('ip_address', '192.0.2.10'))

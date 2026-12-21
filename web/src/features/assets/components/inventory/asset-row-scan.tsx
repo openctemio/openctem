@@ -25,7 +25,8 @@ import { LazyScanAssetsDialog } from '@/features/scans/components/lazy-dialogs'
 import { newScanHref } from '@/lib/context-link'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useAssetAttribution } from '../../hooks/use-asset-attribution'
-import { scanStanding } from '../../lib/attribution'
+import { excludedFromScans, scanStanding } from '../../lib/attribution'
+import { scopeRefusalMessage } from '@/features/scope/lib/scope-codes'
 import { scanReachFor } from '../../lib/scan-reach'
 import type { Asset } from '../../types/asset.types'
 import { assetScanGates } from '../asset-scanning-section'
@@ -60,13 +61,17 @@ export function useAssetRowScan(asset: Asset): AssetRowScan {
   const label = t('assets.inv.scanNow', 'Scan now')
   if (reach === 'quick') {
     const gates = assetScanGates(asset, attribution, can)
-    const reason = !attribution
-      ? error
-        ? t('assets.inv.scanCheckFailed', 'Could not check whether scans can reach this asset')
-        : t('assets.inv.scanChecking', 'Checking whether scans can reach this asset')
-      : gates.canScan
-        ? undefined
-        : scanStanding(t, attribution)
+    // A scope exclusion is known from the row's own triage before the scan
+    // gate answers, and it vetoes that answer (excludedFromScans).
+    const reason = excludedFromScans(asset, attribution)
+      ? scopeRefusalMessage(t, 'excluded')
+      : !attribution
+        ? error
+          ? t('assets.inv.scanCheckFailed', 'Could not check whether scans can reach this asset')
+          : t('assets.inv.scanChecking', 'Checking whether scans can reach this asset')
+        : gates.canScan
+          ? undefined
+          : scanStanding(t, attribution)
     return {
       entries: [
         {

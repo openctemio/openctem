@@ -41,6 +41,7 @@ import { useAssetAttribution, useDecideAttribution } from '../hooks/use-asset-at
 import {
   ATTRIBUTION_STATE_CLASS,
   attributionStateLabel,
+  excludedFromScans,
   scanStanding,
   scopeStandingText,
   type AssetAttribution,
@@ -60,19 +61,24 @@ function canMarkOut(a: AssetAttribution): boolean {
  * viewer's permissions: one rule for this section and the asset page's header.
  */
 export function assetScanGates(
-  asset: Pick<Asset, 'type'>,
+  asset: Pick<Asset, 'type'> & { triage?: Asset['triage'] },
   attribution: AssetAttribution | undefined,
   can: (permission: PermissionString) => boolean
 ): { canScan: boolean; canExclude: boolean } {
   if (!attribution) return { canScan: false, canExclude: false }
+  // An active exclusion vetoes the ownership answer (see excludedFromScans).
+  const excluded = excludedFromScans(asset, attribution)
   return {
     canScan:
+      !excluded &&
       attribution.active_checks_allowed &&
       QUICK_SCAN_TYPES.has(asset.type) &&
       can(Permission.ScansWrite) &&
       can(Permission.ScansExecute),
     canExclude:
-      (can(Permission.ScopeWrite) || can(Permission.AssetsWrite)) && canMarkOut(attribution),
+      (can(Permission.ScopeWrite) || can(Permission.AssetsWrite)) &&
+      !excluded &&
+      canMarkOut(attribution),
   }
 }
 
@@ -132,7 +138,7 @@ export function AssetScanningSection({ asset, onShowDetails }: AssetScanningSect
   if (!attribution) return null
 
   const scope = scopeStandingText(t, attribution)
-  const allowed = attribution.active_checks_allowed
+  const allowed = attribution.active_checks_allowed && !excludedFromScans(asset, attribution)
   const wildcard = attribution.blocked_code === 'wildcard_only'
   const canAddScope = can(Permission.ScopeWrite) && !allowed && !!scope?.canAdd
   const canConfirm = can(Permission.AssetsWrite) && wildcard

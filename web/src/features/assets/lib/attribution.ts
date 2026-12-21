@@ -1,4 +1,5 @@
 import { formatDate } from '@/lib/app-locale'
+import { scopeRefusalMessage } from '@/features/scope/lib/scope-codes'
 /**
  * Asset attribution (RFC-036 §6.4): whether the platform believes an asset
  * is the organization's, and why. Pure helpers shared by the attribution
@@ -355,11 +356,35 @@ export function scopeStandingText(
   }
 }
 
+/**
+ * An active scope exclusion covers the asset. The server says so in two
+ * places: a list row asked with triage (`triage.scopeStatus` and
+ * `scanRefusalCode`), and the attribution answer when it carries the code
+ * (`scope_status`, `blocked_code`). The attribution answer's own
+ * `active_checks_allowed` looks at ownership only and does not weigh exclusions, so
+ * an exclusion must veto it wherever a scan is offered.
+ */
+export function excludedFromScans(
+  asset?: { triage?: { scopeStatus?: string; scanRefusalCode?: string } } | null,
+  attribution?: Pick<AssetAttribution, 'scope_status' | 'blocked_code'> | null
+): boolean {
+  return (
+    asset?.triage?.scopeStatus === 'excluded' ||
+    asset?.triage?.scanRefusalCode === 'excluded' ||
+    attribution?.scope_status === 'excluded' ||
+    attribution?.blocked_code === 'excluded'
+  )
+}
+
 /** What a scan does with this asset, in words. */
 export function scanStanding(
   t: AttributionT,
-  a: Pick<AssetAttribution, 'active_checks_allowed' | 'state' | 'active_checks_blocked_by'>
+  a: Pick<
+    AssetAttribution,
+    'active_checks_allowed' | 'state' | 'active_checks_blocked_by' | 'scope_status' | 'blocked_code'
+  >
 ): string {
+  if (excludedFromScans(null, a)) return scopeRefusalMessage(t, 'excluded')
   if (a.active_checks_allowed)
     return t('assets.attribution.scan.reachable', 'Scans can reach this asset.')
   if (a.active_checks_blocked_by === 'unattributed')
