@@ -358,7 +358,9 @@ func (s *RemediationCampaignService) GetCampaign(ctx context.Context, tenantID, 
 
 // CreateRemediationCampaignInput creates a campaign, optionally with tasks.
 type CreateRemediationCampaignInput struct {
-	TenantID     string
+	TenantID string
+	// Type is the Fix-kind campaign type key (fix, emergency; "" = fix).
+	Type         string
 	Name         string
 	Description  string
 	Priority     string
@@ -387,6 +389,9 @@ func (s *RemediationCampaignService) CreateCampaign(ctx context.Context, input C
 	name := strings.TrimSpace(input.Name)
 	campaign, err := remediation.NewCampaign(tid, name, priority)
 	if err != nil {
+		return nil, err
+	}
+	if err := campaign.SetType(input.Type); err != nil {
 		return nil, err
 	}
 	campaign.Update(name, input.Description, priority)
