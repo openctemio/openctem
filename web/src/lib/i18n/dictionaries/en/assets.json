@@ -636,6 +636,7 @@
   "assets.identity.strong": "Strong",
   "assets.identity.weak": "Weak",
   "assets.inv.actionsFor": "Actions for {name}",
+  "assets.inv.checkScope": "Is it in scope?",
   "assets.inv.col.internet": "Internet",
   "assets.inv.col.labels": "Labels",
   "assets.inv.col.owner": "Owner",
