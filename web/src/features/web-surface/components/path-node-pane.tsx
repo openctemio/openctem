@@ -21,7 +21,9 @@ import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ChipList } from '@/features/assets/components/service-cells'
 import { useMemo, type ReactNode } from 'react'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
-import { Bug, EyeOff, File, Folder, Globe, Radar, Route } from 'lucide-react'
+import { Bug, ExternalLink, EyeOff, File, Folder, Globe, Radar, Route } from 'lucide-react'
+import { SafeExternalLink } from '@/components/safe-external-link'
+import { safeHref } from '@/lib/safe-href'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -219,6 +221,10 @@ export interface PathNodePaneProps {
   findingsScope?: 'under' | 'here'
   /** At the root: open findings of the site with no path on it (a TLS or port finding). */
   originFindings?: number
+  /** At the root: the site as a whole (counts, security headers), under the header. */
+  siteSummary?: ReactNode
+  /** At the root: what a sensor saw when it fetched the site, at the end. */
+  siteEvidence?: ReactNode
   /** Drawn under the header (a phone's list of the level). */
   children?: ReactNode
 }
@@ -241,6 +247,8 @@ export function PathNodePane({
   onCrawl,
   findingsScope = 'under',
   originFindings = 0,
+  siteSummary,
+  siteEvidence,
   children,
 }: PathNodePaneProps) {
   const { t } = useTranslation()
@@ -264,6 +272,17 @@ export function PathNodePane({
           {address}
         </h3>
         <CopyValueButton text={address} />
+        {safeHref(address, { allowRelative: false }) && (
+          <SafeExternalLink
+            href={address}
+            urlOptions={{ allowRelative: false }}
+            aria-label={t('attackSurface.web.sheet.openUrl', 'Open in a new tab')}
+            title={t('attackSurface.web.sheet.openUrl', 'Open in a new tab')}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <ExternalLink className="size-3" aria-hidden />
+          </SafeExternalLink>
+        )}
       </div>
       <p
         className="flex min-h-8 flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
@@ -377,6 +396,7 @@ export function PathNodePane({
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="path-node-pane">
       {header}
+      {path === '/' && siteSummary}
       {children}
       {table && (endpoints > 0 || !data) && (
         <DataTable
@@ -432,6 +452,7 @@ export function PathNodePane({
           />
         </section>
       )}
+      {path === '/' && siteEvidence}
     </div>
   )
 }
