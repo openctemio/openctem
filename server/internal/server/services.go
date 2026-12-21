@@ -4126,6 +4126,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 
 	// SAML 2.0 SP (RFC-009 9d/9e): reuses SSO's session/provisioning tail.
 	s.SAML = auth.NewSAMLService(repos.SAMLProvider, repos.Tenant, s.SSO, log)
+	// The sign-in page lists the organization's SAML connection, and
+	// Require SSO counts it as a usable path.
+	s.SSO.SetSAMLLookup(s.SAML)
 	// Each assertion is accepted once across every replica; without Redis the
 	// IDs are kept in process (single replica only).
 	if redisClient != nil {

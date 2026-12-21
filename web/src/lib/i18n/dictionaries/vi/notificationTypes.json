@@ -54,6 +54,7 @@
   "notificationTypes.message.templatePlaceholder": "Để trống để dùng bố cục mặc định",
   "notificationTypes.message.variables": "Biến:",
   "notificationTypes.other.name": "Thông báo",
+  "notificationTypes.owner_confirmation.name": "Xác nhận chủ sở hữu",
   "notificationTypes.role_changed.name": "Vai trò của tôi thay đổi",
   "notificationTypes.scan_completed.name": "Quét hoàn tất",
   "notificationTypes.scan_failed.name": "Quét thất bại",

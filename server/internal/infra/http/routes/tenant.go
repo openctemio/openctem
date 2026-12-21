@@ -398,3 +398,17 @@ func registerOrganizationSupportAccessRoutes(router Router, h *handler.SupportAc
 		r.DELETE("/grants/{grant_id}", h.Revoke, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
+
+// registerOwnerConfirmationSettingsRoutes wires the owner confirmation policy
+// under the token singleton /api/v1/organization: owners and administrators
+// with settings:read to read and settings:write to change; audited. The tenant
+// comes from the credential.
+func registerOwnerConfirmationSettingsRoutes(router Router, h *handler.TenantHandler, authMiddleware, userSyncMiddleware Middleware) {
+	if h == nil {
+		return
+	}
+	router.Group("/api/v1/organization/settings/owner-confirmation", func(r Router) {
+		r.GET("/", h.GetOwnerConfirmationSettings, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
+		r.PUT("/", h.UpdateOwnerConfirmationSettings, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+}

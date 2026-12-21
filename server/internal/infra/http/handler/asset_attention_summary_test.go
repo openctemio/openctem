@@ -67,7 +67,7 @@ func callAttention(t *testing.T, repo *facetRepo, setup func(*AssetHandler)) (in
 
 func TestAttentionSummary_ReportsEveryReasonFromOneCountEach(t *testing.T) {
 	repo := &facetRepo{counts: []assetdom.CappedCount{{Total: 1}, {Total: 2}, {Total: 3}, {Total: 4}, {Total: assetdom.CountCap, Capped: true},
-		{Total: 7}, {Total: 8}, {Total: 9}}}
+		{Total: 7}, {Total: 8}, {Total: 10}, {Total: 9}}}
 	code, out := callAttention(t, repo, func(h *AssetHandler) {
 		h.SetAttentionSources(fakeSuggestions{n: 6}, fakeDedup{n: 100, capped: true}, fakeModules{readable: true})
 	})
@@ -75,7 +75,7 @@ func TestAttentionSummary_ReportsEveryReasonFromOneCountEach(t *testing.T) {
 		t.Fatalf("status %d", code)
 	}
 	want := map[string]float64{"validate_primary": 1, "decide_monitoring": 2, "unscanned": 3, "no_owner": 4, "context": assetdom.CountCap,
-		"missing_details": 7, "missing_link": 8, "not_seen_lately": 9, "relationships": 6, "duplicates": 100}
+		"missing_details": 7, "missing_link": 8, "owner_not_confirmed": 10, "not_seen_lately": 9, "relationships": 6, "duplicates": 100}
 	for id, n := range want {
 		if got, _ := out[id]["count"].(float64); got != n {
 			t.Errorf("%s = %v, want %v", id, out[id]["count"], n)

@@ -406,6 +406,9 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_dismissed': 'Exploration step dismissed',
   'exploration.lead_state_changed': 'Exploration step state changed',
   'exploration.lead_verdict': 'Exploration step answered',
+  'asset.owner_confirmed': 'Owner confirmed an asset',
+  'asset.owner_disputed': 'Owner said an asset is not theirs',
+  'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'integration.disconnected': 'Integration disconnected, history kept',
 }
 

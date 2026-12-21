@@ -307,6 +307,19 @@ func (r *VulnEventRepository) SyncKEV(ctx context.Context) (int, error) {
 			) SELECT count(*) FROM ins`).Scan(&n); err != nil {
 			return 0, fmt.Errorf("kev events: %w", err)
 		}
+		// A CVE that left the catalog: a silent event (it re-plans the
+		// CVE's alerts, which drop the KEV mark, and sends nothing).
+		var removed int
+		if err := tx.QueryRowContext(ctx, `
+			WITH ins AS (
+				INSERT INTO vuln_events (vuln_id, kind, detail)
+				SELECT s.vuln_id, 'kev_removed', '{}'::jsonb FROM vuln_event_state s
+				WHERE s.in_kev AND NOT EXISTS (SELECT 1 FROM kev_catalog k WHERE k.cve_id = s.vuln_id)
+				RETURNING 1
+			) SELECT count(*) FROM ins`).Scan(&removed); err != nil {
+			return 0, fmt.Errorf("kev removal events: %w", err)
+		}
+		n += removed
 	}
 	// Only catalog entries not flagged yet reach the upsert: offering every
 	// entry locked each already-flagged row on every sync for no change. The
@@ -369,6 +382,20 @@ func (r *VulnEventRepository) SyncEPSS(ctx context.Context) (int, error) {
 			) SELECT count(*) FROM ins`).Scan(&n); err != nil {
 			return 0, fmt.Errorf("epss events: %w", err)
 		}
+		// A score that fell into a lower band: a silent event.
+		var dropped int
+		if err := tx.QueryRowContext(ctx, `
+			WITH ins AS (
+				INSERT INTO vuln_events (vuln_id, kind, detail)
+				SELECT s.vuln_id, 'epss_dropped', jsonb_build_object('from_band', s.epss_band, 'to_band', `+epssBandSQL+`,
+					'epss', round(e.epss_score::numeric, 4))
+				FROM vuln_event_state s JOIN epss_scores e ON e.cve_id = s.vuln_id
+				WHERE `+epssBandSQL+` < s.epss_band
+				RETURNING 1
+			) SELECT count(*) FROM ins`).Scan(&dropped); err != nil {
+			return 0, fmt.Errorf("epss drop events: %w", err)
+		}
+		n += dropped
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE vuln_event_state s SET epss_band = `+epssBandSQL+`, updated_at = now()
@@ -471,15 +498,16 @@ type vulnEventLast struct {
 	sourceAt *time.Time
 }
 
-// lastVulnEvent reads the newest event, since a time, of a vulnerability id
-// or of any of the ids grouped under it (a card and its CVEs). A missing
-// event is the zero value.
+// lastVulnEvent reads the newest material event (silent kinds left out),
+// since a time, of a vulnerability id or of any of the ids grouped under it
+// (a card and its CVEs). A missing event is the zero value.
 func lastVulnEvent(ctx context.Context, db *DB, vulnID string, grouped []string, since time.Time) (vulnEventLast, error) {
 	var kind sql.NullString
 	var at, source sql.NullTime
 	err := db.QueryRowContext(ctx, `
 		SELECT kind, at, source_at FROM vuln_events
-		WHERE (vuln_id = $1 OR vuln_id = ANY($2::text[])) AND at >= $3 ORDER BY at DESC, id DESC LIMIT 1`,
+		WHERE (vuln_id = $1 OR vuln_id = ANY($2::text[])) AND at >= $3 AND kind NOT IN `+vulnevent.SilentKindsSQL()+`
+		ORDER BY at DESC, id DESC LIMIT 1`,
 		vulnID, pq.Array(grouped), since).Scan(&kind, &at, &source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return vulnEventLast{}, nil

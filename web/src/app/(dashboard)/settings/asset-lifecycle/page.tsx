@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useState } from 'react'
+import { toast } from 'sonner'
+import { useSWRConfig } from 'swr'
 import { PlayCircle } from 'lucide-react'
 import { NoAccessState, SettingsPage, SettingsSaveBar } from '@/features/shared'
 import { Button } from '@/components/ui/button'
@@ -8,8 +10,18 @@ import {
   LifecycleSettingsForm,
   useAssetLifecycleSettings,
   DEFAULT_LIFECYCLE_SETTINGS,
+  OwnerConfirmationSection,
+  ownerConfirmationError,
+  ownerConfirmationFormFrom,
+  ownerConfirmationPayload,
+  updateOwnerConfirmationSettings,
+  useOwnerConfirmationSettings,
+  OWNER_CONFIRMATION_MAX_DAYS,
+  OWNER_CONFIRMATION_MIN_DAYS,
   type LifecycleFormStatus,
+  type OwnerConfirmationForm,
 } from '@/features/asset-lifecycle'
+import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTenant } from '@/context/tenant-provider'
 import { usePermissions, Permission } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
@@ -27,6 +39,53 @@ export default function AssetLifecycleSettingsPage() {
   // Discard remounts the form on the saved settings.
   const [resets, setResets] = useState(0)
   const onStatusChange = useCallback((s: LifecycleFormStatus) => setStatus(s), [])
+
+  // The owner confirmation section is saved by the same bar as the form.
+  const { mutate: globalMutate } = useSWRConfig()
+  const { data: ownerData, mutate: mutateOwner } = useOwnerConfirmationSettings()
+  const ownerBaseline = ownerConfirmationFormFrom(ownerData ?? {})
+  const [ownerForm, setOwnerForm] = useState<OwnerConfirmationForm | null>(null)
+  const [ownerSaving, setOwnerSaving] = useState(false)
+  const ownerValue = ownerForm ?? ownerBaseline
+  const ownerDirty =
+    ownerForm !== null && JSON.stringify(ownerForm) !== JSON.stringify(ownerBaseline)
+
+  const saveAll = async () => {
+    if (!currentTenant) return
+    if (ownerDirty) {
+      if (ownerConfirmationError(ownerValue)) {
+        toast.error(
+          t(
+            'settings.assetLifecycle.ownerConfirmation.invalid',
+            'Days must be a whole number between {min} and {max}.',
+            { min: OWNER_CONFIRMATION_MIN_DAYS, max: OWNER_CONFIRMATION_MAX_DAYS }
+          )
+        )
+        return
+      }
+      try {
+        setOwnerSaving(true)
+        const saved = await updateOwnerConfirmationSettings(
+          currentTenant.id,
+          ownerConfirmationPayload(ownerValue)
+        )
+        await mutateOwner(saved, false)
+        void globalMutate('/api/v1/organization/settings/owner-confirmation')
+        setOwnerForm(null)
+        toast.success(
+          t('settings.assetLifecycle.ownerConfirmation.saved', 'Owner confirmation settings saved')
+        )
+      } catch (err) {
+        toast.error(getErrorMessage(err))
+        return
+      } finally {
+        setOwnerSaving(false)
+      }
+    }
+    if (status.dirty) {
+      ;(document.getElementById(FORM_ID) as HTMLFormElement | null)?.requestSubmit()
+    }
+  }
 
   const formReady = canRead && !error && !isLoading
 
@@ -66,13 +125,17 @@ export default function AssetLifecycleSettingsPage() {
           onDryRunOpenChange={setDryRunOpen}
         />
       )}
+      {formReady && <OwnerConfirmationSection value={ownerValue} onChange={setOwnerForm} />}
       {formReady && (
         <SettingsSaveBar
-          dirty={status.dirty}
-          saving={status.submitting}
-          form={FORM_ID}
+          dirty={status.dirty || ownerDirty}
+          saving={status.submitting || ownerSaving}
+          onSave={() => void saveAll()}
           saveDisabled={!currentTenant}
-          onDiscard={() => setResets((n) => n + 1)}
+          onDiscard={() => {
+            setResets((n) => n + 1)
+            setOwnerForm(null)
+          }}
         />
       )}
     </SettingsPage>
