@@ -75,16 +75,27 @@ describe('NewCampaignDialog', () => {
     })
   })
 
-  it('needs a name, and an end on or after the start', async () => {
-    open(['test'])
+  it('says what is missing when the name is empty, and keeps Create pressable', async () => {
+    const { onCreated } = open(['test'])
     const createBtn = screen.getByRole('button', { name: 'Create' })
-    expect(createBtn).toBeDisabled()
-    await userEvent.type(screen.getByLabelText('Name'), 'Edge apps')
     expect(createBtn).toBeEnabled()
+    await userEvent.click(createBtn)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a name for the campaign.')
+    expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true')
+    expect(create).not.toHaveBeenCalled()
+    expect(onCreated).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByLabelText('Name'), 'Edge apps')
+    expect(screen.queryByText('Enter a name for the campaign.')).toBeNull()
+  })
+
+  it('does not create when the end is before the start', async () => {
+    open(['test'])
+    await userEvent.type(screen.getByLabelText('Name'), 'Edge apps')
     await userEvent.type(screen.getByLabelText('Start date'), '2027-01-10')
     await userEvent.type(screen.getByLabelText('End date'), '2027-01-01')
     expect(screen.getByText('Pick a date on or after the start.')).toBeInTheDocument()
-    expect(createBtn).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('says why a create failed, above the buttons, and stays open', async () => {
