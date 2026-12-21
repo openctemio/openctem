@@ -1,9 +1,9 @@
 'use client'
 
 import { EmptyCell } from '@/features/shared/components/empty-cell'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from '@/components/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import {
@@ -32,7 +32,7 @@ import { Plus, RefreshCw, CalendarClock, Lightbulb } from 'lucide-react'
 import { post } from '@/lib/api/client'
 import { useRegisterPages } from '@/lib/api/use-register-pages'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { Can, Permission } from '@/lib/permissions'
+import { Can, Permission, useHasPermission } from '@/lib/permissions'
 import { formatDateOnly } from '@/lib/date-only'
 import { toast } from 'sonner'
 import { CyclePolicyCard, summarizeEvaluation, type CtemCycle } from '@/features/cycles'
@@ -103,6 +103,13 @@ export default function CtemCyclesPage() {
   const activeCycle = useMemo(() => cycles.find((c) => c.status === 'active') ?? null, [cycles])
 
   const [isCreateOpen, setIsCreateOpen] = useState(false)
+  // ?new=1 (the Scoping overview's "Start a cycle") opens the create dialog.
+  const searchParams = useSearchParams()
+  const canCreate = useHasPermission(Permission.CTEMCyclesWrite)
+  const wantsNew = searchParams?.get('new') === '1'
+  useEffect(() => {
+    if (wantsNew && canCreate) setIsCreateOpen(true)
+  }, [wantsNew, canCreate])
   const [formData, setFormData] = useState({
     name: '',
     description: '',

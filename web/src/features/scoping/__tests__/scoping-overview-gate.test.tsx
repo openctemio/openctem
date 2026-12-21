@@ -45,26 +45,45 @@ const cycle = {
   attacker_profiles: 0,
 }
 
+// The next step's "Start a cycle" needs the permission to create one; the
+// rest of the setup (scope, crown jewels) comes first.
+const ready = {
+  ...base,
+  crown_jewels: { total: 2, with_owner: 2 },
+  boundary: { targets: 3, targets_waiting: 0, exclusions: 0 },
+  threat_models: { total: 2, crown_jewels_covered: 2 },
+}
+
 describe('scoping overview: Start a cycle', () => {
   beforeEach(() => {
     granted = new Set()
-    summary = base
+    summary = ready
   })
 
-  it('is hidden without ctem:cycles:write', () => {
+  it('is not the next step without ctem:cycles:write', () => {
     render(<ScopingOverview />)
-    expect(screen.queryByRole('link', { name: /start a cycle/i })).toBeNull()
+    expect(screen.queryByText('Start a cycle')).toBeNull()
+    expect(screen.getByText('Scoping is set up')).toBeInTheDocument()
   })
 
-  it('is shown with ctem:cycles:write', () => {
+  it('is the next step with ctem:cycles:write', () => {
     granted = new Set(['ctem:cycles:write'])
     render(<ScopingOverview />)
-    expect(screen.getByRole('link', { name: /start a cycle/i })).toBeInTheDocument()
+    expect(screen.getByText('Start a cycle')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Start' })).toHaveAttribute('href', '/cycles?new=1')
   })
 
-  it('keeps Open cycle for readers when a cycle is running', () => {
-    summary = { ...base, active_cycle: cycle }
+  it('opens the running cycle for readers once everything is set up', () => {
+    summary = { ...ready, active_cycle: cycle }
     render(<ScopingOverview />)
-    expect(screen.getByRole('link', { name: /open cycle/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/cycles/c1')
+  })
+
+  it('asks for scope first on a new organization', () => {
+    summary = base
+    granted = new Set(['ctem:cycles:write'])
+    render(<ScopingOverview />)
+    expect(screen.getByText('Add what you own')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Add' })).toHaveAttribute('href', '/scope')
   })
 })
