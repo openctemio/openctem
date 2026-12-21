@@ -517,6 +517,10 @@ const KNOWN_KINDS = [
   'ssvc_raised',
   'epss_crossed',
   'rejected',
+  'unrejected',
+  'kev_removed',
+  'severity_down',
+  'epss_dropped',
 ]
 
 const str = (v: unknown): string | null =>
@@ -535,13 +539,15 @@ export function useEventDetail() {
   return (ev: TimelineEvent): string | null => {
     const d = ev.detail ?? {}
     switch (ev.kind) {
-      case 'severity_up': {
+      case 'severity_up':
+      case 'severity_down': {
         const from = str(d.from)
         const to = str(d.to)
         if (from && to) return t('emergingThreats.eventDetail.severity', undefined, { from, to })
         return to ?? null
       }
-      case 'epss_crossed': {
+      case 'epss_crossed':
+      case 'epss_dropped': {
         const v = typeof d.epss === 'number' ? d.epss : typeof d.value === 'number' ? d.value : null
         return v == null
           ? null
