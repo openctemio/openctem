@@ -95,10 +95,10 @@ var Features = []Feature{
 	},
 	{
 		ID: "remediation", Title: "Remediation and automation",
-		Description: "Remediation campaigns, suppression and exception rules, assignment rules and automation workflows.",
+		Description: "Campaigns of every kind, remediation campaigns, suppression and exception rules, assignment rules and automation workflows.",
 		Stages:      []string{StageMobilization},
 		Registers: []string{
-			"registerRemediationCampaignRoutes", "registerRemediationTaskRoutes", "registerParticipationRoutes", "registerRemediationSuggestionRoutes", "registerSuppressionRoutes", "registerAssignmentRuleRoutes",
+			"registerCampaignRoutes", "registerRemediationCampaignRoutes", "registerRemediationTaskRoutes", "registerParticipationRoutes", "registerRemediationSuggestionRoutes", "registerSuppressionRoutes", "registerAssignmentRuleRoutes",
 			"registerWorkflowRoutes",
 		},
 	},
