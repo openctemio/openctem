@@ -215,7 +215,7 @@ function SoftwareRow({ item, assetId }: { item: AssetSoftwareResponse; assetId: 
                 <TooltipContent className="max-w-xs text-xs">
                   {t(
                     'assets.software.vendorUpdatesHint',
-                    'The version cannot tell which CVEs apply; scanner checks and vendor advisories do.'
+                    'Fixes ship without changing this version, so scanner checks and advisories decide which CVEs apply.'
                   )}
                 </TooltipContent>
               </Tooltip>
