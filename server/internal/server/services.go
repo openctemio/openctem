@@ -2265,6 +2265,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// During an encryption-key rotation, keys hashed under the old key
 	// (APP_ENCRYPTION_KEY_PREVIOUS) keep authenticating.
 	s.APIKey.SetLegacyPeppers(cfg.Encryption.PreviousKeys...)
+	// An import-only key's asset group limit must be a group of its tenant.
+	if repos.AssetGroup != nil {
+		s.APIKey.SetImportGroupChecker(repos.AssetGroup.GroupInTenant)
+	}
 
 	// SCIM 2.0 provisioning (RFC-009): per-tenant bearer token + user lifecycle.
 	repos.ScimToken.SetKeyPepperID(crypto.PepperID(cfg.Encryption.Key))

@@ -4,7 +4,9 @@
 converts it to a CTIS 2.0 report with the ctis `importer` package, and ingests
 it with the uploader's rights. VEX documents are applied to the tenant's
 matching findings. The web console's **Findings → Import results** dialog
-drives it.
+drives it. Unattended jobs (CI, scheduled tasks, `openctem import`) send it
+with a service account's import-only API key, which reaches only this route
+and an upload's result ([api-keys.md](api-keys.md), "Import-only keys").
 
 Related: [finding-source-interop.md](finding-source-interop.md) (what a
 finding keeps of its source, and `INGEST_VEX`), [deduplication.md](deduplication.md).

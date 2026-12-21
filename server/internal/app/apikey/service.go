@@ -54,8 +54,10 @@ type Service struct {
 	lifetime LifetimePolicy
 	// expiryNotifier tells a key's holder it expires soon. nil → no notice.
 	expiryNotifier InAppNotifier
-	audit          *auditapp.AuditService
-	logger         *logger.Logger
+	// importGroups checks an import key's asset group limit at mint time.
+	importGroups ImportGroupChecker
+	audit        *auditapp.AuditService
+	logger       *logger.Logger
 }
 
 // ErrScopeNotHeld is returned (wrapped with shared.ErrForbidden) when a key is
@@ -239,6 +241,22 @@ type CreateInput struct {
 
 	// AuditContext, when set, records an api_key.created audit event.
 	AuditContext *auditapp.AuditContext `json:"-"`
+
+	// Access is "read" (default) or "import". An import key carries the fixed
+	// ImportScopes (Scopes must be empty) and may only send finding uploads.
+	Access string `json:"access" validate:"omitempty,oneof=read import"`
+	// ImportAssetGroupID optionally limits an import key to one asset group
+	// of the tenant.
+	ImportAssetGroupID string `json:"import_asset_group_id" validate:"omitempty,uuid"`
+	// ImportFormat optionally limits an import key to one upload format.
+	ImportFormat string `json:"import_format" validate:"max=200"`
+	// ForServiceAccount is set by the service-account route: only a service
+	// account's key may be an import key.
+	ForServiceAccount bool `json:"-"`
+	// CallerIsAdmin: the creating principal is an owner or administrator.
+	// Only they mint import keys (an import key without a group limit
+	// writes findings on any asset of the organization).
+	CallerIsAdmin bool `json:"-"`
 }
 
 // CreateResult holds the created key and its plaintext (shown only once).
@@ -264,6 +282,10 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (*CreateResult,
 		return nil, fmt.Errorf("%w (%d days)", ErrExpiryOverOrgMax, maxDays)
 	}
 	if err := s.checkExternalAllowance(ctx, tenantID, input.UserID, input.ExpiresInDays); err != nil {
+		return nil, err
+	}
+	importKey, importGroup, err := s.checkImportAccess(ctx, tenantID, &input)
+	if err != nil {
 		return nil, err
 	}
 
@@ -318,7 +340,18 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (*CreateResult,
 		key.SetScopes(input.Scopes)
 	}
 
+	if importKey {
+		// The scopes are the server's, never the caller's (they passed
+		// CallerHolds in checkImportAccess).
+		key.SetScopes(apikeydom.ImportScopes())
+		key.SetImportAccess(importGroup, input.ImportFormat)
+		key.SetRateLimit(DefaultImportRateLimit)
+	}
+
 	if input.RateLimit > 0 {
+		if importKey && input.RateLimit > MaxImportRateLimit {
+			return nil, fmt.Errorf("%w: an import key allows at most %d requests per hour", shared.ErrValidation, MaxImportRateLimit)
+		}
 		key.SetRateLimit(input.RateLimit)
 	}
 
@@ -495,6 +528,11 @@ func (s *Service) AuthenticateWithPermissions(ctx context.Context, rawKey, ip st
 	}
 
 	scopes := key.Scopes()
+	if key.ImportOnly() {
+		// An import key never carries more than the import rights, whatever
+		// its stored scopes say.
+		scopes = importEffective(scopes)
+	}
 	uid := key.UserID()
 	if uid == nil || s.holder == nil {
 		return key, append([]string(nil), scopes...), nil
