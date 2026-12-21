@@ -99,8 +99,11 @@ export async function unsnoozeAssetLifecycle(assetID: string): Promise<void> {
   await del<void>(snoozeEndpoint(assetID))
 }
 
-function ownerConfirmationEndpoint(tenantID: string): string {
-  return `/api/v1/tenants/${tenantID}/settings/owner-confirmation`
+// The organization comes from the sign-in, so the path carries no tenant id.
+const OWNER_CONFIRMATION_ENDPOINT = '/api/v1/organization/settings/owner-confirmation'
+
+function ownerConfirmationEndpoint(): string {
+  return OWNER_CONFIRMATION_ENDPOINT
 }
 
 /** The tenant's owner confirmation policy (administrators). */
@@ -108,7 +111,7 @@ export function useOwnerConfirmationSettings(config?: SWRConfiguration) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
   const canRead = can(Permission.TeamUpdate)
-  const key = currentTenant && canRead ? ownerConfirmationEndpoint(currentTenant.id) : null
+  const key = currentTenant && canRead ? ownerConfirmationEndpoint() : null
   return useSWR<OwnerConfirmationSettings>(
     key,
     (url: string) => get<OwnerConfirmationSettings>(url),
@@ -121,5 +124,5 @@ export async function updateOwnerConfirmationSettings(
   tenantID: string,
   payload: OwnerConfirmationSettings
 ): Promise<OwnerConfirmationSettings> {
-  return put<OwnerConfirmationSettings>(ownerConfirmationEndpoint(tenantID), payload)
+  return put<OwnerConfirmationSettings>(ownerConfirmationEndpoint(), payload)
 }

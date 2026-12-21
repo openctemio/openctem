@@ -3322,17 +3322,16 @@ func (h *TenantHandler) UpdateAssetLifecycleSettings(w http.ResponseWriter, r *h
 }
 
 // GetOwnerConfirmationSettings handles
-// GET /api/v1/tenants/{tenant}/settings/owner-confirmation.
+// GET /api/v1/organization/settings/owner-confirmation.
 // @Summary      Get the owner confirmation policy
 // @Description  Whether owners of key assets are asked to confirm they still own them, and how often. The zero value means on, every 180 days.
 // @Tags         Tenants
 // @Produce      json
-// @Param        tenant  path      string  true  "Tenant ID"
 // @Success      200     {object}  tenant.OwnerConfirmationSettings
 // @Failure      400     {object}  apierror.Error
 // @Failure      403     {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /tenants/{tenant}/settings/owner-confirmation [get]
+// @Router       /organization/settings/owner-confirmation [get]
 func (h *TenantHandler) GetOwnerConfirmationSettings(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.GetTeamID(r.Context())
 	if tenantID.IsZero() {
@@ -3350,19 +3349,18 @@ func (h *TenantHandler) GetOwnerConfirmationSettings(w http.ResponseWriter, r *h
 }
 
 // UpdateOwnerConfirmationSettings handles
-// PUT /api/v1/tenants/{tenant}/settings/owner-confirmation.
+// PUT /api/v1/organization/settings/owner-confirmation.
 // @Summary      Update the owner confirmation policy
 // @Description  Turns the periodic owner confirmation on or off and sets the interval (30 to 730 days, default 180). It never blocks anything. Audited.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
-// @Param        tenant  path      string                            true  "Tenant ID"
 // @Param        body    body      tenant.OwnerConfirmationSettings  true  "Owner confirmation policy"
 // @Success      200     {object}  tenant.OwnerConfirmationSettings
 // @Failure      400     {object}  apierror.Error
 // @Failure      403     {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /tenants/{tenant}/settings/owner-confirmation [put]
+// @Router       /organization/settings/owner-confirmation [put]
 func (h *TenantHandler) UpdateOwnerConfirmationSettings(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.GetTeamID(r.Context())
 	if tenantID.IsZero() {

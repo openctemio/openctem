@@ -207,8 +207,6 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/approvals/batches/{id}/self-approve":                   "test: TestGroupException_SoleOwnerSelfApprove_DB",
 	"POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject":      "test: TestGroupException_LeaveOutMember_DB",
 	"GET /api/v1/assets/{id}/web-paths/":                                 "test: TestWebPaths_TenantAndDataScope_DB",
-	"GET /api/v1/tenants/{tenant}/settings/owner-confirmation":           "scope: {tenant} is checked against the caller's own organization by the tenant path guard, and the handler and service use only the organization of the token (GetTeamID); the policy is that organization's own settings row",
-	"PUT /api/v1/tenants/{tenant}/settings/owner-confirmation":           "scope: {tenant} is checked against the caller's own organization by the tenant path guard, and the handler and service use only the organization of the token (GetTeamID); the policy is that organization's own settings row",
 	"POST /api/v1/assets/{id}/owner-confirmation":                        "test: TestOwnerConfirmation_Answers",
 	"POST /api/v1/me/memberships/{id}/leave":                             "scope: the id only selects the caller's own membership (GetMembership with the token's user and that organization); any organization the caller is not a member of answers 404 and nothing is read or changed",
 }

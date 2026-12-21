@@ -70,7 +70,7 @@ export default function AssetLifecycleSettingsPage() {
           ownerConfirmationPayload(ownerValue)
         )
         await mutateOwner(saved, false)
-        void globalMutate(`/api/v1/tenants/${currentTenant.id}/settings/owner-confirmation`)
+        void globalMutate('/api/v1/organization/settings/owner-confirmation')
         setOwnerForm(null)
         toast.success(
           t('settings.assetLifecycle.ownerConfirmation.saved', 'Owner confirmation settings saved')

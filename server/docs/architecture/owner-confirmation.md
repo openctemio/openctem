@@ -62,7 +62,7 @@ Metric: `openctem_owner_confirmation_assets_total{kind="asked|reminded"}`.
 ## Organization policy
 
 Settings section `owner_confirmation`, `GET` and `PUT`
-`/api/v1/tenants/{tenant}/settings/owner-confirmation` (owner or administrator
+`/api/v1/organization/settings/owner-confirmation` (owner or administrator
 with `settings:read` / `settings:write`, the same gate as asset lifecycle).
 The tenant is the caller's own organization.
 

@@ -146,10 +146,6 @@ func registerTenantRoutes(
 		r.PUT("/settings/asset-lifecycle", h.UpdateAssetLifecycleSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite))
 		r.POST("/settings/asset-lifecycle/dry-run", h.DryRunAssetLifecycle, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite))
 
-		// Owner confirmation policy (admin+).
-		r.GET("/settings/owner-confirmation", h.GetOwnerConfirmationSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsRead))
-		r.PUT("/settings/owner-confirmation", h.UpdateOwnerConfirmationSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite))
-
 		// Risk scoring settings (admin+)
 		r.GET("/settings/risk-scoring", h.GetRiskScoringSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsRead))
 		r.PATCH("/settings/risk-scoring", h.UpdateRiskScoringSettings, middleware.RequireTeamAdmin(), tenantPerm(permission.SettingsWrite), requireStepUpSensitive())
@@ -400,5 +396,19 @@ func registerOrganizationSupportAccessRoutes(router Router, h *handler.SupportAc
 		r.GET("/grants", h.List, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
 		r.POST("/grants", h.Create, middleware.RequireOwner(), requireStepUp())
 		r.DELETE("/grants/{grant_id}", h.Revoke, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+}
+
+// registerOwnerConfirmationSettingsRoutes wires the owner confirmation policy
+// under the token singleton /api/v1/organization: owners and administrators
+// with settings:read to read and settings:write to change; audited. The tenant
+// comes from the credential.
+func registerOwnerConfirmationSettingsRoutes(router Router, h *handler.TenantHandler, authMiddleware, userSyncMiddleware Middleware) {
+	if h == nil {
+		return
+	}
+	router.Group("/api/v1/organization/settings/owner-confirmation", func(r Router) {
+		r.GET("/", h.GetOwnerConfirmationSettings, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
+		r.PUT("/", h.UpdateOwnerConfirmationSettings, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }

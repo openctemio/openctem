@@ -16,7 +16,7 @@ import (
 func putOwnerConfirmation(t *testing.T, repo *mockTenantRepo, tenantID shared.ID, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	h := newTenantHandlerForScoring(repo)
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/tenants/test-org/settings/owner-confirmation", bytes.NewBufferString(body))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/organization/settings/owner-confirmation", bytes.NewBufferString(body))
 	req = withTeamContext(req, tenantID)
 	rec := httptest.NewRecorder()
 	h.UpdateOwnerConfirmationSettings(rec, req)
@@ -26,7 +26,7 @@ func putOwnerConfirmation(t *testing.T, repo *mockTenantRepo, tenantID shared.ID
 func getOwnerConfirmation(t *testing.T, repo *mockTenantRepo, tenantID shared.ID) *httptest.ResponseRecorder {
 	t.Helper()
 	h := newTenantHandlerForScoring(repo)
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/tenants/test-org/settings/owner-confirmation", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/organization/settings/owner-confirmation", nil)
 	req = withTeamContext(req, tenantID)
 	rec := httptest.NewRecorder()
 	h.GetOwnerConfirmationSettings(rec, req)
