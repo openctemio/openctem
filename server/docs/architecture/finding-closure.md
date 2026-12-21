@@ -53,6 +53,17 @@ A completed scan command is evaluated once its reports are committed
    finding (`closuremode.Split`, `DecideClosure`): close, propose to a person
    (Ready to close), or keep.
 
+## Vulnerability scanners that forget hosts (Tenable.sc)
+
+A `tenable_sc` connector scan is not judged by steps 3-4: Tenable.sc drops
+hosts under license rotation and reports nothing for checks it did not run,
+so absence proves nothing. Its findings close only by per-host evidence (a
+completed check of the same machine, alive, logged in when the plugin needs
+it, the plugin in the policy, a current feed, the port open, and the
+finding not found), whether the trigger is a rescan or a "mitigated" row:
+`tenable-sc-connector.md`, "Closing by evidence". The blinding guard and the
+closing mode apply as above.
+
 ## Flow
 
 Checked against the code of v0.19.1 and develop on 2026-11-05. One clean

@@ -2341,6 +2341,11 @@ users.service_owner_id
 users.service_tenant_id
 users.sso_signed_in_at
 users.sso_tenant_id
+va_finding_checks.checked_at
+va_finding_keys.plugin_mod_date
+va_finding_keys.source_last_seen
+va_host_checks.command_id
+va_host_checks.feed_version
 validation_evidence.simulation_run_id
 validation_evidence.summary
 validation_evidence.technique

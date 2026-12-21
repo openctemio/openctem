@@ -62,6 +62,8 @@ func normalizeDiscoverySource(s string) string {
 // This is the unified service that uses CTIS as the internal format.
 // Supported input formats: CTIS (native), SARIF (via SDK converter), Recon (via SDK converter).
 type Service struct {
+	// vaStore: network scanner evidence (va_evidence.go).
+	vaStore            VAEvidenceStore
 	assetProcessor     *AssetProcessor
 	findingProcessor   *FindingProcessor
 	componentProcessor *ComponentProcessor

@@ -2789,7 +2789,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// closes a finding.
 	if s.TenableSC != nil {
 		s.Ingest.SetRotationRepositoryReader(s.TenableSC)
+		// Its findings close only by per-host evidence; a settled sync
+		// re-evaluates its mitigated rows once its host checks are in.
+		s.TenableSC.SetMitigatedReevaluator(s.Ingest)
 	}
+	s.Ingest.SetVAEvidenceStore(repos.VAEvidence)
 	// One notice about held critical findings (a held finding sends no
 	// new-finding message until it is checked).
 	s.Ingest.SetHeldNoticeOutbox(s.Outbox)
