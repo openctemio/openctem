@@ -21,15 +21,11 @@ type JobRecoveryControllerConfig struct {
 	// Default: 60 seconds.
 	Interval time.Duration
 
-	// StuckThresholdMinutes is how long a job can be in acknowledged/running state
-	// without progress before being considered stuck.
-	// Default: 30 minutes.
-	StuckThresholdMinutes int
-
-	// TenantStuckThresholdMinutes is how long a tenant command can be assigned
-	// to a sensor without being picked up before being reassigned.
-	// Default: 10 minutes (shorter than platform jobs as tenant sensors poll more frequently).
-	TenantStuckThresholdMinutes int
+	// LeaseDuration is the command lease length (the repository's). A
+	// recovery pass more than half of it after the previous successful one
+	// means the platform was away: see platformGap. Default:
+	// command.DefaultLeaseDuration.
+	LeaseDuration time.Duration
 
 	// MaxRetries is the maximum number of retry attempts for a job.
 	// After this many retries, the job will be marked as failed.
@@ -45,9 +41,11 @@ type JobRecoveryControllerConfig struct {
 // goes offline or fails to complete them.
 //
 // The controller performs two main tasks:
-//  1. Recover stuck jobs: Return jobs to the queue if they've been assigned
-//     but haven't progressed (sensor went offline or crashed) — both platform
-//     jobs and tenant commands
+//  1. Recover held jobs: a command whose lease ran out (its sensor died or
+//     lost it) or that stalled goes back to the queue. The lease is the only
+//     mechanism; after a platform gap the expired leases get one more lease
+//     instead (platformGap), since no sensor could renew while the platform
+//     was away.
 //  2. Clean up: Mark orphaned jobs as failed if they exceed retry limit
 //
 // Expiry is NOT this controller's job — see the note in Reconcile;
@@ -58,6 +56,11 @@ type JobRecoveryController struct {
 	config      *JobRecoveryControllerConfig
 	logger      *logger.Logger
 	steps       StepFailureNotifier
+
+	now func() time.Time
+	// lastPass is when the lease step last ran without an error; zero
+	// until the first one in this process.
+	lastPass time.Time
 }
 
 // StepFailureNotifier is told when a workflow step's command died here.
@@ -83,11 +86,8 @@ func NewJobRecoveryController(
 	if config.Interval == 0 {
 		config.Interval = 60 * time.Second
 	}
-	if config.StuckThresholdMinutes == 0 {
-		config.StuckThresholdMinutes = 30
-	}
-	if config.TenantStuckThresholdMinutes == 0 {
-		config.TenantStuckThresholdMinutes = 10 // Shorter for tenant sensors
+	if config.LeaseDuration <= 0 {
+		config.LeaseDuration = command.DefaultLeaseDuration
 	}
 	if config.MaxRetries == 0 {
 		config.MaxRetries = 3
@@ -100,7 +100,26 @@ func NewJobRecoveryController(
 		commandRepo: commandRepo,
 		config:      config,
 		logger:      config.Logger,
+		now:         time.Now,
 	}
+}
+
+// platformGap reports whether this pass follows a platform gap, and why: it
+// is the first pass since this process started (how long the platform was
+// down before is unknown), or the previous successful pass ran more than
+// half a lease ago (the process stalled, or the database was unreachable).
+// In both cases sensors could not renew their leases, so an expired lease
+// says nothing about its holder yet.
+func (c *JobRecoveryController) platformGap(now time.Time) (bool, string) {
+	if c.lastPass.IsZero() {
+		return true, "first recovery pass since the API started"
+	}
+	limit := max(c.config.LeaseDuration/2, c.config.Interval+c.config.Interval/2)
+	if gap := now.Sub(c.lastPass); gap > limit {
+		return true, fmt.Sprintf("the previous recovery pass ran %s ago (expected every %s)",
+			gap.Round(time.Second), c.config.Interval)
+	}
+	return false, ""
 }
 
 // Name returns the controller name.
@@ -116,48 +135,6 @@ func (c *JobRecoveryController) Interval() time.Duration {
 // Reconcile recovers stuck jobs and expires old ones.
 func (c *JobRecoveryController) Reconcile(ctx context.Context) (int, error) {
 	totalProcessed := 0
-
-	// Step 1: Recover stuck platform jobs (assigned but not progressing)
-	recovered, err := c.commandRepo.RecoverStuckJobs(
-		ctx,
-		c.config.StuckThresholdMinutes,
-		c.config.MaxRetries,
-	)
-	if err != nil {
-		c.logger.Error("failed to recover stuck platform jobs",
-			"error", err,
-		)
-		return 0, err
-	}
-
-	if recovered > 0 {
-		c.logger.Info("recovered stuck platform jobs",
-			"count", recovered,
-			"stuck_threshold_minutes", c.config.StuckThresholdMinutes,
-		)
-	}
-	totalProcessed += int(recovered)
-
-	// Step 2: Recover stuck tenant commands (assigned to offline sensors)
-	// This handles the race condition where a sensor is selected but goes offline
-	// before picking up the command.
-	recoveredTenant, err := c.commandRepo.RecoverStuckTenantCommands(
-		ctx,
-		c.config.TenantStuckThresholdMinutes,
-		c.config.MaxRetries,
-	)
-	if err != nil {
-		c.logger.Error("failed to recover stuck tenant commands",
-			"error", err,
-		)
-		// Continue with other recovery tasks, don't fail entirely
-	} else if recoveredTenant > 0 {
-		c.logger.Info("recovered stuck tenant commands",
-			"count", recoveredTenant,
-			"stuck_threshold_minutes", c.config.TenantStuckThresholdMinutes,
-		)
-		totalProcessed += int(recoveredTenant)
-	}
 
 	// Step 2b: Release pending work pinned to a sensor that went offline or
 	// was disabled. Without it a zone batch pinned at trigger time to a sensor
@@ -199,32 +176,83 @@ func (c *JobRecoveryController) Reconcile(ctx context.Context) (int, error) {
 	// sensor holding them stopped renewing (it died, or lost them), so they
 	// go back to the queue now instead of at the run timeout. The holder can
 	// no longer complete them (fenced by sensor, state and lease epoch).
-	if reaper, ok := c.commandRepo.(command.LeaseReaper); ok {
-		requeued, err := reaper.RequeueExpiredLeases(ctx)
-		if err != nil {
-			c.logger.Error("failed to re-queue commands with an expired lease", "error", err)
-		} else if len(requeued) > 0 {
-			metrics.CommandLeasesExpiredTotal.Add(float64(len(requeued)))
-			for _, rq := range requeued {
-				holder := ""
-				if rq.SensorID != nil {
-					holder = rq.SensorID.String()
-				}
-				c.logger.Info("re-queued command: its lease ran out",
-					"command_id", rq.ID.String(), "tenant_id", rq.TenantID.String(),
-					"sensor_id", holder, "lease_epoch", rq.Epoch)
+	// After a platform gap the leases that ran out get one more lease
+	// instead, and stalls are not judged: the sensors could not renew or
+	// report while the platform was away.
+	now := c.now()
+	if gap, why := c.platformGap(now); gap {
+		if c.extendAfterGap(ctx, why) {
+			c.lastPass = now
+		}
+		return totalProcessed + c.failExhausted(ctx), nil
+	}
+	requeued, ok := c.requeueExpired(ctx)
+	if ok {
+		c.lastPass = now
+	}
+	totalProcessed += requeued
+	totalProcessed += c.reapStalled(ctx)
+
+	return totalProcessed + c.failExhausted(ctx), nil
+}
+
+// extendAfterGap gives the leases that ran out during a platform gap one
+// more lease (command.LeaseExtender). Returns false when it could not run, so
+// the next pass is still treated as following the gap.
+func (c *JobRecoveryController) extendAfterGap(ctx context.Context, why string) bool {
+	ext, ok := c.commandRepo.(command.LeaseExtender)
+	if !ok {
+		return true
+	}
+	n, err := ext.ExtendExpiredLeases(ctx, command.MaxPlatformGapExtension)
+	if err != nil {
+		c.logger.Error("failed to extend command leases after a platform gap", "error", err)
+		return false
+	}
+	if n > 0 {
+		metrics.CommandLeasesExtendedAfterGapTotal.Add(float64(n))
+	}
+	c.logger.Info("platform gap: expired command leases extended by one lease instead of re-queued",
+		"reason", why, "extended", n)
+	return true
+}
+
+// requeueExpired re-queues the commands whose lease ran out. ok is false
+// when the step failed.
+func (c *JobRecoveryController) requeueExpired(ctx context.Context) (int, bool) {
+	reaper, ok := c.commandRepo.(command.LeaseReaper)
+	if !ok {
+		return 0, true
+	}
+	requeued, err := reaper.RequeueExpiredLeases(ctx)
+	if err != nil {
+		c.logger.Error("failed to re-queue commands with an expired lease", "error", err)
+		return 0, false
+	}
+	if len(requeued) > 0 {
+		metrics.CommandLeasesExpiredTotal.Add(float64(len(requeued)))
+		for _, rq := range requeued {
+			holder := ""
+			if rq.SensorID != nil {
+				holder = rq.SensorID.String()
 			}
-			totalProcessed += len(requeued)
+			c.logger.Info("re-queued command: its lease ran out",
+				"command_id", rq.ID.String(), "tenant_id", rq.TenantID.String(),
+				"sensor_id", holder, "lease_epoch", rq.Epoch)
 		}
 	}
+	return len(requeued), true
+}
 
-	// Step 2d: Take back running commands that stalled (no target finished
-	// within their stall window, while their sensor reports progress) or
-	// ran far past their task budget (research/122). A slow but progressing
-	// task is left alone; a dead sensor is step 2c.
-	// A stalled task's holder is first asked to stop it and hand back what
-	// it finished (its heartbeat answer lists it as stop_command_ids); the
-	// re-queue below takes it back only if no answer comes in time.
+// reapStalled takes back running commands that stalled (no target finished
+// within their stall window, while their sensor reports progress) or ran far
+// past their task budget (research/122). A slow but progressing task is left
+// alone; a dead sensor is the lease step. A stalled task's holder is first
+// asked to stop it and hand back what it finished (its heartbeat answer lists
+// it as stop_command_ids); the re-queue takes it back only if no answer comes
+// in time.
+func (c *JobRecoveryController) reapStalled(ctx context.Context) int {
+	total := 0
 	if stopper, ok := c.commandRepo.(command.StallStopper); ok {
 		stopped, err := stopper.RequestStopForStalled(ctx)
 		if err != nil {
@@ -238,7 +266,7 @@ func (c *JobRecoveryController) Reconcile(ctx context.Context) (int, error) {
 			c.logger.Info("stalled command: asked its sensor to stop it and hand back what it finished",
 				"command_id", rq.ID.String(), "tenant_id", rq.TenantID.String(), "sensor_id", holder)
 		}
-		totalProcessed += len(stopped)
+		total += len(stopped)
 	}
 	if reaper, ok := c.commandRepo.(command.StallReaper); ok {
 		requeued, err := reaper.RequeueStalledCommands(ctx)
@@ -255,39 +283,39 @@ func (c *JobRecoveryController) Reconcile(ctx context.Context) (int, error) {
 					"command_id", rq.ID.String(), "tenant_id", rq.TenantID.String(),
 					"sensor_id", holder, "lease_epoch", rq.Epoch)
 			}
-			totalProcessed += len(requeued)
+			total += len(requeued)
 		}
 	}
+	return total
+}
 
-	// Step 3: Fail commands that have exceeded max retry attempts, and tell
-	// their scan runs (poison commands).
+// failExhausted fails the commands that exceeded the dispatch attempts or
+// re-queues, and tells their scan runs (poison commands). Platform-side
+// failures do not move these counters, so it also runs after a gap.
+func (c *JobRecoveryController) failExhausted(ctx context.Context) int {
 	if failer, ok := c.commandRepo.(command.ExhaustedFailer); ok && c.steps != nil {
 		failed, err := failer.FailExhaustedCommandsReturning(ctx, c.config.MaxRetries)
 		if err != nil {
 			c.logger.Error("failed to mark exhausted commands as failed", "error", err)
-		} else if len(failed) > 0 {
+			return 0
+		}
+		if len(failed) > 0 {
 			c.logger.Info("marked exhausted commands as failed",
 				"count", len(failed), "max_retries", c.config.MaxRetries)
 			c.notifyExhausted(ctx, failed)
-			totalProcessed += len(failed)
 		}
-		return totalProcessed, nil
+		return len(failed)
 	}
 	failedExhausted, err := c.commandRepo.FailExhaustedCommands(ctx, c.config.MaxRetries)
 	if err != nil {
-		c.logger.Error("failed to mark exhausted commands as failed",
-			"error", err,
-		)
-		// Don't fail entirely, continue
-	} else if failedExhausted > 0 {
-		c.logger.Info("marked exhausted commands as failed",
-			"count", failedExhausted,
-			"max_retries", c.config.MaxRetries,
-		)
-		totalProcessed += int(failedExhausted)
+		c.logger.Error("failed to mark exhausted commands as failed", "error", err)
+		return 0
 	}
-
-	return totalProcessed, nil
+	if failedExhausted > 0 {
+		c.logger.Info("marked exhausted commands as failed",
+			"count", failedExhausted, "max_retries", c.config.MaxRetries)
+	}
+	return int(failedExhausted)
 }
 
 // notifyExhausted fails the workflow step of each exhausted command.

@@ -87,9 +87,9 @@ func NewOpenAICompatibleProvider(cfg OpenAICompatibleConfig) (*OpenAIProvider, e
 	}
 	var client *http.Client
 	if cfg.AllowPrivate {
-		client = httpsec.PrivateAllowedHTTPClient(timeout)
+		client = httpsec.PrivateAllowedHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI), httpsec.PlatformChosen())
 	} else {
-		client = httpsec.SafeHTTPClient(timeout)
+		client = httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI))
 	}
 	// A redirect could move the request (and the key) to another host.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

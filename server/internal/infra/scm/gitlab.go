@@ -35,7 +35,7 @@ func NewGitLabClient(config Config) (*GitLabClient, error) {
 
 	return &GitLabClient{
 		config:     config,
-		httpClient: httpsec.SafeHTTPClient(30 * time.Second),
+		httpClient: httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassSourceControl)),
 		baseURL:    baseURL,
 	}, nil
 }

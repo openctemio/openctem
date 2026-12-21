@@ -2185,7 +2185,7 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if repos.CIRun == nil || svc.Ingest == nil {
 		return nil
 	}
-	verifier := oidc.NewClient(httpsec.SafeHTTPClient(10*time.Second), func(raw string) error {
+	verifier := oidc.NewClient(httpsec.SafeHTTPClient(10*time.Second, httpsec.ForClass(httpsec.ClassIdentity)), func(raw string) error {
 		_, err := httpsec.ValidateURL(raw)
 		return err
 	})

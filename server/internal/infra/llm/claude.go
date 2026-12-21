@@ -58,7 +58,7 @@ func NewClaudeProvider(cfg ClaudeConfig) (*ClaudeProvider, error) {
 	return &ClaudeProvider{
 		apiKey:     cfg.APIKey,
 		model:      model,
-		httpClient: httpsec.SafeHTTPClient(timeout),
+		httpClient: httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI)),
 		maxRetries: maxRetries,
 	}, nil
 }

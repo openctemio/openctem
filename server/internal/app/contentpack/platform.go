@@ -72,7 +72,7 @@ func safeFetch(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("%w: invalid url", shared.ErrValidation)
 	}
 	req.Header.Set("User-Agent", "openctem-content-ingest/1")
-	resp, err := httpsec.SafeHTTPClient(platformIngestTimeout).Do(req)
+	resp, err := httpsec.SafeHTTPClient(platformIngestTimeout, httpsec.ForClass(httpsec.ClassPublicData), httpsec.PlatformChosen()).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: fetch failed: %v", shared.ErrValidation, err)
 	}
