@@ -323,7 +323,7 @@ export function useInventoryBulk({
     : selected.every((a) => a.type === 'repository')
       ? t(
           'assets.inv.scanRepository',
-          'A repository is scanned through an asset group. Add it to a group, then scan the group.'
+          'A repository is scanned through an asset group. Scan the group it is in, or add it to one first.'
         )
       : t(
           'assets.bulk.scanNone',

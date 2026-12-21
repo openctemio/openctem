@@ -173,7 +173,7 @@ describe('row Scan now', () => {
 describe('row Scan for other types', () => {
   it('opens the New scan form with the asset filled in, with no gate request', async () => {
     await open(asset('host', 'host.example.com'))
-    const item = await screen.findByRole('menuitem', { name: 'Scan...' })
+    const item = await screen.findByRole('menuitem', { name: 'Scan…' })
     const href = item.getAttribute('href') ?? ''
     expect(href).toContain('/scans?new=scan')
     expect(href).toContain(`assets=${ID}`)
@@ -185,15 +185,13 @@ describe('row Scan for other types', () => {
     const item = await screen.findByRole('menuitem', { name: /^Scan/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('A repository is scanned through an asset group')
-    expect(
-      screen.queryByRole('menuitem', { name: 'Add to an asset group' })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Open asset groups' })).not.toBeInTheDocument()
   })
 
-  it('offers adding a repository to a group to someone who may change groups', async () => {
-    state.perms.add('assets:groups:write')
+  it('links a repository to the asset groups for someone who may read them', async () => {
+    state.perms.add('assets:groups:read')
     await open(asset('repository', 'example-org/api'))
-    expect(await screen.findByRole('menuitem', { name: 'Add to an asset group' })).toHaveAttribute(
+    expect(await screen.findByRole('menuitem', { name: 'Open asset groups' })).toHaveAttribute(
       'href',
       '/assets/groups'
     )

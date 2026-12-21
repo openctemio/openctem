@@ -10,14 +10,14 @@
  *    with that one asset, when the scan gate (the asset page's own answer,
  *    GET /assets/{id}/attribution) lets scans reach it. The answer is
  *    requested only once that row's menu has been opened, never for the list.
- *  - other network types: "Scan..." opens the New scan form with the asset
+ *  - other network types: "Scan…" opens the New scan form with the asset
  *    filled in; the form runs its own scope checks.
  *  - repository and types with no network address: a dimmed item with the
  *    reason (a repository is scanned through an asset group).
  */
 
 import { useState, type ReactNode } from 'react'
-import { Play } from 'lucide-react'
+import { Boxes, Play } from 'lucide-react'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
 import { useTranslation } from '@/context/i18n-provider'
 import { isScannableAssetType, useAssetTypeRegistry } from '@/features/asset-types'
@@ -92,7 +92,7 @@ export function useAssetRowScan(asset: Asset): AssetRowScan {
       entries: [
         {
           id: 'scan',
-          label: t('assets.inv.scanForm', 'Scan...'),
+          label: t('assets.inv.scanForm', 'Scan…'),
           icon: Play,
           href: newScanHref({ assetIds: [asset.id], from: { kind: 'asset', id: asset.id } }),
         },
@@ -110,7 +110,7 @@ export function useAssetRowScan(asset: Asset): AssetRowScan {
         reach === 'repository'
           ? t(
               'assets.inv.scanRepository',
-              'A repository is scanned through an asset group. Add it to a group, then scan the group.'
+              'A repository is scanned through an asset group. Scan the group it is in, or add it to one first.'
             )
           : t(
               'assets.inv.scanNoAddress',
@@ -118,10 +118,11 @@ export function useAssetRowScan(asset: Asset): AssetRowScan {
             ),
     },
   ]
-  if (reach === 'repository' && can(Permission.AssetGroupsWrite)) {
+  if (reach === 'repository' && can(Permission.AssetGroupsRead)) {
     entries.push({
-      id: 'scan-add-to-group',
-      label: t('assets.inv.addToGroup', 'Add to an asset group'),
+      id: 'scan-groups',
+      label: t('assets.inv.openGroups', 'Open asset groups'),
+      icon: Boxes,
       href: '/assets/groups',
     })
   }

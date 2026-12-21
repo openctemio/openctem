@@ -30,7 +30,7 @@ export const FORM_SCAN_TYPES: ReadonlySet<string> = new Set([
 /**
  * How a scan reaches an asset of this type:
  *  - quick: "Scan now", the quick scan with the asset's id.
- *  - form: "Scan...", the New scan form with the asset filled in.
+ *  - form: "Scan…", the New scan form with the asset filled in.
  *  - repository: no network target; a repository is scanned through an asset group.
  *  - no_address: scannable by a tool, but its name is not a network address.
  */
@@ -42,6 +42,3 @@ export function scanReachFor(type: string): ScanReach {
   if (type === 'repository') return 'repository'
   return 'no_address'
 }
-
-/** The permissions a scan started from the inventory needs (the API checks again). */
-export const SCAN_START_PERMISSIONS = ['scans:write', 'scans:execute'] as const
