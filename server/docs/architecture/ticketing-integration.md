@@ -632,6 +632,33 @@ link (or the issue being deleted) clears them; deleting the organization
 deletes its links. A tracker account is not a member, so member erasure has
 nothing to remove; erasure on a tracker-side signal comes with OAuth.
 
+### Deleted issues
+
+An issue deleted in Jira never closes or changes a finding. It is found in two
+ways (`internal/app/jira/issue_deleted.go`):
+
+- the signed `jira:issue_deleted` webhook of the integration (subscribe to the
+  "issue deleted" event next to "issue updated"). The issue's active links of
+  that integration are matched by id, then key. When the integration can still
+  read the issue, the event is ignored: a forged or misrouted event cannot
+  unlink a live issue.
+- the daily check (`TicketIssueCheckController`, hourly passes of at most 200
+  tracker reads, each active link at most once a day; `drift_checked_at`,
+  `idx_ticket_links_drift_check`). An issue the tracker no longer has, in a
+  project the integration still lists, is deleted. An issue in a project the
+  integration cannot list any more gets a sync error instead (access lost, not
+  deleted). When more than half of one integration's checked links (and at
+  least 5) look deleted in one pass, nothing changes and a warning is logged:
+  that is lost access far more often than mass deletion.
+
+Then each link moves to state `deleted` (the row stays as history, its external
+assignee is cleared), the issue's URL leaves the finding's ticket list, the
+finding's timeline gets an `unlinked` entry with reason `issue_deleted`, and
+the finding's assignee (else the person who made the link) gets an in-app
+notice. The finding keeps its status. The finding page shows "SEC-12 was
+deleted in Jira" with "Create a new ticket": a new issue is made only when a
+person asks.
+
 ## Leaving a tracker: delete refused, disconnect keeps history
 
 Deleting a ticketing integration would delete its issue links with it (the

@@ -121,3 +121,17 @@ export const SNOOZE_PRESETS: { label: string; days: number }[] = [
   { label: '90 days', days: 90 },
   { label: '1 year', days: 365 },
 ]
+
+/**
+ * The owner confirmation policy: whether the owners of key assets are asked
+ * to confirm they still own them, and how often. The zero value is on, every
+ * 180 days; it never blocks anything.
+ */
+export interface OwnerConfirmationSettings {
+  disabled?: boolean
+  interval_days?: number
+}
+
+export const OWNER_CONFIRMATION_DEFAULT_DAYS = 180
+export const OWNER_CONFIRMATION_MIN_DAYS = 30
+export const OWNER_CONFIRMATION_MAX_DAYS = 730

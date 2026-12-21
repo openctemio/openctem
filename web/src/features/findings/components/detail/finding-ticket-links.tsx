@@ -80,6 +80,8 @@ export function FindingTicketLinks({
   const holds = holdData?.holds ?? []
 
   const active = (data?.links ?? []).filter((l) => l.state === 'active')
+  // Issues deleted in Jira: kept as history; the finding stays open.
+  const deleted = (data?.links ?? []).filter((l) => l.state === 'deleted')
   const linkedUrls = new Set(active.map((l) => l.url.toLowerCase()))
   const others = (workItemUris ?? []).filter((u) => !linkedUrls.has(u.toLowerCase()))
 
@@ -127,7 +129,13 @@ export function FindingTicketLinks({
       />
     )
 
-  if (active.length === 0 && others.length === 0 && holds.length === 0 && !canLink)
+  if (
+    active.length === 0 &&
+    others.length === 0 &&
+    holds.length === 0 &&
+    deleted.length === 0 &&
+    !canLink
+  )
     return <span className="text-muted-foreground">—</span>
 
   return (
@@ -177,6 +185,20 @@ export function FindingTicketLinks({
           <span className="truncate">{uri.replace(/^https?:\/\//, '')}</span>
           <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
         </a>
+      ))}
+      {deleted.map((l) => (
+        <span
+          key={l.id}
+          className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 text-xs"
+        >
+          <CircleSlash className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          {t('findings.ticketLinks.deletedInJira', '{key} was deleted in Jira', { key: l.key })}
+          {active.length === 0 && canLink && (
+            <Button variant="link" size="sm" onClick={() => setCreateOpen(true)}>
+              {t('findings.ticketLinks.createNew', 'Create a new ticket')}
+            </Button>
+          )}
+        </span>
       ))}
       {active.length === 0 &&
         holds.map((h) => (

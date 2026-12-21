@@ -326,10 +326,13 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
     <span className="text-dense text-muted-foreground">{t('scope.settings.days', 'days')}</span>
   )
 
+  // Found assets: what scans do with them, and how they join the inventory.
+  let unclassifiedRow: ReactNode = null
+  const foundRows: ReactNode[] = []
   const advancedRows: ReactNode[] = []
   if (form.unclassified_scans) {
     const value = form.unclassified_scans
-    advancedRows.push(
+    unclassifiedRow = (
       <FieldRow
         key="unclassified"
         id={`${id}-unclassified`}
@@ -434,7 +437,7 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
       </FieldRow>
     )
   }
-  advancedRows.push(
+  foundRows.push(
     <SettingsSwitchRow
       key="reviewfirst"
       id={`${id}-reviewfirst`}
@@ -446,7 +449,9 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
       checked={form.review_before_inventory}
       onCheckedChange={(v) => setForm({ ...form, review_before_inventory: v })}
       disabled={disabled}
-    />,
+    />
+  )
+  advancedRows.push(
     <SettingsSwitchRow
       key="ciproof"
       id={`${id}-ciproof`}
@@ -458,7 +463,9 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
       checked={form.ci_scope_requires_proof ?? false}
       onCheckedChange={(v) => setForm({ ...form, ci_scope_requires_proof: v })}
       disabled={disabled}
-    />,
+    />
+  )
+  foundRows.push(
     <SettingsSwitchRow
       key="holdproviders"
       id={`${id}-holdproviders`}
@@ -535,7 +542,7 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
       <SettingsSection
         framed
         id="scope-approval-policy"
-        title={t('scope.settings.policy', 'Policy')}
+        title={t('scope.settings.changes', 'Changes')}
         description={
           canEdit
             ? t(
@@ -688,38 +695,18 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
             </Select>
           )}
         </FieldRow>
+      </SettingsSection>
 
-        <FieldRow
-          id={`${id}-range`}
-          label={LABEL.max_range_prefix as string}
-          hint={t(
-            'scope.settings.maxRangeHint',
-            'A /16 by default. Choose a wider range only when you scan whole internal networks: a range wider than a /16 is scanned live hosts first, in /16 chunks, only where scope entries cover it, and each such scan asks for a confirmation. Raising it needs a recent sign-in, is audited and every administrator is told. IPv6 gets the same address count (/8 is /104).'
-          )}
-        >
-          {(a) => (
-            <Select
-              value={String(form.max_range_prefix ?? 16)}
-              onValueChange={(v) => setForm({ ...form, max_range_prefix: Number(v) })}
-              disabled={disabled}
-            >
-              <SelectTrigger {...a} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RANGE_PREFIX_CHOICES.map((p) => (
-                  <SelectItem key={p} value={String(p)}>
-                    {t('scope.settings.maxRangeChoice', undefined, {
-                      prefix: `/${p}`,
-                      count: formatNumber(2 ** (32 - p)),
-                    })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </FieldRow>
-
+      <SettingsSection
+        framed
+        id="scope-found-assets"
+        title={t('scope.settings.foundAssets', 'Found assets')}
+        description={t(
+          'scope.settings.foundAssetsHint',
+          'What scans do with assets in neither list, and how found names join.'
+        )}
+      >
+        {unclassifiedRow}
         {form.address_auto_add && (
           <FieldRow
             id={`${id}-addresses`}
@@ -784,6 +771,40 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
           onCheckedChange={(v) => setForm({ ...form, confirm_adds_to_scope: v })}
           disabled={disabled}
         />
+        {foundRows}
+      </SettingsSection>
+
+      <SettingsSection framed id="scope-limits" title={t('scope.settings.limits', 'Limits')}>
+        <FieldRow
+          id={`${id}-range`}
+          label={LABEL.max_range_prefix as string}
+          hint={t(
+            'scope.settings.maxRangeHint',
+            'A /16 by default. Choose a wider range only when you scan whole internal networks: a range wider than a /16 is scanned live hosts first, in /16 chunks, only where scope entries cover it, and each such scan asks for a confirmation. Raising it needs a recent sign-in, is audited and every administrator is told. IPv6 gets the same address count (/8 is /104).'
+          )}
+        >
+          {(a) => (
+            <Select
+              value={String(form.max_range_prefix ?? 16)}
+              onValueChange={(v) => setForm({ ...form, max_range_prefix: Number(v) })}
+              disabled={disabled}
+            >
+              <SelectTrigger {...a} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RANGE_PREFIX_CHOICES.map((p) => (
+                  <SelectItem key={p} value={String(p)}>
+                    {t('scope.settings.maxRangeChoice', undefined, {
+                      prefix: `/${p}`,
+                      count: formatNumber(2 ** (32 - p)),
+                    })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </FieldRow>
 
         <div className="border-t border-border-subtle py-2">
           <Button

@@ -50,6 +50,10 @@ type Observation struct {
 	// Class is how the producer knows the version; "" lets ClassOf derive
 	// it from the source.
 	Class EvidenceClass
+	// Qualifier is the vendor build when the producer split it from
+	// Version itself (an operating system reading, ParseOS); "" lets
+	// SplitVersion find it in Version.
+	Qualifier string
 }
 
 // Identity is how the catalog looks a product up: by CPE (part, vendor,
@@ -120,6 +124,9 @@ func Parse(o Observation) (Parsed, bool) {
 		}
 	}
 	ver, qual := SplitVersion(version)
+	if q := cleanQualifier(o.Qualifier); q != "" && strings.TrimSpace(o.Version) != "" {
+		ver, qual = clip(strings.TrimSpace(o.Version), vulnmatch.MaxVersionLen), q
+	}
 	p.Version = VersionKey{Raw: ver, Scheme: vulnmatch.SchemeGeneric, Qualifier: qual, Edition: p.Identity.Edition}
 	if v, ok := vulnmatch.ParseVersion(ver); ok {
 		p.Version.Normalized = v.Normalized()
@@ -138,12 +145,20 @@ func Confidence(p Parsed, o Observation, resolvedGlobal bool) int {
 		c = ConfidenceCPE
 	case resolvedGlobal:
 		c = ConfidenceCuratedName
+	case o.Source == SourceOS && p.Identity.HasCPE() && o.ToolConfidence >= StrongConfidence:
+		// A scanner sure of the operating system it identified by CPE.
+		c = ConfidenceCPE
 	}
-	if p.Segments > 0 && p.Segments < 3 {
-		c += AdjustPartialVersion
-	}
-	if p.Version.Qualifier != "" {
-		c += AdjustDistroBuild
+	// The version adjustments temper a version match. An operating system
+	// build is matched only when exact (OSVersionMatchable), and a
+	// distribution's "9.6" is its whole version.
+	if o.Source != SourceOS {
+		if p.Segments > 0 && p.Segments < 3 {
+			c += AdjustPartialVersion
+		}
+		if p.Version.Qualifier != "" {
+			c += AdjustDistroBuild
+		}
 	}
 	if o.ToolConfidence > 0 && o.ToolConfidence < lowToolConfidence {
 		c += AdjustLowToolConfidence

@@ -1105,6 +1105,15 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// (docs/architecture/inventory-health.md).
 	w.ControllerManager.Register(controller.NewAssetHealthController(postgres.NewAssetHealthRepository(&postgres.DB{DB: deps.DB}), 0,
 		log.With("controller", "asset-health")))
+	// Owner confirmation: once a day per tenant, ask the owners of key assets
+	// to confirm they still own them; it never blocks anything
+	// (docs/architecture/owner-confirmation.md).
+	var ownerNotifier controller.OwnerConfirmationNotifier
+	if svc != nil && svc.Notification != nil {
+		ownerNotifier = svc.Notification
+	}
+	w.ControllerManager.Register(controller.NewOwnerConfirmationController(postgres.NewOwnerConfirmationRepository(&postgres.DB{DB: deps.DB}), ownerNotifier, 0,
+		log.With("controller", "owner-confirmation")))
 	// Open ports of assets: drain the queue that database triggers fill on
 	// every port, address and edge change (docs/architecture/asset-ports.md).
 	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,
@@ -1196,6 +1205,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			tickets.SetModuleGuard(svc.Module) // no pushes for tenants with remediation off
 		}
 		w.ControllerManager.Register(tickets)
+		// Daily check that linked issues still exist (a deleted issue
+		// unlinks; the finding stays open).
+		w.ControllerManager.Register(controller.NewTicketIssueCheckController(
+			repos.TicketLink, svc.JiraSync, time.Hour, log.With("controller", "ticket-issue-check"),
+		))
 	}
 	// Remediation suggestions: propose groups and tasks from the remediation
 	// keys (never create them) and send the daily digest.

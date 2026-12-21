@@ -81,6 +81,30 @@ const nginx = {
 }
 
 describe('AssetSoftwareTab', () => {
+  it('marks an operating system vendor build instead of "No CPE match"', async () => {
+    api.get.mockResolvedValue({
+      data: [
+        {
+          id: 's3',
+          product: 'linux_kernel',
+          version: '5.14.0',
+          qualifier: '570.22.1.el9_6',
+          known: false,
+          vendor_updates: true,
+          source: 'os',
+          confidence: 80,
+          matches: [],
+        },
+      ],
+    })
+    wrap(<AssetSoftwareTab assetId="a1" />)
+
+    expect(await screen.findByText('Vendor build')).toBeInTheDocument()
+    expect(screen.getByText('From scanner checks')).toBeInTheDocument()
+    expect(screen.queryByText('No CPE match: CVEs not checked')).not.toBeInTheDocument()
+    expect(screen.queryByText('Not checked')).not.toBeInTheDocument()
+  })
+
   it('lists software and expands its CVEs with labels, policy and a findings link', async () => {
     api.get.mockResolvedValue({
       data: [

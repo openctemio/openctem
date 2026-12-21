@@ -64,9 +64,16 @@ export interface IdentityProvider {
 // PUBLIC SSO PROVIDER INFO (for login page)
 // ============================================
 
+/**
+ * A provider on the sign-in page: an OpenID Connect identity provider, or the
+ * organization's SAML connection ('saml': `id` is the connection's address
+ * key and the sign-in starts at /api/v1/auth/saml/<id>/login).
+ */
+export type SSOLoginProviderType = SSOProviderType | 'saml'
+
 export interface SSOProviderInfo {
   id: string
-  provider: SSOProviderType
+  provider: SSOLoginProviderType
   display_name: string
 }
 

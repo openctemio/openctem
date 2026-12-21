@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/campaign"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -52,7 +53,33 @@ type Campaign struct {
 	// version is the optimistic-concurrency token: every full save checks it
 	// and bumps it (CampaignRepository.Update).
 	version int
+	// campaignType is the Fix-kind template key (fix, emergency), set at
+	// create and never changed.
+	campaignType string
 }
+
+// Type is the campaign's template key (fix, emergency).
+func (c *Campaign) Type() string {
+	if c.campaignType == "" {
+		return campaign.TypeFix
+	}
+	return c.campaignType
+}
+
+// SetType sets the template key at create; it must be a Fix-kind type.
+func (c *Campaign) SetType(key string) error {
+	if key == "" {
+		key = campaign.Default(campaign.KindFix)
+	}
+	if !campaign.ValidFor(campaign.KindFix, key) {
+		return fmt.Errorf("%w: unknown campaign type %q", shared.ErrValidation, key)
+	}
+	c.campaignType = key
+	return nil
+}
+
+// RestoreType sets the template key read from storage.
+func (c *Campaign) RestoreType(key string) { c.campaignType = key }
 
 // NewCampaign creates a new remediation campaign.
 func NewCampaign(tenantID shared.ID, name string, priority CampaignPriority) (*Campaign, error) {
@@ -70,6 +97,8 @@ func NewCampaign(tenantID shared.ID, name string, priority CampaignPriority) (*C
 		createdAt: now,
 		updatedAt: now,
 		version:   1,
+
+		campaignType: campaign.TypeFix,
 	}, nil
 }
 
