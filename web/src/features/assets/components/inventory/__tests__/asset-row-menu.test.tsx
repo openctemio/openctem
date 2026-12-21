@@ -90,10 +90,4 @@ describe('AssetRowMenu', () => {
     expect(sync).toHaveAttribute('aria-disabled', 'true')
     expect(sync).toHaveTextContent('Added by hand: connect a source-code integration to sync it')
   })
-
-  it('offers no Scan: a repository is scanned through a scan configuration', async () => {
-    await openMenu(repository)
-    expect(screen.getByRole('menuitem', { name: /Sync from source/ })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Scan' })).not.toBeInTheDocument()
-  })
 })

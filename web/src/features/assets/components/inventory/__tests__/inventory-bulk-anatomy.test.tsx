@@ -28,6 +28,7 @@ vi.mock('@/lib/permissions', () => ({
     AssetsWrite: 'assets:write',
     ScopeWrite: 'scope:write',
     ScopeDelete: 'scope:delete',
+    ScansWrite: 'scans:write',
     ScansExecute: 'scans:execute',
   },
 }))
@@ -70,6 +71,7 @@ describe('asset bulk bar anatomy', () => {
       'Add to scope',
       'Mark out of scope',
       'Archive',
+      'Scan',
       'Add tag',
       'Remove tags',
       'Add to unit',
@@ -80,6 +82,7 @@ describe('asset bulk bar anatomy', () => {
 
   it('offers only the scope actions to someone with scope:write and no assets:write', async () => {
     denied.add('assets:write')
+    denied.add('scans:write')
     const toolbar = bar([asset('a')], false)!
     expect(within(toolbar).queryByRole('button', { name: 'Assign owner' })).toBeNull()
     expect(await moreItems()).toEqual(['Add to scope', 'Mark out of scope'])

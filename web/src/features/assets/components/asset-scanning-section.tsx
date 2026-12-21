@@ -45,12 +45,10 @@ import {
   scopeStandingText,
   type AssetAttribution,
 } from '../lib/attribution'
+import { QUICK_SCAN_TYPES } from '../lib/scan-reach'
 import type { Asset } from '../types/asset.types'
 import { MarkOutOfScopeAction } from './inventory/mark-out-of-scope-action'
 import { scopeDraftForAsset } from '@/features/scope/lib/scope-from-asset'
-
-/** Types a quick scan can target by the asset's name (a host name or an address). */
-const QUICK_SCAN_TYPES = new Set(['domain', 'subdomain', 'ip_address'])
 
 /** Whether "Mark out of scope" still means something for this answer. */
 function canMarkOut(a: AssetAttribution): boolean {

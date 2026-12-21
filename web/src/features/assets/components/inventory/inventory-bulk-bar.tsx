@@ -31,6 +31,7 @@ import {
   TagsIcon,
   User,
   Archive,
+  Play,
   Ban,
   Building,
   Building2,
@@ -48,6 +49,8 @@ import { usePermissions, Permission } from '@/lib/permissions'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
 import { bulkDeleteAssetsSafely, reportBulkDelete } from '../../lib/safe-delete'
 import { bulkActionsFor } from '../../lib/type-actions'
+import { QUICK_SCAN_TYPES } from '../../lib/scan-reach'
+import { LazyScanAssetsDialog } from '@/features/scans/components/lazy-dialogs'
 import { useAttributionBulkDecisions } from '../attribution-bulk-decisions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -299,6 +302,33 @@ export function useInventoryBulk({
   const [contextDialog, setContextDialog] = useState<BusinessContextTarget | null>(null)
   // Type actions (repository Sync) for the selected assets they fit.
   const typeActions = bulkActionsFor(selected, t).filter((a) => a.permissions.every((p) => can(p)))
+  // Scan: the selected assets a quick scan can name (domain, subdomain, IP address)
+  // go to the shared scan dialog by id; the others get no target, so the dialog
+  // counts them as skipped. One request, made by the dialog; the server and the
+  // dialog's live scope check decide.
+  const canScan = can(Permission.ScansWrite) && can(Permission.ScansExecute)
+  const [scanOpen, setScanOpen] = useState(false)
+  const scanCandidates = useMemo(
+    () =>
+      selected.map((a) => ({
+        id: a.id,
+        label: a.name,
+        target: QUICK_SCAN_TYPES.has(a.type) ? a.name.trim() : '',
+      })),
+    [selected]
+  )
+  const scanFits = scanCandidates.some((c) => c.target)
+  const scanReason = scanFits
+    ? undefined
+    : selected.every((a) => a.type === 'repository')
+      ? t(
+          'assets.inv.scanRepository',
+          'A repository is scanned through an asset group. Add it to a group, then scan the group.'
+        )
+      : t(
+          'assets.bulk.scanNone',
+          'Scans from here reach domains, subdomains and IP addresses. None of the selected assets is one.'
+        )
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -622,6 +652,18 @@ export function useInventoryBulk({
           },
         ]
       : []),
+    ...(canScan
+      ? [
+          {
+            id: 'scan',
+            section: 'type',
+            label: t('assets.actions.scan', 'Scan'),
+            icon: Play,
+            onSelect: () => setScanOpen(true),
+            disabledReason: scanReason,
+          },
+        ]
+      : []),
     ...(canWrite
       ? [
           {
@@ -710,6 +752,14 @@ export function useInventoryBulk({
           onDone={onDone}
           dialog={contextDialog}
           onDialogChange={setContextDialog}
+        />
+      )}
+
+      {canScan && scanOpen && (
+        <LazyScanAssetsDialog
+          open={scanOpen}
+          onOpenChange={setScanOpen}
+          candidates={scanCandidates}
         />
       )}
 

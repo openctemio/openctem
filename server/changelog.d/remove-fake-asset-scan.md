@@ -1,5 +1,6 @@
-### Removed: the repository Scan button that queued nothing
+### Removed: the repository Scan action that started no scan; the asset list now starts real scans
 
-- `POST /api/v1/assets/{id}/scan` is removed. The repository Scan button only recorded a "last scanned" time and queued nothing, yet answered "Scan queued successfully". The last-scanned time is now set only by a real scan.
-- The Scan row action, bulk action and repository page button are removed. Repositories are scanned through a scan configuration on an asset group.
-- Docs: removed the endpoint from the API reference and the authorization matrix; public docs checked separately
+- The Scan action on a repository (row menu, bulk action and repository page) and `POST /api/v1/assets/{id}/scan` answered "Scan queued successfully" but never started a scan. They only recorded a "last scanned" time. The endpoint and the buttons are removed.
+- "Last scanned" on a repository may therefore be wrong if someone used that action. It becomes right again when the repository's next CI run uploads a report, the only place that sets it from a real scan. No data is changed.
+- Added: the asset list row menu and the bulk bar start a real scan through `POST /api/v1/scans/quick` with asset ids. Domains, subdomains and IP addresses get **Scan now** (the scan dialog, with the live scope check). Other network assets get **Scan...**, which opens the New scan form with the asset filled in. A repository is dimmed with the reason: it is scanned through an asset group. The item shows only with `scans:write` and `scans:execute`; the server still checks organization, data scope, scope entries and exclusions. No new endpoint and no migration.
+- Docs: https://docs.openctem.io/scanning/scans-and-runs (openctemio/docs PR 424); the endpoint is removed from the API reference and the authorization matrix
