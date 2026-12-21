@@ -59,7 +59,7 @@ func (s *Service) ticketNoise(ctx context.Context, v *WidgetValue, m dashboard.M
 	if m.ID == dashboard.MetricTicketsPerTeamWeek {
 		return true, s.ticketsPerTeamWeek(ctx, v, win, scope)
 	}
-	c, err := s.facts.TicketNoise(ctx, scope.TenantID, win.from)
+	c, err := s.facts.TicketNoise(ctx, scope, win.from)
 	if err != nil {
 		return true, err
 	}
@@ -97,7 +97,7 @@ func (s *Service) ticketNoise(ctx context.Context, v *WidgetValue, m dashboard.M
 // ticketsPerTeamWeek is the issues created per week of the window, per
 // owning team, busiest first; N is the issues in the window.
 func (s *Service) ticketsPerTeamWeek(ctx context.Context, v *WidgetValue, win Window, scope dashboard.ReadScope) error {
-	rows, err := s.facts.TicketsByTeam(ctx, scope.TenantID, win.from)
+	rows, err := s.facts.TicketsByTeam(ctx, scope, win.from)
 	if err != nil {
 		return err
 	}

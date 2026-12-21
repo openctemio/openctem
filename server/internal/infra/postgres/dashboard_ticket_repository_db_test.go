@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// Ticket noise counts the tenant's own links only: issues per owning team,
+// Ticket noise counts the tenant's own links to visible findings only: issues per owning team,
 // findings per issue, issues out of step, and the outcomes of the findings
 // behind an issue.
 func TestTicketNoise_CountsTheTenantsLinks(t *testing.T) {
@@ -59,11 +60,17 @@ func TestTicketNoise_CountsTheTenantsLinks(t *testing.T) {
 	link(tenant, ji, fp, "SEC-1", "")
 	back := finding(tenant, bare, "confirmed", &recent, &recent)
 	link(tenant, ji, back, "SEC-2", "todo")
+	// A finding on a program-only asset (a private bug-bounty program) is
+	// hidden from dashboards: its issue, state and close never count.
+	hiddenAsset := seedOwnedAsset(ctx, t, db, tenant, nil)
+	exec(`UPDATE assets SET program_only = true WHERE id = $1`, hiddenAsset.String())
+	hidden := finding(tenant, hiddenAsset, "false_positive", &recent, nil)
+	link(tenant, ji, hidden, "SEC-9", "in_progress")
 	// Another tenant's links never count.
 	of := finding(other, foreign, "resolved", &recent, nil)
 	link(other, oi, of, "SEC-1", "in_progress")
 
-	teams, err := repo.TicketsByTeam(ctx, tenant, from)
+	teams, err := repo.TicketsByTeam(ctx, dashboard.ReadScope{TenantID: tenant}, from)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +86,7 @@ func TestTicketNoise_CountsTheTenantsLinks(t *testing.T) {
 		t.Errorf("tickets by team = %v", got)
 	}
 
-	c, err := repo.TicketNoise(ctx, tenant, from)
+	c, err := repo.TicketNoise(ctx, dashboard.ReadScope{TenantID: tenant}, from)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +101,7 @@ func TestTicketNoise_CountsTheTenantsLinks(t *testing.T) {
 		t.Errorf("outcomes %+v", c)
 	}
 	// Issues made before the window are not counted as made in it.
-	c, err = repo.TicketNoise(ctx, tenant, now.Add(time.Hour))
+	c, err = repo.TicketNoise(ctx, dashboard.ReadScope{TenantID: tenant}, now.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

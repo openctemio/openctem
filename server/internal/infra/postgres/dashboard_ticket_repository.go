@@ -2,7 +2,8 @@ package postgres
 
 // Ticket noise reads (docs/architecture/dashboards.md, "Ticket noise"):
 // organization-wide counts over the tenant's tracker links, computed when a
-// dashboard snapshot is refreshed. Every statement is pinned to the tenant.
+// dashboard snapshot is refreshed. Every statement is pinned to the tenant,
+// and findings pass the dashboard's finding rules (findingWhere).
 
 import (
 	"context"
@@ -14,35 +15,45 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// ticketIssuesSQL is one row per tracker issue (integration and key) of the
-// tenant that a finding or a task got since $2 (an own link, any state: an
-// issue deleted later was still created), with the team that owns it.
-// The team: the task's assignee group; for a finding, its earliest group
-// routing, else the earliest primary, then secondary, group owner of its
-// asset. Groups are the tenant's own.
-const ticketIssuesSQL = `
+// ticketIssues is one row per tracker issue (integration and key) of the
+// tenant that a finding in scope or a task got since the window start (an
+// own link, any state: an issue deleted later was still created). A finding
+// link counts only when its finding passes the dashboard's finding rules
+// (findingWhere: no branch-only finding, none on a deleted or program-only
+// asset, the campaign rule), so a hidden finding adds nothing. b holds those
+// rules over alias f; since is the bound window start.
+func ticketIssues(b *whereBuilder, since string) string {
+	return `
 	WITH issues AS (
 		SELECT tl.integration_id, tl.external_key,
 			(array_agg(tl.task_id ORDER BY tl.created_at) FILTER (WHERE tl.task_id IS NOT NULL))[1] AS task_id,
 			(array_agg(tl.finding_id ORDER BY tl.created_at) FILTER (WHERE tl.finding_id IS NOT NULL))[1] AS finding_id,
 			COUNT(DISTINCT tl.finding_id) AS finding_links
 		FROM ticket_links tl
-		WHERE tl.tenant_id = $1 AND tl.role = 'own' AND tl.created_at >= $2
-		  AND (tl.finding_id IS NOT NULL OR tl.task_id IS NOT NULL)
+		WHERE tl.tenant_id = $1 AND tl.role = 'own' AND tl.created_at >= ` + since + `
+		  AND (tl.task_id IS NOT NULL OR (tl.finding_id IS NOT NULL AND EXISTS (
+			SELECT 1 FROM findings f WHERE f.id = tl.finding_id AND ` + b.sql() + `)))
 		GROUP BY tl.integration_id, tl.external_key
 	)`
+}
 
-// TicketsByTeam implements dashboard.FactReader.
-func (r *DashboardWidgetRepository) TicketsByTeam(ctx context.Context, tenantID shared.ID, from time.Time) ([]dashboard.TicketTeamRow, error) {
-	q := ticketIssuesSQL + `,
+// TicketsByTeam implements dashboard.FactReader. The team: the task's
+// assignee group; for a finding, its earliest group routing, else the
+// earliest primary, then secondary, group owner of its asset. Groups are the
+// tenant's own.
+func (r *DashboardWidgetRepository) TicketsByTeam(ctx context.Context, scope dashboard.ReadScope, from time.Time) ([]dashboard.TicketTeamRow, error) {
+	b := findingWhere(scope)
+	since := b.arg(from.UTC())
+	//nolint:gosec // G202: fixed SQL (constant expressions), values bound
+	q := ticketIssues(b, since) + `,
 	owned AS (
 		SELECT COALESCE(
 			(SELECT rt.assignee_group_id FROM remediation_tasks rt WHERE rt.tenant_id = $1 AND rt.id = i.task_id),
 			(SELECT fga.group_id FROM finding_group_assignments fga
 				WHERE fga.tenant_id = $1 AND fga.finding_id = i.finding_id ORDER BY fga.assigned_at, fga.id LIMIT 1),
-			(SELECT ao.group_id FROM findings f
-				JOIN asset_owners ao ON ao.asset_id = f.asset_id AND ao.group_id IS NOT NULL AND ao.ownership_type IN ('primary', 'secondary')
-				WHERE f.tenant_id = $1 AND f.id = i.finding_id
+			(SELECT ao.group_id FROM findings fo
+				JOIN asset_owners ao ON ao.asset_id = fo.asset_id AND ao.group_id IS NOT NULL AND ao.ownership_type IN ('primary', 'secondary')
+				WHERE fo.tenant_id = $1 AND fo.id = i.finding_id
 				ORDER BY ao.ownership_type, ao.assigned_at, ao.id LIMIT 1)
 		) AS group_id
 		FROM issues i
@@ -51,7 +62,7 @@ func (r *DashboardWidgetRepository) TicketsByTeam(ctx context.Context, tenantID 
 	FROM owned o
 	LEFT JOIN groups g ON g.id = o.group_id AND g.tenant_id = $1
 	GROUP BY g.id, g.name`
-	rows, cancel, err := r.query(ctx, q, []any{tenantID.String(), from.UTC()})
+	rows, cancel, err := r.query(ctx, q, b.args)
 	if err != nil {
 		return nil, fmt.Errorf("tickets by team: %w", err)
 	}
@@ -79,13 +90,15 @@ func (r *DashboardWidgetRepository) TicketsByTeam(ctx context.Context, tenantID 
 }
 
 // TicketNoise implements dashboard.FactReader.
-func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, tenantID shared.ID, from time.Time) (dashboard.TicketNoiseCounts, error) {
+func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, scope dashboard.ReadScope, from time.Time) (dashboard.TicketNoiseCounts, error) {
 	var c dashboard.TicketNoiseCounts
-	args := []any{tenantID.String(), from.UTC()}
+	b := findingWhere(scope)
+	since := b.arg(from.UTC())
 
 	// Findings per issue: the finding links of the issue, or the task's
 	// current members.
-	q := ticketIssuesSQL + `,
+	//nolint:gosec // G202: fixed SQL (constant expressions), values bound
+	q := ticketIssues(b, since) + `,
 	sized AS (
 		SELECT CASE WHEN i.task_id IS NOT NULL THEN
 			(SELECT COUNT(*) FROM remediation_task_members tm
@@ -95,25 +108,27 @@ func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, tenantID sh
 	)
 	SELECT COUNT(*), COUNT(*) FILTER (WHERE n <= 1), COUNT(*) FILTER (WHERE n BETWEEN 2 AND 4), COUNT(*) FILTER (WHERE n >= 5)
 	FROM sized`
-	if err := r.queryRow(ctx, q, args, &c.Tickets, &c.Findings1, &c.Findings2to4, &c.Findings5Plus); err != nil {
+	if err := r.queryRow(ctx, q, b.args, &c.Tickets, &c.Findings1, &c.Findings2to4, &c.Findings5Plus); err != nil {
 		return c, fmt.Errorf("findings per ticket: %w", err)
 	}
 
 	// Out of step now: active own finding links whose issue state is known.
 	closed := vulnerability.ClosedStatusSQL("f.status")
+	nb := findingWhere(scope)
 	//nolint:gosec // G202: fixed SQL (constant expressions), values bound
 	q = `SELECT
 			COUNT(*) FILTER (WHERE ` + closed + ` AND tl.external_status_category IN ('todo', 'in_progress')),
 			COUNT(*) FILTER (WHERE NOT (` + closed + `) AND tl.external_status_category = 'done')
 		FROM ticket_links tl
 		JOIN findings f ON f.id = tl.finding_id AND f.tenant_id = tl.tenant_id
-		WHERE tl.tenant_id = $1 AND tl.state = 'active' AND tl.role = 'own'`
-	if err := r.queryRow(ctx, q, args[:1], &c.ClosedFindingOpenIssue, &c.DoneIssueOpenFinding); err != nil {
+		WHERE tl.tenant_id = $1 AND tl.state = 'active' AND tl.role = 'own' AND ` + nb.sql()
+	if err := r.queryRow(ctx, q, nb.args, &c.ClosedFindingOpenIssue, &c.DoneIssueOpenFinding); err != nil {
 		return c, fmt.Errorf("tickets out of step: %w", err)
 	}
 
-	// Outcomes: findings behind an own issue (linked directly or through a
-	// task) closed in the window; reopened since, false positive, duplicate.
+	// Outcomes: findings in scope behind an own issue (linked directly or
+	// through a task) closed or reopened in the window; reopened since,
+	// false positive, duplicate.
 	//nolint:gosec // G202: fixed SQL (constant expressions), values bound
 	q = `WITH ticketed AS (
 			SELECT tl.finding_id AS id FROM ticket_links tl
@@ -124,13 +139,13 @@ func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, tenantID sh
 			WHERE tl.tenant_id = $1 AND tl.role = 'own' AND tl.task_id IS NOT NULL
 		)
 		SELECT
-			COUNT(*) FILTER (WHERE f.resolved_at >= $2 OR f.last_reopened_at >= $2),
-			COUNT(*) FILTER (WHERE f.last_reopened_at >= $2),
-			COUNT(*) FILTER (WHERE f.status = 'false_positive' AND f.resolved_at >= $2),
-			COUNT(*) FILTER (WHERE f.status = 'duplicate' AND f.resolved_at >= $2)
+			COUNT(*) FILTER (WHERE f.resolved_at >= ` + since + ` OR f.last_reopened_at >= ` + since + `),
+			COUNT(*) FILTER (WHERE f.last_reopened_at >= ` + since + `),
+			COUNT(*) FILTER (WHERE f.status = 'false_positive' AND f.resolved_at >= ` + since + `),
+			COUNT(*) FILTER (WHERE f.status = 'duplicate' AND f.resolved_at >= ` + since + `)
 		FROM findings f JOIN ticketed t ON t.id = f.id
-		WHERE f.tenant_id = $1 AND (` + closed + ` OR f.last_reopened_at >= $2)`
-	if err := r.queryRow(ctx, q, args, &c.Closed, &c.Reopened, &c.FalsePositive, &c.Duplicate); err != nil {
+		WHERE ` + b.sql() + ` AND (` + closed + ` OR f.last_reopened_at >= ` + since + `)`
+	if err := r.queryRow(ctx, q, b.args, &c.Closed, &c.Reopened, &c.FalsePositive, &c.Duplicate); err != nil {
 		return c, fmt.Errorf("ticket outcomes: %w", err)
 	}
 	return c, nil

@@ -751,7 +751,10 @@ template.
 - Rows carry no list link: the findings list cannot filter on a ticket yet.
 - Threat model: every statement starts with `tenant_id = $1`, joins groups,
   findings, tasks and members on the same tenant, and binds the window
-  start; the spec carries only the metric id and range. A group name reaches
+  start; the spec carries only the metric id and range. Findings pass the
+  same rules as every finding widget (`findingWhere`): a branch-only finding,
+  or one on a deleted or program-only asset (a private bug-bounty program),
+  adds no issue, state or close. A group name reaches
   the web as plain text, and every organization viewer may see group names.
   Permission on a personal read: `findings:read`.
 - Cost (20 tenants, 400 000 findings, 200 000 links, one tenant with
@@ -761,7 +764,7 @@ template.
 - Tests: `widgets/tickets_test.go` (organization only, the read's tenant,
   rows, per-week figure, minimum, no comparison),
   `postgres/dashboard_ticket_repository_db_test.go` (another tenant's links
-  never count, team, sizes, out of step, outcomes, the window).
+  and a program-only finding never count, team, sizes, out of step, outcomes, the window).
 
 ### Emerging threats
 

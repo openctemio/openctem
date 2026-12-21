@@ -185,14 +185,16 @@ func (f *ctemFacts) ClosedByTool(_ context.Context, s dashboard.ReadScope, from 
 	return f.toolClosed, nil
 }
 
-func (f *ctemFacts) TicketsByTeam(_ context.Context, tenantID shared.ID, from time.Time) ([]dashboard.TicketTeamRow, error) {
-	f.ticketTenants = append(f.ticketTenants, tenantID)
+func (f *ctemFacts) TicketsByTeam(_ context.Context, scope dashboard.ReadScope, from time.Time) ([]dashboard.TicketTeamRow, error) {
+	f.ticketTenants = append(f.ticketTenants, scope.TenantID)
+	f.scopes = append(f.scopes, scope)
 	f.since = from
 	return f.ticketTeams, nil
 }
 
-func (f *ctemFacts) TicketNoise(_ context.Context, tenantID shared.ID, from time.Time) (dashboard.TicketNoiseCounts, error) {
-	f.ticketTenants = append(f.ticketTenants, tenantID)
+func (f *ctemFacts) TicketNoise(_ context.Context, scope dashboard.ReadScope, from time.Time) (dashboard.TicketNoiseCounts, error) {
+	f.ticketTenants = append(f.ticketTenants, scope.TenantID)
+	f.scopes = append(f.scopes, scope)
 	f.since = from
 	return f.ticketNoise, nil
 }

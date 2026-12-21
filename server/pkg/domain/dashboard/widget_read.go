@@ -164,12 +164,13 @@ type FactReader interface {
 	ClosedByTool(ctx context.Context, scope ReadScope, from time.Time) ([]ToolClosedRow, error)
 	// TicketsByTeam counts, per owning team, the tracker issues the
 	// organization's findings and tasks got since from (organization reads
-	// only).
-	TicketsByTeam(ctx context.Context, tenantID shared.ID, from time.Time) ([]TicketTeamRow, error)
+	// only; a finding link counts when the finding is in scope).
+	TicketsByTeam(ctx context.Context, scope ReadScope, from time.Time) ([]TicketTeamRow, error)
 	// TicketNoise counts the organization's tracker issues since from by how
 	// many findings each carries, the issues out of step with their
-	// findings now, and how the findings behind an issue closed since from.
-	TicketNoise(ctx context.Context, tenantID shared.ID, from time.Time) (TicketNoiseCounts, error)
+	// findings now, and how the findings behind an issue closed since from
+	// (organization reads only; findings in scope).
+	TicketNoise(ctx context.Context, scope ReadScope, from time.Time) (TicketNoiseCounts, error)
 	// EmergingThreats counts the emerging-threat alerts with at least one
 	// asset in scope, with the alert list's own summary statement.
 	EmergingThreats(ctx context.Context, scope ReadScope) (EmergingThreatCounts, error)
