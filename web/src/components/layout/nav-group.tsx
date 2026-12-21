@@ -57,7 +57,6 @@ import { activeSubItemUrl, checkIsActive, sectionHasActiveRoute } from './nav-ac
 import { NavPendingHint, SidebarLink } from './sidebar-link'
 import { groupTitleKey, navItemKey } from './nav-labels'
 import { FindingsQuickViews } from './findings-quick-views'
-import { LazyAssetsQuickViews } from './assets-quick-views-lazy'
 
 /**
  * Translated sidebar item label. Centralises the t() call so the many memoized
@@ -485,7 +484,6 @@ const NavSubLeaf = memo(function NavSubLeaf({
           )}
         </SidebarLink>
       </SidebarMenuSubButton>
-      {item.quickViews === 'assets' && <LazyAssetsQuickViews />}
     </SidebarMenuSubItem>
   )
 })

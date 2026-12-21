@@ -27,7 +27,7 @@ import {
 } from '@/features/shared'
 import { SCOPE_SECTION_TABS } from '@/config/section-tabs'
 import { useSearchQuery } from '@/hooks/use-search-query'
-import { useUrlFilter } from '@/hooks/use-url-param'
+import { useUrlFilter, useUrlParam } from '@/hooks/use-url-param'
 import { useListParams } from '@/hooks/use-list-params'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { ScopeEntryDialog, useScopeAddMode } from '@/features/scope'
@@ -69,6 +69,9 @@ export default function ScopePage() {
     (TABS as readonly string[]).includes(name) && (name !== 'approvals' || showApprovals)
 
   const [q, setQ] = useUrlFilter('q', '')
+  // `?check=<targets>` opens "Is it in scope?" filled in (asset menu, palette).
+  const checkRequest = useUrlParam('check')
+  const [, setCheckParam] = useUrlFilter('check', '')
   const [kind, setKind] = useUrlFilter('kind', 'all')
   const [status, setStatus] = useUrlFilter('status', 'all')
   const list = useListParams({ pageSizes: SCOPE_PAGE_SIZES })
@@ -214,7 +217,7 @@ export default function ScopePage() {
               'scope.strip.pendingProofHint',
               'Domains waiting for their DNS TXT record to be found.'
             ),
-            href: '/scope/domain-proof',
+            href: '/settings/scope#proof',
           },
         ] satisfies MetricStripItem[])
       : []),
@@ -294,7 +297,7 @@ export default function ScopePage() {
               {t('scope.policy', 'Policy')}
             </Link>
           </Button>
-          <ScopeCheckTool />
+          <ScopeCheckTool request={checkRequest} onClosed={() => setCheckParam('')} />
           {primary}
         </PageHeader>
         <GatedSectionTabs tabs={SCOPE_SECTION_TABS} label={t('scope.sections', 'Scope sections')} />

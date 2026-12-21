@@ -15,6 +15,7 @@ import vi_assetLiveness from './vi/assetLiveness.json'
 import vi_assetCoverage from './vi/assetCoverage.json'
 import vi_assetAddresses from './vi/assetAddresses.json'
 import vi_assetPorts from './vi/assetPorts.json'
+import vi_assetServices from './vi/assetServices.json'
 import vi_assetSources from './vi/assetSources.json'
 import vi_assets from './vi/assets.json'
 import vi_assetDetail from './vi/assetDetail.json'
@@ -129,6 +130,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   assetCoverage: vi_assetCoverage,
   assetAddresses: vi_assetAddresses,
   assetPorts: vi_assetPorts,
+  assetServices: vi_assetServices,
   assetSources: vi_assetSources,
   assets: vi_assets,
   assetDetail: vi_assetDetail,

@@ -117,7 +117,7 @@ describe('scanStanding', () => {
         state: 'confirmed',
         active_checks_blocked_by: 'unattributed',
       })
-    ).toMatch(/no scope target, seed or verified domain/)
+    ).toMatch(/no scope entry covers it/)
     // Confirmed by a person, but nothing in Scoping covers it (RFC-054).
     expect(
       scanStanding(t, {
@@ -125,7 +125,7 @@ describe('scanStanding', () => {
         state: 'confirmed',
         active_checks_blocked_by: 'out_of_scope',
       })
-    ).toMatch(/confirmed as yours, but no scope target/)
+    ).toMatch(/confirmed as yours, but no scope entry/)
     expect(
       scanStanding(t, {
         active_checks_allowed: false,

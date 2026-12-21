@@ -55,3 +55,17 @@ export const PRIORITY_DOT_CLASS: Record<PriorityClass, string> = {
 export function isPriorityClass(v: unknown): v is PriorityClass {
   return typeof v === 'string' && (PRIORITY_ORDER as readonly string[]).includes(v)
 }
+
+/**
+ * The class band of a 0..max score, for a bar that explains a priority
+ * class (the score breakdown): the top fifth is P0's step, then one step per
+ * fifth down to the neutral P3. Same ramp as the badge, so a high score and
+ * a P0 badge are one colour. The number beside the bar carries the value.
+ */
+export function scoreBand(value: number, max = 5): PriorityClass {
+  const ratio = max > 0 ? value / max : 0
+  if (ratio >= 0.8) return 'P0'
+  if (ratio >= 0.6) return 'P1'
+  if (ratio >= 0.4) return 'P2'
+  return 'P3'
+}

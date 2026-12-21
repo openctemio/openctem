@@ -82,7 +82,7 @@ export const SCOPE_REFUSAL_TEXT = {
   },
   no_entry: {
     label: 'Not in scope',
-    message: 'No scope entry, seed or verified domain covers this target.',
+    message: 'No scope entry covers this target.',
   },
   entry_pending: {
     label: 'Waiting for approval',

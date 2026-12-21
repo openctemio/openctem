@@ -18,6 +18,7 @@ import {
   isSignedOutRoute,
   matrixWidths,
   MATRIX_KINDS,
+  FRAME_FULL_BLEED,
   openedPath,
   probeMenuDeadRoom,
   DETAIL_OVERLAY_WIDTHS,
@@ -1860,6 +1861,7 @@ export function layoutMatrix({ session = 'tenant', data, ...options }: MatrixOpt
           await ctx?.close()
           for (const [tag, found] of Object.entries(report)) {
             if (typeof found === 'string') continue
+            if (route in FRAME_FULL_BLEED) found.frameEdges = []
             for (const kind of [...BREAK_KINDS, ...MATRIX_KINDS])
               expect.soft(found[kind], `${route} ${tag}: ${kind}`).toEqual([])
           }

@@ -175,7 +175,9 @@ whose membership drives a user's **tenant role**:
 - **Configurable mapping** — because real IdPs name groups arbitrarily (e.g.
   "Acme-OpenCTEM-Admins"), any group display name can be mapped to a role via
   `GET`/`PUT /api/v1/scim-tokens/group-mappings` (JWT admin, body
-  `{"mappings": {"Acme-OpenCTEM-Admins": "admin"}}`). A mapping takes precedence
+  `{"mappings": {"Acme-OpenCTEM-Admins": "admin"}}`), shown in the web app as
+  the Group roles section of Settings > Directory sync (SCIM), where admin rows
+  are locked for anyone but the owner. A mapping takes precedence
   over the name-match default; `owner` is rejected. Saving re-reconciles all
   current group members immediately, as the person who saved (so the owner-only
   rule for changing an administrator applies to them). Each save is audited

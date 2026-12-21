@@ -53,6 +53,21 @@ describe('AssetRowMenu', () => {
     )
   })
 
+  it('offers "Is it in scope?" only when the list allows it, linking the check', async () => {
+    const domain = { ...repository, name: 'app.example.com', type: 'domain' } as unknown as Asset
+    const items = await openMenu(domain, { canCheckScope: true })
+    expect(items[1]).toBe('Is it in scope?')
+    expect(screen.getByRole('menuitem', { name: 'Is it in scope?' })).toHaveAttribute(
+      'href',
+      '/scope?check=app.example.com'
+    )
+  })
+
+  it('leaves "Is it in scope?" out by default', async () => {
+    const items = await openMenu(repository)
+    expect(items).not.toContain('Is it in scope?')
+  })
+
   it('hides what the viewer may not do', async () => {
     denied.add('assets:write')
     // Without assets:write the list passes no Edit; without assets:delete no Delete.

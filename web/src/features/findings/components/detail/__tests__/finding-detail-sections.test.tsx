@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { FindingDetail } from '../../../types'
 
-// The score breakdown is fetched only when "How this was scored" is opened.
+// The score breakdown is fetched only while "How this was scored" is open (closed by default).
 const explain = vi.hoisted(() => vi.fn(() => ({ explanation: null, isLoading: false })))
 vi.mock('../../../api/use-finding-priority-explanation', () => ({
   useFindingPriorityExplanation: explain,
@@ -103,6 +103,10 @@ describe('FindingWhyItMatters', () => {
     expect(within(panel).getByRole('list', { name: 'Business impact' })).toHaveTextContent(
       'Critical asset'
     )
+    // The groups share one wrapping row sized to their chips, not three fixed thirds.
+    const groups = panel.querySelector('[data-slot="signal-groups"]') as HTMLElement
+    expect(groups.className).toMatch(/\bflex-wrap\b/)
+    expect(groups.className).not.toMatch(/grid-cols/)
     // Each chip says which way it pushes, for screen readers.
     expect(within(panel).getByText('Internet-facing').parentElement).toHaveTextContent(
       'raises priority'
@@ -134,11 +138,52 @@ describe('FindingWhyItMatters', () => {
     expect(screen.queryByRole('note', { name: 'Ownership not confirmed' })).toBeNull()
   })
 
-  it('does not fetch the score breakdown until it is opened', () => {
+  it('keeps how the finding was scored closed, and reads nothing, until opened', () => {
     explain.mockClear()
     render(<FindingWhyItMatters finding={finding()} />)
+    const details = screen.getByText('How this was scored').closest('details')!
+    expect(details.open).toBe(false)
     expect(explain).not.toHaveBeenCalled()
-    expect(screen.getByText('How this was scored')).toBeInTheDocument()
+    act(() => {
+      details.open = true
+      fireEvent(details, new Event('toggle'))
+    })
+    expect(explain).toHaveBeenCalledTimes(1)
+    expect(explain).toHaveBeenCalledWith('f1')
+  })
+
+  it('shows the breakdown once how the finding was scored is opened', () => {
+    explain.mockClear()
+    explain.mockReturnValue({
+      explanation: {
+        source: 'cascade',
+        score_breakdown: {
+          score: 12.5,
+          impact: 3.5,
+          likelihood: 5,
+          exposure: 4,
+          control_reduction: 0,
+        },
+      },
+      isLoading: false,
+    } as never)
+    render(<FindingWhyItMatters finding={finding()} />)
+    const details = screen.getByText('How this was scored').closest('details')!
+    act(() => {
+      details.open = true
+      fireEvent(details, new Event('toggle'))
+    })
+    expect(explain).toHaveBeenCalledWith('f1')
+    expect(screen.getByText('12.5')).toBeInTheDocument()
+    expect(screen.getByText('Sum of three 0 to 5 scores. Explains the class only.')).toBeVisible()
+    const meter = screen.getByRole('meter', { name: 'Likelihood' })
+    expect(meter).toHaveAttribute('aria-valuenow', '5')
+    expect(meter.querySelector('[data-slot="sub-score-fill"]')?.className).toContain('bg-prio-0')
+    expect(screen.getByRole('meter', { name: 'Impact' }).parentElement).toHaveAttribute(
+      'data-band',
+      'P1'
+    )
+    explain.mockReturnValue({ explanation: null, isLoading: false })
   })
 
   it('never asks the SLA policy of a nil or free-text asset id', () => {
@@ -164,6 +209,9 @@ describe('FindingWhyItMatters', () => {
     expect(document.querySelector('[data-slot="sla-basis"]')).toHaveTextContent(
       'The deadline follows the priority (P2: 15 days), not the severity (Critical: 2 days).'
     )
+    // Said once: the "fix within" text carries no tooltip repeating it.
+    expect(document.querySelector('[data-slot="priority-class-sla"]')).not.toHaveAttribute('title')
+    expect(screen.getAllByText(/The deadline follows the priority/)).toHaveLength(1)
   })
 
   it('renders nothing without a priority or any signal', () => {

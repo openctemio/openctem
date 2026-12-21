@@ -1090,6 +1090,9 @@ export const auditLogEndpoints = {
    * Get user activity
    */
   userActivity: (userId: string) => `${API_BASE.AUDIT_LOGS}/user/${userId}`,
+
+  /** Check the tamper-evident chain (admins): 200 intact, 409 with the breaks. */
+  verifyChain: () => `${API_BASE.AUDIT_LOGS}/verify`,
 } as const
 
 // ============================================
@@ -1211,6 +1214,18 @@ export const sensorEndpoints = {
 
   /** Ask every sensor that manages content to refresh it (sensors:write). */
   refreshFleetContent: () => `${API_BASE.SENSORS}/content/refresh`,
+
+  /** What happens to results no job asked for (RFC-040 §5.3): GET sensors:read, PUT sensors:write. */
+  resultPolicy: () => `${API_BASE.SENSORS}/result-policy`,
+
+  /** Results held for review (sensors:write: the preview carries raw report data). */
+  heldResults: (filters?: { status?: string; page?: number; per_page?: number }) =>
+    `${API_BASE.SENSORS}/quarantined-results${buildQueryString(filters ?? {})}`,
+  heldResult: (id: string) => `${API_BASE.SENSORS}/quarantined-results/${encodeURIComponent(id)}`,
+  acceptHeldResult: (id: string) =>
+    `${API_BASE.SENSORS}/quarantined-results/${encodeURIComponent(id)}/approve`,
+  discardHeldResult: (id: string) =>
+    `${API_BASE.SENSORS}/quarantined-results/${encodeURIComponent(id)}/reject`,
 } as const
 
 // ============================================
