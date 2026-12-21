@@ -603,7 +603,7 @@ func createAccount(ctx context.Context, tx *sql.Tx, email, name string) (userID,
 	err = tx.QueryRowContext(ctx, `SELECT id FROM users WHERE lower(email) = $1`, email).Scan(&existing)
 	switch {
 	case err == nil:
-		return "", "", fmt.Errorf("an account with email %s already exists. A platform administrator gets a new, dedicated account: use another email", email)
+		return "", "", fmt.Errorf("%s already has an account. A platform administrator uses a separate account, so a stolen everyday login cannot run the platform. Use another address for the same person, such as name+admin@company.com", email)
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", "", fmt.Errorf("looking up sign-in account: %w", err)
 	}

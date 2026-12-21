@@ -21,6 +21,7 @@ import { AttackSurfaceSectionTabs } from '@/features/attack-surface'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FilterToggle } from '@/features/shared/components/filter-toggle'
+import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
@@ -106,6 +107,9 @@ export function WebSurfaceView() {
   const searchTerm = useSearchQuery(q).term
   const [origin, setOrigin] = useUrlFilter('origin', '')
   const [pathHash, setPathHash] = useUrlFilter('path_hash', '')
+  // The path the hash stands for: it only names the chip (the hash filters).
+  const [pathLabel, setPathLabel] = useUrlFilter('path', '')
+  const [originLabel, setOriginLabel] = useUrlFilter('site', '')
   const [method, setMethod] = useUrlFilter('method', '')
   const [kind, setKind] = useUrlFilter('kind', '')
   const [excluded, setExcluded] = useUrlFilter('excluded', 'false')
@@ -150,13 +154,22 @@ export function WebSurfaceView() {
   )
 
   const go = useCallback(
-    (next: WebSurfaceTab, extra?: { origin?: string; pathHash?: string }) => {
+    (
+      next: WebSurfaceTab,
+      extra?: { origin?: string; originLabel?: string; pathHash?: string; pathLabel?: string }
+    ) => {
       setTabParam(next)
-      if (extra?.origin !== undefined) setOrigin(extra.origin)
-      if (extra?.pathHash !== undefined) setPathHash(extra.pathHash)
+      if (extra?.origin !== undefined) {
+        setOrigin(extra.origin)
+        setOriginLabel(extra.originLabel ?? '')
+      }
+      if (extra?.pathHash !== undefined) {
+        setPathHash(extra.pathHash)
+        setPathLabel(extra.pathLabel ?? '')
+      }
       paging.reset()
     },
-    [setTabParam, setOrigin, setPathHash, paging]
+    [setTabParam, setOrigin, setOriginLabel, setPathHash, setPathLabel, paging]
   )
 
   const s = stats.data
@@ -295,7 +308,12 @@ export function WebSurfaceView() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => go('endpoints', { origin: row.original.origin_asset_id ?? '' })}
+            onClick={() =>
+              go('endpoints', {
+                origin: row.original.origin_asset_id ?? '',
+                originLabel: row.original.origin ?? '',
+              })
+            }
           >
             {t('attackSurface.web.view.endpoints', 'Endpoints')}
           </Button>
@@ -364,7 +382,13 @@ export function WebSurfaceView() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => go('endpoints', { pathHash: row.original.path_hash ?? '', origin: '' })}
+            onClick={() =>
+              go('endpoints', {
+                pathHash: row.original.path_hash ?? '',
+                pathLabel: row.original.path_template ?? '',
+                origin: '',
+              })
+            }
           >
             {t('attackSurface.web.col.where', 'Where')}
           </Button>
@@ -492,20 +516,37 @@ export function WebSurfaceView() {
           paging.reset()
         }}
       />
-      {(origin || pathHash) && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setOrigin('')
+      {pathHash && (
+        <RemovableFilterChip
+          text={
+            pathLabel
+              ? t('attackSurface.web.filter.pathChip', 'Path: {path}', { path: pathLabel })
+              : t('attackSurface.web.filter.samePath', 'Same path')
+          }
+          onRemove={() => {
             setPathHash('')
+            setPathLabel('')
             paging.reset()
           }}
-        >
-          {origin
-            ? t('attackSurface.web.filter.clearOrigin', 'Clear origin filter')
-            : t('attackSurface.web.filter.clearPath', 'Clear path filter')}
-        </Button>
+          removeLabel={t('attackSurface.web.filter.clearPath', 'Clear path filter')}
+          data-testid="web-chip-path"
+        />
+      )}
+      {origin && (
+        <RemovableFilterChip
+          text={
+            originLabel
+              ? t('attackSurface.web.filter.siteChip', 'Site: {site}', { site: originLabel })
+              : t('attackSurface.web.filter.oneOrigin', 'One site')
+          }
+          onRemove={() => {
+            setOrigin('')
+            setOriginLabel('')
+            paging.reset()
+          }}
+          removeLabel={t('attackSurface.web.filter.clearOrigin', 'Clear origin filter')}
+          data-testid="web-chip-origin"
+        />
       )}
     </>
   )

@@ -1,0 +1,8 @@
+### Changed: an asset's Web and Paths tabs are one Web tab with the endpoint shown in place
+
+- A web origin's page has one **Web** tab instead of Web and Paths: the path tree on one side, the detail on the other. Picking an endpoint shows it in the detail pane (a back link returns); a leaf with one endpoint shows it at once. Below 1024 px the endpoint opens as a sheet instead, never both. Old `?tab=paths` links open the Web tab.
+- The host is shown whole above the tree, so a long host no longer loses its middle; the rows hold path segments under "/".
+- The tree's root holds the site summary (sensitive paths without sign-in, paths never tested, security headers and cookie flags, web evidence); Parameters and Changes open from the toolbar as overlays, a row opens its endpoint. Nothing the two tabs showed is gone.
+- Endpoint detail: method and path with Copy URL and Open in a new tab (http and https only, no referrer); the last answer as "200 OK" with its meaning on hover; "Sensitive path: <name>" explained; the sign-in chip only when it was checked; the kind only when known (a JSON or XML answer is an API); the example path only when it differs; the last tool joins "Last seen". Actions: Open finding (the most severe at the path), Retest (each open finding at the path, at most 20, needs findings:verify), On N assets, and Rescan site and Ignore in the "..." menu; Ignore asks first.
+- Attack surface > Web: a link such as `/attack-surface/web?tab=endpoints&path_hash=<hash>` opens the same path on every site, named in a removable chip (Path: /actuator/health); the origin filter is a removable chip too.
+- Docs: server/docs/architecture/web-surface.md (Console)

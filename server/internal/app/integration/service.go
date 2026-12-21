@@ -1959,6 +1959,42 @@ func (s *IntegrationService) DisableIntegration(ctx context.Context, id string, 
 	return intg, nil
 }
 
+// DisconnectKeepHistory is "Disconnect and keep history": the way to stop
+// using a tracker connection whose issue links must survive. The connection
+// is turned off, its credentials and inbound webhook secret are removed (so
+// it can neither call the tracker nor accept signed deliveries), and its
+// issue links stay, read-only, with their keys, URLs and last status.
+// Deleting such a connection is refused (see IntegrationRepository.Delete).
+func (s *IntegrationService) DisconnectKeepHistory(ctx context.Context, id string, tenantID string) (*integrationdom.Integration, error) {
+	intgID, err := shared.IDFromString(id)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid ID", shared.ErrValidation)
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+	}
+	// Tenant-scoped read: another tenant's integration is not found.
+	intg, err := s.repo.GetByTenantAndID(ctx, tid, intgID)
+	if err != nil {
+		return nil, err
+	}
+	if intg.Category() != integrationdom.CategoryTicketing {
+		return nil, fmt.Errorf("%w: only a ticketing connection can be disconnected and keep its history", shared.ErrValidation)
+	}
+
+	intg.DisconnectKeepHistory(time.Now())
+	if meta := intg.Metadata(); meta != nil {
+		delete(meta, jiraWebhookSecretMetaKey)
+		intg.SetMetadata(meta)
+	}
+	if err := s.repo.Update(ctx, intg); err != nil {
+		return nil, fmt.Errorf("update integration: %w", err)
+	}
+	s.logger.Info("integration disconnected, history kept", "id", id)
+	return intg, nil
+}
+
 // EnableIntegration enables an integration.
 func (s *IntegrationService) EnableIntegration(ctx context.Context, id string, tenantID string) (*integrationdom.IntegrationWithSCM, error) {
 	intgID, err := shared.IDFromString(id)

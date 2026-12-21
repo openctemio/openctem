@@ -175,12 +175,6 @@ type verificationPlanInput struct {
 	CallerID     shared.ID
 }
 
-// coverageProtectedSources are never closed by a covered scan (no scanner
-// re-runs a person's finding).
-var coverageProtectedSources = map[vulnerability.FindingSource]bool{
-	vulnerability.FindingSourcePentest: true, "manual": true, "bug_bounty": true, "red_team": true,
-}
-
 func isSecretFinding(t vulnerability.FindingType, src vulnerability.FindingSource) bool {
 	return t == vulnerability.FindingTypeSecret || src == vulnerability.FindingSourceSecret
 }
@@ -278,7 +272,7 @@ func coveredScanMethod(in verificationPlanInput, open, secret bool) Verification
 		m.Reason = VerifyReasonClosed
 	case secret:
 		m.Reason = VerifyReasonAbsenceNotProofForSecrets
-	case coverageProtectedSources[in.Source]:
+	case in.Source.IsPersonOwned(): // no scanner re-runs a person's finding
 		m.Reason = VerifyReasonSourceNotScanned
 	case in.AssetType == nil:
 		m.Reason = VerifyReasonNoAsset

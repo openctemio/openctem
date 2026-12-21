@@ -3,7 +3,7 @@ import type { ApiFinding } from '../api/finding-api.types'
 import type { AssetType } from '../types/finding.types'
 
 /** Sources whose findings name free-text targets rather than an inventory asset. */
-const TARGET_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team', 'manual'])
+const TARGET_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team', 'audit', 'incident', 'manual'])
 
 /**
  * The type shown for a finding's affected asset. The API sends the inventory
