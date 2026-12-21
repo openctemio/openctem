@@ -13,7 +13,9 @@ import (
 // bucket goes through: the SSRF-guarded client, so the endpoint (or a
 // redirect from it) cannot reach loopback, link-local/IMDS or — unless the
 // operator allows private ranges — internal networks. A variable for tests.
-var s3HTTPClient = func() *http.Client { return httpsec.SafeHTTPClient(5 * time.Minute) }
+var s3HTTPClient = func() *http.Client {
+	return httpsec.SafeHTTPClient(5*time.Minute, httpsec.ForClass(httpsec.ClassOther))
+}
 
 // checkS3Endpoint rejects a tenant endpoint before a client is built. A
 // variable for tests.

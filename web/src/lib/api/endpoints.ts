@@ -675,6 +675,10 @@ export const assetEndpoints = {
   update: (assetId: string) => `${API_BASE.ASSETS}/${assetId}`,
   /** POST: add and remove tags on many assets (at most 100 per request). */
   bulkTags: () => `${API_BASE.ASSETS}/bulk/tags`,
+  /** POST: an owner's answer ("mine" or "not_mine") for one asset. */
+  ownerConfirmation: (assetId: string) => `${API_BASE.ASSETS}/${assetId}/owner-confirmation`,
+  /** POST: one owner answer for up to 200 assets. */
+  ownerConfirmationBulk: () => `${API_BASE.ASSETS}/owner-confirmation/bulk`,
 
   /**
    * Delete asset

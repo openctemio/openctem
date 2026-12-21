@@ -34,6 +34,7 @@ import {
   Swords,
   Trophy,
   Unlink,
+  UserCheck,
   UserX,
   Gauge,
   Wrench,
@@ -292,6 +293,7 @@ export interface AttentionReasonDef {
     | 'unscanned'
     | 'missing_details'
     | 'missing_link'
+    | 'owner_not_confirmed'
     | 'relationships'
     | 'duplicates'
   label: string
@@ -403,6 +405,19 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
     unit: ASSETS_UNIT,
     href: '/assets/attention/missing-link',
     icon: Unlink,
+    module: 'assets',
+    permission: Permission.AssetsRead,
+  },
+  {
+    id: 'owner_not_confirmed',
+    label: 'Owner not confirmed',
+    labelKey: 'assets.attention.tab.ownerNotConfirmed',
+    whyKey: 'assets.attention.why.ownerNotConfirmed',
+    why: 'Owners of key assets have not confirmed them lately, or said they are not theirs.',
+    unitKey: 'assets.attention.unit.assets',
+    unit: ASSETS_UNIT,
+    href: '/assets/attention/owner-not-confirmed',
+    icon: UserCheck,
     module: 'assets',
     permission: Permission.AssetsRead,
   },
