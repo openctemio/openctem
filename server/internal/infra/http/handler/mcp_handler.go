@@ -517,10 +517,10 @@ func (h *MCPHandler) auditToolCall(r *http.Request, tenantID, toolName string, a
 		Severity:     auditdom.SeverityLow,
 		Message:      "MCP tool called: " + toolName,
 		Metadata: map[string]any{
-			"tool":           toolName,
-			"is_error":       isError,
+			mcpAuditTool:     toolName,
+			mcpAuditIsError:  isError,
 			"result_size":    resultSize,
-			"args":           sanitizeMCPArgs(args),
+			mcpAuditArgs:     sanitizeMCPArgs(args),
 			"api_key_id":     middleware.GetAPIKeyID(ctx),
 			"api_key_prefix": middleware.GetAPIKeyPrefix(ctx),
 		},
@@ -536,6 +536,13 @@ func (h *MCPHandler) auditToolCall(r *http.Request, tenantID, toolName string, a
 	}
 	auditapp.RecordOrWarn(ctx, h.logger, h.audit, actx, event)
 }
+
+// Metadata keys of the tool and prompt audit rows (MCP and the assistant).
+const (
+	mcpAuditTool    = "tool"
+	mcpAuditIsError = "is_error"
+	mcpAuditArgs    = "args"
+)
 
 // auditPromptGet records one MCP prompts/get. Nil-safe like auditToolCall. The
 // args summary is sanitized identically (only id/enum-like scalars kept), so the
@@ -554,8 +561,8 @@ func (h *MCPHandler) auditPromptGet(r *http.Request, tenantID, promptName string
 		Message:      "MCP prompt fetched: " + promptName,
 		Metadata: map[string]any{
 			"prompt":         promptName,
-			"is_error":       isError,
-			"args":           sanitizeMCPArgs(args),
+			mcpAuditIsError:  isError,
+			mcpAuditArgs:     sanitizeMCPArgs(args),
 			"api_key_id":     middleware.GetAPIKeyID(ctx),
 			"api_key_prefix": middleware.GetAPIKeyPrefix(ctx),
 		},

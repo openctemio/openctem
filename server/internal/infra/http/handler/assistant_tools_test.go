@@ -9,6 +9,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -57,7 +58,7 @@ func sessionCtx(admin bool, perms ...string) context.Context {
 func TestSessionTools_ReadToolAsThePerson(t *testing.T) {
 	rec := &stRecorder{}
 	h := newSessionToolsHandler(rec)
-	tools := h.SessionTools(httptest.NewRequest("POST", "/", nil))
+	tools := h.SessionTools(httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", nil))
 
 	res := tools.Call(sessionCtx(false, "findings:read"), "read_it", nil)
 	if res.Failed() {
@@ -168,7 +169,7 @@ func TestMCPToolCall_KeyNeverAdmin(t *testing.T) {
 	ctx := context.WithValue(sessionCtx(true, "findings:read"), middleware.AuthProviderKey, middleware.AuthProviderAPIKey)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_it","arguments":{}}}`
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/mcp", strings.NewReader(body)).WithContext(ctx))
+	h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", strings.NewReader(body)))
 	if rec.calls != 1 || rec.admin {
 		t.Fatalf("calls=%d admin=%v body=%s", rec.calls, rec.admin, w.Body.String())
 	}

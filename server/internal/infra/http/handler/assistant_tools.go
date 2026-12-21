@@ -26,7 +26,7 @@ import (
 //     administrator bypass their REST request has (callerIsAdmin), the result
 //     guard and the size cap. Nothing is cached between calls or people.
 //   - The tenant is the session's; tool arguments never carry one.
-//   - Every call is audited (assistant.tool_called) with the same sanitised
+//   - Every call is audited (assistant.tool_called) with the same sanitized
 //     argument summary as an MCP call.
 
 // SessionTool is one tool the assistant may call.
@@ -134,7 +134,7 @@ func failedResult(e mcpError) SessionToolResult {
 }
 
 // audit records one assistant tool call. Nil-safe like auditToolCall; the
-// argument summary is sanitised the same way (ids and enum-like scalars
+// argument summary is sanitized the same way (ids and enum-like scalars
 // only), so the trail never holds free text or result data.
 func (s SessionTools) audit(ctx context.Context, tenantID, toolName string, args json.RawMessage, result auditdom.Result, isError bool, resultSize int) {
 	if s.h.audit == nil {
@@ -148,10 +148,10 @@ func (s SessionTools) audit(ctx context.Context, tenantID, toolName string, args
 		Severity:     auditdom.SeverityLow,
 		Message:      "Assistant tool called: " + toolName,
 		Metadata: map[string]any{
-			"tool":        toolName,
-			"is_error":    isError,
-			"result_size": resultSize,
-			"args":        sanitizeMCPArgs(args),
+			mcpAuditTool:    toolName,
+			mcpAuditIsError: isError,
+			"result_size":   resultSize,
+			mcpAuditArgs:    sanitizeMCPArgs(args),
 		},
 	}
 	actx := auditapp.AuditContext{

@@ -119,12 +119,12 @@ func (fx *assistantParityFixture) session(role string, perms ...string) context.
 }
 
 func (fx *assistantParityFixture) restCall(ctx context.Context, fn http.HandlerFunc, target string, params map[string]string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodGet, target, nil)
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	for k, v := range params {
 		r.SetPathValue(k, v)
 	}
 	w := httptest.NewRecorder()
-	fn(w, r.WithContext(ctx))
+	fn(w, r)
 	return w
 }
 
