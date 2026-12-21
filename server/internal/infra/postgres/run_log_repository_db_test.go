@@ -142,7 +142,7 @@ func TestRunLog_Coverage_DB(t *testing.T) {
 	now := time.Now().UTC()
 	log := func(cmd shared.ID, seen, via string, hosts ...runlog.Host) {
 		t.Helper()
-		e := runlog.Entry{TenantID: f.tenant, CommandID: cmd, CompletedAt: now, Log: runlog.Log{Via: via, Hosts: hosts, HostsTotal: len(hosts)}}
+		e := runlog.Entry{TenantID: f.tenant, CommandID: cmd, ScanRunID: &run.ID, CompletedAt: now, Log: runlog.Log{Via: via, Hosts: hosts, HostsTotal: len(hosts)}}
 		if seen != "" {
 			e.SeenIP = netip.MustParseAddr(seen)
 		}
