@@ -10,6 +10,13 @@ const m = vi.hoisted(() => ({
   hasSecret: false,
   rotate: vi.fn(),
   save: vi.fn(),
+  profiles: [] as { integration_id: string; object_kind: string; published_version: number }[],
+}))
+
+vi.mock('@/features/ticket-mapping/api/use-ticket-mapping-api', () => ({
+  useMappingProfiles: () => ({
+    data: { data: m.profiles, total: m.profiles.length, page: 1, per_page: 100 },
+  }),
 }))
 
 vi.mock('../../api/use-integrations-api', () => ({
@@ -34,6 +41,22 @@ const integration = { id: 'int-1', name: 'Jira Cloud', provider: 'jira' } as unk
 describe('JiraWebhookDialog', () => {
   beforeEach(() => {
     m.hasSecret = false
+    m.profiles = []
+  })
+
+  it('on the built-in map, says a Closed in Jira only claims a fix and offers a mapping', () => {
+    m.profiles = [{ integration_id: 'other', object_kind: 'finding', published_version: 1 }]
+    render(<JiraWebhookDialog integration={integration} open onOpenChange={() => {}} />)
+    expect(screen.getByTestId('jira-builtin-map-note').textContent).toMatch(/only claims a fix/)
+    expect(screen.getByRole('link', { name: /Create a ticket mapping/ }).getAttribute('href')).toBe(
+      '/settings/integrations/ticketing/mappings'
+    )
+  })
+
+  it('says nothing about the built-in map once a finding mapping is published', () => {
+    m.profiles = [{ integration_id: 'int-1', object_kind: 'finding', published_version: 2 }]
+    render(<JiraWebhookDialog integration={integration} open onOpenChange={() => {}} />)
+    expect(screen.queryByTestId('jira-builtin-map-note')).toBeNull()
   })
 
   it('builds the absolute URL from the console origin', () => {
