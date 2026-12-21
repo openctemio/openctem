@@ -1,6 +1,6 @@
 {
   "businessContext.keyNumbers": "Key numbers",
-  "businessContext.lower.help": "Lowering it can lower the priority of its findings; the reason is audited.",
+  "businessContext.lower.help": "Lowering it can lower the priority of its findings; say why.",
   "businessContext.lower.locked": "Only an owner, an admin or a program lead can change criticality, parent or assets.",
   "businessContext.lower.reason": "Why lower it? *",
   "businessContext.lower.reasonRequired": "Say why it is lower.",

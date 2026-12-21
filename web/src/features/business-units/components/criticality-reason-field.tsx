@@ -36,7 +36,7 @@ export function CriticalityReasonField({
       <p className="text-xs text-muted-foreground">
         {t(
           'businessContext.lower.help',
-          'Lowering it can lower the priority of its findings; the reason is audited.'
+          'Lowering it can lower the priority of its findings; say why.'
         )}
       </p>
       <FieldError {...err.message} />
