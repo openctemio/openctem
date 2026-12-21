@@ -91,5 +91,6 @@ func (c *TicketIssueCheckController) Reconcile(ctx context.Context) (int, error)
 				"integration_id", k.integration.String(), "error", cerr)
 		}
 	}
-	return deleted, nil
+	// A stop (shutdown) ends the pass early; the rest is checked next time.
+	return deleted, ctx.Err()
 }

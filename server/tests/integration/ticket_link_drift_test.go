@@ -27,7 +27,7 @@ func TestTicketLinks_DriftCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Ping(); err != nil {
+	if err := db.PingContext(context.Background()); err != nil {
 		testdb.Skipf(t, "database not available: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
