@@ -164,7 +164,11 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata":            admin.AdminRoleSuperAdmin,
 	// Added with connection-keyed SAML addresses: an SSO write like its siblings.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address": admin.AdminRoleSuperAdmin,
-	"PUT /api/v1/admin/version-check/enabled":                admin.AdminRoleSuperAdmin,
+	// A SAML sign-in test needs the SSO write permission like the setup it
+	// belongs to.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/test":         admin.AdminRoleSuperAdmin,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/saml/test/{testId}": admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/version-check/enabled":                     admin.AdminRoleSuperAdmin,
 }
 
 type fixedPlatformRoles []platformauthz.RoleKey

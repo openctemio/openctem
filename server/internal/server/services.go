@@ -4124,6 +4124,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// IDs are kept in process (single replica only).
 	if redisClient != nil {
 		s.SAML.SetReplayStore(redisClient)
+		s.SAML.SetTestStore(samlTestRedisStore{c: redisClient})
 	} else {
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}
@@ -4645,4 +4646,27 @@ func (r rolePermissionSource) GetPermissionsWithFallback(ctx context.Context, te
 		return nil, err
 	}
 	return r.roles.GetUserPermissions(ctx, tid, uid)
+}
+
+// samlTestRedisStore keeps SAML sign-in test records in Redis, so a test
+// started on one replica finishes on any other.
+type samlTestRedisStore struct{ c *redis.Client }
+
+func (s samlTestRedisStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	return s.c.Set(ctx, key, value, ttl)
+}
+
+func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, error) {
+	v, err := s.c.Get(ctx, key)
+	if errors.Is(err, redis.ErrKeyNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return v, true, nil
+}
+
+func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
+	return s.c.GetDel(ctx, key)
 }

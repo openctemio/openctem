@@ -243,6 +243,10 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			// form, so it must not sit behind the CSRF middleware.
 			samlACS := ChainFunc(h.SAML.ACS, federatedRL.FederatedMiddleware("saml-acs"))
 			r.POST("/saml/{connection}/acs", samlACS.ServeHTTP)
+			// One-time sign-in test link opened by the console (single use,
+			// 10 minutes); the ACS above finishes the test without a session.
+			samlTest := ChainFunc(h.SAML.TestLogin, federatedRL.FederatedMiddleware("saml-login"))
+			r.GET("/saml/{connection}/test", samlTest.ServeHTTP)
 		}
 	})
 }

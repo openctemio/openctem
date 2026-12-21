@@ -350,6 +350,42 @@ expiry stops every SAML sign-in.
   resets it. Only the owners of the organization that owns the certificate are
   told.
 
+## Test sign-in
+
+A platform administrator proves a SAML connection works before turning it on,
+without saving, without the owner's approval and without signing anyone in.
+
+1. The console calls `POST /api/v1/admin/tenants/{tenantId}/sso/saml/test`
+   with the identity provider values it is about to save (or none: the saved
+   ones). The values follow the save rules; the sign-in URL must be an absolute
+   http(s) address. The organization needs a SAML address. Answer: a test id
+   and a one-time link on the public origin,
+   `/api/v1/auth/saml/{connection}/test?t=<token>`, valid 10 minutes.
+2. The console opens the link in a popup. The link is consumed on first use
+   (the store keeps only a SHA-256 of the token) and must be opened at its own
+   connection's address. It sends the browser to the identity provider with a
+   normal AuthnRequest and the normal request-tracking cookie.
+3. The identity provider posts to the connection's ACS. The ACS looks up the
+   request ID from the cookie; when it names a test request (single use), it
+   runs every check of a sign-in with the tested values (signature, issuer,
+   audience, destination, InResponseTo, replay cache, Entra tenant agreement,
+   stable subject) and records the result. It then stops: no session, cookie,
+   user, membership or identity binding. The browser gets a fixed page that
+   shows nothing from the response.
+4. The console reads `GET .../sso/saml/test/{testId}`: `pending`, `passed` or
+   `failed` with a reason (`invalid_response` with the refusing check,
+   `no_email`, `no_stable_id`, `entra_mismatch`), the e-mail, its domain and
+   whether the domain is verified for the organization, and the kind of stable
+   subject. Only the administrator who started the test, in that organization,
+   can read it (anything else is 404); results expire after 30 minutes. The
+   result never carries the assertion, its attributes or error text.
+
+Records live in Redis when it is configured (any replica can finish a test),
+otherwise in process (single replica only, like the replay cache). Starting a
+test is audited (`organization.saml_test`) and needs
+`platform.tenants.sso.write`; it changes nothing, so it needs no step-up. The
+test link and the ACS share the federated sign-in rate limits.
+
 ## Code map
 
 | Piece | Where |
@@ -360,6 +396,7 @@ expiry stops every SAML sign-in.
 | HTTP | `internal/infra/http/handler/saml_handler.go`, routes in `routes/auth.go` |
 | Response hardening, replay cache | `internal/app/auth/saml_strict.go` |
 | IdP metadata import | `internal/app/auth/saml_idp_metadata.go` |
+| Test sign-in | `internal/app/auth/saml_test_signin.go`, `internal/infra/http/handler/saml_test_handler.go` |
 | Certificate expiry alerts | `internal/app/auth/saml_cert_expiry.go`, `internal/infra/controller/saml_cert_expiry.go` |
 | Migration | `001146_baseline` (table), `003295_saml_cert_expiry_notice` |
 

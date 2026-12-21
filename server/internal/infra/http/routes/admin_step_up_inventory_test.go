@@ -96,6 +96,7 @@ var adminWriteInventory = map[string]struct {
 	"DELETE /api/v1/admin/tenants/{tenantId}/sso/saml":                       {stepUpRoute, "organization sign-in trust"},
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata":            {stepUpRoute, "organization sign-in trust"},
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":                 {stepUpRoute, "organization sign-in trust"},
+	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/test":                    {routine, "a sign-in test changes no configuration and signs no one in; audited"},
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-providers":           {stepUpRoute, "organization sign-in trust"},
 	"PUT /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}":       {stepUpRoute, "organization sign-in trust"},
 	"DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}":    {stepUpRoute, "organization sign-in trust"},
