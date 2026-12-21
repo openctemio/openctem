@@ -2,7 +2,7 @@ package handler
 
 // SAML test sign-in endpoints (design: server/docs/architecture/saml-sso.md,
 // "Test sign-in"): the console starts a test and reads its result; the public
-// test link starts the identity provider round trip on the app's address; the
+// test form starts the identity provider round trip on the app's address; the
 // ACS finishes it (SAMLHandler.ACS) without signing anyone in.
 
 import (
@@ -21,6 +21,9 @@ import (
 // maxSAMLTestRequest caps the test request body (certificates included).
 const maxSAMLTestRequest = 256 << 10
 
+// maxSAMLTestForm caps the public test form (one token field).
+const maxSAMLTestForm = 4 << 10
+
 // samlTestRequest is the identity provider side to test; all empty tests the
 // saved configuration.
 type samlTestRequest struct {
@@ -29,9 +32,9 @@ type samlTestRequest struct {
 	IDPCertificate string `json:"idp_certificate"`
 }
 
-// StartTest handles POST /api/v1/admin/tenants/{tenantId}/sso/saml/test.
+// StartTest handles POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests.
 // @Summary Start a SAML sign-in test
-// @Description Platform admin console: returns a one-time link (10 minutes) that runs a SAML sign-in with the given identity provider values (or the saved ones) and records the result without signing anyone in. 409 SAML_PUBLIC_URL_UNSET when APP_URL is not set; 404 before the organization has a SAML address.
+// @Description Platform admin console: returns a one-time token (10 minutes), posted to the returned url, that runs a SAML sign-in with the given identity provider values (or the saved ones) and records the result without signing anyone in. 409 SAML_PUBLIC_URL_UNSET when APP_URL is not set; 404 before the organization has a SAML address.
 // @Tags Admin Organization SSO
 // @Accept json
 // @Produce json
@@ -39,7 +42,7 @@ type samlTestRequest struct {
 // @Param body body samlTestRequest true "Identity provider values to test"
 // @Success 201 {object} auth.SAMLTestStart
 // @Security BearerAuth
-// @Router /admin/tenants/{tenantId}/sso/saml/test [post]
+// @Router /admin/tenants/{tenantId}/sso/saml-tests [post]
 func (h *SAMLHandler) StartTest(w http.ResponseWriter, r *http.Request) {
 	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
 	if err != nil {
@@ -88,16 +91,16 @@ func (h *SAMLHandler) StartTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, start)
 }
 
-// TestResult handles GET /api/v1/admin/tenants/{tenantId}/sso/saml/test/{testId}.
+// TestResult handles GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}.
 // @Summary Read a SAML sign-in test result
 // @Description Platform admin console: the result of a test this administrator started in this organization (status pending until the identity provider answers). 404 for anything else.
 // @Tags Admin Organization SSO
 // @Produce json
 // @Param tenantId path string true "Organization ID"
-// @Param testId path string true "Test ID"
+// @Param test_id path string true "Test ID"
 // @Success 200 {object} auth.SAMLTestResult
 // @Security BearerAuth
-// @Router /admin/tenants/{tenantId}/sso/saml/test/{testId} [get]
+// @Router /admin/tenants/{tenantId}/sso/saml-tests/{test_id} [get]
 func (h *SAMLHandler) TestResult(w http.ResponseWriter, r *http.Request) {
 	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
 	if err != nil {
@@ -109,7 +112,7 @@ func (h *SAMLHandler) TestResult(w http.ResponseWriter, r *http.Request) {
 		apierror.Unauthorized("console session required").WriteJSON(w)
 		return
 	}
-	res, err := h.svc.TestResult(r.Context(), tenantID, adminUser.ID().String(), chi.URLParam(r, "testId"))
+	res, err := h.svc.TestResult(r.Context(), tenantID, adminUser.ID().String(), chi.URLParam(r, "test_id"))
 	if errors.Is(err, auth.ErrSAMLTestNotFound) {
 		apierror.NotFound("sign-in test").WriteJSON(w)
 		return
@@ -123,10 +126,21 @@ func (h *SAMLHandler) TestResult(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// TestLogin handles GET /api/v1/auth/saml/{connection}/test?t=<link token>
-// (public, opened by the console in a popup). It consumes the one-time link,
+// TestLogin handles POST /api/v1/auth/saml/{connection}/test with the form
+// field token (public, a form the console posts into a popup; the token never
+// goes in a URL, so no log or Referer carries it). It consumes the token,
 // sets the same request-tracking cookie a sign-in sets and sends the browser
 // to the identity provider. The token is single use and short-lived.
+// @Summary Open a SAML sign-in test
+// @Description Public. Consumes the one-time test token (form field token, never in a URL) and sends the browser to the tested identity provider. A bad, used or expired token gets a fixed page.
+// @Tags Auth
+// @Accept x-www-form-urlencoded
+// @Produce html
+// @Param connection path string true "SAML connection address key"
+// @Param token formData string true "One-time test token"
+// @Success 303 "To the identity provider"
+// @Failure 400 {string} string "Fixed page: the test link is not valid"
+// @Router /auth/saml/{connection}/test [post]
 func (h *SAMLHandler) TestLogin(w http.ResponseWriter, r *http.Request) {
 	key := chi.URLParam(r, "connection")
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -135,7 +149,12 @@ func (h *SAMLHandler) TestLogin(w http.ResponseWriter, r *http.Request) {
 		writeSAMLTestPage(w, http.StatusConflict, samlTestPageLinkInvalid)
 		return
 	}
-	redirectURL, requestID, err := h.svc.BeginTest(r.Context(), key, base, r.URL.Query().Get("t"))
+	r.Body = http.MaxBytesReader(w, r.Body, maxSAMLTestForm)
+	token := ""
+	if perr := r.ParseForm(); perr == nil {
+		token = r.PostForm.Get("token")
+	}
+	redirectURL, requestID, err := h.svc.BeginTest(r.Context(), key, base, token)
 	if err != nil {
 		if !errors.Is(err, auth.ErrSAMLTestLinkInvalid) {
 			h.logger.Warn("saml sign-in test could not start", "error", err)
@@ -161,7 +180,7 @@ func (h *SAMLHandler) TestLogin(w http.ResponseWriter, r *http.Request) {
 	// The target is the tested identity provider's sign-in URL from the
 	// administrator's test (validated when the test started and checked by
 	// isSafeIdPRedirect above), never a request value.
-	http.Redirect(w, r, redirectURL, http.StatusFound) //nolint:gosec // see above
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther) //nolint:gosec // see above
 }
 
 // The test pages are fixed English text (served by the API, outside the web
