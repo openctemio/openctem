@@ -700,3 +700,42 @@ func findExisting(row *sql.Row) (*scope.Existing, error) {
 	}
 	return &scope.Existing{ID: parsed, Status: scope.Status(status)}, nil
 }
+
+// ListAddressPatterns returns the tenant's address, CIDR and range entries
+// (every status), program entries left out, as id, type and pattern only, at
+// most limit rows, in one bounded read: the candidates of the shared
+// provider filter (no other entry type can name a provider's addresses).
+func (r *ScopeTargetRepository) ListAddressPatterns(ctx context.Context, tenantID shared.ID, limit int) ([]scope.AddressPattern, error) {
+	if limit <= 0 {
+		return []scope.AddressPattern{}, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, target_type, pattern
+		FROM scope_targets
+		WHERE tenant_id = $1
+		  AND target_type IN ('ip_address', 'cidr', 'ip_range')
+		  AND program_id IS NULL
+		  AND authorization_source <> 'program'
+		ORDER BY id
+		LIMIT $2`, tenantID.String(), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list address patterns: %w", err)
+	}
+	defer rows.Close()
+	out := []scope.AddressPattern{}
+	for rows.Next() {
+		var id, typ, pattern string
+		if err := rows.Scan(&id, &typ, &pattern); err != nil {
+			return nil, fmt.Errorf("scan address pattern: %w", err)
+		}
+		pid, err := shared.IDFromString(id)
+		if err != nil {
+			continue
+		}
+		out = append(out, scope.AddressPattern{ID: pid, TargetType: scope.TargetType(typ), Pattern: pattern})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list address patterns: %w", err)
+	}
+	return out, nil
+}

@@ -715,7 +715,7 @@
   "confirm.ticketMapping.deleteDesc": "Phiếu cho đích này quay về các trường tích hợp sẵn. Các phiên bản bị xóa; nhật ký kiểm toán giữ lại lịch sử.",
   "confirm.ticketMapping.deleteTitle": "Xóa ánh xạ \"{name}\"?",
   "confirm.ticketMapping.dryRunOffBtn": "Tắt chạy thử",
-  "confirm.ticketMapping.dryRunOffDesc": "Từ giờ ánh xạ này ghi vào Jira: phiếu được tạo và cập nhật bằng các trường của nó thay vì chỉ được ghi nhật ký.",
+  "confirm.ticketMapping.dryRunOffDesc": "Từ giờ phiếu được tạo và cập nhật bằng các trường của ánh xạ này thay vì các trường mặc định.",
   "confirm.ticketMapping.dryRunOffTitle": "Tắt chạy thử cho \"{name}\"?",
   "confirm.ticketing.deleteBtn": "Xóa kết nối",
   "confirm.ticketing.deleteDesc": "Cấu hình của nó bị xóa và phát hiện không còn đồng bộ với nó. Các phiếu đã có trong hệ thống theo dõi không bị xóa. Không thể hoàn tác.",

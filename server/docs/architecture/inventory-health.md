@@ -21,7 +21,7 @@ All four come from one read, `GET /api/v1/assets/attention/summary`
 |---|---|
 | Per-type rules in `configs/asset-types.yaml` (`recommended_fields`, `expected_links`), generated into the Go registry | **Shipped** |
 | Stored health facts (`asset_health_facts`), the reconciler that refreshes them, the `health` list filter and the figures in the attention summary | **Shipped** |
-| The health line on the inventory page and the two Needs attention reasons | Planned |
+| The health line on the inventory page and the two Needs attention reasons | **Shipped** |
 
 ## Rules per type
 
@@ -121,6 +121,20 @@ Tests: `routes/inventory_health_db_test.go` (facts per asset, figures equal
 lists for an administrator, a scoped member and a member without scope, a
 second organization never counted, a fixed asset leaves the list before the
 refresh), `controller/asset_health_test.go`.
+
+## In the console
+
+- **Needs attention** lists **Missing details** (`/assets/attention/missing-details`)
+  and **Missing link** (`/assets/attention/missing-link`) after "Criticality
+  not set", with the same table, search and bulk bar as the other asset
+  reasons (`web/src/config/section-tabs.ts`).
+- The inventory's title row, on All assets with no filter and from 768 px,
+  shows the figures above zero as links: "12 assets miss details, 3 possible
+  duplicates, 9 not seen lately"
+  (`web/src/features/assets/components/inventory/inventory-health-line.tsx`).
+  It reads the same summary as the Needs attention tab (one request, shared
+  cache), so it adds no request to the page. The duplicates figure follows
+  that reason's gate.
 
 ## Key files
 
