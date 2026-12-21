@@ -91,4 +91,19 @@ func TestThreatAlertsSilentEvents_DB(t *testing.T) {
 	if got := len(box.all(A)); got != sent {
 		t.Fatalf("a silent event sent %d messages", got-sent)
 	}
+
+	// Rejected by mistake, then published again: the alert the rejection
+	// closed reopens while its host is affected.
+	mustExec(t, db, `UPDATE cve_records SET status = 'Rejected' WHERE cve_id = $1`, open)
+	mustExec(t, db, `INSERT INTO vuln_events (vuln_id, kind, at) VALUES ($1, 'rejected', $2)`, open, clock.Add(2*time.Minute))
+	run()
+	if a, err = repo.AlertByVuln(ctx, A, open); err != nil || a == nil || a.State.IsOpen() || a.StateReason != "rejected_upstream" {
+		t.Fatalf("after the rejection: %+v %v", a, err)
+	}
+	mustExec(t, db, `UPDATE cve_records SET status = 'Analyzed' WHERE cve_id = $1`, open)
+	mustExec(t, db, `INSERT INTO vuln_events (vuln_id, kind, at) VALUES ($1, 'unrejected', $2)`, open, clock.Add(3*time.Minute))
+	run()
+	if a, err = repo.AlertByVuln(ctx, A, open); err != nil || a == nil || !a.State.IsOpen() {
+		t.Fatalf("published again, the alert did not reopen: %+v %v", a, err)
+	}
 }
