@@ -29,7 +29,7 @@ func (r *AccessControlRepository) GetAssigneeChainsByAssetIDs(ctx context.Contex
 
 	const query = `
 		SELECT DISTINCT ON (ao.asset_id, ao.ownership_type, ao.user_id IS NULL)
-			ao.asset_id::text, ao.ownership_type, ao.user_id::text, ao.group_id::text
+			ao.asset_id::text, COALESCE(ao.ownership_type, ''), ao.user_id::text, ao.group_id::text
 		FROM asset_owners ao
 		JOIN assets a ON a.id = ao.asset_id AND a.tenant_id = $2
 		LEFT JOIN tenant_members tm ON tm.user_id = ao.user_id AND tm.tenant_id = $2 AND tm.status = 'active'
