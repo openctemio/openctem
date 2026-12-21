@@ -131,8 +131,28 @@ func TestVulnEventLog_DB(t *testing.T) {
 		t.Fatalf("rejected: %v", k)
 	}
 
+	// Severity down is a silent event; a rejected record published again is
+	// unrejected.
+	time.Sleep(10 * time.Millisecond)
+	apply(
+		cvecorpus.CVE{ID: "CVE-2099-0001", Status: "Analyzed", Published: &old, Severity: "medium", CVSSScore: score(5.5),
+			Ranges: []cvecorpus.Range{rng("CVE-2099-0001", "widget", "1.2.0"), rng("CVE-2099-0001", "widget-pro", "3.0.0")}},
+		cvecorpus.CVE{ID: "CVE-2099-0002", Status: "Analyzed", Published: &recent, Severity: "critical", CVSSScore: score(9.8),
+			Ranges: []cvecorpus.Range{rng("CVE-2099-0002", "gadget", "2.0.0")}},
+	)
+	if _, err := em.EmitCorpus(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got = events()
+	if k := got["CVE-2099-0001"]; len(k) != 3 || k[2] != "severity_down" {
+		t.Fatalf("severity down: %v", k)
+	}
+	if k := got["CVE-2099-0002"]; len(k) < 3 || k[2] != "unrejected" {
+		t.Fatalf("published again: %v", k)
+	}
+
 	// KEV addition with the ransomware flag; replay adds nothing; a removal
-	// is recorded silently.
+	// is a silent kev_removed event.
 	if _, err := db.Exec(`INSERT INTO kev_catalog (cve_id, vulnerability_name, date_added, known_ransomware_campaign_use)
 		VALUES ('CVE-2099-0004', 'y', current_date, 'Known')`); err != nil {
 		t.Fatal(err)
@@ -151,16 +171,22 @@ func TestVulnEventLog_DB(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM kev_catalog WHERE cve_id = 'CVE-2099-0001'`); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := em.EmitKEV(ctx); err != nil || n != 0 {
+	if n, err := em.EmitKEV(ctx); err != nil || n != 1 {
 		t.Fatalf("kev removal: %d %v", n, err)
+	}
+	if k := events()["CVE-2099-0001"]; k[len(k)-1] != "kev_removed" {
+		t.Fatalf("kev removal event: %v", k)
+	}
+	if n, err := em.EmitKEV(ctx); err != nil || n != 0 {
+		t.Fatalf("kev removal replay: %d %v", n, err)
 	}
 	var inKEV bool
 	if err := db.QueryRow(`SELECT in_kev FROM vuln_event_state WHERE vuln_id = 'CVE-2099-0001'`).Scan(&inKEV); err != nil || inKEV {
 		t.Fatalf("kev removal not recorded: %v %v", inKEV, err)
 	}
 
-	// EPSS: a crossing upward is an event, noise below a band and a fall
-	// are not.
+	// EPSS: a crossing upward is an event, noise below a band is not, a fall
+	// into a lower band is a silent epss_dropped.
 	if _, err := db.Exec(`INSERT INTO epss_scores (cve_id, epss_score) VALUES
 		('CVE-2099-0001', 0.62), ('CVE-2099-0003', 0.04)`); err != nil {
 		t.Fatal(err)
@@ -171,8 +197,14 @@ func TestVulnEventLog_DB(t *testing.T) {
 	if _, err := db.Exec(`UPDATE epss_scores SET epss_score = 0.2 WHERE cve_id = 'CVE-2099-0001'`); err != nil {
 		t.Fatal(err)
 	}
+	if n, err := em.EmitEPSS(ctx); err != nil || n != 1 {
+		t.Fatalf("epss fall: %d %v", n, err)
+	}
+	if k := events()["CVE-2099-0001"]; k[len(k)-1] != "epss_dropped" {
+		t.Fatalf("epss fall event: %v", k)
+	}
 	if n, err := em.EmitEPSS(ctx); err != nil || n != 0 {
-		t.Fatalf("epss fall emitted: %d %v", n, err)
+		t.Fatalf("epss fall replay: %d %v", n, err)
 	}
 
 	// Retention.
