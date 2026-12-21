@@ -58,9 +58,13 @@ export function NeedsYouChecklist({
             onClick={() => onApplyAll(withSuggestion.map((s) => s.field_id))}
           >
             <Check className="me-1 h-3 w-3" aria-hidden />
-            {t('ticketMapping.checklist.acceptAll', 'Accept all {n} suggestions', {
-              n: withSuggestion.length,
-            })}
+            {t(
+              'ticketMapping.checklist.acceptAll',
+              'Accept {n, plural, one {the suggestion} other {all # suggestions}}',
+              {
+                n: withSuggestion.length,
+              }
+            )}
           </Button>
         )}
       </div>

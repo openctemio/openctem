@@ -18,7 +18,7 @@
   "ticketMapping.changeKind.added": "Added",
   "ticketMapping.changeKind.changed": "Changed",
   "ticketMapping.changeKind.removed": "Removed",
-  "ticketMapping.checklist.acceptAll": "Accept all {n} suggestions",
+  "ticketMapping.checklist.acceptAll": "Accept {n, plural, one {the suggestion} other {all # suggestions}}",
   "ticketMapping.checklist.blocked": "{attr} is above the data level, so Jira would get it empty.",
   "ticketMapping.checklist.noSuggestion": "Nothing in {product} clearly fits.",
   "ticketMapping.checklist.title": "{n, plural, one {# field needs you} other {# fields need you}}",
