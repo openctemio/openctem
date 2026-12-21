@@ -127,7 +127,7 @@ func NewService(repo platformsetting.Repository, encryptor crypto.Encryptor, rec
 	}
 	return &Service{
 		store: consolesetting.NewStore[stored](repo, SettingKey), encryptor: encryptor, recorder: recorder,
-		client: httpsec.SafeHTTPClient(deliveryTimeout),
+		client: httpsec.SafeHTTPClient(deliveryTimeout, httpsec.ForClass(httpsec.ClassNotifications), httpsec.PlatformChosen()),
 		validate: func(raw string) error {
 			_, err := httpsec.ValidateURL(raw)
 			return err

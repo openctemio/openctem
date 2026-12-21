@@ -210,6 +210,7 @@ func (h *FindingActionsHandler) findingGroupsRoute() filterquery.Route {
 // @Param  asset_crown_jewel  query  boolean  false  "asset crown jewel equals"
 // @Param  asset_owner_id  query  []string  false  "asset owner id: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_owner_id_null  query  boolean  false  "asset owner id is unset (true) or set (false)"
+// @Param  no_owner  query  boolean  false  "no owner equals"
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
 // @Param  decided_alone  query  boolean  false  "decided alone equals"
@@ -415,6 +416,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Param  asset_crown_jewel  query  boolean  false  "asset crown jewel equals"
 // @Param  asset_owner_id  query  []string  false  "asset owner id: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_owner_id_null  query  boolean  false  "asset owner id is unset (true) or set (false)"
+// @Param  no_owner  query  boolean  false  "no owner equals"
 // @Param  exploit_available  query  boolean  false  "exploit available equals"
 // @Param  pending_approval  query  boolean  false  "pending approval equals"
 // @Param  decided_alone  query  boolean  false  "decided alone equals"

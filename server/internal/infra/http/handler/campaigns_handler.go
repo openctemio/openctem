@@ -197,27 +197,27 @@ func (h *CampaignsHandler) allowedKinds(r *http.Request, tenantID string) map[ca
 
 func parseCampaignListQuery(r *http.Request) (campaignListQuery, error) {
 	v := r.URL.Query()
-	q := campaignListQuery{kinds: map[campaign.Kind]bool{}, search: strings.TrimSpace(v.Get("search"))}
+	q := campaignListQuery{kinds: map[campaign.Kind]bool{}, search: strings.TrimSpace(v.Get(campaignFilterSearch))}
 	if len(q.search) > 200 {
-		return q, campaignQueryError{field: "search"}
+		return q, campaignQueryError{field: campaignFilterSearch}
 	}
-	if k := v.Get("kind"); k != "" {
+	if k := v.Get(campaignFilterKind); k != "" {
 		kind := campaign.Kind(k)
 		if !kind.Valid() {
-			return q, campaignQueryError{field: "kind"}
+			return q, campaignQueryError{field: campaignFilterKind}
 		}
 		q.kinds[kind] = true
 	}
-	for _, t := range splitCampaignList(v.Get("type")) {
+	for _, t := range splitCampaignList(v.Get(campaignFilterType)) {
 		if _, ok := campaign.Lookup(t); !ok {
-			return q, campaignQueryError{field: "type"}
+			return q, campaignQueryError{field: campaignFilterType}
 		}
 		q.types = append(q.types, t)
 	}
-	for _, s := range splitCampaignList(v.Get("stage")) {
+	for _, s := range splitCampaignList(v.Get(campaignFilterStage)) {
 		st := campaign.Stage(s)
 		if !slices.Contains(campaign.AllStages(), st) {
-			return q, campaignQueryError{field: "stage"}
+			return q, campaignQueryError{field: campaignFilterStage}
 		}
 		q.stages = append(q.stages, st)
 	}
@@ -241,6 +241,16 @@ func splitCampaignList(s string) []string {
 	return out
 }
 
+// The list filters a refused request can name, and the response parameter
+// that carries the name.
+const (
+	campaignFilterSearch = "search"
+	campaignFilterKind   = "kind"
+	campaignFilterType   = "type"
+	campaignFilterStage  = "stage"
+	campaignFilterParam  = "field"
+)
+
 // campaignFilterError answers a refused list filter: the parser names the
 // filter, the sentence comes from the registered code.
 func campaignFilterError(err error) *apierror.Error {
@@ -249,7 +259,7 @@ func campaignFilterError(err error) *apierror.Error {
 	if errors.As(err, &qe) {
 		field = qe.field
 	}
-	return apierror.FromCode(apierror.CodeInvalidFilter).WithParams(apierror.Params{"field": field})
+	return apierror.FromCode(apierror.CodeInvalidFilter).WithParams(apierror.Params{campaignFilterParam: field})
 }
 
 // campaignQueryError names the list filter that was refused. Its text is for

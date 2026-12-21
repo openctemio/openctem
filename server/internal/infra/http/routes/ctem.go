@@ -95,10 +95,14 @@ func registerBusinessServiceRoutes(
 		r.POST("/", h.Create, middleware.Require(permission.BusinessServicesWrite))
 		r.GET("/{id}", h.Get, middleware.Require(permission.BusinessServicesRead))
 		r.PUT("/{id}", h.Update, middleware.Require(permission.BusinessServicesWrite))
-		r.DELETE("/{id}", h.Delete, middleware.Require(permission.BusinessServicesWrite))
-		r.POST("/{id}/assets", h.LinkAsset, middleware.Require(permission.BusinessServicesWrite))
+		// A service's criticality reaches every linked asset (and so the
+		// priority of its findings): deleting a service and changing its
+		// asset links also need the permission that changes priority
+		// inputs. A criticality change in PUT is checked in the handler.
+		r.DELETE("/{id}", h.Delete, middleware.Require(permission.BusinessServicesWrite), middleware.Require(permission.PriorityRulesWrite))
+		r.POST("/{id}/assets", h.LinkAsset, middleware.Require(permission.BusinessServicesWrite), middleware.Require(permission.PriorityRulesWrite))
 		r.GET("/{id}/assets", h.ListAssets, middleware.Require(permission.BusinessServicesRead))
-		r.DELETE("/{id}/assets/{assetId}", h.UnlinkAsset, middleware.Require(permission.BusinessServicesWrite))
+		r.DELETE("/{id}/assets/{assetId}", h.UnlinkAsset, middleware.Require(permission.BusinessServicesWrite), middleware.Require(permission.PriorityRulesWrite))
 	}, tenantMiddlewares...)
 }
 

@@ -2125,7 +2125,7 @@ func (c *Config) validateBasic() error {
 		os.Getenv(httpsec.EnvAllowPrivate), os.Getenv(httpsec.EnvAllowPrivateCIDRs)); err != nil {
 		return err
 	}
-	if err := httpsec.ValidateFeedProxy(os.Getenv(httpsec.EnvFeedProxy), os.Getenv(httpsec.EnvFeedNoProxy)); err != nil {
+	if err := httpsec.ValidateEnvRoutes(os.Getenv); err != nil {
 		return err
 	}
 	// The opened ranges are reachable by every organization's integrations.

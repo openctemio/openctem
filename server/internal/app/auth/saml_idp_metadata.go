@@ -335,7 +335,7 @@ type idpMetadataFetcher struct {
 
 func newIdPMetadataFetcher() *idpMetadataFetcher {
 	return &idpMetadataFetcher{
-		client: httpsec.SafeHTTPClient(idpMetadataTimeout),
+		client: httpsec.SafeHTTPClient(idpMetadataTimeout, httpsec.ForClass(httpsec.ClassIdentity)),
 		validate: func(raw string) error {
 			_, err := httpsec.ValidateURL(raw)
 			return err

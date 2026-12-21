@@ -343,6 +343,12 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'business_service.asset_linked': 'Asset linked to business service',
+  'business_service.asset_unlinked': 'Asset unlinked from business service',
+  'business_service.updated': 'Business service changed',
+  'business_unit.asset_added': 'Asset added to business unit',
+  'business_unit.asset_removed': 'Asset removed from business unit',
+  'business_unit.updated': 'Business unit changed',
   'auth.failed': 'Authentication failed',
   // One verb for taking a request back: the action value keeps its name.
   'content_package.request_canceled': 'Content package request withdrawn',

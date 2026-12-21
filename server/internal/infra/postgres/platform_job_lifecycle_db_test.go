@@ -11,24 +11,16 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// The platform-job side of the command lifecycle had two reapers that could
-// never reap and one that reaped silently.
-//
-//   - recover_stuck_platform_jobs required a holder column nothing set, so
-//     it matched nothing and the controller logged "recovered stuck platform
-//     jobs: 0" forever, reading as healthy. The holder of a shared job is
-//     commands.sensor_id (the shared claim path sets it), and the function
-//     recovers on it.
-//
-//   - It also ignored the caller's max-retries setting: the Go wrapper bound
-//     only the threshold and the SQL hardcoded `dispatch_attempts < 3`.
+// The platform-job side of the command lifecycle had a reaper that reaped
+// silently. (A held shared job is taken back by its lease: see
+// command_lease.go.)
 //
 //   - ExpireOldPlatformJobs was a raw UPDATE that flipped queued jobs to
 //     'expired' and told nobody. Platform jobs carry scan_run_id + step_key
 //     and have expires_at NULL, so FindExpired never saw them; this was the only
 //     thing that reaped them, and the owning run was never notified.
 //
-// These tests pin all three, plus the boundaries, so the reapers cannot go
+// These tests pin it, plus the boundaries, so the reapers cannot go
 // quietly inert again.
 
 func openPlatformJobDB(t *testing.T) *sql.DB {
@@ -122,153 +114,6 @@ func seedPlatformJob(ctx context.Context, t *testing.T, db *sql.DB, tenantID sha
 	return id
 }
 
-// commandState reads back the columns the reapers write.
-func commandState(ctx context.Context, t *testing.T, db *sql.DB, id shared.ID) (status string, attempts int, sensorSet bool) {
-	t.Helper()
-
-	var sensorID sql.NullString
-	err := db.QueryRowContext(ctx,
-		`SELECT status, dispatch_attempts, sensor_id FROM commands WHERE id = $1`,
-		id.String()).Scan(&status, &attempts, &sensorID)
-	if err != nil {
-		t.Fatalf("read command state: %v", err)
-	}
-	return status, attempts, sensorID.Valid
-}
-
-// =============================================================================
-// RecoverStuckJobs
-// =============================================================================
-
-// The state that actually occurs in production: a platform job claimed by a
-// sensor (sensor_id set) whose sensor then died.
-//
-// Before the fix nothing could reach this row. recover_stuck_platform_jobs
-// skipped it (no holder column it read was set), recover_stuck_tenant_commands skips it
-// by design (is_platform_job = FALSE, migration 000172), ExpireOldPlatformJobs
-// only looked at 'pending', and fail_exhausted_commands needs
-// dispatch_attempts >= max — which only the recovery functions ever increment.
-// The job sat in 'acknowledged' forever and its scan run waited on it.
-func TestRecoverStuckJobs_RecoversJobClaimedByTenantSensor(t *testing.T) {
-	db := openPlatformJobDB(t)
-	ctx := context.Background()
-	defer lockGlobalSweep(ctx, t, db)()
-	repo := NewCommandRepository(&DB{DB: db})
-
-	tenantID := seedTestTenant(ctx, t, db)
-	id := seedPlatformJob(ctx, t, db, tenantID, platformJobSeed{
-		isPlatformJob:    true,
-		status:           "acknowledged",
-		ackedMinutesAgo:  120,
-		withTenantSensor: true,
-	})
-
-	if _, err := repo.RecoverStuckJobs(ctx, 30, 3); err != nil {
-		t.Fatalf("RecoverStuckJobs: %v", err)
-	}
-
-	status, attempts, sensorSet := commandState(ctx, t, db, id)
-	if status != "pending" {
-		t.Errorf("status = %q, want \"pending\": a platform job claimed by a tenant sensor that "+
-			"went offline is unreachable by every other reaper, so if recovery skips it the job "+
-			"is stuck forever and its pipeline run never ends", status)
-	}
-	if sensorSet {
-		t.Error("sensor_id still set after recovery: the job is back in the queue but still " +
-			"looks claimed, so no other sensor will take it")
-	}
-	if attempts != 1 {
-		t.Errorf("dispatch_attempts = %d, want 1: without an increment there is no stopping "+
-			"condition and fail_exhausted_commands can never take over", attempts)
-	}
-}
-
-// maxRetries was accepted by the Go wrapper and dropped: only $1 was bound and
-// the SQL hardcoded `dispatch_attempts < 3`. Latent only while the configured
-// value happens to be 3.
-func TestRecoverStuckJobs_HonoursMaxRetries(t *testing.T) {
-	db := openPlatformJobDB(t)
-	ctx := context.Background()
-	defer lockGlobalSweep(ctx, t, db)()
-	repo := NewCommandRepository(&DB{DB: db})
-
-	tenantID := seedTestTenant(ctx, t, db)
-	// 1 attempt already used. With maxRetries=1 the job is exhausted and must be
-	// left for fail_exhausted_commands.
-	id := seedPlatformJob(ctx, t, db, tenantID, platformJobSeed{
-		isPlatformJob:    true,
-		status:           "acknowledged",
-		ackedMinutesAgo:  120,
-		withTenantSensor: true,
-		dispatchAttempts: 1,
-	})
-
-	if _, err := repo.RecoverStuckJobs(ctx, 30, 1); err != nil {
-		t.Fatalf("RecoverStuckJobs: %v", err)
-	}
-
-	status, attempts, _ := commandState(ctx, t, db, id)
-	if status != "acknowledged" || attempts != 1 {
-		t.Errorf("status = %q attempts = %d, want \"acknowledged\"/1: the job has already used "+
-			"its single allowed attempt, so recovering it ignores the caller's maxRetries and "+
-			"retries forever", status, attempts)
-	}
-}
-
-// A job under the stuck threshold is simply still running. Recovering it would
-// yank work away from a healthy sensor.
-func TestRecoverStuckJobs_IgnoresFreshlyAcknowledgedJob(t *testing.T) {
-	db := openPlatformJobDB(t)
-	ctx := context.Background()
-	defer lockGlobalSweep(ctx, t, db)()
-	repo := NewCommandRepository(&DB{DB: db})
-
-	tenantID := seedTestTenant(ctx, t, db)
-	id := seedPlatformJob(ctx, t, db, tenantID, platformJobSeed{
-		isPlatformJob:    true,
-		status:           "acknowledged",
-		ackedMinutesAgo:  5,
-		withTenantSensor: true,
-	})
-
-	if _, err := repo.RecoverStuckJobs(ctx, 30, 3); err != nil {
-		t.Fatalf("RecoverStuckJobs: %v", err)
-	}
-
-	status, _, _ := commandState(ctx, t, db, id)
-	if status != "acknowledged" {
-		t.Errorf("status = %q, want \"acknowledged\": the sensor has had 5 of its 30 minutes and "+
-			"is probably still working", status)
-	}
-}
-
-// Tenant commands belong to recover_stuck_tenant_commands, which increments and
-// caps attempts on its own terms. Reaping them here would double-count.
-func TestRecoverStuckJobs_IgnoresTenantCommands(t *testing.T) {
-	db := openPlatformJobDB(t)
-	ctx := context.Background()
-	defer lockGlobalSweep(ctx, t, db)()
-	repo := NewCommandRepository(&DB{DB: db})
-
-	tenantID := seedTestTenant(ctx, t, db)
-	id := seedPlatformJob(ctx, t, db, tenantID, platformJobSeed{
-		isPlatformJob:    false,
-		status:           "acknowledged",
-		ackedMinutesAgo:  120,
-		withTenantSensor: true,
-	})
-
-	if _, err := repo.RecoverStuckJobs(ctx, 30, 3); err != nil {
-		t.Fatalf("RecoverStuckJobs: %v", err)
-	}
-
-	status, attempts, _ := commandState(ctx, t, db, id)
-	if status != "acknowledged" || attempts != 0 {
-		t.Errorf("status = %q attempts = %d: a non-platform command must be left to "+
-			"recover_stuck_tenant_commands, or both functions count the same retry", status, attempts)
-	}
-}
-
 // =============================================================================
 // FindQueueExpiredPlatformJobs
 // =============================================================================
@@ -335,8 +180,8 @@ func TestFindQueueExpiredPlatformJobs_IgnoresJobWithinBudget(t *testing.T) {
 	}
 }
 
-// An acknowledged job is being worked on, not queued. It belongs to
-// RecoverStuckJobs; expiring it here would kill live work.
+// An acknowledged job is being worked on, not queued. Its lease decides
+// when it is taken back; expiring it here would kill live work.
 func TestFindQueueExpiredPlatformJobs_IgnoresAcknowledgedJob(t *testing.T) {
 	db := openPlatformJobDB(t)
 	ctx := context.Background()
@@ -359,7 +204,7 @@ func TestFindQueueExpiredPlatformJobs_IgnoresAcknowledgedJob(t *testing.T) {
 	for _, j := range jobs {
 		if j.ID == id {
 			t.Error("an acknowledged job was reported as queue-expired: it is claimed and " +
-				"possibly running, and RecoverStuckJobs owns it")
+				"possibly running, and its lease decides when it is taken back")
 		}
 	}
 }

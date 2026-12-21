@@ -20,7 +20,7 @@ import (
 // httpsec.ValidateURL before it is dialed and the transport refuses blocked
 // addresses after DNS resolution (httpsec.SafeHTTPClient).
 func newPlatformIdPClient() *oidc.Client {
-	return oidc.NewClient(httpsec.SafeHTTPClient(15*time.Second), func(raw string) error {
+	return oidc.NewClient(httpsec.SafeHTTPClient(15*time.Second, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen()), func(raw string) error {
 		_, err := httpsec.ValidateURL(raw)
 		return err
 	})

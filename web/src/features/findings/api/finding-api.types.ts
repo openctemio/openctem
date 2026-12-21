@@ -839,6 +839,8 @@ export interface FindingApiFilters {
   asset_group_id?: string
   /** Findings on crown jewels (the dashboard's "crown jewels exposed"). Sent as `asset_crown_jewel=true`. */
   asset_crown_jewel?: boolean
+  /** The "No owner" queue: no assignee, no team, no asset owner. Sent as `no_owner=true`. */
+  no_owner?: boolean
   /** Sort spec, e.g. 'priority_class,severity,-created_at'. */
   sort?: string
   page?: number
