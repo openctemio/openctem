@@ -341,3 +341,59 @@ func appendMatches(out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Ma
 	}
 	return out, nil
 }
+
+// Coverage counts the tasks of a run, or those that ran in a window, by
+// tool, with how many have no full run log. A task that ended without an end
+// time is read as ended within three days of its start (a scan runs for at
+// most one).
+func (r *RunLogRepository) Coverage(ctx context.Context, tenantID shared.ID, q runlog.CoverageQuery) ([]runlog.ToolCoverage, error) {
+	args := []any{tenantID.String(), q.Addr, runlog.MaxHosts, runlog.MaxAddrs}
+	where := `c.payload->>'scan_run_id' = $5`
+	if q.RunID != nil {
+		args = append(args, q.RunID.String())
+	} else {
+		args = append(args, q.From, q.To)
+		where = `COALESCE(c.completed_at, 'infinity'::timestamptz) >= $5
+		    AND COALESCE(c.started_at, c.acknowledged_at) <= $6
+		    AND (c.completed_at IS NOT NULL OR c.status IN ('acknowledged', 'running')
+		         OR COALESCE(c.started_at, c.acknowledged_at) >= $5::timestamptz - interval '3 days')`
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT t.tool, count(*), count(*) FILTER (WHERE t.unrecorded),
+		       count(*) FILTER (WHERE NOT t.unrecorded AND t.unknown_source)
+		  FROM (
+		       SELECT COALESCE(NULLIF(c.payload->>'scanner', ''), NULLIF(c.payload->>'preferred_tool', ''), '') AS tool,
+		              (l.command_id IS NULL OR l.hosts_total = 0 OR l.hosts_total > $3
+		               OR ($2 AND EXISTS (
+		                   SELECT 1 FROM scan_run_log_hosts h
+		                    WHERE h.tenant_id = l.tenant_id AND h.command_id = l.command_id
+		                      AND cardinality(h.addrs) IN (0, $4)))) AS unrecorded,
+		              ($2 AND CASE l.egress_via
+		                  WHEN 'direct' THEN l.seen_ip IS NULL
+		                  WHEN 'proxy' THEN cardinality(l.endpoint_ids) = 0 OR EXISTS (
+		                      SELECT 1 FROM unnest(l.endpoint_ids) e(id)
+		                       WHERE NOT EXISTS (SELECT 1 FROM proxy_endpoint_exits x
+		                                          WHERE x.tenant_id = l.tenant_id AND x.endpoint_id = e.id))
+		                  ELSE true END) AS unknown_source
+		         FROM commands c
+		         LEFT JOIN scan_run_logs l ON l.tenant_id = c.tenant_id AND l.command_id = c.id
+		        WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')
+		          AND c.acknowledged_at IS NOT NULL AND `+where+`) t
+		 GROUP BY t.tool`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("run log coverage: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []runlog.ToolCoverage{}
+	for rows.Next() {
+		var c runlog.ToolCoverage
+		if err := rows.Scan(&c.Tool, &c.Tasks, &c.Unrecorded, &c.UnknownSource); err != nil {
+			return nil, fmt.Errorf("scan run log coverage: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("run log coverage: %w", err)
+	}
+	return out, nil
+}

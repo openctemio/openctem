@@ -104,6 +104,27 @@ type Match struct {
 	LastAt   time.Time
 }
 
+// CoverageQuery asks how completely tasks are recorded: those of one run
+// (RunID), or those that ran in a window (From, To).
+type CoverageQuery struct {
+	RunID    *shared.ID
+	From, To time.Time
+	// Addr: the question is about an address, so a task whose hosts lack
+	// their addresses, or whose own address is unknown, cannot be ruled out.
+	Addr bool
+}
+
+// ToolCoverage counts the tasks of one tool that a sensor took.
+type ToolCoverage struct {
+	Tool  string
+	Tasks int
+	// Unrecorded tasks have no run log, or one that does not say every host
+	// (none, or more than are kept).
+	Unrecorded int
+	// UnknownSource tasks are recorded, but not the address they left from.
+	UnknownSource int
+}
+
 // Repository stores and reads run logs. Every method is tenant-scoped.
 type Repository interface {
 	// Save stores e once per task: a second save of the same task stores
@@ -115,4 +136,6 @@ type Repository interface {
 	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (RunPage, error)
 	// Lookup finds the tasks that match q, newest first.
 	Lookup(ctx context.Context, tenantID shared.ID, q Query) ([]Match, error)
+	// Coverage counts tasks by tool, and those without a full run log.
+	Coverage(ctx context.Context, tenantID shared.ID, q CoverageQuery) ([]ToolCoverage, error)
 }
