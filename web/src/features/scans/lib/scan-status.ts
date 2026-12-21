@@ -85,8 +85,8 @@ const REFUSAL_CODES = new Set([
  * windows, the scanners. Other refusals are explained in the run itself.
  */
 const REFUSAL_FIX: Record<string, { href: string; labelKey: string }> = {
-  ALL_TARGETS_UNCONFIRMED: { href: '/scope?tab=in', labelKey: 'scans.fix.scope' },
-  ALL_TARGETS_EXCLUDED: { href: '/scope?tab=out', labelKey: 'scans.fix.exclusions' },
+  ALL_TARGETS_UNCONFIRMED: { href: '/scope', labelKey: 'scans.fix.scope' },
+  ALL_TARGETS_EXCLUDED: { href: '/scope?view=out', labelKey: 'scans.fix.exclusions' },
   NO_SENSOR_AVAILABLE: { href: '/sensors', labelKey: 'scans.fix.sensors' },
   NO_SENSOR_FOR_TOOL: { href: '/sensors', labelKey: 'scans.fix.sensors' },
   NO_RUNNABLE_STEPS: { href: '/settings/scanning/tools', labelKey: 'scans.fix.tools' },

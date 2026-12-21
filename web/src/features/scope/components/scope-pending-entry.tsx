@@ -198,7 +198,7 @@ export function ScopePendingEntry({
               </Button>
             )}
             <Link
-              href="/scope?tab=approvals"
+              href="/scope?view=waiting"
               className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
             >
               {t('scope.pending.openApprovals', 'Open approvals')}
@@ -216,7 +216,7 @@ export function ScopePendingEntry({
             </p>
             {mayApprove && (
               <Link
-                href="/scope?tab=in"
+                href="/scope"
                 className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
                 {t('scope.pending.changeTier', 'Change the tier')}

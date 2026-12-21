@@ -144,6 +144,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"SensorLegacyKeysController":       SQLLight,
 	"StalledRunRepairController":       SQLLight,
 	"TaskTicketController":             SQLLight,
+	"TicketIssueCheckController":       SQLLight,
 	"TeamMembershipExpiryController":   SQLLight,
 	"ServiceKeyCreatorController":      SQLLight,
 	"VersionCheckController":           SQLLight,

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assettech"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -18,6 +19,17 @@ type fakeLinkStore struct {
 	done     map[shared.ID]bool
 	scans    int
 	failAt   int // the scan number that fails (0: none)
+	cats     map[string]assettech.Category
+}
+
+func (f *fakeLinkStore) SetCategories(_ context.Context, _ shared.ID, rows []BackfillRow, cats []assettech.Category) error {
+	if f.cats == nil {
+		f.cats = map[string]assettech.Category{}
+	}
+	for i, r := range rows {
+		f.cats[r.Key] = cats[i]
+	}
+	return nil
 }
 
 func (f *fakeLinkStore) PendingSoftwareLinkTenants(context.Context, int) ([]shared.ID, error) {
@@ -73,10 +85,14 @@ func (r *fakeSoftwareRepo) Resolve(_ context.Context, _ shared.ID, ids []softwar
 		if r.products == nil {
 			r.products = map[string]shared.ID{}
 		}
-		if _, ok := r.products[id.Name]; !ok {
-			r.products[id.Name] = shared.NewID()
+		name := id.Name
+		if id.CPEProduct != "" {
+			name = id.CPEProduct
 		}
-		out[id] = software.ProductRef{ID: r.products[id.Name], Global: true}
+		if _, ok := r.products[name]; !ok {
+			r.products[name] = shared.NewID()
+		}
+		out[id] = software.ProductRef{ID: r.products[name], Global: true}
 	}
 	return out, nil
 }
@@ -152,5 +168,31 @@ func TestSoftwareLinkBackfillCuratedOnly(t *testing.T) {
 	}
 	if len(repo.links) != 1 {
 		t.Fatalf("linked %d products, want only nginx", len(repo.links))
+	}
+}
+
+// A stored operating system reading gets category operating_system and its
+// components as software; a row already in a category keeps it, and a
+// version-less reading with no scanner CPE adds no software.
+func TestSoftwareLinkBackfillOSReadings(t *testing.T) {
+	tenant := shared.NewID()
+	at := time.Now().UTC()
+	host := shared.NewID()
+	reading := "Linux Kernel 5.14.0-570.22.1.el9_6.x86_64 on Rocky Linux release 9.6 (Blue Onyx)"
+	store := &fakeLinkStore{progress: map[shared.ID]SoftwareLinkProgress{tenant: {}}, done: map[shared.ID]bool{}, rows: []VersionlessTechnology{
+		{AssetID: host, Key: "linux kernel 5.14.0", Name: reading, CPE: "cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*",
+			Category: assettech.CategoryOther, Confidence: 100, LastSeen: at},
+		{AssetID: shared.NewID(), Key: "ubuntu", Name: "Ubuntu", Category: assettech.CategoryOperatingSystem, LastSeen: at},
+		{AssetID: shared.NewID(), Key: "acme linux portal", Name: "Acme Linux Portal", Category: assettech.CategoryOther, LastSeen: at},
+	}}
+	repo := &fakeSoftwareRepo{links: map[string]int{}}
+	if _, err := NewSoftwareLinkBackfill(store, repo, nil, logger.NewNop()).RunTenant(context.Background(), tenant); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.cats) != 1 || store.cats["linux kernel 5.14.0"] != assettech.CategoryOperatingSystem {
+		t.Errorf("categories set = %v, want the reading only", store.cats)
+	}
+	if len(repo.links) != 2 || repo.products["rocky_linux"].IsZero() || repo.products["linux_kernel"].IsZero() {
+		t.Errorf("links = %v products = %v, want the system and the kernel", repo.links, repo.products)
 	}
 }

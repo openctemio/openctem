@@ -656,6 +656,8 @@
   "serverText.threat.why.kev_ransomware": "in the CISA KEV catalog (known ransomware use)",
   "serverText.threat.why.new": "newly published",
   "serverText.threat.why.severity": "severity {severity}",
+  "serverText.ticket.issue_deleted.body": "Jira issue {key} was deleted. The finding stays open and has no ticket now: create a new one if it is still needed.",
+  "serverText.ticket.issue_deleted.title": "A Jira issue was deleted",
   "serverText.ticketmap.assignee_user_only": "An assignee can only be read back from a user field.",
   "serverText.ticketmap.dedup_by_text": "No labels are sent: a retried create finds its issue only by a reference line in the description, a weaker match. Add a Labels row (and Labels to the create screen).",
   "serverText.ticketmap.dedup_none": "Neither labels nor a description are sent: a create whose answer was lost can open a second issue.",

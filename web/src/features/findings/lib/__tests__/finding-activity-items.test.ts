@@ -208,3 +208,21 @@ describe('tracker history', () => {
     })
   })
 })
+
+describe('a Jira issue deleted in Jira', () => {
+  it('reads as deleted, not as a person unlinking it', () => {
+    const items = toFindingActivityItems(
+      [
+        {
+          id: 'a-deleted',
+          type: 'status_changed',
+          actor: 'system',
+          metadata: { activityType: 'unlinked', ticket_key: 'SEC-12', reason: 'issue_deleted' },
+          createdAt: '2026-05-13T10:00:00Z',
+        },
+      ],
+      []
+    )
+    expect(JSON.stringify(items)).toContain('saw SEC-12 deleted in Jira')
+  })
+})

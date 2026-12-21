@@ -77,7 +77,8 @@ func setCoverageFor(attr asset.SetAttribute, kind asset.SourceKind, tool string,
 func technologiesOf(a *ctis.Asset) ([]string, bool) {
 	var out []string
 	found := len(a.Technologies) > 0
-	for _, t := range a.Technologies {
+	for _, rt := range reportTechnologies(a) {
+		t := rt.Technology
 		name, version := strings.TrimSpace(t.Name), strings.TrimSpace(t.Version)
 		switch {
 		case name == "":

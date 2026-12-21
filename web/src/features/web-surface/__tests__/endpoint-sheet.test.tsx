@@ -243,7 +243,7 @@ describe('EndpointDetail', () => {
     expect(screen.getByText('Never tested')).toBeInTheDocument()
     expect(screen.getByText(/No findings does not mean safe/)).toBeInTheDocument()
     const links = screen.getAllByRole('link', { name: /exclusion/i })
-    expect(links.every((l) => l.getAttribute('href') === '/scope?tab=exclusions')).toBe(true)
+    expect(links.every((l) => l.getAttribute('href') === '/scope?view=out')).toBe(true)
   })
 
   it('lists the open findings at the path, linked, their path masked as the server sent it', () => {
