@@ -42,3 +42,16 @@ export const DOCS = {
     toolAuthoring: 'https://docs.openctem.io/developers/tool-authoring/',
   },
 } as const
+
+/** A docs link by its place in DOCS ("sensors.install"), for LearnMoreLink. */
+type DocsLeaves<T, P extends string = ''> = {
+  [K in keyof T & string]: T[K] extends string ? `${P}${K}` : DocsLeaves<T[K], `${P}${K}.`>
+}[keyof T & string]
+export type DocsTopic = DocsLeaves<typeof DOCS>
+
+/** The URL of a DOCS entry. */
+export function docsUrl(topic: DocsTopic): string {
+  let node: unknown = DOCS
+  for (const part of topic.split('.')) node = (node as Record<string, unknown>)[part]
+  return node as string
+}

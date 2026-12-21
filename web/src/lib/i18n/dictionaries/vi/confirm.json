@@ -91,6 +91,8 @@
   "confirm.auditChain.rebaselineDesc": "Thao tác này ký lại toàn bộ {total} mục của chuỗi kiểm toán từ nhật ký kiểm toán hiện tại. {explained} chỗ đứt đã được giải thích sẽ được xác minh sau đó, và mọi chỉnh sửa trước thời điểm này cũng vậy: không thể đảo ngược.",
   "confirm.auditChain.rebaselineTitle": "Thiết lập lại chuỗi kiểm toán của {org}?",
   "confirm.auditChain.rebaselining": "Đang thiết lập lại…",
+  "confirm.audited.label": "Có ghi nhật ký",
+  "confirm.audited.tip": "Được ghi vào nhật ký kiểm toán kèm tên bạn và thời điểm.",
   "confirm.automation.activateBtn": "Kích hoạt quy trình",
   "confirm.automation.activateDesc": "Các trigger của nó bắt đầu tự động chạy quy trình, và các hành động của nó (ví dụ thông báo) chạy mỗi khi nó bắt đầu. Bạn có thể hủy kích hoạt bất cứ lúc nào.",
   "confirm.automation.activateTitle": "Kích hoạt quy trình \"{name}\"?",

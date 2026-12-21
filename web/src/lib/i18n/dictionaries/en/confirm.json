@@ -91,6 +91,8 @@
   "confirm.auditChain.rebaselineDesc": "This re-signs all {total, plural, one {# entry} other {# entries}} of the audit chain from the current audit log. The {explained} explained breaks will verify afterwards, and so would any edit made before now: it is irreversible.",
   "confirm.auditChain.rebaselineTitle": "Rebaseline the audit chain of {org}?",
   "confirm.auditChain.rebaselining": "Rebaselining…",
+  "confirm.audited.label": "Audited",
+  "confirm.audited.tip": "Recorded in the audit log with your name and the time.",
   "confirm.automation.activateBtn": "Activate workflow",
   "confirm.automation.activateDesc": "Its triggers start running it automatically, and its actions (for example notifications) run each time it starts. You can deactivate it at any time.",
   "confirm.automation.activateTitle": "Activate the workflow \"{name}\"?",
