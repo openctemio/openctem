@@ -850,6 +850,13 @@ func registerAdminRoutes(
 					setupLinkMW = append(setupLinkMW, h.AdminAuditMiddleware.AuditLog("organization.owner_setup_link", "user", "user_id"))
 				}
 				r.POST("/{user_id}/setup-link", h.AdminOrganization.IssueOwnerSetupLink, setupLinkMW...)
+				// A wrong owner address on an organization whose owner has not
+				// set a password yet: the same gates as the setup link.
+				ownerEmailMW := append(cloneMW(supportMW), freshStepUp("organization.owner_email_change"))
+				if h.AdminAuditMiddleware != nil {
+					ownerEmailMW = append(ownerEmailMW, h.AdminAuditMiddleware.AuditLog("organization.owner_email_change", "user", "user_id"))
+				}
+				r.POST("/{user_id}/owner-email", h.AdminOrganization.ChangePendingOwnerEmail, ownerEmailMW...)
 			}
 			r.POST("/{user_id}/mfa/reset", h.AdminPlatformUser.ResetMFA, auditedFresh("platform_user.mfa_reset", supportMW)...)
 			// Block / unblock platform-wide: ops_admin+, step-up, reason; the
