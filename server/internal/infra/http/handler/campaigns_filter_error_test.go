@@ -17,7 +17,7 @@ func TestCampaignFilterError_NamesTheFilterNotTheText(t *testing.T) {
 		"search=" + strings.Repeat("a", 201): "search",
 	}
 	for q, field := range cases {
-		r := httptest.NewRequest(http.MethodGet, "/campaigns?"+q, nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/campaigns?"+q, nil)
 		_, err := parseCampaignListQuery(r)
 		if err == nil {
 			t.Fatalf("%s: want an error", q)
