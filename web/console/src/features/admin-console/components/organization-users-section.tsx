@@ -4,9 +4,11 @@ import { accountStatusLabel, memberRoleLabel } from '../lib/value-labels'
 import { useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Link2 } from 'lucide-react'
+import { Link2, Mail } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { OneTimeLinkDialog } from '@/components/one-time-link-dialog'
 import {
@@ -16,16 +18,22 @@ import {
   RelativeTime,
   StackedCell,
 } from '@/features/shared'
-import { issueOwnerSetupLink, useOrganizationUsers } from '../api/use-admin-organizations'
+import {
+  changePendingOwnerEmail,
+  issueOwnerSetupLink,
+  useOrganizationUsers,
+} from '../api/use-admin-organizations'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
 import type { AdminOrganizationUser, AdminOwnerInvitation } from '../types'
 import { CreateFirstOwnerDialog } from './create-first-owner-dialog'
 import { OwnerInvitationPanel } from './owner-invitation'
 import { OwnerRecoveryDialog } from './owner-recovery-dialog'
 
-function useUserColumns(
+function useUserColumns(actions: {
   onSetupLink?: (u: AdminOrganizationUser) => void
-): ColumnDef<AdminOrganizationUser>[] {
+  onChangeEmail?: (u: AdminOrganizationUser) => void
+}): ColumnDef<AdminOrganizationUser>[] {
+  const { onSetupLink, onChangeEmail } = actions
   const { t } = useTranslation()
   const columns: ColumnDef<AdminOrganizationUser>[] = [
     {
@@ -61,7 +69,7 @@ function useUserColumns(
       cell: ({ row }) => <RelativeTime date={row.original.joined_at} className="text-sm" />,
     },
   ]
-  if (onSetupLink) {
+  if (onSetupLink || onChangeEmail) {
     columns.push({
       id: 'actions',
       // Labelled buttons: as wide as they need (the 48 px actions column cut them).
@@ -69,10 +77,20 @@ function useUserColumns(
       header: () => <span className="sr-only">{t('common.table.actionsColumn', 'Actions')}</span>,
       cell: ({ row }) =>
         needsHandOverLink(row.original) ? (
-          <Button size="sm" variant="outline" onClick={() => onSetupLink(row.original)}>
-            <Link2 className="me-2 size-4" aria-hidden="true" />
-            {t('admin.org.users.setupLink', 'New setup link')}
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {onChangeEmail && (
+              <Button size="sm" variant="outline" onClick={() => onChangeEmail(row.original)}>
+                <Mail className="me-2 size-4" aria-hidden="true" />
+                {t('admin.org.users.changeEmail', 'Change email')}
+              </Button>
+            )}
+            {onSetupLink && (
+              <Button size="sm" variant="outline" onClick={() => onSetupLink(row.original)}>
+                <Link2 className="me-2 size-4" aria-hidden="true" />
+                {t('admin.org.users.setupLink', 'New setup link')}
+              </Button>
+            )}
+          </div>
         ) : null,
     })
   }
@@ -125,7 +143,17 @@ export function OrganizationUsersSection({
     expiresAt?: string
     email: string
   } | null>(null)
-  const columns = useUserColumns(noEmail && canManage ? setLinkFor : undefined)
+  const [emailFor, setEmailFor] = useState<AdminOrganizationUser | null>(null)
+  const [newEmail, setNewEmail] = useState('')
+  const columns = useUserColumns({
+    onSetupLink: noEmail && canManage ? setLinkFor : undefined,
+    onChangeEmail: canManage
+      ? (u) => {
+          setNewEmail('')
+          setEmailFor(u)
+        }
+      : undefined,
+  })
 
   const { data, error, isLoading, mutate } = useOrganizationUsers(tenantId)
   const refresh = () => void mutate()
@@ -259,6 +287,81 @@ export function OrganizationUsersSection({
             setLinkFor(null)
           }}
         />
+      )}
+      {emailFor && (
+        <AdminConfirmDialog
+          reasonPlaceholder={t(
+            'admin.org.users.reasonChangeEmail',
+            'The owner address was typed wrong, ticket 2231'
+          )}
+          open
+          onOpenChange={(next) => !next && setEmailFor(null)}
+          title={t('admin.org.users.changeEmail', 'Change email')}
+          description={
+            <p>
+              {noEmail
+                ? t(
+                    'admin.org.users.changeEmailWhatNoMail',
+                    'Replaces {email} with the new address and creates a new one-time link for it, shown to you once to hand over. Earlier links stop working. Other people in this organization are not changed.',
+                    { email: emailFor.email }
+                  )
+                : t(
+                    'admin.org.users.changeEmailWhat',
+                    'Replaces {email} with the new address and emails a new one-time link to it. Earlier links stop working. Other people in this organization are not changed.',
+                    { email: emailFor.email }
+                  )}
+            </p>
+          }
+          confirmLabel={t('admin.org.users.changeEmailConfirm', 'Change email')}
+          canSubmit={/^\S+@\S+\.\S+$/.test(newEmail.trim())}
+          onConfirm={async ({ reason }) => {
+            const target = emailFor
+            const address = newEmail.trim()
+            // A bearer secret when email cannot be sent: straight into the one-time dialog.
+            const res = await changePendingOwnerEmail(target.user_id, tenantId, address, reason)
+            setEmailFor(null)
+            changed()
+            if (res.setup_url) {
+              setHandOver({ link: res.setup_url, expiresAt: res.setup_expires_at, email: address })
+            } else if (res.setup_token) {
+              toast.error(
+                t(
+                  'admin.org.users.setupLinkNoAddress',
+                  'The link could not be built: set the public address (APP_URL) on the API.'
+                )
+              )
+            } else if (!res.email_sent) {
+              toast.error(
+                t(
+                  'admin.org.users.changeEmailNotSent',
+                  'Email changed, but the link could not be sent. The owner can use Forgot password.'
+                )
+              )
+            } else {
+              toast.success(
+                t(
+                  'admin.org.users.changeEmailSent',
+                  'Email changed. A new link was sent to {email}.',
+                  {
+                    email: address,
+                  }
+                )
+              )
+            }
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="owner-new-email">{t('admin.org.users.newEmail', 'New email')}</Label>
+            <Input
+              id="owner-new-email"
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              autoComplete="off"
+              placeholder="owner@example.com"
+            />
+          </div>
+        </AdminConfirmDialog>
       )}
       <OneTimeLinkDialog
         open={!!handOver}

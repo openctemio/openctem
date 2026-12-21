@@ -915,6 +915,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Admin Auth (API Key authentication for Admin UI)
 		AdminAuth: handler.NewAdminAuthHandler(log),
 		AdminOrganization: handler.NewAdminOrganizationHandler(repos.AdminOrg, svc.Tenant, repos.User, v, log).WithUserProvisioning(svc.UserProvisioning).WithStepUp(adminConsoleSvc).
+			WithRosterNotifier(adminConsoleSvc).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
 			WithAppBaseURL(cfg.SMTP.BaseURL),
 		AdminOverview: handler.NewAdminOverviewHandler(

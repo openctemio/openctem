@@ -32,6 +32,8 @@ const (
 	RosterIdentityProvider = "platform_identity_provider"
 	RosterIdPUnbound       = "admin_idp_unbound"
 	RosterPlatformRole     = "admin_platform_role"
+	// RosterOwnerEmailChanged: the email of an organization's pending owner was replaced.
+	RosterOwnerEmailChanged = "org_owner_email_changed"
 )
 
 // RosterChange describes one change for the notice.
