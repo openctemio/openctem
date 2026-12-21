@@ -172,9 +172,11 @@ func TestBypass_RedirectPolicy(t *testing.T) {
 	}
 }
 
-// TestBypass_ProxyEnvironmentIgnored: an HTTP(S)_PROXY in the process
-// environment must not route guarded traffic through a proxy (the dial
-// check would then vet the proxy, not the destination).
+// TestBypass_ProxyEnvironmentIgnored: the direct transport of a guarded
+// client never takes a proxy from the process environment (the dial check
+// would then vet the proxy, not the destination). The environment is read
+// once, at start-up, into the outbound routes (egress.go), whose proxied
+// transports check the destination before the proxy sees it.
 func TestBypass_ProxyEnvironmentIgnored(t *testing.T) {
 	t.Setenv("HTTP_PROXY", "http://192.0.2.99:3128")
 	t.Setenv("HTTPS_PROXY", "http://192.0.2.99:3128")
@@ -185,7 +187,7 @@ func TestBypass_ProxyEnvironmentIgnored(t *testing.T) {
 		"request-policy": RequestPolicyHTTPClient(time.Second),
 		"header-timeout": SafeHTTPClientWithHeaderTimeout(time.Second, time.Second),
 	} {
-		tr, ok := c.Transport.(*http.Transport)
+		tr, ok := baseOf(c)
 		if !ok {
 			t.Fatalf("%s: transport is %T", name, c.Transport)
 		}
@@ -225,7 +227,7 @@ func TestBypass_ErrorsNameNoAddress(t *testing.T) {
 // connection, so one opened under the installation's private allowance is
 // never handed to a request that may reach public addresses only.
 func TestBypass_RequestPolicyNoReuse(t *testing.T) {
-	tr, _ := RequestPolicyHTTPClient(time.Second).Transport.(*http.Transport)
+	tr, _ := baseOf(RequestPolicyHTTPClient(time.Second))
 	if tr == nil || !tr.DisableKeepAlives {
 		t.Fatal("RequestPolicyHTTPClient reuses connections")
 	}

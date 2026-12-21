@@ -39,7 +39,7 @@ func NewBitbucketClient(config Config) (*BitbucketClient, error) {
 
 	return &BitbucketClient{
 		config:     config,
-		httpClient: httpsec.SafeHTTPClient(30 * time.Second),
+		httpClient: httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassSourceControl)),
 		baseURL:    baseURL,
 		isCloud:    isCloud,
 	}, nil

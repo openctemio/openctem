@@ -522,8 +522,8 @@ func ValidateURL(rawURL string) (*ValidationResult, error) {
 // tenant-supplied URL will have burned a DNS lookup and possibly
 // emitted it to a DNS server the attacker controls. ValidateURL
 // rejects before the lookup leaves the host process.
-func SafeHTTPClient(timeout time.Duration) *http.Client {
-	return newSafeHTTPClient(timeout, defaultDialer)
+func SafeHTTPClient(timeout time.Duration, opts ...ClientOption) *http.Client {
+	return newSafeHTTPClient(timeout, defaultDialer, opts...)
 }
 
 // PrivateAllowedHTTPClient is SafeHTTPClient for a destination an operator
@@ -534,10 +534,10 @@ func SafeHTTPClient(timeout time.Duration) *http.Client {
 // resolve-once, dial-the-vetted-IP rule against DNS rebinding is unchanged.
 // Use it only for a URL set by a platform administrator, never one an
 // organization supplies.
-func PrivateAllowedHTTPClient(timeout time.Duration) *http.Client {
+func PrivateAllowedHTTPClient(timeout time.Duration, opts ...ClientOption) *http.Client {
 	d := defaultDialer
 	d.privateOK = true
-	return newSafeHTTPClient(timeout, d)
+	return newSafeHTTPClient(timeout, d, opts...)
 }
 
 // ValidateHostAllowPrivate is ValidateHost for a destination an operator
@@ -570,8 +570,8 @@ func instancePrivateAllowed(ctx context.Context) bool {
 // same single resolution the dial uses, so DNS rebinding cannot change it.
 // Keep-alives are off, so a connection opened under one policy is never
 // reused for a request under another.
-func RequestPolicyHTTPClient(timeout time.Duration) *http.Client {
-	return RequestPolicyHTTPClientWithResolver(timeout, net.DefaultResolver)
+func RequestPolicyHTTPClient(timeout time.Duration, opts ...ClientOption) *http.Client {
+	return RequestPolicyHTTPClientWithResolver(timeout, net.DefaultResolver, opts...)
 }
 
 // Resolver is the name lookup the guarded dialer uses (*net.Resolver).
@@ -582,32 +582,33 @@ type Resolver interface {
 // RequestPolicyHTTPClientWithResolver is RequestPolicyHTTPClient with its
 // own resolver (a scripted one in tests of a caller's policy). The guard and
 // the per-connection private-range decision are the same.
-func RequestPolicyHTTPClientWithResolver(timeout time.Duration, r Resolver) *http.Client {
+func RequestPolicyHTTPClientWithResolver(timeout time.Duration, r Resolver, opts ...ClientOption) *http.Client {
 	d := defaultDialer
 	d.resolver = r
 	d.perRequest = true
-	c := newSafeHTTPClient(timeout, d)
-	if tr, ok := c.Transport.(*http.Transport); ok {
-		tr.DisableKeepAlives = true
-	}
-	return c
+	tr := newGuardedTransport(d)
+	tr.DisableKeepAlives = true
+	return wrapClient(timeout, tr, d, opts)
 }
 
 // SafeHTTPClientWithHeaderTimeout is SafeHTTPClient for upstreams that take
 // longer than the default 15 s to start answering (crt.sh builds a large JSON
 // answer before sending headers). Same SSRF guard; only the wait for response
 // headers differs. A non-positive responseHeaderTimeout keeps the default.
-func SafeHTTPClientWithHeaderTimeout(timeout, responseHeaderTimeout time.Duration) *http.Client {
-	c := newSafeHTTPClient(timeout, defaultDialer)
+func SafeHTTPClientWithHeaderTimeout(timeout, responseHeaderTimeout time.Duration, opts ...ClientOption) *http.Client {
+	tr := newGuardedTransport(defaultDialer)
 	if responseHeaderTimeout > 0 {
-		if tr, ok := c.Transport.(*http.Transport); ok {
-			tr.ResponseHeaderTimeout = responseHeaderTimeout
-		}
+		tr.ResponseHeaderTimeout = responseHeaderTimeout
 	}
-	return c
+	return wrapClient(timeout, tr, defaultDialer, opts)
 }
 
-func newSafeHTTPClient(timeout time.Duration, d guardedDialer) *http.Client {
+func newSafeHTTPClient(timeout time.Duration, d guardedDialer, opts ...ClientOption) *http.Client {
+	return wrapClient(timeout, newGuardedTransport(d), d, opts)
+}
+
+// newGuardedTransport is the direct, guarded transport of a client.
+func newGuardedTransport(d guardedDialer) *http.Transport {
 	tr := &http.Transport{
 		DialContext:           d.dialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
@@ -615,9 +616,15 @@ func newSafeHTTPClient(timeout time.Duration, d guardedDialer) *http.Client {
 		IdleConnTimeout:       30 * time.Second,
 	}
 	registerGuardedTransport(tr)
+	return tr
+}
+
+// wrapClient builds the client around the routed transport (egress
+// routes, egress_transport.go) of tr.
+func wrapClient(timeout time.Duration, tr *http.Transport, d guardedDialer, opts []ClientOption) *http.Client {
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     tr,
+		Transport:     newRoutedTransport(tr, d, resolveOptions(opts)),
 		CheckRedirect: CheckRedirect,
 	}
 }
