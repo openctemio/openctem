@@ -110,13 +110,14 @@ func TestCommandCreate_UnguardedWebJob(t *testing.T) {
 var insertCommandsRe = regexp.MustCompile(`(?i)insert\s+into\s+commands\b`)
 
 // SECURITY: a guard against a new dispatch path that skips the choke
-// point. Commands are inserted only by Create (guarded), by the window
+// point. Commands are inserted only by Create and CreateBatch (both
+// guarded, TestCreateBatch_RunsTheGuard), by the window
 // hold's split, which copies a stored command's guarded payload, by the
 // follow-up of unfinished targets and by the claim-time split for busy
 // hosts, which pass the guard themselves.
 func TestCommandInserts_OnlyThroughTheGuard(t *testing.T) {
-	allowed := map[string]bool{"command_repository.go": true, "command_window_hold.go": true, "command_follow_up.go": true,
-		"command_host_split.go": true}
+	allowed := map[string]bool{"command_repository.go": true, "command_batch.go": true, "command_window_hold.go": true,
+		"command_follow_up.go": true, "command_host_split.go": true}
 	root := filepath.Join("..", "..", "..")
 	found := 0
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

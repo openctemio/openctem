@@ -55,8 +55,9 @@ func NewCommandRepository(db *DB) *CommandRepository {
 
 // Create persists a new command.
 func (r *CommandRepository) Create(ctx context.Context, cmd *command.Command) error {
-	// The one point every command is created through: a web job gets its
-	// web scope here, or is refused, whatever path built it.
+	// Every command is created here or in CreateBatch, both through the
+	// guard: a web job gets its web scope, or is refused, whatever path
+	// built it.
 	if err := r.guardCreate(ctx, cmd); err != nil {
 		return err
 	}
@@ -66,50 +67,9 @@ func (r *CommandRepository) Create(ctx context.Context, cmd *command.Command) er
 		r.releaseGuard(ctx, cmd)
 		return err
 	}
-	query := `
-		INSERT INTO commands (
-			id, tenant_id, sensor_id, type, priority, payload,
-			status, error_message,
-			created_at, expires_at, acknowledged_at, started_at, completed_at,
-			result, scheduled_at, schedule_id, scan_run_step_id,
-			is_platform_job,
-			auth_token_hash, auth_token_prefix, auth_token_expires_at,
-			queue_priority, queued_at, dispatch_attempts, scan_zone_id,
-			host_keys, dispatch_gate, instance_scan_zone_id
-		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
-	`
-
-	_, err := r.db.ExecContext(ctx, query,
-		cmd.ID.String(),
-		cmd.TenantID.String(),
-		nullIDString(cmd.SensorID),
-		string(cmd.Type),
-		string(cmd.Priority),
-		cmd.Payload,
-		string(cmd.Status),
-		cmd.ErrorMessage,
-		cmd.CreatedAt,
-		nullTime(cmd.ExpiresAt),
-		nullTime(cmd.AcknowledgedAt),
-		nullTime(cmd.StartedAt),
-		nullTime(cmd.CompletedAt),
-		nullJSON(cmd.Result),
-		nullTime(cmd.ScheduledAt),
-		nullIDString(cmd.ScheduleID),
-		nullIDString(cmd.StepRunID),
-		cmd.IsPlatformJob,
-		nullString(cmd.AuthTokenHash),
-		nullString(cmd.AuthTokenPrefix),
-		nullTime(cmd.AuthTokenExpiresAt),
-		cmd.QueuePriority,
-		nullTime(cmd.QueuedAt),
-		cmd.DispatchAttempts,
-		nullIDString(cmd.ScanZoneID),
-		hostKeysArg(cmd.HostKeys),
-		dispatchGateArg(cmd.DispatchGate),
-		nullIDString(cmd.InstanceScanZoneID),
-	)
+	query := `INSERT INTO commands (` + commandInsertColumns + `)
+		VALUES (` + placeholderRow(1, commandInsertColumnCount) + `)`
+	_, err := r.db.ExecContext(ctx, query, commandInsertArgs(cmd, cmd.TenantID)...)
 
 	if err != nil {
 		r.releaseGuard(ctx, cmd)

@@ -116,6 +116,38 @@ Jobs are created when work is triggered, not when a sensor asks:
 - **Retests, validations, connector scans and syncs, configuration commands**
   are created by their own services with the same table and claim path.
 
+### Creating a run's jobs
+
+A trigger builds every command first (payload, exclusions, routing, zone and
+platform stamps), then stores them in one transaction
+(`CommandRepository.CreateBatch`, `server/internal/infra/postgres/command_batch.go`):
+
+- a single scan's step run (written queued on its first command) and all of
+  its jobs; a connector scan's step run and its one command;
+- a workflow step's chunks and the step's queued state, per step
+  (`storeStepCommands`, `server/internal/app/scanrun/step_commands.go`).
+
+Rows go in multi-row INSERTs of at most 500 commands. Every row is written
+with the caller's tenant, and the step run must belong to one of that
+tenant's runs, checked in the same transaction. A failure anywhere
+(a guard, a duplicate id, a step that finished meanwhile) rolls back the
+whole batch: the run holds no job, and the trigger fails it with the reason,
+as before. Nothing is canceled row by row any more. The sensors are woken
+after the commit, once per tenant or pinned sensor.
+
+The tenant's excluded addresses are read once per trigger, or once per
+workflow step dispatch, and reused for every job's `exclusions`
+(`server/internal/app/scan/exclusion_memo.go`; the memo is per tenant, kept
+at most 30 seconds, and a failed read is never kept). The claim re-checks
+scope with the current rules either way.
+
+Measured on Postgres 17 (a shared build machine under load) with 1,000
+jobs of a network tool: one INSERT per job took 1.9 to 3.0 s, one batch 0.4
+to 0.8 s. A web tool's jobs also pass the web scope guard, one query per job
+on both paths (3.1 to 4.3 s against 1.0 to 1.7 s). The exclusions are read
+once instead of 1,000 times. Most of a 500-row INSERT's time is the
+`trg_command_events` row trigger (about 110 of 180 ms).
+
 Each command records at creation: `tenant_id`, `type`, `priority`
 (`low`/`normal`/`high`/`critical`), `payload`, the routing decision
 (`is_platform_job`, `sensor_id` when pinned, `scan_zone_id`), `host_keys` (the
@@ -780,6 +812,14 @@ ORDER BY lease_expires_at LIMIT 50;
 Measured or found in review (2026-10-20); each will be addressed in its own
 change and this page updated when it lands:
 
+- **A run and its first jobs are two transactions.** The run row is created
+  first (`CreateRunIfUnderLimit`, which holds the concurrency check), then
+  the batch. A crash between the two leaves a running run with no job,
+  which the timeout reaper ends at the run's deadline (`MarkTimedOutRuns`);
+  it never leaves part of the jobs. Planned: create the run in the same
+  transaction. A workflow's root steps are one batch each, so a run whose
+  second root step fails to store still has the first step's jobs (that
+  step's failure is recorded, as before).
 - **Release and pinned commands.** A voluntary release unpins every command,
   including ones addressed to one sensor on purpose (configuration, connector
   scans); lease expiry and unclaim keep the pin. (The sensor-side ordering
