@@ -58,7 +58,7 @@ CREATE TABLE ai_assistant_messages (
     content             text NOT NULL CHECK (char_length(content) <= 32000),
     citations           jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(citations) = 'array'),
     steps               jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(steps) = 'array'),
-    status              text NOT NULL DEFAULT 'complete' CHECK (status IN ('complete', 'partial', 'cancelled', 'failed')),
+    status              text NOT NULL DEFAULT 'complete' CHECK (status IN ('complete', 'partial', 'canceled', 'failed')),
     unchecked_numbers   boolean NOT NULL DEFAULT false,
     provider            text NOT NULL DEFAULT '' CHECK (char_length(provider) <= 64),
     model               text NOT NULL DEFAULT '' CHECK (char_length(model) <= 128),

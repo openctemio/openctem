@@ -39,16 +39,16 @@ const (
 type Status string
 
 const (
-	StatusComplete  Status = "complete"
-	StatusPartial   Status = "partial"
-	StatusCancelled Status = "cancelled"
-	StatusFailed    Status = "failed"
+	StatusComplete Status = "complete"
+	StatusPartial  Status = "partial"
+	StatusCanceled Status = "canceled"
+	StatusFailed   Status = "failed"
 )
 
 // Valid reports a known status.
 func (s Status) Valid() bool {
 	switch s {
-	case StatusComplete, StatusPartial, StatusCancelled, StatusFailed:
+	case StatusComplete, StatusPartial, StatusCanceled, StatusFailed:
 		return true
 	}
 	return false

@@ -124,9 +124,15 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	return AssistantView{Settings: next, Loosened: loosened}, nil
 }
 
+// Keys of the audit changes and notice parameters.
+const (
+	assistantEnabledKey = "enabled"
+	assistantCeilingKey = "ceiling"
+)
+
 func assistantAuditFields(s assistant.Settings) map[string]any {
 	return map[string]any{
-		"enabled": s.Enabled, "ceiling": string(s.Ceiling), "keep_prompts": s.KeepPrompts,
+		assistantEnabledKey: s.Enabled, assistantCeilingKey: string(s.Ceiling), "keep_prompts": s.KeepPrompts,
 		"retention_days": s.RetentionDays, "hourly_limit": s.HourlyLimit, "daily_limit": s.DailyLimit,
 	}
 }
@@ -170,7 +176,7 @@ func assistantLoosenedMessage(reasons []string, next assistant.Settings) *notifi
 		case assistant.LoosenEnabled:
 			items = append(items, notificationdom.Msg("settings.ai_assistant.enabled"))
 		case assistant.LoosenCeilingRaised:
-			items = append(items, notificationdom.Msg("settings.ai_assistant.ceiling_raised", "ceiling", string(next.Ceiling)))
+			items = append(items, notificationdom.Msg("settings.ai_assistant.ceiling_raised", assistantCeilingKey, string(next.Ceiling)))
 		case assistant.LoosenKeepPrompts:
 			items = append(items, notificationdom.Msg("settings.ai_assistant.keep_prompts"))
 		case assistant.LoosenRetention:
