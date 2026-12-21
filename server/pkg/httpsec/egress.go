@@ -479,6 +479,9 @@ func (r *Routes) addProxy(p RouteProxy) error {
 		return fmt.Errorf("proxy name %q is used twice", p.ID)
 	}
 	u, err := ParseProxyURL(p.URL)
+	if errors.Is(err, ErrBlockedDestination) {
+		return fmt.Errorf("proxy %q: the address belongs to this server, or is a loopback, link-local or metadata address; use the proxy's address on your network", p.ID)
+	}
 	if err != nil {
 		return fmt.Errorf("proxy %q: %w", p.ID, err)
 	}
