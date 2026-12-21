@@ -112,11 +112,34 @@ func PresetByID(kind ObjectKind, id string) (Preset, bool) {
 // AutoMapStatus proposes a status map for a workflow from status categories
 // and common names. The admin reviews it before publishing.
 func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
+	// meaningOf is what a done status's name means ("" when unclear).
+	meaningOf := func(s WorkflowStatus) Intent {
+		i, _ := DoneMeaning(s.Name)
+		return i
+	}
 	pick := func(cat string, prefer ...string) (WorkflowStatus, bool) {
 		var cands []WorkflowStatus
 		for _, s := range wf.Statuses {
+			// A done status that means false positive, accepted risk or
+			// duplicate is never where a fix goes.
+			if cat == CategoryDone && meaningOf(s) != "" && meaningOf(s) != IntentFixClaim {
+				continue
+			}
 			if s.Category == cat {
 				cands = append(cands, s)
+			}
+		}
+		if cat == CategoryDone {
+			// A name that clearly means fixed beats an unclear one
+			// ("Fixed" over "Closed").
+			var fixed []WorkflowStatus
+			for _, c := range cands {
+				if meaningOf(c) == IntentFixClaim {
+					fixed = append(fixed, c)
+				}
+			}
+			if len(fixed) > 0 {
+				cands = fixed
 			}
 		}
 		for _, p := range prefer {
@@ -134,6 +157,15 @@ func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
 	}
 	m := StatusMap{Outbound: map[string]StatusTarget{}, VerifyingLabel: "openctem:verifying", SLABreachLabel: "openctem:sla-breached", Regression: RegressionNewIssue}
 	todo, okTodo := pick(CategoryNew, "To Do", "Open", "Backlog")
+	// doneMeaning is the first done status whose name means intent.
+	doneMeaning := func(intent Intent) (WorkflowStatus, bool) {
+		for _, s := range wf.Statuses {
+			if s.Category == CategoryDone && meaningOf(s) == intent {
+				return s, true
+			}
+		}
+		return WorkflowStatus{}, false
+	}
 	prog, okProg := pick(CategoryIndeterminate, "In Progress")
 	done, okDone := pick(CategoryDone, "Done", "Closed", "Resolved")
 	target := func(s WorkflowStatus, res string) StatusTarget {
@@ -167,6 +199,14 @@ func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
 				m.Outbound[StateFalsePositive] = target(done, wontDo)
 			}
 		}
+		// A status of its own (False Positive, Risk Accepted) wins over
+		// the generic done status with a resolution.
+		if s, ok := doneMeaning(IntentRequestFP); ok {
+			m.Outbound[StateFalsePositive] = target(s, "")
+		}
+		if s, ok := doneMeaning(IntentRequestAccept); ok {
+			m.Outbound[StateAccepted] = target(s, "")
+		}
 	}
 	// Inbound: resolution-specific rules first, then categories.
 	if wontDo != "" {
@@ -183,8 +223,20 @@ func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
 			m.Inbound = append(m.Inbound, InboundRule{StatusID: s.ID, Intent: IntentReopen})
 		}
 	}
+	// Done statuses are mapped one by one, by status id: only a name that
+	// clearly means fixed claims a fix; False Positive, Risk Accepted and a
+	// duplicate close ask for their own review. A done status whose name is
+	// unclear gets no rule: moving an issue there changes nothing and leaves
+	// a note, and the Check asks the admin to decide.
+	for _, s := range wf.Statuses {
+		if s.Category != CategoryDone {
+			continue
+		}
+		if i := meaningOf(s); i != "" {
+			m.Inbound = append(m.Inbound, InboundRule{StatusID: s.ID, Intent: i})
+		}
+	}
 	m.Inbound = append(m.Inbound,
-		InboundRule{Category: CategoryDone, Intent: IntentFixClaim},
 		InboundRule{Category: CategoryIndeterminate, Intent: IntentInProgress},
 		InboundRule{Category: CategoryNew, Intent: IntentIgnore},
 	)
