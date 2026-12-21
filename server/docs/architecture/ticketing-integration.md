@@ -674,6 +674,38 @@ copied comments under the integration account's name.
 Planned: a final import of each linked issue's comments and status history
 when a connection is disconnected.
 
+## Leaving a tracker: delete refused, disconnect keeps history
+
+Deleting a ticketing integration would delete its issue links with it (the
+`ticket_links` foreign key cascades) and with them every issue key, URL, last
+status and tracker assignee. So `DELETE /api/v1/integrations/{id}` answers
+**409 `INTEGRATION_HAS_TICKET_LINKS`** while the integration owns any link, in
+any state (an unlinked or deleted link is history too); `details.ticket_links`
+holds the count. The check and the delete are one statement
+(`IntegrationRepository.Delete`), so a link made meanwhile cannot slip past.
+An integration with no links is deleted as before.
+
+The way out is **"Disconnect and keep history"**:
+`POST /api/v1/integrations/{id}/disconnect` (`integrations:manage` plus a
+recent sign-in, ticketing integrations only, tenant-scoped: another
+organization's id answers 404). It:
+
+- sets the integration to `disabled` with status code
+  `INTEGRATION_DISCONNECTED_KEEP_HISTORY`, so nothing syncs (outbound needs a
+  connected integration; inbound deliveries to a disabled one are refused);
+- removes the stored API token and the inbound webhook secret, so neither can
+  be used again; saving a new token and enabling it brings it back;
+- keeps every issue link, read-only, with its key, URL and last status, and
+  keeps the mappings and routes;
+- writes the audit entry `integration.disconnected` (high severity).
+
+The settings page offers it in the row menu of a Jira connection, and opens it
+when a delete is refused. The row then reads "Disconnected on <date>. Issue
+links are kept as history."
+
+Planned: a final import of each linked issue's comments and status history
+before the disconnect, and the archived state on links.
+
 ## Roadmap (RFC-006)
 
 | Phase | Scope | Status |

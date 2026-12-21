@@ -1810,6 +1810,20 @@ and the run ends with `precheck: failed` and a non-zero exit, never `precheck: o
 (`.github/scripts/precheck.test.sh` is the self-test). A step skipped on purpose, such
 as web checks for a change with no web files, still skips quietly.
 
+The checks can run on a build host instead of the machine that pushes: set
+`PRECHECK_REMOTE` to the build host's ssh alias. The sync with the base stays local;
+[`scripts/precheck-remote.sh`](../../../scripts/precheck-remote.sh) sends the git
+objects of `HEAD` and the base (`git send-pack` to a bare repository under
+`~/work/precheck` there; no untracked file, environment or credential, agent
+forwarding off), checks `HEAD` out in a clean per-branch clone with the base under the
+same ref name, and runs `precheck.sh --checks` there: the same steps against the same
+base, on exactly the commit being pushed. `web/node_modules` comes from one shared
+`npm ci` per lock file. At most `PRECHECK_REMOTE_LANES` (default 2) checks run at once
+on the build host. Its result is the result of the hook; when the build host cannot
+run the checks (unreachable, transfer or setup failed) they run locally instead, never
+skipped. `PRECHECK_LOCAL_LOCK=<file>` makes a local run hold an `flock` on that file, so
+a machine that allows several pushes at once still runs one local lint at a time.
+
 ## Branch strategy
 
 ```

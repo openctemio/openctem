@@ -50,7 +50,11 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver
 
-import { OriginWebSection } from '../components/origin-web-section'
+import {
+  OriginChangesTable,
+  OriginParametersTable,
+  OriginSiteSummary,
+} from '../components/origin-web-section'
 
 const endpoint: WebEndpointResponse = {
   id: 'ep-1',
@@ -76,7 +80,7 @@ function expectInert(container: HTMLElement) {
   expect(container.querySelector('[onerror]')).toBeNull()
 }
 
-describe('OriginWebSection', () => {
+describe('origin Web tab parts', () => {
   beforeEach(() => {
     state.endpoints = [endpoint]
     state.events = [
@@ -94,15 +98,14 @@ describe('OriginWebSection', () => {
   })
 
   it('shows a clear empty state when http_posture is absent', () => {
-    render(<OriginWebSection assetId="a1" assetName="https://shop.example.com" properties={{}} />)
+    render(<OriginSiteSummary assetId="a1" properties={{}} />)
     expect(screen.getByText('No header data yet')).toBeInTheDocument()
   })
 
   it('lists present and missing headers and cookie flags as inert text', () => {
     const { container } = render(
-      <OriginWebSection
+      <OriginSiteSummary
         assetId="a1"
-        assetName="javascript:alert(1)"
         properties={{
           http_posture: {
             headers: ['hsts'],
@@ -116,37 +119,36 @@ describe('OriginWebSection', () => {
     expect(within(list).getByText(/Content-Security-Policy: Missing/)).toBeInTheDocument()
     expect(screen.getByText(XSS)).toBeInTheDocument()
     expectInert(container)
-    // A non-http name is never a link.
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('links an http(s) origin with a safe rel only', () => {
-    render(<OriginWebSection assetId="a1" assetName="https://shop.example.com" properties={{}} />)
-    const link = screen.getByRole('link', { name: 'https://shop.example.com' })
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow')
+  it('counts what needs a look; the untested figure applies the scope filter', async () => {
+    const onUntested = vi.fn()
+    render(<OriginSiteSummary assetId="a1" properties={{}} onUntested={onUntested} />)
+    expect(screen.getByText('Sensitive, no auth')).toBeInTheDocument()
+    // The endpoint count is the pane's own line, not a second figure here.
+    expect(screen.queryByText('Endpoints')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /Excluded, untested/ }))
+    expect(onUntested).toHaveBeenCalled()
   })
 
-  it('has no endpoint list of its own: the Endpoints figure opens Paths', async () => {
-    const onOpenPaths = vi.fn()
-    render(<OriginWebSection assetId="a1" properties={{}} onOpenPaths={onOpenPaths} />)
-    expect(screen.queryByRole('tab', { name: 'Endpoints' })).toBeNull()
-    await userEvent.click(screen.getAllByRole('button', { name: /Endpoints/ })[0])
-    expect(onOpenPaths).toHaveBeenCalled()
-  })
-
-  it('Parameters tab flattens parameters and renders names as text', async () => {
-    const { container } = render(<OriginWebSection assetId="a1" properties={{}} />)
-    await userEvent.click(screen.getByRole('tab', { name: 'Parameters' }))
+  it('Parameters flattens parameters, renders names as text and opens the endpoint', async () => {
+    const onEndpoint = vi.fn()
+    const { container } = render(<OriginParametersTable assetId="a1" onEndpoint={onEndpoint} />)
     expect(screen.getAllByText(XSS).length).toBeGreaterThan(0)
     expect(screen.getByText('Open redirect candidate')).toBeInTheDocument()
     expectInert(container)
+    await userEvent.click(screen.getByText('Open redirect candidate'))
+    expect(onEndpoint).toHaveBeenCalledWith('ep-1')
   })
 
-  it('Changes tab renders events as text', async () => {
-    const { container } = render(<OriginWebSection assetId="a1" properties={{}} />)
-    await userEvent.click(screen.getByRole('tab', { name: 'Changes' }))
+  it('Changes renders events as text and opens the endpoint', async () => {
+    const onEndpoint = vi.fn()
+    const { container } = render(<OriginChangesTable assetId="a1" onEndpoint={onEndpoint} />)
     expect(screen.getByText('Appeared')).toBeInTheDocument()
     expect(screen.getAllByText(XSS).length).toBeGreaterThan(0)
     expectInert(container)
+    await userEvent.click(screen.getByText('Appeared'))
+    expect(onEndpoint).toHaveBeenCalledWith('ep-1')
   })
 })
