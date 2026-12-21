@@ -358,7 +358,7 @@ export function OrganizationUsersSection({
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               autoComplete="off"
-              placeholder="owner@example.com"
+              placeholder={t('admin.org.users.newEmailPlaceholder', 'Email address of the owner')}
             />
           </div>
         </AdminConfirmDialog>
