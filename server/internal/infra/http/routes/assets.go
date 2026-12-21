@@ -304,8 +304,9 @@ func registerScopeRoutes(
 
 		// Write operations
 		r.POST("/", h.CreateTarget, middleware.Require(permission.ScopeWrite))
-		// What a new entry would do (names it would confirm); writes nothing.
-		r.POST("/preview", h.PreviewTarget, middleware.Require(permission.ScopeWrite))
+		// What a new entry would do (names it would confirm, assets it would
+		// bring into scope); writes nothing. It counts like a scope check.
+		r.POST("/preview", h.PreviewTarget, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
 		r.PUT("/{id}", h.UpdateTarget, middleware.Require(permission.ScopeWrite))
 		r.POST("/{id}/activate", h.ActivateTarget, middleware.Require(permission.ScopeWrite))
 		r.POST("/{id}/deactivate", h.DeactivateTarget, middleware.Require(permission.ScopeWrite))

@@ -118,3 +118,40 @@ func (s *Service) VisibleTargetIDs(ctx context.Context, tenantID string, ids, ex
 	}
 	return out, nil
 }
+
+// PatternImpactCounter counts, in SQL, the visible inventory assets one new
+// permanent entry would bring into scope once in effect: no entry in effect
+// covers them today, the entry would, and they are neither excluded nor
+// internal (the asset list's scope status).
+type PatternImpactCounter interface {
+	PatternImpact(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, targetType, pattern string) (int, error)
+}
+
+// EntryPatternImpact answers how many of the caller's visible assets a new
+// entry (targetType, pattern) would bring into scope. The pattern is checked
+// and normalised as a new entry would be. Fail closed: without a counter or
+// a data scope resolver it is refused, and a restricted caller counts only
+// what they may see.
+func (s *Service) EntryPatternImpact(ctx context.Context, tenantID, targetType, pattern string) (int, error) {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return 0, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	tt, err := scopedom.ParseTargetType(targetType)
+	if err != nil {
+		return 0, err // wraps shared.ErrValidation
+	}
+	candidate, err := scopedom.NewTarget(tid, tt, pattern, "", "")
+	if err != nil {
+		return 0, err
+	}
+	counter, ok := s.entryImpact.(PatternImpactCounter)
+	if !ok || s.dataScope == nil {
+		return 0, fmt.Errorf("entry impact preview is not configured")
+	}
+	ds, err := s.dataScope.Resolve(ctx, tid)
+	if err != nil {
+		return 0, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return counter.PatternImpact(ctx, tid, ds, candidate.TargetType().String(), candidate.Pattern())
+}

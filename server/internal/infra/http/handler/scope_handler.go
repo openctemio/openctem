@@ -283,11 +283,16 @@ type ScopeEntryPreviewResponse struct {
 	// WouldConfirm: names waiting for review the entry would confirm, if it
 	// were permanent and in effect, counted over the caller's data scope.
 	WouldConfirm int `json:"would_confirm"`
+	// AssetsEntering: known assets the caller may see that the entry, once
+	// in effect, would bring into scope (no entry in effect covers them
+	// today; excluded and internal assets stay out). Absent when it could not
+	// be counted in time.
+	AssetsEntering *int `json:"assets_entering,omitempty"`
 }
 
 // PreviewTarget handles POST /api/v1/scope/targets/preview
 // @Summary      Preview a scope entry
-// @Description  What adding a permanent scope entry would do: the discovered names waiting for review it would confirm, counted over the caller's data scope. Exclusions, tombstones, rejected names and a person's decision still win. Nothing is written.
+// @Description  What adding a permanent scope entry would do: the discovered names waiting for review it would confirm, and the known assets it would bring into scope once in effect, both counted over the caller's data scope. Exclusions, tombstones, rejected names and a person's decision still win. Nothing is written. Shares the scope check rate limit.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -306,13 +311,23 @@ func (h *ScopeHandler) PreviewTarget(w http.ResponseWriter, r *http.Request) {
 		h.handleValidationError(w, err)
 		return
 	}
-	fb, err := h.service.PreviewJoin(r.Context(), middleware.MustGetTenantID(r.Context()), req.TargetType, req.Pattern)
+	tenantID := middleware.MustGetTenantID(r.Context())
+	fb, err := h.service.PreviewJoin(r.Context(), tenantID, req.TargetType, req.Pattern)
 	if err != nil {
 		h.handleServiceError(w, "Scope entry", err)
 		return
 	}
+	out := ScopeEntryPreviewResponse{WouldConfirm: fb.ConfirmedCount}
+	// The asset count is extra: when it cannot be counted (in time, or the
+	// data scope does not resolve) the preview says nothing rather than a
+	// guess, and the rest of it still answers.
+	if n, err := h.service.EntryPatternImpact(r.Context(), tenantID, req.TargetType, req.Pattern); err == nil {
+		out.AssetsEntering = &n
+	} else if !errors.Is(err, scope.ErrImpactNotCounted) {
+		h.logger.Warn("scope entry preview: assets not counted", "error", logger.SanitizeError(err))
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(ScopeEntryPreviewResponse{WouldConfirm: fb.ConfirmedCount})
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func (h *ScopeHandler) auditTarget(r *http.Request, action audit.Action, id string, before, after *scopedom.Target) {
