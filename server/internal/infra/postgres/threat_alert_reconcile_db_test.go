@@ -68,6 +68,9 @@ func TestThreatAlertsReconcile_DB(t *testing.T) {
 			}
 			out[v] = true
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return out
 	}
 	alert := func(tenant shared.ID, cve string) *threatalert.Alert {
