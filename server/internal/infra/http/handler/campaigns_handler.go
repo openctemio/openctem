@@ -207,13 +207,13 @@ func parseCampaignListQuery(r *http.Request) (campaignListQuery, error) {
 		}
 		q.kinds[kind] = true
 	}
-	for _, t := range splitList(v.Get("type")) {
+	for _, t := range splitCampaignList(v.Get("type")) {
 		if _, ok := campaign.Lookup(t); !ok {
 			return q, errString("unknown campaign type: " + t)
 		}
 		q.types = append(q.types, t)
 	}
-	for _, s := range splitList(v.Get("stage")) {
+	for _, s := range splitCampaignList(v.Get("stage")) {
 		st := campaign.Stage(s)
 		if !slices.Contains(campaign.AllStages(), st) {
 			return q, errString("unknown stage: " + s)
@@ -230,7 +230,7 @@ func parseCampaignListQuery(r *http.Request) (campaignListQuery, error) {
 	return q, nil
 }
 
-func splitList(s string) []string {
+func splitCampaignList(s string) []string {
 	var out []string
 	for _, p := range strings.Split(s, ",") {
 		if p = strings.TrimSpace(p); p != "" && len(out) < 20 {

@@ -144,8 +144,9 @@ func TestCampaignsList_DB(t *testing.T) {
 	both := permission.PentestCampaignsRead.String() + "," + permission.RemediationRead.String()
 	type page struct {
 		Data []struct {
-			Kind, ID, Type, Name, Stage, MyRole string
-			Progress                            *float64 `json:"progress"`
+			Kind, ID, Type, Name, Stage string
+			MyRole                      string   `json:"my_role"`
+			Progress                    *float64 `json:"progress"`
 		} `json:"data"`
 		Total int      `json:"total"`
 		Kinds []string `json:"kinds"`
