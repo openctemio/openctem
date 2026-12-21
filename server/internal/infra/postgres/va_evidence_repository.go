@@ -321,7 +321,7 @@ func (r *VAEvidenceRepository) RecordFindingChecks(ctx context.Context, tenantID
 	for _, res := range results {
 		check := res.CheckID
 		if check == "" {
-			check = "00000000-0000-0000-0000-000000000000"
+			check = uuidBeforeAll
 		}
 		_, err := r.db.ExecContext(ctx, `
 			INSERT INTO va_finding_checks (tenant_id, finding_id, tool_name, host_check_id, checked_at, trigger, result, reason, command_id)
@@ -380,14 +380,14 @@ func (r *VAEvidenceRepository) ResolveVerified(ctx context.Context, tenantID sha
 	for i, id := range ids {
 		idStrs[i] = id.String()
 	}
-	t := findingTransition{ActivityType: "auto_resolved", Source: fileCloseSource, Reason: "not_found_on_rescan", ActorType: "scanner",
+	t := findingTransition{ActivityType: fileCloseActivity, Source: fileCloseSource, Reason: "not_found_on_rescan", ActorType: fileCloseActorType,
 		ActorName: "system: rescan", Message: "Not found on rescan: the scan finished, the host answered and the check ran",
-		Changes: map[string]any{"scanner": tool}}
+		Changes: map[string]any{fileCloseActorType: tool}}
 	verification := "covered_scan"
 	if trig == vaevidence.TriggerMitigated {
-		t = findingTransition{ActivityType: "auto_resolved", Source: fileCloseSource, Reason: "source_mitigated", ActorType: vaActorIntegration,
+		t = findingTransition{ActivityType: fileCloseActivity, Source: fileCloseSource, Reason: "source_mitigated", ActorType: vaActorIntegration,
 			ActorName: "system: source reported mitigated", Message: "Its source reported it mitigated, confirmed by its scan of the host",
-			Changes: map[string]any{"scanner": tool}}
+			Changes: map[string]any{fileCloseActorType: tool}}
 		verification = "source_reported"
 	}
 	out, err := r.db.queryIDsWithTransition(ctx, t, `

@@ -50,6 +50,8 @@ const (
 	vaKeyObservedAt = "observed_at"
 	vaKeyScanID     = "scan_id"
 	vaKeyCount      = "count"
+	vaKeyProposed   = "proposed"
+	vaKeyToolName   = "tool_name"
 )
 
 var vaEvidenceTools = map[string]bool{"tenable_sc": true}
@@ -615,7 +617,7 @@ func (s *Service) evaluateVARescan(ctx context.Context, tenantID, commandID shar
 	}
 	q := ingestreport.CoverageQuery{ToolName: tool, CommandID: commandID}
 	out.Held = s.coverageGuard.Holds(len(ev.fixed), len(candidates))
-	ctx = vulnerability.WithTransitionEvidence(ctx, map[string]any{"scanner": tool, vaKeyScanID: commandID.String(), "verified_by": "host_check"})
+	ctx = vulnerability.WithTransitionEvidence(ctx, map[string]any{evidenceScanner: tool, vaKeyScanID: commandID.String(), "verified_by": "host_check"})
 	switch {
 	case out.Held:
 		if mode == CoverageAutoResolveEnforce {
@@ -658,7 +660,7 @@ func (s *Service) auditVAClosed(ctx context.Context, tenantID, commandID shared.
 	event.ResourceName = logValue(tool)
 	event.Message = "findings closed by evidence: a host check proved the check ran and did not find them"
 	event.Metadata = map[string]any{
-		"trigger": trig.Name(), "tool_name": logValue(tool), vaKeyCount: len(closed), "proposed": proposed,
+		"trigger": trig.Name(), vaKeyToolName: logValue(tool), vaKeyCount: len(closed), vaKeyProposed: proposed,
 		auditFindingIDs: listed, auditFindingIDsTruncated: len(closed) > maxAuditedFindingIDs,
 	}
 	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
