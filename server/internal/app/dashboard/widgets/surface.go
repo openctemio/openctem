@@ -36,6 +36,9 @@ const oneDay = 24 * time.Hour
 
 // breakdown dispatches a MetricKindBreakdown metric by id.
 func (s *Service) breakdown(ctx context.Context, v *WidgetValue, m dashboard.Metric, win Window, compare bool, scope dashboard.ReadScope) error {
+	if ok, err := s.ticketNoise(ctx, v, m, win, scope); ok {
+		return err
+	}
 	switch m.ID {
 	case "surface.new_assets":
 		v.Window = &win
