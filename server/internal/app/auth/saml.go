@@ -58,13 +58,15 @@ type SAMLService struct {
 	expiry samlCertExpiryNotifier
 	// metadataFetcher reads IdP metadata URLs (nil: the SSRF-guarded default).
 	metadataFetcher *idpMetadataFetcher
+	// tests keeps the short-lived sign-in test records (Redis in production).
+	tests SAMLTestStore
 }
 
 // NewSAMLService wires the service. sso supplies the shared session/provisioning
 // tail (CompleteFederatedLogin).
 func NewSAMLService(repo samldom.Repository, tenantRepo tenantdom.Repository, sso *SSOService, log *logger.Logger) *SAMLService {
 	return &SAMLService{repo: repo, tenantRepo: tenantRepo, sso: sso, logger: log.With("service", "saml"),
-		replay: newMemorySAMLReplayStore()}
+		replay: newMemorySAMLReplayStore(), tests: newMemorySAMLTestStore()}
 }
 
 // SAMLConfigInput is an admin create/update of a tenant's SAML config.
