@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -14,7 +15,7 @@ func TestUnitMembersFromGroups_QueueTheMembers(t *testing.T) {
 	db := setupTestDB(t)
 	tenant := createTestTenant(t, db, "unit-groups")
 	t.Cleanup(func() {
-		_, _ = db.Exec(`DELETE FROM tenants WHERE id = $1`, tenant.String())
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, tenant.String())
 		_ = db.Close()
 	})
 
@@ -29,7 +30,7 @@ func TestUnitMembersFromGroups_QueueTheMembers(t *testing.T) {
 
 	queued := func(table string) bool {
 		var n int
-		if err := db.QueryRow(`SELECT count(*) FROM `+table+` WHERE asset_id = $1 AND tenant_id = $2`,
+		if err := db.QueryRowContext(context.Background(), `SELECT count(*) FROM `+table+` WHERE asset_id = $1 AND tenant_id = $2`,
 			asset.String(), tenant.String()).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +58,7 @@ func TestUnitMembersFromGroups_QueueTheMembers(t *testing.T) {
 	expect("member added to a linked group", true)
 
 	var via string
-	if err := db.QueryRow(`SELECT via FROM business_unit_members WHERE tenant_id = $1 AND asset_id = $2 AND business_unit_id = $3`,
+	if err := db.QueryRowContext(context.Background(), `SELECT via FROM business_unit_members WHERE tenant_id = $1 AND asset_id = $2 AND business_unit_id = $3`,
 		tenant.String(), asset.String(), unit.String()).Scan(&via); err != nil || via != "group" {
 		t.Fatalf("business_unit_members: via %q, err %v; want group", via, err)
 	}

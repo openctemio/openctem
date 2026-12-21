@@ -27,10 +27,10 @@ func TestBusinessContextLookupRepo_GetForAssets(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer func() { _ = db.Close() }()
-	if err := db.Ping(); err != nil {
+	ctx := context.Background()
+	if err := db.PingContext(ctx); err != nil {
 		t.Skipf("cannot reach test DB: %v", err)
 	}
-	ctx := context.Background()
 
 	tenantID := shared.NewID()
 	mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES ($1,$2,$3)`,
