@@ -497,7 +497,7 @@ export function SamlConfigForm({
         as="li"
         n={1}
         id={ids.register}
-        title={t('admin.ssoSetup.add.title', 'Add OpenCTEM to {provider}', {
+        title={t('admin.ssoSetup.add.title', 'Add {product} to {provider}', {
           provider: vendorName,
         })}
         state={states.register}
@@ -744,7 +744,7 @@ export function SamlConfigForm({
         <p className="text-body text-muted-foreground">
           {t(
             'admin.ssoSetup.test.hintSaml2',
-            '{provider} opens in a window. Sign in with an account assigned to the app. Nothing is saved and nobody is signed in to OpenCTEM.',
+            '{provider} opens in a window. Sign in with an account assigned to the app. Nothing is saved and nobody is signed in to {product}.',
             { provider: vendorName }
           )}
         </p>

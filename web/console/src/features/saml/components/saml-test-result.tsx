@@ -6,6 +6,7 @@
  * a user or a membership.
  */
 
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
 import type { SamlTestResult } from '@console/features/saml/lib/saml-metadata'
 
@@ -120,8 +121,10 @@ export function SamlTestResultView({
     )
   }
   return (
-    <p role="alert" className="text-body text-destructive" data-testid="saml-test-failed">
-      {samlTestFailureText(result, provider, t)}
-    </p>
+    <FieldError
+      id={`saml-test-${result.test_id}-error`}
+      error={samlTestFailureText(result, provider, t)}
+      data-testid="saml-test-failed"
+    />
   )
 }
