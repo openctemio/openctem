@@ -3398,6 +3398,16 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// — closes the resolve→verification automation loop the old inline TODO left
 	// open. Best-effort/async inside the dispatcher.
 	s.Vulnerability.SetWorkflowStatusDispatch(s.WorkflowDispatcher.DispatchFindingStatusChanged)
+	// A finding held until it reaches its tracker policy's create-from status
+	// gets its issue right after the status change, not at the next release
+	// job run.
+	if s.TicketPolicy != nil {
+		if s.Module != nil {
+			// Skip tenants that turned the integrations module off.
+			s.TicketPolicy.SetModuleChecker(s.Module)
+		}
+		s.Vulnerability.SetTicketStatusRelease(s.TicketPolicy.ReleaseWaitingAsync)
+	}
 
 	// Wire AI-triage completion/failure into the same workflow dispatcher so
 	// automation rules can trigger on triage verdicts. The SetWorkflowDispatcher

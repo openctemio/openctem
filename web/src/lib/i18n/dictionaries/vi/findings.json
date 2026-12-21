@@ -2577,6 +2577,7 @@
   "findings.ticketHolds.createAnyway": "Vẫn tạo",
   "findings.ticketHolds.createFailed": "Chưa gửi sang Jira. Lần thử gần nhất thất bại",
   "findings.ticketHolds.dailyCap": "Chưa gửi sang Jira. Đã đạt giới hạn hôm nay",
+  "findings.ticketHolds.waitingStatus": "Chưa gửi sang Jira. Sẽ gửi khi phát hiện ở trạng thái {status}",
   "findings.ticketLinks.cancel": "Hủy",
   "findings.ticketLinks.createNew": "Tạo phiếu mới",
   "findings.ticketLinks.deletedInJira": "{key} đã bị xóa trong Jira",

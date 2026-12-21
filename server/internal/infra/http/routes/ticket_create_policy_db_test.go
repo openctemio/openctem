@@ -143,7 +143,8 @@ func TestTicketCreatePolicy_RoutesAuthzAndTenant(t *testing.T) {
 		t.Fatalf("GET without integrations:manage = %d (%s), want 403", status, body)
 	}
 	status, body := h.do(http.MethodGet, tcpManage, pathA, "")
-	if status != http.StatusOK || !strings.Contains(body, `"stored":false`) || !strings.Contains(body, `"min_severity":"medium"`) {
+	if status != http.StatusOK || !strings.Contains(body, `"stored":false`) || !strings.Contains(body, `"min_severity":"medium"`) ||
+		!strings.Contains(body, `"create_from_status":"new"`) {
 		t.Fatalf("GET defaults = %d (%s)", status, body)
 	}
 	if status, body := h.do(http.MethodGet, tcpManage, pathB, ""); status != http.StatusNotFound {
@@ -160,14 +161,31 @@ func TestTicketCreatePolicy_RoutesAuthzAndTenant(t *testing.T) {
 	if status, body := h.do(http.MethodPut, tcpManage, pathA, `{"min_severity":"none","daily_cap":5}`); status != http.StatusBadRequest {
 		t.Fatalf("PUT invalid = %d (%s), want 400", status, body)
 	}
+	for _, bad := range []string{"triaged", "fix_applied", "resolved", "draft"} {
+		req := `{"min_severity":"high","daily_cap":5,"create_from_status":"` + bad + `"}`
+		if status, body := h.do(http.MethodPut, tcpManage, pathA, req); status != http.StatusBadRequest {
+			t.Fatalf("PUT create_from_status %q = %d (%s), want 400", bad, status, body)
+		}
+		if status, body := h.do(http.MethodPost, tcpManage, pathA+"/preview", req); status != http.StatusBadRequest {
+			t.Fatalf("preview create_from_status %q = %d (%s), want 400", bad, status, body)
+		}
+	}
 	if status, body := h.do(http.MethodPut, []permission.Permission{permission.IntegrationsRead}, pathA, good); status != http.StatusForbidden {
 		t.Fatalf("PUT without integrations:manage = %d (%s), want 403", status, body)
 	}
 	if status, body := h.do(http.MethodPut, tcpManage, pathA, good); status != http.StatusOK || !strings.Contains(body, `"stored":true`) {
 		t.Fatalf("PUT = %d (%s)", status, body)
 	}
-	if status, body := h.do(http.MethodGet, tcpManage, pathA, ""); !strings.Contains(body, `"min_priority_class":"P1"`) || status != http.StatusOK {
+	if status, body := h.do(http.MethodGet, tcpManage, pathA, ""); !strings.Contains(body, `"min_priority_class":"P1"`) ||
+		!strings.Contains(body, `"create_from_status":"new"`) || status != http.StatusOK {
 		t.Fatalf("GET after PUT = %d (%s)", status, body)
+	}
+	triaged := `{"min_severity":"high","min_priority_class":"P1","always_kev":true,"daily_cap":50,"create_from_status":"Confirmed"}`
+	if status, body := h.do(http.MethodPut, tcpManage, pathA, triaged); status != http.StatusOK || !strings.Contains(body, `"create_from_status":"confirmed"`) {
+		t.Fatalf("PUT create_from_status = %d (%s)", status, body)
+	}
+	if status, body := h.do(http.MethodGet, tcpManage, pathA, ""); status != http.StatusOK || !strings.Contains(body, `"create_from_status":"confirmed"`) {
+		t.Fatalf("GET after PUT create_from_status = %d (%s)", status, body)
 	}
 
 	// Preview counts tenant A's findings only (3 in tenant A, 1 in B).
@@ -253,9 +271,12 @@ func TestTicketCreatePolicy_RepositorySemantics(t *testing.T) {
 		t.Fatalf("stats %+v (%v)", st, err)
 	}
 
-	// The SQL predicate agrees with Evaluate on tenant A's findings.
+	// The SQL predicate agrees with Evaluate on tenant A's findings,
+	// including the create-from status (one finding is confirmed).
+	h.exec(`UPDATE findings SET status = 'confirmed' WHERE id = $1`, h.inScope.String())
 	for _, p := range []ticketpolicy.Policy{
 		ticketpolicy.Default(), {MinSeverity: "critical"}, {MinSeverity: "critical", MinPriorityClass: "P3"}, {MinSeverity: "info"},
+		{MinSeverity: "info", CreateFromStatus: "confirmed"}, {MinSeverity: "info", CreateFromStatus: "in_progress"},
 	} {
 		pv, err := h.repo.Preview(ctx, h.tenantA, h.intA, p)
 		if err != nil {
@@ -278,8 +299,33 @@ func TestTicketCreatePolicy_RepositorySemantics(t *testing.T) {
 	}
 	h.exec(`UPDATE findings SET severity = 'critical', updated_at = clock_timestamp() + interval '1 second' WHERE id = $1`, h.inScope.String())
 	due := dueFor(t, h, h.inScope)
-	if due == nil || due.Signals.Severity != "critical" || !due.Policy.UpdatedAt.IsZero() || due.TenantID != h.tenantA {
+	if due == nil || due.Signals.Severity != "critical" || due.Signals.Status != "confirmed" || !due.Policy.UpdatedAt.IsZero() ||
+		due.Policy.CreateFromStatus != "new" || due.TenantID != h.tenantA {
 		t.Fatalf("changed finding not due: %+v", due)
+	}
+
+	// A hold waiting for a status is stored (the DB check takes the new
+	// reason) and listed for a status change in its own tenant only.
+	if err := h.repo.PutHold(ctx, ticketpolicy.Hold{TenantID: h.tenantA, IntegrationID: h.intA, FindingID: h.inScope,
+		Reason: ticketpolicy.ReasonWaitingStatus, Detail: "in_progress"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.repo.Save(ctx, h.tenantA, h.intA, ticketpolicy.Policy{MinSeverity: "info", CreateFromStatus: "in_progress"}); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := h.repo.WaitingHolds(ctx, h.tenantA, []shared.ID{h.inScope})
+	if err != nil || len(waiting) != 1 || waiting[0].Signals.Status != "confirmed" || waiting[0].Policy.CreateFromStatus != "in_progress" ||
+		waiting[0].Detail != "in_progress" {
+		t.Fatalf("waiting holds %+v (%v)", waiting, err)
+	}
+	if v := waiting[0].Policy.Evaluate(waiting[0].Signals); v.Reason != ticketpolicy.ReasonWaitingStatus {
+		t.Fatalf("confirmed finding under an in_progress policy: %+v", v)
+	}
+	if other, err := h.repo.WaitingHolds(ctx, h.tenantB, []shared.ID{h.inScope}); err != nil || len(other) != 0 {
+		t.Fatalf("other tenant sees waiting holds: %+v (%v)", other, err)
+	}
+	if st, err := h.repo.Stats(ctx, h.tenantA, h.intA); err != nil || st.HeldByReason[ticketpolicy.ReasonWaitingStatus] != 1 {
+		t.Fatalf("stats %+v (%v)", st, err)
 	}
 }
 
@@ -300,7 +346,7 @@ func dueFor(t *testing.T, h *policyHarness, findingID shared.ID) *ticketpolicy.C
 // goPassCount evaluates the policy in Go over tenant A's recent findings.
 func goPassCount(t *testing.T, h *policyHarness, p ticketpolicy.Policy) int {
 	t.Helper()
-	rows, err := h.db.Query(`SELECT severity, COALESCE(priority_class, ''), is_in_kev FROM findings
+	rows, err := h.db.QueryContext(context.Background(), `SELECT severity, COALESCE(priority_class, ''), is_in_kev, status FROM findings
 		WHERE tenant_id = $1 AND created_at >= now() - interval '30 days'`, h.tenantA.String())
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +355,7 @@ func goPassCount(t *testing.T, h *policyHarness, p ticketpolicy.Policy) int {
 	n := 0
 	for rows.Next() {
 		var s ticketpolicy.Signals
-		if err := rows.Scan(&s.Severity, &s.PriorityClass, &s.InKEV); err != nil {
+		if err := rows.Scan(&s.Severity, &s.PriorityClass, &s.InKEV, &s.Status); err != nil {
 			t.Fatal(err)
 		}
 		s.Open = true

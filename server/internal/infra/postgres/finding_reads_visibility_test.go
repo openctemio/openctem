@@ -216,6 +216,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"candidateSelect": "system: the background ticket release job (and the status-change release it starts) re-checks a hold against its finding; tenant-scoped, no viewer, and the finding is never returned to a user",
 	"AssetTechnologyRepository.OpenSoftwareFindings": "per-asset read behind the asset's data scope check (handler); the pentest member rule comes from the viewer the caller passes in",
 	"openAndGroups": "per-asset path tree read behind the asset's data scope check; the pentest member rule comes from the viewer the caller passes in (openFinding member)",
 	"ThreatAlertResponseRepository.UnclaimedAlertFindings":     "system: threat alert response auto-join (ids only, tenant-scoped); a person never sees the result",
@@ -508,7 +509,6 @@ var findingReadsReviewed = map[string]string{
 	"ThreatAlertRepository.TenantsAffectedBy":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ThreatAlertRepository.affectedAssets":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ThreatModelRepository.ListThreats":                        "follow-up: evidence finding checked for scope only, not the pentest rule",
-	"TicketCreatePolicyRepository.DueHolds":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"TicketCreatePolicyRepository.Preview":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"VAEvidenceRepository.FindingFactsFor":                     "system: ingest of a Tenable.sc sync loads the open findings it may close, by id, tenant-scoped; no viewer, nothing is returned to a user",
 	"VAEvidenceRepository.OpenFindingsForHosts":                "system: ingest of a Tenable.sc sync finds the open findings of the scanned hosts to close on per-host evidence; tenant-scoped ids only, no viewer",
