@@ -265,6 +265,13 @@ export type RunTaskLogs = Schemas['internal_infra_http_handler.RunTaskLogsRespon
 export type RunTaskLogLine = Schemas['internal_infra_http_handler.RunTaskLogLine']
 /** GET /api/v1/scan-runs/{id}/tasks/{task_id}/placement — why a queued task waits. */
 export type RunTaskPlacement = Schemas['internal_infra_http_handler.RunTaskPlacementResponse']
+/** GET /api/v1/scan-runs/{id}/log: what each task sent to each host. */
+export type RunLog = Schemas['internal_infra_http_handler.RunLogResponse']
+export type RunLogTask = Schemas['internal_infra_http_handler.RunLogTask']
+export type RunLogHost = Schemas['internal_infra_http_handler.RunLogHost']
+/** GET /api/v1/scan-runs/lookup: "was this us?". */
+export type RunLogLookup = Schemas['internal_infra_http_handler.RunLogLookupResponse']
+export type RunLogMatch = Schemas['internal_infra_http_handler.RunLogMatch']
 /** GET /api/v1/scan-runs/{id}/stages — how each stage of a run was planned. */
 export type RunStage = Schemas['internal_infra_http_handler.RunStageResponse']
 export type RunStageList = Schemas['internal_infra_http_handler.RunStageListResponse']

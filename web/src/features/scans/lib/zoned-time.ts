@@ -43,7 +43,7 @@ function partsIn(instant: Date, timeZone: string) {
 }
 
 /** Offset of timeZone from UTC at instant, in milliseconds. */
-function offsetAt(instant: Date, timeZone: string): number {
+export function offsetAt(instant: Date, timeZone: string): number {
   const p = partsIn(instant, timeZone)
   const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
   return asUtc - Math.floor(instant.getTime() / 1000) * 1000
