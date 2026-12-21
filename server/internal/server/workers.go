@@ -462,10 +462,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	jobRecovery := controller.NewJobRecoveryController(
 		repos.Command,
 		&controller.JobRecoveryControllerConfig{
-			Interval:              60 * time.Second,
-			StuckThresholdMinutes: 30,
-			MaxRetries:            commanddom.MaxDispatchAttempts,
-			Logger:                log.With("controller", "job-recovery"),
+			Interval:      60 * time.Second,
+			LeaseDuration: commanddom.ClampLeaseDuration(cfg.SensorConfig.CommandLease),
+			MaxRetries:    commanddom.MaxDispatchAttempts,
+			Logger:        log.With("controller", "job-recovery"),
 		},
 	)
 	// A poison command (dispatch attempts exhausted) fails its workflow step.

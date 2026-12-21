@@ -855,6 +855,10 @@ func (m *mockAccessControlRepo) GetPrimaryUserOwnersByAssetIDs(_ context.Context
 	return map[shared.ID]shared.ID{}, nil
 }
 
+func (m *mockAccessControlRepo) GetAssigneeChainsByAssetIDs(_ context.Context, _ shared.ID, _ []shared.ID) (map[shared.ID]accesscontrol.AssigneeChain, error) {
+	return map[shared.ID]accesscontrol.AssigneeChain{}, nil
+}
+
 func (m *mockAccessControlRepo) FilterAssetsOwnedByUser(_ context.Context, _, _ shared.ID, _ []shared.ID) (map[shared.ID]bool, error) {
 	return map[shared.ID]bool{}, nil
 }

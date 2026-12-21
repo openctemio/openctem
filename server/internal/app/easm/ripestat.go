@@ -42,7 +42,7 @@ type RIPEstat struct {
 
 // NewRIPEstat creates the client with the SSRF-guarded transport.
 func NewRIPEstat() *RIPEstat {
-	return &RIPEstat{client: httpsec.SafeHTTPClient(ripestatTimeout), base: ripestatBase, wait: ripestatInterval}
+	return &RIPEstat{client: httpsec.SafeHTTPClient(ripestatTimeout, httpsec.ForClass(httpsec.ClassPublicData), httpsec.PlatformChosen()), base: ripestatBase, wait: ripestatInterval}
 }
 
 // newRIPEstatForTest points the client at a test server without the guard or
