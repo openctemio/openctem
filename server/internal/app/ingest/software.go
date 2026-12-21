@@ -169,7 +169,15 @@ func (s *Service) resolveSoftware(ctx context.Context, tenantID shared.ID, work 
 // softwareObservations reads every product a CTIS asset says it runs.
 func softwareObservations(a *ctis.Asset) []software.Observation {
 	out := make([]software.Observation, 0, len(a.Technologies)+3)
-	for _, t := range a.Technologies {
+	techs := reportTechnologies(a)
+	for _, rt := range techs {
+		if rt.os != nil {
+			if o, ok := osObservation(rt); ok {
+				out = append(out, o)
+			}
+			continue
+		}
+		t := rt.Technology
 		// A detection is a component only when it names a real product
 		// with a version or CPE, or a curated public product whose version
 		// is hidden (RFC-112, IsSoftwareCandidate); the rest stay asset
@@ -208,8 +216,11 @@ func softwareObservations(a *ctis.Asset) []software.Observation {
 			out = append(out, software.Observation{Name: strings.TrimSpace(v), Source: software.SourceService, Evidence: v})
 		}
 	}
-	if a.IdentityHints != nil && a.IdentityHints.OSCPE != "" {
-		out = append(out, software.Observation{CPE: a.IdentityHints.OSCPE, Source: software.SourceOS, Evidence: a.IdentityHints.OSCPE})
+	// The operating system CPE hint no reading took up.
+	for _, rt := range osHintComponents(a, techs) {
+		if o, ok := osObservation(rt); ok {
+			out = append(out, o)
+		}
 	}
 	return out
 }

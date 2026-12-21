@@ -205,7 +205,21 @@ function SoftwareRow({ item, assetId }: { item: AssetSoftwareResponse; assetId: 
                 {item.qualifier}
               </Badge>
             )}
-            {item.known ? (
+            {item.vendor_updates ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Badge variant="outline" tabIndex={0}>
+                    {t('assets.software.vendorUpdates', 'Vendor build')}
+                  </Badge>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs text-xs">
+                  {t(
+                    'assets.software.vendorUpdatesHint',
+                    'An operating system build: its vendor ships fixes without changing this version, so the version cannot tell which CVEs apply. The scanner’s own checks and the vendor’s advisories report them.'
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            ) : item.known ? (
               <Badge variant="secondary">{t('assets.software.cpeMatched', 'CPE matched')}</Badge>
             ) : (
               <Tooltip>
@@ -253,9 +267,11 @@ function SoftwareRow({ item, assetId }: { item: AssetSoftwareResponse; assetId: 
         >
           {counts.length === 0 ? (
             <span className="text-xs text-muted-foreground">
-              {item.known
-                ? t('assets.software.noCves', 'No CVEs')
-                : t('assets.software.notChecked', 'Not checked')}
+              {item.vendor_updates
+                ? t('assets.software.fromScannerChecks', 'From scanner checks')
+                : item.known
+                  ? t('assets.software.noCves', 'No CVEs')
+                  : t('assets.software.notChecked', 'Not checked')}
             </span>
           ) : (
             counts.map(({ severity, count }) => (

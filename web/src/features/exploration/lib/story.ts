@@ -120,8 +120,7 @@ export function hiddenHint(t: TFn, kind: StoryStepKind): string {
 export function stepHref(step: StoryStep): string | undefined {
   if (step.hidden) return undefined
   if (step.asset?.id && !step.asset.subject) return assetDetailHref(step.asset.id)
-  if (step.scope_entry?.pattern)
-    return `/scope?tab=in&q=${encodeURIComponent(step.scope_entry.pattern)}`
+  if (step.scope_entry?.pattern) return `/scope?q=${encodeURIComponent(step.scope_entry.pattern)}`
   if (step.scan?.run_id) return `/scans/runs?run=${encodeURIComponent(step.scan.run_id)}`
   return undefined
 }
