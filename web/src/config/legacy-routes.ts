@@ -170,6 +170,10 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     destination: '/pentest/campaigns/:id',
     permanent: true,
   },
+  // One Campaigns page lists every kind: the old list pages land on it,
+  // filtered to their kind (the campaign pages keep their URLs).
+  { source: '/pentest/campaigns', destination: '/campaigns?kind=test', permanent: true },
+  { source: '/remediation/campaigns', destination: '/campaigns?kind=fix', permanent: true },
   {
     source: '/pentest/findings/:id((?!new$)[^/]+)',
     destination: '/findings/:id',
@@ -273,7 +277,7 @@ export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
 export const SECTION_PARENT_REDIRECTS: LegacyRouteRedirect[] = [
   { source: '/settings/scanning', destination: '/settings', permanent: true },
   { source: '/insights', destination: '/insights/executive', permanent: true },
-  { source: '/pentest', destination: '/pentest/campaigns', permanent: true },
+  { source: '/pentest', destination: '/campaigns?kind=test', permanent: true },
   { source: '/about', destination: '/about/licenses', permanent: true },
 ]
 

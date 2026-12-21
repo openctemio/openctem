@@ -207,7 +207,7 @@ export default function ValidationOverviewPage() {
               'In planning or in progress.'
             ),
             action: t('validation.overview.waiting.campaigns.action', 'Open campaigns'),
-            href: '/pentest/campaigns',
+            href: '/campaigns?kind=test',
           },
         ]
       : []),
@@ -215,7 +215,7 @@ export default function ValidationOverviewPage() {
 
   const starts: StartLink[] = [
     pentestOn && {
-      href: '/pentest/campaigns',
+      href: '/campaigns?kind=test',
       label: t('validation.overview.start.pentest', 'Pentest campaigns'),
     },
     simOn && {

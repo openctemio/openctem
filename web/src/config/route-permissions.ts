@@ -333,6 +333,10 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // caller's campaign membership, so a role without the module-wide
   // validation:read (a vendor tester, a campaign client) still reaches the
   // campaigns it is a member of.
+  // The Campaigns list (/campaigns) has no entry here on purpose: it needs
+  // either pentest:campaigns:read or findings:remediation:read (one route
+  // permission cannot say "either"), the API reads each kind under its own
+  // rule and answers 403 with neither, and the page shows the no-access state.
   '/pentest/**': {
     permission: Permission.PentestCampaignsRead,
     module: Module.Pentest,
