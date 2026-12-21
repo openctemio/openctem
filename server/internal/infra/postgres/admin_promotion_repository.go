@@ -62,6 +62,24 @@ func (r *AdminPromotionRepository) GetPendingForUser(ctx context.Context, userID
 	return scanAdminPromotionWithRequester(row)
 }
 
+// PendingExpiryForUser returns when the account's open promotion ends (nil:
+// none). It runs with every session bootstrap: one column of one row, found
+// by the partial unique index admin_promotions_one_pending.
+func (r *AdminPromotionRepository) PendingExpiryForUser(ctx context.Context, userID shared.ID, now time.Time) (*time.Time, error) {
+	var at time.Time
+	err := r.db.QueryRowContext(ctx, `
+		SELECT expires_at FROM admin_promotions
+		WHERE user_id = $1 AND status = 'pending' AND expires_at > $2`,
+		userID.String(), now).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read pending admin promotion: %w", err)
+	}
+	return &at, nil
+}
+
 // GetPendingByToken returns the open promotion of userID with this token hash.
 func (r *AdminPromotionRepository) GetPendingByToken(ctx context.Context, tokenHash string, userID shared.ID, now time.Time) (*admin.Promotion, error) {
 	if tokenHash == "" {

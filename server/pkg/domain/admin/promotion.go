@@ -56,6 +56,9 @@ type PromotionRepository interface {
 	// GetPendingForUser returns the account's pending, unexpired promotion
 	// (ErrPromotionNotFound when none).
 	GetPendingForUser(ctx context.Context, userID shared.ID, now time.Time) (*Promotion, error)
+	// PendingExpiryForUser returns when the account's pending, unexpired
+	// promotion ends (nil when none): all the app's notice needs.
+	PendingExpiryForUser(ctx context.Context, userID shared.ID, now time.Time) (*time.Time, error)
 	// GetPendingByToken returns the pending, unexpired promotion with this
 	// token hash that belongs to userID (ErrPromotionNotFound otherwise).
 	GetPendingByToken(ctx context.Context, tokenHash string, userID shared.ID, now time.Time) (*Promotion, error)

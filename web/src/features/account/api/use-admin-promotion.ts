@@ -8,6 +8,8 @@
 
 import useSWR from 'swr'
 import { get, post } from '@/lib/api/client'
+import { userEndpoints } from '@/lib/api/endpoints'
+import { accountMutate, mutate } from '@/lib/swr-mutate'
 import { useBootstrapPending } from '@/context/bootstrap-provider'
 
 export interface AdminPromotionPending {
@@ -29,10 +31,18 @@ export function useAdminPromotion(enabled = true) {
   return { pending: data?.pending ?? null, error, isLoading, mutate }
 }
 
-export function acceptAdminPromotion(token: string, code: string) {
-  return post<void>(`${ADMIN_PROMOTION_ENDPOINT}/accept`, { token, code })
+/** After an answer the profile no longer says a promotion waits (the shell notice). */
+function refreshProfile() {
+  void mutate(userEndpoints.me())
+  void accountMutate(userEndpoints.me())
 }
 
-export function declineAdminPromotion(token: string) {
-  return post<void>(`${ADMIN_PROMOTION_ENDPOINT}/decline`, { token })
+export async function acceptAdminPromotion(token: string, code: string) {
+  await post<void>(`${ADMIN_PROMOTION_ENDPOINT}/accept`, { token, code })
+  refreshProfile()
+}
+
+export async function declineAdminPromotion(token: string) {
+  await post<void>(`${ADMIN_PROMOTION_ENDPOINT}/decline`, { token })
+  refreshProfile()
 }

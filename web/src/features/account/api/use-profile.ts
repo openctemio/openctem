@@ -17,14 +17,15 @@ import { SWR_REFERENCE } from '@/lib/swr-config'
 // ============================================
 
 /**
- * Hook to fetch current user's profile
+ * Hook to fetch current user's profile. `enabled: false` skips the read
+ * while the browser has no session that can make it yet.
  */
-export function useProfile() {
+export function useProfile(enabled = true) {
   // Inside the app shell the session bootstrap carries the profile and seeds
   // this key (context/bootstrap-session.ts): wait for it, then read the cache.
   const bootstrapPending = useBootstrapPending()
   const { data, error, isLoading, mutate } = useSWR<UserProfile>(
-    bootstrapPending ? null : userEndpoints.me(),
+    bootstrapPending || !enabled ? null : userEndpoints.me(),
     (url: string) => get<UserProfile>(url),
     {
       ...SWR_REFERENCE,

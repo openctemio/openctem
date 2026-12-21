@@ -676,7 +676,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Core
 		Asset:  assetHandler,
 		Tenant: tenantHandler,
-		User:   newUserHandler(svc, repos, v, log),
+		User:   newUserHandler(svc, repos, adminConsoleSvc, v, log),
 		Audit:  handler.NewAuditHandler(svc.Audit, v, log).SetDataScope(svc.DataScope),
 
 		// Assets & Components
@@ -2540,8 +2540,9 @@ func byIDGuardAsserter(svc *Services) middleware.DataScopeAsserter {
 }
 
 // newUserHandler builds the user handler with self-service account deletion.
-func newUserHandler(svc *Services, repos *Repositories, v *validator.Validator, log *logger.Logger) *handler.UserHandler {
+func newUserHandler(svc *Services, repos *Repositories, console *adminconsole.Service, v *validator.Validator, log *logger.Logger) *handler.UserHandler {
 	h := handler.NewUserHandler(svc.User, svc.Tenant, v, log)
+	h.SetAdminPromotionExpiry(console.PendingPromotionExpiry)
 	if svc.AccountDeletion != nil {
 		h.SetAccountDeletion(svc.AccountDeletion)
 	}

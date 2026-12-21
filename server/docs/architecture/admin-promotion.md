@@ -42,8 +42,10 @@ account that already exists. It is never weaker than the dedicated path.
    (`/admin-promotion#token=...` on the main site; the token sits in the
    fragment, which never reaches a server log) and writes
    `console.admin_promotion_requested` (high).
-4. The person sees a banner in the app (`GET /api/v1/me/admin-promotion`)
-   and the e-mail. On `/admin-promotion` they must be signed in to that
+4. The person sees a notice in the app and the e-mail. The profile
+   (`GET /api/v1/users/me`, also in the session bootstrap) carries
+   `admin_promotion_expires_at` while one waits, so the notice costs no request of its own; it
+   says only that an answer is waited for, never a role the account holds. On `/admin-promotion` they must be signed in to that
    account, then accept with a fresh authenticator code:
    `POST /api/v1/me/admin-promotion/accept` `{token, code}`. A password, a
    recovery code or the step-up window does not do. The token must match a
@@ -52,8 +54,8 @@ account that already exists. It is never weaker than the dedicated path.
    would treat as an expired session) and counts toward the account lockout.
    The page opens without a session: it moves the token from the fragment to
    the tab's sessionStorage, removes the fragment, and offers to sign in, so
-   the token survives the trip to `/login` and back. The banner's read never
-   writes.
+   the token survives the trip to `/login` and back. Reading the page or
+   the profile never writes.
 5. On acceptance the conditions are checked again and the row moves to
    `accepted` in one conditional update (`console.admin_promotion_accepted`,
    high). The main site never writes `admin_users`: on a split deployment
@@ -68,7 +70,7 @@ account that already exists. It is never weaker than the dedicated path.
    /api/v1/admin/administrators/promotions/{id}`, step-up) are audited too.
 6. Expired promotions are marked `expired` and audited
    (`console.admin_promotion_expired`, high) by the sweep that runs at the
-   start of every promotion call except the banner's read; an expired row can never be accepted
+   start of every promotion call except a read; an expired row can never be accepted
    because acceptance checks `expires_at` in the same statement.
 7. Every step (request, accept, decline, cancel, expiry) tells the other
    administrators (roster notice).

@@ -59,6 +59,17 @@ func (f *fakePromotions) GetPendingForUser(_ context.Context, userID shared.ID, 
 	return nil, admin.ErrPromotionNotFound
 }
 
+func (f *fakePromotions) PendingExpiryForUser(ctx context.Context, userID shared.ID, now time.Time) (*time.Time, error) {
+	p, err := f.GetPendingForUser(ctx, userID, now)
+	if errors.Is(err, admin.ErrPromotionNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p.ExpiresAt, nil
+}
+
 func (f *fakePromotions) GetPendingByToken(_ context.Context, hash string, userID shared.ID, now time.Time) (*admin.Promotion, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

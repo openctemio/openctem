@@ -21,6 +21,8 @@ export interface UserProfile {
   auth_provider: 'local' | 'google' | 'github' | 'microsoft' | 'oidc' | 'saml'
   /** The saved preferences (the one source of truth for theme and language). */
   preferences?: { theme?: string; language?: string }
+  /** When the request to become a platform administrator that waits for this account's answer ends. */
+  admin_promotion_expires_at?: string
 }
 
 export interface UpdateProfileInput {

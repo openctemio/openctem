@@ -274,6 +274,16 @@ func (s *Service) PendingPromotionForUser(ctx context.Context, userID shared.ID)
 	return s.promotions.GetPendingForUser(ctx, userID, s.now())
 }
 
+// PendingPromotionExpiry is when the account's own waiting promotion ends
+// (nil: nothing waits). It is all the app's notice needs, so the session
+// bootstrap carries no role, requester or token.
+func (s *Service) PendingPromotionExpiry(ctx context.Context, userID shared.ID) (*time.Time, error) {
+	if s.promotions == nil {
+		return nil, nil // promotions are not set up here, so nothing waits
+	}
+	return s.promotions.PendingExpiryForUser(ctx, userID, s.now())
+}
+
 // AcceptPromotion is the account's yes, on the main site. The token must be
 // the e-mailed one of a waiting promotion of this very account (anything else
 // is admin.ErrPromotionNotFound), the account must still meet every

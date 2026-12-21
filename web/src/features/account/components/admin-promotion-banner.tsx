@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
-import { useAdminPromotion } from '../api/use-admin-promotion'
+import { useProfile } from '../api/use-profile'
 import { ADMIN_PROMOTION_PAGE } from '../lib/admin-promotion-token'
 
 /**
@@ -28,8 +28,10 @@ export function AdminPromotionBanner({
 }) {
   const { t } = useTranslation()
   const pathname = usePathname()
-  const { pending } = useAdminPromotion(enabled)
-  if (!pending || pathname === ADMIN_PROMOTION_PAGE) return null
+  // The profile says so (the session bootstrap in the app shell, GET /users/me
+  // in the account area), so the notice costs no request of its own.
+  const { profile } = useProfile(enabled)
+  if (!profile?.admin_promotion_expires_at || pathname === ADMIN_PROMOTION_PAGE) return null
 
   return (
     <Alert data-testid="admin-promotion-banner" className={className}>
