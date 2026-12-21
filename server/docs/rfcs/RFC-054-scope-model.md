@@ -787,7 +787,7 @@ scope target covers and no exclusion removes:
 `inventory_excluded` is the internet-facing inventory an active, approved,
 unexpired exclusion removes (covered by an entry or not);
 `inventory_not_covered` is the rest that no active entry covers: found, but
-neither in nor out of scope (the Scope page's "Found but unknown"). Both use
+neither in nor out of scope (the Scope page's "Not decided" view, `/scope?view=undecided`). Both use
 the same data scope as the other inventory counts.
 
 ## 7. Approvals and notification (S3)

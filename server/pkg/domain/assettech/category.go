@@ -18,7 +18,11 @@ const (
 	CategoryWAF            Category = "waf"     // WAF or security service
 	CategoryAnalytics      Category = "analytics"
 	CategorySecurityHeader Category = "security_header"
-	CategoryOther          Category = "other"
+	// CategoryOperatingSystem: the system (distribution or edition) and the
+	// kernel an asset runs, from an operating system reading
+	// (software.ParseOS).
+	CategoryOperatingSystem Category = "operating_system"
+	CategoryOther           Category = "other"
 )
 
 // AllCategories lists the categories in display order.
@@ -26,7 +30,7 @@ func AllCategories() []Category {
 	return []Category{
 		CategoryWebServer, CategoryFramework, CategoryLanguage, CategoryJSLibrary,
 		CategoryCDN, CategoryHosting, CategoryWAF, CategoryAnalytics,
-		CategorySecurityHeader, CategoryOther,
+		CategorySecurityHeader, CategoryOperatingSystem, CategoryOther,
 	}
 }
 
@@ -132,6 +136,7 @@ var toolCategoryMap = func() map[string]Category {
 		"live chat", "rum", "customer data platform", "a/b testing", "retargeting", "affiliate programs",
 		"crm", "surveys", "cookie compliance", "personalisation", "segmentation", "heatmaps", "marketing")
 	add(CategorySecurityHeader, "security header", "security headers", "http security header")
+	add(CategoryOperatingSystem, "operating system", "operating systems", "os")
 	return m
 }()
 
@@ -211,3 +216,14 @@ var curatedNames = func() map[string]Category {
 		"DataTables", "Flickity", "Glide.js", "Splide", "PhotoSwipe", "Google Font API", "Bootstrap Icons")
 	return m
 }()
+
+// IsOperatingSystem reports whether a tool files a detection as an operating
+// system reading ("operating-system", "Operating systems", "os").
+func IsOperatingSystem(toolCategories []string) bool {
+	for _, tc := range toolCategories {
+		if toolCategoryMap[normCategory(tc)] == CategoryOperatingSystem {
+			return true
+		}
+	}
+	return false
+}

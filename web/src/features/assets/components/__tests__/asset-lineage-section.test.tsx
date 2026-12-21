@@ -104,7 +104,7 @@ describe('AssetLineageSection', () => {
     expect(items).toHaveLength(4)
     expect(within(items[0]).getByRole('link', { name: '*.example.com' })).toHaveAttribute(
       'href',
-      '/scope?tab=in&q=*.example.com'
+      '/scope?q=*.example.com'
     )
     expect(within(items[1]).getByRole('link', { name: 'example.com' })).toHaveAttribute(
       'href',

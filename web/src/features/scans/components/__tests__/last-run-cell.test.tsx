@@ -102,10 +102,7 @@ describe('BlockedRunHint', () => {
     const { BlockedRunHint } = await import('../last-run-cell')
     render(<BlockedRunHint run={{ status: 'blocked', refusal_code: 'ALL_TARGETS_UNCONFIRMED' }} />)
     expect(screen.getByText(/No target is authorized for active scanning/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Review scope' })).toHaveAttribute(
-      'href',
-      '/scope?tab=in'
-    )
+    expect(screen.getByRole('link', { name: 'Review scope' })).toHaveAttribute('href', '/scope')
   })
 
   it('reads a generic line for a code without a translation, with no link', async () => {
