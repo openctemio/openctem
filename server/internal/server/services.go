@@ -2310,6 +2310,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetAssetRouteResolver(assetRoutes)
 	// Inbound status changes are recorded with the integration as the actor.
 	s.JiraSync.SetActivityRecorder(s.FindingActivity)
+	// Comments (when the project's profile imports them) and status changes
+	// of a linked issue are copied into its findings' timelines.
+	if deps.DB != nil {
+		s.JiraSync.SetTrackerHistoryStore(postgres.NewTrackerHistoryRepository(&postgres.DB{DB: deps.DB}))
+	}
 	// Inbound status changes go through the finding service rules (transition
 	// map, gates, "mark fixed" with proof of fix) for every finding linked to
 	// the issue; refusals are commented back once per window (all replicas).
