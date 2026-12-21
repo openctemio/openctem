@@ -45,6 +45,17 @@ type CreateAPIKeyRequest struct {
 	Scopes        []string `json:"scopes" validate:"max=50"`
 	RateLimit     int      `json:"rate_limit" validate:"min=0,max=100000"`
 	ExpiresInDays int      `json:"expires_in_days" validate:"required,min=1,max=365"`
+	// Access is "read" (default) or "import". Only a service account's key
+	// can be "import": it may only send finding uploads and read their
+	// result, carries fixed rights (send no scopes), and only an owner or
+	// administrator creates one.
+	Access string `json:"access,omitempty" validate:"omitempty,oneof=read import"`
+	// ImportAssetGroupID optionally limits an import key to the assets of
+	// one asset group.
+	ImportAssetGroupID string `json:"import_asset_group_id,omitempty" validate:"omitempty,uuid"`
+	// ImportFormat optionally limits an import key to one upload format (a
+	// format name such as ctis or sarif, or mapping:<name>).
+	ImportFormat string `json:"import_format,omitempty" validate:"max=200"`
 }
 
 // APIKeyResponse represents an API key in the response.
@@ -74,6 +85,11 @@ type APIKeyResponse struct {
 	// the key belongs to; set by the list only.
 	OwnerName string `json:"owner_name,omitempty"`
 	OwnerKind string `json:"owner_kind,omitempty"`
+	// Access is "read" (read-only) or "import" (finding uploads only).
+	Access string `json:"access"`
+	// ImportAssetGroupID and ImportFormat are an import key's limits.
+	ImportAssetGroupID string `json:"import_asset_group_id,omitempty"`
+	ImportFormat       string `json:"import_format,omitempty"`
 }
 
 // CreateAPIKeyResponse includes the plaintext key (only shown once).
@@ -109,6 +125,11 @@ func (h *APIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		RateLimit:     req.RateLimit,
 		ExpiresInDays: req.ExpiresInDays,
 		CreatedBy:     userID,
+		// Passed through so that asking for an import key here is refused
+		// (only a service account's key can be one), never silently read-only.
+		Access:             req.Access,
+		ImportAssetGroupID: req.ImportAssetGroupID,
+		ImportFormat:       req.ImportFormat,
 		// A key may only carry scopes its creator holds (owner/admin bypass
 		// via the same HasPermission check the route gates use).
 		CallerHolds: func(scope string) bool {
@@ -357,7 +378,12 @@ func toAPIKeyResponse(ctx context.Context, k *apikeydom.APIKey) APIKeyResponse {
 		CreatedAt:   k.CreatedAt(),
 		UpdatedAt:   k.UpdatedAt(),
 		RevokedAt:   k.RevokedAt(),
+		Access:      string(k.Access()),
 	}
+	if g := k.ImportAssetGroupID(); g != nil {
+		resp.ImportAssetGroupID = g.String()
+	}
+	resp.ImportFormat = k.ImportFormat()
 
 	if middleware.IsAdmin(ctx) {
 		resp.LastUsedIP = k.LastUsedIP()

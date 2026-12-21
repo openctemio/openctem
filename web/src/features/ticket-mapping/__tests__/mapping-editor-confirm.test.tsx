@@ -121,7 +121,7 @@ describe('MappingEditor confirmations', () => {
     await user.click(screen.getByRole('switch'))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Turn off dry run for "Security tasks"?')
-    expect(dialog).toHaveTextContent('writes to Jira')
+    expect(dialog).toHaveTextContent("with this mapping's fields instead of the built-in ones")
     expect(api.setDryRun).not.toHaveBeenCalled()
     await user.click(within(dialog).getByRole('button', { name: 'Turn off dry run' }))
     await waitFor(() => expect(api.setDryRun).toHaveBeenCalledWith('mp1', false))

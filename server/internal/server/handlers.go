@@ -2020,6 +2020,9 @@ func newFindingImportHandler(cfg *config.Config, repos *Repositories, svc *Servi
 	if svc.ImportMapping != nil {
 		h.SetMappingResolver(svc.ImportMapping)
 	}
+	if repos.AssetGroup != nil {
+		h.SetImportGroups(repos.AssetGroup)
+	}
 	return h
 }
 
@@ -2075,7 +2078,13 @@ func newFindingImportService(cfg *config.Config, repos *Repositories, svc *Servi
 		audit = svc.Audit
 	}
 	if svc.IngestQueue != nil && svc.DataScope != nil {
-		imp.SetQueue(svc.IngestQueue, findingimport.DataScopeResolver(svc.DataScope), audit)
+		// An import-only API key imports with its own scope (none, or its
+		// asset group); every other upload with the uploader's data scope.
+		var groups findingimport.GroupAssetFilter
+		if repos.AssetGroup != nil {
+			groups = repos.AssetGroup
+		}
+		imp.SetQueue(svc.IngestQueue, findingimport.WithImportKeys(findingimport.DataScopeResolver(svc.DataScope), groups), audit)
 		// The worker re-reads the uploader's membership before importing.
 		imp.SetMembers(repos.Tenant)
 		// ... and the upload's API key and the findings:approve right.

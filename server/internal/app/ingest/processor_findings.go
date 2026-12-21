@@ -1376,6 +1376,10 @@ func (p *FindingProcessor) buildFinding(
 	if report.Tool != nil || reportCapability(report) != "" {
 		source = findingTechnique(report, ctisFinding)
 	}
+	bounty, isBounty := uploadedBountyReport(ctx, ctisFinding)
+	if isBounty {
+		source = vulnerability.FindingSourceBugBounty
+	}
 	if report.Tool != nil {
 		toolName = report.Tool.Name
 		toolVersion = report.Tool.Version
@@ -1406,6 +1410,13 @@ func (p *FindingProcessor) buildFinding(
 	// Set core identifiers
 	f.SetFingerprint(fp)
 	f.MarkIngestV1Key() // a version-2 identity applied later replaces it
+	if isBounty {
+		if err := f.SetBountyReport(bounty, time.Now()); err != nil {
+			// The importer validated the object already; a value it let
+			// through and the domain refuses stays source data only.
+			p.logger.Warn("bounty report object refused", "error", logger.SanitizeError(err))
+		}
+	}
 	f.SetSensorID(sensorID)
 	f.SetScanID(reportIDOf(ctx))
 	if tech := findingClaimedTechnique(ctisFinding); tech != "" {

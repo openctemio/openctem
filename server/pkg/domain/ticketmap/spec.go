@@ -187,8 +187,10 @@ type Spec struct {
 
 // Limits keep a stored spec bounded.
 const (
-	MaxRows          = 60
-	MaxValueMapSize  = 100
+	MaxRows = 60
+	// MaxValueMapSize fits a code and a name for each of the up to 500
+	// options kept per field (a coded system list).
+	MaxValueMapSize  = 1000
 	MaxTemplateRunes = 4000
 	MaxConstRunes    = 1000
 	MaxStatusEntries = 60
