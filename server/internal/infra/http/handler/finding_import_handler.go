@@ -315,6 +315,7 @@ func (h *FindingImportHandler) Import(w http.ResponseWriter, r *http.Request) { 
 		TenantID:   tid,
 		DryRun:     parseBool(q.Get("dry_run")),
 		CanApprove: middleware.HasPermission(r.Context(), permission.FindingsApprove.String()),
+		CanTriage:  middleware.HasPermission(r.Context(), permission.FindingsTriage.String()),
 		SessionID:  shared.NewID().String(),
 	}
 	req.Actor = actor

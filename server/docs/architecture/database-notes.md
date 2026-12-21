@@ -117,9 +117,15 @@ Provider is detected from asset identifier patterns:
 
 Valid values (constraint `chk_findings_source`): `sast`, `dast`, `sca`,
 `secret`, `iac`, `container`, `cspm`, `easm`, `va`, `rasp`, `waf`, `siem`,
-`manual`, `pentest`, `bug_bounty`, `red_team`, `external`, `threat_intel`,
-`vendor`, `sarif`, `api`, and the legacy alias `sca_tool`. `source` is the
-**technique**, not the channel (see [ADR-004](decisions/004-finding-provenance.md)).
+`manual`, `pentest`, `bug_bounty`, `red_team`, `audit`, `incident`,
+`external`, `threat_intel`, `vendor`, `sarif`, and the legacy alias `sca_tool`.
+`source` is the **technique**, not the channel (see
+[ADR-004](decisions/004-finding-provenance.md)).
+
+A person owns the findings of `manual`, `pentest`, `bug_bounty`, `red_team`,
+`audit` and `incident` (`FindingSource.IsPersonOwned`,
+`vulnerability.PersonOwnedSourcesSQL`): no scan, coverage claim, source
+retirement, suppression rule or VEX statement closes them.
 
 ---
 
