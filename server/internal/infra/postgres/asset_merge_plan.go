@@ -31,6 +31,9 @@ type mergeKey struct {
 // mergeColUserID is the person column of the per-person keys below.
 const mergeColUserID = "user_id"
 
+// mergeColKind is the entry kind column of the tracker history key.
+const mergeColKind = "kind"
+
 // mergeRef is one column that references assets.id.
 type mergeRef struct {
 	table  string

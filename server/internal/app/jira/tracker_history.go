@@ -267,7 +267,7 @@ func parseJiraTime(v string) (time.Time, error) {
 			return t, nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("unrecognised time %q", safetext.SingleLine(v, 40))
+	return time.Time{}, fmt.Errorf("unrecognized time %q", safetext.SingleLine(v, 40))
 }
 
 // importStatus records one status move of the issue on each finding.

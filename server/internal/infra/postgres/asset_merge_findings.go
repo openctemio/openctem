@@ -80,7 +80,7 @@ var findingMergeRefs = []mergeRef{
 	// Copied tracker history keys follow the finding; a key the survivor
 	// already has is dropped (its timeline entry moves with the activities).
 	{table: "tracker_history_imports", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
-		keys: []mergeKey{{cols: []string{"integration_id", "kind", "external_id"}}}},
+		keys: []mergeKey{{cols: []string{"integration_id", mergeColKind, "external_id"}}}},
 	// Watchers follow the finding; a person who already has a row on the
 	// survivor keeps that one (an unsubscribe on the survivor wins).
 	{table: "work_item_subscriptions", column: "finding_id", tenantCol: "tenant_id", idCol: "id",
