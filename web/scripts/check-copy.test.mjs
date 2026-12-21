@@ -135,6 +135,7 @@ describe('checkValueV2 (UI rules v2)', () => {
     ['x.toast.createFailed', 'Could not create the rule. Check the name and try again.'],
     ['x.saving', 'Saving…'],
     ['auditLog.export.title', 'Export the audit log'],
+    ['confirm.audited.tip', 'Recorded in the audit log with your name and the time.'],
     ['auth.stepUp.description', 'Verify it is you to continue.'],
     ['x.body', 'Use a range, e.g. 10.0.0.0/8.'],
   ])('%s %j is fine', (key, value) => {

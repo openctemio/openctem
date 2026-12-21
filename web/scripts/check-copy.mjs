@@ -278,7 +278,7 @@ export function checkValueV2(key, value, dict = {}) {
   if (PLEASE.test(v)) out.push('please')
   if (FAILED_TO.test(v)) out.push('failedTo')
   if (v.includes('...')) out.push('threedots')
-  if (words >= 10 && !/^auditLog\./.test(key) && AUDIT_LINE.test(v)) out.push('auditline')
+  if (words >= 10 && !/^(auditLog\.|confirm\.audited\.)/.test(key) && AUDIT_LINE.test(v)) out.push('auditline')
   if (words >= 6 && !VERIFY_KEYS.test(key) && VERIFY_LINE.test(v)) out.push('verifyline')
   if (restates(key, v, dict)) out.push('restates')
   if (['button', 'label', 'title'].includes(role) && JARGON.test(v)) out.push('jargon')

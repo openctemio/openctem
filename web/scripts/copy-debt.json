@@ -74,7 +74,7 @@
     "failedTo": 4,
     "jargon": 4,
     "length": 33,
-    "sentences": 25,
+    "sentences": 24,
     "threedots": 1,
     "viLength": 3
   },
@@ -121,13 +121,13 @@
     "viLength": 1
   },
   "confirm": {
-    "auditline": 7,
+    "auditline": 6,
     "failedTo": 2,
     "jargon": 2,
-    "length": 103,
+    "length": 101,
     "notjust": 2,
     "restates": 1,
-    "sentences": 161,
+    "sentences": 160,
     "verifyline": 9,
     "viLength": 3
   },
@@ -512,7 +512,7 @@
   "ticketingIntegration": {
     "clauses": 1,
     "emdash": 2,
-    "failedTo": 7,
+    "failedTo": 6,
     "length": 3,
     "sentences": 6,
     "threedots": 2

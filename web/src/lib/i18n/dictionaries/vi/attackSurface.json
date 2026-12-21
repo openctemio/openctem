@@ -935,7 +935,7 @@
   "attackSurface.web.sheet.firstSeen": "Thấy lần đầu",
   "attackSurface.web.sheet.foundBy": "Tìm thấy bởi",
   "attackSurface.web.sheet.ignore": "Bỏ qua",
-  "attackSurface.web.sheet.ignoreDesc": "Điểm cuối rời khỏi danh sách và số đếm. Có thể khôi phục bất cứ lúc nào.",
+  "attackSurface.web.sheet.ignoreDesc": "Điểm cuối rời khỏi danh sách và số đếm cho đến khi bạn khôi phục.",
   "attackSurface.web.sheet.ignoreTitle": "Bỏ qua điểm cuối này?",
   "attackSurface.web.sheet.ignored": "Đã bỏ qua điểm cuối",
   "attackSurface.web.sheet.kind": "Loại",
