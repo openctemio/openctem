@@ -1416,7 +1416,7 @@
   "assets.software.source.technology": "Technology detection",
   "assets.software.stale": "Not seen for 30 days",
   "assets.software.vendorUpdates": "Vendor build",
-  "assets.software.vendorUpdatesHint": "An operating system build: its vendor ships fixes without changing this version, so the version cannot tell which CVEs apply. The scanner’s own checks and the vendor’s advisories report them.",
+  "assets.software.vendorUpdatesHint": "The version cannot tell which CVEs apply; scanner checks and vendor advisories do.",
   "assets.software.versionUnknown": "version unknown",
   "assets.software.viewComponents": "View components",
   "assets.suggestions.approve": "Approve",

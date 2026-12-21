@@ -56,7 +56,7 @@
   "crownJewels.loadError": "crown jewels",
   "crownJewels.mark.action": "Mark as crown jewel",
   "crownJewels.mark.confirm": "Mark",
-  "crownJewels.mark.desc": "Its findings get a higher priority and show first. Active scans on it may need approval under your scan rules.",
+  "crownJewels.mark.desc": "Its findings get a higher priority, and active scans on it may need approval under your scan rules.",
   "crownJewels.mark.reason": "Why it matters",
   "crownJewels.mark.title": "Mark \"{name}\" as a crown jewel?",
   "crownJewels.metric.exposed": "Internet-exposed",

@@ -1416,7 +1416,7 @@
   "assets.software.source.technology": "Nhận diện công nghệ",
   "assets.software.stale": "Không thấy trong 30 ngày",
   "assets.software.vendorUpdates": "Bản dựng của nhà cung cấp",
-  "assets.software.vendorUpdatesHint": "Một bản dựng hệ điều hành: nhà cung cấp vá lỗi mà không đổi phiên bản này, nên phiên bản không cho biết CVE nào còn áp dụng. Các kiểm tra của công cụ quét và bản tin của nhà cung cấp sẽ báo chúng.",
+  "assets.software.vendorUpdatesHint": "Phiên bản không cho biết CVE nào áp dụng; kiểm tra của công cụ quét và khuyến cáo của nhà cung cấp thì có.",
   "assets.software.versionUnknown": "không rõ phiên bản",
   "assets.software.viewComponents": "Xem thành phần",
   "assets.suggestions.approve": "Duyệt",
