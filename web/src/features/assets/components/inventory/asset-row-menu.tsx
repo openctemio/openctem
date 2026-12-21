@@ -1,6 +1,6 @@
 'use client'
 
-import { ExternalLink, MoreHorizontal, Pencil, ScanSearch, Trash2 } from 'lucide-react'
+import { Crown, ExternalLink, MoreHorizontal, Pencil, ScanSearch, Trash2 } from 'lucide-react'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
@@ -20,6 +20,8 @@ interface AssetRowMenuProps {
   size?: 'icon-sm' | 'icon'
   /** Open the edit form; absent without assets:write. */
   onEdit?: (asset: Asset) => void
+  /** Mark as crown jewel or remove from crown jewels; absent without assets:write. */
+  onToggleCrownJewel?: (asset: Asset) => void
   /** Ask to delete; absent without assets:delete. */
   onDelete?: (asset: Asset) => void
   /** Offer "Is it in scope?" (a scannable type, and the caller may run the scope check). */
@@ -30,7 +32,7 @@ interface AssetRowMenuProps {
  * An asset's action menu. The table row and the phone card render this one
  * component, so the two never offer different actions: the details page, the
  * asset's own actions (its link, copy, a repository's Sync), Edit,
- * then Delete. An action shows only with its permissions (the API checks
+ * the crown-jewel toggle, then Delete. An action shows only with its permissions (the API checks
  * again); one that does not apply to this asset is dimmed with the reason.
  */
 export function AssetRowMenu({
@@ -38,6 +40,7 @@ export function AssetRowMenu({
   typeView,
   size = 'icon-sm',
   onEdit,
+  onToggleCrownJewel,
   onDelete,
   canCheckScope = false,
 }: AssetRowMenuProps) {
@@ -77,6 +80,18 @@ export function AssetRowMenu({
             label: t('assets.inv.edit', 'Edit'),
             icon: Pencil,
             onSelect: () => onEdit(asset),
+          },
+        ]
+      : []),
+    ...(onToggleCrownJewel
+      ? [
+          {
+            id: 'crown-jewel',
+            label: asset.isCrownJewel
+              ? t('crownJewels.unmark.action', 'Remove from crown jewels')
+              : t('crownJewels.mark.action', 'Mark as crown jewel'),
+            icon: Crown,
+            onSelect: () => onToggleCrownJewel(asset),
           },
         ]
       : []),

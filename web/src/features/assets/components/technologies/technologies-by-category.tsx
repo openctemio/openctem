@@ -22,6 +22,7 @@ export const TECHNOLOGY_CATEGORIES: readonly TechnologyCategory[] = [
   'waf',
   'analytics',
   'security_header',
+  'operating_system',
   'other',
 ]
 
@@ -35,6 +36,7 @@ const CATEGORY_LABELS: Record<TechnologyCategory, string> = {
   waf: 'WAF and security',
   analytics: 'Analytics and marketing',
   security_header: 'Security headers',
+  operating_system: 'Operating systems',
   other: 'Other',
 }
 

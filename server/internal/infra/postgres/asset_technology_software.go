@@ -14,13 +14,16 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/assettech"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/software"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnmatch"
 )
 
 // currentSoftwareLinkSQL is "a current link backs the technology row t":
@@ -35,6 +38,10 @@ type softwareLinkRow struct {
 	link  assettech.SoftwareLink
 	first time.Time
 	last  time.Time
+	// cpeKey is the product's "vendor:product" ("" without a CPE) and
+	// qualifier the vendor build of the shown version.
+	cpeKey    string
+	qualifier string
 }
 
 // SyncSoftwareTechnologies makes the technologies of the tenant's assets
@@ -81,6 +88,9 @@ func uniqueIDStrings(in []shared.ID) []string {
 type techRowRef struct {
 	key     string
 	product string
+	// cpeKey is the "vendor:product" of the row's CPE, "" without one.
+	cpeKey string
+	inSet  bool
 }
 
 // syncSoftwareTechnologiesTx links, adds and removes the software-backed
@@ -105,15 +115,36 @@ func syncSoftwareTechnologiesTx(ctx context.Context, tx *sql.Tx, tenantID shared
 		return err
 	}
 	var up, ins techWrites
-	for _, l := range links {
+	var extra extraRows
+	// Two passes, so the outcome does not depend on the links' order: first
+	// every link takes a row that names its product, carries its CPE
+	// identity or its name; only then may a link take the row of the
+	// reading it was read from, or add a row.
+	matched := make([]bool, len(links))
+	for i, l := range links {
+		a, pid := l.link.AssetID.String(), l.link.ProductID.String()
+		name := assettech.SoftwareName(l.link.Source, l.link.Evidence, l.link.Product, l.link.Version)
+		if hit := pickTechRow(rows[a], pid, assettech.Key(name), l.cpeKey, ""); hit != nil {
+			hit.product = pid
+			up.add(a, hit.key, name, linkTechVersion(l), string(assettech.Classify(hit.key, linkTechCategory(l))), pid, l)
+			extra.collect(a, pid, hit, rows[a])
+			matched[i] = true
+		}
+	}
+	for i, l := range links {
+		if matched[i] {
+			continue
+		}
 		a := l.link.AssetID.String()
 		pid := l.link.ProductID.String()
-		version := assettech.CleanVersion(l.link.Version)
+		version := linkTechVersion(l)
 		name := assettech.SoftwareName(l.link.Source, l.link.Evidence, l.link.Product, l.link.Version)
 		key := assettech.Key(name)
-		if hit := matchTechRow(rows[a], pid, key); hit != nil {
+		cat := linkTechCategory(l)
+		if hit := pickTechRow(rows[a], pid, key, l.cpeKey, osEvidenceKey(l)); hit != nil {
 			hit.product = pid
-			up.add(a, hit.key, name, version, string(assettech.Classify(hit.key, nil)), pid, l)
+			up.add(a, hit.key, name, version, string(assettech.Classify(hit.key, cat)), pid, l)
+			extra.collect(a, pid, hit, rows[a])
 			continue
 		}
 		if key == "" || len(rows[a]) >= assettech.MaxPerAsset || hasTechKey(rows[a], key) {
@@ -124,13 +155,16 @@ func syncSoftwareTechnologiesTx(ctx context.Context, tx *sql.Tx, tenantID shared
 		if w.link.Source == "" {
 			w.link.Source = assettech.SoftwareSource(l.link.Source)
 		}
-		ins.add(a, key, name, version, string(assettech.Classify(key, nil)), pid, w)
-		rows[a] = append(rows[a], &techRowRef{key: key, product: pid})
+		ins.add(a, key, name, version, string(assettech.Classify(key, cat)), pid, w)
+		rows[a] = append(rows[a], &techRowRef{key: key, product: pid, cpeKey: l.cpeKey})
 	}
 	if err := up.update(ctx, tx, tenantID); err != nil {
 		return err
 	}
 	if err := ins.insert(ctx, tx, tenantID); err != nil {
+		return err
+	}
+	if err := extra.apply(ctx, tx, tenantID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -142,20 +176,119 @@ func syncSoftwareTechnologiesTx(ctx context.Context, tx *sql.Tx, tenantID shared
 	return nil
 }
 
-// matchTechRow is the row that already names product pid, else the row
-// named key that names no product yet.
-func matchTechRow(rows []*techRowRef, pid, key string) *techRowRef {
+// pickTechRow is the row that stands for a link's product: one fact about
+// one thing is one row, whichever source saw it. A row the reconciled set
+// shows beats a row only a link kept; then a row that already names the
+// product, one with the product's CPE identity, one named like the link,
+// and (an operating system link) the row of the reading the link was read
+// from. A row that names another product is never taken.
+func pickTechRow(rows []*techRowRef, pid, key, cpeKey, evidenceKey string) *techRowRef {
+	score := func(r *techRowRef) int {
+		free := r.product == "" || r.product == pid
+		switch {
+		case r.product == pid:
+			return 4
+		case free && cpeKey != "" && r.cpeKey == cpeKey:
+			return 3
+		case free && key != "" && techKeyFold(r.key) == techKeyFold(key):
+			return 2
+		case free && evidenceKey != "" && r.key == evidenceKey:
+			return 1
+		}
+		return 0
+	}
+	var best *techRowRef
+	bestScore := 0
 	for _, r := range rows {
-		if r.product == pid {
-			return r
+		sc := score(r)
+		if sc == 0 {
+			continue
+		}
+		if r.inSet {
+			sc += 10
+		}
+		if sc > bestScore {
+			best, bestScore = r, sc
 		}
 	}
-	if key == "" {
-		return nil
+	return best
+}
+
+// techKeyFold compares names the way catalogs spell them: "linux_kernel"
+// and "Linux Kernel" are one name.
+func techKeyFold(k string) string { return strings.ReplaceAll(k, "_", " ") }
+
+// osEvidenceKey is, for an operating system link, the key of the reading it
+// was read from when the link is the reading's first component (the row a
+// scanner named with the whole reading stands for that component); "".
+func osEvidenceKey(l softwareLinkRow) string {
+	if l.link.Source != software.SourceOS {
+		return ""
 	}
+	comps := software.OSComponentsOf(l.link.Evidence)
+	if len(comps) == 0 || comps[0].Vendor+":"+comps[0].Product != l.cpeKey {
+		return ""
+	}
+	return assettech.Key(l.link.Evidence)
+}
+
+// linkTechVersion is the version a technology shows for a link: an
+// operating system build as its vendor writes it ("5.14.0-570.22.1.el9_6").
+func linkTechVersion(l softwareLinkRow) string {
+	if l.link.Source == software.SourceOS && l.qualifier != "" && l.link.Version != "" &&
+		l.cpeKey == "linux:linux_kernel" {
+		return assettech.CleanVersion(l.link.Version + "-" + l.qualifier)
+	}
+	return assettech.CleanVersion(l.link.Version)
+}
+
+// linkTechCategory is the tool category a link's technology gets when the
+// curated list does not know its name.
+func linkTechCategory(l softwareLinkRow) []string {
+	if l.link.Source == software.SourceOS {
+		return []string{string(assettech.CategoryOperatingSystem)}
+	}
+	return nil
+}
+
+// extraRows are the other rows that named a product a link's row now
+// stands for: a row only a link kept goes (the chosen row shows the same
+// link), a set row stops naming the product (its own observation stays).
+type extraRows struct {
+	delAssets, delKeys, clrAssets, clrKeys []string
+}
+
+func (e *extraRows) collect(asset, pid string, hit *techRowRef, rows []*techRowRef) {
 	for _, r := range rows {
-		if r.key == key && r.product == "" {
-			return r
+		if r == hit || r.product != pid {
+			continue
+		}
+		r.product = ""
+		if r.inSet {
+			e.clrAssets, e.clrKeys = append(e.clrAssets, asset), append(e.clrKeys, r.key)
+		} else {
+			e.delAssets, e.delKeys = append(e.delAssets, asset), append(e.delKeys, r.key)
+		}
+	}
+}
+
+func (e *extraRows) apply(ctx context.Context, tx *sql.Tx, tenantID shared.ID) error {
+	if len(e.delAssets) > 0 {
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM asset_technologies t
+			 USING unnest($2::uuid[], $3::text[]) AS v(asset_id, name_key)
+			 WHERE t.tenant_id = $1 AND t.asset_id = v.asset_id AND t.name_key = v.name_key AND NOT t.in_set`,
+			tenantID.String(), pq.Array(e.delAssets), pq.Array(e.delKeys)); err != nil {
+			return fmt.Errorf("remove duplicate software technologies: %w", err)
+		}
+	}
+	if len(e.clrAssets) > 0 {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE asset_technologies t SET product_id = NULL, updated_at = now()
+			  FROM unnest($2::uuid[], $3::text[]) AS v(asset_id, name_key)
+			 WHERE t.tenant_id = $1 AND t.asset_id = v.asset_id AND t.name_key = v.name_key AND t.in_set`,
+			tenantID.String(), pq.Array(e.clrAssets), pq.Array(e.clrKeys)); err != nil {
+			return fmt.Errorf("unlink duplicate software technologies: %w", err)
 		}
 	}
 	return nil
@@ -173,7 +306,8 @@ func hasTechKey(rows []*techRowRef, key string) bool {
 func loadSoftwareLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []string) ([]softwareLinkRow, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT DISTINCT ON (s.asset_id, s.product_id)
-		       s.asset_id, s.product_id, s.source, s.evidence, p.name, v.raw,
+		       s.asset_id, s.product_id, s.source, s.evidence, p.name, v.raw, v.qualifier,
+		       COALESCE(p.cpe_vendor || ':' || p.cpe_product, ''),
 		       max(s.confidence) OVER w, min(s.first_seen_at) OVER w, max(s.last_seen_at) OVER w
 		  FROM asset_software s
 		  JOIN software_products p ON p.id = s.product_id
@@ -191,8 +325,8 @@ func loadSoftwareLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids 
 	for rows.Next() {
 		var a, p string
 		var r softwareLinkRow
-		if err := rows.Scan(&a, &p, &r.link.Source, &r.link.Evidence, &r.link.Product, &r.link.Version,
-			&r.link.Confidence, &r.first, &r.last); err != nil {
+		if err := rows.Scan(&a, &p, &r.link.Source, &r.link.Evidence, &r.link.Product, &r.link.Version, &r.qualifier,
+			&r.cpeKey, &r.link.Confidence, &r.first, &r.last); err != nil {
 			return nil, fmt.Errorf("scan software link: %w", err)
 		}
 		var errA, errP error
@@ -208,7 +342,7 @@ func loadSoftwareLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids 
 
 func loadTechRowRefs(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []string) (map[string][]*techRowRef, error) {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT asset_id, name_key, COALESCE(product_id::text, '')
+		SELECT asset_id, name_key, COALESCE(product_id::text, ''), COALESCE(cpe, ''), in_set
 		  FROM asset_technologies WHERE tenant_id = $1 AND asset_id = ANY($2::uuid[])`,
 		tenantID.String(), pq.Array(ids))
 	if err != nil {
@@ -217,10 +351,13 @@ func loadTechRowRefs(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []
 	defer rows.Close()
 	out := map[string][]*techRowRef{}
 	for rows.Next() {
-		var a string
+		var a, cpe string
 		r := &techRowRef{}
-		if err := rows.Scan(&a, &r.key, &r.product); err != nil {
+		if err := rows.Scan(&a, &r.key, &r.product, &cpe, &r.inSet); err != nil {
 			return nil, fmt.Errorf("scan technology: %w", err)
+		}
+		if c, err := vulnmatch.ParseCPE(cpe); err == nil && c.Vendor != vulnmatch.Any && c.Product != vulnmatch.Any {
+			r.cpeKey = c.Vendor + ":" + c.Product
 		}
 		out[a] = append(out[a], r)
 	}

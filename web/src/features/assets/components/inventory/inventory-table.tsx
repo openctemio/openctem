@@ -47,6 +47,7 @@ import {
   CellText,
 } from '@/features/shared'
 import { AssetRowMenu } from './asset-row-menu'
+import { CrownJewelToggleDialogs } from '@/features/crown-jewels/components/crown-jewel-dialogs'
 import { AssetLivenessBadge, AssetStatusBadge } from '@/features/asset-lifecycle'
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
 import { CriticalityBadge, ExposureBadge } from '../classification-badges'
@@ -212,6 +213,7 @@ export function InventoryTable({
   onFilterNetwork,
 }: InventoryTableProps) {
   const [selectedSnapshot, setSelectedAsset] = useState<Asset | null>(null)
+  const [crownTarget, setCrownTarget] = useState<Asset | null>(null)
   // The asset the drawer asked to delete: once the refreshed list no longer
   // holds it, the drawer closes instead of staying open on a deleted row.
   const [deleteRequestedId, setDeleteRequestedId] = useState<string | null>(null)
@@ -273,6 +275,7 @@ export function InventoryTable({
         typeView={typeView}
         size={size}
         onEdit={canWriteAssets ? onEditAsset : undefined}
+        onToggleCrownJewel={canWriteAssets ? setCrownTarget : undefined}
         onDelete={canDeleteAssets ? onDeleteAsset : undefined}
         canCheckScope={!!typeView?.scannable && scopeAvailable}
       />
@@ -734,6 +737,11 @@ export function InventoryTable({
 
   return (
     <>
+      <CrownJewelToggleDialogs
+        target={crownTarget}
+        onClose={() => setCrownTarget(null)}
+        onDone={() => onAssetUpdated?.()}
+      />
       <DataTable
         columns={columns}
         // Widths follow the header and the rows on screen (column-sizing.ts).

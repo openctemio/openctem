@@ -38,6 +38,21 @@ describe('AssetRowMenu', () => {
     )
   })
 
+  it('offers the crown-jewel toggle that fits the asset', async () => {
+    const onToggle = vi.fn()
+    const items = await openMenu(repository, { onToggleCrownJewel: onToggle })
+    expect(items).toContain('Mark as crown jewel')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Mark as crown jewel' }))
+    expect(onToggle).toHaveBeenCalledWith(repository)
+  })
+
+  it('offers removal on a crown jewel', async () => {
+    const items = await openMenu({ ...repository, isCrownJewel: true } as Asset, {
+      onToggleCrownJewel: vi.fn(),
+    })
+    expect(items).toContain('Remove from crown jewels')
+  })
+
   it('links the details page', async () => {
     await openMenu(repository)
     expect(screen.getByRole('menuitem', { name: 'Open details page' })).toHaveAttribute(
