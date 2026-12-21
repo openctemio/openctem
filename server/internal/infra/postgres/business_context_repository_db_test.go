@@ -338,10 +338,10 @@ func TestBusinessContextLookupRepo_GroupLinkedUnit(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 	defer func() { _ = db.Close() }()
-	if err := db.Ping(); err != nil {
+	ctx := context.Background()
+	if err := db.PingContext(ctx); err != nil {
 		t.Skipf("cannot reach test DB: %v", err)
 	}
-	ctx := context.Background()
 
 	tenantID, otherTenant := shared.NewID(), shared.NewID()
 	for _, id := range []shared.ID{tenantID, otherTenant} {
