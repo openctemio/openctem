@@ -90,7 +90,7 @@ export function CharterExclusionsField({
       ) : exclusions.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t('scoping.charter.exclusionsNone', 'No exclusions yet.')}{' '}
-          <Link href="/scope?tab=exclusions" className="underline">
+          <Link href="/scope?view=out" className="underline">
             {t('scoping.charter.exclusionsAddLink', 'Add them under Scope')}
           </Link>{' '}
           {t('scoping.charter.exclusionsAddTail', 'so scans honour them, then pick them here.')}

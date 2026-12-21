@@ -73,6 +73,10 @@ type Technology struct {
 	// technology; false when only a current software link keeps it (the
 	// probe no longer reports it, or a service banner named the software).
 	InSet bool
+	// Reported is true when some source still reports the technology: the
+	// reconciled set shows it, or a current software link (a service
+	// banner, an operating system reading) backs it.
+	Reported bool
 }
 
 // WithCPE records the vendor and CPE 2.3 name a tool reported. A value that
