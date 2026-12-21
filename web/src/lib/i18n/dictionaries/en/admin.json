@@ -1868,7 +1868,7 @@
   "admin.outbound.proxyPassword": "Password",
   "admin.outbound.proxyUser": "User (optional)",
   "admin.outbound.removeProxy": "Remove {name}",
-  "admin.outbound.route.default": "Same as the main choice",
+  "admin.outbound.route.default": "Same as above",
   "admin.outbound.route.direct": "Directly",
   "admin.outbound.route.main": "Main proxy",
   "admin.outbound.routesTitle": "Route per type",

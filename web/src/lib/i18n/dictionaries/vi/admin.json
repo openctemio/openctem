@@ -1868,7 +1868,7 @@
   "admin.outbound.proxyPassword": "Mật khẩu",
   "admin.outbound.proxyUser": "Người dùng (không bắt buộc)",
   "admin.outbound.removeProxy": "Xóa {name}",
-  "admin.outbound.route.default": "Giống lựa chọn chính",
+  "admin.outbound.route.default": "Giống ở trên",
   "admin.outbound.route.direct": "Trực tiếp",
   "admin.outbound.route.main": "Proxy chính",
   "admin.outbound.routesTitle": "Đường đi theo loại",

@@ -303,7 +303,7 @@ export function OutboundConnectionsPanel({
 
   const envProxy = settings.environment[MAIN] ?? Object.values(settings.environment)[0]
   const routeChoices = [
-    { value: DEFAULT_ROUTE, label: t('admin.outbound.route.default', 'Same as the main choice') },
+    { value: DEFAULT_ROUTE, label: t('admin.outbound.route.default', 'Same as above') },
     { value: DIRECT_ROUTE, label: t('admin.outbound.route.direct', 'Directly') },
     ...rows
       .filter((r) => r.url.trim() !== '')
@@ -349,7 +349,7 @@ export function OutboundConnectionsPanel({
           >
             <div className="flex items-start gap-2">
               <RadioGroupItem value="environment" id={`${id}-env`} />
-              <Label htmlFor={`${id}-env`} className="space-y-0.5 font-normal">
+              <Label htmlFor={`${id}-env`} className="block space-y-0.5 font-normal">
                 <span className="block font-medium">
                   {t('admin.outbound.choice.environment', 'Server settings')}
                 </span>
@@ -360,6 +360,18 @@ export function OutboundConnectionsPanel({
                       })
                     : t('admin.outbound.choice.environmentNone', 'Directly (no proxy is set)')}
                 </span>
+                {choice === 'environment' && (
+                  <span className="block text-cap text-muted-foreground">
+                    {withPlaceholder(
+                      t(
+                        'admin.outbound.envHint',
+                        'Set on the server with {name} or HTTPS_PROXY. Saving another choice here replaces it.',
+                        { name: '\u0000' }
+                      ),
+                      <ServerVariable name={ENV_VAR} />
+                    )}
+                  </span>
+                )}
               </Label>
             </div>
             <div className="flex items-start gap-2">
@@ -375,18 +387,6 @@ export function OutboundConnectionsPanel({
               </Label>
             </div>
           </RadioGroup>
-          {choice === 'environment' && (
-            <p className="text-cap text-muted-foreground">
-              {withPlaceholder(
-                t(
-                  'admin.outbound.envHint',
-                  'Set on the server with {name} or HTTPS_PROXY. Saving another choice here replaces it.',
-                  { name: '\u0000' }
-                ),
-                <ServerVariable name={ENV_VAR} />
-              )}
-            </p>
-          )}
           {choice === 'proxy' && main && (
             <ProxyFields row={main} canEdit={canEdit} onChange={(p) => update(main.key, p)} t={t} />
           )}
@@ -396,12 +396,12 @@ export function OutboundConnectionsPanel({
 
       <Collapsible>
         <CollapsibleTrigger asChild>
-          <Button variant="ghost" className="gap-1.5 px-0">
+          <Button variant="ghost" className="-ms-3 gap-1.5">
             <ChevronDown className="size-4" aria-hidden />
             {t('admin.outbound.advanced', 'Advanced')}
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent className="space-y-6">
+        <CollapsibleContent className="space-y-6 pt-4">
           <SettingsSection
             framed
             id={`${id}-routes`}
@@ -581,7 +581,7 @@ function ProxyFields({
   const moved =
     row.passwordSet && !row.clear && row.password === '' && row.url.trim() !== row.savedUrl
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:max-w-160 sm:grid-cols-3">
       <div className="space-y-1.5 sm:col-span-3">
         <Label htmlFor={`${id}-url`}>{t('admin.outbound.proxyAddress', 'Proxy address')}</Label>
         <Input
