@@ -12,6 +12,8 @@
   "activity.item.discard": "Bỏ",
   "activity.item.edit": "Sửa",
   "activity.item.editLabel": "Sửa bình luận",
+  "activity.item.fromTracker": "Từ {tracker}",
+  "activity.item.fromTrackerHint": "Sao chép từ {tracker} {key}. Bí mật và địa chỉ email đã được che. Không sửa được ở đây.",
   "activity.item.internal": "Nội bộ",
   "activity.item.internalTitle": "Nội bộ: chỉ người trong tổ chức của bạn thấy. Không bao giờ gửi tới Jira hay các tích hợp khác.",
   "activity.item.notSent": "Chưa gửi được.",

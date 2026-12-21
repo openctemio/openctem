@@ -17,6 +17,7 @@ import {
   Copy,
   Eye,
   Layers,
+  Link2,
   Lock,
   MoreHorizontal,
   Paperclip,
@@ -30,6 +31,7 @@ import {
 import { toast } from 'sonner'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { Tag } from '@/components/ui/tag'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { MarkdownPreview } from '@/components/ui/markdown-editor'
 import { Textarea } from '@/components/ui/textarea'
@@ -383,6 +385,21 @@ export function CommentCard({
           >
             <Users className="h-3 w-3" aria-hidden />
             {t('findings.commentVisibility.team', 'Team only')}
+          </span>
+        )}
+        {item.fromTracker && (
+          <span data-testid="comment-from-tracker" className="inline-flex shrink-0">
+            <Tag
+              icon={Link2}
+              label={t('activity.item.fromTracker', 'From {tracker}', {
+                tracker: item.fromTracker.name,
+              })}
+              title={t(
+                'activity.item.fromTrackerHint',
+                'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
+                { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
+              )}
+            />
           </span>
         )}
         {item.via && (

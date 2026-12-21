@@ -35,6 +35,7 @@ import { ACCOUNT_NAV, activeAccountItem } from '@/config/account-nav'
 
 import { AccountSignOut, AccountSignOutConfirm } from './account-sign-out'
 import { OwnershipInvitationBanner } from './ownership-invitation-banner'
+import { AdminPromotionBanner } from './admin-promotion-banner'
 
 /**
  * The shell of the account area, for anyone signed in (api RFC-141): the
@@ -146,6 +147,7 @@ export function AccountShell({
           <div className={cn('py-6', PAGE_GUTTER)}>
             <div data-slot="page-notice-frame">
               <OwnershipInvitationBanner className="mb-4" enabled={sessionReady} />
+              <AdminPromotionBanner className="mb-4" enabled={sessionReady} />
             </div>
             {children}
           </div>

@@ -228,6 +228,7 @@ func TestLeastPrivilegeRoles(t *testing.T) {
 		`CREATE TABLE admin_webauthn_credentials (id bigserial PRIMARY KEY, name text)`,
 		`CREATE TABLE admin_recovery_codes (id bigserial PRIMARY KEY, used_at timestamptz)`,
 		`CREATE TABLE admin_webauthn_ceremonies (id bigserial PRIMARY KEY)`,
+		`CREATE TABLE admin_promotions (id bigserial PRIMARY KEY, status text, decided_at timestamptz, admin_id bigint, linked_at timestamptz)`,
 		`CREATE TABLE users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)`,
 		`CREATE TABLE tenant_members (user_id uuid)`,
 	} {
@@ -269,11 +270,19 @@ func TestLeastPrivilegeRoles(t *testing.T) {
 		`SELECT count(*) FROM admin_recovery_codes`,
 		`INSERT INTO admin_webauthn_ceremonies DEFAULT VALUES`,
 		`SELECT count(*) FROM admin_webauthn_ceremonies`,
+		// Promotions: the app records the account's answer only; it never
+		// creates one or links an administrator.
+		`INSERT INTO admin_promotions DEFAULT VALUES`,
+		`UPDATE admin_promotions SET admin_id = 1`,
+		`UPDATE admin_promotions SET linked_at = now()`,
+		`DELETE FROM admin_promotions`,
 	} {
 		if _, err := app.ExecContext(ctx, q); err == nil {
 			t.Errorf("app role was allowed on the console's tables: %s", q)
 		}
 	}
+	exec1(ctx, t, app, `SELECT count(*) FROM admin_promotions`)
+	exec1(ctx, t, app, `UPDATE admin_promotions SET status = 'accepted', decided_at = now()`)
 	rerunIsAtomic(ctx, t, scratchAdmin, app, func() (string, error) { return run(adminVars...) })
 	adm := open(t, withUser(t, scratchAdmin, admRole, admPass))
 	exec1(ctx, t, adm, `INSERT INTO admin_users (user_id) VALUES (NULL)`)
@@ -292,6 +301,8 @@ func TestLeastPrivilegeRoles(t *testing.T) {
 	exec1(ctx, t, adm, `INSERT INTO admin_webauthn_ceremonies DEFAULT VALUES`)
 	exec1(ctx, t, adm, `DELETE FROM admin_webauthn_ceremonies`)
 	exec1(ctx, t, adm, `DELETE FROM admin_webauthn_credentials`)
+	exec1(ctx, t, adm, `INSERT INTO admin_promotions (status) VALUES ('pending')`)
+	exec1(ctx, t, adm, `UPDATE admin_promotions SET linked_at = now(), admin_id = 1`)
 	exec1(ctx, t, adm, `INSERT INTO admin_audit_logs (action) VALUES ('console')`)
 	exec1(ctx, t, adm, `SELECT count(*) FROM admin_audit_logs`)
 	exec1(ctx, t, adm, `SELECT count(*) FROM admin_audit_chain_anchors`)

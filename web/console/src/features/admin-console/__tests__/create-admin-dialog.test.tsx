@@ -2,10 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { provisionAdministrator } from '../api/use-admin-users'
+import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
 import { CreateAdminDialog } from '../components/create-admin-dialog'
+import { AdminApiError } from '@console/lib/admin-api/client'
 
-vi.mock('../api/use-admin-users', () => ({ provisionAdministrator: vi.fn() }))
+vi.mock('../api/use-admin-users', () => ({
+  provisionAdministrator: vi.fn(),
+  requestAdminPromotion: vi.fn(),
+}))
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -68,5 +72,59 @@ describe('CreateAdminDialog', () => {
     await submitInvitation()
     expect(await screen.findByText(/invitation email could not be sent/)).toBeInTheDocument()
     expect(screen.queryByText('Invitation link')).not.toBeInTheDocument()
+  })
+
+  it('offers to promote an email that already has an account', async () => {
+    vi.mocked(provisionAdministrator).mockRejectedValue(
+      new AdminApiError('This email already has an account.', 409, 'EMAIL_HAS_ACCOUNT')
+    )
+    vi.mocked(requestAdminPromotion).mockResolvedValue({
+      id: 'p1',
+      email: 'bob@corp.example',
+      role: 'readonly',
+      reason: 'on-call',
+      created_at: '',
+      expires_at: '',
+    })
+    await submitInvitation()
+    expect(
+      await screen.findByText('This email already has an account. Promote it instead?')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/need 2FA on and must confirm by signing in/)).toBeInTheDocument()
+    const submit = screen.getByRole('button', { name: 'Promote existing account' })
+    expect(submit).toBeEnabled()
+
+    const user = userEvent.setup()
+    // Pressing without a reason says what is missing and sends nothing.
+    await user.click(submit)
+    expect(await screen.findByText('Enter a reason.')).toBeInTheDocument()
+    expect(requestAdminPromotion).not.toHaveBeenCalled()
+
+    await user.type(screen.getByLabelText('Reason'), 'on-call')
+    await user.click(submit)
+    expect(requestAdminPromotion).toHaveBeenCalledWith({
+      email: 'bob@corp.example',
+      role: 'readonly',
+      reason: 'on-call',
+    })
+    expect(await screen.findByText('Promotion sent')).toBeInTheDocument()
+  })
+
+  it('shows why an account cannot be promoted', async () => {
+    vi.mocked(provisionAdministrator).mockRejectedValue(
+      new AdminApiError('This email already has an account.', 409, 'EMAIL_HAS_ACCOUNT')
+    )
+    vi.mocked(requestAdminPromotion).mockRejectedValue(
+      new AdminApiError(
+        'This account has no two-step sign-in. Ask them to turn on 2FA in their account first.',
+        422,
+        'PROMOTION_NOT_ALLOWED'
+      )
+    )
+    await submitInvitation()
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Reason'), 'on-call')
+    await user.click(screen.getByRole('button', { name: 'Promote existing account' }))
+    expect(await screen.findByText(/turn on 2FA in their account first/)).toBeInTheDocument()
   })
 })

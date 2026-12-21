@@ -106,5 +106,9 @@
   "welcome.heading": "Welcome to {0}!",
   "welcome.intro": "Thank you for joining {0}! Your account has been created and you're ready to get started.",
   "welcome.subject": "Welcome to {0}",
-  "welcome.title": "Welcome"
+  "welcome.title": "Welcome",
+  "notice.adminPromotion.action": "Review the request",
+  "notice.adminPromotion.message": "{0} asked to make your account a platform administrator ({1}). If you agree, open the link, sign in to this account and confirm with a code from your authenticator app. The request expires on {2}. If you did not expect it, ignore this email and tell your administrators.",
+  "notice.adminPromotion.subject": "You were asked to become a platform administrator",
+  "notice.adminPromotion.someone": "A platform administrator"
 }
