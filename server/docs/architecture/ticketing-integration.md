@@ -628,11 +628,16 @@ when Jira is no longer used.
 
 - **Comments** (`comment_created`, `comment_updated` deliveries) are copied
   only when the published mapping profile of the issue's project has
-  "Import Jira comments to the timeline" on (`Spec.CommentsIn`). The text is
+  "Import Jira comments to the timeline" on (`Spec.CommentsIn`), and only
+  when the comment is public in Jira: a comment restricted to a role or a
+  group (`visibility`) or an internal service-desk note (`jsdPublic: false`)
+  is never copied, since finding viewers are not its audience. The text is
   masked before it is stored (`safetext.RedactSecrets`, then
   `safetext.MaskEmails`), capped at 10,000 characters, and stored as a
   `tracker_comment` entry with the author's display name, the issue key and
-  the time Jira gives. An edit is a new entry. The web console shows it as a
+  the time Jira gives (names are e-mail-masked too). All later edits of a
+  comment share one "edited" entry, replaced in place by a newer edit (an
+  older, late delivery changes nothing). The web console shows it as a
   read-only comment card marked "From Jira" (no edit, delete or reactions).
   A deleted Jira comment stays in the timeline (history is kept).
 - **Status changes** (an issue update with a status item in its changelog)
@@ -641,7 +646,7 @@ when Jira is no longer used.
   rules above; the entry itself changes nothing.
 - **Once each.** `tracker_history_imports` keys every entry by tenant,
   finding, integration, kind and the tracker's own id (comment id, comment id
-  plus edit time, changelog id). The key and the timeline entry are written in
+  plus `@edit`, changelog id) and keeps the edit time (`source_updated_at`). The key and the timeline entry are written in
   one transaction, so a redelivered webhook adds nothing.
 - **Scope.** Only findings linked to the issue (finding links, active) on the
   delivering integration of the tenant the signed delivery belongs to receive

@@ -31,6 +31,7 @@ import {
 import { toast } from 'sonner'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { Tag } from '@/components/ui/tag'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { MarkdownPreview } from '@/components/ui/markdown-editor'
 import { Textarea } from '@/components/ui/textarea'
@@ -387,17 +388,18 @@ export function CommentCard({
           </span>
         )}
         {item.fromTracker && (
-          <span
-            data-testid="comment-from-tracker"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-            title={t(
-              'activity.item.fromTrackerHint',
-              'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
-              { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
-            )}
-          >
-            <Link2 className="h-3 w-3" aria-hidden />
-            {t('activity.item.fromTracker', 'From {tracker}', { tracker: item.fromTracker.name })}
+          <span data-testid="comment-from-tracker" className="inline-flex shrink-0">
+            <Tag
+              icon={Link2}
+              label={t('activity.item.fromTracker', 'From {tracker}', {
+                tracker: item.fromTracker.name,
+              })}
+              title={t(
+                'activity.item.fromTrackerHint',
+                'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
+                { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
+              )}
+            />
           </span>
         )}
         {item.via && (

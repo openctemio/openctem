@@ -7,7 +7,9 @@ package jira
 //
 // - A comment is copied only when the published mapping profile of the
 //   issue's project turns on "Import Jira comments to the timeline"
-//   (Spec.CommentsIn). Its text is masked (secrets, e-mail addresses) before
+//   (Spec.CommentsIn), and only when it is public in Jira: a comment
+//   restricted to a role or group, or an internal service-desk note, is
+//   never copied (finding viewers are not that audience). Its text is masked (secrets, e-mail addresses) before
 //   it is stored and it is marked as coming from Jira. It never changes the
 //   finding.
 // - A status change of the issue is always recorded (it is history, not a
@@ -56,6 +58,21 @@ type WebhookComment struct {
 	Body    json.RawMessage `json:"body"`
 	Created string          `json:"created"`
 	Updated string          `json:"updated"`
+	// Visibility is set when the comment is restricted to a role or group.
+	Visibility *WebhookCommentVisibility `json:"visibility,omitempty"`
+	// JSDPublic is false on an internal service-desk note.
+	JSDPublic *bool `json:"jsdPublic,omitempty"`
+}
+
+// WebhookCommentVisibility is a comment's restriction (type role or group).
+type WebhookCommentVisibility struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+// restricted reports whether the comment is not public in Jira.
+func (c WebhookComment) restricted() bool {
+	return c.Visibility != nil || (c.JSDPublic != nil && !*c.JSDPublic)
 }
 
 // TrackerHistoryEntry is one tracker entry to copy into one finding's
@@ -69,11 +86,18 @@ type TrackerHistoryEntry struct {
 	ExternalID string
 	IssueKey   string
 	Activity   *vulnerability.FindingActivity
+	// ReplaceNewer: an entry already stored under the key is replaced when
+	// SourceUpdatedAt is later than the stored one (the latest edit of a
+	// comment keeps one timeline entry, updated in place).
+	ReplaceNewer    bool
+	SourceUpdatedAt *time.Time
 }
 
 // TrackerHistoryStore writes tracker history. Import writes the entry's
 // timeline activity and its key in one transaction, unless the same entry
-// was already imported into that finding; it reports whether it wrote.
+// was already imported into that finding (or, with ReplaceNewer, replaces
+// the stored entry's content when the new one is newer); it reports whether
+// it wrote.
 type TrackerHistoryStore interface {
 	Import(ctx context.Context, e TrackerHistoryEntry) (bool, error)
 }
@@ -196,24 +220,30 @@ func statusChangeOf(payload WebhookPayload) (trackerStatusChange, bool) {
 // importComment copies one comment into each finding's timeline.
 func (s *SyncService) importComment(ctx context.Context, in inboundRef, key string, findings []shared.ID, c WebhookComment, edited bool, source vulnerability.ActivitySource) (int, int, error) {
 	id := safetext.SingleLine(c.ID, 64)
-	if id == "" {
+	if id == "" || c.restricted() {
 		return 0, 1, nil
 	}
 	body := MaskTrackerText(commentText(c.Body))
 	if strings.TrimSpace(body) == "" {
 		return 0, 1, nil
 	}
+	// The comment as created is one entry; every later edit shares one
+	// "edited" entry that shows the latest text (a newer edit replaces it).
 	externalID := "c:" + id
+	var updatedAt *time.Time
 	if edited {
-		externalID += "@" + safetext.SingleLine(c.Updated, 40)
+		externalID += "@edit"
+		if t, err := parseJiraTime(c.Updated); err == nil {
+			updatedAt = &t
+		}
 	}
 	posted := c.Created
 	if edited && c.Updated != "" {
 		posted = c.Updated
 	}
-	author := ticketlink.SanitizeExternalName(c.Author.DisplayName)
+	author := safetext.MaskEmails(ticketlink.SanitizeExternalName(c.Author.DisplayName))
 	if author == "" {
-		author = ticketlink.SanitizeExternalName(c.Author.ID())
+		author = safetext.MaskEmails(ticketlink.SanitizeExternalName(c.Author.ID()))
 	}
 	changes := map[string]any{
 		"content":             body,
@@ -224,7 +254,20 @@ func (s *SyncService) importComment(ctx context.Context, in inboundRef, key stri
 		"posted_at":           safetext.SingleLine(posted, 40),
 		"edited":              edited,
 	}
-	return s.writeHistory(ctx, in, key, findings, TrackerHistoryComment, externalID, vulnerability.ActivityTrackerComment, changes, source)
+	return s.writeHistory(ctx, in, key, findings, historyWrite{
+		kind: TrackerHistoryComment, externalID: externalID, typ: vulnerability.ActivityTrackerComment,
+		changes: changes, source: source, replaceNewer: edited, updatedAt: updatedAt,
+	})
+}
+
+// parseJiraTime reads a Jira timestamp (2006-01-02T15:04:05.000-0700).
+func parseJiraTime(v string) (time.Time, error) {
+	for _, layout := range []string{"2006-01-02T15:04:05.000-0700", time.RFC3339Nano} {
+		if t, err := time.Parse(layout, strings.TrimSpace(v)); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("unrecognised time %q", safetext.SingleLine(v, 40))
 }
 
 // importStatus records one status move of the issue on each finding.
@@ -235,9 +278,9 @@ func (s *SyncService) importStatus(ctx context.Context, in inboundRef, key strin
 		sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%s|%s", key, payload.Timestamp, st.From, st.To)))
 		externalID = "s:h" + hex.EncodeToString(sum[:12])
 	}
-	actor := ticketlink.SanitizeExternalName(payload.User.DisplayName)
+	actor := safetext.MaskEmails(ticketlink.SanitizeExternalName(payload.User.DisplayName))
 	if actor == "" {
-		actor = ticketlink.SanitizeExternalName(payload.User.ID())
+		actor = safetext.MaskEmails(ticketlink.SanitizeExternalName(payload.User.ID()))
 	}
 	changedAt := ""
 	if payload.Timestamp > 0 {
@@ -251,20 +294,35 @@ func (s *SyncService) importStatus(ctx context.Context, in inboundRef, key strin
 		"tracker_user": actor,
 		"changed_at":   changedAt,
 	}
-	return s.writeHistory(ctx, in, key, findings, TrackerHistoryStatus, externalID, vulnerability.ActivityTrackerStatusChanged, changes, source)
+	return s.writeHistory(ctx, in, key, findings, historyWrite{
+		kind: TrackerHistoryStatus, externalID: externalID, typ: vulnerability.ActivityTrackerStatusChanged,
+		changes: changes, source: source,
+	})
 }
 
-func (s *SyncService) writeHistory(ctx context.Context, in inboundRef, key string, findings []shared.ID, kind, externalID string, typ vulnerability.ActivityType, changes map[string]any, source vulnerability.ActivitySource) (int, int, error) {
+// historyWrite is one tracker entry to write on each linked finding.
+type historyWrite struct {
+	kind, externalID string
+	typ              vulnerability.ActivityType
+	changes          map[string]any
+	source           vulnerability.ActivitySource
+	replaceNewer     bool
+	updatedAt        *time.Time
+}
+
+func (s *SyncService) writeHistory(ctx context.Context, in inboundRef, key string, findings []shared.ID, w historyWrite) (int, int, error) {
 	written, skipped := 0, 0
+	kind := w.kind
 	for _, fid := range findings {
-		act, err := vulnerability.NewFindingActivity(in.tenantID, fid, typ, nil, vulnerability.ActorTypeIntegration,
-			changes, source, map[string]any{"integration": trackerProvider, "ticket": key})
+		act, err := vulnerability.NewFindingActivity(in.tenantID, fid, w.typ, nil, vulnerability.ActorTypeIntegration,
+			w.changes, w.source, map[string]any{"integration": trackerProvider, "ticket": key})
 		if err != nil {
 			return written, skipped, err
 		}
 		ok, err := s.history.Import(ctx, TrackerHistoryEntry{
 			TenantID: in.tenantID, FindingID: fid, IntegrationID: in.integrationID,
-			Kind: kind, ExternalID: externalID, IssueKey: key, Activity: act,
+			Kind: kind, ExternalID: w.externalID, IssueKey: key, Activity: act,
+			ReplaceNewer: w.replaceNewer, SourceUpdatedAt: w.updatedAt,
 		})
 		if err != nil {
 			s.logger.Warn("jira: tracker history not recorded",

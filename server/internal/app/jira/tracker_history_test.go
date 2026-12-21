@@ -14,19 +14,24 @@ import (
 
 // memHistory is an in-memory TrackerHistoryStore with the table's key.
 type memHistory struct {
-	keys    map[string]bool
+	keys    map[string]int // key -> index in entries
 	entries []TrackerHistoryEntry
 }
 
 func (m *memHistory) Import(_ context.Context, e TrackerHistoryEntry) (bool, error) {
 	if m.keys == nil {
-		m.keys = map[string]bool{}
+		m.keys = map[string]int{}
 	}
 	k := strings.Join([]string{e.TenantID.String(), e.FindingID.String(), e.IntegrationID.String(), e.Kind, e.ExternalID}, "|")
-	if m.keys[k] {
+	if i, ok := m.keys[k]; ok {
+		old := m.entries[i].SourceUpdatedAt
+		if e.ReplaceNewer && e.SourceUpdatedAt != nil && (old == nil || e.SourceUpdatedAt.After(*old)) {
+			m.entries[i] = e
+			return true, nil
+		}
 		return false, nil
 	}
-	m.keys[k] = true
+	m.keys[k] = len(m.entries)
 	m.entries = append(m.entries, e)
 	return true, nil
 }
@@ -111,13 +116,99 @@ func TestRecordTrackerHistory_CommentMaskedTaggedOnce(t *testing.T) {
 		t.Fatalf("changes = %v", a.Changes())
 	}
 
-	// An edit is a new entry, recorded once.
+	// An edit is one "edited" entry, recorded once.
 	ed := commentPayload("comment_updated", "5001", "Fixed on prod and UAT.")
 	if res, err := f.s.RecordTrackerHistory(ctx, f.tenant, f.intg, ed); err != nil || res.Comments != 1 {
 		t.Fatalf("edit: %+v %v", res, err)
 	}
 	if res, _ := f.s.RecordTrackerHistory(ctx, f.tenant, f.intg, ed); res.Comments != 0 {
 		t.Fatalf("edit redelivered: %+v", res)
+	}
+}
+
+// Many edits of one comment keep one "edited" entry with the latest text; a
+// late, older edit changes nothing.
+func TestRecordTrackerHistory_EditsKeepOneLatestEntry(t *testing.T) {
+	f := newHistoryFixture(t, true)
+	ctx := context.Background()
+	edit := func(updated, body string) WebhookPayload {
+		p := commentPayload("comment_updated", "77", body)
+		p.Comment.Updated = updated
+		return p
+	}
+	for i, e := range []WebhookPayload{
+		edit("2026-12-20T11:00:00.000+0000", "second"),
+		edit("2026-12-20T12:00:00.000+0000", "third"),
+		edit("2026-12-20T11:30:00.000+0000", "late older edit"),
+	} {
+		if _, err := f.s.RecordTrackerHistory(ctx, f.tenant, f.intg, e); err != nil {
+			t.Fatalf("edit %d: %v", i, err)
+		}
+	}
+	if len(f.hist.entries) != 1 {
+		t.Fatalf("entries = %d, want 1 edited entry", len(f.hist.entries))
+	}
+	e := f.hist.entries[0]
+	if e.ExternalID != "c:77@edit" || e.Activity.Changes()["content"] != "third" {
+		t.Fatalf("edited entry = %s %v", e.ExternalID, e.Activity.Changes()["content"])
+	}
+}
+
+// A comment restricted to a role or group, or an internal service-desk note,
+// is never copied: finding viewers are not its audience.
+func TestRecordTrackerHistory_RestrictedCommentsNeverCopied(t *testing.T) {
+	f := newHistoryFixture(t, true)
+	ctx := context.Background()
+	no, yes := false, true
+
+	roleOnly := commentPayload("comment_created", "1", "admins only")
+	roleOnly.Comment.Visibility = &WebhookCommentVisibility{Type: "role", Value: "Administrators"}
+	groupOnly := commentPayload("comment_created", "2", "group only")
+	groupOnly.Comment.Visibility = &WebhookCommentVisibility{Type: "group", Value: "jira-admins"}
+	internal := commentPayload("comment_created", "3", "internal note")
+	internal.Comment.JSDPublic = &no
+	internalEdit := commentPayload("comment_updated", "3", "internal note edited")
+	internalEdit.Comment.JSDPublic = &no
+	for _, p := range []WebhookPayload{roleOnly, groupOnly, internal, internalEdit} {
+		res, err := f.s.RecordTrackerHistory(ctx, f.tenant, f.intg, p)
+		if err != nil || res.Comments != 0 {
+			t.Fatalf("restricted comment %s copied: %+v %v", p.Comment.ID, res, err)
+		}
+	}
+	public := commentPayload("comment_created", "4", "public reply")
+	public.Comment.JSDPublic = &yes
+	if res, err := f.s.RecordTrackerHistory(ctx, f.tenant, f.intg, public); err != nil || res.Comments != 1 {
+		t.Fatalf("public service-desk comment: %+v %v", res, err)
+	}
+	if len(f.hist.entries) != 1 || f.hist.entries[0].ExternalID != "c:4" {
+		t.Fatalf("entries = %+v", f.hist.entries)
+	}
+}
+
+// Names copied from Jira never carry an e-mail address in clear.
+func TestRecordTrackerHistory_NamesMasked(t *testing.T) {
+	f := newHistoryFixture(t, true)
+	ctx := context.Background()
+	p := commentPayload("comment_created", "8", "hello")
+	p.Comment.Author.DisplayName = "dev.one@example.com"
+	if _, err := f.s.RecordTrackerHistory(ctx, f.tenant, f.intg, p); err != nil {
+		t.Fatal(err)
+	}
+	st := WebhookPayload{
+		WebhookEvent: "jira:issue_updated", Timestamp: 1766224800000,
+		User:      WebhookUser{AccountID: "acc-3", DisplayName: "lead.two@example.com"},
+		Issue:     WebhookIssue{ID: "10007", Key: "SEC-7"},
+		Changelog: &Changelog{ID: "99", Items: []ChangeItem{{Field: "status", FromString: "A", ToString: "B"}}},
+	}
+	if _, err := f.s.RecordTrackerHistory(ctx, f.tenant, f.intg, st); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range f.hist.entries {
+		for _, k := range []string{"author_name", "tracker_user"} {
+			if v, _ := e.Activity.Changes()[k].(string); strings.Contains(v, "dev.one@") || strings.Contains(v, "lead.two@") {
+				t.Fatalf("%s not masked: %q", k, v)
+			}
+		}
 	}
 }
 
