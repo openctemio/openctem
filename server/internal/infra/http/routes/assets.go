@@ -295,7 +295,11 @@ func registerScopeRoutes(
 	// Scope Target routes
 	router.Group("/api/v1/scope/targets", func(r Router) {
 		// Read operations
-		r.GET("/", h.ListTargets, middleware.Require(permission.ScopeRead))
+		// ?provider= reads the whole scope: it takes the scope check budget.
+		r.GET("/", h.ListTargets, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimitWithQuery("provider")...)...)
+		// The providers whose shared addresses the entries name (the list's
+		// shared provider filter, ?provider=).
+		r.GET("/providers", h.ListTargetProviders, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
 		r.GET("/{id}", h.GetTarget, middleware.Require(permission.ScopeRead))
 
 		// Write operations
@@ -329,6 +333,13 @@ func registerScopeRoutes(
 		// service (once per batch, as a single add does).
 		r.POST("/bulk", h.BulkCreateTargets, middleware.Require(permission.ScopeWrite))
 		r.POST("/bulk/delete", h.BulkDeleteTargets, middleware.Require(permission.ScopeDelete))
+		// One action on many entries: each entry through its single-change
+		// service call (same rules); a widening batch asks step-up once,
+		// before any entry changes. Per-entry results, audited with a batch
+		// id. The preview counts the visible assets it moves; read-only.
+		// Both take the scope check budget (per person and organization).
+		r.POST("/bulk/actions", h.BulkTargetAction, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
+		r.POST("/bulk/preview", h.PreviewBulkTargetAction, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
 
 		// Delete operations
 		r.DELETE("/{id}", h.DeleteTarget, middleware.Require(permission.ScopeDelete))

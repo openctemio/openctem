@@ -1397,6 +1397,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Scope.SetCoverage(scopeCoverage, s.DataScope)
 	s.Scope.SetCITrustLinks(postgres.NewScopeCITrustLinkRepository(&postgres.DB{DB: deps.DB})) // CI trusts manage repository entries
 	s.Scope.SetExclusionMatches(scopeCoverage)                                                 // bulk exclusion preview (research/124)
+	s.Scope.SetEntryImpact(scopeCoverage)                                                      // bulk entry change preview
 	// The Scope page's provider addresses card (research/531): decisions,
 	// the move out of scope, the person-confirmed addresses.
 	s.Scope.SetProviderAddresses(postgres.NewScopeProviderRepository(&postgres.DB{DB: deps.DB}))
@@ -2264,6 +2265,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// During an encryption-key rotation, keys hashed under the old key
 	// (APP_ENCRYPTION_KEY_PREVIOUS) keep authenticating.
 	s.APIKey.SetLegacyPeppers(cfg.Encryption.PreviousKeys...)
+	// An import-only key's asset group limit must be a group of its tenant.
+	if repos.AssetGroup != nil {
+		s.APIKey.SetImportGroupChecker(repos.AssetGroup.GroupInTenant)
+	}
 
 	// SCIM 2.0 provisioning (RFC-009): per-tenant bearer token + user lifecycle.
 	repos.ScimToken.SetKeyPepperID(crypto.PepperID(cfg.Encryption.Key))
@@ -2310,6 +2315,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// map, gates, "mark fixed" with proof of fix) for every finding linked to
 	// the issue; refusals are commented back once per window (all replicas).
 	s.JiraSync.SetInboundApplier(ticketbridge.Jira{Vuln: s.Vulnerability})
+	// Sync actions of its own (a note for a status with no rule) are audited.
+	s.JiraSync.SetAuditor(s.Audit)
 	s.JiraSync.SetWorkItemFindingLister(repos.Finding)
 	if deps.RedisClient != nil {
 		s.JiraSync.SetRefusalCommentGuard(redis.NewWebhookDeliveryStore(deps.RedisClient))

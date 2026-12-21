@@ -64,6 +64,12 @@ type Caller struct {
 	// APIKeyID is the key the upload was sent with (empty for a person's
 	// session); the worker re-reads it when the upload is imported.
 	APIKeyID string `json:"api_key_id,omitempty"`
+	// APIKeyName is the key's name, for the import's audit record.
+	APIKeyName string `json:"api_key_name,omitempty"`
+	// ImportOnly: the key is an import-only key; ImportGroupID is its
+	// asset group limit ("" none). The worker re-reads both from the key.
+	ImportOnly    bool   `json:"import_only,omitempty"`
+	ImportGroupID string `json:"import_group_id,omitempty"`
 }
 
 // ScopeResolver resolves an uploader's data scope for importing (nil actor:
@@ -182,6 +188,17 @@ func (s *Service) currentKey(ctx context.Context, tenantID shared.ID, env *Envel
 	}
 	if key == nil || !key.IsActive() {
 		return fmt.Errorf("%w: the api key is no longer valid", shared.ErrNotFound)
+	}
+	// The key's access and limits now, never what the envelope says.
+	env.Caller.APIKeyName = key.Name()
+	env.Caller.ImportOnly = key.ImportOnly()
+	env.Caller.ImportGroupID = ""
+	if g := key.ImportAssetGroupID(); key.ImportOnly() && g != nil {
+		env.Caller.ImportGroupID = g.String()
+	}
+	if key.ImportOnly() {
+		// An import key never closes findings nor requests false positives.
+		env.CanApprove, env.CoverageVerify, env.CoverageAll, env.CoverageIDs = false, false, false, nil
 	}
 	if !slices.Contains(key.Scopes(), permission.FindingsApprove.String()) {
 		env.CanApprove = false
@@ -557,6 +574,7 @@ func (e Envelope) request(tenantID, receiptID shared.ID, actor, coverage ingest.
 	req := Request{
 		TenantID: tenantID, Actor: actor, CanApprove: e.CanApprove, SessionID: e.SessionID,
 		ReceiptID: receiptID, CoverageScope: coverage,
+		APIKeyID: e.Caller.APIKeyID, APIKeyName: e.Caller.APIKeyName,
 	}
 	if e.Caller.UserID != "" {
 		if uid, err := shared.IDFromString(e.Caller.UserID); err == nil {
@@ -703,6 +721,11 @@ func AuditImport(ctx context.Context, audit Auditor, actx auditapp.AuditContext,
 		WithMetadata("vex_stored", vexStored).
 		WithMetadata("vex_requested", vexRequested).
 		WithMetadata("vex_would_close", vexWould)
+	if req.APIKeyID != "" {
+		// Which key sent it (the actor is the key's service account).
+		event = event.WithMetadata("api_key_id", req.APIKeyID).
+			WithMetadata("api_key_name", req.APIKeyName)
+	}
 	auditapp.RecordOrWarn(ctx, nil, audit, actx, event)
 
 	if len(vexIDs) > 0 && !req.DryRun {

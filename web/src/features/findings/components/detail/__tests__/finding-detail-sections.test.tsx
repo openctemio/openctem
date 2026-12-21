@@ -103,10 +103,11 @@ describe('FindingWhyItMatters', () => {
     expect(within(panel).getByRole('list', { name: 'Business impact' })).toHaveTextContent(
       'Critical asset'
     )
-    // The groups share one wrapping row sized to their chips, not three fixed thirds.
+    // The groups that have chips share the column in equal parts (auto-fit),
+    // not a row sized to their chips and not three fixed thirds.
     const groups = panel.querySelector('[data-slot="signal-groups"]') as HTMLElement
-    expect(groups.className).toMatch(/\bflex-wrap\b/)
-    expect(groups.className).not.toMatch(/grid-cols/)
+    expect(groups.className).toMatch(/grid-cols-\[repeat\(auto-fit,/)
+    expect(groups.className).not.toMatch(/\bflex-wrap\b|grid-cols-3/)
     // Each chip says which way it pushes, for screen readers.
     expect(within(panel).getByText('Internet-facing').parentElement).toHaveTextContent(
       'raises priority'

@@ -66,14 +66,16 @@ func callAttention(t *testing.T, repo *facetRepo, setup func(*AssetHandler)) (in
 }
 
 func TestAttentionSummary_ReportsEveryReasonFromOneCountEach(t *testing.T) {
-	repo := &facetRepo{counts: []assetdom.CappedCount{{Total: 1}, {Total: 2}, {Total: 3}, {Total: 4}, {Total: assetdom.CountCap, Capped: true}}}
+	repo := &facetRepo{counts: []assetdom.CappedCount{{Total: 1}, {Total: 2}, {Total: 3}, {Total: 4}, {Total: assetdom.CountCap, Capped: true},
+		{Total: 7}, {Total: 8}, {Total: 9}}}
 	code, out := callAttention(t, repo, func(h *AssetHandler) {
 		h.SetAttentionSources(fakeSuggestions{n: 6}, fakeDedup{n: 100, capped: true}, fakeModules{readable: true})
 	})
 	if code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	want := map[string]float64{"validate_primary": 1, "decide_monitoring": 2, "unscanned": 3, "no_owner": 4, "context": assetdom.CountCap, "relationships": 6, "duplicates": 100}
+	want := map[string]float64{"validate_primary": 1, "decide_monitoring": 2, "unscanned": 3, "no_owner": 4, "context": assetdom.CountCap,
+		"missing_details": 7, "missing_link": 8, "not_seen_lately": 9, "relationships": 6, "duplicates": 100}
 	for id, n := range want {
 		if got, _ := out[id]["count"].(float64); got != n {
 			t.Errorf("%s = %v, want %v", id, out[id]["count"], n)
@@ -82,19 +84,20 @@ func TestAttentionSummary_ReportsEveryReasonFromOneCountEach(t *testing.T) {
 	if out["context"]["capped"] != true || out["duplicates"]["capped"] != true || out["no_owner"]["capped"] != nil {
 		t.Errorf("capped flags wrong: %v", out)
 	}
-	// One count per reason, each a compiled filter that starts with the tenant.
-	if len(repo.wheres) != len(assetlist.AttentionReasons) {
+	// One count per reason plus the not-seen-lately figure, each a compiled
+	// filter that starts with the tenant.
+	if len(repo.wheres) != len(assetlist.AttentionReasons)+1 {
 		t.Fatalf("wheres = %d", len(repo.wheres))
 	}
 	for i, w := range repo.wheres {
 		if !strings.HasPrefix(w.SQL, assetlist.Fields.TenantSQL+" = $") {
-			t.Errorf("reason %s: filter does not start with the tenant: %.80s", assetlist.AttentionReasons[i].ID, w.SQL)
+			t.Errorf("count %d: filter does not start with the tenant: %.80s", i, w.SQL)
 		}
 	}
 }
 
 func TestAttentionSummary_LeavesOutWhatIsOffOrNotWired(t *testing.T) {
-	repo := &facetRepo{counts: make([]assetdom.CappedCount, len(assetlist.AttentionReasons))}
+	repo := &facetRepo{counts: make([]assetdom.CappedCount, len(assetlist.AttentionReasons)+1)}
 	_, off := callAttention(t, repo, func(h *AssetHandler) {
 		h.SetAttentionSources(fakeSuggestions{n: 9}, fakeDedup{n: 1}, fakeModules{readable: false})
 	})
@@ -121,7 +124,7 @@ func TestAttentionSummary_Errors(t *testing.T) {
 	if code, _ := callAttention(t, timeout, func(*AssetHandler) {}); code != http.StatusServiceUnavailable {
 		t.Errorf("timeout = %d, want 503", code)
 	}
-	ok := &facetRepo{counts: make([]assetdom.CappedCount, len(assetlist.AttentionReasons))}
+	ok := &facetRepo{counts: make([]assetdom.CappedCount, len(assetlist.AttentionReasons)+1)}
 	if code, _ := callAttention(t, ok, func(h *AssetHandler) {
 		h.SetAttentionSources(fakeSuggestions{err: errors.New("boom")}, nil, nil)
 	}); code != http.StatusInternalServerError {

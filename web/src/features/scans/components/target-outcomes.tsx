@@ -65,7 +65,7 @@ export function TargetOutcomes({
 
   return (
     <div className="space-y-3" data-testid="target-outcomes">
-      <DetailStatGrid className="sm:max-w-sm">
+      <DetailStatGrid>
         <DetailStat
           label={
             variant === 'run'

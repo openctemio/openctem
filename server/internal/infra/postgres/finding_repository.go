@@ -4663,7 +4663,7 @@ func (r *FindingRepository) CountAutoResolveCandidates(ctx context.Context, tena
 			AND f.tool_name = $3
 			AND rb.is_default = true
 			AND f.status IN `+autoResolveFromSQL+`
-			AND f.source NOT IN ('pentest', 'manual', 'bug_bounty', 'red_team')`,
+			AND f.source NOT IN `+vulnerability.PersonOwnedSourcesSQL,
 		tenantID.String(), pq.Array(ids), toolName, currentScanID).Scan(&stale, &open)
 	if err != nil {
 		return 0, 0, fmt.Errorf("count auto-resolve candidates: %w", err)

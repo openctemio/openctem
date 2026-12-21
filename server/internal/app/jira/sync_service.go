@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+
 	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -213,6 +215,7 @@ type SyncService struct {
 
 	// applier, workItems and refusalGuard serve inbound status changes.
 	applier      InboundStatusApplier
+	auditor      SyncAuditor
 	workItems    WorkItemFindingLister
 	refusalGuard RefusalCommentGuard
 	// links stores ticket link records (nil → URL strings only).
@@ -297,6 +300,14 @@ const maxRefusalLines = 20
 // SetInboundApplier wires the finding service path for inbound changes. Without
 // it, inbound status changes are not applied (fail closed).
 func (s *SyncService) SetInboundApplier(a InboundStatusApplier) { s.applier = a }
+
+// SyncAuditor records the sync's own actions in the organization's audit log.
+type SyncAuditor interface {
+	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
+}
+
+// SetAuditor wires the audit log for sync actions (nil: none recorded).
+func (s *SyncService) SetAuditor(a SyncAuditor) { s.auditor = a }
 
 // SetWorkItemFindingLister wires the all-findings-of-a-ticket lookup.
 func (s *SyncService) SetWorkItemFindingLister(l WorkItemFindingLister) { s.workItems = l }

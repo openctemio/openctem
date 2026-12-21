@@ -22,6 +22,8 @@ export const ATTENTION_REASON_IDS: readonly AttentionReasonDef['id'][] = [
   'unscanned',
   'no_owner',
   'context',
+  'missing_details',
+  'missing_link',
   'relationships',
   'duplicates',
 ]
@@ -73,4 +75,37 @@ export function useAttentionSummary(
 /** Re-reads the counts (after a bulk change: an owner set here can empty "No owner"). */
 export function refreshAttentionCounts(mutate: (key: string) => unknown) {
   void mutate(ATTENTION_SUMMARY_KEY)
+}
+
+/** The four inventory health figures (server/docs/architecture/inventory-health.md). */
+export type InventoryHealthFigure =
+  'missing_details' | 'missing_link' | 'duplicates' | 'not_seen_lately'
+
+const HEALTH_FIGURES: readonly InventoryHealthFigure[] = [
+  'missing_details',
+  'missing_link',
+  'duplicates',
+  'not_seen_lately',
+]
+
+/**
+ * The inventory health figures, from the same summary read as the Needs
+ * attention counts (one request, shared cache), each its list's total in the
+ * reader's data scope. `undefined` until the summary is known.
+ */
+export function useInventoryHealth(
+  enabled = true
+): Partial<Record<InventoryHealthFigure, { count: number; capped: boolean }>> | undefined {
+  const { data } = useSWR<AttentionSummaryResponse>(
+    enabled ? ATTENTION_SUMMARY_KEY : null,
+    (url: string) => get<AttentionSummaryResponse>(url),
+    { revalidateOnFocus: false }
+  )
+  if (!enabled || !data) return undefined
+  const out: Partial<Record<InventoryHealthFigure, { count: number; capped: boolean }>> = {}
+  for (const id of HEALTH_FIGURES) {
+    const c = data[id as keyof AttentionSummaryResponse]
+    if (c) out[id] = { count: c.count ?? 0, capped: c.capped === true }
+  }
+  return out
 }

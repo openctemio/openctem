@@ -415,7 +415,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
             aria-valuemin={0}
             aria-valuemax={s.findings}
             aria-valuenow={Math.min(s.findings, s.closed_findings)}
-            className="bg-muted flex h-1 w-full max-w-md overflow-hidden rounded-full"
+            className="bg-muted flex h-1 w-full overflow-hidden rounded-full"
           >
             <div
               className="bg-success h-full"

@@ -33,6 +33,8 @@ asset_domain_queue
 asset_enrichment_requests
 asset_group_member_history
 asset_groups
+asset_health_facts
+asset_health_runs
 asset_identifiers
 asset_identity_backfill
 asset_ip_addresses
