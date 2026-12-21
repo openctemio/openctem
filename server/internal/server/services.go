@@ -433,6 +433,26 @@ func membershipAdminLookup(tenants tenant.Repository) datascope.AdminLookup {
 // member who does not belong to the tenant (the DB FK only checks users.id, not
 // tenant membership — a cross-tenant IDOR without this guard). Fails closed:
 // unparseable IDs, a missing membership, or a lookup error all report "not a member".
+// pentestRiskAcceptanceAdapter records a pentest risk acceptance in the
+// finding service's exception record (the finding service checks the
+// campaign role again and evaluates the approval policy).
+type pentestRiskAcceptanceAdapter struct{ findings *finding.VulnerabilityService }
+
+func (a pentestRiskAcceptanceAdapter) RequestPentestRiskAcceptance(ctx context.Context, in compliance.RiskAcceptanceInput) (*vulnerability.Approval, error) {
+	return a.findings.RequestApproval(ctx, finding.RequestApprovalInput{
+		TenantID:            in.TenantID,
+		FindingID:           in.FindingID,
+		RequestedStatus:     string(vulnerability.FindingStatusAccepted),
+		Justification:       in.Justification,
+		RequestedBy:         in.RequestedBy,
+		ExpiresAt:           in.ExpiresAt,
+		ClosureReason:       in.ClosureReason,
+		CanApprove:          in.CanApprove,
+		ViaPentestCampaign:  true,
+		PentestActorIsAdmin: in.ActorIsAdmin,
+	})
+}
+
 type pentestTenantMemberAdapter struct{ tenants tenant.Repository }
 
 func (a pentestTenantMemberAdapter) IsTenantMember(ctx context.Context, tenantID, userID string) bool {
@@ -1884,6 +1904,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.PentestReport, log,
 	)
 	s.Pentest.SetAssetRefChecker(s.DataScope)
+	// A lead or reviewer accepting a risk goes through the exception record.
+	s.Pentest.SetRiskAcceptanceRequester(pentestRiskAcceptanceAdapter{findings: s.Vulnerability})
 	s.Pentest.SetCampaignMemberRepository(repos.PentestCampaignMember)
 	s.Pentest.SetCampaignGroupGrantRepository(repos.PentestCampaignGroups)
 	s.Pentest.SetCampaignSignoffRepository(repos.PentestSignoff)
