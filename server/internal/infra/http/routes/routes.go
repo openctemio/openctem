@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
@@ -1413,6 +1414,27 @@ func scopeCheckLimit() []Middleware {
 		return nil
 	}
 	return []Middleware{scanTriggerLimiter.ScopeCheckMiddleware()}
+}
+
+// scopeCheckLimitWithQuery is the scope check budget for a request that
+// carries a non-empty query parameter param (a list read that pages the
+// whole scope only for that filter); other requests pass untouched.
+func scopeCheckLimitWithQuery(param string) []Middleware {
+	limits := scopeCheckLimit()
+	if len(limits) == 0 {
+		return nil
+	}
+	limit := limits[0]
+	return []Middleware{func(next http.Handler) http.Handler {
+		limited := limit(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.TrimSpace(r.URL.Query().Get(param)) != "" {
+				limited.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}}
 }
 
 // scanTriggerLimit is the scan-start budget middleware, or none before

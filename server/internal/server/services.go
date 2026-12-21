@@ -2313,6 +2313,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// map, gates, "mark fixed" with proof of fix) for every finding linked to
 	// the issue; refusals are commented back once per window (all replicas).
 	s.JiraSync.SetInboundApplier(ticketbridge.Jira{Vuln: s.Vulnerability})
+	// Sync actions of its own (a note for a status with no rule) are audited.
+	s.JiraSync.SetAuditor(s.Audit)
 	s.JiraSync.SetWorkItemFindingLister(repos.Finding)
 	if deps.RedisClient != nil {
 		s.JiraSync.SetRefusalCommentGuard(redis.NewWebhookDeliveryStore(deps.RedisClient))

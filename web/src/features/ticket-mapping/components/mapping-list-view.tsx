@@ -159,7 +159,13 @@ export function MappingListView() {
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <Badge variant="outline">{statusText(p)}</Badge>
                           {p.dry_run && (
-                            <Badge variant="secondary">
+                            <Badge
+                              variant="secondary"
+                              title={t(
+                                'ticketMapping.list.dryRunHint',
+                                'Tickets use the built-in fields, this mapping is only logged'
+                              )}
+                            >
                               <FlaskConical className="me-1 h-3 w-3" aria-hidden />
                               {t('ticketMapping.list.dryRun', 'Dry run')}
                             </Badge>

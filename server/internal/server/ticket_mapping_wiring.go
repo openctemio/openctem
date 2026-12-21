@@ -36,7 +36,9 @@ func (o ticketMappingObjects) Asset(ctx context.Context, tenantID, id shared.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &appticketmap.AssetInfo{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality())}, nil
+	env, _ := a.Properties()["environment"].(string)
+	return &appticketmap.AssetInfo{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality()),
+		Tags: a.Tags(), Environment: env}, nil
 }
 
 func (o ticketMappingObjects) User(ctx context.Context, _ shared.ID, id shared.ID) (*appticketmap.UserInfo, error) {

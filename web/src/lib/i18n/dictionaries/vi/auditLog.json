@@ -756,6 +756,7 @@
   "auditLog.action.tenant.updated": "Đã cập nhật tổ chức",
   "auditLog.action.tenant.vuln_matching_updated": "Đã cập nhật cách khớp lỗ hổng của tổ chức",
   "auditLog.action.ticket.created_below_threshold": "Đã tạo phiếu dưới ngưỡng",
+  "auditLog.action.ticket.status_no_rule": "Trạng thái Jira chưa có quy tắc ánh xạ",
   "auditLog.action.ticket_create_policy.updated": "Đã cập nhật quy tắc tạo phiếu",
   "auditLog.action.ticket_mapping.created": "Đã tạo ánh xạ phiếu",
   "auditLog.action.ticket_mapping.deleted": "Đã xóa ánh xạ phiếu",

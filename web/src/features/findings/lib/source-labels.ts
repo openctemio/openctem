@@ -17,6 +17,8 @@ const SOURCE_LABELS: Record<string, string> = {
   pentest: 'Pentest',
   bug_bounty: 'Bug bounty',
   red_team: 'Red team',
+  audit: 'Audit',
+  incident: 'Incident',
   external: 'External',
   threat_intel: 'Threat intel',
   vendor: 'Vendor assessment',

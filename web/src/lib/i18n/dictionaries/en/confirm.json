@@ -715,7 +715,7 @@
   "confirm.ticketMapping.deleteDesc": "Tickets for this destination go back to the built-in fields. Versions are deleted; the audit log keeps the history.",
   "confirm.ticketMapping.deleteTitle": "Delete the mapping \"{name}\"?",
   "confirm.ticketMapping.dryRunOffBtn": "Turn off dry run",
-  "confirm.ticketMapping.dryRunOffDesc": "From now on this mapping writes to Jira: tickets are created and updated with its fields instead of only being logged.",
+  "confirm.ticketMapping.dryRunOffDesc": "From now on tickets are created and updated with this mapping's fields instead of the built-in ones.",
   "confirm.ticketMapping.dryRunOffTitle": "Turn off dry run for \"{name}\"?",
   "confirm.ticketing.deleteBtn": "Delete connection",
   "confirm.ticketing.deleteDesc": "Its settings are deleted and findings no longer sync with it. Tickets already in the tracker are not deleted. This cannot be undone.",

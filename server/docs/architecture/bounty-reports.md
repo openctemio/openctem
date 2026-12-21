@@ -177,7 +177,7 @@ omitted when there is nothing to compare. The person then uses
 | RFC and this page | Done |
 | Report value object and the unique index | Done (`pkg/domain/vulnerability/bounty_report.go`, migration `findings_bounty_report_ref_unique`) |
 | Report fields on create and update (triage gate, audit) | Done (`internal/app/finding/bounty_report.go`, `PUT /api/v1/findings/{id}/bounty-report`) |
-| ctis `bounty_report` converter (JSON, CSV) | Shipped in ctis v2.0.1; read by `POST /findings/imports`, but ingest files the findings as `external` without the report object (the mapping into `bug_bounty` + `metadata.bounty_report` is not built) |
+| ctis `bounty_report` converter (JSON, CSV) | Done: `POST /findings/imports` files each record as a `bug_bounty` finding with `metadata.bounty_report` (`internal/app/ingest/bounty_upload.go`). Reward and disclosure are kept only when the uploader holds `findings:triage`; the whole object stays source data either way. Only a person's upload does this: a sensor, connector or CI report that carries the extension keeps its own source. A record whose intake and ref another finding already holds is refused for that row and listed on the receipt |
 | Duplicate candidates endpoint | Done (`GET /api/v1/findings/{id}/duplicate-candidates`) |
 | Web Report section and candidates panel | Designed |
 | Programme saved view and dashboard tiles | Designed |

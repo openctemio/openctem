@@ -170,6 +170,41 @@ type Options struct {
 	// (adoptCTIS2Members). Honored only for a server-side ingest: no
 	// sensor, no CI run, no uploader.
 	ServerBuilt bool
+	// BountyReports files the report's findings that carry a bug-bounty
+	// report object (extensions["io.openctem"].bounty_report) as bug_bounty
+	// findings with that object. Set only for a person's upload of a
+	// bounty_report file; a sensor or connector report never sets it, so a
+	// producer cannot plant a person-owned finding.
+	BountyReports BountyReportMode
+}
+
+// BountyReportMode is how an upload's bug-bounty report objects are kept.
+type BountyReportMode int
+
+const (
+	// BountyReportsOff: the extension is source data only (the default).
+	BountyReportsOff BountyReportMode = iota
+	// BountyReportsCore: bug_bounty with the report object, without reward
+	// and disclosure (the uploader lacks findings:triage).
+	BountyReportsCore
+	// BountyReportsFull: the whole report object, reward and disclosure
+	// included (the uploader holds findings:triage).
+	BountyReportsFull
+)
+
+// bountyModeKey carries the ingest's BountyReportMode.
+type bountyModeKey struct{}
+
+func withBountyMode(ctx context.Context, m BountyReportMode) context.Context {
+	if m == BountyReportsOff {
+		return ctx
+	}
+	return context.WithValue(ctx, bountyModeKey{}, m)
+}
+
+func bountyModeOf(ctx context.Context) BountyReportMode {
+	m, _ := ctx.Value(bountyModeKey{}).(BountyReportMode)
+	return m
 }
 
 // ActorScope is the data scope of the person behind an upload.
