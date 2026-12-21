@@ -35,10 +35,13 @@ func startedTest(t *testing.T, f *samlACSFixture, in SAMLTestInput) (token, test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "/api/v1/auth/saml/" + f.key + "/test"; u.Path != want {
-		t.Fatalf("link path %q, want %q", u.Path, want)
+	if want := "/api/v1/auth/saml/" + f.key + "/test"; u.Path != want || u.RawQuery != "" {
+		t.Fatalf("link %q, want path %q and no query (the token is posted)", start.URL, want)
 	}
-	return u.Query().Get("t"), start.TestID
+	if start.Token == "" {
+		t.Fatal("no token")
+	}
+	return start.Token, start.TestID
 }
 
 // testResponse opens the link (BeginTest) and returns the IdP's signed

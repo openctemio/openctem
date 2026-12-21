@@ -703,8 +703,8 @@ func registerAdminRoutes(
 				// Sign-in test: changes nothing and signs no one in, so no
 				// step-up; audited, and the result is readable only by the
 				// administrator who started it.
-				r.POST("/{tenantId}/sso/saml/test", h.SAML.StartTest, with(read, audit("organization.saml_test"))...)
-				r.GET("/{tenantId}/sso/saml/test/{testId}", h.SAML.TestResult, read...)
+				r.POST("/{tenantId}/sso/saml-tests", h.SAML.StartTest, with(read, audit("organization.saml_test"))...)
+				r.GET("/{tenantId}/sso/saml-tests/{test_id}", h.SAML.TestResult, read...)
 			}
 			// SAML and identity-provider creates/updates from here wait for an
 			// owner of the organization (unless it has no owner yet); the

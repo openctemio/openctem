@@ -166,9 +166,9 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address": admin.AdminRoleSuperAdmin,
 	// A SAML sign-in test needs the SSO write permission like the setup it
 	// belongs to.
-	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/test":         admin.AdminRoleSuperAdmin,
-	"GET /api/v1/admin/tenants/{tenantId}/sso/saml/test/{testId}": admin.AdminRoleSuperAdmin,
-	"PUT /api/v1/admin/version-check/enabled":                     admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests":          admin.AdminRoleSuperAdmin,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}": admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/version-check/enabled":                       admin.AdminRoleSuperAdmin,
 }
 
 type fixedPlatformRoles []platformauthz.RoleKey

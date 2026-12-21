@@ -5,8 +5,8 @@ package auth
 // sign-in").
 //
 // The console sends the identity provider values it is about to save (or
-// none, to test the saved ones) and gets a one-time link on the app's public
-// address. The link starts a normal SP-initiated request with those values;
+// none, to test the saved ones) and gets a one-time token to post to the app's
+// public address. The token starts a normal SP-initiated request with those values;
 // the ACS recognizes the request by its ID, runs every check a real sign-in
 // runs (signature, issuer, audience, destination, InResponseTo, replay,
 // Entra tenant agreement, stable subject) and records a result for the
@@ -138,11 +138,12 @@ type SAMLTestInput struct {
 	IDPCertificate string
 }
 
-// SAMLTestStart is a started test: the link to open in a popup and the id
-// to read the result with.
+// SAMLTestStart is a started test: the address the popup posts the one-time
+// token to (the token never goes in a URL) and the id to read the result with.
 type SAMLTestStart struct {
 	TestID    string    `json:"test_id"`
 	URL       string    `json:"url"`
+	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
@@ -184,7 +185,7 @@ type samlStoredResult struct {
 }
 
 // StartTest validates the identity provider values (or takes the saved ones),
-// stores a one-time link bound to the organization's SAML address and the
+// stores a one-time token bound to the organization's SAML address and the
 // requesting administrator, and returns it with the result id.
 func (s *SAMLService) StartTest(ctx context.Context, tenantID shared.ID, requesterID, baseURL string,
 	in SAMLTestInput) (*SAMLTestStart, error) {
@@ -230,8 +231,8 @@ func (s *SAMLService) StartTest(ctx context.Context, tenantID shared.ID, request
 	if err := s.putJSON(ctx, samlTestResultPrefix+testID, pending, samlTestResultTTL); err != nil {
 		return nil, err
 	}
-	u := strings.TrimRight(baseURL, "/") + "/api/v1/auth/saml/" + url.PathEscape(key) + "/test?t=" + url.QueryEscape(token)
-	return &SAMLTestStart{TestID: testID, URL: u, ExpiresAt: time.Now().Add(samlTestLinkTTL).UTC()}, nil
+	u := strings.TrimRight(baseURL, "/") + "/api/v1/auth/saml/" + url.PathEscape(key) + "/test"
+	return &SAMLTestStart{TestID: testID, URL: u, Token: token, ExpiresAt: time.Now().Add(samlTestLinkTTL).UTC()}, nil
 }
 
 // BeginTest consumes a test link (single use) and returns the identity

@@ -355,13 +355,15 @@ expiry stops every SAML sign-in.
 A platform administrator proves a SAML connection works before turning it on,
 without saving, without the owner's approval and without signing anyone in.
 
-1. The console calls `POST /api/v1/admin/tenants/{tenantId}/sso/saml/test`
+1. The console calls `POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests`
    with the identity provider values it is about to save (or none: the saved
    ones). The values follow the save rules; the sign-in URL must be an absolute
    http(s) address. The organization needs a SAML address. Answer: a test id
-   and a one-time link on the public origin,
-   `/api/v1/auth/saml/{connection}/test?t=<token>`, valid 10 minutes.
-2. The console opens the link in a popup. The link is consumed on first use
+   a one-time token valid 10 minutes and the address on the public origin to
+   post it to, `/api/v1/auth/saml/{connection}/test`.
+2. The console posts the token as the form field `token` into a popup. It is
+   never put in a URL, so no log, history or Referer carries it. It is
+   consumed on first use
    (the store keeps only a SHA-256 of the token) and must be opened at its own
    connection's address. It sends the browser to the identity provider with a
    normal AuthnRequest and the normal request-tracking cookie.
@@ -372,7 +374,7 @@ without saving, without the owner's approval and without signing anyone in.
    stable subject) and records the result. It then stops: no session, cookie,
    user, membership or identity binding. The browser gets a fixed page that
    shows nothing from the response.
-4. The console reads `GET .../sso/saml/test/{testId}`: `pending`, `passed` or
+4. The console reads `GET .../sso/saml-tests/{test_id}`: `pending`, `passed` or
    `failed` with a reason (`invalid_response` with the refusing check,
    `no_email`, `no_stable_id`, `entra_mismatch`), the e-mail, its domain and
    whether the domain is verified for the organization, and the kind of stable
@@ -384,7 +386,7 @@ Records live in Redis when it is configured (any replica can finish a test),
 otherwise in process (single replica only, like the replay cache). Starting a
 test is audited (`organization.saml_test`) and needs
 `platform.tenants.sso.write`; it changes nothing, so it needs no step-up. The
-test link and the ACS share the federated sign-in rate limits.
+test form and the ACS share the federated sign-in rate limits.
 
 ## Code map
 
