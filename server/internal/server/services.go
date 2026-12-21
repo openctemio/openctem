@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ingestqueue"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
 	threatalertapp "github.com/openctemio/openctem/server/internal/app/threatalert"
+	"github.com/openctemio/openctem/server/internal/app/threatresponse"
 
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
@@ -747,6 +748,8 @@ type Services struct {
 	ThreatAlertPlanner *threatalertapp.Planner
 	// ThreatAlerts is the emerging-threat alert API.
 	ThreatAlerts *threatalertapp.Service
+	// ThreatResponse starts the remediation response to an alert.
+	ThreatResponse *threatresponse.Service
 	// VersionCheck is the release feed check (RFC-105); never nil with a database.
 	VersionCheck *versioncheck.Service
 	CertMonitor  *certmonitorapp.Service
@@ -2898,6 +2901,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.ThreatAlertPlanner = threatalertapp.NewPlanner(repos.ThreatAlert, repos.Tenant, log)
 		s.VulnMatch.SetAlertQueue(s.ThreatAlertPlanner)
 		s.ThreatAlerts = threatalertapp.NewService(repos.ThreatAlert, s.Audit, log)
+		// "Start response": a campaign with one task per owner, or one
+		// task, through the campaign and task services.
+		if s.RemediationTask != nil && s.RemediationCampaign != nil && repos.ThreatAlertResponse != nil {
+			s.ThreatResponse = threatresponse.NewService(s.ThreatAlerts, repos.ThreatAlertResponse, s.RemediationTask, s.RemediationCampaign, log)
+			s.ThreatResponse.SetJoiner(repos.RemediationSuggestion)
+			s.ThreatResponse.SetAuditLogger(s.Audit)
+		}
 	}
 	s.Ingest.SetSoftwareChangeSink(s.VulnMatch)
 	s.SBOMImport.SetSoftwareChangeSink(s.VulnMatch)                  // An imported SBOM is matched in minutes
@@ -4209,6 +4219,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 			workflowPermissionReader{roles: repos.Role},
 		}, s.Notification)
 		s.RemediationTask.SetModuleGuard(s.Module)
+	}
+	if s.ThreatResponse != nil && s.Module != nil {
+		s.ThreatResponse.SetModuleGuard(s.Module)
 	}
 
 	// Scope entries: settings, the approval count and the widening notice to

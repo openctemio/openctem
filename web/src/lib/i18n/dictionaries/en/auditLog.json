@@ -306,6 +306,7 @@
   "auditLog.action.edge_link.object_refused": "Edge link object refused",
   "auditLog.action.edge_link.pairing_expired": "Edge link pairing expired",
   "auditLog.action.edge_link.revoked": "Edge link revoked",
+  "auditLog.action.emerging_threat.response_started": "Emerging threat response started",
   "auditLog.action.emerging_threat.state_changed": "Emerging threat state changed",
   "auditLog.action.exploration.lead_approved": "Exploration step approved",
   "auditLog.action.exploration.lead_dismissed": "Exploration step dismissed",

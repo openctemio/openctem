@@ -178,7 +178,6 @@ export const NOT_AFFECTED_REASONS = [
 ] as const
 export type NotAffectedReason = (typeof NOT_AFFECTED_REASONS)[number]
 export const MAX_NOTE_LENGTH = 500
-export const MAX_TASK_TITLE_LENGTH = 200
 
 export const LEVELS: AlertLevel[] = ['immediate', 'digest', 'listed']
 export const STATE_FILTERS: StateFilter[] = [
@@ -209,10 +208,73 @@ export function splitTaskable(assets: EmergingThreatAsset[]): {
   return { eligible, alreadyInTask }
 }
 
-/** "CVE-2026-1: title", cut to the task title limit. */
-export function taskTitle(vulnId: string, title: string): string {
-  const full = title.trim() ? `${vulnId}: ${title.trim()}` : vulnId
-  return Array.from(full).slice(0, MAX_TASK_TITLE_LENGTH).join('')
+// ---------------------------------------------------------------- response
+
+/** How a response is shaped: a campaign with one task per owner, or one task. */
+export type ResponseMode = 'campaign' | 'task'
+
+/** One task "Start response" creates: one owner and its findings. */
+export interface ResponsePlanTask {
+  owner_kind: 'group' | 'user' | 'none'
+  owner_id?: string
+  owner_name: string
+  title: string
+  findings: number
+  /** The earliest deadline of the task's findings. */
+  sla_deadline?: string
+}
+
+/** A finding left out because another task holds it. */
+export interface ResponseSkipped {
+  finding_id: string
+  asset_name: string
+  task_id?: string
+}
+
+/** The response an alert already has. */
+export interface ResponseExisting {
+  mode: ResponseMode
+  campaign_id?: string
+  campaign_name?: string
+  task_id?: string
+  created_at: string
+}
+
+/** What "Start response" would create (GET .../response). */
+export interface ResponsePlan {
+  mode: ResponseMode
+  campaign_name?: string
+  /** The suggested due date (YYYY-MM-DD). */
+  due_date: string
+  tasks: ResponsePlanTask[]
+  skipped: ResponseSkipped[]
+  has_p0: boolean
+  auto_join: boolean
+  existing?: ResponseExisting
+}
+
+/** What a start created (POST .../response). */
+export interface ResponseResult {
+  mode: ResponseMode
+  campaign_id?: string
+  campaign_name?: string
+  tasks: { id: string; title: string; owner_name: string; findings: number }[]
+  failed: { owner_name: string; findings: number; reason: string }[]
+  skipped: ResponseSkipped[]
+  auto_join: boolean
+  already_existed: boolean
+  existing?: ResponseExisting
+}
+
+/**
+ * The deadline a planned task gets: the earlier of its findings' deadline
+ * and the due date (YYYY-MM-DD both; the due date caps every task).
+ */
+export function plannedDeadline(slaDeadline: string | undefined, due: string): string {
+  const sla = slaDeadline?.slice(0, 10)
+  if (!sla) return due
+  if (!due) return sla
+  return sla < due ? sla : due
 }
 
 // ---------------------------------------------------------------- settings

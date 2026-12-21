@@ -358,6 +358,7 @@ tenant_wordlists
 threat_actors
 threat_alert_assets
 threat_alert_queue
+threat_alert_responses
 threat_alert_tenant_state
 threat_alerts
 threat_model_threats

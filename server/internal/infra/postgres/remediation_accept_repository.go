@@ -279,6 +279,19 @@ func bumpTaskInTx(ctx context.Context, tx *sql.Tx, tenantID, taskID shared.ID, k
 // belongs to the action and is open or in progress, and within the daily cap
 // per action. Returns how many joined (the rest stay suggestions).
 func (r *RemediationSuggestionRepository) AutoJoin(ctx context.Context, tenantID, actionID, taskID shared.ID, findingIDs []shared.ID) (int, error) {
+	return r.autoJoin(ctx, tenantID, actionID, taskID, findingIDs, true)
+}
+
+// JoinResponseTask adds later matches of a threat alert to the owner's task
+// of the alert's response, as the platform: the same checks as AutoJoin
+// (the task belongs to the action and is open or in progress, each finding
+// is open, not pentest and in no active task, the daily cap per action)
+// except the action's own auto-join rule, which the response replaces.
+func (r *RemediationSuggestionRepository) JoinResponseTask(ctx context.Context, tenantID, actionID, taskID shared.ID, findingIDs []shared.ID) (int, error) {
+	return r.autoJoin(ctx, tenantID, actionID, taskID, findingIDs, false)
+}
+
+func (r *RemediationSuggestionRepository) autoJoin(ctx context.Context, tenantID, actionID, taskID shared.ID, findingIDs []shared.ID, needRule bool) (int, error) {
 	if len(findingIDs) == 0 {
 		return 0, nil
 	}
@@ -290,7 +303,7 @@ func (r *RemediationSuggestionRepository) AutoJoin(ctx context.Context, tenantID
 	var on bool
 	err = tx.QueryRowContext(ctx, `SELECT auto_join FROM remediation_actions WHERE tenant_id = $1 AND id = $2 FOR SHARE`,
 		tenantID.String(), actionID.String()).Scan(&on)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !on) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && needRule && !on) {
 		return 0, nil
 	}
 	if err != nil {

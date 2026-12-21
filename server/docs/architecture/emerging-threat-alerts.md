@@ -242,6 +242,8 @@ resolver (private program routing).
 | `GET /api/v1/emerging-threats` | `findings:vulnerabilities:read` | alerts with an asset in scope; host counts (`confirmed_hosts`, `likely_hosts`, `possible_hosts`, `internet_facing_hosts`), crown jewels (`critical_hosts`), the best product (`product`, `product_count`) all over in-scope assets |
 | `GET /api/v1/emerging-threats/{id}` | `findings:vulnerabilities:read` | 404 without an asset in scope; the same host counts; assets in scope (`assets`, one entry per asset) and the same assets as one row per host by tier (`asset_groups`, see below); `can_suppress` |
 | `POST /api/v1/emerging-threats/{id}/state` | `findings:triage` | not affected needs every asset in scope (409) |
+| `GET /api/v1/emerging-threats/{id}/response` | `findings:vulnerabilities:read` and `findings:remediation:write` | 404 without an asset in scope; plans over the open findings in scope (see "Start response") |
+| `POST /api/v1/emerging-threats/{id}/response` | `findings:vulnerabilities:read` and `findings:remediation:write` | the same; the campaign and task services apply the caller's scope as for a manual create |
 | `GET, PUT /api/v1/organization/settings/emerging-threats` | administrator | organization settings, audited |
 
 List filters: `level`, `state` (open by default), `tier`, `exposure=internet`,
@@ -259,10 +261,8 @@ console shows `product` instead: a member with a data scope never reads the
 product of an asset outside it.
 
 Routes are behind the `threat_intel` module; the planner skips organizations
-with the module off or alerts disabled. A remediation task from an alert
-uses `POST /api/v1/remediation/tasks` with the alert's open findings that
-are not in an active task (the one-active-task rule stays in the task
-service).
+with the module off or alerts disabled. Remediation work from an alert is
+made by "Start response" (below).
 
 Settings (`settings.emerging_threats`): `disabled`, `immediate_threshold`
 (60-90, 70), `digest_threshold` (20-60, 35), `digest_hour` (0-23, 8),
@@ -270,6 +270,56 @@ Settings (`settings.emerging_threats`): `disabled`, `immediate_threshold`
 (70-100, 90), `include_possible_in_immediate`, `asset_names_in_messages`.
 Audit: `tenant.emerging_threats_updated`, `emerging_threat.state_changed`
 (high when a KEV CVE is marked not affected).
+
+## Start response (shipped)
+
+"Start response" turns an alert's open findings into remediation work
+(`internal/app/threatresponse`). The preview
+(`GET /api/v1/emerging-threats/{id}/response`) and the start (`POST`, body
+`{"due_date": "YYYY-MM-DD"}`, optional) use the same plan:
+
+- Only the alert's open, non-pentest findings in the caller's scope that are
+  in no active task. A finding stays in at most one task: findings another
+  task holds are left there and listed as `skipped`.
+- One task per owner: the asset's first primary owner team, else its first
+  primary owner person who is a member, else one "No owner" task. Task
+  title: `<CVE>: <owner>`.
+- Two or more tasks, or any P0 finding: a remediation campaign
+  `<CVE> response` (priority critical for P0 or known exploited, else high;
+  tags `emergency`, `threat-alert`), made active, holding the tasks. A
+  campaign holds tasks, never findings. One owner: one task, no campaign.
+- The due date: by default the earliest finding deadline (never before
+  today), else 14 days for a known exploited vulnerability and 30 otherwise;
+  never in the past. It is the campaign's due date, which caps every task's
+  deadline (campaign due dates only move earlier), or the single task's
+  deadline.
+- Every task of a response shares one remediation action; the response is
+  stored in `threat_alert_responses`, one row per alert. A second start
+  answers `200` with `already_existed` and the existing campaign or task;
+  two starts at once: one makes the work, the other gets `409` (the claim is
+  one statement; a claim older than five minutes is stale). A start whose
+  campaign or task was deleted may start again.
+- A task that cannot be created (for example its owner cannot see the
+  findings and the caller lacks `findings:assign`) is listed in `failed`
+  with its reason; the others are kept. When none is created, the empty
+  campaign is removed.
+- Later matches: when the person who started it sees every asset of the
+  organization, the controller `threat-alert-responses` (every 10 minutes)
+  adds the alert's new open findings to their owner's open task of the
+  response, as the platform (at most 200 a day per response, the auto-join
+  cap); a new owner gets a new task in the campaign (for a task response,
+  under the same action, with the same deadline). The platform never extends
+  an owner's access: such a task is not made. Tenants with remediation off
+  are skipped. Only an open alert joins more:
+  a resolved or not affected one keeps its hosts, and its tasks stay as they are.
+- Audit: `emerging_threat.response_started` (mode, tasks, findings, failed,
+  skipped, auto-join, campaign id); the campaign and each task are audited by
+  their own services.
+- Jira: the campaign is an ordinary remediation campaign, so "Create epic" on
+  the campaign and the task issue rules work as for a manual one.
+
+Left out on purpose: a one-owner response does not become a campaign when a
+second owner appears later (the new owner gets their own task).
 
 ## Counting hosts (shipped)
 

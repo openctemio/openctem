@@ -17,6 +17,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	threatalertapp "github.com/openctemio/openctem/server/internal/app/threatalert"
+	"github.com/openctemio/openctem/server/internal/app/threatresponse"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/advisory"
@@ -28,6 +29,7 @@ import (
 // EmergingThreatHandler serves /api/v1/emerging-threats.
 type EmergingThreatHandler struct {
 	service   *threatalertapp.Service
+	response  *threatresponse.Service
 	dataScope DataScopeEnforcer
 	logger    *logger.Logger
 }
