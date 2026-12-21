@@ -56,23 +56,28 @@ type AssetSoftwareMatchResponse struct {
 
 // AssetSoftwareResponse is one product the asset runs.
 type AssetSoftwareResponse struct {
-	ID         string                       `json:"id"`
-	Product    string                       `json:"product"`
-	Vendor     string                       `json:"vendor,omitempty"`
-	CPE        string                       `json:"cpe,omitempty"`
-	Known      bool                         `json:"known"`
-	Version    string                       `json:"version"`
-	Qualifier  string                       `json:"qualifier,omitempty"`
-	Location   string                       `json:"location,omitempty"`
-	Port       int                          `json:"port,omitempty"`
-	Transport  string                       `json:"transport,omitempty"`
-	Source     string                       `json:"source"`
-	Evidence   string                       `json:"evidence,omitempty"`
-	Confidence int                          `json:"confidence"`
-	FirstSeen  time.Time                    `json:"first_seen_at"`
-	LastSeen   time.Time                    `json:"last_seen_at"`
-	Stale      bool                         `json:"stale"`
-	Matches    []AssetSoftwareMatchResponse `json:"matches"`
+	ID      string `json:"id"`
+	Product string `json:"product"`
+	Vendor  string `json:"vendor,omitempty"`
+	CPE     string `json:"cpe,omitempty"`
+	Known   bool   `json:"known"`
+	// VendorUpdates: an operating system build its vendor patches without
+	// changing this version (a distribution kernel, a distribution, a
+	// Windows build without its update revision). Its CVEs come from the
+	// scanner's checks and the vendor's advisories, not from the version.
+	VendorUpdates bool                         `json:"vendor_updates"`
+	Version       string                       `json:"version"`
+	Qualifier     string                       `json:"qualifier,omitempty"`
+	Location      string                       `json:"location,omitempty"`
+	Port          int                          `json:"port,omitempty"`
+	Transport     string                       `json:"transport,omitempty"`
+	Source        string                       `json:"source"`
+	Evidence      string                       `json:"evidence,omitempty"`
+	Confidence    int                          `json:"confidence"`
+	FirstSeen     time.Time                    `json:"first_seen_at"`
+	LastSeen      time.Time                    `json:"last_seen_at"`
+	Stale         bool                         `json:"stale"`
+	Matches       []AssetSoftwareMatchResponse `json:"matches"`
 }
 
 // AssetSoftwareListResponse is the list.
@@ -120,7 +125,8 @@ func (h *AssetSoftwareHandler) List(w http.ResponseWriter, r *http.Request) {
 		l := it.Link
 		resp := AssetSoftwareResponse{
 			ID: l.ID.String(), Product: l.Product, Vendor: l.Vendor, CPE: l.CPE, Known: l.Global,
-			Version: l.Version, Qualifier: l.Qualifier, Location: l.Location, Port: l.Port, Transport: l.Transport,
+			VendorUpdates: l.VendorUpdates(),
+			Version:       l.Version, Qualifier: l.Qualifier, Location: l.Location, Port: l.Port, Transport: l.Transport,
 			Source: l.Source, Evidence: l.Evidence, Confidence: l.Confidence,
 			FirstSeen: l.FirstSeen, LastSeen: l.LastSeen, Stale: it.Stale,
 			Matches: make([]AssetSoftwareMatchResponse, 0, len(it.Matches)),
