@@ -36,7 +36,12 @@ func TestScopeTargetRepository_ListAddressPatterns(t *testing.T) {
 	entry(tenant, "ip_range", "203.0.113.1-203.0.113.9", "pending", "")
 	entry(tenant, "domain", "*.addr.example.com", "active", "")
 	// A program entry is another organization's scope.
-	entry(tenant, "ip_address", "192.0.2.99", "active", "authorization_source = 'program'")
+	program := shared.NewID().String()
+	if _, err := db.ExecContext(ctx, `INSERT INTO bounty_programs (id, tenant_id, name, terms_sha256, visibility)
+		VALUES ($1, $2, 'addr-p', repeat('a', 64), 'public')`, program, tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	entry(tenant, "ip_address", "192.0.2.99", "active", "authorization_source = 'program', program_id = '"+program+"'")
 	entry(other, "ip_address", "192.0.2.11", "active", "")
 
 	got, err := repo.ListAddressPatterns(ctx, tenant, 100)
