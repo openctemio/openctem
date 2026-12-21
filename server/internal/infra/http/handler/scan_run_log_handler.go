@@ -2,7 +2,7 @@ package handler
 
 // The scan run log (docs/architecture/scan-run-log.md):
 //
-//	GET /api/v1/scan-runs/{id}/run-log  what each task of a run sent to each host
+//	GET /api/v1/scan-runs/{id}/log  what each task of a run sent to each host
 //	GET /api/v1/scan-runs/lookup        "was this us?": the tasks that sent
 //	                                    requests to a host or an address, or whose
 //	                                    traffic left from an address, in a window
@@ -71,7 +71,7 @@ type RunLogTask struct {
 	ChecksTotal   int        `json:"checks_total"`
 	HostsTotal    int        `json:"hosts_total"`
 	StartedAt     *time.Time `json:"started_at,omitempty"`
-	CompletedAt   time.Time  `json:"completed_at"`
+	CompletedAt   time.Time  `json:"completed_at,omitzero"`
 }
 
 // RunLogHost is what one task sent to one host.
@@ -81,8 +81,8 @@ type RunLogHost struct {
 	Addresses   []string     `json:"addresses"`
 	Requests    int64        `json:"requests"`
 	Connections int64        `json:"connections"`
-	FirstAt     time.Time    `json:"first_at"`
-	LastAt      time.Time    `json:"last_at"`
+	FirstAt     time.Time    `json:"first_at,omitzero"`
+	LastAt      time.Time    `json:"last_at,omitzero"`
 	Status      RunLogStatus `json:"status"`
 	ChecksTotal int          `json:"checks_total"`
 	// OutsideTargets: the host is none of the task's targets (a redirect
@@ -107,8 +107,8 @@ type RunLogMatch struct {
 	Host     string     `json:"host,omitempty"`
 	Requests int64      `json:"requests"`
 	Hosts    int        `json:"hosts"`
-	FirstAt  time.Time  `json:"first_at"`
-	LastAt   time.Time  `json:"last_at"`
+	FirstAt  time.Time  `json:"first_at,omitzero"`
+	LastAt   time.Time  `json:"last_at,omitzero"`
 }
 
 // RunLogLookupResponse lists the matching tasks, newest first, at most 100
@@ -142,7 +142,7 @@ func toRunLogHost(task shared.ID, h runlogdom.Host) RunLogHost {
 		Status: RunLogStatus{S2xx: h.Status.S2xx, S3xx: h.Status.S3xx, S4xx: h.Status.S4xx, S5xx: h.Status.S5xx, Error: h.Status.Error}}
 }
 
-// GetRunLog handles GET /api/v1/scan-runs/{id}/run-log
+// GetRunLog handles GET /api/v1/scan-runs/{id}/log
 // @Summary      A run's run log
 // @Description  What each task of the run sent to each host (requests, connections, first and last request, response classes), the checks it ran and the address its traffic left from, as the sensors reported it. Hosts are paged, most requests first (limit at most 1000, default 200). Another organization's run is not found.
 // @Tags         Scan workflows
@@ -154,7 +154,7 @@ func toRunLogHost(task shared.ID, h runlogdom.Host) RunLogHost {
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Security     BearerAuth
-// @Router       /scan-runs/{id}/run-log [get]
+// @Router       /scan-runs/{id}/log [get]
 func (h *ScanWorkflowHandler) GetRunLog(w http.ResponseWriter, r *http.Request) {
 	tenantID, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
 	if err != nil {

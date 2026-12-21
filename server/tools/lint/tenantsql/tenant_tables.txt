@@ -280,6 +280,8 @@ saml_providers
 saved_views
 scan_approval_requests
 scan_profiles
+scan_run_log_hosts
+scan_run_logs
 scan_run_scope_snapshots
 scan_run_stage_plans
 scan_run_targets

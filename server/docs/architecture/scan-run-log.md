@@ -79,7 +79,7 @@ log. A row is about 250 bytes per host and up to about 30 KB per task with a ful
 
 | Route | Gate | What |
 |---|---|---|
-| `GET /api/v1/scan-runs/{id}/run-log` | `scans:read`, scans module | The run's tasks and a page of host rows, most requests first (`limit` at most 1000, `offset`). |
+| `GET /api/v1/scan-runs/{id}/log` | `scans:read`, scans module | The run's tasks and a page of host rows, most requests first (`limit` at most 1000, `offset`). |
 | `GET /api/v1/scan-runs/lookup?q=&from=&to=` | `scans:read`, scans module | "Was this us?": the tasks that sent requests to one host or address, or whose traffic left from that address, in the window (default 7 days, at most 90; at most 100 matches of each kind). |
 
 - Another organization's run is not found; a lookup only ever reads the caller's organization.

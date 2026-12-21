@@ -126,7 +126,7 @@ func insertRunLogHosts(ctx context.Context, tx *sql.Tx, e runlog.Entry) error {
 	return nil
 }
 
-// taskColumns reads a task header (alias l) with its sensor's name and the
+// runLogTaskColumns reads a task header (alias l) with its sensor's name and the
 // verified exit addresses of its proxy endpoints.
 const runLogTaskColumns = `
 	l.command_id, l.scan_run_id, l.step_key, l.sensor_id, COALESCE(s.name, ''),
@@ -139,50 +139,42 @@ const runLogTaskFrom = `
 	scan_run_logs l
 	LEFT JOIN sensors s ON s.id = l.sensor_id AND s.tenant_id = l.tenant_id`
 
-func scanRunLogTask(sc interface{ Scan(...any) error }, extra ...any) (runlog.Task, error) {
-	var (
-		t                 runlog.Task
-		cmd               string
-		run, sensor       sql.NullString
-		started           sql.NullTime
-		exits, checks     pq.StringArray
-		checksTot, hostsT int
-	)
-	dest := append([]any{&cmd, &run, &t.StepKey, &sensor, &t.SensorName, &t.Tool, &t.ToolVersion, &t.Via, &t.SeenIP,
-		&exits, &checks, &checksTot, &hostsT, &started, &t.CompletedAt}, extra...)
-	if err := sc.Scan(dest...); err != nil {
-		return t, err
-	}
-	t.CommandID = shared.MustIDFromString(cmd)
-	if run.Valid {
-		id := shared.MustIDFromString(run.String)
+// runLogTaskRow receives runLogTaskColumns, in their order.
+type runLogTaskRow struct {
+	t             runlog.Task
+	cmd           string
+	run, sensor   sql.NullString
+	started       sql.NullTime
+	exits, checks pq.StringArray
+}
+
+func (r *runLogTaskRow) task() runlog.Task {
+	t := r.t
+	t.CommandID = shared.MustIDFromString(r.cmd)
+	if r.run.Valid {
+		id := shared.MustIDFromString(r.run.String)
 		t.ScanRunID = &id
 	}
-	if sensor.Valid {
-		id := shared.MustIDFromString(sensor.String)
+	if r.sensor.Valid {
+		id := shared.MustIDFromString(r.sensor.String)
 		t.SensorID = &id
 	}
-	if started.Valid {
-		v := started.Time
+	if r.started.Valid {
+		v := r.started.Time
 		t.StartedAt = &v
 	}
-	t.ExitAddrs, t.Checks, t.ChecksTotal, t.HostsTotal = []string(exits), []string(checks), checksTot, hostsT
+	t.ExitAddrs, t.Checks = []string(r.exits), []string(r.checks)
 	if t.ExitAddrs == nil {
 		t.ExitAddrs = []string{}
 	}
 	if t.Checks == nil {
 		t.Checks = []string{}
 	}
-	return t, nil
+	return t
 }
 
 const runLogHostColumns = `h.host, ARRAY(SELECT host(a) FROM unnest(h.addrs) a), h.requests, h.connections, h.first_at, h.last_at,
 	h.status_2xx, h.status_3xx, h.status_4xx, h.status_5xx, h.status_error, h.checks_total, h.outside_targets`
-
-func runLogHostDest(h *runlog.Host, addrs *pq.StringArray) []any {
-	return []any{&h.Host, addrs, &h.Requests, &h.Connections, &h.FirstAt, &h.LastAt,
-		&h.Status.S2xx, &h.Status.S3xx, &h.Status.S4xx, &h.Status.S5xx, &h.Status.Error, &h.ChecksTotal, &h.OutsideTargets}
-}
 
 func addrsOf(in pq.StringArray) []netip.Addr {
 	out := make([]netip.Addr, 0, len(in))
@@ -225,9 +217,9 @@ func (r *RunLogRepository) ListForRun(ctx context.Context, tenantID, runID share
 			cmd   string
 			addrs pq.StringArray
 		)
-		dest := append([]any{&cmd}, runLogHostDest(&row.Host, &addrs)...)
-		dest = append(dest, &page.HostsTotal)
-		if err := hrows.Scan(dest...); err != nil {
+		if err := hrows.Scan(&cmd, &row.Host.Host, &addrs, &row.Requests, &row.Connections, &row.FirstAt, &row.LastAt,
+			&row.Status.S2xx, &row.Status.S3xx, &row.Status.S4xx, &row.Status.S5xx, &row.Status.Error,
+			&row.ChecksTotal, &row.OutsideTargets, &page.HostsTotal); err != nil {
 			return page, fmt.Errorf("scan run log host: %w", err)
 		}
 		row.CommandID = shared.MustIDFromString(cmd)
@@ -260,11 +252,12 @@ func (r *RunLogRepository) runTasks(ctx context.Context, tenantID, runID shared.
 	defer func() { _ = rows.Close() }()
 	out := []runlog.Task{}
 	for rows.Next() {
-		t, err := scanRunLogTask(rows)
-		if err != nil {
+		var r runLogTaskRow
+		if err := rows.Scan(&r.cmd, &r.run, &r.t.StepKey, &r.sensor, &r.t.SensorName, &r.t.Tool, &r.t.ToolVersion, &r.t.Via, &r.t.SeenIP,
+			&r.exits, &r.checks, &r.t.ChecksTotal, &r.t.HostsTotal, &r.started, &r.t.CompletedAt); err != nil {
 			return nil, fmt.Errorf("scan run log task: %w", err)
 		}
-		out = append(out, t)
+		out = append(out, r.task())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list run log tasks: %w", err)
@@ -334,11 +327,13 @@ func appendMatches(out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Ma
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		m := runlog.Match{Kind: kind}
-		t, err := scanRunLogTask(rows, &m.Host, &m.Requests, &m.Hosts, &m.FirstAt, &m.LastAt)
-		if err != nil {
+		var r runLogTaskRow
+		if err := rows.Scan(&r.cmd, &r.run, &r.t.StepKey, &r.sensor, &r.t.SensorName, &r.t.Tool, &r.t.ToolVersion, &r.t.Via, &r.t.SeenIP,
+			&r.exits, &r.checks, &r.t.ChecksTotal, &r.t.HostsTotal, &r.started, &r.t.CompletedAt,
+			&m.Host, &m.Requests, &m.Hosts, &m.FirstAt, &m.LastAt); err != nil {
 			return nil, fmt.Errorf("scan run log match: %w", err)
 		}
-		m.Task = t
+		m.Task = r.task()
 		out = append(out, m)
 	}
 	if err := rows.Err(); err != nil {
