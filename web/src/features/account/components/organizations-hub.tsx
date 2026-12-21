@@ -16,7 +16,6 @@ import {
   onboardingAcceptAction,
   onboardingOptionsAction,
   type OnboardingOptions,
-  selectTenantAction,
 } from '@/features/auth/actions/local-auth-actions'
 import { onboardingDeclineAction } from '@/features/auth/actions/account-space-actions'
 import { ResendVerification } from '@/features/auth/components/resend-verification'
@@ -33,6 +32,7 @@ import { useProfile } from '../api'
 import { useOwnershipInvitations } from '../api/use-ownership-invitations'
 import { welcomeView } from '../lib/welcome-view'
 import { HUB_ROW, MembershipsCard } from './memberships-card'
+import { openOwnedOrganization } from './open-owned-organization'
 import { OwnershipInvitationsList } from './ownership-invitations-list'
 import { WelcomeNotice } from './welcome-notice'
 
@@ -200,14 +200,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
         <OwnershipInvitationsList
           hideWhenEmpty
           surface="section"
-          onAccepted={async (inv) => {
-            // Open the organization the person now owns, with the account
-            // session's own call. When it does not open yet (it asks for
-            // two-factor first), the page reloads and its row says the step.
-            const res = await selectTenantAction(inv.organization_id)
-            if (res.success) navigateAfterSessionChange('/', { replace: true })
-            else window.location.reload()
-          }}
+          onAccepted={(inv) => openOwnedOrganization(inv, t)}
         />
       )}
 
