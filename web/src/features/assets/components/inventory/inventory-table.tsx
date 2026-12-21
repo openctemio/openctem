@@ -32,7 +32,6 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
 import type { TypeView } from '@/features/asset-types/lib/type-view'
 import { propertyLabel } from '@/features/asset-types/lib/property-schema'
-import { rowActionsFor } from '../../lib/type-actions'
 import { AttributeCell } from './attribute-cell'
 import {
   DataTable,
@@ -53,7 +52,6 @@ import { AssetLivenessBadge, AssetStatusBadge } from '@/features/asset-lifecycle
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
 import { CriticalityBadge, ExposureBadge } from '../classification-badges'
 import { AssetDetailSheet } from '../asset-detail-sheet'
-import { ScanConfirmDialog } from '../scan-confirm-dialog'
 import { getAsset, updateAsset } from '../../hooks'
 import { tagChange } from '../../lib/tag-change'
 import { useAssetTags } from '../../hooks/use-asset-tags'
@@ -215,8 +213,6 @@ export function InventoryTable({
   onFilterNetwork,
 }: InventoryTableProps) {
   const [selectedSnapshot, setSelectedAsset] = useState<Asset | null>(null)
-  // The repository a row's Scan was clicked on, until the user confirms it.
-  const [scanTarget, setScanTarget] = useState<Asset | null>(null)
   const [crownTarget, setCrownTarget] = useState<Asset | null>(null)
   // The asset the drawer asked to delete: once the refreshed list no longer
   // holds it, the drawer closes instead of staying open on a deleted row.
@@ -278,7 +274,6 @@ export function InventoryTable({
         asset={asset}
         typeView={typeView}
         size={size}
-        onScan={setScanTarget}
         onEdit={canWriteAssets ? onEditAsset : undefined}
         onToggleCrownJewel={canWriteAssets ? setCrownTarget : undefined}
         onDelete={canDeleteAssets ? onDeleteAsset : undefined}
@@ -746,19 +741,6 @@ export function InventoryTable({
         target={crownTarget}
         onClose={() => setCrownTarget(null)}
         onDone={() => onAssetUpdated?.()}
-      />
-      <ScanConfirmDialog
-        open={!!scanTarget}
-        onOpenChange={(open) => !open && setScanTarget(null)}
-        names={scanTarget ? [scanTarget.name] : []}
-        onConfirm={async () => {
-          const target = scanTarget
-          setScanTarget(null)
-          if (target)
-            await rowActionsFor(target, typeView, t)
-              .find((a) => a.id === 'scan')
-              ?.run(target)
-        }}
       />
       <DataTable
         columns={columns}

@@ -102,3 +102,23 @@ describe('RunDetailSheet: cancel a run in progress', () => {
     expect(screen.queryByRole('menuitem', { name: 'Cancel run' })).not.toBeInTheDocument()
   })
 })
+
+// A quick scan whose targets are all excluded leaves a blocked run: its page
+// says why in plain words, not only "Blocked".
+describe('RunDetailSheet: a blocked run says why', () => {
+  beforeEach(() => getMock.mockReset())
+
+  it('shows the refusal in words, the server message and the code', async () => {
+    getMock.mockResolvedValue({
+      ...apiRun,
+      status: 'blocked',
+      refusal_code: 'ALL_TARGETS_EXCLUDED',
+      error_message: 'Every target of this scan is excluded by scope; nothing to scan.',
+    })
+    renderSheet(apiRun.id)
+    await screen.findByText('Timeline')
+    expect(screen.getByText(/Every target is excluded by scope/)).toBeInTheDocument()
+    expect(screen.getByText(/nothing to scan/)).toBeInTheDocument()
+    expect(screen.getByText('ALL_TARGETS_EXCLUDED')).toBeInTheDocument()
+  })
+})

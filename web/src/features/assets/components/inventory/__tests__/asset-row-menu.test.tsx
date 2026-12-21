@@ -21,7 +21,7 @@ const repository = {
 } as unknown as Asset
 
 async function openMenu(asset: Asset, props: Partial<Parameters<typeof AssetRowMenu>[0]> = {}) {
-  render(<AssetRowMenu asset={asset} typeView={null} onScan={vi.fn()} {...props} />)
+  render(<AssetRowMenu asset={asset} typeView={null} {...props} />)
   await userEvent.click(screen.getByRole('button', { name: `Actions for ${asset.name}` }))
   return (await screen.findAllByRole('menuitem')).map((i) => i.textContent?.trim())
 }
@@ -31,14 +31,7 @@ beforeEach(() => denied.clear())
 describe('AssetRowMenu', () => {
   it('lists the details page, the asset actions, Edit, then Delete last', async () => {
     const items = await openMenu(repository, { onEdit: vi.fn(), onDelete: vi.fn() })
-    expect(items).toEqual([
-      'Open details page',
-      'Copy name',
-      'Scan',
-      'Sync from source',
-      'Edit',
-      'Delete',
-    ])
+    expect(items).toEqual(['Open details page', 'Copy name', 'Sync from source', 'Edit', 'Delete'])
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute(
       'data-variant',
       'destructive'
@@ -90,24 +83,11 @@ describe('AssetRowMenu', () => {
     expect(items).toEqual(['Open details page', 'Copy name'])
   })
 
-  it('hides Scan without scans:execute and keeps Sync', async () => {
-    denied.add('scans:execute')
-    const items = await openMenu(repository)
-    expect(items).toEqual(['Open details page', 'Copy name', 'Sync from source'])
-  })
-
   it('dims Sync with the reason on a repository added by hand', async () => {
     const manual = { ...repository, provider: 'local' } as unknown as Asset
     await openMenu(manual)
     const sync = screen.getByRole('menuitem', { name: /Sync from source/ })
     expect(sync).toHaveAttribute('aria-disabled', 'true')
     expect(sync).toHaveTextContent('Added by hand: connect a source-code integration to sync it')
-  })
-
-  it('asks the list before scanning', async () => {
-    const onScan = vi.fn()
-    await openMenu(repository, { onScan })
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Scan' }))
-    expect(onScan).toHaveBeenCalledWith(repository)
   })
 })

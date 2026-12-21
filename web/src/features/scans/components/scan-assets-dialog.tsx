@@ -120,6 +120,7 @@ export function ScanAssetsDialog({
   const isLargeSet = cappedTargets.length > LARGE_SET_THRESHOLD
   // Nothing the scope check lets through: starting would only be refused.
   const blocked = readiness?.state === 'blocked'
+  const { willScan, leftOut } = scanCounts(cappedTargets.length, readiness)
   const canSubmit = cappedTargets.length > 0 && !!scannerName && !isSubmitting && !blocked
   // Why Start is off, read with the button (a blocked scope check explains itself above).
   const reason =
@@ -150,9 +151,14 @@ export function ScanAssetsDialog({
 
       await invalidateScanRunsCache()
       toast.success(
-        cappedTargets.length === 1
-          ? t('scans.assetsDialog.startedOne')
-          : t('scans.assetsDialog.startedMany', undefined, { count: cappedTargets.length }),
+        leftOut > 0
+          ? t('scans.assetsDialog.startedSkipping', undefined, {
+              count: willScan,
+              skipped: leftOut,
+            })
+          : willScan === 1
+            ? t('scans.assetsDialog.startedOne')
+            : t('scans.assetsDialog.startedMany', undefined, { count: willScan }),
         {
           action: {
             label: t('scans.assetsDialog.viewRun'),
@@ -186,11 +192,18 @@ export function ScanAssetsDialog({
       onOpenChange={onOpenChange}
       title={title ?? t('scans.assetsDialog.title')}
       description={
-        cappedTargets.length > 0
-          ? cappedTargets.length === 1
-            ? t('scans.assetsDialog.runOne')
-            : t('scans.assetsDialog.runMany', undefined, { count: cappedTargets.length })
-          : t('scans.assetsDialog.noAddress')
+        cappedTargets.length === 0
+          ? t('scans.assetsDialog.noAddress')
+          : willScan === 0
+            ? t('scans.assetsDialog.nothingScanned')
+            : leftOut > 0
+              ? t('scans.assetsDialog.runSkipping', undefined, {
+                  count: willScan,
+                  skipped: leftOut,
+                })
+              : willScan === 1
+                ? t('scans.assetsDialog.runOne')
+                : t('scans.assetsDialog.runMany', undefined, { count: willScan })
       }
       onSubmit={() => void handleSubmit()}
       submitting={isSubmitting}
@@ -323,6 +336,24 @@ export function ScanAssetsDialog({
       </FormStack>
     </FormDialog>
   )
+}
+
+/**
+ * How many of the targets will run and how many the scope check leaves out,
+ * from the check's own answer. Without an answer for exactly these targets
+ * (not in yet, no permission to check, an older selection) every target
+ * counts: the number is never smaller than what the server will run. Names
+ * that do not resolve stay counted; only a refusal is called skipped.
+ */
+export function scanCounts(
+  total: number,
+  readiness: ScanReadiness | null
+): { willScan: number; leftOut: number } {
+  if (!readiness || readiness.state === 'unknown') return { willScan: total, leftOut: 0 }
+  const answered = readiness.scannable + readiness.unresolved.length + readiness.refused
+  if (answered !== total) return { willScan: total, leftOut: 0 }
+  if (readiness.state === 'blocked') return { willScan: 0, leftOut: readiness.refused }
+  return { willScan: total - readiness.refused, leftOut: readiness.refused }
 }
 
 /**
