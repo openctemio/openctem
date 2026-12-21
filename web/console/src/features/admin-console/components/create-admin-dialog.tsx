@@ -223,7 +223,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-cap text-muted-foreground">
                     {t(
                       'admin.createAdminDialog.emailHint',
                       'Use an address with no account yet, such as name+admin@company.com.'
