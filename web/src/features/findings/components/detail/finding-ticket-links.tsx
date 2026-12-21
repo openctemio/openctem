@@ -188,12 +188,7 @@ export function FindingTicketLinks({
           <CircleSlash className="h-3.5 w-3.5 shrink-0" aria-hidden />
           {t('findings.ticketLinks.deletedInJira', '{key} was deleted in Jira', { key: l.key })}
           {active.length === 0 && canLink && (
-            <Button
-              variant="link"
-              size="sm"
-              className="h-auto p-0 text-xs"
-              onClick={() => setCreateOpen(true)}
-            >
+            <Button variant="link" size="sm" onClick={() => setCreateOpen(true)}>
               {t('findings.ticketLinks.createNew', 'Create a new ticket')}
             </Button>
           )}
