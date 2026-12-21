@@ -51,18 +51,31 @@ func TestCommandScopeRecheck_Storage(t *testing.T) {
 	// Another tenant's id never matches.
 	foreign := *c
 	foreign.TenantID = other
-	if ok, err := repo.NarrowPendingPayload(ctx, &foreign, narrowed); err != nil || ok {
+	note := command.ChangeNote{Code: command.NarrowedScopeCode, Message: "1 of 2 targets left out: the scope changed while the job was queued (excluded: 1)"}
+	if ok, err := repo.NarrowPendingPayload(ctx, &foreign, narrowed, note); err != nil || ok {
 		t.Fatalf("narrowed across tenants: %v %v", ok, err)
 	}
 	if ok, err := repo.FailPending(ctx, &foreign, "SCOPE_CHANGED: x"); err != nil || ok {
 		t.Fatalf("failed across tenants: %v %v", ok, err)
 	}
-	if ok, err := repo.NarrowPendingPayload(ctx, c, narrowed); err != nil || !ok {
+	if ok, err := repo.NarrowPendingPayload(ctx, c, narrowed, note); err != nil || !ok {
 		t.Fatalf("narrow: %v %v", ok, err)
 	}
 	// A second narrowing from the same (now stale) read does not apply.
-	if ok, err := repo.NarrowPendingPayload(ctx, c, json.RawMessage(`{"targets":[]}`)); err != nil || ok {
+	if ok, err := repo.NarrowPendingPayload(ctx, c, json.RawMessage(`{"targets":[]}`), note); err != nil || ok {
 		t.Fatalf("stale narrow applied: %v %v", ok, err)
+	}
+	// Exactly one "changed" event, in the command's tenant, says what was
+	// left out; the refused writes recorded nothing.
+	var events int
+	var code, msg, evTenant string
+	if err := sqlDB.QueryRowContext(ctx, `
+		SELECT count(*), max(code), max(message), max(tenant_id::text) FROM command_events
+		WHERE command_id = $1 AND event = 'changed'`, c.ID.String()).Scan(&events, &code, &msg, &evTenant); err != nil {
+		t.Fatal(err)
+	}
+	if events != 1 || code != command.NarrowedScopeCode || msg != note.Message || evTenant != tenant.String() {
+		t.Fatalf("narrowing events: %d %q %q tenant %s", events, code, msg, evTenant)
 	}
 	got, _ := repo.GetByTenantAndID(ctx, tenant, c.ID)
 	var p struct {

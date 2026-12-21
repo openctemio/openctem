@@ -541,7 +541,12 @@ out: out of `targets`, `target` and `context.targets`, and out of the target
 lists of the tool settings (`config`, `scanner_config` and
 `context.scanner_config`, where a quick scan carries its targets too), in
 the response and in the stored payload (a conditional write on the pending command), so result
-binding narrows too. A job left with no target is not handed out: it is
+binding narrows too. The same statement records a command event (`changed`,
+code `narrowed.scope`, message "<left> of <total> targets left out: the scope
+changed while the job was queued (<code>: <n>, ...)"); a job clamped to the
+low-impact or web-port caps records `narrowed.clamped`. The run timeline
+says how many targets were left out and why (`GET /scan-runs/{id}/events`
+returns `left_out` and `total`). A job left with no target is not handed out: it is
 failed with `SCOPE_CHANGED: <target> (<code>); ...` (a conditional write on
 the pending command, so a second or concurrent claim records nothing), or,
 when every refusal is `unresolved` (the names stopped resolving while the
