@@ -245,12 +245,17 @@ func scanAdminPromotionRow(row promotionScanner, withRequester bool) (*admin.Pro
 		linkedAt, decidedAt      sql.NullTime
 		requesterEmail           string
 	)
-	dest := []any{&id, &userID, &p.Email, &role, &p.TokenHash, &p.Reason, &requestedBy,
-		&status, &adminID, &linkedAt, &p.CreatedAt, &p.ExpiresAt, &decidedAt}
+	// Two explicit Scan calls (not a slice) so the nullable-scan check sees
+	// every destination type.
+	var scanErr error
 	if withRequester {
-		dest = append(dest, &requesterEmail)
+		scanErr = row.Scan(&id, &userID, &p.Email, &role, &p.TokenHash, &p.Reason, &requestedBy,
+			&status, &adminID, &linkedAt, &p.CreatedAt, &p.ExpiresAt, &decidedAt, &requesterEmail)
+	} else {
+		scanErr = row.Scan(&id, &userID, &p.Email, &role, &p.TokenHash, &p.Reason, &requestedBy,
+			&status, &adminID, &linkedAt, &p.CreatedAt, &p.ExpiresAt, &decidedAt)
 	}
-	if err := row.Scan(dest...); err != nil {
+	if err := scanErr; err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, admin.ErrPromotionNotFound
 		}
