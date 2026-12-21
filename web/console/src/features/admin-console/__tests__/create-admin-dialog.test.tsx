@@ -92,9 +92,14 @@ describe('CreateAdminDialog', () => {
     ).toBeInTheDocument()
     expect(screen.getByText(/need 2FA on and must confirm by signing in/)).toBeInTheDocument()
     const submit = screen.getByRole('button', { name: 'Promote existing account' })
-    expect(submit).toBeDisabled()
+    expect(submit).toBeEnabled()
 
     const user = userEvent.setup()
+    // Pressing without a reason says what is missing and sends nothing.
+    await user.click(submit)
+    expect(await screen.findByText('Enter a reason.')).toBeInTheDocument()
+    expect(requestAdminPromotion).not.toHaveBeenCalled()
+
     await user.type(screen.getByLabelText('Reason'), 'on-call')
     await user.click(submit)
     expect(requestAdminPromotion).toHaveBeenCalledWith({

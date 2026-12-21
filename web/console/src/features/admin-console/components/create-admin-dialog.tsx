@@ -33,6 +33,11 @@ import { AdminApiError } from '@console/lib/admin-api/client'
 import type { AdminRole } from '../types'
 import { roleName } from '../lib/role-name'
 import { BreakText } from '@/features/shared/components/break-text'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 
 export const ADMIN_ROLE_OPTIONS: {
   value: AdminRole
@@ -83,6 +88,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   // The email has an account: offer to promote it instead.
   const [offerPromotion, setOfferPromotion] = useState(false)
   const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState<string | null>(null)
   const [promoted, setPromoted] = useState<string | null>(null)
 
   const close = () => {
@@ -99,8 +105,15 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     setPromoted(null)
   }
 
-  const promote = async (e: FormEvent) => {
+  const promote = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (!reason.trim()) {
+      setReasonError(t('admin.createAdminDialog.reasonRequired', 'Enter a reason.'))
+      const form = e.currentTarget
+      focusFirstInvalid(form)
+      return
+    }
+    setReasonError(null)
     setBusy(true)
     setError(null)
     try {
@@ -224,12 +237,16 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                   </Label>
                   <Textarea
                     id="adm-promote-reason"
-                    required
                     maxLength={1000}
                     rows={2}
                     value={reason}
-                    onChange={(e) => setReason(e.target.value)}
+                    onChange={(e) => {
+                      setReason(e.target.value)
+                      setReasonError(null)
+                    }}
+                    {...fieldErrorProps('adm-promote-reason', reasonError).control}
                   />
+                  <FieldError {...fieldErrorProps('adm-promote-reason', reasonError).message} />
                 </div>
               </div>
             </DialogBody>
@@ -245,7 +262,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
               >
                 {t('admin.createAdminDialog.back', 'Back')}
               </Button>
-              <Button type="submit" disabled={busy || !reason.trim()}>
+              <Button type="submit" disabled={busy}>
                 {busy && <Loader2 className="me-2 size-4 animate-spin" />}
                 {t('admin.createAdminDialog.promoteAction', 'Promote existing account')}
               </Button>

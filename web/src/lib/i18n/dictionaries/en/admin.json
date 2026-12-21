@@ -906,6 +906,7 @@
   "admin.createAdminDialog.promotionSentBody": "We emailed {email}. They become an administrator after they accept with their own sign-in and 2FA code, within 72 hours.",
   "admin.createAdminDialog.readOnlyAdminHint": "View only",
   "admin.createAdminDialog.reason": "Reason",
+  "admin.createAdminDialog.reasonRequired": "Enter a reason.",
   "admin.createAdminDialog.role": "Role",
   "admin.createAdminDialog.superAdminHint": "Everything, including administrators and SSO",
   "admin.createFirstOwnerDialog.createFailed": "Could not create the owner",

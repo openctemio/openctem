@@ -906,6 +906,7 @@
   "admin.createAdminDialog.promotionSentBody": "Đã gửi email tới {email}. Họ trở thành quản trị viên sau khi đồng ý bằng đăng nhập và mã 2FA của chính họ, trong vòng 72 giờ.",
   "admin.createAdminDialog.readOnlyAdminHint": "Chỉ xem",
   "admin.createAdminDialog.reason": "Lý do",
+  "admin.createAdminDialog.reasonRequired": "Nhập lý do.",
   "admin.createAdminDialog.role": "Vai trò",
   "admin.createAdminDialog.superAdminHint": "Mọi quyền, kể cả quản trị viên và SSO",
   "admin.createFirstOwnerDialog.createFailed": "Không thể tạo chủ sở hữu",
