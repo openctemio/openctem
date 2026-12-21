@@ -129,7 +129,7 @@ export function ExcludedBadge({ exclusionId }: { exclusionId?: string }) {
   if (!exclusionId) return badge
   return (
     <Link
-      href="/scope?tab=exclusions"
+      href="/scope?view=out"
       className="inline-flex"
       aria-label={t(
         'attackSurface.web.excludedOpen',
