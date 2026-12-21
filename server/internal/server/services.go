@@ -1397,6 +1397,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Scope.SetCoverage(scopeCoverage, s.DataScope)
 	s.Scope.SetCITrustLinks(postgres.NewScopeCITrustLinkRepository(&postgres.DB{DB: deps.DB})) // CI trusts manage repository entries
 	s.Scope.SetExclusionMatches(scopeCoverage)                                                 // bulk exclusion preview (research/124)
+	s.Scope.SetEntryImpact(scopeCoverage)                                                      // bulk entry change preview
 	// The Scope page's provider addresses card (research/531): decisions,
 	// the move out of scope, the person-confirmed addresses.
 	s.Scope.SetProviderAddresses(postgres.NewScopeProviderRepository(&postgres.DB{DB: deps.DB}))
