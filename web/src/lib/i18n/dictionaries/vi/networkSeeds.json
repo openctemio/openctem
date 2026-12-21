@@ -17,7 +17,7 @@
   "networkSeeds.kindOrg": "Tổ chức",
   "networkSeeds.lastLookup": "Đã tra cứu",
   "networkSeeds.limitReached": "Bạn đã đạt giới hạn {max, plural, other {# điểm khởi đầu}}. Hãy xóa một điểm khởi đầu để thêm điểm khác.",
-  "networkSeeds.listTitle": "Điểm khởi đầu mạng",
+  "networkSeeds.listTitle": "Mạng của bạn",
   "networkSeeds.lookupFailed": "Lần tra cứu gần nhất thất bại; sẽ thử lại sau.",
   "networkSeeds.lookups.description": "Số AS và tên tổ chức của bạn được gửi tới RIPEstat để tìm các dải địa chỉ của bạn. Tắt tính năng này để giữ kín; khi đó điểm khởi đầu mạng sẽ không được tra cứu.",
   "networkSeeds.lookups.title": "Tra cứu điểm khởi đầu mạng",
@@ -38,7 +38,6 @@
   "networkSeeds.shared": "Mạng này thuộc nhà cung cấp đám mây hoặc CDN phục vụ nhiều tổ chức. Các prefix của nó không được gợi ý làm mục phạm vi; hãy thêm từng địa chỉ của riêng bạn.",
   "networkSeeds.showAll": "Hiện tất cả {count}",
   "networkSeeds.showFewer": "Hiện ít hơn",
-  "networkSeeds.tab": "Mạng",
   "networkSeeds.tooLarge": "Lớn hơn mức nền tảng cho phép",
   "networkSeeds.valueRequired": "Nhập số AS hoặc tên tổ chức."
 }

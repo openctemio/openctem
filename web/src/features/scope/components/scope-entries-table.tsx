@@ -14,7 +14,7 @@
 
 import { BreakText } from '@/features/shared/components/break-text'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useRouter } from 'next/navigation'
 import {
@@ -48,6 +48,7 @@ import {
   updateScopeTarget,
   useDeleteScopeTargetApi,
   useScopeSettingsApi,
+  useScopeTargetProvidersApi,
   useScopeTargetsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeTarget } from '../api/scope-api.types'
@@ -56,9 +57,11 @@ import { scopeErrorMessage } from '../lib/scope-codes'
 import { noLongerOursPattern } from '../lib/exclusion-kind'
 import {
   authorizedByText,
+  ciTrustManaged,
   coversText,
   entryStatus,
   expiryText,
+  plainName,
   SCOPE_ENTRY_STATUS_HINT,
   SCOPE_ENTRY_STATUS_LABEL,
   SCOPE_ENTRY_STATUS_TONE,
@@ -66,6 +69,7 @@ import {
   type ScopeEntryStatus,
 } from '../lib/scope-entry'
 import { ScopeEntryEditDialog } from './scope-entry-edit-dialog'
+import { useScopeEntriesBulk } from './scope-entries-bulk'
 import { EdgeLabel } from './edge-label'
 import { ScopeListFilters } from './scope-list-filters'
 import { ScopeRowCard } from './scope-row-card'
@@ -104,6 +108,8 @@ export interface ScopeListQuery {
   search: string
   kind: string
   status: string
+  /** Entries on this provider's shared addresses (entries only; 'all': any). */
+  provider?: string
   page: number
   perPage: number
 }
@@ -114,6 +120,8 @@ interface ScopeEntriesTableProps {
   onSearchInput: (v: string) => void
   onKindChange: (v: string) => void
   onStatusChange: (v: string) => void
+  /** The shared provider filter changed. */
+  onProviderChange?: (v: string) => void
   onPagination: (p: { pageIndex: number; pageSize: number }) => void
   /** Shown when nothing is in scope yet (onboarding). */
   emptyAction?: React.ReactNode
@@ -134,6 +142,7 @@ export function ScopeEntriesTable({
   onSearchInput,
   onKindChange,
   onStatusChange,
+  onProviderChange,
   onPagination,
   emptyAction,
   leading,
@@ -152,14 +161,33 @@ export function ScopeEntriesTable({
   const tierCeilings = settings?.approval_policy?.tier_ceilings ?? true
   const kind = scopeKindOf(query.kind)
 
+  const provider = query.provider && query.provider !== 'all' ? query.provider : undefined
+  const listFilters = useMemo(
+    () => ({
+      search: query.search || undefined,
+      target_type: kind ? storedTypesFor(kind) : undefined,
+      status: query.status !== 'all' ? query.status : IN_SCOPE_DEFAULT.join(','),
+      provider,
+    }),
+    [query.search, kind, query.status, provider]
+  )
   const { data, isLoading } = useScopeTargetsApi({
-    search: query.search || undefined,
-    target_type: kind ? storedTypesFor(kind) : undefined,
-    status: query.status !== 'all' ? query.status : IN_SCOPE_DEFAULT.join(','),
+    ...listFilters,
     page: query.page,
     per_page: query.perPage,
     include: 'status_counts',
   })
+  // The provider list is only needed in the filters: load it when they open
+  // (or a provider filter is already set), not with every page view.
+  const [providersWanted, setProvidersWanted] = useState(false)
+  const { data: providerData } = useScopeTargetProvidersApi(providersWanted || !!provider)
+  const providerOptions = (providerData?.providers ?? []).map((p) => ({
+    value: p.provider ?? '',
+    label:
+      p.class === 'edge'
+        ? t('scope.filter.providerEdge', '{provider} edge', { provider: p.provider ?? '' })
+        : t('scope.filter.providerShared', '{provider} shared', { provider: p.provider ?? '' }),
+  }))
   const entries = data?.data ?? []
   const statusCounts = data?.status_counts
   useEffect(() => {
@@ -445,7 +473,13 @@ export function ScopeEntriesTable({
     },
   ]
 
-  const filtersActive = !!query.search || query.kind !== 'all' || query.status !== 'all'
+  const filtersActive =
+    !!query.search || query.kind !== 'all' || query.status !== 'all' || !!provider
+  const entriesBulk = useScopeEntriesBulk({
+    total: data?.total ?? 0,
+    filters: listFilters,
+    needsApproval,
+  })
 
   const filters = (
     <ScopeListFilters
@@ -453,6 +487,10 @@ export function ScopeEntriesTable({
       status={query.status}
       onKindChange={onKindChange}
       onStatusChange={onStatusChange}
+      provider={query.provider ?? 'all'}
+      providers={providerOptions}
+      onOpen={() => setProvidersWanted(true)}
+      onProviderChange={onProviderChange}
       statuses={IN_SCOPE_STATUSES.map((s) => ({
         value: s,
         label: t(`scope.entry.status.${s}.label`, SCOPE_ENTRY_STATUS_LABEL[s]),
@@ -499,6 +537,8 @@ export function ScopeEntriesTable({
             // When the table still scrolls sideways the row menu stays in view.
             pinActions
             filter={filters}
+            bulk={entriesBulk.bulk}
+            resetSelectionKey={`${entriesBulk.resetKey}:${JSON.stringify(listFilters)}`}
             mobileRow={(e, selection) => (
               <ScopeRowCard
                 pattern={e.pattern ?? ''}
@@ -561,6 +601,7 @@ export function ScopeEntriesTable({
         </div>
       )}
 
+      {entriesBulk.dialogs}
       <ScopeEntryEditDialog entry={editEntry} onOpenChange={(o) => !o && setEditEntry(null)} />
 
       <ConfirmDialog
@@ -601,10 +642,7 @@ export function ScopeEntriesTable({
   )
 }
 
-/** A CI trust still manages the entry (it changes through the trust). */
-export function ciTrustManaged(e: ApiScopeTarget): boolean {
-  return e.origin === 'ci_trust' && (e.managed_by?.length ?? 0) > 0
-}
+export { ciTrustManaged }
 
 /** The CI trusts that claim the entry, with the verified-run evidence. */
 function ManagedByCITrust({ entry }: { entry: ApiScopeTarget }) {
@@ -617,7 +655,7 @@ function ManagedByCITrust({ entry }: { entry: ApiScopeTarget }) {
         <span key={m.trust_config_id ?? i}>
           {i > 0 && ', '}
           {t('scope.ciTrust.managedBy', 'Managed by the CI trust {name}', {
-            name: m.trust_name ?? '',
+            name: plainName(m.trust_name ?? ''),
           })}
           {m.seen_at
             ? ` (${t('scope.ciTrust.seen', 'seen in a verified pipeline')})`

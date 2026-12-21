@@ -518,13 +518,23 @@ reference.
    uses `DETAIL_SPLIT` / `DETAIL_SPLIT_MAIN`: from a 1920 px screen the
    main part's cards stand side by side and the side card is a 24rem column
    after them. Inside the panel:
-   - a section's title row (`DetailSectionBlock`, `DetailSection`) is at
-     most 40rem wide, so its controls (Checklist, Retest now, Add check, a
-     link to the plan) sit near the title, never a page width away;
-   - a code or output block (`UntrustedTextBlock`) is as wide as its
-     longest line, up to the column, never stretched around five short
-     lines;
-   - a proportional bar (a status or severity strip) is at most 40rem wide.
+   - a section's title row (`DetailSectionBlock`, `DetailSection`), its
+     rows of actions and its chip groups take the panel's full width, so the
+     buttons line up at the column edge; only a paragraph stops at one
+     reading measure (`--measure`, set once in globals.css), never through a
+     `max-w-*` on the section;
+   - every block fills the column: a card, a score panel, a code or output
+     block (`UntrustedTextBlock`), a stat strip (`DetailStatGrid`) and a
+     proportional bar (a status, severity or progress strip) take the
+     panel's width, never a `max-w-*` or `w-fit` of their own (owner report
+     2026-12-21: blocks sized to their text clustered at the start of a
+     1900 px column with an empty band before the rail);
+   - groups side by side (the finding's Exposure and Business impact chips)
+     share the width in equal parts
+     (`grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]`), not a
+     row sized to their chips and not fixed thirds that leave a third empty;
+   - a label and value list in a card puts each value right after its label
+     (`grid-cols-[max-content_minmax(0,1fr)]`), not at the far card edge;
    - blocks of one kind in a section (the ways to prove a fix: verification,
      retest, retest check) sit side by side once each has 28rem (one column
      up to 1440 px, two at 1920, three at 2560), so the panel's width holds

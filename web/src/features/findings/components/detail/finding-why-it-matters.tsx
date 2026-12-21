@@ -187,7 +187,6 @@ export function FindingWhyItMatters({
             <PriorityClassSla
               priorityClass={pc}
               assetId={slaAsset}
-              severity={finding.severity}
               variant="sentence"
               className="text-sm text-muted-foreground"
             />
@@ -243,7 +242,13 @@ export function FindingWhyItMatters({
             ))}
           </ul>
         ) : (
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          // The groups that have chips share the column in equal parts (two
+          // groups: halves, three: thirds), so they spread over the whole
+          // width; under 14rem a part, they stack.
+          <div
+            data-slot="signal-groups"
+            className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-8 gap-y-3"
+          >
             {GROUPS.map((g) => {
               const items = signals.filter((s) => s.group === g.key)
               if (items.length === 0) return null

@@ -1389,6 +1389,9 @@ export function DataTable<TData, TValue>({
   bulkRowLabel.current = bulk?.rowLabel
   const bulkCheckboxLabel = React.useRef(bulk?.checkboxLabel)
   bulkCheckboxLabel.current = bulk?.checkboxLabel
+  const bulkNotSelectable = React.useRef(bulk?.notSelectable)
+  bulkNotSelectable.current = bulk?.notSelectable
+  const hasNotSelectable = !!bulk?.notSelectable
   const hasBulk = !!bulk
   const selectAllLabel = t('common.table.selectAllOnPage', 'Select all rows on this page')
   const tableColumns = React.useMemo(
@@ -1402,13 +1405,16 @@ export function DataTable<TData, TValue>({
                 t('common.table.selectRow', 'Select {name}', {
                   name: bulkRowLabel.current?.(row) ?? '',
                 }),
+              notSelectable: hasNotSelectable
+                ? (row) => bulkNotSelectable.current?.(row)
+                : undefined,
             }) as ColumnDef<TData, TValue>,
             ...columns.filter((c) => c.id !== 'select'),
           ]
         : columns,
     // t is stable for a locale; selectAllLabel changes with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hasBulk, columns, selectAllLabel]
+    [hasBulk, hasNotSelectable, columns, selectAllLabel]
   )
   const errorState =
     errorStateProp ??
@@ -1642,6 +1648,9 @@ export function DataTable<TData, TValue>({
     data: errorState ? (NO_ROWS as TData[]) : data,
     columns: tableColumns,
     ...(getRowId ? { getRowId } : {}),
+    ...(hasNotSelectable
+      ? { enableRowSelection: (row: Row<TData>) => !bulkNotSelectable.current?.(row.original) }
+      : {}),
     onSortingChange: serverSorting
       ? (updater) => onSortingChange(typeof updater === 'function' ? updater(sorting) : updater)
       : setInternalSorting,
@@ -2580,7 +2589,7 @@ export function DataTable<TData, TValue>({
                             className={PHONE_CARD_FOCUS_CLASS}
                           >
                             {mobileRow(row.original, {
-                              selectable: cardsSelectable,
+                              selectable: cardsSelectable && row.getCanSelect(),
                               selected: row.getIsSelected(),
                               onSelectedChange: (v) => row.toggleSelected(v),
                             })}
