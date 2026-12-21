@@ -21,7 +21,7 @@ func TestThreatAlertsSilentEvents_DB(t *testing.T) {
 		DELETE FROM vuln_events WHERE vuln_id LIKE 'CVE-2082-%'; DELETE FROM vuln_event_cursors WHERE name = 'planner';
 		DELETE FROM kev_catalog WHERE cve_id LIKE 'CVE-2082-%'; DELETE FROM cve_records WHERE cve_id LIKE 'CVE-2082-%'`
 	mustExec(t, db, reset)
-	t.Cleanup(func() { _, _ = db.Exec(reset) })
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), reset) })
 
 	A := seedBatchTenant(t, db)
 	now := time.Now().UTC()
