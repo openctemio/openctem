@@ -288,8 +288,8 @@ resolve".
 `zoneClaimPredicate`: a command with `scan_zone_id` is offered only to a sensor
 assigned to that zone, in the same tenant, that has the command's tool
 (`payload.scanner`, or `payload.preferred_tool` for workflow steps). This holds
-for pinned commands too, and after the reaper (`recover_stuck_tenant_commands`)
-unpins a stuck command, so a re-queued zone job can only move to another sensor
+for pinned commands too, and after the lease reaper (`RequeueExpiredLeases`)
+unpins a command whose lease ran out, so a re-queued zone job can only move to another sensor
 of the same zone. Unassigning a sensor unpins its pending commands of that zone.
 Commands without a zone keep the pre-zone rule (pinned to me, or unpinned).
 

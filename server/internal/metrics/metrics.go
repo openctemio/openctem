@@ -442,6 +442,16 @@ var (
 		},
 	)
 
+	// CommandLeasesExtendedAfterGapTotal counts expired command leases given
+	// one more lease on the first recovery pass after a platform gap,
+	// instead of being re-queued.
+	CommandLeasesExtendedAfterGapTotal = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "command_leases_extended_after_gap_total",
+			Help: "Expired command leases extended by one lease after a platform gap instead of re-queued",
+		},
+	)
+
 	// CommandsStalledTotal counts running commands re-queued because they
 	// finished no target within their stall window or ran far past their
 	// task budget (research/122).

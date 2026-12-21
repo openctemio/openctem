@@ -51,6 +51,7 @@ export function AttentionAssetsQueue({ reason }: { reason: AttentionReason }) {
       key={reason}
       base={ATTENTION_FILTERS[reason]}
       decisions={DECISION_REASONS.includes(reason)}
+      ownerConfirmation={reason === 'owner_not_confirmed'}
       emptyTitle={t('assets.attention.empty', 'Nothing needs attention here')}
       emptyHint={t('assets.attention.emptyHint', 'Every asset you can see has this covered.')}
     />
@@ -62,6 +63,8 @@ interface AssetsQueueProps {
   base: InventoryFilters
   /** The bulk bar leads with the ownership decisions (Ours, Watch only, Not ours). */
   decisions?: boolean
+  /** The bulk bar leads with the owner's answer (Yes, mine / Not mine). */
+  ownerConfirmation?: boolean
   /** What an empty queue says (it is done). */
   emptyTitle: string
   emptyHint: string
@@ -72,7 +75,13 @@ interface AssetsQueueProps {
  * scope, table and bulk bar, a header with the count and an "Open in the
  * inventory" link. Needs attention and Scope's Not decided view use it.
  */
-export function AssetsQueue({ base, decisions = false, emptyTitle, emptyHint }: AssetsQueueProps) {
+export function AssetsQueue({
+  base,
+  decisions = false,
+  ownerConfirmation = false,
+  emptyTitle,
+  emptyHint,
+}: AssetsQueueProps) {
   const { t } = useTranslation()
   const { can } = usePermissions()
   const canWrite = can(Permission.AssetsWrite)
@@ -108,6 +117,7 @@ export function AssetsQueue({ base, decisions = false, emptyTitle, emptyHint }: 
   const tableBulk = useInventoryTableBulk({
     canWrite,
     decisions,
+    ownerConfirmation,
     onDone: () => {
       void mutate()
       refreshAttentionCounts(globalMutate)

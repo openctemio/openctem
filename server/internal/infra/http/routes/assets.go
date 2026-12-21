@@ -46,6 +46,9 @@ func registerAssetRoutes(
 		r.POST("/bulk/sync", h.BulkSync, middleware.Require(permission.AssetsWrite))
 		r.POST("/bulk/status", h.BulkUpdateStatus, middleware.Require(permission.AssetsWrite))
 		r.POST("/bulk/tags", h.BulkChangeTags, middleware.Require(permission.AssetsWrite))
+		// Owners say an asset is theirs or not (assets:read; the service lets
+		// only a listed owner or an assets:write holder answer).
+		r.POST("/owner-confirmation/bulk", h.AnswerOwnerConfirmationBulk, middleware.Require(permission.AssetsRead))
 
 		// Import operations are registered separately via registerAssetImportRoutes
 
@@ -56,6 +59,7 @@ func registerAssetRoutes(
 		// Needs attention's counts in one read (the same filters as the lists).
 		r.GET("/attention/summary", h.AttentionSummary, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}", h.Get, middleware.Require(permission.AssetsRead))
+		r.POST("/{id}/owner-confirmation", h.AnswerOwnerConfirmation, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}/view", assetView.View, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}/full", h.GetWithRepository, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}/repository", h.GetRepository, middleware.Require(permission.AssetsRead))

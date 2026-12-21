@@ -196,6 +196,12 @@ asset_merge_log.merged_asset_name
 asset_merge_log.new_name
 asset_merge_log.old_name
 asset_merge_log.source
+asset_owner_confirmations.answer_note
+asset_owner_confirmations.answered_at
+asset_owner_confirmations.answered_by
+asset_owner_confirmations.confirmed_at
+asset_owner_confirmations.reminded_at
+asset_owner_confirmations.requested_at
 asset_owners.assigned_at
 asset_owners.assigned_by
 asset_owners.assignment_source

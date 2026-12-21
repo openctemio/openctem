@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
   setSorting: vi.fn(),
   tableProps: {} as Record<string, unknown>,
   headerProps: {} as Record<string, unknown>,
-  bulkArgs: [] as { decisions?: boolean; onDone: () => void }[],
+  bulkArgs: [] as { decisions?: boolean; ownerConfirmation?: boolean; onDone: () => void }[],
   globalMutate: vi.fn(),
 }))
 
@@ -81,7 +81,11 @@ vi.mock('../../inventory/inventory-table', () => ({
   },
 }))
 vi.mock('../../inventory/inventory-bulk-bar', () => ({
-  useInventoryTableBulk: (a: { decisions?: boolean; onDone: () => void }) => (
+  useInventoryTableBulk: (a: {
+    decisions?: boolean
+    ownerConfirmation?: boolean
+    onDone: () => void
+  }) => (
     state.bulkArgs.push(a),
     {
       bulk: state.canWrite ? { rowLabel: () => '' } : undefined,
@@ -129,6 +133,7 @@ describe('AttentionAssetsQueue', () => {
     ['no_owner', { hasOwner: false }, 'has_owner=false'],
     ['context', { criticalities: ['none'] }, 'criticalities=none'],
     ['unscanned', { coverage: 'uncovered' }, 'coverage=uncovered'],
+    ['owner_not_confirmed', { ownerConfirmation: 'open' }, 'owner_confirmation=open'],
   ] as const)('%s lists the inventory under its filter and links to it', (reason, filter, qs) => {
     render(<AttentionAssetsPage reason={reason} />)
     const q = state.queries.at(-1)!
@@ -213,5 +218,15 @@ describe('AttentionAssetsQueue', () => {
     state.phone = true
     render(<AttentionAssetsPage reason="no_owner" />)
     expect(screen.getByTestId('more')).toHaveAttribute('data-items', 'inventory')
+  })
+})
+
+describe('AttentionAssetsQueue owner answers', () => {
+  it('leads the bulk bar with the owner answers only on Owner not confirmed', () => {
+    render(<AttentionAssetsPage reason="owner_not_confirmed" />)
+    expect(state.bulkArgs.at(-1)!.ownerConfirmation).toBe(true)
+    state.bulkArgs = []
+    render(<AttentionAssetsPage reason="no_owner" />)
+    expect(state.bulkArgs.at(-1)!.ownerConfirmation).toBe(false)
   })
 })
