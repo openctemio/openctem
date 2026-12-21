@@ -445,6 +445,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		reportID = shared.NewID().String()
 	}
 	ctx = withReportID(ctx, reportID)
+	ctx = withBountyMode(ctx, bountyModeFor(agt, input))
 	// One name per tool from here on: a sensor released before a tool was
 	// replaced still reports the old name (gitleaks -> betterleaks).
 	if report.Tool != nil {

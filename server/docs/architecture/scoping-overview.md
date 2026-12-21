@@ -56,7 +56,7 @@ One SQL statement (scalar subqueries over CTEs); no per-row calls.
 | `crown_jewels.total` | Those assets with the `assets.is_crown_jewel` column set. The column is the only crown-jewel store (migration 000778): `PATCH /assets/{id}/crown-jewel` writes it (assets:write, the asset in the caller's data scope, audited as `asset.crown_jewel_changed`), and `is_crown_jewel` is a reserved key that `properties` refuse. |
 | `crown_jewels.with_owner` | Crown jewels with an `asset_owners` row that names a user who is a member of the tenant or a group of the tenant (the inventory's `has_owner` test; see [asset-ownership.md](asset-ownership.md)). |
 | `business_services.with_assets` | Services with at least one `business_service_assets` row whose asset belongs to the tenant. |
-| `assets.in_business_unit` | Assets with a `business_unit_assets` row for one of the tenant's units. A business unit set on an asset group is not counted (see the group-BU follow-up, C14). |
+| `assets.in_business_unit` | Assets that are members of one of the tenant's units: a `business_unit_assets` row, or membership of an asset group linked to the unit (`business_unit_members` view, see criticality-propagation.md). |
 | `boundary` | Every `scope_targets` / `scope_exclusions` row, whatever its status (pending and rejected exclusions included): the `total_targets` / `total_exclusions` of `GET /scope/stats`. It counts the boundary as drawn, not what scans apply — only approved, active, unexpired exclusions are applied (see the scope exclusions section of `authorization-matrix.md`). |
 | `attacker_profiles.total` | The tenant's profiles, built-in (`is_default`) ones included: what `GET /attacker-profiles` lists. |
 | `threat_models.crown_jewels_covered` | Distinct crown jewels (as above) that a `crown_jewel`-scoped threat model points at through `scope_ref_id`. |
@@ -92,6 +92,15 @@ global rows. The four built-in profiles are seeded per tenant with
 `is_default = true` (migration 000147), so they are the tenant's own rows and
 can be linked like any other. Rows under the internal `system` tenant are not
 listed by `GET /attacker-profiles` and cannot be linked.
+
+**Capability levels.** `POST` and `PUT /attacker-profiles` refuse (400) a
+`capabilities.network_access` other than `external`, `internal` or `physical`,
+and a `capabilities.credential_level` other than `none`, `user` or `admin`:
+threat generation ranks these levels, and an unknown value would rank as the
+weakest one without telling anyone. A missing or empty value is allowed. A
+value a profile already holds (an older `dmz`) can be saved unchanged, so
+editing such a profile never fails on a field nobody touched; no stored row is
+rewritten.
 
 ## Business services: `asset_count`
 

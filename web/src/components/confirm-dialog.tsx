@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
+import { HintText } from '@/components/ui/hint-text'
 import { useTranslation } from '@/context/i18n-provider'
 
 /**
@@ -74,7 +75,22 @@ type ConfirmDialogProps = {
    * `required`, the confirm button stays disabled until it has text.
    */
   reason?: ConfirmReason
+  /**
+   * What happens besides the description, as short items (8 words each; at
+   * most CONFIRM_MAX_CONSEQUENCES): "Sessions end", "API keys suspended".
+   * A destructive dialog lists its consequences here, not in a paragraph.
+   */
+  consequences?: readonly React.ReactNode[]
+  /**
+   * The action is recorded in the audit log: shows the Audited mark instead
+   * of a sentence saying so. A string replaces the mark's tooltip with what
+   * else happens (for example who is e-mailed), so no fact is lost.
+   */
+  audited?: boolean | string
 }
+
+/** UI rules v2 (R2): a destructive dialog lists up to three consequences. */
+export const CONFIRM_MAX_CONSEQUENCES = 3
 
 /** True when `reason` satisfies what the dialog asks for. */
 export function reasonIsValid(text: string, reason?: ConfirmReason): boolean {
@@ -150,6 +166,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     typeToConfirm,
     preview,
     reason,
+    consequences,
+    audited,
     ...actions
   } = props
   const { t } = useTranslation()
@@ -174,6 +192,19 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const neededText = useReasonNeeded(reasonText, reason?.minLength)
   const reasonNeeded = reason?.required && !reasonOk ? neededText : undefined
   const busy = !!isLoading || running
+  const auditTip =
+    typeof audited === 'string'
+      ? audited
+      : t('confirm.audited.tip', 'Recorded in the audit log with your name and the time.')
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    consequences &&
+    consequences.length > CONFIRM_MAX_CONSEQUENCES
+  ) {
+    console.warn(
+      `ConfirmDialog: ${consequences.length} consequences; list at most ${CONFIRM_MAX_CONSEQUENCES} and move the rest to the docs.`
+    )
+  }
   const [typeBefore, typeAfter = ''] = t('confirm.typeToConfirm', 'Type {text} to confirm').split(
     '{text}'
   )
@@ -214,8 +245,24 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         <AlertDialogHeader className="text-start">
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
-            <div>{desc}</div>
+            <div>
+              {desc}
+              {consequences && consequences.length > 0 && (
+                <ul data-testid="confirm-consequences" className="mt-2 list-disc space-y-0.5 ps-5">
+                  {consequences.map((c, i) => (
+                    <li key={i}>{c}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </AlertDialogDescription>
+          {audited && (
+            <p data-testid="confirm-audited" className="text-cap text-muted-foreground">
+              <HintText hint={auditTip} srHint={auditTip}>
+                {t('confirm.audited.label', 'Audited')}
+              </HintText>
+            </p>
+          )}
         </AlertDialogHeader>
         {children || typeToConfirm || preview || reason ? (
           <AlertDialogBody className="space-y-4">

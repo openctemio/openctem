@@ -319,32 +319,64 @@ origins, endpoints, the same path across origins, and the endpoint events. It
 reads the endpoints above, so it needs `assets:read` and the `assets` module
 (the route guard says so), not the attack surface module.
 
-A web origin's own page (`/assets/{id}`) has two tabs for it:
+Filters, the search and the view are URL state (`?tab=endpoints&q=…&path_hash=…`),
+so a link such as `/attack-surface/web?tab=endpoints&q=/actuator/health` is
+shareable and the back button restores it. `path_hash` filters one exact path
+across every origin; the optional `path` parameter only names its chip (Path:
+/actuator/health), which removes both. `origin` filters one origin the same way,
+named by `site`.
 
-- **Web:** the security header posture, parameters and changes of the origin.
-- **Paths** (`?tab=paths&path=<node>`): the origin's endpoints as a tree of path
-  segments, read one level at a time from `GET /assets/{id}/web-paths` (see
-  "Path tree"). From 1024 px the tree sits beside the selected node, split by a
-  handle the viewer drags (or moves with the arrow keys); the width is kept per
-  viewer in the browser. The tree's header names its two count columns,
-  Endpoints and Findings, and the findings count is coloured by the worst
-  finding. A node with no child path is drawn as a file. The node pane shows the
-  node's full address (with Copy), its counts, the endpoints under it in the
-  shared table (sorted on the server) and the open findings under it, the same
-  ones its count holds. An origin a scanner hit but no crawl recorded shows its
-  findings there, with a sentence saying no crawl recorded an endpoint, never an
-  empty table. Below 1024 px each level is a list with a breadcrumb, a path
-  drills in, an endpoint opens the sheet and the findings at the path follow.
-  Filters (static files hidden by default, 4xx, with findings, gone, scope,
+A web origin's own page (`/assets/{id}`) has one tab for it, **Web**
+(`?tab=web&path=<node>&endpoint=<id>`; an old `?tab=paths` link opens it). Any
+other asset with web evidence shows that evidence in the same tab.
+
+- **Two panes from 1024 px.** The origin's endpoints as a tree of path segments,
+  read one level at a time from `GET /assets/{id}/web-paths` (see "Path tree"),
+  sits beside the detail pane, split by a handle the viewer drags (or moves
+  with the arrow keys); the width is kept per viewer in the browser. The host
+  is shown whole above the tree (it wraps, never loses its middle), so the rows
+  hold path segments only, under a root "/". The tree's header names its two
+  count columns, Endpoints and Findings, and the findings count is coloured by
+  the worst finding. A node with no child path is drawn as a file.
+- **Node detail.** The node's full address (Copy, Open in a new tab through
+  the safe link: http and https only, no referrer), its counts, the endpoints
+  under it in the shared table (sorted on the server) and the open findings
+  under it, the same ones its count holds. At the root it also shows the site
+  summary: sensitive paths answering without sign-in, paths never tested (a
+  click applies the scope filter), the security headers and cookie flags, and
+  at the end what a sensor saw when it fetched the site. An origin a scanner
+  hit but no crawl recorded shows its findings there, with a sentence saying no
+  crawl recorded an endpoint, never an empty table.
+- **Endpoint detail in place.** Picking an endpoint replaces the node detail
+  with the endpoint (a back link returns), and a leaf with one endpoint shows
+  that endpoint at once. Below 1024 px the same body opens as the endpoint
+  sheet instead: never both. The header is method and path with Copy URL and
+  Open; chips say what is known in plain words: the last answer ("200 OK",
+  hover: "Last answer"), "Sensitive path: <catalog title>" (hover: known path
+  that often leaks data), the sign-in state when it was checked, Excluded,
+  Ignored, Gone. Actions: Open finding (the most severe at the path), Retest
+  (queues a retest of each open finding at the path, at most 20, with
+  `findings:verify`; each request is authorized by the finding's own route),
+  On N assets (the Web surface page filtered by the path's hash; the count is
+  the path pattern's `origin_count`), and the "..." menu with Rescan site (the
+  scan gate) and Ignore (asks first; Restore undoes it). The kind is shown only
+  when known: "page" counts with an HTML answer, a JSON or XML answer is an
+  API, anything else is left out. The example path shows only when it differs
+  from the template; the last tool joins "Last seen". Parameter names follow;
+  values are never stored.
+- **Site lists as overlays.** Parameters and Changes in the toolbar open the
+  site's parameter names and endpoint changes as tables in a side overlay; a
+  row opens its endpoint.
+- **Below 1024 px** each level is a list with a breadcrumb, a path drills in,
+  an endpoint opens the sheet and the findings at the path follow.
+- Filters (static files hidden by default, 4xx, with findings, gone, scope,
   method) sit behind one Filters button; every filter in force, the default
   included, is a named chip under the toolbar with Clear filters. When the
   filters hide everything at a node the pane names them, with Clear filters and
   Show all paths. Export writes the endpoints under the selected node with the
   filters and order on screen. A never-crawled origin with no finding shows
-  "Crawl this site" to people the scan gate lets scan it, preselecting a scanner
-  with a crawl capability. The endpoint sheet lists the open findings at the
-  endpoint's path.
-
+  "Crawl this site" to people the scan gate lets scan it, preselecting a
+  scanner with a crawl capability, and keeps the site summary under it.
 
 Posture, labels, verification of sensitive paths and change alerts are in
 [web-content-pipeline.md](web-content-pipeline.md).

@@ -19,11 +19,14 @@ const (
 
 	ActionStorageConfigUpdated Action = "storage_config.updated"
 
-	ActionIntegrationCreated              Action = "integration.created"
-	ActionIntegrationUpdated              Action = "integration.updated"
-	ActionIntegrationDeleted              Action = "integration.deleted"
-	ActionIntegrationEnabled              Action = "integration.enabled"
-	ActionIntegrationDisabled             Action = "integration.disabled"
+	ActionIntegrationCreated  Action = "integration.created"
+	ActionIntegrationUpdated  Action = "integration.updated"
+	ActionIntegrationDeleted  Action = "integration.deleted"
+	ActionIntegrationEnabled  Action = "integration.enabled"
+	ActionIntegrationDisabled Action = "integration.disabled"
+	// ActionIntegrationDisconnected: a ticketing integration was turned off
+	// for good with its credentials removed, its issue links kept.
+	ActionIntegrationDisconnected         Action = "integration.disconnected"
 	ActionIntegrationCredentialsChanged   Action = "integration.credentials_changed"
 	ActionIntegrationWebhookSecretRead    Action = "integration.webhook_secret_read"
 	ActionIntegrationWebhookSecretRotated Action = "integration.webhook_secret_rotated"
@@ -63,6 +66,10 @@ const (
 	// ActionTicketCreatedBelowThreshold: a person created an issue for a
 	// finding below the integration's create policy (confirmed override).
 	ActionTicketCreatedBelowThreshold Action = "ticket.created_below_threshold"
+	// ActionTicketStatusNoRule: an issue moved to a status the ticket
+	// mapping has no rule for; nothing changed and a note was posted on
+	// the issue (integration, issue, status id and outcome in metadata).
+	ActionTicketStatusNoRule Action = "ticket.status_no_rule"
 )
 
 // Resource types for the configuration-change actions.
@@ -92,6 +99,7 @@ var configActions = map[Action]struct{}{
 	ActionIntegrationDeleted:              {},
 	ActionIntegrationEnabled:              {},
 	ActionIntegrationDisabled:             {},
+	ActionIntegrationDisconnected:         {},
 	ActionIntegrationCredentialsChanged:   {},
 	ActionIntegrationWebhookSecretRead:    {},
 	ActionIntegrationWebhookSecretRotated: {},
@@ -118,6 +126,7 @@ var configActions = map[Action]struct{}{
 	ActionImportMappingUpdated:            {},
 	ActionImportMappingDeleted:            {},
 	ActionTicketCreatedBelowThreshold:     {},
+	ActionTicketStatusNoRule:              {},
 }
 
 var configResourceTypes = map[ResourceType]struct{}{

@@ -39,6 +39,7 @@ import { useApiKeyPolicy } from '../api/use-api-keys'
 import { expiryOptionsFor } from '../lib/expiry'
 import type { CreateAPIKeyRequest } from '../types/api-key.types'
 import { BreakText } from '@/features/shared/components/break-text'
+import { AssetGroupSelect } from '@/features/asset-groups/components/asset-group-select'
 
 /**
  * Scopes offered when minting a key. Keys are read-only, so only read scopes are
@@ -57,6 +58,7 @@ export function GenerateKeyDialog({
   title,
   description,
   namePlaceholder,
+  allowImport = false,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -67,6 +69,11 @@ export function GenerateKeyDialog({
   title?: string
   description?: string
   namePlaceholder?: string
+  /**
+   * Offer "Import only" (a service account's key that may only send scan
+   * reports). The API decides; only owners and administrators can mint one.
+   */
+  allowImport?: boolean
 }) {
   const { t } = useTranslation()
   const permissionLabel = usePermissionLabel()
@@ -83,6 +90,10 @@ export function GenerateKeyDialog({
     if (!expiryOptions.some((o) => o.value === expires)) setExpires(defaultExpiry)
   }, [expiryOptions, expires, defaultExpiry])
   const [scopes, setScopes] = useState<string[]>(DEFAULT_SCOPES)
+  const [access, setAccess] = useState<'read' | 'import'>('read')
+  const [importGroup, setImportGroup] = useState('')
+  const [importFormat, setImportFormat] = useState('')
+  const importOnly = allowImport && access === 'import'
 
   function toggleScope(s: string) {
     setScopes((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]))
@@ -91,21 +102,37 @@ export function GenerateKeyDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!name) return toast.error(t('settings.keys.nameRequired', 'Name is required'))
-    if (scopes.length === 0)
+    if (!importOnly && scopes.length === 0)
       return toast.error(t('settings.apiKeys.scopeRequired', 'Select at least one scope'))
     try {
-      const res = await onSubmit({
-        name,
-        description: desc || undefined,
-        scopes,
-        expires_in_days: Number(expires),
-      })
+      const res = await onSubmit(
+        importOnly
+          ? {
+              name,
+              description: desc || undefined,
+              // An import key's rights are fixed by the server.
+              scopes: [],
+              expires_in_days: Number(expires),
+              access: 'import',
+              import_asset_group_id: importGroup || undefined,
+              import_format: importFormat.trim() || undefined,
+            }
+          : {
+              name,
+              description: desc || undefined,
+              scopes,
+              expires_in_days: Number(expires),
+            }
+      )
       onCreated(res?.key ?? '')
       onOpenChange(false)
       setName('')
       setDesc('')
       setExpires(defaultExpiry)
       setScopes(DEFAULT_SCOPES)
+      setAccess('read')
+      setImportGroup('')
+      setImportFormat('')
     } catch (error) {
       toast.error(
         getErrorMessage(error, t('settings.apiKeys.createFailed', 'Failed to create the API key'))
@@ -173,21 +200,77 @@ export function GenerateKeyDialog({
                 </p>
               )}
             </div>
-            <div className="space-y-2">
-              <Label id="key-scopes-label">{t('settings.keys.scopes', 'Scopes')}</Label>
-              <div
-                className="grid grid-cols-2 gap-2"
-                role="group"
-                aria-labelledby="key-scopes-label"
-              >
-                {API_KEY_SCOPES.map((s) => (
-                  <label key={s} className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={scopes.includes(s)} onCheckedChange={() => toggleScope(s)} />
-                    <span className="text-sm">{permissionLabel(s)}</span>
-                  </label>
-                ))}
+            {allowImport && (
+              <div className="space-y-2">
+                <Label htmlFor="key-access">{t('settings.apiKeys.access.label', 'Key can')}</Label>
+                <Select value={access} onValueChange={(v) => setAccess(v as 'read' | 'import')}>
+                  <SelectTrigger id="key-access">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="read">
+                      {t('settings.apiKeys.access.read', 'Read data')}
+                    </SelectItem>
+                    <SelectItem value="import">
+                      {t('settings.apiKeys.access.import', 'Import only')}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                {importOnly && (
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      'settings.apiKeys.access.importHint',
+                      'Sends scan reports only. It cannot read or change anything else.'
+                    )}
+                  </p>
+                )}
               </div>
-            </div>
+            )}
+            {importOnly ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="key-import-group">
+                    {t('settings.apiKeys.import.group', 'Asset group (optional)')}
+                  </Label>
+                  <AssetGroupSelect
+                    id="key-import-group"
+                    value={importGroup}
+                    onValueChange={setImportGroup}
+                    anyLabel={t('settings.apiKeys.import.anyGroup', 'Any asset')}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="key-import-format">
+                    {t('settings.apiKeys.import.format', 'Format (optional)')}
+                  </Label>
+                  <Input
+                    id="key-import-format"
+                    value={importFormat}
+                    onChange={(e) => setImportFormat(e.target.value)}
+                    placeholder={t('settings.apiKeys.import.formatPlaceholder', 'Any format')}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="space-y-2">
+                <Label id="key-scopes-label">{t('settings.keys.scopes', 'Scopes')}</Label>
+                <div
+                  className="grid grid-cols-2 gap-2"
+                  role="group"
+                  aria-labelledby="key-scopes-label"
+                >
+                  {API_KEY_SCOPES.map((s) => (
+                    <label key={s} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={scopes.includes(s)}
+                        onCheckedChange={() => toggleScope(s)}
+                      />
+                      <span className="text-sm">{permissionLabel(s)}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -225,6 +225,7 @@ export type AuditAction =
   | 'integration.deleted'
   | 'integration.enabled'
   | 'integration.disabled'
+  | 'integration.disconnected'
   | 'integration.credentials_changed'
   | 'integration.webhook_secret_read'
   | 'integration.webhook_secret_rotated'
@@ -396,6 +397,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'storage_config.updated': 'Evidence storage changed',
   'integration.webhook_secret_read': 'Webhook secret viewed',
   'integration.webhook_secret_rotated': 'Webhook secret rotated',
+  'ticket.status_no_rule': 'Jira status with no mapping rule',
   'notification_outbox.retried': 'Notification retried',
   'notification_outbox.deleted': 'Notification deleted',
   // A lead is a "next step" in the console.
@@ -404,6 +406,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_dismissed': 'Exploration step dismissed',
   'exploration.lead_state_changed': 'Exploration step state changed',
   'exploration.lead_verdict': 'Exploration step answered',
+  'integration.disconnected': 'Integration disconnected, history kept',
 }
 
 /**

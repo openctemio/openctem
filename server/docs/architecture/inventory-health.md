@@ -6,18 +6,22 @@ queue or the inventory list. No score, no new page.
 
 | Figure | Counts | Opens |
 |---|---|---|
-| Missing details | assets without a field their type recommends | planned |
-| Missing link | assets without a link their type expects | planned |
-| Possible duplicates | pending duplicate reviews | planned |
-| Not seen lately | assets the lifecycle worker marked stale | planned |
+| Missing details | assets without a field their type recommends | `GET /assets?health=missing_details` (Needs attention reason `missing_details`) |
+| Missing link | assets without a link their type expects | `GET /assets?health=missing_link` (Needs attention reason `missing_link`) |
+| Possible duplicates | pending duplicate reviews | the duplicate review queue (reason `duplicates`) |
+| Not seen lately | assets the lifecycle worker marked stale | `GET /assets?status=stale` |
+
+All four come from one read, `GET /api/v1/assets/attention/summary`
+(`missing_details`, `missing_link`, `duplicates`, `not_seen_lately`, each
+`{count, capped}`), with the asset list's permission (`assets:read`).
 
 ## Status
 
 | Part | State |
 |---|---|
 | Per-type rules in `configs/asset-types.yaml` (`recommended_fields`, `expected_links`), generated into the Go registry | **Shipped** |
-| Stored health facts, the reconciler that refreshes them, the list filter and the figures | Planned |
-| The health line on the inventory page and the two Needs attention reasons | Planned |
+| Stored health facts (`asset_health_facts`), the reconciler that refreshes them, the `health` list filter and the figures in the attention summary | **Shipped** |
+| The health line on the inventory page and the two Needs attention reasons | **Shipped** |
 
 ## Rules per type
 
@@ -79,8 +83,64 @@ Left out on purpose: free-form "field must equal X" checks (compliance checks
 and smart-group alerts cover them), stale links (they wait for the edge
 lifecycle) and a health score.
 
+## Facts and the reconciler
+
+Deciding which assets have a gap joins owners and relationships per asset, so
+it is not done per request. The `asset-health` controller
+(`internal/infra/controller/asset_health.go`) refreshes each tenant at most
+every 15 minutes, in batches of 2,000 assets in id order
+(`AssetHealthRepository.RefreshBatch`). One statement per batch computes the
+gaps with the rules above and rewrites `asset_health_facts` for exactly that
+id range: a row for each tracked asset with a gap (rewritten only when its
+gap changed), none for the others. `asset_health_runs` keeps the cursor, so a
+large tenant is finished over several ticks and a failed batch resumes where
+it stopped. Tracked assets are those not deleted and `active` or `stale`; an
+inactive or archived asset asks nothing.
+
+The table is sparse (a complete asset has no row) and holds only registry
+field and link names, never asset data. Every statement is pinned to one
+tenant, and the foreign key to `assets (tenant_id, id)` removes a row with
+its asset.
+
+## Reading: the list filter and the figures
+
+`GET /assets?health=missing_details|missing_link` is a field of the asset
+list's registry (`pkg/domain/assetlist`), so it goes through the list's plan
+layer like every other filter: tenant first, then the caller's data scope
+(scope rows, private program assets), then the filter. The filter reads the
+stored fact as its candidate set (one primary key probe per asset) and
+re-checks the asset's current state with the same rules, so an asset someone
+just fixed leaves the list at once, and a new gap shows at the next refresh.
+
+The figures are counted by the attention summary with the very params their
+lists use (`assetlist.AttentionReasons`, `assetlist.NotSeenLatelyParams`), so a
+figure is always its list's total for the same reader, exact up to 10,000 and
+capped there. A restricted member counts only their own assets; a member with
+no scope row counts nothing; another organization's facts are never read.
+Tests: `routes/inventory_health_db_test.go` (facts per asset, figures equal
+lists for an administrator, a scoped member and a member without scope, a
+second organization never counted, a fixed asset leaves the list before the
+refresh), `controller/asset_health_test.go`.
+
+## In the console
+
+- **Needs attention** lists **Missing details** (`/assets/attention/missing-details`)
+  and **Missing link** (`/assets/attention/missing-link`) after "Criticality
+  not set", with the same table, search and bulk bar as the other asset
+  reasons (`web/src/config/section-tabs.ts`).
+- The inventory's title row, on All assets with no filter and from 768 px,
+  shows the figures above zero as links: "12 assets miss details, 3 possible
+  duplicates, 9 not seen lately"
+  (`web/src/features/assets/components/inventory/inventory-health-line.tsx`).
+  It reads the same summary as the Needs attention tab (one request, shared
+  cache), so it adds no request to the page. The duplicates figure follows
+  that reason's gate.
+
 ## Key files
 
 - `server/configs/asset-types.yaml`: the rules.
 - `server/cmd/gen-asset-types/health.go`: validation and generation.
 - `server/pkg/domain/asset/health_rules.go`: the rule shapes and lookups.
+- `server/pkg/domain/assetlist/health.go`: the gap SQL and the `health` filter.
+- `server/internal/infra/postgres/asset_health_repository.go`, `server/internal/infra/controller/asset_health.go`: facts and the reconciler.
+- `server/migrations/20261220190940_asset_health_facts.up.sql`: the tables.

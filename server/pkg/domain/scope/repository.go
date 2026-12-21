@@ -55,6 +55,9 @@ type TargetFilter struct {
 	// ExcludeProgramIDs leaves out the entries of these programs (the
 	// private programs the caller may not see, RFC-065 §15.3).
 	ExcludeProgramIDs []string
+	// IDs, when not nil, keeps only these entries (an empty list matches
+	// none): the shared provider filter.
+	IDs []string
 }
 
 // =============================================================================
@@ -195,4 +198,12 @@ type MatchResult struct {
 	Excluded            bool        `json:"excluded"`
 	MatchedTargetIDs    []shared.ID `json:"matched_target_ids,omitempty"`
 	MatchedExclusionIDs []shared.ID `json:"matched_exclusion_ids,omitempty"`
+}
+
+// AddressPattern is an address, CIDR or range entry's id and pattern, the
+// only fields the shared provider filter reads.
+type AddressPattern struct {
+	ID         shared.ID
+	TargetType TargetType
+	Pattern    string
 }

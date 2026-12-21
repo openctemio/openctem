@@ -160,23 +160,17 @@ func (s *Service) SetVersionRecheck(v VersionEvidence, f Fingerprinter, runs Run
 // active check).
 func (s *Service) SetTemplateEvidence(e TemplateEvidence) { s.templates = e }
 
-// humanSources are reported by people: nothing re-runs them automatically.
-var humanSources = map[vulnerability.FindingSource]bool{
-	vulnerability.FindingSourceManual: true, vulnerability.FindingSourcePentest: true,
-	vulnerability.FindingSourceBugBounty: true, vulnerability.FindingSourceRedTeam: true,
-}
-
 // isHumanFinding: a person reported the finding (its source is a person's
 // work). The ingest channel alone does not say so: a scanner's report a
 // person imports from a file also arrives on the manual channel.
 func isHumanFinding(f *vulnerability.Finding) bool {
-	return humanSources[f.Source()]
+	return f.Source().IsPersonOwned()
 }
 
 // isBroughtIn: a scanner's report a person brought in (a file import, the
 // REST API): the manual channel with a scanner's source.
 func isBroughtIn(f *vulnerability.Finding) bool {
-	return f.IngestChannel() == vulnerability.IngestChannelManual && !humanSources[f.Source()]
+	return f.IngestChannel() == vulnerability.IngestChannelManual && !f.Source().IsPersonOwned()
 }
 
 // isImported: the finding came from an integration or a collector, not a

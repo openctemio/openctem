@@ -74,6 +74,11 @@ var catalog = []Attribute{
 	{Path: "finding.tags", Kind: ObjectFinding, Type: TypeList, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.source", Kind: ObjectFinding, Type: TypeEnum, Tier: MinSummary, Inbound: InboundNever,
 		Enum: []string{"sast", "sca", "dast", "secret", "iac", "container", "cspm", "easm", "pentest", "bug_bounty", "red_team", "manual"}},
+	// Derived for tracker fields: what kind of work found it, the asset's
+	// environment, and the asset's system codes (tags "system:<code>").
+	{Path: attrSourceKind, Kind: ObjectFinding, Type: TypeEnum, Tier: MinSummary, Inbound: InboundNever, Enum: sourceKindEnum},
+	{Path: attrEnvironment, Kind: ObjectFinding, Type: TypeEnum, Tier: MinSummary, Inbound: InboundNever, Enum: environmentEnum},
+	{Path: attrAssetSystems, Kind: ObjectFinding, Type: TypeList, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.tool", Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.file_path", Kind: ObjectFinding, Type: TypeText, Tier: MinSummary, Inbound: InboundNever},
 	{Path: "finding.start_line", Kind: ObjectFinding, Type: TypeNumber, Tier: MinSummary, Inbound: InboundNever},

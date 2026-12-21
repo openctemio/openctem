@@ -586,8 +586,21 @@ An inbound change goes through the finding service, never a direct row write
   its key at its browse URL on the delivering integration's site.
 
 > Inbound never auto-applies `false_positive`/`accepted` (they require approval),
-> and every Jira "done"-like status maps to `fix_applied` (not `resolved`, which
-> needs verification) — the rescan hook promotes to `resolved`. See
+> and a Jira status that means fixed maps to `fix_applied` (not `resolved`, which
+> needs verification); the rescan hook promotes to `resolved`. A done status is
+> not always a fix: a mapping profile maps each done status by its id
+> (`AutoMapStatus` reads the name: fixed-like names claim a fix, False Positive
+> and Risk Accepted open their requests, a duplicate close is a suggestion for
+> a person, an unclear name such as "Closed" gets no rule). A move to a done
+> status the profile does not name changes nothing and leaves one note on the
+> issue, recorded in the audit log as `ticket.status_no_rule` (integration, issue, status id, outcome); the Check warns on it (`done_status_unmapped`), on a saved rule that
+> counts every done status as a fix (`done_counts_as_fix`, kept as saved until
+> the admin changes it), and on a close that leaves the resolution empty
+> (`resolution_unset`, `resolution_never_set`).
+> Without a mapping profile the built-in name map applies: Done, Resolved,
+> Closed, Completed, Fixed and Verified are fix claims (`fix_applied`, a
+> verification queued; never `resolved`). The inbound webhook dialog says so
+> when the connection has no published finding mapping. See
 > [RFC-006 Phase 3 §3.6.1](../rfcs/RFC-006-phase-3-bidirectional-sync.md) for the
 > full status-model rationale.
 
@@ -618,6 +631,38 @@ Personal data: only the account id and display name are stored. Unlinking a
 link (or the issue being deleted) clears them; deleting the organization
 deletes its links. A tracker account is not a member, so member erasure has
 nothing to remove; erasure on a tracker-side signal comes with OAuth.
+
+## Leaving a tracker: delete refused, disconnect keeps history
+
+Deleting a ticketing integration would delete its issue links with it (the
+`ticket_links` foreign key cascades) and with them every issue key, URL, last
+status and tracker assignee. So `DELETE /api/v1/integrations/{id}` answers
+**409 `INTEGRATION_HAS_TICKET_LINKS`** while the integration owns any link, in
+any state (an unlinked or deleted link is history too); `details.ticket_links`
+holds the count. The check and the delete are one statement
+(`IntegrationRepository.Delete`), so a link made meanwhile cannot slip past.
+An integration with no links is deleted as before.
+
+The way out is **"Disconnect and keep history"**:
+`POST /api/v1/integrations/{id}/disconnect` (`integrations:manage` plus a
+recent sign-in, ticketing integrations only, tenant-scoped: another
+organization's id answers 404). It:
+
+- sets the integration to `disabled` with status code
+  `INTEGRATION_DISCONNECTED_KEEP_HISTORY`, so nothing syncs (outbound needs a
+  connected integration; inbound deliveries to a disabled one are refused);
+- removes the stored API token and the inbound webhook secret, so neither can
+  be used again; saving a new token and enabling it brings it back;
+- keeps every issue link, read-only, with its key, URL and last status, and
+  keeps the mappings and routes;
+- writes the audit entry `integration.disconnected` (high severity).
+
+The settings page offers it in the row menu of a Jira connection, and opens it
+when a delete is refused. The row then reads "Disconnected on <date>. Issue
+links are kept as history."
+
+Planned: a final import of each linked issue's comments and status history
+before the disconnect, and the archived state on links.
 
 ## Roadmap (RFC-006)
 

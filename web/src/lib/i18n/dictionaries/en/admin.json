@@ -880,6 +880,7 @@
   "admin.createAdminDialog.createFailed": "Could not create the administrator",
   "admin.createAdminDialog.done": "Done",
   "admin.createAdminDialog.email": "Email",
+  "admin.createAdminDialog.emailHint": "Use an address with no account yet, such as name+admin@company.com.",
   "admin.createAdminDialog.invitationLink": "Invitation link",
   "admin.createAdminDialog.invitationLinkShownOnce": "This platform cannot send email. Give this link only to the new administrator. It is shown once, works once and expires in 24 hours.",
   "admin.createAdminDialog.invitationNotSent": "The administrator was added, but the invitation email could not be sent. They can use Forgot password on the sign-in page.",
