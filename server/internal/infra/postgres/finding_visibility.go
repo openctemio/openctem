@@ -54,11 +54,20 @@ func findingViewerCond(ctx context.Context, alias, tenantExpr string, scope *sha
 	if scope != nil {
 		return findingMemberCond(alias, tenantExpr, scope.UserID)
 	}
-	if uid, ok := ctx.Value(logger.ContextKeyUserID).(string); ok {
-		if admin, _ := ctx.Value(logger.ContextKeyIsAdmin).(bool); admin {
+	// A request caller is recorded by either key: a user id (a session, an
+	// MCP grant, an API key bound to a user, a platform administrator acting
+	// in an organization, whose id is cleared to "") or the admin flag alone
+	// (an API key with no user sets IsAdmin=false and no user id).
+	uid, hasUser := ctx.Value(logger.ContextKeyUserID).(string)
+	admin, hasAdmin := ctx.Value(logger.ContextKeyIsAdmin).(bool)
+	if hasUser || hasAdmin {
+		if admin {
 			return sqlTrue
 		}
-		// An empty or unparseable id is the zero id: a member of no campaign.
+		// An empty, missing or unparseable id is the zero id: a member of no
+		// campaign. A platform administrator acting in an organization (no
+		// IsAdmin, user id "") therefore sees no pentest finding: those routes
+		// read none, and one that did would not reach campaign data.
 		id, _ := shared.IDFromString(uid)
 		return findingMemberCond(alias, tenantExpr, id)
 	}
