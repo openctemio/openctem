@@ -85,7 +85,7 @@ func NewValidator(ctx context.Context, cfg ValidatorConfig) (*Validator, error) 
 	if timeout == 0 {
 		timeout = 10 * time.Second
 	}
-	return newValidator(ctx, cfg, httpsec.SafeHTTPClient(timeout))
+	return newValidator(ctx, cfg, httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen()))
 }
 
 func newValidator(ctx context.Context, cfg ValidatorConfig, httpClient *http.Client) (*Validator, error) {

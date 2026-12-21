@@ -2,7 +2,9 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -14,22 +16,12 @@ import (
 type recordingCommandRepo struct {
 	calledFindQueueExpiredPlatformJobs bool
 
-	recoverStuckJobs           int64
-	recoverStuckTenantCommands int64
-	releasedPending            int64
-	failExhaustedCommands      int64
+	releasedPending       int64
+	failExhaustedCommands int64
 }
 
 func (r *recordingCommandRepo) ReleasePendingFromUnavailableSensors(context.Context) (int64, error) {
 	return r.releasedPending, nil
-}
-
-func (r *recordingCommandRepo) RecoverStuckJobs(_ context.Context, _, _ int) (int64, error) {
-	return r.recoverStuckJobs, nil
-}
-
-func (r *recordingCommandRepo) RecoverStuckTenantCommands(_ context.Context, _, _ int) (int64, error) {
-	return r.recoverStuckTenantCommands, nil
 }
 
 func (r *recordingCommandRepo) FindQueueExpiredPlatformJobs(_ context.Context, _ int) ([]*command.Command, error) {
@@ -154,10 +146,8 @@ func TestJobRecoveryController_DoesNotExpirePlatformJobs(t *testing.T) {
 // into this controller's count.
 func TestJobRecoveryController_ReportsOnlyItsOwnWork(t *testing.T) {
 	repo := &recordingCommandRepo{
-		recoverStuckJobs:           1,
-		recoverStuckTenantCommands: 2,
-		releasedPending:            8,
-		failExhaustedCommands:      4,
+		releasedPending:       8,
+		failExhaustedCommands: 4,
 	}
 	c := NewJobRecoveryController(repo, &JobRecoveryControllerConfig{Logger: logger.NewNop()})
 
@@ -165,7 +155,7 @@ func TestJobRecoveryController_ReportsOnlyItsOwnWork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
-	if want := 15; got != want {
+	if want := 12; got != want {
 		t.Fatalf("processed count = %d, want %d (an inflated count means a foreign expiry path is still counted here)", got, want)
 	}
 }
@@ -211,5 +201,73 @@ func TestJobRecovery_ExhaustedCommandFailsItsPipelineStep(t *testing.T) {
 	}
 	if got := steps.got[0]; got.runID != runID || got.stepKey != "quick_scan" || got.code != "COMMAND_EXHAUSTED" {
 		t.Fatalf("notified %+v, want run %s step quick_scan code COMMAND_EXHAUSTED", got, runID)
+	}
+}
+
+// leaseCommandRepo records the lease steps of a pass.
+type leaseCommandRepo struct {
+	recordingCommandRepo
+	extended, requeued int
+	failReap           bool
+}
+
+func (r *leaseCommandRepo) ExtendExpiredLeases(_ context.Context, maxAge time.Duration) (int64, error) {
+	if maxAge != command.MaxPlatformGapExtension {
+		return 0, errors.New("unexpected bound")
+	}
+	r.extended++
+	return 0, nil
+}
+
+func (r *leaseCommandRepo) RequeueExpiredLeases(context.Context) ([]command.RequeuedCommand, error) {
+	if r.failReap {
+		return nil, errors.New("database unreachable")
+	}
+	r.requeued++
+	return nil, nil
+}
+
+// A platform outage longer than a lease used to cost every job in flight:
+// no sensor could renew while the API was away, so the first pass after it
+// re-queued them all and they ran again from zero. The first pass of a
+// process, and a pass that follows a long gap, now extend the expired
+// leases instead; normal passes re-queue as before.
+func TestJobRecovery_PlatformGapExtendsInsteadOfRequeue(t *testing.T) {
+	repo := &leaseCommandRepo{}
+	c := NewJobRecoveryController(repo, &JobRecoveryControllerConfig{Logger: logger.NewNop()})
+	clock := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	c.now = func() time.Time { return clock }
+	pass := func() {
+		t.Helper()
+		if _, err := c.Reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pass() // first pass since start: a gap of unknown length
+	if repo.extended != 1 || repo.requeued != 0 {
+		t.Fatalf("first pass: extended %d requeued %d, want 1/0", repo.extended, repo.requeued)
+	}
+	clock = clock.Add(time.Minute)
+	pass()
+	if repo.extended != 1 || repo.requeued != 1 {
+		t.Fatalf("on-time pass: extended %d requeued %d, want 1/1", repo.extended, repo.requeued)
+	}
+	clock = clock.Add(5 * time.Minute) // the process stalled
+	pass()
+	if repo.extended != 2 || repo.requeued != 1 {
+		t.Fatalf("pass after a stall: extended %d requeued %d, want 2/1", repo.extended, repo.requeued)
+	}
+
+	// The database fails a pass: the next one, a minute later, still counts
+	// the gap from the last pass that worked.
+	clock = clock.Add(time.Minute)
+	repo.failReap = true
+	pass()
+	repo.failReap = false
+	clock = clock.Add(time.Minute)
+	pass()
+	if repo.extended != 3 {
+		t.Fatalf("pass after a failed pass: extended %d, want 3", repo.extended)
 	}
 }

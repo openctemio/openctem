@@ -102,13 +102,98 @@ func TestCommandLease_ClaimRenewRequeue(t *testing.T) {
 			c.Status, c.SensorID, c.LeaseExpiresAt, c.DispatchAttempts, c.ErrorMessage)
 	}
 
-	// A sensor that does not report what it runs renews all it holds.
+	// A sensor that does not report what it holds renews only what it
+	// runs: a claimed command it never started is not renewed (its lease is
+	// its start deadline).
 	expireLease(ctx, t, sqlDB, kept)
+	if n, err := cmds.RenewLeases(ctx, tenant, a, nil, true, 30*time.Second); err != nil || n != 0 {
+		t.Fatalf("renew all renewed a claimed command that never started: %d %v", n, err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, `UPDATE commands SET status = 'running', started_at = NOW() WHERE id = $1`, kept.String()); err != nil {
+		t.Fatal(err)
+	}
 	if n, err := cmds.RenewLeases(ctx, tenant, a, nil, true, 30*time.Second); err != nil || n != 1 {
 		t.Fatalf("renew all: %d %v", n, err)
 	}
 	if rq, err := cmds.RequeueExpiredLeases(ctx); err != nil || requeuedIDs(rq)[kept.String()].ID == kept {
 		t.Fatalf("a wholesale-renewed lease was re-queued: %v", err)
+	}
+}
+
+// After a platform gap the leases that ran out while the platform was away
+// get one more lease: same holder, same epoch, no dispatch attempt. A lease
+// that ran out longer ago than the bound, and a command nobody holds, are
+// left alone, so the usual re-queue still takes them.
+func TestCommandLease_ExtendAfterPlatformGap(t *testing.T) {
+	sqlDB := openSensorDB(t)
+	ctx := context.Background()
+	defer lockGlobalSweep(ctx, t, sqlDB)()
+	db := &DB{DB: sqlDB}
+	cmds := NewCommandRepository(db)
+	tenant := seedTestTenant(ctx, t, sqlDB)
+	other := seedTestTenant(ctx, t, sqlDB)
+	a := seedZoneSensor(ctx, t, sqlDB, &tenant, "a", zoneSensorOpts{tools: []string{"nuclei"}})
+	b := seedZoneSensor(ctx, t, sqlDB, &other, "b", zoneSensorOpts{tools: []string{"nuclei"}})
+
+	recent := newLeaseTestCommand(ctx, t, cmds, tenant)
+	old := newLeaseTestCommand(ctx, t, cmds, tenant)
+	theirs := newLeaseTestCommand(ctx, t, cmds, other)
+	pending := newLeaseTestCommand(ctx, t, cmds, tenant)
+	for _, c := range []struct {
+		tenant, id shared.ID
+		sensor     shared.ID
+	}{{tenant, recent, a}, {tenant, old, a}, {other, theirs, b}} {
+		if ok, err := cmds.ClaimForSensor(ctx, c.tenant, c.id, c.sensor.String()); err != nil || !ok {
+			t.Fatalf("claim %s: %v %v", c.id, ok, err)
+		}
+	}
+	expireLease(ctx, t, sqlDB, recent)
+	expireLease(ctx, t, sqlDB, theirs)
+	if _, err := sqlDB.ExecContext(ctx, `UPDATE commands SET lease_expires_at = NOW() - interval '2 hours' WHERE id = $1`, old.String()); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := cmds.ExtendExpiredLeases(ctx, command.MaxPlatformGapExtension)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n < 2 {
+		t.Fatalf("extended %d leases, want at least the two that ran out during the gap", n)
+	}
+	for _, c := range []struct{ tenant, id shared.ID }{{tenant, recent}, {other, theirs}} {
+		got, err := cmds.GetByTenantAndID(ctx, c.tenant, c.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != command.CommandStatusAcknowledged || got.SensorID == nil || got.LeaseEpoch != 1 ||
+			got.DispatchAttempts != 0 || got.LeaseExpiresAt == nil || time.Until(*got.LeaseExpiresAt) < 2*time.Minute {
+			t.Fatalf("extended command: status %s sensor %v epoch %d attempts %d lease %v",
+				got.Status, got.SensorID, got.LeaseEpoch, got.DispatchAttempts, got.LeaseExpiresAt)
+		}
+	}
+	got, err := cmds.GetByTenantAndID(ctx, tenant, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LeaseExpiresAt == nil || time.Until(*got.LeaseExpiresAt) > -time.Hour {
+		t.Fatalf("a lease that ran out two hours ago was extended: %v", got.LeaseExpiresAt)
+	}
+	if p, err := cmds.GetByTenantAndID(ctx, tenant, pending); err != nil || p.LeaseExpiresAt != nil || p.Status != command.CommandStatusPending {
+		t.Fatalf("a pending command got a lease: %+v %v", p, err)
+	}
+	rq, err := cmds.RequeueExpiredLeases(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := requeuedIDs(rq)
+	if _, ok := ids[old.String()]; !ok {
+		t.Fatal("the lease that ran out long before the gap was not re-queued")
+	}
+	if _, ok := ids[recent.String()]; ok {
+		t.Fatal("an extended lease was re-queued")
+	}
+	if n, err := cmds.ExtendExpiredLeases(ctx, 0); err != nil || n != 0 {
+		t.Fatalf("a zero bound extended %d leases: %v", n, err)
 	}
 }
 
