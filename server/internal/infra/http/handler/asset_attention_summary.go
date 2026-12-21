@@ -57,6 +57,9 @@ type AttentionSummaryResponse struct {
 	MissingDetails AttentionCountResponse `json:"missing_details"`
 	// MissingLink: assets without a link their type expects.
 	MissingLink AttentionCountResponse `json:"missing_link"`
+	// OwnerNotConfirmed: assets whose owners were asked to confirm them and
+	// have not, or said the asset is not theirs.
+	OwnerNotConfirmed AttentionCountResponse `json:"owner_not_confirmed"`
 	// NotSeenLately: assets the lifecycle worker marked stale (the
 	// inventory health figure; the inventory list filtered by status, not
 	// a queue reason).
@@ -69,7 +72,7 @@ type AttentionSummaryResponse struct {
 
 // AttentionSummary handles GET /api/v1/assets/attention/summary
 // @Summary      Needs attention counts
-// @Description  How many items wait under each Needs attention reason, in one request: validate primary, decide monitoring, not scanned in 30 days, no owner, criticality not set, missing details, missing link, relationships to review and possible duplicates, plus the not-seen-lately figure (stale assets). Each asset figure is the total GET /assets returns for the same reason's filter (the same filter, the caller's data scope, exact up to 10,000 then capped); relationships and duplicates are counted over the caller's data scope too. Relationships is left out when the relationships module is off. Same permission as the asset list.
+// @Description  How many items wait under each Needs attention reason, in one request: validate primary, decide monitoring, not scanned in 30 days, no owner, criticality not set, missing details, missing link, owner not confirmed, relationships to review and possible duplicates, plus the not-seen-lately figure (stale assets). Each asset figure is the total GET /assets returns for the same reason's filter (the same filter, the caller's data scope, exact up to 10,000 then capped); relationships and duplicates are counted over the caller's data scope too. Relationships is left out when the relationships module is off. Same permission as the asset list.
 // @Tags         Assets
 // @Produce      json
 // @Security     BearerAuth
@@ -99,7 +102,8 @@ func (h *AssetHandler) AttentionSummary(w http.ResponseWriter, r *http.Request) 
 		ValidatePrimary: one("validate_primary"), DecideMonitoring: one("decide_monitoring"),
 		Unscanned: one("unscanned"), NoOwner: one("no_owner"), Context: one("context"),
 		MissingDetails: one("missing_details"), MissingLink: one("missing_link"),
-		NotSeenLately: one(assetapp.NotSeenLatelyID),
+		OwnerNotConfirmed: one("owner_not_confirmed"),
+		NotSeenLately:     one(assetapp.NotSeenLatelyID),
 	}
 	if h.attentionSuggestions != nil && (h.attentionModules == nil || h.attentionModules.IsReadable(ctx, tenantID, moduledom.ModuleRelationships)) {
 		n, err := h.attentionSuggestions.CountPending(ctx, tenantID)

@@ -22,7 +22,7 @@ export const emptySamlConfig: SamlConfig = {
   idp_sso_url: '',
   idp_certificate: '',
   allowed_domains: [],
-  default_role: 'member',
+  default_role: 'viewer',
   auto_provision: true,
   enabled: false,
 }
