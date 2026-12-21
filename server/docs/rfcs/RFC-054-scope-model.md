@@ -1199,6 +1199,61 @@ Response `200`:
   "created": 1, "existing": 1, "refused": 1 }
 ```
 
+### 14.2.1 Change many entries
+
+The Scope list selects entries (a page, or every entry the filters match up
+to 200) and applies one action to them.
+
+`POST /scope/targets/bulk/actions` (`attack_surface:scope:write`)
+
+```json
+{ "action": "set_max_tier", "target_ids": ["…", "…"], "max_tier": "t1" }
+```
+
+- `action`: `activate`, `deactivate`, `set_max_tier` (`max_tier`),
+  `set_expiry` (`expires_at` in the future, or `clear_expiry`), `add_tags`,
+  `remove_tags` (`tags`, at most 20 per entry). 1 to 200 ids. Deleting
+  stays `POST /scope/targets/bulk/delete` (`scope:delete`).
+- Each entry goes through the service call of a change of that one entry
+  (`ActivateTarget`, `DeactivateTarget`, `UpdateTarget`): the same Strict
+  approvals, the CI trust that manages an entry (RFC-051), program rules
+  and guardrails. A batch can do nothing a person could not do row by row.
+- A batch that widens testing (an entry put into effect, a higher
+  intensity, a later or no end date) needs a recent re-authentication,
+  checked once before any entry changes (`403 STEP_UP_REQUIRED`, nothing
+  written).
+- Results are per entry, not all-or-nothing: an entry that changed stays
+  changed and is audited on its own (`scope_target.activated`, `.deactivated`
+  or `.updated`, each with metadata `batch_id`); one that did not answers the
+  code and message a single change answers. An id that is not the caller's
+  tenant's, or an entry of a private program the caller may not see, answers
+  `NOT_FOUND` like a missing one.
+
+Response `200`:
+
+```json
+{ "batch_id": "…", "action": "deactivate", "affected": 1, "failed": 1,
+  "results": [{"id": "…", "ok": true, "status": "inactive"},
+              {"id": "…", "ok": false, "code": "NOT_FOUND", "message": "Scope target not found"}] }
+```
+
+`POST /scope/targets/bulk/preview` (`attack_surface:scope:read`) counts, in
+SQL over the caller's data scope, the inventory assets the change moves:
+`activate` answers `assets_entering` (assets no entry in effect covers today
+that a chosen entry would), `deactivate`, `delete` and `exclude` answer
+`assets_leaving` (assets in scope today only through the chosen entries).
+The count follows the asset list's scope status (excluded and internal
+assets never count) and reads each entry and each asset's host once, so it
+costs one pass over the tenant's assets. Like every interactive read it is
+bounded (5 s); past the bound it answers `unknown: true`. Measured on 100,000
+assets of one tenant (200,000 in all) and 182 entries, 50 chosen: 2.9 s
+leaving, 3.4 s entering, about 1.2 s of it reading the hosts.
+
+`GET /scope/targets/providers` (`scope:read`) lists the providers whose
+published shared address ranges the entries name, with a count each;
+`GET /scope/targets?provider=<name>` lists only those entries (an unknown
+name lists none).
+
 ### 14.3 Threat model of the relaxations
 
 | Relaxation | Abuse case | Control | Residual |

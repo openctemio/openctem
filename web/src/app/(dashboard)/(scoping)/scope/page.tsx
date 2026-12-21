@@ -74,6 +74,7 @@ export default function ScopePage() {
   const [, setCheckParam] = useUrlFilter('check', '')
   const [kind, setKind] = useUrlFilter('kind', 'all')
   const [status, setStatus] = useUrlFilter('status', 'all')
+  const [provider, setProvider] = useUrlFilter('provider', 'all')
   const list = useListParams({ pageSizes: SCOPE_PAGE_SIZES })
   const { page, perPage, setPage } = list
   const [searchInput, setSearchInput] = useState(q)
@@ -251,7 +252,7 @@ export default function ScopePage() {
           </Button>
         )
 
-  const query = { search: q, kind, status, page, perPage }
+  const query = { search: q, kind, status, provider, page, perPage }
 
   // Which list the page shows (entries, exclusions, changes waiting for
   // approval): a token first in the list's toolbar, not a second tab row
@@ -328,6 +329,10 @@ export default function ScopePage() {
             }}
             onStatusChange={(v) => {
               setStatus(v)
+              setPage(1)
+            }}
+            onProviderChange={(v) => {
+              setProvider(v)
               setPage(1)
             }}
             onPagination={onPagination}

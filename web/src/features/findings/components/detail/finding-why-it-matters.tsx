@@ -242,15 +242,19 @@ export function FindingWhyItMatters({
             ))}
           </ul>
         ) : (
-          // Each group is as wide as its chips and the groups share a row, so
-          // chips wrap only at the column edge, not at a third of it.
-          <div data-slot="signal-groups" className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
+          // The groups that have chips share the column in equal parts (two
+          // groups: halves, three: thirds), so they spread over the whole
+          // width; under 14rem a part, they stack.
+          <div
+            data-slot="signal-groups"
+            className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-8 gap-y-3"
+          >
             {GROUPS.map((g) => {
               const items = signals.filter((s) => s.group === g.key)
               if (items.length === 0) return null
               const Icon = g.icon
               return (
-                <div key={g.key} className="max-w-full min-w-0">
+                <div key={g.key} className="min-w-0">
                   <h3 className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <Icon className="h-3.5 w-3.5" aria-hidden />
                     {t(g.labelKey, g.label)}
