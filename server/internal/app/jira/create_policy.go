@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/ticketing"
@@ -36,6 +37,7 @@ type PolicyGate struct {
 	integrations IntegrationLookup
 	modules      ModuleChecker
 	logger       *logger.Logger
+	statusSlots  chan struct{} // bounds ReleaseWaitingAsync
 }
 
 // ModuleChecker answers which modules a tenant has disabled.
@@ -52,7 +54,7 @@ func NewPolicyGate(sync *SyncService, repo ticketpolicy.Repository, integrations
 	if log == nil {
 		log = logger.NewNop()
 	}
-	return &PolicyGate{sync: sync, repo: repo, integrations: integrations, logger: log}
+	return &PolicyGate{sync: sync, repo: repo, integrations: integrations, logger: log, statusSlots: make(chan struct{}, 4)}
 }
 
 // ErrNotTicketingIntegration: the integration is not a Jira integration of
@@ -185,7 +187,7 @@ func (g *PolicyGate) AutoCreate(ctx context.Context, in CreateTicketInput) (*Tic
 	}
 	hold := ticketpolicy.Hold{TenantID: tenantID, IntegrationID: integrationID, FindingID: f.ID()}
 	if v := p.Evaluate(ticketpolicy.SignalsOf(f)); !v.Pass {
-		hold.Reason, hold.Detail = ticketpolicy.ReasonBelowThreshold, v.Reason
+		hold.Reason, hold.Detail = p.HoldFor(v)
 		if v.Reason == "not_open" {
 			// A closed finding is not ticketed and not worth a hold.
 			return nil, &hold, nil
@@ -260,6 +262,12 @@ func (g *PolicyGate) ReleaseDue(ctx context.Context, limit int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	return g.releaseCandidates(ctx, due)
+}
+
+// releaseCandidates re-checks each candidate and creates the issues that
+// now pass; it returns how many it created (stops early when ctx ends).
+func (g *PolicyGate) releaseCandidates(ctx context.Context, due []ticketpolicy.Candidate) (int, error) {
 	created := 0
 	disabled := map[shared.ID]bool{}
 	for _, c := range due {
@@ -295,6 +303,62 @@ func (g *PolicyGate) ReleaseDue(ctx context.Context, limit int) (int, error) {
 	return created, nil
 }
 
+// maxStatusRelease bounds the findings one status change re-checks at once;
+// the rest are re-checked by the release job (their updated_at moved).
+const maxStatusRelease = 200
+
+// ReleaseWaiting re-checks the findings' waiting_status holds right after
+// their status changed, so the issue is created when the finding reaches
+// the policy's status instead of at the next release job run. It goes
+// through the same lock, cap and hold bookkeeping as the job, so a finding
+// the job reaches meanwhile still gets one issue. It returns how many it
+// created.
+func (g *PolicyGate) ReleaseWaiting(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) (int, error) {
+	if len(findingIDs) == 0 {
+		return 0, nil
+	}
+	if len(findingIDs) > maxStatusRelease {
+		findingIDs = findingIDs[:maxStatusRelease]
+	}
+	due, err := g.repo.WaitingHolds(ctx, tenantID, findingIDs)
+	if err != nil {
+		return 0, err
+	}
+	return g.releaseCandidates(ctx, due)
+}
+
+// statusReleaseTimeout bounds one background ReleaseWaiting.
+const statusReleaseTimeout = 2 * time.Minute
+
+// ReleaseWaitingAsync runs ReleaseWaiting in the background (a status change
+// must not wait for the tracker). At most a few run at once; when they are
+// all busy the release job picks the findings up instead, so nothing is
+// lost.
+func (g *PolicyGate) ReleaseWaitingAsync(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) {
+	if len(findingIDs) == 0 {
+		return
+	}
+	select {
+	case g.statusSlots <- struct{}{}:
+	default:
+		return
+	}
+	ids := slices.Clone(findingIDs)
+	go func() {
+		defer func() { <-g.statusSlots }()
+		defer func() {
+			if r := recover(); r != nil {
+				g.logger.Error("panic in ticket status release", "panic", r)
+			}
+		}()
+		bctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusReleaseTimeout)
+		defer cancel()
+		if _, err := g.ReleaseWaiting(bctx, tenantID, ids); err != nil {
+			g.logger.Warn("ticket status release failed", "tenant_id", tenantID.String(), "error", err)
+		}
+	}()
+}
+
 func (g *PolicyGate) releaseOne(ctx context.Context, c ticketpolicy.Candidate) (bool, error) {
 	// Serialized with AutoCreate and ManualCreate for this finding; the create
 	// below finds an issue they filed meanwhile instead of filing another.
@@ -308,7 +372,7 @@ func (g *PolicyGate) releaseOne(ctx context.Context, c ticketpolicy.Candidate) (
 	}
 	hold := c.Hold
 	if v := c.Policy.Evaluate(c.Signals); !v.Pass {
-		hold.Reason, hold.Detail = ticketpolicy.ReasonBelowThreshold, v.Reason
+		hold.Reason, hold.Detail = c.Policy.HoldFor(v)
 		return false, g.repo.PutHold(ctx, hold)
 	}
 	reserved, err := g.repo.Reserve(ctx, c.TenantID, c.IntegrationID, c.Policy.DailyCap)

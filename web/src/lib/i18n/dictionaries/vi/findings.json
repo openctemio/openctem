@@ -2570,6 +2570,7 @@
   "findings.ticketHolds.createAnyway": "Vẫn tạo",
   "findings.ticketHolds.createFailed": "Chưa gửi sang Jira. Lần thử gần nhất thất bại",
   "findings.ticketHolds.dailyCap": "Chưa gửi sang Jira. Đã đạt giới hạn hôm nay",
+  "findings.ticketHolds.waitingStatus": "Chưa gửi sang Jira. Sẽ gửi khi phát hiện ở trạng thái {status}",
   "findings.ticketLinks.cancel": "Hủy",
   "findings.ticketLinks.dialogDescription": "Phiếu phải nằm trên trang Jira của tổ chức và integration nhìn thấy được.",
   "findings.ticketLinks.dialogTitle": "Liên kết một phiếu Jira có sẵn",

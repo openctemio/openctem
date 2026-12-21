@@ -149,11 +149,14 @@ func (s *VulnerabilityService) AfterStatusMoves(ctx context.Context, tenantID sh
 func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID shared.ID, actorID string, changes []statusChange) int {
 	s.auditStatusChanges(ctx, tenantID, actorID, changes)
 	fixClaims := make([]shared.ID, 0)
-	var decided []shared.ID
+	var decided, movedOpen []shared.ID
 	for _, c := range changes {
 		newStatus := c.new
 		if c.old == newStatus {
 			continue
+		}
+		if newStatus.IsOpen() {
+			movedOpen = append(movedOpen, c.f.ID())
 		}
 		// Automation on finding_status_changed (for example a
 		// verification scan on resolve); no-op when no workflow matches.
@@ -190,6 +193,11 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 		if gateDecision(newStatus) {
 			decided = append(decided, c.f.ID())
 		}
+	}
+	// A finding that waited for this status to get its tracker issue gets it
+	// now (in the background; the release job covers any it skips).
+	if len(movedOpen) > 0 && s.ticketStatusRelease != nil {
+		s.ticketStatusRelease(ctx, tenantID, movedOpen)
 	}
 	// Only applied moves get here (a pending request moves nothing), so
 	// only final decisions re-judge the CI runs they blocked.

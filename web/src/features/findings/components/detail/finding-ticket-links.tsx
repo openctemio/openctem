@@ -108,6 +108,12 @@ export function FindingTicketLinks({
         return t('findings.ticketHolds.dailyCap', 'Not sent to Jira yet. Today’s limit is reached')
       case 'create_failed':
         return t('findings.ticketHolds.createFailed', 'Not sent to Jira. The last attempt failed')
+      case 'waiting_status':
+        return t(
+          'findings.ticketHolds.waitingStatus',
+          'Not sent to Jira yet. Sent when the finding is {status}',
+          { status: t(`findings.status.${h.detail ?? 'confirmed'}`, h.detail ?? '') }
+        )
       default:
         return t('findings.ticketHolds.belowThreshold', 'Not sent to Jira: below the create policy')
     }

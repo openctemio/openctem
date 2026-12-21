@@ -3,7 +3,7 @@
 /**
  * "Create issues automatically when…" for one Jira integration: the minimum
  * severity, the minimum priority class (either one is enough), KEV always,
- * and a daily cap. It applies to automatic creates (workflows); a person can
+ * the finding status from which the issue is created, and a daily cap. It applies to automatic creates (workflows); a person can
  * still create an issue for any finding after confirming. Findings held back
  * are re-checked when they change and created then.
  */
@@ -39,10 +39,12 @@ import { SEVERITY_LEVELS } from '@/lib/severity'
 import { useSeverityLabel } from '@/hooks/use-scale-labels'
 
 import {
+  CREATE_FROM_STATUSES,
   MAX_DAILY_CAP,
   previewTicketCreatePolicy,
   saveTicketCreatePolicy,
   useTicketCreatePolicy,
+  type CreateFromStatus,
   type TicketCreatePolicy,
   type TicketCreatePolicyPreview,
 } from '../api/use-ticket-create-policy'
@@ -114,7 +116,10 @@ function PolicyForm({
 }) {
   const { t } = useTranslation()
   const severityLabel = useSeverityLabel()
-  const [policy, setPolicy] = useState<TicketCreatePolicy>(initial)
+  const [policy, setPolicy] = useState<TicketCreatePolicy>({
+    ...initial,
+    create_from_status: initial.create_from_status || 'new',
+  })
   const [capText, setCapText] = useState(String(initial.daily_cap))
   const [preview, setPreview] = useState<TicketCreatePolicyPreview | null>(null)
   const [busy, setBusy] = useState<'preview' | 'save' | null>(null)
@@ -155,6 +160,37 @@ function PolicyForm({
   const heldBelow = held.below_threshold ?? 0
   const heldCap = held.daily_cap ?? 0
   const heldFailed = held.create_failed ?? 0
+  const heldWaiting = held.waiting_status ?? 0
+  const statusName = (s: CreateFromStatus) =>
+    t(`findings.status.${s}`, { new: 'New', confirmed: 'Confirmed', in_progress: 'In progress' }[s])
+  const fromStatusOption = (s: CreateFromStatus) => {
+    const status = statusName(s)
+    switch (s) {
+      case 'confirmed':
+        return t('ticketPolicy.fromStatus.confirmed', 'After triage ({status})', { status })
+      case 'in_progress':
+        return t('ticketPolicy.fromStatus.in_progress', 'When a fix is under way ({status})', {
+          status,
+        })
+      default:
+        return t('ticketPolicy.fromStatus.new', 'As soon as found ({status})', { status })
+    }
+  }
+  // The badge names the saved status (the holds wait for it).
+  const waitingLabel = () => {
+    switch (initial.create_from_status) {
+      case 'confirmed':
+        return t('ticketPolicy.heldWaiting.confirmed', 'Waiting for triage: {n}', {
+          n: heldWaiting,
+        })
+      case 'in_progress':
+        return t('ticketPolicy.heldWaiting.in_progress', 'Waiting for a fix to start: {n}', {
+          n: heldWaiting,
+        })
+      default:
+        return t('ticketPolicy.heldWaiting.other', 'Waiting for status: {n}', { n: heldWaiting })
+    }
+  }
 
   return (
     <>
@@ -212,6 +248,33 @@ function PolicyForm({
             </div>
           </div>
 
+          <div className="grid gap-2">
+            <Label htmlFor="tcp-from-status">
+              {t('ticketPolicy.fromStatus', 'Create the issue')}
+            </Label>
+            <Select
+              value={policy.create_from_status}
+              onValueChange={(v) => update({ create_from_status: v as CreateFromStatus })}
+            >
+              <SelectTrigger id="tcp-from-status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CREATE_FROM_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {fromStatusOption(s)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-muted-foreground text-xs">
+              {t(
+                'ticketPolicy.fromStatusHint',
+                'Findings that pass wait for this status, then the issue is created.'
+              )}
+            </p>
+          </div>
+
           <div className="flex items-start justify-between gap-4">
             <div className="grid gap-1">
               <Label htmlFor="tcp-kev">
@@ -262,6 +325,7 @@ function PolicyForm({
             <Badge variant="outline">
               {t('ticketPolicy.heldBelow', 'Below the policy: {n}', { n: heldBelow })}
             </Badge>
+            {heldWaiting > 0 && <Badge variant="outline">{waitingLabel()}</Badge>}
             {heldCap > 0 && (
               <Badge variant="outline">
                 {t('ticketPolicy.heldCap', 'Waiting for the daily limit: {n}', { n: heldCap })}

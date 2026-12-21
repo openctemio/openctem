@@ -2570,6 +2570,7 @@
   "findings.ticketHolds.createAnyway": "Create anyway",
   "findings.ticketHolds.createFailed": "Not sent to Jira. The last attempt failed",
   "findings.ticketHolds.dailyCap": "Not sent to Jira yet. Today’s limit is reached",
+  "findings.ticketHolds.waitingStatus": "Not sent to Jira yet. Sent when the finding is {status}",
   "findings.ticketLinks.cancel": "Cancel",
   "findings.ticketLinks.dialogDescription": "The issue must be on your organization’s Jira site and visible to the integration.",
   "findings.ticketLinks.dialogTitle": "Link an existing Jira issue",

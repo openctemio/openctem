@@ -16,9 +16,11 @@ flowchart TD
     W["workflow create_ticket<br/>PolicyGate.AutoCreate"] --> L["LockFinding: pg_advisory_lock on tenant, integration, finding<br/>slots 8 per process, 2 per tenant, wait 2 min"]
     M["person: POST /findings/id/create-ticket<br/>PolicyGate.ManualCreate"] --> L
     J["ticket-hold-release every 2 min<br/>ReleaseDue, 200 holds, budget 10 min"] --> L
+    SC["finding status change<br/>ReleaseWaiting (background, waiting_status holds)"] --> L
     L --> E{"Policy.Evaluate(SignalsOf(f))"}
     E -- "not_open, automatic" --> N["nothing (no hold)"]
     E -- "below, automatic" --> HB["PutHold below_threshold"]
+    E -- "passes, status not reached, automatic" --> HW["PutHold waiting_status<br/>detail = create_from_status"]
     E -- "below, person, no confirm" --> R409["409 TICKET_BELOW_THRESHOLD"]
     E -- "pass, or person confirmed" --> C{"automatic: Reserve(daily_cap)"}
     C -- "cap reached" --> HC["PutHold daily_cap"]
@@ -42,9 +44,22 @@ hold and lock are those of the integration the finding's
 | `min_priority_class` | `P2` | priority class at or above passes (`P0` highest); empty = not used |
 | `always_kev` | `true` | a finding in the KEV catalog passes whatever its severity |
 | `daily_cap` | `200` | automatic creates per integration and UTC day; `0` = no cap |
+| `create_from_status` | `new` | first finding status at which the issue is created: `new` (as soon as found), `confirmed` (after triage) or `in_progress` (when a fix is under way) |
 
 A finding passes when it is open **and** (severity ≥ `min_severity` **or**
-priority class ≥ `min_priority_class` **or** (`always_kev` and in KEV)). Any one
+priority class ≥ `min_priority_class` **or** (`always_kev` and in KEV)) **and**
+its status has reached `create_from_status` in workflow order (`new` →
+`confirmed` → `in_progress` → `fix_applied`).
+
+`create_from_status` lets each organization pick its own process: some file
+the issue as soon as a scanner finds something, others only once a person has
+triaged it. With `new` (the default, and the value of every policy stored
+before the field existed) the status is not checked at all, exactly as before.
+With a later status, pentest drafts and findings in review count as not
+reached yet. `fix_applied` is not offered: a fix is already claimed by then.
+A finding that passes the thresholds but has not reached the status is held
+as `waiting_status` (not `below_threshold`); one below the thresholds stays
+`below_threshold` whatever its status. Any one
 signal is enough, so a finding that matters by one measure is never held by
 another. `pkg/domain/ticketpolicy` holds the evaluation; the preview's SQL
 predicate is built from the same lists, and a database test checks the two
@@ -56,7 +71,8 @@ agree.
 |---|---|---|
 | Workflow `create_ticket` action (Jira) | yes: below → hold, the step succeeds with `held: true` | yes: over → hold `daily_cap` |
 | Release job (held findings that now pass) | yes | yes |
-| A person's **Create ticket** (`POST /findings/{id}/create-ticket`) | below → `409 TICKET_BELOW_THRESHOLD` unless `confirm_below_threshold: true`; a confirmed create is audited (`ticket.created_below_threshold`) | no |
+| Status change (a finding's `waiting_status` holds, right after the move) | yes | yes |
+| A person's **Create ticket** (`POST /findings/{id}/create-ticket`) | below → `409 TICKET_BELOW_THRESHOLD` unless `confirm_below_threshold: true`; a confirmed create is audited (`ticket.created_below_threshold`). `create_from_status` does not apply: a person may create the issue at any status | no |
 | Pentest campaign tickets, remediation task issues, campaign epics | no (deliberate actions on curated content) | no |
 | GitHub issues | not yet | not yet |
 
@@ -68,6 +84,8 @@ A successful create removes the finding's hold on that integration.
 path held back, with the reason:
 
 - `below_threshold`: the policy did not pass it;
+- `waiting_status`: it passes the thresholds but has not reached
+  `create_from_status` yet; `detail` is that status;
 - `daily_cap`: it passed, but today's cap was reached;
 - `create_failed`: a create by the release job was refused or failed;
   `detail` is a platform code (`egress:<reason>`, `invalid_destination`,
@@ -78,9 +96,22 @@ path held back, with the reason:
   wraps `shared.ErrValidation`, which `failureCode` tests first, so a missing
   integration is stored as `invalid_destination`.
 
-The finding shows the hold ("Not sent to Jira — below the create policy") next
-to its ticket links, with **Create anyway** for people who may create tickets.
+The finding shows the hold ("Not sent to Jira — below the create policy", or
+"Not sent to Jira yet. Sent when the finding is Confirmed") next to its ticket
+links, with **Create anyway** for people who may create tickets.
 The policy dialog shows the held counts by reason and today's creates.
+
+## Status change
+
+A person's status change (single, bulk or group move) re-checks the moved
+findings' `waiting_status` holds right away instead of at the next job run:
+`VulnerabilityService` calls `PolicyGate.ReleaseWaitingAsync` with the findings
+whose new status is open. It runs in the background (the move never waits for
+the tracker), at most 4 at once per process and 200 findings per move, under
+the same per-finding lock, policy evaluation and daily cap as the job, so the
+issue is created once. Status changes made elsewhere (tracker webhooks,
+retests, scans) and anything the background release skips are picked up by
+the release job, because the move bumps `findings.updated_at`.
 
 ## Release job
 
@@ -121,8 +152,8 @@ self-corrects.
 | Route | Gate | Notes |
 |---|---|---|
 | `GET /api/v1/integrations/{id}/ticket-create-policy` | `integrations:manage` | policy (or defaults, `stored: false`), held counts by reason, created today |
-| `PUT /api/v1/integrations/{id}/ticket-create-policy` | `integrations:manage` | validated; audited `ticket_create_policy.updated` with before and after |
-| `POST /api/v1/integrations/{id}/ticket-create-policy/preview` | `integrations:manage` | counts only: findings first seen in the last 30 days that pass, holds it would release |
+| `PUT /api/v1/integrations/{id}/ticket-create-policy` | `integrations:manage` | validated (`create_from_status` outside `new`, `confirmed`, `in_progress` is 400; empty means `new`); audited `ticket_create_policy.updated` with before and after, all five fields |
+| `POST /api/v1/integrations/{id}/ticket-create-policy/preview` | `integrations:manage` | counts only: findings first seen in the last 30 days that pass, holds it would release; with a `create_from_status` after `new`, only findings at or past that status now count |
 | `GET /api/v1/findings/{id}/ticket-holds` | `findings:read` + the finding data-scope route guard | the finding's holds |
 | `POST /api/v1/findings/{id}/create-ticket` | unchanged (`findings:write`) | `confirm_below_threshold` |
 
@@ -143,8 +174,11 @@ self-corrects.
   release; a run handles at most 200 holds.
 - **Egress:** the policy runs before the outbound gate and can never widen it;
   a refused release is kept as `create_failed` with the gate's reason code.
-- **Audit:** policy changes (before and after) and confirmed creates below the
-  policy.
+- **Audit:** policy changes (before and after, `create_from_status`
+  included) and confirmed creates below the policy.
+- **Held by status, not lost:** a finding waiting for its status is a visible
+  hold (`waiting_status`) with its own count on the policy, and a person can
+  still create the issue at any status.
 
 Related: [ticketing (Jira)](ticketing-integration.md),
 [ticket field mapping](ticket-field-mapping.md).

@@ -67,7 +67,13 @@ ticketed in the target project is not re-created.
 severity at least (default Medium) **or** priority class at least (default P2),
 always for KEV findings, and a daily limit (default 200). Findings held back show
 "Not sent to Jira" on the finding, are created later if they rise above the
-policy, and can always be created by hand after a confirmation (audited). Use
+policy, and can always be created by hand after a confirmation (audited).
+**Create the issue** picks the finding status at which the issue is filed:
+**As soon as found (New)** (the default), **After triage (Confirmed)** or
+**When a fix is under way (In progress)**. With a later status, a finding that
+passes waits ("Not sent to Jira yet. Sent when the finding is Confirmed") and
+its issue is created right after it is moved to that status; a person can
+still create it by hand at any status. Use
 **Preview** to see how many findings a change would let through. See
 [ticket create policy](../architecture/ticket-create-policy.md).
 
