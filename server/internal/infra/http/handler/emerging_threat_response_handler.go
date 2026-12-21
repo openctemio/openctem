@@ -136,19 +136,30 @@ func (h *EmergingThreatHandler) responseTarget(w http.ResponseWriter, r *http.Re
 }
 
 func (h *EmergingThreatHandler) writeResponseErr(w http.ResponseWriter, err error) {
-	if oe, ok := remediationapp.AsOwnerAccessError(err); ok {
-		apierror.New(http.StatusUnprocessableEntity, "OWNER_NEEDS_ACCESS", oe.Error()).WriteJSON(w)
+	// Fixed sentences only: a lower layer's error text never reaches the
+	// person (docs/architecture/error-responses.md).
+	if _, ok := remediationapp.AsOwnerAccessError(err); ok {
+		apierror.New(http.StatusUnprocessableEntity, "OWNER_NEEDS_ACCESS",
+			"An owner cannot see some of these findings. Give them access, then start again.").WriteJSON(w)
 		return
 	}
 	switch {
 	case errors.Is(err, threatalert.ErrNotFound):
 		apierror.NotFound("Emerging threat").WriteJSON(w)
+	case errors.Is(err, threatalert.ErrResponseStarting):
+		apierror.Conflict("A response for this alert is being started. Try again in a moment.").WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):
-		apierror.Conflict(err.Error()).WriteJSON(w)
+		apierror.Conflict("Some findings changed while the response was starting. Try again.").WriteJSON(w)
+	case errors.Is(err, threatresponse.ErrRemediationOff):
+		apierror.Forbidden("Remediation is turned off for this organization.").WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden(err.Error()).WriteJSON(w)
+		apierror.Forbidden("You cannot start a response for this alert.").WriteJSON(w)
+	case errors.Is(err, threatalert.ErrResponseNothingToPlan):
+		apierror.BadRequest("Every open finding of this alert is already in a remediation task.").WriteJSON(w)
+	case errors.Is(err, threatalert.ErrResponseDueInPast):
+		apierror.BadRequest("The due date cannot be in the past.").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
+		apierror.BadRequest("The response could not be started. Check the due date (YYYY-MM-DD) and try again.").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Emerging threat").WriteJSON(w)
 	default:

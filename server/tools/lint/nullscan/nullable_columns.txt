@@ -2190,6 +2190,12 @@ threat_actors.target_industries
 threat_actors.target_regions
 threat_actors.ttps
 threat_alert_assets.finding_id
+threat_alert_responses.action_id
+threat_alert_responses.campaign_id
+threat_alert_responses.created_by
+threat_alert_responses.due_at
+threat_alert_responses.first_task_id
+threat_alert_responses.last_joined_at
 threat_alert_tenant_state.baseline_at
 threat_alert_tenant_state.last_digest_at
 threat_alert_tenant_state.last_digest_on

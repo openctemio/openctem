@@ -593,9 +593,10 @@ func (s *Service) auditStart(ctx context.Context, actx auditapp.AuditContext, d 
 	for _, t := range res.Tasks {
 		findings += t.Findings
 	}
+	cve := d.Alert.VulnID // a public CVE name, not an internal id
 	ev := auditapp.NewSuccessEvent(auditdom.ActionEmergingThreatResponseStarted, auditdom.ResourceTypeEmergingThreat, d.Alert.ID.String()).
 		WithResourceName(d.Alert.VulnID).
-		WithMessage(fmt.Sprintf("Response started for %s: %d task(s), %d finding(s)", d.Alert.VulnID, len(res.Tasks), findings)).
+		WithMessage(fmt.Sprintf("Response started for %s: %d task(s), %d finding(s)", cve, len(res.Tasks), findings)).
 		WithMetadata("mode", string(res.Mode)).
 		WithMetadata("tasks", len(res.Tasks)).
 		WithMetadata("findings", findings).
