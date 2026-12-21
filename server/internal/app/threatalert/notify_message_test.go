@@ -105,13 +105,14 @@ func TestDigestMessage(t *testing.T) {
 	assert.Equal(t, "threat.digest_baseline", m.Code)
 	assert.Equal(t, 4, m.Params["count"])
 
-	m = digestMessage(threatalert.Digest{Immediate: 1, Digest: 2, Listed: 3, Resolved: 4, KEV: 5,
+	m = digestMessage(threatalert.Digest{Immediate: 1, Digest: 2, Listed: 3, Resolved: 4, Fixed: 2, KEV: 5,
 		Top: []threatalert.DigestItem{{VulnID: "CVE-2099-1", ETS: 91, Confirmed: 3}}}, false)
 	assert.Equal(t, "threat.digest", m.Code)
 	assert.Equal(t, 1, m.Params["urgent"])
 	assert.Equal(t, 2, m.Params["review"])
 	assert.Equal(t, 3, m.Params["listed"])
 	assert.Equal(t, 4, m.Params["resolved"])
+	assert.Equal(t, 2, m.Params["fixed"])
 	assert.Equal(t, 5, m.Params["kev"])
 	lines, _ := m.Params["lines"].([]notificationdom.Message)
 	require.Len(t, lines, 1)

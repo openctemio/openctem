@@ -504,6 +504,7 @@ var findingReadsReviewed = map[string]string{
 	"ThreatAlertRepository.ActiveWindowVulns":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ThreatAlertRepository.CoveredByAlert":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ThreatAlertRepository.Get":                                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"ThreatAlertRepository.HostCloseReasons":                   "system: the background planner counts why an alert's held hosts closed (tenant-scoped, counts only, no viewer and no finding is returned to a user)",
 	"ThreatAlertRepository.TenantsAffectedBy":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ThreatAlertRepository.affectedAssets":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ThreatModelRepository.ListThreats":                        "follow-up: evidence finding checked for scope only, not the pentest rule",

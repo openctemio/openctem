@@ -2216,6 +2216,7 @@ threat_alert_tenant_state.baseline_at
 threat_alert_tenant_state.last_digest_at
 threat_alert_tenant_state.last_digest_on
 threat_alert_tenant_state.last_fold_at
+threat_alert_tenant_state.reconciled_at
 threat_alerts.acknowledged_at
 threat_alerts.epss
 threat_alerts.event_at

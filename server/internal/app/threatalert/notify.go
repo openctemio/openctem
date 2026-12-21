@@ -324,7 +324,7 @@ func (p *Planner) digest(ctx context.Context, rs *runState, tenantID shared.ID) 
 				TenantID: tenantID, EventType: string(integration.EventTypeEmergingThreatDigest), AggregateType: "emerging_threat",
 				Title: title, Body: body, Severity: "info", URL: alertsPath,
 				Metadata: map[string]any{"schema": "emerging_threat_digest.v1", "immediate": d.Immediate, "digest": d.Digest,
-					"listed": d.Listed, "resolved": d.Resolved, "kev": d.KEV, "baseline": baseline},
+					"listed": d.Listed, "resolved": d.Resolved, "fixed": d.Fixed, "kev": d.KEV, "baseline": baseline},
 			}); err != nil {
 				p.logger.Warn("emerging threat digest not enqueued", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 			}
@@ -349,8 +349,9 @@ func digestText(d threatalert.Digest, baseline bool) (string, string) {
 	}
 	title := fmt.Sprintf("Emerging threats: %s urgent, %s new to review", notifymsg.Count(d.Immediate), notifymsg.Count(d.Digest))
 	var b strings.Builder
-	fmt.Fprintf(&b, "Since the last digest: %s urgent, %s to review, %s listed only, %s resolved. %s in the CISA KEV catalog.",
-		notifymsg.Count(d.Immediate), notifymsg.Count(d.Digest), notifymsg.Count(d.Listed), notifymsg.Count(d.Resolved), kevCount(d.KEV))
+	fmt.Fprintf(&b, "Since the last digest: %s urgent, %s to review, %s listed only, %s closed (%s fixed). %s in the CISA KEV catalog.",
+		notifymsg.Count(d.Immediate), notifymsg.Count(d.Digest), notifymsg.Count(d.Listed), notifymsg.Count(d.Resolved),
+		notifymsg.Count(d.Fixed), kevCount(d.KEV))
 	if len(d.Top) > 0 {
 		b.WriteString("\nTop by score:")
 		for _, it := range d.Top {
@@ -403,8 +404,8 @@ func (p *Planner) digestMail(tenantID shared.ID, d threatalert.Digest, baseline 
 	if baseline {
 		fmt.Fprintf(&b, "<p>%d actively exploited vulnerabilities affect hosts you can see today. From now on you are told only about new ones.</p>", d.Exploited)
 	} else {
-		fmt.Fprintf(&b, "<p>Since the last digest: %d urgent, %d to review, %d listed only, %d resolved; %d in the CISA KEV catalog.</p>",
-			d.Immediate, d.Digest, d.Listed, d.Resolved, d.KEV)
+		fmt.Fprintf(&b, "<p>Since the last digest: %d urgent, %d to review, %d listed only, %d closed (%d fixed); %d in the CISA KEV catalog.</p>",
+			d.Immediate, d.Digest, d.Listed, d.Resolved, d.Fixed, d.KEV)
 	}
 	if len(d.Top) > 0 {
 		b.WriteString("<ul>")
@@ -472,7 +473,7 @@ func digestMessage(d threatalert.Digest, baseline bool) *notificationdom.Message
 			"score", it.ETS, "hosts", hostsMessage(it.HostCounts())))
 	}
 	return notificationdom.Lines("threat.digest", items, "urgent", d.Immediate, "review", d.Digest,
-		"listed", d.Listed, "resolved", d.Resolved, "kev", d.KEV)
+		"listed", d.Listed, "resolved", d.Resolved, "fixed", d.Fixed, "kev", d.KEV)
 }
 
 // affectVerb agrees "affect" with a count.
