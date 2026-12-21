@@ -8,7 +8,6 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { campaign, ownerNames } from './campaign-fixtures'
 import type { RemediationCampaign } from '../../api/use-remediation-campaigns'
 
