@@ -293,7 +293,7 @@ function GroupSection({
   const targets = group.results.map((r) => r.target ?? '').filter(Boolean)
   const bodyId = `refusal-group-${group.key.replace(/[^a-z0-9]/gi, '-')}`
   const zonesHref = safeInternalHref('/sensors?tab=zones')
-  const scopeHref = safeInternalHref('/scope?tab=targets')
+  const scopeHref = safeInternalHref('/scope')
 
   // The server's remedies the form can act on here, in its order; remove is
   // always possible, so it is kept (last) even when the answer predates it.

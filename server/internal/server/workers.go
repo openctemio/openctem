@@ -1196,6 +1196,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			tickets.SetModuleGuard(svc.Module) // no pushes for tenants with remediation off
 		}
 		w.ControllerManager.Register(tickets)
+		// Daily check that linked issues still exist (a deleted issue
+		// unlinks; the finding stays open).
+		w.ControllerManager.Register(controller.NewTicketIssueCheckController(
+			repos.TicketLink, svc.JiraSync, time.Hour, log.With("controller", "ticket-issue-check"),
+		))
 	}
 	// Remediation suggestions: propose groups and tasks from the remediation
 	// keys (never create them) and send the daily digest.

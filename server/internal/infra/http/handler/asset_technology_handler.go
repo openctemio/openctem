@@ -48,9 +48,9 @@ type AssetTechnologyResponse struct {
 	Source     string    `json:"source,omitempty"`
 	FirstSeen  time.Time `json:"first_seen_at"`
 	LastSeen   time.Time `json:"last_seen_at"`
-	// StillReported is false when no current scan reading shows the
-	// technology and only its software (with open or past findings) keeps
-	// it: the probe no longer reports it, or a service banner named it.
+	// StillReported is false when no source still reports the technology:
+	// neither the reconciled set nor a current software link (a service
+	// banner, an operating system reading) shows it.
 	StillReported bool `json:"still_reported"`
 	// OpenFindings is how many open findings were matched on this
 	// technology's software on the asset, as the caller's findings list
@@ -121,7 +121,7 @@ func (h *AssetTechnologyHandler) List(w http.ResponseWriter, r *http.Request) {
 		row := AssetTechnologyResponse{
 			Name: t.Name, Version: t.Version, Category: string(t.Category), Kind: string(t.Category.Kind()),
 			Confidence: t.Confidence, Source: t.Source, FirstSeen: t.FirstSeen, LastSeen: t.LastSeen,
-			StillReported: t.InSet,
+			StillReported: t.Reported,
 		}
 		if findings != nil && !t.ProductID.IsZero() {
 			f := findings[t.ProductID]
