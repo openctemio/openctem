@@ -38,7 +38,7 @@ export async function openOwnedOrganization(
       toast.error(
         t('account.ownershipInvitations.sessionExpired', 'Your session expired. Sign in again.')
       )
-      window.location.assign('/login')
+      navigateAfterSessionChange('/login', { replace: true })
       return
     default:
       toast.error(
