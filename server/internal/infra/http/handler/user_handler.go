@@ -29,6 +29,16 @@ type UserHandler struct {
 	accountDeletion *accountdeletion.Service
 	// admission reports what each organization says about this session.
 	admission MembershipAdmitter
+	// promotionExpiry returns when the request to become a platform
+	// administrator that waits for this account's answer ends (nil: none).
+	promotionExpiry func(ctx context.Context, userID shared.ID) (*time.Time, error)
+}
+
+// SetAdminPromotionExpiry lets the profile say that a promotion waits for
+// the account's answer (docs/architecture/admin-promotion.md), so the app's
+// notice needs no request of its own.
+func (h *UserHandler) SetAdminPromotionExpiry(fn func(ctx context.Context, userID shared.ID) (*time.Time, error)) {
+	h.promotionExpiry = fn
 }
 
 // NewUserHandler creates a new user handler.
@@ -58,6 +68,10 @@ type UserResponse struct {
 	LastLoginAt   *time.Time     `json:"last_login_at,omitempty"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
+	// AdminPromotionExpiresAt is set while a request to become a platform
+	// administrator waits for this account's own answer: when it ends. It
+	// says nothing about any role the account holds.
+	AdminPromotionExpiresAt *time.Time `json:"admin_promotion_expires_at,omitempty"`
 }
 
 // PreferencesDTO represents user preferences in API responses.
@@ -135,9 +149,19 @@ func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 // MeResponse is the caller's own profile as GET /users/me returns it; the
 // session bootstrap embeds the same value. It never says whether the account
 // holds a platform role: that attribute exists only on the console plane
-// (RFC-134).
-func (h *UserHandler) MeResponse(_ context.Context, u *user.User) UserResponse {
-	return toUserResponse(u)
+// (RFC-134). It does say whether a promotion waits for the account's own
+// answer, which the account is told by e-mail anyway.
+func (h *UserHandler) MeResponse(ctx context.Context, u *user.User) UserResponse {
+	resp := toUserResponse(u)
+	if h.promotionExpiry != nil {
+		at, err := h.promotionExpiry(ctx, u.ID())
+		if err != nil {
+			// Only a notice depends on it, and the e-mail carries the link.
+			h.logger.Warn("read waiting admin promotion", "error", logger.SanitizeError(err))
+		}
+		resp.AdminPromotionExpiresAt = at
+	}
+	return resp
 }
 
 // UpdateMe updates the current authenticated user's profile.
@@ -184,7 +208,7 @@ func (h *UserHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := toUserResponse(updatedUser)
+	response := h.MeResponse(r.Context(), updatedUser)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

@@ -59,7 +59,9 @@ export function BusinessServiceAssets({
       isLoading={isLoading}
       error={error}
       onRetry={() => mutate()}
-      canEdit={can(Permission.BusinessServicesWrite)}
+      // Links set the asset's effective criticality: the API also needs the
+      // priority rules permission.
+      canEdit={can(Permission.BusinessServicesWrite) && can(Permission.PriorityRulesWrite)}
       linkDescription={
         <>
           A cycle scoped to {service.name} covers these assets, and they take on its criticality

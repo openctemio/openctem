@@ -158,7 +158,7 @@ export function JiraWebhookDialog({
           <DialogDescription>
             {t(
               'settings.jiraWebhook.description',
-              'Create a webhook in Jira (System > WebHooks) with this URL and secret, for issue updated events. Jira signs each delivery with the secret; deliveries without a valid signature are refused.'
+              'Create a webhook in Jira (System > WebHooks) with this URL and secret, for the issue updated, comment created and comment updated events. Jira signs each delivery with the secret; deliveries without a valid signature are refused.'
             )}
           </DialogDescription>
         </DialogHeader>

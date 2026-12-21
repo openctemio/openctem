@@ -802,6 +802,9 @@ function FindingsContent() {
   // The dashboard's "crown jewels exposed" (findings on crown jewels).
   const [crownJewelParam] = useUrlFilter('asset_crown_jewel', '')
   const crownJewelActive = crownJewelParam === 'true'
+  // "Assign to owners" links its "No owner" queue here.
+  const [noOwnerParam] = useUrlFilter('no_owner', '')
+  const noOwnerActive = noOwnerParam === 'true'
   const ownerUnassigned = ownerNullParam === 'true'
   // Bumped after a change, so the grouped view reloads its groups and rows.
   const [groupsReloadKey, setGroupsReloadKey] = useState(0)
@@ -1034,6 +1037,7 @@ function FindingsContent() {
     ownerNullParam,
     assetGroupParam,
     crownJewelActive,
+    noOwnerActive,
     groupParam,
     viewParam,
     lens,
@@ -1097,6 +1101,7 @@ function FindingsContent() {
     if (ownerUnassigned) filters.asset_owner_unassigned = true
     if (assetGroupParam) filters.asset_group_id = assetGroupParam
     if (crownJewelActive) filters.asset_crown_jewel = true
+    if (noOwnerActive) filters.no_owner = true
     if (severities.length > 0) filters.severities = severities
     if (hideInfo) filters.informational = false
     if (savedId) filters.view = savedId
@@ -1146,6 +1151,7 @@ function FindingsContent() {
     ownerUnassigned,
     assetGroupParam,
     crownJewelActive,
+    noOwnerActive,
     severities,
     hideInfo,
     statuses,
@@ -1217,6 +1223,7 @@ function FindingsContent() {
     ownerUnassigned,
     assetGroupId: assetGroupParam,
     crownJewel: crownJewelActive,
+    noOwner: noOwnerActive,
   }
   const hasContextScope = hasFindingContextFilters(contextFilterValues)
   // keepPreviousData: a context change keeps the numbers until the new ones arrive.

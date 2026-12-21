@@ -152,6 +152,63 @@ describe('pentest comment visibility in the feed', () => {
   })
 })
 
+describe('tracker history', () => {
+  const tracker: Activity[] = [
+    {
+      id: 't-comment',
+      type: 'comment',
+      actor: 'system',
+      content: 'Patched, token [REDACTED]',
+      metadata: {
+        activityType: 'tracker_comment',
+        actorType: 'integration',
+        provider: 'jira',
+        issue_key: 'SEC-7',
+        author_name: 'Dev One',
+        posted_at: '2026-12-20T10:00:00Z',
+      },
+      createdAt: '2026-12-20T12:00:00Z',
+    },
+    {
+      id: 't-status',
+      type: 'status_changed',
+      actor: 'system',
+      metadata: {
+        activityType: 'tracker_status_changed',
+        actorType: 'integration',
+        provider: 'jira',
+        issue_key: 'SEC-7',
+        from_status: 'To Do',
+        to_status: 'In Progress',
+        tracker_user: 'Lead Two',
+      },
+      createdAt: '2026-12-20T12:00:00Z',
+    },
+  ]
+
+  it('shows a copied comment as a read-only card from Jira, even with the comment list loaded', () => {
+    const items = toFindingActivityItems(tracker, [])
+    const c = items.find((i) => i.id === 't-comment')
+    expect(c).toMatchObject({
+      kind: 'comment',
+      body: 'Patched, token [REDACTED]',
+      at: '2026-12-20T10:00:00Z',
+      actor: { name: 'Dev One', kind: 'integration' },
+      fromTracker: { name: 'Jira', issueKey: 'SEC-7' },
+    })
+    expect(c && 'commentId' in c ? c.commentId : undefined).toBeUndefined()
+  })
+
+  it('words a tracker status move with the tracker user', () => {
+    const ev = toFindingActivityItems(tracker, []).find((i) => i.id === 't-status')
+    expect(ev).toMatchObject({
+      kind: 'event',
+      summary: 'moved Jira SEC-7 from To Do to In Progress',
+      actor: { name: 'Lead Two', kind: 'integration' },
+    })
+  })
+})
+
 describe('a Jira issue deleted in Jira', () => {
   it('reads as deleted, not as a person unlinking it', () => {
     const items = toFindingActivityItems(

@@ -2,6 +2,7 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -9,8 +10,13 @@ import { post } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 interface AutoAssignResult {
+  /** Given to a person: the primary owner, else the secondary one. */
   assigned: number
   by_owner: Record<string, number>
+  secondary: number
+  /** Given to the owning team (no user owner). */
+  to_team: number
+  /** No owner at all: left in the "No owner" queue. */
   unassigned: number
 }
 
@@ -22,6 +28,7 @@ interface AutoAssignDialogProps {
 
 export function AutoAssignDialog({ open, onOpenChange, onSuccess }: AutoAssignDialogProps) {
   const { t } = useTranslation()
+  const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleAssign = async () => {
@@ -33,40 +40,38 @@ export function AutoAssignDialog({ open, onOpenChange, onSuccess }: AutoAssignDi
         },
       })
 
-      const ownerCount = Object.keys(data.by_owner ?? {}).length
-      if (!data.assigned) {
+      // The "No owner" queue: findings whose asset has no owner at all.
+      const noOwner =
+        data.unassigned > 0
+          ? {
+              label: t('findings.autoAssign.show', 'Show'),
+              onClick: () => router.push('/findings?no_owner=true'),
+            }
+          : undefined
+      const notes = [
+        data.to_team > 0
+          ? t('findings.autoAssign.toTeam', '{count} to a team', { count: data.to_team })
+          : '',
+        data.unassigned > 0
+          ? t('findings.autoAssign.noOwner', '{count} findings have no asset owner', {
+              count: data.unassigned,
+            })
+          : '',
+      ].filter(Boolean)
+      const description = notes.length ? notes.join('. ') : undefined
+      const assigned = data.assigned + (data.to_team ?? 0)
+      if (!assigned) {
         // Nothing assigned is never a success toast.
         toast.warning(t('findings.autoAssign.none', 'No findings were assigned'), {
-          description:
-            data.unassigned > 0
-              ? t('findings.autoAssign.noOwner', '{count} findings have no asset owner', {
-                  count: data.unassigned,
-                })
-              : undefined,
+          description,
+          action: noOwner,
         })
-        onSuccess?.()
-        onOpenChange(false)
-        return
+      } else {
+        toast.success(
+          t('findings.autoAssign.assigned', '{count} findings assigned', { count: assigned }),
+          { description, action: noOwner }
+        )
       }
-      toast.success(
-        ownerCount === 1
-          ? t('findings.autoAssign.successOne', '{count} findings assigned to {owners} owner', {
-              count: data.assigned,
-              owners: ownerCount,
-            })
-          : t('findings.autoAssign.successMany', '{count} findings assigned to {owners} owners', {
-              count: data.assigned,
-              owners: ownerCount,
-            }),
-        {
-          description:
-            data.unassigned > 0
-              ? t('findings.autoAssign.noOwner', '{count} findings have no asset owner', {
-                  count: data.unassigned,
-                })
-              : undefined,
-        }
-      )
 
       onSuccess?.()
       onOpenChange(false)
@@ -84,7 +89,7 @@ export function AutoAssignDialog({ open, onOpenChange, onSuccess }: AutoAssignDi
       title={t('findings.autoAssign.title', 'Assign unassigned findings to their asset owners?')}
       desc={t(
         'findings.autoAssign.description',
-        'Every unassigned finding is assigned to the owner of its asset. Findings that already have an assignee stay as they are, and findings on assets without an owner are skipped.'
+        'Each unassigned finding goes to the primary owner of its asset, else the secondary owner, else the owning team. Assigned findings stay as they are. Findings with no owner are left in the No owner list.'
       )}
       confirmText={
         isSubmitting ? (

@@ -75,7 +75,7 @@ sequenceDiagram
   SV->>DB: scan_run_steps (skipped steps with their code)
   SV->>RS: scheduleWorkflowSteps: roots, at most 3 in parallel
   RS->>RS: per step: tool, intensity, depth, seeds,<br/>stale names dropped, hop router
-  RS->>DB: dispatchStep: one commands row per host chunk,<br/>host_keys, dispatch_gate, budget, run deadline
+  RS->>DB: dispatchStep: one commands row per host chunk,<br/>host_keys, dispatch_gate, budget, run deadline,<br/>stored with the queued step in one transaction
   alt not enough time before the deadline
     RS->>DB: step failed DEADLINE_TOO_CLOSE
   end
@@ -264,6 +264,10 @@ cannot reopen one, recount its findings or record its outcome twice.
    gate.
 6. Every query is tenant-scoped from the credential; a foreign id is a 404.
 7. A run executes the workflow version it started with.
+8. A trigger stores all of a single scan's jobs, or all of a workflow step's
+   chunks, with their step run in one transaction: a failure leaves none of
+   them, and the run ends failed with the reason
+   ([job dispatch](job-dispatch.md#creating-a-runs-jobs)).
 
 ## Outcome of a target
 

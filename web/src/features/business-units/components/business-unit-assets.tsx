@@ -47,7 +47,9 @@ export function BusinessUnitAssets({
       onRetry={() => mutate()}
       total={total}
       viewAllHref={`/assets?business_unit_ids=${unit.id}`}
-      canEdit={can(Permission.AssetsWrite)}
+      // Links set the asset's effective criticality: the API also needs the
+      // priority rules permission.
+      canEdit={can(Permission.AssetsWrite) && can(Permission.PriorityRulesWrite)}
       linkDescription={
         <>
           Assets of {unit.name} take on its criticality when that is higher than their own, which

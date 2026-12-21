@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 
 import {
   acceptOwnershipInvitation,
@@ -15,12 +16,11 @@ vi.mock('../../api/use-ownership-invitations', () => ({
   declineOwnershipInvitation: vi.fn(),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-const tenantCtx = vi.hoisted(() => ({
-  tenants: [] as { id: string }[],
-  refreshTenants: vi.fn(),
-  switchTeam: vi.fn(),
+const nav = vi.hoisted(() => ({ select: vi.fn(), go: vi.fn(), assign: vi.fn() }))
+vi.mock('@/features/auth/actions/local-auth-actions', () => ({
+  selectTenantAction: nav.select,
 }))
-vi.mock('@/context/tenant-provider', () => ({ useTenant: () => tenantCtx }))
+vi.mock('@/lib/session-navigation', () => ({ navigateAfterSessionChange: nav.go }))
 
 const INV = {
   id: 'i1',
@@ -41,7 +41,14 @@ function listing(invitations: (typeof INV)[]) {
 }
 
 describe('OwnershipInvitationsCard', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    nav.select.mockResolvedValue({ success: true })
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, assign: nav.assign, reload: vi.fn() },
+    })
+  })
 
   it('renders nothing on My account when no invitation waits', () => {
     vi.mocked(useOwnershipInvitations).mockReturnValue(listing([]))
@@ -57,7 +64,9 @@ describe('OwnershipInvitationsCard', () => {
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /accept and become owner/i }))
     await waitFor(() => expect(acceptOwnershipInvitation).toHaveBeenCalledWith('i1'))
-    await waitFor(() => expect(tenantCtx.refreshTenants).toHaveBeenCalled())
+    // Opened with the account session, whether or not a tenant list holds it.
+    await waitFor(() => expect(nav.select).toHaveBeenCalledWith('t1'))
+    await waitFor(() => expect(nav.go).toHaveBeenCalledWith('/', { replace: true }))
   })
 
   it('an accepted row says so and offers Open, not Accept and Decline again', async () => {
@@ -74,9 +83,50 @@ describe('OwnershipInvitationsCard', () => {
     rerender(<OwnershipInvitationsCard />)
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
     // Open asks again for the organization (it may not have opened at once).
-    tenantCtx.refreshTenants.mockClear()
+    nav.select.mockClear()
     await user.click(screen.getByRole('button', { name: 'Open Acme Corp' }))
-    await waitFor(() => expect(tenantCtx.refreshTenants).toHaveBeenCalled())
+    await waitFor(() => expect(nav.select).toHaveBeenCalledWith('t1'))
+    // Every row accepted: nothing is waiting any more.
+    expect(screen.getByText('Organizations you own')).toBeInTheDocument()
+    expect(screen.queryByText(/waiting for you/i)).toBeNull()
+  })
+
+  async function acceptThenOpen(refusal: Record<string, unknown>) {
+    vi.mocked(useOwnershipInvitations).mockReturnValue(listing([INV]))
+    vi.mocked(acceptOwnershipInvitation).mockResolvedValue({ organization_id: 't1' })
+    const user = userEvent.setup()
+    render(<OwnershipInvitationsCard />)
+    await user.click(screen.getByRole('button', { name: /accept and become owner/i }))
+    await screen.findByText('You own this organization')
+    nav.select.mockResolvedValue(refusal)
+    nav.go.mockClear()
+    await user.click(screen.getByRole('button', { name: 'Open Acme Corp' }))
+    await waitFor(() => expect(nav.select).toHaveBeenCalledTimes(2))
+  }
+
+  it('Open that the organization refuses says why instead of doing nothing', async () => {
+    await acceptThenOpen({ success: false, code: 'SOMETHING_ELSE', status: 500 })
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(String(vi.mocked(toast.error).mock.calls.at(-1)?.[0])).toContain(
+      'Could not open Acme Corp'
+    )
+    expect(nav.go).not.toHaveBeenCalled()
+    // Open stays available to try again.
+    expect(screen.getByRole('button', { name: 'Open Acme Corp' })).toBeEnabled()
+  })
+
+  it('Open that needs two-factor goes to its setup for that organization', async () => {
+    await acceptThenOpen({ success: false, code: 'MFA_ENROLLMENT_REQUIRED', status: 403 })
+    await waitFor(() => expect(nav.assign).toHaveBeenCalled())
+    const href = String(nav.assign.mock.calls[0][0])
+    expect(href).toContain('/two-factor-setup')
+    expect(href).toContain('org=t1')
+  })
+
+  it('Open with an expired session goes to sign in', async () => {
+    await acceptThenOpen({ success: false, code: 'SESSION_EXPIRED' })
+    await waitFor(() => expect(nav.go).toHaveBeenCalledWith('/login', { replace: true }))
+    expect(toast.error).toHaveBeenCalled()
   })
 
   it('a refused accept keeps Accept and Decline', async () => {
