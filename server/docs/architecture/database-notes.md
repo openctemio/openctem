@@ -227,10 +227,12 @@ Migration `remediation_campaigns_hold_tasks` (docs/architecture/remediation-camp
 
 Migration `threat_alert_reconcile`; see [emerging-threat-alerts.md](emerging-threat-alerts.md#keeping-alerts-current).
 
-- `threat_alert_queue_for_finding()` - trigger function (`trg_findings_threat_alert_queue`, `AFTER UPDATE OF
-  status` when the status changes, and `trg_findings_threat_alert_queue_insert`, `AFTER INSERT`; both only for a
-  finding with a CVE): queues the organization's alert of the finding's CVE and the alerts that hold the finding
-  in `threat_alert_queue` (`ON CONFLICT DO NOTHING`). Go: the planner dequeues them (`ThreatAlertRepository.Dequeue`).
+- `threat_alert_queue_from_finding_insert()` and `threat_alert_queue_from_finding_update()` - statement trigger
+  functions over the findings transition tables (`trg_findings_threat_alert_queue_insert`, `AFTER INSERT`;
+  `trg_findings_threat_alert_queue`, `AFTER UPDATE`, rows whose status changed): queue the organization's alert of
+  the finding's CVE, and on an update also the alerts that hold the finding, in `threat_alert_queue` (one
+  `INSERT ... ON CONFLICT DO NOTHING` per statement, keys in order). Go: the planner dequeues them
+  (`ThreatAlertRepository.Dequeue`).
 - `threat_alert_queue_for_asset()` - trigger function (`trg_assets_threat_alert_queue`, `AFTER UPDATE OF status`
   when it changes; `trg_assets_threat_alert_queue_delete`, `BEFORE DELETE`, while the alert's asset rows still
   exist): queues the alerts that hold the asset.

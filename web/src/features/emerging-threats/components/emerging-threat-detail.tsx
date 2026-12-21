@@ -85,10 +85,7 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
               <span>{t(`emergingThreats.tier.${alert.tier}`)}</span>
               {alert.state === 'resolved' && alert.state_reason && (
                 <span>
-                  {t(
-                    `emergingThreats.closedReason.${alert.state_reason}`,
-                    alert.state_reason
-                  )}
+                  {t(`emergingThreats.closedReason.${alert.state_reason}`, alert.state_reason)}
                 </span>
               )}
               {alert.state === 'not_affected' && (

@@ -5,48 +5,72 @@
 -- every six hours for every open alert (reconciled_at, per organization).
 --
 -- Live impact: one nullable column on threat_alert_tenant_state (catalog
--- change only). Three row triggers. The findings trigger runs only when a
--- row with a CVE is inserted or its status changes (the WHEN clause is
--- evaluated without calling the function otherwise); it does two index
--- lookups (uq_threat_alerts_vuln, idx_threat_alert_assets_asset) and
--- inserts at most a few queue rows with ON CONFLICT DO NOTHING. The assets
--- triggers run on a status change or a delete and do one index lookup. No
--- backfill: the planner's periodic re-plan covers the alerts open today.
+-- change only). Two statement triggers on findings (insert, update) over
+-- transition tables, one queue insert per statement; two row triggers on
+-- assets (status change, delete), one index lookup each. Measured cost in
+-- the pull request. No backfill: the planner's periodic re-plan covers the
+-- alerts open today.
 
 ALTER TABLE threat_alert_tenant_state ADD COLUMN IF NOT EXISTS reconciled_at TIMESTAMPTZ;
 COMMENT ON COLUMN threat_alert_tenant_state.reconciled_at IS
     'When the planner last queued every open alert of the organization for a re-plan (NULL: never)';
 
-CREATE OR REPLACE FUNCTION threat_alert_queue_for_finding() RETURNS trigger
+-- Statement triggers over the findings transition tables (findings already
+-- carries statement triggers with transition tables, so the rows are
+-- captured once per statement anyway): one queue insert per statement,
+-- not one function call per row. Keys are inserted in order, like the
+-- dashboard triggers, so concurrent statements cannot deadlock on them.
+CREATE OR REPLACE FUNCTION threat_alert_queue_from_finding_insert() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO threat_alert_queue (tenant_id, vuln_id)
-    SELECT ta.tenant_id, ta.vuln_id FROM threat_alerts ta
-     WHERE ta.tenant_id = NEW.tenant_id AND ta.vuln_id = NEW.cve_id
-    UNION
-    SELECT ta.tenant_id, ta.vuln_id FROM threat_alert_assets taa
-      JOIN threat_alerts ta ON ta.tenant_id = taa.tenant_id AND ta.id = taa.alert_id
-     WHERE taa.tenant_id = NEW.tenant_id AND taa.asset_id = NEW.asset_id AND taa.finding_id = NEW.id
+    SELECT ta.tenant_id, ta.vuln_id
+      FROM (SELECT DISTINCT n.tenant_id, n.cve_id FROM new_rows n WHERE n.cve_id IS NOT NULL) c
+      JOIN threat_alerts ta ON ta.tenant_id = c.tenant_id AND ta.vuln_id = c.cve_id
+     ORDER BY ta.tenant_id, ta.vuln_id
     ON CONFLICT (tenant_id, vuln_id) DO NOTHING;
     RETURN NULL;
 END;
 $$;
-COMMENT ON FUNCTION threat_alert_queue_for_finding() IS
-    'AFTER INSERT or status change on findings: queue the organization''s emerging-threat alert of the finding''s CVE, and the alerts holding the finding, for a re-plan';
+COMMENT ON FUNCTION threat_alert_queue_from_finding_insert() IS
+    'Statement trigger on findings inserts: queue the organization''s emerging-threat alert of each new finding''s CVE for a re-plan';
 
-DROP TRIGGER IF EXISTS trg_findings_threat_alert_queue ON findings;
-CREATE TRIGGER trg_findings_threat_alert_queue
-    AFTER UPDATE OF status ON findings
-    FOR EACH ROW
-    WHEN (NEW.status IS DISTINCT FROM OLD.status AND NEW.cve_id IS NOT NULL)
-    EXECUTE FUNCTION threat_alert_queue_for_finding();
+CREATE OR REPLACE FUNCTION threat_alert_queue_from_finding_update() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO threat_alert_queue (tenant_id, vuln_id)
+    WITH c AS MATERIALIZED (
+        SELECT n.tenant_id, n.id, n.asset_id, n.cve_id
+          FROM new_rows n JOIN old_rows o ON o.id = n.id
+         WHERE n.status IS DISTINCT FROM o.status)
+    SELECT k.tenant_id, k.vuln_id FROM (
+        SELECT ta.tenant_id, ta.vuln_id
+          FROM c JOIN threat_alerts ta ON ta.tenant_id = c.tenant_id AND ta.vuln_id = c.cve_id
+        UNION
+        SELECT ta.tenant_id, ta.vuln_id
+          FROM c
+          JOIN threat_alert_assets taa ON taa.tenant_id = c.tenant_id AND taa.asset_id = c.asset_id AND taa.finding_id = c.id
+          JOIN threat_alerts ta ON ta.tenant_id = taa.tenant_id AND ta.id = taa.alert_id
+    ) k
+     ORDER BY k.tenant_id, k.vuln_id
+    ON CONFLICT (tenant_id, vuln_id) DO NOTHING;
+    RETURN NULL;
+END;
+$$;
+COMMENT ON FUNCTION threat_alert_queue_from_finding_update() IS
+    'Statement trigger on findings updates: for findings whose status changed, queue the organization''s emerging-threat alert of the CVE and the alerts holding the finding for a re-plan';
 
 DROP TRIGGER IF EXISTS trg_findings_threat_alert_queue_insert ON findings;
 CREATE TRIGGER trg_findings_threat_alert_queue_insert
     AFTER INSERT ON findings
-    FOR EACH ROW
-    WHEN (NEW.cve_id IS NOT NULL)
-    EXECUTE FUNCTION threat_alert_queue_for_finding();
+    REFERENCING NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION threat_alert_queue_from_finding_insert();
+
+DROP TRIGGER IF EXISTS trg_findings_threat_alert_queue ON findings;
+CREATE TRIGGER trg_findings_threat_alert_queue
+    AFTER UPDATE ON findings
+    REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION threat_alert_queue_from_finding_update();
 
 CREATE OR REPLACE FUNCTION threat_alert_queue_for_asset() RETURNS trigger
 LANGUAGE plpgsql AS $$

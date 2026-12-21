@@ -85,9 +85,10 @@ stateDiagram-v2
 An alert is planned again whenever something it depends on may have changed, not only when a new
 public event arrives (migration `threat_alert_reconcile`):
 
-- **Finding changes:** a trigger on `findings` queues the organization's alert of the finding's CVE,
-  and every alert that holds the finding, when a finding with a CVE is inserted or its status changes
-  (a person, a scan, the matcher, the out-of-scope pass).
+- **Finding changes:** statement triggers on `findings` queue the organization's alert of the
+  finding's CVE when a finding with a CVE is inserted or its status changes (a person, a scan, the
+  matcher, the out-of-scope pass), and on a status change also every alert that holds the finding.
+  One queue insert per statement, not per row.
 - **Host changes:** a trigger on `assets` queues the alerts that hold an asset when its status changes
   (archived, restored) or before it is deleted.
 - **Periodic re-plan:** every run, `ReconcileDue` queues every open alert of up to 20 organizations not
