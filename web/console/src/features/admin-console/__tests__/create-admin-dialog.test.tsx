@@ -27,6 +27,15 @@ async function submitInvitation() {
 describe('CreateAdminDialog', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('tells the person to use an address with no account yet', async () => {
+    const user = userEvent.setup()
+    render(<CreateAdminDialog onCreated={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'New administrator' }))
+    expect(
+      await screen.findByText('Use an address with no account yet, such as name+admin@company.com.')
+    ).toBeInTheDocument()
+  })
+
   it('says the invitation was e-mailed and shows no password or link', async () => {
     vi.mocked(provisionAdministrator).mockResolvedValue({
       admin,
