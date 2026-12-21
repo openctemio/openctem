@@ -58,8 +58,7 @@ func unassignedFinding(t *testing.T, tenantID, assetID shared.ID) *vulnerability
 }
 
 // TestAutoAssignToOwners_DedupsAssetLookups asserts that when many findings
-// share one asset (across pages), the asset is fetched exactly once — the N+1
-// that the fix collapses. Previously every finding triggered its own GetByID.
+// share one asset (across pages), its owners are looked up exactly once.
 func TestAutoAssignToOwners_DedupsAssetLookups(t *testing.T) {
 	tenantID := shared.NewID()
 	assetID := shared.NewID()
@@ -89,9 +88,9 @@ func TestAutoAssignToOwners_DedupsAssetLookups(t *testing.T) {
 	if res.Assigned != 150 {
 		t.Errorf("Assigned = %d, want 150", res.Assigned)
 	}
-	// 150 findings, one shared asset → exactly ONE asset lookup.
-	if assetRepo.calls != 1 {
-		t.Errorf("asset GetByID calls = %d, want 1 (dedup across pages)", assetRepo.calls)
+	// The owners come from one batched lookup; the asset row is not read.
+	if assetRepo.calls != 0 {
+		t.Errorf("asset GetByID calls = %d, want 0", assetRepo.calls)
 	}
 	if accessCtrl.primaryCalls != 1 {
 		t.Errorf("primary owner lookups = %d, want 1 (dedup across pages)", accessCtrl.primaryCalls)

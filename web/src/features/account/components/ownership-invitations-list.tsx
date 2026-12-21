@@ -111,11 +111,17 @@ export function OwnershipInvitationsList({
   // One filled button per screen: Accept is the filled action only when it is
   // the one choice; with several invitations no row outranks another.
   const single = rows.length === 1
-  const title = t('account.ownershipInvitations.title', 'Organizations waiting for you')
-  const description = t(
-    'account.ownershipInvitations.desc',
-    'A platform administrator created these organizations for you. You become the owner only if you accept; you will be asked to confirm your identity.'
-  )
+  // Once every row is accepted nothing is waiting any more: say what is true.
+  const allOwned = rows.length > 0 && rows.every((inv) => ownedIds.has(inv.id))
+  const title = allOwned
+    ? t('account.ownershipInvitations.ownedTitle', 'Organizations you own')
+    : t('account.ownershipInvitations.title', 'Organizations waiting for you')
+  const description = allOwned
+    ? t('account.ownershipInvitations.ownedDesc', 'You are the owner of these organizations.')
+    : t(
+        'account.ownershipInvitations.desc',
+        'A platform administrator created these organizations for you. You become the owner only if you accept; you will be asked to confirm your identity.'
+      )
 
   const body = isLoading ? (
     <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />

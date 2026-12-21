@@ -1395,25 +1395,6 @@ func (r *CommandRepository) UpdateQueuePriorities(ctx context.Context) (int64, e
 	return rowsAffected, nil
 }
 
-// RecoverStuckJobs returns stuck platform jobs to the queue.
-// Uses a database function for atomic recovery.
-//
-// maxRetries used to be accepted and dropped on the floor: only the threshold
-// was bound and the SQL hardcoded `dispatch_attempts < 3`. See migration
-// 000200, which also fixes the WHERE clause that made the function unable to
-// match any row at all.
-func (r *CommandRepository) RecoverStuckJobs(ctx context.Context, stuckThresholdMinutes int, maxRetries int) (int64, error) {
-	query := `SELECT recover_stuck_platform_jobs($1::INTEGER, $2::INTEGER)`
-
-	var recovered int64
-	err := r.db.QueryRowContext(ctx, query, stuckThresholdMinutes, maxRetries).Scan(&recovered)
-	if err != nil {
-		return 0, fmt.Errorf("failed to recover stuck platform jobs: %w", err)
-	}
-
-	return recovered, nil
-}
-
 // FindQueueExpiredPlatformJobs returns platform jobs still waiting in the queue
 // past maxQueueMinutes, so the caller can expire them *and* tell the owning
 // scan run why.
@@ -1682,22 +1663,6 @@ func routedScanWork(alias string) string {
 func pinnedOnClaimSQL(alias string) string {
 	return "CASE WHEN " + alias + ".sensor_id IS NOT NULL AND NOT (" + routedScanWork(alias) +
 		") AND " + alias + ".is_platform_job = FALSE THEN " + alias + ".sensor_id ELSE " + alias + ".pinned_sensor_id END"
-}
-
-// RecoverStuckTenantCommands returns stuck tenant commands to the pool.
-// A command is stuck if it's assigned to an offline sensor or hasn't been picked up.
-// Uses a database function for atomic recovery.
-// Returns the number of commands recovered.
-func (r *CommandRepository) RecoverStuckTenantCommands(ctx context.Context, stuckThresholdMinutes int, maxRetries int) (int64, error) {
-	query := `SELECT recover_stuck_tenant_commands($1::INTEGER, $2::INTEGER)`
-
-	var recovered int64
-	err := r.db.QueryRowContext(ctx, query, stuckThresholdMinutes, maxRetries).Scan(&recovered)
-	if err != nil {
-		return 0, fmt.Errorf("failed to recover stuck tenant commands: %w", err)
-	}
-	r.changedMany(recovered)
-	return recovered, nil
 }
 
 // FailExhaustedCommands marks commands that exceeded max dispatch attempts, or
