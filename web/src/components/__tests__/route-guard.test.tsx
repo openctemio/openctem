@@ -109,6 +109,26 @@ describe('RouteGuard', () => {
     expect(screen.getByRole('link', { name: /Manage modules/ })).toBeInTheDocument()
   })
 
+  it('opens the Campaigns page with either campaign read permission', () => {
+    state.pathname = '/campaigns'
+    state.permissions = new Set(['findings:remediation:read'])
+    const { unmount } = render(<RouteGuard>page</RouteGuard>)
+    expect(screen.getByText('page')).toBeInTheDocument()
+    unmount()
+    state.permissions = new Set(['pentest:campaigns:read'])
+    render(<RouteGuard>page</RouteGuard>)
+    expect(screen.getByText('page')).toBeInTheDocument()
+  })
+
+  it('refuses the Campaigns page with neither, and names both as choices', () => {
+    state.pathname = '/campaigns'
+    state.permissions = new Set(['findings:read'])
+    render(<RouteGuard>page</RouteGuard>)
+    expect(screen.queryByText('page')).toBeNull()
+    expect(screen.getByText('You do not have access to this page')).toBeInTheDocument()
+    expect(document.body.textContent).toMatch(/one of/i)
+  })
+
   it('names a settings page by its title and who holds the permission', () => {
     state.pathname = '/settings/audit-log'
     render(<RouteGuard>page</RouteGuard>)

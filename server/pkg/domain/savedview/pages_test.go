@@ -44,7 +44,7 @@ func TestPageRegistry_KeysAreUniqueStableShapedAndPermissioned(t *testing.T) {
 	}
 	for _, key := range []string{PageFindings, PageVulnerabilities, PageAssets, "scans", "scans.runs", "scans.workflows", "sensors",
 		"components", "attack-surface.exposures", "emerging-threats", "attack-surface.certificates", "attack-surface.technologies",
-		"credentials", "remediation.tasks", "remediation.campaigns", "findings.approvals", "scans.approvals", "settings.members"} {
+		"credentials", "remediation.tasks", "findings.approvals", "scans.approvals", "settings.members"} {
 		if !keys[key] {
 			t.Errorf("page key %q is not registered", key)
 		}

@@ -136,7 +136,6 @@ var pages = []Page{
 	page("/ci-cd", permission.CIRead),
 
 	// Validation.
-	page("/pentest/campaigns", permission.PentestCampaignsRead),
 	page("/validation/retests", permission.PentestRead),
 	page("/attack-simulation", permission.PentestRead),
 	page("/control-testing", permission.PentestRead),
@@ -145,7 +144,6 @@ var pages = []Page{
 
 	// Remediation and automation.
 	page("/remediation/tasks", permission.RemediationRead),
-	page("/remediation/campaigns", permission.RemediationRead),
 	page("/remediation/suggestions", permission.RemediationRead),
 	page("/automations", permission.AutomationsRead),
 
@@ -240,6 +238,10 @@ const (
 	// noViewsPersonal: every view is gated by the read permission of its
 	// page's list, and these pages have none (any member opens them).
 	noViewsPersonal = "personal page with no list read permission to gate its views by"
+	// noViewsMixedKinds: the list merges two kinds that are read with different
+	// permissions, and a view is gated by one permission. The two lists it
+	// replaced (/pentest/campaigns, /remediation/campaigns) never offered views.
+	noViewsMixedKinds = "one list of two kinds (Test and Fix), each read with its own permission; a view is gated by one permission"
 	// noViewsAdmin: a saved view belongs to an organization and to a member
 	// of it; an administrator of the installation signs in to no
 	// organization, so the admin console lists need a store of their own
@@ -256,6 +258,7 @@ var PagesWithoutViews = map[string]string{
 	"/about/licenses":             noViewsEntry,
 	"/activate":                   noViewsEntry,
 	"/ci-cd/github-app/callback":  noViewsEntry,
+	"/campaigns":                  noViewsMixedKinds,
 	"/my-work":                    noViewsPersonal,
 	"/notifications":              noViewsPersonal,
 	"/dashboards":                 noViewsDashboard,

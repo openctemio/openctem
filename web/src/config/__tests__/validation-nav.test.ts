@@ -46,7 +46,6 @@ describe('Validation section', () => {
   it('lists the approved items, in order', () => {
     expect(validation.items.map((i) => [i.title, (i as { url: string }).url])).toEqual([
       ['Overview', '/validation'],
-      ['Pentest campaigns', '/pentest/campaigns'],
       ['Attack simulation', '/attack-simulation'],
       ['Control testing', '/control-testing'],
       ['Retest queue', '/validation/retests'],
@@ -57,7 +56,6 @@ describe('Validation section', () => {
   it('keeps every module gate', () => {
     expect(validation.items.map((i) => i.module)).toEqual([
       undefined,
-      'pentest',
       'attack_simulation',
       'control_testing',
       'pentest',
@@ -67,13 +65,20 @@ describe('Validation section', () => {
 
   // A vendor tester or a campaign client holds pentest:campaigns:read (what
   // the API checks, with campaign membership) but not the module-wide
-  // validation:read: the campaign pages and their sidebar entry follow the API.
+  // validation:read: the campaign pages follow the API. The one Campaigns
+  // list (top group) is shown for either kind's read permission.
   it('campaign pages need only pentest:campaigns:read', () => {
-    const item = validation.items.find((i) => i.title === 'Pentest campaigns')!
-    expect(item.permission).toBe(Permission.PentestCampaignsRead)
-    for (const path of ['/pentest/campaigns', '/pentest/campaigns/x']) {
-      expect(matchRoutePermission(path)?.permission, path).toBe(Permission.PentestCampaignsRead)
-    }
+    expect(validation.items.map((i) => i.title)).not.toContain('Pentest campaigns')
+    const top = sidebarData.navGroups[0].items.find((i) => i.title === 'Campaigns')!
+    expect(top.permission).toEqual([Permission.PentestCampaignsRead, Permission.RemediationRead])
+    expect((top as { url: string }).url).toBe('/campaigns')
+    expect(matchRoutePermission('/pentest/campaigns/x')?.permission).toBe(
+      Permission.PentestCampaignsRead
+    )
+    // The list opens with either kind's read permission.
+    const list = matchRoutePermission('/campaigns')!
+    expect(list.permission).toBe(Permission.PentestCampaignsRead)
+    expect(list.orPermissions).toEqual([Permission.RemediationRead])
     expect(matchRoutePermission('/pentest/findings/new')?.permission).toBe(
       Permission.PentestFindingsWrite
     )
@@ -102,6 +107,9 @@ describe('Validation section', () => {
       '/pentest/templates',
       '/pentest/templates/new',
       '/pentest/mitre-coverage',
+      '/pentest',
+      '/pentest/campaigns',
+      '/remediation/campaigns',
     ]) {
       const to = resolveLegacyRoute(old)
       expect(to, old).not.toBeNull()
@@ -112,6 +120,8 @@ describe('Validation section', () => {
   it('the campaign page, retest queue, overview and finding library exist', () => {
     for (const u of [
       '/pentest/campaigns/x',
+      '/remediation/campaigns/x',
+      '/campaigns',
       '/validation',
       '/validation/retests',
       '/validation/attack-coverage',
