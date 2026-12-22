@@ -21,7 +21,7 @@ func TestBranchOnly_RequestScopesNeverCount(t *testing.T) {
 		f.branch(ctx, t, id, repository, name, "other", false)
 		return &id
 	}
-	scopes := []string{"pull/5", "merge-requests/7", "merge-requests/source/main", "fork/pr-5", "fork/pull_request_target", "tag/v1.2.0"}
+	scopes := []string{"pull/5", "merge-requests/7", "merge-requests/source/main", "fork/pr-5", "fork/pull_request_target", "tag:v1.2.0"}
 	for _, repository := range []shared.ID{f.noDefaultRepo, f.repo} {
 		for _, name := range scopes {
 			if id, _ := f.finding(ctx, t, f.tenant, repository, place(repository, name)); !f.branchOnly(ctx, t, id) {
@@ -32,7 +32,7 @@ func TestBranchOnly_RequestScopesNeverCount(t *testing.T) {
 
 	// A branch of the repository still counts while its default is not known,
 	// also one whose name only begins like a scope.
-	for _, name := range []string{"develop", "pull/request-template", "merge-requests/docs"} {
+	for _, name := range []string{"develop", "pull/request-template", "merge-requests/docs", "tag/v1.2.0"} {
 		if id, _ := f.finding(ctx, t, f.tenant, f.noDefaultRepo, place(f.noDefaultRepo, name)); f.branchOnly(ctx, t, id) {
 			t.Errorf("a finding on the branch %s does not count although no default is known", name)
 		}
