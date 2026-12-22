@@ -164,7 +164,7 @@ func TestExposureCategoryMapping(t *testing.T) {
 	for _, ts := range ExposureTypes() {
 		n += len(ts)
 	}
-	if n != 21 {
+	if n != 23 {
 		t.Fatalf("ExposureTypes lists %d types", n)
 	}
 }

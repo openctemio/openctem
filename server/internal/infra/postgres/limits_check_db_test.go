@@ -48,6 +48,19 @@ func (c *refusingChecker) Headroom(_ context.Context, _ shared.ID, key limits.Ke
 
 func (c *refusingChecker) RecordRefusals(limits.Key, int) {}
 
+// roomChecker has room for a number of additions of every key.
+type roomChecker struct {
+	refusingChecker
+	room, refused int
+	err           error
+}
+
+func (c *roomChecker) Headroom(context.Context, shared.ID, limits.Key) (int, error) {
+	return c.room, c.err
+}
+
+func (c *roomChecker) RecordRefusals(_ limits.Key, n int) { c.refused += n }
+
 func countLimitRows(t *testing.T, db *sql.DB, query string, args ...any) int {
 	t.Helper()
 	var n int
@@ -191,17 +204,31 @@ func TestLimitsRefuseAtTheInsert(t *testing.T) {
 			t.Fatalf("an update of an existing asset must pass at the limit: %v", err)
 		}
 
-		// A mixed batch counts only the new names, once each.
-		mixed := &refusingChecker{}
+		// A mixed batch with room for one: the first new name in batch order
+		// is stored (a repeat of it is not counted again), the second is
+		// refused by name, and the known asset is updated.
+		mixed := &roomChecker{room: 1}
 		r.SetLimits(mixed)
-		n1, _ := asset.NewAssetWithTenant(tid, "n1-"+suffix+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
-		n2, _ := asset.NewAssetWithTenant(tid, "n2-"+suffix+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
-		old2, _ := asset.NewAssetWithTenant(tid, "old-"+suffix+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
-		if _, _, _, err := r.UpsertBatch(ctx, []*asset.Asset{n1, n2, old2}); err != nil {
-			t.Fatal(err)
+		mk := func(prefix string) *asset.Asset {
+			a, _ := asset.NewAssetWithTenant(tid, prefix+"-"+suffix+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
+			return a
 		}
-		if mixed.deltas[limits.Assets] != 2 {
-			t.Fatalf("new assets counted: %d, want 2", mixed.deltas[limits.Assets])
+		z, zAgain, old2, n := mk("z"), mk("z"), mk("old"), mk("a")
+		_, _, stored, err := r.UpsertBatch(ctx, []*asset.Asset{z, zAgain, old2, n})
+		var over *asset.OverLimitError
+		if !errors.As(err, &over) || len(over.Names) != 1 || !over.Names[n.Name()] {
+			t.Fatalf("refused %v, want only %s", err, n.Name())
+		}
+		if len(stored) != 2 || stored[z.Name()].IsZero() || stored[old2.Name()].IsZero() {
+			t.Fatalf("stored %v, want the first new asset and the known one", stored)
+		}
+		if mixed.refused != 1 {
+			t.Fatalf("refusals counted: %d, want 1", mixed.refused)
+		}
+		// Unreadable: nothing is written and the error says so.
+		r.SetLimits(&roomChecker{err: &limits.ErrLimitReached{Key: limits.Assets, Unavailable: true}})
+		if _, _, _, err := r.UpsertBatch(ctx, []*asset.Asset{mk("b"), old2}); err == nil || errors.As(err, &over) {
+			t.Fatalf("an unreadable limit: %v, want the whole batch refused", err)
 		}
 		_, _ = sqlDB.ExecContext(ctx, `DELETE FROM assets WHERE tenant_id = $1`, tid.String())
 	})

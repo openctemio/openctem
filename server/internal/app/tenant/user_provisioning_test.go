@@ -8,6 +8,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/serviceaccount"
@@ -483,7 +484,7 @@ func TestReissueSetupLink_ServiceAccountRefused(t *testing.T) {
 	if _, err := svc.CreateUser(context.Background(), CreateUserInput{
 		TenantID: tr.tenant.ID().String(), Email: email, RoleIDs: viewerOnly,
 	}, auditapp.AuditContext{}); err != nil {
-		t.Skipf("the fixture refuses the service account address: %v", err)
+		testneed.Skipf(t, "the fixture refuses the service account address: %v", err)
 	}
 	u := ur.byEmail[email]
 	if _, err := svc.ReissueSetupLink(context.Background(), tr.tenant.ID().String(), u.ID().String(), "", auditapp.AuditContext{}); !errors.Is(err, ErrNotPendingSetup) {

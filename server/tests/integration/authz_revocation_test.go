@@ -64,7 +64,7 @@ func newRevFixture(t *testing.T) *revFixture {
 	}
 	host := os.Getenv("REDIS_HOST")
 	if host == "" {
-		t.Skip("REDIS_HOST not set; skipping revocation test that needs Redis")
+		testdb.Skipf(t, "REDIS_HOST not set; skipping revocation test that needs Redis")
 	}
 	port := 6379
 	if p := os.Getenv("REDIS_PORT"); p != "" {
@@ -88,7 +88,7 @@ func newRevFixture(t *testing.T) *revFixture {
 		MaxRetries: 1, MinRetryDelay: 10 * time.Millisecond, MaxRetryDelay: 50 * time.Millisecond,
 	}, log)
 	if err != nil {
-		t.Skipf("redis not available: %v", err)
+		testdb.Skipf(t, "redis not available: %v", err)
 	}
 
 	f := &revFixture{t: t, ctx: context.Background(), db: db, tenantID: uuid.NewString()}

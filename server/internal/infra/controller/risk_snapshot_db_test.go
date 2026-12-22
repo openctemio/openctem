@@ -66,7 +66,7 @@ func TestRiskSnapshot_ActiveExposuresSkipDeletedAssets_DB(t *testing.T) {
 	for id, want := range map[shared.ID]int{tenant: 1, other: 1} {
 		var got int
 		if err := db.QueryRowContext(ctx,
-			`SELECT exposures_active FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = CURRENT_DATE`,
+			`SELECT exposures_active FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = (now() AT TIME ZONE 'UTC')::date`,
 			id.String()).Scan(&got); err != nil {
 			t.Fatalf("read snapshot: %v", err)
 		}

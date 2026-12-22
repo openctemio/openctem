@@ -4,6 +4,8 @@
  * Supports: GitHub, GitLab, Bitbucket, Azure DevOps
  */
 
+import { branchRef } from '@/features/ci-runners/lib/run-ref'
+
 export interface RepositoryLinkParams {
   /** Repository web URL (e.g., https://github.com/owner/repo) */
   repositoryUrl?: string
@@ -126,7 +128,8 @@ export function buildRepositoryCodeUrl(params: RepositoryLinkParams): string | n
     // rendered as an <a href>, so an unvalidated scheme would be an XSS sink.
     if (!isValidRepositoryUrl(baseUrl)) return null
     const platform = detectPlatform(baseUrl)
-    const ref = commitSha || branch || 'main'
+    const seenOn = branchRef(branch || 'main')
+    const ref = commitSha || seenOn.name
 
     // Build the URL based on platform
     let codeUrl: string
@@ -149,7 +152,8 @@ export function buildRepositoryCodeUrl(params: RepositoryLinkParams): string | n
 
       case 'azure':
         // https://dev.azure.com/org/project/_git/repo?path=/path/to/file.ts&version=GBmain&line=42
-        const versionPrefix = commitSha ? 'GC' : 'GB' // GC for commit, GB for branch
+        // GC for commit, GT for tag, GB for branch
+        const versionPrefix = commitSha ? 'GC' : seenOn.kind === 'tag' ? 'GT' : 'GB'
         codeUrl = `${baseUrl}?path=/${filePath}&version=${versionPrefix}${ref}`
         break
 

@@ -1,0 +1,537 @@
+{
+  "rescan": [
+    {
+      "version": "2.0",
+      "metadata": {
+        "id": "",
+        "generated_at": "2026-10-04T12:00:00Z",
+        "channel": "integration",
+        "source_refs": [
+          {
+            "system": "tenable_sc",
+            "id": "instance:sc-test"
+          },
+          {
+            "system": "tenable_sc",
+            "id": "scan_result:102"
+          }
+        ],
+        "coverage_type": "full",
+        "profiles": [
+          "core",
+          "discovery",
+          "vulnerability"
+        ]
+      },
+      "tool": {
+        "name": "tenable_sc",
+        "version": "6.4.0",
+        "vendor": "Tenable",
+        "techniques": [
+          "va"
+        ]
+      },
+      "assets": [
+        {
+          "id": "host:web01.example.com",
+          "type": "host",
+          "value": "web01.example.com",
+          "name": "web01.example.com",
+          "identity_hints": {
+            "fqdn": "web01.example.com"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "host:aaaa-10"
+            }
+          ],
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.10",
+          "type": "ip_address",
+          "value": "10.44.0.10",
+          "name": "10.44.0.10"
+        }
+      ],
+      "relationships": [
+        {
+          "type": "resolves_to",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "ip:10.44.0.10"
+        }
+      ]
+    },
+    {
+      "version": "2.0",
+      "metadata": {
+        "id": "",
+        "generated_at": "2026-10-04T12:00:00Z",
+        "channel": "integration",
+        "source_refs": [
+          {
+            "system": "tenable_sc",
+            "id": "instance:sc-test"
+          },
+          {
+            "system": "tenable_sc",
+            "id": "scan_result:102"
+          }
+        ],
+        "coverage_type": "full",
+        "profiles": [
+          "core",
+          "discovery",
+          "vulnerability"
+        ]
+      },
+      "tool": {
+        "name": "tenable_sc",
+        "version": "6.4.0",
+        "vendor": "Tenable",
+        "techniques": [
+          "va"
+        ]
+      },
+      "assets": [
+        {
+          "id": "host:web01.example.com",
+          "type": "host",
+          "value": "web01.example.com",
+          "name": "web01.example.com",
+          "identity_hints": {
+            "fqdn": "web01.example.com"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "host:aaaa-10"
+            }
+          ],
+          "properties": {
+            "tenable_host_check": {
+              "alive": true,
+              "checked_at": "2026-10-03T12:00:00Z",
+              "completed": true,
+              "credentialed": "yes",
+              "feed_version": "202611200000",
+              "found": [
+                "11219:443/tcp",
+                "19506:0/tcp"
+              ],
+              "found_complete": true,
+              "open_ports": [
+                "443/tcp"
+              ],
+              "policy_complete": true,
+              "policy_families": [
+                "General",
+                "Web Servers"
+              ],
+              "policy_id": "1000003",
+              "policy_plugins": [],
+              "scan_result_id": "102",
+              "v": 1
+            },
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.10",
+          "type": "ip_address",
+          "value": "10.44.0.10",
+          "name": "10.44.0.10"
+        }
+      ],
+      "relationships": [
+        {
+          "type": "resolves_to",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "ip:10.44.0.10"
+        }
+      ]
+    }
+  ],
+  "sync": [
+    {
+      "version": "2.0",
+      "metadata": {
+        "id": "",
+        "generated_at": "2026-10-04T12:00:00Z",
+        "channel": "integration",
+        "source_refs": [
+          {
+            "system": "tenable_sc",
+            "id": "instance:sc-test"
+          }
+        ],
+        "coverage_type": "incremental",
+        "profiles": [
+          "core",
+          "discovery",
+          "vulnerability"
+        ]
+      },
+      "tool": {
+        "name": "tenable_sc",
+        "version": "6.4.0",
+        "vendor": "Tenable",
+        "techniques": [
+          "va"
+        ]
+      },
+      "assets": [
+        {
+          "id": "host:db01.example.com",
+          "type": "host",
+          "value": "db01.example.com",
+          "name": "db01.example.com",
+          "identity_hints": {
+            "fqdn": "db01.example.com"
+          },
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "host:web01.example.com",
+          "type": "host",
+          "value": "web01.example.com",
+          "name": "web01.example.com",
+          "identity_hints": {
+            "fqdn": "web01.example.com"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "host:aaaa-10"
+            }
+          ],
+          "properties": {
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.10",
+          "type": "ip_address",
+          "value": "10.44.0.10",
+          "name": "10.44.0.10"
+        },
+        {
+          "id": "ip:10.44.0.11",
+          "type": "ip_address",
+          "value": "10.44.0.11",
+          "name": "10.44.0.11"
+        },
+        {
+          "id": "svc:db01.example.com:443/tcp",
+          "type": "service",
+          "value": "db01.example.com:443/tcp",
+          "name": "db01.example.com:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        },
+        {
+          "id": "svc:web01.example.com:443/tcp",
+          "type": "service",
+          "value": "web01.example.com:443/tcp",
+          "name": "web01.example.com:443/tcp",
+          "technical": {
+            "service": {
+              "port": 443,
+              "transport": "tcp",
+              "state": "open"
+            }
+          }
+        }
+      ],
+      "findings": [
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150103",
+          "severity": "low",
+          "category": "General",
+          "rule_id": "150103",
+          "rule_name": "Plugin 150103",
+          "asset_ref": "svc:db01.example.com:443/tcp",
+          "network": {
+            "host": "db01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.11:150103:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150103",
+            "family": "General"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150103"
+            }
+          ],
+          "properties": {
+            "tenable_plugin_type": "active",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "type": "vulnerability",
+          "title": "Plugin 150101",
+          "severity": "medium",
+          "category": "General",
+          "rule_id": "150101",
+          "rule_name": "Plugin 150101",
+          "asset_ref": "svc:web01.example.com:443/tcp",
+          "network": {
+            "host": "web01.example.com",
+            "port": 443,
+            "transport": "tcp"
+          },
+          "fingerprint": "tenable_sc:5:10.44.0.10:150101:443/tcp",
+          "first_seen_at": "2026-09-04T12:00:00Z",
+          "last_seen_at": "2026-10-03T12:00:00Z",
+          "status": "resolved",
+          "native": {
+            "scheme": "nessus",
+            "vuln_id": "150101",
+            "family": "General"
+          },
+          "source_lifecycle": {
+            "last_fixed_at": "2026-10-03T12:00:00Z"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "plugin:150101"
+            }
+          ],
+          "properties": {
+            "tenable_plugin_type": "active",
+            "tenable_previously_mitigated": true,
+            "tenable_repository_id": "5"
+          }
+        }
+      ],
+      "relationships": [
+        {
+          "type": "exposes",
+          "from_ref": "host:db01.example.com",
+          "to_ref": "svc:db01.example.com:443/tcp"
+        },
+        {
+          "type": "exposes",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "svc:web01.example.com:443/tcp"
+        },
+        {
+          "type": "resolves_to",
+          "from_ref": "host:db01.example.com",
+          "to_ref": "ip:10.44.0.11"
+        },
+        {
+          "type": "resolves_to",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "ip:10.44.0.10"
+        }
+      ]
+    },
+    {
+      "version": "2.0",
+      "metadata": {
+        "id": "",
+        "generated_at": "2026-10-04T12:00:00Z",
+        "channel": "integration",
+        "source_refs": [
+          {
+            "system": "tenable_sc",
+            "id": "instance:sc-test"
+          }
+        ],
+        "coverage_type": "incremental",
+        "profiles": [
+          "core",
+          "discovery",
+          "vulnerability"
+        ]
+      },
+      "tool": {
+        "name": "tenable_sc",
+        "version": "6.4.0",
+        "vendor": "Tenable",
+        "techniques": [
+          "va"
+        ]
+      },
+      "assets": [
+        {
+          "id": "host:web01.example.com",
+          "type": "host",
+          "value": "web01.example.com",
+          "name": "web01.example.com",
+          "identity_hints": {
+            "fqdn": "web01.example.com"
+          },
+          "source_refs": [
+            {
+              "system": "tenable_sc",
+              "id": "host:aaaa-10"
+            }
+          ],
+          "properties": {
+            "tenable_host_check": {
+              "alive": true,
+              "checked_at": "2026-10-03T12:00:00Z",
+              "completed": true,
+              "credentialed": "yes",
+              "feed_version": "202611200000",
+              "found": [],
+              "found_complete": false,
+              "open_ports": [
+                "443/tcp"
+              ],
+              "policy_complete": true,
+              "policy_families": [
+                "General",
+                "Web Servers"
+              ],
+              "policy_id": "1000003",
+              "policy_plugins": [],
+              "v": 1
+            },
+            "tenable_repository": "Servers",
+            "tenable_repository_id": "5"
+          }
+        },
+        {
+          "id": "ip:10.44.0.10",
+          "type": "ip_address",
+          "value": "10.44.0.10",
+          "name": "10.44.0.10"
+        }
+      ],
+      "relationships": [
+        {
+          "type": "resolves_to",
+          "from_ref": "host:web01.example.com",
+          "to_ref": "ip:10.44.0.10"
+        }
+      ]
+    },
+    {
+      "version": "2.0",
+      "metadata": {
+        "id": "",
+        "generated_at": "2026-10-04T12:00:00Z",
+        "channel": "integration",
+        "source_refs": [
+          {
+            "system": "tenable_sc",
+            "id": "instance:sc-test"
+          }
+        ],
+        "coverage_type": "incremental",
+        "profiles": [
+          "core",
+          "discovery",
+          "vulnerability"
+        ]
+      },
+      "tool": {
+        "name": "tenable_sc",
+        "version": "6.4.0",
+        "vendor": "Tenable",
+        "techniques": [
+          "va"
+        ]
+      },
+      "extensions": {
+        "io.openctem": {
+          "source_scope": {
+            "v": 1,
+            "part": 1,
+            "parts": 1,
+            "objects": [
+              {
+                "kind": "scan",
+                "id": "41",
+                "name": "Weekly servers",
+                "ranges": [
+                  "10.44.0.0/24",
+                  "10.44.1.5-10.44.1.9",
+                  "10.44.0.10"
+                ],
+                "names": [
+                  "app.example.com",
+                  "web01.example.com"
+                ],
+                "asset_list_ids": [
+                  "61",
+                  "62"
+                ],
+                "policy_id": "1000003",
+                "repository_id": "5",
+                "zone_id": "2",
+                "schedule": "ical FREQ=WEEKLY;INTERVAL=1"
+              },
+              {
+                "kind": "asset_list",
+                "id": "61",
+                "name": "Databases",
+                "type": "static",
+                "ranges": [
+                  "10.44.2.1",
+                  "10.44.2.2",
+                  "2001:db8::/126"
+                ]
+              },
+              {
+                "kind": "asset_list",
+                "id": "62",
+                "name": "Linux hosts",
+                "type": "dynamic",
+                "ranges": [
+                  "10.44.0.10-10.44.0.12"
+                ],
+                "definition": "{\"children\":[{\"type\":\"clause\",\"value\":\"Linux\"}],\"operator\":\"all\"}"
+              },
+              {
+                "kind": "repository",
+                "id": "5",
+                "name": "Servers",
+                "type": "universal",
+                "ranges": [
+                  "10.44.0.0/16",
+                  "192.0.2.0/24"
+                ]
+              },
+              {
+                "kind": "scan_zone",
+                "id": "2",
+                "name": "DC",
+                "ranges": [
+                  "10.0.0.0/8"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

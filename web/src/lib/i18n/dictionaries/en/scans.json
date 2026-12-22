@@ -1089,6 +1089,7 @@
   "scans.ci.tab.gate": "Gate",
   "scans.ci.tab.pipelines": "Pipelines",
   "scans.ci.tabsLabel": "CI/CD sections",
+  "scans.ci.tag": "Tag",
   "scans.ci.theDefaultBranch": "the default branch",
   "scans.ci.theRun": "the run",
   "scans.ci.title": "CI/CD integration",
