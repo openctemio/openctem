@@ -57,7 +57,7 @@ judged and visible, without changing what the organization counts as findings.
 
 ## Interface
 
-Run page and lists show `v1.2.0` with the word "Tag" / "Thẻ". No setting.
+Run page and lists show `v1.2.0` marked as a tag. No setting.
 
 ## Out of scope
 
