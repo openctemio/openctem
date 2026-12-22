@@ -7,6 +7,14 @@
 
 import { env } from './env'
 
+/** A refused address for the log: one line, no control characters, at most 200 characters. */
+function forLog(address: string): string {
+  return address
+    .slice(0, 200)
+    .replace(/[\r\n]/g, ' ')
+    .replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
+}
+
 /**
  * Validates a redirect URL to prevent open redirect attacks
  *
@@ -97,11 +105,11 @@ export function validateRedirectUrl(
     }
 
     // Different origin - not allowed
-    console.warn(`[Security] Blocked external redirect attempt: ${trimmedUrl}`)
+    console.warn(`[Security] Blocked external redirect attempt: ${forLog(trimmedUrl)}`)
     return defaultUrl
   } catch {
     // Invalid URL format
-    console.warn(`[Security] Invalid redirect URL format: ${trimmedUrl}`)
+    console.warn(`[Security] Invalid redirect URL format: ${forLog(trimmedUrl)}`)
     return defaultUrl
   }
 }
