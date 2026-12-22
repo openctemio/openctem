@@ -30,7 +30,9 @@ vi.mock('@/features/pentest/api/use-checklists', () => ({
   }),
   useDefaultChecklistTemplates: (targets: string[]) => {
     checklists.seen.push(targets)
-    return targets.length || checklists.defaults.error ? checklists.defaults : { data: { template_ids: [] } }
+    return targets.length || checklists.defaults.error
+      ? checklists.defaults
+      : { data: { template_ids: [] } }
   },
 }))
 vi.mock('@/features/pentest/hooks/use-pentest-config', () => ({
