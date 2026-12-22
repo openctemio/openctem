@@ -11,6 +11,11 @@ Full CI reference: `server/docs/development/ci-cd.md`. Procedures: the
 - The spec lands with the first PR. Each PR body names the requirements it
   delivers, and the spec lists the test for each one.
 - When the work shows that the spec is wrong, change it in the same PR.
+- Test first, on the server and the web, for features and fixes: one scenario
+  or defect, a test that fails for the right reason, then the least code that
+  passes. Show the failure in the PR (the test committed before the code, or the
+  failing output). Never weaken or skip a test to get to green. Wording and
+  layout are checked in the browser instead.
 
 ## Branches and commits
 

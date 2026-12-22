@@ -40,7 +40,8 @@ Cover the normal case, the refusals and the edge cases.
 
 ## Interface
 
-Pages, wording (English and Vietnamese), API and settings with their defaults.
+Pages, wording in English (the Vietnamese ships with the web change, since
+`server/docs` is English only), API and settings with their defaults.
 A new rule that blocks people is off by default.
 
 ## Out of scope
