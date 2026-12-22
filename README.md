@@ -16,7 +16,7 @@ whether the fixes really worked. It gathers the findings of your scanners in one
 by real risk, and follows each one until a re-test confirms that it is gone. It is open source, and
 you run it on your own server.
 
-**[Install](#get-started)** &nbsp;&nbsp; [Documentation](https://docs.openctem.io) &nbsp;&nbsp; [Website](https://openctem.io) &nbsp;&nbsp; [Connect your AI agent](https://docs.openctem.io/user-guide/12-connect-an-ai-assistant)
+**[Install](#get-started)** &nbsp;&nbsp; [Documentation](https://docs.openctem.io) &nbsp;&nbsp; [Website](https://openctem.io) &nbsp;&nbsp; [Connect your AI agent](https://docs.openctem.io/user-guide/12-connect-an-ai-assistant/)
 
 ![The OpenCTEM dashboard: what would cut exposure most, and the flow of findings from scanners to outcomes](docs/assets/readme/dashboard-dark.png)
 
@@ -31,6 +31,34 @@ you run it on your own server.
 
 *The screenshots use a made-up organization and example domains.*
 
+## Works with what you already have
+
+| | |
+|---|---|
+| **Your scanners** | Drop in a file and the format is recognized: 26 formats, among them Nessus, Qualys, Nmap, ZAP, SARIF, Trivy, Grype, CycloneDX, SPDX and CSAF. Any other CSV, JSON or XML export works with a mapping you build once. A connector keeps Tenable.sc in sync (beta). |
+| **Your networks** | Sensors run beside your assets with nuclei, subfinder, dnsx, naabu, httpx and katana. They connect out, so you open no port. You start one with a single command. |
+| **Your pipelines** | GitHub Actions, GitLab CI, Azure Pipelines, Bitbucket, CircleCI and Jenkins report without a stored secret. A gate can stop a merge when it adds a risk you do not accept. |
+| **Your tickets and chat** | Jira Cloud and GitHub Issues, with status in both directions. Email, Slack, Teams, Telegram, Discord, Mattermost, Splunk and signed webhooks. |
+| **Your sign-in** | Google Workspace, Microsoft Entra ID, Okta or any SAML provider, SCIM for people and groups, and two-factor sign-in. |
+| **Your AI** | Claude, OpenAI, Gemini or a model on your own server for the built-in agents. Claude Code, Codex, Cursor, opencode and other MCP clients can ask the platform questions. |
+| **Your servers** | Docker Compose, one container, Kubernetes, Ansible or plain binaries, on amd64 and arm64, also without internet access. |
+
+## What you can rely on
+
+- **It covers the whole loop.** Scope, discovery, priorities, validation and fixing share one list and one
+  history. Scanner results, pentests and bug bounty reports live side by side.
+- **Priorities explain themselves.** Known exploitation, likelihood, reachability and the value of the asset
+  go into one class from P0 to P3, and you can open it to see why.
+- **Closed means checked.** A scan closes a finding only after the same check has looked again and the
+  problem is gone.
+- **One fix, many findings.** Findings that one upgrade solves are grouped, and the plan starts with what
+  removes the most risk.
+- **New vulnerabilities find you.** They are matched against the software you already run, without a new scan.
+- **Nothing runs without a signature.** Every scan job is signed, limited to your scope, and written to an
+  audit log that shows tampering.
+- **Made for more than one team.** Many organizations on one installation, roles you can shape, and each
+  person sees only their part. The console speaks English and Vietnamese.
+
 ## Get started
 
 You need a Linux host with Docker and 4 GB of memory or more.
@@ -44,9 +72,9 @@ cd openctem/server/deploy
 The installer asks a few questions, and Enter accepts each default. It verifies the image signatures,
 starts everything and prints the address and how to sign in.
 
-Other ways to run it: [Kubernetes](https://docs.openctem.io/install/kubernetes),
+Other ways to run it: [Kubernetes](https://docs.openctem.io/install/kubernetes/),
 [a hardened server with Ansible](https://github.com/openctemio/openctem-ansible),
-[without internet access](https://docs.openctem.io/install/air-gapped), or
+[without internet access](https://docs.openctem.io/install/air-gapped/), or
 [one container](#all-in-one-image).
 
 ## How it fits together
@@ -61,7 +89,8 @@ it, so the platform needs no route into your networks. Each job is signed by a s
 has no network access, and a sensor checks the signature before it runs anything.
 
 If your network lets nothing out without a proxy, set one in the console: the platform's own outgoing
-connections, such as mail, tickets and the language model, then go through it.
+connections, such as tickets, chat and the language model, then go through it. Each kind of connection
+can have its own route.
 
 AI is optional and off until you turn it on:
 
