@@ -40,14 +40,11 @@ on:
       - server/.env.example
       - server/deploy/.env.example
       - server/deploy/VERSION
-      - server/deploy/docker-compose.yml
-      - server/deploy/docker-compose.job-signer.yml
+      - server/deploy/docker-compose*.yml
       - server/internal/versions/**
       - server/configs/sensor-products/**
       - server/internal/app/sensor/seccomp/**
       - server/deploy/sensor/**
-      - server/deploy/docker-compose.sensor.yml
-      - server/deploy/docker-compose.relay-sensor.yml
       - server/deploy/*.sh
       - server/deploy/lib/**
       - web/src/features/ci-runners/lib/ci.ts
@@ -66,14 +63,11 @@ on:
       - server/.env.example
       - server/deploy/.env.example
       - server/deploy/VERSION
-      - server/deploy/docker-compose.yml
-      - server/deploy/docker-compose.job-signer.yml
+      - server/deploy/docker-compose*.yml
       - server/internal/versions/**
       - server/configs/sensor-products/**
       - server/internal/app/sensor/seccomp/**
       - server/deploy/sensor/**
-      - server/deploy/docker-compose.sensor.yml
-      - server/deploy/docker-compose.relay-sensor.yml
       - server/deploy/*.sh
       - server/deploy/lib/**
       - web/src/features/ci-runners/lib/ci.ts

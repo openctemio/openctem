@@ -83,7 +83,7 @@ services:
         max-file: "3"
 
   tenable-connector:
-    image: ${TENABLE_CONNECTOR_IMAGE:-ghcr.io/openctemio/connector-tenable}:${TENABLE_CONNECTOR_VERSION:-v0.3.0}
+    image: ${TENABLE_CONNECTOR_IMAGE:-ghcr.io/openctemio/connector-tenable}:${TENABLE_CONNECTOR_VERSION:-v0.4.0}
     environment:
       SENSOR_API_URL: https://${OPENCTEM_HOSTNAME:?OPENCTEM_HOSTNAME is required (DNS name or IP clients use)}
       SENSOR_CA_CERT_FILE: ${TENABLE_CONNECTOR_CA_CERT_FILE-/ca/openctem-root-ca.crt}

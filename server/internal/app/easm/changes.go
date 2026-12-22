@@ -84,7 +84,7 @@ const digestListed = 10
 // digestHighlights are the kinds the digest names first.
 var digestHighlights = []easmchange.Kind{
 	easmchange.KindDNSDangling, easmchange.KindExposureNew, easmchange.KindWebSensitiveNew, easmchange.KindWebAuthLost,
-	easmchange.KindPortOpened, easmchange.KindHostAdded, easmchange.KindCertExpiring,
+	easmchange.KindPortOpened, easmchange.KindHostAdded, easmchange.KindDomainExpiring, easmchange.KindCertExpiring,
 }
 
 // DigestJob sends each organization its weekly attack-surface digest.
@@ -207,6 +207,8 @@ var digestLabels = map[easmchange.Kind][2]string{
 	easmchange.KindDNSDangling:  {"dangling DNS record", "dangling DNS records"},
 	easmchange.KindTechChanged:  {"technology change", "technology changes"},
 	easmchange.KindExposureNew:  {"new exposure", "new exposures"},
+
+	easmchange.KindDomainExpiring: {"expiring or expired domain", "expiring or expired domains"},
 
 	easmchange.KindWebSensitiveNew:        {"new sensitive web path", "new sensitive web paths"},
 	easmchange.KindWebAuthLost:            {"web endpoint without authentication", "web endpoints without authentication"},

@@ -386,6 +386,8 @@ type TriageResultResponse struct {
 	// ErrorCode is the failure code of a failed triage (see errors.go); the
 	// web UI translates it. Never raw internal error text.
 	ErrorCode string `json:"error_code,omitempty"`
+	// LLMModel is the model that was asked.
+	LLMModel string `json:"llm_model,omitempty"`
 }
 
 // =============================================================================
@@ -684,6 +686,9 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		return s.failTriage(ctx, result, FailNotConfigured)
 	}
 
+	// A failure says which model it was.
+	result.UseModel(provider.Name(), provider.Model())
+
 	// Hosts, addresses, e-mail addresses, URL parameters and the
 	// organization's names are pseudonymised under its masking policy before
 	// anything leaves for the provider. A failed policy or name lookup stops
@@ -738,6 +743,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		Temperature:  temperature,
 		JSONMode:     true,
 	})
+	s.recordTokens(ctx, tenantID, llmResp)
 	if err != nil {
 		// SECURITY: Log detailed error internally, store a fixed code
 		s.logger.Error("LLM call failed",
@@ -746,10 +752,24 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			"provider", provider.Name(),
 			"model", provider.Model(),
 		)
-		return fail(categorizeError(err))
+		code := categorizeError(err)
+		if code == FailModelNotAvailable && aiSettings.Mode != tenant.AIModeBYOK {
+			code = FailPlatformModelNotAvailable
+		}
+		return fail(code)
 	}
 
-	// Check for empty or truncated response
+	// SECURITY: an answer cut at the token limit is no verdict, also when what is
+	// there reads as whole.
+	if llmResp.Cut() {
+		s.logger.Warn("LLM response cut at the token limit",
+			"result_id", resultID.String(),
+			"stop_reason", llmResp.StopReason,
+			"completion_tokens", llmResp.CompletionTokens,
+			"content_length", len(llmResp.Content),
+		)
+		return s.failTriage(ctx, result, FailAnswerCut)
+	}
 	if llmResp.Content == "" {
 		s.logger.Error("LLM returned empty response",
 			"result_id", resultID.String(),
@@ -759,18 +779,6 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			"completion_tokens", llmResp.CompletionTokens,
 		)
 		return s.failTriage(ctx, result, FailEmptyResponse)
-	}
-
-	// Check if response was truncated (max_tokens reached)
-	finishReason := strings.ToUpper(llmResp.FinishReason)
-	if finishReason == "MAX_TOKENS" || finishReason == "LENGTH" {
-		s.logger.Warn("LLM response truncated due to max_tokens",
-			"result_id", resultID.String(),
-			"finish_reason", llmResp.FinishReason,
-			"completion_tokens", llmResp.CompletionTokens,
-			"content_length", len(llmResp.Content),
-		)
-		// Try to parse anyway - might have valid JSON
 	}
 
 	// Real values go back in before validation, so the length limits and
@@ -827,20 +835,6 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			analysis.ValidationWarnings = append(analysis.ValidationWarnings,
 				fmt.Sprintf("LLM proposed severity %q differs from scanner-reported %q — flag for human review before auto-apply",
 					proposed, original))
-		}
-	}
-
-	// BUDGET (RFC-008): record actual token spend post-call. We do
-	// this BEFORE MarkCompleted so that even if persistence of the
-	// triage result fails, the tokens we already spent are counted
-	// against the tenant's budget. Errors here are logged but do not
-	// fail the triage — the LLM call already succeeded.
-	if s.budget != nil && llmResp.TotalTokens > 0 {
-		if berr := s.budget.Record(ctx, tenantID, llmResp.TotalTokens); berr != nil {
-			s.logger.Warn("failed to record AI triage token usage",
-				"tenant_id", tenantID.String(),
-				"tokens", llmResp.TotalTokens,
-				"error", berr)
 		}
 	}
 
@@ -968,6 +962,19 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	return nil
 }
 
+// recordTokens counts what a call cost against the organization's budget,
+// whether or not its answer can be used. An error is logged and does not fail
+// the triage.
+func (s *AITriageService) recordTokens(ctx context.Context, tenantID shared.ID, res *llm.CompletionResponse) {
+	if s.budget == nil || res == nil || res.TotalTokens <= 0 {
+		return
+	}
+	if err := s.budget.Record(ctx, tenantID, res.TotalTokens); err != nil {
+		s.logger.Warn("failed to record AI triage token usage",
+			"tenant_id", tenantID.String(), "tokens", res.TotalTokens, "error", err)
+	}
+}
+
 // releaseForRetry puts a row the worker holds back to pending after a
 // transient failure, so the queue's next attempt can acquire it again, and
 // returns the error that makes the queue retry. Nothing is audited or
@@ -1035,6 +1042,7 @@ func (s *AITriageService) failTriage(ctx context.Context, result *aitriagedom.Tr
 				"tenant_id":  result.TenantID().String(),
 				"status":     "failed",
 				"error_code": code,
+				"llm_model":  result.LLMModel(),
 			},
 		}
 		s.triageBroadcaster.BroadcastTriage(channel, event, result.TenantID().String())
@@ -1424,6 +1432,7 @@ func (s *AITriageService) toTriageResultResponse(r *aitriagedom.TriageResult) *T
 		CreatedAt:               r.CreatedAt(),
 		CompletedAt:             r.CompletedAt(),
 		ErrorCode:               PublicFailureCode(r.ErrorMessage()),
+		LLMModel:                r.LLMModel(),
 	}
 }
 
@@ -2018,11 +2027,11 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 		if info.Model == "" {
 			switch aiSettings.Provider {
 			case tenant.LLMProviderClaude:
-				info.Model = "claude-sonnet-4-20250514"
+				info.Model = config.DefaultClaudeModel
 			case tenant.LLMProviderOpenAI:
-				info.Model = "gpt-4o"
+				info.Model = config.DefaultOpenAIModel
 			case tenant.LLMProviderGemini:
-				info.Model = "gemini-2.0-flash"
+				info.Model = config.DefaultGeminiModel
 			}
 		}
 		switch {

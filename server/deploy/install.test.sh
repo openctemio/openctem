@@ -6,6 +6,9 @@
 set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
 pass=0 failed=0
+# The connector release the compose file runs by default (the docker stub prints it).
+CONNECTOR_VERSION="$(sed -nE 's/.*TENABLE_CONNECTOR_VERSION:-(v[0-9.]+)\}.*/\1/p' "$src/docker-compose.tenable-connector.yml")"
+export CONNECTOR_VERSION
 ok() { echo "ok:   $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL: $1"; failed=$((failed + 1)); }
 check() { # check <description> <command...>
@@ -62,7 +65,7 @@ compose)
 		echo postgres:17
 		echo redis:7-alpine
 		case "$cf" in *sensor*) echo ghcr.io/openctemio/sensor:v0.41.0 ;; esac
-		case "$cf" in *tenable-connector*) echo ghcr.io/openctemio/connector-tenable:v0.3.0 ;; esac ;;
+		case "$cf" in *tenable-connector*) echo ghcr.io/openctemio/connector-tenable:$CONNECTOR_VERSION ;; esac ;;
 	pull | up) ;;
 	ps)
 		case "$*" in
@@ -429,7 +432,7 @@ d="$(fixture)"
 rc="$(OPENCTEM_INSTALL_TENABLE_CONNECTOR="" run_install "$d" "${full_args[@]}" --credentials-file "$d/first-admin.txt" --org-name "Example Corp" --org-owner-email owner@example.com)"
 check "connector: a new install with a DNS name gets it" bash -c "[ '$rc' = 0 ] && grep -qx 'COMPOSE_FILE=docker-compose.yml:docker-compose.sensor.yml:docker-compose.tenable-connector.yml' '$d/deploy/.env'" || cat "$d/out"
 check "connector: setup.sh generated its token" grep -qE '^TENABLE_CONNECTOR_ENROLLMENT_TOKEN=octe_[A-Za-z0-9]{49}$' "$d/deploy/.env"
-check "connector: its image verified against the connector-tenable identity" grep -q "verify ghcr.io/openctemio/connector-tenable:v0.3.0 --certificate-identity https://github.com/openctemio/connector-tenable/.github/workflows/images.yml@refs/tags/v0.3.0" "$d/log"
+check "connector: its image verified against the connector-tenable identity" grep -q "verify ghcr.io/openctemio/connector-tenable:$CONNECTOR_VERSION --certificate-identity https://github.com/openctemio/connector-tenable/.github/workflows/images.yml@refs/tags/$CONNECTOR_VERSION" "$d/log"
 check "connector: registered after the organization was created, then restarted" bash -c "b=\$(grep -n 'bootstrap-admin' '$d/log' | head -n1 | cut -d: -f1); r=\$(grep -n 'run --rm -T tenable-connector-enrollment' '$d/log' | cut -d: -f1); x=\$(grep -n 'restart tenable-connector' '$d/log' | cut -d: -f1); [ -n \"\$r\" ] && [ -n \"\$x\" ] && [ \"\$b\" -lt \"\$r\" ] && [ \"\$r\" -lt \"\$x\" ]"
 check "connector: summary says enrolled" grep -q 'Tenable.sc connector ("This platform" in the Tenable.sc integration dialog): enrolled.' "$d/out"
 check "connector: the token is never printed" bash -c "t=\$(sed -n 's/^TENABLE_CONNECTOR_ENROLLMENT_TOKEN=//p' '$d/deploy/.env'); ! grep -qF \"\$t\" '$d/out' && ! grep -qF \"\$t\" '$d/log'"
