@@ -9,7 +9,11 @@ import userEvent from '@testing-library/user-event'
 
 import type { TicketSync } from '../../api/use-ticket-sync'
 
-const m = vi.hoisted(() => ({ data: undefined as unknown, error: undefined as unknown, save: vi.fn() }))
+const m = vi.hoisted(() => ({
+  data: undefined as unknown,
+  error: undefined as unknown,
+  save: vi.fn(),
+}))
 vi.mock('../../api/use-ticket-sync', () => ({
   useTicketSync: () => ({ data: m.data, error: m.error, isLoading: false }),
   setTicketSync: m.save,
@@ -27,7 +31,8 @@ function sync(over: Partial<TicketSync>) {
     ...over,
   }
 }
-const show = () => render(<TicketChangesDialog integration={integration} open onOpenChange={() => {}} />)
+const show = () =>
+  render(<TicketChangesDialog integration={integration} open onOpenChange={() => {}} />)
 const moves = () => screen.getByRole('switch', { name: 'Finding moves, ticket follows' })
 const comments = () => screen.getByRole('switch', { name: 'Post check results as comments' })
 
@@ -72,7 +77,9 @@ describe('TicketChangesDialog', () => {
       screen.getByText('In projects without a field mapping, tickets stay where they are.')
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Same everywhere' }))
-    await waitFor(() => expect(m.save).toHaveBeenCalledWith('i1', { ticket_follows_unmapped: true }))
+    await waitFor(() =>
+      expect(m.save).toHaveBeenCalledWith('i1', { ticket_follows_unmapped: true })
+    )
   })
 
   it('shows no switch when the values cannot be read', () => {
