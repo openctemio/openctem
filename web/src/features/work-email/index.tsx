@@ -22,6 +22,7 @@ import { get, put } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission } from '@/lib/permissions/constants'
 import { usePermissions } from '@/lib/permissions/hooks'
+import { cn } from '@/lib/utils'
 
 const URL = '/api/v1/organization/settings/work-email'
 
@@ -68,9 +69,12 @@ export function WorkEmailBanner({ className }: { className?: string }) {
   const { data, saving, save } = useWorkEmail()
   if (!data?.notice) return null
   return (
-    <Alert data-testid="work-email-banner" className={className}>
+    <Alert
+      data-testid="work-email-banner"
+      className={cn('sm:items-center sm:[&>svg]:translate-y-0', className)}
+    >
       <Mail aria-hidden="true" />
-      <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <AlertDescription className="flex max-w-none flex-col gap-2 space-y-0 sm:flex-row sm:items-center">
         <span className="min-w-0 flex-1 break-words">{t('workEmail.notice')}</span>
         <span className="flex shrink-0 gap-2">
           <Button size="sm" disabled={saving} onClick={() => void save({ enabled: true })}>
