@@ -144,7 +144,10 @@ function DirectTargetsOnly() {
             'prioritization.exposureChains.directOnly',
             'Only targets directly on the internet can be shown: no relationships between your assets are known yet, so longer paths cannot be found.'
           )}{' '}
-          <Link href="/assets" className="text-signal-text underline-offset-4 hover:underline">
+          <Link
+            href="/assets"
+            className="whitespace-nowrap text-signal-text underline-offset-4 hover:underline"
+          >
             {t('prioritization.goToAssets', 'Go to assets')}
           </Link>
         </p>
