@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
@@ -33,6 +34,7 @@ const (
 // Problems of a read (jira_change_reads.problem); the console words them.
 const (
 	ReadProblemConnection  = "not_connected"
+	ReadProblemNoToken     = "no_token"
 	ReadProblemLogin       = "login_refused"
 	ReadProblemNoAccess    = "no_access"
 	ReadProblemProject     = "project_not_visible"
@@ -43,6 +45,10 @@ const (
 	ReadProblemApply       = "not_applied"
 	ReadProblemLate        = "late"
 )
+
+// errNoReadClient: the connection could not be opened, so nothing was asked
+// (not connected, a wrong address, an unknown host).
+var errNoReadClient = errors.New("jira: the connection cannot be opened")
 
 // ChangedIssue is a ticket the search found: nothing but who and when.
 type ChangedIssue struct {
@@ -268,7 +274,7 @@ func (s *SyncService) ReadChanges(ctx context.Context, r ChangeRead) ReadResult 
 func (s *SyncService) beginRound(ctx context.Context, r ChangeRead, res *ReadResult) (*readRound, []string, error) {
 	client, err := s.clientFor(ctx, r.TenantID, r.IntegrationID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%w: %w", errNoReadClient, err)
 	}
 	cc, ok := client.(ChangeClient)
 	if !ok {
@@ -749,7 +755,9 @@ func failedRead(res ReadResult, r ChangeRead, err error) ReadResult {
 	var wait *RetryAfterError
 	var te *trackerError
 	switch st := trackerStatus(err); {
-	case errors.Is(err, ErrNoTicketingIntegration):
+	case errors.Is(err, integration.ErrNoCredentials) || errors.Is(err, integration.ErrCredentialsUnreadable):
+		res.Problem = ReadProblemNoToken
+	case errors.Is(err, errNoReadClient) || errors.Is(err, ErrNoTicketingIntegration):
 		res.Problem = ReadProblemConnection
 	case errors.As(err, &wait):
 		res.Problem, res.Wait = ReadProblemRateLimit, true

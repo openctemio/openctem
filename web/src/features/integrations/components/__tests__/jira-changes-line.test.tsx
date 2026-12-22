@@ -67,6 +67,7 @@ describe('JiraChangesSection', () => {
   it('has a sentence for every problem', () => {
     for (const problem of [
       'not_connected',
+      'no_token',
       'login_refused',
       'no_access',
       'no_project',

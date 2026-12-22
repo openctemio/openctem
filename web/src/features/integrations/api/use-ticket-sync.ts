@@ -10,6 +10,7 @@ import { useTenant } from '@/context/tenant-provider'
 
 export type JiraChangesProblem =
   | 'not_connected'
+  | 'no_token'
   | 'login_refused'
   | 'no_access'
   | 'project_not_visible'

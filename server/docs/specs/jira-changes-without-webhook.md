@@ -95,7 +95,7 @@ and the connection says how and when Jira was last read.
 13. **Other tickets** (R10): given an unlinked ticket, or one linked by another organization on the same site and project, then its details are not requested and nothing of it is stored.
 14. **Two organizations, one project** (R5, R10): given both link tickets there, then each organization's findings follow only its own tickets.
 15. **A project cannot be seen** (R12): given two projects and Jira refuses one, then the other is still read, the refused one keeps its place, and the connection names it.
-16. **Login refused** (R12): given 401, then the state is a problem with "login refused", also when Jira answers an unknown account with an empty list.
+16. **Login refused** (R12): given 401, then the state is a problem with "login refused", also when Jira answers an unknown account with an empty list. Given no token, or one that cannot be read, then the state says so and asks for the token again. Given a connection that cannot be opened, then the state is "not connected".
 17. **Old change** (R11): given a ticket already Done before it was linked, then the finding does not change.
 18. **Webhook goes silent** (R2): given the last signed message is a day old, or the secret was replaced or removed, then the interval is 2 minutes again.
 19. **Off** (R1): given the switch off, then a signed message gets 200 and changes nothing, its time is shown on the connection, and Jira is not read (R14).
