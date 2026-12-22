@@ -180,12 +180,14 @@ import {
 } from '@/features/query/components/query-mode'
 import { useSavedViews } from '@/features/saved-views/api/use-saved-views'
 import {
+  FINDINGS_DROP_ORDER,
   columnsToSave,
   defaultColumns,
-  normalizeColumns,
   parseColumnsParam,
+  readSavedColumns,
   sameColumns,
   serializeColumns,
+  titleTarget,
   visibilityOf,
   visibleFrom,
 } from '@/features/findings/lib/list-columns'
@@ -229,6 +231,7 @@ import { listQuery, writeListContext } from '@/features/findings/lib/list-contex
 import { FindingAssetCell } from '@/features/findings/components/cells/finding-asset-cell'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
+import { FindingWhyCell } from '@/features/findings/components/cells/finding-why-cell'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
 import { findingRowTone } from '@/features/findings/lib/row-tone'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
@@ -523,13 +526,6 @@ function FindingsTableSkeleton() {
   )
 }
 
-/**
- * Column priority: when the frame cannot hold every column at its floor (the
- * table measures them, column-sizing.ts), Severity drops first, then Signals
- * and EPSS, then Due / SLA. Priority, Title, Location, Status and the row
- * menu always show; the title takes the room left.
- */
-const FINDINGS_DROP_ORDER = { severity: 1, signals: 2, slaStatus: 3 } as const
 
 /**
  * Table columns the API can sort by (FindingAllowedSortFields), keyed by column
@@ -941,7 +937,7 @@ function FindingsContent() {
   const viewColumns = openView?.columns
   const baselineColumns = useMemo(
     () =>
-      viewColumns && viewColumns.length > 0 ? normalizeColumns(viewColumns) : defaultColumns(),
+      viewColumns && viewColumns.length > 0 ? readSavedColumns(viewColumns) : defaultColumns(),
     [viewColumns]
   )
   const columnsParam = useUrlParam('columns')
@@ -1765,11 +1761,13 @@ function FindingsContent() {
             // One line: the title (a link to the finding's page whose name
             // starts with the visible title: a plain click opens the drawer, a
             // modified or middle click the page in a new tab), then its id (the
-            // CVE, else the rule). The target is the Location column, the
-            // asset markers sit beside it there, the scanner is in the drawer.
+            // CVE, else the rule). Under it, the asset and the place in it
+            // while the Location column is hidden (titleTarget); the scanner
+            // is in the drawer.
             <div className="min-w-0">
               <FindingTitleCell
                 title={maskSensitiveText(displayTitle(row.original, t))}
+                target={titleTarget(row.original.location, shownColumns)}
                 onOpen={() => handleRowClick(row.original)}
                 findingId={row.original.id}
                 cve={row.original.cve}
@@ -1847,8 +1845,6 @@ function FindingsContent() {
           label: t('findings.columns.exploitSignals', 'Signals and EPSS'),
         },
         enableSorting: false,
-        // Always part of the list (not a saved column); a narrow frame drops it.
-        enableHiding: false,
         header: () => t('findings.columns.exploitSignals', 'Signals and EPSS'),
         cell: ({ row }) => (
           <ExploitSignals
@@ -1896,6 +1892,19 @@ function FindingsContent() {
             kevCapped={row.original.slaKevCapped}
           />
         ),
+      },
+      {
+        id: 'why',
+        meta: {
+          kind: 'text',
+          dropOrder: FINDINGS_DROP_ORDER.why,
+          label: t('findings.columns.why', 'Why'),
+          maxWidth: 320,
+          sizeReason: 'one reason in a few words; the whole reason is the tooltip',
+        },
+        enableSorting: false,
+        header: () => t('findings.columns.why', 'Why'),
+        cell: ({ row }) => <FindingWhyCell reason={row.original.priorityClassReason} />,
       },
       {
         id: 'source',
@@ -1952,6 +1961,7 @@ function FindingsContent() {
     canCreateTicket,
     canAssignOne,
     canChangeStatusOne,
+    shownColumns,
     t,
     locale,
   ])

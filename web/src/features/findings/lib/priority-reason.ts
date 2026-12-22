@@ -217,3 +217,17 @@ export function priorityReasonText(reason: string | null | undefined, t: T = enT
     })
     .join(' ')
 }
+
+/**
+ * The first part of the reason, worded, without a full stop: what a list
+ * shows in its Why column. Empty when there is none.
+ */
+export function priorityReasonFirst(reason: string | null | undefined, t: T = enT): string {
+  const first = (reason ?? '')
+    .split(' \u00b7 ')
+    .map((p) => p.trim())
+    .find(Boolean)
+  if (!first) return ''
+  const s = part(first, t).replace(/[.!?]+$/, '')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
