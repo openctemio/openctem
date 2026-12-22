@@ -127,6 +127,9 @@ type Repository interface {
 	// locally-generated id can lose a concurrent create race and never be
 	// persisted; callers MUST reconcile any id they hold against persistedIDs
 	// before linking child rows (e.g. findings) to it.
+	//
+	// When the organization's asset limit refuses some of the new assets, the
+	// rest is stored and returned together with an *OverLimitError naming them.
 	UpsertBatch(ctx context.Context, assets []*Asset) (created int, updated int, persistedIDs map[string]shared.ID, err error)
 
 	// ListDistinctTags returns the tags of the assets of a tenant that
