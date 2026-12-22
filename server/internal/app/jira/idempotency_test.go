@@ -180,3 +180,50 @@ func TestCreateTicketFromFinding_LostResponseIsAdopted(t *testing.T) {
 		t.Fatalf("creates %d, want a new issue in OPS", c.creates)
 	}
 }
+
+// The default project changes after a finding got its ticket: the ticket
+// this integration already made for the finding, in a project that is still
+// configured, is adopted. A second ticket in the new project would leave the
+// finding with two.
+func TestCreateTicketFromFinding_TicketInAnotherConfiguredProjectIsAdopted(t *testing.T) {
+	f := buildFinding(t)
+	repo := &stubFindingRepo{finding: f}
+	c := &markTracker{linkClient: linkClient{intg: shared.NewID()}}
+	s := newSync(repo, c)
+	s.SetLinkStore(&memLinks{})
+	tid := f.TenantID()
+	in := CreateTicketInput{TenantID: tid.String(), FindingID: f.ID().String()}
+
+	mapping := func(def string) fixedMapping {
+		m := DefaultMappingConfig()
+		m.DefaultProjectKey = def
+		return fixedMapping(m)
+	}
+	s.SetMappingResolver(mapping("SEC"))
+	first, err := s.CreateTicketFromFinding(context.Background(), in)
+	if err != nil || first.TicketKey != "SEC-1" {
+		t.Fatalf("first: %+v %v", first, err)
+	}
+
+	// The default moves to OPS; SEC stays configured (a mapping profile uses it).
+	s.SetMappingResolver(mapping("OPS"))
+	s.SetProfileSource(&stubProfiles{projects: []string{"SEC"}})
+	second, err := s.CreateTicketFromFinding(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.creates != 1 || second.TicketKey != "SEC-1" {
+		t.Fatalf("creates %d, ticket %+v: the existing ticket must be adopted", c.creates, second)
+	}
+
+	// SEC no longer configured anywhere: the platform does not act on its
+	// issues any more, so a new ticket is made in the project in use.
+	s.SetProfileSource(&stubProfiles{})
+	third, err := s.CreateTicketFromFinding(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.creates != 2 || third.TicketKey == "SEC-1" {
+		t.Fatalf("creates %d, ticket %+v: a ticket of a project no longer configured is not adopted", c.creates, third)
+	}
+}

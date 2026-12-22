@@ -873,9 +873,24 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 
 	// A previous attempt may have created the issue and lost the response
 	// or failed to record it: adopt that issue instead of creating another.
+	//
+	// The target project is the one in use now. When the caller named none (the
+	// route or the default decided it), a ticket this integration made for the
+	// finding in another project that is still configured is adopted too: the
+	// default project may have changed since, and a second ticket would leave
+	// the finding with two. A project named by the caller is a deliberate
+	// choice, so only that project counts; a project no longer configured is
+	// not one the platform acts on.
 	marker := markerFor(jiraClient, MarkerKindFinding, findingID)
+	var configured map[string]bool
+	if strings.TrimSpace(input.ProjectKey) == "" && marker != nil {
+		if configured, err = s.allowedProjectsOf(ctx, tenantID, integrationID, mapping); err != nil {
+			return nil, fmt.Errorf("read the projects used for tickets: %w", err)
+		}
+	}
 	result, err := s.findMarked(ctx, jiraClient, marker, func(key string) bool {
-		return strings.EqualFold(ticketlink.ProjectOf(key), projectKey)
+		project := ticketlink.ProjectOf(key)
+		return strings.EqualFold(project, projectKey) || configured[strings.ToUpper(project)]
 	})
 	if err != nil {
 		return nil, err
