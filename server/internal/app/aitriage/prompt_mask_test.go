@@ -211,3 +211,20 @@ func TestAITriage_RepeatedSecretIsRemoved(t *testing.T) {
 	require.Contains(t, logs, "content_preview")
 	require.NotContains(t, logs, secret)
 }
+
+// R2: the log line of an unreadable answer shows what the model wrote. The
+// placeholders of a masked organization stay placeholders there.
+func TestAITriage_UnreadableAnswerIsLoggedMasked(t *testing.T) {
+	h, e, f, row := maskHarness(t, &fakeMaskingInputs{policy: aimask.FullPolicy(), org: maskOrg})
+	var out strings.Builder
+	h.svc.logger = logger.New(logger.Config{Level: "debug", Format: "json", Output: &out})
+	e.extra = ` "` // an unescaped quote breaks the JSON
+	_ = h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID())
+	require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
+	logs := out.String()
+	require.Contains(t, logs, "content_preview")
+	require.Contains(t, logs, ipTokenRE.FindString(e.prompt))
+	for _, raw := range []string{maskHost, "example.com", maskIP, maskEmail, maskOrg} {
+		require.NotContains(t, logs, raw)
+	}
+}
