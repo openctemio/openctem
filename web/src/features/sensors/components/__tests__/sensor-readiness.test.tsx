@@ -82,7 +82,7 @@ describe('SensorReadinessChecklist', () => {
     ])
     // Not allowed: who may fix it, no button.
     expect(screen.getByText(/sensors:grant:widen permission can fix this/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Trust this sensor' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow active scanning' })).toBeNull()
     // A host step: the line to copy.
     expect(screen.getByText('SENSOR_ALLOW_PRIVATE_TARGETS=1')).toBeInTheDocument()
     expect(screen.getByText('1 of its networks wait for a scope approval.')).toBeInTheDocument()
@@ -126,7 +126,7 @@ describe('SensorReadinessChecklist', () => {
     api.update.mockResolvedValue({ trust_level: 'trusted' })
     const user = userEvent.setup()
     render(<SensorReadinessChecklist sensorId="s1" />)
-    await user.click(screen.getByRole('button', { name: 'Trust this sensor' }))
+    await user.click(screen.getByRole('button', { name: 'Allow active scanning' }))
     expect(api.update).not.toHaveBeenCalled()
     await user.click(await screen.findByRole('button', { name: 'Promote' }))
     await waitFor(() =>
@@ -152,7 +152,7 @@ describe('SensorReadinessChecklist', () => {
     )
     const user = userEvent.setup()
     render(<SensorReadinessChecklist sensorId="s1" />)
-    await user.click(screen.getByRole('button', { name: 'Trust this sensor' }))
+    await user.click(screen.getByRole('button', { name: 'Allow active scanning' }))
     await user.click(await screen.findByRole('button', { name: 'Promote' }))
     await waitFor(() =>
       expect(api.toastError).toHaveBeenCalledWith(

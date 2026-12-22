@@ -85,6 +85,9 @@ import {
 import { HintedCheckbox, parseRangeList } from './sensor-install-purpose'
 import { ToggleChip } from './toggle-chip'
 
+/** The product of a scanning sensor (sensor.DefaultProduct on the server). */
+const SCANNING_SENSOR = 'openctemio-sensor'
+
 const SENSOR_TYPES: { value: SensorType; labelKey: string }[] = [
   { value: 'worker', labelKey: 'sensors.pair.type.worker' },
   { value: 'collector', labelKey: 'sensors.pair.type.collector' },
@@ -99,11 +102,20 @@ export function EnterCodePanel({
   onApproved,
   onClose,
   initialCode,
+  inDialog,
+  onFound,
 }: {
   onApproved: (v: SensorPairingView) => void
   onClose: () => void
   /** The code from the sensor's link: looked up once, never approved on load. */
   initialCode?: string
+  /**
+   * Under the install command (Add sensor): the person is setting up the host
+   * right now, so the phishing warning waits for the review.
+   */
+  inDialog?: boolean
+  /** A request was found (its review shows) or is gone again. */
+  onFound?: (found: boolean) => void
 }) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -133,6 +145,7 @@ export function EnterCodePanel({
       const v = await lookupPairing(norm)
       setCode(norm)
       setView(v)
+      onFound?.(true)
     } catch (err) {
       setView(null)
       setError(pairingErrorMessage(err, t('sensors.pair.err.lookup'), t))
@@ -165,6 +178,7 @@ export function EnterCodePanel({
             setView(await lookupPairing(code))
           } catch (err) {
             setView(null)
+            onFound?.(false)
             setError(pairingErrorMessage(err, t('sensors.pair.err.lookup'), t))
           }
         }}
@@ -181,8 +195,10 @@ export function EnterCodePanel({
         void find()
       }}
     >
-      <PhishingWarning />
-      <p className="text-sm text-muted-foreground">{t('sensors.pair.codeHelp')}</p>
+      {!inDialog && <PhishingWarning />}
+      <p className="text-sm text-muted-foreground">
+        {inDialog ? t('sensors.short.enterHelp') : t('sensors.pair.codeHelp')}
+      </p>
       <VerificationCodeInput
         id={inputId}
         label={t('sensors.pair.codeLabel')}
@@ -385,6 +401,18 @@ export function PairingReview({
     <div className="space-y-4">
       <OrganizationBanner view={view} />
       {view.mode === 'forward' && <PhishingWarning />}
+      {view.min_sensor_version && (
+        <Alert variant="destructive" data-testid="pairing-old-version">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>
+            {t('sensors.pair.oldVersion.title', undefined, {
+              version: view.host_facts?.sensor_version ?? '',
+              min: view.min_sensor_version,
+            })}
+          </AlertTitle>
+          <AlertDescription>{t('sensors.pair.oldVersion.body')}</AlertDescription>
+        </Alert>
+      )}
       {view.repair_sensor_name && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -631,6 +659,13 @@ function ApprovalForm({
   const stepUp = stepUpMethodOf(view.step_up)
   const org = useApprovalOrganization(view)
   const repair = !!view.repair_sensor_id
+  // A scanning sensor that printed its own code: only its name is asked. Its
+  // networks, trust and role are set once it is online. Another product
+  // (a collector, a connector) still needs its role here.
+  const nameOnly =
+    !repair &&
+    view.mode === 'forward' &&
+    (view.host_facts?.product || SCANNING_SENSOR) === SCANNING_SENSOR
 
   const [name, setName] = useState(view.host_facts?.name || view.host_facts?.hostname || '')
   const [type, setType] = useState<SensorType>('worker')
@@ -655,7 +690,7 @@ function ApprovalForm({
   useEffect(() => () => setSecret(''), [])
 
   // What the approval may also set up (the API decides again).
-  const showNetworks = !repair && canWriteZones && ZONE_PROFILES.includes(profile)
+  const showNetworks = !repair && !nameOnly && canWriteZones && ZONE_PROFILES.includes(profile)
   const rangeList = showNetworks ? parseRangeList(ranges) : []
   // The person answered "internal networks" in Add sensor (defaultRanges is
   // set, even when empty): an internal scanner then needs its networks, so
@@ -863,98 +898,106 @@ function ApprovalForm({
             </fieldset>
           )}
 
-          <Collapsible className="rounded-lg border">
-            <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm font-medium">
-              <span className="min-w-0">
-                <span className="block">{t('sensors.pair.more.title')}</span>
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {t('sensors.pair.more.text')}
+          {nameOnly && (
+            <p className="text-sm" data-testid="approval-starts-passive">
+              {t('sensors.pair.startsPassive')}
+            </p>
+          )}
+
+          {!nameOnly && (
+            <Collapsible className="rounded-lg border">
+              <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm font-medium">
+                <span className="min-w-0">
+                  <span className="block">{t('sensors.pair.more.title')}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {t('sensors.pair.more.text')}
+                  </span>
                 </span>
-              </span>
-              <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-4 border-t p-3">
-              <div className="space-y-1.5">
-                <Label htmlFor={ids.type}>{t('sensors.pair.type')}</Label>
-                <Select value={type} onValueChange={(v) => setType(v as SensorType)}>
-                  <SelectTrigger id={ids.type}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SENSOR_TYPES.map((st) => (
-                      <SelectItem key={st.value} value={st.value}>
-                        {t(st.labelKey)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor={ids.profile}>{t('sensors.pair.whatItMayDo')}</Label>
-                <Select value={profile} onValueChange={setProfile}>
-                  <SelectTrigger id={ids.profile} data-testid="grant-profile">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {GRANT_PROFILES.map((p) => (
-                      <SelectItem key={p.value} value={p.value}>
-                        {t(`sensors.grantEdit.profile.${p.value}`, p.label)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {selected && (
-                  <p className="text-xs text-muted-foreground">
-                    {t(`sensors.pair.profileDesc.${selected.value}`, selected.description)}
-                  </p>
-                )}
-              </div>
-
-              {PARAMETERISED_PROFILES.includes(profile) && (
+                <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4 border-t p-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor={ids.integration}>
-                    {t('sensors.grantEdit.integration')}{' '}
-                    <span className="font-normal text-muted-foreground">
-                      ({t('sensors.pair.optional')})
-                    </span>
-                  </Label>
-                  <Input
-                    id={ids.integration}
-                    value={integration}
-                    maxLength={64}
-                    placeholder={t('sensors.grantEdit.integrationPlaceholder')}
-                    onChange={(e) => setIntegration(e.target.value)}
-                    aria-invalid={!integrationOk}
-                  />
+                  <Label htmlFor={ids.type}>{t('sensors.pair.type')}</Label>
+                  <Select value={type} onValueChange={(v) => setType(v as SensorType)}>
+                    <SelectTrigger id={ids.type}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SENSOR_TYPES.map((st) => (
+                        <SelectItem key={st.value} value={st.value}>
+                          {t(st.labelKey)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
 
-              {canReadZones && zones.length > 0 && (
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">{t('sensors.pair.scanZones')}</legend>
-                  <div className="flex flex-wrap gap-2">
-                    {zones.map((z) => {
-                      const on = zoneIds.includes(z.id)
-                      return (
-                        <ToggleChip
-                          key={z.id}
-                          pressed={on}
-                          onToggle={() =>
-                            setZoneIds(
-                              on ? zoneIds.filter((x) => x !== z.id) : [...zoneIds, z.id].sort()
-                            )
-                          }
-                        >
-                          {z.name}
-                        </ToggleChip>
-                      )
-                    })}
+                <div className="space-y-1.5">
+                  <Label htmlFor={ids.profile}>{t('sensors.pair.whatItMayDo')}</Label>
+                  <Select value={profile} onValueChange={setProfile}>
+                    <SelectTrigger id={ids.profile} data-testid="grant-profile">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {GRANT_PROFILES.map((p) => (
+                        <SelectItem key={p.value} value={p.value}>
+                          {t(`sensors.grantEdit.profile.${p.value}`, p.label)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {selected && (
+                    <p className="text-xs text-muted-foreground">
+                      {t(`sensors.pair.profileDesc.${selected.value}`, selected.description)}
+                    </p>
+                  )}
+                </div>
+
+                {PARAMETERISED_PROFILES.includes(profile) && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor={ids.integration}>
+                      {t('sensors.grantEdit.integration')}{' '}
+                      <span className="font-normal text-muted-foreground">
+                        ({t('sensors.pair.optional')})
+                      </span>
+                    </Label>
+                    <Input
+                      id={ids.integration}
+                      value={integration}
+                      maxLength={64}
+                      placeholder={t('sensors.grantEdit.integrationPlaceholder')}
+                      onChange={(e) => setIntegration(e.target.value)}
+                      aria-invalid={!integrationOk}
+                    />
                   </div>
-                </fieldset>
-              )}
-            </CollapsibleContent>
-          </Collapsible>
+                )}
+
+                {canReadZones && zones.length > 0 && (
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">{t('sensors.pair.scanZones')}</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {zones.map((z) => {
+                        const on = zoneIds.includes(z.id)
+                        return (
+                          <ToggleChip
+                            key={z.id}
+                            pressed={on}
+                            onToggle={() =>
+                              setZoneIds(
+                                on ? zoneIds.filter((x) => x !== z.id) : [...zoneIds, z.id].sort()
+                              )
+                            }
+                          >
+                            {z.name}
+                          </ToggleChip>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+                )}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         </>
       )}
 

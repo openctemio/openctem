@@ -50,6 +50,10 @@ export interface SensorTemplates {
   platform_ca?: PlatformCAInfo
   /** The multi-sensor kit's command (install-templates only). */
   multi?: string
+  /** This organization's join value; absent when the installed release reads none. */
+  join?: string
+  /** The one-line install command; absent when it is not offered. */
+  command?: string
 }
 
 export type SnippetFormat =

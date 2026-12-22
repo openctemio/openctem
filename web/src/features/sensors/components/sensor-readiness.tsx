@@ -212,17 +212,19 @@ function ReadinessFixAction({
         </Button>
       )
     case 'enable_private':
-    case 'kill_switch_off':
+    case 'kill_switch_off': {
+      // A sensor that follows the host's consent file gets a command, an
+      // older one a line for its environment.
+      const label = t(
+        `sensors.readiness.fix.${fix.action}${fix.host_line?.startsWith('sudo ') ? '_command' : ''}`
+      )
       return (
         <div className="space-y-1.5">
-          <p className="text-xs text-muted-foreground">
-            {t(`sensors.readiness.fix.${fix.action}`)}
-          </p>
-          {fix.host_line && (
-            <Snippet text={fix.host_line} label={t(`sensors.readiness.fix.${fix.action}`)} />
-          )}
+          <p className="text-xs text-muted-foreground">{label}</p>
+          {fix.host_line && <Snippet text={fix.host_line} label={label} />}
         </div>
       )
+    }
     case 'sandbox_docs':
       return (
         <SafeExternalLink
@@ -242,7 +244,7 @@ function ReadinessFixAction({
   }
 }
 
-/** "Trust this sensor": the same grant change, confirm and audit as the Grant section. */
+/** "Allow active scanning": the same grant change, confirm and audit as the Grant section. */
 function PromoteAction({ sensorId, onDone }: { sensorId: string; onDone: () => void }) {
   const { t } = useTranslation()
   const { data: grant, mutate } = useSensorGrant(sensorId)

@@ -118,6 +118,9 @@ async function pick(user: ReturnType<typeof userEvent.setup>, sas = '512, tiger,
   await user.click(await screen.findByRole('radio', { name: sas }))
 }
 
+/** A product that needs its role at approval (a scanning sensor is asked its name only). */
+const otherProduct = { host_facts: { hostname: 'dmz-01', product: 'openctem-asset-collector' } }
+
 async function openMoreOptions(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: /more options/i }))
 }
@@ -224,7 +227,7 @@ describe('EnterCodePanel', () => {
   })
 
   it('sends the picked fingerprint, the step-up proof, the code and the default narrow profile', async () => {
-    api.lookup.mockResolvedValue(pendingView())
+    api.lookup.mockResolvedValue(pendingView(otherProduct))
     api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
     const user = userEvent.setup()
     render(panel())
@@ -265,7 +268,7 @@ describe('EnterCodePanel', () => {
   })
 
   it('never offers the broad legacy grant', async () => {
-    api.lookup.mockResolvedValue(pendingView())
+    api.lookup.mockResolvedValue(pendingView(otherProduct))
     const user = userEvent.setup()
     render(panel())
     await findByCode(user)

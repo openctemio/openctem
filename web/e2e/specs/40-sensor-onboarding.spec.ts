@@ -3,8 +3,10 @@ import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
- * Add sensor (research/280, 356): one panel, inline on the empty Sensors page
- * and in the Add sensor dialog, and one path: the dialog opens on one command
+ * Add sensor (server/docs/specs/sensor-install.md): one panel, inline on the
+ * empty Sensors page and in the Add sensor dialog. With a sensor release that
+ * reads a join value it opens on one line and the field for the code the host
+ * prints. With an older one the dialog opens on one command
  * that carries a single-use code (no API key, no policy file, a watch that
  * ends on "Paired:"), the platform tabs switch the command, the status shows
  * "waiting for the sensor"; the approve page a sensor's link opens reads the
@@ -87,6 +89,48 @@ for (const width of [1440, 390]) {
       await expect(command).toContainText('systemctl enable --now openctem-sensor')
       await panel.getByRole('radio', { name: 'Kubernetes' }).click()
       await expect(command).toContainText('kind: Deployment')
+
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      )
+      expect(sideways).toBeLessThanOrEqual(0)
+      const sel = (await page.getByRole('dialog').count()) > 0 ? '[role=dialog]' : 'main#content'
+      expect(await seriousAxeIn(page, sel)).toEqual([])
+    }
+  )
+
+  test(
+    `with a sensor that reads a join value: one line and the code field, at ${width}px`,
+    { tag: ['@sensors'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      // What the API answers once the platform installs sensor v0.45.0.
+      const command = `docker run --rm ghcr.io/openctemio/sensor:v0.45.0@sha256:${'ab'.repeat(32)} install https://ctem.example.test --join acme.${'Ab-_'.repeat(36)} | sh`
+      await page.route('**/api/v1/sensors/install-templates', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), join: `acme.${'Ab-_'.repeat(36)}`, command },
+        })
+      })
+      const made: string[] = []
+      page.on('request', (r) => {
+        if (r.url().includes('/sensor-pairings/expectations')) made.push(r.url())
+      })
+      const panel = await openPanel(page)
+      const line = panel.locator('pre[data-format]').first()
+      await expect(line).toHaveText(command, { timeout: 15_000 })
+      await expect(panel.getByRole('textbox', { name: 'Pairing code' })).toBeVisible()
+      await expect(panel.getByRole('radio')).toHaveCount(0)
+
+      await panel.getByRole('button', { name: 'What this command does' }).click()
+      await expect(panel.getByText('runs on the host with your Docker rights')).toBeVisible()
+      await panel.getByRole('button', { name: 'Show every step' }).click()
+      await expect(line).toContainText('--cap-drop ALL')
+      await panel.getByRole('button', { name: 'Other ways to install' }).click()
+      await panel.getByRole('radio', { name: 'Kubernetes' }).click()
+      await expect(line).toContainText('kind: Deployment')
+      expect(made, 'opening Add sensor made a pairing code').toEqual([])
 
       const sideways = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth
