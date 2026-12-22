@@ -1,12 +1,12 @@
 # In-product assistant
 
-Status: in progress. The tool layer and the permission rule below are shipped;
-the conversation service, the panel and the help index are planned.
+Status: the answer service, its limits and the product help are shipped, off by
+default for every organization. The panel in the web console follows.
 
 A signed-in person asks questions about their organization's data (findings,
 assets, scope, campaigns, vulnerabilities, remediation, scans, sensors, their
-own work) and about how to use the product. Answers are read-only and name the
-records they come from.
+own work) and about how to use the product. Answers are read-only and link to
+the records they come from.
 
 ## The permission rule
 
@@ -45,7 +45,9 @@ person's request (`SessionTools`, `server/internal/infra/http/handler/assistant_
 | Step | Code |
 |---|---|
 | Only a person's own session (no `oct_` key, no MCP connection, a user and a tenant present) | `sessionCaller` |
-| Only read tools (`Write` and `Propose` tools answer as unknown) | `sessionReadTool` |
+| Only read tools somebody classed (`Write` and `Propose` tools, and a new tool without a data class, answer as unknown) | `sessionReadTool`, `sessionToolClasses` |
+| The person's rights now: before each model call, before each tool call and before the answer is shown, the request's own middleware chain runs again on its original context (sign-out, membership, organization access, SSO and IP rules, permissions, data scope) | `middleware.WithSessionRecheck`, `personSession.Refresh` |
+| Scans, sensors, the scope summary and the vulnerability catalog are read by sending the person's own GET through the API's router | `assistant_rest_tools.go` |
 | Module gate, then the permission, at call time on the context of the call | `toolGate` (shared with MCP) |
 | The executor reads with the person's data scope and the administrator bypass their REST request has; a delegated credential never gets the bypass | `callerIsAdmin` |
 | Result guard and size cap | `execTool` (shared with MCP) |
@@ -61,15 +63,108 @@ data-scoped member and a member with no scope row; out-of-scope and
 other-tenant findings answer not found; a secret never reaches the assistant in
 clear).
 
-## Planned
+`internal/server/assistant_db_test.go` runs the whole stack (router, tokens,
+database, Redis) with a scripted model: each tool shows the same records as its
+REST endpoint for an administrator, a data-scoped member and a person without
+the permission; a data scope, a permission, a session and a membership removed
+between two calls each refuse the next one; a conversation answers 404 to
+everyone but its owner.
 
-- Conversation service: a streamed endpoint on the tenant session, a bounded
-  read-only tool loop on the organization's AI provider, answers that cite the
-  records they used, per-person conversations with retention and delete.
-- Data sent to a hosted model: the `assistant` AI use case with its data class
-  ceiling, masking with the platform-kept map, TLP and campaign AI-off,
-  secrets never sent.
-- Reopening an old conversation re-checks every cited record with the person's
-  current rights and blanks an answer whose records they can no longer see.
-- A side panel in the web console with suggested questions per page, and
-  answers about using the product from the bundled documentation.
+## One question
+
+`POST /api/v1/assistant/conversations/{id}/messages` answers inside the
+person's own request, as server-sent events. There is no job and no worker.
+
+| Event | Data |
+|---|---|
+| `step` | the model is working |
+| `tool` | a tool ran: its name, how many rows it read, or a refusal code |
+| `answer` | the checked answer (`AssistantMessageResponse`) |
+| `error` | a code: `timeout`, `too_many_steps`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `budget`, `provider_error`, `unreadable_reply`, `internal` |
+| `done` | the end |
+
+The service (`internal/app/assistant`) holds no repository of findings or
+assets. It gets one `Session`, bound to the request, and reads only through
+it. It asks the organization's AI provider for one JSON object at a time: a
+tool call or the answer.
+
+The answer is sent whole, after the checks below: they need the complete text,
+and an unchecked link or citation must never appear, not even for a moment.
+
+### What the model is sent
+
+- Only tools whose data class is within the organization's ceiling. `restricted`
+  counts as `internal` while the provider is not the organization's own.
+- Results without raw evidence, requests and responses, code and the pentest
+  write-up, unless the ceiling is `restricted`; never a secret.
+- Names, hosts, addresses and e-mail addresses masked under the organization's
+  masking policy with a key made for this answer; the real values go back in
+  on the platform. If the policy cannot be read, nothing is sent. A name in the
+  question that no pattern recognizes and no result has named yet is sent as
+  typed.
+- Every result, and every earlier answer, inside a tag whose name is random for
+  this answer. `<` cannot appear in the data, so no stored text can close it.
+
+### What is done with the answer
+
+- A link exists only as a citation `[[type:id]]` of a record read in this
+  answer. The server builds its address from the type and id. Markdown links,
+  images and HTML from the model are removed; an address in the text stays
+  text.
+- Every number must appear in a result or the question; otherwise the answer
+  is marked (`unchecked_numbers`).
+- A record the text names without citing is added to the citations.
+- The person must still be able to open every cited record and run every tool
+  used; otherwise the answer is not shown (`access_changed`).
+
+### Limits
+
+| Limit | Value |
+|---|---|
+| Tool calls in one answer | 6 |
+| One model call | 60 seconds, 24,000 input tokens |
+| One answer | 120 seconds, 120,000 tokens |
+| Questions of one person | the organization's hourly and daily limits |
+| Answers of one conversation | one at a time (409 `ASSISTANT_ANSWER_RUNNING`) |
+| Answers open on one API instance | 3 a person, 100 in all |
+| Tokens of the organization | the monthly AI budget, checked before each call |
+
+The question counter and the running answers live in Redis (memory without
+Redis). If the counter cannot be read the question is refused (503).
+
+An answer stops when the person closes the request, or from any tab with
+`POST .../cancel`. It is stored as `canceled`; at the time or step limit as
+`partial`, with the records read so far.
+
+### Reopening a conversation
+
+`GET /api/v1/assistant/conversations/{id}` reads each cited record again as
+the person, and checks that each tool used is still theirs to run. An answer
+that fails comes back without its text (`hidden`); the question stays. A hidden
+answer is not given to the model as history. If access cannot be checked the
+request fails instead of showing the text.
+
+Offboarding a member deletes their conversations in that organization.
+
+### Proxies
+
+The stream needs each hop to pass it on as it is written. The web console's
+API proxy does for this route only, and passes the browser's abort on; the
+response carries `Cache-Control: no-transform` and `X-Accel-Buffering: no` for
+the proxy in front. A comment every 10 seconds keeps idle limits away. The
+request and write time limits of the API are longer for this route alone.
+
+## Product help
+
+`search_help` searches the public guides, built into the API, so it needs
+neither the network nor any access of the person. `make help-index DOCS=<docs
+checkout>` rebuilds the index; it records the documentation commit it was
+built from. Rebuild it with each release.
+
+## Audit and metrics
+
+- `assistant.tool_called` for each tool call, `assistant.question_asked` for
+  each question (how it ended, provider, model, tokens, tools). Never the
+  question, the answer or a result.
+- `openctem_assistant_questions_total{status}` and
+  `openctem_assistant_unchecked_numbers_total`.

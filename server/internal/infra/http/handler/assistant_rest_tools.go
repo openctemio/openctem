@@ -1,0 +1,195 @@
+package handler
+
+// Read tools the assistant has besides the MCP registry: scans, sensors, the
+// scope summary and the vulnerability catalog. Each sends one GET through the
+// API's own router with the person's credentials (as a page view does,
+// view_parts.go), so it passes exactly its endpoint's gates and returns what
+// the endpoint returns that person, masking included. Only a fixed list of
+// fields goes on to the model. The path is the server's; arguments only fill
+// checked query parameters.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// personRead sends one GET as the person of a request.
+type personRead func(ctx context.Context, target string) (json.RawMessage, error)
+
+// personReader returns the read of r's person through the API's router.
+func personReader(router func() http.Handler, r *http.Request) personRead {
+	parts := newViewParts(router, nil, viewOptions{name: "assistant", passErrors: true})
+	return func(ctx context.Context, target string) (json.RawMessage, error) {
+		// A dispatched part does not count against the person's read budget
+		// by itself; each of these is a read of theirs.
+		if !middleware.ChargeReadCost(ctx, 1) {
+			return nil, errReadBudget
+		}
+		p := parts.dispatch(router(), r.WithContext(ctx), target)
+		switch {
+		case p.Status == http.StatusOK && len(p.Body) > 0:
+			return p.Body, nil
+		case p.Status == http.StatusNotFound:
+			return nil, shared.ErrNotFound
+		case p.Status == http.StatusUnauthorized, p.Status == http.StatusForbidden:
+			return nil, fmt.Errorf("%w: you do not have access to this", shared.ErrForbidden)
+		case p.Status == http.StatusBadRequest:
+			return nil, toolInputError{"invalid arguments"}
+		}
+		return nil, fmt.Errorf("assistant read: status %d", p.Status)
+	}
+}
+
+var errReadBudget = errors.New("assistant read: the read limit is used up")
+
+const assistantPaging = `"page":{"type":"integer","description":"page number, from 1"},` +
+	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}`
+
+// assistantRESTTools are the session's extra read tools over read.
+func assistantRESTTools(read personRead) []mcpTool {
+	return []mcpTool{
+		{
+			Name: "list_scans",
+			Description: "The organization's scans you can see: name, status, schedule, last run and its result, next run, " +
+				"run counts. Filters: status, last_run_status, search." + mcpUntrustedHint,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
+				`"status":{"type":"string","enum":["active","paused","disabled"]},` +
+				`"search":{"type":"string","description":"text in the name or description"},` + assistantPaging + `}}`),
+			RequiredPerm: string(permission.ScansRead),
+			call: restListTool(read, "/api/v1/scans", "scans", map[string]string{"status": "status", "search": "q"},
+				"id", "name", "description", "status", "scan_type", "scanner_name", "intensity", "depth", "schedule_type",
+				"schedule_timezone", "next_run_at", "last_run_at", "last_run_status", "last_missed_at", "last_missed_reason",
+				"total_runs", "successful_runs", "failed_runs", "partial_runs", "approval_status"),
+		},
+		{
+			Name: "list_sensors",
+			Description: "The organization's sensors: name, whether each is online, version, capabilities, last contact and " +
+				"current load. Filters: health, status, search." + mcpUntrustedHint,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
+				`"health":{"type":"string","enum":["unknown","online","late","stale","offline","error"]},` +
+				`"status":{"type":"string","enum":["active","disabled","revoked"]},` +
+				`"search":{"type":"string"},` + assistantPaging + `}}`),
+			RequiredPerm: string(permission.SensorsRead),
+			call: restListTool(read, "/api/v1/sensors", "sensors", map[string]string{"health": "health", "status": "status", "search": "search"},
+				"id", "name", "type", "description", "status", "health", "status_message", "version", "capabilities", "region",
+				"current_jobs", "available_slots", "last_seen_at", "heartbeat_state", "error_count"),
+		},
+		{
+			Name: "scope_summary",
+			Description: "Counts of the organization's testing scope: entries and exclusions, and how much of the " +
+				"internet-facing inventory they cover. Use check_scope for one target.",
+			InputSchema:  json.RawMessage(`{"type":"object","properties":{}}`),
+			RequiredPerm: string(permission.ScopeRead),
+			Module:       moduledom.ModuleScopeConfig,
+			call: func(ctx context.Context, _ string, _ json.RawMessage) (any, error) {
+				return readFields(ctx, read, "/api/v1/scope/stats", "total_targets", "active_targets", "total_exclusions",
+					"active_exclusions", "coverage", "inventory_internet_facing", "inventory_in_scope", "inventory_excluded",
+					"inventory_not_covered", "inventory_internal")
+			},
+		},
+		{
+			Name: "get_vulnerability",
+			Description: "One vulnerability of the public catalog by CVE id: description, severity, CVSS, EPSS, known " +
+				"exploitation, fixed versions and remediation. For your own exposure to it use list_findings with cve." + mcpUntrustedHint,
+			InputSchema:  json.RawMessage(`{"type":"object","properties":{"cve_id":{"type":"string","description":"e.g. CVE-2024-3400"}},"required":["cve_id"]}`),
+			RequiredPerm: string(permission.VulnerabilitiesRead),
+			call: func(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
+				var a struct {
+					CVEID string `json:"cve_id"`
+				}
+				if err := parseToolArgs(raw, &a); err != nil {
+					return nil, err
+				}
+				id := strings.ToUpper(strings.TrimSpace(a.CVEID))
+				if !assistantCVE.MatchString(id) {
+					return nil, toolInputError{"cve_id must look like CVE-2024-3400"}
+				}
+				v, err := readFields(ctx, read, "/api/v1/vulnerabilities/cve/"+id, "cve_id", "title", "description", "severity",
+					"cvss_score", "cvss_vector", "epss_score", "epss_percentile", "cisa_kev", "exploit_available",
+					"exploit_maturity", "affected_versions", "fixed_versions", "remediation", "published_at")
+				if err != nil {
+					return nil, err
+				}
+				return untrustedResult(v, nil), nil
+			},
+		},
+	}
+}
+
+var assistantCVE = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
+
+// restListTool is a tool over one list endpoint. params maps an argument to
+// the endpoint's query parameter; fields are the row fields passed on.
+func restListTool(read personRead, path, key string, params map[string]string, fields ...string) func(context.Context, string, json.RawMessage) (any, error) {
+	return func(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
+		var a map[string]any
+		if err := parseToolArgs(raw, &a); err != nil {
+			return nil, err
+		}
+		page, limit := pageOf(intArg(a["page"]), intArg(a["limit"]))
+		q := url.Values{mcpParamPage: {strconv.Itoa(page)}, mcpParamPerPage: {strconv.Itoa(limit)}}
+		for arg, param := range params {
+			if v, ok := a[arg].(string); ok && strings.TrimSpace(v) != "" {
+				q.Set(param, strings.TrimSpace(v))
+			}
+		}
+		body, err := read(ctx, path+"?"+q.Encode())
+		if err != nil {
+			return nil, err
+		}
+		var res struct {
+			Data  []map[string]json.RawMessage `json:"data"`
+			Items []map[string]json.RawMessage `json:"items"`
+			Total int64                        `json:"total"`
+		}
+		if err := json.Unmarshal(body, &res); err != nil {
+			return nil, fmt.Errorf("assistant read %s: %w", path, err)
+		}
+		rows := make([]map[string]json.RawMessage, 0, len(res.Data)+len(res.Items))
+		for _, r := range append(res.Data, res.Items...) {
+			rows = append(rows, pick(r, fields))
+		}
+		return untrustedResult(map[string]any{key: rows}, map[string]any{"total": res.Total, "page": page, "limit": limit}), nil
+	}
+}
+
+func intArg(v any) int {
+	if f, ok := v.(float64); ok && f > 0 && f < 1e6 {
+		return int(f)
+	}
+	return 0
+}
+
+func pick(row map[string]json.RawMessage, fields []string) map[string]json.RawMessage {
+	out := make(map[string]json.RawMessage, len(fields))
+	for _, f := range fields {
+		if v, ok := row[f]; ok && string(v) != "null" && string(v) != `""` {
+			out[f] = v
+		}
+	}
+	return out
+}
+
+func readFields(ctx context.Context, read personRead, target string, fields ...string) (map[string]json.RawMessage, error) {
+	body, err := read(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+	var row map[string]json.RawMessage
+	if err := json.Unmarshal(body, &row); err != nil {
+		return nil, fmt.Errorf("assistant read: %w", err)
+	}
+	return pick(row, fields), nil
+}

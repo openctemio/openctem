@@ -86,6 +86,8 @@ type Service struct {
 	stepUp    shared.RecentAuthGate
 	notifier  LooseningNotifier
 	defaults  func() tenant.AISettings
+	// providers builds the provider of an assistant answer (SetTenantProviders).
+	providers TenantProviderFactory
 
 	mu       sync.Mutex
 	limiters map[string]*rate.Limiter

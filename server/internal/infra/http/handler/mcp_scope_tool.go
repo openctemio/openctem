@@ -105,11 +105,14 @@ func refusedScope(hint string, reasons ...string) scopeDecision {
 	return scopeDecision{Decision: scopeRefused, Reasons: reasons, FixHint: hint, Notice: scopeNotice}
 }
 
-// scopeLimitKey is the connection the rate limit counts: the OAuth grant, or
-// the API key, inside the tenant.
+// scopeLimitKey is the connection the rate limit counts: the OAuth grant, the
+// API key, or the signed-in person's own session, inside the tenant.
 func scopeLimitKey(ctx context.Context, tenantID string) string {
 	if p := middleware.GetMCPPrincipal(ctx); p != nil && p.GrantID != "" {
 		return tenantID + "/grant/" + p.GrantID
+	}
+	if !middleware.IsDelegatedCredential(ctx) {
+		return tenantID + "/user/" + middleware.GetUserID(ctx)
 	}
 	return tenantID + "/key/" + middleware.GetAPIKeyID(ctx)
 }

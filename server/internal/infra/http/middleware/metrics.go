@@ -146,6 +146,9 @@ func (mrw *metricsResponseWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (mrw *metricsResponseWriter) Unwrap() http.ResponseWriter { return mrw.ResponseWriter }
+
 // Hijack implements http.Hijacker interface to support WebSocket connections.
 func (mrw *metricsResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if hijacker, ok := mrw.ResponseWriter.(http.Hijacker); ok {
