@@ -151,7 +151,7 @@ func withSettingsLayers(payload json.RawMessage, layer settingsLayers) (json.Raw
 		if layer.empty() {
 			return payload, nil // not an object: nothing to remove
 		}
-		return nil, fmt.Errorf("scan command payload: %w", err)
+		return nil, jobFault(fmt.Errorf("scan command payload: %w", err))
 	}
 	if layer.empty() {
 		if _, ok := fields[settingsLayersField]; !ok {
