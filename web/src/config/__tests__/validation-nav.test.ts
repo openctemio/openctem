@@ -72,9 +72,10 @@ describe('Validation section', () => {
     const top = sidebarData.navGroups[0].items.find((i) => i.title === 'Campaigns')!
     expect(top.permission).toEqual([Permission.PentestCampaignsRead, Permission.RemediationRead])
     expect((top as { url: string }).url).toBe('/campaigns')
-    expect(matchRoutePermission('/pentest/campaigns/x')?.permission).toBe(
-      Permission.PentestCampaignsRead
-    )
+    // One address per campaign: no web gate on /campaigns/<id>, the server
+    // answers the kind or one 404 (a web gate would name the module or the
+    // permission that was missing).
+    expect(matchRoutePermission('/campaigns/x')).toBeUndefined()
     // The list opens with either kind's read permission.
     const list = matchRoutePermission('/campaigns')!
     expect(list.permission).toBe(Permission.PentestCampaignsRead)
@@ -119,8 +120,7 @@ describe('Validation section', () => {
 
   it('the campaign page, retest queue, overview and finding library exist', () => {
     for (const u of [
-      '/pentest/campaigns/x',
-      '/remediation/campaigns/x',
+      '/campaigns/x',
       '/campaigns',
       '/validation',
       '/validation/retests',
