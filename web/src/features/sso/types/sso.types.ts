@@ -50,6 +50,8 @@ export interface IdentityProvider {
   client_id: string
   issuer_url: string
   tenant_identifier: string
+  /** The domain the Entra ID directory was found by, when it was. */
+  directory_domain?: string
   scopes: string[]
   allowed_domains: string[]
   auto_provision: boolean
@@ -88,6 +90,7 @@ export interface CreateIdentityProviderRequest {
   client_secret: string
   issuer_url?: string
   tenant_identifier?: string
+  directory_domain?: string
   scopes?: string[]
   allowed_domains?: string[]
   auto_provision?: boolean
@@ -100,6 +103,7 @@ export interface UpdateIdentityProviderRequest {
   client_secret?: string
   issuer_url?: string
   tenant_identifier?: string
+  directory_domain?: string
   scopes?: string[]
   allowed_domains?: string[]
   auto_provision?: boolean
