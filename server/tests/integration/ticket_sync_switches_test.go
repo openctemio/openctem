@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -217,7 +219,9 @@ func syncWrites(t *testing.T, db *sql.DB, s syncSeeded) []string {
 	client := &syncCalls{intg: s.intg, at: map[string]string{}}
 	svc := jira.NewSyncService(findings, nil, log)
 	svc.SetClientResolver(syncClients{s.intg: client})
-	svc.SetMappingResolver(infrajira.NewIntegrationClientResolver(postgres.NewIntegrationRepository(pg), nil, log))
+	resolver := infrajira.NewIntegrationClientResolver(postgres.NewIntegrationRepository(pg), nil, log)
+	resolver.SetSwitches(postgres.NewTicketingSyncSettingsRepository(pg))
+	svc.SetMappingResolver(resolver)
 	svc.SetLinkStore(postgres.NewTicketLinkRepository(pg))
 	svc.SetProfileSource(appticketmap.NewService(postgres.NewTicketMappingRepository(pg), nil, nil,
 		syncFindings{repo: findings}, "", log))
@@ -235,14 +239,138 @@ func syncWrites(t *testing.T, db *sql.DB, s syncSeeded) []string {
 	return client.calls
 }
 
+const switchesMigration = "ticketing_sync_outbound_switches"
+
+// The connections are stored as they are before the upgrade, the migration
+// runs, and the same finding changes must give the recorded calls.
 func TestTicketSyncSwitches_UpgradeChangesNothing(t *testing.T) {
-	db := testdb.PrivateDatabase(t, "ticketswitch", "../../migrations")
-	for _, w := range syncWorlds() {
-		t.Run(w.String(), func(t *testing.T) {
-			s := seedSyncWorld(t, db, w)
-			if got, want := syncWrites(t, db, s), w.today(); !slices.Equal(got, want) {
+	const dir = "../../migrations"
+	db := testdb.PrivateDatabase(t, "ticketswitch", dir)
+	v := testdb.MigrationVersion(t, dir, switchesMigration)
+	testdb.Migrate(t, db, dir, v, v, true)
+
+	var seeded []syncSeeded
+	for i, w := range syncWorlds() {
+		s := seedSyncWorld(t, db, w)
+		seeded = append(seeded, s)
+		if i%2 == 0 { // a connection that takes changes from Jira already has a row
+			if _, err := db.Exec(`INSERT INTO ticketing_sync_settings (tenant_id, integration_id, finding_follows_ticket) VALUES ($1, $2, true)`,
+				s.tenant.String(), s.intg.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	untouched := func() (sum string) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT md5(
+			(SELECT string_agg(i::text, ',' ORDER BY id) FROM integrations i) ||
+			(SELECT string_agg(p::text, ',' ORDER BY id) FROM ticket_mapping_profiles p) ||
+			(SELECT string_agg(m::text, ',' ORDER BY profile_id, version) FROM ticket_mapping_versions m))`).Scan(&sum); err != nil {
+			t.Fatal(err)
+		}
+		return sum
+	}
+	before := untouched()
+	testdb.Migrate(t, db, dir, v, v, false)
+	if untouched() != before {
+		t.Error("the migration changed a connection or a mapping")
+	}
+
+	for i, s := range seeded {
+		t.Run(s.world.String(), func(t *testing.T) {
+			on, mapped := s.world.oldSwitch == "on", s.world.mapping == "published" || s.world.mapping == "logonly"
+			var follows, unmapped, comments, fromJira bool
+			err := db.QueryRow(`SELECT ticket_follows_finding, ticket_follows_unmapped, check_result_comments, finding_follows_ticket
+				FROM ticketing_sync_settings WHERE tenant_id = $1 AND integration_id = $2`, s.tenant.String(), s.intg.String()).
+				Scan(&follows, &unmapped, &comments, &fromJira)
+			if errors.Is(err, sql.ErrNoRows) {
+				if on || mapped || i%2 == 0 {
+					t.Fatal("no stored row")
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if follows != (on || mapped) || unmapped != on || comments != on || fromJira != (i%2 == 0) {
+				t.Errorf("stored %v/%v/%v and from Jira %v, want %v/%v/%v and %v",
+					follows, unmapped, comments, fromJira, on || mapped, on, on, i%2 == 0)
+			}
+			if got, want := syncWrites(t, db, s), s.world.today(); !slices.Equal(got, want) {
 				t.Errorf("wrote %q\nwant  %q", got, want)
 			}
 		})
+	}
+}
+
+// Each switch does what it says, for a connection with one mapped and one
+// unmapped project.
+func TestTicketSyncSwitches_EachDoesWhatItSays(t *testing.T) {
+	db := testdb.PrivateDatabase(t, "ticketswitchset", "../../migrations")
+	// The old setting on, and the mapping's comment choice on: neither counts.
+	s := seedSyncWorld(t, db, syncWorld{"on", "published", true})
+	repo := postgres.NewTicketingSyncSettingsRepository(&postgres.DB{DB: db})
+	moveMapped, moveOther := "MAP-1 button 11", "RAW-1 status In Progress"
+	results := []string{"MAP-1 comment", "RAW-1 comment"}
+	leftScope := []string{"MAP-2 comment", "RAW-2 comment"}
+	for _, c := range []struct {
+		follows, unmapped, comments bool
+		want                        []string
+	}{
+		{false, false, false, nil},
+		{false, true, false, nil},
+		{false, true, true, results},
+		{true, false, false, []string{moveMapped}},
+		{true, true, false, []string{moveMapped, moveOther}},
+		{true, false, true, slices.Concat([]string{moveMapped}, results, leftScope)},
+		{true, true, true, slices.Concat([]string{moveMapped, moveOther}, results, leftScope)},
+	} {
+		if err := repo.SetOutbound(context.Background(), s.tenant, s.intg, ticketsync.OutboundChange{
+			TicketFollowsFinding: &c.follows, TicketFollowsUnmapped: &c.unmapped, CheckResultComments: &c.comments}, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := slices.Clone(c.want)
+		slices.Sort(want)
+		if got := syncWrites(t, db, s); !slices.Equal(got, want) {
+			t.Errorf("follows %v, unmapped %v, comments %v: wrote %q, want %q", c.follows, c.unmapped, c.comments, got, want)
+		}
+	}
+}
+
+// A change sets only what it names, turning the first switch also turns the
+// projects without a mapping, and another organization's connection is out of
+// reach.
+func TestTicketSyncSwitches_Store(t *testing.T) {
+	db := testdb.PrivateDatabase(t, "ticketswitchstore", "../../migrations")
+	ctx := context.Background()
+	s, other := seedSyncWorld(t, db, syncWorld{"unset", "none", false}), seedSyncWorld(t, db, syncWorld{"unset", "none", false})
+	repo := postgres.NewTicketingSyncSettingsRepository(&postgres.DB{DB: db})
+	if err := repo.SetFindingFollowsTicket(ctx, s.tenant, s.intg, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	on, off := true, false
+	step := func(name string, ch ticketsync.OutboundChange, follows, unmapped, comments bool) {
+		t.Helper()
+		if err := repo.SetOutbound(ctx, s.tenant, s.intg, ch, nil); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, err := repo.Get(ctx, s.tenant, s.intg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.TicketFollowsFinding != follows || got.TicketFollowsUnmapped != unmapped || got.CheckResultComments != comments || !got.FindingFollowsTicket {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	step("comments only", ticketsync.OutboundChange{CheckResultComments: &on}, false, false, true)
+	step("turned on", ticketsync.OutboundChange{TicketFollowsFinding: &on}, true, true, true)
+	step("unmapped alone", ticketsync.OutboundChange{TicketFollowsUnmapped: &off}, true, false, true)
+	step("on again starts nothing", ticketsync.OutboundChange{TicketFollowsFinding: &on}, true, false, true)
+	step("nothing named", ticketsync.OutboundChange{}, true, false, true)
+	step("turned off", ticketsync.OutboundChange{TicketFollowsFinding: &off}, false, false, true)
+
+	if err := repo.SetOutbound(ctx, s.tenant, other.intg, ticketsync.OutboundChange{TicketFollowsFinding: &on}, nil); err == nil {
+		t.Error("stored a switch on another organization's connection")
+	}
+	if got, err := repo.Get(ctx, other.tenant, other.intg); err != nil || got.TicketFollowsFinding {
+		t.Errorf("another organization's connection changed: %+v (%v)", got, err)
 	}
 }
