@@ -61,14 +61,19 @@ function StartsWith({ targets }: { targets: string[] }) {
     const names = defaults.template_ids
       .map((id) => templates?.data?.find((x) => x.id === id)?.name ?? '')
       .filter(Boolean)
-    text = names.length
-      ? t('campaigns.new.startsWithChecklists', 'Starts with {names}. Sharing level {tlp}.', {
-          names: names.join(', '),
-          tlp,
-        })
-      : t('campaigns.new.startsWithNone', 'Starts with no checklists. Sharing level {tlp}.', {
-          tlp,
-        })
+    if (names.length) {
+      text = t('campaigns.new.startsWithChecklists', 'Starts with {names}. Sharing level {tlp}.', {
+        names: names.join(', '),
+        tlp,
+      })
+    } else if (defaults.template_ids.length === 0) {
+      text = t('campaigns.new.startsWithNone', 'Starts with no checklists. Sharing level {tlp}.', {
+        tlp,
+      })
+    } else {
+      // Some checklists start, but their names could not be read: say nothing about them.
+      text = t('campaigns.new.startsWithTlp', 'Starts with sharing level {tlp}.', { tlp })
+    }
   }
   return (
     <p className="text-cap text-muted-foreground" data-testid="new-campaign-starts-with">
