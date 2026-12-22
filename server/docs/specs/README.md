@@ -22,8 +22,12 @@ then prove what the spec says.
    written. Open questions are answered in the spec, not in a chat.
 3. **Build.** Split the work into small pull requests. The spec lands with the
    first one, and each pull request says which requirements it delivers.
-4. **Test.** Each acceptance scenario becomes a test, refusals included. Add the
-   test to the table in the spec. A requirement without a test is not done.
+   Work test first: turn a scenario into a test, see it fail because the
+   behaviour is missing, then write the least code that makes it pass.
+4. **Prove.** Every acceptance scenario has a test, refusals included, and the
+   spec lists it. The pull request shows that the test failed without the change:
+   the test is committed before the code, or the failing output is in the text.
+   A requirement without a test is not done.
 5. **Keep it true.** If the work shows that the spec is wrong, change the spec in
    the same pull request and say why. When everything has shipped, set the
    status to Shipped.
