@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
-
-	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 )
 
 // turn is one reply of the model: a tool call or the answer.
@@ -107,10 +105,6 @@ func checkAnswer(answer, question string, s *seen) checked {
 			keep(r)
 		}
 	}
-	if len(refs) > assistantdom.MaxCitations {
-		refs = refs[:assistantdom.MaxCitations]
-	}
-
 	asked := newSeen()
 	asked.addNumbers(question)
 	unchecked := false

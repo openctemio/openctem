@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -83,8 +84,10 @@ func TestAsk_AccessLostToARecordBeyondTheShownOnes(t *testing.T) {
 // More records than can be stored: no text is kept that could not be checked.
 func TestAsk_MoreRecordsThanCanBeCheckedKeepsNoText(t *testing.T) {
 	r := newRig(t)
-	_, text := manyFindings(r, assistantdom.MaxCitations+1)
-	r.model.turns = []func(string) string{tool("list_findings", `{}`), answer(text)}
+	manyFindings(r, assistantdom.MaxCitations+1)
+	// One title on every asset: naming it names them all.
+	r.who.results["list_findings"] = regexp.MustCompile(`Weak setting [a-z]{3}`).ReplaceAllString(r.who.results["list_findings"], "Weak setting")
+	r.model.turns = []func(string) string{tool("list_findings", `{}`), answer("Weak setting is everywhere.")}
 	msg, reason := r.ask(t, context.Background(), "List them all")
 	if reason != EndTooManyRecords || msg.Content != "" || msg.Status != assistantdom.StatusPartial {
 		t.Fatalf("status %s reason %q content %.60q", msg.Status, reason, msg.Content)

@@ -43,6 +43,14 @@ type Message struct {
 	Hidden    bool
 	Model     string
 	CreatedAt time.Time
+	// used is every record of the answer; Citations is cut for display.
+	used []Citation
+}
+
+// show sets the records an answer used and the ones listed under it.
+func (m *Message) show(used []Citation) {
+	m.used = used
+	m.Citations = used[:min(len(used), assistantdom.MaxShownCitations)]
 }
 
 // ConversationView is a conversation with its messages, oldest first.
@@ -106,7 +114,7 @@ func (s *Service) visible(ctx context.Context, sess Session, stored []*assistant
 				out = append(out, Message{ID: v.ID, Role: v.Role, Status: v.Status, CreatedAt: v.CreatedAt, Hidden: true})
 				continue
 			}
-			v.Citations = citations(mrefs, names)
+			v.show(citations(mrefs, names))
 		}
 		out = append(out, v)
 	}
@@ -225,7 +233,7 @@ func (r *Run) history(ctx context.Context) ([]exchange, map[Ref]Record, error) {
 		}
 		if ask != "" && m.Status == assistantdom.StatusComplete && !m.Hidden && m.Content != "" {
 			out = append(out, exchange{question: clipRunes(ask, historyRunes), answer: clipRunes(m.Content, historyRunes)})
-			for _, c := range m.Citations {
+			for _, c := range m.used {
 				known[c.Ref] = names[c.Ref]
 			}
 		}

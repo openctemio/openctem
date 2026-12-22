@@ -212,7 +212,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 		if out.names == nil {
 			out.names = r.describe(ctx, out.answer.refs)
 		}
-		msg.Citations = citations(out.answer.refs, out.names)
+		msg.show(citations(out.answer.refs, out.names))
 	}
 	return msg, out.reason, nil
 }
@@ -335,10 +335,13 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		badTurns = 0
 		if t.Answer != nil {
 			reason := r.finish(ctx, *t.Answer, sn, masker.Unmasker(), &out)
-			if reason != "" {
-				return stop(assistantdom.StatusFailed, reason)
+			switch reason {
+			case "":
+				return out
+			case EndTooManyRecords:
+				return stop(assistantdom.StatusPartial, reason)
 			}
-			return out
+			return stop(assistantdom.StatusFailed, reason)
 		}
 		c, reason := r.callTool(ctx, t, in.tools, limit, masker, sn, &out, emit)
 		if reason != "" {
@@ -442,6 +445,10 @@ func (r *Run) finish(ctx context.Context, raw string, sn *seen, u *aimask.Unmask
 	ans := checkAnswer(text, r.question, sn)
 	if ans.content == "" {
 		return EndUnreadable
+	}
+	if len(ans.refs) > assistantdom.MaxCitations {
+		// Its records cannot all be stored, so they could not be checked later.
+		return EndTooManyRecords
 	}
 	fresh, err := r.sess.Refresh(ctx)
 	if err != nil {
