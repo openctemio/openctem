@@ -482,7 +482,7 @@ func TestAIExecutor_InventedQuoteHoldsTheChange_DB(t *testing.T) {
 			t.Fatalf("actions = %+v, want one", d.Actions)
 		}
 		var status string
-		if err := h.db.QueryRow(`SELECT status FROM findings WHERE id = $1`, f).Scan(&status); err != nil {
+		if err := h.db.QueryRowContext(context.Background(), `SELECT status FROM findings WHERE id = $1`, f).Scan(&status); err != nil {
 			t.Fatal(err)
 		}
 		return d, status
