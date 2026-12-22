@@ -469,6 +469,7 @@
   "attackSurface.kind.cert_expiring": "Certificate expiring",
   "attackSurface.kind.dns_changed": "DNS changed",
   "attackSurface.kind.dns_dangling": "Dangling DNS",
+  "attackSurface.kind.domain_expiring": "Domain expiring or expired",
   "attackSurface.kind.exposure_new": "New exposure",
   "attackSurface.kind.host_added": "New host",
   "attackSurface.kind.host_removed": "Host gone",
