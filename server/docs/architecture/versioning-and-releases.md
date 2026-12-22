@@ -63,11 +63,16 @@ On `release/vX.Y.Z` (and on `main` right after it merges) it runs with
 | Consumer | Field |
 |---|---|
 | `server/internal/versions/versions.yaml`: the API's embedded copy, byte for byte (`go:embed` cannot reach outside the `server/` module); every Go default reads it | all |
-| `server/deploy/docker-compose.sensor.yml` `SENSOR_VERSION` default | sensor.latest |
+| `server/deploy/docker-compose.sensor.yml` and `docker-compose.relay-sensor.yml` `SENSOR_VERSION` default | sensor.latest |
+| `server/deploy/docker-compose.tenable-connector.yml` `TENABLE_CONNECTOR_VERSION` default | connector-tenable.latest |
 | `web/src/features/ci-runners/lib/ci.ts` `CI_RELEASE_FALLBACK` | ci.latest (the console uses it only when the API names no CI runner release) |
 
+The check also reads every `server/deploy/docker-compose*.yml`: a fixed default
+version of a product's image that is not that product's `latest` fails, also in
+a file that is not in the table.
+
 No Go file holds a version, so bumping a sensor product, the SDK or the CI
-runner changes `versions.yaml` and its embedded copy only (a shell test runs
+runner changes `versions.yaml`, its embedded copy and these compose defaults only (a shell test runs
 the bump on a fixture and checks the changed files).
 
 Nobody bumps a `latest` by hand or by a pull request: when a train is cut,

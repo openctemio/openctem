@@ -13,6 +13,8 @@
 #      image refresh fixes those. A fix not yet published for the image's own
 #      architecture only warns (image-guard-os.sh). Advisories in application dependencies are
 #      listed as warnings; govulncheck and npm audit gate them in API/Web CI.
+#   5. openctem-server only: every operator command of the server binary is in the
+#      image, and a recovery kit it writes opens again (image-commands.sh).
 # Needs docker and trivy on PATH.
 # IMAGE_GUARD_REPORT=<file>: also append one JSON line per fixable HIGH/CRITICAL
 # advisory (OS and application) to the file, for early-warning.sh, with
@@ -66,6 +68,10 @@ if [ -n "$suid" ]; then
   bad "setuid/setgid files: $(echo "$suid" | tr '\n' ' ')"
 else
   echo "image-guard $comp: no setuid/setgid files"
+fi
+
+if [ "$comp" = openctem-server ]; then
+  bash "$(dirname "$0")/image-commands.sh" "$img" || fail=1
 fi
 
 # Fetch the vulnerability DB first, with retries: a registry hiccup (a 404 on a
