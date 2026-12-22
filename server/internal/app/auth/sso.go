@@ -2193,11 +2193,14 @@ type CreateProviderInput struct {
 	ClientSecret     string // Plaintext - will be encrypted
 	IssuerURL        string
 	TenantIdentifier string
-	Scopes           []string
-	AllowedDomains   []string
-	AutoProvision    bool
-	DefaultRole      string
-	CreatedBy        string
+	// DirectoryDomain is the domain the Entra directory was found by,
+	// already checked (CheckDirectoryDomain). Empty: the GUID was entered.
+	DirectoryDomain string
+	Scopes          []string
+	AllowedDomains  []string
+	AutoProvision   bool
+	DefaultRole     string
+	CreatedBy       string
 }
 
 // validateDefaultRole checks that the default role is one just-in-time
@@ -2432,11 +2435,14 @@ type UpdateProviderInput struct {
 	ClientSecret     *string // Plaintext - will be encrypted if provided
 	IssuerURL        *string
 	TenantIdentifier *string
-	Scopes           []string
-	AllowedDomains   []string
-	AutoProvision    *bool
-	DefaultRole      *string
-	IsActive         *bool
+	// DirectoryDomain: see CreateProviderInput. Nil with another
+	// TenantIdentifier clears it.
+	DirectoryDomain *string
+	Scopes          []string
+	AllowedDomains  []string
+	AutoProvision   *bool
+	DefaultRole     *string
+	IsActive        *bool
 }
 
 // UpdateProvider updates an identity provider configuration.
