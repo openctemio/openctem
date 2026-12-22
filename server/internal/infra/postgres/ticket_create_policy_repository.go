@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/sqlday"
 )
 
 // TicketCreatePolicyRepository stores ticket create policies, holds and the
@@ -31,9 +32,6 @@ func NewTicketCreatePolicyRepository(db *DB) *TicketCreatePolicyRepository {
 }
 
 var _ ticketpolicy.Repository = (*TicketCreatePolicyRepository)(nil)
-
-// utcToday is today's UTC date in SQL.
-const utcToday = `(now() AT TIME ZONE 'UTC')::date`
 
 // Get returns the integration's policy, or the defaults when none is stored.
 func (r *TicketCreatePolicyRepository) Get(ctx context.Context, tenantID, integrationID shared.ID) (ticketpolicy.Policy, error) {
@@ -112,7 +110,7 @@ func (r *TicketCreatePolicyRepository) Stats(ctx context.Context, tenantID, inte
 	}
 	err = r.db.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(created), 0) FROM ticket_create_daily
-		WHERE tenant_id = $1 AND integration_id = $2 AND day = `+utcToday,
+		WHERE tenant_id = $1 AND integration_id = $2 AND day = `+sqlday.Today,
 		tenantID.String(), integrationID.String()).Scan(&st.CreatedToday)
 	if err != nil {
 		return st, fmt.Errorf("count today's tickets: %w", err)
@@ -245,7 +243,7 @@ func (r *TicketCreatePolicyRepository) DueHolds(ctx context.Context, limit int, 
 	rows, err := r.db.QueryContext(ctx, candidateSelect()+`
 		WHERE f.updated_at > h.checked_at
 			OR p.updated_at > h.checked_at
-			OR (h.reason = 'daily_cap' AND (h.checked_at AT TIME ZONE 'UTC')::date < `+utcToday+`)
+			OR (h.reason = 'daily_cap' AND `+sqlday.Of("h.checked_at")+` < `+sqlday.Today+`)
 			OR (h.reason = 'create_failed' AND h.checked_at < now() - make_interval(secs => $2))
 		ORDER BY CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
 			h.held_at
@@ -317,7 +315,7 @@ func (r *TicketCreatePolicyRepository) Reserve(ctx context.Context, tenantID, in
 	var n int
 	err := r.db.QueryRowContext(ctx, `
 		INSERT INTO ticket_create_daily (tenant_id, integration_id, day, created)
-		VALUES ($1, $2, `+utcToday+`, 1)
+		VALUES ($1, $2, `+sqlday.Today+`, 1)
 		ON CONFLICT (tenant_id, integration_id, day) DO UPDATE SET created = ticket_create_daily.created + 1
 			WHERE $3 = 0 OR ticket_create_daily.created < $3
 		RETURNING created`, tenantID.String(), integrationID.String(), dailyCap).Scan(&n)
@@ -334,7 +332,7 @@ func (r *TicketCreatePolicyRepository) Reserve(ctx context.Context, tenantID, in
 func (r *TicketCreatePolicyRepository) Release(ctx context.Context, tenantID, integrationID shared.ID) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE ticket_create_daily SET created = created - 1
-		WHERE tenant_id = $1 AND integration_id = $2 AND day = `+utcToday+` AND created > 0`,
+		WHERE tenant_id = $1 AND integration_id = $2 AND day = `+sqlday.Today+` AND created > 0`,
 		tenantID.String(), integrationID.String())
 	if err != nil {
 		return fmt.Errorf("release ticket slot: %w", err)
@@ -345,7 +343,7 @@ func (r *TicketCreatePolicyRepository) Release(ctx context.Context, tenantID, in
 // PurgeDaily deletes counter rows older than olderThan.
 func (r *TicketCreatePolicyRepository) PurgeDaily(ctx context.Context, olderThan time.Duration) (int64, error) {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM ticket_create_daily
-		WHERE day < (now() AT TIME ZONE 'UTC')::date - make_interval(secs => $1)`, olderThan.Seconds())
+		WHERE day < `+sqlday.Today+` - make_interval(secs => $1)`, olderThan.Seconds())
 	if err != nil {
 		return 0, fmt.Errorf("purge ticket counters: %w", err)
 	}

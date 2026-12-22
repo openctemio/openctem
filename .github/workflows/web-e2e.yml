@@ -35,9 +35,10 @@ name: Web E2E
 # nightly and dispatch: all of them. Pull request: the @smoke set, or with
 # impact selection the changed files mapped to area tags with
 # web/e2e/impact-map.yml (the @smoke specs always run; a shared or unmapped
-# path runs everything; only docs and unit tests select nothing). The specs are split into 1 to 5 shards
+# path runs everything; only docs and unit tests select nothing). The specs are split into 1 to 14 shards
 # by their recorded durations (artifact `e2e-timings` of the last green
-# develop run, the median for a spec without one), longest first, and the
+# develop run, an estimate or the heaviest
+# spec's for one without), longest first, and the
 # every-page request budget check runs only when the @budget specs are
 # selected. Details: server/docs/development/ci-cd.md.
 #
@@ -47,7 +48,7 @@ name: Web E2E
 #            commits with the same inputs), by digest. `build` pulls them once
 #            and hands the shards one artifact, so no shard builds. A fork pull
 #            request builds them in `build` (bake, GitHub Actions layer cache).
-#   shards   Playwright runs the specs `plan` assigned to each shard (1 to 5)
+#   shards   Playwright runs the specs `plan` assigned to each shard (1 to 14)
 #            plus, when selected, one job for the every-page request budget
 #            check, each against its own stack; 25 minute cap each. The first
 #            failing shard cancels the others (matrix fail-fast, plus
@@ -59,8 +60,8 @@ name: Web E2E
 #            passes is "flaky": the `report` job lists these in the run summary.
 #   reports  each shard writes a blob report; `report` merges them into one HTML
 #            report (artifact `playwright-report`, failures only).
-# Wall time: build 3-11 min (warm/cold layer cache), shards about 6-8 min in
-# parallel (stack start, install, a quarter of the tests), merge about 1 min.
+# Wall time: build 3-11 min (warm/cold layer cache), shards about 10 min in
+# parallel (stack start, install, about 8 min of tests), merge about 1 min.
 
 on:
   schedule:
@@ -68,8 +69,11 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main, develop, next]
-    # labeled: adding `run-e2e` to a pull request starts the suite.
-    types: [opened, synchronize, reopened, labeled]
+    # Never `labeled`: GitHub judges the required check by the newest run of
+    # this workflow, so a run started by a label hides the real result, even
+    # when it does nothing. web-e2e-label.yml re-runs the suite for `run-e2e`
+    # and `ci:full`; the labels are read live (`labels` step, changed.sh).
+    types: [opened, synchronize, reopened]
   push:
     branches: [develop, next]
   merge_group:
@@ -100,6 +104,7 @@ jobs:
       web: ${{ steps.f.outputs.web }}
       api: ${{ steps.f.outputs.api }}
       suite: ${{ steps.suite.outputs.changed }}
+      run_e2e: ${{ steps.labels.outputs.run_e2e }}
       run: ${{ steps.decide.outputs.run == 'true' && (github.event_name == 'push' || steps.tree.outputs.verified != 'true') }}
       full: ${{ steps.f.outputs.full }}
       tree_note: ${{ steps.tree.outputs.note }}
@@ -129,6 +134,17 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: bash .github/scripts/changed.sh
+      # `run-e2e`, read live: a re-run (web-e2e-label.yml) keeps the event's old
+      # labels. changed.sh reads `ci:full` the same way.
+      - id: labels
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PAYLOAD: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          names="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '.[].name')" || names="$(jq -r '.[]' <<<"$PAYLOAD")"
+          if grep -qxF run-e2e <<<"$names"; then echo "run_e2e=true"; else echo "run_e2e=false"; fi >> "$GITHUB_OUTPUT"
       # Which part of the side changed (.github/scripts/scope.sh): only narrows
       # what changed.sh selected, e.g. a change to web/e2e/ alone runs no web
       # unit tests and builds no image, a CI file only the workflows that use it.
@@ -329,7 +345,7 @@ jobs:
           FULL: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.full == 'true' || startsWith(github.head_ref, 'release/')) }}
           # A pull request runs the smoke set; the run-e2e label or a changed
           # suite widens it to the specs the changed files map to.
-          IMPACT: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.suite == 'true' || contains(github.event.pull_request.labels.*.name, 'run-e2e')) }}
+          IMPACT: ${{ github.event_name == 'pull_request' && (needs.changes.outputs.suite == 'true' || needs.changes.outputs.run_e2e == 'true') }}
         run: |
           args=(plan --changed "$RUNNER_TEMP/changed.txt" --event "$EVENT")
           if [ "$FULL" = true ]; then args+=(--full); fi
@@ -445,17 +461,16 @@ jobs:
     # the tests call http://localhost, which on the self-hosted runner (Docker via
     # dind) is a different machine. Playwright's apt dependencies need sudo too.
     runs-on: ubuntu-latest
-    # Stack start, install and a seventh of the tests; no image build here.
-    # The heaviest shard took 21-24 min on green runs and now passes 25 once
-    # the lists hold seeded rows: 40 leaves room until `plan` re-balances on
-    # fresh durations (recorded only by green push runs).
-    timeout-minutes: 40
+    # Stack start, seed and install (about 2 minutes) and about 8 minutes of
+    # tests; no image build here. 25 leaves room for retries and for a spec that
+    # grew since the last green run recorded its duration.
+    timeout-minutes: 25
     strategy:
       # The first red shard cancels the rest on a pull request or in the queue:
       # the gate fails either way. A push (develop, next) and the nightly run
       # let every shard finish, so one report covers the whole suite.
       fail-fast: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
-      # From `plan`: one entry per shard (id 1..4, `files` = its specs) and,
+      # From `plan`: one entry per shard (id 1..14, `files` = its specs) and,
       # when @budget is selected, id 0 = the request budget check alone.
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
@@ -644,6 +659,7 @@ jobs:
   # It does not wait for `report`: the merged HTML report and the flaky list
   # are for people, so a report failure never fails the check and the queue
   # does not wait the extra minute for it.
+  # No `if:` that skips it: a skipped job still reports its name as passing.
   e2e-ok:
     name: E2E OK
     if: always()
