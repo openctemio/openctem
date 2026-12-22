@@ -1494,7 +1494,7 @@ func (r *CIRunRepository) RepostAsPublic(ctx context.Context, tenantID, assetID,
 		), batch AS (
 			SELECT id, pull_request, pipeline_id FROM last l
 			WHERE decoration_state = 'posted' AND visibility <> 'public'
-			  AND NOT EXISTS (SELECT 1 FROM ci_runs e WHERE e.id = $3 AND e.tenant_id = $1
+			  AND NOT EXISTS (SELECT 1 FROM ci_runs e WHERE e.id = $3 AND e.tenant_id = $1 AND e.repository_asset_id = $2
 				AND e.pull_request = l.pull_request AND e.pipeline_id IS NOT DISTINCT FROM l.pipeline_id)
 			ORDER BY created_at DESC, id LIMIT $4
 		), done AS (
