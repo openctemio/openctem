@@ -1,13 +1,12 @@
 'use client'
 
 /**
- * The emerging-threat triage queue (research/463): a strip of counts that
- * filter, one toolbar (state, search, filter panel, display), one compact row
+ * The emerging-threat triage queue: one row of tabs (does it affect us, can
+ * we not tell, is it closed), a strip of counts that filter, one toolbar (state, search, filter panel, display), one compact row
  * per threat ranked by the exploitation-weighted score, and a drawer with the
  * why and the actions. Server text (products) is rendered as plain text.
  */
 
-import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { useCallback, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -16,6 +15,8 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission } from '@/lib/permissions'
+import { formatDate } from '@/lib/app-locale'
+import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable } from '@/features/shared/components/data-table'
 import {
   DataTableRowActions,
@@ -42,15 +43,17 @@ import { RemovableFilterChip } from '@/features/shared/components/removable-filt
 import { setAlertState, useEmergingThreats, useRevalidateEmergingThreats } from '../api'
 import {
   LEVELS,
-  STATE_FILTERS,
+  THREAT_VIEWS,
+  VIEW_STATES,
   type AlertLevel,
-  type AlertTier,
+  type AlertState,
   type EmergingThreatSummary,
-  type StateFilter,
   type TargetState,
+  type ThreatView,
 } from '../types'
 import {
   AffectedCell,
+  CloseReason,
   ExploitBadges,
   LastChangeCell,
   LevelBadge,
@@ -63,7 +66,6 @@ import { useSearchQuery } from '@/hooks/use-search-query'
 import { replaceUrlSearch, useUrlParams, useUrlSettled } from '@/hooks/use-url-param'
 import { parseListQuery, writeListQuery, type ListQuery } from '../url-filters'
 
-const TIERS: AlertTier[] = ['confirmed', 'possible']
 const PANEL_ID = 'emerging-threat-filters'
 const detailHref = (id: string) => `/emerging-threats/${id}`
 
@@ -76,7 +78,7 @@ export function EmergingThreatsList() {
   const params = useUrlParams()
   const urlSettled = useUrlSettled()
   const query = useMemo(() => parseListQuery(params), [params])
-  const { level, state, tier, internetOnly, kevOnly } = query
+  const { view, level, state, internetOnly, kevOnly } = query
   const searchInput = query.search
   const search = useSearchQuery(searchInput).term
   const pagination = { pageIndex: query.page - 1, pageSize: query.perPage }
@@ -92,7 +94,6 @@ export function EmergingThreatsList() {
     replaceUrlSearch(writeListQuery(new URLSearchParams(window.location.search), next))
   }
   const setLevel = (v: AlertLevel | undefined) => update({ level: v })
-  const setTier = (v: AlertTier | undefined) => update({ tier: v })
   const setPagination = (p: { pageIndex: number; pageSize: number }) =>
     update(
       p.pageSize !== query.perPage
@@ -101,14 +102,14 @@ export function EmergingThreatsList() {
     )
 
   const { data, error, isLoading, mutate } = useEmergingThreats(
-    { level, state, tier, internetOnly, kevOnly, search, page: query.page, perPage: query.perPage },
+    { view, level, state, internetOnly, kevOnly, search, page: query.page, perPage: query.perPage },
     undefined,
     urlSettled
   )
   const rows = useMemo(() => data?.data ?? [], [data])
   const summary = data?.summary
 
-  // Every tile is a one-click filter of the list below (research/463 D2).
+  // Every tile is a one-click filter of the open tab's list, and counts it.
   const strip: MetricStripItem[] = [
     {
       key: 'immediate',
@@ -126,7 +127,7 @@ export function EmergingThreatsList() {
       value: summary?.new ?? 0,
       tone: 'warning',
       active: state === 'new',
-      onClick: () => update({ state: state === 'new' ? 'open' : 'new' }),
+      onClick: () => update({ state: state === 'new' ? undefined : 'new' }),
     },
     {
       key: 'digest',
@@ -157,10 +158,8 @@ export function EmergingThreatsList() {
   ]
 
   const levelLabel = (l: AlertLevel) => t(`emergingThreats.level.${l}`)
-  const tierLabel = (v: AlertTier) => t(`emergingThreats.tier.${v}`)
-  const activeCount = [level, tier, internetOnly, kevOnly].filter(Boolean).length
-  const clearPanel = () =>
-    update({ level: undefined, tier: undefined, internetOnly: false, kevOnly: false })
+  const activeCount = [level, internetOnly, kevOnly].filter(Boolean).length
+  const clearPanel = () => update({ level: undefined, internetOnly: false, kevOnly: false })
 
   const facetPanel = (
     <FacetPanel activeCount={activeCount} onClearAll={clearPanel}>
@@ -171,16 +170,6 @@ export function EmergingThreatsList() {
             label={levelLabel(l)}
             checked={level === l}
             onCheckedChange={(on) => setLevel(on ? l : undefined)}
-          />
-        ))}
-      </FacetSection>
-      <FacetSection title={t('emergingThreats.filter.tier')} selectedCount={tier ? 1 : 0}>
-        {TIERS.map((v) => (
-          <FacetOption
-            key={v}
-            label={tierLabel(v)}
-            checked={tier === v}
-            onCheckedChange={(on) => setTier(on ? v : undefined)}
           />
         ))}
       </FacetSection>
@@ -213,10 +202,6 @@ export function EmergingThreatsList() {
     level &&
       chip('level', t('emergingThreats.chip.level', undefined, { value: levelLabel(level) }), () =>
         setLevel(undefined)
-      ),
-    tier &&
-      chip('tier', t('emergingThreats.chip.tier', undefined, { value: tierLabel(tier) }), () =>
-        setTier(undefined)
       ),
     kevOnly && chip('kev', t('emergingThreats.chip.kev'), () => update({ kevOnly: false })),
     internetOnly &&
@@ -300,7 +285,7 @@ export function EmergingThreatsList() {
     [t, busyId, router, move]
   )
 
-  const columns = useMemo<ColumnDef<EmergingThreatSummary>[]>(
+  const allColumns = useMemo<ColumnDef<EmergingThreatSummary>[]>(
     () => [
       {
         id: 'vuln',
@@ -364,6 +349,24 @@ export function EmergingThreatsList() {
         ),
       },
       {
+        // Since when the organization knows: the date of the first match.
+        id: 'since',
+        header: t('emergingThreats.col.since'),
+        meta: { dropOrder: 5 },
+        cell: ({ row }) => <DateCell at={row.original.created_at} />,
+      },
+      {
+        id: 'reason',
+        header: t('emergingThreats.col.reason'),
+        cell: ({ row }) => <CloseReason alert={row.original} />,
+      },
+      {
+        id: 'closed',
+        header: t('emergingThreats.col.closed'),
+        meta: { dropOrder: 6 },
+        cell: ({ row }) => <DateCell at={row.original.closed_at} />,
+      },
+      {
         id: 'actions',
         header: '',
         enableHiding: false,
@@ -380,130 +383,143 @@ export function EmergingThreatsList() {
     ],
     [t, rowActions]
   )
+  // A closed threat needs no urgency: it says why and when it closed.
+  const columns = useMemo(() => {
+    const leftOut = view === 'closed' ? OPEN_COLUMNS : CLOSED_COLUMNS
+    return allColumns.filter((c) => !leftOut.includes(c.id ?? ''))
+  }, [allColumns, view])
 
-  const stateOptions = STATE_FILTERS.filter((s) => s !== 'open').map((s) => ({
-    value: s,
-    label: s === 'all' ? t('emergingThreats.filter.stateAll') : t(`emergingThreats.state.${s}`),
+  const stateOptions = VIEW_STATES[view].map((v) => ({
+    value: v,
+    label: t(`emergingThreats.state.${v}`),
   }))
-
-  const neverAny =
-    !isLoading &&
-    !error &&
-    rows.length === 0 &&
-    (summary?.open ?? 0) === 0 &&
-    !level &&
-    !tier &&
-    !internetOnly &&
-    !kevOnly &&
-    !searchInput &&
-    state === 'open'
+  const filtered = Boolean(level || state || internetOnly || kevOnly || searchInput)
+  const clearFilters = () =>
+    update({ level: undefined, state: undefined, internetOnly: false, kevOnly: false, search: '' })
+  const tabCount: Record<ThreatView, number | undefined> = {
+    affected: summary?.affected,
+    unsure: summary?.unsure,
+    closed: summary?.closed,
+  }
 
   return (
     <PageStack>
-      <MetricStrip
-        items={strip}
-        loading={isLoading && !data}
-        // A failed read has no counts: "—" with the reason, never zeros.
-        error={error && !data ? t('common.table.countUnavailable', 'Could not count') : undefined}
-        listFirst
-      />
-      {!neverAny && (
-        <ListTitleRow
-          title={t('emergingThreats.list.viewAll', 'All emerging threats')}
-          count={
-            <ListCount
-              total={data?.total ?? 0}
-              loading={!data}
-              label={t('emergingThreats.count', undefined, { count: data?.total ?? 0 })}
+      <Tabs
+        value={view}
+        // Another tab keeps no filter: its count says how many it lists.
+        onValueChange={(v) =>
+          update({
+            view: v as ThreatView,
+            level: undefined,
+            state: undefined,
+            internetOnly: false,
+            kevOnly: false,
+            search: '',
+          })
+        }
+      >
+        <TabsList aria-label={t('emergingThreats.tabs.label')}>
+          {THREAT_VIEWS.map((v) => (
+            <TabsTrigger key={v} value={v}>
+              {t(`emergingThreats.tabs.${v}`)}
+              <TabsCount value={tabCount[v] ?? null} />
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={view} className="flex flex-col gap-4">
+          {view !== 'closed' && (
+            <MetricStrip
+              items={strip}
+              loading={isLoading && !data}
+              // A failed read has no counts: "—" with the reason, never zeros.
+              error={
+                error && !data ? t('common.table.countUnavailable', 'Could not count') : undefined
+              }
+              listFirst
             />
-          }
-        />
-      )}
-
-      {neverAny ? (
-        <EmptyState
-          icon={Siren}
-          title={t('emergingThreats.empty.title')}
-          description={t('emergingThreats.empty.description')}
-          card
-        />
-      ) : (
-        <div className="flex items-start">
-          <FilterPanelSlot open={panelOpen} id={PANEL_ID} label={t('emergingThreats.filter.panel')}>
-            {facetPanel}
-          </FilterPanelSlot>
-          <div className="min-w-0 flex-1">
-            <DataTable
-              columns={columns}
-              data={rows}
-              showSearch={false}
-              search={{
-                value: searchInput,
-                onChange: (v: string) => update({ search: v }),
-                placeholder: t('emergingThreats.filter.searchPlaceholder'),
-                label: t('emergingThreats.filter.search'),
-              }}
-              filterToggle={{
-                open: panelOpen,
-                onToggle: () => setPanelOpen((o) => !o),
-                onOpenSheet: () => setSheetOpen(true),
-                activeCount,
-                controlsId: PANEL_ID,
-              }}
-              toolbarStart={
-                <FilterSelect<StateFilter>
-                  label={t('emergingThreats.filter.state')}
-                  value={state}
-                  allValue="open"
-                  allLabel={t('emergingThreats.filter.stateOpen')}
-                  options={stateOptions}
-                  onChange={(v) => update({ state: (v || 'open') as StateFilter })}
-                />
-              }
-              toolbarBelow={
-                chips.length > 0 ? (
-                  <FilterChipsRow
-                    label={t('emergingThreats.filter.active')}
-                    chips={chips}
-                    onClearAll={
-                      chips.length > 1
-                        ? () =>
-                            update({
-                              level: undefined,
-                              tier: undefined,
-                              kevOnly: false,
-                              internetOnly: false,
-                            })
-                        : undefined
-                    }
+          )}
+          <div className="flex items-start">
+            <FilterPanelSlot
+              open={panelOpen}
+              id={PANEL_ID}
+              label={t('emergingThreats.filter.panel')}
+            >
+              {facetPanel}
+            </FilterPanelSlot>
+            <div className="min-w-0 flex-1">
+              <DataTable
+                columns={columns}
+                data={rows}
+                showSearch={false}
+                search={{
+                  value: searchInput,
+                  onChange: (v: string) => update({ search: v }),
+                  placeholder: t('emergingThreats.filter.searchPlaceholder'),
+                  label: t('emergingThreats.filter.search'),
+                }}
+                filterToggle={{
+                  open: panelOpen,
+                  onToggle: () => setPanelOpen((o) => !o),
+                  onOpenSheet: () => setSheetOpen(true),
+                  activeCount,
+                  controlsId: PANEL_ID,
+                }}
+                toolbarStart={
+                  <FilterSelect<AlertState | ''>
+                    label={t('emergingThreats.filter.state')}
+                    value={state ?? ''}
+                    allValue=""
+                    allLabel={t('emergingThreats.filter.stateAll')}
+                    options={stateOptions}
+                    onChange={(v) => update({ state: v || undefined })}
                   />
-                ) : undefined
-              }
-              pinActions
-              isLoading={isLoading && !data}
-              errorState={
-                error ? (
-                  <ErrorState
-                    title={t('emergingThreats.loadError')}
-                    error={error}
-                    onRetry={() => void mutate()}
-                  />
-                ) : undefined
-              }
-              manualPagination
-              rowCount={data?.total ?? 0}
-              pageCount={data ? Math.max(1, data.total_pages) : 1}
-              pagination={pagination}
-              onPaginationChange={setPagination}
-              getRowId={(r) => r.id}
-              onRowClick={(r) => setOpenId(r.id)}
-              defaultDensity="compact"
-              emptyMessage={t('emergingThreats.empty.title')}
-              emptyDescription={t('emergingThreats.empty.description')}
-            />
+                }
+                toolbarBelow={
+                  chips.length > 0 ? (
+                    <FilterChipsRow
+                      label={t('emergingThreats.filter.active')}
+                      chips={chips}
+                      onClearAll={chips.length > 1 ? clearPanel : undefined}
+                    />
+                  ) : undefined
+                }
+                pinActions
+                isLoading={isLoading && !data}
+                errorState={
+                  error ? (
+                    <ErrorState
+                      title={t('emergingThreats.loadError')}
+                      error={error}
+                      onRetry={() => void mutate()}
+                    />
+                  ) : undefined
+                }
+                manualPagination
+                rowCount={data?.total ?? 0}
+                pageCount={data ? Math.max(1, data.total_pages) : 1}
+                pagination={pagination}
+                onPaginationChange={setPagination}
+                getRowId={(r) => r.id}
+                onRowClick={(r) => setOpenId(r.id)}
+                defaultDensity="compact"
+                isFiltered={filtered}
+                onClearFilters={clearFilters}
+                emptyState={{
+                  nothingYet: (
+                    <EmptyState
+                      icon={Siren}
+                      title={t(`emergingThreats.empty.${view}`)}
+                      description={t(`emergingThreats.empty.${view}Hint`)}
+                      card
+                    />
+                  ),
+                  noMatch: { title: t('emergingThreats.empty.noMatch') },
+                }}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        </TabsContent>
+      </Tabs>
 
       <FilterSheet
         open={sheetOpen}
@@ -516,5 +532,17 @@ export function EmergingThreatsList() {
 
       <EmergingThreatSheet alertId={openId} onClose={() => setOpenId(null)} />
     </PageStack>
+  )
+}
+
+/** The columns only an open or only a closed threat has. */
+const OPEN_COLUMNS = ['level', 'ets', 'state', 'event']
+const CLOSED_COLUMNS = ['reason', 'closed']
+
+function DateCell({ at }: { at: string | null }) {
+  return (
+    <span className="whitespace-nowrap text-sm tabular-nums">
+      {at ? formatDate(new Date(at)) : '—'}
+    </span>
   )
 }

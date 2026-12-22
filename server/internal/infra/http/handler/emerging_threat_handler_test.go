@@ -199,3 +199,34 @@ func TestEmergingSummary_ScoreAndPartsAgree(t *testing.T) {
 		t.Fatalf("detail without parts: %+v %s", d.ETSBreakdown, d.RecommendedAction)
 	}
 }
+
+// view chooses a tab; a state that contradicts it is refused.
+func TestEmergingThreatViewParams(t *testing.T) {
+	tenant := shared.NewID()
+	store := &fakeAlertStore{tenant: tenant, alert: threatalert.Alert{ID: shared.NewID(), TenantID: tenant}}
+	h := NewEmergingThreatHandler(threatalertapp.NewService(store, nil, logger.NewNop()), allowScope{}, logger.NewNop())
+	for _, tc := range []struct {
+		query  string
+		code   int
+		view   threatalert.View
+		states int
+	}{
+		{"", http.StatusOK, "", 3},
+		{"view=affected", http.StatusOK, threatalert.ViewAffected, 0},
+		{"view=affected&state=open", http.StatusOK, threatalert.ViewAffected, 0},
+		{"view=unsure&state=new", http.StatusOK, threatalert.ViewUnsure, 1},
+		{"view=closed", http.StatusOK, threatalert.ViewClosed, 0},
+		{"view=closed&state=not_affected", http.StatusOK, threatalert.ViewClosed, 1},
+		{"view=closed&state=new", http.StatusBadRequest, "", 0},
+		{"view=closed&state=open", http.StatusBadRequest, "", 0},
+		{"view=affected&state=resolved", http.StatusBadRequest, "", 0},
+		{"view=everything", http.StatusBadRequest, "", 0},
+	} {
+		store.lastFilter = threatalert.ListFilter{}
+		w := httptest.NewRecorder()
+		h.List(w, emergingReq(http.MethodGet, "/api/v1/emerging-threats?"+tc.query, "", tenant, ""))
+		if w.Code != tc.code || store.lastFilter.View != tc.view || len(store.lastFilter.States) != tc.states {
+			t.Errorf("%q: %d %+v, want %d view %q with %d states", tc.query, w.Code, store.lastFilter, tc.code, tc.view, tc.states)
+		}
+	}
+}

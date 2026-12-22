@@ -7,6 +7,7 @@ import { KevBadge } from '@/components/ui/kev-badge'
 import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatEpssScore } from '@/lib/epss'
+import { formatDate } from '@/lib/app-locale'
 import { Meter, type MeterTone } from '@/features/shared/components/meter'
 import { Clock, Crown, Eye, Globe, Zap, type LucideIcon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -79,6 +80,46 @@ export function StateBadge({ state }: { state: AlertState }) {
       value={state}
       label={t(`emergingThreats.state.${state}`, state)}
     />
+  )
+}
+
+/** Since when the organization knows of the threat, and when it closed. */
+export function KnownSince({ alert }: { alert: EmergingThreatSummary }) {
+  const { t } = useTranslation()
+  const day = (at: string) => formatDate(new Date(at))
+  return (
+    <span data-slot="known-since">
+      {alert.closed_at
+        ? t('emergingThreats.knownUntil', undefined, {
+            from: day(alert.created_at),
+            to: day(alert.closed_at),
+          })
+        : t('emergingThreats.knownSince', undefined, { date: day(alert.created_at) })}
+    </span>
+  )
+}
+
+/**
+ * Why a closed threat closed, in words: the reason the server recorded, or
+ * the reason a person gave for "not affected".
+ */
+export function CloseReason({ alert }: { alert: EmergingThreatSummary }) {
+  const { t } = useTranslation()
+  const { state, state_reason: reason } = alert
+  if (state === 'not_affected') {
+    return (
+      <span>
+        {t('emergingThreats.state.not_affected')}
+        {reason && `: ${t(`emergingThreats.notAffected.reasons.${reason}`, reason)}`}
+      </span>
+    )
+  }
+  return (
+    <span>
+      {reason
+        ? t(`emergingThreats.closedReason.${reason}`, reason)
+        : t('emergingThreats.state.resolved')}
+    </span>
   )
 }
 

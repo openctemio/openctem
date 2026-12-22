@@ -106,13 +106,13 @@ test(
     const list = await api(
       page,
       'GET',
-      '/api/v1/emerging-threats/?level=digest&state=all&per_page=1'
+      '/api/v1/emerging-threats/?view=affected&level=digest&state=new&per_page=1'
     )
     test.skip(list.status !== 200, 'emerging threats are not available for this organization')
-    await page.goto('/emerging-threats?level=digest&state=all')
+    await page.goto('/emerging-threats?level=digest&state=new')
     // The level reads as a priority ("This week"), shown as an active filter chip.
     await expect(page.getByText('Priority is This week')).toBeVisible({ timeout: 45_000 })
-    await expect(page.getByRole('button', { name: 'State: All states' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'State: New' })).toBeVisible()
     // A filter change (the Internet-facing tile) is written back to the address.
     await page
       .locator('[data-slot="metric-strip"]')

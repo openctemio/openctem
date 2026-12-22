@@ -390,13 +390,16 @@ func (r *FindingRepository) cveExposureIntel(ctx context.Context, tx *sql.Tx, q 
 	frows.Close()
 
 	scopeCond, scopeArgs := q.AssetScope("taa.asset_id", 3)
+	facts, factArgs, err := scopedFactsSQL(ctx, r.db, q.TenantID, scopeCond, scopeArgs, 3)
+	if err != nil {
+		return err
+	}
 	var alert vulnerability.CVEEmergingAlert
+	//nolint:gosec // G202: fixed SQL, the scope predicate binds its values
 	err = tx.QueryRowContext(ctx, `
-		SELECT ta.id, ta.state, ta.level, ta.tier FROM threat_alerts ta
-		WHERE ta.tenant_id = $1 AND ta.vuln_id = $2
-		  AND EXISTS (SELECT 1 FROM threat_alert_assets taa
-			WHERE taa.tenant_id = ta.tenant_id AND taa.alert_id = ta.id AND `+scopeCond+`)`,
-		append([]any{q.TenantID.String(), q.CVEID}, scopeArgs...)...).Scan(&alert.ID, &alert.State, &alert.Level, &alert.Tier)
+		SELECT a.id, a.state, vs.level, `+alertTierSQL+` FROM threat_alerts a `+facts+`
+		WHERE a.tenant_id = $1 AND a.vuln_id = $2 AND vc.n > 0`,
+		append([]any{q.TenantID.String(), q.CVEID}, factArgs...)...).Scan(&alert.ID, &alert.State, &alert.Level, &alert.Tier)
 	switch {
 	case err == nil:
 		out.Intel.Emerging = &alert
