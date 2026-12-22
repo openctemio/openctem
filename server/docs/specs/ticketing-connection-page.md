@@ -1,6 +1,6 @@
 # One page per ticketing connection says whether it works
 
-- Status: Draft
+- Status: Agreed
 - Design: none. How it works: [ticketing integration](../architecture/ticketing-integration.md)
 
 ## Problem
@@ -16,10 +16,19 @@ something that was not checked.
   Rights in the default project; Finding moves, ticket follows; Ticket moves, finding
   follows; Last ticket; Last problem. Each has a sentence and at most one button, its fix.
 - **R2.** The page has one state: Working, Needs attention, Not working, Disconnected.
-  Working needs a good login, no line with a problem and no refused ticket since the last
-  one that was created.
+  Working needs a login proven within the last 24 hours, no line with a problem and no
+  refused ticket since the last one that was created.
 - **R3.** What was not checked says so. When the login fails, the lines that need it say
   "Not checked, the login comes first".
+- **R9.** A login is proven by the newest of: a good connection test, a ticket the platform
+  created, an answer to reading changes. A refused login while reading counts against it,
+  whatever the test said before. A webhook message proves nothing about the login.
+- **R10.** An old proof is not a good sign. When the newest one is older than 24 hours, the
+  Login line says when it was last proven, with a neutral sign, and the state is Needs
+  attention with Check now. When a person who may manage opens the page then, it checks
+  once by itself.
+- **R11.** The list reads every connection's state in one request, with the same number of
+  database queries for one connection as for twenty.
 - **R4.** Last ticket names the ticket and the time. Last problem names the time, the
   project and the field as Jira calls it, never Jira's own text or an id.
 - **R5.** Check now runs the connection's own test and updates the lines in place.
@@ -41,11 +50,25 @@ something that was not checked.
 5. **Changes from Jira off but messages arrive** (R1): then the line says so and offers Turn on.
    - Given no default project, then the rights line says that a project must be chosen first, with a neutral
      sign: the connection test proves the login only.
-   - Given a right name the console does not know, then it is left out, and the line still says that a right
-     is missing.
+   - Given rights the console knows and one it does not, then the line names the known ones and ends with
+     "and one more right"; the unknown name is written to the server log. Given only an unknown one, then
+     the line says that a right is missing, and never shows a good sign.
+   - Given changes are on, then the line says which way they arrive (read every 2 minutes, or by webhook) and
+     when Jira last answered.
+   - Given reading stopped, or it never answered although it should have, then the line is a problem and the
+     state is Needs attention. It is never neutral.
+   - Given reading says that the login was refused, although the last test was good, then Login is the problem
+     and the state is Not working.
 6. **Nothing yet** (R1): given no ticket so far, then Last ticket says "None yet" with a neutral sign.
 7. **Check now** (R5): then the button is busy, lines keep their place, the time changes, and a second
    press does nothing.
+   - Given the newest proof is 25 hours old and a person who may manage opens the page, then one check runs by
+     itself and the lines show its result; opening it again within 24 hours of a good result runs none.
+   - Given the same and a reader, then no check runs, the Login line says when it was last proven, and the state
+     is Needs attention.
+   - Given the last test is a month old and a ticket was created an hour ago, then the login is good and no
+     check runs. The same with reading that answered 2 minutes ago.
+   - Given the automatic check fails, then the page shows the failure and does not try again by itself.
 8. **Reader** (R7): then the page opens without buttons that change something, and the API refuses the change.
 9. **Findings out of scope** (R4): given the last ticket belongs to a finding the person may not see,
    then the ticket is named without a link to the finding or its title.
@@ -67,12 +90,17 @@ something that was not checked.
 
 - Migration: one index on `ticket_links (tenant_id, integration_id, created_at DESC)`, built concurrently.
 - Existing data: unchanged.
-- Size: the page reads one connection; the newest link comes from the index.
+- Size: one query for the state of all connections of an organization, plus one for the mappings and one for
+  the route table on the page of one connection. The newest link comes from the index.
+- Load on Jira: the automatic check is one test per connection and day at most, because a good result counts as
+  a proof for 24 hours and a failed one is not old but a problem.
 
 ## Interface
 
-`GET /api/v1/integrations/{id}/ticketing-status`: `state`, `checked_at`, `lines[]` (`id`, `result` of good,
-problem, not_checked, none or off, `code`, `params`), `last_ticket`, `last_problem`, `projects[]`. The words are the
+`GET /api/v1/integrations/ticketing-status` for the list: `state`, `lines[]` and the times, per connection.
+`GET /api/v1/integrations/{id}/ticketing-status`: the same for one, with `projects[]`. In both: `state`,
+`login_proven_at`, `check_due` (the newest proof is too old), `lines[]` (`id`, `result` of good,
+problem, neutral, waiting or off, `code`, `params`), `last_ticket`, `last_problem`. The words are the
 console's, from the codes.
 
 Where each line comes from:
