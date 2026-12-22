@@ -3,6 +3,15 @@
 Full CI reference: `server/docs/development/ci-cd.md`. Procedures: the
 `pr-checklist`, `merge-queue` and `release` skills.
 
+## Spec first
+
+- A feature or a behaviour change starts with a spec in `server/docs/specs/`,
+  agreed by a maintainer before the feature code is written. When one is needed,
+  and the template: `server/docs/specs/README.md`.
+- The spec lands with the first PR. Each PR body names the requirements it
+  delivers, and the spec lists the test for each one.
+- When the work shows that the spec is wrong, change it in the same PR.
+
 ## Branches and commits
 
 - Branch from the latest `origin/develop` (`git checkout -b <branch>
