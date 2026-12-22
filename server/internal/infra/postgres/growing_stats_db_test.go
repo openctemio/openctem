@@ -142,3 +142,24 @@ func TestGrowingStatsNeverFailTheImport_DB(t *testing.T) {
 	mustExec(t, db, `DROP FUNCTION refresh_growing_table_stats()`)
 	store(0)
 }
+
+// The statistics are looked at once per 250 new findings, however they arrive:
+// not for every small report, and not never.
+func TestDueForGrowingStats(t *testing.T) {
+	r := &FindingRepository{}
+	looks := 0
+	for range 100 {
+		if r.dueForGrowingStats(28) {
+			looks++
+		}
+	}
+	if looks != 11 { // every 9th report of 28
+		t.Errorf("100 reports of 28 findings: %d looks, want 11", looks)
+	}
+	if r.dueForGrowingStats(0) {
+		t.Error("a report without new findings looks at the statistics")
+	}
+	if !r.dueForGrowingStats(500) {
+		t.Error("a batch of 500 does not look at the statistics")
+	}
+}

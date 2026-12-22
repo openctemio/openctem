@@ -220,7 +220,7 @@ only once a minute.
 
 `refresh_growing_table_stats()` (migration of the same name) runs `ANALYZE` on `findings` when it has grown fourfold
 since its last statistics and is between 256 KB and 32 MB, about 500 to 60,000 findings. New statistics make every
-connection plan again. `FindingRepository.CreateBatchWithResult` calls it after a batch that stored something, in a
+connection plan again. `FindingRepository.CreateBatchWithResult` calls it once per 250 stored findings, in a
 transaction of its own with a statement limit of 3 s. One import at a time refreshes; another skips it, and so does one
 that would wait more than 200 ms for the table. A failure is logged and never fails the import.
 

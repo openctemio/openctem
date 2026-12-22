@@ -13,6 +13,20 @@ import (
 // or autovacuum does it.
 const growingStatsTimeout = 3 * time.Second
 
+// growingStatsEvery is how many new findings are stored between two looks at
+// the statistics: a small report costs no statement of its own, and many small
+// ones in a row still get there.
+const growingStatsEvery = 250
+
+// dueForGrowingStats counts created new findings and answers whether it is
+// time to look at the statistics. One caller gets the yes.
+func (r *FindingRepository) dueForGrowingStats(created int) bool {
+	if created == 0 || r.storedSinceStats.Add(int64(created)) < growingStatsEvery {
+		return false
+	}
+	return r.storedSinceStats.Swap(0) >= growingStatsEvery
+}
+
 // growingStatsNoRight logs once per process that the refresh cannot work.
 var growingStatsNoRight sync.Once
 
