@@ -99,7 +99,7 @@ func TestConnectionEndsWithTheMembership(t *testing.T) {
 			user := h.member(h.tenant, "member", "findings:read")
 			h.join(h.other, user.String(), "member")
 			var mid string
-			if err := h.db.QueryRow(`SELECT id FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`, h.tenant, user.String()).Scan(&mid); err != nil {
+			if err := h.db.QueryRowContext(ctx, `SELECT id FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`, h.tenant, user.String()).Scan(&mid); err != nil {
 				t.Fatal(err)
 			}
 			actx := auditapp.AuditContext{TenantID: h.tenant, ActorID: owner.String()}
@@ -124,7 +124,7 @@ func TestConnectionEndsWithTheMembership(t *testing.T) {
 				t.Error("a code approved before the membership ended was redeemed after coming back")
 			}
 			var reason string
-			if err := h.db.QueryRow(`SELECT COALESCE(revoked_reason, '') FROM mcp_oauth_grants
+			if err := h.db.QueryRowContext(ctx, `SELECT COALESCE(revoked_reason, '') FROM mcp_oauth_grants
 				WHERE tenant_id = $1 AND user_id = $2`, h.tenant, user.String()).Scan(&reason); err != nil || reason != "membership" {
 				t.Errorf("revoked reason %q (%v), want membership", reason, err)
 			}
