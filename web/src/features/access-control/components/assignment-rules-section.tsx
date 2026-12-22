@@ -631,7 +631,10 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
                   }
                 />
                 <p className="text-xs text-muted-foreground">
-                  {t('org.assignmentRules.priorityHint', 'Lower numbers have higher priority')}
+                  {t(
+                    'org.assignmentRules.priorityHint',
+                    'Rules with a higher number are checked first'
+                  )}
                 </p>
               </div>
 

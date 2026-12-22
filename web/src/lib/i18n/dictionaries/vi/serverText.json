@@ -77,7 +77,7 @@
   "serverText.coverage.action.quota_exhausted": "Sẽ tiếp tục lúc 00:00 UTC; thêm sensor riêng của bạn để quét nhiều hơn.",
   "serverText.coverage.action.sensor_offline": "Khởi động sensor, hoặc chờ đến khi nó kết nối lại.",
   "serverText.coverage.action.sensor_outdated": "Cập nhật sensor lên phiên bản tối thiểu mà công cụ cần.",
-  "serverText.coverage.action.switched_off": "Bật dò đường dẫn trong cài đặt phạm vi để chạy.",
+  "serverText.coverage.action.switched_off": "Dò đường dẫn đang tắt. Chủ sở hữu bật bằng PUT /api/v1/scope/settings với path_discovery đặt là true.",
   "serverText.coverage.action.tool_missing": "Thêm công cụ vào một sensor (Cài đặt > Quét > Công cụ có hướng dẫn).",
   "serverText.coverage.action.tool_not_allowed": "Cho phép công cụ trong quyền cấp hoặc chính sách cục bộ của sensor.",
   "serverText.coverage.action.unreachable": "Kiểm tra xem có sensor nào trong mạng của mục tiêu kết nối được tới chúng không, hoặc loại bỏ các tài sản không còn nữa.",

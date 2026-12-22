@@ -1,6 +1,7 @@
 package coverage
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -196,6 +197,20 @@ func TestActionFor_EveryReadinessReason(t *testing.T) {
 		}
 		if ReadinessText(r) == r {
 			t.Errorf("%s has no text", r)
+		}
+	}
+}
+
+// The console has no switch for path discovery: the action may not send an
+// owner to one. It names the API setting that does exist.
+func TestActionFor_SwitchedOffNamesTheAPISetting(t *testing.T) {
+	a := ActionFor(AlertCondition{Capability: CapabilityEnumerateWebPaths, Kind: AlertReadiness, Reason: ReadySwitchedOff})
+	if strings.Contains(a.Text, "scope settings to run it") {
+		t.Fatalf("action points to a console switch that does not exist: %q", a.Text)
+	}
+	for _, want := range []string{"path_discovery", "/api/v1/scope/settings"} {
+		if !strings.Contains(a.Text, want) {
+			t.Fatalf("action %q does not name %q", a.Text, want)
 		}
 	}
 }
