@@ -208,7 +208,6 @@ func TestAITriage_RepeatedSecretIsRemoved(t *testing.T) {
 	// An unescaped quote breaks the JSON: the answer is refused and logged.
 	_, _, row, logs = run(` "` + secret)
 	require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
-	require.Contains(t, logs, "content_preview")
 	require.NotContains(t, logs, secret)
 }
 

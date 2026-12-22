@@ -41,7 +41,8 @@ let one connection have the real data, and every other connection keeps masking.
 - **R11.** No secret value that was sent comes back out: not in an answer, a
   comment, a stored analysis, a raw response or a log line. A model that repeats
   one gets it replaced by `[REDACTED]`. The masking preview never shows one. A log
-  line of a masked organization shows placeholders, never the values behind them.
+  line of a masked organization shows placeholders, never the values behind them;
+  with real data on, no text of an answer is logged.
 - **R12.** Text shaped like one of our placeholders is escaped in every setting,
   so imported text cannot pass for one.
 - **R7.** The permission belongs to one provider and address. Changing the
@@ -158,5 +159,5 @@ let one connection have the real data, and every other connection keeps masking.
 | R10 | `TestAITriage_MasksForTheConnectionInUse`, `TestAIExecutor_RealDataForTheOwnModel_DB`, `TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB`, `TestRealData_BoundToTheConnectionInHand` |
 | R11 | `TestAITriage_RepeatedSecretIsRemoved`, `TestAIExecutor_RealDataForTheOwnModel_DB` |
 | R8, scenario 19 | `TestAIRealData_TurningOffWins_DB` |
-| R11, log line | `TestAITriage_UnreadableAnswerIsLoggedMasked` |
+| R11, log line | `TestAITriage_UnreadableAnswerIsLoggedMasked`, `TestAITriage_UnreadableRealAnswerIsNotLogged` |
 | R8, scenario 18 | with the assistant, whichever of the two lands second |

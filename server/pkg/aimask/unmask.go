@@ -75,11 +75,6 @@ func (u *Unmasker) Unmask(text string) (string, []UnknownToken) {
 	return removeSecrets(out, u.sent), unknown
 }
 
-// RemoveSent takes the secret values the model was given out of text and
-// leaves everything else as the model wrote it, placeholders included: for a
-// log line, which must not hold real values.
-func (u *Unmasker) RemoveSent(text string) string { return removeSecrets(text, u.sent) }
-
 // UnmaskStrict is Unmask for a typed field that must hold real values: any
 // unknown token is an error and nothing is returned.
 func (u *Unmasker) UnmaskStrict(text string) (string, error) {

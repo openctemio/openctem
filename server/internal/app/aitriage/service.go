@@ -782,20 +782,23 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	analysis, err := s.outputValidator.ValidateAndSanitize(content)
 	if err != nil {
 		// SECURITY: Log detailed error internally, store a fixed code.
-		// Log first 500 chars of content for debugging (truncate for safety)
-		// after taking out any secret value the model was given. Placeholders
-		// stay placeholders: a log line never holds the real values.
-		contentPreview := masker.Unmasker().RemoveSent(llmResp.Content)
-		if len(contentPreview) > 500 {
-			contentPreview = contentPreview[:500] + "...[truncated]"
-		}
-		s.logger.Error("failed to validate LLM response",
+		fields := []any{
 			"error", err,
 			"result_id", resultID.String(),
 			"finish_reason", llmResp.FinishReason,
 			"content_length", len(llmResp.Content),
-			"content_preview", contentPreview,
-		)
+		}
+		// The first 500 chars of the answer help to debug it. They are the
+		// model's own text, placeholders included, so a masked run shows no
+		// real values. With real data on the answer holds them: no preview.
+		if !masker.Policy().Real {
+			contentPreview := llmResp.Content
+			if len(contentPreview) > 500 {
+				contentPreview = contentPreview[:500] + "...[truncated]"
+			}
+			fields = append(fields, "content_preview", contentPreview)
+		}
+		s.logger.Error("failed to validate LLM response", fields...)
 		return s.failTriage(ctx, result, FailInvalidResponse)
 	}
 
