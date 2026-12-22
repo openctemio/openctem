@@ -61,7 +61,6 @@ import {
   ShieldX,
   Clock,
   Activity,
-  ArrowRightLeft,
   BarChart3,
   MoreHorizontal,
   Radar,
@@ -71,7 +70,7 @@ import {
 import { toast } from 'sonner'
 import { formatRelative } from '@/lib/format-date'
 import { EntityActivity } from '@/features/activity/components/entity-activity'
-import type { ActivityItem } from '@/features/activity/types'
+import { exposureHistoryItems } from '@/features/exposures/lib/history'
 import { useTenant } from '@/context/tenant-provider'
 import { exportToCsv, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { fetchAllPages } from '@/lib/api/fetch-all-pages'
@@ -1143,44 +1142,4 @@ function ExposureDetailSheet({
       </DetailSections>
     </DetailSheet>
   )
-}
-
-// ============================================
-// STATE HISTORY -> ACTIVITY ITEMS
-// ============================================
-
-function stateWords(state: string, t: Translate) {
-  return t(`exposures.state.${state}`, state.replace(/_/g, ' '))
-}
-
-/** State history rows as the shared ActivityPanel's events (text only). */
-function exposureHistoryItems(
-  history: import('@/lib/api/exposure-types').ExposureStateHistory[],
-  t: Translate
-): ActivityItem[] {
-  return history.map((h) => ({
-    kind: 'event',
-    id: h.id,
-    at: h.created_at,
-    actor: h.changed_by_user
-      ? {
-          id: h.changed_by_user.id,
-          name:
-            h.changed_by_user.name ||
-            h.changed_by_user.email ||
-            t('exposures.history.someone', 'Someone'),
-          kind: 'user',
-        }
-      : { name: t('exposures.history.system', 'System'), kind: 'system' },
-    icon: ArrowRightLeft,
-    // An entry that keeps the state records something else: its reason says what.
-    summary:
-      h.previous_state === h.new_state
-        ? t('exposures.history.noted', 'added a note')
-        : t('exposures.history.changedState', 'changed state {from} → {to}', {
-            from: stateWords(h.previous_state, t),
-            to: stateWords(h.new_state, t),
-          }),
-    detail: h.reason ? `“${h.reason}”` : undefined,
-  }))
 }

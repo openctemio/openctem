@@ -38,8 +38,9 @@ const (
 )
 
 // dueSoonNote is the history entry of the second announcement of an expiry. It
-// is also how the alerter knows that it already sent one.
-const dueSoonNote = "7 days or less left: the severity is now high."
+// is also how the alerter knows that it already sent one. The console
+// translates this text (web/src/features/exposures/lib/history.ts).
+const dueSoonNote = "Alert sent: 7 days or less left"
 
 // easmDigestNamespace derives the digest's aggregate id from tenant and due
 // date, so one tenant has one pending digest per day.
@@ -279,7 +280,8 @@ func alertMetadata(r easmAlertRow, reason easmalert.Reason, throttled bool) map[
 const dueSoonQuiet = 35 * 24 * time.Hour
 
 // AnnounceDueSoonInTx announces the tenant's exposures with the given ids a
-// second time (easmalert.DueSoon), unless one went out within dueSoonQuiet.
+// second time (easmalert.DueSoon), unless one went out within dueSoonQuiet or
+// their asset is deleted or not the tenant's, which is never announced.
 // The history entry it writes tells people, and remembers it. The caller
 // holds the exposure rows locked.
 func (a *EASMAlerter) AnnounceDueSoonInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []string) error {
@@ -291,6 +293,8 @@ func (a *EASMAlerter) AnnounceDueSoonInTx(ctx context.Context, tx *sql.Tx, tenan
 		SELECT gen_random_uuid(), e.id, e.state, e.state, NULL, $3, now()
 		FROM exposure_events e
 		WHERE e.tenant_id = $1 AND e.id = ANY($2::uuid[]) AND e.state IN `+exposure.OpenStatesSQL+`
+		  AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.tenant_id = $1 AND a.id = e.asset_id AND a.deleted_at IS NOT NULL)`+
+		notRejectedFor("e.asset_id")+`
 		  AND NOT EXISTS (SELECT 1 FROM exposure_state_history h
 		        WHERE h.exposure_event_id = e.id AND h.reason = $3 AND h.created_at > $4)
 		RETURNING exposure_event_id`, tenantID.String(), pq.Array(ids), dueSoonNote, a.now().Add(-dueSoonQuiet))

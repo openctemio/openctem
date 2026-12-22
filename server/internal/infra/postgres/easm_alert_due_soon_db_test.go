@@ -124,7 +124,7 @@ func TestEASMAlerts_DueSoon(t *testing.T) {
 					WHERE e.tenant_id = $1 AND h.reason = $2 AND h.previous_state = h.new_state AND h.changed_by IS NULL`, tn.String(), dueSoonNote).Scan(&history); err != nil {
 					t.Fatal(err)
 				}
-				if want := strings.Count(got, "due_soon"); c.name != "rejected asset" && history != want {
+				if want := strings.Count(got, "due_soon"); history != want {
 					t.Fatalf("history entries %d, want %d", history, want)
 				}
 			})

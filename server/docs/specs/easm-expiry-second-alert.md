@@ -53,7 +53,7 @@ raise the severity of its own organization's exposure only, which it already can
 ## Interface
 
 - Alert reason `due_soon`; title "7 days or less left: example.com expires on 2027-03-08".
-- The exposure's activity shows the entry "7 days or less left: the severity is now high."
+- The exposure's activity shows the entry "Alert sent: 7 days or less left".
 - No new setting. The weekly digest is unchanged: it lists new exposures.
 
 ## Out of scope
