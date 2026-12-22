@@ -5,7 +5,8 @@ name: Tool Pin Freshness
 # with their newest stable releases, and open or update ONE issue titled
 # "Tool pins to bump". The workflow only reads and writes issues; it opens no
 # pull request, so a bump is made by a person or an agent and CI runs on it.
-# When every pin is current the issue is closed.
+# When every pin is current the issue is closed. A pin that cannot be checked is
+# listed in the issue and fails the run at its end.
 #
 # Scheduled runs use the default branch's copy of this file (main), so the
 # schedule starts once a release has brought it there; run it by hand any time.
@@ -48,7 +49,9 @@ jobs:
           case "$rc" in
             0) echo "outdated=false" >> "$GITHUB_OUTPUT" ;;
             10) echo "outdated=true" >> "$GITHUB_OUTPUT" ;;
-            *) exit "$rc" ;; # a pin that cannot be found or an API error fails the run
+            # A pin could not be checked: report it with the others, then fail below.
+            20) echo "outdated=true" >> "$GITHUB_OUTPUT"; echo "unchecked=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$rc" ;;
           esac
 
       - name: Open, update or close the issue
@@ -73,3 +76,9 @@ jobs:
           else
             echo "Every pin is current; no issue to open."
           fi
+
+      - name: Every pin was checked
+        if: steps.check.outputs.unchecked == 'true'
+        run: |
+          echo "::error::A pin could not be checked; see the issue \"Tool pins to bump\"."
+          exit 1

@@ -59,20 +59,56 @@ done
 case "$out" in *'`v2.0.0`'*) echo "FAIL: the major cap was ignored"; fails=$((fails + 1));; *) echo "ok: major cap";; esac
 [ -s "$tmp/report.md" ] && echo "ok: report file written" || { echo "FAIL: report file"; fails=$((fails + 1)); }
 
-# A pin that cannot be found is an error, never a pass.
+# A repository that cannot be read does not hide the others.
+cat >"$tmp/fixture.json" <<'EOF'
+{"acme/lint": null, "acme/check": ["2025.2.0"], "acme/tool": ["v1.7.7"]}
+EOF
+set +e
+out="$(run --report "$tmp/unread.md" 2>&1)"; rc=$?
+set -e
+check "an unreadable repository exits 20" 20 "$rc"
+for want in '`2025.2.0`' 'Not checked' 'lint: the versions of acme/lint could not be read'; do
+  if grep -qF "$want" "$tmp/unread.md" 2>/dev/null; then echo "ok: report has $want"; else echo "FAIL: report lacks $want"; fails=$((fails + 1)); fi
+done
+
+# The API refuses the job's token for this repository: the tags are read
+# without a token.
+mkdir "$tmp/bin"
+cat >"$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh: refused" >&2; exit 1
+EOF
+cat >"$tmp/bin/git" <<'EOF'
+#!/usr/bin/env bash
+[ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || { echo "a token was passed" >&2; exit 1; }
+printf 'aaa\trefs/tags/v1.64.8\nbbb\trefs/tags/v1.70.0\nccc\trefs/tags/v1.71.0-rc.1\nddd\trefs/tags/2025.1.1\neee\trefs/tags/v1.7.7\n'
+EOF
+chmod +x "$tmp/bin/gh" "$tmp/bin/git"
+set +e
+out="$(GH_TOKEN=x PATH="$tmp/bin:$PATH" python3 "$script" --manifest "$tmp/pins.tsv" --root "$tmp" 2>&1)"; rc=$?
+set -e
+check "the fallback reads the tags" 10 "$rc"
+case "$out" in *'`v1.70.0`'*) echo "ok: newest stable tag";; *) echo "FAIL: fallback: $out"; fails=$((fails + 1));; esac
+
+# A pin that cannot be found is an error, never a pass, and hides nothing.
+cat >"$tmp/fixture.json" <<'EOF'
+{"acme/lint": ["v1.65.0"], "acme/check": ["2025.1.1"], "acme/tool": ["v1.7.7"]}
+EOF
 sed -i 's/TOOL_VERSION/RENAMED_VERSION/' "$tmp/ci.yml"
 set +e
 out="$(run 2>&1)"; rc=$?
 set -e
-check "a missing pin exits 1" 1 "$rc"
-case "$out" in *"no pin matches"*) echo "ok: missing pin message";; *) echo "FAIL: message: $out"; fails=$((fails + 1));; esac
+check "a missing pin exits 20" 20 "$rc"
+for want in "no pin matches" '`v1.65.0`'; do
+  case "$out" in *"$want"*) echo "ok: missing pin report has $want";; *) echo "FAIL: message: $out"; fails=$((fails + 1));; esac
+done
 
 # The real manifest parses and every non-optional pin is found.
 printf '{}' >"$tmp/real.json"
 set +e
 out="$(TOOL_PINS_FIXTURE="$tmp/real.json" python3 "$script" 2>&1)"; rc=$?
 set -e
-case "$out" in *"no stable upstream version found"*) echo "ok: the real manifest resolved every pin";; *) echo "FAIL: real manifest: $out"; fails=$((fails + 1));; esac
+case "$out" in *"no pin matches"* | *"does not exist"* | *"is not a version"*) echo "FAIL: real manifest: $out"; fails=$((fails + 1));; *"no stable upstream version found"*) echo "ok: the real manifest resolved every pin";; *) echo "FAIL: real manifest: $out"; fails=$((fails + 1));; esac
 
 [ "$fails" -eq 0 ] || { echo "$fails failure(s)"; exit 1; }
 echo "tool-pins self-test passed"
