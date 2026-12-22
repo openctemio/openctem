@@ -52,8 +52,12 @@ tells the administrator which button and which field, never Jira's own text.
 - **R6. A refusal is explained, not retried for ever.** When Jira refuses a
   button, the ticket link shows the button's name and the field's name, and an
   advice; Jira's text is never shown or stored (it is logged at debug level only).
-  The state is retried a bounded number of times and then marked as needing a
-  person; it is never lost silently.
+  A move is tried at most three times, with the existing back-off and the
+  tracker's Retry-After. Before a retry the issue's status is read: if the
+  button already took effect, the move is recorded as done and nothing is
+  pressed again. A refusal by a validator or by separation of duties is not
+  retried at all. After the last try the state is marked as needing a person;
+  it is never lost silently.
 - **R7. Rules the account cannot meet.** A refusal because the same account
   already pressed another button ("separation of duties") is named as such, says
   to let a person press one of the two buttons or to exempt the account's role on
@@ -157,13 +161,6 @@ tells the administrator which button and which field, never Jira's own text.
 - Seeing validators and conditions that Jira's workflow description does not
   list.
 - Moving an issue to another project (a different change).
-
-## Open questions
-
-| Question | Answer |
-|---|---|
-| Values built from a retest: which facts may be used by default? | Proposal: the check's kind, its time and the retest or person, no scanner output. |
-| How many retries before "needs a person"? | Proposal: 3, with the existing back-off. |
 
 ## Tests
 
