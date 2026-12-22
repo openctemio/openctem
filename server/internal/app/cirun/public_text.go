@@ -99,3 +99,6 @@ func (v *Verdict) withheldCount() int {
 	}
 	return n
 }
+
+// JobUpload is an upload's result as the run's own job gets it.
+func JobUpload(_ *cirun.Run, res *UploadResult) *UploadResult { return res }

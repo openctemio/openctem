@@ -298,3 +298,34 @@ func TestRepositoryBecomesPublic(t *testing.T) {
 		t.Fatal("a closed pull request was written to")
 	}
 }
+
+// The job of a public repository learns that a result is decided, so it
+// treats it as before, but not how: an accepted risk is a problem nobody
+// fixed.
+func TestJobUploadOfAPublicRepository(t *testing.T) {
+	at := time.Now()
+	res := &UploadResult{FindingsCreated: 3, KnownTotal: 2, Known: []cirun.KnownFinding{
+		{Index: 0, Decision: cirun.DecisionAccepted, FindingID: "f-1", ExpiresAt: &at, URL: "https://console.example/findings/f-1"},
+		{Index: 4, Decision: cirun.DecisionSuppressed, FindingID: "f-2", RuleName: "Legacy payment module", URL: "https://console.example/findings/f-2"}}}
+	before, _ := json.Marshal(res)
+	for _, visibility := range []string{"public", ""} {
+		got := JobUpload(&cirun.Run{Visibility: visibility}, res)
+		b, _ := json.Marshal(got)
+		wantNone(t, "job upload", string(b), "accepted", "suppressed", "Legacy payment module", "f-1", "f-2", "expires_at")
+		if len(got.Known) != 2 || got.Known[0].Index != 0 || got.Known[1].Index != 4 || got.Known[0].Decision == "" ||
+			got.KnownTotal != 2 || got.FindingsCreated != 3 {
+			t.Fatalf("job upload changed: %s", b)
+		}
+	}
+	for _, visibility := range []string{"private", "internal"} {
+		if b, _ := json.Marshal(JobUpload(&cirun.Run{Visibility: visibility}, res)); string(b) != string(before) {
+			t.Fatalf("%s: %s", visibility, b)
+		}
+	}
+	if after, _ := json.Marshal(res); string(after) != string(before) {
+		t.Fatal("the stored result was changed")
+	}
+	if JobUpload(&cirun.Run{}, nil) != nil {
+		t.Fatal("an upload without a result got one")
+	}
+}
