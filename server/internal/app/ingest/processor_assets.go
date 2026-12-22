@@ -1817,6 +1817,12 @@ func (p *AssetProcessor) buildPropertiesFromCTIS(ctisAsset *ctis.Asset) map[stri
 			continue
 		}
 
+		// A network scanner's host check is evidence of one scan, kept in
+		// va_host_checks (va_evidence.go), never an attribute of the asset.
+		if k == vaHostCheckProperty {
+			continue
+		}
+
 		// Validate key length
 		if len(k) > 100 {
 			continue
