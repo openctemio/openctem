@@ -182,7 +182,7 @@ export function CampaignList() {
         id: 'window',
         header: t('campaigns.columns.window', 'Window'),
         enableSorting: false,
-        meta: { kind: 'text', label: t('campaigns.columns.window', 'Window') },
+        meta: { kind: 'status', label: t('campaigns.columns.window', 'Window') },
         cell: ({ row }) => <CampaignWindow campaign={row.original} />,
       },
       {
