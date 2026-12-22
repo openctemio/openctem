@@ -48,12 +48,26 @@ prints how to sign in. Details are in [Deploying](#deploying) below. Documentati
 
 ## How it fits together
 
-![How OpenCTEM fits together: users and tools reach a gateway on your server, the gateway routes to the web apps and the API server, the API server uses PostgreSQL, Redis and a signer with no network, and sensors near your assets connect out, run signed jobs and scan your assets](docs/assets/readme/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg">
+  <img alt="How OpenCTEM fits together: people, AI assistants and tools reach a gateway on your server; the gateway routes to the web apps and the API server, which uses PostgreSQL, Redis and a signer without network access; AI triage and AI agents use a language model you choose; sensors near your assets connect out, run signed jobs and scan your assets" src="docs/assets/readme/architecture-light.svg">
+</picture>
 
 The platform runs on one server. Sensors run near the assets you want to test and connect out
 to the platform, so the platform needs no route into your networks. Each job a sensor runs is
-signed by the signer, a separate process with no network access. More detail:
-[architecture overview](server/docs/architecture/overview.md).
+signed by the signer, a separate process with no network access.
+
+AI is optional and off until you turn it on. It comes in three parts:
+
+- **AI triage and AI agents** explain and sort findings, and can ask for a retest or a decision.
+  They never approve, close or change settings: a person does.
+- **A language model you choose** does the thinking: a provider with your own key, or a model you
+  run yourself. Secrets are masked before anything is sent.
+- **AI assistants** such as Claude can connect to the platform's MCP server. They see only what the
+  person who connects them may see.
+
+More detail: [architecture overview](server/docs/architecture/overview.md) and
+[AI analysis](server/docs/architecture/ai-analysis.md).
 
 ## What is in this repository
 
@@ -81,16 +95,12 @@ Released separately, in their own repositories:
 The monorepo was formed on 2026-10-02
 ([RFC-020](server/docs/rfcs/RFC-020-api-ui-monorepo.md)):
 
-- **`openctemio/api` → this repository.** It was renamed, so its issues, pull
-  requests, releases (v0.1.x–v0.8.0) and old links carry over and redirect here.
-  Its Go code moved to `server/`; the module path is now
+- **`openctemio/api` → `server/`.** Its Go code moved here; the module path is now
   `github.com/openctemio/openctem/server`.
-- **`openctemio/ui` → `web/`.** Its full history was imported under `web/`, and
-  [openctemio/ui](https://github.com/openctemio/ui) is archived (read-only); its
-  old releases stay there. Cite its PRs as `openctemio/ui#NNN`: a bare `#NNN`
-  means this repository.
-- **`ui/vX.Y.Z` tags** are the ui repository's tags, imported for history only.
-  They release nothing; only `vX.Y.Z` tags do (see [Releases](#releases)).
+- **`openctemio/ui` → `web/`**, with its history.
+- **This repository was created on 2026-12-22** with the full commit history. Issues, pull requests
+  and releases before that date stay in the former repository, which is not public. Numbers in the
+  changelog and in commit messages from before v0.35.1 refer to it, not to this one.
 - **Images** moved from `ghcr.io/openctemio/api` / `ui` to `openctem-api` / `openctem-web` at v0.9.0. The server image is `openctem-server` from v0.23.0;
   `openctem-api` and `api` keep their v0.22.x and earlier tags and receive no new ones.
 - `openctemio/agent` had already become [openctemio/sensor](https://github.com/openctemio/sensor) (RFC-023).
