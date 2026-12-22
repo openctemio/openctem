@@ -354,8 +354,9 @@ func validReceiptSegment(s string) bool {
 //   - /api/v1/api-keys, /api/v1/scim-tokens, /api/v1/service-accounts: a key
 //     must not list, mint or revoke credentials (it could otherwise extend
 //     its own life, or mint one for a service account).
-//   - /api/v1/me, /api/v1/notifications, /api/v1/ws: the signed-in user's own
-//     surface (permissions bootstrap, inbox, websocket).
+//   - /api/v1/me, /api/v1/notifications, /api/v1/ws, /api/v1/assistant: the
+//     signed-in user's own surface (permissions bootstrap, inbox, websocket,
+//     assistant conversations).
 //   - /api/v1/platform: platform scanning as the signed-in organization sees
 //     it in the console; automation has no use for it.
 //   - /api/v1/users: account management, including /users/{id}/roles.
@@ -373,6 +374,7 @@ var apiKeyDeniedPrefixes = []string{ //nolint:gochecknoglobals // fixed policy t
 	"/api/v1/service-accounts",
 	"/api/v1/me",
 	"/api/v1/notifications",
+	"/api/v1/assistant",
 	"/api/v1/ws",
 	"/api/v1/platform",
 	"/api/v1/users",

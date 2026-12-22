@@ -59,6 +59,7 @@ ai_agent_owners.user_id
 ai_agents.attested_by
 ai_agents.created_by
 ai_agents.pause_reason
+ai_assistant_messages.sent_prompt
 ai_knowledge_chunks.search
 ai_knowledge_documents.created_by
 ai_knowledge_documents.decided_at

@@ -96,6 +96,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/actscope"
 	"github.com/openctemio/openctem/server/internal/app/assetdiscovery"
 	assetfreshnessapp "github.com/openctemio/openctem/server/internal/app/assetfreshness"
+	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/internal/app/attack"
 	"github.com/openctemio/openctem/server/internal/app/auth/domainverify"
 	bountyprogramapp "github.com/openctemio/openctem/server/internal/app/bountyprogram"
@@ -1152,6 +1153,8 @@ type Services struct {
 	ScanGovernance *scangovapp.Service
 	// The request-access queue (sign-up closed, requests allowed).
 	AccessRequest *accessrequestapp.Service
+	// AssistantConversations is each person's assistant conversations.
+	AssistantConversations *assistantapp.ConversationService
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
 	// Plans and limits.
@@ -2217,6 +2220,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		s.AssistantConversations = assistantapp.NewConversationService(repos.AIAssistant, s.Audit, log)
 		if s.Tenant != nil {
 			s.TenantAI.SetLooseningNotifier(s.Tenant)
 		}
