@@ -30,8 +30,11 @@ import (
 	"github.com/lib/pq"
 )
 
-// organizationLockKey is the lock's key; %s is the organization id.
-const organizationLockKey = `hashtextextended('organization_delete:' || %s::text, 0)`
+// Both statements take the same lock: its key is written the same way in each.
+const (
+	lockOrganizationSQL = `SELECT pg_advisory_xact_lock(hashtextextended('organization_delete:' || $1::text, 0))`
+	tryShareSQL         = `pg_try_advisory_xact_lock_shared(hashtextextended('organization_delete:' || t.id::text, 0))`
+)
 
 // The asset work queues.
 const (
@@ -46,7 +49,7 @@ var organizationQueues = []string{assetPortQueue, assetDomainQueue, "dash_dirty_
 // lockOrganizationForDelete waits for the batches that process the
 // organization and keeps new ones out until tx ends.
 func lockOrganizationForDelete(ctx context.Context, tx *sql.Tx, tenantID string) error {
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(`+fmt.Sprintf(organizationLockKey, "$1")+`)`, tenantID); err != nil {
+	if _, err := tx.ExecContext(ctx, lockOrganizationSQL, tenantID); err != nil {
 		return fmt.Errorf("lock organization for deletion: %w", err)
 	}
 	return nil
@@ -58,7 +61,7 @@ func shareOrganizations(ctx context.Context, tx *sql.Tx, tenantIDs []string) ([]
 	var got pq.StringArray
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE(array_agg(l.id) FILTER (WHERE l.ok), '{}')
-		FROM (SELECT t.id, pg_try_advisory_xact_lock_shared(`+fmt.Sprintf(organizationLockKey, "t.id")+`) AS ok
+		FROM (SELECT t.id, `+tryShareSQL+` AS ok
 		      FROM unnest($1::text[]) AS t(id) OFFSET 0) l`, pq.Array(tenantIDs)).Scan(&got); err != nil {
 		return nil, fmt.Errorf("share organizations: %w", err)
 	}
