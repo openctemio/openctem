@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	appjira "github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -84,9 +86,13 @@ func (a clientAdapter) ListProjects(ctx context.Context) ([]appjira.ProjectRef, 
 
 func (a clientAdapter) SiteURL() string { return a.c.SiteURL() }
 
-func (a clientAdapter) SearchIssues(ctx context.Context, text string, max int) ([]appjira.IssueRef, error) {
-	issues, err := a.c.SearchIssues(ctx, text, max)
+func (a clientAdapter) SearchIssues(ctx context.Context, text string, projects []string, max int) ([]appjira.IssueRef, error) {
+	issues, err := a.c.SearchIssues(ctx, text, projects, max)
 	if err != nil {
+		var rl *RateLimitedError
+		if errors.As(err, &rl) {
+			return nil, &httpsec.UpstreamStatusError{Provider: "jira", Status: http.StatusTooManyRequests}
+		}
 		return nil, err
 	}
 	refs := make([]appjira.IssueRef, 0, len(issues))
