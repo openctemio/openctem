@@ -214,7 +214,18 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 `provider_timeout`, `provider_unavailable`, `content_blocked`,
 `input_too_large`, `invalid_response`, `empty_response`, `budget_exhausted`,
 `budget_unavailable`, `token_limit_exceeded`, `enqueue_failed`,
-`stuck_timeout`, `finding_not_available`.
+`stuck_timeout`, `finding_not_available`, `answer_cut`,
+`model_not_available`, `platform_model_not_available`.
+
+An answer that stopped at the token limit (`answer_cut`) or that the provider
+declined (`content_blocked`) is no verdict: nothing of its text is stored or
+applied, also when it reads as whole. Its tokens count toward the monthly limit.
+
+When the provider does not have the configured model, the failure names it
+(`llm_model`) and says who changes it: the organization's owner or administrator
+in Settings > AI (`model_not_available`), or the platform administrator
+(`platform_model_not_available`). The setting itself is never changed. The
+connection test in Settings > AI answers `model_not_available` as well.
 
 ## Retries
 

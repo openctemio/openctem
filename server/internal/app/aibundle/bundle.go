@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -109,6 +110,31 @@ type Bundle struct {
 	InjectionSuspected bool
 	// Masker holds the mapping; it never leaves the platform.
 	Masker *aimask.Masker
+}
+
+// FindQuote looks for a quote in the one field or excerpt its reference names
+// ("bundle:<field>", "kb:<n>"), as the model saw it: masked. It returns the
+// text of the field at that place.
+func (bd *Bundle) FindQuote(ref, quote string) (string, bool) {
+	value := ""
+	if name, ok := strings.CutPrefix(ref, "bundle:"); ok {
+		for _, f := range bd.Fields {
+			if string(f.Name) == name {
+				value = f.Value
+			}
+		}
+	} else if n, ok := strings.CutPrefix(ref, "kb:"); ok {
+		for _, k := range bd.Knowledge {
+			if strconv.Itoa(k.Ordinal) == n {
+				value = k.Title + "\n" + k.Body
+			}
+		}
+	}
+	start, end, ok := aidom.FindQuote(value, quote)
+	if !ok {
+		return "", false
+	}
+	return value[start:end], true
 }
 
 // Builder builds bundles under the organization's AI egress policy.

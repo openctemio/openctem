@@ -177,6 +177,8 @@ describe('LoginForm two-factor step', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // Also drops answers a failed test left unused, so it fails alone.
+    loginAction.mockReset()
     mockUseTenantSSOProviders.mockReturnValue({
       data: undefined,
     } as ReturnType<typeof useTenantSSOProviders>)
@@ -220,7 +222,11 @@ describe('LoginForm two-factor step', () => {
       .mockResolvedValueOnce({ success: false, error: 'Invalid email or password' })
     const user = await signIn()
     expect(await screen.findByTestId('turnstile')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    // The check can show a moment before the button is active again; a click
+    // in between is lost.
+    const submit = screen.getByRole('button', { name: /sign in/i })
+    await waitFor(() => expect(submit).toBeEnabled())
+    await user.click(submit)
     await waitFor(() =>
       expect(loginAction).toHaveBeenLastCalledWith(
         expect.objectContaining({ captchaToken: 'turnstile-token' })
