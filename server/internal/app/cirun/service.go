@@ -1227,6 +1227,7 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	if err := ScopeReport(report, run); err != nil {
 		return nil, err
 	}
+	kept := withholdInventory(report, run)
 	if claimedFull && s.protectedPushRun(ctx, run) {
 		// A whole-repository scan of a protected branch is trusted for
 		// that branch only: it may mark that branch's occurrences fixed.
@@ -1236,6 +1237,7 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	if err != nil {
 		return nil, err
 	}
+	out.KeptPackages = kept
 	// A report that was not a trusted full scan, or that dropped an item,
 	// keeps the whole run from closing findings (coverage_close.go). Fail
 	// closed: the upload is retried when the count cannot be written.
@@ -1287,6 +1289,7 @@ func (s *Service) auditUpload(ctx context.Context, run *cirun.Run, report *ctis.
 			len(report.Findings), nonEmptyPrefix(" from ", tool))).
 		WithMetadata("findings", len(report.Findings)).
 		WithMetadata("findings_sighted", len(out.SightedFingerprints)).
+		WithMetadata("packages_kept_on_run", out.KeptPackages.Total).
 		WithMetadata("tool", tool).
 		WithMetadata("commit_sha", run.CommitSHA).
 		WithMetadata("pipeline_run_id", run.ExternalRunID).

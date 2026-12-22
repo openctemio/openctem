@@ -260,9 +260,21 @@ func (o *Output) DroppedItems() bool {
 		o.AssetsOverCap > 0 || len(o.Errors) > 0 || o.ReceiptFailed || o.BranchOccurrencesFailed
 }
 
+// KeptPackages are the packages of a CI upload that stay on its run because
+// the run may not write the repository's package list.
+type KeptPackages struct {
+	// Total counts them; PURLs lists them without duplicates, capped.
+	Total int
+	PURLs []string
+	// Note says why, in plain words.
+	Note string
+}
+
 // Output represents the result of ingestion.
 type Output struct {
 	ReportID string `json:"report_id"`
+	// KeptPackages is set by the CI upload path (cirun), never by Ingest.
+	KeptPackages KeptPackages `json:"-"`
 	// ReceiptID is the receipt the ingest was recorded on ("" when the
 	// receipt could not be written; the ingest itself stands).
 	ReceiptID string `json:"receipt_id,omitempty"`
