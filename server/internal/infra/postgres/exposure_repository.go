@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -804,6 +805,14 @@ func (r *ExposureRepository) buildWhereClause(filter exposure.Filter) (string, [
 		conditions = append(conditions, fmt.Sprintf("asset_id = $%d", argIndex))
 		args = append(args, *filter.AssetID)
 		argIndex++
+	}
+
+	outOfScope := filter.OutOfScope
+	if outOfScope == "" && (filter.AssetID == nil || *filter.AssetID == "") {
+		outOfScope = scopedom.OutOfScopeExclude
+	}
+	if cond, ok := scopedom.OutOfScopeFilterSQL("exposure_events.asset_out_of_scope")[outOfScope]; ok && outOfScope != scopedom.OutOfScopeInclude {
+		conditions = append(conditions, cond)
 	}
 
 	if len(filter.EventTypes) > 0 {

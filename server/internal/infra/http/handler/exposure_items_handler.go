@@ -122,6 +122,7 @@ func (h *ExposureHandler) writeItemsErr(w http.ResponseWriter, err error) {
 // @Param  asset_type_not  query  []string  false  "asset type: none of (comma list)"  collectionFormat(csv)
 // @Param  asset_monitoring_state  query  []string  false  "asset monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  asset_monitoring_state_not  query  []string  false  "asset monitoring state: none of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
+// @Param  out_of_scope  query  string  false  "exposures of out-of-scope assets (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  primary  query  boolean  false  "primary equals"
 // @Param  severity_overridden  query  boolean  false  "severity overridden equals"
 // @Param  first_seen_gte  query  string  false  "first seen at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -204,6 +205,7 @@ func (h *ExposureHandler) ListItems(w http.ResponseWriter, r *http.Request) {
 // @Param  asset_type_not  query  []string  false  "asset type: none of (comma list)"  collectionFormat(csv)
 // @Param  asset_monitoring_state  query  []string  false  "asset monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  asset_monitoring_state_not  query  []string  false  "asset monitoring state: none of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
+// @Param  out_of_scope  query  string  false  "exposures of out-of-scope assets (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  primary  query  boolean  false  "primary equals"
 // @Param  severity_overridden  query  boolean  false  "severity overridden equals"
 // @Param  first_seen_gte  query  string  false  "first seen at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -265,6 +267,7 @@ func (h *ExposureHandler) ItemStats(w http.ResponseWriter, r *http.Request) {
 // @Param  asset_type_not  query  []string  false  "asset type: none of (comma list)"  collectionFormat(csv)
 // @Param  asset_monitoring_state  query  []string  false  "asset monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  asset_monitoring_state_not  query  []string  false  "asset monitoring state: none of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
+// @Param  out_of_scope  query  string  false  "exposures of out-of-scope assets (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  primary  query  boolean  false  "primary equals"
 // @Param  severity_overridden  query  boolean  false  "severity overridden equals"
 // @Param  first_seen_gte  query  string  false  "first seen at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"

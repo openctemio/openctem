@@ -252,7 +252,7 @@ func (r *EASMSummaryRepository) exposureCounts(ctx context.Context, tenantID sha
 		SELECT e.severity, e.event_type, count(*)
 		FROM exposure_events e
 		WHERE e.tenant_id = $1 AND e.state IN ('active', 'in_progress') AND e.event_type = ANY($2)
-		  AND `+notOfDeletedAssetSQL("e.asset_id")+notRejectedFor("e.asset_id")+sc+`
+		  AND NOT e.asset_out_of_scope AND `+notOfDeletedAssetSQL("e.asset_id")+notRejectedFor("e.asset_id")+sc+`
 		GROUP BY 1, 2`, args...)
 	if err != nil {
 		return fmt.Errorf("easm exposures: %w", err)
@@ -283,7 +283,7 @@ func (r *EASMSummaryRepository) topRisks(ctx context.Context, tenantID shared.ID
 			FROM exposure_events e
 			LEFT JOIN assets a ON a.id = e.asset_id AND a.tenant_id = e.tenant_id
 			WHERE e.tenant_id = $1 AND e.state IN ('active', 'in_progress') AND e.event_type = ANY($2)
-			  AND e.severity IN ('critical', 'high', 'medium')
+			  AND e.severity IN ('critical', 'high', 'medium') AND NOT e.asset_out_of_scope
 			  AND (a.id IS NULL OR a.deleted_at IS NULL)`+notRejectedFor("e.asset_id")+sc+`
 		)
 		SELECT (array_agg(o.id ORDER BY o.last_seen_at DESC, o.id DESC))[1],

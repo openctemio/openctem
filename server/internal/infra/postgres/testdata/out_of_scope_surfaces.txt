@@ -86,13 +86,10 @@ internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.OpenE
 internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.Registrations	the open records of domains a check is about, so it can close them
 internal/infra/postgres/easm_alert_repository.go:EASMAlerter.AnnounceDueSoonInTx	pending: notifications and alerts
 internal/infra/postgres/easm_alert_repository.go:EASMAlerter.load	pending: notifications and alerts
-internal/infra/postgres/easm_change_repository.go:changeUnion	pending: exposures and related objects
-internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.HostCertificateTrouble	pending: exposures and related objects
-internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.OpenDanglingCNAMEs	pending: exposures and related objects
+internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.HostCertificateTrouble	the certificate problems of one host a check is about
+internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.OpenDanglingCNAMEs	the open records of assets a check is about, so it can close them
 internal/infra/postgres/easm_exposure_hygiene.go:resolveOpenExposuresTx	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/easm_exposure_writer.go:readPriorSightings	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/easm_summary_repository.go:EASMSummaryRepository.exposureCounts	pending: exposures and related objects
-internal/infra/postgres/easm_summary_repository.go:EASMSummaryRepository.topRisks	pending: exposures and related objects
 internal/infra/postgres/edge_source_records.go:FindingRepository.MarkEdgeSourceGone	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/epss_history.go:recordEPSSHistory	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/exploration_controller_repository.go:ExplorationControllerRepository.MatchState	pending: work queues, scores and asset counts
@@ -103,14 +100,14 @@ internal/infra/postgres/exploration_trigger_repository.go:ExplorationTriggerRepo
 internal/infra/postgres/exploration_trigger_repository.go:ExplorationTriggerRepository.GoneWithOpenFindings	pending: work queues, scores and asset counts
 internal/infra/postgres/exploration_trigger_repository.go:ExplorationTriggerRepository.UnconfirmedCriticalMatches	pending: work queues, scores and asset counts
 internal/infra/postgres/exposure_disposition_repository.go:ExposureDispositionRepository.Create	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/exposure_items_repository.go:exposureItemsFrom	pending: exposures and related objects
-internal/infra/postgres/exposure_repository.go:ExposureRepository.Count	pending: exposures and related objects
-internal/infra/postgres/exposure_repository.go:ExposureRepository.CountByStateAndSeverity	pending: exposures and related objects
-internal/infra/postgres/exposure_repository.go:ExposureRepository.Delete	pending: exposures and related objects
-internal/infra/postgres/exposure_repository.go:ExposureRepository.ExistsByFingerprint	pending: exposures and related objects
-internal/infra/postgres/exposure_repository.go:ExposureRepository.List	pending: exposures and related objects
-internal/infra/postgres/exposure_repository.go:ExposureRepository.Stats	pending: exposures and related objects
-internal/infra/postgres/exposure_repository.go:ExposureRepository.selectQuery	pending: exposures and related objects
+internal/infra/postgres/exposure_items_repository.go:exposureItemsFrom	the FROM of the exposure items view; its compiled filter has the default (exposure.WithItemDefaults)
+internal/infra/postgres/exposure_repository.go:ExposureRepository.Count	filter from buildWhereClause, which has the default
+internal/infra/postgres/exposure_repository.go:ExposureRepository.CountByStateAndSeverity	filter from buildWhereClause, which has the default
+internal/infra/postgres/exposure_repository.go:ExposureRepository.Delete	one exposure by id
+internal/infra/postgres/exposure_repository.go:ExposureRepository.ExistsByFingerprint	whether an exposure is stored already
+internal/infra/postgres/exposure_repository.go:ExposureRepository.List	filter from buildWhereClause, which has the default
+internal/infra/postgres/exposure_repository.go:ExposureRepository.Stats	filter from buildWhereClause, which has the default
+internal/infra/postgres/exposure_repository.go:ExposureRepository.selectQuery	the columns of one exposure; the caller's filter chooses the rows
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.ExpireStaleRequests	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.ListDue	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_acceptance_expiry.go:FindingAcceptanceExpiryRepository.endAcceptance	a decision on a named finding; its asset's scope does not change it

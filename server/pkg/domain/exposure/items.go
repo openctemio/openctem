@@ -15,11 +15,13 @@ package exposure
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -150,6 +152,9 @@ var ItemFields = filterspec.MustRegistry(filterspec.Registry{
 	filterspec.Field{Name: "asset_type", Type: filterspec.TypeString, Ops: itemInNotIn, SQL: "a.asset_type", Nullable: true},
 	filterspec.Field{Name: "asset_monitoring_state", Type: filterspec.TypeEnum, Enum: monitoringStates(), Ops: itemInNotIn,
 		SQL: MonitoringStateSQL, Nullable: true},
+	filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: itemBoolEq, SQL: "e.id",
+		Doc:           "exposures of out-of-scope assets (exclude by default)",
+		EnumTemplates: scope.OutOfScopeFilterSQL("e.asset_out_of_scope")},
 	filterspec.Field{Name: "primary", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "a.id",
 		BoolTemplate: "(a.id IS NOT NULL AND " + asset.PrimarySQL("a") + ")"},
 	filterspec.Field{Name: "severity_overridden", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "e.severity_overridden_at",
@@ -157,3 +162,35 @@ var ItemFields = filterspec.MustRegistry(filterspec.Registry{
 	filterspec.Field{Name: "first_seen", Type: filterspec.TypeTime, Ops: itemTimeOps, SQL: "e.first_seen_at", Sortable: true},
 	filterspec.Field{Name: "last_seen", Type: filterspec.TypeTime, Ops: itemTimeOps, SQL: "e.last_seen_at", Sortable: true},
 )
+
+// WithItemDefaults returns spec without the exposures of assets that are out
+// of scope, unless the filter asks for them: out_of_scope itself, explicit
+// ids, one asset, or a monitoring state that means it. spec is not changed.
+func WithItemDefaults(spec *filterspec.Spec) *filterspec.Spec {
+	if spec == nil {
+		spec = &filterspec.Spec{}
+	}
+	for _, l := range spec.Leaves() {
+		in := l.Op == filterspec.OpIn || l.Op == filterspec.OpEq
+		switch l.Field {
+		case scope.OutOfScopeFilter:
+			return spec
+		case "id", "asset_id":
+			if in {
+				return spec
+			}
+		case "asset_monitoring_state":
+			if in && (slices.Contains(l.Values, any(string(asset.MonitoringIrrelevant))) ||
+				slices.Contains(l.Values, any(string(asset.MonitoringOutOfScope)))) {
+				return spec
+			}
+		}
+	}
+	def := &filterspec.Node{Leaf: &filterspec.Leaf{Field: scope.OutOfScopeFilter, Op: filterspec.OpEq, Values: []any{scope.OutOfScopeExclude}}}
+	out := *spec
+	out.Root = def
+	if spec.Root != nil {
+		out.Root = &filterspec.Node{All: []*filterspec.Node{spec.Root, def}}
+	}
+	return &out
+}

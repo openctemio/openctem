@@ -13,6 +13,7 @@ state behind that. The decisions are in [RFC-054 §23](../rfcs/RFC-054-scope-mod
 | Findings list, stats, groups, quick views, CVE views, export and query language; console switch, badge and notes | Shipped |
 | Findings figures of dashboards, the executive summary, program and cycle metrics, risk snapshots | Shipped |
 | Asset inventory, its counts and the query language | Shipped |
+| Asset figures of dashboards and the attack surface; exposures | Shipped |
 | SLA clocks, notifications, work queues, gate, related objects | Planned |
 
 Until SLA clocks honour the flag, the deadlines of findings on hidden assets keep running.
@@ -98,6 +99,8 @@ everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 | `GET /assets`, its document search, `/networks`, `/attention/summary`, saved views, MCP `list_assets` | `assetlist.WithAssetDefaults` adds `out_of_scope=exclude`; see below |
 | `GET /assets/stats` | `out_of_scope`, `exclude` by default, so a count equals the list it opens |
 | Asset figures of dashboards, the executive summary, program and cycle metrics, new daily risk snapshots, the attack surface overview, its score and attack paths | hidden assets left out. A stored day is never recomputed, so a trend may step on the day of the upgrade |
+| `GET /exposures`, `/exposures/stats`, `GET /attack-surface/exposures` with `/stats` and `/assets`; the attack surface page's open exposures, top risks and changes | `out_of_scope=exclude` by default (`exposure.WithItemDefaults`, `ExposureRepository.buildWhereClause`); one asset's own list always shows them |
+| Exposure items page | the same, when the monitoring filter does not leave them out already |
 | `GET /assets/overview`, `/facets`, `/technologies` | hidden assets left out |
 | Query language, `assets` | a default filter, as for `findings` |
 | Inventory page | the same; the reason, or "Do not scan", stands beside the name; with a search on, "1 match is out of scope" |

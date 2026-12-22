@@ -34,7 +34,7 @@ func (s *ExposureService) compileItems(ctx context.Context, c ItemsCaller, spec 
 	if err != nil {
 		return nil, err
 	}
-	return filterspec.CompileFrom(spec, exposuredom.ItemFields, a, exposuredom.ItemFilterFirstArg)
+	return filterspec.CompileFrom(exposuredom.WithItemDefaults(spec), exposuredom.ItemFields, a, exposuredom.ItemFilterFirstArg)
 }
 
 // ListItems lists one page of the view. scanned is the tenant's

@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/credential"
 	"github.com/openctemio/openctem/server/pkg/domain/ctemid"
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -455,6 +456,7 @@ func (h *ExposureHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // @Param        state       query     []string false "Filter by states (active, in_progress, resolved, accepted, false_positive)"
 // @Param        category    query     []string false "Filter by display categories (exposed_ports, web_interfaces, exposed_apis, ai_services, web_application, ssl_tls, certificates, hijackable_subdomains, email_security, cloud_storage, code_repositories, credentials_data, dns, lookalike_domains, identity, other)"
 // @Param        search      query     string  false  "Search term"
+// @Param        out_of_scope  query     string  false  "Exposures of out-of-scope assets: exclude (default), only or include"  Enums(exclude, only, include)
 // @Param        page        query     int     false  "Page number" default(1)
 // @Param        per_page    query     int     false  "Items per page" default(20)
 // @Success      200  {object}  ListResponse[ExposureResponse]
@@ -475,6 +477,7 @@ func (h *ExposureHandler) List(w http.ResponseWriter, r *http.Request) {
 
 		AssetID:         query.Get("asset_id"),
 		Search:          query.Get("search"),
+		OutOfScope:      query.Get(scopedom.OutOfScopeFilter),
 		FirstSeenAfter:  parseQueryInt64(query.Get("first_seen_after"), 0),
 		FirstSeenBefore: parseQueryInt64(query.Get("first_seen_before"), 0),
 		LastSeenAfter:   parseQueryInt64(query.Get("last_seen_after"), 0),

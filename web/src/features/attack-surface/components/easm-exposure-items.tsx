@@ -48,6 +48,7 @@ import {
   type MetricStripItem,
 } from '@/features/shared'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
+import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import {
   APPROVE_REQUIRED_REASON,
@@ -530,6 +531,7 @@ export function EASMExposureItems() {
       monitoring: DEFAULT_MONITORING_PARAM,
       primary: '',
       asset: '',
+      out_of_scope: '',
       view: 'list',
     },
   })
@@ -544,6 +546,7 @@ export function EASMExposureItems() {
         monitoring: urlFilters.monitoring,
         primary: urlFilters.primary,
         asset: urlFilters.asset,
+        out_of_scope: urlFilters.out_of_scope,
       }),
     [searchTerm, urlFilters]
   )
@@ -551,6 +554,13 @@ export function EASMExposureItems() {
   const list = useExposureItems(filters, page, sort, view === 'list')
   const groups = useExposureAssetGroups(filters, page, view === 'assets')
   const stats = useExposureItemStats(filters)
+  // How many the list leaves out: the same filters, out of scope only.
+  const scopeView = filters.outOfScope ?? 'exclude'
+  const hiddenStats = useExposureItemStats(
+    { ...filters, outOfScope: 'only' },
+    scopeView === 'exclude' && !filters.assetId
+  )
+  const outOfScopeHidden = scopeView === 'exclude' ? hiddenStats.data?.total : undefined
   const [exporting, setExporting] = useState(false)
   const [action, setAction] = useState<{
     row: ExposureItemRow
@@ -756,8 +766,16 @@ export function EASMExposureItems() {
     </>
   )
   const toolbarBelow =
-    chips.length > 0 ? (
+    chips.length > 0 || scopeView !== 'exclude' || outOfScopeHidden ? (
       <FilterChipsRow
+        leading={
+          <OutOfScopeChip
+            view={scopeView}
+            hiddenCount={outOfScopeHidden}
+            searching={Boolean(searchTerm)}
+            onChange={(v) => setFilter('out_of_scope', v === 'exclude' ? '' : v)}
+          />
+        }
         label={t('attackSurface.exposures.activeFilters', 'Active filters')}
         chips={chips}
         onClearAll={

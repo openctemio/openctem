@@ -174,16 +174,16 @@ func TestRiskSnapshot_LeavesOutOfScopeOut_DB(t *testing.T) {
 	if _, err := NewRiskSnapshotController(db, logger.NewNop()).Reconcile(ctx); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
-	want := fmt.Sprint(1, 40.0, 40.0, 1, 100.0)
+	want := fmt.Sprint(1, 40.0, 40.0, 1, 1, 100.0)
 	for name, id := range map[string]shared.ID{"without hidden assets": plain, "with hidden assets": hiding} {
-		var n, open int
+		var n, open, active int
 		var avg, top, owned float64
 		if err := db.QueryRowContext(ctx, `SELECT count(*) OVER (), risk_score_avg,
-			risk_score_max, findings_open, asset_ownership_pct FROM risk_snapshots WHERE tenant_id = $1`,
-			id.String()).Scan(&n, &avg, &top, &open, &owned); err != nil {
+			risk_score_max, findings_open, exposures_active, asset_ownership_pct FROM risk_snapshots WHERE tenant_id = $1`,
+			id.String()).Scan(&n, &avg, &top, &open, &active, &owned); err != nil {
 			t.Fatal(err)
 		}
-		if got := fmt.Sprint(n, avg, top, open, owned); got != want {
+		if got := fmt.Sprint(n, avg, top, open, active, owned); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
 		}
 	}

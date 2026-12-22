@@ -13,6 +13,11 @@ import {
   type ExposureSeverity,
   type ExposureState,
 } from '@/lib/api/exposure-types'
+import {
+  OUT_OF_SCOPE_PARAM,
+  outOfScopeView,
+  type OutOfScopeView,
+} from '@/features/shared/lib/out-of-scope'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { isMonitoringState, type MonitoringState } from '@/features/assets/lib/monitoring-state'
 
@@ -79,6 +84,8 @@ export interface ExposureItemFilters {
   monitoring?: MonitoringState
   primaryOnly?: boolean
   assetId?: string
+  /** Exposures of assets out of scope: left out unless this says otherwise. */
+  outOfScope?: OutOfScopeView
 }
 
 function pick<T extends string>(raw: string, allowed: readonly T[]): T[] {
@@ -102,6 +109,7 @@ export function filtersFromParams(p: {
   monitoring: string
   primary: string
   asset: string
+  out_of_scope?: string
 }): ExposureItemFilters {
   return {
     q: p.q,
@@ -111,6 +119,7 @@ export function filtersFromParams(p: {
     monitoring: isMonitoringState(p.monitoring) ? p.monitoring : undefined,
     primaryOnly: p.primary === 'true',
     assetId: UUID.test(p.asset) ? p.asset : undefined,
+    outOfScope: outOfScopeView(new URLSearchParams({ [OUT_OF_SCOPE_PARAM]: p.out_of_scope ?? '' })),
   }
 }
 
@@ -124,6 +133,7 @@ export function exposureItemParams(f: ExposureItemFilters): URLSearchParams {
   if (f.monitoring) p.set('asset_monitoring_state', f.monitoring)
   if (f.primaryOnly) p.set('primary', 'true')
   if (f.assetId) p.set('asset_id', f.assetId)
+  if (f.outOfScope && f.outOfScope !== 'exclude') p.set(OUT_OF_SCOPE_PARAM, f.outOfScope)
   return p
 }
 
