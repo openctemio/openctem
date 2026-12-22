@@ -234,10 +234,12 @@ func (g *ActiveGate) AssetTargets(ctx context.Context, tenantID shared.ID, ids [
 	return out, nil
 }
 
-// Scope statuses of an asset (RFC-054 §6.6).
+// Scope statuses of an asset (RFC-054 §6.6). excluded is set by the
+// attribution handler from AssetExclusions, not by ScopeOfAsset.
 const (
 	ScopeStatusInScope       = "in_scope"
 	ScopeStatusOutOfScope    = "out_of_scope"
+	ScopeStatusExcluded      = "excluded"
 	ScopeStatusInternal      = "internal"
 	ScopeStatusNotApplicable = "not_applicable"
 )
