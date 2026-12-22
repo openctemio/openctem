@@ -858,8 +858,13 @@ func (r *ThreatAlertRepository) DigestSummary(ctx context.Context, tenantID shar
 	if err != nil {
 		return d, err
 	}
+	tx, err := beginAlertRead(ctx, r.db)
+	if err != nil {
+		return d, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	base := append([]any{tenantID.String(), since}, args...)
-	err = r.db.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		SELECT
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND vs.level = 'immediate' AND (a.digest_pending OR a.notified_at >= $2)),
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND vs.level = 'digest' AND (a.digest_pending OR a.notified_at >= $2)),
@@ -875,7 +880,7 @@ func (r *ThreatAlertRepository) DigestSummary(ctx context.Context, tenantID shar
 	}
 	// The host counts of each listed alert are those in scope (a scoped
 	// member's e-mail never counts assets they cannot see).
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := tx.QueryContext(ctx, `
 		SELECT a.id, a.vuln_id, vs.title, vs.level, vs.ets, a.in_kev, vc.c, vc.l, vc.p, vc.i
 		FROM threat_alerts a `+facts+`
 		WHERE a.tenant_id = $1 AND a.state IN `+openAlertStates+` AND vs.level IN ('immediate', 'digest')

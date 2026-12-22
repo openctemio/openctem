@@ -14,6 +14,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strconv"
 
@@ -182,6 +183,21 @@ func (v *viewerFacts) apply(a *threatalert.Alert) {
 	if !advisory.IsCardID(a.VulnID) {
 		a.Title = threatalert.Title(a.VulnID, v.pr)
 	}
+}
+
+// beginAlertRead starts the read transaction of the relation. JIT compilation is
+// off: the relation is one wide expression per alert, which takes seconds to
+// compile and milliseconds to run.
+func beginAlertRead(ctx context.Context, db *DB) (*sql.Tx, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin alert read: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "SET LOCAL jit = off"); err != nil {
+		_ = tx.Rollback()
+		return nil, fmt.Errorf("alert read settings: %w", err)
+	}
+	return tx, nil
 }
 
 // alertsInScope is the FROM clause of every alert list read: the tenant's

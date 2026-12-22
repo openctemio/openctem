@@ -44,13 +44,18 @@ func alertSummary(ctx context.Context, db *DB, tenantID shared.ID, scope *shared
 	if err != nil {
 		return out, err
 	}
+	tx, err := beginAlertRead(ctx, db)
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	// The tiles count within the open view asked for.
 	in := openAlertSQL
 	if view == threatalert.ViewAffected || view == threatalert.ViewUnsure {
 		in = alertViewSQL(view)
 	}
 	//nolint:gosec // G202: fixed SQL, the scope predicate binds its values
-	if err := db.QueryRowContext(ctx, `SELECT
+	if err := tx.QueryRowContext(ctx, `SELECT
 			count(*),
 			count(*) FILTER (WHERE `+alertViewSQL(threatalert.ViewAffected)+`),
 			count(*) FILTER (WHERE `+alertViewSQL(threatalert.ViewUnsure)+`),
@@ -111,8 +116,13 @@ func (r *ThreatAlertRepository) List(ctx context.Context, tenantID shared.ID, sc
 		// Both placeholders take the same argument.
 		add("(a.vuln_id ILIKE ? OR vs.title ILIKE ?)", "%"+escapeLikePattern(s)+"%")
 	}
+	tx, err := beginAlertRead(ctx, r.db)
+	if err != nil {
+		return nil, 0, sum, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var total int
-	if err := r.db.QueryRowContext(ctx, `SELECT count(*)`+from+where, args...).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*)`+from+where, args...).Scan(&total); err != nil {
 		return nil, 0, sum, fmt.Errorf("count alerts: %w", err)
 	}
 	per := max(1, min(f.PerPage, 200))
@@ -125,7 +135,7 @@ func (r *ThreatAlertRepository) List(ctx context.Context, tenantID shared.ID, sc
 	q := `SELECT ` + alertColumns + `, ` + viewerColumns + from + where + `
 		ORDER BY ` + order + `
 		LIMIT $` + strconv.Itoa(len(args)-1) + ` OFFSET $` + strconv.Itoa(len(args))
-	rows, err := r.db.QueryContext(ctx, q, args...)
+	rows, err := tx.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, 0, sum, fmt.Errorf("list alerts: %w", err)
 	}
