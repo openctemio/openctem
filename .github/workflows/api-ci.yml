@@ -292,6 +292,7 @@ jobs:
           bash server/deploy/gateway/entrypoint.test.sh >/dev/null
           bash server/deploy/support.test.sh >/dev/null
           bash server/deploy/backup/overlay.test.sh >/dev/null
+          bash server/deploy/plain-http.test.sh >/dev/null
           case "$EVENT" in
             pull_request)
               # The tested merge commit is fixed when the run is triggered;

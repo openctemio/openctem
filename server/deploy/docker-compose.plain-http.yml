@@ -13,7 +13,10 @@
 #
 # Bind GATEWAY_BIND to the interface your proxy uses (e.g. 127.0.0.1 when it
 # runs on this host) so the unencrypted port is not reachable by anyone else.
+# The platform console's port stays published exactly as in docker-compose.yml
+# (OPENCTEM_ADMIN_BIND, loopback by default), here without TLS.
 services:
   gateway:
     ports: !override
       - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_HTTP_PORT:-8081}:80"
+      - "${OPENCTEM_ADMIN_BIND:-127.0.0.1}:${OPENCTEM_ADMIN_PORT:-8443}:${OPENCTEM_ADMIN_PORT:-8443}"

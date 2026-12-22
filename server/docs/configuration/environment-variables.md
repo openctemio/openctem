@@ -615,7 +615,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `UI_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `CONSOLE_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `GATEWAY_BIND` | string | `0.0.0.0` |  |  | Host interface the gateway port is published on. |
-| `OPENCTEM_ADMIN_BIND` | string | `127.0.0.1` |  |  | Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses. |
+| `OPENCTEM_ADMIN_BIND` | string | `127.0.0.1` |  |  | Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses. |
 | `GATEWAY_HTTPS_PORT` | string | `443` |  |  | Published HTTPS port. |
 | `GATEWAY_HTTP_PORT` | string | `80` |  |  | Port published by the overlays. |
 | `TLS_CERT_DIR` | string | `./certs` |  |  | Host directory mounted at `/certs` (mode `files`). |
