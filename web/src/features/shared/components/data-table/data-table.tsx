@@ -529,7 +529,7 @@ const SELECT_COL_WIDTH = PIN_SELECT_WIDTH
  * page by default). The colours are the row's own tokens, `--hov` (hover and a
  * focused control in the row) and `--sel` (selected), laid as a wash on the
  * opaque surface: one source for the row and its pinned cell, light and dark.
- * Never a second hover colour on the row (`hover:bg-muted/50`): the row takes
+ * Never a second hover colour on the row: it takes
  * `TableRow`'s `hover:bg-hov`.
  */
 export const PINNED_CELL_CLASS =
