@@ -31,6 +31,7 @@
   "ticketingIntegration.changes.problem.login_refused": "Jira refuses the login. Update the API token.",
   "ticketingIntegration.changes.problem.no_access": "The Jira account may not read tickets. Give it Browse Projects.",
   "ticketingIntegration.changes.problem.no_project": "No project is set for tickets. Choose a default project.",
+  "ticketingIntegration.changes.problem.no_token": "The API token is missing or unreadable. Enter it again.",
   "ticketingIntegration.changes.problem.not_applied": "Some changes could not be stored. They are tried again.",
   "ticketingIntegration.changes.problem.not_connected": "Jira is not connected. Test the connection.",
   "ticketingIntegration.changes.problem.not_supported": "This Jira site does not offer its changes. Set up a webhook.",

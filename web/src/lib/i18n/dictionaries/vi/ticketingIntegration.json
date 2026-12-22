@@ -31,6 +31,7 @@
   "ticketingIntegration.changes.problem.login_refused": "Jira từ chối đăng nhập. Hãy cập nhật API token.",
   "ticketingIntegration.changes.problem.no_access": "Tài khoản Jira không được đọc phiếu. Hãy cấp quyền Browse Projects.",
   "ticketingIntegration.changes.problem.no_project": "Chưa đặt dự án cho phiếu. Hãy chọn dự án mặc định.",
+  "ticketingIntegration.changes.problem.no_token": "API token chưa có hoặc không đọc được. Hãy nhập lại.",
   "ticketingIntegration.changes.problem.not_applied": "Một số thay đổi chưa lưu được. Hệ thống sẽ thử lại.",
   "ticketingIntegration.changes.problem.not_connected": "Jira chưa kết nối. Hãy kiểm tra kết nối.",
   "ticketingIntegration.changes.problem.not_supported": "Trang Jira này không cho đọc thay đổi. Hãy đặt webhook.",
