@@ -41,7 +41,7 @@ type PreviewSelectionRequest struct {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        request  body      PreviewSelectionRequest  true  "Rule and purpose"
-// @Success      200      {object}  assetselection.Preview
+// @Success      200      {object}  selectionapp.Preview
 // @Failure      400      {object}  apierror.Error
 // @Failure      401      {object}  apierror.Error
 // @Failure      403      {object}  apierror.Error
