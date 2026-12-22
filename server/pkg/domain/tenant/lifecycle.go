@@ -147,10 +147,12 @@ type DisableResult struct {
 	SuspendedKeys int `json:"suspended_keys"`
 	// RevokedServiceAccountKeys counts the service-account keys the member
 	// minted, revoked with the suspension.
-	RevokedServiceAccountKeys int            `json:"revoked_service_account_keys"`
-	PausedScans               []LifecycleRef `json:"paused_scans"`
-	PausedReports             []LifecycleRef `json:"paused_report_schedules"`
-	PausedWorkflow            []LifecycleRef `json:"paused_workflows"`
+	RevokedServiceAccountKeys int `json:"revoked_service_account_keys"`
+	// EndedConnections counts the applications the member had connected here.
+	EndedConnections int            `json:"ended_connections"`
+	PausedScans      []LifecycleRef `json:"paused_scans"`
+	PausedReports    []LifecycleRef `json:"paused_report_schedules"`
+	PausedWorkflow   []LifecycleRef `json:"paused_workflows"`
 }
 
 // Paused reports whether anything was paused.
@@ -167,17 +169,19 @@ type OffboardResult struct {
 	RevokedKeys int           `json:"revoked_keys"`
 	// RevokedServiceAccountKeys counts the service-account keys the member
 	// minted, revoked with the offboarding.
-	RevokedServiceAccountKeys int       `json:"revoked_service_account_keys"`
-	RemovedGroups             int       `json:"removed_groups"`
-	RemovedGrants             int       `json:"removed_grants"`
-	RemovedCampaigns          int       `json:"removed_campaigns"`
-	RemovedWatches            int       `json:"removed_watches"`
-	ReassignedSchedules       int       `json:"reassigned_schedules"`
-	ReassignedFindings        int       `json:"reassigned_findings"`
-	ReassignedAssets          int       `json:"reassigned_assets"`
-	ReassignedTasks           int       `json:"reassigned_tasks"`
-	ReassignedCampaigns       int       `json:"reassigned_campaigns"`
-	OffboardedAt              time.Time `json:"offboarded_at"`
+	RevokedServiceAccountKeys int `json:"revoked_service_account_keys"`
+	// EndedConnections counts the applications the member had connected here.
+	EndedConnections    int       `json:"ended_connections"`
+	RemovedGroups       int       `json:"removed_groups"`
+	RemovedGrants       int       `json:"removed_grants"`
+	RemovedCampaigns    int       `json:"removed_campaigns"`
+	RemovedWatches      int       `json:"removed_watches"`
+	ReassignedSchedules int       `json:"reassigned_schedules"`
+	ReassignedFindings  int       `json:"reassigned_findings"`
+	ReassignedAssets    int       `json:"reassigned_assets"`
+	ReassignedTasks     int       `json:"reassigned_tasks"`
+	ReassignedCampaigns int       `json:"reassigned_campaigns"`
+	OffboardedAt        time.Time `json:"offboarded_at"`
 }
 
 // ReassignmentError carries the categories an offboarding plan left uncovered.

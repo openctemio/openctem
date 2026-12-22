@@ -903,7 +903,7 @@ func (p *AssetProcessor) processBatch(
 	}
 
 	// Step 5.5: Auto-create root domain assets for orphaned subdomains
-	p.ensureRootDomainAssets(ctx, tenantID, report, existingMap, output, &discovered, excl)
+	p.ensureRootDomainAssets(ctx, tenantID, report, existingMap, output, &discovered, excl, scope)
 
 	// Step 6: Create subdomain-to-domain relationships
 	if p.relRepo != nil {
@@ -1034,6 +1034,7 @@ func (p *AssetProcessor) ensureRootDomainAssets(
 	output *Output,
 	discovered *[]*asset.Asset,
 	excl *scopeapp.ExclusionMatcher,
+	scope *alterScope,
 ) {
 	// Collect unique root domains that need to be created
 	needed := make(map[string]bool)
@@ -1128,6 +1129,7 @@ func (p *AssetProcessor) ensureRootDomainAssets(
 		// nature), unless only names of private DNS zones named it.
 		if !publicRoot[domainName] {
 			domainAsset.SetExposure(asset.ExposurePrivate)
+			scope.dropUntrustedClaims(domainAsset)
 		} else if inferred := inferAssetExposure(domainAsset); inferred != asset.ExposureUnknown {
 			domainAsset.SetExposure(inferred)
 		}
@@ -1782,7 +1784,8 @@ func (p *AssetProcessor) mergeCTISIntoAsset(existing *asset.Asset, ctisAsset *ct
 
 	// Backfill exposure on re-scan for assets that predate exposure inference
 	// (or that had no signal before) — only when still unknown, never overriding.
-	if existing.Exposure() == asset.ExposureUnknown {
+	// A DNS name the report calls not reachable gets no public default.
+	if existing.Exposure() == asset.ExposureUnknown && !privateZone(ctisAsset) {
 		if inferred := inferAssetExposure(existing); inferred != asset.ExposureUnknown {
 			existing.SetExposure(inferred)
 		}

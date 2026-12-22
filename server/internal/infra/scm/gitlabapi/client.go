@@ -190,6 +190,10 @@ type MergeRequest struct {
 	State string `json:"state"`
 	// TargetBranch is the branch the merge request merges into.
 	TargetBranch string `json:"target_branch"`
+	// SourceProjectID differs from TargetProjectID when the changes come
+	// from a fork.
+	SourceProjectID int64 `json:"source_project_id"`
+	TargetProjectID int64 `json:"target_project_id"`
 	// HeadPipeline is the merge request's latest pipeline. For a merged
 	// results pipeline its SHA is the merge result's commit, not SHA.
 	HeadPipeline *Pipeline `json:"head_pipeline"`
@@ -226,6 +230,8 @@ type Project struct {
 	// DefaultBranch is the project's default branch as GitLab stores it
 	// (empty for a project without a repository).
 	DefaultBranch string `json:"default_branch"`
+	// Visibility is public, internal or private.
+	Visibility string `json:"visibility"`
 }
 
 // GetProject reads a project by its full path.
