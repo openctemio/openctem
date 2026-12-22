@@ -2827,6 +2827,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// Its findings close only by per-host evidence; a settled sync
 		// re-evaluates its mitigated rows once its host checks are in.
 		s.TenableSC.SetMitigatedReevaluator(s.Ingest)
+		// What Tenable.sc is set to scan: staged by ingest, applied when
+		// the sync settles.
+		s.TenableSC.SetSourceScopeStore(repos.ConnectorScope)
+		s.Ingest.SetSourceScopeStage(repos.ConnectorScope)
 	}
 	s.Ingest.SetVAEvidenceStore(repos.VAEvidence)
 	// One notice about held critical findings (a held finding sends no
