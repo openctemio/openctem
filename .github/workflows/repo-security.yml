@@ -3,9 +3,8 @@ name: Repository Security
 # Whole-repository checks that do not belong to one component, so they run on
 # every PR and push with no path filter.
 #
-# Betterleaks reads .betterleaks.toml and .gitleaksignore from the repository
-# root, which is where they were in openctemio/api; the cutover copies them to
-# the root for exactly that reason.
+# Betterleaks reads .gitleaksignore from the repository root by itself;
+# .betterleaks.toml is named on its command line.
 #
 # Scope: a pull request (or merge-queue group) scans only the commits it adds
 # (base..HEAD), which is all it can introduce. A push to develop/main and the
@@ -79,8 +78,8 @@ jobs:
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
-      BETTERLEAKS_VERSION: 1.9.0
-      BETTERLEAKS_SHA256: f8b185a39ffcece2a1ca82bf3a4e7435cd81963ffd16b7a9128daf75f35f6de7
+      BETTERLEAKS_VERSION: 1.10.1
+      BETTERLEAKS_SHA256: c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -216,7 +215,9 @@ jobs:
           # report-only until a verified baseline ignore file covers history.
           args=(--exit-code 0)
           if [ -n "$RANGE" ]; then args=(--exit-code 1 --log-opts "$RANGE"); fi
-          "$BETTERLEAKS" git --redact --no-banner \
+          # The configuration is named: since 1.10 it is not read on its own, and
+          # without it our own token rules and allowlists silently do not apply.
+          "$BETTERLEAKS" git --config .betterleaks.toml --redact --no-banner \
             --report-format sarif --report-path betterleaks.sarif "${args[@]}" .
 
       - name: Upload Betterleaks results

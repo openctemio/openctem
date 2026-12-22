@@ -1000,7 +1000,9 @@ Linters, scanners, signing tools and the like are pinned inline (a version in a
 workflow `env`, a Makefile variable, a Dockerfile `ARG`), where Dependabot does not
 look. `.github/tool-pins.tsv` lists each pin: the tool, its GitHub repository, whether
 upstream versions come from releases or tags, the highest major version we follow
-(`golangci-lint` follows v2, the line that reads Go 1.27), the file
+(`golangci-lint` follows v2, the line that reads Go 1.27; betterleaks stays on v1:
+v2 drops the allowlists, the ignore file format and the SARIF report we use, and its
+`-v` sends found credentials to their providers to check them), the file
 and a regular expression that captures the pinned version, and flags (`checksum`: a
 SHA-256 sits next to the pin and changes with it; `optional`: the pin may not exist
 yet). Add a row whenever you pin a new tool inline.

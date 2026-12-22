@@ -50,7 +50,7 @@ repos:
   # SECRET LEAK DETECTION - Betterleaks (successor to gitleaks)
   # ==========================================================================
   - repo: https://github.com/betterleaks/betterleaks
-    rev: v1.9.0
+    rev: v1.10.1
     hooks:
       - id: betterleaks
         name: Betterleaks - Detect Secrets
