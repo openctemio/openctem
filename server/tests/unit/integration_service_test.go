@@ -1403,6 +1403,9 @@ func TestUpdateIntegration_Tenable_ConfigModeSwitch(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("direct->sensor with cleared credentials should be allowed: %v", err)
 	}
+	if stored := repo.integrations[created.ID()].CredentialsEncrypted(); stored != "" {
+		t.Fatalf("cleared credentials are still stored: %q", stored)
+	}
 
 	// Engine change persists.
 	if _, err := svc.UpdateIntegration(context.Background(), id, tenantID, integrationapp.UpdateIntegrationInput{
