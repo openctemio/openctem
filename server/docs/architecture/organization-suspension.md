@@ -30,7 +30,7 @@ sequenceDiagram
     end
     participant DB as Postgres tenants
     participant X as Any credential of the organization
-    C->>H: POST /api/v1/admin/tenants/{tenantId}/suspend {reason 10-500} (stepUp, ops_admin+)
+    C->>H: POST /api/v1/admin/tenants/{tenantId}/suspend {reason 10-500} (fresh code, ops_admin+)
     H->>SV: change - system organization 409
     SV->>DB: UPDATE tenants SET status suspended WHERE status = active (else 409 already suspended)
     SV->>SV: status cache overwritten, WebSocket connections revoked
