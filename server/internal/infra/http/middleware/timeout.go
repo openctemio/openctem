@@ -216,6 +216,11 @@ func (tw *timeoutWriter) FlushError() error {
 // SetWriteDeadline moves the connection's write deadline
 // (http.ResponseController), for a stream longer than the server's limit.
 func (tw *timeoutWriter) SetWriteDeadline(t time.Time) error {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.expiredLocked() {
+		return context.DeadlineExceeded
+	}
 	return http.NewResponseController(tw.ResponseWriter).SetWriteDeadline(t)
 }
 
