@@ -3,7 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 
-import { WorkEmailBanner, WorkEmailSection } from '..'
+import { WorkEmailBanner } from '../components/work-email-banner'
+import { WorkEmailSection } from '../components/work-email-section'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 const who = vi.hoisted(() => ({ admin: true, write: true }))
@@ -12,7 +13,6 @@ vi.mock('@/lib/permissions/hooks', () => ({
   usePermissions: () => ({ can: () => who.write, isAtLeast: () => who.admin }),
 }))
 vi.mock('@/context/bootstrap-provider', () => ({ useBootstrapPending: () => false }))
-vi.mock('@/context/tenant-provider', () => ({ useTenant: () => ({ currentTenant: { id: 't1' } }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const show = (ui: React.ReactNode) =>

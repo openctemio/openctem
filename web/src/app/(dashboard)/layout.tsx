@@ -25,7 +25,7 @@ import {
 import { ShellBannerSlot } from '@/components/layout/shell-banner-slot'
 import { pendingLinkCookieName } from '@/features/auth/lib/oauth-cookies'
 import { OwnershipInvitationBanner } from '@/features/account/components/ownership-invitation-banner'
-import { WorkEmailBanner } from '@/features/work-email'
+import { WorkEmailBanner } from '@/features/work-email/components/work-email-banner'
 import { AdminPromotionBanner } from '@/features/account/components/admin-promotion-banner'
 
 type SiteLayoutProps = {
