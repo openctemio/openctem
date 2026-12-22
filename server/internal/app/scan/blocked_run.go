@@ -129,14 +129,44 @@ func (s *Service) refreshRunSummary(ctx context.Context, sc *scan.Scan) {
 // auditInteractiveRefusal records a refused "Run now" in the audit log: its
 // code and our own refusal message, never the caller's trigger context.
 // Internal failures are not refusals and are not audited here.
-func (s *Service) auditInteractiveRefusal(ctx context.Context, sc *scan.Scan, input TriggerScanExecInput, cause error) {
+func (s *Service) auditInteractiveRefusal(ctx context.Context, sc *scan.Scan, input TriggerScanExecInput, trace *selectionTrace, cause error) {
 	code, _, ok := refusal(cause)
 	if !ok {
 		return
 	}
 	s.logAudit(ctx, AuditContext{TenantID: sc.TenantID.String(), ActorID: input.TriggeredBy},
-		NewFailureEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String(), cause).
+		trace.auditSelectionRun(NewFailureEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String(), cause).
 			WithResourceName(sc.Name).
 			WithMessage("Run now refused: "+code).
-			WithMetadata("refusal_code", code))
+			WithMetadata("refusal_code", code), sc, 0))
+}
+
+// sentTargets is how many targets a started run sends: its list, or for a
+// scanner run without one what was resolved less what no scan zone covers.
+func sentTargets(run *scanrun.Run) int {
+	if ts := runTargetList(nil, run.Context); ts != nil {
+		return len(ts)
+	}
+	n, _ := run.Context["resolved_target_count"].(int)
+	if zones, ok := run.Context[runContextKeyZoneRouting].(map[string]any); ok {
+		if u, ok := zones["uncovered_targets"].(int); ok {
+			n -= u
+		}
+	}
+	return max(n, 0)
+}
+
+// auditSelectionRefusal records a refused automatic run of a scan with a rule:
+// what such a scan tried to send is traceable for every run, not only for the
+// ones that started.
+func (s *Service) auditSelectionRefusal(ctx context.Context, sc *scan.Scan, input TriggerScanExecInput, trace *selectionTrace, cause error) {
+	code, _, ok := refusal(cause)
+	if !ok || sc.AssetSelection == nil {
+		return
+	}
+	s.logAudit(ctx, AuditContext{TenantID: sc.TenantID.String(), ActorID: input.TriggeredBy},
+		trace.auditSelectionRun(NewFailureEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String(), cause).
+			WithResourceName(sc.Name).
+			WithMessage("Automatic run refused: "+code).
+			WithMetadata("refusal_code", code), sc, 0))
 }

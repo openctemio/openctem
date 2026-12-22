@@ -217,12 +217,18 @@ is solved when a person writes the rule in the form, sees how many assets match,
 |---|---|
 | R1, R2 | `assetlist`: `TestParseSelection_AllowedFields`, `TestParseSelection_Refused`; `routes`: `TestSelectionPreview_BadRules` |
 | R2, R16 (other organization) | `routes`: `TestSelectionPreview_OtherOrganization` |
-| R3 | `routes`: `TestSelectionResolve_FollowsTheInventory`; stored on a scan: to write |
-| R5 | `routes`: `TestSelectionResolve_AsTheOwner`; the person who starts the run: to write |
-| R7 | `routes`: `TestSelectionResolve_ArchivedAndExcluded`; at the gate: to write |
-| R9 | `assetselection` (app): `TestPreview_Limits`, `TestResolveAs_AllOrNone`; `postgres`: `TestSelectionReads_StopAtTheLimit`; the run: to write |
-| R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; `routes`: `TestSelectionResolve_PersonWithoutAccess`; pause and take ownership: to write |
-| R11 | `routes`: `TestSelectionResolve_MissingReference`; the run: to write |
-| R14 | `assetlist`: `TestSelection_TagsRead`; `taggov` source and `ingest`: to write |
+| R1, R3, R17 (the API) | `routes`: `TestSelectionResolve_FollowsTheInventory`; `server`: `TestScanSelection_SaveReadEdit_DB`; `postgres`: the tests of `scan_asset_selection_db_test.go` |
+| R4, R5, R6 | `routes`: `TestSelectionResolve_AsTheOwner`; `scan`: `TestSelectionRun_JoinsTheOtherTargets`, `TestSelectionRun_PassesTheGate`, `TestSelectionRun_StarterSeesLess`, `TestSelection_StaysOnOwnSensors`; `server`: `TestScanSelection_Run_DB` |
+| R7 | `routes`: `TestSelectionResolve_ArchivedAndExcluded`; `scan`: `TestSelectionRun_PassesTheGate` |
+| R8 | `scan`: `TestSelectionRun_NoMatch`; `server`: `TestScanSelection_Run_DB` |
+| R9 | `assetselection` (app): `TestPreview_Limits`, `TestResolveAs_AllOrNone`; `postgres`: `TestSelectionReads_StopAtTheLimit`; `scan`: `TestSelectionRun_ResolverRefuses` |
+| R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; `routes`: `TestSelectionResolve_PersonWithoutAccess`; `scan`: `TestSelectionRun_NeedsAnActiveOwner` |
+| R11 | `routes`: `TestSelectionResolve_MissingReference`; `scan`: `TestSelectionRun_ResolverRefuses`, `TestSelectionRun_UnreadableRule` |
+| R12 | `scan`: `TestSelection_WhoMayEdit`, `TestSelection_UnchangedRuleStaysEditable`; `server`: `TestScanSelection_WhoMayEdit_DB` |
+| R13 | `scan`: `TestSelection_ApprovalReadsTheRunsList`; `server`: `TestScanSelection_Approval_DB` |
+| R14 | `assetlist`: `TestSelection_TagsRead`; `taggov`: `TestScanSelectionSource_Imports`; `server`: `TestScanSelection_GovernsTags_DB` |
+| R15 | `scan`: `TestSelection_RefusedAutomaticRunIsAudited`; `server`: `TestScanSelection_Run_DB`, `TestScanSelection_SaveReadEdit_DB` |
 | R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`, `TestSelectionPreview_SharesHeavyReadCap`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
-| R4, R6, R8, R12, R13, R15, R17, R18 | to write, each with its pull request |
+| R2, R16 (on a scan) | `server`: `TestScanSelection_Refusals_DB` |
+| R18 | `server`: `TestScanSelection_ExportImport_DB`, `TestScanSelection_WorkflowPreview_DB`, `TestScanSelection_WhoMayEdit_DB` (clone) |
+| R17 (the form) | to write, with the console |

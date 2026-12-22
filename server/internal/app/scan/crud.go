@@ -24,7 +24,7 @@ import (
 // =============================================================================
 
 // CreateScanInput represents the input for creating a scan.
-// Either AssetGroupID/AssetGroupIDs OR Targets must be provided (can have all).
+// At least one of AssetGroupID/AssetGroupIDs, Targets, AssetIDs and AssetSelection must be provided.
 type CreateScanInput struct {
 	TenantID      string   `json:"tenant_id" validate:"required,uuid"`
 	Name          string   `json:"name" validate:"required,min=1,max=200"`
@@ -35,6 +35,9 @@ type CreateScanInput struct {
 	// AssetIDs are inventory assets to scan; each is scanned by its name,
 	// resolved on the server (tenant and creator scope checked).
 	AssetIDs []string `json:"asset_ids" validate:"omitempty,max=1000,dive,uuid"`
+	// AssetSelection is a rule that chooses assets at every run, resolved as
+	// the scan's owner ({"v":1,"filter":{...}}; empty or null: none).
+	AssetSelection json.RawMessage `json:"asset_selection"`
 	// TargetOptions tunes how each run resolves the dynamic selectors among
 	// Targets (RFC-068); nil = defaults.
 	TargetOptions *scan.TargetOptions `json:"target_options"`
@@ -104,6 +107,18 @@ func (s *Service) CreateScan(ctx context.Context, input CreateScanInput) (*scan.
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 
+	// The rule is checked as the scan's owner: every run resolves it as them.
+	selection, _, err := ParseAssetSelection(input.AssetSelection)
+	if err != nil {
+		return nil, err
+	}
+	var selectionMatched int
+	if selection != nil {
+		if selectionMatched, err = s.admitSelection(ctx, tenantID, userIDPtr(input.CreatedBy), selection); err != nil {
+			return nil, err
+		}
+	}
+
 	// Assets by id become direct targets named by the server; from here
 	// they are checked exactly like typed targets.
 	assetTargets, err := s.resolveAssetTargets(ctx, tenantID, userIDPtr(input.CreatedBy), input.AssetIDs)
@@ -127,11 +142,11 @@ func (s *Service) CreateScan(ctx context.Context, input CreateScanInput) (*scan.
 		return nil, err
 	}
 
-	// Validate: must have either asset_group_id/asset_group_ids or targets
+	// Validate: must have an asset group, a target or a rule
 	hasAssetGroup := input.AssetGroupID != "" || len(input.AssetGroupIDs) > 0
 	hasTargets := len(input.Targets) > 0
-	if !hasAssetGroup && !hasTargets {
-		return nil, fmt.Errorf("%w: either asset_group_id/asset_group_ids, targets or asset_ids must be provided", shared.ErrValidation)
+	if !hasAssetGroup && !hasTargets && selection == nil {
+		return nil, fmt.Errorf("%w: asset_group_id/asset_group_ids, targets, asset_ids or asset_selection must be provided", shared.ErrValidation)
 	}
 
 	// Validate and sanitize targets if provided (SECURITY: SSRF protection)
@@ -152,7 +167,7 @@ func (s *Service) CreateScan(ctx context.Context, input CreateScanInput) (*scan.
 
 	// Saved to start when its scope is approved: the targets refused only
 	// because a pending entry covers them (nil = not eligible).
-	place := s.placementFor(ctx, tenantID, scan.SensorPreference(input.SensorPreference), input.TenantRunner, hasAssetGroup, scannerTools(input.ScannerName)...)
+	place := s.placementFor(ctx, tenantID, scan.SensorPreference(input.SensorPreference), input.TenantRunner, hasAssetGroup || selection != nil, scannerTools(input.ScannerName)...)
 	var awaiting map[string]bool
 	if input.StartWhenScopeApproved {
 		awaiting = s.awaitingScopeTargets(attribution.WithPlacement(ctx, place), tenantID, validatedTargets)
@@ -193,6 +208,10 @@ func (s *Service) CreateScan(ctx context.Context, input CreateScanInput) (*scan.
 	}
 	sc.Description = input.Description
 	sc.SetSkippedTargets(skipped)
+	if selection != nil {
+		sc.SetAssetSelection(selection)
+		sc.AssetSelectionMatched = &selectionMatched
+	}
 	if input.TargetOptions != nil {
 		if err := sc.SetTargetOptions(*input.TargetOptions); err != nil {
 			return nil, err
@@ -318,13 +337,17 @@ func (s *Service) CreateScan(ctx context.Context, input CreateScanInput) (*scan.
 		}
 	}
 
+	if selection != nil {
+		s.tagRulesChanged(tenantID)
+	}
+
 	// Audit log: scan config created
 	s.logAudit(ctx, AuditContext{TenantID: input.TenantID, ActorID: input.CreatedBy},
-		NewSuccessEvent(audit.ActionScanConfigCreated, audit.ResourceTypeScanConfig, sc.ID.String()).
+		auditSelectionChange(NewSuccessEvent(audit.ActionScanConfigCreated, audit.ResourceTypeScanConfig, sc.ID.String()).
 			WithResourceName(sc.Name).
 			WithMessage(fmt.Sprintf("Scan config '%s' created", sc.Name)).
 			WithMetadata("scan_type", string(sc.ScanType)).
-			WithMetadata("schedule_type", string(sc.ScheduleType)))
+			WithMetadata("schedule_type", string(sc.ScheduleType)), "", selectionText(selection)))
 
 	s.logger.Info("scan created", "id", sc.ID.String(), "name", sc.Name)
 	return sc, nil
@@ -898,6 +921,9 @@ type UpdateScanInput struct {
 	// AssetIDs are inventory assets to scan, named by the server (with
 	// Targets: given = the direct targets are replaced).
 	AssetIDs []string `json:"asset_ids"`
+	// AssetSelection: empty = unchanged, null = removed, otherwise the rule
+	// that chooses assets at every run.
+	AssetSelection json.RawMessage `json:"asset_selection"`
 	// AssetGroupIDs: nil = unchanged; otherwise the scan's asset groups.
 	AssetGroupIDs *[]string `json:"asset_group_ids"`
 	// ActorID is the editing user: the new targets are checked against
@@ -919,6 +945,14 @@ func (s *Service) UpdateScan(ctx context.Context, input UpdateScanInput) (*scan.
 	if err := refuseManaged(sc); err != nil {
 		return nil, err
 	}
+	selection, selectionGiven, err := ParseAssetSelection(input.AssetSelection)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireSelectionEditor(ctx, sc, input.ActorID, selection != nil); err != nil {
+		return nil, err
+	}
+	selectionBefore := selectionText(sc.AssetSelection)
 	// Editing a scan is acting on its targets: the editor must be allowed
 	// to scan every direct target (D9). Group members are filtered per run.
 	if err := s.refuseOutOfActScope(ctx, sc.TenantID, nil, sc.Targets); err != nil {
@@ -1000,6 +1034,11 @@ func (s *Service) UpdateScan(ctx context.Context, input UpdateScanInput) (*scan.
 	}
 	// New targets or asset groups pass the gates a new scan's pass, as the
 	// editor, against the scan's (possibly new) scanner.
+	if selectionGiven {
+		if err := s.applySelectionEdit(ctx, sc, selection); err != nil {
+			return nil, err
+		}
+	}
 	if input.targetsChanged() {
 		if err := s.applyTargetEdit(ctx, sc, input); err != nil {
 			return nil, err
@@ -1180,11 +1219,15 @@ func (s *Service) UpdateScan(ctx context.Context, input UpdateScanInput) (*scan.
 		return nil, err
 	}
 
+	if selectionGiven {
+		s.tagRulesChanged(sc.TenantID)
+	}
+
 	// Audit log: scan config updated
 	s.logAudit(ctx, AuditContext{TenantID: input.TenantID},
-		NewSuccessEvent(audit.ActionScanConfigUpdated, audit.ResourceTypeScanConfig, sc.ID.String()).
+		auditSelectionChange(NewSuccessEvent(audit.ActionScanConfigUpdated, audit.ResourceTypeScanConfig, sc.ID.String()).
 			WithResourceName(sc.Name).
-			WithMessage(updatedMessage(sc, input.StepParams != nil)))
+			WithMessage(updatedMessage(sc, input.StepParams != nil)), selectionBefore, selectionText(sc.AssetSelection)))
 
 	s.logger.Info("scan updated", "id", sc.ID.String())
 	return sc, nil
@@ -1210,6 +1253,9 @@ func (s *Service) DeleteScan(ctx context.Context, tenantID, scanID string) error
 
 	if err := s.scanRepo.Delete(ctx, sc.TenantID, sc.ID); err != nil {
 		return err
+	}
+	if sc.AssetSelection != nil {
+		s.tagRulesChanged(sc.TenantID)
 	}
 
 	// Audit log: scan config deleted
@@ -1362,8 +1408,23 @@ func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, acto
 		return nil, err
 	}
 
+	// The copy's rule is resolved as the person cloning, never as the owner of
+	// the original. One that cannot be read is not copied as "no rule".
+	if sc.SettingUnreadable("asset_selection") {
+		return nil, errSelectionUnreadable
+	}
+	var selectionMatched *int
+	if sc.AssetSelection != nil {
+		n, err := s.admitSelection(ctx, sc.TenantID, &actor, sc.AssetSelection)
+		if err != nil {
+			return nil, err
+		}
+		selectionMatched = &n
+	}
+
 	clone := sc.Clone(newName)
 	clone.SetCreatedBy(actor)
+	clone.AssetSelectionMatched = selectionMatched
 	if sc.IsManaged() {
 		// The copy is a scan its owner runs: it never carries the platform's
 		// own marker tags.
@@ -1374,11 +1435,15 @@ func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, acto
 		return nil, err
 	}
 
+	if clone.AssetSelection != nil {
+		s.tagRulesChanged(clone.TenantID)
+	}
+
 	s.logAudit(ctx, AuditContext{TenantID: tenantID, ActorID: actorID},
-		NewSuccessEvent(audit.ActionScanConfigCreated, audit.ResourceTypeScanConfig, clone.ID.String()).
+		auditSelectionChange(NewSuccessEvent(audit.ActionScanConfigCreated, audit.ResourceTypeScanConfig, clone.ID.String()).
 			WithResourceName(clone.Name).
 			WithMessage(fmt.Sprintf("Scan config '%s' cloned from '%s'", clone.Name, sc.Name)).
-			WithMetadata("cloned_from", sc.ID.String()))
+			WithMetadata("cloned_from", sc.ID.String()), "", selectionText(clone.AssetSelection)))
 
 	s.logger.Info("scan cloned", "original_id", sc.ID.String(), "clone_id", clone.ID.String())
 	return clone, nil

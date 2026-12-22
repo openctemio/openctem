@@ -188,6 +188,10 @@ type Service struct {
 	// has matched nothing (asset_selection.go).
 	selections     SelectionResolver
 	selectionMarks SelectionMarks
+	// orgAccess decides who may edit another person's scan that has a rule;
+	// tagRules is told when a rule that reads tags was saved.
+	orgAccess OrganizationAccess
+	tagRules  TagRulesInvalidator
 	// ownerAdmins and ownerNotifier tell the administrators once when a
 	// scan is paused for want of an active owner (owner.go).
 	ownerAdmins    AdminDirectory

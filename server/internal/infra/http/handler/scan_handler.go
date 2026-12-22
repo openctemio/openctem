@@ -64,6 +64,20 @@ func (h *ScanHandler) Approvals() *ScanApprovalHandler {
 	return h.approvals
 }
 
+// mayUseSelection refuses a request whose rule chooses assets when the caller
+// may not read assets: what it matches is counted in the answer and scanned.
+func mayUseSelection(w http.ResponseWriter, r *http.Request, raw json.RawMessage) bool {
+	return !scansvc.NamesSelection(raw) || requireAssetsRead(w, r)
+}
+
+func requireAssetsRead(w http.ResponseWriter, r *http.Request) bool {
+	if middleware.HasPermission(r.Context(), permission.AssetsRead.String()) {
+		return true
+	}
+	apierror.Forbidden("Choosing targets by tag or filter needs the permission to read assets").WriteJSON(w)
+	return false
+}
+
 // auditCtx is the request context carrying the caller as the actor of the
 // scan service's audit entries (see scansvc.WithAuditActor).
 func (h *ScanHandler) auditCtx(r *http.Request) context.Context {
@@ -84,7 +98,7 @@ func NewScanHandler(service *scansvc.Service, userRepo user.Repository, coverage
 // --- Request/Response Types ---
 
 // CreateScanRequest represents the request body for creating a scan.
-// Either asset_group_id OR asset_group_ids OR targets must be provided (can have all).
+// At least one of asset_group_id, asset_group_ids, targets, asset_ids and asset_selection must be provided.
 type CreateScanRequest struct {
 	Name          string   `json:"name" validate:"required,min=1,max=200"`
 	Description   string   `json:"description" validate:"max=1000"`
@@ -96,6 +110,11 @@ type CreateScanRequest struct {
 	// not the organization's or outside the caller's scope refuses the whole
 	// request, without saying which.
 	AssetIDs []string `json:"asset_ids" validate:"omitempty,max=1000,dive,uuid"`
+	// AssetSelection is a rule that chooses assets, {"v":1,"filter":{...}}
+	// with the filter of POST /assets/search. Every run resolves it again,
+	// with what the scan's owner can see then. Needs assets:read; a rule that
+	// matches more than 20,000 assets is refused (SELECTION_TOO_LARGE).
+	AssetSelection json.RawMessage `json:"asset_selection" swaggertype:"object"`
 	// TargetOptions tunes how each run resolves the dynamic selectors among
 	// the targets (*.example.com, CIDRs) from the inventory.
 	TargetOptions *scan.TargetOptions `json:"target_options"`
@@ -210,6 +229,11 @@ type UpdateScanRequest struct {
 	// AssetGroupIDs: omitted = unchanged; given = the scan's asset groups
 	// ([] = none; the scan must keep a target or a group).
 	AssetGroupIDs *[]string `json:"asset_group_ids" validate:"omitempty,max=100,dive,uuid"`
+	// AssetSelection: omitted = unchanged, null = removed, given = the rule
+	// that chooses assets at every run. A scan that has one is edited only by
+	// its owner or by someone who sees the whole organization
+	// (SELECTION_EDIT_REFUSED).
+	AssetSelection json.RawMessage `json:"asset_selection" swaggertype:"object"`
 	// ConfirmLargeRange confirms new targets that name a range wider than a
 	// /16; required for such an edit (LARGE_RANGE_UNCONFIRMED without it).
 	ConfirmLargeRange bool `json:"confirm_large_range"`
@@ -318,6 +342,16 @@ type ScanDetailResponse struct {
 	// SkippedTargets: targets left out when the scan was saved, with the
 	// scope refusal code of each.
 	SkippedTargets []scan.SkippedTarget `json:"skipped_targets,omitempty"`
+	// AssetSelection is the rule that chooses assets at every run; absent
+	// when the scan has none.
+	AssetSelection json.RawMessage `json:"asset_selection,omitempty" swaggertype:"object"`
+	// AssetSelectionMatched is how many assets the rule matches now, archived
+	// ones included. Only in the answer of a create, an update, a clone and
+	// an import.
+	AssetSelectionMatched *int `json:"asset_selection_matched,omitempty"`
+	// AssetSelectionEmptySince is the start of the first run since which every
+	// run found no asset for the rule; absent when the last run found some.
+	AssetSelectionEmptySince *string `json:"asset_selection_empty_since,omitempty"`
 	// TargetOptions: how each run resolves the dynamic selectors among
 	// Targets from the inventory.
 	TargetOptions scan.TargetOptions `json:"target_options"`
@@ -473,10 +507,13 @@ func (h *ScanHandler) CreateScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Validate: must have asset groups, targets or assets (asset_ids alone is
-	// a scan of picked inventory assets; the service names them).
-	if len(assetGroupIDs) == 0 && len(req.Targets) == 0 && len(req.AssetIDs) == 0 {
-		apierror.BadRequest("Either asset_group_id/asset_group_ids, targets or asset_ids must be provided").WriteJSON(w)
+	// Validate: must have asset groups, targets, assets (asset_ids alone is a
+	// scan of picked inventory assets; the service names them) or a rule.
+	if len(assetGroupIDs) == 0 && len(req.Targets) == 0 && len(req.AssetIDs) == 0 && !scansvc.NamesSelection(req.AssetSelection) {
+		apierror.BadRequest("asset_group_id/asset_group_ids, targets, asset_ids or asset_selection must be provided").WriteJSON(w)
+		return
+	}
+	if !mayUseSelection(w, r, req.AssetSelection) {
 		return
 	}
 
@@ -495,6 +532,7 @@ func (h *ScanHandler) CreateScan(w http.ResponseWriter, r *http.Request) {
 		AssetGroupIDs:       assetGroupIDs,       // Full list for new scans
 		Targets:             req.Targets,
 		AssetIDs:            req.AssetIDs,
+		AssetSelection:      req.AssetSelection,
 		TargetOptions:       req.TargetOptions,
 		Intensity:           req.Intensity,
 		Depth:               req.Depth,
@@ -832,6 +870,10 @@ func (h *ScanHandler) UpdateScan(w http.ResponseWriter, r *http.Request) {
 		scheduleTime = &t
 	}
 
+	if !mayUseSelection(w, r, req.AssetSelection) {
+		return
+	}
+
 	input := scansvc.UpdateScanInput{
 		TenantID:            tenantID,
 		ScanID:              scanID,
@@ -864,6 +906,7 @@ func (h *ScanHandler) UpdateScan(w http.ResponseWriter, r *http.Request) {
 		Targets:             req.Targets,
 		AssetIDs:            req.AssetIDs,
 		AssetGroupIDs:       req.AssetGroupIDs,
+		AssetSelection:      req.AssetSelection,
 		ActorID:             middleware.GetUserID(r.Context()),
 		ConfirmLargeRange:   req.ConfirmLargeRange,
 	}
@@ -1295,6 +1338,9 @@ func (h *ScanHandler) CloneScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if src, err := h.service.GetScan(r.Context(), tenantID, scanID); err == nil && src.AssetSelection != nil && !requireAssetsRead(w, r) {
+		return
+	}
 	s, err := h.service.CloneScan(r.Context(), tenantID, scanID, req.Name, middleware.GetUserID(r.Context()))
 	if err != nil {
 		h.handleServiceError(w, err)
@@ -1738,6 +1784,17 @@ func buildScanResponse(s *scan.Scan, createdByName *string, revealSecrets bool) 
 		resp.ScanWorkflowID = &pid
 	}
 
+	if s.AssetSelection != nil {
+		if rule, err := s.AssetSelection.JSON(); err == nil {
+			resp.AssetSelection = rule
+		}
+		resp.AssetSelectionMatched = s.AssetSelectionMatched
+		if s.AssetSelectionEmptySince != nil {
+			since := s.AssetSelectionEmptySince.UTC().Format(time.RFC3339)
+			resp.AssetSelectionEmptySince = &since
+		}
+	}
+
 	if s.ScanZoneID != nil {
 		zid := s.ScanZoneID.String()
 		resp.ScanZoneID = &zid
@@ -1824,6 +1881,11 @@ func (h *ScanHandler) handleValidationError(w http.ResponseWriter, err error) {
 
 // handleServiceError converts service errors to API errors.
 func (h *ScanHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if _, isFilter := filterspec.AsError(err); isFilter {
+		// A bad rule: 400 that names the field, never the value.
+		filterquery.WriteError(w, err)
+		return
+	}
 	switch {
 	case errors.Is(err, scanworkflow.ErrScanWorkflowRetired):
 		// The workflow of the scan was deleted (kept for its run history).
@@ -2134,6 +2196,9 @@ func (h *ScanHandler) ImportConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if file, err := scansvc.DecodeScanConfig(data); err == nil && !mayUseSelection(w, r, file.AssetSelection) {
+		return
+	}
 	sc, err := h.service.ImportConfigConfirmed(h.auditCtx(r), tid, data, middleware.GetUserID(r.Context()),
 		r.URL.Query().Get("confirm_large_range") == queryParamTrue)
 	if err != nil {

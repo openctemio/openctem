@@ -35,6 +35,9 @@ type Scan struct {
 	// a row for which the rule matched nothing (nil: the last one matched, or
 	// none ran). Written by ScanRepository.SetSelectionEmpty only.
 	AssetSelectionEmptySince *time.Time
+	// AssetSelectionMatched is how many assets the rule matched when it was
+	// saved just now, for the answer to that request. Never stored.
+	AssetSelectionMatched *int
 	// SkippedTargets are the targets the user chose to leave out when the
 	// scan was saved because the scope check refused them, with the reason. They are not in Targets; every run records them.
 	SkippedTargets []SkippedTarget
@@ -913,6 +916,13 @@ func (s *Scan) HasTargets() bool {
 // HasAssetGroup returns true if the scan is linked to an asset group.
 func (s *Scan) HasAssetGroup() bool {
 	return !s.AssetGroupID.IsZero() || len(s.AssetGroupIDs) > 0
+}
+
+// TargetsInventory reports whether the scan's targets come from the inventory,
+// through a group or a rule: they are chosen without being typed, and are kept
+// off shared sensors.
+func (s *Scan) TargetsInventory() bool {
+	return s.HasAssetGroup() || s.AssetSelection != nil
 }
 
 // GetAllAssetGroupIDs returns all asset group IDs (both singular and multiple).

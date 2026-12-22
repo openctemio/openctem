@@ -87,6 +87,32 @@ type runSelection struct {
 
 type runSelectionKey struct{ scan shared.ID }
 
+// selectionTrace carries what a trigger resolved, or refused, out of it for
+// the audit entry.
+type selectionTrace struct{ record *RunSelection }
+
+type selectionTraceKey struct{}
+
+// auditSelectionRun adds to the entry of a run of a scan with a rule what R15
+// records: the rule, who it was resolved as, and the numbers, without a name.
+// A run refused before the rule was resolved has the rule and the owner only.
+func (tr *selectionTrace) auditSelectionRun(ev AuditEvent, sc *scan.Scan, sent int) AuditEvent {
+	if sc.AssetSelection == nil {
+		return ev
+	}
+	owner := ""
+	if sc.CreatedBy != nil {
+		owner = sc.CreatedBy.String()
+	}
+	ev = ev.WithMetadata("asset_selection", selectionText(sc.AssetSelection)).
+		WithMetadata("asset_selection_owner", owner).WithMetadata("targets_sent", sent)
+	if r := tr.record; r != nil {
+		ev = ev.WithMetadata("assets_matched", r.Matched).WithMetadata("assets_archived", r.Archived).
+			WithMetadata("assets_withheld", r.Withheld).WithMetadata("assets_sha256", r.AssetsSHA)
+	}
+	return ev
+}
+
 func selectionOfRun(ctx context.Context, sc *scan.Scan) *runSelection {
 	r, _ := ctx.Value(runSelectionKey{sc.ID}).(*runSelection)
 	return r
@@ -99,6 +125,9 @@ func (s *Service) withSelection(ctx context.Context, sc *scan.Scan) (context.Con
 	r, err := s.resolveSelection(ctx, sc)
 	if err != nil || r == nil {
 		return ctx, err
+	}
+	if tr, ok := ctx.Value(selectionTraceKey{}).(*selectionTrace); ok {
+		tr.record = &r.record
 	}
 	empty := len(r.members) == 0
 	s.markSelection(ctx, sc, empty)
@@ -199,6 +228,9 @@ func (s *Service) selectionForResolve(ctx context.Context, sc *scan.Scan) ([]gro
 			continue
 		}
 		kept = append(kept, m)
+	}
+	if tr, ok := ctx.Value(selectionTraceKey{}).(*selectionTrace); ok {
+		tr.record = &record
 	}
 	return kept, &record, nil
 }

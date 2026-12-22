@@ -44,6 +44,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/app/asset"
+	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/automation"
@@ -2822,6 +2823,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		taggov.ScanWindowSource(repos.ScanWindowPolicy),
 		taggov.ApprovalRuleSource(s.Tenant),
 		taggov.AssetGroupRuleSource(repos.AssetGroup),
+		taggov.ScanSelectionSource(repos.Scan),
 	)
 	s.Ingest = ingest.NewService(ingAsset, ingFinding, ingVuln, ingComp, repos.Sensor, ingBranch, repos.Tenant, repos.Audit, log)
 	s.Ingest.SetTagGovernor(s.TagGovernor)
@@ -3188,6 +3190,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// A scheduled run acts as the scan owner: refused without one, paused
 	// when the owner is no longer an active member (RFC-050 W2).
 	s.Scan.SetOwnerActivity(repos.AccessControl)
+	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
+	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
+	s.Scan.SetOrganizationAccess(s.DataScope)
+	s.Scan.SetTagRulesInvalidator(s.TagGovernor)
 	// A skipped (missed) scheduled occurrence is announced as scan.schedule_missed.
 	s.Scan.SetScheduleMissEvents(s.Outbox)
 	// Wildcard domains and inventory-mode CIDRs are expanded from the

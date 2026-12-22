@@ -144,7 +144,8 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 		input.TriggerType = scanworkflow.TriggerTypeManual
 	}
 
-	run, err := s.triggerLoadedScan(ctx, sc, input)
+	trace := &selectionTrace{}
+	run, err := s.triggerLoadedScan(context.WithValue(ctx, selectionTraceKey{}, trace), sc, input)
 	if err != nil {
 		err = s.explainMissingReference(sc, err)
 		// A refusal of an automatic trigger (schedule, retry, automation)
@@ -155,9 +156,10 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 		// its runs (a run that failed while starting is one of them).
 		switch {
 		case input.Interactive:
-			s.auditInteractiveRefusal(ctx, sc, input, err)
+			s.auditInteractiveRefusal(ctx, sc, input, trace, err)
 		case !input.NoBlockedRun:
 			s.recordBlockedRun(ctx, sc, input, input.TriggerType, err)
+			s.auditSelectionRefusal(ctx, sc, input, trace, err)
 		}
 		s.refreshRunSummary(ctx, sc)
 		return nil, err
@@ -166,11 +168,11 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 
 	// Audit log: scan triggered
 	s.logAudit(ctx, AuditContext{TenantID: input.TenantID, ActorID: input.TriggeredBy},
-		NewSuccessEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String()).
+		trace.auditSelectionRun(NewSuccessEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String()).
 			WithResourceName(sc.Name).
 			WithMessage(fmt.Sprintf("Scan config '%s' triggered", sc.Name)).
 			WithMetadata("run_id", run.ID.String()).
-			WithMetadata("scan_type", string(sc.ScanType)))
+			WithMetadata("scan_type", string(sc.ScanType)), sc, sentTargets(run)))
 
 	s.logger.Info("scan triggered", "scan_id", sc.ID.String(), "run_id", run.ID.String())
 	return run, nil
@@ -1300,7 +1302,7 @@ func (s *Service) decideWorkflowRouting(ctx context.Context, sc *scan.Scan, targ
 	if s.sensorSelector == nil {
 		return sensorRouting{Routing: sensorRoutingTenant}, nil
 	}
-	refusal, err := s.platformTargetRefusal(ctx, sc.TenantID, targets, sc.HasAssetGroup())
+	refusal, err := s.platformTargetRefusal(ctx, sc.TenantID, targets, sc.TargetsInventory())
 	if err != nil {
 		s.logger.Warn("shared sensor target check failed; run kept on tenant sensors",
 			"error", err, "scan_id", sc.ID.String())
@@ -1347,7 +1349,7 @@ func (s *Service) platformTargetRefusal(ctx context.Context, tenantID shared.ID,
 func (s *Service) sharedTargetRefusal(ctx context.Context, tenantID shared.ID, targets []string, assetGroup, allowZone bool) (refusal, err error) {
 	if assetGroup || (hasInternalTarget(targets) && !allowZone) {
 		return shared.NewDomainError(codePlatformRefused,
-			"shared platform sensors never scan asset groups or internal targets; scan them on your own sensors, or scan only public targets",
+			"shared platform sensors never scan asset groups, assets chosen by tag or filter, or internal targets; scan them on your own sensors, or scan only public targets",
 			shared.ErrValidation), nil
 	}
 	if hasInternalTarget(targets) {
@@ -1412,7 +1414,7 @@ func (s *Service) shouldUsePlatformSensor(ctx context.Context, sc *scan.Scan, ta
 	if sc.RunOnTenantRunner || sc.SensorPreference == scan.SensorPreferenceTenant {
 		return false, nil
 	}
-	refusal, err := s.sharedTargetRefusal(ctx, sc.TenantID, targets, sc.HasAssetGroup(), true)
+	refusal, err := s.sharedTargetRefusal(ctx, sc.TenantID, targets, sc.TargetsInventory(), true)
 	if err != nil {
 		return false, err
 	}

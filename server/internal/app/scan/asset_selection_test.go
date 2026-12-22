@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
+	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -244,5 +246,151 @@ func TestSelectionRun_NoTargetsAtAll(t *testing.T) {
 	err = recordResolvedTargets(r.sc, got, map[string]any{})
 	if domainCode(err) != "NO_TARGETS" || !strings.Contains(err.Error(), "older version") {
 		t.Fatalf("no target: %v", err)
+	}
+}
+
+// R12: who edits a scan with a rule; a check that cannot be made refuses.
+func TestSelection_WhoMayEdit(t *testing.T) {
+	r := newSelectionRun(t)
+	other := shared.NewID().String()
+	for name, c := range map[string]struct {
+		actor  string
+		access OrganizationAccess
+		adds   bool
+		plain  bool
+		ok     bool
+	}{
+		"the owner":                       {actor: r.owner.String(), ok: true},
+		"sees the whole organization":     {actor: other, access: stubOrgAccess{all: true}, ok: true},
+		"sees a part":                     {actor: other, access: stubOrgAccess{}},
+		"the check fails":                 {actor: other, access: stubOrgAccess{all: true, err: errors.New("database down")}},
+		"not wired":                       {actor: other},
+		"nobody":                          {access: stubOrgAccess{}},
+		"no rule":                         {actor: other, plain: true, ok: true},
+		"no rule, and this edit adds one": {actor: other, plain: true, adds: true, access: stubOrgAccess{}},
+	} {
+		sc := *r.sc
+		if c.plain {
+			sc.AssetSelection = nil
+		}
+		r.svc.SetOrganizationAccess(c.access)
+		if err := r.svc.requireSelectionEditor(context.Background(), &sc, c.actor, c.adds); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	sc := *r.sc
+	sc.AssetSelection = nil
+	sc.MarkSettingUnreadable("asset_selection")
+	r.svc.SetOrganizationAccess(stubOrgAccess{})
+	if err := r.svc.requireSelectionEditor(context.Background(), &sc, other, false); err == nil {
+		t.Error("someone else edits a scan whose rule cannot be read")
+	}
+}
+
+type stubOrgAccess struct {
+	all bool
+	err error
+}
+
+func (a stubOrgAccess) FullDataCaller(context.Context, shared.ID) (bool, error) { return a.all, a.err }
+
+// A rule sent back unchanged with another edit is not refused for what became
+// of it since; a new one is, and a failed check refuses both.
+func TestSelection_UnchangedRuleStaysEditable(t *testing.T) {
+	r := newSelectionRun(t)
+	other, err := assetlist.ParseSelection([]byte(`{"v":1,"filter":{"field":"tag","op":"in","value":["env:dev"]}}`), assetselection.PurposeScan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := shared.NewDomainError(selectionapp.CodeInvalid, "gone", shared.ErrValidation)
+	for _, c := range []struct {
+		sel *assetselection.Selection
+		err error
+		ok  bool
+	}{{r.sc.AssetSelection, gone, true}, {other, gone, false}, {r.sc.AssetSelection, errors.New("database down"), false}} {
+		sc := *r.sc
+		r.sel.err = c.err
+		if err := r.svc.applySelectionEdit(context.Background(), &sc, c.sel); (err == nil) != c.ok {
+			t.Errorf("%v: %v", c.err, err)
+		}
+		if sc.AssetSelectionMatched != nil {
+			t.Error("a number although nothing was counted")
+		}
+	}
+}
+
+// The approval facts of a run come from the list the run resolved, not from a
+// second resolution.
+func TestSelection_ApprovalReadsTheRunsList(t *testing.T) {
+	r := newSelectionRun(t, "a.example.com", "b.example.com")
+	assets := &stubApprovalAssets{}
+	gate := &stubApprovalGate{}
+	r.svc.SetApprovalGate(gate, assets)
+	ctx, err := r.svc.withSelection(context.Background(), r.sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.sel.members.Assets = r.sel.members.Assets[:1]
+	if err := r.svc.requireApproval(ctx, r.sc, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(assets.gotAssets) != 2 || len(r.sel.asked) != 1 {
+		t.Fatalf("the rules read %d assets, resolved %d times", len(assets.gotAssets), len(r.sel.asked))
+	}
+	if gate.def.AssetSelectionOwner != r.owner.String() || gate.def.AssetSelection["filter"] == nil {
+		t.Fatalf("definition: %+v", gate.def)
+	}
+	if gate.facts.TargetCount != 2 || gate.facts.MaxCriticality != "high" || len(gate.facts.AssetTags) != 1 {
+		t.Fatalf("facts: %+v", gate.facts)
+	}
+	// One the scan also names is counted once.
+	r.sc.SetTargets([]string{"A.example.com"})
+	if err := r.svc.requireApproval(ctx, r.sc, ""); err != nil || gate.facts.TargetCount != 2 {
+		t.Fatalf("one asset also named: %d targets (%v)", gate.facts.TargetCount, err)
+	}
+	// A scan without a rule keeps the definition it was approved with.
+	r.sc.SetAssetSelection(nil)
+	def, _, err := r.svc.GovernanceSubjectOf(context.Background(), r.sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(def); strings.Contains(string(b), "asset_selection") {
+		t.Fatalf("definition without a rule: %s", b)
+	}
+}
+
+// R15: a refused automatic run records the rule, who it was resolved as and
+// what it matched.
+func TestSelection_RefusedAutomaticRunIsAudited(t *testing.T) {
+	r := newSelectionRun(t)
+	rec := &recordingAudit{}
+	r.svc.auditService = rec
+	trace := &selectionTrace{}
+	_, err := r.svc.withSelection(context.WithValue(context.Background(), selectionTraceKey{}, trace), r.sc)
+	r.svc.auditSelectionRefusal(context.Background(), r.sc, TriggerScanExecInput{}, trace, err)
+	if len(rec.events) != 1 {
+		t.Fatalf("%d entries", len(rec.events))
+	}
+	m := rec.events[0].Metadata
+	if m["refusal_code"] != CodeSelectionNoMatch || m["assets_matched"] != 0 || m["targets_sent"] != 0 ||
+		m["asset_selection_owner"] != r.owner.String() || !strings.Contains(m["asset_selection"].(string), "env:prod") {
+		t.Fatalf("entry: %v", m)
+	}
+	r.sc.SetAssetSelection(nil)
+	r.svc.auditSelectionRefusal(context.Background(), r.sc, TriggerScanExecInput{}, trace, err)
+	if len(rec.events) != 1 {
+		t.Fatal("a scan without a rule gets an entry it did not have before")
+	}
+}
+
+// Assets chosen by a rule are kept off shared sensors, as those of a group are.
+func TestSelection_StaysOnOwnSensors(t *testing.T) {
+	r := newSelectionRun(t)
+	r.sc.SensorPreference = scan.SensorPreferenceAuto
+	if got := r.svc.scanPlacement(context.Background(), r.sc); got != attribution.PlacementTenant {
+		t.Fatalf("placement %v", got)
+	}
+	if !r.sc.TargetsInventory() || r.sc.HasAssetGroup() {
+		t.Fatal("a rule is not an inventory target, or counts as a group")
 	}
 }

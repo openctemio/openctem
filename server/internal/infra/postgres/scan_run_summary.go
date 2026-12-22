@@ -7,6 +7,8 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -128,4 +130,28 @@ func (r *ScanRepository) SetSelectionEmpty(ctx context.Context, tenantID, id sha
 		return fmt.Errorf("record empty selection: %w", err)
 	}
 	return nil
+}
+
+// ListSelections returns the rules by which the tenant's scans that are not
+// archived choose their targets. A rule this release cannot read is left out:
+// every run of its scan is refused, so no tag changes what it sends.
+func (r *ScanRepository) ListSelections(ctx context.Context, tenantID shared.ID) ([]*assetselection.Selection, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT asset_selection FROM scans
+		WHERE tenant_id = $1 AND archived_at IS NULL AND asset_selection IS NOT NULL`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list scan selections: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*assetselection.Selection
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("list scan selections: %w", err)
+		}
+		if sel, err := assetlist.ParseSelection(raw, assetselection.PurposeScan); err == nil {
+			out = append(out, sel)
+		}
+	}
+	return out, rows.Err()
 }
