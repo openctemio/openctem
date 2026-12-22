@@ -53,12 +53,15 @@ Other ways to run it: [Kubernetes](https://docs.openctem.io/install/kubernetes),
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg">
-  <img alt="How OpenCTEM fits together: people, your own AI agents and tools reach a gateway on your server; the gateway routes to the web apps and the API server, which uses PostgreSQL, Redis and a signer without network access; the built-in AI agents use a language model you choose; sensors near your assets connect out, run signed jobs and scan your assets" src="docs/assets/readme/architecture-light.svg">
+  <img alt="How OpenCTEM fits together: people, your own AI agents and tools reach a gateway on your server; the gateway routes to the web apps and the API server, which uses PostgreSQL, Redis and a signer without network access; the built-in AI agents use a language model you choose; the platform's own outgoing connections can go through your proxy; sensors near your assets connect out, run signed jobs and scan your assets" src="docs/assets/readme/architecture-light.svg">
 </picture>
 
 The platform runs on one server. Sensors run near the assets you want to test and connect out to
 it, so the platform needs no route into your networks. Each job is signed by a separate process that
 has no network access, and a sensor checks the signature before it runs anything.
+
+If your network lets nothing out without a proxy, set one in the console: the platform's own outgoing
+connections, such as mail, tickets and the language model, then go through it.
 
 AI is optional and off until you turn it on:
 
