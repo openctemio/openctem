@@ -847,11 +847,17 @@ choice afterwards).
   job's exit code does not either. The visibility is the code host's answer
   when posting (GitHub: the pull request; GitLab: the project), else the
   signed claim (`repository_visibility`, `project_visibility`,
-  `ci_runs.visibility`). Without either the repository is treated as public;
-  `internal` is not public. When a repository turns out to be public, the
+  `ci_runs.visibility`). Without either the repository is treated as public,
+  and the text says that it is not known whether it is private;
+  `internal` is not public. The tokens of Azure DevOps, Bitbucket, CircleCI
+  and Jenkins never say it, and neither does a GitLab that does not sign
+  `project_visibility`: their job logs always leave these details out. The
+  console shows them. When a repository turns out to be public, the
   comments on its open pull requests from the last 180 days are rewritten, at
   most 20 per post, the newest first (`RepostAsPublic`,
-  `ci_runs.repost_until`). A code host keeps the edit
+  `ci_runs.repost_until`). The newest run that wrote or will write a comment
+  decides, so an older verdict never replaces a newer one
+  (`NewerCommentState`). A code host keeps the edit
   history of a comment and the annotations of an older check.
 - Neither the CI provider's token nor the run token is logged, stored (only the
   run token's SHA-256) or audited. The trust preview stores nothing and

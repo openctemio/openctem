@@ -1444,7 +1444,7 @@ func (r *CIRunRepository) ClaimDecorations(ctx context.Context, limit int) ([]ci
 			WHERE ((decoration_state = 'pending' AND (decoration_attempts = 0 OR decoration_updated_at <= NOW()
 			        - LEAST(INTERVAL '30 seconds' * power(2, decoration_attempts - 1), INTERVAL '30 minutes')))
 			    OR (decoration_state = 'posting' AND decoration_updated_at < NOW() - INTERVAL '10 minutes'))
-			  AND (COALESCE(verdict_revised_at, evaluated_at) > NOW() - INTERVAL '1 day' OR repost_until > NOW())
+			  AND `+willPost+`
 			ORDER BY decoration_updated_at
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED)
@@ -1473,18 +1473,30 @@ const (
 	repostBatch  = 20
 )
 
-// RepostAsPublic (see cirunapp.DecorationRepository). It takes the pull
-// requests with the newest runs first and marks their runs public, so each
-// is queued once.
+// willPost is a run waiting to be posted that ClaimDecorations still takes.
+const willPost = `(COALESCE(verdict_revised_at, evaluated_at) > NOW() - INTERVAL '1 day' OR repost_until > NOW())`
+
+// RepostAsPublic (see cirunapp.DecorationRepository). The newest run that
+// wrote or will write a pull request's comment decides, whatever its
+// visibility: a public one wrote it for strangers already, and one not posted
+// yet rewrites it itself. It takes the pull requests with the newest runs
+// first and marks their runs public, so each is queued once. The pull request
+// being posted is left out, and its runs are left as they are: when posting
+// it fails, its last comment is still found by the next post.
 func (r *CIRunRepository) RepostAsPublic(ctx context.Context, tenantID, assetID, except shared.ID) (int, error) {
 	var n int
 	err := r.db.QueryRowContext(ctx, `WITH last AS (
-			SELECT DISTINCT ON (pull_request, pipeline_id) id, pull_request, pipeline_id, created_at FROM ci_runs
+			SELECT DISTINCT ON (pull_request, pipeline_id) id, pull_request, pipeline_id, created_at, visibility, decoration_state FROM ci_runs
 			WHERE tenant_id = $1 AND repository_asset_id = $2 AND created_at > NOW() - INTERVAL '`+repostWindow+`'
-			  AND pull_request <> '' AND decoration_state = 'posted' AND visibility <> 'public' AND id <> $3
-			ORDER BY pull_request, pipeline_id, created_at DESC
+			  AND pull_request <> ''
+			  AND (decoration_state = 'posted' OR (decoration_state IN ('pending', 'posting') AND `+willPost+`))
+			ORDER BY pull_request, pipeline_id, created_at DESC, id DESC
 		), batch AS (
-			SELECT id, pull_request, pipeline_id FROM last ORDER BY created_at DESC, id LIMIT $4
+			SELECT id, pull_request, pipeline_id FROM last l
+			WHERE decoration_state = 'posted' AND visibility <> 'public'
+			  AND NOT EXISTS (SELECT 1 FROM ci_runs e WHERE e.id = $3 AND e.tenant_id = $1
+				AND e.pull_request = l.pull_request AND e.pipeline_id IS NOT DISTINCT FROM l.pipeline_id)
+			ORDER BY created_at DESC, id LIMIT $4
 		), done AS (
 			UPDATE ci_runs c SET visibility = 'public',
 				decoration_state = CASE WHEN c.id = b.id THEN 'pending' ELSE c.decoration_state END,
@@ -1504,9 +1516,24 @@ func (r *CIRunRepository) RepostAsPublic(ctx context.Context, tenantID, assetID,
 	return n, nil
 }
 
-// NewerCommentState (see cirunapp.DecorationRepository).
-func (r *CIRunRepository) NewerCommentState(context.Context, *cirun.Run) (string, error) {
-	return "", nil
+// NewerCommentState (see cirunapp.DecorationRepository). A claim older than
+// ten minutes is a crashed replica's (ClaimDecorations) and writes nothing.
+func (r *CIRunRepository) NewerCommentState(ctx context.Context, run *cirun.Run) (string, error) {
+	var state string
+	err := r.db.QueryRowContext(ctx, `SELECT n.decoration_state FROM ci_runs n
+		JOIN ci_runs o ON o.id = $2 AND o.tenant_id = $1
+		WHERE n.tenant_id = $1 AND n.repository_asset_id = o.repository_asset_id AND n.pull_request = o.pull_request
+		  AND n.pipeline_id IS NOT DISTINCT FROM o.pipeline_id AND (n.created_at, n.id) > (o.created_at, o.id)
+		  AND (n.decoration_state = 'posted'
+			OR (n.decoration_state = 'posting' AND n.decoration_updated_at > NOW() - INTERVAL '10 minutes'))
+		ORDER BY n.decoration_state = 'posted' DESC LIMIT 1`, run.TenantID.String(), run.ID.String()).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("newer comment of a pull request: %w", err)
+	}
+	return state, nil
 }
 
 // FinishDecoration records how posting a run went (tenant-scoped). The state

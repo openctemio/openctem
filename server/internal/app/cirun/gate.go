@@ -62,6 +62,8 @@ type Verdict struct {
 	// withheld marks, by index, the reasons whose details publicVerdict took
 	// out.
 	withheld []bool
+	// withheldWhy is the reason the reader is given.
+	withheldWhy string
 }
 
 // DecidedByGitHubCheck is Verdict.DecidedBy when the App check decides.

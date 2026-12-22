@@ -22,8 +22,14 @@ func publicRepository(now, token string) bool {
 	return v != cirun.VisibilityPrivate && v != cirun.VisibilityInternal
 }
 
-// withheldMessage replaces the text of a reason whose details are withheld.
-const withheldMessage = "details are in the console: this repository is public"
+// withheldWhy says why details are withheld: the repository is public, or
+// neither the code host nor the job's token said whether it is.
+func withheldWhy(now, token string) string {
+	if cirun.CleanVisibility(now) == "" && cirun.CleanVisibility(token) == "" {
+		return "it is not known whether this repository is private"
+	}
+	return "this repository is public"
+}
 
 // JobVerdict is the verdict as the run's own job gets it; the job prints it
 // into its log. The decision, the reasons' codes and the counts are those of
@@ -32,14 +38,16 @@ func JobVerdict(run *cirun.Run, v *Verdict) *Verdict {
 	if run == nil || v == nil || !publicRepository("", run.Visibility) {
 		return v
 	}
-	return publicVerdict(run, v)
+	return publicVerdict(run, v, "")
 }
 
 // publicVerdict is a copy of v fit for strangers: each reason about a finding
 // the pull request did not add keeps only its code and mode, a secret the
 // pull request adds is named by its kind, and an exception loses its reason.
-func publicVerdict(run *cirun.Run, v *Verdict) *Verdict {
+// now is the code host's answer (publicRepository).
+func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 	out := *v
+	out.withheldWhy = withheldWhy(now, run.Visibility)
 	out.Reasons = make([]cirun.GateReason, len(v.Reasons))
 	out.withheld = make([]bool, len(v.Reasons))
 	// Only a pull request adds problems, and only a comparison with its
@@ -57,7 +65,7 @@ func publicVerdict(run *cirun.Run, v *Verdict) *Verdict {
 			// About the run itself: a failed scan, no baseline.
 		case !comparable || r.PreExisting || r.Code == cirun.ReasonSecretPreExisting:
 			out.withheld[i] = true
-			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, PreExisting: r.PreExisting, Message: withheldMessage}
+			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, PreExisting: r.PreExisting, Message: "details are in the console: " + out.withheldWhy}
 		case r.Code == cirun.ReasonSecret:
 			r.Title, r.Fingerprint = "Secret", ""
 			if kind := strings.TrimSpace(cirun.SanitizeLabel(r.SecretType, 60)); kind != "" {
