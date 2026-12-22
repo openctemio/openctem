@@ -807,6 +807,8 @@
   "scope.settings.oneOff.disabled.label": "Off",
   "scope.settings.oneOffDays": "Longest one-off entry",
   "scope.settings.oneOffDaysHint": "Days a one-off entry may last, 1 to 30. It stops authorizing scans the moment it expires.",
+  "scope.settings.pathDiscovery": "Path discovery",
+  "scope.settings.pathDiscoveryHint": "Searches web services for hidden paths and files; off pauses it.",
   "scope.settings.policyEditHint": "Saving asks you to confirm your identity, is audited, and notifies every administrator.",
   "scope.settings.proof.byOperator": "Set by the platform operator.",
   "scope.settings.proof.off.hint": "Scans need an active scope entry, not ownership proof.",

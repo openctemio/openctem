@@ -35,13 +35,15 @@ describe('assignment rule priority wording', () => {
 })
 
 describe('path discovery switched-off action', () => {
-  it.each(['en', 'vi'] as const)('%s names the API setting, not a console switch', async (lang) => {
+  it.each(['en', 'vi'] as const)('%s says where the switch is', async (lang) => {
     const dict = (await import(`../dictionaries/${lang}/serverText.json`)).default as Record<
       string,
       string
     >
     const text = dict['serverText.coverage.action.switched_off']
-    expect(text).toContain('path_discovery')
-    expect(text).toContain('/api/v1/scope/settings')
+    expect(text).toContain(
+      lang === 'en' ? 'Settings > Scope > Advanced' : 'Cài đặt > Phạm vi > Nâng cao'
+    )
+    expect(text).not.toContain('/api/v1')
   })
 })

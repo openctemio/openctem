@@ -201,14 +201,14 @@ func TestActionFor_EveryReadinessReason(t *testing.T) {
 	}
 }
 
-// The console has no switch for path discovery: the action may not send an
-// owner to one. It names the API setting that does exist.
-func TestActionFor_SwitchedOffNamesTheAPISetting(t *testing.T) {
+// Settings > Scope > Advanced has the path discovery switch: the action says
+// where it is, and no longer sends an owner to the API.
+func TestActionFor_SwitchedOffNamesTheSwitch(t *testing.T) {
 	a := ActionFor(AlertCondition{Capability: CapabilityEnumerateWebPaths, Kind: AlertReadiness, Reason: ReadySwitchedOff})
 	if strings.Contains(a.Text, "scope settings to run it") {
-		t.Fatalf("action points to a console switch that does not exist: %q", a.Text)
+		t.Fatalf("action still uses the old wording: %q", a.Text)
 	}
-	for _, want := range []string{"path_discovery", "/api/v1/scope/settings"} {
+	for _, want := range []string{"Settings > Scope > Advanced"} {
 		if !strings.Contains(a.Text, want) {
 			t.Fatalf("action %q does not name %q", a.Text, want)
 		}
