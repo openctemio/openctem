@@ -25,7 +25,17 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { toast } from 'sonner'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { Can } from '@/lib/permissions'
-import { Plus, Link2, Eye, Pencil, Trash2, GitBranch, ExternalLink } from 'lucide-react'
+import {
+  Plus,
+  Link2,
+  Eye,
+  Pencil,
+  Trash2,
+  GitBranch,
+  ExternalLink,
+  SlidersHorizontal,
+} from 'lucide-react'
+import { TicketCreatePolicyDialog } from '@/features/integrations/components/ticket-create-policy-dialog'
 import {
   AddConnectionDialog,
   EditConnectionDialog,
@@ -54,6 +64,8 @@ export default function SCMConnectionsPage() {
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [syncDialogOpen, setSyncDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  // Which findings workflows file as GitHub issues through this connection.
+  const [policyConnection, setPolicyConnection] = useState<SCMConnection | null>(null)
   const [selectedConnection, setSelectedConnection] = useState<SCMConnection | null>(null)
   const [actionInProgress, setActionInProgress] = useState<string | null>(null)
 
@@ -296,6 +308,16 @@ export default function SCMConnectionsPage() {
               onClick: () => handleTestConnection(connection),
               route: 'POST /api/v1/integrations/{id}/test',
             },
+            ...(connection.provider === 'github'
+              ? [
+                  {
+                    label: t('ticketPolicy.action', 'When to create issues'),
+                    icon: SlidersHorizontal,
+                    onClick: () => setPolicyConnection(connection),
+                    route: 'PUT /api/v1/integrations/{id}/ticket-create-policy' as const,
+                  },
+                ]
+              : []),
             {
               label: t('scmIntegration.actions.edit', 'Edit'),
               icon: Pencil,
@@ -426,6 +448,16 @@ export default function SCMConnectionsPage() {
             }}
           />
         </>
+      )}
+
+      {policyConnection && (
+        <TicketCreatePolicyDialog
+          integration={policyConnection}
+          open
+          onOpenChange={(open) => {
+            if (!open) setPolicyConnection(null)
+          }}
+        />
       )}
 
       {/* Delete Confirmation */}

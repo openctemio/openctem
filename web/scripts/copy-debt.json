@@ -108,6 +108,9 @@
     "sentences": 1,
     "threedots": 3
   },
+  "campaigns": {
+    "length": 1
+  },
   "common": {
     "length": 4,
     "restates": 1,
@@ -404,7 +407,7 @@
     "auditline": 3,
     "clauses": 4,
     "failedTo": 46,
-    "length": 108,
+    "length": 109,
     "please": 6,
     "restates": 4,
     "sentences": 98,
