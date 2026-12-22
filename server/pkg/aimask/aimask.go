@@ -88,6 +88,13 @@ type Policy struct {
 // Text shaped like a placeholder is still escaped.
 func RealPolicy(secrets bool) Policy { return Policy{Real: true, RealSecrets: secrets} }
 
+// SecretsMasked is p with secrets masked whatever it says: for a feature that
+// never sends them (the assistant) and for text a person sees (the preview).
+func (p Policy) SecretsMasked() Policy {
+	p.RealSecrets = false
+	return p
+}
+
 // FullPolicy masks every class; the platform default and the policy for
 // restricted data.
 func FullPolicy() Policy {
