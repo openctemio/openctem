@@ -686,6 +686,7 @@
   "settings.domains.notEffective": "Chưa có hiệu lực",
   "settings.domains.notEffectiveHint": "Tên miền hiện chưa được xác minh cho đăng nhập một lần (hoặc một tổ chức khác cũng nhận), nên các thiết lập này không áp dụng.",
   "settings.domains.ownerOnly": "Chỉ chủ sở hữu mới thay đổi được các thiết lập này.",
+  "settings.domains.role.fixer": "Người xử lý",
   "settings.domains.role.member": "Thành viên",
   "settings.domains.role.viewer": "Người xem",
   "settings.domains.save": "Lưu",

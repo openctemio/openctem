@@ -10,7 +10,7 @@ import type { SetupLinkOutcome } from '@/features/shared/components/one-time-set
 // MEMBER TYPES
 // ============================================
 
-export type MemberRole = 'owner' | 'admin' | 'member' | 'viewer'
+export type MemberRole = 'owner' | 'admin' | 'member' | 'fix_lead' | 'fixer' | 'viewer'
 // Membership lifecycle states the UI cares about (RFC-050 member lifecycle):
 //   active     — normal access
 //   pending    — synthetic state for unaccepted invitations (no membership row yet)
@@ -195,6 +195,16 @@ export const ROLE_DISPLAY: Record<
     label: 'Member',
     description: 'Analyze findings, manage remediation',
     color: 'bg-blue-500/20 text-blue-400',
+  },
+  fix_lead: {
+    label: 'Fix lead',
+    description: 'Fixes, assigns and plans work',
+    color: 'bg-gray-500/20 text-gray-400',
+  },
+  fixer: {
+    label: 'Fixer',
+    description: 'Fixes assigned findings',
+    color: 'bg-gray-500/20 text-gray-400',
   },
   viewer: {
     label: 'Viewer',

@@ -169,6 +169,8 @@ const roleFilters: { value: RoleFilter; key: string; en: string }[] = [
   { value: 'owner', key: 'org.role.owner', en: 'Owner' },
   { value: 'admin', key: 'org.role.admin', en: 'Administrator' },
   { value: 'member', key: 'org.role.member', en: 'Member' },
+  { value: 'fix_lead', key: 'org.role.fix_lead', en: 'Fix lead' },
+  { value: 'fixer', key: 'org.role.fixer', en: 'Fixer' },
   { value: 'viewer', key: 'org.role.viewer', en: 'Viewer' },
 ]
 
@@ -382,11 +384,11 @@ function UserRolesDetailCard({
   )
 }
 
-// The four team roles are the member's role in the organization. They change
+// The team roles are the member's role in the organization. They change
 // through the member's role on this page and ownership transfer; the roles
 // dialog below edits custom roles only.
 const isTeamRoleItem = (r: { slug: string; is_system: boolean }) =>
-  r.is_system && ['owner', 'admin', 'member', 'viewer'].includes(r.slug)
+  r.is_system && ['owner', 'admin', 'member', 'fix_lead', 'fixer', 'viewer'].includes(r.slug)
 
 // Dialog for editing user roles
 function EditUserRolesDialog({
@@ -450,15 +452,26 @@ function EditUserRolesDialog({
   // Widening access (a higher role in the organization, or custom roles added)
   // asks first; narrowing saves at once.
   const [confirmGrant, setConfirmGrant] = useState(false)
-  const teamRoleRank: Record<string, number> = { viewer: 0, member: 1, admin: 2, owner: 3 }
+  const teamRoleRank: Record<string, number> = {
+    viewer: 0,
+    fixer: 1,
+    fix_lead: 2,
+    member: 3,
+    admin: 4,
+    owner: 5,
+  }
   const teamRoleLabel = (r: string) =>
     r === 'admin'
       ? t('org.role.admin', 'Administrator')
       : r === 'viewer'
         ? t('org.role.viewer', 'Viewer')
-        : r === 'owner'
-          ? t('org.role.owner', 'Owner')
-          : t('org.role.member', 'Member')
+        : r === 'fixer'
+          ? t('org.role.fixer', 'Fixer')
+          : r === 'fix_lead'
+            ? t('org.role.fix_lead', 'Fix lead')
+            : r === 'owner'
+              ? t('org.role.owner', 'Owner')
+              : t('org.role.member', 'Member')
   const promoted =
     !!member && !teamRoleLocked && (teamRoleRank[teamRole] ?? 0) > (teamRoleRank[member.role] ?? 0)
   const addedRoleNames = allRoles
@@ -526,6 +539,8 @@ function EditUserRolesDialog({
                       </SelectItem>
                     )}
                     <SelectItem value="member">{t('org.role.member', 'Member')}</SelectItem>
+                    <SelectItem value="fix_lead">{t('org.role.fix_lead', 'Fix lead')}</SelectItem>
+                    <SelectItem value="fixer">{t('org.role.fixer', 'Fixer')}</SelectItem>
                     <SelectItem value="viewer">{t('org.role.viewer', 'Viewer')}</SelectItem>
                   </SelectContent>
                 </Select>

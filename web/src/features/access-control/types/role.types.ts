@@ -164,6 +164,8 @@ export const SystemRoleSlugs = {
   OWNER: 'owner',
   ADMIN: 'admin',
   MEMBER: 'member',
+  FIX_LEAD: 'fix_lead',
+  FIXER: 'fixer',
   VIEWER: 'viewer',
 } as const
 
@@ -198,6 +200,18 @@ export const RoleTypeConfig: Record<
     description: 'Standard access to team resources',
     color: 'text-blue-500',
     bgColor: 'bg-blue-500/10',
+  },
+  fix_lead: {
+    label: 'Fix lead',
+    description: 'Fixes, assigns and plans work',
+    color: 'text-gray-500',
+    bgColor: 'bg-gray-500/10',
+  },
+  fixer: {
+    label: 'Fixer',
+    description: 'Fixes assigned findings',
+    color: 'text-gray-500',
+    bgColor: 'bg-gray-500/10',
   },
   viewer: {
     label: 'Viewer',

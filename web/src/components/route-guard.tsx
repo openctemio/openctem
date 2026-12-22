@@ -158,10 +158,24 @@ export function RouteGuard({ children }: RouteGuardProps) {
     if (takeSwitchLanding(pathname) && deniedAfterSwitch) router.replace('/')
   }, [loading, deniedAfterSwitch, pathname, router])
 
+  // Someone without dashboards (a fixer) starts on their own work, not on an
+  // access notice.
+  const landOnMyWork =
+    !loading &&
+    pathname === '/' &&
+    !can(Permission.DashboardRead) &&
+    can(Permission.FindingsRead) &&
+    moduleIds.includes('findings')
+  React.useEffect(() => {
+    if (landOnMyWork) router.replace('/my-work')
+  }, [landOnMyWork, router])
+
   if (loading) {
     if (!routeConfig || (isDataReady && decidedOnce)) return <>{children}</>
     return <MainRegion aria-busy="true" className="flex-1" data-route-checking="" />
   }
+
+  if (landOnMyWork) return <MainRegion aria-busy="true" className="flex-1" />
 
   if (!accessCheck.hasAccess && routeConfig) {
     return (
