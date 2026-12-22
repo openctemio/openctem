@@ -15,11 +15,12 @@ const m = vi.hoisted(() => ({
   picked: vi.fn(),
   create: vi.fn(),
   mutate: vi.fn(),
+  retry: vi.fn(),
 }))
 vi.mock('../../api/use-ticket-options', () => ({
   useTicketOptions: (id: string, open: boolean, pick: unknown) => {
     m.picked(id, open, pick)
-    return { data: m.options, error: m.error, isLoading: false }
+    return { data: m.options, error: m.error, isLoading: false, mutate: m.retry }
   },
 }))
 vi.mock('../../api/use-findings-api', () => ({
@@ -79,6 +80,7 @@ beforeEach(() => {
   m.options = options()
   m.error = undefined
   m.picked.mockReset()
+  m.retry.mockReset()
   m.create.mockReset().mockResolvedValue({
     finding_id: 'f1',
     ticket_key: 'PAY-9',
@@ -210,6 +212,29 @@ describe('CreateTicketDialog', () => {
     m.error = new Error('down')
     show()
     expect(screen.getByText('Could not load where this ticket goes.')).toBeInTheDocument()
+  })
+
+  it('does not create what it could not show', async () => {
+    const user = userEvent.setup()
+    show()
+    m.error = new Error('down')
+    await user.click(screen.getByLabelText('Project'))
+    await user.click(await screen.findByRole('option', { name: 'OPS, second.example.com' }))
+    // The answer on hand is still the one for PAY.
+    expect(screen.getByText('Could not load what Jira receives.')).toBeInTheDocument()
+    expect(screen.queryByText('[high] Exposed panel')).not.toBeInTheDocument()
+    expect(submit()).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(m.retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the other issue type before it creates', async () => {
+    const user = userEvent.setup()
+    show()
+    await user.click(screen.getByLabelText('Issue type'))
+    await user.click(await screen.findByRole('option', { name: 'Bug' }))
+    expect(screen.queryByText('[high] Exposed panel')).not.toBeInTheDocument()
+    expect(submit()).toBeDisabled()
   })
 
   it('asks for nothing while it is closed', () => {
