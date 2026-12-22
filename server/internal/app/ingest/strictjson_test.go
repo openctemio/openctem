@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/ctis/v2"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
 
@@ -315,7 +316,7 @@ func TestDecodeStrictReport_InvalidKeepsCauseOutOfText(t *testing.T) {
 	doc := `{"version":"2.0","metadata":{"id":"0192a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b","generated_at":"2026-10-01T12:00:00Z"},"tool":{"name":"x"},"assets":[{"id":"a1","type":"domain_name","value":"SECRET-Quoted.Example"}]}`
 	_, err := DecodeStrictReport([]byte(doc), protov2.DefaultMaxJSONDepth, ReportBounds(protov2.DefaultLimits()))
 	if err == nil {
-		t.Skip("document accepted; the canonical-value check moved")
+		testneed.Skipf(t, "document accepted; the canonical-value check moved")
 	}
 	if !errors.Is(err, ErrInvalidReport) {
 		t.Fatalf("err = %v, want ErrInvalidReport", err)

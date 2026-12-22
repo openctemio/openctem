@@ -17,11 +17,12 @@ import (
 type RiskSnapshotController struct {
 	db     *sql.DB
 	logger *logger.Logger
+	now    func() time.Time
 }
 
 // NewRiskSnapshotController creates a new controller.
 func NewRiskSnapshotController(db *sql.DB, log *logger.Logger) *RiskSnapshotController {
-	return &RiskSnapshotController{db: db, logger: log}
+	return &RiskSnapshotController{db: db, logger: log, now: time.Now}
 }
 
 // Name returns the controller name.
@@ -39,7 +40,9 @@ func (c *RiskSnapshotController) Exclusive() bool { return true }
 // Reconcile computes and persists risk snapshots for all tenants.
 // Uses pre-aggregated CTEs with GROUP BY tenant_id for O(1) queries regardless of tenant count.
 func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
-	today := time.Now().Format("2006-01-02")
+	// One UTC day for the row and for what it counts: neither the zone of this
+	// process nor the zone of the database session may choose the day.
+	today := c.now().UTC().Format(time.DateOnly)
 
 	// Pre-aggregate all metrics with GROUP BY tenant_id, then JOIN to tenants.
 	// This executes a fixed number of table scans regardless of tenant count.
@@ -63,7 +66,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 		finding_metrics AS (
 			SELECT tenant_id,
 				COUNT(*) FILTER(WHERE ` + openSQL + `) AS open_count,
-				COUNT(*) FILTER(WHERE ` + fixedSQL + ` AND resolved_at >= CURRENT_DATE AND resolved_at < CURRENT_DATE + 1) AS closed_today,
+				COUNT(*) FILTER(WHERE ` + fixedSQL + ` AND resolved_at >= ` + utcMidnight(0) + ` AND resolved_at < ` + utcMidnight(1) + `) AS closed_today,
 				COUNT(*) FILTER(WHERE priority_class = 'P0' AND ` + openSQL + `) AS p0,
 				COUNT(*) FILTER(WHERE priority_class = 'P1' AND ` + openSQL + `) AS p1,
 				COUNT(*) FILTER(WHERE priority_class = 'P2' AND ` + openSQL + `) AS p2,
@@ -82,7 +85,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 				AVG(EXTRACT(epoch FROM resolved_at - first_detected_at)/3600) FILTER(WHERE severity = 'medium') AS mttr_m,
 				AVG(EXTRACT(epoch FROM resolved_at - first_detected_at)/3600) FILTER(WHERE severity = 'low') AS mttr_l
 			FROM findings
-			WHERE ` + fixedSQL + ` AND resolved_at >= CURRENT_DATE - 30 AND NOT branch_only
+			WHERE ` + fixedSQL + ` AND resolved_at >= ` + utcMidnight(-30) + ` AND NOT branch_only
 			GROUP BY tenant_id
 		),
 		exposure_metrics AS (
@@ -150,4 +153,10 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 		c.logger.Info("risk snapshots computed", "tenants", rows, "date", today)
 	}
 	return int(rows), nil
+}
+
+// utcMidnight is the UTC midnight, as a timestamptz, that starts the day
+// offset days from the snapshot's day ($1).
+func utcMidnight(offset int) string {
+	return fmt.Sprintf("(($1::date + (%d))::timestamp AT TIME ZONE 'UTC')", offset)
 }

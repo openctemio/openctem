@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -134,7 +135,7 @@ func TestProofBeforeLink_Case2_VerifiedEmailAndDomain_ClaimedAndBound(t *testing
 	const iss = "https://login.microsoftonline.com/dir-1/v2.0"
 	invited, _ := userdom.New("invited@corp.com", "Invited") // local, no password
 	if invited.PasswordHash() != nil {
-		t.Skip("userdom.New unexpectedly set a password")
+		testneed.Skipf(t, "userdom.New unexpectedly set a password")
 	}
 	svc, repo := proofSvc(invited, map[string]bool{"corp.com": true})
 

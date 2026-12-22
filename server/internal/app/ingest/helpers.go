@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/dberr"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -27,7 +28,10 @@ var ErrRetryLater = errors.New("ingest: transient store error, retry later")
 // noteRetryable records err on the output when it is transient
 // (dberr.IsTransient) and reports whether it was. The first one wins.
 func noteRetryable(output *Output, err error) bool {
-	if !dberr.IsTransient(err) {
+	// A limit that could not be read is a store error too: refusing for good
+	// what a retry would store loses it.
+	var limit *limits.ErrLimitReached
+	if !dberr.IsTransient(err) && (!errors.As(err, &limit) || !limit.Unavailable) {
 		return false
 	}
 	if output.retryErr == nil {

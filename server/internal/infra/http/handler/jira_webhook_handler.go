@@ -235,6 +235,48 @@ func (h *JiraWebhookHandler) ListJiraProjects(w http.ResponseWriter, r *http.Req
 	_ = json.NewEncoder(w).Encode(map[string]any{"projects": projects})
 }
 
+// ListConnectionJiraProjects handles GET /api/v1/integrations/{id}/jira/projects:
+// the projects of the named connection, for the dialogs that edit it.
+//
+//	@Summary		List a Jira connection's projects
+//	@Description	The projects the connection's own account can see. An organization with several Jira sites names the one it edits.
+//	@Tags			Integrations
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Integration ID"
+//	@Success		200	{object}	map[string]any
+//	@Failure		403	{object}	apierror.Error
+//	@Failure		404	{object}	apierror.Error
+//	@Failure		502	{object}	apierror.Error
+//	@Router			/integrations/{id}/jira/projects [get]
+func (h *JiraWebhookHandler) ListConnectionJiraProjects(w http.ResponseWriter, r *http.Request) {
+	tid, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		apierror.Unauthorized("invalid tenant context").WriteJSON(w)
+		return
+	}
+	id, err := shared.IDFromString(chi.URLParam(r, "id"))
+	if err != nil {
+		apierror.NotFound("no connected Jira integration").WriteJSON(w)
+		return
+	}
+	projects, err := h.service.ListProjectsOf(r.Context(), tid, id)
+	if err != nil {
+		if errors.Is(err, jira.ErrNoTicketingIntegration) {
+			apierror.NotFound("no connected Jira integration").WriteJSON(w)
+			return
+		}
+		h.logger.Error("list jira projects of a connection failed",
+			"integration_id", id.String(), "error", logger.SanitizeValue(err.Error()))
+		apierror.BadGateway("Jira did not list its projects").WriteJSON(w)
+		return
+	}
+	if projects == nil {
+		projects = []jira.ProjectRef{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
+}
+
 // JiraDeliveryVerifier authenticates an inbound Jira delivery by the
 // integration named in its URL and returns that integration's tenant
 // (integration.IntegrationService.VerifyJiraDelivery).

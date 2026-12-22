@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -180,7 +181,7 @@ func TestPermissionReferences_WebConstantsAreRegistered(t *testing.T) {
 	path := filepath.Join(repoRoot(t), "..", "web", "src", "lib", "permissions", "constants.ts")
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Skipf("web constants not present (%v); this check runs in the monorepo checkout", err)
+		testneed.Skipf(t, "web constants not present (%v); this check runs in the monorepo checkout", err)
 	}
 	src := string(data)
 	start := strings.Index(src, "export const Permission = {")
