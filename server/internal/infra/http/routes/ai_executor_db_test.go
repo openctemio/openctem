@@ -342,7 +342,7 @@ func TestAIExecutor_AnUnfinishedAnswerDoesNothing_DB(t *testing.T) {
 		_, _ = h.analyze(a, f, "triage.v1")
 		var status, got, model, sev string
 		var tokens int
-		if err := h.db.QueryRow(`SELECT r.status, r.error_code, r.model, COALESCE(r.tokens_out, 0), f.severity FROM ai_runs r JOIN findings f ON f.id = r.subject_id WHERE r.subject_id = $1`, f).
+		if err := h.db.QueryRowContext(context.Background(), `SELECT r.status, r.error_code, r.model, COALESCE(r.tokens_out, 0), f.severity FROM ai_runs r JOIN findings f ON f.id = r.subject_id WHERE r.subject_id = $1`, f).
 			Scan(&status, &got, &model, &tokens, &sev); err != nil {
 			t.Fatal(err)
 		}
@@ -350,7 +350,7 @@ func TestAIExecutor_AnUnfinishedAnswerDoesNothing_DB(t *testing.T) {
 			t.Errorf("%s: run %s/%s model %s tokens %d, severity %s", code, status, got, model, tokens, sev)
 		}
 		var acted int
-		if err := h.db.QueryRow(`SELECT (SELECT count(*) FROM finding_status_approvals WHERE finding_id = $1) + (SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND actor_type = 'ai')`, f).Scan(&acted); err != nil {
+		if err := h.db.QueryRowContext(context.Background(), `SELECT (SELECT count(*) FROM finding_status_approvals WHERE finding_id = $1) + (SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND actor_type = 'ai')`, f).Scan(&acted); err != nil {
 			t.Fatal(err)
 		}
 		if acted != 0 {
