@@ -148,6 +148,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"StalledRunRepairController":       SQLLight,
 	"TaskTicketController":             SQLLight,
 	"TicketIssueCheckController":       SQLLight,
+	"JiraChangeReadController":         SQLLight,
 	"TeamMembershipExpiryController":   SQLLight,
 	"ServiceKeyCreatorController":      SQLLight,
 	"VersionCheckController":           SQLLight,

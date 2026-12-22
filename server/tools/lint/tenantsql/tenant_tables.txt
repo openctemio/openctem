@@ -221,6 +221,9 @@ instance_scan_zone_tenants
 integrations
 ioc_matches
 iocs
+jira_change_entries
+jira_change_reads
+jira_own_moves
 lifecycle_scheme_versions
 lifecycle_schemes
 lifecycle_sub_statuses
@@ -373,6 +376,7 @@ ticket_mapping_profiles
 ticket_mapping_versions
 ticket_route_sets
 ticket_routes
+ticketing_sync_settings
 tool_categories
 tool_duration_stats
 tool_source_keys

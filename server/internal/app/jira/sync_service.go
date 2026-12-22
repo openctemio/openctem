@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -230,6 +231,10 @@ type SyncService struct {
 	// history copies tracker comments and status changes into finding
 	// timelines (tracker_history.go; nil → off).
 	history TrackerHistoryStore
+	// changes makes webhook messages and reading share one path (changes.go).
+	changes ChangeStore
+	// nowFn is time.Now (tests).
+	nowFn func() time.Time
 
 	// taskAccess and taskReader serve task issues; webBase links back.
 	taskAccess TaskAccess
@@ -690,12 +695,21 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 	}
 
 	// Echo-guard / idempotency: if Jira is already at the target, do nothing.
-	if cur, err := client.GetIssueStatus(ctx, issueKey); err == nil && strings.EqualFold(cur, target) {
+	cur, err := client.GetIssueStatus(ctx, issueKey)
+	if err == nil && strings.EqualFold(cur, target) {
 		return nil
 	}
 
 	comment := fmt.Sprintf("%s set this finding to %q.", brand.Name(), finding.Status())
-	if err := client.TransitionToStatus(ctx, issueKey, target, comment); err != nil {
+	// A finding linked by address only is on the default connection.
+	if ii, ok := client.(IssueIdentifier); ok && integrationID.IsZero() {
+		integrationID = ii.IntegrationID()
+	}
+	answered := s.recordOwnMove(ctx, OwnMove{TenantID: tenantID, IntegrationID: integrationID, IssueKey: issueKey,
+		From: ticketmap.WorkflowStatus{Name: cur}, To: ticketmap.WorkflowStatus{Name: target}})
+	err = client.TransitionToStatus(ctx, issueKey, target, comment)
+	answered(err)
+	if err != nil {
 		if errors.Is(err, ErrNoMatchingTransition) {
 			// Workflow can't reach the target from its current status — leave a
 			// note instead of failing so a human can move the card.
@@ -1000,11 +1014,19 @@ func (s *SyncService) TransitionEpic(ctx context.Context, tenantID shared.ID, is
 	}
 
 	// Echo-guard: already at the target -> nothing to do.
-	if cur, gerr := client.GetIssueStatus(ctx, issueKey); gerr == nil && strings.EqualFold(cur, targetStatus) {
+	cur, gerr := client.GetIssueStatus(ctx, issueKey)
+	if gerr == nil && strings.EqualFold(cur, targetStatus) {
 		return nil
 	}
 
-	if terr := client.TransitionToStatus(ctx, issueKey, targetStatus, comment); terr != nil {
+	move := OwnMove{TenantID: tenantID, IssueKey: issueKey, From: ticketmap.WorkflowStatus{Name: cur}, To: ticketmap.WorkflowStatus{Name: targetStatus}}
+	if ii, ok := client.(IssueIdentifier); ok {
+		move.IntegrationID = ii.IntegrationID()
+	}
+	answered := s.recordOwnMove(ctx, move)
+	terr := client.TransitionToStatus(ctx, issueKey, targetStatus, comment)
+	answered(terr)
+	if terr != nil {
 		if errors.Is(terr, ErrNoMatchingTransition) {
 			body := fmt.Sprintf("%s wanted to move this epic to %q but no transition is available from its current status — please move it manually.", brand.Name(), targetStatus)
 			if cerr := client.AddComment(ctx, issueKey, body); cerr != nil {
@@ -1034,6 +1056,8 @@ type WebhookPayload struct {
 	// Comment is the comment of a comment_created / comment_updated
 	// delivery (tracker_history.go).
 	Comment *WebhookComment `json:"comment,omitempty"`
+	// Outcome is set by the platform, never by a message (changes.go).
+	Outcome *ChangeOutcome `json:"-"`
 }
 
 // WebhookUser is the actor block of a Jira webhook payload.
@@ -1073,6 +1097,23 @@ type Changelog struct {
 	// ID is the changelog entry's id, unique per issue change.
 	ID    string       `json:"id"`
 	Items []ChangeItem `json:"items"`
+}
+
+// UnmarshalJSON reads the id as text or as a number: Jira's documented
+// example message has a number.
+func (c *Changelog) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		ID    json.RawMessage `json:"id"`
+		Items []ChangeItem    `json:"items"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	c.Items, c.ID = raw.Items, strings.Trim(string(raw.ID), `"`)
+	if c.ID == "null" {
+		c.ID = ""
+	}
+	return nil
 }
 
 // ChangeItem is one entry in the changelog.

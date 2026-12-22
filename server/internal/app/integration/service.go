@@ -93,6 +93,10 @@ type IntegrationService struct {
 	// integration against the tracker before they are saved.
 	issueTypeChecker TicketingIssueTypeChecker
 
+	// jiraSwitch turns "Ticket moves, finding follows" on with a new
+	// webhook secret (jira_webhook.go).
+	jiraSwitch JiraWebhookSwitch
+
 	// tenableConnector validates Tenable.sc sensor connector configs
 	// (RFC-047). nil: Tenable integrations cannot be created.
 	tenableConnector TenableConnectorValidator

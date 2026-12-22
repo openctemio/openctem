@@ -2433,6 +2433,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Without it a Jira integration never leaves "pending", and jiraResolver
 	// only uses connected integrations — ticket creation would stay inert.
 	s.Integration.SetTicketingConnectionTester(jiraResolver)
+	// Changes of linked tickets: webhook messages and reading share one
+	// store; a new webhook secret turns the connection's switch on.
+	if repos.JiraChanges != nil && repos.TicketingSyncSettings != nil {
+		s.JiraSync.SetChangeStore(repos.JiraChanges)
+		s.Integration.SetJiraWebhookSwitch(repos.TicketingSyncSettings)
+	}
 	// Issue types chosen for a ticketing integration are checked against
 	// Jira before they are saved.
 	s.Integration.SetTicketingIssueTypeChecker(jiraResolver)
