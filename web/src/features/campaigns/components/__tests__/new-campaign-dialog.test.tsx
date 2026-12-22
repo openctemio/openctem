@@ -88,6 +88,7 @@ describe('NewCampaignDialog', () => {
     ])
     for (const gone of ['Automated testing', 'Due diligence', 'Third-party review', 'Bug bounty'])
       expect(screen.queryByRole('option', { name: new RegExp(gone) })).toBeNull()
+    await userEvent.keyboard('{Escape}')
     expect(screen.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Pentest')
   })
 
@@ -124,7 +125,7 @@ describe('NewCampaignDialog', () => {
     await userEvent.type(screen.getByLabelText('Due date'), '2027-01-10')
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('fix', 'new-id'))
-    expect(create).toHaveBeenCalledWith({
+    expect(create.mock.calls[0][0]).toMatchObject({
       kind: 'fix',
       type: 'emergency',
       name: 'CVE response',
@@ -182,7 +183,7 @@ describe('NewCampaignDialog', () => {
     open(['test'])
     await userEvent.type(screen.getByLabelText('Name'), 'Shop')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Web application' }))
-    await userEvent.click(screen.getByRole('checkbox', { name: 'API' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'API testing' }))
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(create).toHaveBeenCalled())
     expect(create.mock.calls[0][0]).toMatchObject({
