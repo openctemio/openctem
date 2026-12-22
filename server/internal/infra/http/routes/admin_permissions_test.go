@@ -176,6 +176,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}":              admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          admin.AdminRoleSuperAdmin,
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/version-check/enabled":                                    admin.AdminRoleSuperAdmin,
 }
 

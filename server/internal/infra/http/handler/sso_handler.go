@@ -294,16 +294,19 @@ func (h *SSOHandler) handlePublicError(w http.ResponseWriter, err error) {
 
 // CreateProviderRequest is the request body for creating an identity provider.
 type CreateProviderRequest struct {
-	Provider         string   `json:"provider" validate:"required,oneof=entra_id okta google_workspace"`
-	DisplayName      string   `json:"display_name" validate:"required,min=1,max=255"`
-	ClientID         string   `json:"client_id" validate:"required,max=255"`
-	ClientSecret     string   `json:"client_secret" validate:"required,max=1000"`
-	IssuerURL        string   `json:"issuer_url" validate:"omitempty,url,max=500"`
-	TenantIdentifier string   `json:"tenant_identifier" validate:"max=255"`
-	Scopes           []string `json:"scopes" validate:"max=20,dive,max=100"`
-	AllowedDomains   []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
-	AutoProvision    bool     `json:"auto_provision"`
-	DefaultRole      string   `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
+	Provider         string `json:"provider" validate:"required,oneof=entra_id okta google_workspace"`
+	DisplayName      string `json:"display_name" validate:"required,min=1,max=255"`
+	ClientID         string `json:"client_id" validate:"required,max=255"`
+	ClientSecret     string `json:"client_secret" validate:"required,max=1000"`
+	IssuerURL        string `json:"issuer_url" validate:"omitempty,url,max=500"`
+	TenantIdentifier string `json:"tenant_identifier" validate:"max=255"`
+	// DirectoryDomain is the domain the Entra ID directory was looked up by
+	// (optional). It must belong to tenant_identifier.
+	DirectoryDomain string   `json:"directory_domain" validate:"max=253"`
+	Scopes          []string `json:"scopes" validate:"max=20,dive,max=100"`
+	AllowedDomains  []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
+	AutoProvision   bool     `json:"auto_provision"`
+	DefaultRole     string   `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
 }
 
 // CreateProvider creates a new identity provider configuration.
@@ -331,6 +334,11 @@ func (h *SSOHandler) CreateProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	directoryDomain, err := h.ssoService.CheckDirectoryDomain(r.Context(), req.Provider, req.TenantIdentifier, req.DirectoryDomain)
+	if err != nil {
+		h.handleAdminError(w, err)
+		return
+	}
 	in := auth.CreateProviderInput{
 		TenantID:         tenantID,
 		Provider:         req.Provider,
@@ -339,6 +347,7 @@ func (h *SSOHandler) CreateProvider(w http.ResponseWriter, r *http.Request) {
 		ClientSecret:     req.ClientSecret,
 		IssuerURL:        req.IssuerURL,
 		TenantIdentifier: req.TenantIdentifier,
+		DirectoryDomain:  directoryDomain,
 		Scopes:           req.Scopes,
 		AllowedDomains:   req.AllowedDomains,
 		AutoProvision:    req.AutoProvision,
@@ -449,16 +458,18 @@ func (h *SSOHandler) GetProvider(w http.ResponseWriter, r *http.Request) {
 
 // UpdateProviderRequest is the request body for updating an identity provider.
 type UpdateProviderRequest struct {
-	DisplayName      *string  `json:"display_name" validate:"omitempty,min=1,max=255"`
-	ClientID         *string  `json:"client_id" validate:"omitempty,max=255"`
-	ClientSecret     *string  `json:"client_secret" validate:"omitempty,max=1000"`
-	IssuerURL        *string  `json:"issuer_url" validate:"omitempty,url,max=500"`
-	TenantIdentifier *string  `json:"tenant_identifier" validate:"omitempty,max=255"`
-	Scopes           []string `json:"scopes" validate:"max=20,dive,max=100"`
-	AllowedDomains   []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
-	AutoProvision    *bool    `json:"auto_provision"`
-	DefaultRole      *string  `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
-	IsActive         *bool    `json:"is_active"`
+	DisplayName      *string `json:"display_name" validate:"omitempty,min=1,max=255"`
+	ClientID         *string `json:"client_id" validate:"omitempty,max=255"`
+	ClientSecret     *string `json:"client_secret" validate:"omitempty,max=1000"`
+	IssuerURL        *string `json:"issuer_url" validate:"omitempty,url,max=500"`
+	TenantIdentifier *string `json:"tenant_identifier" validate:"omitempty,max=255"`
+	// DirectoryDomain: see CreateProviderRequest; it needs tenant_identifier.
+	DirectoryDomain *string  `json:"directory_domain" validate:"omitempty,max=253"`
+	Scopes          []string `json:"scopes" validate:"max=20,dive,max=100"`
+	AllowedDomains  []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
+	AutoProvision   *bool    `json:"auto_provision"`
+	DefaultRole     *string  `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
+	IsActive        *bool    `json:"is_active"`
 }
 
 // UpdateProvider updates an identity provider configuration.
@@ -487,6 +498,11 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	directoryDomain, err := h.updateDirectoryDomain(r, tenantID, id, req)
+	if err != nil {
+		h.handleAdminError(w, err)
+		return
+	}
 	in := auth.UpdateProviderInput{
 		ID:               id,
 		TenantID:         tenantID,
@@ -495,6 +511,7 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 		ClientSecret:     req.ClientSecret,
 		IssuerURL:        req.IssuerURL,
 		TenantIdentifier: req.TenantIdentifier,
+		DirectoryDomain:  directoryDomain,
 		Scopes:           req.Scopes,
 		AllowedDomains:   req.AllowedDomains,
 		AutoProvision:    req.AutoProvision,
@@ -503,7 +520,6 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var ip *identityprovider.IdentityProvider
-	var err error
 	if by := ssoChangeRequester(r); by != nil {
 		if h.changes == nil {
 			writeSSOChangeApprovalUnavailable(w)
@@ -579,6 +595,7 @@ type ProviderDetailResponse struct {
 	ClientID         string   `json:"client_id"`
 	IssuerURL        string   `json:"issuer_url,omitempty"`
 	TenantIdentifier string   `json:"tenant_identifier,omitempty"`
+	DirectoryDomain  string   `json:"directory_domain,omitempty"`
 	Scopes           []string `json:"scopes"`
 	AllowedDomains   []string `json:"allowed_domains"`
 	AutoProvision    bool     `json:"auto_provision"`
@@ -607,6 +624,7 @@ func (h *SSOHandler) toProviderResponse(ip *identityprovider.IdentityProvider) P
 		ClientID:         ip.ClientID(),
 		IssuerURL:        ip.IssuerURL(),
 		TenantIdentifier: ip.TenantIdentifier(),
+		DirectoryDomain:  auth.DirectoryDomain(ip),
 		Scopes:           scopes,
 		AllowedDomains:   domains,
 		AutoProvision:    ip.AutoProvision(),
@@ -633,6 +651,16 @@ func (h *SSOHandler) handleAdminError(w http.ResponseWriter, err error) {
 	case errors.Is(err, identityprovider.ErrInvalidConfig):
 		h.logger.Warn("invalid provider configuration", "error", err)
 		apierror.BadRequest("Invalid identity provider configuration. Please verify all required fields.").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryDomainInvalid):
+		apierror.BadRequest("Enter a domain name such as example.com, or the directory ID").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryNotFound):
+		apierror.BadRequest("No Microsoft Entra ID directory was found for this domain. Enter the directory ID.").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryUnreachable):
+		apierror.BadRequest("The server could not ask Microsoft for this domain. Enter the directory ID.").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryDomainMismatch):
+		apierror.BadRequest("This domain belongs to another directory. Look it up again.").WriteJSON(w)
+	case errors.Is(err, auth.ErrSSOSecretNeededForMove):
+		apierror.BadRequest("The directory or address changed: enter the client secret again.").WriteJSON(w)
 	case errors.Is(err, auth.ErrSSOInvalidDefaultRole):
 		apierror.BadRequest("Invalid default role. Must be viewer, fixer or member").WriteJSON(w)
 	default:

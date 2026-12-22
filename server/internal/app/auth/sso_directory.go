@@ -65,12 +65,52 @@ func DirectoryDomain(ip *identityproviderdom.IdentityProvider) string {
 // LookupEntraDirectory finds the directory a domain belongs to. It reads
 // Microsoft's public document for the domain and changes nothing.
 func (s *SSOService) LookupEntraDirectory(ctx context.Context, domain string) (*EntraDirectory, error) {
-	return nil, errors.New("not built")
+	d, err := normalizeDirectoryDomain(domain)
+	if err != nil {
+		return nil, err
+	}
+	id, err := s.oidcVerifier.EntraDirectoryID(ctx, d)
+	switch {
+	case err == nil && isEntraDirectoryID(id):
+		return &EntraDirectory{Domain: d, DirectoryID: strings.ToLower(id)}, nil
+	case err == nil, errors.Is(err, oidc.ErrNoEntraDirectory):
+		return nil, ErrDirectoryNotFound
+	default:
+		s.logger.Warn("entra directory lookup failed", "domain", d, "error", err)
+		return nil, ErrDirectoryUnreachable
+	}
 }
 
-// CheckDirectoryDomain returns the normalized domain to keep with a directory id.
+// CheckDirectoryDomain returns the normalized domain to keep with a directory
+// id. An empty domain is fine: the GUID was entered. A domain that belongs to
+// another directory is refused, so the owner never approves a wrong pair.
 func (s *SSOService) CheckDirectoryDomain(ctx context.Context, provider, directoryID, domain string) (string, error) {
-	return "", errors.New("not built")
+	if strings.TrimSpace(domain) == "" {
+		return "", nil
+	}
+	if identityproviderdom.Provider(provider) != identityproviderdom.ProviderEntraID {
+		return "", fmt.Errorf("%w: a directory domain is for Microsoft Entra ID only", identityproviderdom.ErrInvalidConfig)
+	}
+	found, err := s.LookupEntraDirectory(ctx, domain)
+	if err != nil {
+		return "", err
+	}
+	if !strings.EqualFold(found.DirectoryID, strings.TrimSpace(directoryID)) {
+		return "", ErrDirectoryDomainMismatch
+	}
+	return found.Domain, nil
 }
 
-var _ = []any{fmt.Sprint, oidc.EntraIssuer}
+// withDirectoryDomain returns the provider metadata with the domain set, or
+// without it when domain is empty; other fields stay.
+func withDirectoryDomain(metadata map[string]any, domain string) map[string]any {
+	out := make(map[string]any, len(metadata)+1)
+	for k, v := range metadata {
+		out[k] = v
+	}
+	delete(out, directoryDomainKey)
+	if domain != "" {
+		out[directoryDomainKey] = domain
+	}
+	return out
+}
