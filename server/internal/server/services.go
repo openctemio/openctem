@@ -57,6 +57,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
 	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
+	"github.com/openctemio/openctem/server/internal/app/secondapprovalpolicy"
 	"github.com/openctemio/openctem/server/internal/app/sensorgrant"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
 	"github.com/openctemio/openctem/server/internal/app/ticketbridge"
@@ -1130,6 +1131,9 @@ type Services struct {
 	// LeakedSecretPolicy is the platform default of whether imported leaked
 	// secret values are kept (organizations may override it).
 	LeakedSecretPolicy *leakedsecretpolicy.Service
+	// SecondApproval is the optional second approval of private network
+	// ranges and platform roles (off until a platform owner turns it on).
+	SecondApproval *secondapprovalpolicy.Service
 	// PrivateDestinations: the console's private ranges for outbound requests.
 	PrivateDestinations *privatedestinations.Service
 	// OutboundProxy: the console's outbound routes (direct or through a
@@ -1303,6 +1307,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.PlatformMFA = platformmfa.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, cfg.Auth.MFAFloor)
 		s.OrgRelay = orgrelay.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, cfg.App.OrgEmailRelayMode, log)
 		s.LeakedSecretPolicy = leakedsecretpolicy.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, log)
+		s.SecondApproval = secondapprovalpolicy.NewService(repos.PlatformSetting, s.SettingRecorder, log)
 		s.PrivateDestinations = privatedestinations.NewService(repos.PlatformSetting, s.SettingRecorder, log)
 		s.PrivateDestinations.SetSignupOpen(cfg.Auth.SignupMode == config.SignupModeOpen)
 		// Every replica applies the console ranges now and keeps them current.

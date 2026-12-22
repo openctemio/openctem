@@ -17,6 +17,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { setAdminApprovalPrompt, type AdminApprovalNeeded } from '@console/lib/admin-api/client'
 import { requestAdminApproval } from '../api/use-admin-approvals'
+import { useEmailSettings } from '../api/use-email-settings'
 import { approvalActionLabel, approvalTargetLabel } from '../lib/approvals'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
 
@@ -31,7 +32,6 @@ export const APPROVALS_PATH = '/security/approvals'
  * console shell.
  */
 export function AdminApprovalPrompt() {
-  const { t } = useTranslation()
   const [needed, setNeeded] = useState<AdminApprovalNeeded | null>(null)
 
   useEffect(() => {
@@ -40,6 +40,15 @@ export function AdminApprovalPrompt() {
   }, [])
 
   if (!needed) return null
+  return <ApprovalDialog needed={needed} onClose={() => setNeeded(null)} />
+}
+
+function ApprovalDialog({ needed, onClose }: { needed: AdminApprovalNeeded; onClose: () => void }) {
+  const { t } = useTranslation()
+  // The other owners get an e-mail only where a mail server is set up. While
+  // that is not known, nothing is said about it.
+  const { data: mail } = useEmailSettings()
+  const mailed = mail?.enabled === true
   const what = (
     <p>
       {t(
@@ -55,7 +64,7 @@ export function AdminApprovalPrompt() {
 
   if (needed.pending_approval_id) {
     return (
-      <Dialog open onOpenChange={(open) => !open && setNeeded(null)}>
+      <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -66,20 +75,25 @@ export function AdminApprovalPrompt() {
               <div className="space-y-2 text-sm text-muted-foreground">
                 {what}
                 <p>
-                  {t(
-                    'admin.approvals.prompt.waiting',
-                    'You already asked. The other super admins were e-mailed; the request is under Security > Approvals.'
-                  )}
+                  {mailed
+                    ? t(
+                        'admin.approvals.prompt.waitingMailed',
+                        'You already asked. Another platform owner can approve it under Security > Approvals; they were told by email.'
+                      )
+                    : t(
+                        'admin.approvals.prompt.waiting',
+                        'You already asked. Another platform owner can approve it under Security > Approvals.'
+                      )}
                 </p>
               </div>
             </DialogDescription>
           </DialogHeader>
           <DialogBody />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setNeeded(null)}>
+            <Button variant="outline" onClick={onClose}>
               {t('admin.approvals.close', 'Close')}
             </Button>
-            <Button asChild onClick={() => setNeeded(null)}>
+            <Button asChild onClick={onClose}>
               <Link href={APPROVALS_PATH}>
                 {t('admin.approvals.prompt.open', 'Open approvals')}
               </Link>
@@ -97,17 +111,22 @@ export function AdminApprovalPrompt() {
         'Why this needs a second super admin now, change 2231'
       )}
       open
-      onOpenChange={(open) => !open && setNeeded(null)}
+      onOpenChange={(open) => !open && onClose()}
       title={t('admin.approvals.prompt.title', 'Another platform owner must approve')}
       description={what}
       confirmLabel={t('admin.approvals.prompt.ask', 'Ask for approval')}
       onConfirm={async ({ reason }) => {
         await requestAdminApproval({ action: needed.action, target: needed.target, reason })
         toast.success(
-          t(
-            'admin.approvals.prompt.asked',
-            'Approval requested. The other super admins were e-mailed. Repeat the action once one of them approves.'
-          )
+          mailed
+            ? t(
+                'admin.approvals.prompt.askedMailed',
+                'Another platform owner can approve it now; they were told by email.'
+              )
+            : t(
+                'admin.approvals.prompt.asked',
+                'Another platform owner can approve it now under Security > Approvals.'
+              )
         )
       }}
     />

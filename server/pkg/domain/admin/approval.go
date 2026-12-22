@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
@@ -90,6 +91,18 @@ const (
 	// ApprovalScopeGovernmentRuleOff: on a hosted service, the government and
 	// military scope rule is turned off ("off").
 	ApprovalScopeGovernmentRuleOff ApprovalAction = "scope_names.government_rule_off"
+	// ApprovalPrivateNetworksOpen: private network ranges are opened to every
+	// organization's outbound requests. The target is the ranges the change
+	// opens beyond those open now (PrivateNetworksTarget). Closing a range or
+	// editing a note never needs it.
+	ApprovalPrivateNetworksOpen ApprovalAction = "private_networks.open"
+	// ApprovalPlatformRoleAssign: an administrator is given an additional
+	// platform role (PlatformRoleTarget). Taking one away never needs it.
+	ApprovalPlatformRoleAssign ApprovalAction = "platform_role.assign"
+	// ApprovalSecondApprovalOff: the optional second approval of private
+	// network ranges and platform roles is turned off ("off"). Turning it on
+	// never needs it.
+	ApprovalSecondApprovalOff ApprovalAction = "second_approval.off"
 )
 
 var (
@@ -126,6 +139,12 @@ func (a ApprovalAction) ValidTarget(target string) bool {
 		return validScopeNameExceptionTarget(target)
 	case ApprovalScopeGovernmentRuleOff:
 		return target == "off"
+	case ApprovalSecondApprovalOff:
+		return target == "off"
+	case ApprovalPrivateNetworksOpen:
+		return validPrivateNetworksTarget(target)
+	case ApprovalPlatformRoleAssign:
+		return validPlatformRoleTarget(target)
 	case ApprovalSignupOpen:
 		return approvalSignupTarget.MatchString(target)
 	case ApprovalAuditChainRebaseline, ApprovalOrgPurge:
@@ -143,7 +162,7 @@ func (a ApprovalAction) IsValid() bool {
 		ApprovalPlatformIdPRemove, ApprovalSignupOpen, ApprovalAuditChainRebaseline, ApprovalOrgPurge,
 		ApprovalPlatformIdPChange, ApprovalResetCredentials, ApprovalUserMFAReset, ApprovalPlatformAIDestination,
 		ApprovalPlatformEmailRelay, ApprovalScopeNameException, ApprovalScopeGovernmentRuleOff,
-		ApprovalPromoteSuperAdmin:
+		ApprovalPromoteSuperAdmin, ApprovalPrivateNetworksOpen, ApprovalPlatformRoleAssign, ApprovalSecondApprovalOff:
 		return true
 	}
 	return false
@@ -215,6 +234,85 @@ func canonicalTarget(v any) string {
 	}
 	sum := sha256.Sum256(raw)
 	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// privateNetworksOpen is the canonical form of a private networks target.
+type privateNetworksOpen struct {
+	Open []string `json:"open"`
+}
+
+// PrivateNetworksTarget is the approval target of opening private ranges: the
+// canonical CIDRs the change opens, sorted (their hash when the list is too
+// long to read; the requester's reason then has to describe it).
+func PrivateNetworksTarget(opened []string) string {
+	return canonicalTarget(privateNetworksOpen{Open: sortedCopy(opened)})
+}
+
+func validPrivateNetworksTarget(target string) bool {
+	if approvalHashTarget.MatchString(target) {
+		return true
+	}
+	var c privateNetworksOpen
+	dec := json.NewDecoder(strings.NewReader(target))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil || len(c.Open) == 0 {
+		return false
+	}
+	for _, r := range c.Open {
+		if p, err := netip.ParsePrefix(r); err != nil || p.Masked().String() != r {
+			return false
+		}
+	}
+	return PrivateNetworksTarget(c.Open) == target
+}
+
+// PrivateNetworksRanges is the ranges of a readable private networks target
+// (nil for the hash form).
+func PrivateNetworksRanges(target string) []string {
+	var c privateNetworksOpen
+	if json.Unmarshal([]byte(target), &c) != nil {
+		return nil
+	}
+	return c.Open
+}
+
+// PrivateNetworksLabel lists the ranges of a target for the approver. Empty
+// for the hash form.
+func PrivateNetworksLabel(target string) string {
+	return strings.Join(PrivateNetworksRanges(target), ", ")
+}
+
+// platformRoleGrant is the canonical form of a platform role target.
+type platformRoleGrant struct {
+	Admin string `json:"admin"`
+	Role  string `json:"role"`
+}
+
+var approvalRoleKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// PlatformRoleTarget is the approval target of giving adminID a role.
+func PlatformRoleTarget(adminID shared.ID, role string) string {
+	return canonicalTarget(platformRoleGrant{Admin: adminID.String(), Role: role})
+}
+
+// ParsePlatformRoleTarget returns the administrator and role of a target.
+func ParsePlatformRoleTarget(target string) (shared.ID, string, bool) {
+	var c platformRoleGrant
+	dec := json.NewDecoder(strings.NewReader(target))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil || !approvalRoleKey.MatchString(c.Role) {
+		return shared.ID{}, "", false
+	}
+	id, err := shared.IDFromString(c.Admin)
+	if err != nil || PlatformRoleTarget(id, c.Role) != target {
+		return shared.ID{}, "", false
+	}
+	return id, c.Role, true
+}
+
+func validPlatformRoleTarget(target string) bool {
+	_, _, ok := ParsePlatformRoleTarget(target)
+	return ok
 }
 
 // PlatformAIDestinationTarget is the approval target of a platform AI

@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
 	"github.com/openctemio/openctem/server/internal/app/scanidentity"
 	"github.com/openctemio/openctem/server/internal/app/scopenames"
+	"github.com/openctemio/openctem/server/internal/app/secondapprovalpolicy"
 	"github.com/openctemio/openctem/server/internal/app/storagequota"
 	"github.com/openctemio/openctem/server/internal/app/vulnfeedsources"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -81,6 +82,9 @@ type AdminPlatformSettingsHandler struct {
 	// LeakedSecretStorage is the platform default of whether imported
 	// leaked secret values are kept.
 	LeakedSecretStorage *leakedsecretpolicy.Service
+	// SecondApproval is whether private network ranges and platform roles
+	// also ask for a second platform owner.
+	SecondApproval *secondapprovalpolicy.Service
 	// ScopeNames is the blocked target names policy and its exceptions.
 	ScopeNames *scopenames.Service
 	// PrivateDestinations are the private ranges outbound requests may reach.

@@ -275,6 +275,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// request and decision e-mails the administrators like a roster change.
 	adminApprovals := adminapproval.NewService(postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB)), repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
+	if svc.PrivateDestinations != nil {
+		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
+	}
 	adminApprovals.SetTenantNamer(adminapproval.TenantNamerFunc(func(ctx context.Context, id shared.ID) (string, error) {
 		o, err := repos.AdminOrg.GetOrganization(ctx, id)
 		if err != nil {
@@ -968,7 +971,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
 		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
 			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
-			platformRoleRoster{adminConsoleSvc}, log), log),
+			platformRoleRoster{adminConsoleSvc}, log), log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
 		AdminAuditChain: handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
 		AdminAuthMiddleware: middleware.NewAdminAuthMiddleware(adminConsoleSvc, log).WithElevation(cfg.AdminElevationRequired).
 			WithPlatformRoles(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB))),
