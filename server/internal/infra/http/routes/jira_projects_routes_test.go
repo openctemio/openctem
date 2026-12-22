@@ -79,7 +79,7 @@ func jiraProjectsMux(t *testing.T, sites *projectSites) http.Handler {
 }
 
 func getJiraProjects(mux http.Handler, tenant shared.ID, perm permission.Permission, connection string) (int, string) {
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/integrations/"+connection+"/jira/projects", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/integrations/"+connection+"/jira/projects", nil)
 	req.Header.Set("X-Test-Tenant", tenant.String())
 	req.Header.Set("X-Test-Perms", perm.String())
 	rec := httptest.NewRecorder()
