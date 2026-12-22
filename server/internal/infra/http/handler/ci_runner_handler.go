@@ -494,7 +494,7 @@ func (h *CIRunnerHandler) UploadStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(CIUploadStatus{UploadID: rec.UploadID.String(), Status: string(rec.Status),
-		ErrorCode: rec.ErrorCode, UploadResult: rec.Result})
+		ErrorCode: rec.ErrorCode, UploadResult: cirunapp.JobUpload(run, rec.Result)})
 }
 
 // claimUploadKey claims the request's Idempotency-Key in the durable store

@@ -842,7 +842,8 @@ choice afterwards).
   every problem of a run that is no pull request, and every problem while the
   target branch was never scanned are a count and a link. A secret the pull
   request adds is named by its kind and place; an exception's reason is left
-  out. The decision, the reasons' codes and the counts do not change, so the
+  out. The upload result tells the job which results are decided, not how or
+  by which rule (`cirun.JobUpload`). The decision, the reasons' codes and the counts do not change, so the
   job's exit code does not either. The visibility is the code host's answer
   when posting (GitHub: the pull request; GitLab: the project), else the
   signed claim (`repository_visibility`, `project_visibility`,

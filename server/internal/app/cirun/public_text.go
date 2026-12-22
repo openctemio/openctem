@@ -100,5 +100,21 @@ func (v *Verdict) withheldCount() int {
 	return n
 }
 
-// JobUpload is an upload's result as the run's own job gets it.
-func JobUpload(_ *cirun.Run, res *UploadResult) *UploadResult { return res }
+// knownDecided replaces the decision on a result of a public repository.
+const knownDecided = "decided"
+
+// JobUpload is an upload's result as the run's own job gets it. The job lists
+// the decided results in its summary, so a public repository's job learns
+// that they are decided (it leaves them out of its counts and marks them in
+// SARIF as before), not how or by which rule.
+func JobUpload(run *cirun.Run, res *UploadResult) *UploadResult {
+	if run == nil || res == nil || len(res.Known) == 0 || !publicRepository("", run.Visibility) {
+		return res
+	}
+	out := *res
+	out.Known = make([]cirun.KnownFinding, len(res.Known))
+	for i, k := range res.Known {
+		out.Known[i] = cirun.KnownFinding{Index: k.Index, Decision: knownDecided}
+	}
+	return &out
+}
