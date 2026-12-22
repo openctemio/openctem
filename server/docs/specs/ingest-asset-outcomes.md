@@ -1,6 +1,9 @@
 # Ingest says what happened to every asset
 
-Status: agreed. The limit part (R4 to R7) ships first, then the counts, then the list by name.
+- Status: Building
+- Design: none
+
+The limit part (R4 to R7) ships first, then the counts, then the list by name.
 
 ## Problem
 
