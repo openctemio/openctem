@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"database/sql"
-	"net/url"
 	"testing"
 	"time"
 
@@ -16,10 +15,6 @@ import (
 // the time zones of the process and of the database session are. Each case
 // runs just after midnight of one of them, where a local day is another day.
 func TestRiskSnapshot_DayIsUTC_DB(t *testing.T) {
-	base := testdb.URL()
-	if base == "" {
-		t.Skip("DATABASE_URL not set; skipping risk snapshot DB test")
-	}
 	zone := func(name string) *time.Location {
 		loc, err := time.LoadLocation(name)
 		if err != nil {
@@ -41,7 +36,7 @@ func TestRiskSnapshot_DayIsUTC_DB(t *testing.T) {
 		{"both away from UTC, on opposite sides", time.Date(2001, 3, 3, 0, 30, 0, 0, zone("Asia/Ho_Chi_Minh")), "America/Los_Angeles", "2001-03-02"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db := openInZone(t, base, tc.session)
+			db := testdb.InZone(t, tc.session)
 			ctx := context.Background()
 			exec := func(q string, args ...any) {
 				t.Helper()
@@ -109,29 +104,4 @@ func TestRiskSnapshot_DayIsUTC_DB(t *testing.T) {
 			}
 		})
 	}
-}
-
-// openInZone connects with the session time zone set to zone.
-func openInZone(t *testing.T, base, zone string) *sql.DB {
-	t.Helper()
-	u, err := url.Parse(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := u.Query()
-	q.Set("TimeZone", zone)
-	u.RawQuery = q.Encode()
-	db, err := sql.Open("postgres", u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	var got string
-	if err := db.QueryRowContext(context.Background(), `SHOW TimeZone`).Scan(&got); err != nil {
-		testdb.Skipf(t, "cannot reach DATABASE_URL: %v", err)
-	}
-	if got != zone {
-		t.Fatalf("session time zone = %s, want %s", got, zone)
-	}
-	return db
 }

@@ -407,6 +407,8 @@ func registerIntegrationRoutes(
 		// Integration actions
 		r.POST("/{id}/test", h.Test, middleware.Require(permission.IntegrationsManage))
 		r.POST("/{id}/sync", h.Sync, middleware.Require(permission.IntegrationsManage))
+		r.GET("/{id}/scope-objects", h.ListSourceScope, middleware.Require(permission.IntegrationsRead))
+		r.GET("/{id}/scope-objects/{object_id}", h.GetSourceScopeObject, middleware.Require(permission.IntegrationsRead))
 		r.POST("/{id}/coverage/reactivate", h.ResumeCoverageRotation, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		// Scan chosen assets now with a Tenable.sc connector: a scan run, so
 		// scans:write and the scans module, like starting any scan.
