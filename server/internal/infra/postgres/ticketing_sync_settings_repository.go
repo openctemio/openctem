@@ -25,9 +25,9 @@ var _ ticketsync.Repository = (*TicketingSyncSettingsRepository)(nil)
 func (r *TicketingSyncSettingsRepository) Get(ctx context.Context, tenantID, integrationID shared.ID) (ticketsync.Settings, error) {
 	st := ticketsync.Settings{TenantID: tenantID, IntegrationID: integrationID}
 	err := r.db.QueryRowContext(ctx, `
-		SELECT finding_follows_ticket, updated_at FROM ticketing_sync_settings
+		SELECT finding_follows_ticket, ticket_follows_finding, ticket_follows_unmapped, check_result_comments, updated_at FROM ticketing_sync_settings
 		WHERE tenant_id = $1 AND integration_id = $2`, tenantID.String(), integrationID.String()).
-		Scan(&st.FindingFollowsTicket, &st.UpdatedAt)
+		Scan(&st.FindingFollowsTicket, &st.TicketFollowsFinding, &st.TicketFollowsUnmapped, &st.CheckResultComments, &st.UpdatedAt)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return st, fmt.Errorf("read ticketing sync settings: %w", err)
 	}
@@ -83,6 +83,41 @@ func (r *TicketingSyncSettingsRepository) SetFindingFollowsTicket(ctx context.Co
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+// SetOutbound stores what the change names, in one statement: two requests at
+// once never lose each other's value. A new row starts from off.
+func (r *TicketingSyncSettingsRepository) SetOutbound(ctx context.Context, tenantID, integrationID shared.ID, change ticketsync.OutboundChange, by *shared.ID) error {
+	if change.Empty() {
+		return nil
+	}
+	flag := func(b *bool) sql.NullBool {
+		if b == nil {
+			return sql.NullBool{}
+		}
+		return sql.NullBool{Bool: *b, Valid: true}
+	}
+	var user sql.NullString
+	if by != nil {
+		user = sql.NullString{String: by.String(), Valid: true}
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		INSERT INTO ticketing_sync_settings AS s
+			(tenant_id, integration_id, ticket_follows_finding, ticket_follows_unmapped, check_result_comments, updated_by)
+		VALUES ($1, $2, COALESCE($3::boolean, false), COALESCE($4::boolean, $3::boolean, false), COALESCE($5::boolean, false), $6)
+		ON CONFLICT (tenant_id, integration_id) DO UPDATE SET
+			ticket_follows_finding = COALESCE($3::boolean, s.ticket_follows_finding),
+			ticket_follows_unmapped = CASE
+				WHEN $4::boolean IS NOT NULL THEN $4::boolean
+				WHEN $3::boolean <> s.ticket_follows_finding THEN $3::boolean
+				ELSE s.ticket_follows_unmapped END,
+			check_result_comments = COALESCE($5::boolean, s.check_result_comments),
+			updated_by = COALESCE($6::uuid, s.updated_by), updated_at = now()`,
+		tenantID.String(), integrationID.String(), flag(change.TicketFollowsFinding), flag(change.TicketFollowsUnmapped),
+		flag(change.CheckResultComments), user); err != nil {
+		return fmt.Errorf("save ticketing sync settings: %w", err)
 	}
 	return nil
 }

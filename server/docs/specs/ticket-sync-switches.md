@@ -29,8 +29,8 @@ upgrade itself starts and stops nothing.
 - **R4.** After the upgrade the same finding changes give the same calls to Jira as
   before, for every stored connection.
 - **R5.** A new connection starts with all of them off.
-- **R6.** The earlier setting `ticketing.sync_enabled` keeps working for API clients:
-  a request that changes it changes the three values with it, and the answer shows them.
+- **R6.** The earlier setting `ticketing.sync_enabled` is no longer read. A request that
+  would change it is refused with the new place, so it is never ignored without a word.
 - **R7.** Replacing the ticket route table follows the organization's rule for
   sensitive actions, like changing the same routing on the connection: a recent
   sign-in when the organization asks for it, and never an API key.
@@ -65,8 +65,8 @@ upgrade itself starts and stops nothing.
    comment is sent; given comments on and moves off, then it is sent.
 6. **First mapping published while off** (R1): then no ticket moves until a person turns
    the switch on, and the page says that it is off.
-7. **Old API client** (R6): given a request that changes `sync_enabled` from false to
-   true, then the three values are on; given one that leaves it as it was, nothing changes.
+7. **Old setting** (R6): given a request that changes `sync_enabled`, then 400 naming the new
+   address and nothing is stored; given one that carries the stored value, then it is saved.
 8. **One value at a time** (R1): given a request with one field, then the others stay,
    also the switch for changes from Jira.
 9. **Access**: without `integrations:manage` 403; without the sign-in the organization asks for 403; a
@@ -107,5 +107,10 @@ upgrade itself starts and stops nothing.
 | Requirement | Test |
 |---|---|
 | R4 | `tests/integration` `TestTicketSyncSwitches_UpgradeChangesNothing` |
+| R1, R2, R3 | `tests/integration` `TestTicketSyncSwitches_EachDoesWhatItSays`, `TestTicketSyncSwitches_Store` |
+| R1, R3 | `internal/app/jira` `TestOutbound_UnreadableSwitchesSendNothingAndRetry` |
+| R5, access | `internal/infra/http/routes` `TestTicketSync_OutboundSwitches_DB` |
+| R6 | `internal/app/jira` `TestCheckSyncSwitchMoved` |
+| R7 | `internal/infra/http/routes` `TestTicketRoutes_SaveGate`, `TestTicketRoutes_SaveNeedsRecentSignIn` |
 
-The rest is filled in with the code.
+The web tests are added with the screens.

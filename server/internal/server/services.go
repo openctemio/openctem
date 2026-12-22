@@ -2331,6 +2331,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetClientResolver(jiraResolver)
 	// Same resolver also surfaces the per-tenant status maps for outbound sync.
 	s.JiraSync.SetMappingResolver(jiraResolver)
+	if repos.TicketingSyncSettings != nil {
+		jiraResolver.SetSwitches(repos.TicketingSyncSettings)
+	}
 	// Routing rules can match on a finding's asset scope/criticality — resolve
 	// that context from the asset repository.
 	// Asset groups too, so an asset_group rule matches the asset's groups by

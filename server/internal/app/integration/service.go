@@ -386,6 +386,9 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 	if err := jira.ValidateTicketingConfig(input.Config); err != nil {
 		return nil, err
 	}
+	if err := jira.CheckSyncSwitchMoved(nil, input.Config); err != nil {
+		return nil, err
+	}
 
 	// Check for duplicate integration name within tenant
 	existing, err := s.repo.GetByTenantAndName(ctx, tenantID, input.Name)
@@ -690,6 +693,9 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	} else if input.Config != nil {
 		// A ticket's inbound status map may never target a closing status.
 		if err := jira.ValidateTicketingConfig(input.Config); err != nil {
+			return nil, err
+		}
+		if err := jira.CheckSyncSwitchMoved(configBefore, input.Config); err != nil {
 			return nil, err
 		}
 		intg.SetConfig(input.Config)
