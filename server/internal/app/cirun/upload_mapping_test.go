@@ -122,7 +122,7 @@ func (r *memRuns) RecordRunCoverageGap(context.Context, shared.ID, shared.ID) er
 
 type recIngester struct{ reports []*ctis.Report }
 
-func (i *recIngester) IngestForCIRun(_ context.Context, _, runID shared.ID, _ string, rep *ctis.Report) (*ingest.Output, error) {
+func (i *recIngester) IngestForCIRun(_ context.Context, _, runID shared.ID, _ string, rep *ctis.Report, _ bool) (*ingest.Output, error) {
 	i.reports = append(i.reports, rep)
 	return &ingest.Output{ReportID: runID.String()}, nil
 }

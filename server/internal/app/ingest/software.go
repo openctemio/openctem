@@ -95,7 +95,7 @@ func (s *Service) SetSoftwareChangeSink(sink SoftwareChangeSink) {
 // recordSoftware captures the software observations of the report's assets
 // that this report was allowed to write.
 func (s *Service) recordSoftware(ctx context.Context, tenantID shared.ID, scope *alterScope,
-	report *ctis.Report, assetMap map[string]shared.ID,
+	report *ctis.Report, assetMap map[string]shared.ID, inventory map[shared.ID]inventoryMode,
 ) {
 	if s.software == nil || report == nil || len(assetMap) == 0 {
 		return
@@ -111,6 +111,11 @@ func (s *Service) recordSoftware(ctx context.Context, tenantID shared.ID, scope 
 		a := &report.Assets[i]
 		id, ok := assetMap[a.ID]
 		if !ok || id.IsZero() || !scope.allowedAsset(id) {
+			continue
+		}
+		// An observation replaces the version on record, so only a report
+		// that may replace the repository's list writes it.
+		if inventory[id] != inventoryReplace {
 			continue
 		}
 		obs := softwareObservations(a)

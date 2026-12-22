@@ -60,10 +60,23 @@ type mcpPrompt struct {
 	Description  string
 	Arguments    []mcpPromptArg
 	RequiredPerm string
+	// AlsoPerm is a second permission the caller must hold ("" = none), for a
+	// prompt that carries two kinds of data.
+	AlsoPerm string
 	// Module is the module the prompt belongs to ("" = core); a prompt of a
 	// module the organization has off is neither listed nor built.
 	Module string
 	build  func(ctx context.Context, tenantID string, args map[string]string) (mcpPromptResult, error)
+}
+
+// missingPerm is the first permission of the prompt the caller lacks, or "".
+func (p *mcpPrompt) missingPerm(ctx context.Context) string {
+	for _, perm := range []string{p.RequiredPerm, p.AlsoPerm} {
+		if perm != "" && !middleware.HasPermission(ctx, perm) {
+			return perm
+		}
+	}
+	return ""
 }
 
 // sectionAll is the finding_writeup section value covering all report sections.
@@ -105,7 +118,8 @@ func (h *MCPHandler) buildPrompts() []mcpPrompt {
 			Name:         "exec_summary",
 			Description:  "Draft an executive summary for a pentest campaign from its context and the statistics of its delivered report (published findings only).",
 			Arguments:    []mcpPromptArg{{Name: "campaign_id", Description: "campaign UUID", Required: true}},
-			RequiredPerm: string(permission.PentestCampaignsRead),
+			RequiredPerm: string(permission.PentestFindingsRead),
+			AlsoPerm:     string(permission.PentestCampaignsRead),
 			Module:       moduledom.ModulePentest,
 			build:        h.promptExecSummary,
 		},
@@ -132,7 +146,8 @@ func (h *MCPHandler) buildPrompts() []mcpPrompt {
 			Name:         "attack_narrative",
 			Description:  "Write the attack-path narrative for a campaign from the findings of its delivered report (published findings only), most severe first.",
 			Arguments:    []mcpPromptArg{{Name: "campaign_id", Description: "campaign UUID", Required: true}},
-			RequiredPerm: string(permission.PentestCampaignsRead),
+			RequiredPerm: string(permission.PentestFindingsRead),
+			AlsoPerm:     string(permission.PentestCampaignsRead),
 			Module:       moduledom.ModulePentest,
 			build:        h.promptAttackNarrative,
 		},
@@ -146,7 +161,7 @@ func (h *MCPHandler) promptsListResult(ctx context.Context) map[string]any {
 	list := make([]map[string]any, 0, len(h.prompts))
 	tenantID := middleware.GetTenantID(ctx)
 	for _, p := range h.prompts {
-		if p.RequiredPerm != "" && !middleware.HasPermission(ctx, p.RequiredPerm) {
+		if p.missingPerm(ctx) != "" {
 			continue
 		}
 		if !h.moduleEnabled(ctx, tenantID, p.Module, false) {
@@ -195,13 +210,13 @@ func (h *MCPHandler) handlePromptsGet(w http.ResponseWriter, r *http.Request, re
 	}
 
 	// Enforce the key's scope — same gate as tools. API keys are never admin.
-	if prompt.RequiredPerm != "" && !middleware.HasPermission(ctx, prompt.RequiredPerm) {
+	if missing := prompt.missingPerm(ctx); missing != "" {
 		h.auditPromptGet(r, tenantID, prompt.Name, rawArgs, auditdom.ResultDenied, true)
-		if h.writeScopeChallenge(w, r, req.ID, prompt.RequiredPerm) {
+		if h.writeScopeChallenge(w, r, req.ID, missing) {
 			return
 		}
 		h.writeError(w, req.ID, rpcInvalidParams, promptErrorText(mcpError{Code: mcpErrPermissionDenied,
-			Message: "this connection lacks the permission this prompt needs (" + prompt.RequiredPerm + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}))
+			Message: "this connection lacks the permission this prompt needs (" + missing + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}))
 		return
 	}
 
@@ -330,10 +345,14 @@ func (h *MCPHandler) promptFindingWriteup(ctx context.Context, tenantID string, 
 	}
 
 	payload := map[string]any{"finding": toPentestFindingDTO(f, true)}
-	if tmpl := h.matchTemplate(ctx, tenantID, f); tmpl != nil {
+	label := "pentest finding fields"
+	if !middleware.HasPermission(ctx, string(permission.PentestTemplatesRead)) {
+		payload["matching_template"] = noAccessSection("finding templates", permission.PentestTemplatesRead)
+	} else if tmpl := h.matchTemplate(ctx, tenantID, f); tmpl != nil {
 		payload["matching_template"] = toTemplateDTO(tmpl)
+		label += " and a matching house-style template"
 	}
-	data, err := dataMessage("pentest finding fields"+templateNote(payload), payload)
+	data, err := dataMessage(label, payload)
 	if err != nil {
 		return mcpPromptResult{}, err
 	}
@@ -462,11 +481,4 @@ func (h *MCPHandler) matchTemplate(ctx context.Context, tenantID string, f *vuln
 		}
 	}
 	return nil
-}
-
-func templateNote(payload map[string]any) string {
-	if _, ok := payload["matching_template"]; ok {
-		return " and a matching house-style template"
-	}
-	return ""
 }

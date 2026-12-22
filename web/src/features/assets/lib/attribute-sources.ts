@@ -7,7 +7,7 @@ import { ASSET_CRITICALITY_LEVELS } from '@/lib/criticality'
 
 export type TrackedAttribute = 'criticality' | 'owner_ref' | 'exposure' | 'data_classification'
 export type SourceKind = 'manual' | 'integration' | 'import' | 'scan' | 'feed'
-export type SourceStatus = 'winner' | 'outranked' | 'stale' | 'untrusted'
+export type SourceStatus = 'winner' | 'outranked' | 'stale' | 'untrusted' | 'cannot_lower'
 
 export interface AttributeSource {
   kind: SourceKind
@@ -59,6 +59,7 @@ export const SOURCE_STATUS_LABEL: Record<SourceStatus, string> = {
   outranked: 'Outranked',
   stale: 'Stale',
   untrusted: 'Not trusted',
+  cannot_lower: 'Cannot lower',
 }
 
 export const SOURCE_STATUS_HINT: Record<SourceStatus, string> = {
@@ -66,6 +67,7 @@ export const SOURCE_STATUS_HINT: Record<SourceStatus, string> = {
   outranked: 'Counts, but a more trusted or more recent source wins.',
   stale: 'Not reported within its time limit, so it no longer counts.',
   untrusted: 'Your organization does not trust this kind of source for this attribute.',
+  cannot_lower: 'Only a person or an inventory source can lower exposure.',
 }
 
 /** The values an attribute accepts; null = free text. */

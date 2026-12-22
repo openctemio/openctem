@@ -121,6 +121,9 @@ type Options struct {
 	// report counts once, as one scan, when it completes (it may arrive in
 	// many segments).
 	DeferSensorStats bool
+	// AddPackagesOnly: the report's packages are added to the package lists
+	// of its assets and refreshed; none is removed.
+	AddPackagesOnly bool
 	// Binding is the authority behind the report (RFC-040 §5.3). The zero
 	// value is an unsolicited sensor report: it never changes an existing
 	// asset and never reopens a finding a person resolved.
@@ -275,6 +278,11 @@ type Output struct {
 	ReportID string `json:"report_id"`
 	// KeptPackages is set by the CI upload path (cirun), never by Ingest.
 	KeptPackages KeptPackages `json:"-"`
+	// PackagesNotRecorded counts the packages of a sensor's report left out
+	// of a repository's package list; PackagesNote says how the list was
+	// treated when the report is not a scan of the known default branch.
+	PackagesNotRecorded int    `json:"packages_not_recorded,omitempty"`
+	PackagesNote        string `json:"packages_note,omitempty"`
 	// ReceiptID is the receipt the ingest was recorded on ("" when the
 	// receipt could not be written; the ingest itself stands).
 	ReceiptID string `json:"receipt_id,omitempty"`
