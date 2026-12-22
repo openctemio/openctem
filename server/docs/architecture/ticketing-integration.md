@@ -100,7 +100,7 @@ sequenceDiagram
   E-->>S: refused: 403 TICKET_EGRESS_REFUSED with reason
   S->>S: project: request, else RouteFor(routing), else project_key, else 400
   S->>S: work_item_uris has /browse/PROJECT- : return it
-  S->>J: GET /rest/api/2/search labels = openctem-ref-id (findMarked)
+  S->>J: GET /rest/api/2/search/jql labels = openctem-ref-id (findMarked)
   alt marker of this object, kind and integration found
     J-->>S: adopt that issue
   else none
@@ -390,6 +390,42 @@ alike:
   finds. The Check warns on both weaker cases: `dedup_by_text` (description
   only) and `dedup_none` (neither labels nor a description: a lost create
   answer can open a second issue).
+- **Issue search address.** Jira Cloud removed `/rest/api/2/search` (it
+  answers 410); the platform uses `/rest/api/2/search/jql`, which refuses a
+  query that is only an `ORDER BY` (every query here carries a restriction:
+  the label for the marker look-up, the used projects for the picker), pages
+  by `nextPageToken`, and returns only ids unless `fields` and `properties`
+  are asked for. Jira Data Center only has the classic address. A client
+  learns which one a site serves from its answers, not from its host name: the
+  new address first, a 404 or 405 means the classic one, and a 410 from the
+  classic one switches back; the result is kept per client.
+- **The new search is not immediately consistent**: an issue created a second
+  ago may not be found yet. A retry stays safe in three layers: the stored
+  ticket link (an issue already linked is never created again), the marker
+  look-up before every create, and, when a create ends without a clear answer
+  (lost answer, time-out, 5xx), the client itself looks for the issue by its
+  marker after 2, 4 and 8 seconds and returns it as the created issue when it
+  is found. When it is still not found, the create fails with its own error and
+  the next attempt (a later job run or a new press of the button) looks up the
+  marker again before it creates anything; a lookup that fails refuses the
+  create. A window remains only when the search stays behind for longer than
+  that.
+- **The tracker's refusal is not the person's mistake.** When Jira refuses or
+  does not answer a look-up, a create or a search made for a person, the
+  error is a `TrackerRefusedError`: a plain sentence with what to do, HTTP 502
+  from the create-ticket and picker routes (never a 500, never a 400), stored
+  as `tracker_error` by the create policy. It is not a validation error, so
+  nothing that treats `ErrValidation` as the person's input sees it; the
+  cause (upstream status, `RetryAfterError` with its Retry-After) stays in
+  the chain for the job runner. A create whose request certainly never left
+  (name lookup, refused connection, certificate, the outbound guard's refusal)
+  is not looked up by marker; the look-up stops at its first failure and stays
+  inside the request's deadline.
+- **The issue picker** (campaign ticket links) searches only the projects the
+  organization uses for tickets (the default project, routing rules and mapping
+  profiles), the same set an issue can be linked from, and drops any other
+  issue the site returns. An exact key of another project answers like a key
+  that does not exist.
 - **Secret redaction** (#135): secret-leak findings never copy the raw value, the
   masked preview, the snippet or the fingerprint into a ticket (outbound gate);
   descriptions are run through redaction patterns as defense-in-depth.
