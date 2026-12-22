@@ -1183,6 +1183,7 @@ func (s *TenantService) SuspendMember(ctx context.Context, membershipID string, 
 	if disabled != nil {
 		event = event.
 			WithMetadata("suspended_keys", disabled.SuspendedKeys).
+			WithMetadata("ended_connections", disabled.EndedConnections).
 			WithMetadata("revoked_service_account_keys", disabled.RevokedServiceAccountKeys).
 			WithMetadata("paused_schedules", disabled.Paused())
 	}
