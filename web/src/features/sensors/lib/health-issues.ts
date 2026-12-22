@@ -83,7 +83,7 @@ function checkTitle(check: HealthCheck, state: ReturnType<typeof sensorState>, t
 function contentIssues(sensor: Pick<Sensor, 'content'>, now: number, tr?: Tr): HealthIssue[] {
   const out: HealthIssue[] = []
   for (const c of sensor.content ?? []) {
-    const label = contentLabel(c.name)
+    const label = contentLabel(c.name, tr)
     const key = `content:${c.name}`
     switch (contentState(c)) {
       case 'failed':

@@ -318,5 +318,6 @@ export function getPasswordStrength(password: string): number {
  */
 export function getPasswordStrengthLabel(strength: number): string {
   const labels = ['Very Weak', 'Weak', 'Fair', 'Good', 'Strong']
+  // i18n-ok: no screen calls this helper
   return labels[strength] || 'Very Weak'
 }

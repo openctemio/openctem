@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 import { enter } from '@/test/user-input'
+import { I18nProvider } from '@/context/i18n-provider'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
@@ -59,6 +60,20 @@ beforeEach(() => {
   api.post.mockReset()
   toast.success.mockReset()
   perms.approve = true
+})
+
+describe('ScopeEntryDialog in Vietnamese', () => {
+  it('names the detected kind in Vietnamese', async () => {
+    const user = userEvent.setup({ delay: null })
+    wrap(
+      <I18nProvider locale="vi">
+        <ScopeEntryDialog open onOpenChange={() => {}} />
+      </I18nProvider>
+    )
+    await enter(user, await screen.findByRole('textbox', { name: 'Đối tượng' }), '203.0.113.0/24')
+    expect(await screen.findByText(/Dải IP/)).toBeInTheDocument()
+    expect(screen.queryByText(/IP range/)).not.toBeInTheDocument()
+  })
 })
 
 describe('ScopeEntryDialog', () => {

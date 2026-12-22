@@ -35,6 +35,7 @@
   "common.awaitingApproval.keep": "Keep request",
   "common.awaitingApproval.note": "Note:",
   "common.awaitingApproval.reason": "Reason:",
+  "common.back": "Back",
   "common.bootstrap.busyBody": "It asked us to slow down. We try again in a few seconds, or retry now.",
   "common.bootstrap.busyTitle": "The server is busy",
   "common.bootstrap.retry": "Retry",

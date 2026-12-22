@@ -667,6 +667,7 @@ function errorLockedUntil(error: unknown): string | undefined {
   return typeof until === 'string' ? until : undefined
 }
 
+// i18n-ok: sent with code MFA_CHALLENGE_INVALID; the sign-in page shows the catalog text for that code
 const MFA_EXPIRED_MESSAGE = 'Your sign-in expired. Please enter your password again.'
 
 /**
