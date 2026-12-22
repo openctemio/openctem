@@ -18,6 +18,10 @@ upgrade itself starts and stops nothing.
   or without a field mapping. On: the published mapping of the project decides.
 - **R2.** A project without a published mapping has its own stored value, "also without
   a mapping". It counts only while the first switch is on.
+  The screen does not offer it as a second switch. A connection from before where
+  the two differ shows one line, "Projects without a mapping: tickets stay where they
+  are", with one press to make it the same everywhere. A person who turns the first
+  switch on or off sets both.
 - **R3.** "Post check results as comments" is one stored switch per connection. Off:
   no comment about a retest, a scan result or a finding closed because its asset left
   the scope. On: they are sent. The note about a finding that left the scope also
@@ -54,6 +58,8 @@ upgrade itself starts and stops nothing.
    moves, then Jira gets no call.
 3. **On, mapped** (R1): then the mapping's status list decides.
 4. **On, not mapped** (R2): then the ticket moves only with "also without a mapping".
+   - Given the two values are the same, then the screen shows one switch and no line.
+   - Given they differ, when "Same everywhere" is pressed, then both are on and the line is gone.
 5. **Comments** (R3): given comments off and moves on, when a retest ends, then no
    comment is sent; given comments on and moves off, then it is sent.
 6. **First mapping published while off** (R1): then no ticket moves until a person turns
