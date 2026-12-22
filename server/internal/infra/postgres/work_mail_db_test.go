@@ -307,9 +307,12 @@ func TestWorkMail_Due_DB(t *testing.T) {
 			t.Errorf("%s: %v, want %q", name, got, want)
 		}
 	}
-	// The database never lets a running deadline move later: a new clock
-	// starts from none.
-	stop := func(id shared.ID) { f.exec(`UPDATE findings SET sla_deadline = NULL WHERE id = $1`, id.String()) }
+	// The database never lets a running deadline move later, or go, except for
+	// a writer that restarts the clock on purpose.
+	stop := func(id shared.ID) {
+		f.exec(`WITH restart AS MATERIALIZED (SELECT set_config('openctem.sla_restart', 'on', true) AS v)
+			UPDATE findings SET sla_deadline = NULL FROM restart WHERE id = $1 AND restart.v = 'on'`, id.String())
+	}
 	set(f.finding, "4 days", "")
 	one("due in 4 days", "")
 	set(f.finding, "2 days 12 hours", "")
