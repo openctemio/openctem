@@ -244,8 +244,7 @@ func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, ac
 	}
 	// The preview shows what the connection in use gets, but never a secret,
 	// whether or not secret values are sent.
-	masker := policy.MaskerPolicyFor(conn)
-	masker.RealSecrets = false
+	masker := policy.MaskerPolicyFor(conn).SecretsMasked()
 	bin, err := s.bundleInput(ctx, tid, f, ceiling, masker, key)
 	if err != nil {
 		return MaskingPreview{}, err

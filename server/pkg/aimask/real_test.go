@@ -106,3 +106,11 @@ func TestReal_ForgedPlaceholderEscaped(t *testing.T) {
 		}
 	}
 }
+
+// The assistant and the preview never carry a secret, whatever is allowed.
+func TestReal_SecretsMaskedWhateverIsAllowed(t *testing.T) {
+	m := newMasker(t, RealPolicy(true).SecretsMasked())
+	if out := m.MaskText("password=Sup3rSecret! on db01.example.com"); strings.Contains(out, "Sup3rSecret!") || !strings.Contains(out, "db01.example.com") {
+		t.Errorf("got %q, want the host and no secret", out)
+	}
+}

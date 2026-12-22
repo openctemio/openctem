@@ -35,6 +35,9 @@ let one connection have the real data, and every other connection keeps masking.
   default, offered only while the first is on, with its own confirmation, step-up
   and audit row. The code of a leaked-secret finding is never sent: a
   secret we do not recognise there could not be removed from an answer.
+- **R13.** The assistant never sends a secret, whatever is chosen here: its
+  answers are stored, reopened and given to the model again. The setting says so
+  once the assistant is part of the product.
 - **R11.** No secret value that was sent comes back out: not in an answer, a
   comment, a stored analysis, a raw response or a log line. A model that repeats
   one gets it replaced by `[REDACTED]`. The masking preview never shows one.
@@ -145,6 +148,7 @@ let one connection have the real data, and every other connection keeps masking.
 | R2, R4, R5, R8 | `internal/app/tenantai`: `TestRealData_TwoChoicesForTheOwnConnection`, `TestRealData_Refusals` |
 | R5, R6, R11, R12 | `pkg/aimask`: `TestReal_*` |
 | R4, R7, R8, R9 | `internal/infra/http/routes`: `TestAIRealDataRoutes_DB`, `TestStepUpRoutes*` |
+| R13 | `TestReal_SecretsMaskedWhateverIsAllowed`; the assistant's own test comes with it |
 | R10 | `TestAITriage_MasksForTheConnectionInUse`, `TestAIExecutor_RealDataForTheOwnModel_DB`, `TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB`, `TestRealData_BoundToTheConnectionInHand` |
 | R11 | `TestAITriage_RepeatedSecretIsRemoved`, `TestAIExecutor_RealDataForTheOwnModel_DB` |
 | R8, scenario 18 | with the assistant, whichever of the two lands second |
