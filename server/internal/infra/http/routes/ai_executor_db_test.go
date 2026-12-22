@@ -460,3 +460,44 @@ func TestAIExecutor_OnDemandRunFilesNoRiskLoweringRequest_DB(t *testing.T) {
 		t.Fatalf("on-demand severity raise: %+v, want a comment", d.Actions)
 	}
 }
+
+// docs/specs/ai-explain-finding.md, R4: a change the AI agent backs with text
+// the finding does not hold waits for a person; with the finding's own text it
+// applies.
+func TestAIExecutor_InventedQuoteHoldsTheChange_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	verdict := func(ref, quote string) (*aianalysis.RunDetail, string) {
+		t.Helper()
+		f := h.findingFor(a, "medium")
+		h.model.reply = `{"suggestions":[
+ {"kind":"verdict","payload":{"verdict":"true_positive","reason":"Old TLS is on."},"confidence":0.95,"evidence":[{"ref":"` + ref + `","quote":"` + quote + `"}]}
+]}`
+		d, err := h.analyze(a, f, "triage.v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Actions) != 1 {
+			t.Fatalf("actions = %+v, want one", d.Actions)
+		}
+		var status string
+		if err := h.db.QueryRow(`SELECT status FROM findings WHERE id = $1`, f).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return d, status
+	}
+
+	for _, c := range []struct{ name, ref, quote string }{
+		{"invented", "bundle:finding.description", "accepts SSLv3"},
+		{"from another field", "bundle:finding.title", "accepts TLS 1.0"},
+	} {
+		d, status := verdict(c.ref, c.quote)
+		if got := d.Actions[0]; got.Outcome != aianalysis.ActionCommented || got.Reason != aidom.ReviewQuoteNotFound || status != "new" {
+			t.Errorf("%s quote: action %+v, status %s; want a comment with quote_not_found and status new", c.name, got, status)
+		}
+	}
+	if d, status := verdict("bundle:finding.description", "accepts TLS 1.0"); d.Actions[0].Outcome != aianalysis.ActionApplied || status != "confirmed" {
+		t.Errorf("true quote: action %+v, status %s; want applied and confirmed", d.Actions[0], status)
+	}
+}

@@ -111,6 +111,10 @@ type Bundle struct {
 	Masker *aimask.Masker
 }
 
+// FindQuote returns the text of the field or excerpt ref names
+// ("bundle:<field>", "kb:<n>") where quote stands in it.
+func (bd *Bundle) FindQuote(ref, quote string) (string, bool) { return "", false }
+
 // Builder builds bundles under the organization's AI egress policy.
 type Builder struct {
 	egress    *aipolicy.Egress
