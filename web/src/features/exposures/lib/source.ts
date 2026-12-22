@@ -16,6 +16,7 @@ type T = (key: string, fallback?: string, vars?: Record<string, string | number>
 /** The platform's own checks that raise exposures (server constants). */
 const PLATFORM_SOURCES: Record<string, string> = {
   easm_dns: 'DNS checks',
+  domain_registration: 'Domain registration',
   recon_scan: 'Discovery scan',
   cert_transparency: 'Certificate logs',
   certificate_san: 'Certificate names',

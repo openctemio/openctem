@@ -116,6 +116,8 @@ func AllEventTypes() []EventType {
 		EventTypeMCPServerExposed,
 		EventTypeMailServerBlocklisted,
 		EventTypeRiskyServiceExposed,
+		EventTypeDomainExpiring,
+		EventTypeDomainExpired,
 		EventTypeCustom,
 	}
 }
@@ -152,7 +154,7 @@ func (t EventType) IsPositiveExposure() bool {
 		EventTypeDanglingCNAME, EventTypeDanglingNS, EventTypeEmailSecurityWeak,
 		EventTypeSubdomainTakeover, EventTypeLookalikeDomain, EventTypeThirdPartyScriptAdded,
 		EventTypeWebInterfaceExposed, EventTypeMCPServerExposed, EventTypeMailServerBlocklisted,
-		EventTypeRiskyServiceExposed:
+		EventTypeRiskyServiceExposed, EventTypeDomainExpiring, EventTypeDomainExpired:
 		return true
 	default:
 		return false

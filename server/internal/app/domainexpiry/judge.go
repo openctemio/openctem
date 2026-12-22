@@ -8,6 +8,8 @@
 package domainexpiry
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
@@ -67,5 +69,88 @@ type Verdict struct {
 	EndsAt time.Time
 }
 
+// The rules (docs/specs/easm-domain-expiry.md).
+const (
+	// Window is how long before the date an exposure is raised.
+	Window = 30 * 24 * time.Hour
+	// urgentWindow is when it becomes high.
+	urgentWindow = 7 * 24 * time.Hour
+	// settleTime is how long after the date a lookup must have been made to
+	// prove that the registration ended: registries need some hours to
+	// record a renewal made on the last day.
+	settleTime = 24 * time.Hour
+)
+
+// lookupNotRegistered is the lookup status "the registry has no registration
+// for this domain" (the rdap tool's rdap_status).
+const lookupNotRegistered = "not_registered"
+
+// Registry statuses the rules read (RFC 8056).
+const (
+	statusRedemption    = "redemption period"
+	statusPendingDelete = "pending delete"
+	statusAutoRenew     = "auto renew period"
+)
+
 // Judge applies the rules to one registration.
-func Judge(_ Registration, _ time.Time) Verdict { return Verdict{} }
+func Judge(r Registration, now time.Time) Verdict {
+	registryDate, fromRegistry := parseDate(r.RegistryExpiresAt)
+	date, known := registryDate, fromRegistry
+	if !known {
+		date, known = parseDate(r.ExpiresAt)
+	}
+	v := Verdict{Outcome: OutcomeUnknown, EndsAt: date}
+	if r.hasStatus(statusRedemption) || r.hasStatus(statusPendingDelete) {
+		v.Outcome, v.Severity, v.Reason = OutcomeExpired, exposuredom.SeverityCritical, ReasonReleasing
+		return v
+	}
+	if !known {
+		return v
+	}
+	left := date.Sub(now)
+	switch {
+	case left > Window:
+		v.Outcome = OutcomeFine
+		return v
+	case left > urgentWindow:
+		v.Outcome, v.Severity = OutcomeExpiring, exposuredom.SeverityMedium
+		return v
+	case left > 0:
+		v.Outcome, v.Severity = OutcomeExpiring, exposuredom.SeverityHigh
+		return v
+	}
+	if !r.LookedUpAt.Before(date.Add(settleTime)) {
+		switch {
+		case r.LookupStatus == lookupNotRegistered:
+			v.Outcome, v.Severity, v.Reason = OutcomeExpired, exposuredom.SeverityCritical, ReasonUnregistered
+			return v
+		case fromRegistry && !r.hasStatus(statusAutoRenew):
+			v.Outcome, v.Severity = OutcomeExpired, exposuredom.SeverityCritical
+			return v
+		}
+	}
+	v.Outcome, v.Severity, v.Reason = OutcomeExpiring, exposuredom.SeverityHigh, ReasonPassed
+	return v
+}
+
+func (r Registration) hasStatus(want string) bool {
+	return slices.ContainsFunc(r.Statuses, func(s string) bool { return strings.EqualFold(strings.TrimSpace(s), want) })
+}
+
+// oldestDate is before the first domain was registered: an earlier date is a
+// placeholder (year 1, 1970), not an expiry date.
+var oldestDate = time.Date(1985, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// parseDate reads a stored date: a time (RFC 3339) or a day.
+func parseDate(s string) (time.Time, bool) {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{time.RFC3339, time.DateOnly} {
+		if t, err := time.Parse(layout, s); err == nil {
+			if t = t.UTC(); t.After(oldestDate) {
+				return t, true
+			}
+			break
+		}
+	}
+	return time.Time{}, false
+}

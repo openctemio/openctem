@@ -100,6 +100,8 @@ var categoryOf = map[EventType]DisplayCategory{
 	EventTypeSubdomainDiscovered:    CategoryDNS,
 	EventTypeSubdomainRemoved:       CategoryDNS,
 	EventTypeDNSChange:              CategoryDNS,
+	EventTypeDomainExpiring:         CategoryDNS,
+	EventTypeDomainExpired:          CategoryDNS,
 	EventTypeLookalikeDomain:        CategoryLookalikes,
 	EventTypeIdentityMFAGap:         CategoryIdentity,
 	EventTypeIdentityStalePrincipal: CategoryIdentity,
@@ -161,6 +163,9 @@ func SummaryOf(t EventType, title string, details map[string]any) Summary {
 		return s
 	}
 	if s, ok := nameSummary(t, a); ok {
+		return s
+	}
+	if s, ok := registrationSummary(t, a); ok {
 		return s
 	}
 	return Summary{Text: cleanTitle(title), Variant: "title", Args: map[string]string{"title": cleanTitle(title)}}
@@ -306,6 +311,35 @@ func nameSummary(t EventType, a summaryArgs) (Summary, bool) {
 	case EventTypeLookalikeDomain:
 		if domain != "" {
 			return mkSummary("", fmt.Sprintf("%s is a registered lookalike of your domain", domain), map[string]string{"domain": domain}), true
+		}
+	}
+	return Summary{}, false
+}
+
+// registrationSummary covers the registration of a domain.
+func registrationSummary(t EventType, a summaryArgs) (Summary, bool) {
+	domain, date, reason := a.arg("domain"), a.arg("expires_on"), a.arg("reason")
+	if domain == "" {
+		return Summary{}, false
+	}
+	args := map[string]string{"domain": domain, "date": date}
+	switch t {
+	case EventTypeDomainExpiring:
+		switch {
+		case date == "":
+			return Summary{}, false
+		case reason == "passed":
+			return mkSummary("passed", fmt.Sprintf("The registration of %s passed its expiry date on %s", domain, date), args), true
+		}
+		return mkSummary("", fmt.Sprintf("The registration of %s expires on %s", domain, date), args), true
+	case EventTypeDomainExpired:
+		switch {
+		case reason == "releasing":
+			return mkSummary("releasing", fmt.Sprintf("The registry is about to release %s", domain), map[string]string{"domain": domain}), true
+		case reason == "unregistered":
+			return mkSummary("unregistered", fmt.Sprintf("%s is no longer registered", domain), map[string]string{"domain": domain}), true
+		case date != "":
+			return mkSummary("", fmt.Sprintf("The registration of %s expired on %s", domain, date), args), true
 		}
 	}
 	return Summary{}, false

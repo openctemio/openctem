@@ -60,8 +60,8 @@ const (
 func AllKinds() []Kind {
 	return []Kind{
 		KindDNSDangling, KindExposureNew, KindWebSensitiveNew, KindWebAuthLost, KindPortOpened, KindHostAdded,
-		KindWebParamAddedSensitive, KindCertExpiring, KindCertChanged, KindDNSChanged, KindTechChanged,
-		KindPortClosed, KindHostRemoved,
+		KindWebParamAddedSensitive, KindDomainExpiring, KindCertExpiring, KindCertChanged, KindDNSChanged,
+		KindTechChanged, KindPortClosed, KindHostRemoved,
 	}
 }
 
