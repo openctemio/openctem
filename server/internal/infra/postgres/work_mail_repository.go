@@ -104,6 +104,7 @@ func (r *WorkMailRepository) Take(ctx context.Context, p workmail.Person, now ti
 			return err
 		}
 		id := shared.NewID()
+		//nolint:gosec // G202: holdSQL and mayGetNowSQL are fixed SQL; every value is a parameter
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO work_email_sends (id, tenant_id, user_id, sent_at)
 			SELECT $2, q.tenant_id, q.user_id, $1

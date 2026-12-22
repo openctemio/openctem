@@ -88,8 +88,9 @@ func (h *WorkEmailSettingsHandler) Update(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if changed {
+		const field = "enabled"
 		h.recordChange(r, h.logger, audit.ActionTenantWorkEmailUpdated, audit.ResourceTypeTenant, tenantID.String(), "",
-			map[string]any{"enabled": !*req.Enabled}, map[string]any{"enabled": *req.Enabled}, audit.SeverityMedium, "Personal email setting updated")
+			map[string]any{field: !*req.Enabled}, map[string]any{field: *req.Enabled}, audit.SeverityMedium, "Personal email setting updated")
 	}
 	h.write(w, r, tenantID)
 }

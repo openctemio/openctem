@@ -63,7 +63,7 @@ func TestWorkEmailSettings_DB(t *testing.T) {
 		return resp.StatusCode, string(b)
 	}
 	rows := func(org shared.ID) (n int) {
-		if err := h.db.QueryRow(`SELECT count(*) FROM work_email_settings WHERE tenant_id = $1 AND enabled_at IS NOT NULL`, org.String()).Scan(&n); err != nil {
+		if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM work_email_settings WHERE tenant_id = $1 AND enabled_at IS NOT NULL`, org.String()).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -90,11 +90,11 @@ func TestWorkEmailSettings_DB(t *testing.T) {
 	}
 	var first, again string
 	at := `SELECT enabled_at::text FROM work_email_settings WHERE tenant_id = $1`
-	_ = h.db.QueryRow(at, h.tenant.String()).Scan(&first)
+	_ = h.db.QueryRowContext(context.Background(), at, h.tenant.String()).Scan(&first)
 	if code, _ := do(http.MethodPut, `{"enabled":true}`); code != http.StatusOK {
 		t.Error("turning on twice failed")
 	}
-	_ = h.db.QueryRow(at, h.tenant.String()).Scan(&again)
+	_ = h.db.QueryRowContext(context.Background(), at, h.tenant.String()).Scan(&again)
 	if first == "" || first != again {
 		t.Errorf("turning on twice moved the start from %s to %s", first, again)
 	}
@@ -105,7 +105,7 @@ func TestWorkEmailSettings_DB(t *testing.T) {
 		t.Errorf("turned off: %d %s", code, body)
 	}
 	var n int
-	if err := h.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'tenant.work_email_updated' AND actor_id = $2`,
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'tenant.work_email_updated' AND actor_id = $2`,
 		h.tenant.String(), h.owner.String()).Scan(&n); err != nil || n != 2 {
 		t.Errorf("audit entries %d (%v), want one for on and one for off", n, err)
 	}

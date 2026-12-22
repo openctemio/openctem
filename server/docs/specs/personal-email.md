@@ -135,4 +135,12 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 
 | Requirement | Test |
 |---|---|
-| R1 to R15 | one per scenario above, named when written; R3 by asserting the link is a plain page address; R8, R12, R13 and R14 by their own cases |
+| R1 | `internal/infra/http/routes` `TestWorkMailEvents_Finding_DB`, `TestWorkMailEvents_Batches_DB`, `TestWorkMailEvents_RequestDecided_DB`; `internal/app/remediation` `TestTaskNewOwner_WorkMail` |
+| R2, R3, R6 | `internal/app/auth` `TestSendWorkMail_SaysWhatHappenedAndLinks`, `TestSendWorkMail_OneUpdateAndVietnamese`; `internal/app/workmail` `TestRun_ManyAssignmentsAreOneMail` |
+| R4, R7, R9, R11 | `internal/app/workmail` `TestRun_LeavesOut`, `TestRun_BellOffStillMails`; `internal/infra/postgres` `TestWorkMail_Recipient_DB`, `TestWorkMail_Quiet_DB`; `internal/infra/http/routes` `TestWorkEmailPreference_DB` |
+| R5 | `internal/infra/postgres` `TestWorkMail_QueueAndHold_DB`, `TestWorkMail_Limits_DB`, `TestWorkMail_TwoWorkers_DB`, `TestWorkMail_ReleaseAndReturn_DB` |
+| R8 | `internal/app/workmail` `TestTell_NeverTheActor` |
+| R10 | `internal/infra/http/routes` `TestWorkEmailSettings_DB`; `web/src/features/work-email/__tests__/work-email.test.tsx` |
+| R12, R15 | `internal/infra/postgres` `TestWorkMail_Due_DB`, `TestWorkMail_DueSoonReadsTheDeadlineIndex_DB`; `internal/infra/controller` `TestSLAEscalation_QueuesOverdueMailOnce_DB` |
+| R13 | `internal/app/workmail` `TestRun_SendsNothing`, `TestRun_FailedSendIsTriedAgain`; `internal/app/auth` `TestWorkMail_OwnRelayIsNeverReplaced` |
+| R14 | `internal/infra/http/routes` `TestBell_AssigneeWithoutTheAsset_DB` |
