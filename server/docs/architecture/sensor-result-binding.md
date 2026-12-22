@@ -98,7 +98,8 @@ inventory a collector owns:
   the report is empty, when any segment refused, quarantined or failed an
   asset (an asset a scope exclusion of the organization kept out is not a
   refusal: it gets the item error `asset_excluded` and is counted neither
-  as accepted nor as rejected), or when the share would blind the inventory (the auto-resolve
+  as accepted nor as rejected; a new asset over the organization's asset
+  limit is one, `over_limit`), or when the share would blind the inventory (the auto-resolve
   `BlindingGuard`: more than 100 and more than half of the source's assets).
   A partial or incremental report never marks anything, and a report
   replayed with an older time neither overwrites newer values nor marks

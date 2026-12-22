@@ -1897,11 +1897,22 @@ func (r *AssetRepository) UpsertBatch(ctx context.Context, assets []*asset.Asset
 	if len(assets) == 0 {
 		return 0, 0, map[string]shared.ID{}, nil
 	}
-	// Ingest over the asset limit is refused as a whole batch with the
-	// limit error (counted in openctem_limit_refusals_total), never
-	// dropped silently. Updates of assets that already exist count nothing.
-	if err := r.checkNewAssets(ctx, assets); err != nil {
+	// The asset limit refuses the new assets over it, in the order they came;
+	// assets that already exist count nothing and are always updated.
+	assets, over, err := r.splitOverAssetLimit(ctx, assets)
+	if err != nil {
 		return 0, 0, nil, err
+	}
+	if over != nil {
+		// The caller gets what was stored together with what was not.
+		defer func() {
+			if err == nil {
+				err = over
+			}
+		}()
+		if len(assets) == 0 {
+			return 0, 0, map[string]shared.ID{}, nil
+		}
 	}
 
 	// Fast path: one multi-row INSERT for the whole batch (one round-trip
@@ -1946,39 +1957,96 @@ func sortedAssetsForWrite(assets []*asset.Asset) []*asset.Asset {
 	return out
 }
 
-// checkNewAssets checks the assets of a batch that do not exist yet (by id or
-// by (tenant_id, name), the upsert's keys) against each organization's limit.
-func (r *AssetRepository) checkNewAssets(ctx context.Context, assets []*asset.Asset) error {
+// splitOverAssetLimit returns the assets of a batch that may be stored and,
+// when some may not, the refusal naming them. Only assets that do not exist
+// yet (by id or by (tenant_id, name), the upsert's keys) count; the first ones
+// are admitted up to the room left. A batch of known assets never asks for the
+// limit, and an unlimited organization's usage is not counted. A limit that
+// cannot be read refuses the whole batch with the limit error, so that the
+// caller runs it again (fail-closed).
+func (r *AssetRepository) splitOverAssetLimit(ctx context.Context, assets []*asset.Asset) ([]*asset.Asset, *asset.OverLimitError, error) {
 	if r.limits == nil {
-		return nil
+		return assets, nil, nil
 	}
 	byTenant := map[shared.ID][]*asset.Asset{}
 	for _, a := range assets {
 		byTenant[a.TenantID()] = append(byTenant[a.TenantID()], a)
 	}
+	refused := map[*asset.Asset]bool{}
+	var over *asset.OverLimitError
 	for tenantID, batch := range byTenant {
-		names := make([]string, 0, len(batch))
-		ids := make([]string, 0, len(batch))
-		for _, a := range batch {
-			names = append(names, a.Name())
-			ids = append(ids, a.ID().String())
-		}
-		var fresh int
-		err := r.db.QueryRowContext(ctx, `
-			SELECT count(DISTINCT b.name)
-			  FROM unnest($2::text[], $3::uuid[]) AS b(name, id)
-			 WHERE NOT EXISTS (
-			       SELECT 1 FROM assets a
-			        WHERE a.tenant_id = $1 AND (a.name = b.name OR a.id = b.id))`,
-			tenantID.String(), pq.Array(names), pq.Array(ids)).Scan(&fresh)
+		fresh, err := r.newAssetNames(ctx, tenantID, batch)
 		if err != nil {
-			return fmt.Errorf("count new assets: %w", err)
+			return nil, nil, err
 		}
-		if err := r.checkLimit(ctx, tenantID, limits.Assets, fresh); err != nil {
-			return err
+		if len(fresh) == 0 {
+			continue // updates only: never a limit question
+		}
+		room, err := r.headroom(ctx, tenantID, limits.Assets)
+		if err != nil {
+			return nil, nil, err
+		}
+		if room == limits.Unlimited || len(fresh) <= room {
+			continue
+		}
+		if over == nil {
+			over = &asset.OverLimitError{Names: map[string]bool{}}
+		}
+		admitted := map[string]bool{}
+		for _, a := range batch {
+			switch name := a.Name(); {
+			case !fresh[name] || admitted[name]:
+			case len(admitted) < room:
+				admitted[name] = true
+			default:
+				refused[a] = true
+				over.Names[name] = true
+			}
+		}
+		over.Limit = &limits.ErrLimitReached{Key: limits.Assets}
+		r.recordRefusals(limits.Assets, len(fresh)-len(admitted))
+	}
+	if over == nil {
+		return assets, nil, nil
+	}
+	kept := make([]*asset.Asset, 0, len(assets)-len(refused))
+	for _, a := range assets {
+		if !refused[a] {
+			kept = append(kept, a)
 		}
 	}
-	return nil
+	return kept, over, nil
+}
+
+// newAssetNames returns the names of batch the organization has no asset for,
+// by name or by id.
+func (r *AssetRepository) newAssetNames(ctx context.Context, tenantID shared.ID, batch []*asset.Asset) (map[string]bool, error) {
+	names := make([]string, 0, len(batch))
+	ids := make([]string, 0, len(batch))
+	for _, a := range batch {
+		names = append(names, a.Name())
+		ids = append(ids, a.ID().String())
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT b.name
+		  FROM unnest($2::text[], $3::uuid[]) AS b(name, id)
+		 WHERE NOT EXISTS (
+		       SELECT 1 FROM assets a
+		        WHERE a.tenant_id = $1 AND (a.name = b.name OR a.id = b.id))`,
+		tenantID.String(), pq.Array(names), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("count new assets: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan new asset: %w", err)
+		}
+		out[name] = true
+	}
+	return out, rows.Err()
 }
 
 // assetUpsertColumnCount is the number of columns in the assets upsert. It MUST
