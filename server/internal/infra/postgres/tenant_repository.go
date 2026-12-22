@@ -1322,12 +1322,12 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 		OffboardedMembers: offboarded,
 		PendingInvites:    pendingInvites,
 		RoleCounts: map[string]int{
-			"owner":    owners,
-			"admin":    admins,
-			"member":   membersCount,
-			"viewer":   viewers,
-			"fixer":    fixers,
-			"fix_lead": fixLeads,
+			tenant.RoleOwner.String():   owners,
+			tenant.RoleAdmin.String():   admins,
+			tenant.RoleMember.String():  membersCount,
+			tenant.RoleViewer.String():  viewers,
+			tenant.RoleFixer.String():   fixers,
+			tenant.RoleFixLead.String(): fixLeads,
 		},
 	}, nil
 }
