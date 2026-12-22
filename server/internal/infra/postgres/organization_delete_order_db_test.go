@@ -27,12 +27,14 @@ func orderOrganizationTriggers(ctx context.Context, t *testing.T, db *sql.DB, re
 	}
 }
 
-func orderCascades(ctx context.Context, t *testing.T, db *sql.DB, table string, reversed bool) int {
+// catalogNames reads one column of names.
+func catalogNames(ctx context.Context, t *testing.T, db *sql.DB, q string, args ...any) []string {
 	t.Helper()
-	rows, err := db.QueryContext(ctx, `SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND tgisinternal AND tgtype & 8 = 8 ORDER BY oid`, table)
+	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = rows.Close() }()
 	var names []string
 	for rows.Next() {
 		var n string
@@ -44,6 +46,12 @@ func orderCascades(ctx context.Context, t *testing.T, db *sql.DB, table string, 
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
+	return names
+}
+
+func orderCascades(ctx context.Context, t *testing.T, db *sql.DB, table string, reversed bool) int {
+	t.Helper()
+	names := catalogNames(ctx, t, db, `SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND tgisinternal AND tgtype & 8 = 8 ORDER BY oid`, table)
 	if reversed {
 		slices.Reverse(names)
 	}
@@ -193,24 +201,13 @@ func TestOrganizationDelete_NoUnhandledBlockingKey_DB(t *testing.T) {
 	db := openSensorDB(t)
 	ctx := context.Background()
 	for _, root := range []string{"tenants", "users"} {
-		rows, err := db.QueryContext(ctx, lateBlockingKeys, root)
-		if err != nil {
-			t.Fatal(err)
-		}
 		seen := map[string]bool{}
-		for rows.Next() {
-			var key string
-			if err := rows.Scan(&key); err != nil {
-				t.Fatal(err)
-			}
+		for _, key := range catalogNames(ctx, t, db, lateBlockingKeys, root) {
 			table, _, _ := strings.Cut(key, " ")
 			seen[table] = true
 			if root == "users" || !slices.ContainsFunc(organizationReferrers, func(r organizationReferrer) bool { return r.table == table }) {
 				t.Errorf("deleting a row of %s can fail on %s, depending on the order of the cascades", root, key)
 			}
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
 		}
 		if root == "tenants" {
 			for _, r := range organizationReferrers {
