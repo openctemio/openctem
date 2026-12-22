@@ -33,6 +33,7 @@ var jobInfrastructure = map[string]string{
 var jobSkipProof = map[string]struct{ dir, test string }{
 	"AIAgentSweepController":          {"internal/app/aianalysis", "TestSweep_SkipsTenantWithAITriageOff"},
 	"CertMonitorController":           {"internal/infra/controller", "TestCertMonitor_SkipsTenantWithAttackSurfaceOff"},
+	"DomainExpiryController":          {"internal/infra/controller", "TestDomainExpiryController_Reconcile"},
 	"EASMDNSController":               {"internal/infra/controller", "TestEASMDNSController_Reconcile"},
 	"EASMLookalikeController":         {"internal/infra/controller", "TestEASMLookalike_SkipsTenantWithAttackSurfaceOff"},
 	"PageMonitorController":           {"internal/infra/controller", "TestPageMonitor_SkipsTenantWithAttackSurfaceOff"},
