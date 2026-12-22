@@ -76,13 +76,36 @@ func NewClient(socket string, timeout time.Duration) *Client {
 
 var _ command.JobSigner = (*Client)(nil)
 
-// SignJob sends st and returns the envelope. A refusal (4xx) wraps
-// command.ErrJobRefused; anything else is the signer being unavailable.
+// signRefusalStatuses are the statuses the signer's sign handler answers for
+// one statement it refuses (internal/signer/service.go handleSign, Sign):
+// 400 (malformed or against the shape rules), 403 (outside the ledger), 413
+// (too large) and 429 (a rate ceiling). Each of them is about the statement.
+// Any other status is not an answer about this statement.
+func signRefusalStatus(status int) bool {
+	switch status {
+	case http.StatusBadRequest, http.StatusForbidden, http.StatusRequestEntityTooLarge, http.StatusTooManyRequests:
+		return true
+	}
+	return false
+}
+
+// down is the signer not answering usefully: no connection, a timeout, a
+// 5xx, a status or body no statement can cause, an unusable envelope. It
+// wraps command.ErrSignerDown, the one error that holds claims.
+func down(format string, args ...any) error {
+	return fmt.Errorf("job signer: %s: %w", fmt.Sprintf(format, args...), command.ErrSignerDown)
+}
+
+// SignJob sends st and returns the envelope. A refusal of the statement
+// (400, 403, 413, 429 with the signer's refusal body) wraps
+// command.ErrJobRefused. The signer not answering wraps command.ErrSignerDown;
+// no other error does, so nothing else opens the breaker.
 func (c *Client) SignJob(ctx context.Context, st jobsign.Statement) (json.RawMessage, error) {
 	body, err := json.Marshal(st)
 	if err != nil {
 		return nil, err
 	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+signPath, bytes.NewReader(body))
@@ -92,21 +115,34 @@ func (c *Client) SignJob(ctx context.Context, st jobsign.Statement) (json.RawMes
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("job signer: %w", err)
+		if parent.Err() != nil {
+			// The caller gave up (a sensor hung up): not the signer's fault.
+			return nil, fmt.Errorf("job signer: %w", err)
+		}
+		return nil, down("%v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxEnvelopeBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("job signer: %w", err)
+		if parent.Err() != nil {
+			return nil, fmt.Errorf("job signer: %w", err)
+		}
+		return nil, down("%v", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		if rf := refusalOf(resp.StatusCode, raw); rf != nil {
-			return nil, fmt.Errorf("%w: %w", command.ErrJobRefused, rf)
+		if signRefusalStatus(resp.StatusCode) {
+			// The refusal body is the signer's: {"error":"refused",...}.
+			var r jobsign.Refusal
+			if json.Unmarshal(raw, &r) == nil && r.Error == "refused" {
+				if rf := refusalOf(resp.StatusCode, raw); rf != nil {
+					return nil, fmt.Errorf("%w: %w", command.ErrJobRefused, rf)
+				}
+			}
 		}
-		return nil, fmt.Errorf("job signer: status %d", resp.StatusCode)
+		return nil, down("status %d", resp.StatusCode)
 	}
 	if len(raw) > maxEnvelopeBytes {
-		return nil, errors.New("job signer: answer too large")
+		return nil, down("answer too large")
 	}
 	// Only a well-formed envelope of the right type is passed on.
 	var env struct {
@@ -116,7 +152,7 @@ func (c *Client) SignJob(ctx context.Context, st jobsign.Statement) (json.RawMes
 	}
 	if err := json.Unmarshal(raw, &env); err != nil || env.PayloadType != jobsign.PayloadType ||
 		len(env.Payload) == 0 || len(env.Signatures) == 0 {
-		return nil, errors.New("job signer: malformed envelope")
+		return nil, down("malformed envelope")
 	}
 	return json.RawMessage(bytes.TrimSpace(raw)), nil
 }

@@ -31,6 +31,10 @@ func TestMigrationRiskyServiceExposed(t *testing.T) {
 			t.Errorf("%s refused: %v", typ, err)
 		}
 	}
+	// Newer migrations roll back first, as in a real rollback: the older list
+	// does not admit the types they added.
+	later := testdb.MigrationVersion(t, dir, "domain_expiry_exposures")
+	testdb.Migrate(t, db, dir, later, later, true)
 	testdb.Migrate(t, db, dir, v, v, true)
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM exposure_events WHERE event_type = 'risky_service_exposed'`).Scan(&n); err != nil || n != 0 {
