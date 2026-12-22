@@ -6,7 +6,7 @@
  * creates organizations.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import type { OnboardingOptions } from '@/features/auth/actions/local-auth-actions'
@@ -294,6 +294,9 @@ describe('welcome hub text', () => {
   })
 })
 
+const post = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api/client', async (orig) => ({ ...(await orig<object>()), post }))
+
 const MEMBERSHIP = {
   id: 't-1',
   name: 'Example Org',
@@ -388,5 +391,55 @@ describe('refusal notice organization', () => {
     await renderHub(options(), { notice: 'sso_required', org: 'acme' })
     expect(screen.getByTestId('welcome-notice')).not.toHaveTextContent('acme')
     expect(screen.queryByRole('button', { name: /identity provider/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('OrganizationsHub redesign (R8)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.profile.mockReturnValue({ name: 'Alice', email: 'alice@acme.io' })
+    mocks.ownership.mockReturnValue([])
+  })
+
+  it('puts a pending invitation above the memberships', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    await renderHub(options({ invitations: INVITATIONS }))
+    const inv = screen.getByText('Acme Security')
+    const list = screen.getByTestId('account-memberships')
+    expect(inv.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has no invitations block when there is none', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    await renderHub(options())
+    expect(screen.queryByText('Your invitations')).toBeNull()
+    expect(screen.queryByText('Invitations')).toBeNull()
+  })
+
+  it('shows the access end date of an external membership', async () => {
+    mocks.tenants.mockReturnValue([{ ...MEMBERSHIP, kind: 'external', access_expires_at: '2026-12-31T00:00:00Z' }])
+    await renderHub(options())
+    expect(screen.getByTestId('account-memberships')).toHaveTextContent(/Dec 31, 2026/)
+  })
+
+  it('leaves from the account route after a confirmation', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    post.mockResolvedValue(undefined)
+    await renderHub(options())
+    await userEvent.click(screen.getByRole('button', { name: 'Leave Example Org' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/me/memberships/t-1/leave'))
+  })
+
+  it('says why when the last owner cannot leave, and keeps the row', async () => {
+    mocks.tenants.mockReturnValue([{ ...MEMBERSHIP, role: 'owner' as const }])
+    post.mockRejectedValue(
+      new Error('You are the only owner. Transfer ownership or delete the organization first.')
+    )
+    await renderHub(options())
+    await userEvent.click(screen.getByRole('button', { name: 'Leave Example Org' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByText(/only owner/)).toBeInTheDocument()
+    expect(screen.getByTestId('account-memberships')).toHaveTextContent('Example Org')
   })
 })

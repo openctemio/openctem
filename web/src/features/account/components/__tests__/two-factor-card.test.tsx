@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -264,3 +264,59 @@ describe('TwoFactorCard', () => {
     expect(await screen.findByText('zzzzz-yyyyy')).toBeInTheDocument()
   })
 })
+
+describe('TwoFactorCard redesign (R4)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('off: the first block calls to turn it on, with the only filled button', () => {
+    status.mockReturnValue({ status: base, isLoading: false, mutate })
+    render(<TwoFactorCard />)
+    const call = screen.getByTestId('two-factor-call')
+    expect(call).toHaveTextContent('Only a password protects this account')
+    const turnOn = within(call).getByRole('button', { name: 'Turn on two-factor authentication' })
+    expect(turnOn).toHaveAttribute('data-variant', 'default')
+    expect(screen.getAllByRole('button').filter((b) => b.getAttribute('data-variant') === 'default')).toHaveLength(1)
+  })
+
+  it('off and required by an organization with a deadline: says who and until when', () => {
+    status.mockReturnValue({
+      status: { ...base, required_by_organization: true, required_by: { organizations: ['Acme'] }, grace_due_at: '2026-12-31T00:00:00Z' },
+      isLoading: false,
+      mutate,
+    })
+    render(<TwoFactorCard />)
+    const call = screen.getByTestId('two-factor-call')
+    expect(call).toHaveTextContent('Required by Acme')
+    expect(call).toHaveTextContent(/Dec 31, 2026/)
+  })
+
+  it('on: a plain row with the number of backup codes and no call block', () => {
+    status.mockReturnValue({
+      status: { ...base, enabled: true, enabled_at: '2026-12-01T00:00:00Z', recovery_codes_remaining: 8 },
+      isLoading: false,
+      mutate,
+    })
+    render(<TwoFactorCard />)
+    expect(screen.queryByTestId('two-factor-call')).toBeNull()
+    expect(screen.getByText('Two-factor authentication is on')).toBeInTheDocument()
+    expect(screen.getByText('8 backup codes left')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument()
+  })
+
+  it('on with three codes or fewer: keeps the low-codes warning', () => {
+    status.mockReturnValue({
+      status: { ...base, enabled: true, recovery_codes_remaining: 2 },
+      isLoading: false,
+      mutate,
+    })
+    render(<TwoFactorCard />)
+    expect(screen.getByText('2 backup codes left')).toHaveAttribute('data-low', 'true')
+  })
+
+  it('keeps its name for screen readers: a region named two-factor authentication', () => {
+    status.mockReturnValue({ status: base, isLoading: false, mutate })
+    render(<TwoFactorCard />)
+    expect(screen.getByRole('region', { name: 'Two-factor authentication' })).toBeInTheDocument()
+  })
+})
+

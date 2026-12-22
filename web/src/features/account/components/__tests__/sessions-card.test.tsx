@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -104,3 +104,64 @@ describe('SessionsCard', () => {
     expect(screen.queryByRole('button', { name: /^sign out others$/i })).not.toBeInTheDocument()
   })
 })
+
+const CHROME_LINUX =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36'
+const mk = (id: string, over: Partial<Session> = {}): Session => ({
+  id,
+  ip_address: '192.0.2.10',
+  user_agent: CHROME_LINUX,
+  created_at: now,
+  last_activity_at: now,
+  is_current: false,
+  ...over,
+})
+
+describe('SessionsCard grouping (R5)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('shows seven sessions of one device as one row that opens to seven', async () => {
+    const list = [mk('me', { is_current: true }), ...Array.from({ length: 7 }, (_, i) => mk(`s${i}`))]
+    render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    const group = screen.getByRole('button', { name: /7 sessions/ })
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(group)
+    expect(group).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('button', { name: /^Sign out session/ })).toHaveLength(7)
+  })
+
+  it('signs out one session of a group after confirmation', async () => {
+    revokeSession.mockResolvedValue(undefined)
+    const list = [mk('me', { is_current: true }), mk('a'), mk('b')]
+    render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: /2 sessions/ }))
+    await userEvent.click(screen.getAllByRole('button', { name: /^Sign out session/ })[0])
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(revokeSession).toHaveBeenCalledTimes(1))
+  })
+
+  it('never merges unknown devices', () => {
+    const list = [
+      mk('me', { is_current: true }),
+      mk('u1', { user_agent: undefined, ip_address: undefined }),
+      mk('u2', { user_agent: undefined, ip_address: undefined }),
+    ]
+    render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: /2 sessions/ })).toBeNull()
+  })
+
+  it('with no other device shows only This device and no sign-out-others button', () => {
+    render(<SessionsCard sessions={[mk('me', { is_current: true })]} isLoading={false} onChanged={vi.fn()} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /Sign out other devices/ })).toBeNull()
+  })
+
+  it('names the bulk action "Sign out other devices" and keeps its confirmation', async () => {
+    render(<SessionsCard sessions={[mk('me', { is_current: true }), mk('a')]} isLoading={false} onChanged={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out other devices' }))
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+})
+
