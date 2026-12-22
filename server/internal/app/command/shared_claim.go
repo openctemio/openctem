@@ -98,6 +98,12 @@ func (s *Service) ClaimShared(ctx context.Context, in SharedClaimInput) ([]*comm
 	if !ok || s.sharedLimits == nil || s.sharedAccess == nil {
 		return nil, nil
 	}
+	if err := s.signerHeld(); err != nil {
+		return nil, err
+	}
+	// Admitted: if this claim is the probe it is over when the claim ends,
+	// answered or not (signer_breaker.go).
+	defer s.signer.probeEnded()
 	defer observeClaimDuration(claimModeShared, time.Now())
 	sensorID := in.Sensor.ID
 	caps := in.Sensor.EffectiveCapabilities()
@@ -174,7 +180,7 @@ func (s *Service) ClaimShared(ctx context.Context, in SharedClaimInput) ([]*comm
 	handBack := func(err error) ([]*commanddom.Command, error) {
 		for _, c := range out {
 			if won[c.ID] {
-				s.unclaim(ctx, c.TenantID, c.ID, sensorID.String(), false)
+				s.takeBackForError(ctx, err, c.TenantID, c.ID, sensorID.String(), false)
 			}
 		}
 		return nil, err

@@ -395,7 +395,8 @@ const ciRunColumns = `id, tenant_id, trust_config_id, repository_asset_id, provi
 	run_attempt, workflow, pipeline_url, fork, token_expires_at, status, verdict, verdict_detail, evaluated_at,
 	reports_count, findings_count, pipeline_id, sensor_version, scan_failures, tools, template_ref, created_at, updated_at,
 	external_job_id, aggregate, commit_verified, base_ref, decoration_state, decoration_detail, carried_scan_failures,
-	carried_failed_capabilities, verdict_revision, verdict_revised_at, gate_job_id, gate_job_retried_revision`
+	carried_failed_capabilities, verdict_revision, verdict_revised_at, gate_job_id, gate_job_retried_revision,
+	visibility, COALESCE(repost_until > NOW(), false)`
 
 func scanCIRun(row ciScanner) (cirun.Run, error) {
 	var (
@@ -415,7 +416,7 @@ func scanCIRun(row ciScanner) (cirun.Run, error) {
 		&run.SensorVersion, &failures, &tools, &run.TemplateRef, &run.CreatedAt, &run.UpdatedAt,
 		&run.ExternalJobID, &run.Aggregate, &run.CommitVerified, &run.BaseRef, &run.DecorationState, &run.DecorationDetail, &run.CarriedScanFailures,
 		pq.Array(&run.CarriedFailedCapabilities), &run.VerdictRevision, &revised, &run.GateJobID,
-		&run.GateJobRetriedRevision); err != nil {
+		&run.GateJobRetriedRevision, &run.Visibility, &run.Repost); err != nil {
 		return run, err
 	}
 	run.VerdictRevisedAt = optTime(revised)
@@ -445,7 +446,7 @@ func (r *CIRunRepository) CreateRun(ctx context.Context, run *cirun.Run) error {
 		provider, issuer, repository, ref, branch, commit_sha, pull_request, default_branch, is_default_branch, event,
 		environment, actor, external_run_id, run_attempt, workflow, pipeline_url, fork, token_hash, token_expires_at,
 		status, created_at, updated_at, pipeline_id, sensor_version, template_ref, external_job_id, aggregate, commit_verified,
-		base_ref)
+		base_ref, visibility)
 		VALUES (`+ciRunInsertValues+`)`, ciRunInsertArgs(run)...)
 	return err
 }
@@ -453,7 +454,7 @@ func (r *CIRunRepository) CreateRun(ctx context.Context, run *cirun.Run) error {
 // ciRunInsertValues are the placeholders of ciRunInsertArgs ($25 is both
 // created_at and updated_at).
 const ciRunInsertValues = `$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-	$20, $21, $22, $23, $24, $25, $25, $26, $27, $28, $29, $30, $31, $32`
+	$20, $21, $22, $23, $24, $25, $25, $26, $27, $28, $29, $30, $31, $32, $33`
 
 func ciRunInsertArgs(run *cirun.Run) []any {
 	return []any{run.ID.String(), run.TenantID.String(), nullID(run.TrustConfigID), run.RepositoryAssetID.String(),
@@ -461,7 +462,7 @@ func ciRunInsertArgs(run *cirun.Run) []any {
 		run.DefaultBranch, run.IsDefaultBranch, run.Event, run.Environment, run.Actor, run.ExternalRunID,
 		run.RunAttempt, run.Workflow, run.PipelineURL, run.Fork, run.TokenHash, run.TokenExpiresAt,
 		run.Status, run.CreatedAt, nullID(run.PipelineID), run.SensorVersion, run.TemplateRef, run.ExternalJobID,
-		run.Aggregate, run.CommitVerified, run.BaseRef}
+		run.Aggregate, run.CommitVerified, run.BaseRef, run.Visibility}
 }
 
 // OpenAggregateRun returns the aggregate run of the run's pipeline run (same
@@ -481,7 +482,7 @@ func (r *CIRunRepository) OpenAggregateRun(ctx context.Context, run *cirun.Run) 
 		provider, issuer, repository, ref, branch, commit_sha, pull_request, default_branch, is_default_branch, event,
 		environment, actor, external_run_id, run_attempt, workflow, pipeline_url, fork, token_hash, token_expires_at,
 		status, created_at, updated_at, pipeline_id, sensor_version, template_ref, external_job_id, aggregate, commit_verified,
-		base_ref, evidence_union)
+		base_ref, visibility, evidence_union)
 		VALUES (`+ciRunInsertValues+`, true)
 		ON CONFLICT (tenant_id, pipeline_id, external_run_id, commit_sha)
 		WHERE aggregate AND evidence_union DO NOTHING`, ciRunInsertArgs(run)...)
@@ -1443,7 +1444,7 @@ func (r *CIRunRepository) ClaimDecorations(ctx context.Context, limit int) ([]ci
 			WHERE ((decoration_state = 'pending' AND (decoration_attempts = 0 OR decoration_updated_at <= NOW()
 			        - LEAST(INTERVAL '30 seconds' * power(2, decoration_attempts - 1), INTERVAL '30 minutes')))
 			    OR (decoration_state = 'posting' AND decoration_updated_at < NOW() - INTERVAL '10 minutes'))
-			  AND COALESCE(verdict_revised_at, evaluated_at) > NOW() - INTERVAL '1 day'
+			  AND `+willPost+`
 			ORDER BY decoration_updated_at
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED)
@@ -1463,6 +1464,78 @@ func (r *CIRunRepository) ClaimDecorations(ctx context.Context, limit int) ([]ci
 	return out, rows.Err()
 }
 
+// repostWindow is how far back pull request comments are rewritten, and
+// repostBatch how many one post queues: a repository with hundreds of open
+// pull requests must not use up the code host's rate limit. The next post
+// queues the next ones.
+const (
+	repostWindow = "180 days"
+	repostBatch  = 20
+)
+
+// willPost is a run waiting to be posted that ClaimDecorations still takes.
+const willPost = `(COALESCE(verdict_revised_at, evaluated_at) > NOW() - INTERVAL '1 day' OR repost_until > NOW())`
+
+// RepostAsPublic (see cirunapp.DecorationRepository). The newest run that
+// wrote or will write a pull request's comment decides, whatever its
+// visibility: a public one wrote it for strangers already, and one not posted
+// yet rewrites it itself. It takes the pull requests with the newest runs
+// first and marks their runs public, so each is queued once. The pull request
+// being posted is left out, and its runs are left as they are: when posting
+// it fails, its last comment is still found by the next post.
+func (r *CIRunRepository) RepostAsPublic(ctx context.Context, tenantID, assetID, except shared.ID) (int, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx, `WITH last AS (
+			SELECT DISTINCT ON (pull_request, pipeline_id) id, pull_request, pipeline_id, created_at, visibility, decoration_state FROM ci_runs
+			WHERE tenant_id = $1 AND repository_asset_id = $2 AND created_at > NOW() - INTERVAL '`+repostWindow+`'
+			  AND pull_request <> ''
+			  AND (decoration_state = 'posted' OR (decoration_state IN ('pending', 'posting') AND `+willPost+`))
+			ORDER BY pull_request, pipeline_id, created_at DESC, id DESC
+		), batch AS (
+			SELECT id, pull_request, pipeline_id FROM last l
+			WHERE decoration_state = 'posted' AND visibility <> 'public'
+			  AND NOT EXISTS (SELECT 1 FROM ci_runs e WHERE e.id = $3 AND e.tenant_id = $1 AND e.repository_asset_id = $2
+				AND e.pull_request = l.pull_request AND e.pipeline_id IS NOT DISTINCT FROM l.pipeline_id)
+			ORDER BY created_at DESC, id LIMIT $4
+		), done AS (
+			UPDATE ci_runs c SET visibility = 'public',
+				decoration_state = CASE WHEN c.id = b.id THEN 'pending' ELSE c.decoration_state END,
+				decoration_attempts = CASE WHEN c.id = b.id THEN 0 ELSE c.decoration_attempts END,
+				decoration_updated_at = CASE WHEN c.id = b.id THEN NOW() ELSE c.decoration_updated_at END,
+				repost_until = CASE WHEN c.id = b.id THEN NOW() + INTERVAL '1 day' ELSE c.repost_until END
+			FROM batch b
+			WHERE c.tenant_id = $1 AND c.repository_asset_id = $2 AND c.pull_request = b.pull_request
+			  AND c.pipeline_id IS NOT DISTINCT FROM b.pipeline_id AND c.visibility <> 'public'
+			RETURNING c.id = b.id AS queued
+		)
+		SELECT count(*) FILTER (WHERE queued) FROM done`,
+		tenantID.String(), assetID.String(), except.String(), repostBatch).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("queue comments of a public repository: %w", err)
+	}
+	return n, nil
+}
+
+// NewerCommentState (see cirunapp.DecorationRepository). A claim older than
+// ten minutes is a crashed replica's (ClaimDecorations) and writes nothing.
+func (r *CIRunRepository) NewerCommentState(ctx context.Context, run *cirun.Run) (string, error) {
+	var state string
+	err := r.db.QueryRowContext(ctx, `SELECT n.decoration_state FROM ci_runs n
+		JOIN ci_runs o ON o.id = $2 AND o.tenant_id = $1
+		WHERE n.tenant_id = $1 AND n.repository_asset_id = o.repository_asset_id AND n.pull_request = o.pull_request
+		  AND n.pipeline_id IS NOT DISTINCT FROM o.pipeline_id AND (n.created_at, n.id) > (o.created_at, o.id)
+		  AND (n.decoration_state = 'posted'
+			OR (n.decoration_state = 'posting' AND n.decoration_updated_at > NOW() - INTERVAL '10 minutes'))
+		ORDER BY n.decoration_state = 'posted' DESC LIMIT 1`, run.TenantID.String(), run.ID.String()).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("newer comment of a pull request: %w", err)
+	}
+	return state, nil
+}
+
 // FinishDecoration records how posting a run went (tenant-scoped). The state
 // cirun.DecorationRetry queues the run again, up to cirun.MaxDecorationAttempts
 // attempts, then marks it failed. revision is the verdict revision that was
@@ -1476,7 +1549,8 @@ func (r *CIRunRepository) FinishDecoration(ctx context.Context, tenantID, runID 
 			decoration_state = CASE WHEN verdict_revision <> $6 THEN 'pending' WHEN $3 <> 'retry' THEN $3
 				WHEN decoration_attempts >= $5 THEN 'failed' ELSE 'pending' END,
 			decoration_attempts = CASE WHEN verdict_revision <> $6 THEN 0 ELSE decoration_attempts END,
-			decoration_detail = CASE WHEN verdict_revision <> $6 THEN '' ELSE $4 END, decoration_updated_at = NOW()
+			decoration_detail = CASE WHEN verdict_revision <> $6 THEN '' ELSE $4 END, decoration_updated_at = NOW(),
+			repost_until = CASE WHEN $3 = 'retry' THEN repost_until END
 		WHERE tenant_id = $1 AND id = $2`, tenantID.String(), runID.String(), state, detail, cirun.MaxDecorationAttempts, revision)
 	return err
 }

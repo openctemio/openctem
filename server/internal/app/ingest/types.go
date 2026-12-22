@@ -121,6 +121,9 @@ type Options struct {
 	// report counts once, as one scan, when it completes (it may arrive in
 	// many segments).
 	DeferSensorStats bool
+	// AddPackagesOnly: the report's packages are added to the package lists
+	// of its assets and refreshed; none is removed.
+	AddPackagesOnly bool
 	// Binding is the authority behind the report (RFC-040 §5.3). The zero
 	// value is an unsolicited sensor report: it never changes an existing
 	// asset and never reopens a finding a person resolved.
@@ -257,7 +260,7 @@ func (i Input) IsFullCoverage() bool {
 // of the report: such a report proves nothing about what it did not report.
 func (o *Output) DroppedItems() bool {
 	return o.FindingsSkipped > 0 || o.FindingsHeld > 0 || o.FindingsLost > 0 || o.FindingsOverCap > 0 ||
-		o.AssetsOverCap > 0 || len(o.Errors) > 0 || o.ReceiptFailed || o.BranchOccurrencesFailed
+		o.AssetsOverCap > 0 || o.AssetsOverLimit > 0 || o.DerivedOverLimit > 0 || len(o.Errors) > 0 || o.ReceiptFailed || o.BranchOccurrencesFailed
 }
 
 // KeptPackages are the packages of a CI upload that stay on its run because
@@ -275,6 +278,11 @@ type Output struct {
 	ReportID string `json:"report_id"`
 	// KeptPackages is set by the CI upload path (cirun), never by Ingest.
 	KeptPackages KeptPackages `json:"-"`
+	// PackagesNotRecorded counts the packages of a sensor's report left out
+	// of a repository's package list; PackagesNote says how the list was
+	// treated when the report is not a scan of the known default branch.
+	PackagesNotRecorded int    `json:"packages_not_recorded,omitempty"`
+	PackagesNote        string `json:"packages_note,omitempty"`
 	// ReceiptID is the receipt the ingest was recorded on ("" when the
 	// receipt could not be written; the ingest itself stands).
 	ReceiptID string `json:"receipt_id,omitempty"`
@@ -327,6 +335,13 @@ type Output struct {
 	AssetsOverCap    int             `json:"assets_over_cap,omitempty"`
 	FindingsOverCap  int             `json:"findings_over_cap,omitempty"`
 	OverCapAssetRefs map[string]bool `json:"-"`
+	// AssetsOverLimit counts the report's new assets the organization's asset
+	// limit refused (asset_limit.go), OverLimitAssetRefs are their report
+	// refs; their findings are refused with them. DerivedOverLimit counts the
+	// parent domains and resolved addresses it refused, which no producer sent.
+	AssetsOverLimit    int             `json:"assets_over_limit,omitempty"`
+	DerivedOverLimit   int             `json:"derived_over_limit,omitempty"`
+	OverLimitAssetRefs map[string]bool `json:"-"`
 	// OutsideTargetAssetIDs are the persisted assets of OutsideJobAssetRefs.
 	OutsideTargetAssetIDs map[shared.ID]bool `json:"-"`
 	// practiceFacts are the practice facts of the assets this ingest

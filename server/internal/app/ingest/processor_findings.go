@@ -375,6 +375,13 @@ func (p *FindingProcessor) processBatch(
 					ingestreceipt.PolicyBinding, nil)
 				continue
 			}
+			if output.OverLimitAssetRefs[ctisFinding.AssetRef] {
+				// Its asset is new and over the organization's asset limit.
+				output.FindingsSkipped++
+				addItem(output, report, &ctisFinding, ingestreceipt.DispositionRejected, ingestreceipt.ReasonOverLimit,
+					ingestreceipt.PolicyAssetLimit, nil)
+				continue
+			}
 			if output.OutsideJobAssetRefs[ctisFinding.AssetRef] {
 				// Its asset was recorded outside the bound command's targets:
 				// the finding is kept (research 436) and runs no automations.
@@ -2364,17 +2371,7 @@ func (p *FindingProcessor) getOrCreateBranch(ctx context.Context, repositoryID s
 // would re-scope default-branch auto-resolve and could be abused to mass-resolve
 // a repo's real findings. Changing the default is an explicit API operation.
 func (p *FindingProcessor) maybeSetDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID) {
-	if current, err := p.branchRepo.GetDefaultBranch(ctx, repositoryID); err == nil && current != nil {
-		if current.ID() != branchID {
-			p.logger.Debug("ingest reported a default branch but repository already has one; not changing",
-				"repository_id", repositoryID.String(),
-				"reported_branch_id", branchID.String(),
-				"current_default_branch_id", current.ID().String(),
-			)
-		}
-		return
-	}
-	if err := p.branchRepo.SetDefaultBranch(ctx, repositoryID, branchID, branch.DefaultSourceInferred); err != nil {
+	if _, err := p.branchRepo.SetDefaultBranchIfNone(ctx, repositoryID, branchID, branch.DefaultSourceInferred); err != nil {
 		p.logger.Warn("failed to set default branch on ingest",
 			"repository_id", repositoryID.String(),
 			"branch_id", branchID.String(),

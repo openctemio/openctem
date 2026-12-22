@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"strconv"
@@ -626,6 +627,14 @@ func (h *SensorControlV2Handler) PollCommands(w http.ResponseWriter, r *http.Req
 			Capabilities: s.EffectiveCapabilities(), Limit: limit,
 			MaxJobs: s.EffectiveMaxConcurrentJobs(), ReportedFree: freeSlotsNow(s),
 		})
+	}
+	var held *command.SignerUnavailableError
+	if errors.As(err, &held) {
+		// The job signer is down: nothing is claimed, and the sensor is
+		// told when to ask again instead of an error it would retry at once.
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(held.RetryAfter.Seconds()))))
+		writeV2JSON(w, http.StatusOK, protov2.CommandList{Commands: []protov2.Command{}})
+		return
 	}
 	if err != nil {
 		h.internal(w, "commands", err)

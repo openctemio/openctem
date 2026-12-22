@@ -117,6 +117,9 @@ jobs:
       - name: Stray text
         run: bash .github/scripts/check-stray-text.sh
 
+      - name: Scheduled run alerts (self-test)
+        run: bash .github/scripts/scheduled-alerts.test.sh >/dev/null
+
       - name: Customer identifiers (self-test)
         run: bash .github/scripts/check-customer-identifiers.test.sh >/dev/null
 

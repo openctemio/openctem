@@ -494,7 +494,7 @@ func (h *CIRunnerHandler) UploadStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(CIUploadStatus{UploadID: rec.UploadID.String(), Status: string(rec.Status),
-		ErrorCode: rec.ErrorCode, UploadResult: rec.Result})
+		ErrorCode: rec.ErrorCode, UploadResult: cirunapp.JobUpload(run, rec.Result)})
 }
 
 // claimUploadKey claims the request's Idempotency-Key in the durable store
@@ -635,7 +635,8 @@ func (h *CIRunnerHandler) Evaluate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
+	// The job prints the verdict into its log.
+	_ = json.NewEncoder(w).Encode(cirunapp.JobVerdict(run, v))
 }
 
 // Refusals of a CI upload: what is wrong and what the job should change.
