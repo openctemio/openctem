@@ -26,9 +26,11 @@ name: Docker Publish
 #
 # GHCR permissions: a package the first push of this workflow creates (such
 # as openctem-server) is linked to this repository but may start private:
-# make it public in the package settings right after its first release. The
-# `ui` package was linked to openctemio/ui: grant this repository Write in that
-# package's "Manage Actions access" BEFORE the first release, or the legacy ui
+# make it public in the package settings right after its first release. A
+# package stays linked to the repository that created it: a new repository of
+# the same name can push to none of them until each package grants it Write in
+# "Manage Actions access". The `ui` package was linked to openctemio/ui: grant
+# this repository Write there too BEFORE the first release, or the legacy ui
 # copy fails.
 
 on:
