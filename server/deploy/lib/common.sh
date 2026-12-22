@@ -18,7 +18,7 @@ die() {
 # The cosign image the signature checks run in, pinned by digest: the trust
 # anchor of the check is this digest, so nothing has to be installed on the
 # host. No volume and no Docker socket are mounted into it.
-OC_COSIGN_IMAGE="${OPENCTEM_COSIGN_IMAGE:-ghcr.io/sigstore/cosign/cosign:v3.1.3@sha256:9e5c2f2edc34351160407ca3416c61855bdf9403c3c5936e0f0be7fc261611b8}"
+OC_COSIGN_IMAGE="${OPENCTEM_COSIGN_IMAGE:-ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d}"
 OC_OIDC_ISSUER="https://token.actions.githubusercontent.com"
 # Release images: the identity is the publishing workflow at the image's tag.
 OC_RELEASE_REPO="ghcr.io/openctemio/"

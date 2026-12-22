@@ -79,6 +79,8 @@ jobs:
           cache-dependency-path: server/go.sum
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
 
       - name: Build the payload
         working-directory: server
@@ -150,6 +152,8 @@ jobs:
           path: feed
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
 
       - name: Sign
         run: |
@@ -206,6 +210,8 @@ jobs:
           go run ./cmd/release-feed verify "$RUNNER_TEMP/openctem-releases.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
 
       # Verified exactly as the documentation build verifies it: this workflow,
       # on main or a release tag. A manifest that fails is not uploaded.
