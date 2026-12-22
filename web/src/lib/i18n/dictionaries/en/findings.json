@@ -87,6 +87,7 @@
   "findings.aiReview.reason.output_injection_suspected": "Possible instructions inside the AI answer",
   "findings.aiReview.reason.policy_restricted": "The data policy does not allow it",
   "findings.aiReview.reason.provider_error": "The AI provider failed",
+  "findings.aiReview.reason.quote_not_found": "A quote is not in the finding",
   "findings.aiReview.reason.result_too_large": "The answer was too large",
   "findings.aiReview.reason.severity_needs_person": "A severity change needs a person",
   "findings.aiReview.reason.suggest_mode": "Use case is set to suggest",

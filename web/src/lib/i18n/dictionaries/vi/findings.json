@@ -87,6 +87,7 @@
   "findings.aiReview.reason.output_injection_suspected": "Có thể có chỉ dẫn ẩn trong câu trả lời của AI",
   "findings.aiReview.reason.policy_restricted": "Chính sách dữ liệu không cho phép",
   "findings.aiReview.reason.provider_error": "Nhà cung cấp AI gặp lỗi",
+  "findings.aiReview.reason.quote_not_found": "Có câu trích không nằm trong phát hiện",
   "findings.aiReview.reason.result_too_large": "Câu trả lời quá lớn",
   "findings.aiReview.reason.severity_needs_person": "Thay đổi mức độ cần một người",
   "findings.aiReview.reason.suggest_mode": "Tình huống sử dụng đang ở chế độ đề xuất",

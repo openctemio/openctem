@@ -378,7 +378,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret}
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, findQuote: bundle.FindQuote}
 	actions, cited, err := e.apply(ctx, p, run, finding, kind, in, prep.uc)
 	if err != nil {
 		return actions, err
@@ -533,6 +533,9 @@ type applyInput struct {
 	knowledgeRefs []string
 	ret           *retrieval
 	seenVersion   *int64
+	// findQuote looks for a quote in the field it names, as the model saw it
+	// (nil: the bundle is not known here, as for a worker's result).
+	findQuote func(ref, quote string) (string, bool)
 	// provenance adds what only the caller knows (the worker, the result).
 	provenance func(aidom.Provenance) aidom.Provenance
 }
@@ -551,7 +554,7 @@ type applyInput struct {
 //   - a likely-false-positive verdict becomes a false-positive approval
 //     request (findings:write), decided by a person.
 //
-// Output that cites nothing real, carries a placeholder the run did not
+// Output that cites nothing real, quotes text the finding does not hold, carries a placeholder the run did not
 // issue, comes from a bundle with injection markers or carries injection
 // markers itself is written as a comment only. Model text is written as
 // plain text (markdown and HTML are escaped). Before each change the
@@ -606,12 +609,21 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 			continue
 		}
 		ev := make([]aidom.Evidence, 0, len(sg.Evidence))
+		invented := false
 		for _, x := range sg.Evidence {
+			if in.findQuote != nil && known[x.Ref] && strings.TrimSpace(x.Quote) != "" {
+				if _, ok := in.findQuote(x.Ref, x.Quote); !ok {
+					invented = true
+				}
+			}
 			q, u := unm.Unmask(x.Quote)
 			unknown = unknown || len(u) > 0
 			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: q})
 		}
 		clean, reasons := aidom.CheckEvidence(ev, known)
+		if invented {
+			reasons = append(reasons, aidom.ReviewQuoteNotFound)
+		}
 		if knowledgeOnly(clean) {
 			reasons = append(reasons, ReviewKnowledgeOnly)
 		}
