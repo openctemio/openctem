@@ -26,7 +26,10 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyState } from '@/features/shared/components/empty-state'
+import { KeyValueList } from '@/features/shared/components/text-layout'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
+import { safeText } from '@/lib/api/error-message'
 import { mutate } from '@/lib/swr-mutate'
 
 import { useCreateFindingTicketApi } from '../api/use-findings-api'
@@ -104,16 +107,15 @@ function WhatIsSent({ sends }: { sends: NonNullable<TicketOptions['sends']> }) {
           level: t(`findings.createTicket.level.${sends.level}`),
         })}
       </h3>
-      <dl className="space-y-1.5 text-sm">
-        {sends.fields.map((f) => (
-          <div key={f.name} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-3">
-            <dt className="text-muted-foreground [overflow-wrap:anywhere]">{f.name}</dt>
-            <dd className="line-clamp-3 [overflow-wrap:anywhere]">
-              {f.value || t('findings.createTicket.valueSet')}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <KeyValueList
+        items={sends.fields.map((f) => ({
+          key: f.name,
+          label: f.name,
+          value: (
+            <span className="line-clamp-3">{f.value || t('findings.createTicket.valueSet')}</span>
+          ),
+        }))}
+      />
       {!!sends.left_out?.length && (
         <p className="text-sm text-muted-foreground">
           {t('findings.createTicket.leftOut', undefined, { fields: sends.left_out.join(', ') })}
@@ -181,11 +183,12 @@ export function CreateTicketDialog({
       // The finding shows its new ticket.
       await mutate((key) => typeof key === 'string' && key.includes(`/findings/${findingId}`))
     } catch (err) {
-      setFailure(
-        mayExist(err)
-          ? t('findings.createTicket.mayExist')
-          : getErrorMessage(err, t('findings.createTicket.failed'))
-      )
+      const failed = t('findings.createTicket.failed')
+      if (mayExist(err)) setFailure(t('findings.createTicket.mayExist'))
+      else if (err instanceof ApiClientError && err.statusCode === 502)
+        // The server's own sentence about what the tracker answered.
+        setFailure(safeText(err.message, failed))
+      else setFailure(getErrorMessage(err, failed))
     }
   }
 
@@ -216,7 +219,13 @@ export function CreateTicketDialog({
       </div>
     )
   } else if (data && !data.projects.length) {
-    body = <p className="text-sm">{t('findings.createTicket.noTracker')}</p>
+    body = (
+      <EmptyState
+        card={false}
+        title={t('findings.createTicket.noTrackerTitle')}
+        description={t('findings.createTicket.noTracker')}
+      />
+    )
   } else if (data?.tickets.length && !another) {
     body = (
       <div className="space-y-2 text-sm">

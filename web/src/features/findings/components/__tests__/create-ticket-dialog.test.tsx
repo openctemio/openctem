@@ -203,7 +203,7 @@ describe('CreateTicketDialog', () => {
   it('says what is missing when no tracker is connected or the read fails', () => {
     m.options = options({ projects: [], chosen: undefined, sends: undefined })
     const { unmount } = show()
-    expect(screen.getByText(/No ticket tracker is connected\./)).toBeInTheDocument()
+    expect(screen.getByText('No ticket tracker is connected')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create ticket' })).not.toBeInTheDocument()
     unmount()
     m.options = undefined
