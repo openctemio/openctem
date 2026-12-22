@@ -34,7 +34,11 @@ import { ArrowLeft, Home, Settings, Lock } from 'lucide-react'
 import { usePermissions } from '@/lib/permissions/hooks'
 import { Permission } from '@/lib/permissions/constants'
 import { useBootstrapModules, useBootstrapContextSafe } from '@/context/bootstrap-provider'
-import { matchRoutePermission } from '@/config/route-permissions'
+import {
+  matchRoutePermission,
+  routeAllowed,
+  routePermissionsList,
+} from '@/config/route-permissions'
 import { Button } from '@/components/ui/button'
 import { AccessNotice } from '@/features/shared/components/access-notice'
 import { PageStack } from '@/features/shared/components/page-stack'
@@ -116,14 +120,14 @@ export function RouteGuard({ children }: RouteGuardProps) {
         // missing module also means "you may not use this", not only "not
         // available for this organization". Without the route's permission,
         // say so instead of telling the user the feature is unavailable.
-        const reason: AccessDeniedReason = can(routeConfig.permission) ? 'module' : 'permission'
+        const reason: AccessDeniedReason = routeAllowed(routeConfig, can) ? 'module' : 'permission'
         return { hasAccess: false, deniedReason: reason }
       }
     }
 
     // Layer 2: Check permission (RBAC)
     // Permissions are source of truth from API - no bypass
-    if (!can(routeConfig.permission)) {
+    if (!routeAllowed(routeConfig, can)) {
       return { hasAccess: false, deniedReason: 'permission' as AccessDeniedReason }
     }
 
@@ -163,7 +167,7 @@ export function RouteGuard({ children }: RouteGuardProps) {
     return (
       <AccessDenied
         reason={accessCheck.deniedReason!}
-        permission={routeConfig.permission}
+        permissions={routePermissionsList(routeConfig)}
         canManageModules={can(Permission.TeamUpdate)}
         notAvailable={!!routeConfig.module && notEntitledModuleIds.includes(routeConfig.module)}
       />
@@ -231,7 +235,8 @@ export function ReadOnlyModuleBanner({ until }: { until: string }) {
  */
 interface AccessDeniedProps {
   reason: AccessDeniedReason
-  permission: string
+  /** The permissions that would open the page (any one is enough). */
+  permissions: string[]
   /** Whether the user may switch modules on (Settings > Modules). */
   canManageModules?: boolean
   /** The module is not available for the organization (not just switched off). */
@@ -240,7 +245,7 @@ interface AccessDeniedProps {
 
 function AccessDenied({
   reason,
-  permission,
+  permissions,
   canManageModules = false,
   notAvailable = false,
 }: AccessDeniedProps) {
@@ -279,7 +284,13 @@ function AccessDenied({
         <AccessNotice
           kind={kind}
           title={pageTitle}
-          details={isModuleDenied ? undefined : { missing_permissions: [permission] }}
+          details={
+            isModuleDenied
+              ? undefined
+              : permissions.length > 1
+                ? { any_of: permissions }
+                : { missing_permissions: permissions }
+          }
           hint={hint}
           actions={
             <>

@@ -50,6 +50,44 @@ export const STATUS_TONES = {
       labelKey: 'remediationCampaigns.status.canceled',
     },
   },
+  // Campaign stages (server/docs/architecture/campaigns.md), one domain per
+  // kind: the work step reads "Testing" on a Test campaign, "Fixing" on a Fix one.
+  testCampaignStage: {
+    plan: { tone: 'triage', icon: DashedCircleGlyph, labelKey: 'campaigns.stage.plan' },
+    work: { tone: 'progress', icon: HalfCircleGlyph, labelKey: 'campaigns.stage.test.work' },
+    report: {
+      tone: 'progress',
+      icon: ThreeQuarterCircleGlyph,
+      labelKey: 'campaigns.stage.report',
+    },
+    verify: {
+      tone: 'progress',
+      icon: ThreeQuarterCircleGlyph,
+      labelKey: 'campaigns.stage.verify',
+    },
+    follow_up: { tone: 'waiting', icon: Clock, labelKey: 'campaigns.stage.follow_up' },
+    closed: { tone: 'resolved', icon: CheckCircleGlyph, labelKey: 'campaigns.stage.closed' },
+    on_hold: { tone: 'waiting', icon: Clock, labelKey: 'campaigns.stage.on_hold' },
+    canceled: { tone: 'closed', icon: SlashedCircleGlyph, labelKey: 'campaigns.stage.canceled' },
+  },
+  fixCampaignStage: {
+    plan: { tone: 'triage', icon: DashedCircleGlyph, labelKey: 'campaigns.stage.plan' },
+    work: { tone: 'progress', icon: HalfCircleGlyph, labelKey: 'campaigns.stage.fix.work' },
+    report: {
+      tone: 'progress',
+      icon: ThreeQuarterCircleGlyph,
+      labelKey: 'campaigns.stage.report',
+    },
+    verify: {
+      tone: 'progress',
+      icon: ThreeQuarterCircleGlyph,
+      labelKey: 'campaigns.stage.verify',
+    },
+    follow_up: { tone: 'waiting', icon: Clock, labelKey: 'campaigns.stage.follow_up' },
+    closed: { tone: 'resolved', icon: CheckCircleGlyph, labelKey: 'campaigns.stage.closed' },
+    on_hold: { tone: 'waiting', icon: Clock, labelKey: 'campaigns.stage.on_hold' },
+    canceled: { tone: 'closed', icon: SlashedCircleGlyph, labelKey: 'campaigns.stage.canceled' },
+  },
   remediationTask: {
     open: { tone: 'open', icon: RingDotGlyph, labelKey: 'remediationHub.state.open' },
     in_progress: {

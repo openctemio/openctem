@@ -9,7 +9,6 @@
   "src/app/(dashboard)/(discovery)/assets/groups/[id]/page.tsx": 13,
   "src/app/(dashboard)/(mobilization)/sla/page.tsx": 5,
   "src/app/(dashboard)/(prioritization)/business-impact/page.tsx": 6,
-  "src/app/(dashboard)/(validation)/pentest/campaigns/page.tsx": 7,
   "src/app/(dashboard)/insights/executive/page.tsx": 4,
   "src/app/(dashboard)/settings/integrations/notifications/history/page.tsx": 5,
   "src/app/(dashboard)/settings/integrations/notifications/page.tsx": 4,

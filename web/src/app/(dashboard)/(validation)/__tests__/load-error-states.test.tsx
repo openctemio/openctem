@@ -1,5 +1,6 @@
 /**
- * Validation hub, ATT&CK coverage, pentest campaigns and attack simulation: a
+ * Validation hub, ATT&CK coverage and attack simulation (the campaigns list
+ * has its own tests in features/campaigns): a
  * failed read says so with Retry. The hub used to show a dash with no
  * explanation, and ATT&CK coverage drew an empty heatmap (0% covered).
  */
@@ -76,7 +77,6 @@ vi.mock('@/features/pentest/components/campaign-create-wizard', () => ({
 
 import ValidationPage from '../validation/page'
 import AttackCoveragePage from '../validation/attack-coverage/page'
-import CampaignsPage from '../pentest/campaigns/page'
 import AttackSimulationPage from '../attack-simulation/page'
 
 const apiError = new Error('boom: upstream timeout')
@@ -119,29 +119,6 @@ describe('/validation/attack-coverage', () => {
     simulations.mockReturnValue({ ...idle, error: apiError })
     render(<AttackCoveragePage />)
     expect(screen.getByText(/Couldn't load ATT&CK coverage/i)).toBeInTheDocument()
-  })
-})
-
-describe('/pentest/campaigns', () => {
-  it('shows a failed read as an error with Retry, not "No campaigns yet"', () => {
-    const retry = vi.fn()
-    campaigns.mockReturnValue({ ...idle, error: apiError, mutate: retry })
-    render(<CampaignsPage />)
-    expect(screen.getByText(/Couldn't load campaigns/i)).toBeInTheDocument()
-    expect(screen.queryByText(/No campaigns/i)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /retry/i }))
-    expect(retry).toHaveBeenCalledTimes(1)
-  })
-
-  // UX-295: a member sees only the campaigns they are on, so an empty list
-  // says so, and does not claim the organization has none.
-  it('tells a member on no campaign that, not "No campaigns yet"', () => {
-    perm.admin = false
-    campaigns.mockReturnValue({ ...idle, data: { data: [], total: 0 } })
-    render(<CampaignsPage />)
-    expect(screen.getByText('You are not on any campaign yet')).toBeInTheDocument()
-    expect(screen.queryByText(/No campaigns yet/i)).not.toBeInTheDocument()
-    perm.admin = true
   })
 })
 

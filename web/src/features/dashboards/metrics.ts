@@ -335,7 +335,7 @@ const SENSOR_ACTION: MetricEmptyAction = {
 const CAMPAIGN_ACTION: MetricEmptyAction = {
   labelKey: 'dashboards.empty.campaign',
   fallback: 'Start a campaign',
-  path: '/remediation/campaigns',
+  path: '/campaigns?kind=fix',
   needs: ['findings:remediation:write'],
 }
 

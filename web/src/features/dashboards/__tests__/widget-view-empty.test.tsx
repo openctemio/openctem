@@ -70,7 +70,7 @@ describe('WidgetView empty state next step', () => {
         'remediation.campaign_progress',
         'no_active_campaigns',
         'Start a campaign',
-        '/remediation/campaigns',
+        '/campaigns?kind=fix',
       ],
       ['findings.closure_quality', 'no_closures', 'Import results', '/findings?new=import'],
     ]
