@@ -116,6 +116,26 @@ describe('AssetAttributeSourcesSection', () => {
     ).toBeInTheDocument()
   })
 
+  it('says when a source cannot lower the exposure, without calling it a conflict', async () => {
+    const scan = src('scan', 'nmap', 'private', 'cannot_lower')
+    const exposure = {
+      attribute: 'exposure',
+      value: 'public',
+      locked: false,
+      conflict: false,
+      decided_by: null,
+      sources: [scan],
+    }
+    api.get.mockResolvedValue({ attributes: [exposure] })
+    wrap(<AssetAttributeSourcesSection assetId="a1" />)
+    const row = await screen.findByRole('listitem', { name: 'Exposure' })
+    expect(within(row).getByText(/Cannot lower/)).toBeInTheDocument()
+    expect(within(row).queryByText(/disagree/)).toBeNull()
+    expect(
+      within(row).getByTitle('Only a person or an inventory source can lower exposure.')
+    ).toBeInTheDocument()
+  })
+
   it('releases a lock and sets and locks a value', async () => {
     api.get.mockResolvedValue(list)
     api.del.mockResolvedValue(list.attributes[1])
