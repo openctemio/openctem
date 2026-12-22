@@ -12,6 +12,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -395,7 +396,7 @@ func TestTeamAccess_PresetUpgrade(t *testing.T) {
 	ctx := context.Background()
 	tpl, _ := permission.RoleTemplateByID("security-analyst")
 	if tpl.Version < 2 {
-		t.Skip("the template has no earlier version to upgrade from")
+		testneed.Skipf(t, "the template has no earlier version to upgrade from")
 	}
 	if _, err := h.setAccess(h.owner, h.team, "specific", "security-analyst"); err != nil {
 		t.Fatal(err)

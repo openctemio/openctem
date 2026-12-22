@@ -3,6 +3,8 @@ package config
 import (
 	"net/netip"
 	"testing"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 func TestParseAdminAllowedCIDRs(t *testing.T) {
@@ -173,7 +175,7 @@ func TestParseAdminDenyPeerCIDRs(t *testing.T) {
 func TestInterfaceNetworksReal(t *testing.T) {
 	nets, err := interfaceNetworks()
 	if err != nil {
-		t.Skipf("no interfaces: %v", err)
+		testneed.Skipf(t, "no interfaces: %v", err)
 	}
 	for _, n := range nets {
 		if n.Addr().IsLoopback() || n != n.Masked() {
