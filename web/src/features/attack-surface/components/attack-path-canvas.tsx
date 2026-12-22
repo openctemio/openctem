@@ -77,14 +77,18 @@ function StepNode({ data, id }: NodeProps<StepFlowNode>) {
       title={n.name}
       detail={labels.assetType(n.assetType)}
       footer={
-        <>
-          <span>
-            {t('prioritization.attackPath.findingsCount', 'Findings {n}', { n: n.openFindings })}
-          </span>
-          <span className={cn(n.kevFindings > 0 && 'font-medium text-tone-danger-fg')}>
-            {t('prioritization.attackPath.kevCount', 'KEV {n}', { n: n.kevFindings })}
-          </span>
-        </>
+        n.notScanned ? (
+          <span>{labels.notScanned}</span>
+        ) : (
+          <>
+            <span>
+              {t('prioritization.attackPath.findingsCount', 'Findings {n}', { n: n.openFindings })}
+            </span>
+            <span className={cn(n.kevFindings > 0 && 'font-medium text-tone-danger-fg')}>
+              {t('prioritization.attackPath.kevCount', 'KEV {n}', { n: n.kevFindings })}
+            </span>
+          </>
+        )
       }
       description={labels.nodeDescription(n)}
       state={data.state}

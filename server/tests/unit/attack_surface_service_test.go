@@ -351,6 +351,24 @@ func TestAttackSurfaceService_GetStats_Success(t *testing.T) {
 	}
 }
 
+// Every count and list of the attack surface overview leaves out assets that
+// are out of scope.
+func TestAttackSurfaceService_GetStats_LeavesOutOfScopeOut(t *testing.T) {
+	repo := &mockAttackSurfaceRepo{}
+	svc := attack.NewSurfaceService(repo, nil, logger.NewNop())
+	if _, err := svc.GetStats(context.Background(), shared.NewID()); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.countFilters) == 0 || len(repo.listFilters) == 0 {
+		t.Fatalf("%d counts and %d lists, want some of each", len(repo.countFilters), len(repo.listFilters))
+	}
+	for i, f := range append(repo.countFilters, repo.listFilters...) {
+		if !f.InScope {
+			t.Errorf("read %d counts assets out of scope: %+v", i, f)
+		}
+	}
+}
+
 func TestAttackSurfaceService_GetStats_EmptyTenant(t *testing.T) {
 	repo := newMockAttackSurfaceRepo()
 	repo.countResults = []int64{0, 0, 0}

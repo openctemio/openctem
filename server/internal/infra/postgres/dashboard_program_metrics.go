@@ -79,7 +79,7 @@ var mttdInternetFacingQuery = `
 		FROM assets a
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
 			AND (($3::bool AND ` + programVisibleSQL("a.id") + `) OR NOT a.program_only)
-			AND a.status <> 'archived'
+			AND a.status <> 'archived' AND a.out_of_scope_kind IS NULL
 			AND ` + asset.InternetFacingSQL("a") + `
 			AND a.first_seen >= NOW() - make_interval(days => $2::int)
 	),
@@ -297,7 +297,7 @@ var timeToOwnerInternetFacingQuery = `
 		FROM assets a
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
 			AND (($3::bool AND ` + programVisibleSQL("a.id") + `) OR NOT a.program_only)
-			AND a.status <> 'archived'
+			AND a.status <> 'archived' AND a.out_of_scope_kind IS NULL
 			AND ` + asset.InternetFacingSQL("a") + `
 			AND a.first_seen >= NOW() - make_interval(days => $2::int)
 	),
@@ -402,7 +402,7 @@ var controlCoverageQuery = `
 		FROM assets a
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
 			AND (($3::bool AND ` + programVisibleSQL("a.id") + `) OR NOT a.program_only)
-			AND a.status <> 'archived'
+			AND a.status <> 'archived' AND a.out_of_scope_kind IS NULL
 			AND a.asset_type = ANY($5::text[])
 			AND (a.criticality = 'critical' OR a.is_crown_jewel)
 	)

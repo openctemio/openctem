@@ -97,6 +97,7 @@ everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 | Findings page | "Out of scope hidden (N)" with Show; shown rows are dimmed and carry an "Out of scope" badge; a row of a do-not-scan asset is not dimmed and carries "Do not scan" |
 | `GET /assets`, its document search, `/networks`, `/attention/summary`, saved views, MCP `list_assets` | `assetlist.WithAssetDefaults` adds `out_of_scope=exclude`; see below |
 | `GET /assets/stats` | `out_of_scope`, `exclude` by default, so a count equals the list it opens |
+| Asset figures of dashboards, the executive summary, program and cycle metrics, new daily risk snapshots, the attack surface overview, its score and attack paths | assets in scope only. A stored day is never recomputed, so a trend may step on the day of the upgrade |
 | `GET /assets/overview`, `/facets`, `/technologies` | assets in scope only |
 | Query language, `assets` | a default filter, as for `findings` |
 | Inventory page | "Out of scope hidden (N)" with Show; with a search on, "1 match is out of scope" |

@@ -73,6 +73,9 @@ func (s *SurfaceService) AttackPathScoresForCaller(ctx context.Context, tenantID
 			break
 		}
 		if id, perr := shared.IDFromString(a.AssetID); perr == nil && keep(id) {
+			if scope.Restricted() {
+				a.ReachableFromNotScanned = 0 // nothing about ways in they may not see
+			}
 			top = append(top, a)
 		}
 	}
@@ -90,6 +93,11 @@ func (s *SurfaceService) AttackPathScoresForCaller(ctx context.Context, tenantID
 // reachability itself stays that of the whole graph.
 func summarizeKept(b *pathBasis, keep func(shared.ID) bool) PathSummary {
 	out := PathSummary{}
+	for _, s := range b.notScannedStarts {
+		if id, err := shared.IDFromString(s); err == nil && keep(id) {
+			out.EntryPointsNotScanned++
+		}
+	}
 	for _, a := range b.all {
 		id, err := shared.IDFromString(a.AssetID)
 		if err != nil || !keep(id) {
@@ -149,13 +157,38 @@ func (s *SurfaceService) ExposureChainsForCaller(ctx context.Context, tenantID s
 	}
 	visible := make([]ExposureChain, 0, len(res.Chains))
 	entries, targets := map[string]struct{}{}, map[string]struct{}{}
+	notScanned := map[string]struct{}{} // starts that are not scanned
 	for _, c := range res.Chains {
 		if id, perr := shared.IDFromString(c.TargetID); perr != nil || !keepTarget(id) || len(c.Hops) == 0 {
 			continue
 		}
 		visible = append(visible, c)
-		entries[c.EntryPointID] = struct{}{}
+		if c.Hops[0].NotScanned {
+			notScanned[c.EntryPointID] = struct{}{}
+		} else {
+			entries[c.EntryPointID] = struct{}{}
+		}
 		targets[c.TargetID] = struct{}{}
+	}
+	// A start that is not scanned is counted apart only for who may see it; any
+	// other caller gets it as one more start they may not see.
+	startIDs := make([]shared.ID, 0, len(notScanned))
+	for s := range notScanned {
+		if id, perr := shared.IDFromString(s); perr == nil {
+			startIDs = append(startIDs, id)
+		}
+	}
+	keepStart, err := s.dataScope.Filter(ctx, scope, startIDs)
+	if err != nil {
+		return nil, err
+	}
+	res.Summary.EntryPointsNotScanned = 0
+	for _, id := range startIDs {
+		if keepStart(id) {
+			res.Summary.EntryPointsNotScanned++
+		} else {
+			entries[id.String()] = struct{}{}
+		}
 	}
 	// The summary follows the rows the caller may see. The entry-point figure
 	// is a count of distinct entries behind those rows (no identity), like

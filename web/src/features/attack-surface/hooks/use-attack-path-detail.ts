@@ -32,6 +32,7 @@ interface PathNodeResponse {
   weight?: number
   basis?: string
   finding?: PathFindingResponse
+  not_scanned?: boolean
 }
 
 interface PathDetailResponse {
@@ -74,6 +75,8 @@ export interface PathNode {
   weight: number | null
   basis: PathBasis | null
   finding: PathFinding | null
+  /** Excluded from scanning by the organization: a step only, its findings do not count. */
+  notScanned: boolean
 }
 
 export interface PathEdge {
@@ -112,6 +115,7 @@ export function transformPathDetail(d: PathDetailResponse): AttackPathDetail {
     nodes: (d.nodes ?? []).map((n) => ({
       key: n.key,
       hidden: n.hidden === true,
+      notScanned: n.not_scanned === true,
       role: ROLES.includes(n.role as PathRole) ? (n.role as PathRole) : 'hop',
       assetId: n.asset_id ?? '',
       name: n.name ?? '',

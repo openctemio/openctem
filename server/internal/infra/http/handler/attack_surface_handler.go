@@ -132,29 +132,36 @@ func (h *AttackSurfaceHandler) GetStats(w http.ResponseWriter, r *http.Request) 
 
 // AttackPathScoreResponse represents a single asset with its attack path score.
 type AttackPathScoreResponse struct {
-	AssetID       string  `json:"asset_id"`
-	Name          string  `json:"name"`
-	AssetType     string  `json:"asset_type"`
-	Exposure      string  `json:"exposure"`
-	Criticality   string  `json:"criticality"`
-	RiskScore     int     `json:"risk_score"`
-	IsCrownJewel  bool    `json:"is_crown_jewel"`
-	FindingCount  int     `json:"finding_count"`
-	ReachableFrom int     `json:"reachable_from"`
-	PathScore     float64 `json:"path_score"`
-	IsEntryPoint  bool    `json:"is_entry_point"`
-	IsProtected   bool    `json:"is_protected"`
+	AssetID      string `json:"asset_id"`
+	Name         string `json:"name"`
+	AssetType    string `json:"asset_type"`
+	Exposure     string `json:"exposure"`
+	Criticality  string `json:"criticality"`
+	RiskScore    int    `json:"risk_score"`
+	IsCrownJewel bool   `json:"is_crown_jewel"`
+	FindingCount int    `json:"finding_count"`
+	// ReachableFrom counts the ways in from the internet; of these,
+	// ReachableFromNotScanned are assets the organization excluded from
+	// scanning (0 for a caller restricted to a data scope).
+	ReachableFrom           int     `json:"reachable_from"`
+	ReachableFromNotScanned int     `json:"reachable_from_not_scanned,omitempty"`
+	PathScore               float64 `json:"path_score"`
+	IsEntryPoint            bool    `json:"is_entry_point"`
+	IsProtected             bool    `json:"is_protected"`
 }
 
 // AttackPathSummaryResponse holds aggregate attack path metrics.
 type AttackPathSummaryResponse struct {
-	TotalPaths          int  `json:"total_paths"`
-	EntryPoints         int  `json:"entry_points"`
-	ReachableAssets     int  `json:"reachable_assets"`
-	MaxDepth            int  `json:"max_depth"`
-	CriticalReachable   int  `json:"critical_reachable"`
-	CrownJewelsAtRisk   int  `json:"crown_jewels_at_risk"`
-	HasRelationshipData bool `json:"has_relationship_data"`
+	TotalPaths  int `json:"total_paths"`
+	EntryPoints int `json:"entry_points"`
+	// EntryPointsNotScanned: internet-facing assets excluded from scanning; a
+	// path may start there, and they are not in entry_points.
+	EntryPointsNotScanned int  `json:"entry_points_not_scanned"`
+	ReachableAssets       int  `json:"reachable_assets"`
+	MaxDepth              int  `json:"max_depth"`
+	CriticalReachable     int  `json:"critical_reachable"`
+	CrownJewelsAtRisk     int  `json:"crown_jewels_at_risk"`
+	HasRelationshipData   bool `json:"has_relationship_data"`
 }
 
 // AttackPathScoringResponse is the response for the attack path scoring endpoint.
@@ -195,30 +202,32 @@ func (h *AttackSurfaceHandler) GetAttackPaths(w http.ResponseWriter, r *http.Req
 	topAssets := make([]AttackPathScoreResponse, len(result.TopAssets))
 	for i, a := range result.TopAssets {
 		topAssets[i] = AttackPathScoreResponse{
-			AssetID:       a.AssetID,
-			Name:          a.Name,
-			AssetType:     a.AssetType,
-			Exposure:      a.Exposure,
-			Criticality:   a.Criticality,
-			RiskScore:     a.RiskScore,
-			IsCrownJewel:  a.IsCrownJewel,
-			FindingCount:  a.FindingCount,
-			ReachableFrom: a.ReachableFrom,
-			PathScore:     a.PathScore,
-			IsEntryPoint:  a.IsEntryPoint,
-			IsProtected:   a.IsProtected,
+			AssetID:                 a.AssetID,
+			Name:                    a.Name,
+			AssetType:               a.AssetType,
+			Exposure:                a.Exposure,
+			Criticality:             a.Criticality,
+			RiskScore:               a.RiskScore,
+			IsCrownJewel:            a.IsCrownJewel,
+			FindingCount:            a.FindingCount,
+			ReachableFrom:           a.ReachableFrom,
+			ReachableFromNotScanned: a.ReachableFromNotScanned,
+			PathScore:               a.PathScore,
+			IsEntryPoint:            a.IsEntryPoint,
+			IsProtected:             a.IsProtected,
 		}
 	}
 
 	response := AttackPathScoringResponse{
 		Summary: AttackPathSummaryResponse{
-			TotalPaths:          result.Summary.TotalPaths,
-			EntryPoints:         result.Summary.EntryPoints,
-			ReachableAssets:     result.Summary.ReachableAssets,
-			MaxDepth:            result.Summary.MaxDepth,
-			CriticalReachable:   result.Summary.CriticalReachable,
-			CrownJewelsAtRisk:   result.Summary.CrownJewelsAtRisk,
-			HasRelationshipData: result.Summary.HasRelationshipData,
+			TotalPaths:            result.Summary.TotalPaths,
+			EntryPoints:           result.Summary.EntryPoints,
+			EntryPointsNotScanned: result.Summary.EntryPointsNotScanned,
+			ReachableAssets:       result.Summary.ReachableAssets,
+			MaxDepth:              result.Summary.MaxDepth,
+			CriticalReachable:     result.Summary.CriticalReachable,
+			CrownJewelsAtRisk:     result.Summary.CrownJewelsAtRisk,
+			HasRelationshipData:   result.Summary.HasRelationshipData,
 		},
 		TopAssets: topAssets,
 	}

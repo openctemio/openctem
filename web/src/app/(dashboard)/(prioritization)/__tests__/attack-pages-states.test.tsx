@@ -169,4 +169,96 @@ describe('/exposure-chains', () => {
     expect(screen.queryByText('Entry-point to dangerous asset')).not.toBeInTheDocument()
     expect(screen.queryByTestId('direct-targets-only')).not.toBeInTheDocument()
   })
+
+  it('marks a step the organization excluded from scanning and offers no findings of it', () => {
+    const hop = (id: string, name: string, notScanned = false) => ({
+      hidden: false,
+      assetId: id,
+      name,
+      assetType: 'host',
+      exposure: 'private',
+      notScanned,
+    })
+    chains.mockReturnValue({
+      chains: {
+        summary: { entryPoints: 1, targetsAtRisk: 1, totalChains: 1, hasRelationshipData: true },
+        chains: [
+          {
+            entryPointId: 'e1',
+            entryPointName: 'vpn',
+            targetId: 't1',
+            targetName: 'billing-db',
+            targetCriticality: 'critical',
+            isCrownJewel: true,
+            hops: [hop('e1', 'vpn'), hop('m1', 'fragile-plc', true), hop('t1', 'billing-db')],
+            length: 2,
+            kevCount: 1,
+            criticalCount: 0,
+            score: 10,
+          },
+        ],
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
+    render(<ExposureChainsPage />)
+    expect(screen.getAllByTestId('node-not-scanned')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: /fragile-plc/ }))
+    const sheet = screen.getByTestId('exposure-chain-step-sheet')
+    expect(sheet).toHaveTextContent('Not scanned by your rule')
+    expect(within(sheet).queryByRole('link', { name: 'View findings' })).toBeNull()
+  })
+
+  it('counts a way in that is not scanned apart, beside the chain that starts there', () => {
+    chains.mockReturnValue({
+      chains: {
+        summary: {
+          entryPoints: 0,
+          entryPointsNotScanned: 1,
+          targetsAtRisk: 1,
+          totalChains: 1,
+          hasRelationshipData: true,
+        },
+        chains: [
+          {
+            entryPointId: 'g1',
+            entryPointName: 'old-gateway',
+            targetId: 't1',
+            targetName: 'billing-db',
+            targetCriticality: 'critical',
+            isCrownJewel: true,
+            hops: [
+              {
+                hidden: false,
+                assetId: 'g1',
+                name: 'old-gateway',
+                assetType: 'host',
+                exposure: 'public',
+                notScanned: true,
+              },
+              {
+                hidden: false,
+                assetId: 't1',
+                name: 'billing-db',
+                assetType: 'host',
+                exposure: 'private',
+                notScanned: false,
+              },
+            ],
+            length: 1,
+            kevCount: 1,
+            criticalCount: 0,
+            score: 10,
+          },
+        ],
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
+    render(<ExposureChainsPage />)
+    expect(screen.getByText('1 way in is not scanned by your rule')).toBeInTheDocument()
+    expect(screen.getByTestId('node-not-scanned')).toBeInTheDocument()
+  })
 })

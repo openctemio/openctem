@@ -97,33 +97,43 @@ export function AttackPathNodeSheet({
             </span>
           ),
         },
-        {
-          key: 'step',
-          label: t('prioritization.attackPath.node.step', 'Likeliest finding'),
-          value: node.finding ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <Link
-                href={`/findings/${encodeURIComponent(node.finding.id)}`}
-                className="text-signal-text hover:underline"
-              >
-                {node.finding.title || stepText(node)}
-              </Link>
-              {node.finding.kev && <KevBadge />}
-            </span>
-          ) : (
-            t('prioritization.attackPath.basis.assumed', 'Assumed, no open finding')
-          ),
-        },
-        {
-          key: 'open',
-          label: t('prioritization.attackPath.node.openFindings', 'Open findings'),
-          value: <span className="tabular-nums">{node.openFindings}</span>,
-        },
-        {
-          key: 'kev',
-          label: t('prioritization.attackPath.node.kevFindings', 'Known exploited'),
-          value: <span className="tabular-nums">{node.kevFindings}</span>,
-        },
+        ...(node.notScanned
+          ? [
+              {
+                key: 'scanning',
+                label: t('prioritization.attackPath.node.scanning', 'Scanning'),
+                value: labels.notScanned,
+              },
+            ]
+          : [
+              {
+                key: 'step',
+                label: t('prioritization.attackPath.node.step', 'Likeliest finding'),
+                value: node.finding ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/findings/${encodeURIComponent(node.finding.id)}`}
+                      className="text-signal-text hover:underline"
+                    >
+                      {node.finding.title || stepText(node)}
+                    </Link>
+                    {node.finding.kev && <KevBadge />}
+                  </span>
+                ) : (
+                  t('prioritization.attackPath.basis.assumed', 'Assumed, no open finding')
+                ),
+              },
+              {
+                key: 'open',
+                label: t('prioritization.attackPath.node.openFindings', 'Open findings'),
+                value: <span className="tabular-nums">{node.openFindings}</span>,
+              },
+              {
+                key: 'kev',
+                label: t('prioritization.attackPath.node.kevFindings', 'Known exploited'),
+                value: <span className="tabular-nums">{node.kevFindings}</span>,
+              },
+            ]),
         {
           key: 'through',
           label: t('prioritization.attackPath.node.paths', 'Paths through it'),
@@ -163,7 +173,7 @@ export function AttackPathNodeSheet({
           : roleLabel
       }
       action={
-        !node.hidden && node.assetId ? (
+        !node.hidden && !node.notScanned && node.assetId ? (
           <Button asChild>
             <Link href={assetFindingsHref(node.assetId)} data-testid="node-sheet-findings">
               {node.openFindings === 1

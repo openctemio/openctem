@@ -24,6 +24,7 @@ export function useAttackPathLabels() {
     const exposure = (e: string) => t(`assets.exposure.${e}`, word(e))
     const criticality = (c: string) => t(`criticality.${c}`, word(c))
     const hiddenTitle = t('prioritization.attackPath.hidden', 'Outside your access')
+    const notScanned = t('prioritization.attackPath.notScanned', 'Not scanned by your rule')
     const basis = (b: PathBasis | null) =>
       b === 'epss'
         ? t('prioritization.attackPath.basis.epss', 'EPSS')
@@ -36,6 +37,7 @@ export function useAttackPathLabels() {
               : ''
     const nodeDescription = (n: PathNode) => {
       if (n.hidden) return ''
+      if (n.notScanned) return notScanned
       const step = stepText(n)
       return t('prioritization.attackPath.aria.node', 'Step weight {weight}, {basis}{step}', {
         weight: formatWeight(n.weight),
@@ -53,6 +55,7 @@ export function useAttackPathLabels() {
       criticality,
       role,
       hiddenTitle,
+      notScanned,
       basis,
       nodeDescription,
       canvasHelp,

@@ -11,6 +11,8 @@ import { usePermissions, Permission } from '@/lib/permissions'
 
 interface ExposureChainSummaryResponse {
   entry_points: number
+  /** Internet-facing assets excluded from scanning: ways in, not in entry_points. */
+  entry_points_not_scanned?: number
   targets_at_risk: number
   total_chains: number
   has_relationship_data: boolean
@@ -23,6 +25,8 @@ interface ChainHopResponse {
   name: string
   asset_type: string
   exposure: string
+  /** Excluded from scanning by the organization: a step only, its findings do not count. */
+  not_scanned?: boolean
 }
 
 interface ExposureChainResponse {
@@ -50,6 +54,8 @@ interface ExposureChainsResponse {
 
 export interface ExposureChainSummary {
   entryPoints: number
+  /** Internet-facing assets excluded from scanning: ways in, not in entryPoints. */
+  entryPointsNotScanned: number
   targetsAtRisk: number
   totalChains: number
   hasRelationshipData: boolean
@@ -62,6 +68,8 @@ export interface ChainHop {
   name: string
   assetType: string
   exposure: string
+  /** Excluded from scanning by the organization: a step only, its findings do not count. */
+  notScanned: boolean
 }
 
 export interface ExposureChain {
@@ -91,6 +99,7 @@ function transformResponse(data: ExposureChainsResponse): ExposureChains {
   return {
     summary: {
       entryPoints: data.summary.entry_points,
+      entryPointsNotScanned: data.summary.entry_points_not_scanned ?? 0,
       targetsAtRisk: data.summary.targets_at_risk,
       totalChains: data.summary.total_chains,
       hasRelationshipData: data.summary.has_relationship_data,
@@ -110,6 +119,7 @@ function transformResponse(data: ExposureChainsResponse): ExposureChains {
             name: h.name,
             assetType: h.asset_type,
             exposure: h.exposure,
+            notScanned: h.not_scanned === true,
           })) ?? [],
         length: c.length,
         kevCount: c.kev_count,

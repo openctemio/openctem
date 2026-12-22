@@ -44,6 +44,7 @@ function chainToPath(chain: ExposureChain, maxScore: number): PathGraphPath {
     return {
       id: hop.assetId,
       hidden: hop.hidden,
+      notScanned: hop.notScanned,
       name: hop.name,
       assetType: hop.assetType,
       role: idx === 0 ? 'entry' : isTarget ? 'target' : 'hop',
@@ -51,7 +52,8 @@ function chainToPath(chain: ExposureChain, maxScore: number): PathGraphPath {
       criticality: isTarget ? chain.targetCriticality : undefined,
       isCrownJewel: isTarget ? chain.isCrownJewel : undefined,
       kev: isTarget ? chain.kevCount > 0 : undefined,
-      href: hop.assetId ? `/findings?asset_id=${hop.assetId}` : undefined,
+      // The findings of a step that is not scanned do not count: no list to open.
+      href: hop.assetId && !hop.notScanned ? `/findings?asset_id=${hop.assetId}` : undefined,
     }
   })
 
@@ -279,10 +281,18 @@ export default function ExposureChainsPage() {
                   key: 'entries',
                   label: t('prioritization.exposureChains.stat.entries', 'Entry points'),
                   value: summary?.entryPoints ?? 0,
-                  hint: t(
-                    'prioritization.exposureChains.stat.entriesHint',
-                    'Where the paths below start'
-                  ),
+                  // A chain can start at an asset you excluded from scanning:
+                  // said here, so no chain stands beside "0 entry points" unexplained.
+                  hint: summary?.entryPointsNotScanned
+                    ? t(
+                        'prioritization.exposureChains.stat.entriesNotScanned',
+                        '{count, plural, one {# way in is not scanned by your rule} other {# ways in are not scanned by your rule}}',
+                        { count: summary.entryPointsNotScanned }
+                      )
+                    : t(
+                        'prioritization.exposureChains.stat.entriesHint',
+                        'Where the paths below start'
+                      ),
                   href: '#ranked-chains',
                 },
                 {

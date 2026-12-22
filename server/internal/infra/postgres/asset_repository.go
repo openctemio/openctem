@@ -1269,6 +1269,10 @@ func (r *AssetRepository) buildWhereClause(filter asset.Filter) (string, []any) 
 		argIndex++
 	}
 
+	if filter.InScope {
+		conditions = append(conditions, "a.out_of_scope_kind IS NULL")
+	}
+
 	// Name filter (partial match)
 	if filter.Name != nil && *filter.Name != "" {
 		conditions = append(conditions, fmt.Sprintf("a.name ILIKE $%d", argIndex))
@@ -2643,11 +2647,11 @@ func attributionCond(af *attribution.StateFilter, argIndex int) (string, []any) 
 }
 
 // scopeAndAttributionSQL builds the extra WHERE terms of the overview
-// aggregates: the caller's data scope and the attribution population, so the
-// aggregates count the same assets as the stat tiles.
+// aggregates: assets in scope, the caller's data scope and the attribution
+// population, so the aggregates count the same assets as the stat tiles.
 func scopeAndAttributionSQL(tenantID shared.ID, scope *shared.DataScope, af *attribution.StateFilter) (string, []any) {
 	args := []any{tenantID.String()}
-	sqlText := ""
+	sqlText := " AND a.out_of_scope_kind IS NULL"
 	if scope != nil {
 		cond, scopeArgs := dataScopeCondAt("a.id", scope, 2)
 		sqlText += " AND " + cond
@@ -3293,7 +3297,8 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 			a.criticality,
 			a.risk_score,
 			a.is_crown_jewel,
-			COALESCE(fc.finding_count, 0)
+			COALESCE(fc.finding_count, 0),
+			a.out_of_scope_kind IS NOT NULL
 		FROM assets a
 		-- Every asset of the tenant is read, so the counts come from ONE pass
 		-- over the tenant's findings (hash aggregate) joined by asset id. The
@@ -3304,11 +3309,14 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		LEFT JOIN (
 			SELECT f.asset_id, COUNT(*) AS finding_count
 			FROM findings f
-			WHERE f.tenant_id = $1 AND f.asset_id IS NOT NULL AND NOT f.branch_only
+			WHERE f.tenant_id = $1 AND f.asset_id IS NOT NULL AND NOT f.branch_only AND NOT f.asset_out_of_scope
 				AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 			GROUP BY f.asset_id
 		) fc ON fc.asset_id = a.id
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
+			-- What is not ours, retired or archived is gone: a path ends there.
+			-- An asset excluded from scanning still exists and stays a step.
+			AND (a.out_of_scope_kind IS NULL OR a.out_of_scope_kind = 'do_not_scan')
 		ORDER BY a.created_at
 	`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String())
@@ -3322,7 +3330,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		var n asset.AssetNode
 		if scanErr := rows.Scan(
 			&n.ID, &n.Name, &n.AssetType, &n.SubType, &n.Exposure,
-			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount,
+			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount, &n.NotScanned,
 		); scanErr != nil {
 			return nil, fmt.Errorf("scan node: %w", scanErr)
 		}

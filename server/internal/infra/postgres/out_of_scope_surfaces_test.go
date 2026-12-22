@@ -39,7 +39,7 @@ var (
 var (
 	assetCountRE    = regexp.MustCompile(`(?is)\bcount\(.*\bFROM\s+assets\b|\bFROM\s+assets\b.*\bcount\(`)
 	assetCompilesRE = regexp.MustCompile(`filterspec\.Compile\w*\([^\n]*`)
-	assetFlagRE     = regexp.MustCompile(`out_of_scope_kind|WithAssetDefaults|\boutOfScopeAssetsSQL\(|\baggregateStatsWhere\(`)
+	assetFlagRE     = regexp.MustCompile(`out_of_scope_kind|WithAssetDefaults|\bassetWhere\(|\bscopeAndAttributionSQL\(|\boutOfScopeAssetsSQL\(|\baggregateStatsWhere\(`)
 )
 
 func readsFindingsSQL(text string) bool {

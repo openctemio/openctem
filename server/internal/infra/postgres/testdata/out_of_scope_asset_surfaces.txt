@@ -5,7 +5,6 @@
 cmd/seed/main.go:printSummary	the seed command prints how many rows each table has
 internal/app/asset/lifecycle_worker.go:AssetLifecycleWorker.countCandidates	pending: work queues and suggestions
 internal/app/assetselection/service.go:compile	a rule that chooses scan targets: its preview counts the matches out of scope apart, and no run scans them
-internal/infra/controller/risk_snapshot.go:RiskSnapshotController.Reconcile	pending: asset figures of dashboards, cycles and snapshots
 internal/infra/postgres/asset_canonical.go:AssetCanonicalRepository.Merge	locks the two assets it merges and checks that both are still there
 internal/infra/postgres/asset_coverage_repository.go:AssetCoverageRepository.reconcileBatch	walks active assets in id order to queue their checks; what may be scanned is decided at dispatch
 internal/infra/postgres/asset_group_rule_repository.go:AssetGroupRepository.AddMembers	adds the assets a person picked, checked to be the organization's; the count is how many joined
@@ -16,42 +15,22 @@ internal/infra/postgres/asset_ip_context.go:AssetRepository.NetworkCounts	adds a
 internal/infra/postgres/asset_list_where.go:cappedCountSQL	counts the inventory's compiled filter, which has the default (AssetService.CompileList)
 internal/infra/postgres/asset_liveness_repository.go:recordLivenessHistory	writes one history row for one asset, with its open findings at that moment
 internal/infra/postgres/asset_merge_plan.go:checkMergeTenant	checks that every asset of a merge exists in the organization
-internal/infra/postgres/asset_repository.go:AssetRepository.Count	pending: attack surface figures and paths
-internal/infra/postgres/asset_repository.go:AssetRepository.GetAssetTypeBreakdown	pending: attack surface figures and paths
-internal/infra/postgres/asset_repository.go:AssetRepository.List	pending: attack surface figures and paths
-internal/infra/postgres/asset_repository.go:AssetRepository.ListAllNodes	pending: attack surface figures and paths
+internal/infra/postgres/asset_repository.go:AssetRepository.Count	counts a filter; the overviews pass WithInScope, a list of named assets does not
+internal/infra/postgres/asset_repository.go:AssetRepository.List	lists a filter; the overviews pass WithInScope, a list of named assets does not
 internal/infra/postgres/asset_repository.go:AssetRepository.countedTags	returns tag names, most used first, for filters and for editing any asset; shows no number
-internal/infra/postgres/asset_repository.go:AssetRepository.selectQuery	pending: attack surface figures and paths
+internal/infra/postgres/asset_repository.go:AssetRepository.selectQuery	the columns of one asset row, with its open findings; the caller's filter chooses the assets
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.EnqueueAllForPlatform	queues every asset for a new risk model, so a hidden one has a current score when it is back
 internal/infra/postgres/asset_selection.go:AssetRepository.SelectionMembers	a rule that chooses scan targets: the scope check of the run refuses those out of scope and records it
 internal/infra/postgres/asset_selection.go:buildSelectionCountsSQL	a rule that chooses scan targets: its preview counts the matches out of scope apart
 internal/infra/postgres/asset_soft_delete.go:AssetRepository.Delete	locks one asset and refuses to delete it while it has findings, hidden ones too
 internal/infra/postgres/asset_state_history_repository.go:AssetStateHistoryRepository.List	lists recorded changes; an asset that went out of scope keeps its history
 internal/infra/postgres/code_scan_repository.go:CodeScanRepository.ListRepositories	pending: scan coverage and repository lists
-internal/infra/postgres/ctem_cycle_metrics_repository.go:CTEMCycleMetricsRepository.Compute	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_ctem_repository.go:DashboardWidgetRepository.CrownJewels	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_ctem_repository.go:DashboardWidgetRepository.Discovery	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_ctem_repository.go:DashboardWidgetRepository.UncoveredCauses	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_program_metrics.go:controlCoverageQuery	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_program_metrics.go:mttdInternetFacingQuery	pending: asset figures of dashboards, cycles and snapshots
 internal/infra/postgres/dashboard_program_metrics.go:mttrValidatedQuery	counts findings and leaves hidden ones out (asset_out_of_scope); reads assets only for bug-bounty programs
 internal/infra/postgres/dashboard_program_metrics.go:mttvQuery	counts findings and leaves hidden ones out (asset_out_of_scope); reads assets only for bug-bounty programs
 internal/infra/postgres/dashboard_program_metrics.go:ownerAcceptanceQuery	counts findings and leaves hidden ones out (asset_out_of_scope); reads assets only for bug-bounty programs
-internal/infra/postgres/dashboard_program_metrics.go:timeToOwnerInternetFacingQuery	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetAllStats	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetDataQualityScorecard	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetExecutiveSummary	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetProcessMetrics	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_repository.go:DashboardRepository.GetRepositoryStats	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_surface_repository.go:DashboardWidgetRepository.CertificateExpiry	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/dashboard_surface_repository.go:DashboardWidgetRepository.NewAssets	pending: asset figures of dashboards, cycles and snapshots
-internal/infra/postgres/easm_posture_repository.go:postureFactsQuery	pending: attack surface figures and paths
 internal/infra/postgres/easm_suggestions_repository.go:AttributionRepository.RequeueNetworkLookup	queues a lookup for the addresses a person picked; the count is how many were queued
-internal/infra/postgres/easm_summary_repository.go:EASMSummaryRepository.Summary	pending: attack surface figures and paths
-internal/infra/postgres/easm_summary_repository.go:EASMSummaryRepository.surfaceCounts	pending: attack surface figures and paths
 internal/infra/postgres/finding_import_coverage.go:FindingRepository.CountTenantAssets	checks that the assets named for an import belong to the organization
 internal/infra/postgres/limits_repository.go:LimitsRepository.Usage	the asset limit counts every asset that is not archived or deleted, so hiding assets frees no room
-internal/infra/postgres/provider_address_move_repository.go:ProviderAddressMoveRepository.InventoryCount	pending: attack surface figures and paths
 internal/infra/postgres/provider_address_move_repository.go:loadNamesAndLinks	finds the names behind services while provider addresses are moved; changes stored links only
 internal/infra/postgres/repository_merge.go:RepositoryMergeRepository.mergeGroup	locks the repositories it merges and checks that the group did not change
 internal/infra/postgres/rule_suggestion_findings.go:RuleSuggestionRepository.AssetTypeCounts	pending: work queues and suggestions
@@ -67,7 +46,6 @@ internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.Exc
 internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.resolvingNames	the names behind the addresses an exclusion matches, for the same preview
 internal/infra/postgres/scope_coverage_repository.go:scopeCoverageQuery	the Scope page's own figures: how many assets are covered, not covered or excluded
 internal/infra/postgres/scope_entry_impact.go:entryImpactSQL	the preview of a scope entry; it leaves out assets an exclusion matches, by the exclusions themselves
-internal/infra/postgres/scoping_summary_repository.go:scopingSummaryQuery	pending: attack surface figures and paths
 internal/infra/postgres/sensor_upgrade_check.go:sensorRenameProbes	the upgrade check counts rows that still use a former name
 internal/infra/postgres/software_package_writer.go:refreshRepositoryComponentCounts	stores one repository's own package counts
 internal/infra/postgres/support_read_repository.go:SupportReadRepository.ListAssets	support access shows the organization's stored assets, so a hidden one can be explained

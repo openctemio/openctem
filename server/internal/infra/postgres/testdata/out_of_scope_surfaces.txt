@@ -37,8 +37,6 @@ internal/infra/postgres/asset_merge_findings.go:listMergedFindings	keeps records
 internal/infra/postgres/asset_merge_findings.go:mergeFindingInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:rekeyMergedFinding	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_repository.go:AssetRepository.GetAggregateStats	pending: work queues, scores and asset counts
-internal/infra/postgres/asset_repository.go:AssetRepository.ListAllNodes	pending: work queues, scores and asset counts
-internal/infra/postgres/asset_repository.go:AssetRepository.buildWhereClause	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_repository.go:AssetRepository.selectQuery	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.RefreshRollups	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.TopContributors	pending: work queues, scores and asset counts
@@ -93,7 +91,6 @@ internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.HostCertificate
 internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.OpenDanglingCNAMEs	pending: exposures and related objects
 internal/infra/postgres/easm_exposure_hygiene.go:resolveOpenExposuresTx	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/easm_exposure_writer.go:readPriorSightings	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/easm_posture_repository.go:postureFactsQuery	pending: exposures and related objects
 internal/infra/postgres/easm_summary_repository.go:EASMSummaryRepository.exposureCounts	pending: exposures and related objects
 internal/infra/postgres/easm_summary_repository.go:EASMSummaryRepository.topRisks	pending: exposures and related objects
 internal/infra/postgres/edge_source_records.go:FindingRepository.MarkEdgeSourceGone	keeps records: matches or changes findings by key, shows and counts none

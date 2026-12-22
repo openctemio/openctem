@@ -733,7 +733,7 @@ func (h *MCPHandler) toolExposureChains(ctx context.Context, tenantID string, _ 
 	meta := map[string]any{
 		"summary": map[string]any{
 			"total_chains": chains.Summary.TotalChains, "targets_at_risk": chains.Summary.TargetsAtRisk,
-			"entry_points": chains.Summary.EntryPoints, "has_relationship_data": chains.Summary.HasRelationshipData,
+			"entry_points": chains.Summary.EntryPoints, "entry_points_not_scanned": chains.Summary.EntryPointsNotScanned, "has_relationship_data": chains.Summary.HasRelationshipData,
 			"directly_exposed_shown": direct, "multi_hop_chains_shown": multi, "shown": len(chains.Chains),
 		},
 		"length_note": "length is the number of hops from the entry point to the target; 0 means the target " +

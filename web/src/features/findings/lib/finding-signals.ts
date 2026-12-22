@@ -192,8 +192,8 @@ export function riskSignals(f: SignalInput, t: TFn = defaultT): RiskSignal[] {
       group: 'exposure',
       label:
         reach === 1
-          ? t('findings.signals.reachableFromOne', 'Reachable from 1 entry point')
-          : t('findings.signals.reachableFromMany', 'Reachable from {count} entry points', {
+          ? t('findings.signals.reachableFromOne', 'Reachable from 1 way in')
+          : t('findings.signals.reachableFromMany', 'Reachable from {count} ways in', {
               count: reach,
             }),
       effect: 'raises',

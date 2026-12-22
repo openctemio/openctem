@@ -36,6 +36,10 @@ type ChainHop struct {
 	// asset, over the whole graph and not only on this path: without it the
 	// target is not reached. Never set on the target itself or a hidden step.
 	Required bool `json:"required,omitempty"`
+	// NotScanned marks a step the organization excluded from scanning: the
+	// asset exists and the path starts at it or runs through it, but the platform does not
+	// check it. Never on a hidden step.
+	NotScanned bool `json:"not_scanned,omitempty"`
 }
 
 // ProofPossible is the proof state of every exposure chain and attack path
@@ -48,7 +52,8 @@ const ProofPossible = "possible"
 // carries a KEV or critical finding — the concrete "how the internet reaches a
 // dangerous asset" story that plain reachability scoring doesn't surface.
 type ExposureChain struct {
-	// EntryPointID/Name is the nearest public entry point that reaches the target.
+	// EntryPointID/Name is the nearest way in that reaches the target; its hop
+	// says when it is not scanned.
 	EntryPointID   string `json:"entry_point_id"`
 	EntryPointName string `json:"entry_point_name"`
 	// TargetID/Name is the reached asset carrying KEV/critical findings.
@@ -72,11 +77,17 @@ type ExposureChain struct {
 
 // ExposureChainSummary holds aggregate metrics for the tenant.
 type ExposureChainSummary struct {
-	// EntryPoints counts the different assets the caller's chains start at. An
-	// internet-facing asset that leads to no target is not counted.
-	EntryPoints   int `json:"entry_points"`
-	TargetsAtRisk int `json:"targets_at_risk"`
-	TotalChains   int `json:"total_chains"`
+	// EntryPoints counts the different scanned assets the caller's chains start
+	// at. An internet-facing asset that leads to no target is not counted.
+	EntryPoints int `json:"entry_points"`
+	// EntryPointsNotScanned counts the starts the organization excluded from
+	// scanning, apart from the entry points. For a caller restricted to a data
+	// scope it covers only those they may see; one they may not see counts as an
+	// entry point, like any hidden start, so the figure does not give the rule
+	// away.
+	EntryPointsNotScanned int `json:"entry_points_not_scanned"`
+	TargetsAtRisk         int `json:"targets_at_risk"`
+	TotalChains           int `json:"total_chains"`
 	// HasRelationshipData is true when a relationship a path can follow joins
 	// two assets of the graph.
 	HasRelationshipData bool `json:"has_relationship_data"`
@@ -152,20 +163,18 @@ func buildExposureChains(
 	}
 
 	// A "target" is any node carrying at least one KEV or critical finding.
-	isTarget := func(id string) bool { return kev[id] > 0 || critical[id] > 0 }
-
-	entryPoints := make([]string, 0)
-	for i := range nodes {
-		if nodes[i].Exposure == string(asset.ExposurePublic) {
-			entryPoints = append(entryPoints, nodes[i].ID)
-		}
+	// One that is not scanned is never a target: its findings do not count.
+	isTarget := func(id string) bool {
+		return !nodeByID[id].NotScanned && (kev[id] > 0 || critical[id] > 0)
 	}
+
+	starts, _ := pathStarts(nodes)
 
 	// Multi-source BFS. parent[x] is the previous hop on the shortest path
 	// from the nearest entry point (empty for an entry point itself).
 	parent := make(map[string]string, len(nodes))
 	queue := make([]string, 0, len(nodes))
-	for _, ep := range entryPoints {
+	for _, ep := range starts {
 		parent[ep] = ""
 		queue = append(queue, ep)
 	}
@@ -185,10 +194,14 @@ func buildExposureChains(
 	}
 
 	chains := make([]ExposureChain, 0, len(best))
-	entries := map[string]struct{}{}
-	required := dominators(entryPoints, adj)
+	entries, notScanned := map[string]struct{}{}, map[string]struct{}{}
+	required := dominators(starts, adj)
 	for _, ch := range best {
-		entries[ch.EntryPointID] = struct{}{}
+		if ch.Hops[0].NotScanned {
+			notScanned[ch.EntryPointID] = struct{}{}
+		} else {
+			entries[ch.EntryPointID] = struct{}{}
+		}
 		markRequired(ch, required)
 		ch.Score = chainScore(ch)
 		chains = append(chains, *ch)
@@ -210,10 +223,11 @@ func buildExposureChains(
 
 	return &ExposureChainResult{
 		Summary: ExposureChainSummary{
-			EntryPoints:         len(entries),
-			TargetsAtRisk:       len(best),
-			TotalChains:         len(chains),
-			HasRelationshipData: len(adj) > 0,
+			EntryPoints:           len(entries),
+			EntryPointsNotScanned: len(notScanned),
+			TargetsAtRisk:         len(best),
+			TotalChains:           len(chains),
+			HasRelationshipData:   len(adj) > 0,
 		},
 		Chains: chains,
 	}
@@ -241,11 +255,12 @@ func considerChain(
 	for i := len(rev) - 1; i >= 0; i-- {
 		n := nodeByID[rev[i]]
 		hops = append(hops, ChainHop{
-			AssetID:   n.ID,
-			Name:      n.Name,
-			AssetType: n.AssetType,
-			SubType:   n.SubType,
-			Exposure:  n.Exposure,
+			AssetID:    n.ID,
+			Name:       n.Name,
+			AssetType:  n.AssetType,
+			SubType:    n.SubType,
+			Exposure:   n.Exposure,
+			NotScanned: n.NotScanned,
 		})
 	}
 

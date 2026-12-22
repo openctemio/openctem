@@ -198,6 +198,11 @@ type AssetNode struct {
 	RiskScore    int
 	IsCrownJewel bool
 	FindingCount int
+	// NotScanned: the organization excluded the asset from scanning (scope
+	// kind do_not_scan). It still exists, so a path may run through it; it is
+	// never an entry point, a target or a choke point, and its findings do not
+	// count (FindingCount is 0).
+	NotScanned bool
 }
 
 // PropertyFacet represents a property key with its distinct values for filtering UI.
@@ -300,6 +305,7 @@ type Filter struct {
 	Lenses        []Lens        // Filter by registry lens (the stored asset_lens)
 	Criticalities []Criticality // Filter by criticality levels
 	Statuses      []Status      // Filter by statuses
+	InScope       bool          // Leave out assets that are out of scope
 	Scopes        []Scope       // Filter by scopes
 	Exposures     []Exposure    // Filter by exposure levels
 	Providers     []Provider    // Filter by providers
@@ -705,6 +711,13 @@ func (f Filter) WithDataClassifications(classifications ...string) Filter {
 // WithIsControlPlane filters assets that are (true) or are not (false) a control-plane dependency.
 func (f Filter) WithIsControlPlane(isControlPlane bool) Filter {
 	f.IsControlPlane = &isControlPlane
+	return f
+}
+
+// WithInScope leaves out assets that are out of scope, as every figure and
+// overview does (docs/architecture/out-of-scope.md).
+func (f Filter) WithInScope() Filter {
+	f.InScope = true
 	return f
 }
 

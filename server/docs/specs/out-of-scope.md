@@ -54,7 +54,8 @@ organization's own and its findings are real work, so they stay, with a label.
   with the list.
 - **R10.** Fixed means a fix: a finding that went away without one is in Closed and All, not in Fixed.
 - **R11.** Exposures, services, technologies, certificates, relationships and attack paths follow the same rule: hidden
-  for not ours, retired and archived, listed and counted with the label for do not scan.
+  for not ours, retired and archived, listed and counted with the label for do not scan. An
+  attack path ends at a hidden asset; one that must not be scanned is a step like any other.
 
 **Work**
 

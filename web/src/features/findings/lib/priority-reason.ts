@@ -56,7 +56,7 @@ const RULES: Rule[] = [
   {
     re: /^In CISA KEV \(known exploited\) and reachable \(from (\d+) entry points\)$/,
     key: 'kevReachable',
-    en: 'Known exploited (CISA KEV) and reachable from {count} entry points',
+    en: 'Known exploited (CISA KEV) and reachable from {count, plural, one {# way in} other {# ways in}}',
     vars: (m) => ({ count: Number(m[1]) }),
   },
   {

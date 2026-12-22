@@ -56,6 +56,15 @@ export function ExposureChainStepSheet({
       label: t('prioritization.attackPath.node.assetType', 'Asset type'),
       value: labels.assetType(node.assetType),
     },
+    ...(node.notScanned
+      ? [
+          {
+            key: 'scanning',
+            label: t('prioritization.attackPath.node.scanning', 'Scanning'),
+            value: labels.notScanned,
+          },
+        ]
+      : []),
     ...(node.exposure
       ? [
           {
