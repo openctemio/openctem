@@ -166,8 +166,8 @@ Delivered in this order, one pull request each (server and web may be split).
 
 - `POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests` and
   `GET .../identity-provider-tests/{test_id}`.
-- Public, called by the app's server: `POST /api/v1/auth/sso/{provider}/test/start`
-  and `POST /api/v1/auth/sso/{provider}/test/complete`.
+- Public, on the app's address: `POST /api/v1/auth/sso-test/{provider}` and
+  `GET /api/v1/auth/sso-test/{provider}/callback`.
 - The console opens a small window on the app's address; the redirect address
   registered at the provider is the one sign-in uses.
 - Wording: "Test sign-in", "Signed in as ana@example.com", "The client ID or the
@@ -193,4 +193,8 @@ Delivered in this order, one pull request each (server and web may be split).
 
 | Requirement | Test |
 |---|---|
-| R1 to R6 | with the first pull request |
+| R1, R3, R4 | `internal/app/auth` `TestSSOTest_PassesWithoutSigningIn`; permission: `routes` `TestAdminPermissions*` tables |
+| R2, R4 | `TestSSOTest_Refusals`, `TestSSOTest_ProviderRefused`, `TestSSOTest_OtherBrowser`, `TestSSOTest_StatesDoNotMix`, `TestSSOTest_StartRulesAndToken` |
+| R5 | `TestSSOTest_StoredSecret`, `TestSSOTest_OnlyRequesterInOrganization` |
+| R6 | `TestSSOTest_RecordsHoldNoClearSecret`, `handler` `TestSSOTestHandler_*` |
+| R7 to R20 | with their pull requests |

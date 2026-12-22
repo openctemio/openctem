@@ -102,7 +102,7 @@ func (f *ssoTestFixture) open(t *testing.T, in SSOTestInput) (testID, state, bin
 	if err != nil {
 		t.Fatalf("StartProviderTest: %v", err)
 	}
-	if want := ssoTestAppURL + "/auth/sso/test/" + in.Provider; start.URL != want || start.Token == "" {
+	if want := ssoTestAppURL + SSOTestPath + in.Provider; start.URL != want || start.Token == "" {
 		t.Fatalf("start = %+v, want the address %q and a token", start, want)
 	}
 	res, err := f.svc.BeginProviderTest(ctx, in.Provider, start.Token)
@@ -359,7 +359,7 @@ func TestSSOTest_StartRulesAndToken(t *testing.T) {
 	} {
 		in := draftEntra()
 		change(&in)
-		if err := f.start(in); err == nil || errors.Is(err, errSSOTestNotBuilt) {
+		if err := f.start(in); err == nil {
 			t.Fatalf("%s was accepted (%v)", name, err)
 		}
 	}

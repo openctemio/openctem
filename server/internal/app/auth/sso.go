@@ -818,7 +818,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 			if errors.Is(cerr, ErrEmailUnverifiedAtIDP) {
 				return nil, ErrEmailUnverifiedAtIDP
 			}
-			return nil, ErrSSOInvalidIDToken
+			return nil, fmt.Errorf("%w: %w", ErrSSOInvalidIDToken, cerr)
 		}
 		userInfo = info
 	} else {
@@ -1092,7 +1092,7 @@ func entraUserInfoFromClaims(claims *oidc.Claims) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("entra id_token email not domain-owner-verified (xms_edov absent or false): %w", ErrEmailUnverifiedAtIDP)
 	}
 	if strings.TrimSpace(claims.Email) == "" {
-		return nil, errors.New("entra id_token has no email claim")
+		return nil, fmt.Errorf("entra id_token has no email claim: %w", ErrSSONoEmail)
 	}
 	subject, legacy := entraSubject(claims)
 	return &SSOUserInfo{

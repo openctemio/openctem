@@ -5,9 +5,9 @@ package auth
 // server/docs/architecture/sso-authentication.md, "Test sign-in").
 //
 // The console sends the values in its form and gets a one-time token to post
-// to the app. The token starts an authorization request with those values; the
-// app's callback hands the answer back here, where it passes every check of a
-// sign-in (redeemWithProvider) and stops. A test never creates a session, a
+// to the app's address. The token starts an authorization request with those
+// values; the app's callback sends the browser back here with the answer, which
+// passes every check of a sign-in (redeemWithProvider) and stops. A test never creates a session, a
 // user, a membership or an identity link, and changes no configuration.
 //
 // Threat model:
@@ -40,8 +40,10 @@ const (
 	// starts with a 32-character handle, so the two never meet, and the app's
 	// callback can tell them apart.
 	SSOTestStatePrefix = "test."
-	// ssoTestAppPath is where the app opens a test.
-	ssoTestAppPath = "/auth/sso/test/"
+	// SSOTestTTL bounds an opened test, like the token that opens it.
+	SSOTestTTL = samlTestLinkTTL
+	// SSOTestPath is where a test opens, on the app's address.
+	SSOTestPath = "/api/v1/auth/sso-test/"
 )
 
 // Test statuses, reasons and details: a fixed list. The console turns each
@@ -154,11 +156,11 @@ type SSOTestStart struct {
 // SSOTestAuthorization sends the browser to the provider. BrowserBinding stays
 // in an HttpOnly cookie of that browser.
 type SSOTestAuthorization struct {
-	AuthorizationURL string `json:"authorization_url"`
-	BrowserBinding   string `json:"browser_binding"`
+	AuthorizationURL string
+	BrowserBinding   string
 }
 
-// SSOTestCallback is what the provider sent back to the app.
+// SSOTestCallback is what the provider sent back.
 type SSOTestCallback struct {
 	Provider       string
 	State          string
@@ -180,30 +182,311 @@ type SSOTestResult struct {
 	CheckedAt      *time.Time `json:"checked_at,omitempty"`
 }
 
-var errSSOTestNotBuilt = errors.New("not built")
+// ssoTestRecord is the stored link, then request, of one test. The client
+// secret is encrypted; the browser binding is a hash.
+type ssoTestRecord struct {
+	TestID          string   `json:"test_id"`
+	TenantID        string   `json:"tenant_id"`
+	RequesterID     string   `json:"requester_id"`
+	Provider        string   `json:"provider"`
+	ClientID        string   `json:"client_id"`
+	SecretEncrypted string   `json:"secret_encrypted"`
+	Directory       string   `json:"tenant_identifier"`
+	Scopes          []string `json:"scopes"`
+	AllowedDomains  []string `json:"allowed_domains"`
+	RedirectURI     string   `json:"redirect_uri"`
+	Nonce           string   `json:"nonce,omitempty"`
+	CodeVerifier    string   `json:"code_verifier,omitempty"`
+	BindingHash     string   `json:"binding_hash,omitempty"`
+}
+
+// ssoStoredResult is a result with its owner, so only the administrator who
+// started the test, in that organization, can read it.
+type ssoStoredResult struct {
+	TenantID    string        `json:"tenant_id"`
+	RequesterID string        `json:"requester_id"`
+	Result      SSOTestResult `json:"result"`
+}
 
 // StartProviderTest validates the values and returns a one-time token bound to
 // the organization and the administrator. appURL is the app's public address.
 func (s *SSOService) StartProviderTest(ctx context.Context, tenantID shared.ID, requesterID, appURL string, in SSOTestInput) (*SSOTestStart, error) {
-	return nil, errSSOTestNotBuilt
+	if strings.TrimSpace(requesterID) == "" {
+		return nil, ErrSSOTestNotFound
+	}
+	if _, err := s.tenantRepo.GetByID(ctx, tenantID); err != nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			return nil, ErrSSOTestNotFound
+		}
+		return nil, fmt.Errorf("get organization: %w", err)
+	}
+	provider := identityproviderdom.Provider(in.Provider)
+	in.ClientID, in.TenantIdentifier = strings.TrimSpace(in.ClientID), strings.TrimSpace(in.TenantIdentifier)
+	if err := validateSSOTestInput(provider, in); err != nil {
+		return nil, err
+	}
+	app := strings.TrimRight(appURL, "/")
+	redirectURI := app + "/auth/sso/callback/" + in.Provider
+	if err := s.validateRedirectURI(redirectURI); err != nil {
+		return nil, err
+	}
+	secret, scopes, err := s.testSecret(ctx, tenantID, provider, in)
+	if err != nil {
+		return nil, err
+	}
+
+	testID, err := randomToken(16)
+	if err != nil {
+		return nil, err
+	}
+	token, err := randomToken(32)
+	if err != nil {
+		return nil, err
+	}
+	rec := ssoTestRecord{
+		TestID: testID, TenantID: tenantID.String(), RequesterID: requesterID, Provider: in.Provider,
+		ClientID: in.ClientID, SecretEncrypted: secret, Directory: in.TenantIdentifier,
+		Scopes: scopes, AllowedDomains: in.AllowedDomains, RedirectURI: redirectURI,
+	}
+	if err := putTestJSON(ctx, s.tests, ssoTestLinkPrefix+hashTestToken(token), rec, samlTestLinkTTL); err != nil {
+		return nil, err
+	}
+	if err := s.putTestResult(ctx, rec, SSOTestResult{Status: SSOTestPending}); err != nil {
+		return nil, err
+	}
+	return &SSOTestStart{TestID: testID, URL: app + SSOTestPath + in.Provider, Token: token,
+		ExpiresAt: time.Now().Add(samlTestLinkTTL).UTC()}, nil
+}
+
+// validateSSOTestInput applies the rules of saving a provider, and needs what
+// a sign-in needs.
+func validateSSOTestInput(provider identityproviderdom.Provider, in SSOTestInput) error {
+	if !provider.IsValid() {
+		return identityproviderdom.ErrInvalidProvider
+	}
+	if in.ClientID == "" || len(in.ClientID) > 500 || len(in.ClientSecret) > 1000 {
+		return fmt.Errorf("%w: a client ID is required", identityproviderdom.ErrInvalidConfig)
+	}
+	if err := validateTenantIdentifier(provider, in.TenantIdentifier); err != nil {
+		return err
+	}
+	if provider == identityproviderdom.ProviderOkta && in.TenantIdentifier == "" {
+		return fmt.Errorf("%w: the organization URL is required", identityproviderdom.ErrInvalidConfig)
+	}
+	return validateAllowedDomains(in.AllowedDomains)
+}
+
+// testSecret is the encrypted client secret of a test, and its scopes: the
+// secret in the form, or else the stored one of this organization, and that
+// only for the directory or organization address it was stored for.
+func (s *SSOService) testSecret(ctx context.Context, tenantID shared.ID, provider identityproviderdom.Provider, in SSOTestInput) (string, []string, error) {
+	scopes := identityproviderdom.DefaultScopes(provider)
+	saved, err := s.ipRepo.GetByTenantAndProvider(ctx, tenantID.String(), provider)
+	if err != nil && !errors.Is(err, identityproviderdom.ErrNotFound) {
+		return "", nil, fmt.Errorf("get provider: %w", err)
+	}
+	if err == nil {
+		scopes = saved.Scopes()
+	}
+	scopes = withOpenIDScope(identityproviderdom.RequestScopes(provider, scopes))
+	if in.ClientSecret != "" {
+		enc, eerr := s.encryptor.EncryptString(in.ClientSecret)
+		if eerr != nil {
+			return "", nil, fmt.Errorf("encrypt client secret: %w", eerr)
+		}
+		return enc, scopes, nil
+	}
+	if err != nil || saved.ClientSecretEncrypted() == "" || !strings.EqualFold(strings.TrimSpace(saved.TenantIdentifier()), in.TenantIdentifier) {
+		return "", nil, ErrSSOTestSecretNeeded
+	}
+	return saved.ClientSecretEncrypted(), scopes, nil
 }
 
 // BeginProviderTest consumes a test token and returns the provider's
 // authorization address and the secret that binds the answer to this browser.
 func (s *SSOService) BeginProviderTest(ctx context.Context, provider, token string) (*SSOTestAuthorization, error) {
-	return nil, errSSOTestNotBuilt
+	if token == "" {
+		return nil, ErrSSOTestLinkInvalid
+	}
+	var rec ssoTestRecord
+	ok, err := takeTestJSON(ctx, s.tests, ssoTestLinkPrefix+hashTestToken(token), &rec)
+	if err != nil {
+		return nil, err
+	}
+	if !ok || rec.Provider != provider {
+		return nil, ErrSSOTestLinkInvalid
+	}
+	handle, err := randomToken(32)
+	if err != nil {
+		return nil, err
+	}
+	if rec.Nonce, err = randomToken(24); err != nil {
+		return nil, err
+	}
+	binding, err := newBrowserBinding()
+	if err != nil {
+		return nil, err
+	}
+	verifier, challenge, err := generatePKCE()
+	if err != nil {
+		return nil, err
+	}
+	rec.CodeVerifier, rec.BindingHash = verifier, hashBinding(binding)
+	state := SSOTestStatePrefix + handle
+	authURL, err := providerAuthorizationURL(rec.resolved(""), rec.RedirectURI, state, rec.Nonce, challenge, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := putTestJSON(ctx, s.tests, ssoTestStateKey+hashTestToken(state), rec, samlTestLinkTTL); err != nil {
+		return nil, err
+	}
+	return &SSOTestAuthorization{AuthorizationURL: authURL, BrowserBinding: binding}, nil
+}
+
+// resolved is the tested configuration as a sign-in resolves a saved one. It
+// admits nobody new.
+func (rec ssoTestRecord) resolved(secret string) *resolvedProvider {
+	return &resolvedProvider{
+		provider: identityproviderdom.Provider(rec.Provider), clientID: rec.ClientID, clientSecret: secret,
+		tenantIdentifier: rec.Directory, scopes: rec.Scopes, allowedDomains: rec.AllowedDomains, source: "test",
+	}
 }
 
 // CompleteProviderTest finishes a test with the provider's answer and records
 // the result. It never signs anyone in.
 func (s *SSOService) CompleteProviderTest(ctx context.Context, in SSOTestCallback) error {
-	return errSSOTestNotBuilt
+	if !strings.HasPrefix(in.State, SSOTestStatePrefix) {
+		return ErrSSOTestLinkInvalid
+	}
+	var rec ssoTestRecord
+	ok, err := takeTestJSON(ctx, s.tests, ssoTestStateKey+hashTestToken(in.State), &rec)
+	if err != nil {
+		return err
+	}
+	if !ok || rec.Provider != in.Provider {
+		return ErrSSOTestLinkInvalid
+	}
+	res := s.runProviderTest(ctx, rec, in)
+	now := time.Now().UTC()
+	res.CheckedAt = &now
+	s.logger.Info("identity provider sign-in test finished", "provider", rec.Provider, "tenant_id", rec.TenantID,
+		"status", res.Status, "reason", res.Reason, "detail", res.Detail)
+	return s.putTestResult(ctx, rec, res)
+}
+
+// runProviderTest runs the checks of a sign-in on the tested values and stops
+// before anything is read from or written to accounts.
+func (s *SSOService) runProviderTest(ctx context.Context, rec ssoTestRecord, in SSOTestCallback) SSOTestResult {
+	failed := func(reason, detail string) SSOTestResult {
+		return SSOTestResult{Status: SSOTestFailed, Reason: reason, Detail: detail}
+	}
+	if !bindingMatches(in.BrowserBinding, rec.BindingHash) {
+		return failed(SSOTestReasonOtherBrowser, "")
+	}
+	if in.Error != "" || in.Code == "" {
+		detail := knownOAuthError(in.Error)
+		if detail == "" {
+			detail = SSOTestDetailOther
+		}
+		return failed(SSOTestReasonProviderRefused, detail)
+	}
+	tenantID, err := shared.IDFromString(rec.TenantID)
+	if err != nil {
+		return failed(SSOTestReasonInternal, "")
+	}
+	t, err := s.tenantRepo.GetByID(ctx, tenantID)
+	if err != nil {
+		return failed(SSOTestReasonInternal, "")
+	}
+	secret, err := s.encryptor.DecryptString(rec.SecretEncrypted)
+	if err != nil {
+		return failed(SSOTestReasonInternal, "")
+	}
+	got, err := s.redeemWithProvider(ctx, t, rec.resolved(secret), ssoState{
+		org: t.Slug(), provider: rec.Provider, nonce: rec.Nonce, codeVerifier: rec.CodeVerifier, redirectURI: rec.RedirectURI,
+	}, in.Code, rec.RedirectURI)
+	if err != nil {
+		return failed(ssoTestReasonOf(err))
+	}
+	res := SSOTestResult{Status: SSOTestPassed, Email: got.info.Email, Name: got.info.Name}
+	if at := strings.LastIndex(res.Email, "@"); at >= 0 {
+		res.Domain = strings.ToLower(res.Email[at+1:])
+	}
+	if res.Domain != "" && s.domainVerifier != nil {
+		if v, verr := s.domainVerifier.IsVerifiedDomain(ctx, rec.TenantID, res.Domain); verr == nil {
+			res.DomainVerified = &v
+		}
+	}
+	return res
+}
+
+// ssoTestReasonOf names the reason and detail of a refused redemption.
+func ssoTestReasonOf(err error) (reason, detail string) {
+	var refused *tokenEndpointError
+	switch {
+	case errors.As(err, &refused) && (refused.code == "invalid_client" || refused.code == "unauthorized_client"):
+		return SSOTestReasonClientRefused, ""
+	case errors.Is(err, ErrSSOExchangeFailed):
+		return SSOTestReasonExchangeFailed, ""
+	case errors.Is(err, ErrEmailUnverifiedAtIDP):
+		return SSOTestReasonEmailUnverified, ""
+	case errors.Is(err, ErrSSONoEmail):
+		return SSOTestReasonNoEmail, ""
+	case errors.Is(err, ErrSSOInvalidIDToken):
+		return SSOTestReasonInvalidToken, ssoTestTokenDetail(err)
+	case errors.Is(err, ErrSSOUserInfoFailed):
+		return SSOTestReasonProfileFailed, ""
+	case errors.Is(err, ErrSSODomainNotAllowed):
+		return SSOTestReasonDomainNotAllowed, ""
+	default:
+		return SSOTestReasonInternal, ""
+	}
+}
+
+// ssoTestTokenDetail names the id_token check that failed, by the words the
+// verifier's errors use.
+func ssoTestTokenDetail(err error) string {
+	m := strings.ToLower(err.Error())
+	for _, d := range []struct {
+		detail string
+		words  []string
+	}{
+		{SSOTestDetailMissing, []string{"no id_token", "empty id_token"}},
+		{SSOTestDetailNonce, []string{"nonce"}},
+		{SSOTestDetailAudience, []string{"audience", "azp"}},
+		{SSOTestDetailIssuer, []string{"issuer", "tenant mismatch", "tid claim"}},
+		{SSOTestDetailExpired, []string{"expired", "not valid yet", "used before issued"}},
+		{SSOTestDetailSignature, []string{"signature", "jwks", "key"}},
+	} {
+		for _, w := range d.words {
+			if strings.Contains(m, w) {
+				return d.detail
+			}
+		}
+	}
+	return SSOTestDetailOther
+}
+
+func (s *SSOService) putTestResult(ctx context.Context, rec ssoTestRecord, res SSOTestResult) error {
+	res.TestID = rec.TestID
+	return putTestJSON(ctx, s.tests, ssoTestResultPrefix+rec.TestID,
+		ssoStoredResult{TenantID: rec.TenantID, RequesterID: rec.RequesterID, Result: res}, samlTestResultTTL)
 }
 
 // ProviderTestResult returns a result to the administrator who started the
 // test, in the same organization; anything else reads as not found.
 func (s *SSOService) ProviderTestResult(ctx context.Context, tenantID shared.ID, requesterID, testID string) (*SSOTestResult, error) {
-	return nil, errSSOTestNotBuilt
+	if !isTestID(testID) || requesterID == "" {
+		return nil, ErrSSOTestNotFound
+	}
+	raw, ok, err := s.tests.Get(ctx, ssoTestResultPrefix+testID)
+	if err != nil {
+		return nil, fmt.Errorf("sign-in test store: %w", err)
+	}
+	var stored ssoStoredResult
+	if !ok || json.Unmarshal([]byte(raw), &stored) != nil ||
+		stored.TenantID != tenantID.String() || stored.RequesterID != requesterID {
+		return nil, ErrSSOTestNotFound
+	}
+	return &stored.Result, nil
 }
-
-var _ = []any{ssoTestLinkPrefix, ssoTestStateKey, ssoTestResultPrefix, ssoTestAppPath, strings.TrimSpace, identityproviderdom.ErrNotFound}
