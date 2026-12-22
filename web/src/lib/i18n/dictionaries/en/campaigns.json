@@ -8,7 +8,7 @@
   "campaigns.description": "Work with a goal and an end date: test or fix a part of your estate.",
   "campaigns.empty.active": "No campaign is running",
   "campaigns.empty.closed": "No closed campaigns yet",
-  "campaigns.empty.description": "This list shows the campaigns you can see: the ones you are on, and those in your data.",
+  "campaigns.empty.description": "You see the campaigns you are on and those in your data.",
   "campaigns.empty.noMatch": "No campaigns match these filters",
   "campaigns.empty.noMatchHint": "Try removing a filter or clearing them all.",
   "campaigns.empty.planned": "No campaign is planned",
