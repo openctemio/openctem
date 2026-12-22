@@ -116,6 +116,7 @@ developer as Fixer and that person can do their work and nothing else.
 
 - Seat counting of Fixers.
 - Questions, "Not my team", "Mitigated for now": separate specs.
+- AI applications a Fixer connects: `propose_finding_status` keeps asking for `findings:write`, so they cannot file a request yet. The person can, in the console.
 
 ## Open questions
 
