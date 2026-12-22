@@ -366,22 +366,31 @@ func (e *Enforcer) ForUser(ctx context.Context, tenantID, userID shared.ID) (*sh
 	if e == nil {
 		return nil, nil
 	}
+	c, err := e.storedCaller(ctx, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return e.ResolveFor(ctx, tenantID, c)
+}
+
+// storedCaller is a stored person as a caller, with the roles they hold now.
+func (e *Enforcer) storedCaller(ctx context.Context, tenantID, userID shared.ID) (Caller, error) {
 	isAdmin, isOwner := false, false
 	if e.adminLookup != nil {
 		admin, err := e.adminLookup(ctx, tenantID, userID)
 		if err != nil {
-			return nil, fmt.Errorf("resolve admin: %w", err)
+			return Caller{}, fmt.Errorf("resolve admin: %w", err)
 		}
 		isAdmin = admin
 	}
 	if isAdmin && e.ownerLookup != nil {
 		owner, err := e.ownerLookup(ctx, tenantID, userID)
 		if err != nil {
-			return nil, fmt.Errorf("resolve owner: %w", err)
+			return Caller{}, fmt.Errorf("resolve owner: %w", err)
 		}
 		isOwner = owner
 	}
-	return e.ResolveFor(ctx, tenantID, Caller{UserID: userID.String(), IsAdmin: isAdmin, IsOwner: isOwner})
+	return Caller{UserID: userID.String(), IsAdmin: isAdmin, IsOwner: isOwner}, nil
 }
 
 // InScope reports whether assetID is inside scope. A nil scope admits all.
