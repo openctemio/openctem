@@ -162,7 +162,7 @@ type WrittenRows struct {
 // rolls back, so a caller that forgets it writes nothing.
 func (db *DB) WriteRows(ctx context.Context, query string, args ...any) (*WrittenRows, error) {
 	if _, ok := labelOf(ctx); !ok {
-		rows, err := db.QueryContext(ctx, query, args...)
+		rows, err := db.QueryContext(ctx, query, args...) //nolint:rowserrcheck // the caller calls WrittenRows.Err
 		if err != nil {
 			return nil, err
 		}
@@ -172,7 +172,7 @@ func (db *DB) WriteRows(ctx context.Context, query string, args ...any) (*Writte
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, query, args...)
+	rows, err := tx.QueryContext(ctx, query, args...) //nolint:rowserrcheck // the caller calls WrittenRows.Err
 	if err != nil {
 		_ = tx.Rollback()
 		return nil, err
