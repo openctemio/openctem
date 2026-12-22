@@ -2,6 +2,7 @@ package llm
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,13 +10,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 const (
 	claudeAPIURL       = "https://api.anthropic.com/v1/messages"
 	claudeAPIVersion   = "2023-06-01"
-	defaultClaudeModel = "claude-sonnet-4-20250514"
+	defaultClaudeModel = config.DefaultClaudeModel
+	// claudeThinkingTokens is room on top of the answer: current models think
+	// first, and that counts toward max_tokens.
+	claudeThinkingTokens = 6000
 )
 
 // ClaudeProvider implements the Provider interface for Anthropic's Claude.
@@ -24,6 +29,7 @@ type ClaudeProvider struct {
 	model      string
 	httpClient *http.Client
 	maxRetries int
+	retryWait  time.Duration // 0: one second
 }
 
 // ClaudeConfig holds configuration for Claude provider.
@@ -88,16 +94,10 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		maxTokens = 2000
 	}
 
-	temperature := req.Temperature
-	if temperature == 0 {
-		temperature = 0.3 // Lower temperature for more deterministic responses
-	}
-
-	// Build the request body
+	// req.Temperature is not sent: current models refuse a request that has one.
 	body := claudeRequest{
-		Model:       p.model,
-		MaxTokens:   maxTokens,
-		Temperature: temperature,
+		Model:     p.model,
+		MaxTokens: maxTokens + claudeThinkingTokens,
 		Messages: []claudeMessage{
 			{
 				Role:    "user",
@@ -115,16 +115,6 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	// Create HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", claudeAPIURL, bytes.NewReader(jsonBody))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("x-api-key", p.apiKey)
-	httpReq.Header.Set("anthropic-version", claudeAPIVersion)
-
 	// Execute with retries
 	var resp *http.Response
 	var lastErr error
@@ -135,9 +125,18 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 			select {
 			case <-ctx.Done():
 				return nil, ErrContextCanceled
-			case <-time.After(time.Duration(attempt*attempt) * time.Second):
+			case <-time.After(time.Duration(attempt*attempt) * cmp.Or(p.retryWait, time.Second)):
 			}
 		}
+
+		// A request is used up by the first try, so each try has its own.
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, claudeAPIURL, bytes.NewReader(jsonBody))
+		if err != nil {
+			return nil, fmt.Errorf("failed to create request: %w", err)
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set("x-api-key", p.apiKey)
+		httpReq.Header.Set("anthropic-version", claudeAPIVersion)
 
 		resp, lastErr = p.httpClient.Do(httpReq)
 		if lastErr != nil {
@@ -148,6 +147,13 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		if resp.StatusCode == http.StatusTooManyRequests {
 			resp.Body.Close()
 			lastErr = ErrRateLimited
+			continue
+		}
+
+		// Overloaded or failing: try again.
+		if resp.StatusCode >= http.StatusInternalServerError {
+			resp.Body.Close()
+			lastErr = fmt.Errorf("server error: status %d", resp.StatusCode)
 			continue
 		}
 
@@ -204,11 +210,10 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 // Claude API request/response structures
 
 type claudeRequest struct {
-	Model       string          `json:"model"`
-	MaxTokens   int             `json:"max_tokens"`
-	Temperature float64         `json:"temperature,omitempty"`
-	System      string          `json:"system,omitempty"`
-	Messages    []claudeMessage `json:"messages"`
+	Model     string          `json:"model"`
+	MaxTokens int             `json:"max_tokens"`
+	System    string          `json:"system,omitempty"`
+	Messages  []claudeMessage `json:"messages"`
 }
 
 type claudeMessage struct {

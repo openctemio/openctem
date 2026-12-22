@@ -2018,11 +2018,11 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 		if info.Model == "" {
 			switch aiSettings.Provider {
 			case tenant.LLMProviderClaude:
-				info.Model = "claude-sonnet-4-20250514"
+				info.Model = config.DefaultClaudeModel
 			case tenant.LLMProviderOpenAI:
-				info.Model = "gpt-4o"
+				info.Model = config.DefaultOpenAIModel
 			case tenant.LLMProviderGemini:
-				info.Model = "gemini-2.0-flash"
+				info.Model = config.DefaultGeminiModel
 			}
 		}
 		switch {

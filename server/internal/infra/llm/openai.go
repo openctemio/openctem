@@ -8,12 +8,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 const (
 	openAIAPIURL       = "https://api.openai.com/v1/chat/completions"
-	defaultOpenAIModel = "gpt-4o"
+	defaultOpenAIModel = config.DefaultOpenAIModel
 )
 
 // OpenAIProvider implements the Provider interface for OpenAI.
@@ -136,15 +137,36 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		}
 	}
 
+	// A model that does not take one of two parameters says so: once each, the
+	// request is sent again in the form it takes.
+	for {
+		res, refused, err := p.send(ctx, body)
+		switch {
+		case refused == "temperature" && body.Temperature != 0:
+			body.Temperature = 0
+		case refused == "max_tokens" && body.MaxTokens != 0:
+			body.MaxTokens, body.MaxCompletionTokens = 0, body.MaxTokens+openAIReasoningTokens
+		default:
+			return res, err
+		}
+	}
+}
+
+// openAIReasoningTokens is room on top of the answer for the models that take
+// max_completion_tokens: they reason first, and that counts toward it.
+const openAIReasoningTokens = 6000
+
+// send makes the call; refused is the parameter the provider does not take.
+func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *CompletionResponse, refused string, _ error) {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
+		return nil, "", fmt.Errorf("failed to marshal request: %w", err)
 	}
 
 	// Create HTTP request
 	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.endpoint, bytes.NewReader(jsonBody))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, "", fmt.Errorf("failed to create request: %w", err)
 	}
 
 	httpReq.Header.Set("Content-Type", "application/json")
@@ -159,7 +181,7 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 			// Exponential backoff
 			select {
 			case <-ctx.Done():
-				return nil, ErrContextCanceled
+				return nil, "", ErrContextCanceled
 			case <-time.After(time.Duration(attempt*attempt) * time.Second):
 			}
 
@@ -193,36 +215,41 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	}
 
 	if lastErr != nil {
-		return nil, lastErr
+		return nil, "", lastErr
 	}
 	defer resp.Body.Close()
 
 	// Read response body
 	respBody, err := httpsec.ReadLimited(resp.Body, httpsec.MaxResponseBytes)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
+		return nil, "", fmt.Errorf("failed to read response: %w", err)
 	}
 
 	// Check for errors
 	if resp.StatusCode != http.StatusOK {
 		var errResp openAIErrorResponse
+		_ = json.Unmarshal(respBody, &errResp)
+		refused := ""
+		if resp.StatusCode == http.StatusBadRequest {
+			refused = errResp.Error.Param
+		}
 		// A self-hosted endpoint's error text is not ours to relay: it can
 		// carry anything the server chooses, so only the status is reported.
-		if err := json.Unmarshal(respBody, &errResp); err == nil && errResp.Error.Message != "" && p.name != ProviderOpenAICompatible {
-			return nil, fmt.Errorf("%s API error: %s - %s", p.Name(), errResp.Error.Type, errResp.Error.Message)
+		if errResp.Error.Message != "" && p.name != ProviderOpenAICompatible {
+			return nil, refused, fmt.Errorf("%s API error: %s - %s", p.Name(), errResp.Error.Type, errResp.Error.Message)
 		}
-		return nil, fmt.Errorf("%s API error: status %d", p.Name(), resp.StatusCode)
+		return nil, refused, fmt.Errorf("%s API error: status %d", p.Name(), resp.StatusCode)
 	}
 
 	// Parse response
 	var openAIResp openAIResponse
 	if err := json.Unmarshal(respBody, &openAIResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+		return nil, "", fmt.Errorf("failed to parse response: %w", err)
 	}
 
 	// Extract content from first choice
 	if len(openAIResp.Choices) == 0 {
-		return nil, fmt.Errorf("%w: no choices in response", ErrInvalidResponse)
+		return nil, "", fmt.Errorf("%w: no choices in response", ErrInvalidResponse)
 	}
 
 	content := openAIResp.Choices[0].Message.Content
@@ -236,17 +263,19 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		Model:            openAIResp.Model,
 		FinishReason:     finishReason,
 		StopReason:       finishReason,
-	}, nil
+	}, "", nil
 }
 
 // OpenAI API request/response structures
 
 type openAIRequest struct {
-	Model          string                `json:"model"`
-	Messages       []openAIMessage       `json:"messages"`
-	MaxTokens      int                   `json:"max_tokens,omitempty"`
-	Temperature    float64               `json:"temperature,omitempty"`
-	ResponseFormat *openAIResponseFormat `json:"response_format,omitempty"`
+	Model     string          `json:"model"`
+	Messages  []openAIMessage `json:"messages"`
+	MaxTokens int             `json:"max_tokens,omitempty"`
+	// MaxCompletionTokens replaces MaxTokens for the models that refuse it.
+	MaxCompletionTokens int                   `json:"max_completion_tokens,omitempty"`
+	Temperature         float64               `json:"temperature,omitempty"`
+	ResponseFormat      *openAIResponseFormat `json:"response_format,omitempty"`
 }
 
 type openAIMessage struct {
@@ -284,5 +313,6 @@ type openAIErrorResponse struct {
 		Message string `json:"message"`
 		Type    string `json:"type"`
 		Code    string `json:"code"`
+		Param   string `json:"param"`
 	} `json:"error"`
 }
