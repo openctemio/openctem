@@ -760,9 +760,16 @@ func (s *SSOService) redeemFederatedIdentity(ctx context.Context, st ssoState, p
 	return s.redeemWithProvider(ctx, t, rp, st, code, redirectURI)
 }
 
+// federatedRefusal is a refused redemption. Its text is only the sentinel's, so
+// an answer can never carry what the provider or a lower layer said; the cause
+// stays reachable for the test result.
+type federatedRefusal struct{ is, cause error }
+
+func (e *federatedRefusal) Error() string   { return e.is.Error() }
+func (e *federatedRefusal) Unwrap() []error { return []error{e.is, e.cause} }
+
 // redeemWithProvider is redeemFederatedIdentity for a resolved provider: the
-// saved one, or the values under test (sso_test_signin.go). A refusal wraps
-// its cause for the test result; answers and logs name only the sentinel.
+// saved one, or the values under test (sso_test_signin.go).
 func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant, rp *resolvedProvider, st ssoState, code, redirectURI string) (*redeemedIdentity, error) {
 	providerName := string(rp.provider)
 
@@ -771,7 +778,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 	tokens, err := s.exchangeCode(ctx, rp.clientID, rp.clientSecret, code, redirectURI, tokenURL, st.codeVerifier)
 	if err != nil {
 		s.logger.Error("SSO code exchange failed", "provider", providerName, "error", err)
-		return nil, fmt.Errorf("%w: %w", ErrSSOExchangeFailed, err)
+		return nil, &federatedRefusal{is: ErrSSOExchangeFailed, cause: err}
 	}
 
 	// Every provider must return an id_token, and it is verified (signature,
@@ -787,7 +794,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 	if err != nil {
 		s.logger.Warn("SSO id_token validation failed",
 			"provider", providerName, "source", rp.source, "error", err)
-		return nil, fmt.Errorf("%w: %w", ErrSSOInvalidIDToken, err)
+		return nil, &federatedRefusal{is: ErrSSOInvalidIDToken, cause: err}
 	}
 
 	// SECURITY: a Google Workspace login must come from an account of the
@@ -818,7 +825,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 			if errors.Is(cerr, ErrEmailUnverifiedAtIDP) {
 				return nil, ErrEmailUnverifiedAtIDP
 			}
-			return nil, fmt.Errorf("%w: %w", ErrSSOInvalidIDToken, cerr)
+			return nil, &federatedRefusal{is: ErrSSOInvalidIDToken, cause: cerr}
 		}
 		userInfo = info
 	} else {

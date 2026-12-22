@@ -471,3 +471,19 @@ func TestSSOTest_EveryVerifierErrorHasADetail(t *testing.T) {
 		}
 	}
 }
+
+// A refusal's text names no more than its sentinel, while the test result still
+// learns which check failed.
+func TestSSOTest_RefusalTextHidesTheCause(t *testing.T) {
+	err := error(&federatedRefusal{is: ErrSSOInvalidIDToken, cause: errors.New("id_token: nonce mismatch for secret-value")})
+	if err.Error() != ErrSSOInvalidIDToken.Error() || !errors.Is(err, ErrSSOInvalidIDToken) {
+		t.Fatalf("text %q", err)
+	}
+	if reason, detail := ssoTestReasonOf(err); reason != SSOTestReasonInvalidToken || detail != SSOTestDetailNonce {
+		t.Fatalf("reason %s, detail %s", reason, detail)
+	}
+	refused := error(&federatedRefusal{is: ErrSSOExchangeFailed, cause: &tokenEndpointError{code: "invalid_client", cause: errors.New("x")}})
+	if reason, _ := ssoTestReasonOf(refused); reason != SSOTestReasonClientRefused {
+		t.Fatalf("reason %s", reason)
+	}
+}

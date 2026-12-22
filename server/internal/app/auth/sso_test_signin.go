@@ -434,6 +434,10 @@ func ssoTestReasonOf(err error) (reason, detail string) {
 	case errors.Is(err, ErrSSONoEmail):
 		return SSOTestReasonNoEmail, ""
 	case errors.Is(err, ErrSSOInvalidIDToken):
+		var token *federatedRefusal
+		if errors.As(err, &token) {
+			err = token.cause
+		}
 		return SSOTestReasonInvalidToken, ssoTestTokenDetail(err)
 	case errors.Is(err, ErrSSOUserInfoFailed):
 		return SSOTestReasonProfileFailed, ""
