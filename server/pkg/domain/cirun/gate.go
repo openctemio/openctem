@@ -398,6 +398,10 @@ type GateReason struct {
 	// Mode is "comment" for a reason the policy lists without failing the
 	// gate (FindingModeComment); empty for a blocking reason.
 	Mode string `json:"mode,omitempty"`
+	// PreExisting: the finding was already on the branch the run is compared
+	// with. SecretType is the kind of a secret.
+	PreExisting bool   `json:"pre_existing,omitempty"`
+	SecretType  string `json:"secret_type,omitempty"`
 }
 
 // GateSummary counts the run's findings.
@@ -598,7 +602,7 @@ func Evaluate(in GateInput) GateVerdict {
 			v.Summary.PreExisting++
 		}
 		base := GateReason{FindingID: f.ID.String(), Fingerprint: f.Fingerprint, Title: f.Title, Severity: f.Severity,
-			RuleID: f.RuleID, File: f.FilePath, Line: f.StartLine}
+			RuleID: f.RuleID, File: f.FilePath, Line: f.StartLine, PreExisting: !isNew, SecretType: f.SecretType}
 		if in.FindingURL != nil && !f.ID.IsZero() {
 			base.URL = in.FindingURL(f.ID)
 		}
@@ -616,7 +620,7 @@ func Evaluate(in GateInput) GateVerdict {
 				add(r)
 			} else {
 				note(GateReason{Code: ReasonSecretPreExisting, FindingID: base.FindingID, Fingerprint: base.Fingerprint,
-					Title: base.Title, File: base.File, Line: base.Line, URL: base.URL,
+					Title: base.Title, File: base.File, Line: base.Line, URL: base.URL, PreExisting: true, SecretType: base.SecretType,
 					Message: "a secret already committed on the default branch: rotate it; it fails default-branch runs"})
 			}
 			continue

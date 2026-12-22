@@ -79,6 +79,15 @@ type DecorationRepository interface {
 	// PullRequestPassed reports whether the last evaluated run of a pull
 	// request on the repository passed the gate.
 	PullRequestPassed(ctx context.Context, tenantID, assetID shared.ID, pullRequest string) (bool, error)
+	// RepostAsPublic marks the repository's runs public and queues the run
+	// that wrote the comment of each pull request and pipeline to be posted
+	// again (cirun.Run.Repost), except on the given run's pull request and
+	// pipeline and where a newer run writes it. It returns how many.
+	RepostAsPublic(ctx context.Context, tenantID, assetID, except shared.ID) (int, error)
+	// NewerCommentState reports whether a newer run of the run's pull request
+	// and pipeline wrote their comment (cirun.DecorationPosted), is writing it
+	// (cirun.DecorationPosting) or neither ("").
+	NewerCommentState(ctx context.Context, run *cirun.Run) (string, error)
 }
 
 // GitLabClients opens the tenant's GitLab connection for a project
@@ -169,6 +178,7 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 	}
 
 	sha, prNumber, prState := "", 0, ""
+	visibility, current := "", true
 	if run.PullRequest != "" {
 		n, err := strconv.Atoi(run.PullRequest)
 		if err != nil || n <= 0 {
@@ -182,14 +192,15 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		// pull request that moved on since gets its check from its next run.
 		// This is also what stops a run from putting its verdict on another
 		// pull request's commit: the head comes from GitHub, not the job.
-		ok, err := j.githubRunIsCurrent(ctx, inst.InstallationID, owner, repo, run, pr)
+		current, err = j.githubRunIsCurrent(ctx, inst.InstallationID, owner, repo, run, pr)
 		if err != nil {
 			return outcome(err, "read the run's commit")
 		}
-		if !ok {
+		if !current && !run.Repost {
 			return cirun.DecorationSkipped, "the pull request has newer commits"
 		}
 		sha, prNumber, prState = pr.Head.SHA, n, githubPullRequestFinished(pr)
+		visibility = pr.Base.Repo.Visibility
 	} else {
 		if !run.CommitVerified || run.CommitSHA == "" {
 			return cirun.DecorationSkipped, "no verified commit"
@@ -208,8 +219,18 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		return cirun.DecorationRetry, "could not read the other verdicts on the commit"
 	}
 	runURL := weblink.Console(j.webBase, RunPath(run.ID), run.TenantID.String())
-	if err := j.github.CreateCheckRun(ctx, inst.InstallationID, owner, repo, buildCheckRun(run, &v, sha, runURL, others)); err != nil {
-		return outcome(err, "post the check run")
+	shown := &v
+	if publicRepository(visibility, run.Visibility) {
+		shown = publicVerdict(run, &v, visibility)
+		j.repostAsPublic(ctx, run, visibility)
+	}
+	if run.Repost && (prNumber == 0 || prState != "") {
+		return cirun.DecorationPosted, "comment not rewritten: the pull request is " + nonEmpty(prState, "unknown")
+	}
+	if !run.Repost {
+		if err := j.github.CreateCheckRun(ctx, inst.InstallationID, owner, repo, buildCheckRun(run, shown, sha, runURL, others)); err != nil {
+			return outcome(err, "post the check run")
+		}
 	}
 	if prNumber == 0 && run.IsDefaultBranch && !run.Fork {
 		j.checkUngatedMerge(ctx, run, inst.InstallationID, owner, repo, sha)
@@ -222,13 +243,55 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		return cirun.DecorationPosted, "check run only: the pull request is " + prState + ", no comment posted"
 	}
 	if prNumber > 0 {
+		if st, detail := j.newerComment(ctx, run); st != "" {
+			return st, detail
+		}
 		marker := commentMarker(run)
 		if err := j.github.UpsertIssueComment(ctx, inst.InstallationID, owner, repo, prNumber, marker,
-			buildComment(run, &v, runURL, marker, others)); err != nil {
+			buildComment(run, shown, runURL, marker, others)); err != nil {
 			return outcome(err, "post the pull request comment")
 		}
 	}
 	return cirun.DecorationPosted, ""
+}
+
+// repostAsPublic queues the comments the platform wrote on the repository's
+// other open pull requests while it was not known to be public, so they are
+// rewritten without the details. Only when the code host or the token says
+// public, never when nobody could tell. Best effort: a failure is logged and
+// the next post tries again.
+func (j *DecorationJob) repostAsPublic(ctx context.Context, run *cirun.Run, now string) {
+	if run.Repost || (now != cirun.VisibilityPublic && run.Visibility != cirun.VisibilityPublic) {
+		return
+	}
+	n, err := j.repo.RepostAsPublic(ctx, run.TenantID, run.RepositoryAssetID, run.ID)
+	if err != nil {
+		j.log.Warn("comments of a public repository not queued for rewriting", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		return
+	}
+	if n > 0 {
+		j.log.Info("comments queued for rewriting: the repository is public", "repository_asset_id", run.RepositoryAssetID.String(), "count", n)
+	}
+}
+
+// newerComment ends the rewriting of a comment that a newer run of the pull
+// request wrote after the rewriting was queued, and puts it off while one is
+// writing it: an older verdict never replaces a newer one. The state is ""
+// when the comment may be written.
+func (j *DecorationJob) newerComment(ctx context.Context, run *cirun.Run) (state, detail string) {
+	if !run.Repost {
+		return "", ""
+	}
+	newer, err := j.repo.NewerCommentState(ctx, run)
+	switch {
+	case err != nil:
+		return cirun.DecorationRetry, "could not read the newer runs"
+	case newer == cirun.DecorationPosted:
+		return cirun.DecorationPosted, "comment not rewritten: a newer run wrote it"
+	case newer != "":
+		return cirun.DecorationRetry, "a newer run is writing the comment"
+	}
+	return "", ""
 }
 
 // githubPullRequestFinished names why a pull request gets no comment
@@ -443,7 +506,7 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 			return gitlabOutcome(err, "read the merge request")
 		}
 		current, pid := gitlabRunIsCurrent(run, mr)
-		if !current {
+		if !current && !run.Repost {
 			return cirun.DecorationSkipped, "the merge request has newer commits"
 		}
 		mrIID, pipelineID, mrState = n, pid, mr.State
@@ -457,8 +520,19 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 		state = "failed"
 	}
 	runURL := weblink.Console(j.webBase, RunPath(run.ID), run.TenantID.String())
-	if err := api.SetCommitStatus(ctx, project, run.CommitSHA, state, CheckName, runURL, plain(commitTitle(&v, others), 250), pipelineID); err != nil {
-		return gitlabOutcome(err, "set the commit status")
+	visibility := ""
+	if p, err := api.GetProject(ctx, project); err == nil && p != nil {
+		visibility = p.Visibility
+	}
+	shown := &v
+	if publicRepository(visibility, run.Visibility) {
+		shown = publicVerdict(run, &v, visibility)
+		j.repostAsPublic(ctx, run, visibility)
+	}
+	if !run.Repost {
+		if err := api.SetCommitStatus(ctx, project, run.CommitSHA, state, CheckName, runURL, plain(commitTitle(&v, others), 250), pipelineID); err != nil {
+			return gitlabOutcome(err, "set the commit status")
+		}
 	}
 	if mrIID > 0 && gitlabMergeRequestFinished(mrState) {
 		// Owner decision: a closed or merged merge request gets no note (its
@@ -468,8 +542,11 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 		return cirun.DecorationPosted, "commit status only: the merge request is " + mrState + ", no note posted"
 	}
 	if mrIID > 0 {
+		if st, detail := j.newerComment(ctx, run); st != "" {
+			return st, detail
+		}
 		marker := commentMarker(run)
-		if err := api.UpsertMergeRequestNote(ctx, project, mrIID, authorID, marker, buildComment(run, &v, runURL, marker, others)); err != nil {
+		if err := api.UpsertMergeRequestNote(ctx, project, mrIID, authorID, marker, buildComment(run, shown, runURL, marker, others)); err != nil {
 			return gitlabOutcome(err, "post the merge request note")
 		}
 	}
@@ -730,13 +807,19 @@ func summaryMarkdown(v *Verdict, runURL string) string {
 		v.Summary.Accepted, v.Summary.Blocking)
 	fmt.Fprintf(&b, "Policy: %s (%s).\n\n", md(v.Policy.Mode, 20), md(v.Policy.Source, 20))
 	writeReasons(&b, v, 20)
+	if n := v.withheldCount(); n > 0 {
+		fmt.Fprintf(&b, "- %d more problem(s) are not listed here, because %s. [See them in %s](%s)\n", n, v.withheldWhy, brand.Name(), runURL)
+	}
 	fmt.Fprintf(&b, "\n[Open the run in %s](%s)\n", brand.Name(), runURL)
 	return b.String()
 }
 
 func writeReasons(b *strings.Builder, v *Verdict, limit int) {
 	n := 0
-	for _, r := range v.Reasons {
+	for i, r := range v.Reasons {
+		if i < len(v.withheld) && v.withheld[i] {
+			continue
+		}
 		if n == limit {
 			fmt.Fprintf(b, "- and more: see the run\n")
 			break

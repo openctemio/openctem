@@ -909,7 +909,7 @@ func TestMCP_PromptsGet_ExecSummary(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
 	h.SetAuditService(auditapp.NewAuditService(repo, logger.NewNop()))
 	body := `{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"exec_summary","arguments":{"campaign_id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
-	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:campaigns:read"}, body)
+	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:campaigns:read", "pentest:findings:read"}, body)
 	if resp.Error != nil {
 		t.Fatalf("prompts/get errored: %+v", resp.Error)
 	}

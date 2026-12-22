@@ -198,6 +198,9 @@ func (h *MCPHandler) toolSearchAssets(ctx context.Context, tenantID string, raw 
 		q.Set("q", t)
 	}
 	if c := strings.TrimSpace(a.CVE); c != "" {
+		if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
+			return nil, toolInputError{"the cve filter reads findings and needs findings:read; search without it"}
+		}
 		ids, err := h.assetIDsWithOpenCVE(ctx, tenantID, c)
 		if err != nil {
 			return nil, err
@@ -282,7 +285,15 @@ type getAssetArgs struct {
 // mcpSectionError is a section the caller may not read or that failed: the
 // rest of the asset is still returned.
 type mcpSectionError struct {
-	Error string `json:"error"`
+	Error   string `json:"error"`
+	Message string `json:"message,omitempty"`
+}
+
+// noAccessSection stands in for a part of an answer the caller may not read.
+// It says so in words, so the part never reads as empty.
+func noAccessSection(what string, perm permission.Permission) mcpSectionError {
+	return mcpSectionError{Error: mcpErrPermissionDenied, Message: "no access: this connection may not read " + what +
+		" (" + string(perm) + "). It does not mean there are none."}
 }
 
 func (h *MCPHandler) toolGetAsset(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -421,6 +432,10 @@ func (h *MCPHandler) resolveAssetRef(ctx context.Context, tenantID, id, name str
 // top ones by priority, from the findings list as the same caller (so the
 // asset page's findings tab and this section count the same findings).
 func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID string) any {
+	// The findings list's own permission, as on the asset page.
+	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
+		return noAccessSection("findings", permission.FindingsRead)
+	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
 		return sectionError(err)
