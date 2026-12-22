@@ -834,6 +834,9 @@ const (
 	// ActionRemediationCampaignMigrated: written once per campaign by the
 	// migration that turned what a campaign tracked into its tasks.
 	ActionRemediationCampaignMigrated Action = "remediation_campaign.migrated"
+	// ActionRemediationCampaignEpicDone: the campaign's Jira epic reached a
+	// done status; the metadata says whether a fix was claimed for its tasks.
+	ActionRemediationCampaignEpicDone Action = "remediation_campaign.epic_done"
 
 	// Scan config actions
 	ActionScanConfigCreated   Action = "scan_config.created"
@@ -1114,6 +1117,7 @@ func (a Action) IsValid() bool {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged,
 		ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
+		ActionRemediationCampaignEpicDone,
 		ActionMCPToolCalled, ActionMCPPromptGotten, ActionAssistantToolCalled,
 		ActionAuditChainRebaselined, ActionAuditLogExported:
 		return true
@@ -1251,7 +1255,8 @@ func (a Action) Category() string {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged:
 		return "pentest_campaign"
 	case ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
-		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated:
+		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
+		ActionRemediationCampaignEpicDone:
 		return "remediation_campaign"
 	case ActionMCPToolCalled, ActionMCPPromptGotten:
 		return "mcp"

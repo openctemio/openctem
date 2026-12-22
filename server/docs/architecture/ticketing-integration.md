@@ -619,9 +619,15 @@ An inbound change goes through the finding service, never a direct row write
 - **Refusals are commented back** on the issue: one comment listing each finding
   the rules kept where it is (a closed finding, a pentest finding, ...) with the
   reason, not repeated for the same issue, status and reasons within an hour.
-- **A campaign's epic**: Done marks the campaign's findings fixed through the
-  campaign resolve; it never completes the campaign. The epic is matched by
-  its key at its browse URL on the delivering integration's site.
+- **A campaign's epic**: a done status marks the campaign's findings fixed
+  through the campaign resolve only when the epic was closed as fixed: its
+  resolution (else, with no resolution, its status name) clearly means fixed
+  (`ticketmap.DoneMeaning`). An epic closed as Won't Do, Canceled, Declined,
+  Duplicate or a bare "Closed" claims nothing: OpenCTEM posts a note on the
+  epic and the event is audited either way (`remediation_campaign.epic_done`,
+  with the issue, status id, resolution, Jira account and outcome). It never
+  completes the campaign. The epic is matched by its key at its browse URL on
+  the delivering integration's site.
 
 > Inbound never auto-applies `false_positive`/`accepted` (they require approval),
 > and a Jira status that means fixed maps to `fix_applied` (not `resolved`, which
