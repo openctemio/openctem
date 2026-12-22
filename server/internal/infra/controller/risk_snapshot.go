@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/sqlday"
 )
 
 // RiskSnapshotController computes daily risk snapshots for all tenants.
@@ -158,5 +159,5 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 // utcMidnight is the UTC midnight, as a timestamptz, that starts the day
 // offset days from the snapshot's day ($1).
 func utcMidnight(offset int) string {
-	return fmt.Sprintf("(($1::date + (%d))::timestamp AT TIME ZONE 'UTC')", offset)
+	return sqlday.Start(fmt.Sprintf("$1::date + (%d)", offset))
 }
