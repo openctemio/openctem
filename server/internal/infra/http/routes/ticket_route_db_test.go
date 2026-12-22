@@ -169,7 +169,7 @@ func TestTicketRoutes_SaveNeedsRecentSignIn(t *testing.T) {
 	h := newRouteHarness(t, steppedUpAt(time.Now().Add(-24*time.Hour)))
 	const path = "/api/v1/integrations/ticket-routes"
 	status, body := h.do(http.MethodPut, trManage, path, routeBody(0, routeJSON("dast", h.intA, "SEC", "")))
-	if status != http.StatusForbidden || !strings.Contains(body, middleware.CodeStepUpRequired) {
+	if status != http.StatusForbidden || !strings.Contains(body, string(middleware.CodeStepUpRequired)) {
 		t.Fatalf("PUT without a recent sign-in = %d %s, want 403 %s", status, body, middleware.CodeStepUpRequired)
 	}
 	set, err := h.routes.Get(context.Background(), h.tenantA)
