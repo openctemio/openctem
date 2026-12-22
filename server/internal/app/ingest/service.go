@@ -731,13 +731,16 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// The findings' web locations name their endpoints through this.
 	ctx = withWebRefs(ctx, endpoints.resolveRefs(assetMap))
 
+	// What the report may do to a repository's package list.
+	inventory := s.inventoryModes(ctx, agt, binding, report, assetMap, tenantRules, output)
+
 	// Step 1d: the software the assets run (RFC-066). Best-effort.
-	s.recordSoftware(ctx, tenantID, scope, report, assetMap)
+	s.recordSoftware(ctx, tenantID, scope, report, assetMap, inventory)
 
 	// Step 2: Process dependencies/components (SBOM)
 	if s.compRepo != nil && s.componentProcessor != nil && len(report.Dependencies) > 0 {
 		if err := s.componentProcessor.ProcessBatch(ctx, tenantID, report, assetMap,
-			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), output); err != nil {
+			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), inventory, output); err != nil {
 			s.logger.Error("failed to process components batch", "error", err)
 			// Continue with partial results
 		}

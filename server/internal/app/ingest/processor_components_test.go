@@ -85,7 +85,7 @@ func TestComponentProcessor_ProcessBatch_PerAsset(t *testing.T) {
 		},
 	}
 	out := &Output{}
-	if err := p.ProcessBatch(context.Background(), tenant, report, map[string]shared.ID{"r1": a1, "r2": a2}, software.ChannelSensor, out); err != nil {
+	if err := p.ProcessBatch(context.Background(), tenant, report, map[string]shared.ID{"r1": a1, "r2": a2}, software.ChannelSensor, nil, out); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.snaps) != 2 {
@@ -114,7 +114,7 @@ func TestComponentProcessor_ProcessBatch_WriteErrorIsReported(t *testing.T) {
 	p := NewComponentProcessor(w, slog.Default())
 	out := &Output{}
 	report := &ctis.Report{Dependencies: []ctis.Dependency{{Name: "x", Version: "1", PURL: "pkg:npm/x@1"}}}
-	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"a": shared.NewID()}, software.ChannelCI, out); err != nil {
+	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"a": shared.NewID()}, software.ChannelCI, nil, out); err != nil {
 		t.Fatal(err)
 	}
 	if len(out.Errors) != 1 {
@@ -138,7 +138,7 @@ func TestComponentProcessor_ProcessBatch_ModeByChannel(t *testing.T) {
 		w := &fakePackageWriter{}
 		p := NewComponentProcessor(w, slog.Default())
 		report := &ctis.Report{Dependencies: []ctis.Dependency{{Name: "x", Version: "1", PURL: "pkg:npm/x@1"}}}
-		if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"a": shared.NewID()}, c.channel, &Output{}); err != nil {
+		if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"a": shared.NewID()}, c.channel, nil, &Output{}); err != nil {
 			t.Fatal(err)
 		}
 		if len(w.snaps) != 1 || w.snaps[0].Replace != c.replace || w.snaps[0].Partial != c.partial {
@@ -151,7 +151,7 @@ func TestComponentProcessor_NoAssetsNoWrite(t *testing.T) {
 	w := &fakePackageWriter{}
 	p := NewComponentProcessor(w, slog.Default())
 	report := &ctis.Report{Dependencies: []ctis.Dependency{{Name: "x", Version: "1", PURL: "pkg:npm/x@1"}}}
-	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, nil, software.ChannelCI, &Output{}); err != nil {
+	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, nil, software.ChannelCI, nil, &Output{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.snaps) != 0 {
@@ -204,7 +204,7 @@ func TestComponentProcessor_QueuesMatcherForChangedAssets(t *testing.T) {
 	sink := &recordingSink{}
 	p := NewComponentProcessor(&fakePackageWriter{}, slog.Default())
 	p.SetSoftwareChangeSink(sink)
-	if err := p.ProcessBatch(context.Background(), tenant, report, assets, software.ChannelSensor, &Output{}); err != nil {
+	if err := p.ProcessBatch(context.Background(), tenant, report, assets, software.ChannelSensor, nil, &Output{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(sink.tenants) != 1 || sink.tenants[0] != tenant || len(sink.assets[0]) != 2 {
@@ -218,7 +218,7 @@ func TestComponentProcessor_QueuesMatcherForChangedAssets(t *testing.T) {
 		sink := &recordingSink{}
 		p := NewComponentProcessor(w, slog.Default())
 		p.SetSoftwareChangeSink(sink)
-		if err := p.ProcessBatch(context.Background(), tenant, report, assets, software.ChannelSensor, &Output{}); err != nil {
+		if err := p.ProcessBatch(context.Background(), tenant, report, assets, software.ChannelSensor, nil, &Output{}); err != nil {
 			t.Fatal(err)
 		}
 		if len(sink.tenants) != 0 {
@@ -271,7 +271,7 @@ func TestComponentProcessor_ProcessBatch_AssetRef(t *testing.T) {
 			{Name: "pkgc", Version: "1", PURL: "pkg:deb/ubuntu/pkgc@1", AssetRef: "host-c"}, // not persisted
 		},
 	}
-	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"host-a": a1, "host-b": a2}, software.ChannelFindingImport, &Output{}); err != nil {
+	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"host-a": a1, "host-b": a2}, software.ChannelFindingImport, nil, &Output{}); err != nil {
 		t.Fatal(err)
 	}
 	got := map[shared.ID][]string{}
@@ -287,7 +287,7 @@ func TestComponentProcessor_ProcessBatch_AssetRef(t *testing.T) {
 	w = &fakePackageWriter{}
 	p = NewComponentProcessor(w, slog.Default())
 	report.Dependencies = report.Dependencies[2:]
-	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"host-a": a1}, software.ChannelFindingImport, &Output{}); err != nil {
+	if err := p.ProcessBatch(context.Background(), shared.NewID(), report, map[string]shared.ID{"host-a": a1}, software.ChannelFindingImport, nil, &Output{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.snaps) != 0 {

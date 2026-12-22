@@ -290,6 +290,9 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
+		return err
+	}
 
 	// Unset current default
 	_, err = tx.ExecContext(ctx,
@@ -321,13 +324,43 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 	return tx.Commit()
 }
 
-// SetDefaultBranchIfNone makes branchID the repository's default branch
-// when the repository has none. set is false when it has one.
-func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (set bool, err error) {
-	if cur, err := r.GetDefaultBranch(ctx, repositoryID); err == nil && cur != nil {
-		return false, nil
+// lockDefaultBranch serializes the writers of one repository's default
+// branch until the transaction ends: a repository without a default has no
+// default row to lock.
+func lockDefaultBranch(ctx context.Context, tx *sql.Tx, repositoryID shared.ID) error {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('repository_default_branch:' || $1, 0))`,
+		repositoryID.String()); err != nil {
+		return fmt.Errorf("lock default branch: %w", err)
 	}
-	return true, r.SetDefaultBranch(ctx, repositoryID, branchID, source)
+	return nil
+}
+
+// SetDefaultBranchIfNone makes branchID the repository's default branch in
+// one step, only when the repository has none. set is false when it has one.
+func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error) {
+	if !source.Valid() {
+		return false, fmt.Errorf("%w: unknown default branch source %q", shared.ErrValidation, source)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
+		return false, err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = true, default_source = $3, updated_at = NOW()
+		WHERE id = $1 AND repository_id = $2
+		  AND NOT EXISTS (SELECT 1 FROM repository_branches d WHERE d.repository_id = $2 AND d.is_default)`,
+		branchID.String(), repositoryID.String(), string(source))
+	if err != nil {
+		return false, fmt.Errorf("set first default branch: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("set first default branch: %w", err)
+	}
+	return n > 0, tx.Commit()
 }
 
 // Count returns the number of branches matching the filter.
@@ -547,6 +580,9 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 		return false, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
+		return false, err
+	}
 	// Lock the repository's current default (if any) and the new branch, in
 	// one statement so two writers lock in one order.
 	locked, err := lockDefaultCandidates(ctx, tx, repositoryID, branchID)
