@@ -52,6 +52,10 @@ type Repository interface {
 	// records who did (DefaultSource).
 	SetDefaultBranch(ctx context.Context, repositoryID shared.ID, branchID shared.ID, source DefaultSource) error
 
+	// SetDefaultBranchIfNone is SetDefaultBranch in one step for a
+	// repository without a default branch; set is false when it has one.
+	SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, source DefaultSource) (set bool, err error)
+
 	// Count returns the number of branches matching the filter.
 	Count(ctx context.Context, filter Filter) (int64, error)
 
