@@ -60,6 +60,12 @@ const (
 	// industrial protocol, ...; docs/architecture/service-kinds.md). A kind
 	// guessed from the port never raises one.
 	EventTypeRiskyServiceExposed EventType = "risky_service_exposed"
+	// EventTypeDomainExpiring: the registration of one of the organization's
+	// domains ends soon, or its date has passed without proof that it ended
+	// (docs/architecture/easm-domain-expiry.md).
+	EventTypeDomainExpiring EventType = "domain_expiring"
+	// EventTypeDomainExpired: the registry shows that the registration ended.
+	EventTypeDomainExpired EventType = "domain_expired"
 
 	// Identity exposures (CTEM Discovery "exposure ≠ vulnerability" — the
 	// identity attack surface). Emitted by the EntraID/IdP identity-exposure

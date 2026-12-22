@@ -32,6 +32,9 @@ const (
 	KindCertChanged Kind = "cert_changed"
 	// KindCertExpiring: a certificate is about to expire or has expired.
 	KindCertExpiring Kind = "cert_expiring"
+	// KindDomainExpiring: the registration of a domain is about to end or
+	// has ended.
+	KindDomainExpiring Kind = "domain_expiring"
 	// KindDNSChanged: the addresses a name resolves to changed.
 	KindDNSChanged Kind = "dns_changed"
 	// KindDNSDangling: a dangling CNAME or NS record, or a confirmed takeover.
