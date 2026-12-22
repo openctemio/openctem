@@ -159,6 +159,17 @@ describe('FieldMappingButton', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('with none, a connection that is not connected gets no button (the dialog would be a dead end)', () => {
+    perm.manage = true
+    for (const status of ['pending', 'disconnected', 'error']) {
+      const { container, unmount } = render(
+        <FieldMappingButton integration={integration({ status })} profiles={[]} />
+      )
+      expect(container).toBeEmptyDOMElement()
+      unmount()
+    }
+  })
+
   it('stays when the connection is disconnected, pending or failing', () => {
     perm.manage = false
     for (const status of ['disconnected', 'pending', 'error']) {

@@ -12,7 +12,7 @@ import type { MappingProfile } from '../types/ticket-mapping.types'
 import { CreateMappingDialog } from './create-mapping-dialog'
 
 interface Props {
-  integration: Pick<Integration, 'id' | 'name' | 'config'>
+  integration: Pick<Integration, 'id' | 'name' | 'config' | 'status'>
   /** The mappings of this connection only. */
   profiles: MappingProfile[]
 }
@@ -31,7 +31,8 @@ export function FieldMappingButton({ integration, profiles }: Props) {
   const label = t('ticketMapping.connection.button', 'Field mapping')
   const used = useMemo(() => usedProjectKeys(integration), [integration])
 
-  if (profiles.length === 0 && !canManage) return null
+  // Nothing to open, and the create dialog needs a connected site.
+  if (profiles.length === 0 && (!canManage || integration.status !== 'connected')) return null
 
   const dialog = createOpen && (
     <CreateMappingDialog
