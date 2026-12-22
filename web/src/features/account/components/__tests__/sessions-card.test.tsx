@@ -80,7 +80,7 @@ describe('SessionsCard', () => {
     revokeAllSessions.mockResolvedValue(true)
     const user = userEvent.setup()
     render(<SessionsCard sessions={sessions} isLoading={false} onChanged={vi.fn()} />)
-    await user.click(screen.getByRole('button', { name: /^sign out others$/i }))
+    await user.click(screen.getByRole('button', { name: /^sign out other devices$/i }))
     await user.click(screen.getAllByRole('button', { name: /sign out all others/i }).at(-1)!)
     expect(revokeAllSessions).toHaveBeenCalledWith(true)
   })
@@ -91,7 +91,7 @@ describe('SessionsCard', () => {
     render(
       <SessionsCard sessions={sessions} isLoading={false} onChanged={vi.fn()} activeApiKeys={3} />
     )
-    await user.click(screen.getByRole('button', { name: /^sign out others$/i }))
+    await user.click(screen.getByRole('button', { name: /^sign out other devices$/i }))
     const box = screen.getByRole('checkbox', { name: /also revoke api keys \(3\)/i })
     expect(box).toBeChecked()
     await user.click(box)
@@ -101,7 +101,9 @@ describe('SessionsCard', () => {
 
   it('hides "sign out all others" when this is the only session', () => {
     render(<SessionsCard sessions={[sessions[1]]} isLoading={false} onChanged={vi.fn()} />)
-    expect(screen.queryByRole('button', { name: /^sign out others$/i })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^sign out other devices$/i })
+    ).not.toBeInTheDocument()
   })
 })
 
@@ -121,7 +123,10 @@ describe('SessionsCard grouping (R5)', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('shows seven sessions of one device as one row that opens to seven', async () => {
-    const list = [mk('me', { is_current: true }), ...Array.from({ length: 7 }, (_, i) => mk(`s${i}`))]
+    const list = [
+      mk('me', { is_current: true }),
+      ...Array.from({ length: 7 }, (_, i) => mk(`s${i}`)),
+    ]
     render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     const group = screen.getByRole('button', { name: /7 sessions/ })
@@ -137,7 +142,9 @@ describe('SessionsCard grouping (R5)', () => {
     render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
     await userEvent.click(screen.getByRole('button', { name: /2 sessions/ }))
     await userEvent.click(screen.getAllByRole('button', { name: /^Sign out session/ })[0])
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' }))
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' })
+    )
     await waitFor(() => expect(revokeSession).toHaveBeenCalledTimes(1))
   })
 
@@ -153,15 +160,26 @@ describe('SessionsCard grouping (R5)', () => {
   })
 
   it('with no other device shows only This device and no sign-out-others button', () => {
-    render(<SessionsCard sessions={[mk('me', { is_current: true })]} isLoading={false} onChanged={vi.fn()} />)
+    render(
+      <SessionsCard
+        sessions={[mk('me', { is_current: true })]}
+        isLoading={false}
+        onChanged={vi.fn()}
+      />
+    )
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /Sign out other devices/ })).toBeNull()
   })
 
   it('names the bulk action "Sign out other devices" and keeps its confirmation', async () => {
-    render(<SessionsCard sessions={[mk('me', { is_current: true }), mk('a')]} isLoading={false} onChanged={vi.fn()} />)
+    render(
+      <SessionsCard
+        sessions={[mk('me', { is_current: true }), mk('a')]}
+        isLoading={false}
+        onChanged={vi.fn()}
+      />
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Sign out other devices' }))
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 })
-

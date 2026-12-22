@@ -1,7 +1,6 @@
 'use client'
 
 import {
-  DeleteAccountCard,
   OrganizationSignInCard,
   PasswordCard,
   SessionsCard,
@@ -37,7 +36,6 @@ export default function SecurityPage() {
         onChanged={() => mutateSessions()}
         activeApiKeys={activeApiKeys}
       />
-      <DeleteAccountCard email={profile?.email} />
     </PageStack>
   )
 }

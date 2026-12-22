@@ -154,14 +154,11 @@ export function SignInMethodsCard() {
   return (
     <SettingsSection
       framed
+      card
       id="sign-in-methods"
       testId="sign-in-methods-card"
       className="scroll-mt-4"
       title={t('account.signInMethods.title', 'Connected sign-in methods')}
-      description={t(
-        'account.signInMethods.description',
-        'Sign in with Google, GitHub or Microsoft as well as your password. Your two-factor authentication still applies. Linking or unlinking asks you to confirm it is you.'
-      )}
     >
       {isLoading ? (
         <div className="space-y-3">
@@ -184,9 +181,13 @@ export function SignInMethodsCard() {
             const linked = social.find((m) => m.provider === provider)
             const lines = [
               linked
-                ? t('account.signInMethods.linkedOn', 'Linked {date}', {
-                    date: formatDateSafe(linked.created_at),
-                  })
+                ? linked.last_used_at
+                  ? t('account.signInMethods.lastUsed', 'Last used {date}', {
+                      date: formatDateSafe(linked.last_used_at),
+                    })
+                  : t('account.signInMethods.linkedOn', 'Linked {date}', {
+                      date: formatDateSafe(linked.created_at),
+                    })
                 : t('account.signInMethods.notLinked', 'Not linked'),
             ]
             if (linked && !linked.unlinkable) {

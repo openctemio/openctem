@@ -24,6 +24,37 @@ interface SettingsSectionProps {
   framed?: boolean
   /** A test hook on the section element. */
   testId?: string
+  /**
+   * With `framed`: the rows stand in one bordered card under the heading
+   * (the account pages, docs/specs/account-area.md R1). Same rows, same
+   * dividers; only the frame differs.
+   */
+  card?: boolean
+}
+
+/** The card frame: one bordered group of rows. */
+export const SETTINGS_CARD_FRAME =
+  '@container min-w-0 rounded-lg border border-border-subtle bg-card px-4 [&_[data-slot=settings-row]:first-child]:border-t-0 [&>ul>li:first-child]:border-t-0'
+
+/** A card of rows with no heading of its own; `label` names it for screen readers. */
+export function SettingsGroup({
+  label,
+  children,
+  className,
+}: {
+  label: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <section
+      data-slot="settings-group"
+      aria-label={label}
+      className={cn(SETTINGS_CARD_FRAME, className)}
+    >
+      {children}
+    </section>
+  )
 }
 
 /**
@@ -81,6 +112,7 @@ export function SettingsSection({
   id,
   framed = false,
   testId,
+  card = false,
 }: SettingsSectionProps) {
   if (framed) {
     return (
@@ -88,9 +120,12 @@ export function SettingsSection({
         aria-labelledby={id}
         data-slot="settings-section"
         data-testid={testId}
-        className={cn(SETTINGS_SECTION_FRAME, className)}
+        className={cn(card ? SETTINGS_CARD_FRAME : SETTINGS_SECTION_FRAME, className)}
       >
-        <div data-slot="settings-section-head" className={SETTINGS_SECTION_HEAD}>
+        <div
+          data-slot="settings-section-head"
+          className={cn(SETTINGS_SECTION_HEAD, card && 'py-3')}
+        >
           <div className={SETTINGS_SECTION_TITLE}>
             <h2 id={id} className="text-section">
               {title}

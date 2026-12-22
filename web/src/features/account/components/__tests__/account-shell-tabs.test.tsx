@@ -34,6 +34,7 @@ vi.mock('../account-sign-out', () => ({
   AccountSignOut: () => null,
   AccountSignOutConfirm: () => null,
 }))
+vi.mock('../account-rail', () => ({ ConnectedAccountRail: () => null }))
 vi.mock('../ownership-invitation-banner', () => ({ OwnershipInvitationBanner: () => null }))
 
 import { AccountShell } from '../account-shell'

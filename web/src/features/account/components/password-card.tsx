@@ -79,14 +79,12 @@ export function PasswordCard({ isLocalAccount, onChanged, activeApiKeys }: Passw
   return (
     <SettingsSection
       framed
+      card
       id="password"
       title={t('account.password.title', 'Password')}
       description={
         isLocalAccount
-          ? t(
-              'account.password.description',
-              'Changing your password signs out every other session.'
-            )
+          ? undefined
           : t(
               'account.password.federated',
               'You sign in through your organization’s identity provider. Change your password there.'

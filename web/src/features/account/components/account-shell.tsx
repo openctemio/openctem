@@ -33,7 +33,8 @@ import { cn } from '@/lib/utils'
 import { ACCOUNT_HOME_PATH } from '@/lib/middleware/config'
 import { ACCOUNT_NAV, activeAccountItem } from '@/config/account-nav'
 
-import { AccountSignOut, AccountSignOutConfirm } from './account-sign-out'
+import { AccountSignOutConfirm } from './account-sign-out'
+import { ConnectedAccountRail } from './account-rail'
 import { OwnershipInvitationBanner } from './ownership-invitation-banner'
 import { AdminPromotionBanner } from './admin-promotion-banner'
 
@@ -82,13 +83,12 @@ export function AccountShell({
         className="@container/content flex h-svh flex-col overflow-hidden bg-background"
       >
         <SkipToMain />
-        {/* One row from 1024px: brand, tabs, the way back, theme, sign out.
-            Below it two rows: brand with the way back and a menu (theme, sign
-            out), then the tabs. */}
+        {/* The brand and the way back; below 768px also the menu (theme, sign
+            out) and a second row with the four pages. */}
         <header className={cn('shrink-0 border-b bg-background', PAGE_GUTTER)}>
           <div
             data-page-width="form"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 lg:gap-x-6 lg:py-3"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 md:py-3"
           >
             <Link
               href={organizationName === undefined ? ACCOUNT_HOME_PATH : '/account'}
@@ -106,50 +106,55 @@ export function AccountShell({
                 </>
               )}
             </Link>
-            <nav
-              ref={navRef}
-              aria-label={t('account.area.navLabel', 'Your account')}
-              className={cn(
-                'no-scrollbar order-3 -mx-1 flex w-full gap-0.5 overflow-x-auto overscroll-x-contain py-1.5 lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:py-0',
-                EDGE_FADE_X_CLASS
-              )}
-            >
-              {ACCOUNT_NAV.map((item) => {
-                const active = activeAccountItem(pathname)?.id === item.id
-                return (
-                  <Link
-                    key={item.id}
-                    href={item.url}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap transition-colors sm:px-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                      active
-                        ? 'bg-muted font-medium text-foreground'
-                        : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-                    )}
-                  >
-                    {t(`account.area.nav.${item.id}`, item.title)}
-                  </Link>
-                )
-              })}
-            </nav>
-            <div className="ms-auto flex min-w-0 items-center gap-2 lg:ms-0">
+            <div className="ms-auto flex min-w-0 items-center gap-2">
               {organizationName !== undefined && <BackToOrganization name={organizationName} />}
-              {/* Below 768px the menu holds theme and sign out; the theme
-                  switch stays mounted for the browser's theme colour. */}
-              <ThemeSwitch className="max-md:hidden" />
-              <AccountSignOut className="max-md:hidden" />
+              {/* The theme switch stays mounted for the browser's theme colour;
+                  from 768px the rail carries sign out and Preferences the theme. */}
+              <ThemeSwitch className="hidden" />
               <AccountMenu />
             </div>
           </div>
+          {/* Below 768px the four pages are one swipeable row. */}
+          <nav
+            ref={navRef}
+            aria-label={t('account.area.navLabel', 'Your account')}
+            className={cn(
+              'no-scrollbar -mx-1 flex w-full gap-0.5 overflow-x-auto overscroll-x-contain py-1.5 md:hidden',
+              EDGE_FADE_X_CLASS
+            )}
+          >
+            {ACCOUNT_NAV.map((item) => {
+              const active = activeAccountItem(pathname)?.id === item.id
+              return (
+                <Link
+                  key={item.id}
+                  href={item.url}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'rounded-md px-1.5 py-1.5 text-sm whitespace-nowrap transition-colors sm:px-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    active
+                      ? 'bg-muted font-medium text-foreground'
+                      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                  )}
+                >
+                  {t(`account.area.nav.${item.id}`, item.title)}
+                </Link>
+              )
+            })}
+          </nav>
         </header>
         <MainRegion className="min-h-0 w-full flex-1 overflow-y-auto">
           <div className={cn('py-6', PAGE_GUTTER)}>
-            <div data-slot="page-notice-frame">
-              <OwnershipInvitationBanner className="mb-4" enabled={sessionReady} />
-              <AdminPromotionBanner className="mb-4" enabled={sessionReady} />
+            <div className="mx-auto flex max-w-[60rem] items-start gap-10">
+              {sessionReady && <ConnectedAccountRail className="sticky top-0 max-md:hidden" />}
+              <div data-slot="account-column" className="min-w-0 max-w-[41rem] flex-1">
+                <div data-slot="page-notice-frame">
+                  <OwnershipInvitationBanner className="mb-4" enabled={sessionReady} />
+                  <AdminPromotionBanner className="mb-4" enabled={sessionReady} />
+                </div>
+                {children}
+              </div>
             </div>
-            {children}
           </div>
         </MainRegion>
         {/* Re-authentication prompt for sensitive actions (STEP_UP_REQUIRED). */}

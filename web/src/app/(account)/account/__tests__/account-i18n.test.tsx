@@ -82,15 +82,12 @@ const inVi = (ui: React.ReactElement) => render(<I18nProvider locale="vi">{ui}</
 describe('account pages in Vietnamese', () => {
   it('profile page', () => {
     inVi(<ProfilePage />)
-    expect(screen.getByText('Chi tiết tài khoản')).toBeInTheDocument()
-    expect(screen.getByLabelText('Họ và tên')).toBeInTheDocument()
-    expect(screen.getByLabelText('Số điện thoại')).toHaveAttribute(
-      'placeholder',
-      'Ví dụ: +84 912 345 678'
-    )
-    // Nothing changed yet: no save button (the save bar shows on a change).
+    expect(screen.getByRole('button', { name: /^Sửa Họ và tên/ })).toBeInTheDocument()
+    expect(screen.getByText('Số điện thoại')).toBeInTheDocument()
+    // Rows are read first: no save bar, no field open.
     expect(screen.queryByText('Lưu thay đổi')).not.toBeInTheDocument()
     expect(screen.queryByText('Save Changes')).not.toBeInTheDocument()
+    expect(screen.queryByText('Chi tiết tài khoản')).toBeNull()
     // The raw user id is never shown (owner decision D7).
     expect(screen.queryByText('user-1234')).toBeNull()
     expect(screen.queryByText('ID người dùng')).toBeNull()
@@ -131,12 +128,9 @@ describe('account pages in Vietnamese', () => {
         <SessionsCard sessions={[]} isLoading={false} onChanged={vi.fn()} />
       </>
     )
-    expect(
-      screen.getByText('Đổi mật khẩu sẽ đăng xuất mọi phiên đăng nhập khác.')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Các thiết bị đang đăng nhập vào tài khoản của bạn.')
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đổi mật khẩu' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Thiết bị' })).toBeInTheDocument()
+    expect(screen.queryByText('Các thiết bị đang đăng nhập vào tài khoản của bạn.')).toBeNull()
     expect(screen.getByText('Không có phiên đang hoạt động')).toBeInTheDocument()
     expect(screen.queryByText('Devices signed in to your account.')).toBeNull()
   })
