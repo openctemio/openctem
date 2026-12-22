@@ -2,6 +2,7 @@ package vialabel
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -26,16 +27,15 @@ const (
 	RecordNotificationOutbox  Record = "notification_outbox"
 )
 
-// Known reports whether r is a labeled record.
-func (r Record) Known() bool {
-	switch r {
-	case RecordFindingActivity, RecordFindingComment, RecordFindingApproval, RecordSeverityRequest, RecordFindingRetest,
-		RecordRemediationTask, RecordRemediationEvent, RecordScanRun, RecordScanApprovalRequest, RecordPentestRetest,
-		RecordNotification, RecordNotificationOutbox:
-		return true
-	}
-	return false
+// Records lists every labeled record.
+var Records = []Record{ //nolint:gochecknoglobals // fixed list
+	RecordFindingActivity, RecordFindingComment, RecordFindingApproval, RecordSeverityRequest, RecordFindingRetest,
+	RecordRemediationTask, RecordRemediationEvent, RecordScanRun, RecordScanApprovalRequest, RecordPentestRetest,
+	RecordNotification, RecordNotificationOutbox,
 }
+
+// Known reports whether r is a labeled record.
+func (r Record) Known() bool { return slices.Contains(Records, r) }
 
 // Person is the person an agent acted for.
 type Person struct {

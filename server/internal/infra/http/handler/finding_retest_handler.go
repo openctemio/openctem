@@ -12,12 +12,15 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	retestapp "github.com/openctemio/openctem/server/internal/app/retest"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -26,6 +29,8 @@ import (
 type FindingRetestHandler struct {
 	service *retestapp.Service
 	manual  ManualRetestSource // optional: pentest testers' retests
+	labels  vialabel.Reader
+	readers FindingReadAuthorizer
 	logger  *logger.Logger
 }
 
@@ -40,6 +45,36 @@ type ManualRetestSource interface {
 // SetManualRetestSource adds pentest manual retests to a finding's retest
 // history, so a finding has one history whatever retested it.
 func (h *FindingRetestHandler) SetManualRetestSource(src ManualRetestSource) { h.manual = src }
+
+// FindingReadAuthorizer says what of a finding the caller may read
+// (*finding.VulnerabilityService).
+type FindingReadAuthorizer interface {
+	AuthorizeFindingRead(ctx context.Context, tenantID, findingID, actingUserID string, isAdmin bool) (*vulnerability.Finding, finding.FindingReadAccess, error)
+}
+
+// SetViaLabels wires the labels of retests AI agents and API keys asked for.
+// readers tells a campaign's client apart, who does not see them.
+func (h *FindingRetestHandler) SetViaLabels(r vialabel.Reader, readers FindingReadAuthorizer) {
+	h.labels, h.readers = r, readers
+}
+
+// attachVias puts the labels on a finding's automated and manual retests.
+func (h *FindingRetestHandler) attachVias(w http.ResponseWriter, r *http.Request, tenantID, findingID string, automated, manual []FindingRetestResponse) bool {
+	if h.labels == nil || h.readers == nil || len(automated)+len(manual) == 0 {
+		return true
+	}
+	_, access, err := h.readers.AuthorizeFindingRead(r.Context(), tenantID, findingID, middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()))
+	if err != nil {
+		h.writeError(w, err)
+		return false
+	}
+	if access.ClientOnly {
+		return true
+	}
+	field := func(x *FindingRetestResponse) (string, **ViaResponse) { return x.ID, &x.Via }
+	return attachVias(w, r, h.logger, h.labels, tenantID, vialabel.RecordFindingRetest, automated, field) &&
+		attachVias(w, r, h.logger, h.labels, tenantID, vialabel.RecordPentestRetest, manual, field)
+}
 
 // NewFindingRetestHandler creates the handler.
 func NewFindingRetestHandler(svc *retestapp.Service, log *logger.Logger) *FindingRetestHandler {
@@ -58,7 +93,9 @@ type FindingRetestResponse struct {
 	FindingID    string `json:"finding_id"`
 	Trigger      string `json:"trigger"`
 	RequestedBy  string `json:"requested_by,omitempty"`
-	Status       string `json:"status"`
+	// Via is the AI agent or API key that asked for it; absent for a person.
+	Via    *ViaResponse `json:"via,omitempty"`
+	Status string       `json:"status"`
 	// Outcome: confirmed_fixed (the endpoint answered and the check did not
 	// match), not_reproduced (no match, endpoint not proven checked),
 	// still_vulnerable, still_exposed_elsewhere (the finding's own endpoint did
@@ -297,6 +334,9 @@ func (h *FindingRetestHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, rt := range manual {
 		out.Data = append(out.Data, manualRetestResponse(rt))
+	}
+	if !h.attachVias(w, r, tenantID.String(), findingID.String(), out.Data[:len(list)], out.Data[len(list):]) {
+		return
 	}
 	// One history, newest first.
 	sort.SliceStable(out.Data, func(i, j int) bool { return out.Data[i].CreatedAt.After(out.Data[j].CreatedAt) })

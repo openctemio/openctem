@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -29,6 +30,16 @@ import (
 type RemediationTaskHandler struct {
 	service *remediationapp.TaskService
 	logger  *logger.Logger
+	labels  vialabel.Reader
+}
+
+// SetViaLabels wires the labels of tasks and timeline entries AI agents and
+// API keys made.
+func (h *RemediationTaskHandler) SetViaLabels(r vialabel.Reader) { h.labels = r }
+
+func (h *RemediationTaskHandler) attachTaskVias(w http.ResponseWriter, r *http.Request, page []RemediationTaskResponse) bool {
+	return attachVias(w, r, h.logger, h.labels, middleware.GetTenantID(r.Context()), vialabel.RecordRemediationTask, page,
+		func(t *RemediationTaskResponse) (string, **ViaResponse) { return t.ID, &t.Via })
 }
 
 // NewRemediationTaskHandler creates the handler.
@@ -61,8 +72,10 @@ type RemediationTaskResponse struct {
 	ClosedAt        *time.Time                `json:"closed_at,omitempty"`
 	Version         int                       `json:"version"`
 	CreatedBy       *string                   `json:"created_by,omitempty"`
-	CreatedAt       time.Time                 `json:"created_at"`
-	UpdatedAt       time.Time                 `json:"updated_at"`
+	// Via is the AI agent or API key that created the task; absent for a person.
+	Via       *ViaResponse `json:"via,omitempty"`
+	CreatedAt time.Time    `json:"created_at"`
+	UpdatedAt time.Time    `json:"updated_at"`
 }
 
 // RemediationTaskCountsResp are a task's member counters.
@@ -310,6 +323,9 @@ func (h *RemediationTaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	for _, t := range res.Data {
 		out = append(out, toRemediationTaskResp(t))
 	}
+	if !h.attachTaskVias(w, r, out) {
+		return
+	}
 	writeJSON(w, http.StatusOK, pagination.NewResult(out, res.Total, page))
 }
 
@@ -441,7 +457,11 @@ func (h *RemediationTaskHandler) Get(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toRemediationTaskResp(t))
+	one := []RemediationTaskResponse{toRemediationTaskResp(t)}
+	if !h.attachTaskVias(w, r, one) {
+		return
+	}
+	writeJSON(w, http.StatusOK, one[0])
 }
 
 // Update changes a task. Body: version (required) and any of title,
@@ -759,10 +779,12 @@ func (h *RemediationTaskHandler) ListMembers(w http.ResponseWriter, r *http.Requ
 
 // RemediationTaskEventResponse is one timeline entry.
 type RemediationTaskEventResponse struct {
-	ID        string         `json:"id"`
-	Kind      string         `json:"kind"`
-	ActorID   *string        `json:"actor_id,omitempty"`
-	ActorType string         `json:"actor_type"`
+	ID        string  `json:"id"`
+	Kind      string  `json:"kind"`
+	ActorID   *string `json:"actor_id,omitempty"`
+	ActorType string  `json:"actor_type"`
+	// Via is the AI agent or API key behind the entry; absent for a person.
+	Via       *ViaResponse   `json:"via,omitempty"`
 	Data      map[string]any `json:"data"`
 	CreatedAt time.Time      `json:"created_at"`
 }
@@ -800,6 +822,10 @@ func (h *RemediationTaskHandler) Timeline(w http.ResponseWriter, r *http.Request
 	for _, e := range res.Data {
 		out = append(out, RemediationTaskEventResponse{ID: e.ID.String(), Kind: e.Kind, ActorID: optIDStr(e.ActorID),
 			ActorType: e.ActorType, Data: e.Data, CreatedAt: e.CreatedAt})
+	}
+	if !attachVias(w, r, h.logger, h.labels, tid.String(), vialabel.RecordRemediationEvent, out,
+		func(e *RemediationTaskEventResponse) (string, **ViaResponse) { return e.ID, &e.Via }) {
+		return
 	}
 	writeJSON(w, http.StatusOK, pagination.NewResult(out, res.Total, page))
 }

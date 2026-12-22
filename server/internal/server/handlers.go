@@ -84,6 +84,7 @@ import (
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -176,6 +177,12 @@ func WireAssetLifecycleWorker(w *assetapp.AssetLifecycleWorker) {
 	if lastTenantHandler != nil {
 		lastTenantHandler.SetAssetLifecycleWorker(w)
 	}
+}
+
+// withRunLabels names the AI agent or API key behind a run.
+func withRunLabels(h *handler.ScanWorkflowHandler, labels vialabel.Reader) *handler.ScanWorkflowHandler {
+	h.SetViaLabels(labels)
+	return h
 }
 
 // withRunLog serves the run page's run log and the "was this us?" lookup.
@@ -763,6 +770,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}
+			h.SetViaLabels(repos.ViaLabel, svc.Vulnerability)
 			return h
 		}(),
 		FindingRetestCheck: handler.NewFindingRetestCheckHandler(svc.RetestCheck, log),
@@ -860,11 +868,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Tool:         handler.NewToolHandler(svc.Tool, v, log),
 		ToolCategory: handler.NewToolCategoryHandler(svc.ToolCategory, v, log),
 		Capability:   handler.NewCapabilityHandler(svc.Capability, v, log),
-		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope),
+		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetViaLabels(repos.ViaLabel),
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
-		ScanWorkflow: withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs),
+		ScanWorkflow: withRunLabels(withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs), repos.ViaLabel),
 
 		// Workflows
 		Workflow: handler.NewWorkflowHandler(svc.Workflow, v, log),
@@ -897,9 +905,13 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// Remediation Campaigns
 		RemediationCampaign: handler.NewRemediationCampaignHandler(svc.RemediationCampaign, log),
-		RemediationTask:     handler.NewRemediationTaskHandler(svc.RemediationTask, log),
-		Participation:       handler.NewParticipationHandler(svc.Participation, log),
-		RemediationSuggest:  handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
+		RemediationTask: func() *handler.RemediationTaskHandler {
+			h := handler.NewRemediationTaskHandler(svc.RemediationTask, log)
+			h.SetViaLabels(repos.ViaLabel)
+			return h
+		}(),
+		Participation:      handler.NewParticipationHandler(svc.Participation, log),
+		RemediationSuggest: handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
 
 		// Business Units
 		BusinessUnit: handler.NewBusinessUnitHandler(svc.BusinessUnit, log),
