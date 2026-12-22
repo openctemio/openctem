@@ -8,6 +8,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 )
 
@@ -191,7 +192,9 @@ func (s SessionTools) Call(ctx context.Context, name string, args json.RawMessag
 		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultDenied, true, 0)
 		return failedResult(*terr)
 	}
-	text, terr := s.h.execTool(ctx, tenantID, tool, args)
+	// Read-only at the database too: only the call runs in this context, not
+	// the audit entry or the conversation.
+	text, terr := s.h.execTool(aianalysis.WithAssist(ctx), tenantID, tool, args)
 	if terr != nil {
 		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultFailure, true, len(text))
 		return failedResult(*terr)

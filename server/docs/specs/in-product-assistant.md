@@ -200,7 +200,7 @@ links to its sources, and never learns anything they could not open themselves.
 | R1 | `TestAssistant_ToolsReadWhatTheirRESTTwinReturns`, `assistant_tools_parity_db_test.go` |
 | R2 | `TestAssistant_RightsAreReadBeforeEveryCall`, `TestAsk_AccessLostDuringTheRunHidesTheAnswer`, `TestRecheckSession` |
 | R3 | `TestSessionTools_RefusesDelegatedCredentials`, `assistant_handler_test.go` |
-| R4 | `TestSessionTools_OnlyReadTools`, `TestSessionTools_EveryReadToolIsClassed` |
+| R4 | `TestSessionTools_OnlyReadTools`, `TestSessionTools_EveryReadToolIsClassed`, `TestSessionTools_AToolCannotWriteToTheDatabase` |
 | R5 | `TestAssistant_AnswerStreamsAndReopens`, `TestAIAssistantRepository_DB` |
 | R6 | `TestConversation_ReopenChecksAccessAgain`, `TestAssistant_AnswerStreamsAndReopens` |
 | R7 | `TestAsk_CeilingDecidesWhatIsOffered`, `TestAsk_NamesAreMaskedOnTheWayOutAndBackInTheAnswer`, `TestAsk_MaskingUnavailableSendsNothing`, `TestSecretsAndEvidenceNeverLeave`, `TestSpec_R7_SecretInTheQuestion` |
