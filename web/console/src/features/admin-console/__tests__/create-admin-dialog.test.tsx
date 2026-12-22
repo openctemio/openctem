@@ -11,6 +11,11 @@ vi.mock('../api/use-admin-users', () => ({
   requestAdminPromotion: vi.fn(),
 }))
 
+const mail = vi.hoisted(() => ({ data: undefined as { enabled: boolean } | undefined }))
+vi.mock('../api/use-email-settings', () => ({
+  useEmailSettings: () => ({ data: mail.data }),
+}))
+
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -29,7 +34,10 @@ async function submitInvitation() {
 }
 
 describe('CreateAdminDialog', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mail.data = undefined
+  })
 
   it('tells the person to use an address with no account yet', async () => {
     const user = userEvent.setup()
@@ -126,5 +134,48 @@ describe('CreateAdminDialog', () => {
     await user.type(await screen.findByLabelText('Reason'), 'on-call')
     await user.click(screen.getByRole('button', { name: 'Promote existing account' }))
     expect(await screen.findByText(/turn on 2FA in their account first/)).toBeInTheDocument()
+  })
+
+  describe('promotion when the platform cannot send email', () => {
+    const hasAccount = () =>
+      vi
+        .mocked(provisionAdministrator)
+        .mockRejectedValue(
+          new AdminApiError('This email already has an account.', 409, 'EMAIL_HAS_ACCOUNT')
+        )
+
+    it('says it first, turns the button off and offers the two ways out', async () => {
+      mail.data = { enabled: false }
+      hasAccount()
+      await submitInvitation()
+      expect(await screen.findByText(/cannot send email/)).toBeInTheDocument()
+      expect(screen.getByText(/different address is needed/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Promote existing account' })).toBeDisabled()
+      expect(screen.getByRole('link', { name: 'Set up email' })).toHaveAttribute(
+        'href',
+        '/system/email'
+      )
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Use another address' }))
+      expect(await screen.findByLabelText('Email')).toHaveFocus()
+      expect(requestAdminPromotion).not.toHaveBeenCalled()
+    })
+
+    it('shows no warning and keeps the button on when email is set up', async () => {
+      mail.data = { enabled: true }
+      hasAccount()
+      await submitInvitation()
+      await screen.findByText('This email already has an account. Promote it instead?')
+      expect(screen.queryByText(/cannot send email/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Promote existing account' })).toBeEnabled()
+    })
+
+    it('shows what the chosen role can do, and that Read-only cannot configure SSO', async () => {
+      mail.data = { enabled: true }
+      hasAccount()
+      await submitInvitation()
+      expect(await screen.findByText(/View only/)).toBeInTheDocument()
+      expect(screen.getByText(/Read-only cannot set up SSO/)).toBeInTheDocument()
+    })
   })
 })
