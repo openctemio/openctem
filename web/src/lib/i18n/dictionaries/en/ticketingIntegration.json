@@ -104,6 +104,8 @@
   "ticketingIntegration.page.title": "Ticketing",
   "ticketingIntegration.provider.custom": "Custom",
   "ticketingIntegration.routing.add": "Add rule",
+  "ticketingIntegration.routing.assetGroups": "Asset groups",
+  "ticketingIntegration.routing.assetGroupsPlaceholder": "payments, web shop",
   "ticketingIntegration.routing.criticality": "Asset criticality",
   "ticketingIntegration.routing.criticalityPlaceholder": "critical, high",
   "ticketingIntegration.routing.description": "Route a finding's ticket to a project by matching its attributes. Rules are checked from the top; the first match wins, then the default project. Conditions are comma-separated and case-insensitive; leave a condition blank to match anything.",

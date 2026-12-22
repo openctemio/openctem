@@ -372,6 +372,16 @@ func (c *Client) GetIssueFields(ctx context.Context, issueKey string, fieldIDs [
 // CreateIssueFields creates an issue from a rendered field payload (project
 // and issue type are set here, by id).
 func (c *Client) CreateIssueFields(ctx context.Context, projectKey, issueTypeID string, fields map[string]any, marker *IssueMarker) (*CreateIssueResult, error) {
+	res, err := c.createIssueFieldsOnce(ctx, projectKey, issueTypeID, fields, marker)
+	if createMayHaveSucceeded(ctx, err) {
+		if found := c.reconcileCreate(ctx, marker); found != nil {
+			return found, nil
+		}
+	}
+	return res, err
+}
+
+func (c *Client) createIssueFieldsOnce(ctx context.Context, projectKey, issueTypeID string, fields map[string]any, marker *IssueMarker) (*CreateIssueResult, error) {
 	f := make(map[string]any, len(fields)+2)
 	for k, v := range fields {
 		f[k] = v

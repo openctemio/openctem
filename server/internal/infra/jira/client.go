@@ -11,12 +11,15 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
+
+// fieldSummary is the summary field of an issue.
+const fieldSummary = "summary"
 
 const maxResponseSize = 10 * 1024 * 1024 // 10MB
 
@@ -31,6 +34,11 @@ type Client struct {
 	email      string
 	apiToken   string
 	httpClient *http.Client
+	// searchMode remembers which issue search address this site serves.
+	searchMode atomic.Int32
+	// reconcileWait is the pause before each look-up after a create whose
+	// answer was lost (nil: the default).
+	reconcileWait []time.Duration
 }
 
 // NewClient creates a new Jira client.
@@ -150,27 +158,17 @@ func (c *Client) FindIssuesByMarker(ctx context.Context, objectID string) ([]Mar
 	if !markerObjectRe.MatchString(objectID) {
 		return nil, fmt.Errorf("invalid marker object id")
 	}
-	q := url.Values{}
 	// The label, or the reference line in the text of an issue created
 	// without labels. Either only nominates candidates: the caller trusts
 	// the marker property alone.
 	ref := MarkerLabel(objectID)
-	q.Set("jql", `(labels = "`+ref+`" OR text ~ "\"`+ref+`\"") ORDER BY created ASC`)
-	q.Set("fields", "summary")
-	q.Set("properties", MarkerProperty)
-	q.Set("maxResults", "10")
-	var out struct {
-		Issues []struct {
-			ID         string                     `json:"id"`
-			Key        string                     `json:"key"`
-			Properties map[string]json.RawMessage `json:"properties"`
-		} `json:"issues"`
-	}
-	if err := c.doJSON(ctx, http.MethodGet, "/rest/api/2/search?"+q.Encode(), nil, &out); err != nil {
+	jql := `(labels = "` + ref + `" OR text ~ "\"` + ref + `\"") ORDER BY created ASC`
+	hits, err := c.searchIssues(ctx, jql, []string{fieldSummary}, []string{MarkerProperty}, 10)
+	if err != nil {
 		return nil, err
 	}
-	issues := make([]MarkedIssue, 0, len(out.Issues))
-	for _, i := range out.Issues {
+	issues := make([]MarkedIssue, 0, len(hits))
+	for _, i := range hits {
 		mi := MarkedIssue{ID: i.ID, Key: i.Key, BrowseURL: c.baseURL + "/browse/" + i.Key}
 		if raw, ok := i.Properties[MarkerProperty]; ok {
 			_ = json.Unmarshal(raw, &mi.Marker)
@@ -190,6 +188,16 @@ type CreateIssueResult struct {
 
 // CreateIssue creates a new issue in Jira.
 func (c *Client) CreateIssue(ctx context.Context, input CreateIssueInput) (*CreateIssueResult, error) {
+	res, err := c.createIssueOnce(ctx, input)
+	if createMayHaveSucceeded(ctx, err) {
+		if found := c.reconcileCreate(ctx, input.Marker); found != nil {
+			return found, nil
+		}
+	}
+	return res, err
+}
+
+func (c *Client) createIssueOnce(ctx context.Context, input CreateIssueInput) (*CreateIssueResult, error) {
 	if input.IssueType == "" {
 		input.IssueType = "Bug"
 	}
@@ -525,9 +533,27 @@ type Issue struct {
 // issueKeyRe matches a Jira issue key such as SEC-42.
 var issueKeyRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]+-\d+$`)
 
-// SearchJQL builds the JQL for a picker query: an exact key when the text is
-// one, else a text search; quotes and backslashes are escaped.
-func SearchJQL(text string) string {
+// projectKeyRe is the shape of a project key.
+var projectKeyRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+
+// SearchJQL builds the JQL for a picker query, always limited to the given
+// projects (keys that are not project keys are dropped): an exact key when
+// the text is one, else a text search; quotes and backslashes are escaped.
+// With no usable project it is "": nothing is searched. The restriction
+// also keeps an empty text a bounded query, which the current search
+// address requires.
+func SearchJQL(text string, projects []string) string {
+	var keys []string
+	for _, p := range projects {
+		p = strings.ToUpper(strings.TrimSpace(p))
+		if projectKeyRe.MatchString(p) {
+			keys = append(keys, `"`+p+`"`)
+		}
+	}
+	if len(keys) == 0 {
+		return ""
+	}
+	scope := `project in (` + strings.Join(keys, ",") + `)`
 	text = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '
@@ -539,58 +565,30 @@ func SearchJQL(text string) string {
 	}
 	text = strings.TrimSpace(text)
 	if issueKeyRe.MatchString(strings.ToUpper(text)) {
-		return `key = "` + strings.ToUpper(text) + `"`
+		return scope + ` AND key = "` + strings.ToUpper(text) + `"`
 	}
 	esc := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text)
 	if esc == "" {
-		return `ORDER BY updated DESC`
+		return scope + ` ORDER BY updated DESC`
 	}
-	return `text ~ "` + esc + `" ORDER BY updated DESC`
+	return scope + ` AND text ~ "` + esc + `" ORDER BY updated DESC`
 }
 
-// SearchIssues searches issues the credentials can see (at most max).
-func (c *Client) SearchIssues(ctx context.Context, text string, max int) ([]Issue, error) {
+// SearchIssues searches the issues of the given projects (at most max).
+func (c *Client) SearchIssues(ctx context.Context, text string, projects []string, max int) ([]Issue, error) {
 	if max <= 0 || max > 50 {
 		max = 20
 	}
-	q := url.Values{}
-	q.Set("jql", SearchJQL(text))
-	q.Set("fields", "summary,issuetype,status")
-	q.Set("maxResults", strconv.Itoa(max))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/rest/api/2/search?"+q.Encode(), nil)
+	jql := SearchJQL(text, projects)
+	if jql == "" {
+		return nil, nil
+	}
+	hits, err := c.searchIssues(ctx, jql, []string{fieldSummary, "issuetype", "status"}, nil, max)
 	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
+		return nil, err
 	}
-	req.SetBasicAuth(c.email, c.apiToken)
-	req.Header.Set("Accept", "application/json")
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("jira api call: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := httpsec.ReadLimited(resp.Body, maxResponseSize)
-		return nil, httpsec.NewUpstreamStatusError(ctx, "jira", resp.StatusCode, body)
-	}
-	var out struct {
-		Issues []struct {
-			Key    string `json:"key"`
-			Fields struct {
-				Summary   string `json:"summary"`
-				IssueType struct {
-					Name string `json:"name"`
-				} `json:"issuetype"`
-				Status struct {
-					Name string `json:"name"`
-				} `json:"status"`
-			} `json:"fields"`
-		} `json:"issues"`
-	}
-	if err := httpsec.DecodeJSON(resp.Body, httpsec.MaxResponseBytes, &out); err != nil {
-		return nil, fmt.Errorf("parse response: %w", err)
-	}
-	issues := make([]Issue, 0, len(out.Issues))
-	for _, i := range out.Issues {
+	issues := make([]Issue, 0, len(hits))
+	for _, i := range hits {
 		issues = append(issues, Issue{
 			Key: i.Key, Summary: i.Fields.Summary, Type: i.Fields.IssueType.Name,
 			Status: i.Fields.Status.Name, BrowseURL: c.baseURL + "/browse/" + i.Key,

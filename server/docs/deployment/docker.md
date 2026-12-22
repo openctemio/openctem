@@ -120,7 +120,7 @@ checksum pass:
 v=vX.Y.Z u=https://github.com/openctemio/openctem/releases/download/$v
 curl -fsSLO "$u/openctem-compose-$v.tar.gz" -fsSLO "$u/checksums-sha256.txt" -fsSLO "$u/checksums-sha256.txt.sigstore.json" &&
 docker run --rm --read-only --cap-drop=ALL --tmpfs /tmp -e HOME=/tmp -v "$PWD:/w:ro" -w /w \
-  ghcr.io/sigstore/cosign/cosign:v3.1.3@sha256:9e5c2f2edc34351160407ca3416c61855bdf9403c3c5936e0f0be7fc261611b8 \
+  ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d \
   verify-blob checksums-sha256.txt --bundle checksums-sha256.txt.sigstore.json \
   --certificate-identity "https://github.com/openctemio/openctem/.github/workflows/release.yml@refs/tags/$v" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com &&

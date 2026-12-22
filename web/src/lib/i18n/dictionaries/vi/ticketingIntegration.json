@@ -104,6 +104,8 @@
   "ticketingIntegration.page.title": "Quản lý phiếu",
   "ticketingIntegration.provider.custom": "Tùy chỉnh",
   "ticketingIntegration.routing.add": "Thêm quy tắc",
+  "ticketingIntegration.routing.assetGroups": "Nhóm tài sản",
+  "ticketingIntegration.routing.assetGroupsPlaceholder": "payments, web shop",
   "ticketingIntegration.routing.criticality": "Mức độ quan trọng của tài sản",
   "ticketingIntegration.routing.criticalityPlaceholder": "critical, high",
   "ticketingIntegration.routing.description": "Định tuyến phiếu của một phát hiện tới một dự án theo thuộc tính của nó. Các quy tắc được kiểm tra từ trên xuống; quy tắc khớp đầu tiên được dùng, nếu không thì dùng dự án mặc định. Điều kiện cách nhau bằng dấu phẩy và không phân biệt hoa thường; để trống một điều kiện để khớp mọi giá trị.",

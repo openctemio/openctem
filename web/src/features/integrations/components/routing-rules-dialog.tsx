@@ -32,16 +32,24 @@ interface RuleDraft {
   scope: string
   criticality: string
   tag: string
+  assetGroup: string
+  /** The stored rule this draft was read from; absent for a new one. */
+  stored?: StoredRule
 }
 
-type StoredMatch = {
-  severity?: string[]
-  scope?: string[]
-  criticality?: string[]
-  tag?: string[]
-  asset_group?: string[]
-}
+/** The API accepts one value as text or several as a list. */
+type StoredValues = string | string[]
+type StoredMatch = Record<string, StoredValues>
 type StoredRule = { match?: StoredMatch; project_key?: string; issue_type?: string }
+
+/** Every condition of a rule, with the draft field that edits it. */
+const CONDITIONS = [
+  ['severity', 'severity'],
+  ['scope', 'scope'],
+  ['criticality', 'criticality'],
+  ['tag', 'tag'],
+  ['asset_group', 'assetGroup'],
+] as const
 
 function csvToArray(s: string): string[] {
   return s
@@ -50,8 +58,30 @@ function csvToArray(s: string): string[] {
     .filter(Boolean)
 }
 
-function arrayToCsv(a?: string[]): string {
-  return (a ?? []).join(', ')
+function arrayToCsv(a?: StoredValues): string {
+  return typeof a === 'string' ? a : (a ?? []).join(', ')
+}
+
+/**
+ * The rule to store for a draft. A condition the person did not change keeps
+ * its stored value, and one this dialog does not know is carried over: a rule
+ * that loses a condition matches more findings and sends their tickets to its
+ * project.
+ */
+function ruleFromDraft(draft: RuleDraft): StoredRule {
+  const match: StoredMatch = { ...draft.stored?.match }
+  for (const [condition, field] of CONDITIONS) {
+    if (draft[field] === arrayToCsv(match[condition])) continue
+    const values = csvToArray(draft[field])
+    if (values.length) match[condition] = values
+    else delete match[condition]
+  }
+  const rule: StoredRule = { ...draft.stored, project_key: draft.projectKey.trim() }
+  if (Object.keys(match).length) rule.match = match
+  else delete rule.match
+  if (draft.issueType.trim()) rule.issue_type = draft.issueType.trim()
+  else delete rule.issue_type
+  return rule
 }
 
 function getTicketingConfig(integration: Integration): Record<string, unknown> {
@@ -68,11 +98,21 @@ function draftsFromConfig(integration: Integration): RuleDraft[] {
     scope: arrayToCsv(r.match?.scope),
     criticality: arrayToCsv(r.match?.criticality),
     tag: arrayToCsv(r.match?.tag),
+    assetGroup: arrayToCsv(r.match?.asset_group),
+    stored: r,
   }))
 }
 
 function emptyDraft(): RuleDraft {
-  return { projectKey: '', issueType: '', severity: '', scope: '', criticality: '', tag: '' }
+  return {
+    projectKey: '',
+    issueType: '',
+    severity: '',
+    scope: '',
+    criticality: '',
+    tag: '',
+    assetGroup: '',
+  }
 }
 
 /** A suggested routing condition (the person picks the project). */
@@ -126,25 +166,8 @@ export function RoutingRulesDialog({
   }
 
   async function handleSave() {
-    // Drop rules with no destination project (they could never route). Build the
-    // stored shape, omitting empty match dimensions.
-    const routing: StoredRule[] = rules
-      .filter((r) => r.projectKey.trim() !== '')
-      .map((r) => {
-        const match: StoredMatch = {}
-        const severity = csvToArray(r.severity)
-        const scope = csvToArray(r.scope)
-        const criticality = csvToArray(r.criticality)
-        const tag = csvToArray(r.tag)
-        if (severity.length) match.severity = severity
-        if (scope.length) match.scope = scope
-        if (criticality.length) match.criticality = criticality
-        if (tag.length) match.tag = tag
-        const rule: StoredRule = { project_key: r.projectKey.trim() }
-        if (Object.keys(match).length) rule.match = match
-        if (r.issueType.trim()) rule.issue_type = r.issueType.trim()
-        return rule
-      })
+    // Drop rules with no destination project (they could never route).
+    const routing = rules.filter((r) => r.projectKey.trim() !== '').map(ruleFromDraft)
 
     try {
       const existingConfig = (integration.config as Record<string, unknown>) ?? {}
@@ -309,6 +332,20 @@ export function RoutingRulesDialog({
                       placeholder={t(
                         'ticketingIntegration.routing.tagsPlaceholder',
                         'pci, payments'
+                      )}
+                    />
+                  </div>
+                  <div className="col-span-2 space-y-1">
+                    <Label htmlFor={`group-${i}`}>
+                      {t('ticketingIntegration.routing.assetGroups', 'Asset groups')}
+                    </Label>
+                    <Input
+                      id={`group-${i}`}
+                      value={rule.assetGroup}
+                      onChange={(e) => updateRule(i, { assetGroup: e.target.value })}
+                      placeholder={t(
+                        'ticketingIntegration.routing.assetGroupsPlaceholder',
+                        'payments, web shop'
                       )}
                     />
                   </div>
