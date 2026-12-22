@@ -37,6 +37,10 @@ const (
 	easmAlertMaxIDsPerCall = 5000
 )
 
+// dueSoonNote is the history entry of the second announcement of an expiry. It
+// is also how the alerter knows that it already sent one.
+const dueSoonNote = "7 days or less left: the severity is now high."
+
 // easmDigestNamespace derives the digest's aggregate id from tenant and due
 // date, so one tenant has one pending digest per day.
 var easmDigestNamespace = uuid.MustParse("6f1c1f0e-9a4e-4f57-9c1e-2e5d8b7a3c41")

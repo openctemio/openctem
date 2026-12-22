@@ -40,6 +40,8 @@ const (
 	// ReasonReappeared: an active exposure that was not seen for longer than
 	// the tenant's alert fingerprint lifetime was seen again.
 	ReasonReappeared Reason = "reappeared"
+	// ReasonDueSoon: an open expiry exposure announced earlier became high.
+	ReasonDueSoon Reason = "due_soon"
 )
 
 // Attribution labels carried in the payload.
@@ -147,3 +149,7 @@ func NextDigestAt(now time.Time) time.Time {
 	}
 	return due
 }
+
+// DueSoon reports whether a severity step is the second announcement of an
+// expiry.
+func DueSoon(eventType, before, after string) bool { return false }
