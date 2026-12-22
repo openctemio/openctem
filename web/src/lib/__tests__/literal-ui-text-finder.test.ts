@@ -296,3 +296,50 @@ describe('literal UI text finder, objects with a text field', () => {
     expect(run(spread)).toEqual(['ITEMS'])
   })
 })
+
+describe('literal UI text finder, rows read for their other fields', () => {
+  const run = (src: string) => [...tableReferencesOutsideT('a.tsx', src, new Set(['ROLES']))]
+  it('proves a row of which only a non-text field is read', () => {
+    const src = `
+      const ROLES = { a: { label: 'Alpha', type: 'x' } }
+      export function f(role: 'a') { const r = ROLES[role]; return make(r.type) }
+    `
+    expect(run(src)).toEqual([])
+  })
+  it('does not prove an aliased list that is mapped to the screen', () => {
+    const src = `
+      const ROLES = [{ label: 'Alpha' }]
+      export const A = () => { const rows = ROLES; return <ul>{rows.map((r) => <li>{r.label}</li>)}</ul> }
+    `
+    expect(run(src)).toEqual(['ROLES'])
+  })
+})
+
+describe('literal UI text finder, helpers handed the translator', () => {
+  const lib = `
+    const KIND_TEXT = { a: 'Alpha' }
+    export function kindLabel(k: string, tr?: Tr) { return tr ? tr('k.' + k, KIND_TEXT[k]) : KIND_TEXT[k] }
+  `
+  it('proves a table when every caller hands its helper the translator', () => {
+    const user = `export const x = (t: T) => kindLabel('a', t)`
+    const shown = tablesShownRaw(
+      new Map([
+        ['lib.ts', lib],
+        ['user.ts', user],
+      ]),
+      new Set(['KIND_TEXT'])
+    )
+    expect([...shown]).toEqual([])
+  })
+  it('counts the table when a caller does not', () => {
+    const user = `export const x = () => <b>{kindLabel('a')}</b>`
+    const shown = tablesShownRaw(
+      new Map([
+        ['lib.ts', lib],
+        ['user.tsx', user],
+      ]),
+      new Set(['KIND_TEXT'])
+    )
+    expect([...shown]).toEqual(['KIND_TEXT'])
+  })
+})

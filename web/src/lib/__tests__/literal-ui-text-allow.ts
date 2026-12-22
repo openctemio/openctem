@@ -104,4 +104,19 @@ export const PROVEN_FALLBACK_TABLES: Readonly<Record<string, string>> = {
   'features/sensors/lib/pairing.ts#PAIRING_NOT_FOUND_MESSAGE':
     'pick(key, english) translates when the caller passes a translator, and the caller does',
   'features/sensors/lib/pairing.ts#INVALID_RANGES_MESSAGE': 'same: pick',
+  'features/sensors/components/sensor-install-flow.tsx#STEPS':
+    'StepList and installStepLabel pass every title and text through t(key, english)',
+  'features/sensors/components/sensor-install-snippets.tsx#FORMATS':
+    'a format with a labelKey is shown through t(labelKey); the others are product names (docker run, Compose, Helm, Env) shown as they are',
+}
+
+/**
+ * Files whose findings of one kind were read and are not shown as written
+ * (file#kind: how the screen text is made). A stale entry fails the ratchet test.
+ */
+export const PROVEN_TRANSLATED_KINDS: Readonly<Record<string, string>> = {
+  'features/auth/schemas/auth.schema.ts#validation':
+    'AUTH_VALIDATION_KEYS maps each message to a catalog key; the forms translate with translatingResolver',
+  'components/layout/breadcrumb-labels.ts#return':
+    'recordLabel is read together with recordLabelKey: breadcrumb-nav shows t(key, label)',
 }

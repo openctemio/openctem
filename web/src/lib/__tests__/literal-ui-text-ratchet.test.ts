@@ -22,7 +22,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PROVEN_FALLBACK_TABLES } from './literal-ui-text-allow'
+import { PROVEN_FALLBACK_TABLES, PROVEN_TRANSLATED_KINDS } from './literal-ui-text-allow'
 import { findLiteralUiText, tablesShownRaw, type LiteralFinding } from './literal-ui-text'
 import debt from './literal-ui-text-debt.json'
 
@@ -61,6 +61,7 @@ const PLAIN_TS_KINDS = new Set<LiteralFinding['kind']>([
  * fallback is not screen text and is left out.
  */
 const tableFindings = new Set<string>()
+const usedKinds = new Set<string>()
 function census(): Map<string, LiteralFinding[]> {
   const files = sources(SRC)
   const text = new Map(files.map((f) => [f, readFileSync(f, 'utf8')]))
@@ -98,7 +99,14 @@ function census(): Map<string, LiteralFinding[]> {
         !h.table ||
         (shown.has(h.table) && !(`${relative(SRC, file)}#${h.table}` in PROVEN_FALLBACK_TABLES))
     )
-    if (kept.length) out.set(relative(SRC, file), kept)
+    const rel = relative(SRC, file)
+    const shownKinds = kept.filter((h) => {
+      const key = `${rel}#${h.kind}`
+      if (!(key in PROVEN_TRANSLATED_KINDS)) return true
+      usedKinds.add(key)
+      return false
+    })
+    if (shownKinds.length) out.set(rel, shownKinds)
   }
   return out
 }
@@ -145,6 +153,11 @@ describe('literal UI text ratchet', () => {
   it('lists only proven fallback tables that still exist', () => {
     const stale = Object.keys(PROVEN_FALLBACK_TABLES).filter((k) => !tableFindings.has(k))
     expect(stale, 'remove from PROVEN_FALLBACK_TABLES in literal-ui-text-allow.ts').toEqual([])
+  })
+
+  it('lists only translated kinds that still exist', () => {
+    const stale = Object.keys(PROVEN_TRANSLATED_KINDS).filter((k) => !usedKinds.has(k))
+    expect(stale, 'remove from PROVEN_TRANSLATED_KINDS in literal-ui-text-allow.ts').toEqual([])
   })
 
   it('keeps the baseline tight (lower it when a file got cleaner)', () => {

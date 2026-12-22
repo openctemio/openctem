@@ -177,14 +177,21 @@ const bindNames = (name: ts.BindingName, into: Set<string>) => {
 const boundUses = (scope: ts.Node, bound: ReadonlySet<string>) => {
   let ok = true
   let reachedT = false
+  let onlyOtherFields = false
   const walk = (n: ts.Node) => {
     if (ts.isIdentifier(n) && bound.has(n.text) && !isBindingName(n)) {
       const p = n.parent
       const isName = ts.isPropertyAccessExpression(p) && p.name === n
+      const arrayMethod =
+        ts.isPropertyAccessExpression(p) && p.expression === n && ARRAY_METHODS.has(p.name.text)
       const otherField =
-        ts.isPropertyAccessExpression(p) && p.expression === n && !TEXT_PROPERTIES.has(p.name.text)
+        ts.isPropertyAccessExpression(p) &&
+        p.expression === n &&
+        !TEXT_PROPERTIES.has(p.name.text) &&
+        !arrayMethod
       const isKeyOfLiteral =
         (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && p.name === n
+      if (otherField) onlyOtherFields = true
       if (!isName && !otherField && !isKeyOfLiteral) {
         if (inTranslateCall(n)) reachedT = true
         else if (!(isTested(n) || (ts.isPropertyAccessExpression(p) && isTested(p)))) ok = false
@@ -193,9 +200,30 @@ const boundUses = (scope: ts.Node, bound: ReadonlySet<string>) => {
     ts.forEachChild(n, walk)
   }
   walk(scope)
-  return { ok, reachedT }
+  return { ok, reachedT, onlyOtherFields }
 }
 
+const ARRAY_METHODS = new Set([
+  'map',
+  'forEach',
+  'flatMap',
+  'find',
+  'some',
+  'every',
+  'reduce',
+  'filter',
+  'sort',
+  'slice',
+  'toSorted',
+  'at',
+  'join',
+  'entries',
+  'values',
+  'keys',
+])
+/** `label(x, t)`: the helper is handed the translator and translates what it reads. */
+const passesTranslator = (call: ts.CallExpression) =>
+  call.arguments.some((a) => ts.isIdentifier(a) && TRANSLATORS.has(a.text))
 const ELEMENT_KEEPERS = new Set(['filter', 'sort', 'slice', 'toSorted'])
 const ELEMENT_READERS = new Set(['map', 'forEach', 'flatMap', 'find', 'some', 'every', 'reduce'])
 
@@ -270,11 +298,11 @@ const reachesOnlyTranslation = (ref: ts.Node): boolean => {
   }
   collect(decl.name)
   const scope = decl.parent.parent.parent // VariableDeclarationList > VariableStatement > block
-  const { ok, reachedT } = boundUses(scope, bound)
+  const { ok, reachedT, onlyOtherFields } = boundUses(scope, bound)
   const exported =
     ts.isVariableStatement(decl.parent.parent) &&
     !!decl.parent.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
-  return ok && reachedT && !exported
+  return ok && (reachedT || onlyOtherFields) && !exported
 }
 
 /**
@@ -404,7 +432,11 @@ export function tablesShownRaw(
             wrapped = true
         }
         const called = ts.isCallExpression(p) && p.expression === n
-        if (!declares && !isKey && !(called && (wrapped || reachesOnlyTranslation(p))))
+        if (
+          !declares &&
+          !isKey &&
+          !(called && (wrapped || passesTranslator(p) || reachesOnlyTranslation(p)))
+        )
           rawHelpers.add(n.text)
       }
       ts.forEachChild(n, walk)
