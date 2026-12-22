@@ -216,6 +216,9 @@ func (s *Service) triggerLoadedScan(ctx context.Context, sc *scan.Scan, input Tr
 	// The tenant's excluded addresses are read once for the whole trigger
 	// (exclusion_memo.go), not once per job.
 	ctx = WithExclusionMemo(ctx, sc.TenantID)
+	if sc.SettingUnreadable("asset_selection") {
+		return nil, errSelectionUnreadable
+	}
 	if sc.SettingsUnreadable != "" {
 		// Never run with guessed settings: the stored ones did not decode.
 		return nil, fmt.Errorf("%w: this scan's saved step settings could not be read; open it, check its steps and save it again",
@@ -274,6 +277,12 @@ func (s *Service) triggerLoadedScan(ctx context.Context, sc *scan.Scan, input Tr
 		if err := s.refuseOwnerlessSchedule(ctx, sc); err != nil {
 			return nil, err
 		}
+	}
+	// The scan's rule, once for this run: the approval rules below and the
+	// dispatch read the same assets (asset_selection.go).
+	ctx, err := s.withSelection(ctx, sc)
+	if err != nil {
+		return nil, err
 	}
 
 	// Passive only: no run above passive without active scanning.
@@ -1616,6 +1625,9 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	if len(r.Expansion) > 0 {
 		runContext[RunContextKeyTargetExpansion] = r.Expansion
 	}
+	if r.Selection != nil {
+		runContext[RunContextKeySelection] = *r.Selection
+	}
 	if len(r.SelectorRoots) > 0 {
 		runContext[RunContextKeySelectorRoots] = r.SelectorRoots
 	}
@@ -1646,6 +1658,11 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	}
 	if len(r.Targets) == 0 {
 		msg := "This scan has no targets: it has no direct targets and its asset group(s) have no assets. Add assets to the group or targets to the scan."
+		if len(sc.Targets) == 0 && !sc.HasAssetGroup() && sc.AssetSelection == nil {
+			// Only a scan that lost its rule gets here: every save asks for a
+			// target. The rule itself is kept in the description.
+			msg = "This scan has no targets. If they were chosen by tag or filter, the rule was removed when an older version was installed; the scan's description keeps it. Edit the scan and choose its targets again."
+		}
 		if len(r.Warnings) > 0 {
 			msg += " (" + strings.Join(r.Warnings, "; ") + ")"
 		}

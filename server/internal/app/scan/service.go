@@ -184,6 +184,10 @@ type Service struct {
 	scopeSnapshots ScopeSnapshotRecorder
 	scanRepo       scan.Repository
 	ownerActivity  OwnerActivity
+	// selections resolves a scan's rule; selectionMarks keeps since when it
+	// has matched nothing (asset_selection.go).
+	selections     SelectionResolver
+	selectionMarks SelectionMarks
 	// ownerAdmins and ownerNotifier tell the administrators once when a
 	// scan is paused for want of an active owner (owner.go).
 	ownerAdmins    AdminDirectory
