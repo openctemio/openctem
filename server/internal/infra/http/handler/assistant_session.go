@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
@@ -27,7 +28,8 @@ type personSession struct {
 func newPersonSession(mcp *MCPHandler, router func() http.Handler, r *http.Request) *personSession {
 	read := personReader(router, r)
 	t := mcp.SessionTools(r)
-	t.extra = assistantRESTTools(read)
+	findings := mcp.sessionFindingTools()
+	t.extra = slices.Concat(findings, mcp.sessionAssetTools(findings[0]), assistantRESTTools(read))
 	return &personSession{tools: t, read: read}
 }
 

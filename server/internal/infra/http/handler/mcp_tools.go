@@ -291,6 +291,7 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"practice":{"type":"string","description":"comma list of aspm|infra|external|cloud|compliance|offensive|identity|runtime|other (the program that triages it); compliance = benchmark check results"},` +
 	`"exclude_practice":{"type":"string","description":"comma list of practices to leave out, e.g. compliance for vulnerabilities only"},` +
 	`"compliance_result":{"type":"string","description":"comma list of pass|fail|manual|not_applicable|error|unknown (benchmark check result)"},` +
+	`"informational":{"type":"boolean","description":"only informational findings (severity info or none), or false for none of them"},` +
 	`"search":{"type":"string","description":"free text over title, file, rule, CVE and asset name"},` +
 	`"asset_id":{"type":"string","description":"comma list of asset UUIDs"},` +
 	`"asset_type":{"type":"string","description":"comma list of asset types, e.g. domain,subdomain,repository"},` +
@@ -334,6 +335,7 @@ type findingListArgs struct {
 	CreatedBefore string   `json:"created_before"`
 	UpdatedAfter  string   `json:"updated_after"`
 	UpdatedBefore string   `json:"updated_before"`
+	Informational *bool    `json:"informational"`
 	Sort          string   `json:"sort"`
 	Page          int      `json:"page"`
 	Limit         int      `json:"limit"`
@@ -371,6 +373,9 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("sort", a.Sort)
 	if a.KEV != nil {
 		q.Set("is_in_kev", fmt.Sprint(*a.KEV))
+	}
+	if a.Informational != nil {
+		q.Set("informational", fmt.Sprint(*a.Informational))
 	}
 	if a.MinEPSS != nil {
 		if *a.MinEPSS < 0 || *a.MinEPSS > 1 {
@@ -422,6 +427,10 @@ func (h *MCPHandler) toolListFindings(ctx context.Context, tenantID string, raw 
 	if err := parseToolArgs(raw, &a); err != nil {
 		return nil, err
 	}
+	return h.listFindings(ctx, tenantID, a)
+}
+
+func (h *MCPHandler) listFindings(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
 	q, err := a.values()
 	if err != nil {
 		return nil, err
@@ -493,6 +502,18 @@ func (h *MCPHandler) findingAssetName(ctx context.Context, tenantID string, f *v
 }
 
 func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
+	return h.findingStats(ctx, tenantID, findingListArgs{})
+}
+
+func (h *MCPHandler) findingStats(ctx context.Context, tenantID string, a findingListArgs) (map[string]any, error) {
+	q, err := a.values()
+	if err != nil {
+		return nil, err
+	}
+	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
+	if err != nil {
+		return nil, filterInputError(err)
+	}
 	// The findings list's compiled filter as the connection's caller: the
 	// same WHERE as list_active_cves, so kev_open and the CVE list's
 	// open_kev_findings count the same findings.
@@ -502,7 +523,7 @@ func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ js
 	}
 	caller := mcpFilterCaller(ctx, tenantID)
 	caller.PentestAIAllowTLP = aiTLPs
-	stats, err := h.findings.GetFindingStatsBySpec(ctx, caller, &filterspec.Spec{})
+	stats, err := h.findings.GetFindingStatsBySpec(ctx, caller, spec)
 	if err != nil {
 		return nil, err
 	}

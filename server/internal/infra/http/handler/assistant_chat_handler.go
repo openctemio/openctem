@@ -129,6 +129,11 @@ type AssistantMessageResponse struct {
 	Status    string                      `json:"status" enums:"complete,partial,canceled,failed"`
 	// UncheckedNumbers: a number in the answer was not found in what it read.
 	UncheckedNumbers bool `json:"unchecked_numbers"`
+	// PartOfData: the answer covers only part of the data (more rows matched
+	// than were read).
+	PartOfData bool `json:"part_of_data"`
+	// LeftOut: findings the lists leave out by default were left out.
+	LeftOut bool `json:"left_out"`
 	// Hidden: the answer used something the person can no longer open.
 	Hidden bool `json:"hidden"`
 	// AI marks text written by a model; always true for an answer.
@@ -147,7 +152,7 @@ type AssistantConversationDetailResponse struct {
 func toAssistantMessage(m assistantapp.Message) AssistantMessageResponse {
 	out := AssistantMessageResponse{
 		ID: m.ID, Role: string(m.Role), Content: m.Content, Status: string(m.Status), UncheckedNumbers: m.UncheckedNumbers,
-		Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt,
+		PartOfData: m.PartOfData, LeftOut: m.LeftOut, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt,
 		Citations: make([]AssistantCitationResponse, 0, len(m.Citations)), Steps: make([]AssistantStepResponse, 0, len(m.Steps)),
 	}
 	for _, c := range m.Citations {

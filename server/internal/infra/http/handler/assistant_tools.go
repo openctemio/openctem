@@ -104,15 +104,22 @@ type SessionTools struct {
 	h *MCPHandler
 	r *http.Request
 	// extra are read tools only the person's session has
-	// (assistant_rest_tools.go).
+	// (assistant_rest_tools.go), or that take the place of the registry's
+	// tool of the same name (assistant_finding_tools.go,
+	// assistant_asset_tools.go).
 	extra []mcpTool
 }
 
 // each calls f with every tool of the registry and the session's own, until f
 // returns false.
 func (s SessionTools) each(f func(*mcpTool) bool) {
-	for _, list := range [][]mcpTool{s.h.tools, s.extra} {
+	seen := map[string]bool{}
+	for _, list := range [][]mcpTool{s.extra, s.h.tools} {
 		for i := range list {
+			if seen[list[i].Name] {
+				continue
+			}
+			seen[list[i].Name] = true
 			if !f(&list[i]) {
 				return
 			}

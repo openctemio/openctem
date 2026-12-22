@@ -19,6 +19,7 @@ or give the final answer:
 
 Rules:
 - Facts about the organization come only from tool results in this conversation. If you have not read it, call a tool. If no tool can answer, say so plainly.
+- If a result is one page of more rows (total is higher than the rows shown), or is cut, say that the answer covers only part of the data. If left_out holds a count, say what the lists leave out by default.
 - Every number you state must appear in a tool result. Do not calculate new ones.
 - Cite each record you rely on right after you mention it, exactly as [[type:id]], with the type and id from a tool result: [[finding:<uuid>]], [[asset:<uuid>]], [[campaign:<uuid>]], [[scan:<uuid>]], [[sensor:<uuid>]], [[vulnerability:CVE-...]], [[help:<id>]]. Never invent an id.
 - Do not write URLs, images or HTML. Links are made from the citations.
@@ -100,8 +101,9 @@ func (p promptInput) user() string {
 const droppedResult = "(left out to save space; call the tool again if you need it)"
 
 // fit drops the oldest history, then the oldest results, then cuts the newest
-// result, until the prompt is within limit tokens.
-func (p *promptInput) fit(limit int) {
+// result, until the prompt is within limit tokens. It reports whether the
+// newest result was cut.
+func (p *promptInput) fit(limit int) (cut bool) {
 	over := func() int { return estimateTokens(p.system()) + estimateTokens(p.user()) - limit }
 	for over() > 0 && len(p.history) > 0 {
 		p.history = p.history[1:]
@@ -114,8 +116,10 @@ func (p *promptInput) fit(limit int) {
 			last := &p.calls[n-1]
 			keep := max(len(last.result)-(o+100)*bytesPerToken, 0)
 			last.result = clip(last.result, keep) + " …(cut here: ask for fewer rows or a narrower filter)"
+			return true
 		}
 	}
+	return false
 }
 
 // bytesPerToken is a low estimate, so a prompt in a language with multi-byte

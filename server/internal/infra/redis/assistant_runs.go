@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -67,13 +66,12 @@ var (
 )
 
 // Take counts one question of the person (0 = no limit on that window).
-func (s *AssistantRunStore) Take(ctx context.Context, tenantID, userID string, hourly, daily int) (bool, time.Duration, error) {
+func (s *AssistantRunStore) Take(ctx context.Context, tenantID, userID, id string, hourly, daily int) (bool, time.Duration, error) {
 	if hourly <= 0 && daily <= 0 {
 		return true, 0, nil
 	}
-	base := "assistant:asked:{" + tenantID + ":" + userID + "}"
-	res, err := assistantTake.Run(ctx, s.client.Client(), []string{base + ":h", base + ":d"},
-		time.Now().UnixMilli(), time.Hour.Milliseconds(), hourly, (24 * time.Hour).Milliseconds(), daily, uuid.NewString()).Int64Slice()
+	res, err := assistantTake.Run(ctx, s.client.Client(), assistantAskedKeys(tenantID, userID),
+		time.Now().UnixMilli(), time.Hour.Milliseconds(), hourly, (24 * time.Hour).Milliseconds(), daily, id).Int64Slice()
 	if err != nil {
 		return false, 0, err
 	}
@@ -81,6 +79,21 @@ func (s *AssistantRunStore) Take(ctx context.Context, tenantID, userID string, h
 		return false, 0, errors.New("assistant: unexpected answer from the question counter")
 	}
 	return res[0] == 1, time.Duration(res[1]) * time.Millisecond, nil
+}
+
+func assistantAskedKeys(tenantID, userID string) []string {
+	base := "assistant:asked:{" + tenantID + ":" + userID + "}"
+	return []string{base + ":h", base + ":d"}
+}
+
+// GiveBack uncounts one question.
+func (s *AssistantRunStore) GiveBack(ctx context.Context, tenantID, userID, id string) error {
+	for _, key := range assistantAskedKeys(tenantID, userID) {
+		if err := s.client.Client().ZRem(ctx, key, id).Err(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func assistantRunKeys(conversationID string) []string {

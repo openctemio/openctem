@@ -153,6 +153,9 @@ func canonicalNumber(n string) string {
 type prepared struct {
 	text string // masked JSON
 	rows int    // records or total the result reports, for the progress line
+	// part: more rows match than the result holds. leftOut: the lists' default
+	// left findings out of it.
+	part, leftOut bool
 }
 
 // prepareResult drops, remembers and masks one result.
@@ -171,7 +174,7 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 		return prepared{}, err
 	}
 	s.addNumbers(string(kept))
-	rows := countRows(v)
+	rows, part, leftOut := countRows(v), isPart(v), leftOutByDefault(v)
 	if tool.Class != aipolicy.ClassPublic {
 		mask := m.MaskText
 		if restrictedOK {
@@ -184,7 +187,7 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 	if err != nil {
 		return prepared{}, err
 	}
-	return prepared{text: string(masked), rows: rows}, nil
+	return prepared{text: string(masked), rows: rows, part: part, leftOut: leftOut}, nil
 }
 
 func marshal(v any) ([]byte, error) {
@@ -289,6 +292,72 @@ func countRows(v any) int {
 	}
 	walk(v, 0)
 	return best
+}
+
+// isPart reports a result that holds only some of the matching rows: a total
+// above the rows listed, a capped total, or a section with more.
+func isPart(v any) bool {
+	root, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	if root["total_capped"] == true {
+		return true
+	}
+	if total, ok := asNumber(root["total"]); ok && hasList(root["untrusted_data"]) && total > float64(countRows(v)) {
+		return true
+	}
+	return hasMore(v, 0)
+}
+
+func hasList(v any) bool {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	for _, x := range m {
+		if _, ok := x.([]any); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func hasMore(v any, depth int) bool {
+	m, ok := v.(map[string]any)
+	if !ok || depth > 3 {
+		return false
+	}
+	for k, x := range m {
+		if (k == "more" && x == true) || hasMore(x, depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
+func asNumber(v any) (float64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	return f, err == nil
+}
+
+// leftOutField names what a findings read left out by the lists' default, by
+// kind and count.
+const leftOutField = "left_out"
+
+func leftOutByDefault(v any) bool {
+	root, _ := v.(map[string]any)
+	counts, _ := root[leftOutField].(map[string]any)
+	for _, c := range counts {
+		if n, ok := asNumber(c); ok && n > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func mapStrings(v any, f func(string) string) any {

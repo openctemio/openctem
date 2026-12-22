@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 )
@@ -10,10 +11,15 @@ import (
 // instance): the same rules, kept in memory.
 type MemoryRuns struct {
 	mu       sync.Mutex
-	asked    map[string][]time.Time
+	asked    map[string][]memoryQuestion
 	running  map[string]memoryRun
 	canceled map[string]string
 	now      func() time.Time
+}
+
+type memoryQuestion struct {
+	id string
+	at time.Time
 }
 
 type memoryRun struct {
@@ -23,27 +29,27 @@ type memoryRun struct {
 
 // NewMemoryRuns returns an empty store.
 func NewMemoryRuns() *MemoryRuns {
-	return &MemoryRuns{asked: map[string][]time.Time{}, running: map[string]memoryRun{}, canceled: map[string]string{}, now: time.Now}
+	return &MemoryRuns{asked: map[string][]memoryQuestion{}, running: map[string]memoryRun{}, canceled: map[string]string{}, now: time.Now}
 }
 
 // Take counts one question.
-func (m *MemoryRuns) Take(_ context.Context, tenantID, userID string, hourly, daily int) (bool, time.Duration, error) {
+func (m *MemoryRuns) Take(_ context.Context, tenantID, userID, id string, hourly, daily int) (bool, time.Duration, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now, key := m.now(), tenantID+"/"+userID
 	kept := m.asked[key][:0]
-	for _, t := range m.asked[key] {
-		if now.Sub(t) < 24*time.Hour {
-			kept = append(kept, t)
+	for _, q := range m.asked[key] {
+		if now.Sub(q.at) < 24*time.Hour {
+			kept = append(kept, q)
 		}
 	}
 	m.asked[key] = kept
 	var wait time.Duration
 	check := func(window time.Duration, limit int) {
 		var in []time.Time
-		for _, t := range kept {
-			if now.Sub(t) < window {
-				in = append(in, t)
+		for _, q := range kept {
+			if now.Sub(q.at) < window {
+				in = append(in, q.at)
 			}
 		}
 		if limit > 0 && len(in) >= limit {
@@ -55,8 +61,17 @@ func (m *MemoryRuns) Take(_ context.Context, tenantID, userID string, hourly, da
 	if wait > 0 {
 		return false, wait, nil
 	}
-	m.asked[key] = append(kept, now)
+	m.asked[key] = append(kept, memoryQuestion{id: id, at: now})
 	return true, 0, nil
+}
+
+// GiveBack uncounts one question.
+func (m *MemoryRuns) GiveBack(_ context.Context, tenantID, userID, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := tenantID + "/" + userID
+	m.asked[key] = slices.DeleteFunc(m.asked[key], func(q memoryQuestion) bool { return q.id == id })
+	return nil
 }
 
 // Start claims the conversation for runID.

@@ -308,6 +308,44 @@ func TestAssistant_ToolsReadWhatTheirRESTTwinReturns(t *testing.T) {
 	}
 }
 
+// R1: each part of an asset is a read of its own, with that read's permission,
+// data scope and defaults; the scope check follows its module.
+func TestAssistant_AssetPartsAndScopeCheck(t *testing.T) {
+	r := newAssistantRig(t)
+	result := func(who, tool string, args map[string]any) string {
+		t.Helper()
+		r.model.script(callTool(tool, args), answerWith("ok"))
+		r.ask(who, r.start(who), "q")
+		p := r.model.prompts()
+		return p[1][strings.LastIndex(p[1], "\nResult: "):]
+	}
+	asset := map[string]any{"asset_id": r.assetIn}
+	if out := result("member", "get_asset", asset); !strings.Contains(out, r.findingIn) || !strings.Contains(out, `"coverage"`) {
+		t.Errorf("the whole asset: %.900s", out)
+	}
+	if out := result("narrow", "get_asset", asset); strings.Contains(out, r.findingIn) || !strings.Contains(out, `"findings":{"error":"permission_denied"}`) ||
+		!strings.Contains(out, `"coverage"`) {
+		t.Errorf("a person who may read assets only: %.900s", out)
+	}
+	if out := result("member", "get_asset", map[string]any{"asset_id": r.assetIn, "sections": []string{"findings"}}); !strings.Contains(out, r.findingIn) ||
+		strings.Contains(out, `"overview"`) {
+		t.Errorf("one part: %.900s", out)
+	}
+	if out := result("member", "search_assets", map[string]any{"cve": "CVE-2024-3400"}); !strings.Contains(out, "unknown argument") {
+		t.Errorf("a parameter the tool does not have: %.300s", out)
+	}
+	scope := map[string]any{"target": "xo.example.com"}
+	if out := result("admin", "check_scope", scope); !strings.Contains(out, `"decision"`) {
+		t.Errorf("scope check: %.300s", out)
+	}
+	r.exec(`INSERT INTO tenant_modules (tenant_id, module_id, is_enabled) VALUES ($1, 'scope_config', false)
+		ON CONFLICT (tenant_id, module_id) DO UPDATE SET is_enabled = false`, r.tenantA.String())
+	r.handlers.ModuleGate.Invalidate(r.tenantA.String())
+	if out := result("admin", "check_scope", scope); !strings.Contains(out, "no such tool") {
+		t.Errorf("scope check with its module off: %.300s", out)
+	}
+}
+
 // A right removed between two tool calls of one answer refuses the next call.
 func TestAssistant_RightsAreReadBeforeEveryCall(t *testing.T) {
 	r := newAssistantRig(t)

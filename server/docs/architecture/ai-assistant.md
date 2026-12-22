@@ -97,6 +97,10 @@ and an unchecked link or citation must never appear, not even for a moment.
   counts as `internal` while the provider is not the organization's own.
 - Results without raw evidence, requests and responses, code and the pentest
   write-up, unless the ceiling is `restricted`; never a secret.
+- Findings as the Findings page shows them by default (open, no compliance
+  checks, informational ones by the page's rule), with the count of what that
+  default left out. Nothing outside the person's data scope is counted.
+- The question with any secret in it masked, before it is stored as well.
 - Names, hosts, addresses and e-mail addresses masked under the organization's
   masking policy with a key made for this answer; the real values go back in
   on the platform. If the policy cannot be read, nothing is sent. A name in the
@@ -113,6 +117,8 @@ and an unchecked link or citation must never appear, not even for a moment.
   text.
 - Every number must appear in a result or the question; otherwise the answer
   is marked (`unchecked_numbers`).
+- When a read held only part of what matches, or the lists' default left
+  findings out, the answer is marked (`part_of_data`, `left_out`).
 - A record the text names without citing is added to the citations.
 - The person must still be able to open every cited record and run every tool
   used; otherwise the answer is not shown (`access_changed`).
@@ -124,7 +130,7 @@ and an unchecked link or citation must never appear, not even for a moment.
 | Tool calls in one answer | 6 |
 | One model call | 60 seconds, 24,000 input tokens |
 | One answer | 120 seconds, 120,000 tokens |
-| Questions of one person | the organization's hourly and daily limits |
+| Questions of one person | the organization's hourly and daily limits; a question the provider failed is given back |
 | Answers of one conversation | one at a time (409 `ASSISTANT_ANSWER_RUNNING`) |
 | Answers open on one API instance | 3 a person, 100 in all |
 | Tokens of the organization | the monthly AI budget, checked before each call |
@@ -134,7 +140,8 @@ Redis). If the counter cannot be read the question is refused (503).
 
 An answer stops when the person closes the request, or from any tab with
 `POST .../cancel`. It is stored as `canceled`; at the time or step limit as
-`partial`, with the records read so far.
+`partial`, with the records read so far. If the provider fails or is still
+silent at the time limit it is stored as `failed`.
 
 ### Reopening a conversation
 

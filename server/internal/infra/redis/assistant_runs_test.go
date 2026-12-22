@@ -20,9 +20,11 @@ func TestAssistantRunStore(t *testing.T) {
 	ctx := context.Background()
 	tenant, user, other := shared.NewID().String(), shared.NewID().String(), shared.NewID().String()
 
+	ids := map[string]string{}
+	last := func(u string) string { ids[u] = shared.NewID().String(); return ids[u] }
 	take := func(u string, hourly, daily int) (bool, time.Duration) {
 		t.Helper()
-		ok, retry, err := s.Take(ctx, tenant, u, hourly, daily)
+		ok, retry, err := s.Take(ctx, tenant, u, last(u), hourly, daily)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,6 +49,13 @@ func TestAssistantRunStore(t *testing.T) {
 	}
 	if ok, _ := take(other, 1, 1); !ok {
 		t.Fatal("another person has their own limit")
+	}
+
+	if err := s.GiveBack(ctx, tenant, other, ids[other]); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := take(other, 1, 1); !ok {
+		t.Fatal("a question given back must not count")
 	}
 
 	conv := shared.NewID().String()

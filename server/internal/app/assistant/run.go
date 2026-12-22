@@ -99,7 +99,7 @@ func (s *Service) Begin(ctx context.Context, in AskInput, sess Session) (*Run, e
 	}
 	// Counted last, so a refused question never uses up the limit. A counter
 	// that cannot be read refuses: the limit is what bounds the cost.
-	allowed, retry, err := s.d.Runs.Take(ctx, in.Caller.TenantID, in.Caller.UserID, set.HourlyLimit, set.DailyLimit)
+	allowed, retry, err := s.d.Runs.Take(ctx, in.Caller.TenantID, in.Caller.UserID, r.id, set.HourlyLimit, set.DailyLimit)
 	switch {
 	case err != nil:
 		r.end(ctx)
@@ -120,6 +120,16 @@ func (r *Run) end(ctx context.Context) {
 	r.release()
 }
 
+// giveBack uncounts a question the AI provider failed: the person got nothing
+// for it. The tokens it used still count toward the organization's budget.
+func (r *Run) giveBack(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := r.s.d.Runs.GiveBack(ctx, r.in.Caller.TenantID, r.in.Caller.UserID, r.id); err != nil {
+		r.s.d.Log.Warn("assistant: give a question back", "error", logger.SanitizeError(err))
+	}
+}
+
 // outcome is how the loop ended.
 type outcome struct {
 	status   assistantdom.Status
@@ -132,6 +142,8 @@ type outcome struct {
 	prompt   int
 	reply    int
 	sent     string
+	// providerFailed: the AI provider failed or did not answer in time.
+	providerFailed bool
 }
 
 // Execute writes the answer and stores it, whatever way it ends. emit gets
@@ -172,6 +184,9 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 	if r.set.KeepPrompts && out.sent != "" {
 		p := clip(out.sent, maxPromptBytes)
 		answer.SentPrompt = &p
+	}
+	if out.providerFailed {
+		r.giveBack(ctx)
 	}
 	metrics.AssistantQuestionsTotal.WithLabelValues(string(out.status)).Inc()
 	if out.answer.uncheckedNumbers {
@@ -290,11 +305,20 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		for _, e := range history {
 			in.history = append(in.history, exchange{question: masker.MaskText(e.question), answer: masker.MaskText(defuse(e.answer))})
 		}
-		in.fit(maxCallTokens)
+		if in.fit(maxCallTokens) {
+			// The newest result did not fit whole.
+			out.steps[len(out.steps)-1].Part = true
+		}
 
 		reply, err := r.complete(ctx, provider, in, &out)
 		if err != nil {
-			return stop(assistantdom.StatusFailed, providerReason(err))
+			reason := providerReason(err)
+			o := stop(assistantdom.StatusFailed, reason)
+			if o.status != assistantdom.StatusCanceled && reason == EndProvider {
+				// A run that ran out of time here was waiting for the provider.
+				o.status, o.answer, o.providerFailed = assistantdom.StatusFailed, checked{}, true
+			}
+			return o
 		}
 		t, err := parseTurn(reply)
 		if err != nil || (in.last && t.Answer == nil) {
@@ -398,7 +422,7 @@ func (r *Run) callTool(ctx context.Context, t turn, tools []Tool, limit aipolicy
 	if err != nil {
 		return refuse("internal_error", "the result could not be read"), ""
 	}
-	out.steps = append(out.steps, assistantdom.Step{Tool: tool.Name})
+	out.steps = append(out.steps, assistantdom.Step{Tool: tool.Name, Part: p.part, LeftOut: p.leftOut})
 	emit(Progress{Tool: tool.Name, Rows: p.rows})
 	return call{name: tool.Name, args: clip(masker.MaskText(string(args)), 1000), result: p.text}, ""
 }

@@ -71,6 +71,10 @@ type Step struct {
 	Tool  string         `json:"tool"`
 	Args  map[string]any `json:"args,omitempty"`
 	Error string         `json:"error,omitempty"`
+	// Part: the call returned only part of what matches (a page, or cut).
+	Part bool `json:"part,omitempty"`
+	// LeftOut: the lists' default left findings out of the result.
+	LeftOut bool `json:"left_out,omitempty"`
 }
 
 // Conversation is one person's conversation.

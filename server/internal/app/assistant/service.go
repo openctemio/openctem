@@ -16,6 +16,7 @@ import (
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Limits of one question.
@@ -98,10 +99,12 @@ type Budget interface {
 
 // RunStore counts questions and tracks running answers across instances.
 type RunStore interface {
-	// Take counts one question of the person against both limits (0 =
+	// Take counts question id of the person against both limits (0 =
 	// unlimited). Not allowed: nothing is counted and retry says when to ask
 	// again.
-	Take(ctx context.Context, tenantID, userID string, hourly, daily int) (ok bool, retry time.Duration, err error)
+	Take(ctx context.Context, tenantID, userID, id string, hourly, daily int) (ok bool, retry time.Duration, err error)
+	// GiveBack uncounts question id: the AI provider failed it.
+	GiveBack(ctx context.Context, tenantID, userID, id string) error
 	// Start claims the conversation for runID; false when another run holds it.
 	Start(ctx context.Context, conversationID, runID string, ttl time.Duration) (bool, error)
 	// Cancel asks the conversation's running answer to stop.
@@ -250,7 +253,8 @@ func (s *Service) StartConversation(ctx context.Context, c Caller, question stri
 	if err != nil {
 		return nil, err
 	}
-	if _, err := cleanQuestion(question); err != nil {
+	question, err = cleanQuestion(question)
+	if err != nil {
 		return nil, err
 	}
 	set, err := s.ready(ctx, c.TenantID)
@@ -280,7 +284,9 @@ func cleanQuestion(q string) (string, error) {
 	if utf8.RuneCountInString(q) > MaxQuestionRunes {
 		return "", fmt.Errorf("%w: a question is at most %d characters", shared.ErrValidation, MaxQuestionRunes)
 	}
-	return q, nil
+	// A secret somebody pastes is masked here, before the question is stored,
+	// used as the title or sent.
+	return safetext.RedactSecrets(q), nil
 }
 
 // Cancel asks the running answer of the caller's conversation to stop. It is

@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -54,6 +55,8 @@ func toMessage(m *assistantdom.Message) Message {
 	return Message{
 		ID: m.ID.String(), Role: m.Role, Content: m.Content, Steps: m.Steps, Status: m.Status,
 		UncheckedNumbers: m.UncheckedNumbers, Model: m.Model, CreatedAt: m.CreatedAt,
+		PartOfData: slices.ContainsFunc(m.Steps, func(s assistantdom.Step) bool { return s.Part }),
+		LeftOut:    slices.ContainsFunc(m.Steps, func(s assistantdom.Step) bool { return s.LeftOut }),
 	}
 }
 
