@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -23,8 +24,23 @@ type receiptFixture struct {
 func newReceiptFixture(t *testing.T) *receiptFixture {
 	t.Helper()
 	db := openSensorDB(t)
+	return newReceiptFixtureIn(t, db, seedTestTenant(context.Background(), t, db))
+}
+
+// newBulkReceiptFixture is newReceiptFixture in a database of the test's own,
+// for a test that stores tens of thousands of rows: removing them again takes
+// longer than the API role's statement limit, and what stays behind slows the
+// tests after it. The database is dropped when the test ends.
+func newBulkReceiptFixture(t *testing.T) *receiptFixture {
+	t.Helper()
+	db, tenant := testdb.PrivateDatabase(t, "bulk_receipts", "../../../migrations"), shared.NewID()
+	mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES ($1, 'bulk', 'bulk')`, tenant.String())
+	return newReceiptFixtureIn(t, db, tenant)
+}
+
+func newReceiptFixtureIn(t *testing.T, db *sql.DB, tenant shared.ID) *receiptFixture {
+	t.Helper()
 	ctx := context.Background()
-	tenant := seedTestTenant(ctx, t, db)
 	return &receiptFixture{t: t, ctx: ctx, db: db, repo: NewIngestReceiptRepository(&DB{DB: db}),
 		tenant: tenant, asset: seedTestAsset(ctx, t, db, tenant)}
 }
