@@ -499,3 +499,71 @@ func TestAssistant_CancelAndLimits(t *testing.T) {
 		}
 	})
 }
+
+// A campaign whose lead turned AI off, or above the organization's TLP limit,
+// never reaches the model, for a member of that campaign too.
+func TestAssistant_RestrictedCampaignsAreNeverSent(t *testing.T) {
+	r := newAssistantRig(t)
+	campaign := func(col, value string) string {
+		id, name, finding := r.uid(), xoName("campaign"), r.uid()
+		r.exec(`INSERT INTO pentest_campaigns (id, tenant_id, name, `+col+`) VALUES ($1, $2, $3, $4)`, id, r.tenantA.String(), name, value)
+		r.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'lead')`,
+			r.tenantA.String(), id, r.userA.String())
+		r.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint, pentest_campaign_id)
+			VALUES ($1::uuid, $2, $3, 'pentest', 'manual', $4, 'critical', 'confirmed', $1::text, $5)`,
+			finding, r.tenantA.String(), r.assetIn, xoName("pentest"), id)
+		return finding
+	}
+	open := campaign("tlp", "amber")
+	for name, hidden := range map[string]string{"AI off": campaign("ai_assistants_disabled", "true"), "TLP red": campaign("tlp", "red")} {
+		t.Run(name, func(t *testing.T) {
+			r.t = t
+			r.model.script(callTool("list_findings", map[string]any{"limit": 100}), callTool("get_finding", map[string]any{"finding_id": hidden}))
+			r.ask("admin", r.start("admin"), "q")
+			p := r.model.prompts()
+			if len(p) < 3 {
+				t.Fatalf("%d model calls", len(p))
+			}
+			if !strings.Contains(p[1], open) {
+				t.Error("control: a campaign AI may read is missing")
+			}
+			if strings.Contains(p[1], hidden) {
+				t.Error("the list sent a restricted finding")
+			}
+			if last := p[2][strings.LastIndex(p[2], "\nResult: "):]; strings.Contains(last, xoMarker) || !strings.Contains(last, "campaign_restricted") {
+				t.Errorf("read by id: %.300s", last)
+			}
+		})
+	}
+}
+
+// The audit trail names the person, the tools and the outcome, never the
+// question, the answer or what was read.
+func TestAssistant_AuditHoldsNoContent(t *testing.T) {
+	r := newAssistantRig(t)
+	r.model.script(callTool("search_assets", map[string]any{"query": "search-text-7431"}), callTool("list_findings", nil), answerWith("answer-text-7431"))
+	r.ask("member", r.start("member"), "question-text-7431")
+	rows, err := r.db.QueryContext(context.Background(), `SELECT action, l::text FROM audit_logs l WHERE tenant_id = $1 AND actor_id = $2 AND action LIKE 'assistant.%'`,
+		r.tenantA.String(), r.users["member"].String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]int{}
+	for rows.Next() {
+		var action, row string
+		if err := rows.Scan(&action, &row); err != nil {
+			t.Fatal(err)
+		}
+		seen[action]++
+		if strings.Contains(row, "text-7431") || strings.Contains(row, xoMarker) {
+			t.Errorf("%s holds content: %s", action, row)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if seen["assistant.question_asked"] != 1 || seen["assistant.tool_called"] != 2 {
+		t.Fatalf("audit rows %v", seen)
+	}
+}
