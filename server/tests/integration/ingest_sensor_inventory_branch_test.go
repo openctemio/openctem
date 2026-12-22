@@ -37,7 +37,7 @@ func newSensorInventoryEnv(t *testing.T) *sensorInventoryEnv {
 func (e *sensorInventoryEnv) sensorTenant() v2Tenant {
 	e.t.Helper()
 	tn := e.rig.newTenant("trivy")
-	_, err := e.pdb.Exec(`UPDATE tenants SET settings = (SELECT settings FROM tenants WHERE id = $2) WHERE id = $1`,
+	_, err := e.pdb.ExecContext(context.Background(), `UPDATE tenants SET settings = (SELECT settings FROM tenants WHERE id = $2) WHERE id = $1`,
 		tn.tenant.String(), e.tenant("sensor-inv", true).String())
 	require.NoError(e.t, err)
 	return tn
@@ -54,7 +54,7 @@ func (e *sensorInventoryEnv) report(tn v2Tenant, br *ctis.BranchInfo, version st
 func (e *sensorInventoryEnv) repoID(tn v2Tenant) shared.ID {
 	e.t.Helper()
 	var id string
-	require.NoError(e.t, e.pdb.QueryRow(`SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, tn.tenant.String(), tn.repo).Scan(&id))
+	require.NoError(e.t, e.pdb.QueryRowContext(context.Background(), `SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, tn.tenant.String(), tn.repo).Scan(&id))
 	return shared.MustIDFromString(id)
 }
 
@@ -95,7 +95,7 @@ func (e *sensorInventoryEnv) scanBound(tn v2Tenant, br *ctis.BranchInfo, version
 
 func (e *sensorInventoryEnv) versions(tn v2Tenant) []string {
 	e.t.Helper()
-	rows, err := e.pdb.Query(`SELECT v.raw FROM asset_software s JOIN software_versions v ON v.id = s.software_version_id
+	rows, err := e.pdb.QueryContext(context.Background(), `SELECT v.raw FROM asset_software s JOIN software_versions v ON v.id = s.software_version_id
 		WHERE s.tenant_id = $1 AND s.product_id = $2 AND s.superseded_at IS NULL ORDER BY 1`, tn.tenant.String(), e.productID)
 	require.NoError(e.t, err)
 	defer rows.Close()
@@ -215,10 +215,10 @@ func TestSensorInventoryFollowsDefaultBranch(t *testing.T) {
 	for _, source := range []branch.DefaultSource{branch.DefaultSourceConnection, branch.DefaultSourceAdmin} {
 		t.Run("a report does not swap a default set by "+string(source), func(t *testing.T) {
 			e := newSensorInventoryEnv(t)
-			_, err := e.pdb.Exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`,
+			_, err := e.pdb.ExecContext(context.Background(), `INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`,
 				shared.NewID().String(), e.tn.tenant.String(), e.tn.repo)
 			require.NoError(t, err)
-			_, err = e.pdb.Exec(`INSERT INTO asset_repositories (asset_id) VALUES ($1)`, e.repoID(e.tn).String())
+			_, err = e.pdb.ExecContext(context.Background(), `INSERT INTO asset_repositories (asset_id) VALUES ($1)`, e.repoID(e.tn).String())
 			require.NoError(t, err)
 			e.setDefault(e.tn, "main", source)
 			out := e.scan(e.tn, claimsDefault, affected)
@@ -267,11 +267,11 @@ func TestSensorInventoryFollowsDefaultBranch(t *testing.T) {
 func TestSetDefaultBranchIfNone(t *testing.T) {
 	e := newSensorInventoryEnv(t)
 	ctx := context.Background()
-	_, err := e.pdb.Exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`,
+	_, err := e.pdb.ExecContext(context.Background(), `INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`,
 		shared.NewID().String(), e.tn.tenant.String(), e.tn.repo)
 	require.NoError(t, err)
 	repo := e.repoID(e.tn)
-	_, err = e.pdb.Exec(`INSERT INTO asset_repositories (asset_id) VALUES ($1)`, repo.String())
+	_, err = e.pdb.ExecContext(context.Background(), `INSERT INTO asset_repositories (asset_id) VALUES ($1)`, repo.String())
 	require.NoError(t, err)
 	ids := make([]shared.ID, 6)
 	for i := range ids {
@@ -295,7 +295,7 @@ func TestSetDefaultBranchIfNone(t *testing.T) {
 		require.NoError(t, <-errs)
 	}
 	var n int
-	require.NoError(t, e.pdb.QueryRow(`SELECT count(*) FROM repository_branches WHERE repository_id = $1 AND is_default`, repo.String()).Scan(&n))
+	require.NoError(t, e.pdb.QueryRowContext(context.Background(), `SELECT count(*) FROM repository_branches WHERE repository_id = $1 AND is_default`, repo.String()).Scan(&n))
 	require.Equal(t, 1, n)
 	name, source := e.defaultBranch(e.tn)
 	require.Equal(t, "b0", name, "the administrator's choice wins whatever the order")
