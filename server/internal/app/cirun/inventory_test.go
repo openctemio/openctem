@@ -46,7 +46,10 @@ func TestWithholdInventory(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rep := inventoryReport()
-			kept := withholdInventory(rep, &c.run)
+			kept, addOnly := withholdInventory(rep, &c.run, false)
+			if addOnly {
+				t.Fatal("a repository with a known default branch only gained packages")
+			}
 			if kept.Note != c.note {
 				t.Fatalf("note %q, want %q", kept.Note, c.note)
 			}
@@ -64,6 +67,35 @@ func TestWithholdInventory(t *testing.T) {
 			}
 			if kept.Total != 3 || len(kept.PURLs) != 2 {
 				t.Fatalf("kept %+v, want 3 packages, 2 distinct", kept)
+			}
+		})
+	}
+}
+
+// While nobody has named the default branch, a run of a branch adds its
+// packages; pull requests, forks and tags still write nothing.
+func TestWithholdInventory_UnconfirmedDefault(t *testing.T) {
+	cases := []struct {
+		name string
+		run  cirun.Run
+		adds bool
+	}{
+		{"push to master", cirun.Run{Event: "push", Ref: "refs/heads/master", Branch: "master", DefaultBranch: "main"}, true},
+		{"nothing known", cirun.Run{Event: "push", Ref: "refs/heads/master", Branch: "master"}, true},
+		{"pull request", cirun.Run{Event: "pull_request", Branch: "pull/5", PullRequest: "5", DefaultBranch: "main"}, false},
+		{"merge request", cirun.Run{Provider: cirun.ProviderGitLab, Event: "merge_request_event", Branch: "master", DefaultBranch: "main"}, false},
+		{"fork event", cirun.Run{Event: "pull_request_target", Branch: "master", DefaultBranch: "main", Fork: true}, false},
+		{"tag", cirun.Run{Event: "push", Ref: "refs/tags/v1", DefaultBranch: "main"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rep := inventoryReport()
+			kept, addOnly := withholdInventory(rep, &c.run, true)
+			if addOnly != c.adds || (len(rep.Dependencies) == 3) != c.adds || (kept.Total == 0) != c.adds || kept.Note == "" {
+				t.Fatalf("addOnly %v, %d packages left, kept %+v", addOnly, len(rep.Dependencies), kept)
+			}
+			if len(rep.Assets[0].Technologies) != 0 {
+				t.Fatal("the report still describes the repository")
 			}
 		})
 	}

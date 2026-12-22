@@ -87,7 +87,7 @@ func (p *ciIdP) token(t *testing.T, aud, project, ref, sha string, over map[stri
 		"exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(), "nbf": now.Unix(), "jti": shared.NewID().String(),
 		"project_path": project, "project_id": "7", "namespace_path": strings.Split(project, "/")[0],
 		"ref": ref, "ref_type": "branch", "ref_protected": "false", "sha": sha, "user_login": "dev",
-		"pipeline_id": "1001", "pipeline_source": "push",
+		"pipeline_id": "1001", "pipeline_source": "push", "project_visibility": "private",
 	}
 	for k, v := range over {
 		if v == nil {

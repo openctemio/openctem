@@ -2285,6 +2285,10 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	// with a "Rotate <secret type>" task.
 	if repos.RemediationTask != nil {
 		ciSvc.SetSecretExposure(cirunapp.NewSecretExposure(repos.CIRun, repos.RemediationTask, log))
+		if repos.SCMApp != nil && svc.Encryptor != nil {
+			// A request's secret only when its changes are the repository's own.
+			ciSvc.SetOriginChecker(newCIDecorationJob(cfg, repos, svc, log))
+		}
 	}
 	// A GitLab merge request run's baseline is its target branch as GitLab
 	// reports it through the organization's connection.
