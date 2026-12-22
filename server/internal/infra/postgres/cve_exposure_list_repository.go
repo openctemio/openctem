@@ -93,6 +93,11 @@ func cveListPrefixOrder(s vulnerability.CVEListSort) (string, bool) {
 // and work_mem holds the per-CVE and per-asset hash tables in memory.
 const cveListSettings = "SET LOCAL jit = off; SET LOCAL work_mem = '64MB'"
 
+// cveListReadOnceAbove is the last row of a page above which the list keeps
+// the findings it read for the asset count, instead of reading the ones of the
+// CVEs that can reach the page again.
+const cveListReadOnceAbove = 1000
+
 // ListCVEExposures returns one page of the vulnerabilities list as the
 // caller, with its total and the summary counts.
 func (r *FindingRepository) ListCVEExposures(ctx context.Context, q vulnerability.CVEListQuery) (*vulnerability.CVEList, error) {
@@ -179,9 +184,9 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 	open := vulnerability.OpenStatusSQL("findings.status")
 	pastSLA := "findings.sla_status IN ('overdue', 'exceeded')"
 	fix := vulnerability.FindingFixKnownSQL("findings")
-	aggFix, hasFix := "FALSE", "FALSE" // read for the page only, unless the filter needs it
+	rowFix, aggFix, hasFix := "FALSE", "FALSE", "FALSE" // read for the page only, unless the filter needs it
 	if o.HasFix != nil {
-		aggFix = "BOOL_OR(" + fix + ")"
+		rowFix, aggFix = fix, "BOOL_OR("+fix+")"
 		hasFix = "(COALESCE(cardinality(v.fixed_versions), 0) > 0 OR agg.f_fix)"
 	}
 	// The CVEs that can reach the page: every one ranked at or before its last
@@ -189,6 +194,22 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 	// asset count in the sort the ranking is final.
 	prefix, byAssets := cveListPrefixOrder(o.Sort)
 	near, reach, assets := "SELECT r.*, 1 AS rk FROM kept r", "", "0::bigint AS assets FROM near n"
+	// When most CVEs need the count, the findings are read once and kept: a
+	// second read would check the caller's data scope for each of them again.
+	once, source, counted := "", scoped, scoped+` AND findings.cve_id = ANY(ARRAY(SELECT cve_id FROM near))`
+	if byAssets && (prefix == "" || page.Offset()+page.Limit() > cveListReadOnceAbove) {
+		once = `once AS MATERIALIZED (
+		SELECT findings.cve_id, findings.asset_id, findings.status, findings.priority_class, findings.severity,
+			findings.cvss_score, findings.epss_score, findings.is_in_kev, findings.exploit_available,
+			findings.sla_status, findings.first_detected_at, findings.last_seen_at, ` + rowFix + ` AS f_fix
+		` + scoped + `
+	),`
+		source = "FROM once findings"
+		counted = source
+		if o.HasFix != nil {
+			aggFix = "BOOL_OR(findings.f_fix)"
+		}
+	}
 	if byAssets {
 		over := ""
 		if prefix != "" {
@@ -198,8 +219,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 		reach = `
 	reach AS (
 		SELECT p.cve_id, COUNT(*) AS assets
-		FROM (SELECT DISTINCT findings.cve_id, findings.asset_id ` + scoped + `
-			AND findings.cve_id = ANY(ARRAY(SELECT cve_id FROM near))) p
+		FROM (SELECT DISTINCT findings.cve_id, findings.asset_id ` + counted + `) p
 		GROUP BY p.cve_id
 	),`
 		// A join, not a lookup per row: a page far down the list, or a sort by
@@ -207,7 +227,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 		assets = "COALESCE(reach.assets, 0) AS assets FROM near n LEFT JOIN reach ON reach.cve_id = n.cve_id"
 	}
 	//nolint:gosec // G202: the compiled filter, constants and placeholders only, no request text
-	query := `WITH
+	query := `WITH ` + once + `
 	-- Per CVE, in one pass over the scoped findings: what the sort, the
 	-- filters and the summary need. What only a shown row needs is read for
 	-- the page (detail, spread).
@@ -228,7 +248,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 			COUNT(*) FILTER (WHERE ` + open + ` AND ` + pastSLA + `) AS past_sla,
 			MIN(findings.first_detected_at) AS first_seen,
 			MAX(findings.last_seen_at) AS last_seen
-		` + scoped + `
+		` + source + `
 		GROUP BY findings.cve_id
 	),
 	vrows AS MATERIALIZED (
