@@ -37,7 +37,8 @@ and test**) to enter a new token.
 
 Open **Configure** on the connected card:
 
-- **Default project:** picked from a live list (`GET /integrations/jira/projects`);
+- **Default project:** picked from a live list of this connection's
+  projects (`GET /integrations/{id}/jira/projects`);
   falls back to a manual text field if listing fails (bad creds / non-Cloud).
 - **Issue types:** one per kind, **Findings**, **Remediation tasks** and
   **Campaigns (epic)**, chosen from the default project's types. Saving checks
