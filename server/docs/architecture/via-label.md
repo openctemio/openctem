@@ -4,7 +4,7 @@ Everything an AI agent changes is stored with a label that says which agent it w
 the credential of the request. Nobody can leave it out, choose it or remove it.
 
 Code: `pkg/domain/vialabel` (the label), `internal/infra/postgres/via_label.go` (hands it to the database),
-migration `via_labels` (tables and triggers).
+migrations `via_labels` and the files after it (table, columns, triggers, indexes).
 
 > Shipped: the label in the database and in the audit log. Planned: showing it in the console, the API, exports and
 > notifications, and the filter by agent.
@@ -39,9 +39,17 @@ flowchart LR
    other trigger writes the row, so a feature that has never heard of labels is labeled too.
 4. The audit entry gets the label in `metadata.via` before it is chained, so the chain check covers it.
 
-It fails closed: if the label cannot be stored, the transaction fails and nothing changes. A writing query outside a
-transaction (`INSERT ... RETURNING` through `QueryRowContext`) cannot carry the label. For a labeled request it is refused
-when it writes a table in `labelGuarded`; run it in `DB.Transaction`.
+It fails closed: if the label cannot be stored, the transaction fails and nothing changes. A query on the pool cannot carry
+the label. When it would write a labeled row, for a person it runs as before and for an agent or key it is refused. That
+covers statements that write such a table, tables whose triggers lead to one, and calls of a database function that writes one,
+however many functions and triggers lie between. The lists (`labelGuarded`, `labelGuardedFuncs`) are compared with the
+schema by a test. No code runs such a query; a statement that writes and returns rows uses one of these:
+
+| Need | Use |
+|---|---|
+| one row back (`INSERT ... RETURNING`, a function that writes) | `DB.WriteRow` |
+| several rows back | `DB.WriteRows`; its `Err` commits, so call it once after the loop |
+| several statements | `DB.Transaction` |
 
 ## Rules the database enforces
 
@@ -66,13 +74,14 @@ Rows written before the upgrade have no label.
 
 ## Adding to it
 
-- **A new table that records who did something:** add `via_id` and the two triggers as the `via_labels` migration does, and
-  add the table to `labelGuarded`.
-- **New code that writes:** nothing to do when it uses `postgres.DB`. `TestViaLabel_NoWriteGoesAroundTheLabel` fails when
-  a repository uses the inner `*sql.DB` directly.
+- **A new table that records who did something:** add `via_id` and the two triggers as the `via_finding_activities` migration
+  does, and add the table to `labelGuarded`.
+- **New code that writes:** use `postgres.DB` as above. `TestViaLabel_NoWriteGoesAroundTheLabel` fails when a repository uses
+  the inner `*sql.DB`, and `TestViaLabel_NoQueryWritesOutsideATransaction` when a query on the pool writes a labeled row.
 
 ## Tests
 
 `internal/infra/postgres/via_label_db_test.go`: every way a repository writes, rows written by database triggers, refusals
-to forge, change or remove, the audit chain, the built-in AI agent. `via_label_gate_test.go`: no write goes
+to forge, change or remove, the built-in AI agent. `internal/app/audit/via_label_chain_db_test.go`:
+labeled and unlabeled entries written through the audit service verify as one chain. `via_label_gate_test.go`: no write goes
 around the label.

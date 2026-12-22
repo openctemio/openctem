@@ -1,4 +1,4 @@
--- Validates the foreign keys the via_labels migration added NOT VALID. Every
+-- Validates the foreign keys the migrations before it added NOT VALID. Every
 -- via_id is null or was checked when written, so this only reads; it blocks
 -- neither reads nor writes of the tables (SHARE UPDATE EXCLUSIVE).
 ALTER TABLE finding_activities VALIDATE CONSTRAINT fk_finding_activities_via;

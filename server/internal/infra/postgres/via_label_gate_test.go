@@ -60,13 +60,11 @@ func TestRefuseUnlabeled_RecognizesWrites(t *testing.T) {
 		"SELECT 1 FROM findings FOR UPDATE":                                                "",
 		"UPDATE mcp_oauth_grants SET x = 1 RETURNING id":                                   "",
 		"SELECT 'x' -- INSERT INTO findings":                                               "",
+		"SELECT promote_branch_only_findings($1, $2)":                                      "promote_branch_only_findings",
+		"SELECT x FROM public.Refresh_Branch_Finding_Counts ($1) x":                        "refresh_branch_finding_counts",
+		"SELECT promote_branch_only FROM t":                                                "",
 	} {
-		got := ""
-		for _, m := range sqlWriteRe.FindAllStringSubmatch(sqlCommentRe.ReplaceAllString(q, " "), -1) {
-			if n := strings.ToLower(m[1]); labelGuarded[n] {
-				got = n
-			}
-		}
+		got := guardedTarget(q)
 		if got != table {
 			t.Errorf("%q: guarded table %q, want %q", q, got, table)
 		}

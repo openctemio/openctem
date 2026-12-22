@@ -4,13 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 type labelFixture struct {
@@ -258,40 +261,94 @@ func TestViaLabel_AIAgentAndAssistance(t *testing.T) {
 	}
 }
 
-// The tables an agent's query may not write outside a transaction are the
-// labeled ones and those whose triggers write a labeled one. The list in
-// code follows the schema.
-func TestViaLabel_GuardedTablesFollowTheSchema(t *testing.T) {
+// A statement that writes and returns rows carries the label through WriteRow
+// and WriteRows, and writes nothing when the caller does not finish it.
+func TestViaLabel_WritesThatReturnRows(t *testing.T) {
 	f := newLabelFixture(t)
-	rows, err := f.db.DB.QueryContext(context.Background(), `
-		WITH labeled AS (
-			SELECT table_name::text AS t FROM information_schema.columns
-			WHERE table_schema = 'public' AND column_name = 'via_id' UNION SELECT 'audit_logs')
-		SELECT t FROM labeled
-		UNION
-		SELECT c.relname::text FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_proc p ON p.oid = g.tgfoid
-		 WHERE NOT g.tgisinternal AND EXISTS (SELECT 1 FROM labeled l WHERE p.prosrc ~* ('insert\s+into\s+(public\.)?' || l.t || '\M'))`)
+	args := func(id shared.ID) []any {
+		return []any{id.String(), f.tenant.String(), f.finding.String(), f.person.String()}
+	}
+	q := insertActivitySQL + ` RETURNING id`
+	for who, c := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{"assistant": {f.assistant(), "Desk Assistant"}, "person": {context.Background(), ""}} {
+		one, many := shared.NewID(), shared.NewID()
+		var got string
+		if err := f.db.WriteRow(c.ctx, q, args(one)...).Scan(&got); err != nil || got != one.String() {
+			t.Fatalf("%s: WriteRow %q, %v", who, got, err)
+		}
+		rows, err := f.db.WriteRows(c.ctx, q, args(many)...)
+		if err != nil {
+			t.Fatalf("%s: WriteRows: %v", who, err)
+		}
+		n := 0
+		for rows.Next() {
+			n++
+		}
+		if err := rows.Err(); err != nil || n != 1 {
+			t.Fatalf("%s: %d rows, %v", who, n, err)
+		}
+		_ = rows.Close()
+		if a, b := f.via(one), f.via(many); a != c.want || b != c.want {
+			t.Errorf("%s: labels %q and %q, want %q", who, a, b, c.want)
+		}
+		if err := f.db.WriteRow(c.ctx, `UPDATE findings SET title = title WHERE id = $1 RETURNING id`, shared.NewID().String()).Scan(&got); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("%s: no row: %v, want sql.ErrNoRows", who, err)
+		}
+	}
+	lost := shared.NewID()
+	rows, err := f.db.WriteRows(f.assistant(), q, args(lost)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
-	want := map[string]bool{}
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		want[n] = true
-		if !labelGuarded[n] {
-			t.Errorf("%s is or writes a labeled table but is not in labelGuarded", n)
+	_ = rows.Close()
+	var n int
+	if err := f.db.DB.QueryRowContext(context.Background(), `SELECT count(*) FROM finding_activities WHERE id = $1`, lost.String()).Scan(&n); err != nil || n != 0 {
+		t.Errorf("a statement closed without Err left %d rows (%v)", n, err)
+	}
+}
+
+// Two writes that went through the pool: the notice of an assistant's action
+// and the promotion of findings by an import with an API key. Both work and
+// what they write is labeled.
+func TestViaLabel_RealPathsThatReturnRows(t *testing.T) {
+	f := newLabelFixture(t)
+	repo := NewNotificationRepository(f.db)
+	for range 2 { // the second is folded into the first
+		n := notification.NewNotification(notification.NotificationParams{TenantID: f.tenant, Audience: notification.AudienceUser, AudienceID: &f.person,
+			NotificationType: "finding_comment", Title: "New comment", ResourceType: "finding", ResourceID: &f.finding})
+		if _, err := repo.CreateCoalesced(f.assistant(), n); err != nil {
+			t.Fatalf("notice of an assistant's action: %v", err)
 		}
 	}
-	if err := rows.Err(); err != nil {
+	var notices, labeled int
+	if err := f.db.DB.QueryRowContext(context.Background(), `SELECT count(*), count(via_id) FROM notifications WHERE tenant_id = $1`,
+		f.tenant.String()).Scan(&notices, &labeled); err != nil || notices != 1 || labeled != 1 {
+		t.Errorf("%d notices, %d labeled (%v); want 1 and 1", notices, labeled, err)
+	}
+	// An import with an API key sees a finding on the default branch that only
+	// a feature branch had.
+	ctx := context.Background()
+	b := newBranchOnlyFixture(ctx, t)
+	bdb := &DB{DB: b.db}
+	findings := NewFindingRepository(bdb)
+	id, fp := b.finding(ctx, t, b.tenant, b.repo, &b.feature)
+	key := vialabel.With(ctx, vialabel.APIKey(b.tenant, nil, shared.NewID().String(), "nightly import"))
+	if err := findings.UpsertBranchOccurrences(key, b.tenant, []vulnerability.BranchOccurrenceUpsert{{Fingerprint: fp, BranchID: b.main, ScanID: "s1"}}); err != nil {
 		t.Fatal(err)
 	}
-	for n := range labelGuarded {
-		if !want[n] {
-			t.Errorf("labelGuarded lists %s, which neither is nor writes a labeled table", n)
-		}
+	ids, err := findings.PromoteBranchOnlyByFingerprints(key, b.tenant, []string{fp})
+	if err != nil || len(ids) != 1 || ids[0] != id || b.branchOnly(ctx, t, id) {
+		t.Errorf("promotion by an API key's import: %v, %v", ids, err)
+	}
+	var all int
+	if err := b.db.QueryRowContext(ctx, `SELECT count(*), count(via_id) FROM finding_activities WHERE finding_id = $1`,
+		id.String()).Scan(&all, &labeled); err != nil || labeled != all {
+		t.Errorf("%d of %d timeline rows of the promotion are labeled (%v)", labeled, all, err)
+	}
+	// The same call on the pool is refused, not written without a label.
+	if err := bdb.QueryRowContext(key, `SELECT promote_branch_only_findings($1, $2)`, b.tenant.String(), "{}").Scan(new(string)); err == nil || errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("a function that writes was called on the pool: %v", err)
 	}
 }

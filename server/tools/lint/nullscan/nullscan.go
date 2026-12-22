@@ -207,6 +207,9 @@ func indexFunc(fd *ast.FuncDecl, file string, globals, helpers map[string]ast.Ex
 			fi.zero = append(fi.zero, ce)
 		}
 		if isScanCall(ce, info) {
+			if forwardsScan(fd, ce) {
+				return true // judged where that method is called
+			}
 			if ce.Ellipsis.IsValid() {
 				fi.spread = append(fi.spread, ce)
 			} else {
@@ -219,6 +222,19 @@ func indexFunc(fd *ast.FuncDecl, file string, globals, helpers map[string]ast.Ex
 		return true
 	})
 	return fi
+}
+
+// forwardsScan: a method Scan(dest ...any) that passes its own destinations on
+// (a row wrapper) is the scan itself: its callers name the destinations, and
+// each of those calls is judged.
+func forwardsScan(fd *ast.FuncDecl, ce *ast.CallExpr) bool {
+	if fd.Name.Name != "Scan" || !ce.Ellipsis.IsValid() || len(ce.Args) != 1 || len(fd.Type.Params.List) != 1 {
+		return false
+	}
+	p := fd.Type.Params.List[0]
+	arg, ok := ce.Args[0].(*ast.Ident)
+	_, variadic := p.Type.(*ast.Ellipsis)
+	return ok && variadic && len(p.Names) == 1 && p.Names[0].Name == arg.Name
 }
 
 // scansOf returns the Scan calls of fi and of its scan helpers: functions

@@ -10,10 +10,12 @@
 --
 -- via_labels says who acted, and for whom, under the names of that moment.
 --
--- Live impact: one new table; one nullable column on 12 tables (catalog
--- change only, no rewrite, no backfill); triggers whose condition is false for
--- every row written without a label. The foreign keys are added NOT VALID and
--- validated by the next migration; the indexes are built concurrently after it.
+-- This file adds the table and the functions; the next ones put the column and
+-- the triggers on 12 tables, a few at a time, then validate the foreign keys and
+-- build the indexes. Live impact of this file: the foreign keys of the new table
+-- need a short lock on tenants and users that lets reads through; the limit below
+-- keeps a wait for it short. Nothing uses the table yet.
+SET LOCAL lock_timeout = '2s';
 
 CREATE TABLE via_labels (
     id          uuid         NOT NULL DEFAULT uuid_generate_v7(),
@@ -113,28 +115,6 @@ BEGIN
 END;
 $$;
 
-DO $do$
-DECLARE
-    t text;
-BEGIN
-    FOREACH t IN ARRAY ARRAY['finding_activities', 'finding_comments', 'finding_status_approvals',
-        'finding_severity_requests', 'finding_retests', 'remediation_tasks', 'remediation_task_events',
-        'scan_runs', 'scan_approval_requests', 'pentest_retests', 'notifications', 'notification_outbox']
-    LOOP
-        EXECUTE format('ALTER TABLE %I ADD COLUMN via_id uuid', t);
-        EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (via_id, tenant_id)
-            REFERENCES via_labels (id, tenant_id) NOT VALID', t, 'fk_' || t || '_via');
-        EXECUTE format($q$CREATE TRIGGER zz_stamp_via_label BEFORE INSERT ON %I FOR EACH ROW
-            WHEN (NEW.via_id IS NOT NULL OR COALESCE(current_setting('openctem.via_label', true), '') <> '')
-            EXECUTE FUNCTION stamp_via_label()$q$, t);
-        EXECUTE format('CREATE TRIGGER zz_refuse_via_change BEFORE UPDATE OF via_id ON %I FOR EACH ROW
-            WHEN (OLD.via_id IS DISTINCT FROM NEW.via_id) EXECUTE FUNCTION refuse_via_change()', t);
-        EXECUTE format('COMMENT ON COLUMN %I.via_id IS %L', t,
-            'The label of the AI agent or API key that wrote the row (via_labels); null for a person, a scanner or a job.');
-    END LOOP;
-END
-$do$;
-
 -- The audit entry carries the label inside its metadata, before the entry is
 -- chained, so the chain covers it.
 CREATE FUNCTION stamp_audit_via_label() RETURNS trigger
@@ -150,8 +130,3 @@ BEGIN
     RETURN NEW;
 END;
 $$;
-CREATE TRIGGER zz_stamp_audit_via_label
-    BEFORE INSERT ON audit_logs
-    FOR EACH ROW
-    WHEN (COALESCE(current_setting('openctem.via_label', true), '') <> '')
-    EXECUTE FUNCTION stamp_audit_via_label();
