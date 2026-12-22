@@ -82,9 +82,15 @@ still create it by hand at any status. Use
 ### Ticket field mapping for a project with its own fields
 
 When an issue type has required custom fields, or lacks fields the built-in
-create sends, map them under **Settings > Integrations > Ticketing > Ticket
-field mapping**: **New field mapping**, pick the project, the issue type and a
-starting point (a preset such as "Security bug", or an empty mapping).
+create sends, map them under **Settings > Integrations > Ticketing**: each connection has a
+**Field mapping** button. With one mapping it opens that mapping; with several
+it opens a menu with **New mapping** last; with none it opens **New field
+mapping** with the site and the default project filled in. Pick the project,
+the issue type and a starting point (a preset such as "Security bug", or an
+empty mapping). The Mapping column says where each connection stands ("None
+yet", "Findings, version 2 in use", "3 mappings, 1 not published"). The old
+list address `/settings/integrations/ticketing/mappings` redirects to Ticketing,
+query kept.
 
 - The draft is fitted to the project's create screen. Preset rows for fields
   that are not on that screen (often Priority, Labels, Due date, Assignee) are

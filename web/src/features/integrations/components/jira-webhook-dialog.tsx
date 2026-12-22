@@ -170,7 +170,7 @@ export function JiraWebhookDialog({
                 'This connection has no ticket mapping, so Jira statuses follow the built-in rules. A move to Done, Resolved or Closed only claims a fix: {product} verifies it with a retest or a reviewer before the finding closes.'
               )}{' '}
               <Link
-                href="/settings/integrations/ticketing/mappings"
+                href="/settings/integrations/ticketing#field-mapping"
                 className="text-primary underline-offset-4 hover:underline"
               >
                 {t(
