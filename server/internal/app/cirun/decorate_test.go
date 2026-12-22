@@ -195,6 +195,11 @@ type fakeGitLabAPI struct {
 	target   string
 	statuses []string
 	notes    []string
+	// bodies are the notes' texts; visibility is the project's.
+	bodies     []string
+	visibility string
+	// sourceProject and targetProject are the merge request's two sides.
+	sourceProject, targetProject int64
 	// GetProject: the default branch, an error, a delay, and the calls.
 	defaultBranch string
 	projectErr    error
@@ -214,7 +219,7 @@ func (f *fakeGitLabAPI) GetProject(ctx context.Context, _ string) (*gitlabapi.Pr
 	if f.projectErr != nil {
 		return nil, f.projectErr
 	}
-	return &gitlabapi.Project{ID: 1, DefaultBranch: f.defaultBranch}, nil
+	return &gitlabapi.Project{ID: 1, DefaultBranch: f.defaultBranch, Visibility: f.visibility}, nil
 }
 
 func (f *fakeGitLabAPI) GetPipeline(_ context.Context, _ string, id int64) (*gitlabapi.Pipeline, error) {
@@ -230,7 +235,8 @@ func (f *fakeGitLabAPI) CurrentUser(context.Context) (*gitlabapi.User, error)   
 func (f *fakeGitLabAPI) Group(context.Context, string) (*gitlabapi.Group, error) { return nil, nil }
 func (f *fakeGitLabAPI) GroupMember(context.Context, int64, int64) (bool, error) { return true, nil }
 func (f *fakeGitLabAPI) MergeRequest(context.Context, string, int) (*gitlabapi.MergeRequest, error) {
-	return &gitlabapi.MergeRequest{SHA: f.mrSHA, State: f.mrState, HeadPipeline: f.head, TargetBranch: f.target}, nil
+	return &gitlabapi.MergeRequest{SHA: f.mrSHA, State: f.mrState, HeadPipeline: f.head, TargetBranch: f.target,
+		SourceProjectID: f.sourceProject, TargetProjectID: f.targetProject}, nil
 }
 func (f *fakeGitLabAPI) SetCommitStatus(_ context.Context, project, sha, state, name, _, _ string, pipelineID int64) error {
 	s := project + "@" + sha + ":" + state + ":" + name
@@ -242,6 +248,7 @@ func (f *fakeGitLabAPI) SetCommitStatus(_ context.Context, project, sha, state, 
 }
 func (f *fakeGitLabAPI) UpsertMergeRequestNote(_ context.Context, _ string, _ int, authorID int64, marker, body string) error {
 	f.notes = append(f.notes, marker)
+	f.bodies = append(f.bodies, body)
 	return nil
 }
 
@@ -339,6 +346,12 @@ func (f fakeDecorationRepo) CommitVerdicts(_ context.Context, _, _ shared.ID, sh
 	return f.verdicts, nil
 }
 
+func (f fakeDecorationRepo) RepostAsPublic(context.Context, shared.ID, shared.ID, shared.ID) (int, error) {
+	return 0, nil
+}
+func (f fakeDecorationRepo) NewerCommentState(context.Context, *cirun.Run) (string, error) {
+	return "", nil
+}
 func (f fakeDecorationRepo) ClaimDecorations(context.Context, int) ([]cirun.Run, error) {
 	return nil, nil
 }

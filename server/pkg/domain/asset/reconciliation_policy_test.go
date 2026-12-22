@@ -30,7 +30,7 @@ func TestReconciliationPolicy_SourceRules(t *testing.T) {
 				ob(SourceKindScan, "nmap", "public", time.Hour),
 			},
 			want:   "public",
-			status: map[string]CandidateStatus{"nmap": CandidateWinner, "cloud": CandidateOutranked, "httpx": CandidateOutranked},
+			status: map[string]CandidateStatus{"nmap": CandidateWinner, "cloud": CandidateOutranked, "httpx": CandidateCannotLower},
 		},
 		{
 			name:  "an untrusted row keeps its place but never decides",

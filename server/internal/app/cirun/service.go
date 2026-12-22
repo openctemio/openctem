@@ -103,7 +103,7 @@ type BaselineReader interface {
 
 // ReportIngester applies a run's report (internal/app/ingest).
 type ReportIngester interface {
-	IngestForCIRun(ctx context.Context, tenantID, runID shared.ID, repository string, report *ctis.Report) (*ingest.Output, error)
+	IngestForCIRun(ctx context.Context, tenantID, runID shared.ID, repository string, report *ctis.Report, addPackagesOnly bool) (*ingest.Output, error)
 }
 
 // BusinessUnits checks that a business unit belongs to the tenant.
@@ -199,10 +199,12 @@ type Service struct {
 	gitlab          GitLabClients
 	identity        RepositoryIdentity
 	secrets         SecretExposureRaiser
-	uploads         UploadQueue
-	vex             VEXApplier
-	kev             KEVChecker
-	mappings        MappingResolver
+	// origins tells whose changes a request brings (request_origin.go).
+	origins  OriginChecker
+	uploads  UploadQueue
+	vex      VEXApplier
+	kev      KEVChecker
+	mappings MappingResolver
 	// heads and ruleReader serve re-judging after a decision (rejudge.go).
 	heads        HeadChecker
 	ruleReader   SuppressionRuleReader
@@ -769,6 +771,7 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 		CommitSHA:         truncate(c.SHA, 64),
 		CommitVerified:    c.CommitVerified,
 		BaseRef:           truncate(CleanBaseRef(c), 255),
+		Visibility:        c.Visibility,
 		PullRequest:       truncate(c.PullRequest, 32),
 		DefaultBranch:     defaultBranch,
 		IsDefaultBranch:   cirun.IsDefaultBranchRun(c, defaultBranch),
@@ -1227,13 +1230,13 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	if err := ScopeReport(report, run); err != nil {
 		return nil, err
 	}
-	kept := withholdInventory(report, run)
+	kept, addOnly := withholdInventory(report, run, s.defaultBranchUnconfirmed(ctx, run))
 	if claimedFull && s.protectedPushRun(ctx, run) {
 		// A whole-repository scan of a protected branch is trusted for
 		// that branch only: it may mark that branch's occurrences fixed.
 		report.Metadata.CoverageType = ctis.CoverageFull
 	}
-	out, err := s.ingester.IngestForCIRun(ctx, run.TenantID, run.ID, run.Repository, report)
+	out, err := s.ingester.IngestForCIRun(ctx, run.TenantID, run.ID, run.Repository, report, addOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -1456,6 +1459,16 @@ func (s *Service) raiseSecretExposure(ctx context.Context, run *cirun.Run, repor
 	findings, err := s.repo.FindingsByFingerprints(ctx, run.TenantID, run.RepositoryAssetID, out.SightedFingerprints)
 	if err != nil {
 		s.log.Warn("ci run: secrets not raised", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		return
+	}
+	s.raiseSecrets(ctx, run, findings)
+}
+
+// raiseSecrets raises the secrets that page among findings, unless the run is
+// of a request whose changes are not known to be the repository's own. It is
+// safe to call again: a secret already raised joins its task.
+func (s *Service) raiseSecrets(ctx context.Context, run *cirun.Run, findings []cirun.RunFinding) {
+	if s.secrets == nil || !slices.ContainsFunc(findings, cirun.RunFinding.SecretPages) || !s.ownChanges(ctx, run) {
 		return
 	}
 	for _, r := range s.secrets.Raise(ctx, run, findings) {
