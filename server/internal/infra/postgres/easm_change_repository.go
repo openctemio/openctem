@@ -95,6 +95,7 @@ func changeUnion(ctx context.Context) string {
 	SELECT x.id::text, x.first_seen_at, x.asset_id, COALESCE(a.name, ''), COALESCE(a.asset_type, ''),
 	       CASE WHEN x.event_type IN ('dangling_cname', 'dangling_ns', 'subdomain_takeover') THEN 'dns_dangling'
 	            WHEN x.event_type IN ('certificate_expiring', 'certificate_expired') THEN 'cert_expiring'
+	            WHEN x.event_type IN ('domain_expiring', 'domain_expired') THEN 'domain_expiring'
 	            WHEN x.event_type = 'dns_change' THEN 'dns_changed'
 	            ELSE 'exposure_new' END,
 	       x.event_type, '', x.title, NULL::text[], NULL::text[], x.severity, x.id

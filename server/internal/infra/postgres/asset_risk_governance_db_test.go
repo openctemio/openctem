@@ -19,6 +19,7 @@ import (
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -340,7 +341,7 @@ func TestAssetRisk_CrownJewelAndLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	if prev.Impact.P0P1Drops == 0 {
-		t.Skipf("unmarking a crown jewel drops no P0/P1 in this fixture: %+v", prev.Impact)
+		testneed.Skipf(t, "unmarking a crown jewel drops no P0/P1 in this fixture: %+v", prev.Impact)
 	}
 
 	rc := assetapp.RiskContext{Reason: "decommissioned data set", Audit: auditapp.AuditContext{ActorID: fx.analyst.String()}}

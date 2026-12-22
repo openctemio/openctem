@@ -30,6 +30,13 @@ command, a first scan. A release whose documented first day fails is not publish
    with the owner's authenticator code (step-up), the host's network as "Networks it scans", and
    trust at approval when the console offers it (otherwise Trust afterwards).
 5. **First scan**: the Web workflow against a one-page HTTP server on host B, run now.
+6. **The recovery kit** (`server/deploy/e2e/recovery.sh`): the installer wrote it
+   (`--recovery-kit-out`). The drill passes; then `.env`, `backup-secrets/` and every volume but
+   the database are deleted on host A and restored from the kit as
+   [the guide](../deployment/recovery-kit.md#restore-on-a-new-host) shows. The administrator signs in
+   with the same authenticator, whose secret is stored encrypted (so the restored key reads a stored
+   credential), and the paired sensor, which pins the platform's CA and the job signer, reports
+   again. Not run with the images of v0.35.1 and before, which have no `recovery-kit` command.
 
 Assertions: install under 5 minutes, sensor online under 3 minutes from the paste, the run
 `completed` or `partial` with only expected reasons (a tool the image does not ship, a TLS probe
