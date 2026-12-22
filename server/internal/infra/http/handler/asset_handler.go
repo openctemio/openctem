@@ -32,6 +32,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/liveness"
 	"github.com/openctemio/openctem/server/pkg/domain/savedview"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tagdom "github.com/openctemio/openctem/server/pkg/domain/tag"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -796,6 +797,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  attribution_not  query  []string  false  "attribution: none of (comma list)"  collectionFormat(csv)  Enums(all, unknown, unconfirmed, approved, attributed, provider_address, confirmed, discovered, needs_review, candidate, dependency, monitor_only, rejected)
 // @Param  covered_by  query  []string  false  "scope entry that confirmed the asset: any of (comma list)"  collectionFormat(csv)
 // @Param  scope_status  query  []string  false  "scope status: any of (comma list)"  collectionFormat(csv)  Enums(in_scope, not_covered, excluded, internal)
+// @Param  out_of_scope  query  string  false  "assets out of scope (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
@@ -975,6 +977,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  attribution_not  query  []string  false  "attribution: none of (comma list)"  collectionFormat(csv)  Enums(all, unknown, unconfirmed, approved, attributed, provider_address, confirmed, discovered, needs_review, candidate, dependency, monitor_only, rejected)
 // @Param  covered_by  query  []string  false  "scope entry that confirmed the asset: any of (comma list)"  collectionFormat(csv)
 // @Param  scope_status  query  []string  false  "scope status: any of (comma list)"  collectionFormat(csv)  Enums(in_scope, not_covered, excluded, internal)
+// @Param  out_of_scope  query  string  false  "assets out of scope (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
@@ -2224,6 +2227,7 @@ type AssetStatsResponse struct {
 // @Param        lenses        query     string  false  "Filter by registry lenses (comma-separated)"
 // @Param        tags          query     string  false  "Filter by tags (comma-separated, overlap)"
 // @Param        attribution   query     string  false  "Attribution filter, the same values as the list (comma-separated; none = every state)"
+// @Param        out_of_scope  query     string  false  "Assets out of scope, as on the list: exclude (default), only or include"  Enums(exclude, only, include)
 // @Success      200  {object}  AssetStatsResponse
 // @Failure      401  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
@@ -2243,7 +2247,7 @@ func (h *AssetHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 	// Use service method with SQL aggregation for efficient stats
 	aggStats, err := h.service.GetAssetStats(r.Context(), tenantID,
-		middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()), typesFilter, lensesFilter, tagsFilter, subTypeFilter, attributionFilter, countByFields...)
+		middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()), typesFilter, lensesFilter, tagsFilter, subTypeFilter, attributionFilter, query.Get(scope.OutOfScopeFilter), countByFields...)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return

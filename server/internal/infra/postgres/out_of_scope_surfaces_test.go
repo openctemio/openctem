@@ -25,21 +25,41 @@ import (
 // that no longer matches fails too, so the file only says what is true.
 const surfacesFile = "testdata/out_of_scope_surfaces.txt"
 
+// The same rule for assets: every count of them, and every read through the
+// inventory's filter, uses the flag, takes assetlist.WithAssetDefaults, or is
+// named here.
+const assetSurfacesFile = "testdata/out_of_scope_asset_surfaces.txt"
+
 var (
 	findingReadRE  = regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+(?:findings|exposure_events)\b`)
 	usesFlagRE     = regexp.MustCompile(`asset_out_of_scope|WithFindingDefaults|out_of_scope_kind|\bfindingWhere\(`) // findingWhere: the dashboards' shared predicate, which has the flag
 	compilesReadRE = regexp.MustCompile(`filterspec\.Compile\w*\((?:[^()]|\([^()]*\))*vulnerability\.FindingFieldsF?\b`)
 )
 
-// surfaceDecls returns the top-level declarations of file that read findings
-// or exposures, as name -> whether the declaration honors the flag.
-func surfaceDecls(t *testing.T, path string) map[string]bool {
+var (
+	assetCountRE    = regexp.MustCompile(`(?is)\bcount\(.*\bFROM\s+assets\b|\bFROM\s+assets\b.*\bcount\(`)
+	assetCompilesRE = regexp.MustCompile(`filterspec\.Compile\w*\([^\n]*`)
+	assetFlagRE     = regexp.MustCompile(`out_of_scope_kind|WithAssetDefaults|\boutOfScopeAssetsSQL\(|\baggregateStatsWhere\(`)
+)
+
+func readsFindingsSQL(text string) bool {
+	return findingReadRE.MatchString(text) || compilesReadRE.MatchString(text)
+}
+
+func readsAssetsSQL(text string) bool {
+	return assetCountRE.MatchString(text) ||
+		slices.ContainsFunc(assetCompilesRE.FindAllString(text, -1), func(c string) bool { return strings.Contains(c, "assetlist.Fields") })
+}
+
+// surfaceDecls returns the top-level declarations of file that read what
+// reads says, as name -> whether the declaration honors the flag.
+func surfaceDecls(t *testing.T, path string, reads func(string) bool, flag *regexp.Regexp) map[string]bool {
 	t.Helper()
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !findingReadRE.Match(src) && !compilesReadRE.Match(src) {
+	if !reads(string(src)) {
 		return nil
 	}
 	fset := token.NewFileSet()
@@ -50,8 +70,8 @@ func surfaceDecls(t *testing.T, path string) map[string]bool {
 	out := map[string]bool{}
 	add := func(name string, n ast.Node) {
 		text := string(src[fset.Position(n.Pos()).Offset:fset.Position(n.End()).Offset])
-		if findingReadRE.MatchString(text) || compilesReadRE.MatchString(text) {
-			out[name] = usesFlagRE.MatchString(text)
+		if reads(text) {
+			out[name] = flag.MatchString(text)
 		}
 	}
 	for _, d := range f.Decls {
@@ -80,6 +100,19 @@ func surfaceDecls(t *testing.T, path string) map[string]bool {
 }
 
 func TestFindingReadsDeclareOutOfScope(t *testing.T) {
+	checkSurfaces(t, surfacesFile, readsFindingsSQL, usesFlagRE,
+		"reads findings or exposures and does not say what it does with those of out-of-scope assets: "+
+			"leave them out (AND NOT f.asset_out_of_scope, or vulnerability.WithFindingDefaults for a filter)")
+}
+
+func TestAssetReadsDeclareOutOfScope(t *testing.T) {
+	checkSurfaces(t, assetSurfacesFile, readsAssetsSQL, assetFlagRE,
+		"counts or lists assets and does not say what it does with those out of scope: "+
+			"leave them out (AND a.out_of_scope_kind IS NULL, or assetlist.WithAssetDefaults for a filter)")
+}
+
+func checkSurfaces(t *testing.T, surfacesFile string, reads func(string) bool, flag *regexp.Regexp, advice string) {
+	t.Helper()
 	root := filepath.Join("..", "..", "..")
 	listed := map[string]string{}
 	raw, err := os.ReadFile(surfacesFile)
@@ -107,7 +140,7 @@ func TestFindingReadsDeclareOutOfScope(t *testing.T) {
 				return nil
 			}
 			rel, _ := filepath.Rel(root, path)
-			for name, honors := range surfaceDecls(t, path) {
+			for name, honors := range surfaceDecls(t, path, reads, flag) {
 				key := filepath.ToSlash(rel) + ":" + name
 				_, isListed := listed[key]
 				switch {
@@ -125,15 +158,13 @@ func TestFindingReadsDeclareOutOfScope(t *testing.T) {
 		}
 	}
 	slices.Sort(missing)
-	if out := os.Getenv("OUT_OF_SCOPE_SURFACES_MISSING"); out != "" { // to start a review of many at once
-		if err := os.WriteFile(out, []byte(strings.Join(missing, "\n")+"\n"), 0o600); err != nil {
+	if dir := os.Getenv("OUT_OF_SCOPE_SURFACES_MISSING"); dir != "" { // to start a review of many at once
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(surfacesFile)), []byte(strings.Join(missing, "\n")+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, key := range missing {
-		t.Errorf("%s reads findings or exposures and does not say what it does with those of out-of-scope assets: "+
-			"leave them out (AND NOT f.asset_out_of_scope, or vulnerability.WithFindingDefaults for a filter), "+
-			"or name it in %s with the reason", key, surfacesFile)
+		t.Errorf("%s %s, or name it in %s with the reason", key, advice, surfacesFile)
 	}
 	for key := range listed {
 		if !seen[key] {
@@ -153,8 +184,30 @@ func TestSurfaceScan(t *testing.T) {
 		"func other() { q(`SELECT 1 FROM findings_archive`) }\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := surfaceDecls(t, path)
+	got := surfaceDecls(t, path, readsFindingsSQL, usesFlagRE)
 	want := map[string]bool{"Repo.hides": true, "shows": false, "compiles": false, "exposures": false}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if g, ok := got[k]; !ok || g != v {
+			t.Errorf("%s: got %v (%v), want %v", k, g, ok, v)
+		}
+	}
+}
+
+func TestAssetSurfaceScan(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.go")
+	if err := os.WriteFile(path, []byte("package x\n"+
+		"func hides() { q(`SELECT count(*) FROM assets a WHERE a.out_of_scope_kind IS NULL`) }\n"+
+		"func counts() { q(`SELECT count(*)\n  FROM assets a`) }\n"+
+		"func one() { q(`SELECT name FROM assets WHERE id = $1`) }\n"+
+		"func compiles() { filterspec.Compile(spec, assetlist.FieldsFor(assetlist.MonitoringScanned(scanned)), actor) }\n"+
+		"func lists() { filterspec.Compile(assetlist.WithAssetDefaults(spec), assetlist.FieldsFor(x), actor) }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := surfaceDecls(t, path, readsAssetsSQL, assetFlagRE)
+	want := map[string]bool{"hides": true, "counts": false, "compiles": false, "lists": true}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

@@ -255,5 +255,5 @@ organization's own and its findings are real work, so they stay, with a label.
 | R10 | `TestFindingsFixedLeavesObsoleteOut`, `TestDashboardFactLens_ObsoleteMatchesGo_DB` |
 | R11 to R17 | to write, each with its pull request |
 | R19 | `TestScopeFlagsSwitchOff` |
-| R20 | to write with the inventory pull request |
-| R18 | `TestFindingReadsDeclareOutOfScope` |
+| R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx` |
+| R18 | `TestFindingReadsDeclareOutOfScope`, `TestAssetReadsDeclareOutOfScope` |

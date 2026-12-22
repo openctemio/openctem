@@ -35,6 +35,20 @@ describe('OutOfScopeChip', () => {
     expect(onChange).toHaveBeenCalledWith('include')
   })
 
+  it('says how many matches of a search are out of scope', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <OutOfScopeChip view="exclude" hiddenCount={1} searching onChange={onChange} />
+    )
+    expect(screen.getByText('1 match is out of scope')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(onChange).toHaveBeenCalledWith('include')
+    rerender(<OutOfScopeChip view="exclude" hiddenCount={3} searching onChange={onChange} />)
+    expect(screen.getByText('3 matches are out of scope')).toBeInTheDocument()
+    rerender(<OutOfScopeChip view="exclude" hiddenCount={0} searching onChange={onChange} />)
+    expect(screen.queryByText(/out of scope/)).toBeNull()
+  })
+
   it('offers the way back once shown', () => {
     const onChange = vi.fn()
     render(<OutOfScopeChip view="only" onChange={onChange} />)

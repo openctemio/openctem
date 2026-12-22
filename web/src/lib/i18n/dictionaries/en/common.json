@@ -248,6 +248,7 @@
   "common.outOfScope.hiddenCount": "Out of scope hidden ({count})",
   "common.outOfScope.hide": "Hide",
   "common.outOfScope.label": "Out of scope",
+  "common.outOfScope.matches": "{count, plural, one {# match is out of scope} other {# matches are out of scope}}",
   "common.outOfScope.notCounted": "Not counted here.",
   "common.outOfScope.only": "Only out of scope",
   "common.outOfScope.openCount": "Out of scope: {open} open findings",

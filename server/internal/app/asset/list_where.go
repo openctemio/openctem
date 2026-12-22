@@ -56,13 +56,13 @@ func (s *AssetService) ListAssetsWhere(ctx context.Context, c ListCaller, q List
 }
 
 // CompileList compiles an asset filter as the caller (for lists, counts
-// and the other reads that must match the list).
+// and the other reads that must match the list), with the list's defaults.
 func (s *AssetService) CompileList(ctx context.Context, c ListCaller, spec *filterspec.Spec, scanned bool) (*filterspec.Where, error) {
 	actor, _, err := datascope.ListActor(ctx, s.dataScope, c)
 	if err != nil {
 		return nil, err
 	}
-	return filterspec.Compile(spec, assetlist.FieldsFor(assetlist.MonitoringScanned(scanned)), actor)
+	return filterspec.Compile(assetlist.WithAssetDefaults(spec), assetlist.FieldsFor(assetlist.MonitoringScanned(scanned)), actor)
 }
 
 // ipContextReader reads the IP addresses tab's columns.

@@ -14,11 +14,14 @@ import type { OutOfScopeView } from '@/features/shared/lib/out-of-scope'
 export function OutOfScopeChip({
   view,
   hiddenCount,
+  searching = false,
   onChange,
 }: {
   view: OutOfScopeView
   /** How many rows the list leaves out; read only while they are hidden. */
   hiddenCount?: number
+  /** A search is on: the count is how many matches the list leaves out. */
+  searching?: boolean
   onChange: (view: OutOfScopeView) => void
 }) {
   const { t } = useTranslation()
@@ -32,9 +35,15 @@ export function OutOfScopeChip({
         actionLabel={t('common.outOfScope.show', 'Show')}
         onAction={() => onChange('include')}
       >
-        {t('common.outOfScope.hiddenCount', 'Out of scope hidden ({count})', {
-          count: formatNumber(hiddenCount),
-        })}
+        {searching
+          ? t(
+              'common.outOfScope.matches',
+              '{count, plural, one {# match is out of scope} other {# matches are out of scope}}',
+              { count: hiddenCount }
+            )
+          : t('common.outOfScope.hiddenCount', 'Out of scope hidden ({count})', {
+              count: formatNumber(hiddenCount),
+            })}
       </LockedChip>
     )
   }

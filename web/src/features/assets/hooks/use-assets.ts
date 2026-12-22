@@ -1,5 +1,6 @@
 'use client'
 
+import { OUT_OF_SCOPE_PARAM, type OutOfScopeView } from '@/features/shared/lib/out-of-scope'
 import { useCallback, useMemo, useRef } from 'react'
 import useSWR from 'swr'
 import { get, post, put, del } from '@/lib/api/client'
@@ -162,6 +163,9 @@ export interface AssetSearchFilters {
    * document the server made of it (never the text itself).
    */
   advanced?: string
+
+  /** Assets out of scope: the API leaves them out unless this says otherwise. */
+  outOfScope?: OutOfScopeView
 
   // Skip fetching (for lazy loading dialogs)
   skip?: boolean
@@ -635,6 +639,8 @@ export function buildAssetQueryParams(filters?: AssetSearchFilters): Record<stri
   if (filters.firstSeenAfter) params.created_at_gte = filters.firstSeenAfter
   if (filters.firstSeenBefore) params.created_at_lte = filters.firstSeenBefore
   if (filters.withTriage) params.with_triage = 'true'
+  if (filters.outOfScope && filters.outOfScope !== 'exclude')
+    params[OUT_OF_SCOPE_PARAM] = filters.outOfScope
 
   // The list's other registry fields (ip, network, port...), as the API names them.
   for (const [k, v] of Object.entries(filters.extra ?? {})) {
@@ -1040,6 +1046,7 @@ export interface AssetStatsQuery {
   subType?: string
   countBy?: string[]
   attribution?: string[]
+  outOfScope?: OutOfScopeView
 }
 
 export function useAssetStats({
@@ -1049,6 +1056,7 @@ export function useAssetStats({
   subType,
   countBy,
   attribution,
+  outOfScope,
 }: AssetStatsQuery = {}) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
@@ -1064,6 +1072,7 @@ export function useAssetStats({
   if (subType) params.set('sub_type', subType)
   if (countBy && countBy.length > 0) params.set('count_by', countBy.join(','))
   if (attribution && attribution.length > 0) params.set('attribution', attribution.join(','))
+  if (outOfScope && outOfScope !== 'exclude') params.set(OUT_OF_SCOPE_PARAM, outOfScope)
   const queryString = params.toString()
   const querySuffix = queryString ? `?${queryString}` : ''
   // Keyed by the endpoint URL (shared with every reader, and the dashboard

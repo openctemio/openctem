@@ -12,7 +12,8 @@ state behind that. The decisions are in [RFC-054 §23](../rfcs/RFC-054-scope-mod
 | Flag on assets, findings and exposures; reconciler; audit | Shipped |
 | Findings list, stats, groups, quick views, CVE views, export and query language; console switch, badge and notes | Shipped |
 | Findings figures of dashboards, the executive summary, program and cycle metrics, risk snapshots | Shipped |
-| Asset inventory, SLA clocks, notifications, work queues, gate, related objects | Planned |
+| Asset inventory, its counts and the query language | Shipped |
+| SLA clocks, notifications, work queues, gate, related objects | Planned |
 
 Until SLA clocks honour the flag, the deadlines of findings on hidden assets keep running.
 
@@ -94,6 +95,11 @@ everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 | `GET /findings`, `/stats`, `/groups`, `/quick-views`, `/export`, CVE views, bulk actions by filter, MCP `list_findings` | `vulnerability.WithFindingDefaults` adds `out_of_scope=exclude` unless the filter names `out_of_scope`, explicit ids (`id`) or a notification group |
 | Query language, `findings` | a default filter: it applies unless the query names `out_of_scope` |
 | Findings page | "Out of scope hidden (N)" with Show; shown rows are dimmed and carry an "Out of scope" badge; a row of a do-not-scan asset is not dimmed and carries "Do not scan" |
+| `GET /assets`, its document search, `/networks`, `/attention/summary`, saved views, MCP `list_assets` | `assetlist.WithAssetDefaults` adds `out_of_scope=exclude`; see below |
+| `GET /assets/stats` | `out_of_scope`, `exclude` by default, so a count equals the list it opens |
+| `GET /assets/overview`, `/facets`, `/technologies` | assets in scope only |
+| Query language, `assets` | a default filter, as for `findings` |
+| Inventory page | "Out of scope hidden (N)" with Show; with a search on, "1 match is out of scope" |
 | Finding page and drawer, opened by link | shown, with a note that it is kept but not counted |
 | Dashboards and the executive summary | not in any findings figure; one line says how many are open and out of scope, with the list ([dashboards.md](dashboards.md)) |
 | An asset's findings tab | always lists the asset's findings, with a note when the asset is out of scope |
@@ -108,10 +114,15 @@ campaign membership: hiding never tells a member about a finding they may not se
 **Polling clients** must send `out_of_scope=include`: a default poll by `updated_at` misses a finding that arrived while
 its asset was hidden ([MCP server](mcp-server.md#polling-for-changes)).
 
+**A filter that asks for them gets them.** On assets, `id`, `scope_status=excluded` and `monitoring_state=irrelevant` or
+`out_of_scope` lift the default. `status=archived` and `attribution=rejected` add exactly those assets to the ones in
+scope. Forms that add an exclusion or change scope match patterns on every asset in the caller's data scope, hidden or not.
+
 **Fixed means a fix.** The Fixed state (`state=fixed`, `by_state.fixed`) leaves out findings that went away without
 one (`ClosureReason.IsObsolete`: out of scope, asset or source gone, reclassified). They stay in Closed and All.
 
-`TestFindingReadsDeclareOutOfScope` reads every query of findings and exposures in the server. A query must use the
+`TestAssetReadsDeclareOutOfScope` does the same for every count and filtered read of assets
+(`out_of_scope_asset_surfaces.txt`). `TestFindingReadsDeclareOutOfScope` reads every query of findings and exposures in the server. A query must use the
 flag, go through `WithFindingDefaults`, or be named in `internal/infra/postgres/testdata/out_of_scope_surfaces.txt`
 with the reason it does neither. The lines marked `pending` are the figures and queues that still have to follow.
 

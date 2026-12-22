@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -2710,12 +2711,29 @@ func (r *AssetRepository) GetAverageRiskScore(ctx context.Context, tenantID shar
 	return avg, nil
 }
 
+// outOfScopeAssetsSQL is the asset list's out_of_scope filter on the alias
+// "a"; empty means the default, assets in scope only.
+func outOfScopeAssetsSQL(value string) (string, error) {
+	if value == "" {
+		value = scopedom.OutOfScopeExclude
+	}
+	cond, ok := scopedom.OutOfScopeFilterSQL("(a.out_of_scope_kind IS NOT NULL)")[value]
+	if !ok {
+		return "", fmt.Errorf("%w: unknown out_of_scope filter", shared.ErrValidation)
+	}
+	return cond, nil
+}
+
 // aggregateStatsWhere builds the WHERE clause of GetAggregateStats: tenant,
 // types, lenses, tags, sub-type and the caller's data scope (the same predicate as
 // List, so a scoped user's totals and breakdowns count only the assets they
 // can list).
-func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string) (string, []any, error) {
-	filterClause := " WHERE a.deleted_at IS NULL AND a.tenant_id = $1"
+func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string) (string, []any, error) {
+	outCond, err := outOfScopeAssetsSQL(outOfScope)
+	if err != nil {
+		return "", nil, err
+	}
+	filterClause := " WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND " + outCond
 	args := []any{tenantID.String()}
 	idx := 2
 	if len(types) > 0 {
@@ -2763,7 +2781,7 @@ func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, le
 // This version collapses everything into one query using a CTE + UNION ALL,
 // trading slightly more complex SQL for an 83% reduction in DB round-trips.
 // PostgreSQL plans a single scan of the filtered CTE for all aggregates.
-func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, countByFields ...string) (*asset.AggregateStats, error) {
+func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*asset.AggregateStats, error) {
 	stats := &asset.AggregateStats{
 		ByType:               make(map[string]int),
 		BySubType:            make(map[string]int),
@@ -2783,7 +2801,7 @@ func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared
 	}
 
 	// Build the WHERE clause once.
-	filterClause, args, err := aggregateStatsWhere(tenantID, access, types, lenses, tags, subType, attributionValues)
+	filterClause, args, err := aggregateStatsWhere(tenantID, access, types, lenses, tags, subType, attributionValues, outOfScope)
 	if err != nil {
 		return nil, err
 	}
@@ -3002,7 +3020,7 @@ const (
 // the names in the attribution review queue. The output has one row per
 // stored (type, sub_type) pair, never one per asset.
 func (r *AssetRepository) GetInventoryOverview(ctx context.Context, tenantID shared.ID, access asset.AccessScope) ([]asset.InventoryOverviewRow, error) {
-	where := "a.deleted_at IS NULL AND a.tenant_id = $1"
+	where := "a.deleted_at IS NULL AND a.tenant_id = $1 AND a.out_of_scope_kind IS NULL"
 	args := []any{tenantID.String()}
 	if cond, scopeArgs := dataScopeCondition(access, tenantID.String(), 2); cond != "" {
 		where += " AND " + cond
@@ -3081,6 +3099,7 @@ func (r *AssetRepository) GetPropertyFacets(ctx context.Context, tenantID shared
 			SELECT a.properties
 			FROM assets a
 			WHERE a.deleted_at IS NULL AND a.tenant_id = $1
+			  AND a.out_of_scope_kind IS NULL
 			  AND a.properties IS NOT NULL
 			  AND a.properties != '{}'::jsonb
 			  %[1]s
