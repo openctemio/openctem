@@ -59,11 +59,10 @@ func publicVerdict(run *cirun.Run, v *Verdict) *Verdict {
 			out.withheld[i] = true
 			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, PreExisting: r.PreExisting, Message: withheldMessage}
 		case r.Code == cirun.ReasonSecret:
-			kind := cirun.SanitizeLabel(r.SecretType, 60)
-			if strings.TrimSpace(kind) == "" {
-				kind = "secret"
+			r.Title, r.Fingerprint = "Secret", ""
+			if kind := strings.TrimSpace(cirun.SanitizeLabel(r.SecretType, 60)); kind != "" {
+				r.Title += " of kind " + kind
 			}
-			r.Title, r.Fingerprint = "Secret of kind "+kind, ""
 		}
 		out.Reasons[i] = r
 	}
