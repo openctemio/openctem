@@ -76,9 +76,27 @@ rel_yaml_set "$tmp/otherbump/versions.yaml" sdk.latest v0.15.0
 rel_yaml_set "$tmp/otherbump/versions.yaml" sdk.advisories "v0.13.0 v0.13.1"
 bash "$SYNC" --root "$tmp/otherbump" >/dev/null 2>&1
 assert_eq "connector + SDK bump: only YAML changes" \
-  "$(printf 'server/internal/versions/versions.yaml\nversions.yaml')" "$(changed_files "$tmp/otherbump")"
+  "$(printf 'server/deploy/docker-compose.tenable-connector.yml\nserver/internal/versions/versions.yaml\nversions.yaml')" "$(changed_files "$tmp/otherbump")"
+assert_contains "connector bump: the bundled connector default follows" "TENABLE_CONNECTOR_VERSION:-v0.2.0}" "$(cat "$tmp/otherbump/server/deploy/docker-compose.tenable-connector.yml")"
 assert_rc "connector + SDK bump: in sync" 0 bash "$SYNC" --check --root "$tmp/otherbump"
 assert_eq "no .go file anywhere in the fixture" "" "$(find "$tmp/otherbump" -name '*.go' -print)"
+
+# Any compose file that gives a product's image a fixed default version must
+# name that product's "latest", also a file nobody added to the consumer table
+# (v0.35.1 shipped the connector's compose file one release behind).
+version_fixture "$tmp/unlisted"
+cat >"$tmp/unlisted/server/deploy/docker-compose.extra.yml" <<'YAML'
+    image: ${EXTRA_IMAGE:-ghcr.io/openctemio/connector-tenable}:${EXTRA_VERSION:-v0.0.9}
+YAML
+out="$(bash "$SYNC" --check --root "$tmp/unlisted" 2>&1)"; rc=$?
+assert_eq "unlisted compose default: exit 1" 1 "$rc"
+assert_contains "unlisted compose default: named" "docker-compose.extra.yml: ghcr.io/openctemio/connector-tenable default is 'v0.0.9', versions.yaml says connector-tenable.latest is 'v0.1.0'" "$out"
+printf '    image: ghcr.io/openctemio/sensor:v0.6.3\n' >"$tmp/unlisted/server/deploy/docker-compose.extra.yml"
+out="$(bash "$SYNC" --check --root "$tmp/unlisted" 2>&1)"; rc=$?
+assert_eq "fixed image tag: exit 1" 1 "$rc"
+assert_contains "fixed image tag: named" "docker-compose.extra.yml: ghcr.io/openctemio/sensor default is 'v0.6.3', versions.yaml says sensor.latest is 'v0.6.4'" "$out"
+printf '    image: ghcr.io/openctemio/sensor:v0.6.4\n    image: postgres:17\n    # image: ghcr.io/openctemio/sensor:v0.1.0 in a comment\n' >"$tmp/unlisted/server/deploy/docker-compose.extra.yml"
+assert_rc "matching default, third-party image, comment: in sync" 0 bash "$SYNC" --check --root "$tmp/unlisted"
 
 # The CI runner release line (ci.latest) drives the console's CI_RELEASE_FALLBACK; drift
 # is caught and fixed.
