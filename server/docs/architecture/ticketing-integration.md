@@ -23,7 +23,9 @@ OpenCTEM links findings to external tickets and keeps status in sync **both ways
 
 - **Create** a Jira ticket from a finding (`POST /api/v1/findings/{id}/create-ticket`)
   into the tenant's **default project** (or an explicit `project_key`); the
-  project picker is fed by `GET /api/v1/integrations/jira/projects`.
+  project picker is fed by `GET /api/v1/integrations/jira/projects` (the default
+  connection); the settings dialogs of a connection use
+  `GET /api/v1/integrations/{id}/jira/projects`.
 - **Link / unlink** an existing ticket to a finding. Linking is limited to
   the projects the organization configured for ticketing (default project,
   routing rules, mapping profiles); the issue's current project is checked
@@ -265,7 +267,7 @@ token with the email from `config`/`metadata["email"]`; or a legacy packed
 1. In Jira, create an API token (Atlassian account → Security).
 2. In OpenCTEM: Settings → Integrations → Ticketing → Connect, provider **Jira**.
    Enter base URL, the Atlassian account email, and the API token. Pick the
-   **default destination project** from the picker — `GET /api/v1/integrations/jira/projects`
+   **default destination project** from the picker — `GET /api/v1/integrations/{id}/jira/projects`
    lists the projects visible to the credentials (stored as `config.ticketing.project_key`).
 3. Create a ticket from any finding via the finding actions, or the
    `create-ticket` endpoint with `{"project_key": "SEC", "issue_type": "Bug"}`.
@@ -617,9 +619,15 @@ An inbound change goes through the finding service, never a direct row write
 - **Refusals are commented back** on the issue: one comment listing each finding
   the rules kept where it is (a closed finding, a pentest finding, ...) with the
   reason, not repeated for the same issue, status and reasons within an hour.
-- **A campaign's epic**: Done marks the campaign's findings fixed through the
-  campaign resolve; it never completes the campaign. The epic is matched by
-  its key at its browse URL on the delivering integration's site.
+- **A campaign's epic**: a done status marks the campaign's findings fixed
+  through the campaign resolve only when the epic was closed as fixed: its
+  resolution (else, with no resolution, its status name) clearly means fixed
+  (`ticketmap.DoneMeaning`). An epic closed as Won't Do, Canceled, Declined,
+  Duplicate or a bare "Closed" claims nothing: OpenCTEM posts a note on the
+  epic and the event is audited either way (`remediation_campaign.epic_done`,
+  with the issue, status id, resolution, Jira account and outcome). It never
+  completes the campaign. The epic is matched by its key at its browse URL on
+  the delivering integration's site.
 
 > Inbound never auto-applies `false_positive`/`accepted` (they require approval),
 > and a Jira status that means fixed maps to `fix_applied` (not `resolved`, which
@@ -788,7 +796,7 @@ The full operator UI is in the `ui` repo:
 | Surface | Where | PR |
 |---------|-------|-----|
 | Connect Jira (base URL + email + token) | Settings → Integrations → Ticketing | openctemio/ui#152 |
-| **Default project picker** (lists `GET /integrations/jira/projects`) + sync toggle | Configure dialog | openctemio/ui#184 |
+| **Default project picker** (lists `GET /integrations/{id}/jira/projects`) + sync toggle | Configure dialog | openctemio/ui#184 |
 | **Mapping editor** (issue type, default priority, severity→priority, outbound status names) | Configure dialog | openctemio/ui#193 |
 | **Routing rules editor** (severity/scope/criticality/tag → project) | "Routing" dialog on the integration card | openctemio/ui#189 |
 | **Create ticket from a finding** | findings table row menu + finding **detail drawer** | openctemio/ui#189 (row), openctemio/ui#192 (drawer) |

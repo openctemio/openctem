@@ -126,6 +126,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"ContentSourceSyncController":      SQLLight,
 	"CIDecorationController":           SQLLight,
 	"ControlTestSchedulerController":   SQLLight,
+	"DomainExpiryController":           SQLLight,
 	"DomainReverifyController":         SQLLight,
 	"SAMLCertExpiryController":         SQLLight,
 	"DurableJobsController":            SQLLight,

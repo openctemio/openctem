@@ -998,6 +998,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		))
 	}
 
+	// Domain registrations that end soon or have ended: hourly, from stored data.
+	w.ControllerManager.Register(controller.NewDomainExpiryController(
+		svc.DomainExpiry, repos.Tenant, svc.Module, log))
+
 	// Passive lookalike-domain checks (RFC-083): hourly, bounded batches.
 	if svc.EASMLookalikes != nil {
 		w.ControllerManager.Register(controller.NewEASMLookalikeController(svc.EASMLookalikes, svc.Module, 0))

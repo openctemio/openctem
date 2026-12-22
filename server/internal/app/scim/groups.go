@@ -330,7 +330,7 @@ func (s *GroupService) SetFeatureGate(g entitlement.FeatureChecker) { s.features
 // re-reconciles every current group member so the change takes effect
 // immediately. actx names the person saving (ActorID required).
 //
-//   - Roles are admin, member or viewer; 'owner' is rejected.
+//   - Roles are admin, member, fix_lead, fixer or viewer; 'owner' is rejected.
 //   - Adding, changing or removing a mapping to admin requires the actor to
 //     be the organization's owner (checked against the membership table, not
 //     the token, inside the write transaction); anyone else gets
@@ -352,9 +352,10 @@ func (s *GroupService) SetRoleMappings(ctx context.Context, tenantID shared.ID, 
 	for name, role := range mappings {
 		r := strings.ToLower(strings.TrimSpace(role))
 		switch r {
-		case string(tenantdom.RoleAdmin), string(tenantdom.RoleMember), string(tenantdom.RoleViewer):
+		case string(tenantdom.RoleAdmin), string(tenantdom.RoleMember), string(tenantdom.RoleViewer),
+			string(tenantdom.RoleFixer), string(tenantdom.RoleFixLead):
 		default:
-			return fmt.Errorf("%w: role %q must be admin, member, or viewer", shared.ErrValidation, role)
+			return fmt.Errorf("%w: role %q must be admin, member, fix_lead, fixer or viewer", shared.ErrValidation, role)
 		}
 		key := strings.ToLower(strings.TrimSpace(name))
 		if key == "" {
@@ -505,13 +506,8 @@ func roleFromGroupName(name string) (string, bool) {
 }
 
 func roleRank(role string) int {
-	switch role {
-	case string(tenantdom.RoleAdmin):
-		return 3
-	case string(tenantdom.RoleMember):
-		return 2
-	case string(tenantdom.RoleViewer):
-		return 1
+	if r := tenantdom.Role(role); r != tenantdom.RoleOwner {
+		return r.Priority()
 	}
 	return 0
 }

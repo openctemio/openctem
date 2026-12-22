@@ -54,6 +54,7 @@ var permSeedMigrations = []string{
 	"ai_knowledge",                            // ai_knowledge:read, ai_knowledge:manage (RFC-139)
 	"source_retirements",                      // findings:sources:retire
 	"attack_paths_read_permission",            // attack_surface:paths:read
+	"fixer_roles",                             // findings:request
 }
 
 // permRenameMigrations rename permission ids in place (old id → new id) with

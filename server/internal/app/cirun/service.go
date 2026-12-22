@@ -1359,7 +1359,7 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 		}
 	}
 	report.Metadata.Branch = &ctis.BranchInfo{
-		Name:            cirun.ReportBranchName(run.Branch, run.Event, run.PullRequest, run.Fork),
+		Name:            run.ReportBranch(),
 		IsDefaultBranch: run.IsDefaultBranch && !run.Fork,
 		CommitSHA:       run.CommitSHA,
 		BaseBranch:      run.DefaultBranch,
@@ -1388,7 +1388,7 @@ func (s *Service) protectedPushRun(ctx context.Context, run *cirun.Run) bool {
 	if s.branches == nil || run.Fork || run.PullRequest != "" || run.Branch == "" || run.IsDefaultBranch {
 		return false
 	}
-	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, cirun.ReportBranchName(run.Branch, run.Event, run.PullRequest, run.Fork))
+	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, run.ReportBranch())
 	if err != nil || br == nil {
 		return false
 	}

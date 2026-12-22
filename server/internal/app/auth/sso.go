@@ -930,19 +930,17 @@ func (s *SSOService) googleWorkspaceDomainRefusal(ctx context.Context, t *tenant
 
 // jitMembershipRole is the membership role of a user admitted by SSO
 // just-in-time provisioning: the organization's configured default when it is
-// member or viewer, otherwise viewer (least privilege). Owner is never
+// one of tenant.JITRoles, otherwise viewer (least privilege). Owner is never
 // granted by SSO.
 //
 // Admin is never granted this way (owner decision B18), including for
 // providers stored before the rule or SSO_ENTRA_DEFAULT_ROLE=admin: such a
 // configuration provisions viewers.
 func jitMembershipRole(configured string) tenantdom.Role {
-	switch r := tenantdom.Role(strings.ToLower(strings.TrimSpace(configured))); r {
-	case tenantdom.RoleMember, tenantdom.RoleViewer:
-		return r
-	default:
-		return tenantdom.RoleViewer
+	if r := strings.ToLower(strings.TrimSpace(configured)); tenantdom.IsJITRole(r) {
+		return tenantdom.Role(r)
 	}
+	return tenantdom.RoleViewer
 }
 
 // jitProvisioningAllowed decides whether SSO may admit someone who is not yet a
@@ -2178,21 +2176,16 @@ type CreateProviderInput struct {
 	CreatedBy        string
 }
 
-// validSSODefaultRoles are the roles allowed for auto-provisioned SSO users.
-// Owner and admin are excluded (owner decision B18): an IdP misconfiguration
-// must not provision administrators; admins are promoted explicitly.
-var validSSODefaultRoles = map[string]bool{
-	"member": true,
-	"viewer": true,
-}
-
-// validateDefaultRole checks that the default role is a valid non-owner role.
+// validateDefaultRole checks that the default role is one just-in-time
+// provisioning may give (tenant.JITRoles). Owner and admin are excluded (owner
+// decision B18): an IdP misconfiguration must not provision administrators;
+// admins are promoted explicitly.
 func validateDefaultRole(role string) error {
 	if role == "" {
 		return nil // Will use entity default ("viewer")
 	}
-	if !validSSODefaultRoles[role] {
-		return fmt.Errorf("%w: must be member or viewer", ErrSSOInvalidDefaultRole)
+	if !tenantdom.IsJITRole(role) {
+		return fmt.Errorf("%w: must be viewer, fixer or member", ErrSSOInvalidDefaultRole)
 	}
 	return nil
 }

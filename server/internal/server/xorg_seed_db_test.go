@@ -88,6 +88,13 @@ func (h *xoStack) seedIntegration(tenant shared.ID, category, provider string) s
 	return id
 }
 
+func (h *xoStack) seedSourceScopeObject(tenant shared.ID, connector string) string {
+	id := h.uid()
+	h.exec(`INSERT INTO connector_scope_objects (id, tenant_id, integration_id, kind, source_id, name, ranges) VALUES ($1, $2, $3, 'scan', $4, $5, ARRAY['192.0.2.0/24'])`,
+		id, tenant.String(), connector, xoShort(id), xoName("scan definition"))
+	return id
+}
+
 func (h *xoStack) seedRemediationAction(tenant shared.ID) string {
 	id := h.uid()
 	h.exec(`INSERT INTO remediation_actions (id, tenant_id, action_key, kind, title, origin) VALUES ($1, $2, $3, 'manual', $4, 'manual')`,

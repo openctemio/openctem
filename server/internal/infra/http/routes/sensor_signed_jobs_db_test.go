@@ -14,11 +14,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -227,7 +229,12 @@ func TestSignedJobs_V2ClaimsCarryEnvelopesFromTheSigner(t *testing.T) {
 
 func TestSignedJobs_SignerFailureHandsOutNothing(t *testing.T) {
 	fake, _ := newFakeSigner(t)
-	h := newCtlHarness(t, command.WithJobSigner(fake))
+	// The service clock runs ahead by skew, so the test moves past the
+	// hold an outage opens without waiting for it.
+	var skew atomic.Int64
+	h := newCtlHarness(t, command.WithJobSigner(fake), command.WithClock(func() time.Time {
+		return time.Now().Add(time.Duration(skew.Load()))
+	}))
 	s := h.newSensor(h.tenantID, "refused")
 	h.setMaxJobs(s.id, 5)
 	unpinned := h.newCommand(h.tenantID, "")
@@ -241,7 +248,13 @@ func TestSignedJobs_SignerFailureHandsOutNothing(t *testing.T) {
 		}
 	}
 
-	for _, failure := range []error{errors.New("signer down"), command.ErrJobRefused} {
+	// Whatever the error is, no job is handed out unsigned, and none is
+	// lost or failed for good by one error. Only the typed outage holds
+	// claims; an error of any other kind is about the job it came with.
+	unknown := errors.New("an error of a kind nobody classified")
+	// The outage comes last: it holds every claim for the breaker's first
+	// hold, which the recovery below waits out.
+	for _, failure := range []error{unknown, command.ErrJobRefused, fmt.Errorf("signer down: %w", command.ErrSignerDown)} {
 		retry()
 		fake.fail(failure)
 		asked := fake.calls()
@@ -251,10 +264,11 @@ func TestSignedJobs_SignerFailureHandsOutNothing(t *testing.T) {
 			t.Fatalf("%v: unsigned commands handed out: %s", failure, raw)
 		}
 		// A signer that does not answer is asked once per claim, not once
-		// per command; one that refuses is asked for each.
-		want := 1
-		if errors.Is(failure, command.ErrJobRefused) {
-			want = 2
+		// per command; one that refuses, or fails in a way that is not an
+		// outage, is asked for each.
+		want := 2
+		if errors.Is(failure, command.ErrSignerDown) {
+			want = 1
 		}
 		if got := fake.calls() - asked; got != want {
 			t.Fatalf("%v: signer asked %d times for 2 commands, want %d", failure, got, want)
@@ -277,7 +291,9 @@ func TestSignedJobs_SignerFailureHandsOutNothing(t *testing.T) {
 		}
 	}
 
-	// The signer is back: the same commands go out, signed.
+	// The signer is back: the same commands go out, signed (once the
+	// breaker the outage opened lets a claim through again).
+	skew.Add(int64(2 * time.Minute))
 	retry()
 	fake.fail(nil)
 	resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=10", nil, capacityHeader...)
@@ -330,8 +346,10 @@ func TestSignedJobs_V3ClaimCommands(t *testing.T) {
 		}
 		verifySignedJob(t, list.Commands[0], pub, tid, a.id)
 
-		// The signer fails: the next command is not handed out.
-		fake.fail(errors.New("signer down"))
+		// The signer fails in a way that is not an outage (an outage holds
+		// the next claim of this process, which the second round is not to
+		// wait for): the next command is not handed out.
+		fake.fail(errors.New("an error of a kind nobody classified"))
 		next := h.newCommand(tid, "")
 		claimed, err = h.client(a, grpc).ClaimCommands(ctx, connect.NewRequest(&sensorv3.ClaimCommandsRequest{Limit: 5}))
 		if err != nil {

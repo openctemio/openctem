@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/app/domainexpiry"
 	"github.com/openctemio/openctem/server/pkg/domain/easmalert"
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/outbox"
@@ -373,6 +374,8 @@ func sourceLabel(source string) string {
 		return "Certificate Transparency"
 	case "easm_dns":
 		return "the EASM DNS checks"
+	case domainexpiry.Source:
+		return "the domain registration check"
 	case "":
 		return "an unknown source"
 	}
