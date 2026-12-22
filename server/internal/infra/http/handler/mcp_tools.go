@@ -713,7 +713,7 @@ func (h *MCPHandler) toolExposureChains(ctx context.Context, tenantID string, _ 
 			"asset relationships and open findings, and no check has shown an attacker can follow it.",
 	}
 	if !chains.Summary.HasRelationshipData {
-		meta["relationship_note"] = "No relationships between assets are recorded, so no multi-hop path can be " +
+		meta["relationship_note"] = "No relationships between assets that a path can follow are recorded, so no multi-hop path can be " +
 			"built: every chain is a directly exposed asset."
 	} else if multi == 0 {
 		meta["relationship_note"] = "Asset relationships exist, but none links an entry point to another asset " +

@@ -24,6 +24,7 @@ import { useExposureChains, PathGraph } from '@/features/attack-surface'
 import { attackPathHref } from '@/features/attack-surface/lib/attack-path-model'
 import { ExposureChainStepSheet } from '@/features/attack-surface/components/exposure-chain-step-sheet'
 import type { ExposureChain, PathGraphPath, PathGraphNode } from '@/features/attack-surface'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
@@ -72,8 +73,8 @@ function chainToPath(chain: ExposureChain, maxScore: number): PathGraphPath {
 function LoadingSkeleton() {
   return (
     <>
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[1, 2, 3].map((i) => (
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {[1, 2].map((i) => (
           <Card key={i}>
             <CardHeader className="pb-2">
               <Skeleton className="h-4 w-24" />
@@ -114,7 +115,7 @@ function NoRelationshipData() {
       title={t('prioritization.noRelationships.title', 'No relationship data yet')}
       description={t(
         'prioritization.exposureChains.noRelationships',
-        'Add relationships between your assets to trace paths from internet-facing entry points.'
+        'Paths follow relationships such as a domain that points to a server, or an application that uses a database. A discovery scan or an import adds them, or add them on the page of an asset.'
       )}
       action={
         <Button size="sm" asChild>
@@ -125,6 +126,30 @@ function NoRelationshipData() {
         </Button>
       }
     />
+  )
+}
+
+/**
+ * Without relationships only targets directly on the internet can be listed:
+ * they need no path. The list says so, or it would read as the whole picture.
+ */
+function DirectTargetsOnly() {
+  const { t } = useTranslation()
+  return (
+    <Alert data-testid="direct-targets-only">
+      <Network aria-hidden />
+      <AlertDescription>
+        <p>
+          {t(
+            'prioritization.exposureChains.directOnly',
+            'Only targets directly on the internet can be shown: no relationships between your assets are known yet, so longer paths cannot be found.'
+          )}{' '}
+          <Link href="/assets" className="text-signal-text underline-offset-4 hover:underline">
+            {t('prioritization.goToAssets', 'Go to assets')}
+          </Link>
+        </p>
+      </AlertDescription>
+    </Alert>
   )
 }
 
@@ -237,10 +262,11 @@ export default function ExposureChainsPage() {
             error={error}
             onRetry={() => void mutate()}
           />
-        ) : !hasData ? (
+        ) : !hasData && chains.length === 0 ? (
           <NoRelationshipData />
         ) : (
           <>
+            {!hasData && <DirectTargetsOnly />}
             {/* On a phone the chains come first (list-first): the totals follow them. */}
             <MetricStrip
               error={error}
@@ -252,9 +278,9 @@ export default function ExposureChainsPage() {
                   value: summary?.entryPoints ?? 0,
                   hint: t(
                     'prioritization.exposureChains.stat.entriesHint',
-                    'Internet-facing assets'
+                    'Where the paths below start'
                   ),
-                  href: '/assets?internet_facing=true',
+                  href: '#ranked-chains',
                 },
                 {
                   key: 'targets',
@@ -263,17 +289,7 @@ export default function ExposureChainsPage() {
                   tone: 'danger',
                   hint: t(
                     'prioritization.exposureChains.stat.targetsHint',
-                    'Reachable KEV/critical assets'
-                  ),
-                  href: '#ranked-chains',
-                },
-                {
-                  key: 'chains',
-                  label: t('prioritization.exposureChains.stat.chains', 'Exposure chains'),
-                  value: summary?.totalChains ?? 0,
-                  hint: t(
-                    'prioritization.exposureChains.stat.chainsHint',
-                    'Entry-point to dangerous asset'
+                    'Reachable assets with a critical or known exploited finding'
                   ),
                   href: '#ranked-chains',
                 },
@@ -412,7 +428,7 @@ export default function ExposureChainsPage() {
                       title={t('prioritization.exposureChains.emptyTitle', 'No exposure chains')}
                       description={t(
                         'prioritization.exposureChains.emptyDescription',
-                        'No internet-facing entry point reaches an asset with KEV or critical findings.'
+                        'Among the assets you can see and the relationships known so far, no internet-facing asset leads to one with a critical or known exploited finding.'
                       )}
                     />
                   )
