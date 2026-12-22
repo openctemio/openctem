@@ -72,7 +72,7 @@ func clientRowSQL(record vialabel.Record) string {
 		return clientTaskSQL("x.task_id", "$1::uuid", "$4::uuid")
 	case vialabel.RecordScanRun, vialabel.RecordScanApprovalRequest, vialabel.RecordNotification, vialabel.RecordNotificationOutbox:
 	}
-	return "FALSE"
+	return sqlFalse
 }
 
 // clientTaskSQL is the condition "the user reads one of the task's findings

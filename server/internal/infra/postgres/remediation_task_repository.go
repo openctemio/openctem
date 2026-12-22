@@ -214,7 +214,7 @@ func pentestVisibilityCond(ctx context.Context, alias, tenantExpr string) string
 func taskClientCond(ctx context.Context) string {
 	v, ok := shared.FindingViewerOf(ctx)
 	if !ok || v.Admin {
-		return "FALSE"
+		return sqlFalse
 	}
 	return clientTaskSQL("t.id", "t.tenant_id", "'"+v.UserID.String()+"'::uuid")
 }

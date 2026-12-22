@@ -636,7 +636,7 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 
 	if filter.Via != "" {
 		if filter.TenantID == nil { // a label belongs to an organization
-			conditions = append(conditions, "FALSE")
+			conditions = append(conditions, sqlFalse)
 		} else {
 			// Written as idx_audit_logs_via_label indexes it.
 			conditions = append(conditions, "metadata ? 'via_label'",

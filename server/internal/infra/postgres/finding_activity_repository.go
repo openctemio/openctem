@@ -534,7 +534,7 @@ func (r *FindingActivityRepository) buildWhereClause(filter vulnerability.Findin
 
 	if filter.Via != "" {
 		if filter.ClientView {
-			conditions = append(conditions, "FALSE")
+			conditions = append(conditions, sqlFalse)
 		} else {
 			args = append(args, filter.Via)
 			conditions = append(conditions, vialabel.MatchSQL("fa.via_id", "$1", fmt.Sprintf("$%d", len(args))))
