@@ -1,6 +1,6 @@
 # Explain a finding, with facts people can check
 
-- Status: Draft
+- Status: Building
 - Design: [ai-analysis.md](../architecture/ai-analysis.md) (Read-only assistance), [ai-context-masking.md](../architecture/ai-context-masking.md)
 
 ## Problem
