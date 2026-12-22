@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
 	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
+	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/platformai"
 	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	"github.com/openctemio/openctem/server/internal/app/platformcaptcha"
@@ -84,6 +85,8 @@ type AdminPlatformSettingsHandler struct {
 	ScopeNames *scopenames.Service
 	// PrivateDestinations are the private ranges outbound requests may reach.
 	PrivateDestinations *privatedestinations.Service
+	// OutboundProxy is how outbound requests leave the server.
+	OutboundProxy *outboundproxy.Service
 	// VulnFeedSources is where the vulnerability feed is fetched from.
 	VulnFeedSources *vulnfeedsources.Service
 	// FeedLimits is how old the vulnerability data may be.

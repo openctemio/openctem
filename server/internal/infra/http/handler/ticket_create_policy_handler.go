@@ -33,12 +33,15 @@ type TicketCreatePolicyRequest struct {
 	MinPriorityClass string `json:"min_priority_class"`
 	AlwaysKEV        bool   `json:"always_kev"`
 	DailyCap         int    `json:"daily_cap"`
+	// CreateFromStatus is new (default when empty), confirmed or in_progress.
+	CreateFromStatus string `json:"create_from_status"`
 }
 
 func (q TicketCreatePolicyRequest) policy() ticketpolicy.Policy {
 	return ticketpolicy.Policy{
 		MinSeverity: vulnerability.Severity(q.MinSeverity), MinPriorityClass: q.MinPriorityClass,
 		AlwaysKEV: q.AlwaysKEV, DailyCap: q.DailyCap,
+		CreateFromStatus: vulnerability.FindingStatus(q.CreateFromStatus),
 	}
 }
 
@@ -146,6 +149,7 @@ func policyAuditView(p ticketpolicy.Policy) map[string]any {
 	return map[string]any{
 		"min_severity": string(p.MinSeverity), "min_priority_class": p.MinPriorityClass,
 		"always_kev": p.AlwaysKEV, "daily_cap": p.DailyCap,
+		"create_from_status": string(p.Normalize().CreateFromStatus),
 	}
 }
 

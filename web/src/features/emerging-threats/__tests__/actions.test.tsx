@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import { NotAffectedDialog } from '../components/not-affected-dialog'
@@ -10,7 +10,14 @@ import {
   scanCandidates,
   type AlertAction,
 } from '../components/alert-actions'
-import { splitTaskable, taskTitle, type AlertState, type RecommendedAction } from '../types'
+import {
+  plannedDeadline,
+  splitTaskable,
+  type AlertState,
+  type RecommendedAction,
+  type ResponsePlan,
+  type ResponseResult,
+} from '../types'
 import { asset, detail } from './fixtures'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
@@ -135,7 +142,7 @@ describe('AlertActions', () => {
     async (_, phone) => {
       mobile.phone = phone
       wrap(<AlertActions alert={detail()} />)
-      expect(screen.getByRole('button', { name: /Create remediation task/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Start response/ })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Acknowledge' })).toBeNull()
       expect(screen.queryByRole('button', { name: /Scan affected/ })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Mark not affected' })).toBeNull()
@@ -146,7 +153,7 @@ describe('AlertActions', () => {
   )
 })
 
-describe('create remediation task', () => {
+describe('start response', () => {
   const mixed = detail({
     assets: [
       asset({ asset_id: 'e1', finding_id: 'f-open' }),
@@ -156,6 +163,34 @@ describe('create remediation task', () => {
       asset({ asset_id: 'x3', finding_id: '', tier: 'possible' }),
     ],
   })
+  const campaignPlan: ResponsePlan = {
+    mode: 'campaign',
+    campaign_name: 'CVE-2026-1000 response',
+    due_date: '2099-01-20',
+    tasks: [
+      {
+        owner_kind: 'group',
+        owner_id: 'g1',
+        owner_name: 'Payments',
+        title: 'x',
+        findings: 3,
+        sla_deadline: '2099-01-05T10:00:00Z',
+      },
+      { owner_kind: 'group', owner_id: 'g2', owner_name: 'Web team', title: 'x', findings: 1 },
+      { owner_kind: 'none', owner_name: '', title: 'x', findings: 2 },
+    ],
+    skipped: [{ finding_id: 'f-intask', asset_name: 'web-02', task_id: 't9' }],
+    has_p0: false,
+    auto_join: true,
+  }
+  const open = async (alert = mixed) => {
+    wrap(<AlertActions alert={alert} />)
+    await userEvent.click(screen.getByRole('button', { name: /Start response/ }))
+  }
+
+  beforeEach(() => {
+    api.get.mockReset()
+  })
 
   it('splits eligible findings from the ones already in a task', () => {
     const { eligible, alreadyInTask } = splitTaskable(mixed.assets)
@@ -163,35 +198,103 @@ describe('create remediation task', () => {
     expect(alreadyInTask.map((a) => a.finding_id)).toEqual(['f-intask'])
   })
 
-  it('cuts the title to 200 characters', () => {
-    expect(taskTitle('CVE-1', 'x'.repeat(500))).toHaveLength(200)
-    expect(taskTitle('CVE-1', '')).toBe('CVE-1')
+  it('caps each task deadline at the due date', () => {
+    expect(plannedDeadline('2099-01-05T10:00:00Z', '2099-01-20')).toBe('2099-01-05')
+    expect(plannedDeadline('2099-02-05T10:00:00Z', '2099-01-20')).toBe('2099-01-20')
+    expect(plannedDeadline(undefined, '2099-01-20')).toBe('2099-01-20')
   })
 
-  it('posts only the eligible finding ids and links the new task', async () => {
-    api.post.mockResolvedValue({ id: 'task-42' })
-    wrap(<AlertActions alert={mixed} />)
-    await userEvent.click(screen.getByRole('button', { name: /Create remediation task/ }))
-    expect(screen.getByText(/1 finding is already in a task/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Create task with 2 findings' }))
+  it('previews one task per owner with a No owner row, then starts the campaign with the due date', async () => {
+    api.get.mockResolvedValue(campaignPlan)
+    api.post.mockResolvedValue({
+      mode: 'campaign',
+      campaign_id: 'c-7',
+      campaign_name: 'CVE-2026-1000 response',
+      tasks: [
+        { id: 't1', title: 'a', owner_name: 'Payments', findings: 3 },
+        { id: 't2', title: 'b', owner_name: 'Web team', findings: 1 },
+        { id: 't3', title: 'c', owner_name: '', findings: 2 },
+      ],
+      failed: [],
+      skipped: [],
+      auto_join: true,
+      already_existed: false,
+    } satisfies ResponseResult)
+    await open()
+    expect(await screen.findByText('Payments')).toBeInTheDocument()
+    expect(screen.getByText('Web team')).toBeInTheDocument()
+    expect(screen.getByText('No owner')).toBeInTheDocument()
+    expect(screen.getByText(/3 tasks in one campaign/)).toBeInTheDocument()
+    expect(screen.getByText(/1 finding is already in another task/)).toBeInTheDocument()
+    expect(screen.getByText(/New matches join/)).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledWith('/api/v1/emerging-threats/a1/response')
+
+    const due = screen.getByLabelText('Due date')
+    expect(due).toHaveValue('2099-01-20')
+    fireEvent.change(due, { target: { value: '2099-01-15' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Create 3 tasks' }))
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/api/v1/remediation/tasks', {
-        title: 'CVE-2026-1000: Remote code execution in Widget',
-        finding_ids: ['f-open', 'f-prog'],
+      expect(api.post).toHaveBeenCalledWith('/api/v1/emerging-threats/a1/response', {
+        due_date: '2099-01-15',
       })
     )
+    const link = await screen.findByRole('link', { name: 'Open the campaign' })
+    expect(link).toHaveAttribute('href', '/remediation/campaigns/c-7')
+  })
+
+  it('makes a single task when one owner has every finding', async () => {
+    api.get.mockResolvedValue({
+      ...campaignPlan,
+      mode: 'task',
+      campaign_name: undefined,
+      tasks: [campaignPlan.tasks[0]],
+      skipped: [],
+    })
+    api.post.mockResolvedValue({
+      mode: 'task',
+      tasks: [{ id: 'task-42', title: 'a', owner_name: 'Payments', findings: 3 }],
+      failed: [],
+      skipped: [],
+      auto_join: true,
+      already_existed: false,
+    } satisfies ResponseResult)
+    await open()
+    expect(await screen.findByText(/One task for one owner/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Create 1 task' }))
     const link = await screen.findByRole('link', { name: 'Open the task' })
     expect(link).toHaveAttribute('href', '/remediation/tasks/task-42')
   })
 
-  it('shows the API message when a finding joined another task (409)', async () => {
-    api.post.mockRejectedValue(
-      Object.assign(new Error('finding already in a task'), { statusCode: 409 })
+  it('shows the existing response instead of starting another', async () => {
+    api.get.mockResolvedValue({
+      ...campaignPlan,
+      tasks: [],
+      skipped: [],
+      existing: {
+        mode: 'campaign',
+        campaign_id: 'c-1',
+        campaign_name: 'x',
+        created_at: '2026-12-01T00:00:00Z',
+      },
+    })
+    await open()
+    expect(await screen.findByText(/already has a response/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the campaign' })).toHaveAttribute(
+      'href',
+      '/remediation/campaigns/c-1'
     )
-    wrap(<AlertActions alert={mixed} />)
-    await userEvent.click(screen.getByRole('button', { name: /Create remediation task/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Create task with 2 findings' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('finding already in a task')
+    expect(screen.queryByRole('button', { name: /Create \d/ })).toBeNull()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('shows the API message when the start is refused', async () => {
+    api.get.mockResolvedValue(campaignPlan)
+    api.post.mockRejectedValue(
+      Object.assign(new Error('a response for this alert is being started'), { statusCode: 409 })
+    )
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Create 3 tasks' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('being started')
   })
 
   it('is not drawn as a dead button when there is nothing to add', () => {
@@ -200,9 +303,7 @@ describe('create remediation task', () => {
         alert={detail({ assets: [asset({ task_id: 't1' }), asset({ finding_id: '' })] })}
       />
     )
-    expect(
-      screen.queryByRole('button', { name: /Create remediation task/ })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Start response/ })).not.toBeInTheDocument()
     expect(api.post).not.toHaveBeenCalled()
   })
 })

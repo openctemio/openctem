@@ -48,6 +48,7 @@ var jobSkipProof = map[string]struct{ dir, test string }{
 	"RemediationTaskQueryController":  {"internal/app/remediation", "TestTaskAutoInclude_SkipsTenantWithRemediationOff_AndDoesNotStarveOthers"},
 	"TaskTicketController":            {"internal/infra/controller", "TestTaskTicket_SkipsTenantWithRemediationOff"},
 	"RemediationSuggestionController": {"internal/app/remediation", "TestSuggestionsRunAll_SkipsTenantWithRemediationOff"},
+	"ThreatAlertResponseController":   {"internal/app/threatresponse", "TestAutoJoin_SkipsTenantWithRemediationOff"},
 	"ReportScheduler":                 {"internal/infra/controller", "TestReportScheduler_SkipsUnsubscribedTenant"},
 	"ProgramAssignmentController":     {"internal/infra/controller", "TestProgramAssignment_SkipsTenantWithScopeOff"},
 	"ProgramFeedController":           {"internal/app/programfeed", "TestReconcile_SkipsTenantWithScopeOff"},

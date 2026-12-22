@@ -6,6 +6,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // findingVisibleCond is the one visibility rule for findings rows (under
@@ -37,17 +38,44 @@ func findingVisibleCond(ctx context.Context, alias, tenantExpr string, scope *sh
 // viewer the service recorded on ctx (datascope.Enforcer.WithFindingViewer):
 // nothing for an administrator; the campaign rule for anyone else. With no
 // viewer recorded, a read with a data scope fails closed to the scope's user
-// (a member of only their own campaigns), and a read with neither (system
-// work) is not narrowed.
+// (a member of only their own campaigns). A read with neither fails closed
+// too when it runs for a person's request (the auth middleware recorded the
+// caller on ctx): the request's administrator sees everything, anyone else,
+// including an API key with no user, gets the campaign rule for that user or
+// the zero id (a member of no campaign). Only work with no request caller at
+// all (background jobs, system reads) is not narrowed.
 func findingViewerCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope) string {
 	if v, ok := shared.FindingViewerOf(ctx); ok {
 		if v.Admin {
 			return sqlTrue
 		}
-		return vulnerability.FindingMemberVisibilitySQL(alias, tenantExpr, "'"+v.UserID.String()+"'::uuid")
+		return findingMemberCond(alias, tenantExpr, v.UserID)
 	}
 	if scope != nil {
-		return vulnerability.FindingMemberVisibilitySQL(alias, tenantExpr, "'"+scope.UserID.String()+"'::uuid")
+		return findingMemberCond(alias, tenantExpr, scope.UserID)
+	}
+	// A request caller is recorded by either key: a user id (a session, an
+	// MCP grant, an API key bound to a user, a platform administrator acting
+	// in an organization, whose id is cleared to "") or the admin flag alone
+	// (an API key with no user sets IsAdmin=false and no user id).
+	uid, hasUser := ctx.Value(logger.ContextKeyUserID).(string)
+	admin, hasAdmin := ctx.Value(logger.ContextKeyIsAdmin).(bool)
+	if hasUser || hasAdmin {
+		if admin {
+			return sqlTrue
+		}
+		// An empty, missing or unparseable id is the zero id: a member of no
+		// campaign. A platform administrator acting in an organization (no
+		// IsAdmin, user id "") therefore sees no pentest finding: those routes
+		// read none, and one that did would not reach campaign data.
+		id, _ := shared.IDFromString(uid)
+		return findingMemberCond(alias, tenantExpr, id)
 	}
 	return sqlTrue
+}
+
+// findingMemberCond renders the pentest member rule for a user id. The id is a parsed
+// shared.ID, so the literal never carries caller text.
+func findingMemberCond(alias, tenantExpr string, userID shared.ID) string {
+	return vulnerability.FindingMemberVisibilitySQL(alias, tenantExpr, "'"+userID.String()+"'::uuid")
 }

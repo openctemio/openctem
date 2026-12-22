@@ -386,3 +386,6 @@ R3 DELETE /api/v1/service-accounts/{id}/api-keys/{key_id}
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/saml/sp-metadata
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/saml/address
+# SAML sign-in test: the {tenantId} parameter is the whole /admin/tenants group's name.
+R3 POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests
+R3 GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}

@@ -236,3 +236,8 @@ func FixStage(status string) Stage {
 func (s Stage) Open() bool {
 	return s != StageClosed && s != StageCanceled
 }
+
+// AllStages lists every stage, in stage bar order, side states last.
+func AllStages() []Stage {
+	return []Stage{StagePlan, StageWork, StageReport, StageVerify, StageFollowUp, StageClosed, StageOnHold, StageCanceled}
+}

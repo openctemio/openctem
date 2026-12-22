@@ -110,8 +110,20 @@ const (
 	ReasonAssetDecommissioned = "asset_decommissioned"
 	// ReasonRejectedUpstream resolves alerts of a rejected CVE.
 	ReasonRejectedUpstream = "rejected_upstream"
-	// ReasonFixed resolves an alert whose affected assets are all gone.
+	// ReasonFixed resolves an alert whose hosts were fixed: their findings
+	// were resolved as fixed or mitigated (a person, a scan or a newer
+	// installed version). It is the only close reason counted as a fix.
 	ReasonFixed = "fixed"
+	// ReasonAssetGone resolves an alert whose hosts were archived or
+	// deleted.
+	ReasonAssetGone = "asset_gone"
+	// ReasonOutOfScope resolves an alert whose hosts went out of scope.
+	ReasonOutOfScope = "out_of_scope"
+	// ReasonNoLongerMatches resolves an alert whose hosts no longer match
+	// without a fix: the advisory's range narrowed, the finding was closed
+	// as a false positive, a duplicate or an accepted risk, or the product
+	// is no longer seen.
+	ReasonNoLongerMatches = "no_longer_matches"
 	// ReasonGroupedIntoCard resolves a vulnerability's alert once an
 	// advisory card groups it: the card's alert carries it on (the card id
 	// is in its own column; the person's note and the actor stay, nothing
@@ -125,6 +137,26 @@ const (
 // NotAffectedReasons are the reasons a person may give.
 func NotAffectedReasons() []string {
 	return []string{ReasonVersionNotAffected, ReasonFeatureNotUsed, ReasonCompensatingControl, ReasonWrongProduct, ReasonAssetDecommissioned}
+}
+
+// CloseReasons lists the reasons the planner gives when an alert no longer
+// affects any host, in the order a tie is broken.
+func CloseReasons() []string {
+	return []string{ReasonFixed, ReasonAssetGone, ReasonOutOfScope, ReasonNoLongerMatches}
+}
+
+// CloseReasonFor picks the close reason of an alert from why each host it
+// held left it (reason -> hosts): the reason most hosts share, a tie going
+// to the earlier one in CloseReasons. No host at all (every held asset was
+// deleted with its rows) is ReasonAssetGone.
+func CloseReasonFor(hosts map[string]int) string {
+	best, n := ReasonAssetGone, 0
+	for _, r := range CloseReasons() {
+		if hosts[r] > n {
+			best, n = r, hosts[r]
+		}
+	}
+	return best
 }
 
 // SuppressFor is how long "not affected" suppresses an alert.

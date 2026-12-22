@@ -8,7 +8,11 @@ import { mutate } from '@/lib/swr-mutate'
 import { get, post, put } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
 
-export type TicketHoldReason = 'below_threshold' | 'daily_cap' | 'create_failed'
+export type TicketHoldReason = 'below_threshold' | 'daily_cap' | 'create_failed' | 'waiting_status'
+
+/** The finding statuses a policy may create from, in workflow order. */
+export const CREATE_FROM_STATUSES = ['new', 'confirmed', 'in_progress'] as const
+export type CreateFromStatus = (typeof CREATE_FROM_STATUSES)[number]
 
 export interface TicketCreatePolicy {
   min_severity: 'critical' | 'high' | 'medium' | 'low' | 'info'
@@ -17,6 +21,8 @@ export interface TicketCreatePolicy {
   always_kev: boolean
   /** 0 = no cap. */
   daily_cap: number
+  /** First status at which the issue is created; 'new' = as soon as found. */
+  create_from_status: CreateFromStatus
   updated_at?: string
 }
 
@@ -38,6 +44,7 @@ export interface TicketHold {
   integration_id: string
   finding_id: string
   reason: TicketHoldReason
+  /** For waiting_status: the status the finding waits for. */
   detail?: string
   held_at: string
   checked_at: string
@@ -54,6 +61,7 @@ function body(p: TicketCreatePolicy) {
     min_priority_class: p.min_priority_class,
     always_kev: p.always_kev,
     daily_cap: p.daily_cap,
+    create_from_status: p.create_from_status || 'new',
   }
 }
 

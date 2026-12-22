@@ -773,7 +773,7 @@
   "settings.jiraWebhook.copyFailed": "Không sao chép được",
   "settings.jiraWebhook.copySecret": "Sao chép khóa bí mật",
   "settings.jiraWebhook.copyUrl": "Sao chép URL webhook",
-  "settings.jiraWebhook.description": "Tạo một webhook trong Jira (System > WebHooks) với URL và khóa bí mật này, cho sự kiện cập nhật phiếu. Jira ký mỗi lần gửi bằng khóa bí mật; lần gửi không có chữ ký hợp lệ sẽ bị từ chối.",
+  "settings.jiraWebhook.description": "Tạo một webhook trong Jira (System > WebHooks) với URL và khóa bí mật này, cho các sự kiện cập nhật phiếu, tạo bình luận và sửa bình luận. Jira ký mỗi lần gửi bằng khóa bí mật; lần gửi không có chữ ký hợp lệ sẽ bị từ chối.",
   "settings.jiraWebhook.enterLabel": "Hoặc nhập khóa bí mật từ Jira",
   "settings.jiraWebhook.enterPlaceholder": "Ít nhất 16 ký tự, không có khoảng trắng",
   "settings.jiraWebhook.generate": "Tạo khóa bí mật",

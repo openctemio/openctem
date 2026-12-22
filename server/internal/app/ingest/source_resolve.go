@@ -169,6 +169,9 @@ func (p *FindingProcessor) applySourceMitigations(ctx context.Context, tenantID 
 		addError(output, "source-asserted resolve failed")
 		return
 	}
+	// A network scanner's "mitigated" closes only what a host check of the
+	// same machine proves (va_evidence.go).
+	ids = p.gateMitigated(ctx, tenantID, tool, ids, scope)
 	output.SourceResolveMode = mode
 	if mode != SourceResolveEnforce {
 		output.SourceResolveIDs = append(output.SourceResolveIDs, ids...)

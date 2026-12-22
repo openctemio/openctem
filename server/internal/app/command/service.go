@@ -463,6 +463,7 @@ func (s *Service) Claim(ctx context.Context, input ClaimInput) ([]*commanddom.Co
 	if err != nil {
 		return nil, err
 	}
+	s.noteWithheld(ctx, tenantID, sensorID, eg.heldReasons(cands))
 	cands = eg.withoutEgressJobs(cands)
 	// Leave the fresh jobs a less-loaded sensor of the organization should
 	// take to it (claim_balance.go).
@@ -1201,18 +1202,24 @@ func (s *Service) holdForSensor(ctx context.Context, tenantID, sensorID shared.I
 	claimSkipped(skipSourceRetired, n, len(cands))
 	// The scope may have changed since the jobs were queued: their targets
 	// pass the dispatch gate again before the claim (scope_recheck.go).
+	// Each hold below records why it kept a job (noteHeld).
 	n = len(cands)
+	before := idsOf(cands)
 	cands = s.recheckScope(ctx, tenantID, &sensorID, cands)
 	claimSkipped(skipScopeChanged, n, len(cands))
-	n = len(cands)
+	s.noteHeld(ctx, tenantID, &sensorID, before, cands, commanddom.PlacementScopeHeld)
+	n, before = len(cands), idsOf(cands)
 	cands, rates := s.windowHold(ctx, tenantID, cands)
 	claimSkipped(skipWindowHold, n, len(cands))
-	n = len(cands)
+	s.noteHeld(ctx, tenantID, &sensorID, before, cands, commanddom.PlacementWindowClosed)
+	n, before = len(cands), idsOf(cands)
 	cands, rules := s.programHold(ctx, tenantID, &sensorID, cands)
 	claimSkipped(skipProgramHold, n, len(cands))
-	n = len(cands)
+	s.noteHeld(ctx, tenantID, &sensorID, before, cands, commanddom.PlacementProgramHeld)
+	n, before = len(cands), idsOf(cands)
 	cands, layers := s.settingsHold(ctx, tenantID, &sensorID, cands)
 	claimSkipped(skipToolSettings, n, len(cands))
+	s.noteHeld(ctx, tenantID, &sensorID, before, cands, commanddom.PlacementToolSettingsHeld)
 	return cands, withWindowRates(rules, rates), layers
 }
 

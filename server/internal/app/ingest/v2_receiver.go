@@ -180,39 +180,43 @@ func tenantOf(s *sensor.Sensor) (shared.ID, error) {
 //
 // An organization sensor writes into its own tenant, for a command of that
 // tenant it holds (openCommand) or none (the unsolicited form, governed by
-// the tenant's result policy).
+// the tenant's result policy). An unsolicited write that names a superseded
+// lease this sensor held is a late report (late, v2_late.go): no command,
+// provenance only.
 //
 // A shared sensor (docs/rfcs/RFC-100-shared-sensors.md §8, RFC-040 §11.2)
 // has no tenant: it may write only the results of a shared job it holds
 // under the lease epoch it states, and they go into the COMMAND's tenant,
 // read from the stored command. Unsolicited results are refused
 // (scope-denied): a shared sensor never pushes.
-func (v *V2Receiver) bind(ctx context.Context, t V2Target) (shared.ID, *command.Command, error) {
+func (v *V2Receiver) bind(ctx context.Context, t V2Target) (shared.ID, *command.Command, *lateRun, error) {
 	if t.Sensor == nil || !t.Sensor.IsShared() {
 		tenantID, err := tenantOf(t.Sensor)
 		if err != nil {
-			return shared.ID{}, nil, err
+			return shared.ID{}, nil, nil, err
 		}
-		// A late report of a run the platform handed out again is refused
+		// A late report of a run the platform handed out again is applied
+		// as observations when this sensor held it, refused otherwise
 		// (v2_late.go); any other late report goes on unsolicited.
-		if err := v.checkLate(ctx, tenantID, t); err != nil {
-			return shared.ID{}, nil, err
+		late, err := v.checkLate(ctx, tenantID, t)
+		if err != nil {
+			return shared.ID{}, nil, nil, err
 		}
 		cmd, err := v.openCommand(ctx, tenantID, t)
-		return tenantID, cmd, err
+		return tenantID, cmd, late, err
 	}
 	if t.CommandID == "" {
-		return shared.ID{}, nil, problem(protov2.ProblemScopeDenied)
+		return shared.ID{}, nil, nil, problem(protov2.ProblemScopeDenied)
 	}
 	reader, ok := v.commands.(SharedCommandReader)
 	if !ok {
-		return shared.ID{}, nil, problem(protov2.ProblemScopeDenied)
+		return shared.ID{}, nil, nil, problem(protov2.ProblemScopeDenied)
 	}
 	cmd, err := OpenSharedCommand(ctx, reader, t.Sensor, t.CommandID, t.LeaseEpoch, v.now())
 	if err != nil {
-		return shared.ID{}, nil, problem(protov2.ProblemCommandNotFound)
+		return shared.ID{}, nil, nil, problem(protov2.ProblemCommandNotFound)
 	}
-	return cmd.TenantID, cmd, nil
+	return cmd.TenantID, cmd, nil, nil
 }
 
 // Put stores one segment. seq is the segment number; whole is true for the
@@ -221,7 +225,7 @@ func (v *V2Receiver) bind(ctx context.Context, t V2Target) (shared.ID, *command.
 //
 //nolint:cyclop,gocognit,funlen // the RFC-026 §3.3 decision sequence, one check per step
 func (v *V2Receiver) Put(ctx context.Context, t V2Target, seq int, whole bool, body V2Body) (*PutResult, error) {
-	tenantID, cmd, err := v.bind(ctx, t)
+	tenantID, cmd, late, err := v.bind(ctx, t)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +240,7 @@ func (v *V2Receiver) Put(ctx context.Context, t V2Target, seq int, whole bool, b
 	}
 
 	if rep != nil {
-		if !sameCommand(rep, cmd) {
+		if !sameCommand(rep, cmd) || !sameLate(rep, late) {
 			return nil, problem(protov2.ProblemBindingMismatch)
 		}
 		// Replay or conflict on a segment the server already holds.
@@ -280,6 +284,12 @@ func (v *V2Receiver) Put(ctx context.Context, t V2Target, seq int, whole bool, b
 	if ct := commandTool(cmd); ct != "" && !tooldom.SameTool(ct, report.Tool.Name) {
 		return nil, problem(protov2.ProblemToolNotPermitted)
 	}
+	// A late report keeps only the tool of the run it was made for.
+	if late != nil {
+		if ct := commandTool(late.cmd); ct != "" && !tooldom.SameTool(ct, report.Tool.Name) {
+			return nil, problem(protov2.ProblemToolNotPermitted)
+		}
+	}
 	header, headerDigest, err := V2HeaderOf(report)
 	if err != nil {
 		return nil, err
@@ -298,7 +308,7 @@ func (v *V2Receiver) Put(ctx context.Context, t V2Target, seq int, whole bool, b
 	}
 
 	if rep == nil {
-		if rep, err = v.createReport(ctx, t, tenantID, cmd, whole, header, headerDigest, report.Tool.Name, now); err != nil {
+		if rep, err = v.createReport(ctx, t, tenantID, cmd, late, whole, header, headerDigest, report.Tool.Name, now); err != nil {
 			return nil, err
 		}
 	}
@@ -365,7 +375,7 @@ func (v *V2Receiver) Put(ctx context.Context, t V2Target, seq int, whole bool, b
 // createReport creates the report a first segment names. A concurrent
 // request that created it first wins; this request then continues on that
 // row when its header and binding agree.
-func (v *V2Receiver) createReport(ctx context.Context, t V2Target, tenantID shared.ID, cmd *command.Command,
+func (v *V2Receiver) createReport(ctx context.Context, t V2Target, tenantID shared.ID, cmd *command.Command, late *lateRun,
 	whole bool, header []byte, headerDigest, toolName string, now time.Time,
 ) (*ingestreport.Report, error) {
 	if !whole {
@@ -391,6 +401,12 @@ func (v *V2Receiver) createReport(ctx context.Context, t V2Target, tenantID shar
 		epoch := cmd.LeaseEpoch
 		rep.CommandLeaseEpoch = &epoch
 	}
+	if late != nil {
+		// Provenance only: the report stays unbound (no CommandID).
+		id, epoch := late.cmd.ID, late.epoch
+		rep.LateCommandID, rep.LateLeaseEpoch = &id, &epoch
+		rep.ScanZoneID = late.cmd.ScanZoneID
+	}
 	err := v.reports.Create(ctx, rep)
 	if err == nil {
 		return rep, nil
@@ -405,7 +421,7 @@ func (v *V2Receiver) createReport(ctx context.Context, t V2Target, tenantID shar
 	if existing.HeaderDigest != headerDigest {
 		return nil, problem(protov2.ProblemSegmentHeaderMismatch)
 	}
-	if !sameCommand(existing, cmd) {
+	if !sameCommand(existing, cmd) || !sameLate(existing, late) {
 		return nil, problem(protov2.ProblemBindingMismatch)
 	}
 	return existing, nil
@@ -443,7 +459,7 @@ func (v *V2Receiver) replay(ctx context.Context, rep *ingestreport.Report, exist
 // Commit closes a segmented report (POST .../commit). An identical repeated
 // commit is a replay (created=false).
 func (v *V2Receiver) Commit(ctx context.Context, t V2Target, req protov2.CommitRequest) (*PutResult, error) {
-	tenantID, cmd, err := v.bind(ctx, t)
+	tenantID, cmd, late, err := v.bind(ctx, t)
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +483,7 @@ func (v *V2Receiver) Commit(ctx context.Context, t V2Target, req protov2.CommitR
 	if err != nil {
 		return nil, err
 	}
-	if !sameCommand(rep, cmd) {
+	if !sameCommand(rep, cmd) || !sameLate(rep, late) {
 		return nil, problem(protov2.ProblemBindingMismatch)
 	}
 

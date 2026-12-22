@@ -26,6 +26,9 @@ type memPolicyRepo struct {
 	mu     sync.Mutex
 	locks  map[shared.ID]*sync.Mutex
 	noLock bool // set to see the double filing the lock prevents
+
+	hmu     sync.Mutex             // holds, when touched from two goroutines
+	finding *vulnerability.Finding // WaitingHolds reads its current signals
 }
 
 func newMemPolicyRepo(p *ticketpolicy.Policy) *memPolicyRepo {
@@ -50,11 +53,15 @@ func (m *memPolicyRepo) Preview(context.Context, shared.ID, shared.ID, ticketpol
 	return ticketpolicy.Preview{}, nil
 }
 func (m *memPolicyRepo) PutHold(_ context.Context, h ticketpolicy.Hold) error {
+	m.hmu.Lock()
+	defer m.hmu.Unlock()
 	m.puts++
 	m.holds[h.FindingID] = h
 	return nil
 }
 func (m *memPolicyRepo) DeleteHold(_ context.Context, _, _, f shared.ID) error {
+	m.hmu.Lock()
+	defer m.hmu.Unlock()
 	delete(m.holds, f)
 	return nil
 }
@@ -67,6 +74,20 @@ func (m *memPolicyRepo) ListFindingHolds(context.Context, shared.ID, shared.ID) 
 }
 func (m *memPolicyRepo) DueHolds(context.Context, int, time.Duration) ([]ticketpolicy.Candidate, error) {
 	return m.due, nil
+}
+func (m *memPolicyRepo) WaitingHolds(ctx context.Context, _ shared.ID, ids []shared.ID) ([]ticketpolicy.Candidate, error) {
+	m.hmu.Lock()
+	defer m.hmu.Unlock()
+	out := []ticketpolicy.Candidate{}
+	for _, id := range ids {
+		h, ok := m.holds[id]
+		if !ok || h.Reason != ticketpolicy.ReasonWaitingStatus || m.finding == nil || m.finding.ID() != id {
+			continue
+		}
+		p, _ := m.Get(ctx, h.TenantID, h.IntegrationID)
+		out = append(out, ticketpolicy.Candidate{Hold: h, Signals: ticketpolicy.SignalsOf(m.finding), Policy: p})
+	}
+	return out, nil
 }
 func (m *memPolicyRepo) LockFinding(_ context.Context, _, _, f shared.ID) (func(), error) {
 	if m.noLock {
@@ -344,6 +365,148 @@ func TestAutoCreateAndReleaseDoNotDoubleFile(t *testing.T) {
 		defer wg.Done()
 		if _, err := g.releaseOne(context.Background(), cand); err != nil {
 			t.Errorf("release: %v", err)
+		}
+	}()
+	wg.Wait()
+	if got := atomic.LoadInt32(&client.creates); got != 1 {
+		t.Fatalf("tracker creates = %d, want exactly 1", got)
+	}
+}
+
+func triagedPolicy(dailyCap int) *ticketpolicy.Policy {
+	p := ticketpolicy.Default()
+	p.CreateFromStatus = vulnerability.FindingStatusConfirmed
+	p.DailyCap = dailyCap
+	return &p
+}
+
+// Create from Confirmed: a New finding that passes the thresholds waits
+// (waiting_status, not below_threshold) and nothing reaches the tracker.
+// Once it is confirmed the status release creates it, and a second release
+// creates nothing more.
+func TestCreateFromStatus_WaitsThenCreatesOnce(t *testing.T) {
+	g, client, repo, f := policyFixture(t, vulnerability.SeverityHigh, triagedPolicy(10))
+	repo.finding = f
+	info, held, err := g.AutoCreate(context.Background(), autoInput(f))
+	if err != nil || info != nil || held == nil || held.Reason != ticketpolicy.ReasonWaitingStatus || held.Detail != "confirmed" {
+		t.Fatalf("got info=%v held=%+v err=%v", info, held, err)
+	}
+	if client.calls != 0 || repo.reserved != 0 {
+		t.Fatalf("calls %d reserved %d, want 0", client.calls, repo.reserved)
+	}
+	// Still New: the status release keeps it waiting.
+	if n, err := g.ReleaseWaiting(context.Background(), f.TenantID(), []shared.ID{f.ID()}); err != nil || n != 0 || client.calls != 0 {
+		t.Fatalf("release at new: n=%d err=%v calls=%d", n, err, client.calls)
+	}
+	if h := repo.holds[f.ID()]; h.Reason != ticketpolicy.ReasonWaitingStatus {
+		t.Fatalf("hold %+v", h)
+	}
+	if err := f.TransitionStatus(vulnerability.FindingStatusConfirmed, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	n, err := g.ReleaseWaiting(context.Background(), f.TenantID(), []shared.ID{f.ID()})
+	if err != nil || n != 1 || client.calls != 1 || repo.reserved != 1 {
+		t.Fatalf("release at confirmed: n=%d err=%v calls=%d reserved=%d", n, err, client.calls, repo.reserved)
+	}
+	if _, ok := repo.holds[f.ID()]; ok {
+		t.Fatal("hold kept after the create")
+	}
+	if n, _ := g.ReleaseWaiting(context.Background(), f.TenantID(), []shared.ID{f.ID()}); n != 0 || client.calls != 1 {
+		t.Fatalf("second release created again: n=%d calls=%d", n, client.calls)
+	}
+}
+
+// The daily cap still applies when the status is reached: the finding moves
+// from waiting_status to daily_cap and nothing is sent.
+func TestCreateFromStatus_CapRespected(t *testing.T) {
+	g, client, repo, f := policyFixture(t, vulnerability.SeverityCritical, triagedPolicy(1))
+	repo.finding = f
+	if _, held, err := g.AutoCreate(context.Background(), autoInput(f)); err != nil || held == nil || held.Reason != ticketpolicy.ReasonWaitingStatus {
+		t.Fatalf("held=%+v err=%v", held, err)
+	}
+	repo.reserved = 1 // today's one slot went to another finding
+	if err := f.TransitionStatus(vulnerability.FindingStatusConfirmed, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := g.ReleaseWaiting(context.Background(), f.TenantID(), []shared.ID{f.ID()}); err != nil || n != 0 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if h := repo.holds[f.ID()]; h.Reason != ticketpolicy.ReasonDailyCap || client.calls != 0 {
+		t.Fatalf("hold %+v calls %d", h, client.calls)
+	}
+}
+
+// A tenant with the integrations module off gets no create from a status
+// change either.
+func TestCreateFromStatus_ModuleDisabled(t *testing.T) {
+	g, client, repo, f := policyFixture(t, vulnerability.SeverityHigh, triagedPolicy(0))
+	repo.finding = f
+	if _, _, err := g.AutoCreate(context.Background(), autoInput(f)); err != nil {
+		t.Fatal(err)
+	}
+	g.SetModuleChecker(disabledModules{f.TenantID().String(): true})
+	if err := f.TransitionStatus(vulnerability.FindingStatusConfirmed, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := g.ReleaseWaiting(context.Background(), f.TenantID(), []shared.ID{f.ID()}); n != 0 || client.calls != 0 {
+		t.Fatalf("n=%d calls=%d", n, client.calls)
+	}
+}
+
+// A person may still create the issue at any status, without the below-
+// threshold confirmation: waiting for a status is not "below the policy".
+func TestCreateFromStatus_ManualCreateAtNew(t *testing.T) {
+	g, client, _, f := policyFixture(t, vulnerability.SeverityHigh, triagedPolicy(0))
+	info, below, err := g.ManualCreate(context.Background(), autoInput(f), false)
+	if err != nil || info == nil || below != nil || client.calls != 1 {
+		t.Fatalf("info=%v below=%v err=%v calls=%d", info, below, err, client.calls)
+	}
+}
+
+// On the status change the prompt release, the release job and a workflow on
+// finding_status_changed can all reach the finding at once; the tracker
+// gets exactly one issue.
+func TestCreateFromStatus_ConcurrentPathsFileOnce(t *testing.T) {
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceDAST, "nuclei", vulnerability.SeverityHigh, "finding")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &slowSite{siteClient: &siteClient{intg: shared.NewID(), site: "https://a.atlassian.net"}}
+	s := newSync(&persistingFindingRepo{stubFindingRepo: &stubFindingRepo{finding: f}}, client)
+	m := DefaultMappingConfig()
+	m.DefaultProjectKey = "SEC"
+	s.SetMappingResolver(stubMappingResolver{mapping: m})
+	repo := newMemPolicyRepo(triagedPolicy(10))
+	repo.finding = f
+	g := NewPolicyGate(s, repo, nil, logger.NewNop())
+	if _, held, err := g.AutoCreate(context.Background(), autoInput(f)); err != nil || held == nil {
+		t.Fatalf("held=%+v err=%v", held, err)
+	}
+	if err := f.TransitionStatus(vulnerability.FindingStatusConfirmed, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	cand := ticketpolicy.Candidate{
+		Hold:    ticketpolicy.Hold{TenantID: f.TenantID(), IntegrationID: client.intg, FindingID: f.ID(), Reason: ticketpolicy.ReasonWaitingStatus},
+		Signals: ticketpolicy.SignalsOf(f), Policy: *triagedPolicy(10),
+	}
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		if _, err := g.ReleaseWaiting(context.Background(), f.TenantID(), []shared.ID{f.ID()}); err != nil {
+			t.Errorf("status release: %v", err)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if _, err := g.releaseOne(context.Background(), cand); err != nil {
+			t.Errorf("release job: %v", err)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if _, _, err := g.AutoCreate(context.Background(), autoInput(f)); err != nil {
+			t.Errorf("auto create: %v", err)
 		}
 	}()
 	wg.Wait()

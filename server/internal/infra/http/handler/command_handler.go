@@ -71,8 +71,10 @@ type CommandHandler struct {
 	validationRuns   validationRunSettler
 	resolution       resolutionRecorder
 	coverage         commandCoverageEvaluator
-	validator        *validator.Validator
-	logger           *logger.Logger
+	// runLog stores the run log a completed task reports (nil: none kept).
+	runLog    runLogRecorder
+	validator *validator.Validator
+	logger    *logger.Logger
 	// logs keeps the per-task logs sensors send (nil: the logs resource is
 	// not served and FeatureLogs is not advertised).
 	logs *commandlog.Service

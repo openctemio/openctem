@@ -150,7 +150,46 @@ const RULES: Rule[] = [
     en: 'Held at P2 until the asset is confirmed as yours (was {was})',
     vars: (m) => ({ was: m[1] }),
   },
+  {
+    re: new RegExp(`^criticality raised to ${WORD} by business unit '(.+)'$`),
+    key: 'raisedByUnit',
+    en: 'Criticality raised to {criticality} by the business unit {name}',
+    vars: (m, t) => ({ criticality: criticality(m[1], t), name: m[2] }),
+  },
+  {
+    re: new RegExp(`^criticality raised to ${WORD} by business service '(.+)'$`),
+    key: 'raisedByService',
+    en: 'Criticality raised to {criticality} by the business service {name}',
+    vars: (m, t) => ({ criticality: criticality(m[1], t), name: m[2] }),
+  },
+  {
+    re: new RegExp(`^criticality raised to ${WORD}: control plane of '(.+)'$`),
+    key: 'raisedByControlPlane',
+    en: 'Criticality raised to {criticality}: it controls {name}',
+    vars: (m, t) => ({ criticality: criticality(m[1], t), name: m[2] }),
+  },
 ]
+
+/** Where a raised criticality came from, read from the reason the API wrote. */
+export interface PrioritySource {
+  kind: 'unit' | 'service'
+  name: string
+}
+
+const SOURCE_RE = /^criticality raised to [A-Za-z]+ by business (unit|service) '(.+)'$/
+
+/**
+ * The business unit or service that raised the finding's criticality, so the
+ * page can link to it. The API names at most one (the most critical).
+ */
+export function prioritySources(reason: string | null | undefined): PrioritySource[] {
+  if (!reason) return []
+  return reason
+    .split(' \u00b7 ')
+    .map((p) => SOURCE_RE.exec(p.trim()))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ kind: m[1] === 'unit' ? 'unit' : 'service', name: m[2] }))
+}
 
 /** One part of the reason, worded from the catalog when its shape is known. */
 function part(text: string, t: T): string {

@@ -58,3 +58,28 @@ API values do not change.
 - `POST /api/v1/remediation/campaigns` takes an optional `type` (`fix` or
   `emergency`; omitted: `fix`); responses carry `type`.
 - A key that is not a type of the kind is refused with 400.
+- `GET /api/v1/campaigns` lists campaigns of every kind, newest first
+  (handler `campaigns_handler.go`). Filters: `kind` (`test`, `fix`), `type`
+  and `stage` (comma-separated), `search`; without `stage`, open campaigns
+  (not closed or cancelled). Each item has `kind`, `id`, `type`, `name`,
+  `status`, `stage`, `start_date`, `end_date` (a Fix campaign's due date),
+  `lead_id`, `lead_name`, `progress`, `open_items` (Fix: live tasks),
+  `my_role` (Test: the caller's team role); `kinds` lists the kinds the
+  caller may see.
+
+## Access in the campaigns list
+
+The list never shows a campaign the kind's own list hides: each kind is read
+through its own service and its own rule, then the pages are merged.
+
+| Kind | Needs | Rows | Figures |
+|---|---|---|---|
+| Test | `pentest:campaigns:read`, pentest module readable | team members only; administrators see all | a client gets no progress |
+| Fix | `findings:remediation:read`, remediation module readable | a restricted reader: campaigns they created or own, or with a task holding a finding in their scope | progress and open tasks over the reader's scope |
+
+The route needs either permission (403 with neither); another organization's
+campaigns are never read (tenant from the token). Merging reads each kind
+from its first row to the end of the requested page, so `page × per_page`
+is capped at 1000 (400 beyond: narrow with filters). Both kinds are small
+per organization (tens to hundreds of rows) and each read uses the kind's
+`(tenant_id, …)` indexes.

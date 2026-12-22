@@ -25,11 +25,20 @@ export function outcomeLabel(outcome: CriterionOutcome, t: Translate): string {
  * Whether the cycle froze less than the whole organization into its scope.
  * Activation snapshots the assets of the charter's in-scope services, or every
  * asset when the charter names none, so a charter with services is narrower.
- * The success criteria are still measured on the whole organization; the
- * outcome uses this to say so where the two differ.
+ * Only matters for an evaluation measured on the whole organization (one
+ * stored before cycles measured their own scope).
  */
 export function cycleScopeIsNarrower(charter: CtemCharter | null | undefined): boolean {
   return (charter?.in_scope_services ?? []).some((s) => s.trim() !== '')
+}
+
+/**
+ * Whether the evaluation counted only the assets of the cycle's scope. Older
+ * evaluations carry no `measured_on` and were measured on the whole
+ * organization.
+ */
+export function measuredOnCycleScope(evaluation: CharterEvaluation | null | undefined): boolean {
+  return evaluation?.measured_on === 'cycle_scope'
 }
 
 /** A criterion's verdict is computed by the platform, so it reads as a health state. */

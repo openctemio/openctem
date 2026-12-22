@@ -97,7 +97,11 @@ if [ "$need_sync" = 1 ]; then
 fi
 fi # checks_only
 
-changed=$(git diff --name-only --diff-filter=ACMR "$(git merge-base "$base" HEAD)" HEAD)
+# The branch's own changes are measured from where it left the base. A branch
+# that is behind but merges cleanly is checked as it is, so the base's tip
+# would count the base's newer commits as the branch's changes.
+mb=$(git merge-base "$base" HEAD)
+changed=$(git diff --name-only --diff-filter=ACMR "$mb" HEAD)
 [ -z "$changed" ] && { echo "precheck: nothing changed against $base"; exit 0; }
 
 # Other open pull requests on the same files: they are the next conflicts.
@@ -138,7 +142,7 @@ if printf '%s\n' "$changed" | grep -q '^server/.*\.go$'; then
   # A gofmt that cannot parse a file exits non-zero: that fails the step too.
   bad=$(printf '%s\n' "$changed" | grep '^server/.*\.go$' | xargs gofmt -l) || { echo "precheck: gofmt failed"; fail=1; }
   [ -n "$bad" ] && { echo "gofmt needed:"; echo "$bad"; fail=1; }
-  make -s -C server lint-ci BASE_REF="$base" || fail=1
+  make -s -C server lint-ci BASE_REF="$mb" || fail=1
 fi
 
 if printf '%s\n' "$changed" | grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?\.json$|tsconfig[^/]*\.json$|next\.config|eslint|\.prettier)'; then

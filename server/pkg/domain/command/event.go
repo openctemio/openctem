@@ -34,3 +34,21 @@ type EventReader interface {
 	// first, at most limit; truncated reports that more exist.
 	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit int) (events []Event, truncated bool, err error)
 }
+
+// ChangeNote is the command event a platform-side change of a pending
+// command records (event "changed"): Code says what changed, Message the
+// counts. An empty Code records no event.
+type ChangeNote struct {
+	Code    string
+	Message string
+}
+
+// Codes of ChangeNote.
+const (
+	// NarrowedScopeCode: targets were left out of the job at claim because
+	// the scope changed while it was queued.
+	NarrowedScopeCode = "narrowed.scope"
+	// NarrowedClampedCode: the job was clamped at claim to the low-impact or
+	// web-port caps its targets now carry.
+	NarrowedClampedCode = "narrowed.clamped"
+)

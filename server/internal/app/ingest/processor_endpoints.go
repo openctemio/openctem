@@ -92,7 +92,7 @@ func (s *Service) planEndpoints(report *ctis.Report, binding Binding, output *Ou
 	refs := newOriginRefs(&r)
 
 	var targets []coverTarget
-	bound := binding.Kind == BindingCommand || binding.Kind == BindingCIRun
+	bound := binding.Kind == BindingCommand || binding.Kind == BindingCIRun || binding.Kind == BindingLate
 	if bound {
 		targets = newCoverTargets(binding.Targets)
 	}
@@ -185,7 +185,7 @@ func planFindingEndpoints(r *ctis.Report, binding Binding, targets []coverTarget
 	if webendpoint.GuessCapability(binding.Capability) {
 		return
 	}
-	bound := binding.Kind == BindingCommand || binding.Kind == BindingCIRun
+	bound := binding.Kind == BindingCommand || binding.Kind == BindingCIRun || binding.Kind == BindingLate
 	planned := map[string]bool{}
 	for ref, obs := range plan.byOrigin {
 		for _, o := range obs {

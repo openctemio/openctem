@@ -782,6 +782,7 @@ func (h *SensorControlV2Handler) transition(w http.ResponseWriter, r *http.Reque
 			h.commands.triggerScanRunStarted(r.Context(), res.Command)
 		case command.TransitionComplete:
 			h.commands.triggerScanRunProgression(r.Context(), res.Command)
+			h.commands.recordRunLog(res.Command, getClientIP(r), s.IsShared())
 			h.commands.recordUnresolvableNames(res.Command)
 			h.commands.triggerValidationEvidence(res.Command)
 			h.commands.triggerSimulationFinalize(res.Command)

@@ -1699,6 +1699,88 @@
             "options": {}
           }
         }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op7",
+          "data": {
+            "kind": "metric",
+            "metric": "tickets.per_team_week",
+            "filter": {},
+            "time": {
+              "range": "30d"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op8",
+          "data": {
+            "kind": "metric",
+            "metric": "tickets.findings_per_ticket",
+            "filter": {},
+            "time": {
+              "range": "30d"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op9",
+          "data": {
+            "kind": "metric",
+            "metric": "tickets.out_of_step",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op10",
+          "data": {
+            "kind": "metric",
+            "metric": "tickets.outcomes",
+            "filter": {},
+            "time": {
+              "range": "90d"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
       }
     ]
   },

@@ -103,6 +103,40 @@ func (s *Service) keepAccepted(ctx context.Context, tenantID, sensorID shared.ID
 	return out
 }
 
+// idsOf is the ids of cmds, in order.
+func idsOf(cmds []*commanddom.Command) []shared.ID {
+	out := make([]shared.ID, len(cmds))
+	for i, c := range cmds {
+		out[i] = c.ID
+	}
+	return out
+}
+
+// noteHeld records why the commands among before (ids, read before a hold
+// ran) that the hold kept from sensorID were held: code, a placement code
+// of commanddom.WithheldText. The holds that run in code after the poll
+// query (scope re-check, scan window, program rules, tool settings, proxy
+// pool) used to leave a held command reading only "waiting for a sensor",
+// and a run nobody took failed as NO_SENSOR; now the run's tasks and its
+// failure name the hold, like the dispatch gate's refusals. Commands a hold
+// failed are not pending any more and record nothing.
+func (s *Service) noteHeld(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, before []shared.ID, after []*commanddom.Command, code string) {
+	if sensorID == nil || len(before) == len(after) {
+		return
+	}
+	kept := make(map[shared.ID]bool, len(after))
+	for _, c := range after {
+		kept[c.ID] = true
+	}
+	held := map[shared.ID]string{}
+	for _, id := range before {
+		if !kept[id] {
+			held[id] = code
+		}
+	}
+	s.noteWithheld(ctx, tenantID, *sensorID, held)
+}
+
 // noteWithheld records and logs refused (command id -> placement code), as
 // far as the limits allow. A failed record is logged, never returned: the
 // trace must not change what the poll hands out.
@@ -112,7 +146,7 @@ func (s *Service) noteWithheld(ctx context.Context, tenantID, sensorID shared.ID
 	}
 	record, logCounts := s.withheld.take(sensorID.String(), refused, s.clock())
 	for code, n := range logCounts {
-		s.logger.Info("dispatch gate withheld commands from a sensor",
+		s.logger.Info("commands withheld from a sensor",
 			"tenant_id", tenantID.String(), "sensor_id", sensorID.String(), "reason", code, "commands", n)
 	}
 	rec, ok := s.repo.(commanddom.WithheldRecorder)
