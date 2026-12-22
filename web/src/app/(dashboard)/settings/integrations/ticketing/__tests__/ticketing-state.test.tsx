@@ -82,6 +82,15 @@ describe('State of a ticketing connection in the list', () => {
     expect(attention()).toHaveTextContent('1')
   })
 
+  it('says Not working when the token cannot be read', () => {
+    const row = show('not_working', { id: 'login', result: 'problem', code: 'no_token' })
+    expect(row.getByText('Not working')).toBeInTheDocument()
+    expect(
+      row.getByText('The API token is missing or unreadable. Enter it again.')
+    ).toBeInTheDocument()
+    expect(attention()).toHaveTextContent('1')
+  })
+
   it('words a failed test from its code', () => {
     const row = show('not_working', {
       id: 'login',

@@ -55,6 +55,10 @@ func TestDescribeConnection(t *testing.T) {
 			f.Reads.Problem, f.Reads.Failures = ReadProblemLogin, 1
 		}, StateNotWorking, false, []wantLine{{LineLogin, ResultProblem, "refused_reading"}, {LineRights, ResultWaiting, "after_login"},
 			{LineFromJira, ResultWaiting, "after_login"}}},
+		{"the token cannot be read any more, the test was good", func(f *ConnectionFacts) {
+			f.Reads.Problem, f.Reads.Failures = ReadProblemNoToken, 1
+		}, StateNotWorking, false, []wantLine{{LineLogin, ResultProblem, "no_token"}, {LineRights, ResultWaiting, "after_login"},
+			{LineToJira, ResultWaiting, "after_login"}, {LineFromJira, ResultWaiting, "after_login"}}},
 		{"a right is missing", func(f *ConnectionFacts) {
 			f.StatusCode, f.StatusMessage = StatusCodeMissingRights, "create_issues"
 		}, StateNeedsAttention, false, []wantLine{{LineLogin, ResultGood, "proven"}, {LineRights, ResultProblem, "missing"}}},

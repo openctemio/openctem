@@ -303,6 +303,8 @@ func loginLine(f ConnectionFacts, changes ChangesFromJira, proven *time.Time, no
 	case changes.State == ChangesProblem && changes.Problem == ReadProblemLogin:
 		// The newest word of the tracker, whatever the test said before.
 		l.Result, l.Code = ResultProblem, "refused_reading"
+	case changes.State == ChangesProblem && changes.Problem == ReadProblemNoToken:
+		l.Result, l.Code = ResultProblem, ReadProblemNoToken
 	case proven == nil:
 		l.Result, l.Code = ResultNeutral, codeNever
 	case now.Sub(*proven) > ProofLasts:

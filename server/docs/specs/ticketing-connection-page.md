@@ -21,8 +21,8 @@ something that was not checked.
 - **R3.** What was not checked says so. When the login fails, the lines that need it say
   "Not checked, the login comes first".
 - **R9.** A login is proven by the newest of: a good connection test, a ticket the platform
-  created, an answer to reading changes. A refused login while reading counts against it,
-  whatever the test said before. A webhook message proves nothing about the login.
+  created, an answer to reading changes. A refused login or an unusable token while
+  reading counts against it, whatever the test said before. A webhook message proves nothing about the login.
 - **R10.** An old proof is not a good sign. When the newest one is older than 24 hours, the
   Login line says when it was last proven, with a neutral sign, and the state is Needs
   attention with Check now. When a person who may manage opens the page then, it checks
@@ -60,6 +60,8 @@ something that was not checked.
      state is Needs attention. It is never neutral.
    - Given reading says that the login was refused, although the last test was good, then Login is the problem
      and the state is Not working.
+   - Given reading says that the token is missing or unreadable, although the last test was good, then Login is
+     the problem, asks for the token again, and the state is Not working.
 6. **Nothing yet** (R1): given no ticket so far, then Last ticket says "None yet" with a neutral sign.
 7. **Check now** (R5): then the button is busy, lines keep their place, the time changes, and a second
    press does nothing.
