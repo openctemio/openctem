@@ -127,7 +127,7 @@ describe('console sign-in: security key first', () => {
     await renderSignedIn()
     await user.click(await screen.findByRole('button', { name: 'Use a recovery code' }))
     // A complete code signs in on its own.
-    await user.type(screen.getByLabelText('Recovery code'), 'abcd-efgh-ijkl')
+    await user.type(screen.getByLabelText('Backup code'), 'abcd-efgh-ijkl')
     await waitFor(() => expect(href).toHaveBeenCalledWith('/'))
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/admin/auth/recovery')
     expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ code: 'abcdefghijkl' }))
@@ -142,9 +142,9 @@ describe('console sign-in: security key first', () => {
     )
     await renderSignedIn()
     await user.click(await screen.findByRole('button', { name: 'Use a recovery code' }))
-    await user.type(screen.getByLabelText('Recovery code'), 'used-code-xyz9')
+    await user.type(screen.getByLabelText('Backup code'), 'used-code-xyz9')
     expect(await screen.findByText('Invalid or already used recovery code')).toBeInTheDocument()
-    expect(screen.getByLabelText('Recovery code')).toHaveValue('')
+    expect(screen.getByLabelText('Backup code')).toHaveValue('')
   })
 
   it('switches to the key when the console refuses the authenticator code', async () => {

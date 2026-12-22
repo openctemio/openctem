@@ -218,7 +218,7 @@
   "account.signInMethods.proofCode": "Enter the code from your authenticator app to confirm.",
   "account.signInMethods.proofPassword": "Enter your password to confirm.",
   "account.signInMethods.proofUnavailable": "Turn on two-factor authentication on this page first: changing how you sign in needs a code from your authenticator app.",
-  "account.signInMethods.title": "Connected sign-in methods",
+  "account.signInMethods.title": "Sign-in methods",
   "account.signInMethods.unlink": "Unlink",
   "account.signInMethods.unlinkDesc": "You will no longer be able to sign in with it. You can link it again later.",
   "account.signInMethods.unlinkFailed": "The provider could not be unlinked.",

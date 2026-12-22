@@ -218,7 +218,7 @@
   "account.signInMethods.proofCode": "Nhập mã từ ứng dụng xác thực để xác nhận.",
   "account.signInMethods.proofPassword": "Nhập mật khẩu để xác nhận.",
   "account.signInMethods.proofUnavailable": "Hãy bật xác thực hai lớp trên trang này trước: thay đổi cách đăng nhập cần mã từ ứng dụng xác thực.",
-  "account.signInMethods.title": "Các cách đăng nhập đã kết nối",
+  "account.signInMethods.title": "Cách đăng nhập",
   "account.signInMethods.unlink": "Hủy liên kết",
   "account.signInMethods.unlinkDesc": "Bạn sẽ không thể đăng nhập bằng nó nữa. Bạn có thể liên kết lại sau.",
   "account.signInMethods.unlinkFailed": "Không thể hủy liên kết nhà cung cấp.",

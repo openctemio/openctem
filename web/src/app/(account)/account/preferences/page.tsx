@@ -137,7 +137,7 @@ export default function PreferencesPage() {
 
   return (
     <>
-      <div className="min-h-5 text-cap" aria-live="polite">
+      <div className="text-cap empty:hidden" aria-live="polite">
         {saved && (
           <p role="status" className="flex items-center gap-1.5 text-muted-foreground">
             <Check aria-hidden className="size-3.5" />

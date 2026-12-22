@@ -51,11 +51,11 @@ describe('DeleteAccountCard', () => {
     expect(screen.getAllByText(/signing in cancels it/i).length).toBeGreaterThan(0)
   })
 
-  it('is one row with an outlined Delete button, and no second heading', () => {
+  it('is one row with an outlined red Delete button, and no second heading', () => {
     render(<DeleteAccountCard email="bob@acme.example" />)
     expect(screen.queryByRole('heading')).toBeNull()
     const btn = screen.getByRole('button', { name: 'Delete account' })
     expect(btn).toHaveTextContent('Delete')
-    expect(btn).toHaveAttribute('data-variant', 'outline')
+    expect(btn).toHaveAttribute('data-variant', 'destructive-outline')
   })
 })

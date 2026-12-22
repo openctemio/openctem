@@ -208,6 +208,28 @@ function detail(t: T, ip: string | undefined, lastActivityAt: string, now = fals
 }
 
 /** One device: this one (no button) or one other session (Sign out). */
+/** The red text button that ends one session: one place, one look. */
+function SignOutButton({
+  label,
+  ariaLabel,
+  onClick,
+}: {
+  label: string
+  ariaLabel?: string
+  onClick: () => void
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className="shrink-0 text-destructive hover:text-destructive"
+      aria-label={ariaLabel}
+      onClick={onClick}
+    >
+      {label}
+    </Button>
+  )
+}
+
 function SessionLine({
   session: s,
   onSignOut,
@@ -235,13 +257,10 @@ function SessionLine({
               )}
             </div>
             {!s.is_current && (
-              <Button
-                variant="ghost"
-                className="shrink-0 text-destructive hover:text-destructive"
+              <SignOutButton
+                label={t('account.sessions.signOut', 'Sign out')}
                 onClick={() => onSignOut(s)}
-              >
-                {t('account.sessions.signOut', 'Sign out')}
-              </Button>
+              />
             )}
           </div>
           <p className="text-sm text-muted-foreground">
@@ -269,7 +288,7 @@ function GroupLine({
 }) {
   const Icon = DEVICE_ICON[g.kind]
   const name = deviceName(t, g.browser, g.os)
-  const count = g.matchesCurrent
+  const sizeLabel = g.matchesCurrent
     ? t(
         'account.sessions.otherCount',
         '{n, plural, one {# other session} other {# other sessions}}',
@@ -289,10 +308,10 @@ function GroupLine({
               variant="ghost"
               className="shrink-0"
               aria-expanded={expanded}
-              aria-label={`${name}, ${count}`}
+              aria-label={`${name}, ${sizeLabel}`}
               onClick={onToggle}
             >
-              {count}
+              {sizeLabel}
               <ChevronDown aria-hidden className={expanded ? 'rotate-180' : undefined} />
             </Button>
           </div>
@@ -309,14 +328,11 @@ function GroupLine({
                       when: formatRelative(s.last_activity_at),
                     })}
                   </span>
-                  <Button
-                    variant="ghost"
-                    className="shrink-0 text-destructive hover:text-destructive"
-                    aria-label={`${t('account.sessions.signOutSession', 'Sign out session')} ${formatRelative(s.last_activity_at)}`}
+                  <SignOutButton
+                    label={t('account.sessions.signOut', 'Sign out')}
+                    ariaLabel={`${t('account.sessions.signOutSession', 'Sign out session')} ${formatRelative(s.last_activity_at)}`}
                     onClick={() => onSignOut(s)}
-                  >
-                    {t('account.sessions.signOut', 'Sign out')}
-                  </Button>
+                  />
                 </li>
               ))}
             </ul>

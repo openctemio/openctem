@@ -81,8 +81,7 @@ export function DeleteAccountCard({ email }: { email?: string }) {
         }
       >
         <Button
-          variant="outline"
-          className="border-destructive/50 text-destructive hover:text-destructive"
+          variant="destructive-outline"
           aria-label={t('settings.accountDelete.title')}
           onClick={() => setOpen(true)}
         >

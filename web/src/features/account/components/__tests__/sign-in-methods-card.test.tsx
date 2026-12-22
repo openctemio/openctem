@@ -51,7 +51,7 @@ describe('SignInMethodsCard', () => {
       isError: false,
     })
     render(<SignInMethodsCard />)
-    expect(screen.getByText('Connected sign-in methods')).toBeInTheDocument()
+    expect(screen.getByText('Sign-in methods')).toBeInTheDocument()
     expect(screen.getByText('Password')).toBeInTheDocument()
     const google = screen.getByTestId('sign-in-method-google')
     expect(within(google).getByRole('button', { name: 'Unlink Google' })).toBeEnabled()

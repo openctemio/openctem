@@ -45,7 +45,7 @@ function errorCode(err: unknown): string | undefined {
 }
 
 /**
- * Account > Security, "Connected sign-in methods": link or unlink Google,
+ * Account > Security, "Sign-in methods": link or unlink Google,
  * GitHub and Microsoft sign-in. Each link and unlink asks, in its confirm
  * dialog, for the authenticator code (or the password when two-factor
  * authentication is off); a recent sign-in does not count. An account with
