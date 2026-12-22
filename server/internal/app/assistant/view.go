@@ -31,6 +31,12 @@ type Message struct {
 	Steps            []assistantdom.Step
 	Status           assistantdom.Status
 	UncheckedNumbers bool
+	// PartOfData: a result was cut short (a page of more rows, or too long),
+	// so the answer covers only part of the data.
+	PartOfData bool
+	// LeftOut: the lists leave some findings out by default and so did this
+	// answer.
+	LeftOut bool
 	// Hidden is an answer that used records or data the person can no longer
 	// open; its text, citations and steps are left out.
 	Hidden    bool

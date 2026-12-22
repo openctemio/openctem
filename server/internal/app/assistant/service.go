@@ -132,6 +132,8 @@ type Deps struct {
 type Service struct {
 	d   Deps
 	now func() time.Time
+	// runTimeout is RunTimeout; tests shorten it.
+	runTimeout time.Duration
 
 	mu    sync.Mutex
 	open  map[string]int
@@ -144,7 +146,7 @@ func NewService(d Deps) *Service {
 		d.Log = logger.NewNop()
 	}
 	d.Log = d.Log.With("service", "assistant")
-	return &Service{d: d, now: time.Now, open: map[string]int{}}
+	return &Service{d: d, now: time.Now, runTimeout: RunTimeout, open: map[string]int{}}
 }
 
 // Status says whether the person can ask, and why not.

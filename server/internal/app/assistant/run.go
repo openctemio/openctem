@@ -218,7 +218,7 @@ func (r *Run) describe(ctx context.Context, refs []Ref) map[Ref]Record {
 // an answer or a reason.
 func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record, emit func(Progress)) (out outcome) {
 	parent := ctx
-	ctx, cancel := context.WithTimeout(ctx, RunTimeout)
+	ctx, cancel := context.WithTimeout(ctx, r.s.runTimeout)
 	defer cancel()
 	stopped := r.watchCancel(ctx, cancel)
 	out.status = assistantdom.StatusFailed
