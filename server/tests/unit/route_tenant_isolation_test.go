@@ -182,7 +182,8 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
 	// A finding's ticket route: another organization's finding answers 404
 	// (data-scope guard), tested for both the saved table and draft routes.
-	"GET /api/v1/findings/{id}/ticket-route": "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
+	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
 	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAIAssistantRepository_DB",
