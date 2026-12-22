@@ -146,10 +146,11 @@ export function FilterSelect<V extends string>({
   //   out, so choosing a value, adding a filter, a saved view's "Set by the
   //   view" or options arriving never move what follows, and the toolbar
   //   never folds because a value changed;
-  // - the token itself, drawn over the start of the place and hugging what
-  //   it shows (key, value, chevron and, once filtered, the clear button),
-  //   never wider than the place: no empty room inside ("Target: All" no
-  //   longer sits in a box sized for "Known exploited", its chevron mid-way).
+  // - the token itself, drawn over the whole place: its box is as wide as
+  //   the place, so two filters side by side show no empty gap between them.
+  //   The value starts the box and the chevron ends it (the clear button
+  //   after it once filtered), so the room left over is inside the box like
+  //   any select's, never a hole in the toolbar.
   const valueCopy = (text: string, extra?: string) => (
     <span data-label={text} className={cn('before:content-[attr(data-label)]', extra)} />
   )
@@ -197,7 +198,7 @@ export function FilterSelect<V extends string>({
         data-filtered={filtered ? 'true' : 'false'}
         className={cn(
           box,
-          'absolute inset-y-0 start-0 inline-flex bg-background',
+          'absolute inset-0 flex bg-background',
           filtered && 'bg-muted/50'
         )}
       >
@@ -206,7 +207,7 @@ export function FilterSelect<V extends string>({
             data-slot="filter-select-trigger"
             className={cn(
               FULL_BOX_HEIGHT,
-              'inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md ps-3 pe-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+              'inline-flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md ps-3 pe-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
             )}
             aria-label={`${label}: ${value}`}
           >
@@ -221,7 +222,7 @@ export function FilterSelect<V extends string>({
             >
               {shown}
             </span>
-            <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <ChevronDown aria-hidden className="ms-auto size-4 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuRadioGroup
