@@ -24,6 +24,12 @@ import { Module } from './modules.generated'
 export interface RoutePermissionConfig {
   /** Required permission to access this route (RBAC layer) */
   permission: string
+  /**
+   * Other permissions that also open the route: any one of `permission` or
+   * these is enough. For a page that lists more than one kind of record, each
+   * read by the API under its own permission.
+   */
+  orPermissions?: string[]
   /** Required module from tenant's plan (Licensing layer) */
   module?: string
   /** Optional: Redirect to this path if permission denied (default: show access denied) */
@@ -333,6 +339,12 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // caller's campaign membership, so a role without the module-wide
   // validation:read (a vendor tester, a campaign client) still reaches the
   // campaigns it is a member of.
+  // The Campaigns list holds test and fix campaigns: either read permission
+  // opens it, and the API reads each kind under its own rule.
+  '/campaigns': {
+    permission: Permission.PentestCampaignsRead,
+    orPermissions: [Permission.RemediationRead],
+  },
   '/pentest/**': {
     permission: Permission.PentestCampaignsRead,
     module: Module.Pentest,
@@ -776,6 +788,19 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   '/settings/asset-sources': {
     permission: Permission.TeamUpdate,
   },
+}
+
+/** Whether `can` allows the route: its permission or any of its alternatives. */
+export function routeAllowed(
+  config: RoutePermissionConfig,
+  can: (permission: string) => boolean
+): boolean {
+  return can(config.permission) || (config.orPermissions ?? []).some((p) => can(p))
+}
+
+/** Every permission that would open the route, for the access-denied notice. */
+export function routePermissionsList(config: RoutePermissionConfig): string[] {
+  return [config.permission, ...(config.orPermissions ?? [])]
 }
 
 /**

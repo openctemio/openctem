@@ -2,9 +2,10 @@
 // can change one without the authority to change the rule that reads it.
 //
 // A tag is governing when an enabled team access rule (tag match), scan
-// approval rule, scan window, or assignment rule names it. Changing such a
-// tag changes who sees an asset, whether a scan needs approval, when it may
-// run, or who receives its findings. A person with `assets:write` alone must
+// approval rule, scan window, or assignment rule names it, or when the rule
+// of an asset group that a team scope rule or a scan uses reads it. Changing
+// such a tag changes who sees an asset, what a scan targets, whether a scan
+// needs approval, when it may run, or who receives its findings. A person with `assets:write` alone must
 // not be able to do that, and an import (sensor, connector, CSV) must never
 // set one. A governing `key:value` tag governs its whole key: setting
 // `env:staging` is as much a change as removing `env:prod`.
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
+	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/scanwindow"
@@ -44,6 +46,7 @@ const (
 	RuleScanApproval   = "scan approval rule"
 	RuleScanWindow     = "scan window"
 	RuleAssignmentRule = "assignment rule"
+	RuleAssetGroup     = "asset group rule"
 )
 
 // Ref is one tag a rule reads.
@@ -336,4 +339,37 @@ func appendApproval(out []Ref, ru scangov.Rule) []Ref {
 		out = append(out, Ref{Tag: t, Req: Requirement{Rule: RuleScanApproval, AdminOnly: true}})
 	}
 	return out
+}
+
+// GroupRules lists the rules of the asset groups that teams or scans use
+// (*postgres.AssetGroupRepository).
+type GroupRules interface {
+	ListUsedRules(ctx context.Context, tenantID shared.ID) ([]assetgroup.UsedRule, error)
+}
+
+// AssetGroupRuleSource lists the tags read by the rules of asset groups that
+// a team scope rule or a scan uses: adding or removing one moves an asset
+// into the group, and so into the team's view or the scan's targets. The
+// rule is edited with assets:groups:write; a group a team's scope names also
+// needs the team access permission, as a tag-match team access rule does.
+func AssetGroupRuleSource(r GroupRules) Source {
+	return FuncSource(func(ctx context.Context, tid shared.ID) ([]Ref, error) {
+		rules, err := r.ListUsedRules(ctx, tid)
+		if err != nil {
+			return nil, err
+		}
+		var out []Ref
+		for _, u := range rules {
+			if !u.TeamUse && !u.ScanUse {
+				continue
+			}
+			for _, t := range u.Rule.TagsRead() {
+				out = append(out, Ref{Tag: t, Req: Requirement{Rule: RuleAssetGroup, Permission: permission.AssetGroupsWrite.String()}})
+				if u.TeamUse {
+					out = append(out, Ref{Tag: t, Req: Requirement{Rule: RuleAccessScope, Permission: permission.GroupsWrite.String()}})
+				}
+			}
+		}
+		return out, nil
+	})
 }

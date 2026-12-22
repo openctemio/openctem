@@ -611,7 +611,6 @@ POST /api/v1/assets/{id}/risk-impact
 POST /api/v1/assets/{id}/risk-requests/{request_id}/approve
 POST /api/v1/assets/{id}/risk-requests/{request_id}/cancel
 POST /api/v1/assets/{id}/risk-requests/{request_id}/reject
-POST /api/v1/assets/{id}/scan
 POST /api/v1/assets/{id}/services/
 POST /api/v1/assets/{id}/sync
 POST /api/v1/assignment-rules/{id}/test

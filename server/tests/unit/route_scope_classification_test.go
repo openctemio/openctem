@@ -230,6 +230,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"/api/v1/vulnerabilities/cve/{cveId}/affected-assets":       {classScoped, "affected assets filtered"},
 	"/api/v1/vulnerability-exposures/":                          {classScoped, "the findings list's compiled filter; software and alert reads scoped by asset"},
 	"/api/v1/notifications":                                     {classScoped, "per-recipient scope on finding and asset notices"},
+	"/api/v1/assistant/conversations":                           {classSeparate, "the caller's own assistant conversations (titles and dates), tenant+user from the session; no other person's rows, administrators included"},
 	"/api/v1/ws":                                                {classScoped, "finding and triage channels need the finding in scope"},
 	"/api/v1/mcp":                                               {classScoped, "each tool runs as the key's user (API keys never get full data)"},
 
@@ -255,6 +256,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 
 	// --- separate ------------------------------------------------------------------
 	"/api/v1/pentest":                     {classSeparate, "campaign membership (D5 engagement scope is P2)"},
+	"/api/v1/campaigns":                   {classSeparate, "campaigns of every kind: Test rows by campaign membership (as /api/v1/pentest), Fix rows and their counts by the reader's scope (as /api/v1/remediation)"},
 	"/api/v1/pentest/report-templates":    {classConfig, "organization report templates: tenant settings, no asset data (RFC-076)"},
 	"/api/v1/pentest/checklist-templates": {classConfig, "organization methodology checklist templates: tenant settings, no asset data (RFC-087)"},
 	"/api/v1/attachments":                 {classSeparate, "pentest and finding evidence; campaign membership"},

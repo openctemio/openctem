@@ -42,7 +42,9 @@ export function useHeldRows<T>(
 
   const onPointerOver = React.useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
-      if (holding) return
+      // Nothing read yet: the rows on screen are placeholders, and holding an
+      // empty list would hide the rows once they arrive.
+      if (holding || rows.length === 0) return
       const target = e.target as HTMLElement | null
       if (!target?.closest?.(ROW_SELECTOR)) return
       setFrozen({ key: viewKey, rows })

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { decisionsFor, describeEvidence, scanStanding, type AttributionT } from './attribution'
+import {
+  decisionsFor,
+  describeEvidence,
+  excludedFromScans,
+  scanStanding,
+  type AttributionT,
+} from './attribution'
 
 // English fallback with {name} interpolation, like the provider's t().
 const t: AttributionT = (_key, fallback = '', vars) =>
@@ -160,5 +166,28 @@ describe('decisionsFor', () => {
       'monitor_only',
     ])
     expect(decisionsFor('confirmed')).toEqual(['rejected', 'dependency', 'monitor_only'])
+  })
+})
+
+describe('excludedFromScans', () => {
+  it('is true when the server says an exclusion covers the asset, wherever it says so', () => {
+    expect(excludedFromScans(null, { scope_status: 'excluded' })).toBe(true)
+    expect(excludedFromScans(null, { blocked_code: 'excluded' })).toBe(true)
+    expect(excludedFromScans({ triage: { scopeStatus: 'excluded' } })).toBe(true)
+    expect(excludedFromScans({ triage: { scanRefusalCode: 'excluded' } })).toBe(true)
+  })
+
+  it('is false for every other answer', () => {
+    expect(excludedFromScans()).toBe(false)
+    expect(excludedFromScans(null, { scope_status: 'in_scope' })).toBe(false)
+    expect(
+      excludedFromScans({ triage: { scopeStatus: 'in_scope' } }, { blocked_code: 'no_entry' })
+    ).toBe(false)
+  })
+
+  it('scanStanding says the exclusion even when ownership allows scans', () => {
+    expect(
+      scanStanding(t, { active_checks_allowed: true, state: 'confirmed', scope_status: 'excluded' })
+    ).toBe('An active scope exclusion covers this target.')
   })
 })

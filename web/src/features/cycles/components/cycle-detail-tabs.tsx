@@ -499,15 +499,10 @@ export function CycleOutcomeTab({ cycle, onSaved }: { cycle: CtemCycle; onSaved:
               'scoping.cycleTabs.outcomePending',
               'Evaluated when the cycle closes, against the success criteria of the charter.'
             )}{' '}
-            {cycleScopeIsNarrower(cycle.charter)
-              ? t(
-                  'scoping.outcome.pendingNarrower',
-                  'The criteria are measured on the whole organization, which is larger than the scope of this cycle.'
-                )
-              : t(
-                  'scoping.outcome.pendingWhole',
-                  'The criteria are measured on the whole organization.'
-                )}
+            {t(
+              'scoping.outcome.pendingCycle',
+              'The criteria are measured on the assets of this cycle.'
+            )}
           </p>
         )}
       </DetailSection>

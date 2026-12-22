@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -132,16 +133,16 @@ func TestCTEMCycleMetricsRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if len(stored) != 8 {
-		t.Fatalf("want 8 stored metrics, got %d", len(stored))
+	if len(stored) != 9 {
+		t.Fatalf("want 9 stored metrics (scope_assets included), got %d", len(stored))
 	}
 	// Upsert is delete-then-insert: a second upsert must not duplicate.
 	if err := repo.UpsertBatch(ctx, tenantID, tcid, set); err != nil {
 		t.Fatalf("re-upsert: %v", err)
 	}
 	stored, _ = repo.Get(ctx, tenantID, tcid)
-	if len(stored) != 8 {
-		t.Fatalf("after re-upsert want 8, got %d (upsert not idempotent)", len(stored))
+	if len(stored) != 9 {
+		t.Fatalf("after re-upsert want 9, got %d (upsert not idempotent)", len(stored))
 	}
 
 	// --- Tenant isolation: a foreign tenant sees nothing ---
@@ -251,5 +252,111 @@ func TestCTEMCycleMetrics_DispositionsAreNotFixes(t *testing.T) {
 	ev := ctemcycle.EvaluateCriterion(ctemcycle.CharterSuccessCriterion{Name: "fix fast", Metric: "MTTR", Target: "< 72h"}, set)
 	if ev.Outcome != ctemcycle.CriterionNotMeasurable {
 		t.Fatalf("MTTR criterion outcome = %s, want not_measurable", ev.Outcome)
+	}
+}
+
+// TestCTEMCycleMetrics_CountOnlyTheCycleScope: a cycle with a scope snapshot
+// measures findings on its snapshot's assets only, so a report cannot claim
+// work done outside the cycle; a cycle without a snapshot still counts the
+// whole organization, and another tenant's rows never count.
+func TestCTEMCycleMetrics_CountOnlyTheCycleScope(t *testing.T) {
+	dbURL := testdb.URL()
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set; skipping DB-backed metrics test")
+	}
+	raw, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer raw.Close()
+	ctx := context.Background()
+	if err := raw.PingContext(ctx); err != nil {
+		t.Skipf("cannot reach DATABASE_URL: %v", err)
+	}
+
+	tenantID := seedTestTenant(ctx, t, raw)
+	inside := seedTestAsset(ctx, t, raw, tenantID)
+	outside := seedTestAsset(ctx, t, raw, tenantID)
+	otherTenant := seedTestTenant(ctx, t, raw)
+	foreign := seedTestAsset(ctx, t, raw, otherTenant)
+
+	base := time.Now().UTC().Truncate(time.Second)
+	cycle := func(name string) shared.ID {
+		t.Helper()
+		var id string
+		if err := raw.QueryRowContext(ctx,
+			`INSERT INTO ctem_cycles (tenant_id, name, status, created_by, activated_at, closed_at)
+			 VALUES ($1, $2, 'closed', $3, $4, $5) RETURNING id`,
+			tenantID.String(), name, shared.NewID().String(), base.Add(-10*24*time.Hour), base,
+		).Scan(&id); err != nil {
+			t.Fatalf("seed cycle: %v", err)
+		}
+		cid, _ := shared.IDFromString(id)
+		return cid
+	}
+	scoped := cycle("scoped")
+	whole := cycle("no snapshot")
+	// A foreign asset slipped into the snapshot must still not count: the
+	// finding queries filter on the tenant.
+	if _, err := raw.ExecContext(ctx,
+		`INSERT INTO ctem_cycle_scope_snapshots (cycle_id, asset_id) VALUES ($1,$2),($1,$3)`,
+		scoped.String(), inside.String(), foreign.String()); err != nil {
+		t.Fatalf("seed snapshot: %v", err)
+	}
+	n := 0
+	fixed := func(tenant, asset shared.ID, class string) string {
+		t.Helper()
+		n++
+		var id string
+		if err := raw.QueryRowContext(ctx,
+			`INSERT INTO findings
+			   (tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint,
+			    created_at, resolved_at, priority_class)
+			 VALUES ($1,$2,'sast','tool','msg','high','resolved',$3,$4,$5,$6) RETURNING id`,
+			tenant.String(), asset.String(), fmt.Sprintf("fp-scope-%s-%d", scoped.String()[:8], n),
+			base.Add(-9*24*time.Hour), base.Add(-8*24*time.Hour), class,
+		).Scan(&id); err != nil {
+			t.Fatalf("seed finding: %v", err)
+		}
+		return id
+	}
+	in1 := fixed(tenantID, inside, "P0")
+	out1 := fixed(tenantID, outside, "P0")
+	fixed(tenantID, outside, "P1")
+	fixed(otherTenant, foreign, "P0")
+	for _, f := range []string{in1, out1} {
+		if _, err := raw.ExecContext(ctx,
+			`INSERT INTO priority_class_audit_log (tenant_id, finding_id, previous_class, new_class, reason, source, created_at)
+			 VALUES ($1,$2,'P2','P0','test','rule',$3)`, tenantID.String(), f, base.Add(-9*24*time.Hour)); err != nil {
+			t.Fatalf("seed churn: %v", err)
+		}
+	}
+
+	repo := NewCTEMCycleMetricsRepository(&DB{DB: raw})
+	set, err := repo.Compute(ctx, tenantID, scoped)
+	if err != nil {
+		t.Fatalf("compute scoped: %v", err)
+	}
+	assertMetric(t, set, ctemcycle.MetricFindingsResolved, 1)
+	assertMetric(t, set, ctemcycle.MetricFindingsOpened, 1)
+	assertMetric(t, set, ctemcycle.MetricP0Resolved, 1)
+	assertMetric(t, set, ctemcycle.MetricP1Resolved, 0)
+	assertMetric(t, set, ctemcycle.MetricPClassChurn, 1)
+	assertMetric(t, set, ctemcycle.MetricScopeAssets, 2)
+	if ev := ctemcycle.EvaluateCharter(nil, set, base); ev.MeasuredOn != ctemcycle.MeasuredOnCycleScope {
+		t.Fatalf("measured_on = %q, want cycle_scope", ev.MeasuredOn)
+	}
+
+	set, err = repo.Compute(ctx, tenantID, whole)
+	if err != nil {
+		t.Fatalf("compute whole: %v", err)
+	}
+	assertMetric(t, set, ctemcycle.MetricFindingsResolved, 3)
+	assertMetric(t, set, ctemcycle.MetricP0Resolved, 2)
+	assertMetric(t, set, ctemcycle.MetricP1Resolved, 1)
+	assertMetric(t, set, ctemcycle.MetricPClassChurn, 2)
+	assertMetric(t, set, ctemcycle.MetricScopeAssets, 0)
+	if ev := ctemcycle.EvaluateCharter(nil, set, base); ev.MeasuredOn != ctemcycle.MeasuredOnOrganization {
+		t.Fatalf("measured_on = %q, want organization", ev.MeasuredOn)
 	}
 }

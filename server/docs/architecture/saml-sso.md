@@ -379,6 +379,12 @@ without saving, without the owner's approval and without signing anyone in.
    (the store keeps only a SHA-256 of the token) and must be opened at its own
    connection's address. It sends the browser to the identity provider with a
    normal AuthnRequest and the normal request-tracking cookie.
+   The popup starts on the console's own `/saml-test-window`: an empty form,
+   no script, and the only console page whose `form-action` lets a form leave
+   (https; http too when the app itself is http). Browsers apply that rule to
+   the redirect to the identity provider as well, so it names a scheme. The
+   console posts only to the origin in its own `NEXT_PUBLIC_APP_URL`, never to
+   one from the API's answer or the draft, and cuts `window.opener` first.
 3. The identity provider posts to the connection's ACS. The ACS looks up the
    request ID from the cookie; when it names a test request (single use), it
    runs every check of a sign-in with the tested values (signature, issuer,

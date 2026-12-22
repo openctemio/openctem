@@ -106,6 +106,7 @@ import vi_workflowStages from './vi/workflowStages.json'
 import vi_remediationHub from './vi/remediationHub.json'
 import vi_remediationClaim from './vi/remediationClaim.json'
 import vi_remediationCampaigns from './vi/remediationCampaigns.json'
+import vi_campaigns from './vi/campaigns.json'
 import vi_queryFields from './vi/queryFields.json'
 import vi_queryInput from './vi/queryInput.json'
 import vi_queue from './vi/queue.json'
@@ -221,6 +222,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   remediationHub: vi_remediationHub,
   remediationClaim: vi_remediationClaim,
   remediationCampaigns: vi_remediationCampaigns,
+  campaigns: vi_campaigns,
   queryFields: vi_queryFields,
   queryInput: vi_queryInput,
   queue: vi_queue,

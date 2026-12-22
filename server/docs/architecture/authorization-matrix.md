@@ -2975,7 +2975,7 @@ from a custom role to deny that one action.
 | Permission | Routes | Old gate |
 |---|---|---|
 | `assets:import` | `POST /assets/import/csv`, `POST /findings/imports` (with `findings:write`) | `assets:write` |
-| `scans:execute` | `POST /scans/{id}/trigger`, `POST /scans/quick`, `POST /assets/{id}/scan` | `scans:write` / `assets:write` |
+| `scans:execute` | `POST /scans/{id}/trigger`, `POST /scans/quick` | `scans:write` / `assets:write` |
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
 | `ai_triage:read` | `GET /findings/{id}/ai-triage*`, `GET /findings/ai-triage/config` | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |

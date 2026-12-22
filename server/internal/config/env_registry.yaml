@@ -2217,7 +2217,7 @@ vars:
     group: "Web console"
     type: string
     default: "http://localhost:3000"
-    description: "Public origin of the console, used for the Content-Security-Policy and auth redirects. Set to the platform's public URL."
+    description: "Public origin of the console, used for the Content-Security-Policy and auth redirects. Set to the platform's public URL. The platform console service needs it too: it is the only address the console's SAML test sign-in may post to."
   - name: NEXT_PUBLIC_WS_BASE_URL
     component: web
     group: "Web console"

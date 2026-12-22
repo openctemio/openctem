@@ -1,0 +1,551 @@
+{
+  "account": {
+    "length": 4,
+    "sentences": 9,
+    "threedots": 1,
+    "verifyline": 2
+  },
+  "activity": {
+    "length": 1,
+    "sentences": 1
+  },
+  "admin": {
+    "auditline": 15,
+    "clauses": 2,
+    "failedTo": 6,
+    "length": 159,
+    "restates": 18,
+    "sentences": 161,
+    "threedots": 4,
+    "verifyline": 2,
+    "viLength": 1
+  },
+  "assetAddresses": {
+    "length": 1,
+    "sentences": 1
+  },
+  "assetCoverage": {
+    "viLength": 1
+  },
+  "assetDetail": {
+    "length": 1,
+    "restates": 1
+  },
+  "assetFreshness": {
+    "jargon": 1,
+    "length": 1,
+    "sentences": 1
+  },
+  "assetGroups": {
+    "failedTo": 8,
+    "length": 4,
+    "please": 3,
+    "restates": 2,
+    "sentences": 3,
+    "threedots": 10
+  },
+  "assetPorts": {
+    "length": 1,
+    "sentences": 1
+  },
+  "assetSources": {
+    "length": 2,
+    "sentences": 3,
+    "verifyline": 1
+  },
+  "assetTimeline": {
+    "length": 2,
+    "sentences": 1,
+    "viLength": 1
+  },
+  "assets": {
+    "auditline": 1,
+    "clauses": 1,
+    "emdash": 4,
+    "failedTo": 36,
+    "length": 32,
+    "please": 3,
+    "restates": 3,
+    "sentences": 23,
+    "success": 3,
+    "threedots": 10,
+    "viLength": 7
+  },
+  "attackSurface": {
+    "failedTo": 4,
+    "jargon": 4,
+    "length": 33,
+    "sentences": 24,
+    "threedots": 1,
+    "viLength": 3
+  },
+  "auditLog": {
+    "length": 2,
+    "sentences": 3,
+    "threedots": 2,
+    "verifyline": 1
+  },
+  "auth": {
+    "failedTo": 1,
+    "length": 9,
+    "please": 2,
+    "restates": 3,
+    "sentences": 14,
+    "threedots": 4,
+    "viLength": 1
+  },
+  "automations": {
+    "emdash": 1,
+    "failedTo": 9,
+    "length": 7,
+    "please": 2,
+    "restates": 1,
+    "sentences": 8,
+    "success": 3,
+    "threedots": 5
+  },
+  "businessContext": {
+    "sentences": 1,
+    "threedots": 3
+  },
+  "common": {
+    "length": 4,
+    "restates": 1,
+    "sentences": 6
+  },
+  "components": {
+    "auditline": 1,
+    "clauses": 1,
+    "length": 14,
+    "restates": 1,
+    "sentences": 8,
+    "viLength": 1
+  },
+  "confirm": {
+    "auditline": 6,
+    "failedTo": 2,
+    "jargon": 2,
+    "length": 101,
+    "notjust": 2,
+    "restates": 1,
+    "sentences": 159,
+    "verifyline": 9,
+    "viLength": 3
+  },
+  "contentCatalog": {
+    "length": 2,
+    "sentences": 6
+  },
+  "contentRules": {
+    "length": 4,
+    "sentences": 7
+  },
+  "credentials": {
+    "auditline": 2,
+    "failedTo": 3,
+    "length": 5,
+    "restates": 1,
+    "sentences": 5
+  },
+  "crownJewels": {
+    "length": 2,
+    "sentences": 1,
+    "threedots": 4
+  },
+  "dashboardKit": {
+    "jargon": 1,
+    "length": 5,
+    "viLength": 2
+  },
+  "dashboardMetrics": {
+    "viLength": 1
+  },
+  "dashboards": {
+    "length": 23,
+    "sentences": 7,
+    "viLength": 1
+  },
+  "easmReview": {
+    "length": 1,
+    "sentences": 1
+  },
+  "emergingThreats": {
+    "clauses": 1,
+    "length": 7,
+    "sentences": 9
+  },
+  "errors": {
+    "verifyline": 2
+  },
+  "exceptions": {
+    "emdash": 1,
+    "failedTo": 4,
+    "length": 2,
+    "sentences": 4,
+    "threedots": 3
+  },
+  "exploration": {
+    "length": 2,
+    "sentences": 2
+  },
+  "exposures": {
+    "auditline": 5,
+    "length": 10,
+    "please": 1,
+    "restates": 1,
+    "sentences": 13,
+    "viLength": 1
+  },
+  "findingApprovals": {
+    "auditline": 6,
+    "length": 22,
+    "sentences": 23,
+    "verifyline": 1,
+    "viLength": 2
+  },
+  "findingLifecycle": {
+    "length": 3,
+    "sentences": 9,
+    "threedots": 1,
+    "titlecase": 1,
+    "verifyline": 1
+  },
+  "findings": {
+    "auditline": 5,
+    "emdash": 7,
+    "failedTo": 26,
+    "jargon": 1,
+    "length": 61,
+    "please": 4,
+    "restates": 5,
+    "sentences": 49,
+    "threedots": 14,
+    "viLength": 3
+  },
+  "help": {
+    "sentences": 1
+  },
+  "importMappings": {
+    "clauses": 1,
+    "length": 10,
+    "sentences": 10
+  },
+  "insights": {
+    "emdash": 1,
+    "length": 8,
+    "sentences": 3
+  },
+  "letters": {
+    "length": 1,
+    "sentences": 1
+  },
+  "licensePolicy": {
+    "length": 3,
+    "sentences": 3
+  },
+  "limits": {
+    "length": 4,
+    "restates": 1,
+    "sentences": 10
+  },
+  "lookalikes": {
+    "length": 2,
+    "sentences": 2
+  },
+  "mcp": {
+    "jargon": 1,
+    "length": 39,
+    "sentences": 30,
+    "verifyline": 2
+  },
+  "myWork": {
+    "length": 2,
+    "sentences": 1
+  },
+  "nav": {
+    "jargon": 1,
+    "threedots": 1
+  },
+  "networkSeeds": {
+    "length": 4,
+    "sentences": 2
+  },
+  "notificationChannels": {
+    "failedTo": 5,
+    "length": 2,
+    "please": 1,
+    "sentences": 1
+  },
+  "notificationTypes": {
+    "length": 7,
+    "sentences": 6
+  },
+  "notifications": {
+    "failedTo": 1,
+    "length": 1,
+    "restates": 1,
+    "sentences": 1,
+    "threedots": 2
+  },
+  "org": {
+    "auditline": 2,
+    "failedTo": 32,
+    "length": 43,
+    "please": 2,
+    "restates": 7,
+    "sentences": 50,
+    "threedots": 16,
+    "titlecase": 1,
+    "verifyline": 3,
+    "viLength": 1
+  },
+  "pageMonitor": {
+    "length": 6,
+    "sentences": 4
+  },
+  "pentest": {
+    "auditline": 1,
+    "failedTo": 6,
+    "length": 15,
+    "please": 1,
+    "restates": 3,
+    "sentences": 16,
+    "success": 1,
+    "threedots": 3,
+    "viLength": 1
+  },
+  "pentestCampaigns": {
+    "auditline": 3,
+    "failedTo": 4,
+    "length": 13,
+    "sentences": 22,
+    "success": 1,
+    "threedots": 18
+  },
+  "pentestChecklists": {
+    "length": 10,
+    "restates": 1,
+    "sentences": 5,
+    "viLength": 5
+  },
+  "prioritization": {
+    "emdash": 2,
+    "failedTo": 5,
+    "length": 11,
+    "restates": 2,
+    "sentences": 5,
+    "threedots": 1,
+    "viLength": 1
+  },
+  "programs": {
+    "auditline": 3,
+    "length": 17,
+    "sentences": 13,
+    "verifyline": 2
+  },
+  "proxyPools": {
+    "clauses": 1,
+    "length": 20,
+    "sentences": 17
+  },
+  "queryFields": {
+    "viLength": 1
+  },
+  "queryInput": {
+    "clauses": 1,
+    "sentences": 1
+  },
+  "remediationCampaigns": {
+    "failedTo": 1,
+    "length": 2,
+    "sentences": 8
+  },
+  "remediationClaim": {
+    "length": 4,
+    "sentences": 3
+  },
+  "remediationHub": {
+    "auditline": 1,
+    "length": 11,
+    "sentences": 13,
+    "viLength": 2
+  },
+  "remediationQuery": {
+    "length": 2,
+    "sentences": 4
+  },
+  "reports": {
+    "failedTo": 4,
+    "length": 1,
+    "sentences": 1
+  },
+  "riskScore": {
+    "failedTo": 1,
+    "length": 3,
+    "restates": 2,
+    "sentences": 9,
+    "verifyline": 1
+  },
+  "ruleSuggestions": {
+    "sentences": 1,
+    "viLength": 1
+  },
+  "scanDetail": {
+    "failedTo": 2,
+    "sentences": 1
+  },
+  "scanWindows": {
+    "auditline": 1,
+    "length": 8,
+    "sentences": 8,
+    "viLength": 1
+  },
+  "scans": {
+    "auditline": 3,
+    "clauses": 4,
+    "failedTo": 46,
+    "length": 108,
+    "please": 6,
+    "restates": 4,
+    "sentences": 98,
+    "success": 3,
+    "threedots": 16,
+    "verifyline": 5,
+    "viLength": 8
+  },
+  "scmConnections": {
+    "failedTo": 6,
+    "please": 1,
+    "sentences": 1,
+    "threedots": 5
+  },
+  "scmIntegration": {
+    "failedTo": 3,
+    "threedots": 1
+  },
+  "scope": {
+    "auditline": 6,
+    "clauses": 1,
+    "failedTo": 1,
+    "length": 42,
+    "sentences": 42,
+    "threedots": 1,
+    "verifyline": 8,
+    "viLength": 3
+  },
+  "scoping": {
+    "failedTo": 4,
+    "length": 11,
+    "restates": 3,
+    "sentences": 5,
+    "viLength": 1
+  },
+  "securityOverview": {
+    "sentences": 1,
+    "viLength": 2
+  },
+  "sensorCheck": {
+    "clauses": 1,
+    "length": 45
+  },
+  "sensors": {
+    "auditline": 8,
+    "clauses": 1,
+    "failedTo": 6,
+    "jargon": 1,
+    "length": 89,
+    "sentences": 60,
+    "verifyline": 3,
+    "viLength": 2
+  },
+  "serverText": {
+    "clauses": 1,
+    "length": 46,
+    "please": 1,
+    "viLength": 3
+  },
+  "settings": {
+    "auditline": 8,
+    "clauses": 1,
+    "emdash": 2,
+    "failedTo": 17,
+    "length": 75,
+    "please": 1,
+    "restates": 2,
+    "sentences": 105,
+    "success": 2,
+    "threedots": 3,
+    "verifyline": 2,
+    "viLength": 2
+  },
+  "siemIntegration": {
+    "length": 1,
+    "sentences": 1
+  },
+  "supportAccess": {
+    "length": 2,
+    "sentences": 3,
+    "verifyline": 1
+  },
+  "tenableSc": {
+    "length": 10,
+    "sentences": 9
+  },
+  "threatIntel": {
+    "emdash": 2,
+    "failedTo": 6,
+    "length": 8,
+    "please": 4,
+    "sentences": 3
+  },
+  "threatModel": {
+    "length": 2,
+    "sentences": 3
+  },
+  "ticketMapping": {
+    "length": 3,
+    "sentences": 4
+  },
+  "ticketPolicy": {
+    "length": 1,
+    "sentences": 2
+  },
+  "ticketingIntegration": {
+    "clauses": 1,
+    "emdash": 2,
+    "failedTo": 6,
+    "length": 3,
+    "sentences": 6,
+    "threedots": 2
+  },
+  "toolSources": {
+    "length": 1,
+    "sentences": 3
+  },
+  "validation": {
+    "failedTo": 5,
+    "length": 5,
+    "restates": 1,
+    "sentences": 4,
+    "threedots": 1
+  },
+  "vulnPage": {
+    "length": 7,
+    "sentences": 2,
+    "threedots": 1
+  },
+  "webEvidence": {
+    "length": 2,
+    "sentences": 2
+  },
+  "wordlists": {
+    "length": 6,
+    "sentences": 6,
+    "threedots": 1
+  },
+  "workflowStages": {
+    "failedTo": 5,
+    "length": 3,
+    "sentences": 3
+  }
+}

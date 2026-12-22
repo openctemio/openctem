@@ -695,3 +695,10 @@ func (u *User) Unlock() {
 	u.failedLoginAttempts = 0
 	u.updatedAt = time.Now().UTC()
 }
+
+// ClearEmailVerificationToken drops the pending verification link.
+func (u *User) ClearEmailVerificationToken() {
+	u.emailVerificationToken = nil
+	u.emailVerificationExpiresAt = nil
+	u.updatedAt = time.Now().UTC()
+}

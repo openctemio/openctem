@@ -18,6 +18,7 @@ import {
   Crown,
   Fence,
   FileKey,
+  FileSearch,
   FileSignature,
   FileWarning,
   FolderKanban,
@@ -74,14 +75,13 @@ export const EXPOSURES_SECTION_TABS: readonly SectionTab[] = [
 
 /**
  * Remediation (server/docs/rfcs/RFC-098-remediation-tasks.md): the fix plan,
- * the suggestions to review, the tasks people work on, and the campaigns
- * that track them.
+ * the suggestions to review and the tasks people work on. Fix campaigns are
+ * listed on the one Campaigns page (/campaigns?kind=fix).
  */
 export const REMEDIATION_SECTION_TABS: readonly SectionTab[] = [
   { label: 'Fix plan', labelKey: 'nav.item.fix-plan', href: '/remediation' },
   { label: 'Suggestions', labelKey: 'nav.item.suggestions', href: '/remediation/suggestions' },
   { label: 'Tasks', labelKey: 'nav.item.tasks', href: '/remediation/tasks' },
-  { label: 'Campaigns', labelKey: 'nav.item.campaigns', href: '/remediation/campaigns' },
 ]
 
 /**
@@ -214,6 +214,15 @@ export const SCANS_SECTION_TABS: readonly SectionTab[] = [
     module: 'scans',
     permission: Permission.ScansRead,
     keywords: ['approval', 'approve', 'governance', 'review'],
+  },
+  {
+    label: 'Was this us?',
+    labelKey: 'nav.tab.trafficLookup',
+    href: '/scans/lookup',
+    icon: FileSearch,
+    module: 'scans',
+    permission: Permission.ScansRead,
+    keywords: ['run log', 'traffic', 'lookup', 'firewall', 'waf', 'source ip', 'pentest'],
   },
 ]
 

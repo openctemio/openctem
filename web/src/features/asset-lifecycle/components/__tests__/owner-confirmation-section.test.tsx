@@ -40,7 +40,7 @@ describe('owner confirmation settings', () => {
     const onChange = vi.fn()
     wrap(<OwnerConfirmationSection value={{ enabled: true, days: '180' }} onChange={onChange} />)
     expect(screen.getByText('Owner confirmation')).toBeInTheDocument()
-    expect(screen.getByText('Ask owners to confirm their key assets')).toBeInTheDocument()
+    expect(screen.getByText('Ask owners to confirm')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Every N days'), { target: { value: '90' } })
     expect(onChange).toHaveBeenCalledWith({ enabled: true, days: '90' })
     fireEvent.click(screen.getByRole('switch'))

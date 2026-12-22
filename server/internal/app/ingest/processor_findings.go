@@ -590,7 +590,7 @@ func (p *FindingProcessor) processBatch(
 		p.logger.Debug("folded repeated findings within one report", "count", duplicatesInReport)
 	}
 
-	p.recordVAEvidence(ctx, tenantID, vaIdx, vaKeys, scope)
+	p.recordVAKeys(ctx, tenantID, vaIdx, vaKeys, scope)
 	p.applySourceMitigations(ctx, tenantID, report, mitigations, scope, output)
 	output.SightedFingerprints = append(output.SightedFingerprints, fingerprints...)
 	if len(validFindings) == 0 {

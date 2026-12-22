@@ -58,3 +58,45 @@ API values do not change.
 - `POST /api/v1/remediation/campaigns` takes an optional `type` (`fix` or
   `emergency`; omitted: `fix`); responses carry `type`.
 - A key that is not a type of the kind is refused with 400.
+- `GET /api/v1/campaigns` lists campaigns of every kind, newest first
+  (handler `campaigns_handler.go`). Filters: `kind` (`test`, `fix`), `type`
+  and `stage` (comma-separated), `search`; without `stage`, open campaigns
+  (not closed or cancelled). Each item has `kind`, `id`, `type`, `name`,
+  `status`, `stage`, `start_date`, `end_date` (a Fix campaign's due date),
+  `lead_id`, `lead_name`, `progress`, `open_items` (Fix: live tasks),
+  `my_role` (Test: the caller's team role); `kinds` lists the kinds the
+  caller may see.
+
+## Access in the campaigns list
+
+The list never shows a campaign the kind's own list hides: each kind is read
+through its own service and its own rule, then the pages are merged.
+
+| Kind | Needs | Rows | Figures |
+|---|---|---|---|
+| Test | `pentest:campaigns:read`, pentest module readable | team members only; administrators see all | a client gets no progress |
+| Fix | `findings:remediation:read`, remediation module readable | a restricted reader: campaigns they created or own, or with a task holding a finding in their scope | progress and open tasks over the reader's scope |
+
+The route needs either permission (403 with neither); another organization's
+campaigns are never read (tenant from the token). Merging reads each kind
+from its first row to the end of the requested page, so `page × per_page`
+is capped at 1000 (400 beyond: narrow with filters). Both kinds are small
+per organization (tens to hundreds of rows) and each read uses the kind's
+`(tenant_id, …)` indexes.
+
+## Campaigns page
+
+`/campaigns` in the web console (`web/src/features/campaigns`) reads
+`GET /api/v1/campaigns`. Tabs group stages: Active (`work`, `report`,
+`verify`, `follow_up`, `on_hold`), Planned (`plan`), Closed (`closed`,
+`canceled`); the tab, kind and type are in the address (`?tab=`, `?kind=`,
+`?type=`). The Kind filter and the New campaign choices offer only the kinds
+in the response's `kinds`; creating also needs the kind's write permission
+(`pentest:campaigns:write`, `findings:remediation:write`), which the kind's
+create route checks again. A row opens the kind's own page
+(`/pentest/campaigns/<id>`, `/remediation/campaigns/<id>`), where every
+campaign action lives. The route has no client gate of its own (it needs
+either kind's read permission; the sidebar entry is shown for either); the
+API answers 403 with neither and the page shows the no-access state. The
+old list addresses redirect: `/pentest/campaigns` to `/campaigns?kind=test`,
+`/remediation/campaigns` to `/campaigns?kind=fix`.

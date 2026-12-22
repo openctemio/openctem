@@ -93,4 +93,7 @@ const (
 	MetricPClassChurn        = "p_class_churn"       // count of priority transitions during the cycle
 	MetricValidationCoverage = "validation_coverage" // % of closed findings with validation evidence
 	MetricScopeDriftSize     = "scope_drift_size"
+	// MetricScopeAssets is the number of assets in the cycle's scope
+	// snapshot; when it is above zero the finding metrics count only them.
+	MetricScopeAssets = "scope_assets"
 )

@@ -71,6 +71,9 @@ type Handlers struct {
 	AISettings *handler.AISettingsHandler
 	// AIMasking is the organization's AI masking policy and its preview.
 	AIMasking *handler.AIMaskingHandler
+	// Assistant is the person's own assistant conversations; nil without a
+	// database.
+	Assistant *handler.AssistantHandler
 	// MCPConnections is the connected applications (RFC-062 §12), tenant
 	// and platform console; nil without the authorization server.
 	MCPConnections *handler.MCPConnectionsHandler
@@ -983,6 +986,11 @@ func Register(
 	if h.RemediationCampaign != nil {
 		registerRemediationCampaignRoutes(router, h.RemediationCampaign, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleRemediation))
 	}
+	// One list of campaigns of every kind (Test and Fix); each kind keeps
+	// its own permission, module and visibility rule (campaigns_handler.go).
+	if h.Pentest != nil || h.RemediationCampaign != nil {
+		registerCampaignRoutes(router, handler.NewCampaignsHandler(h.Pentest, h.RemediationCampaign, h.ModuleGate, log), authMiddleware, userSync)
+	}
 	if h.RemediationTask != nil {
 		registerRemediationTaskRoutes(router, h.RemediationTask, h.JiraWebhook, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleRemediation), log)
 	}
@@ -1322,6 +1330,7 @@ func Register(
 	if h.Notification != nil {
 		registerNotificationRoutes(router, h.Notification, authMiddleware, userSync)
 	}
+	registerAssistantRoutes(router, h.Assistant, authMiddleware, userSync)
 
 	// Notification Outbox routes (tenant from JWT token)
 	if h.Outbox != nil {

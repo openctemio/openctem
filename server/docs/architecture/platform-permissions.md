@@ -206,6 +206,7 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/platform-users/{user_id}/block` | `platform.users.support` |
 | `POST /api/v1/admin/platform-users/{user_id}/mark-verified` | `platform.users.credentials` |
 | `POST /api/v1/admin/platform-users/{user_id}/mfa/reset` | `platform.users.credentials` |
+| `POST /api/v1/admin/platform-users/{user_id}/owner-email` | `platform.tenants.owner_bootstrap` |
 | `POST /api/v1/admin/platform-users/{user_id}/password-reset` | `platform.users.support` |
 | `POST /api/v1/admin/platform-users/{user_id}/reset-link` | `platform.users.credentials` |
 | `POST /api/v1/admin/platform-users/{user_id}/revoke-sessions` | `platform.users.support` |

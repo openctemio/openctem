@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -20,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -45,6 +48,8 @@ type AdminOrganizationHandler struct {
 	// appBaseURL is the web app's address (where an invited account signs in
 	// and accepts); not a secret.
 	appBaseURL string
+	// roster tells the other platform administrators of an owner email change.
+	roster adminRosterNotifier
 }
 
 // WithEmailDelivery says whether the installation can send email.
@@ -767,6 +772,104 @@ func (h *AdminOrganizationHandler) IssueOwnerSetupLink(w http.ResponseWriter, r 
 		return
 	}
 	h.writeOwnerProvisioned(w, http.StatusOK, result)
+}
+
+// AdminOwnerEmailChangeRequest replaces the e-mail address of the pending
+// owner account of OrganizationID.
+type AdminOwnerEmailChangeRequest struct {
+	// OrganizationID is the organization whose owner the account is.
+	OrganizationID string `json:"organization_id"`
+	// NewEmail is the address the owner is to use instead.
+	NewEmail string `json:"new_email" validate:"required,email,max=254"`
+	// Reason (10 to 500 characters) is kept in the admin audit row.
+	Reason string `json:"reason"`
+}
+
+// ChangePendingOwnerEmail handles POST /api/v1/admin/platform-users/{user_id}/owner-email.
+// @Summary Change the e-mail of an organization's owner who has not set a password yet (platform admin)
+// @Description For an organization created with a wrong owner address: replaces the e-mail of the owner account that the console created and that has never been used (no password, never signed in), then issues a new one-time set-password link for the new address, emailed when the organization can send email and else returned once (setup_token, 24 hours, single use). Every earlier set-password link and verification link of the account stops working, and so does every unaccepted invitation to the old address in this organization. No other member is touched. 404 when the account is not an owner in organization_id; 409 when the account is in use (has a password or signed in) or belongs to another organization too, or when the new address already has an account; 400 when the new address is invalid, unchanged or not allowed by the organization. ops_admin+ (platform.tenants.owner_bootstrap), fresh step-up, reason required (10 to 500 characters), support rate limit. The admin audit log records who changed it, for which account and organization; both addresses are masked and the link is never recorded. The organization's audit log records it too, and the other platform administrators are told by email. Never cached.
+// @Tags Admin Organizations
+// @Accept json
+// @Produce json
+// @Param user_id path string true "Owner account ID"
+// @Param request body AdminOwnerEmailChangeRequest true "Organization, new address and reason"
+// @Success 200 {object} ProvisionedUserResponse
+// @Failure 400 {object} apierror.Error "Bad Request"
+// @Failure 404 {object} apierror.Error "Not Found"
+// @Failure 409 {object} apierror.Error "The account is not a pending owner, or the new address has an account"
+// @Security BearerAuth
+// @Router /admin/platform-users/{user_id}/owner-email [post]
+func (h *AdminOrganizationHandler) ChangePendingOwnerEmail(w http.ResponseWriter, r *http.Request) {
+	if h.provisioning == nil {
+		apierror.ServiceUnavailable("User creation is not available").WriteJSON(w)
+		return
+	}
+	userID, err := shared.IDFromString(r.PathValue("user_id"))
+	if err != nil {
+		apierror.BadRequest("invalid user id").WriteJSON(w)
+		return
+	}
+	var req AdminOwnerEmailChangeRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	orgID, err := shared.IDFromString(req.OrganizationID)
+	if err != nil {
+		apierror.BadRequest("invalid organization id").WriteJSON(w)
+		return
+	}
+	if n := len([]rune(strings.TrimSpace(req.Reason))); n < platformUserReasonMin || n > platformUserReasonMax {
+		apierror.BadRequest("Give a reason (10 to 500 characters); it is kept in the audit log.").WriteJSON(w)
+		return
+	}
+	if h.validator != nil {
+		if err := h.validator.Validate(req); err != nil {
+			apierror.BadRequest("Enter a valid email address.").WriteJSON(w)
+			return
+		}
+	}
+	result, oldEmail, err := h.provisioning.ChangePendingOwnerEmail(r.Context(), orgID, userID, req.NewEmail, adminAuditContext(r, orgID.String()))
+	if err != nil {
+		switch {
+		case errors.Is(err, tenantapp.ErrNotPendingSetup):
+			apierror.Conflict("This owner has already set a password or signed in, or belongs to another organization too. Only an owner who has not set a password yet can get a new email here.").WriteJSON(w)
+		case errors.Is(err, tenantapp.ErrAccountExists):
+			apierror.Conflict("An account with this email already exists. Use another email.").WriteJSON(w)
+		//errmap:ok an unknown owner answers a fixed 404 sentence for the admin console
+		case errors.Is(err, shared.ErrNotFound):
+			apierror.NotFound("owner").WriteJSON(w)
+		case errors.Is(err, tenantapp.ErrEmailDomainNotAllowed):
+			apierror.BadRequest("This organization does not allow that email domain.").WriteJSON(w)
+		//errmap:ok a validation failure of the new email is shown to the platform admin as a plain sentence
+		case shared.IsValidation(err):
+			//errmap:ok the field prefix is removed so the platform admin reads a plain sentence
+			msg := err.Error()
+			if idx := strings.Index(msg, ": "); idx != -1 {
+				msg = msg[idx+2:]
+			}
+			apierror.BadRequest(msg).WriteJSON(w)
+		default:
+			// Never log request or response bodies here: the response is a
+			// bearer secret.
+			h.logger.Error("change pending owner email", "error", sanitizeLogField(err.Error()))
+			apierror.InternalError(err).WriteJSON(w)
+		}
+		return
+	}
+	if h.roster != nil {
+		h.roster.NotifyRosterChange(r.Context(), middleware.GetAdminUser(r.Context()), adminconsole.RosterOwnerEmailChanged,
+			fmt.Sprintf("changed the email of the pending owner of organization %s from %s to %s",
+				orgID.String(), safetext.MaskEmails(oldEmail), safetext.MaskEmails(result.User.Email())), clientInfo(r))
+	}
+	h.writeOwnerProvisioned(w, http.StatusOK, result)
+}
+
+// WithRosterNotifier sets who tells the other platform administrators when an
+// owner's email is changed.
+func (h *AdminOrganizationHandler) WithRosterNotifier(n adminRosterNotifier) *AdminOrganizationHandler {
+	h.roster = n
+	return h
 }
 
 // setupURL is the web app's set-password address for token ("" without a

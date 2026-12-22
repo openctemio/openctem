@@ -50,7 +50,7 @@ describe('LastRunCell', () => {
       />
     )
     const chip = screen.getByText('Blocked').closest('[title]')
-    expect(chip?.getAttribute('title')).toContain('Every target is excluded by scope')
+    expect(chip?.getAttribute('title')).toBe('Every target is excluded by your scope rules')
   })
 
   it('opens the run when clicked', () => {

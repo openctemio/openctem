@@ -32,8 +32,8 @@ import (
 
 // runLogReader reads run logs (*runlog.Service).
 type runLogReader interface {
-	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (runlogdom.RunPage, error)
-	Lookup(ctx context.Context, tenantID shared.ID, in runlog.LookupInput) ([]runlogdom.Match, error)
+	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (runlog.RunLog, error)
+	Lookup(ctx context.Context, tenantID shared.ID, in runlog.LookupInput) (runlog.LookupResult, error)
 }
 
 // SetRunLog serves the run log reads from r.
@@ -96,6 +96,9 @@ type RunLogResponse struct {
 	Tasks      []RunLogTask `json:"tasks"`
 	Hosts      []RunLogHost `json:"hosts"`
 	HostsTotal int          `json:"hosts_total"`
+	// UnrecordedTasks counts the run's tasks that contact targets and have
+	// no full run log (an older sensor, a task still running or failed).
+	UnrecordedTasks int `json:"unrecorded_tasks"`
 }
 
 // RunLogMatch is one task that matches a lookup.
@@ -111,10 +114,25 @@ type RunLogMatch struct {
 	LastAt   time.Time  `json:"last_at,omitzero"`
 }
 
-// RunLogLookupResponse lists the matching tasks, newest first, at most 100
-// of each kind.
+// RunLogLookupResponse answers "was this us?" with the matching tasks,
+// newest first, at most 100 of each kind.
 type RunLogLookupResponse struct {
+	// Answer: yes, no, or not_recorded (no match, but a task that ran in the
+	// window has no full run log, or the caller may not see every task).
+	Answer  string        `json:"answer" enums:"yes,no,not_recorded"`
 	Matches []RunLogMatch `json:"matches"`
+	// From and To are the window that was searched.
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+	// Tasks counts the tasks that contact targets and ran in the window.
+	Tasks int `json:"tasks"`
+	// UnrecordedTasks of them have no full run log.
+	UnrecordedTasks int `json:"unrecorded_tasks"`
+	// UnknownSourceTasks of them do not say which address they left from
+	// (counted for a lookup by address).
+	UnknownSourceTasks int `json:"unknown_source_tasks"`
+	// Limited: tasks about findings are left out for this caller.
+	Limited bool `json:"limited"`
 }
 
 func toRunLogTask(t runlogdom.Task) RunLogTask {
@@ -183,14 +201,14 @@ func (h *ScanWorkflowHandler) GetRunLog(w http.ResponseWriter, r *http.Request) 
 		for _, hr := range page.Hosts {
 			resp.Hosts = append(resp.Hosts, toRunLogHost(hr.CommandID, hr.Host))
 		}
-		resp.HostsTotal = page.HostsTotal
+		resp.HostsTotal, resp.UnrecordedTasks = page.HostsTotal, page.Unrecorded
 	}
 	writeRunLogJSON(w, resp)
 }
 
 // LookupRunLog handles GET /api/v1/scan-runs/lookup
 // @Summary      Was this us?
-// @Description  The scan tasks of the organization that sent requests to one host or IP address, or whose traffic left from that address, in a time window (default the last 7 days, at most 90). At most 100 matches of each kind, newest first. Tasks about a finding are left out for a caller who may not list runs about findings.
+// @Description  The scan tasks of the organization that sent requests to one host or IP address, or whose traffic left from that address, in a time window (default the last 7 days, at most 90). At most 100 matches of each kind, newest first. The answer is yes, no, or not_recorded: never no when a task that ran in the window has no full run log. Tasks about a finding are left out for a caller who may not list runs about findings; the answer is then never no.
 // @Tags         Scan workflows
 // @Produce      json
 // @Param        q     query  string  true   "One host name or IP address"
@@ -216,9 +234,9 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	in.IncludeFindingTasks = !h.listHidesFindingRuns(ctx, tenantID)
-	resp := RunLogLookupResponse{Matches: []RunLogMatch{}}
+	resp := RunLogLookupResponse{Answer: runlog.AnswerNotRecorded, Matches: []RunLogMatch{}}
 	if h.runLog != nil {
-		matches, err := h.runLog.Lookup(ctx, tenantID, in)
+		res, err := h.runLog.Lookup(ctx, tenantID, in)
 		switch {
 		case errors.Is(err, runlog.ErrLookupSubject):
 			apierror.BadRequest("give one host name or one IP address").WriteJSON(w)
@@ -231,7 +249,9 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 			apierror.InternalServerError("failed to search the run log").WriteJSON(w)
 			return
 		}
-		for _, m := range matches {
+		resp.Answer, resp.From, resp.To = res.Answer, res.From, res.To
+		resp.Tasks, resp.UnrecordedTasks, resp.UnknownSourceTasks, resp.Limited = res.Tasks, res.Unrecorded, res.UnknownSource, res.Limited
+		for _, m := range res.Matches {
 			resp.Matches = append(resp.Matches, RunLogMatch{Match: m.Kind, Task: toRunLogTask(m.Task), Host: m.Host,
 				Requests: m.Requests, Hosts: m.Hosts, FirstAt: m.FirstAt, LastAt: m.LastAt})
 		}

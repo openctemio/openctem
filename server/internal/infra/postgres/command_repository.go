@@ -711,7 +711,9 @@ var _ command.BatchClaimer = (*CommandRepository)(nil)
 // never wait on each other; the gates are the poll's (tenant, pinning, zone,
 // tool, capability), re-checked at claim time because the ids came from an
 // earlier read. A command of another tenant is never claimed, whatever id is
-// passed.
+// passed. The outer update names the ids too, so the statement touches at
+// most len(ids) rows even when the planner's row counts are stale after a
+// burst of new jobs (without it, one claim behind 12,000 fresh rows took 81 s).
 func (r *CommandRepository) ClaimManyForSensor(ctx context.Context, tenantID, sensorID shared.ID, capabilities []string, ids []shared.ID) ([]shared.ID, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -754,6 +756,7 @@ func (r *CommandRepository) ClaimManyForSensor(ctx context.Context, tenantID, se
 			FOR UPDATE SKIP LOCKED
 		)
 		  AND c.tenant_id = $1 AND c.status = 'pending'
+		  AND c.id = ANY(` + idsParam + `::uuid[])
 		RETURNING c.id`
 	out, err := claimedIDs(ctx, tx, query, args, len(ids))
 	if err != nil {

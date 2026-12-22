@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
+	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tag"
@@ -177,5 +178,68 @@ func TestDiffIsExact(t *testing.T) {
 	}
 	if a, r := Diff([]string{"a", "b"}, []string{"b", "a"}); len(a)+len(r) != 0 {
 		t.Fatalf("order is not a change: %v %v", a, r)
+	}
+}
+
+type fakeGroupRules struct {
+	rules []assetgroup.UsedRule
+	err   error
+}
+
+func (f fakeGroupRules) ListUsedRules(context.Context, shared.ID) ([]assetgroup.UsedRule, error) {
+	return f.rules, f.err
+}
+
+// A tag read by the rule of a group that a scan or a team uses is governing:
+// someone with assets:write alone cannot add it (the asset would join the
+// group, and so the team's view or the scan's targets), an import cannot set
+// it, and a team-used group also needs the team access permission. Exclude
+// tags count too: removing one brings the asset in.
+func TestAssetGroupRuleSource(t *testing.T) {
+	rule := func(tags, excl []string) *assetgroup.Rule {
+		return &assetgroup.Rule{Version: 1, Filter: assetgroup.RuleFilter{Tags: tags, ExcludeTags: excl}}
+	}
+	src := AssetGroupRuleSource(fakeGroupRules{rules: []assetgroup.UsedRule{
+		{GroupID: shared.NewID(), Rule: rule([]string{"env:prod"}, []string{"decom"}), ScanUse: true},
+		{GroupID: shared.NewID(), Rule: rule([]string{"team-a"}, nil), TeamUse: true},
+		{GroupID: shared.NewID(), Rule: rule([]string{"unused"}, nil)},
+	}})
+	g := NewGovernor(time.Minute, src)
+	set, err := g.For(context.Background(), shared.NewID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	assetWriter := func(p string) bool { return p == "assets:write" }
+	groupEditor := func(p string) bool { return p == "assets:write" || p == "assets:groups:write" }
+	both := func(p string) bool { return groupEditor(p) || p == "team:groups:write" }
+
+	for _, tc := range []struct {
+		tag       string
+		has       func(string) bool
+		protected bool
+		allowed   bool
+	}{
+		{"env:prod", assetWriter, true, false},
+		{"env:staging", assetWriter, true, false}, // the key is governed
+		{"env:prod", groupEditor, true, true},
+		{"decom", assetWriter, true, false},
+		{"team-a", groupEditor, true, false},
+		{"team-a", both, true, true},
+		{"unused", assetWriter, false, true},
+	} {
+		if got := set.Protected(tc.tag); got != tc.protected {
+			t.Errorf("%s protected = %v, want %v", tc.tag, got, tc.protected)
+		}
+		ch := set.Changes([]string{tc.tag}, nil)
+		if got := Allowed(ch, tc.has, false); got != tc.allowed {
+			t.Errorf("%s allowed = %v, want %v", tc.tag, got, tc.allowed)
+		}
+	}
+	if _, ok := ImportAllow(set, nil)("env:prod"); ok {
+		t.Error("an import set a governed group-rule tag")
+	}
+	// A read error fails closed.
+	if _, err := NewGovernor(time.Minute, AssetGroupRuleSource(fakeGroupRules{err: errors.New("down")})).For(context.Background(), shared.NewID()); err == nil {
+		t.Error("a read error was ignored")
 	}
 }

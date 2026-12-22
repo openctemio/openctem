@@ -1647,6 +1647,16 @@ export const scanRunEndpoints = {
 
   /** A run's timeline: every change of its tasks, oldest first (research/62 P0-4). */
   events: (runId: string) => `/api/v1/scan-runs/${encodeURIComponent(runId)}/events`,
+  /** What each task sent to each host, a page of hosts at a time. */
+  log: (runId: string, limit: number, offset: number) =>
+    `/api/v1/scan-runs/${encodeURIComponent(runId)}/log?limit=${limit}&offset=${offset}`,
+  /** "Was this us?": the tasks that match one host or address in a time span. */
+  lookup: (q: string, from?: string, to?: string) => {
+    const params = new URLSearchParams({ q })
+    if (from) params.set('from', from)
+    if (to) params.set('to', to)
+    return `/api/v1/scan-runs/lookup?${params.toString()}`
+  },
   /** The run drawn on its workflow version: step states, chunks, outputs. */
   map: (runId: string) => `/api/v1/scan-runs/${encodeURIComponent(runId)}/map`,
   /** What one step of a run produced, new ones first (in the caller's scope). */

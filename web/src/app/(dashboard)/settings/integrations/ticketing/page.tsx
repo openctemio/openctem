@@ -693,7 +693,7 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
       toast.error(
         getErrorMessage(
           err,
-          t('ticketingIntegration.actions.disconnectFailed', 'Failed to disconnect the connection')
+          t('ticketingIntegration.actions.disconnectFailed', 'Could not disconnect the connection')
         )
       )
     }
@@ -777,12 +777,12 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
           linkCount !== null
             ? t(
                 'confirm.ticketing.disconnectDescLinked',
-                'This connection still links {count} tracker issues, so it cannot be deleted without losing them. Disconnect it instead: it stops syncing for good, its saved token and webhook secret are removed, and every issue link stays on its findings with its key and last status.',
+                'It still links {count} tracker issues, so disconnect instead of delete: syncing stops, secrets are removed, and the links stay.',
                 { count: linkCount }
               )
             : t(
                 'confirm.ticketing.disconnectDesc',
-                'It stops syncing for good, its saved token and webhook secret are removed, and every issue link stays on its findings with its key and last status. To use it again, add a new token.'
+                'Syncing stops, the saved token and webhook secret are removed, and issue links stay on their findings.'
               )
         }
         confirmText={t('confirm.ticketing.disconnectBtn', 'Disconnect')}

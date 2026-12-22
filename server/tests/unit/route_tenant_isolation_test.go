@@ -121,6 +121,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 	"/api/v1/mcp-access":              {isoSQL, nil, sqlHow + "; the caller's own connections"},
 	"/api/v1/notification-outbox":     {isoSQL, nil, sqlHow},
 	"/api/v1/notifications":           {isoSQL, nil, sqlHow + "; the caller's own notices"},
+	"/api/v1/assistant":               {isoSQL, nil, sqlHow + "; the caller's own conversations (tenant_id AND user_id)"},
 	"/api/v1/operations":              {isoSQL, nil, sqlHow + "; read by its creator only"},
 	"/api/v1/organization":            {isoSQL, nil, sqlHow + "; the token's organization is the only one addressable"},
 	"/api/v1/pentest":                 {isoSQL, nil, sqlHow + "; campaign membership applies on top"},
@@ -181,7 +182,10 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
 	// A finding's ticket route: another organization's finding answers 404
 	// (data-scope guard), tested for both the saved table and draft routes.
-	"GET /api/v1/findings/{id}/ticket-route":               "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	"GET /api/v1/findings/{id}/ticket-route": "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// A person's own assistant conversation: another organization (and another
+	// person of the same one) gets not found on every statement.
+	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAIAssistantRepository_DB",
 	"POST /api/v1/findings/{id}/ticket-route/test":         "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	"GET /api/v1/pentest/groups/{group_id}/campaign-roles": "test: TestPentestCampaignGroupGrants_TenantIsolationAndLead",
 	"GET /api/v1/scan-runs/{id}/log":                       "test: TestCrossOrg_Matrix_RunsApprovalsWebhooks",
@@ -195,6 +199,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/auth/saml/{connection}/login":                           "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
 	"GET /api/v1/auth/saml/{connection}/metadata":                        "scope: public SP metadata built from the path key and APP_URL only; it reads no row of any organization",
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":             "scope: platform console write under the console's tenant scope middleware; it reserves an id for that organization only and reads nothing of another",
+	"POST /api/v1/admin/platform-users/{user_id}/owner-email":            "scope: platform console write behind support role, fresh step-up and audit; the organization comes from the body and the service changes only a pending owner of exactly that organization (any other user answers not pending or not found)",
 	"DELETE /api/v1/admin/administrators/promotions/{id}":                "scope: platform console, super admin only; an admin promotion belongs to no organization and the id names the console's own row",
 	"POST /api/v1/auth/saml/{connection}/acs":                            "test: TestSAMLConnection_ResponseForAnotherConnectionIsRefused",
 	"POST /api/v1/auth/saml/{connection}/test":                           "test: TestSAMLTest_LinkSingleUseAndBoundToConnection",

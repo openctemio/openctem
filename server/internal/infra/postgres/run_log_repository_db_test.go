@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/pkg/domain/runlog"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 func TestRunLog_SaveReadLookup_DB(t *testing.T) {
@@ -125,5 +126,83 @@ func TestRunLog_SaveReadLookup_DB(t *testing.T) {
 	// Paging past the end still tells the total.
 	if page, err := repo.ListForRun(f.ctx, f.tenant, run.ID, 10, 50); err != nil || len(page.Hosts) != 0 || page.HostsTotal != 2 {
 		t.Fatalf("past the last page: %+v %v", page, err)
+	}
+}
+
+// Coverage counts what a "no" cannot rest on: tasks a sensor took that have
+// no run log or one without hosts, inside the window and organization only.
+func TestRunLog_Coverage_DB(t *testing.T) {
+	f := newRunTasksFixture(t)
+	repo := NewRunLogRepository(&DB{DB: f.db})
+	s1 := f.sensor(t, f.tenant, "edge")
+	run := seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
+	nuclei := func(status string) shared.ID {
+		return f.command(t, f.tenant, run.ID, &s1, status, map[string]any{"scanner": "nuclei"})
+	}
+	now := time.Now().UTC()
+	log := func(cmd shared.ID, seen, via string, hosts ...runlog.Host) {
+		t.Helper()
+		e := runlog.Entry{TenantID: f.tenant, CommandID: cmd, ScanRunID: &run.ID, CompletedAt: now, Log: runlog.Log{Via: via, Hosts: hosts, HostsTotal: len(hosts)}}
+		if seen != "" {
+			e.SeenIP = netip.MustParseAddr(seen)
+		}
+		if ok, err := repo.Save(f.ctx, e); err != nil || !ok {
+			t.Fatalf("save: %v %v", ok, err)
+		}
+	}
+	host := runlog.Host{Host: "app.example.com", Addrs: []netip.Addr{netip.MustParseAddr("203.0.113.5")}, FirstAt: now, LastAt: now}
+	noAddr := host
+	noAddr.Addrs = nil
+
+	nuclei("pending")                                                // no sensor took it: not counted
+	nuclei("running")                                                // its run log comes when it ends
+	nuclei("failed")                                                 // sent something, reported nothing
+	log(nuclei("completed"), "198.51.100.7", runlog.ViaDirect)       // checks only, no host
+	log(nuclei("completed"), "198.51.100.7", runlog.ViaDirect, host) // full
+	log(nuclei("completed"), "", runlog.ViaShared, host)             // full, its address is not known
+	log(nuclei("completed"), "198.51.100.7", runlog.ViaDirect, noAddr)
+	f.command(t, f.tenant, run.ID, &s1, "completed", map[string]any{"scanner": "subfinder"})
+
+	window := runlog.CoverageQuery{From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	count := func(tenant shared.ID, q runlog.CoverageQuery) map[string]runlog.ToolCoverage {
+		t.Helper()
+		got, err := repo.Coverage(f.ctx, tenant, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]runlog.ToolCoverage{}
+		for _, c := range got {
+			out[c.Tool] = c
+		}
+		return out
+	}
+	byAddr := window
+	byAddr.Addr = true
+	byRun := runlog.CoverageQuery{RunID: &run.ID}
+	for name, c := range map[string]struct {
+		q    runlog.CoverageQuery
+		want runlog.ToolCoverage
+	}{
+		"by host":    {window, runlog.ToolCoverage{Tool: "nuclei", Tasks: 6, Unrecorded: 3}},
+		"by address": {byAddr, runlog.ToolCoverage{Tool: "nuclei", Tasks: 6, Unrecorded: 4, UnknownSource: 1}},
+		"by run":     {byRun, runlog.ToolCoverage{Tool: "nuclei", Tasks: 6, Unrecorded: 3}},
+	} {
+		got := count(f.tenant, c.q)
+		if got["nuclei"] != c.want || got["subfinder"].Tasks != 1 {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+	// SECURITY: another organization's tasks are never counted.
+	for _, q := range []runlog.CoverageQuery{window, byAddr, byRun} {
+		if got := count(shared.NewID(), q); len(got) != 0 {
+			t.Errorf("another organization sees %+v", got)
+		}
+	}
+	// Nothing before they started; after they ended only the running one.
+	if got := count(f.tenant, runlog.CoverageQuery{From: now.Add(-3 * time.Hour), To: now.Add(-2 * time.Hour)}); len(got) != 0 {
+		t.Errorf("before the tasks: %+v", got)
+	}
+	if got := count(f.tenant, runlog.CoverageQuery{From: now.Add(2 * time.Hour), To: now.Add(3 * time.Hour)}); got["nuclei"].Tasks != 1 {
+		t.Errorf("after the tasks: %+v", got)
 	}
 }

@@ -134,6 +134,12 @@ type UploadResult struct {
 	FindingsDroppedOutOfScope int `json:"findings_dropped_out_of_scope,omitempty"`
 	// VEXStored counts findings a VEX statement was stored on.
 	VEXStored int `json:"vex_stored,omitempty"`
+	// PackagesKeptOnRun counts the packages that stay on this run instead of
+	// going to the repository's package list; KeptPackages lists their
+	// package URLs (at most 500) and PackagesNote says why.
+	PackagesKeptOnRun int      `json:"packages_kept_on_run,omitempty"`
+	KeptPackages      []string `json:"kept_packages,omitempty"`
+	PackagesNote      string   `json:"packages_note,omitempty"`
 }
 
 // ExportFile is one converted file of a run's tool export.
@@ -563,6 +569,7 @@ func resultOf(o *ingest.Output) *UploadResult {
 		FindingsCreated: o.FindingsCreated, FindingsUpdated: o.FindingsUpdated, FindingsSkipped: o.FindingsSkipped,
 		CVEsCreated: o.CVEsCreated, CVEsUpdated: o.CVEsUpdated, Errors: o.Errors, AssetsLimited: o.AssetsLimited,
 		ReopensWithheld: o.ReopensWithheld, AssetsSkippedExcl: o.AssetsSkippedExcluded,
+		PackagesKeptOnRun: o.KeptPackages.Total, KeptPackages: o.KeptPackages.PURLs, PackagesNote: o.KeptPackages.Note,
 	}
 }
 
@@ -579,6 +586,12 @@ func addOutput(t, o *ingest.Output) {
 	t.CVEsCreated += o.CVEsCreated
 	t.CVEsUpdated += o.CVEsUpdated
 	t.Errors = append(t.Errors, o.Errors...)
+	if k := o.KeptPackages; k.Total > 0 {
+		t.KeptPackages.Total += k.Total
+		t.KeptPackages.Note = k.Note
+		room := max(0, maxKeptPackages-len(t.KeptPackages.PURLs))
+		t.KeptPackages.PURLs = append(t.KeptPackages.PURLs, k.PURLs[:min(room, len(k.PURLs))]...)
+	}
 }
 
 // reopenForAttempt opens an evaluated aggregate run again when a job of a

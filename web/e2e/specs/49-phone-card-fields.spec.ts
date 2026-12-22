@@ -174,7 +174,7 @@ const ROUTES = [
   '/scans/runs',
   '/scans/workflows',
   '/findings/imports',
-  '/remediation/campaigns',
+  '/campaigns',
   '/sensors',
   '/settings/members',
   '/settings/audit-log',

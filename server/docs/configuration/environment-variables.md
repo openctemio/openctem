@@ -546,7 +546,7 @@ Read by the Next.js web console. `NEXT_PUBLIC_*` values are compiled into the br
 | `NODE_ENV` | string | `production` |  |  | Node.js environment. |
 | `PORT` | string | `3000` |  |  | Listen port and address of the console. |
 | `HOSTNAME` | string | `0.0.0.0` |  |  | Listen address of the console. |
-| `NEXT_PUBLIC_APP_URL` | string | `http://localhost:3000` |  |  | Public origin of the console, used for the Content-Security-Policy and auth redirects. Set to the platform's public URL. |
+| `NEXT_PUBLIC_APP_URL` | string | `http://localhost:3000` |  |  | Public origin of the console, used for the Content-Security-Policy and auth redirects. Set to the platform's public URL. The platform console service needs it too: it is the only address the console's SAML test sign-in may post to. |
 | `NEXT_PUBLIC_WS_BASE_URL` | string | empty |  |  | WebSocket base URL. Unset: the console's own origin. |
 | `NEXT_PUBLIC_SENTRY_DSN` | string | empty |  |  | Sentry DSN for browser and server error reporting. Unset: off. |
 | `NEXT_PUBLIC_APP_DESCRIPTION` | string | empty |  |  | Page description meta tag. |

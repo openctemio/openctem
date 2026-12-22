@@ -306,6 +306,35 @@ func parseIDs(tenantID, campaignID string) (shared.ID, shared.ID, error) {
 	return tid, cid, nil
 }
 
+// ListCampaignRows lists the campaigns the caller may see without their
+// summaries (the campaigns list across kinds merges pages first and builds
+// views only for the rows it shows, with CampaignViews).
+func (s *RemediationCampaignService) ListCampaignRows(ctx context.Context, tenantID string, filter remediation.CampaignFilter, page pagination.Pagination) (pagination.Result[*remediation.Campaign], error) {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return pagination.Result[*remediation.Campaign]{}, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	v, err := s.viewer(ctx, tid)
+	if err != nil {
+		return pagination.Result[*remediation.Campaign]{}, err
+	}
+	filter.TenantID, filter.Viewer = &tid, v
+	return s.repo.List(ctx, filter, page)
+}
+
+// CampaignViews builds what the caller sees of campaigns listed by
+// ListCampaignRows (their summaries over the caller's scope).
+func (s *RemediationCampaignService) CampaignViews(ctx context.Context, campaigns []*remediation.Campaign) ([]CampaignView, error) {
+	if len(campaigns) == 0 {
+		return nil, nil
+	}
+	v, err := s.viewer(ctx, campaigns[0].TenantID())
+	if err != nil {
+		return nil, err
+	}
+	return s.views(ctx, campaigns, v)
+}
+
 // ListCampaigns lists the campaigns the caller may see, with their summaries.
 func (s *RemediationCampaignService) ListCampaigns(ctx context.Context, tenantID string, filter remediation.CampaignFilter, page pagination.Pagination) (pagination.Result[CampaignView], error) {
 	tid, err := shared.IDFromString(tenantID)
