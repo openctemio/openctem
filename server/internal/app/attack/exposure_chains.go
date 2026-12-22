@@ -32,6 +32,10 @@ type ChainHop struct {
 	AssetType string `json:"asset_type"`
 	SubType   string `json:"sub_type,omitempty"`
 	Exposure  string `json:"exposure"`
+	// Required is true when every known route to the target passes through this
+	// asset, over the whole graph and not only on this path: without it the
+	// target is not reached. Never set on the target itself or a hidden step.
+	Required bool `json:"required,omitempty"`
 }
 
 // ProofPossible is the proof state of every exposure chain and attack path
