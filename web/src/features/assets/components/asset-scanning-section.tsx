@@ -41,16 +41,15 @@ import { useAssetAttribution, useDecideAttribution } from '../hooks/use-asset-at
 import {
   ATTRIBUTION_STATE_CLASS,
   attributionStateLabel,
+  excludedFromScans,
   scanStanding,
   scopeStandingText,
   type AssetAttribution,
 } from '../lib/attribution'
+import { QUICK_SCAN_TYPES } from '../lib/scan-reach'
 import type { Asset } from '../types/asset.types'
 import { MarkOutOfScopeAction } from './inventory/mark-out-of-scope-action'
 import { scopeDraftForAsset } from '@/features/scope/lib/scope-from-asset'
-
-/** Types a quick scan can target by the asset's name (a host name or an address). */
-const QUICK_SCAN_TYPES = new Set(['domain', 'subdomain', 'ip_address'])
 
 /** Whether "Mark out of scope" still means something for this answer. */
 function canMarkOut(a: AssetAttribution): boolean {
@@ -62,19 +61,24 @@ function canMarkOut(a: AssetAttribution): boolean {
  * viewer's permissions: one rule for this section and the asset page's header.
  */
 export function assetScanGates(
-  asset: Pick<Asset, 'type'>,
+  asset: Pick<Asset, 'type'> & { triage?: Asset['triage'] },
   attribution: AssetAttribution | undefined,
   can: (permission: PermissionString) => boolean
 ): { canScan: boolean; canExclude: boolean } {
   if (!attribution) return { canScan: false, canExclude: false }
+  // An active exclusion vetoes the ownership answer (see excludedFromScans).
+  const excluded = excludedFromScans(asset, attribution)
   return {
     canScan:
+      !excluded &&
       attribution.active_checks_allowed &&
       QUICK_SCAN_TYPES.has(asset.type) &&
       can(Permission.ScansWrite) &&
       can(Permission.ScansExecute),
     canExclude:
-      (can(Permission.ScopeWrite) || can(Permission.AssetsWrite)) && canMarkOut(attribution),
+      (can(Permission.ScopeWrite) || can(Permission.AssetsWrite)) &&
+      !excluded &&
+      canMarkOut(attribution),
   }
 }
 
@@ -134,7 +138,7 @@ export function AssetScanningSection({ asset, onShowDetails }: AssetScanningSect
   if (!attribution) return null
 
   const scope = scopeStandingText(t, attribution)
-  const allowed = attribution.active_checks_allowed
+  const allowed = attribution.active_checks_allowed && !excludedFromScans(asset, attribution)
   const wildcard = attribution.blocked_code === 'wildcard_only'
   const canAddScope = can(Permission.ScopeWrite) && !allowed && !!scope?.canAdd
   const canConfirm = can(Permission.AssetsWrite) && wildcard

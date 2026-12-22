@@ -43,7 +43,7 @@ export function MarkCrownJewelDialog({
       })}
       desc={t(
         'crownJewels.mark.desc',
-        'Its findings get a higher priority and show first. Active scans on it may need approval under your scan rules.'
+        'Its findings get a higher priority, and active scans on it may need approval under your scan rules.'
       )}
       confirmText={t('crownJewels.mark.confirm', 'Mark')}
       reason={{

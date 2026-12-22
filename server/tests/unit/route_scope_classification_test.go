@@ -255,6 +255,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 
 	// --- separate ------------------------------------------------------------------
 	"/api/v1/pentest":                     {classSeparate, "campaign membership (D5 engagement scope is P2)"},
+	"/api/v1/campaigns":                   {classSeparate, "campaigns of every kind: Test rows by campaign membership (as /api/v1/pentest), Fix rows and their counts by the reader's scope (as /api/v1/remediation)"},
 	"/api/v1/pentest/report-templates":    {classConfig, "organization report templates: tenant settings, no asset data (RFC-076)"},
 	"/api/v1/pentest/checklist-templates": {classConfig, "organization methodology checklist templates: tenant settings, no asset data (RFC-087)"},
 	"/api/v1/attachments":                 {classSeparate, "pentest and finding evidence; campaign membership"},

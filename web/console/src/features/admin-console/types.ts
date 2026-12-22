@@ -1259,3 +1259,89 @@ export interface PlatformRoleAssignment {
   break_glass: boolean
   roles: string[]
 }
+
+/** One proxy of the outbound connections setting (password never returned). */
+export interface OutboundProxy {
+  id: string
+  url: string
+  username?: string
+  password_set: boolean
+}
+
+/** Why an outbound request failed, for administrators. */
+export type OutboundProblem =
+  | 'ok'
+  | 'dns'
+  | 'lookup_not_allowed'
+  | 'blocked'
+  | 'proxy_unreachable'
+  | 'proxy_auth'
+  | 'proxy_refused'
+  | 'tls_untrusted'
+  | 'timeout'
+  | 'unreachable'
+  | 'failed'
+
+/** One destination type: its route and recent outcomes on the answering server. */
+export interface OutboundClass {
+  class: string
+  /** default, direct or a proxy id */
+  route: string
+  /** the proxy used now (scheme://host:port), empty for direct */
+  in_force: string
+  known_services: string[]
+  probe_url: string
+  status: {
+    last_success?: string
+    last_failure?: string
+    last_problem?: OutboundProblem
+    ok_24h: number
+    failed_24h: number
+  }
+}
+
+export interface OutboundConnectionsSettings extends SettingChange {
+  /** environment (the server environment's proxy applies) or console */
+  mode: 'environment' | 'console'
+  in_force_source: 'none' | 'environment' | 'console'
+  proxies: OutboundProxy[]
+  /** proxy id every type follows by default, empty for direct */
+  default: string
+  no_proxy: string[]
+  proxy_lookup: string[]
+  ca_bundle: string
+  ca_certs: { subject: string; not_after: string; sha256: string }[]
+  classes: OutboundClass[]
+  /** the server environment's proxies by id */
+  environment: Record<string, string>
+  stored_invalid: boolean
+  refresh_seconds: number
+  max_proxies: number
+  version: number
+}
+
+export interface OutboundProxyInput {
+  id: string
+  url: string
+  username?: string
+  /** a new password; empty keeps the saved one */
+  password?: string
+  clear_password?: boolean
+}
+
+export interface OutboundConnectionsInput {
+  mode: 'environment' | 'console'
+  proxies: OutboundProxyInput[]
+  default: string
+  routes: Record<string, string>
+  no_proxy: string[]
+  proxy_lookup: string[]
+  ca_bundle: string
+}
+
+export interface OutboundTestResult {
+  result: OutboundProblem
+  status?: number
+  route: string
+  elapsed_ms: number
+}
