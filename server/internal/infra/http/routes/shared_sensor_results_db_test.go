@@ -101,6 +101,13 @@ func (h *ctlHarness) reportTenant(sensorID, reportID string) (tenant string, n i
 // sensorID sent (the harness queues them without a worker).
 func (h *ctlHarness) processReports(sensorID string) {
 	h.t.Helper()
+	h.processReportsWith(sensorID, nil)
+}
+
+// processReportsWith is processReports with extra wiring of the service
+// (nil: none).
+func (h *ctlHarness) processReportsWith(sensorID string, wire func(*ingest.Service, *postgres.DB)) {
+	h.t.Helper()
 	ctx := context.Background()
 	db := &postgres.DB{DB: h.db}
 	log := logger.NewNop()
@@ -110,6 +117,9 @@ func (h *ctlHarness) processReports(sensorID string) {
 		h.repo, postgres.NewBranchRepository(db), postgres.NewTenantRepository(db),
 		postgres.NewAuditRepository(db), log)
 	svc.SetCommandReader(postgres.NewCommandRepository(db))
+	if wire != nil {
+		wire(svc, db)
+	}
 	reports, jobs := postgres.NewIngestReportRepository(db), postgres.NewIngestJobRepository(db)
 	proc := ingest.NewV2JobProcessor(svc, reports, jobs, protov2.DefaultLimits(), ingest.DefaultBlindingGuard(), log)
 	proc.SetPayloadSealer(testSegmentSealer(h.t))

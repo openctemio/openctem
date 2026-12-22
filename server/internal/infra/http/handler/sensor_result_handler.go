@@ -75,7 +75,7 @@ type QuarantinedResultResponse struct {
 	ReportID      string `json:"report_id"`
 	Segment       *int   `json:"segment,omitempty"`
 	ToolName      string `json:"tool_name"`
-	Reason        string `json:"reason" enums:"no_command"`
+	Reason        string `json:"reason" enums:"no_command,out_of_contract,late_run"`
 	AssetsCount   int    `json:"assets_count"`
 	FindingsCount int    `json:"findings_count"`
 	PayloadSize   int    `json:"payload_size"`

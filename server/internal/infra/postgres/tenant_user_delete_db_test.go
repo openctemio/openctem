@@ -477,6 +477,8 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	},
 	// fingerprint has a NOT LIKE CHECK; its literal is the excluded pattern.
 	"finding_fingerprints": func(s *schemaSeeder) map[string]any { return map[string]any{"fingerprint": s.uniq()} },
+	// host has a length CHECK.
+	"scan_run_log_hosts": func(s *schemaSeeder) map[string]any { return map[string]any{"host": s.uniq() + ".example"} },
 	// target_version has a range CHECK.
 	"finding_rekey_runs": func(*schemaSeeder) map[string]any { return map[string]any{"target_version": "2"} },
 	// Ticket links: an issue key (CHECK) and exactly one object (the finding).

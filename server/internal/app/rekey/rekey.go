@@ -285,6 +285,7 @@ var registry = []location{
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"microsoft", "secret_encrypted"}, where: "key = 'auth.social_login'"},
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"secret_encrypted"}, where: "key = 'captcha.turnstile'", label: "captcha.turnstile"},
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"url_encrypted"}, where: "key = 'alerts.webhook'", label: "alerts.webhook"},
+	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"credentials_encrypted"}, where: "key = 'network.outbound'", label: "network.outbound"},
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"secret_encrypted"}, where: "key = 'alerts.webhook'", label: "alerts.webhook"},
 	leakedSecret{},
 	secretStore{},

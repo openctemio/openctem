@@ -282,6 +282,7 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           bash .github/scripts/check-migration-versions.test.sh >/dev/null
+          bash .github/scripts/pr-base-commit.test.sh >/dev/null
           bash .github/scripts/pr-migration-renumber.test.sh >/dev/null
           bash server/scripts/released-migrations.test.sh >/dev/null
           bash server/scripts/released-migrations.sh --check
@@ -292,7 +293,14 @@ jobs:
           bash server/deploy/support.test.sh >/dev/null
           bash server/deploy/backup/overlay.test.sh >/dev/null
           case "$EVENT" in
-            pull_request) MIGRATION_DUPLICATE=warning bash .github/scripts/check-migration-versions.sh "origin/${BASE_REF}" ;;
+            pull_request)
+              # The tested merge commit is fixed when the run is triggered;
+              # origin/<base> is fetched now. Merged files are compared with
+              # the commit the merge was made from, so a migration that landed
+              # since is not reported as removed. Version clashes are still
+              # looked up on the live base.
+              base="$(bash .github/scripts/pr-base-commit.sh "origin/${BASE_REF}")"
+              MIGRATION_DUPLICATE=warning bash .github/scripts/check-migration-versions.sh "$base" "origin/${BASE_REF}" ;;
             merge_group)  bash .github/scripts/check-migration-versions.sh "$MG_BASE" ;;
             *)
               # A push to develop that skipped the queue (a direct or admin
@@ -365,7 +373,9 @@ jobs:
           MG_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           case "$EVENT" in
-            pull_request) base="origin/${BASE_REF}" ;;
+            # Not the live base: a field that landed after this run's merge
+            # commit was made would be reported as deleted by this change.
+            pull_request) base="$(bash ../.github/scripts/pr-base-commit.sh "origin/${BASE_REF}")" ;;
             merge_group)  base="$MG_BASE" ;;
             *)            base="HEAD~1" ;;
           esac
@@ -510,7 +520,10 @@ jobs:
           GOMAXPROCS: "4"
           GOMEMLIMIT: 8GiB
         run: |
-          base="$(bash ../.github/scripts/effective-base.sh api "origin/${GITHUB_BASE_REF}")"
+          # --new-from-rev diffs the tree with this commit directly: against
+          # the live base, old lines it has changed since would count as new.
+          base="$(bash ../.github/scripts/pr-base-commit.sh "origin/${GITHUB_BASE_REF}")"
+          base="$(bash ../.github/scripts/effective-base.sh api "$base")"
           make lint-new BASE_REF="$base"
       - name: Fail fast
         if: failure()
@@ -1186,8 +1199,8 @@ jobs:
       - name: DB tests of the changed files, as the app role
         shell: bash
         env:
-          DB_PKGS: ${{ needs.changes.outputs.db_pkgs }}
-          DB_RUN: ${{ needs.changes.outputs.db_run }}
+          CHANGED_DB_PKGS: ${{ needs.changes.outputs.db_pkgs }}
+          CHANGED_DB_RUN: ${{ needs.changes.outputs.db_run }}
           OPENCTEM_TEST_DB_REQUIRED: "1"
           DATABASE_URL: ${{ env.APP_ROLE_URL }}
           DATABASE_MIGRATE_URL: ${{ env.MIGRATOR_URL }}
@@ -1199,8 +1212,8 @@ jobs:
           REDIS_HOST: ${{ runner.environment == 'self-hosted' && 'dind' || 'localhost' }}
           REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
         run: |
-          read -ra pkgs <<<"$DB_PKGS"
-          flags=(-count=1 -json -timeout 15m -run "$DB_RUN")
+          read -ra pkgs <<<"$CHANGED_DB_PKGS"
+          flags=(-count=1 -json -timeout 15m -run "$CHANGED_DB_RUN")
           # Quarantined flaky tests (.github/quarantine.yml) are skipped until their fix date.
           skip="$(python3 ../.github/scripts/quarantine.py go-skip)"
           if [ -n "$skip" ]; then flags+=(-skip "$skip"); echo "quarantined: $skip"; fi

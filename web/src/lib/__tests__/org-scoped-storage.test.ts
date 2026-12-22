@@ -58,6 +58,7 @@ const CLASSIFIED: Record<string, Reason> = {
   // The ids of the ownership invitations the person put off (account level, no organization data).
   'src/features/account/components/ownership-invitation-banner.tsx': 'not-org-data',
   'src/features/auth/lib/invitation-token.ts': 'not-org-data',
+  'src/features/account/lib/admin-promotion-token.ts': 'not-org-data',
   'src/features/dashboards/layout-hint.ts': 'not-org-data',
   // Whether the Compliance benchmarks block is folded (a UI preference).
   'src/features/findings/components/compliance-benchmarks-panel.tsx': 'not-org-data',

@@ -107,6 +107,7 @@ ci_unverified_refusals
 code_scan_settings
 collector_assets
 command_events
+command_lease_holders
 command_logs
 command_secret_grants
 commands
@@ -282,6 +283,8 @@ saml_providers
 saved_views
 scan_approval_requests
 scan_profiles
+scan_run_log_hosts
+scan_run_logs
 scan_run_scope_snapshots
 scan_run_stage_plans
 scan_run_targets
@@ -355,6 +358,7 @@ tenant_wordlists
 threat_actors
 threat_alert_assets
 threat_alert_queue
+threat_alert_responses
 threat_alert_tenant_state
 threat_alerts
 threat_model_threats
@@ -371,9 +375,13 @@ tool_categories
 tool_duration_stats
 tool_source_keys
 tools
+tracker_history_imports
 user_accessible_assets
 user_dashboards
 user_roles
+va_finding_checks
+va_finding_keys
+va_host_checks
 validation_evidence
 verified_domains
 vex_statements

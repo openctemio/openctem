@@ -1195,6 +1195,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.RemediationTask, 5*time.Minute, log.With("controller", "remediation-task-queries"),
 		))
 	}
+	// Threat alert responses: later matches join their owner's task.
+	if svc != nil && svc.ThreatResponse != nil {
+		w.ControllerManager.Register(controller.NewThreatAlertResponseController(
+			svc.ThreatResponse, 10*time.Minute, log.With("controller", "threat-alert-responses"),
+		))
+	}
 	// Task issues: push each task's state to its tracker issue (move and a
 	// progress comment) when it changed since the last push.
 	if svc != nil && svc.JiraSync != nil && repos.TicketLink != nil {

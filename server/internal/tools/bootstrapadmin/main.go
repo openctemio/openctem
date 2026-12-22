@@ -71,6 +71,10 @@
 //	# single-use set-password link once. No password is created or shown.
 //	./bootstrap-admin invite -email=bob@example.com -role=super_admin
 //
+//	# Promote an existing account (one e-mail per person): prints the
+//	# single-use accept link once; they accept with their own two-step code.
+//	./bootstrap-admin promote -email=bob@example.com -role=ops_admin -reason="on-call rota"
+//
 //	# A single-use enrollment token for the bundled shared sensor (sensor_token.go)
 //	./bootstrap-admin sensor-token -from-env SENSOR_INSTANCE_ENROLLMENT_TOKEN
 //
@@ -134,6 +138,12 @@ func Main() {
 	// from the host and print the set-password link once (invite.go).
 	if len(os.Args) > 1 && os.Args[1] == "invite" {
 		os.Exit(runInvite(os.Args[2:], os.Getenv, os.Stdout, os.Stderr))
+	}
+	// `bootstrap-admin promote -email=... -role=... -reason=...`: promote an
+	// existing account from the host and print the accept link once
+	// (promote.go).
+	if len(os.Args) > 1 && os.Args[1] == "promote" {
+		os.Exit(runPromote(os.Args[2:], os.Getenv, os.Stdout, os.Stderr))
 	}
 	// `bootstrap-admin verify-audit`: check the administrators' audit chain
 	// (verify_audit.go).

@@ -11,7 +11,7 @@ import { confirmName } from '@/lib/confirm-name'
 import { Can, Permission } from '@/lib/permissions'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
-import { cycleScopeIsNarrower, summarizeEvaluation } from '../charter-outcome'
+import { summarizeEvaluation } from '../charter-outcome'
 import {
   COVERAGE_CHECK_FAILED,
   MIN_OVERRIDE_REASON,
@@ -113,15 +113,10 @@ export function CycleLifecycleAction({
             <span className="mt-2 block">{t(`scoping.lifecycle.${action}.body`, action)}</span>
             {action === 'close' && (
               <span className="mt-2 block" data-testid="close-measured-on">
-                {cycleScopeIsNarrower(cycle.charter)
-                  ? t(
-                      'scoping.outcome.pendingNarrower',
-                      'The criteria are measured on the whole organization, which is larger than the scope of this cycle.'
-                    )
-                  : t(
-                      'scoping.outcome.pendingWhole',
-                      'The criteria are measured on the whole organization.'
-                    )}
+                {t(
+                  'scoping.outcome.pendingCycle',
+                  'The criteria are measured on the assets of this cycle.'
+                )}
               </span>
             )}
           </>

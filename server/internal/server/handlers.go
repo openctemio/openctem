@@ -9,6 +9,7 @@ import (
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	navpinapp "github.com/openctemio/openctem/server/internal/app/navpin"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
+	runlogapp "github.com/openctemio/openctem/server/internal/app/runlog"
 
 	"context"
 	"database/sql"
@@ -176,6 +177,12 @@ func WireAssetLifecycleWorker(w *assetapp.AssetLifecycleWorker) {
 	}
 }
 
+// withRunLog serves the run page's run log and the "was this us?" lookup.
+func withRunLog(h *handler.ScanWorkflowHandler, rl *runlogapp.Service) *handler.ScanWorkflowHandler {
+	h.SetRunLog(rl)
+	return h
+}
+
 // newScanWorkflowHandler builds the scan workflow handler with the run page's task
 // logs (RFC-029 §4.4.1).
 func newScanWorkflowHandler(svc *scanrun.Service, logs *commandlog.Service, placement *commandapp.Service, events command.EventReader, scope *datascope.Enforcer, users user.Repository, v *validator.Validator, log *logger.Logger) *handler.ScanWorkflowHandler {
@@ -244,6 +251,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	adminConsoleSvc.SetInvitationMailer(adminInvitationMailer{email: svc.Email})
 	adminConsoleSvc.SetRosterChangeNotifier(rosterChangeMailer{email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
+	// Promoting an existing account (docs/architecture/admin-promotion.md):
+	// the console pool writes the promotions; on a tenant-only plane the app
+	// pool may change only their status (the account's answer).
+	adminConsoleSvc.SetPromotions(postgres.NewAdminPromotionRepository(adminDBOf(repos, deps.DB)),
+		adminAccountDirectory{auth: svc.Auth}, adminPromotionMailer{email: svc.Email})
 	// Recovery codes and the console MFA policy need only the factor store;
 	// security keys (RFC-078) also need the console origin as relying party.
 	if repos.AdminFactor != nil && repos.PlatformSetting != nil {
@@ -349,6 +361,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Per-task logs from sensors (RFC-029 §4.4.1), shown on the run page.
 	commandLogs := commandlog.NewService(repos.CommandLog)
 	commandHandler.SetCommandLogs(commandLogs)
+	// Per-task run logs (what each task sent to each host), stored when a
+	// task completes and read on the run page and the "was this us?" lookup.
+	runLogs := runlogapp.NewService(repos.RunLog, commandLogs)
+	commandHandler.SetRunLog(runLogs)
 	commandHandler.SetFindingScope(svc.DataScope)
 	commandHandler.SetCoverageEvaluator(svc.Ingest)
 
@@ -671,7 +687,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Core
 		Asset:  assetHandler,
 		Tenant: tenantHandler,
-		User:   newUserHandler(svc, repos, v, log),
+		User:   newUserHandler(svc, repos, adminConsoleSvc, v, log),
 		Audit:  handler.NewAuditHandler(svc.Audit, v, log).SetDataScope(svc.DataScope),
 
 		// Assets & Components
@@ -833,7 +849,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
-		ScanWorkflow: withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots),
+		ScanWorkflow: withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs),
 
 		// Workflows
 		Workflow: handler.NewWorkflowHandler(svc.Workflow, v, log),
@@ -942,6 +958,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Searching and opening accounts: generous for a person, a wall for a script.
 		AdminDirectoryReadLimiter: middleware.NewAdminMappingRateLimiter(middleware.AdminMappingRateLimitConfig{WriteRequestsPerMin: 120}, log),
 		AdminConsole:              handler.NewAdminConsoleHandler(adminConsoleSvc, cfg.Auth.CookieSecure, log).WithApprovals(adminApprovals),
+		AccountPromotion:          handler.NewAccountPromotionHandler(adminConsoleSvc, log),
 		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
 		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
 			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
@@ -964,7 +981,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminMappingRateLimiter: middleware.NewAdminMappingRateLimiter(middleware.DefaultAdminMappingRateLimitConfig(), log),
 
 		// Admin Management (CRUD for admin users, audit logs, and target mappings)
-		AdminUser:          handler.NewAdminUserHandler(repos.Admin, log).WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals),
+		AdminUser:          handler.NewAdminUserHandler(repos.Admin, log).WithRosterNotifier(adminConsoleSvc).WithApprovals(adminApprovals).WithPromotions(adminConsoleSvc),
 		AdminAudit:         handler.NewAdminAuditHandler(repos.AdminAuditLog, log),
 		AdminTargetMapping: handler.NewAdminTargetMappingHandler(repos.TargetMapping, log),
 
@@ -2543,8 +2560,9 @@ func byIDGuardAsserter(svc *Services) middleware.DataScopeAsserter {
 }
 
 // newUserHandler builds the user handler with self-service account deletion.
-func newUserHandler(svc *Services, repos *Repositories, v *validator.Validator, log *logger.Logger) *handler.UserHandler {
+func newUserHandler(svc *Services, repos *Repositories, console *adminconsole.Service, v *validator.Validator, log *logger.Logger) *handler.UserHandler {
 	h := handler.NewUserHandler(svc.User, svc.Tenant, v, log)
+	h.SetAdminPromotionExpiry(console.PendingPromotionExpiry)
 	if svc.AccountDeletion != nil {
 		h.SetAccountDeletion(svc.AccountDeletion)
 	}
@@ -2570,7 +2588,11 @@ func emergingThreatHandler(svc *Services, log *logger.Logger) *handler.EmergingT
 	if svc.ThreatAlerts == nil || svc.DataScope == nil {
 		return nil
 	}
-	return handler.NewEmergingThreatHandler(svc.ThreatAlerts, svc.DataScope, log)
+	h := handler.NewEmergingThreatHandler(svc.ThreatAlerts, svc.DataScope, log)
+	if svc.ThreatResponse != nil {
+		h.SetResponse(svc.ThreatResponse)
+	}
+	return h
 }
 
 // aiAnalysisHandler is nil when the AI agent service is not built.

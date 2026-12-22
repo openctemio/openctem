@@ -221,6 +221,17 @@ func (s *Service) ProjectKeys(ctx context.Context, tenantID, integrationID share
 	return out, nil
 }
 
+// CommentsIn reports whether the published profile of a project and issue
+// type imports tracker comments into the timeline ("Import Jira comments to
+// the timeline"); false without a published profile.
+func (s *Service) CommentsIn(ctx context.Context, tenantID, integrationID shared.ID, kind ticketmapdom.ObjectKind, projectKey, issueTypeID string) (bool, error) {
+	p, v, err := s.published(ctx, tenantID, integrationID, kind, projectKey, issueTypeID)
+	if err != nil || p == nil || v == nil {
+		return false, err
+	}
+	return v.Spec.CommentsIn, nil
+}
+
 // InboundStatusMap returns the status map of the published profile of a
 // project and issue type for an object kind, or nil without one.
 func (s *Service) InboundStatusMap(ctx context.Context, tenantID, integrationID shared.ID, kind ticketmapdom.ObjectKind, projectKey, issueTypeID string) (*ticketmapdom.StatusMap, error) {

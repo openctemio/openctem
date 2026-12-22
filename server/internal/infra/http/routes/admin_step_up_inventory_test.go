@@ -71,6 +71,8 @@ var adminWriteInventory = map[string]struct {
 
 	// Identity and privilege of administrators.
 	"POST /api/v1/admin/administrators/":                         {stepUpRoute, "creates an administrator"},
+	"POST /api/v1/admin/administrators/promotions":               {stepUpRoute, "asks an existing account to become an administrator"},
+	"DELETE /api/v1/admin/administrators/promotions/{id}":        {stepUpRoute, "withdraws a promotion"},
 	"POST /api/v1/admin/approvals/":                              {stepUpRoute, "asks another super admin to approve a protected action"},
 	"POST /api/v1/admin/approvals/{id}/approve":                  {stepUpRoute, "approves another super admin's protected action (fresh step-up)"},
 	"POST /api/v1/admin/approvals/{id}/reject":                   {stepUpRoute, "refuses another super admin's request"},
@@ -96,6 +98,7 @@ var adminWriteInventory = map[string]struct {
 	"DELETE /api/v1/admin/tenants/{tenantId}/sso/saml":                       {stepUpRoute, "organization sign-in trust"},
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata":            {stepUpRoute, "organization sign-in trust"},
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address":                 {stepUpRoute, "organization sign-in trust"},
+	"POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests":                   {routine, "a sign-in test changes no configuration and signs no one in; audited"},
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-providers":           {stepUpRoute, "organization sign-in trust"},
 	"PUT /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}":       {stepUpRoute, "organization sign-in trust"},
 	"DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}":    {stepUpRoute, "organization sign-in trust"},
@@ -137,6 +140,8 @@ var adminWriteInventory = map[string]struct {
 	"PUT /api/v1/admin/settings/leaked-secret-storage/":                      {stepUpRoute, "whether organizations keep imported leaked secret values by default (fresh)"},
 	"PUT /api/v1/admin/settings/private-destinations/":                       {stepUpRoute, "opens private network ranges to every organization's outbound requests (fresh)"},
 	"POST /api/v1/admin/settings/private-destinations/test":                  {routine, "resolves a host name and reports the guard's decision; connects to nothing, changes nothing"},
+	"PUT /api/v1/admin/settings/outbound-connections/":                       {stepUpRoute, "routes every organization's outbound requests through a proxy or directly (fresh)"},
+	"POST /api/v1/admin/settings/outbound-connections/test":                  {routine, "sends one request through the chosen route and reports how it went; changes nothing"},
 	"PUT /api/v1/admin/settings/vulnfeed-sources/":                           {stepUpRoute, "where the vulnerability feed every organization uses is fetched from (fresh)"},
 	"POST /api/v1/admin/settings/vulnfeed-sources/test":                      {routine, "fetches and verifies the feed's signed pointer; imports nothing, changes nothing"},
 	"PUT /api/v1/admin/settings/alerts/":                                     {stepUpRoute, "where administrator alerts go (fresh)"},
@@ -293,6 +298,7 @@ func TestFactorRoutesDemandFreshStepUp(t *testing.T) {
 		{"PUT", "/api/v1/admin/settings/email-relay/", "settings.email_relay"},
 		{"PUT", "/api/v1/admin/settings/leaked-secret-storage/", "settings.leaked_secret_storage"},
 		{"PUT", "/api/v1/admin/settings/private-destinations/", "settings.private_destinations"},
+		{"PUT", "/api/v1/admin/settings/outbound-connections/", "settings.outbound_connections"},
 		{"PUT", "/api/v1/admin/settings/vulnfeed-sources/", "settings.vulnfeed_sources"},
 		{"PUT", "/api/v1/admin/settings/feed-freshness/", "settings.feed_freshness"},
 		{"PUT", "/api/v1/admin/settings/alerts/", "settings.alerts"},
