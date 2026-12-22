@@ -8,6 +8,938 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.35.0 (2026-12-22)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: asset group rules in tag permissions and scan approvals**: no migration. Where scan approval is on, a scan that targets an asset group with a rule asks for approval once more after the upgrade. Scans on groups without a rule keep their approvals, and nothing changes where scan approval is off.
+- **Removed: the two older SQL reapers of held commands**: the migration gives any held command that has no lease (claimed before leases existed; expected none) an expired one, so the lease reaper takes it back on its next pass with one dispatch attempt.
+- **Added: campaign types**: no API stop needed; two additive migrations (a `type` column with a constant default on each campaign table and a shape check added `NOT VALID`, then validated); no data changes.
+- **Added: owners of key assets are asked now and then to confirm they still own them**: migration `20261220202247_asset_owner_confirmations` adds two empty tables; no API stop, no change to existing data. The job fills them after deploy, at most 5000 assets per organization per day.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: accepting a risk on a pentest finding is an exception request (`campaign-risk-acceptance-scope.md`)
+- Behaviour change: `HTTPS_PROXY` and `NO_PROXY` are read (`outbound-proxy-routes.md`)
+- Behaviour change: Tenable.sc findings close only on proof from the same machine (`tenable-closing-evidence.md`)
+- Behaviour change: a tracker connection with issue links can no longer be deleted; "Disconnect and keep history" stops it instead (`tracker-delete-keeps-links.md`)
+- Removed: the two older SQL reapers of held commands (`dispatch-one-recovery.md`)
+- Removed: the repository Scan action that started no scan; the asset list now starts real scans (`remove-fake-asset-scan.md`)
+- Deprecated: `OPENCTEM_HTTPSEC_FEED_PROXY` (`outbound-proxy-routes.md`)
+
+#### Database migrations
+
+- Changed: clearer message when a new administrator's email already has an account (`admin-dedicated-account-hint.md`)
+- Added: promote an existing account to platform administrator (`admin-promote-existing-account.md`)
+- Changed: an asset's Web and Paths tabs are one Web tab with the endpoint shown in place (`asset-web-tab-one-detail.md`)
+- Changed: the asset lenses are a token on the Assets page, not a third sidebar level (`assets-lens-token.md`)
+- Changed: "Assign to owners" falls back to the secondary owner, then the team (`assign-to-owners-fallback.md`)
+- Added: assistant settings and private conversation storage (`assistant-storage.md`)
+- Security: AI tools run with exactly the caller's rights (`assistant-tool-core.md`)
+- Fixed: attacker profiles refuse unknown network access and credential levels (`attacker-profile-levels.md`)
+- Fixed: findings on unmerged branches stay out of fixes and threat alerts (`branch-only-out-of-fixes.md`)
+- Security: changes to business unit and service criticality are controlled and audited (`business-context-change-control.md`)
+- Added: campaign types (`campaign-types.md`)
+- Added: one list of campaigns of every kind (`campaigns-list.md`)
+- Added: one Campaigns page (`campaigns-page.md`)
+- Fixed: merge queue entries no longer cancel each other's image builds (`ci-image-lock-per-commit.md`)
+- Changed: work keeps its context between pages (`context-links-scan-and-lists.md`)
+- Added: mark or remove a crown jewel from the asset page and the inventory (`crown-jewel-toggle-on-asset.md`)
+- Changed: detail page blocks fill the column on wide screens (`detail-blocks-fill-column.md`)
+- Fixed: a scan task held back at claim says why (`dispatch-hold-reasons.md`)
+- Fixed: a scan task narrowed by a scope change says so on the run timeline (`dispatch-narrowed-event.md`)
+- Fixed: running scans survive a short platform outage (`dispatch-one-recovery.md`)
+- Removed: the two older SQL reapers of held commands (`dispatch-one-recovery.md`)
+- Changed: finding detail uses the full column (`finding-detail-width.md`)
+- Changed: finding priority score is larger and in colour (`finding-score-panel.md`)
+- Added: audit and incident finding sources; bounty report imports are bug_bounty findings (`finding-source-audit-incident.md`)
+- Fixed: a host with no findings left keeps its Tenable.sc host check (`host-checks-without-findings.md`)
+- Added: import-only API keys for automated imports (`import-only-api-keys.md`)
+- Added: inventory health facts, list filter and figures (`inventory-health-facts.md`)
+- Added: per-type inventory health rules (`inventory-health-rules.md`)
+- Added: inventory health in the console (`inventory-health-web.md`)
+- Fixed: archived assets leave the inventory list, and Archive can be undone (`inventory-hides-archived.md`)
+- Added: Jira comments and status changes are copied into the finding timeline (`jira-comments-timeline.md`)
+- Added: choose the finding status at which Jira issues are created automatically (`jira-create-from-status.md`)
+- Added: a Jira issue deleted in Jira unlinks, and the finding stays open (`jira-issue-deleted.md`)
+- Changed: late results of a lost run are applied as observations instead of refused (`late-results-observations.md`)
+- Fixed: pull request checks no longer fail because another migration merged (`migration-check-fixed-base.md`)
+- Fixed: metric strips span the list, and a channel's layout warning is no longer cut (`notification-channels-wide.md`)
+- Changed: every page shares one page frame on wide screens (`one-page-frame.md`)
+- Fixed: operating system readings become named, versioned components (`os-facts-software-components.md`)
+- Added: Outbound connections in the platform console (`outbound-connections-setting.md`)
+- Added: the platform's outbound requests can go through a proxy (`outbound-proxy-routes.md`)
+- Behaviour change: `HTTPS_PROXY` and `NO_PROXY` are read (`outbound-proxy-routes.md`)
+- Deprecated: `OPENCTEM_HTTPSEC_FEED_PROXY` (`outbound-proxy-routes.md`)
+- Added: owners answer "Yes, mine" or "Not mine", and Needs attention lists what is open (`owner-confirmation-answers.md`)
+- Added: owners of key assets are asked now and then to confirm they still own them (`owner-confirmation.md`)
+- Fixed: deleting a pentest campaign no longer deletes its findings (`pentest-campaign-delete-keeps-findings.md`)
+- Security: pentest finding visibility fails closed and campaign rows keep their tenant (`pentest-campaign-tenant-integrity.md`)
+- Fixed: the pre-push lint no longer blames a branch for code that landed after it (`precheck-lint-merge-base.md`)
+- Changed: a finding says which crown jewel, unit or service raised its priority (`priority-raised-by-links.md`)
+- Added: test SAML sign-in before turning it on (`saml-test-sign-in.md`)
+- Fixed: Saved views no longer list the moved Scope tabs (`saved-view-scope-routes.md`)
+- Added: "Was this us?" and a run's Run log in the console (`scan-run-log-console.md`)
+- Added: scan run log, per task and host, and a "was this us?" lookup (`scan-run-log.md`)
+- Changed: Scope has one Add button, and adding an entry shows the assets it brings into scans (`scope-add-menu.md`)
+- Added: change many scope entries at once (`scope-bulk-actions.md`)
+- Security: Bulk scope changes count only what you may see and share the scope check limit (`scope-bulk-limits.md`)
+- Security: the scope check has a rate limit and answers members who cannot scan with the scope decision only (`scope-check-budget.md`)
+- Changed: "Is it in scope?" shows why, step by step (`scope-check-drawer.md`)
+- Added: The scope entry preview says how many known assets a new entry brings into scope (`scope-entry-impact.md`)
+- Changed: Scope has one tab row (Scope, Programs, Letters) (`scope-one-tab-row.md`)
+- Fixed: scope settings and the scope check say what is really in force (`scope-policy-truth.md`)
+- Changed: Scope settings are grouped as Changes, Found assets and Limits (`scope-settings-groups.md`)
+- Changed: Scope opens on four views with their counts: In scope, Out of scope, Not decided, Waiting (`scope-view-switch.md`)
+- Changed: the Scoping overview shows one next step (`scoping-overview-next-step.md`)
+- Fixed: SAML single sign-on appears on the sign-in page and counts for Require SSO (`sso-saml-on-sign-in-page.md`)
+- Behaviour change: Tenable.sc findings close only on proof from the same machine (`tenable-closing-evidence.md`)
+- Fixed: emerging threats no longer skip slow-committing feed events or miscount very large estates (`threat-alert-gap-and-cap.md`)
+- Fixed: emerging-threat alerts follow KEV removals, lower severity and lower EPSS at once (`threat-alert-silent-events.md`)
+- Added: "Start response" on a threat alert makes a campaign with one task per owner (`threat-alert-start-response.md`)
+- Fixed: emerging-threat alerts stay current and close with the true reason (`threat-alerts-stay-current.md`)
+- Fixed: a retried Jira create finds its issue even where the create screen has no Labels (`ticket-dedup-without-labels.md`)
+- Fixed: ticket field mapping shows one state per Jira field and checks the spec on screen (`ticket-mapping-field-states.md`)
+- Changed: ticket field mapping editor is one screen with one checklist (`ticket-mapping-screen.md`)
+- Added: ticket field mapping suggests a source for every field, with a reason (`ticket-mapping-suggestions.md`)
+- Added: ticket noise on organization dashboards (`ticket-noise-metrics.md`)
+- Fixed: a Jira "False Positive" or "Risk Accepted" no longer counts as a fix (`ticket-status-done-rules.md`)
+- Behaviour change: a tracker connection with issue links can no longer be deleted; "Disconnect and keep history" stops it instead (`tracker-delete-keeps-links.md`)
+- Fixed: a scan's jobs are created all at once, or not at all (`trigger-one-transaction.md`)
+- Changed: an asset group linked to a business unit counts its assets as unit members (`unit-members-from-groups.md`)
+- Added: link findings to a control, asset services and DefectDojo sync in the web app (`web-control-findings-services-defectdojo.md`)
+- Added: review held sensor results and check the audit log's integrity in the web app (`web-held-results-audit-check.md`)
+- Added: automatic retest settings and simulation run history in the web app (`web-retest-settings-simulation-runs.md`)
+- Added: directory group roles on the SCIM settings page (`web-scim-group-roles.md`)
+
+#### Finding identity and fingerprint changes
+
+- Added: audit and incident finding sources; bounty report imports are bug_bounty findings (`finding-source-audit-incident.md`)
+
+#### API contract changes
+
+- Added: change the owner's email of an organization whose owner has not set a password (`admin-change-pending-owner-email.md`)
+- Changed: clearer message when a new administrator's email already has an account (`admin-dedicated-account-hint.md`)
+- Added: promote an existing account to platform administrator (`admin-promote-existing-account.md`)
+- Changed: an asset's Web and Paths tabs are one Web tab with the endpoint shown in place (`asset-web-tab-one-detail.md`)
+- Changed: the asset lenses are a token on the Assets page, not a third sidebar level (`assets-lens-token.md`)
+- Changed: "Assign to owners" falls back to the secondary owner, then the team (`assign-to-owners-fallback.md`)
+- Added: assistant settings and private conversation storage (`assistant-storage.md`)
+- Security: AI tools run with exactly the caller's rights (`assistant-tool-core.md`)
+- Fixed: attacker profiles refuse unknown network access and credential levels (`attacker-profile-levels.md`)
+- Fixed: the asset page no longer offers a scan for an asset a scope exclusion covers (`attribution-scope-exclusion.md`)
+- Fixed: a blocked run says its reason once (`attribution-scope-exclusion.md`)
+- Security: changes to business unit and service criticality are controlled and audited (`business-context-change-control.md`)
+- Behaviour change: accepting a risk on a pentest finding is an exception request (`campaign-risk-acceptance-scope.md`)
+- Added: pentest findings outside the campaign's scope are flagged (`campaign-risk-acceptance-scope.md`)
+- Added: campaign types (`campaign-types.md`)
+- Added: one list of campaigns of every kind (`campaigns-list.md`)
+- Added: one Campaigns page (`campaigns-page.md`)
+- Fixed: merge queue entries no longer cancel each other's image builds (`ci-image-lock-per-commit.md`)
+- Changed: set up single sign-on on one page of the console (`console-sso-one-page-setup.md`)
+- Changed: work keeps its context between pages (`context-links-scan-and-lists.md`)
+- Added: mark or remove a crown jewel from the asset page and the inventory (`crown-jewel-toggle-on-asset.md`)
+- Changed: detail page blocks fill the column on wide screens (`detail-blocks-fill-column.md`)
+- Fixed: a scan task held back at claim says why (`dispatch-hold-reasons.md`)
+- Fixed: a scan task narrowed by a scope change says so on the run timeline (`dispatch-narrowed-event.md`)
+- Fixed: running scans survive a short platform outage (`dispatch-one-recovery.md`)
+- Removed: the two older SQL reapers of held commands (`dispatch-one-recovery.md`)
+- Changed: finding detail uses the full column (`finding-detail-width.md`)
+- Changed: finding priority score is larger and in colour (`finding-score-panel.md`)
+- Added: audit and incident finding sources; bounty report imports are bug_bounty findings (`finding-source-audit-incident.md`)
+- Fixed: a host with no findings left keeps its Tenable.sc host check (`host-checks-without-findings.md`)
+- Added: import-only API keys for automated imports (`import-only-api-keys.md`)
+- Added: inventory health facts, list filter and figures (`inventory-health-facts.md`)
+- Added: per-type inventory health rules (`inventory-health-rules.md`)
+- Added: inventory health in the console (`inventory-health-web.md`)
+- Fixed: archived assets leave the inventory list, and Archive can be undone (`inventory-hides-archived.md`)
+- Added: Jira comments and status changes are copied into the finding timeline (`jira-comments-timeline.md`)
+- Added: choose the finding status at which Jira issues are created automatically (`jira-create-from-status.md`)
+- Added: a Jira issue deleted in Jira unlinks, and the finding stays open (`jira-issue-deleted.md`)
+- Changed: late results of a lost run are applied as observations instead of refused (`late-results-observations.md`)
+- Fixed: pull request checks no longer fail because another migration merged (`migration-check-fixed-base.md`)
+- Fixed: metric strips span the list, and a channel's layout warning is no longer cut (`notification-channels-wide.md`)
+- Changed: every page shares one page frame on wide screens (`one-page-frame.md`)
+- Fixed: operating system readings become named, versioned components (`os-facts-software-components.md`)
+- Added: Outbound connections page (`outbound-connections-page.md`)
+- Added: Outbound connections in the platform console (`outbound-connections-setting.md`)
+- Added: the platform's outbound requests can go through a proxy (`outbound-proxy-routes.md`)
+- Behaviour change: `HTTPS_PROXY` and `NO_PROXY` are read (`outbound-proxy-routes.md`)
+- Deprecated: `OPENCTEM_HTTPSEC_FEED_PROXY` (`outbound-proxy-routes.md`)
+- Added: owners answer "Yes, mine" or "Not mine", and Needs attention lists what is open (`owner-confirmation-answers.md`)
+- Added: owners of key assets are asked now and then to confirm they still own them (`owner-confirmation.md`)
+- Fixed: deleting a pentest campaign no longer deletes its findings (`pentest-campaign-delete-keeps-findings.md`)
+- Security: pentest finding visibility fails closed and campaign rows keep their tenant (`pentest-campaign-tenant-integrity.md`)
+- Fixed: the pre-push lint no longer blames a branch for code that landed after it (`precheck-lint-merge-base.md`)
+- Changed: a finding says which crown jewel, unit or service raised its priority (`priority-raised-by-links.md`)
+- Removed: the repository Scan action that started no scan; the asset list now starts real scans (`remove-fake-asset-scan.md`)
+- Added: test SAML sign-in before turning it on (`saml-test-sign-in.md`)
+- Fixed: Saved views no longer list the moved Scope tabs (`saved-view-scope-routes.md`)
+- Added: "Was this us?" and a run's Run log in the console (`scan-run-log-console.md`)
+- Added: scan run log, per task and host, and a "was this us?" lookup (`scan-run-log.md`)
+- Changed: Scope has one Add button, and adding an entry shows the assets it brings into scans (`scope-add-menu.md`)
+- Added: change many scope entries at once (`scope-bulk-actions.md`)
+- Security: Bulk scope changes count only what you may see and share the scope check limit (`scope-bulk-limits.md`)
+- Security: the scope check has a rate limit and answers members who cannot scan with the scope decision only (`scope-check-budget.md`)
+- Changed: "Is it in scope?" shows why, step by step (`scope-check-drawer.md`)
+- Added: The scope entry preview says how many known assets a new entry brings into scope (`scope-entry-impact.md`)
+- Changed: Scope has one tab row (Scope, Programs, Letters) (`scope-one-tab-row.md`)
+- Fixed: scope settings and the scope check say what is really in force (`scope-policy-truth.md`)
+- Changed: Scope settings are grouped as Changes, Found assets and Limits (`scope-settings-groups.md`)
+- Changed: Scope opens on four views with their counts: In scope, Out of scope, Not decided, Waiting (`scope-view-switch.md`)
+- Changed: the Scoping overview shows one next step (`scoping-overview-next-step.md`)
+- Fixed: SAML single sign-on appears on the sign-in page and counts for Require SSO (`sso-saml-on-sign-in-page.md`)
+- Behaviour change: Tenable.sc findings close only on proof from the same machine (`tenable-closing-evidence.md`)
+- Fixed: emerging threats no longer skip slow-committing feed events or miscount very large estates (`threat-alert-gap-and-cap.md`)
+- Fixed: emerging-threat alerts follow KEV removals, lower severity and lower EPSS at once (`threat-alert-silent-events.md`)
+- Added: "Start response" on a threat alert makes a campaign with one task per owner (`threat-alert-start-response.md`)
+- Fixed: emerging-threat alerts stay current and close with the true reason (`threat-alerts-stay-current.md`)
+- Fixed: a retried Jira create finds its issue even where the create screen has no Labels (`ticket-dedup-without-labels.md`)
+- Fixed: ticket field mapping shows one state per Jira field and checks the spec on screen (`ticket-mapping-field-states.md`)
+- Changed: ticket field mapping editor is one screen with one checklist (`ticket-mapping-screen.md`)
+- Added: ticket field mapping suggests a source for every field, with a reason (`ticket-mapping-suggestions.md`)
+- Added: ticket noise on organization dashboards (`ticket-noise-metrics.md`)
+- Fixed: a Jira "False Positive" or "Risk Accepted" no longer counts as a fix (`ticket-status-done-rules.md`)
+- Behaviour change: a tracker connection with issue links can no longer be deleted; "Disconnect and keep history" stops it instead (`tracker-delete-keeps-links.md`)
+- Fixed: a scan's jobs are created all at once, or not at all (`trigger-one-transaction.md`)
+- Changed: an asset group linked to a business unit counts its assets as unit members (`unit-members-from-groups.md`)
+- Added: link findings to a control, asset services and DefectDojo sync in the web app (`web-control-findings-services-defectdojo.md`)
+- Added: review held sensor results and check the audit log's integrity in the web app (`web-held-results-audit-check.md`)
+- Added: automatic retest settings and simulation run history in the web app (`web-retest-settings-simulation-runs.md`)
+- Added: directory group roles on the SCIM settings page (`web-scim-group-roles.md`)
+
+### Security: asset group rules in tag permissions and scan approvals
+
+- Tags read by the rule of an asset group that a scan or a team uses can now be changed only by people who may edit that rule (`assets:groups:write`, plus `team:groups:write` when a team uses the group). Sensor and connector imports, API keys and MCP tokens can no longer set these tags; the rest of an import is unaffected.
+- A scan approval now covers the rule of each target asset group as it was approved. Changing the rule, or the person it runs as, needs a new approval.
+- Upgrade note: no migration. Where scan approval is on, a scan that targets an asset group with a rule asks for approval once more after the upgrade. Scans on groups without a rule keep their approvals, and nothing changes where scan approval is off.
+- Docs: server/docs/architecture/asset-schema.md (Governing tags)
+
+### Security: AI tools run with exactly the caller's rights
+
+- The MCP tool registry now has one authorization core (module gate, permission check at call time, result guard, size cap, audit) shared by every caller.
+- A new session-bound view of the read tools, for the in-product assistant, accepts only a person's own signed-in session. It reads with the same data scope and administrator rights as that person's REST requests, never more. API keys and MCP connections cannot use it.
+- MCP keys and connections are unchanged: they read with the key's scopes and never get administrator rights.
+- New audit action `assistant.tool_called`.
+- Docs: server/docs/architecture/ai-assistant.md
+
+### Security: changes to business unit and service criticality are controlled and audited
+
+- Changing the criticality of a business unit or service, a unit's parent, or the assets linked to either, and deleting a service, now also need the priority rules permission (owners, administrators and the program lead role). Members still create units and services and edit their names, descriptions and owners.
+- Lowering a criticality asks for a reason.
+- Every create, edit and asset link or unlink of a business unit or service is in the audit log with the values before and after; a lowered criticality is recorded at High severity with its reason.
+- The console locks criticality and parent for people without the permission, asks for the reason when a value goes down, and hides the asset link actions.
+- Docs: server/docs/architecture/security-overview.md (Business units and services)
+
+### Security: a repository's package list follows its default branch
+
+- CI runs of the default branch write the repository's package list. Runs of pull requests, tags, forks and other branches keep their packages on the run, and the upload's result lists them (`packages_kept_on_run`, `kept_packages`, `packages_note`).
+- If a repository's default branch is not `main`, make sure OpenCTEM knows it: import the repository from its code host, or open its connection in CI/CD and set Default branch. Until then its runs do not update the package list, as they already do not count as default-branch runs in the merge check.
+- Docs: server/docs/architecture/software-components.md
+
+### Security: pentest finding visibility fails closed and campaign rows keep their tenant
+
+- A finding read made for a person that recorded neither a viewer nor a data scope now applies the pentest member rule for that person (an administrator still sees everything). Before, such a read was not narrowed. Reads with no request caller (background jobs) are unchanged. A request with no user (an API key without one, the platform console acting on an organization) is treated as a member of no campaign, so it no longer sees pentest findings through those reads.
+- The database pairs the tenant with the id for a finding's campaign, a campaign member's campaign and a retest's finding, and member roles are limited to lead, tester, reviewer, observer and client. The finding key is `ON DELETE NO ACTION` (checked at the end of the statement), so deleting an organization still removes its campaigns and findings together. Upgrade note: no API stop needed; two additive migrations (constraints added `NOT VALID`, then validated only where every existing row complies, otherwise left `NOT VALID` with a notice); no data changes.
+- Docs: none (internal access rule and schema integrity; no request, response or page changes)
+
+### Security: a response ends with its request
+
+- When a person leaves a page during a download or export, or the request time limit passes, the server refuses everything the handler still tries to write to that response.
+- Docs: none (no setting or behaviour to document)
+
+### Security: Bulk scope changes count only what you may see and share the scope check limit
+
+- The preview of a change to several scope entries leaves out entries of a private program you are not part of before counting.
+- The preview, the change itself, the shared provider list and the entry list filtered by provider now share the per-person and per-organization limit of the scope check (`429` with `Retry-After` past it).
+- The shared provider filter reads only address, CIDR and range entries, as id, type and pattern, in one bounded query.
+- Docs: docs/rfcs/RFC-054-scope-model.md
+
+### Security: the scope check has a rate limit and answers members who cannot scan with the scope decision only
+
+- `POST /scope/check` is limited per member (30 a minute) and per organization (120 a minute), counted in the store every API replica shares. Over the limit it answers 429.
+- A member who may read scope but cannot create or start scans gets the scope decision only: no scan-zone routing runs for them, so no name is looked up on their behalf and the answer does not depend on whether a name resolves.
+- The "why" of a refused target now reads every scope entry of the organization, not only the first page, so a pending, expired or deactivated entry is named however many entries there are.
+- Docs: server/docs/architecture/active-probe-gate.md
+
+### Behaviour change: accepting a risk on a pentest finding is an exception request
+
+- Setting a pentest campaign finding to `accepted` now records the organization's exception, as for any finding: a reason, a note and an end (the default end when none is given), under the organization's risk acceptance level. With the level off (the default) a lead or reviewer whose session holds `findings:approve` decides it alone; otherwise it waits for another lead, reviewer or admin under the approvals list. When the end passes the finding returns to `confirmed`.
+- Only the campaign lead or a reviewer may ask, on a published open finding (`confirmed`, `in_progress`, `fix_applied`). A draft or a finding in review can no longer be set to `accepted`. The edit route and the shared approvals route refuse it for pentest findings.
+- `PATCH /api/v1/pentest/findings/{id}/status` with `status: accepted` takes `closure_reason`, `justification` and `expires_at`, and answers with the request as `risk_acceptance`. The request and the decision are audited with the campaign.
+- No migration.
+- Docs: server/docs/architecture/pentest-remediation.md
+
+### Behaviour change: `HTTPS_PROXY` and `NO_PROXY` are read
+
+- When `OPENCTEM_EGRESS_PROXY` is not set, the API now routes its outbound requests through the standard
+  `HTTPS_PROXY` (with `NO_PROXY`). An install that sets `HTTPS_PROXY` in the API container for another reason
+  should check it, or set `NO_PROXY`. A malformed value stops the start.
+- Docs: server/docs/configuration/environment-variables.md
+
+### Behaviour change: Tenable.sc findings close only on proof from the same machine
+
+- A Tenable.sc finding no longer closes because a scan did not report it, or only because Tenable.sc marks it mitigated. It closes when a host check of the same machine, taken after it was last seen, shows the scan completed, the host answered, the login worked when the check needs it, the check was in the policy, the plugin feed was current, the port was open, and the vulnerability was not found.
+- License rotation (aging, purge, recycle), failed logins and reused addresses (DHCP) no longer close findings that were simply not checked. A different host on the same address is another machine.
+- Each evaluation is kept with its result and reason (for example "login failed" or "not in the scan policy"). Switching rotation on or off closes nothing.
+- Needs a connector release that reports host checks; until then Tenable.sc findings stay open. New tables `va_finding_keys`, `va_host_checks`, `va_finding_checks` (migration `20261221071040`, additive; no downtime, no data change).
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Behaviour change: a tracker connection with issue links can no longer be deleted; "Disconnect and keep history" stops it instead
+
+- `DELETE /api/v1/integrations/{id}` now answers 409 `INTEGRATION_HAS_TICKET_LINKS` (with `details.ticket_links`) while the integration owns issue links in any state. Before, the delete removed every link with it: issue keys, URLs, last status and the tracker assignee. An integration without links is deleted as before.
+- New `POST /api/v1/integrations/{id}/disconnect` (integrations:manage, recent sign-in, ticketing integrations only): turns the connection off for good, removes its stored token and inbound webhook secret, and keeps every issue link read-only. Audited as `integration.disconnected`.
+- Settings > Integrations > Ticketing: "Disconnect and keep history" in a Jira connection's menu; a refused delete opens it. The row says when it was disconnected.
+- No migration. No data changes on upgrade.
+- Docs: server/docs/architecture/ticketing-integration.md
+
+### Removed: the two older SQL reapers of held commands
+
+- Migration `20261221084056_drop_stuck_command_recovery_functions` drops `recover_stuck_platform_jobs` and `recover_stuck_tenant_commands`. The lease is the only recovery for held work: the platform-job sweep could take a job from a sensor that still held a live lease, and the tenant sweep matched only commands without a lease.
+- **Upgrade note:** the migration gives any held command that has no lease (claimed before leases existed; expected none) an expired one, so the lease reaper takes it back on its next pass with one dispatch attempt.
+- Docs: server/docs/architecture/job-dispatch.md
+
+### Removed: the repository Scan action that started no scan; the asset list now starts real scans
+
+- The Scan action on a repository (row menu, bulk action and repository page) and `POST /api/v1/assets/{id}/scan` answered "Scan queued successfully" but never started a scan. They only recorded a "last scanned" time. The endpoint and the buttons are removed.
+- "Last scanned" on a repository may therefore be wrong if someone used that action. It becomes right again when the repository's next CI run uploads a report, the only place that sets it from a real scan. No data is changed.
+- Added: the asset list row menu and the bulk bar start a real scan through `POST /api/v1/scans/quick` with asset ids. Domains, subdomains and IP addresses get **Scan now** (the scan dialog, with the live scope check). Other network assets get **Scan…**, which opens the New scan form with the asset filled in. A repository is dimmed with the reason: it is scanned through an asset group. An asset an active scope exclusion covers is dimmed too, with "An active scope exclusion covers this target.". The item shows only with `scans:write` and `scans:execute`; the server still checks organization, data scope, scope entries and exclusions (an exclusion list entry when the run sends its targets). No new endpoint and no migration.
+- Docs: https://docs.openctem.io/scanning/scans-and-runs (openctemio/docs PR 424); the endpoint is removed from the API reference and the authorization matrix
+
+### Deprecated: `OPENCTEM_HTTPSEC_FEED_PROXY`
+
+- It still routes the feed and update fetchers when no other proxy is set; use `OPENCTEM_EGRESS_PROXY`.
+  It now also accepts `socks5://`.
+- Docs: server/docs/configuration/environment-variables.md
+
+### Added: change the owner's email of an organization whose owner has not set a password
+
+- The platform console's Users tab shows **Change email** on an owner who has never set a password or signed in. It replaces the wrong address (only if the new one has no account), stops every earlier set-password link and invitation for the old address, and sends or shows a new one-time link. Same permission, fresh step-up, reason and rate limit as New setup link. The audit log records both addresses masked, and the other platform administrators are told by email. New endpoint `POST /api/v1/admin/platform-users/{user_id}/owner-email`.
+- Docs: server/docs/architecture/organization-ownership-invitations.md
+
+### Added: promote an existing account to platform administrator
+
+- Console > Security > Administrators > New administrator: when the email already has an account, the dialog offers "Promote existing account". A dedicated new account stays the default.
+- Only a super admin, with a fresh console code and a reason; making someone a platform owner this way also needs a second super admin's approval (`admin.promote_super_admin`).
+- The account must be able to sign in, have a confirmed email and two-step sign-in on. It is emailed a link (72 hours, single use) and accepts on the main site with its own sign-in and a fresh code from its authenticator app. Pending requests are listed under the administrators, where they can be withdrawn.
+- A promoted administrator's first console setup also asks a code from the account's own authenticator, the identity provider's MFA never replaces the console's second factor for them, and each of their console sign-ins alerts the other administrators. It can never be an emergency access account.
+- Request, acceptance, refusal, withdrawal, expiry, creation and removal are audited at high severity and announced to the administrators. Removing a promoted administrator leaves the account and its organizations as they were.
+- `bootstrap-admin promote -email -role -reason` does the same from the host and prints the accept link once.
+- Upgrade: migration `admin_promotions` adds one table (no data change, the API need not stop). Installations with `DB_ADMIN_USER` re-run this release's `least-privilege-roles.sql` after migrating.
+- Docs: server/docs/architecture/admin-promotion.md
+
+### Added: assistant settings and private conversation storage
+
+- Organization settings for the in-product assistant under Settings > AI (`GET`/`PUT /api/v1/organization/settings/ai/assistant`): on or off (off by default), the most sensitive data class sent to the AI provider (restricted only with the organization's own provider), whether the text sent is kept with each answer, retention (30 days by default, 1 to 365) and per-person limits (30 an hour, 200 a day). Turning it on or widening any of these needs a recent sign-in, is audited as critical and tells every owner and administrator.
+- Each person's conversations are private to them in one organization: `GET`/`DELETE /api/v1/assistant/conversations` and `DELETE /api/v1/assistant/conversations/{id}`. Administrators cannot read or delete another person's conversations; API keys and MCP connections are refused. Conversations are deleted once the retention has passed since their last message; a shorter retention applies to kept conversations at once.
+- New audit actions `assistant.settings_updated` and `assistant.conversations_deleted`.
+- Upgrade: one additive migration (two new tables and a column with a default); the API need not stop and no data changes.
+- Docs: server/docs/architecture/ai-assistant-settings.md
+
+### Added: pentest findings outside the campaign's scope are flagged
+
+- A finding whose asset is outside the campaign's assets and asset groups is flagged, never refused: create and edit answer `warnings: ["outside_campaign_scope"]`, and the campaign findings list marks the row `outside_scope` for the team (never for a client). A campaign without assets or groups flags nothing.
+- Docs: server/docs/architecture/pentest-remediation.md
+
+### Added: campaign types
+
+- Every campaign now has a type inside its kind: pentest campaigns are Test campaigns (types `pentest`, `red_team`, `bug_bounty`, `vuln_assessment`, `cloud_review`, `third_party`, `due_diligence`, `automated`) and remediation campaigns are Fix campaigns (types `fix`, `emergency`). Create requests take an optional `type`; responses carry it. Existing campaigns read as `pentest` and `fix`.
+- Upgrade note: no API stop needed; two additive migrations (a `type` column with a constant default on each campaign table and a shape check added `NOT VALID`, then validated); no data changes.
+- Docs: server/docs/architecture/campaigns.md
+
+### Added: one list of campaigns of every kind
+
+- `GET /api/v1/campaigns` lists Test (pentest) and Fix (remediation) campaigns together, newest first, with kind, type, stage, window, lead, progress and the caller's team role. Filters: `kind`, `type`, `stage`, `search`. Each kind keeps its own access rule: Test campaigns need `pentest:campaigns:read` and show only the caller's teams (administrators see all, a client sees no progress); Fix campaigns need `findings:remediation:read` and follow the caller's data scope. A kind whose module is off is left out.
+- Docs: server/docs/architecture/campaigns.md
+
+### Added: one Campaigns page
+
+- Campaigns is one entry at the top of the sidebar: Test (pentest) and Fix (remediation) campaigns in one list, with tabs Active, Planned and Closed, filters Kind and Type, and the columns Campaign, Kind, Stage, Window, Progress and Lead. It is shown with either `pentest:campaigns:read` or `findings:remediation:read`, and lists only the kinds the person may read.
+- New campaign asks what you want to do (Test or Fix), the type, a name and dates, then opens the new campaign's page. Only kinds the person may create are offered.
+- The old list pages redirect (308): `/pentest/campaigns` to `/campaigns?kind=test`, `/remediation/campaigns` to `/campaigns?kind=fix`, `/pentest` to `/campaigns?kind=test`. Campaign pages keep their addresses. "Pentest campaigns" left Validation and "Campaigns" left the Remediation tabs.
+- A pentest campaign's More menu now also has Export findings (Excel), Duplicate and Delete, which were row actions of the old list.
+- Docs: server/docs/architecture/campaigns.md
+
+### Added: mark or remove a crown jewel from the asset page and the inventory
+
+- The asset page's More menu and the inventory row menu offer "Mark as crown jewel" (asks why it matters) or "Remove from crown jewels".
+- Removal uses the same dialog as the Crown jewels page: it shows what the removal lowers, asks for a reason when an open P0/P1 finding would drop, and says when the removal waits for approval.
+- Docs: server/docs/architecture/asset-risk-governance.md
+
+### Added: audit and incident finding sources; bounty report imports are bug_bounty findings
+
+- Two finding sources for work people report: `audit` (an internal or external audit) and `incident` (the follow-up of a security incident). Like pentest, manual, bug bounty and red team findings, no scan, coverage claim, source retirement, suppression rule or VEX statement closes them. All lists of person-owned sources now read one definition (`FindingSource.IsPersonOwned`, `vulnerability.PersonOwnedSourcesSQL`).
+- A bug-bounty report file (`bounty_report`, JSON or CSV) uploaded on `POST /api/v1/findings/imports` now makes `bug_bounty` findings with their report object instead of `external` ones. Reward and disclosure are kept only when the uploader holds `findings:triage`. Sensor, connector and CI reports never become `bug_bounty` this way.
+- Migration `20261221090000_finding_sources_audit_incident`: widens `chk_findings_source` (NOT VALID, a superset, no table scan) and adds two catalog rows. No data changes; the API need not stop. Findings imported earlier keep their source.
+- Docs: server/docs/architecture/bounty-reports.md, server/docs/architecture/database-notes.md
+
+### Added: import-only API keys for automated imports
+
+- A service account's API key can be "Import only": it can send scan reports to `POST /api/v1/findings/imports` and read an upload's result, and nothing else (every other route, reads included, answers 403). Create it under Settings > Service accounts > Generate key > Key can: Import only, or `POST /api/v1/service-accounts/{id}/api-keys` with `"access": "import"` (no scopes).
+- Only owners and administrators create one; the service account needs a role with Update findings, Manage assets, Import assets and View findings.
+- Optional limits: one asset group (findings land only on its assets) and one format or saved mapping (`import_format`, for example `ctis` or `mapping:scanner-x`).
+- The key expires (organization maximum, default 90 days, at most a year), is limited to 300 requests per hour by default, never closes findings (`coverage=full` refused), and every import is audited with the key's id and name. Imported hosts are still checked against the organization's scope.
+- `openctem import` with `OPENCTEM_API_KEY` works with such a key.
+- Upgrade: additive migration (three columns on `api_keys`, default `read`); no downtime, no data change. Rolling the migration back revokes import keys.
+- Docs: server/docs/architecture/api-keys.md
+
+### Added: inventory health facts, list filter and figures
+
+- A new reconciler (`asset-health`) stores, per asset, the recommended fields it misses and
+  the expected links it lacks (`asset_health_facts`, migration `20261220190940`), refreshing
+  each organization at most every 15 minutes in batches.
+- `GET /assets?health=missing_details|missing_link` lists those assets inside the caller's
+  data scope; a fixed asset leaves the list at once.
+- `GET /assets/attention/summary` adds `missing_details`, `missing_link` and
+  `not_seen_lately` (stale assets), each its list's total for the reader.
+- Upgrade: additive migration (two new tables), no API stop, no data change.
+- Docs: server/docs/architecture/inventory-health.md
+
+### Added: per-type inventory health rules
+
+- `configs/asset-types.yaml` declares, per asset type, the details an asset should carry
+  (`recommended_fields`: owner, criticality, environment, data classification) and the links
+  it should have (`expected_links`, checked against the relationship registry). They are
+  generated into the Go registry and feed the inventory health figures. No migration, no
+  change to the served registry document.
+- Docs: server/docs/architecture/inventory-health.md
+
+### Added: inventory health in the console
+
+- Needs attention lists two more reasons, **Missing details** and **Missing link**, with the
+  usual table and bulk bar.
+- The inventory's first line shows the health figures above zero (assets missing details or a
+  link, possible duplicates, assets not seen lately), each a link to the list that fixes it.
+- Docs: server/docs/architecture/inventory-health.md
+
+### Added: Jira comments and status changes are copied into the finding timeline
+
+- When a published mapping profile has "Import Jira comments to the timeline" on, each comment and comment edit on a linked Jira issue is copied into the timeline of the issue's findings, masked (secrets and e-mail addresses, author names too) and shown as a read-only card marked "From Jira". Comments restricted to a role or group in Jira, and internal service-desk notes, are never copied. Later edits of a comment share one "edited" card showing the latest text. The setting was stored before but did nothing.
+- Every status change of a linked Jira issue is recorded on its findings' timelines (from, to, the Jira user), whatever the setting. It changes nothing on the finding.
+- Each entry is recorded once per finding, keyed by Jira's own id, so redelivered webhooks add nothing. Only findings linked to the issue on the delivering connection receive it.
+- Subscribe the Jira webhook to Comment created and Comment updated as well as Issue updated.
+- Migrations `20261220201717_tracker_history_imports` (new table; the timeline entry type check is re-added NOT VALID) and `20261220201718_tracker_history_imports_validate`. No data changes, no downtime.
+- Docs: server/docs/architecture/ticketing-integration.md
+
+### Added: choose the finding status at which Jira issues are created automatically
+
+- **When to create issues** on a Jira connection has a new choice, **Create the issue**: as soon as found (New, the default and today's behaviour), after triage (Confirmed), or when a fix is under way (In progress). Severity, priority class, KEV and the daily limit still apply as before.
+- A finding that passes but has not reached the chosen status is held as "waiting for status" (its own count on the policy, and "Not sent to Jira yet. Sent when the finding is Confirmed" on the finding), and its issue is created right after a person moves it to that status, through the same lock and daily limit, so it is created once. The 2-minute release job covers status changes made elsewhere.
+- A person can still create the issue by hand at any status. The policy change audit record includes the new field.
+- API: `create_from_status` on `GET`/`PUT /api/v1/integrations/{id}/ticket-create-policy` and its preview (`new`, `confirmed`, `in_progress`; anything else is 400; empty means `new`); hold reason `waiting_status`.
+- Migration `ticket_create_policy_from_status` adds a column with a default and widens the hold reason check; it rewrites no data.
+- Docs: server/docs/architecture/ticket-create-policy.md, server/docs/how-to/configure-jira-ticketing.md
+
+### Added: a Jira issue deleted in Jira unlinks, and the finding stays open
+
+- The `jira:issue_deleted` webhook and a daily check find a deleted issue. Its links move to `deleted` (kept as history), the URL leaves the finding's ticket list, the timeline records it and the finding's assignee (else the person who made the link) gets a notice. The finding's status never changes; the finding page offers "Create a new ticket".
+- A delete event for an issue the integration can still read is ignored. The daily check reads each link at most once a day, never treats an issue in a project the integration cannot see as deleted, and changes nothing when more than half of one integration's links look deleted at once.
+- Subscribe the Jira webhook to "issue deleted" as well as "issue updated" to get it at once; otherwise the daily check finds it within a day.
+- Migrations `20261221100000_ticket_links_drift_checked` (a nullable column) and `20261221100100_ticket_links_drift_index` (a partial index, built concurrently). No data changes; the API need not stop.
+- Docs: server/docs/architecture/ticketing-integration.md
+
+### Added: Outbound connections page
+
+- System > Outbound connections (settings rail, General) is the console page for the outbound proxy setting:
+  one main choice (server settings, directly, through a proxy), Advanced for routes per type, more proxies,
+  direct addresses, lookup names and the CA certificate, then a status list with a Test per type.
+- Docs: server/docs/architecture/platform-console.md
+
+### Added: Outbound connections in the platform console
+
+- System > Outbound connections sets how the platform reaches outside services: the server settings, directly, or
+  through a proxy (address, optional user and password). Advanced: a route per type of destination (code hosting,
+  AI providers, ticketing, scanner and import APIs, webhooks and chat, sign-in providers, feeds and updates),
+  more proxies, addresses reached directly, names the proxy may look up, and a CA certificate for a proxy that
+  inspects TLS (trusted only on proxied connections).
+- A Test per type sends one request through its route, with unsaved changes too, and says what to fix (DNS, proxy
+  unreachable, proxy sign-in, refused, untrusted certificate). A saved password is used in a test only while
+  the proxy keeps its saved address. The status list shows each type's route and its
+  recent successes and failures on the answering server.
+- Saving needs the platform owner network permission, a fresh step-up and a reason; it is audited critical
+  (passwords recorded only as changed or not) and every administrator is told. Changes apply without a restart.
+  Proxy passwords are encrypted with `APP_ENCRYPTION_KEY`, never shown again, and re-encrypted by `cmd/rekey`.
+- Docs: server/docs/architecture/outbound-requests.md
+
+### Added: the platform's outbound requests can go through a proxy
+
+- Code hosts, AI providers, Jira, imports, webhooks and chat, sign-in providers, feeds and updates can now reach
+  the internet through an operator proxy (`http`, `https` or `socks5`, optional sign-in), chosen per type of
+  destination. Set it with `OPENCTEM_EGRESS_PROXY` / `OPENCTEM_EGRESS_NO_PROXY`; a console page follows.
+- Every destination is still checked before the proxy sees it: blocked addresses and names that resolve into
+  blocked ranges are refused, internal addresses the installation opened are reached directly, and a name the
+  server cannot resolve goes to the proxy only for the platform's own destinations or a known public service.
+  A name the server resolves is sent to the proxy as the checked address (the TLS name stays the same), so the
+  proxy cannot resolve it again to an internal address. Every proxied request is a CONNECT tunnel, so the proxy
+  must allow CONNECT to the destination's port (plain `http://` destinations included).
+- E-mail (SMTP) is not proxied.
+- Docs: server/docs/architecture/outbound-requests.md
+
+### Added: owners answer "Yes, mine" or "Not mine", and Needs attention lists what is open
+
+- New `POST /api/v1/assets/{id}/owner-confirmation` and `POST /api/v1/assets/owner-confirmation/bulk` (at most 200 assets): a listed owner, or someone who can edit assets, confirms an asset or says it is not theirs, with an optional note. The asset must be inside the caller's data scope (404 otherwise). "Not mine" never changes the owners: it tells the other owners and the administrators in the app (names only). Every answer is audited as `asset.owner_confirmed` or `asset.owner_disputed`.
+- New list filter `owner_confirmation=due|disputed|open` and the Needs attention reason "Owner not confirmed" (`owner_not_confirmed` in the attention summary), with "Yes, mine" and "Not mine" in its bulk bar.
+- Docs: server/docs/architecture/owner-confirmation.md
+
+### Added: owners of key assets are asked now and then to confirm they still own them
+
+- A daily job asks the owners of crown jewels and critical public assets, in the app, to confirm ownership: once, then again after 180 days (30 to 730, set under Settings > Asset lifecycle > Owner confirmation, on by default). It never blocks anything and never removes an owner. A notice lists asset names only, never findings; a reminder follows once after 14 days. Group owners are not asked in this version.
+- New settings route `GET` and `PUT /api/v1/organization/settings/owner-confirmation` (owner or administrator, audited as `tenant.owner_confirmation_updated`).
+- **Upgrade note:** migration `20261220202247_asset_owner_confirmations` adds two empty tables; no API stop, no change to existing data. The job fills them after deploy, at most 5000 assets per organization per day.
+- Docs: server/docs/architecture/owner-confirmation.md
+
+### Added: test SAML sign-in before turning it on
+
+- Platform administrators can run a SAML sign-in test from the console with the identity provider values they are about to save. The test runs every check a real sign-in runs and reports who signed in, their domain and whether the identity provider sends a permanent user id, or which check refused the response.
+- A test never signs anyone in: no session, account, membership or identity link is created, and it works while the connection is off or its change waits for the owner's approval.
+- The test token works once, for 10 minutes, and never goes in a URL; only the administrator who started a test can read its result.
+- Docs: server/docs/architecture/saml-sso.md
+
+### Added: "Was this us?" and a run's Run log in the console
+
+- **Scans, Was this us?**: enter a host or an IP address and a time span to see which scan task sent the traffic, or left from that address. The answer is yes, no or not recorded; it is never "no" while a task that ran in that time has no full run log. Times are in the reader's time zone, named with its UTC offset.
+- **Run log** tab on a scan run: what each task sent to each host and when, the address it left from and the checks it ran.
+- API: `GET /api/v1/scan-runs/lookup` also returns `answer`, `from`, `to`, `tasks`, `unrecorded_tasks`, `unknown_source_tasks` and `limited`; `GET /api/v1/scan-runs/{id}/log` returns `unrecorded_tasks`.
+- Migrations `scan_run_logs_addrs_partial` (one column with a constant default) and `commands_run_log_coverage_index` (one partial index on `commands`, built concurrently): no write lock, no backfill, the API does not need to stop.
+- Docs: server/docs/architecture/scan-run-log.md
+
+### Added: scan run log, per task and host, and a "was this us?" lookup
+
+- A completed scan task's result may carry `run_log`: what it sent to each host (requests, connections, first and last request, response classes) and which checks it ran. The platform stores it once per task, bounded and cleaned, in two new tables (migration `scan_run_log`; new empty tables, no backfill, the API does not need to stop).
+- The address the traffic left from is decided by the platform: the address it saw the sensor at for direct traffic, the verified exit addresses of the proxy endpoints it handed the task for proxied traffic; a platform sensor's address is never kept per organization.
+- `GET /api/v1/scan-runs/{id}/log` reads a run's run log; `GET /api/v1/scan-runs/lookup?q=&from=&to=` finds the tasks that sent requests to a host or an address, or whose traffic left from an address, in a window of at most 90 days. Both need `scans:read`.
+- Docs: server/docs/architecture/scan-run-log.md
+
+### Added: change many scope entries at once
+
+- The Scope entry list has row checkboxes and the shared bulk bar: Activate, Deactivate, Move out of scope, Set highest intensity, Set end date, Add or remove tags, Export selected (CSV) and Delete. "Select all that match" takes up to 200 entries.
+- Every change first says what it does to scans ("Removes 37 assets from scans"), counted over the assets the person can see.
+- One request per change (`POST /api/v1/scope/targets/bulk/actions`): each entry follows the rules of a change of that one entry (approvals under Strict scan approval, the CI trust that manages it). A change that widens testing asks to confirm the person once for the batch. Results are per entry; each change is audited with a batch id.
+- Entries a CI trust manages cannot be selected; they change through the trust.
+- A Shared provider filter (for example "Microsoft 365 shared", "Cloudflare edge") lists the entries on a provider's shared addresses.
+- The "Authorized by" column shows a CI trust's name with a comma instead of a dot separator.
+- Docs: https://docs.openctem.io/scanning/scope/
+
+### Added: The scope entry preview says how many known assets a new entry brings into scope
+
+- `POST /api/v1/scope/targets/preview` answers `assets_entering` next to `would_confirm`: the known assets the caller may see that the entry, once in effect, would bring into scope. Assets another entry already covers, excluded and internal assets do not count. The field is absent when the count does not finish in time.
+- The count is the same one the bulk change preview uses, so the add preview, the bulk preview and the asset list's scope status agree.
+- The preview now shares the scope check rate limit (30 a minute per member by default).
+- The count reads each exclusion once instead of once per asset and skips query compilation, so the bulk change preview is faster too (a wildcard over 20,000 assets: about 1 s instead of past the 5 s bound).
+- Docs: server/docs/rfcs/RFC-054-scope-model.md (feedback on a new entry)
+
+### Added: "Start response" on a threat alert makes a campaign with one task per owner
+
+- A threat alert's main action is now "Start response": a preview lists the tasks it will make (owner team or person, finding count, deadline), a "No owner" task for findings with no owner, the findings already in another task (left there), and an editable due date.
+- Two or more owners, or a P0 finding, make an active remediation campaign `<CVE> response` holding one task per owner; one owner makes a single task with no campaign. The due date caps every task's deadline.
+- An alert has one response: a second start shows the existing campaign or task. Starts are audited (`emerging_threat.response_started`).
+- Later matches of the alert join their owner's task (or a new task in the campaign) while the alert is open, when the person who started it sees every asset of the organization.
+- New routes `GET` and `POST /api/v1/emerging-threats/{id}/response` (`findings:vulnerabilities:read` and `findings:remediation:write`). New table `threat_alert_responses` (additive migration; no data changes, the API need not stop).
+- Docs: server/docs/architecture/emerging-threat-alerts.md
+
+### Added: ticket field mapping suggests a source for every field, with a reason
+
+- One suggestion rule serves the field list, the auto-map and fitting a preset. Candidates are ranked by synonyms in the field name (English and Vietnamese, accents ignored), then by how many of the field's options the values fill, then by type. A suggestion never uses data above the mapping's data level.
+- Each suggestion shows its source, a short reason, "x of y values matched" for choice fields and the option unmatched values go to, with Accept and Change. Required fields always get one when the name and type make the meaning clear. Optional fields, and fields Jira fills with a default, get one only when it is strong, in a "Worth adding" group.
+- The Jira list is grouped: needs you, mapped, worth adding, optional.
+- New attributes for tracker fields (data level "summary"): `finding.source_kind` (pentest, red team, scanner, CI, attack surface, configuration, retest, threat intel, other), `finding.environment` (from the asset's environment property or `env:`/`environment:` tags: production, staging, or test for UAT/test/QA/dev) and `finding.asset_systems` (from `system:<code>` and `app:<name>` tags). A coded option list ("APP012/Name") is matched on the code, and a "new system" option is the fallback.
+- Value maps may hold up to 1000 entries, so a code and a name fit for each of the up to 500 options kept per field.
+- The summary is set once, when the issue is created: presets, suggestions and a mapped title are "create only", so a site that adds its own prefix to the summary keeps it.
+- Dry run is described as it works: tickets keep being created with the built-in fields, and the mapping's own fields are only logged until dry run is turned off.
+- Docs: https://github.com/openctemio/docs/blob/main/user-guide/connect-jira.md (suggestions, new attributes; docs PR alongside)
+
+### Added: ticket noise on organization dashboards
+
+- Four dashboard widgets show whether the tracker issues the platform makes help or swamp the teams: tickets per team per week, findings per ticket, tickets out of step with their findings (finding closed but issue open, issue done but finding open), and ticket outcomes (the share of ticketed findings that came back, were false positives or duplicates).
+- Organization dashboards only; on the Operations template; computed when the dashboard refreshes.
+- No migration.
+- Docs: server/docs/architecture/dashboards.md
+
+### Added: link findings to a control, asset services and DefectDojo sync in the web app
+
+- Controls: the row menu has Link findings; pick open findings that the compensating control already covers.
+- Asset page: a Services card lists the ports and services of the asset; people who may change assets can add one.
+- Settings > Integrations > Scanners: a connected DefectDojo shows a Sync now button for people who manage integrations.
+- Docs: none (screens for existing routes; no API or setting changed)
+
+### Added: review held sensor results and check the audit log's integrity in the web app
+
+- Sensors has a Held results tab (sensors:write): reports a sensor sent without a job and the result policy held back. Open one to see its assets and findings, then Accept or Discard it.
+- Settings > Scanning > Sensor job safety has a Sensor results section: hold results for review, and keep advisory evidence. Each switch saves at once; turning holding off asks first.
+- The audit log has a Check integrity button for administrators: it walks the tamper-evident chain and lists any entry that was changed, removed or reordered.
+- Docs: server/docs/architecture/sensor-result-binding.md
+
+### Added: automatic retest settings and simulation run history in the web app
+
+- Settings > Finding lifecycle has an Automatic retests section for owners and administrators: turn automatic retests on, set how often (6 to 168 hours) and how many per day (1 to 2000), and whether a confirmed fix closes the finding.
+- Attack simulation: click a simulation to see its run history (result, what detection and prevention did, when, how long).
+- Docs: server/docs/architecture/continuous-retest.md
+
+### Added: directory group roles on the SCIM settings page
+
+- Settings > Directory sync (SCIM) has a Group roles section: map a directory group to Admin, Member or Viewer, then save. Saving asks for a recent second factor and re-applies every current member's role. Only the owner can add, change or remove an admin group.
+- Docs: server/docs/how-to/configure-scim-provisioning.md
+
+### Changed: clearer message when a new administrator's email already has an account
+
+- The New administrator dialog says what to do: use another address for the same person, such as name+admin@company.com, because a platform administrator uses a separate account. A hint under the Email field says it before you submit. The command-line administrator tools give the same advice.
+- Docs: none (wording of an existing refusal)
+
+### Changed: an asset's Web and Paths tabs are one Web tab with the endpoint shown in place
+
+- A web origin's page has one **Web** tab instead of Web and Paths: the path tree on one side, the detail on the other. Picking an endpoint shows it in the detail pane (a back link returns); a leaf with one endpoint shows it at once. Below 1024 px the endpoint opens as a sheet instead, never both. Old `?tab=paths` links open the Web tab.
+- The host is shown whole above the tree, so a long host no longer loses its middle; the rows hold path segments under "/".
+- The tree's root holds the site summary (sensitive paths without sign-in, paths never tested, security headers and cookie flags, web evidence); Parameters and Changes open from the toolbar as overlays, a row opens its endpoint. Nothing the two tabs showed is gone.
+- Endpoint detail: method and path with Copy URL and Open in a new tab (http and https only, no referrer); the last answer as "200 OK" with its meaning on hover; "Sensitive path: <name>" explained; the sign-in chip only when it was checked; the kind only when known (a JSON or XML answer is an API); the example path only when it differs; the last tool joins "Last seen". Actions: Open finding (the most severe at the path), Retest (each open finding at the path, at most 20, needs findings:verify), On N assets, and Rescan site and Ignore in the "..." menu; Ignore asks first.
+- Attack surface > Web: a link such as `/attack-surface/web?tab=endpoints&path_hash=<hash>` opens the same path on every site, named in a removable chip (Path: /actuator/health); the origin filter is a removable chip too.
+- Docs: server/docs/architecture/web-surface.md (Console)
+
+### Changed: the asset lenses are a token on the Assets page, not a third sidebar level
+
+- The sidebar shows Assets as one row. The lens (All assets, External surface, Cloud and infrastructure, Code, Other) is a token at the start of the inventory toolbar that reads the open lens with its count; its menu lists the lenses that hold assets.
+- Old links with `?lens=` and `?types=` open the same list.
+- Docs: none (presentation of an existing page; no API change)
+
+### Changed: "Assign to owners" falls back to the secondary owner, then the team
+
+- A finding whose asset has no primary user owner goes to the secondary owner, then to the owning team (routed to the group owner, as assignment rules do), and only then stays unassigned. Suspended members, inactive groups, stakeholders and informed owners never take part.
+- The findings that stay unassigned form the "No owner" list: the new findings filter `no_owner=true`, linked from the result. The result counts `secondary` and `to_team` as well.
+- The owners of a page of findings are read in one query (was one per asset).
+- No migration.
+- Docs: server/docs/architecture/asset-ownership.md
+
+### Changed: set up single sign-on on one page of the console
+
+- An organization's SAML or OpenID Connect sign-in is set up in numbered steps on one page: pick the provider, copy the addresses, add its details, test, turn on.
+- **Test sign-in** opens the identity provider in a separate window that has no link back to the console, and shows who signed in or which check refused the response. **Turn on** unlocks when the test passes; **More > Turn on without testing** is always there.
+- The console service now reads `NEXT_PUBLIC_APP_URL` (the same value as the API's `APP_URL`): it is the only address the test may post to. The compose file sets it. Without it the test says so and posts nowhere; everything else keeps working.
+- With the app on https, a test needs a provider sign-in address that is https as well. Saving, turning on and signing in are unchanged.
+- Docs: server/docs/architecture/saml-sso.md
+
+### Changed: work keeps its context between pages
+
+- Scan on an asset, an emerging threat or the attack surface sends the asset ids (the server names each asset and checks scope), and its folded options choose where the scan runs (sensors, scan zone) and its profile. "View run" opens the run that started.
+- An asset group has a Scan action (page and row menu) that opens New scan with the group filled in; "Run a scan" links open New scan. New scan accepts `?new=scan&assets=<ids>` or `&group=<id>`: only a prefill, checked by the server on create.
+- A page opened from another object shows "From: <name>" with a link back (`?from=<kind>:<id>`); it never changes results.
+- Scan runs filter by sensor (`/scans/runs?sensor_id=<id>`, from a sensor's scan count); `/sensors?sensor=<id>` opens that sensor; sensor fix links keep the sensor and open the Add zone form (`?new=zone`).
+- Remediation tasks read `finding_id`, `campaign_id`, `search` and `sort` from the address and show the finding or campaign as a removable chip.
+- Docs: web/docs/ui/shared-kit.md
+
+### Changed: a cycle's figures count only the assets in its scope
+
+- Once a cycle is activated, its time to fix, findings opened and fixed, priority changes, validation coverage and P0/P1 fixed count only findings on the assets frozen into its scope, so a cycle is no longer credited (or blamed) for work outside it. A cycle without a scope snapshot still counts the whole organization.
+- The cycle outcome says "Measured on the assets of this cycle". Outcomes evaluated earlier keep their figures and still say they were measured on the whole organization.
+- No migration; stored figures of closed cycles are not rewritten.
+- Docs: server/docs/architecture/program-metrics.md
+
+### Changed: detail page blocks fill the column on wide screens
+
+- Code and output blocks (a fix snippet, scanner output, a command) are as wide as the column instead of as wide as their text.
+- On a finding, the "Why it matters" groups (Exposure, Business impact, ...) share the column in equal parts.
+- Severity and progress bars on asset, vulnerability and remediation campaign pages run the full width of their card.
+- A scan's target counts and an emerging threat's exploit status no longer stop at a narrow width.
+- Docs: none (layout of existing pages; web/docs/ui-style-contract.md updated)
+
+### Changed: finding detail uses the full column
+
+- Detail pages (finding, asset, scan): a section's title row ends at the column edge, so its buttons line up with the rows under it. Paragraphs still stop at a reading width.
+- On a finding, the "Why it matters" groups share one row and their chips wrap only at the column edge.
+- The deadline line no longer repeats its explanation as a tooltip.
+- Proof of fix says what closing takes: "To close: a passing retest, or a checklist another person signs." Where a note is enough it says "No proof needed", never "Proven".
+- Docs: none (layout and wording of existing pages; web/docs/ui-style-contract.md updated)
+
+### Changed: finding priority score is larger and in colour
+
+- On a finding, "How this was scored" (opened on request) shows the priority score large with its class, and Impact, Likelihood and Exposure are thick bars coloured by value, with a hint on each name. The note beside it is shorter.
+- On the Overview tab, the "Proof of fix" rows now fill the column on wide screens, so the buttons sit at the column edge.
+- Proof of fix says "Critical risk", "High risk" or "Standard risk", and the hints for a reachability check and for a covered scan on critical risk are shorter.
+- Docs: none (wording and layout of an existing page)
+
+### Changed: late results of a lost run are applied as observations instead of refused
+
+- A sensor that lost its lease on a task (the platform took the task back and handed it out again) and then sends the results late (`X-OpenCTEM-Late-Command` and `X-OpenCTEM-Late-Lease-Epoch`, protocol v3 `late_command_id` and `late_lease_epoch`) now has them applied, when it is the recorded holder of the lease it states. Before, every such report was refused with `lease-superseded` and its findings never landed.
+- The results are observations only: kept inside that run's targets and tool; located assets outside the targets and items outside the tool's contract are held in the results quarantine (reason `late_run`) whatever the result policy. They never complete, settle or auto-resolve the run that replaced the lost one, never change an existing asset and never reopen a finding a person resolved.
+- A report from any other sensor, or for a lease no sensor is on record for, is still refused with `lease-superseded`; another organization's task id still reads as no header at all.
+- Each applied late report is audited as `sensor.late_results_applied` (sensor, task, both lease numbers, applied, held and refused counts) and stored with `late_command_id` and `late_lease_epoch` on the report.
+- Upgrade: migration `late_results_observations` adds the table `command_lease_holders` (one row per claim, written by a trigger on `commands`), two nullable columns on `ingest_reports`, and records the holders of the tasks claimed at upgrade time (data: one insert per running task). No API stop needed. Leases lost before the upgrade stay refused.
+- Docs: server/docs/architecture/sensor-result-binding.md ("Late results"), server/docs/architecture/sensor-platform-workflow.md (E2), https://docs.openctem.io/how-it-works/results/result-ingest
+
+### Changed: every page shares one page frame on wide screens
+
+- Settings, account pages and the editors no longer sit in a centred column: every page uses the main area between the page gutters, so the page title, the header actions and the content start and end at the same place on every page at a given window width (at 1920 px a settings page moved its edges from about 394 and 1738 px to the same 280 and 1873 px as the lists).
+- Settings sections keep their heading beside the rows on a wide screen; on a very wide row the setting's text stops at 52rem with its control right after it, so a switch stays near its label. Paragraphs keep the one reading measure.
+- Docs: web/docs/ui-style-contract.md ("Page widths"), web/docs/ui/page-widths.md
+
+### Changed: a finding says which crown jewel, unit or service raised its priority
+
+- "Why it matters" on a finding shows "Raised by" with links to the crown jewel list, the business unit or the business service behind a raised priority.
+- The note "criticality raised by business unit / service" now reads in the page's language.
+- The business services list keeps its search in the URL, so a link can open one service.
+- Docs: server/docs/architecture/priority-explainability.md
+
+### Changed: Scope has one Add button, and adding an entry shows the assets it brings into scans
+
+- The Scope header has one **Add** button whatever the view, with **Add to scope** (or **Request access**) and **Put out of scope**. It replaces the button that changed with the list shown.
+- While you type one value in **Add to scope**, the dialog says how many known assets the entry brings into scans ("Brings 42 known assets into scans."), counted over the assets you may see. Nothing is shown when the count is not available.
+- An empty In scope view shows three steps: **Paste what you own**, **Check the impact**, **Done**, with **Add what you own** and an optional **Put out of scope** link. It says what found assets get until then: Not decided, light checks only.
+- **Add to scope** also takes a list file: drop a .txt or .csv file on the box, or choose one (up to 1 MB). Its values join the box and get the same preview and checks; nothing is sent until you add them.
+- Docs: https://docs.openctem.io/scanning/scope/
+
+### Changed: "Is it in scope?" shows why, step by step
+
+- The Scope page's target check is now "Is it in scope?", a drawer (a bottom sheet on a phone). Each target shows Tested, Not decided, Waiting or why it is stopped, and under it the steps a scan goes through (platform rules, out of scope, in scope, proof, and for a private target the zone it runs from) with the step that stopped it. The fixes the server offers stay on the row.
+- It opens from the asset list's row menu ("Is it in scope?", for types scanners can scan), from the command palette, and from a link: `/scope?check=app.example.com`.
+- The answer still comes from the scope check's dry run alone; nothing is sent to the targets.
+- Docs: https://docs.openctem.io/scanning/scope/
+
+### Changed: Scope has one tab row (Scope, Programs, Letters)
+
+- Domain proof moved to Settings > Scope, section "Proved domains". The old address /scope/domain-proof opens it.
+- Networks (AS numbers and organization names discovery looks up) moved to Attack surface > Discovery, under the stages, as "Your networks". The old address /scope/networks opens it. It shows for members who may read scope.
+- Docs: https://docs.openctem.io/scanning/scope/
+
+### Changed: Scope settings are grouped as Changes, Found assets and Limits
+
+- **Organization settings > Scanning > Scope policy** now has three sections instead of one long Policy list:
+  - **Changes**: who must agree to widen scope, temporary entries and their longest duration, and the deepest probe for new entries.
+  - **Found assets**: what scans do with assets in neither list, addresses your names resolve to, adding names found under your entries, confirming an asset adds it, reviewing found assets first, and holding shared provider addresses until answered.
+  - **Limits**: the widest range one entry may name. Automatic coverage, info checks and the CI proof rule stay under **Advanced**.
+- "Scan unclassified assets", "Review found assets first" and "Hold shared provider addresses" are no longer hidden under Advanced.
+- Settings search finds each section by name.
+- Nothing about the settings themselves changes: the same values, defaults, step-up, audit and notices.
+- Docs: https://docs.openctem.io/scanning/scope/
+
+### Changed: Scope opens on four views with their counts: In scope, Out of scope, Not decided, Waiting
+
+- The figure strip on Scope is now the one way to switch lists: In scope and Out of scope count rules, Not decided counts found assets that are in neither list, and Waiting (shown only while the organization asks for approvals or something waits) counts changes. The "Show" menu is gone.
+- Not decided is a new view: it says what scans do with these assets today (with a link to change it), lists the shared provider addresses to settle, and lists the found assets themselves with the inventory's bulk actions.
+- Under In scope, "Covers n known assets" keeps asset and rule counts apart.
+- Links use `/scope?view=out`, `?view=undecided` and `?view=waiting`; older `?tab=` links (entries, exclusions, approvals) still open the right view, and links that pointed at the exclusions list now land on it.
+- Docs: https://docs.openctem.io/scanning/scope/
+
+### Changed: the Scoping overview shows one next step
+
+- The overview now leads with one next step, chosen by fixed ranked rules: add what you own, mark crown jewels, start a cycle, link assets to services, check threats for crown jewels, give crown jewels an owner.
+- One figure per Scoping page sits under it, each opening its page; the readiness checklist is folded behind "Checklist".
+- `/cycles?new=1` opens the new cycle dialog.
+- Docs: server/docs/architecture/scoping-overview.md
+
+### Changed: ticket field mapping editor is one screen with one checklist
+
+- The header reads "Project SEC, type Finding" with the status in plain words and a Dry run badge. It no longer repeats the type ("CTEM Finding Findings").
+- Toolbar: Check, Reload from Jira and Publish. Export, Import, Check for Jira changes, Dry run, Discard draft and Delete (with its confirmation) are in one "More actions" menu, a bottom sheet on a phone.
+- One compact "N fields need you" checklist replaces one red line per required field. Each line offers its fix: the suggestion (Accept / Change), Map when nothing fits, or the three fixes of a field the data level leaves empty. "Accept all" takes every suggestion at once.
+- The Jira field list has a Show filter (all, needs you, mapped, worth adding, optional, with counts). Type icons now cover text areas, links and user lists. Parent is listed only where Jira requires it (sub-task types). "Template row" is now "Add a template", with a hint.
+- Docs: https://github.com/openctemio/docs/blob/main/user-guide/connect-jira.md (editor layout; docs PR alongside)
+
+### Changed: an asset group linked to a business unit counts its assets as unit members
+
+- Assets of a group linked to a business unit now take the unit's criticality for finding priority and asset risk, like assets added to the unit one by one. Nothing is copied: leaving the group or unlinking it ends the membership.
+- Adding or removing group members, linking or unlinking the group and deleting it re-score the assets at once; links that already exist are picked up by the daily re-scoring.
+- Upgrade: additive migration (one view, triggers). No data changes in the migration and the API does not need to stop.
+- Docs: server/docs/architecture/criticality-propagation.md, server/docs/architecture/scoping-overview.md
+
+### Fixed: attacker profiles refuse unknown network access and credential levels
+
+- Creating or editing an attacker profile with a network access other than external, internal or physical, or a credential level other than none, user or admin, now answers 400 instead of being stored and silently treated as the weakest level.
+- A value an existing profile already holds (for example the old "dmz") can still be saved unchanged; no stored profile is rewritten.
+- Docs: server/docs/architecture/scoping-overview.md
+
+### Fixed: the asset page no longer offers a scan for an asset a scope exclusion covers
+
+- `GET /api/v1/assets/{id}/attribution` answered `active_checks_allowed: true` and `scope_status: "in_scope"` for an asset an active scope exclusion covers, so the asset page offered "Scan now" and the scan then refused it. It now answers `scope_status: "excluded"`, `active_checks_blocked_by` and `blocked_code` `excluded`, and `active_checks_allowed: false`, matching the asset as a scan does (name, URL host, recorded addresses, addresses the name resolves to). A failed exclusion lookup answers not allowed. The response gains a value only; no field or request is added.
+- Docs: server/docs/architecture/easm.md
+
+### Fixed: a blocked run says its reason once
+
+- The run sheet and the runs list showed a refused run's reason twice ("Every target is excluded by scope: Every target of this scan is excluded by scope; nothing to scan.") and then the code. The sheet now reads "Blocked: every target is excluded by your scope rules"; the server message follows only when it says more than the translated reason (steps, tools, counts), for every refusal code that has a translated reason, and the code stays in the details below. English and Vietnamese.
+- Docs: none (wording of an existing message; no behaviour or request changes)
+
+### Fixed: findings on unmerged branches stay out of fixes and threat alerts
+
+- Remediation suggestions, remediation groups (their counts, bulk resolve and campaign progress) and emerging-threat alerts leave out findings seen only on a branch that does not count, like the findings list and the dashboards already do.
+- When the default branch or a protected branch sees such a finding, it joins suggestions and groups, and its CVE is planned for an alert within a minute.
+- A finding a person already added to a remediation task stays there.
+- Docs: server/docs/architecture/branch-only-findings.md, emerging-threat-alerts.md, remediation-tasks.md
+
+### Fixed: merge queue entries no longer cancel each other's image builds
+
+- The CI image build lock is per commit. GitHub keeps one waiting job per lock and cancels the others, so two queue entries with the same server files could fail a good pull request.
+
+Docs: server/docs/development/ci-cd.md
+
+### Fixed: claiming a job by id stays fast right after a burst of new jobs
+
+- A sensor's claim by id no longer slows down when many jobs were queued a moment before and the database has not counted them yet. In a test with 6,000 new jobs one claim took 21 seconds, and asking again for a job another sensor already held took 13; both now take a few milliseconds. Behind 12,000 new jobs a claim took 81 seconds and could run into the database's statement limit.
+- The claim still checks the organization, the job's state and every claim gate; a job held by another sensor or of another organization is never claimed.
+- Docs: server/docs/architecture/job-dispatch.md
+
+### Fixed: a scan task held back at claim says why
+
+- A task that a sensor's claim held back after the dispatch gate (its targets are limited to ports or paths the sensor does not enforce, its scan window is closed, the program rules or tool settings do not fit the sensor, or the sensor cannot use the proxy pool) used to read only "waiting for a sensor", and a run nobody took failed with a generic "no sensor" message. The hold is now recorded on the task like a gate refusal: the run's task list shows it with its fix, and a run that ends unclaimed names it in its message. New reason codes `scope_held`, `program_held` and `tool_settings_held`.
+- Docs: server/docs/architecture/placement.md
+
+### Fixed: a scan task narrowed by a scope change says so on the run timeline
+
+- When the scope changes while a scan task waits in the queue, the targets it may no longer scan are taken out before a sensor gets it. That used to show only in the server log. It is now a `changed` event with code `narrowed.scope` on the run timeline, which reads "2 targets of 5 left out before the task started: the scope changed while it was queued." A task limited to low-impact checks or web ports records `narrowed.clamped`. `GET /api/v1/scan-runs/{id}/events` returns `left_out` and `total` for these events.
+- Docs: server/docs/architecture/active-probe-gate.md
+
+### Fixed: running scans survive a short platform outage
+
+- After a deploy, a database failover or a stalled API process, the first recovery pass no longer re-queues every job whose sensor could not renew its lease while the platform was away. Leases that ran out within the last hour get one more lease instead (no dispatch attempt charged), and the sensor's next heartbeat renews them. A sensor that is really gone loses the job one lease later, as before. New metric `command_leases_extended_after_gap_total`.
+- A sensor that does not report what it holds now renews only its running jobs; a claimed job that is never started returns to the queue after one lease.
+
+### Fixed: a host with no findings left keeps its Tenable.sc host check
+
+- The host check of a machine is recorded even when its report lists no finding, so the last findings of a fully fixed host can close.
+- The raw host check is no longer copied into the asset's attributes.
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Fixed: archived assets leave the inventory list, and Archive can be undone
+
+- Assets > Inventory listed archived assets with the active ones, so after a refused delete and "Archive" the same rows stayed on screen with nothing to show they were archived. With no status selected the list now shows active and inactive assets only; choose the Archived status to see archived ones. Their findings are kept.
+- The "Archived N assets" message after a refused delete now has Undo, which restores those assets.
+- Docs: server/docs/architecture/asset-deletion.md
+
+### Fixed: pull request checks no longer fail because another migration merged
+
+- A pull request's `Migration Versions`, `buf breaking` and new-code lint steps compared the test merge, fixed when the run starts, with the base branch as fetched later. Anything that landed in between, such as a migration, was reported as removed by the pull request. They now compare with the commit the test merge was made from. Changing, removing or renaming a merged migration still fails, and a version clash with the current base branch is still reported.
+- Docs: none (contributor CI only; `server/docs/development/ci-cd.md` is updated)
+
+### Fixed: metric strips span the list, and a channel's layout warning is no longer cut
+
+- A metric strip (Connected, Needs attention, Pending and every other strip of numbers above a list) spans its column at every width, so it ends where the table under it ends; on a 1920 px screen a three-number strip stopped about 250 px short.
+- Notification channels: a channel whose message layout needs attention shows a short warning in the Status column ("Message layout uses old variables", "Message layout is not valid") with the full sentence in its tooltip; the edit dialog and the phone card keep the full sentence. The long sentence was cut mid-word in the table.
+- Docs: none (layout and wording of existing pages; no behaviour, request or API change)
+
+### Fixed: operating system readings become named, versioned components
+
+- A scanner's operating system reading ("Linux Kernel 5.14.0-570.22.1.el9_6.x86_64 on Rocky Linux
+  release 9.6", "Microsoft Windows Server 2019 Standard Build 17763", nmap's "Linux 4.15 - 5.8") was
+  stored as one opaque technology under Other, and its software was only the version-less operating
+  system CPE ("linux_kernel, version unknown", "No CPE match"). It is now split into the system and
+  the kernel, each with a CPE, an upstream version and the vendor build, in the new technology
+  category Operating systems. CPEs the scanner gives win over the text; the reading stays the
+  software's evidence.
+- Facts about one component from several sources are one technology: a row is matched to its
+  software by product, by CPE identity, by name (`linux_kernel` = "Linux Kernel") or by the reading
+  it came from; a row only a link kept for the same product is merged away. "Not in the latest
+  scan" now shows only when no source (the scan's technology set or a current software link) still
+  reports the technology.
+- An operating system build its vendor patches in place (a distribution kernel or distribution, a
+  Windows build without its update revision) is no longer matched against upstream CVE version
+  ranges: the Software tab marks it "Vendor build" (its CVEs come from the scanner's checks and the
+  vendor's advisories) instead of "No CPE match". An upstream kernel build and a Windows build with
+  its update revision are matched as before. Findings the matcher made earlier on such a build are
+  kept as they are, never closed by this change.
+- Migration `20261221073011_asset_technologies_operating_system` widens the technology category
+  check (added `NOT VALID`, no table scan, no data change); the API does not need to stop.
+- **Data change:** the background software link job runs again for every tenant (version 2): a stored
+  technology whose name is an operating system reading moves to category Operating systems and gets
+  its system and kernel software links. It only sets categories and adds links (no link is
+  deleted; a technology row only a version-less hint link kept is merged into the reading row). It
+  runs in batches of 500 rows per tenant, resumable.
+- Docs: server/docs/architecture/asset-technologies.md
+
+### Fixed: deleting a pentest campaign no longer deletes its findings
+
+- A pentest campaign that has any finding, whatever its status (draft, in review, false positive, duplicate), is now refused with a message to archive it instead. Before, those findings and their retests were deleted with the campaign.
+- The database enforces it: `findings.pentest_campaign_id` is now `ON DELETE NO ACTION` (checked at the end of the statement, so deleting an organization still removes its campaigns and findings together). Upgrade note: no API stop needed; two additive migrations (constraint added `NOT VALID`, then validated); no data changes.
+- Docs: none (behaviour fix; the delete endpoint already points to archiving)
+
+### Fixed: the pre-push lint no longer blames a branch for code that landed after it
+
+- `make precheck` and the pre-push hook ran the new-code lint against the base branch's tip. A pushed branch that is behind but merges cleanly is checked as it is, so lines the base changed since counted as the branch's new code. The lint now compares with the branch's merge base, as CI does with the test merge's own base.
+- Docs: none (contributor tooling only; `server/docs/development/ci-cd.md` is updated)
+
+### Fixed: Saved views no longer list the moved Scope tabs
+
+- Domain proof and Networks are no longer pages of their own (they moved to Settings > Scope and Attack surface > Discovery), so they leave the list of pages that keep saved views.
+- Docs: server/docs/architecture/saved-views.md
+
+### Fixed: scope settings and the scope check say what is really in force
+
+- Settings > Scope policy no longer shows a chosen approval count while scope changes apply at once. Outside Strict scan approval the row reads "Applies at once" with a link to Scan approval, and "Approvals a widening needs" reads "None: changes apply at once". Under Strict the count is offered as before.
+- The scope check no longer calls a target in neither list "Not in scope" or "Refused". It reads "Not decided" with what the organization's setting gives it: light checks only (the default), watched only, or full checks.
+- Texts that said a seed or a verified domain lets a scan run now say what the server does: only an active scope entry does. A verified domain is proof of control, never a grant.
+- Docs: https://docs.openctem.io/scanning/scope/
+
+### Fixed: SAML single sign-on appears on the sign-in page and counts for Require SSO
+
+- An organization whose single sign-on is SAML now gets a "Continue with single sign-on" button on its sign-in page, and email-first discovery routes its verified domains to it.
+- Require SSO accepts a SAML-only organization: an enabled SAML connection with an IdP entity id, SSO URL and certificate is a usable sign-in path. A disabled or incomplete connection is not listed.
+- The public providers list answers a SAML connection as provider "saml" with its address key; an unknown organization still answers an empty list at the same cost.
+- The console's SAML and identity provider forms now start new members as Viewer, the same default the server uses when none is given.
+- Docs: server/docs/architecture/saml-sso.md, server/docs/architecture/sso-authentication.md
+
+### Fixed: emerging threats no longer skip slow-committing feed events or miscount very large estates
+
+- The alert planner waits up to 15 minutes (was 2) for a missing event id, so events written by a long KEV or EPSS sync under load are no longer skipped. A gap that never commits is still skipped after that, and the run log now counts and names the skipped ids.
+- One alert holds up to 20,000 affected assets (was 5,000), confirmed and likely first, so host counts and growth stay right on large estates; an alert planned on the first 20,000 only is logged.
+- Docs: server/docs/architecture/emerging-threat-alerts.md
+
+### Fixed: emerging-threat alerts follow KEV removals, lower severity and lower EPSS at once
+
+- New vulnerability events `kev_removed`, `severity_down` and `epss_dropped` re-plan the open alerts of the vulnerability within a minute, so an alert drops its KEV mark and lowers its score and level when the facts do. They never open an alert and never send a message; they appear in the alert's history.
+- A CVE rejected by mistake and then published again emits `unrejected`, so the alerts its rejection closed reopen while hosts are affected.
+- Migrations `20261221085456_vuln_events_silent_kinds` (the event kind check, replaced NOT VALID) and `20261221085457_vuln_events_silent_kinds_validate` (validated without blocking writes). No data changes; the API does not need to stop.
+- Docs: server/docs/architecture/emerging-threat-alerts.md ("Silent events")
+
+### Fixed: emerging-threat alerts stay current and close with the true reason
+
+- An alert is planned again when a finding of its CVE or of one of its hosts is created or changes status, when one of its hosts is archived, restored or deleted, and at least every six hours for every open alert. Patched hosts, closed findings, KEV removals and lower EPSS now reach the alert's facts, score and host counts; a re-plan sends no message unless something new is urgent.
+- An alert with no affected host left closes as `fixed`, `asset_gone`, `out_of_scope` or `no_longer_matches`, by why its hosts left; before, every such close was `fixed`. Only `fixed` counts as a fix: the digest says "N closed (F fixed)", and the alert page shows the reason.
+- A closed alert keeps the hosts it held, so it still appears in the list and in a scoped member's digest.
+- Migration `20261221084003_threat_alert_reconcile`: one nullable column and three row triggers (findings: insert or status change of a finding with a CVE; assets: status change, delete). No data change; the API does not need to stop. Alerts closed earlier keep their `fixed` reason.
+- Docs: server/docs/architecture/emerging-threat-alerts.md ("Keeping alerts current"), server/docs/architecture/database-notes.md
+
+### Fixed: a retried Jira create finds its issue even where the create screen has no Labels
+
+- OpenCTEM marks each issue it creates so that a retry adopts it instead of opening a second one. The mark was searched by label only, and projects without Labels on the create screen get no label. Their issue description now ends with a short reference line, and the search looks for the label or that line. An issue is still adopted only when its hidden OpenCTEM marker names the same finding or task and connection.
+- Check warns when a mapping sends no labels (the match is weaker) and when it sends neither labels nor a description (a lost answer can open a second issue).
+- Docs: server/docs/architecture/ticketing-integration.md (duplicate-proof create)
+
+### Fixed: ticket field mapping shows one state per Jira field and checks the spec on screen
+
+- The editor checks the mapping on screen after every change, after a reload and after suggested rows are added. The field list and the problem list come from the same check, so a field shown as mapped is no longer reported as unmapped until **Check** is pressed. `POST /api/v1/integrations/ticket-mappings/{id}/verify` takes an optional unsaved `spec` in the body and returns `field_states` next to `issues`. Nothing is stored. The tracker metadata for these checks is reused for 30 seconds per tenant and mapping.
+- Every Jira field is in exactly one state: mapped (shows the source), set automatically (project, issue type, the title as summary, a Jira default such as "Jira default: Medium") or needs you (with a Map button).
+- A required field whose only source is above the data level is now an error (`required_minimized`) instead of a warning: Jira would get it empty and refuse the issue. The fixes are the description template (allowed at the summary level), sending more data (a confirm lists the extra values sent) or another source. Suggestions never pick a source above the data level.
+- The summary defaults to the finding or task title, cut to 255 characters at a word boundary. The "no summary row" note is gone.
+- Jira field names are trimmed and NFC-normalised for display and matching.
+- The mappings list: each card is one link to its editor with a visible Edit, and the status reads "Draft, not published", "Published v2" or "Published v1, changes not published".
+- Docs: https://github.com/openctemio/docs/blob/main/user-guide/connect-jira.md (field states and the data-level fixes, docs PR alongside)
+
+### Fixed: "Findings per ticket" counts only findings the reader may see
+
+- The ticket noise breakdown "Findings per ticket" counted every current member of a task issue and every finding link of an issue, including findings on program-only assets and pentest findings of a campaign the reader is not on. It now counts only findings that pass the same rules as every finding widget (data scope, pentest member rule, no branch-only finding, none on a deleted or program-only asset). An issue with no such finding is left out of "Findings per ticket" and "Tickets per team per week".
+- No migration.
+- Docs: server/docs/architecture/dashboards.md
+
+### Fixed: a Jira "False Positive" or "Risk Accepted" no longer counts as a fix
+
+- New Jira ticket mappings map each done status on its own, by its status id. Only a status whose name clearly means fixed ("Done", "Fixed", "Resolved") claims a fix. False Positive and Risk Accepted open a request that a second person approves, and a duplicate close only tells a person. A done status with an unclear name, such as "Closed", gets no rule until an administrator chooses what it means.
+- Moving an issue to a done status that the mapping does not name changes nothing in OpenCTEM and leaves one note on the issue.
+- Check now warns when a saved mapping counts every done status as a fix, when a done status has no rule, and when closing an issue would leave its resolution empty. Existing mappings keep working as saved: nothing changes until an administrator updates the mapping.
+- OpenCTEM states go to their own Jira statuses when the workflow has them: a verified fix never goes to a False Positive or Risk Accepted status.
+- Connections without a ticket mapping keep the built-in rules: a move to Done, Resolved or Closed in Jira still only claims a fix, and OpenCTEM verifies it with a retest or a reviewer before the finding closes. The inbound webhook dialog now says so and links to creating a ticket mapping.
+- Each time a move to a status with no rule leaves a note on the issue, the audit log records it with the integration, the issue, the status and the outcome.
+- Docs: server/docs/architecture/ticketing-integration.md (inbound status intents)
+
+### Fixed: a scan's jobs are created all at once, or not at all
+
+- Running a scan now stores every job of the run (and its step) in one
+  database transaction, in batches of up to 500 rows, instead of one insert
+  per job. A failure part-way no longer leaves a run with only some of its
+  jobs: the run holds none and ends failed with the reason. A workflow step's
+  jobs are stored the same way, per step.
+- The organization's scope exclusions are read once per run start instead of
+  once per job, so "Run now" on a large zoned or range scan answers faster.
+- Sensors are woken once per organization after the jobs are stored.
+- No migration; no operator action.
+- Docs: server/docs/architecture/job-dispatch.md
+
 ## v0.34.0 (2026-12-20)
 
 ### Upgrade notes

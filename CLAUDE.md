@@ -26,6 +26,9 @@ denies reading `.env` files; put personal settings in
 
 ## Rules that span both
 
+- Spec first: a feature or a behaviour change starts from an agreed spec in
+  `server/docs/specs/` (numbered requirements, acceptance scenarios), and its tests prove
+  each requirement. Rules and template: `server/docs/specs/README.md`.
 - Branches: PRs target `develop`; `main` is the release branch. Merge with a
   merge commit or squash, never "rebase and merge" for branches containing merges.
   `next` is the integration branch of the redesigned web console: only PRs of
