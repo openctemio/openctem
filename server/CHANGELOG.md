@@ -8,6 +8,121 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.35.1 (2026-12-22)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Fixed: saving ticket routing rules keeps every condition**: check the rules that were meant for one asset group and add the group again where it is missing; a rule saved in the console before this version has lost it. The earlier rules are in the audit log: open the events `integration.updated` of the connection and read the value before the change of `config.ticketing.routing`.
+
+#### Database migrations
+
+- Security: pull request comments on public repositories list only what the pull request adds (`ci-public-repository-posts.md`)
+- Security: findings of pull requests, forks and tags do not count while no default branch is known (`request-scopes-never-count.md`)
+
+#### API contract changes
+
+- Security: pull request comments on public repositories list only what the pull request adds (`ci-public-repository-posts.md`)
+- Changed: suspending an organization asks for a new code (`console-suspend-fresh-code.md`)
+- Security: only a person or an inventory source lowers an asset's exposure (`exposure-floor.md`)
+- Fixed: creating Jira tickets and the issue picker work on Jira Cloud again (`jira-search-address.md`)
+- Security: AI connections follow the permissions of the data they return (`mcp-permission-parity.md`)
+- Changed: re-enabling a member follows the organization's sign-in confirmation rule (`member-reactivate-step-up.md`)
+
+### Security: pull request comments on public repositories list only what the pull request adds
+
+- On a public repository, the pull request comment, the check with its annotations and the verdict in the job log give details only of problems the pull request adds. Other problems are a count and a link to the console. Private and internal repositories see what they saw before.
+- The job of a public repository is told which results are already decided, not how: its summary no longer names accepted risks.
+- The decision and the counts are the same, so no job changes its exit code.
+- A repository whose visibility is not known is treated as public. Azure Pipelines, CircleCI, Bitbucket and Jenkins do not state it in the job's token, so their job logs show the count and the link for older problems, also for private repositories, and say why.
+- When a GitHub repository becomes public, the older comments on its open pull requests are rewritten, up to 180 days back, as later runs are posted.
+- On GitLab, comments on merge requests posted before the project became public are usually not rewritten. Check them, and edit or delete them by hand. New comments are correct on GitHub and GitLab.
+- The code host keeps the edit history of a comment and the annotations of older checks. Neither can be undone from here.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Security: a secret from a pull request is raised when the request comes from the repository itself
+
+- A secret found on a pull or merge request becomes an organization finding with a "Rotate" task after the code host confirms that the changes come from the repository, not from a fork. The merge check judges it as a new secret in every case.
+- **For organizations without the GitHub App or a GitLab connection:** no "Rotate" task is opened from a pull request anymore. The secret stays on the pull request until a branch of the repository has it. Install the app or connect GitLab to keep the early task.
+- Docs: server/docs/rfcs/RFC-051-ci-runner-identity-and-gate.md
+
+### Security: Connected applications end with the membership
+
+- Removing or suspending a member, or leaving an organization, ends the applications that person connected there. After coming back they connect again. Their connections in other organizations stay.
+- Docs: server/docs/architecture/mcp-authorization.md
+
+### Security: image signatures are checked with cosign 3.1.7
+
+- The installer checks image signatures with cosign 3.1.7 (was 3.1.3), and our releases are signed and verified with the same version. cosign 3.1.6 fixes four advisories in how signatures are verified. The signatures of earlier releases still verify.
+- An installation that mirrors the cosign image must mirror `ghcr.io/sigstore/cosign/cosign:v3.1.7`, or keep its own with `OPENCTEM_COSIGN_IMAGE`.
+- Docs: server/docs/deployment/docker.md
+
+### Security: only a person or an inventory source lowers an asset's exposure
+
+- A scan, a CI run, an uploaded file or a feed that calls an asset not reachable from the internet no longer lowers the exposure the asset shows; it can still raise it. The claim is kept and listed under the asset's sources as "Cannot lower". Integrations and trusted collectors lower it as before, and a person's lock still wins.
+- A new DNS name that a scan calls not reachable starts with exposure `unknown` instead of `private`.
+- Docs: server/docs/rfcs/RFC-069-asset-attribute-reconciliation.md, server/docs/architecture/sensors.md
+
+### Security: AI connections follow the permissions of the data they return
+
+- `get_asset` returns its findings section, and `search_assets` accepts its `cve` filter, only with `findings:read`.
+- The `exec_summary` and `attack_narrative` prompts need `pentest:findings:read` as well as `pentest:campaigns:read`; `finding_writeup` adds a matching template only with `pentest:templates:read`.
+- A part you may not read says "no access" and never looks empty.
+- `check_scope` is not available while the organization has the scope module off.
+- Data scope, organization, campaign membership and the TLP limit applied before and still do. An API key limited to assets or campaigns that relied on this needs the findings permission added.
+- Docs: none (the documented permissions now hold)
+
+### Security: findings of pull requests, forks and tags do not count while no default branch is known
+
+- A finding seen only on a pull or merge request, a fork's run or a tag does not count for the organization, also when the repository's default branch is not known yet. The repository's own branches still count until it is known.
+- Findings that already count stay as they are. A secret on a branch of the repository is still raised at once.
+- Docs: server/docs/architecture/branch-only-findings.md
+
+### Security: scans keep a repository's package list on its default branch
+
+- A sensor's scan of another branch leaves the repository's package list as it is.
+- While nobody has named a repository's default branch, CI runs and sensor scans of its branches add packages to the list and remove none.
+- The result of the scan or upload says what was left out and why (`packages_not_recorded`, `packages_note`).
+- A report can name a repository's first default branch, but never replaces one that is already set.
+- Docs: server/docs/architecture/software-components.md
+
+### Changed: suspending an organization asks for a new code
+
+- Suspending an organization and lifting a suspension in the console now ask for a new authenticator code or security-key confirmation each time, like deleting an organization. The code entered for an earlier action no longer covers them.
+- Docs: server/docs/architecture/organization-suspension.md
+
+### Changed: re-enabling a member follows the organization's sign-in confirmation rule
+
+- Re-enabling a disabled member, or approving one who waits for approval, now follows the organization's rule for sensitive actions, like changing a member's role. The rule is off unless the organization turned it on, so nothing changes by default. Disabling a member stays one click.
+- Docs: server/docs/architecture/step-up-reauth.md
+
+### Changed: some old release tags are withdrawn
+
+- The tags `v0.1.6` to `v0.8.0`, `v0.9.6` and `v0.9.7` are withdrawn.
+- A database last migrated by v0.9.6 or v0.9.7 still upgrades as before: the list of the migrations those releases contained stays in `server/migrations/released.json`.
+- Docs: server/docs/development/migrations.md
+
+### Fixed: creating Jira tickets and the issue picker work on Jira Cloud again
+
+- Jira Cloud removed the issue search address the platform used (it answers 410), so no ticket could be created and the issue picker failed. The platform now uses the current search address and keeps the classic one for Jira Data Center, learning which one a site serves from its answers.
+- A create whose answer is lost is looked for by its marker for a few seconds before it is reported as failed, because the new search is not instantly consistent; the next attempt looks again before it creates anything.
+- The issue picker searches only the projects used for tickets.
+- When Jira refuses the look-up or the create, the person sees a plain sentence with what to do instead of "internal server error".
+- Docs: server/docs/architecture/ticketing-integration.md
+
+### Fixed: messages to a Teams Workflows webhook are no longer reported as failed
+
+- A Teams webhook made with Workflows answers "202 Accepted". The platform read this as a failure, showed the channel test as failed and could send the same message again. Any 2xx answer now counts as delivered.
+- Docs: none (the setup steps do not change)
+
+### Fixed: saving ticket routing rules keeps every condition
+
+- The Routing rules dialog of a Jira connection shows the **Asset groups** condition of a rule and keeps it when the rules are saved. Before, saving the dialog removed that condition, so the rule matched findings of every asset group and their tickets went to its project.
+- A condition that was not changed is stored back exactly as it was, including one written through the API as a single text value or one the dialog does not show.
+- **Upgrade note:** check the rules that were meant for one asset group and add the group again where it is missing; a rule saved in the console before this version has lost it. The earlier rules are in the audit log: open the events `integration.updated` of the connection and read the value before the change of `config.ticketing.routing`.
+- Docs: server/docs/how-to/configure-jira-ticketing.md
+
 ## v0.35.0 (2026-12-22)
 
 ### Upgrade notes
