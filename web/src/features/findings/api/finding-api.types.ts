@@ -469,6 +469,8 @@ export interface ApiFinding {
   has_data_flow?: boolean // Lightweight flag for list views
   /** Seen only on a branch that does not count as exposure (feature / MR branch). */
   branch_only?: boolean
+  /** The finding's asset is out of scope: left out of lists and counts by default. */
+  asset_out_of_scope?: boolean
   data_flow?: ApiDataFlow // Full data when fetching single finding
 
   // Secret-specific fields
@@ -825,6 +827,8 @@ export interface FindingApiFilters {
   pending_approval?: boolean
   /** Informational findings (info and none) only, or (false) none of them. Sent as `informational`. */
   informational?: boolean
+  /** Findings on out-of-scope assets: left out unless `only` or `include`. */
+  out_of_scope?: 'only' | 'include'
   /** Accepted risks that lapse by then (`P30D` = 30 days ahead). Sent as `acceptance_expires_at_lte`. */
   acceptance_expires_at_lte?: string
   /** The state lens: open | fixed | dispositioned | closed | all (research 24, C2). Sent as `state`. */

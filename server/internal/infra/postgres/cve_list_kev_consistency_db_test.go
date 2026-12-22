@@ -162,7 +162,7 @@ func TestCVEListKEVConsistency_DB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+		w, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 		if err != nil {
 			t.Fatal(err)
 		}

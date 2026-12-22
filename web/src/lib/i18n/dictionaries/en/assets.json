@@ -492,6 +492,8 @@
   "assets.findings.emptyHint": "This asset has no security findings.",
   "assets.findings.firstSeen": "First seen {date}",
   "assets.findings.loadFailed": "Could not load findings",
+  "assets.findings.outOfScopeNote": "Findings are kept, but not counted.",
+  "assets.findings.outOfScopeTitle": "Asset out of scope",
   "assets.findings.remediation": "Remediation:",
   "assets.findings.status.accepted": "Accepted",
   "assets.findings.status.false_positive": "False positive",
