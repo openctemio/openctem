@@ -154,6 +154,7 @@ var stepUpMovedRoutes = []string{
 	"POST /api/v1/tenants/acme/invitations",
 	"POST /api/v1/tenants/acme/users",
 	"PATCH /api/v1/tenants/acme/members/{id}",
+	"POST /api/v1/tenants/acme/members/{id}/reactivate",
 	"POST /api/v1/roles",
 	"PUT /api/v1/roles/{id}",
 	"DELETE /api/v1/roles/{id}",
