@@ -39,6 +39,10 @@ something that was not checked.
 4. **Refused ticket** (R2, R4): given a refusal after the last ticket, then Needs attention and the
    field is named; given a ticket created after it, then the problem is no longer counted.
 5. **Changes from Jira off but messages arrive** (R1): then the line says so and offers Turn on.
+   - Given no default project, then the rights line says that a project must be chosen first, with a neutral
+     sign: the connection test proves the login only.
+   - Given a right name the console does not know, then it is left out, and the line still says that a right
+     is missing.
 6. **Nothing yet** (R1): given no ticket so far, then Last ticket says "None yet" with a neutral sign.
 7. **Check now** (R5): then the button is busy, lines keep their place, the time changes, and a second
    press does nothing.
@@ -70,6 +74,17 @@ something that was not checked.
 `GET /api/v1/integrations/{id}/ticketing-status`: `state`, `checked_at`, `lines[]` (`id`, `result` of good,
 problem, not_checked, none or off, `code`, `params`), `last_ticket`, `last_problem`, `projects[]`. The words are the
 console's, from the codes.
+
+Where each line comes from:
+
+| Line | Source |
+|---|---|
+| Login | the stored result of the connection test: connected, or its failure code (login refused, not reached, and the others) |
+| Rights | the same result: connected with `INTEGRATION_MISSING_RIGHTS` and the names of the rights |
+| Finding moves, ticket follows | the connection's stored switches |
+| Ticket moves, finding follows | the stored switch and the reading state |
+| Last ticket | the newest link the platform created on the connection |
+| Last problem | the stored create refusal of each kind, and the creates held after a failure |
 
 ## Out of scope
 
