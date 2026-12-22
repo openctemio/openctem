@@ -676,7 +676,19 @@ func TestAssistant_ReopenAfterADroppedConnection(t *testing.T) {
 		t.Fatalf("reopened: %.600s", body)
 	}
 	r.model.script(answerWith("ok"))
-	if a, _ := r.ask("member", conv, "again"); a.Status != "complete" {
-		t.Fatalf("the next question: %+v", a)
+	// The stopped answer is stored a moment before its run lets go.
+	var status int
+	for range 30 {
+		var events []streamEvent
+		if status, events = r.stream(context.Background(), "member", conv, "again"); status == http.StatusOK {
+			if !strings.Contains(fmt.Sprint(events), `"status":"complete"`) {
+				t.Errorf("the next question: %+v", events)
+			}
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if status != http.StatusOK {
+		t.Fatalf("asking again answers %d", status)
 	}
 }
