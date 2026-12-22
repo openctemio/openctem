@@ -85,7 +85,13 @@ type Run struct {
 	// job reported (its provider signs none) never matches a break-glass.
 	CommitVerified bool
 	// BaseRef is the pull request's base branch (Claims.BaseRef).
-	BaseRef         string
+	BaseRef string
+	// Visibility is the repository's visibility when the job ran
+	// (Claims.Visibility), "" when unknown.
+	Visibility string
+	// Repost: the run was posted before and is posted again only to rewrite
+	// its comment, because the repository became public.
+	Repost          bool
 	PullRequest     string
 	DefaultBranch   string
 	IsDefaultBranch bool
@@ -248,6 +254,7 @@ func (f RunFinding) IsVulnerability() bool {
 // Decoration states: posting a run's verdict to the code host (RFC-077).
 const (
 	DecorationPending = "pending"
+	DecorationPosting = "posting"
 	DecorationPosted  = "posted"
 	DecorationSkipped = "skipped"
 	DecorationFailed  = "failed"
