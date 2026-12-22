@@ -159,13 +159,13 @@ describe('EmergingThreatsList', () => {
     expect(screen.getByText('Exploit chance 0.6%')).toBeInTheDocument()
   })
 
-  it('the affected column counts hosts in words, likely on its own, zeros left out', async () => {
+  it('the affected column says the surest hosts in words and the rest as one figure', async () => {
     renderList()
     await screen.findByText('CVE-2026-1000')
     const cells = document.querySelectorAll('[data-slot="affected-cell"]')
     expect(cells).toHaveLength(2)
     // 3 confirmed, 1 likely, 2 possible, 1 internet-facing, 1 crown jewel.
-    expect(cells[0].textContent).toBe('3 hosts confirmed+1 likely+2 possibly affected11')
+    expect(cells[0].textContent).toBe('3 hosts confirmed+3 not certain11')
     // The second row: 0 confirmed, 4 possible, nothing else.
     expect(cells[1].textContent).toBe('4 hosts possibly affected')
     const label = cells[1].getAttribute('aria-label') ?? ''

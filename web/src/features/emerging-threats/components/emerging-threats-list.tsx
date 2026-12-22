@@ -296,6 +296,7 @@ export function EmergingThreatsList() {
       {
         id: 'level',
         header: t('emergingThreats.col.level'),
+        meta: { cardFigure: true },
         cell: ({ row }) => <LevelBadge level={row.original.level} />,
       },
       {
@@ -323,6 +324,8 @@ export function EmergingThreatsList() {
       {
         id: 'affected',
         header: t('emergingThreats.col.affected'),
+        // A phone card shows what to do and where first.
+        meta: { cardFigure: true },
         cell: ({ row }) => (
           <AffectedCell
             confirmed={row.original.confirmed_hosts}
@@ -338,7 +341,7 @@ export function EmergingThreatsList() {
         header: t('emergingThreats.col.state'),
         // A 768 screen (frame about 650) keeps the threat, level, exploit
         // and hosts; the state is in the row menu and on the threat's page.
-        meta: { dropOrder: 3 },
+        meta: { kind: 'status', dropOrder: 3 },
         cell: ({ row }) => <StateBadge state={row.original.state} />,
       },
       {
@@ -353,18 +356,19 @@ export function EmergingThreatsList() {
         // Since when the organization knows: the date of the first match.
         id: 'since',
         header: t('emergingThreats.col.since'),
-        meta: { dropOrder: 5 },
+        meta: { kind: 'date', dropOrder: 5 },
         cell: ({ row }) => <DateCell at={row.original.created_at} />,
       },
       {
         id: 'reason',
         header: t('emergingThreats.col.reason'),
+        meta: { cardFigure: true },
         cell: ({ row }) => <CloseReason alert={row.original} />,
       },
       {
         id: 'closed',
         header: t('emergingThreats.col.closed'),
-        meta: { dropOrder: 6 },
+        meta: { kind: 'date', dropOrder: 6 },
         cell: ({ row }) => <DateCell at={row.original.closed_at} />,
       },
       {

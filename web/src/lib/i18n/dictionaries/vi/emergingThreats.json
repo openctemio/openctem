@@ -24,6 +24,7 @@
   "emergingThreats.affected.first.possibleOne": "{n} máy chủ có thể bị ảnh hưởng",
   "emergingThreats.affected.more.likely": "+{n} nhiều khả năng",
   "emergingThreats.affected.more.possible": "+{n} có thể bị ảnh hưởng",
+  "emergingThreats.affected.more.unsure": "+{n} chưa chắc",
   "emergingThreats.affected.summary": "Máy chủ bị ảnh hưởng: {confirmed} đã xác nhận, {likely} nhiều khả năng, {possible} có thể bị ảnh hưởng (chưa rõ phiên bản), {internet} hướng ra Internet, {critical} trọng yếu (critical). Một máy chủ mở nhiều cổng được tính là một.",
   "emergingThreats.assets.asset": "Máy chủ",
   "emergingThreats.assets.confirmed": "Đã xác nhận bị ảnh hưởng",

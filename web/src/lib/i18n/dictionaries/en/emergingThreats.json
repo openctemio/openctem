@@ -24,6 +24,7 @@
   "emergingThreats.affected.first.possibleOne": "{n} host possibly affected",
   "emergingThreats.affected.more.likely": "+{n} likely",
   "emergingThreats.affected.more.possible": "+{n} possibly affected",
+  "emergingThreats.affected.more.unsure": "+{n} not certain",
   "emergingThreats.affected.summary": "Affected hosts: {confirmed} confirmed, {likely} likely, {possible} possibly affected (version unknown), {internet} internet-facing, {critical} crown jewels (critical). A host that serves several ports is one host.",
   "emergingThreats.assets.asset": "Host",
   "emergingThreats.assets.confirmed": "Confirmed affected",

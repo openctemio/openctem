@@ -452,7 +452,9 @@ export function AffectedCell({
     internet,
     critical,
   })
-  const tiers = hostTierParts(t, { confirmed, likely, possible })
+  // The strongest tier in words; two weaker ones share one short figure, so the
+  // cell stays on one line in a full table.
+  const [first, ...weaker] = hostTierParts(t, { confirmed, likely, possible })
   return (
     <span
       className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm tabular-nums"
@@ -460,20 +462,30 @@ export function AffectedCell({
       aria-label={full}
       data-slot="affected-cell"
     >
-      {tiers.map((p, i) => (
+      {first && (
         <span
-          key={p.tier}
           aria-hidden
-          data-tier={p.tier}
+          data-tier={first.tier}
           className={
-            i === 0 && p.tier === 'confirmed'
+            first.tier === 'confirmed'
               ? 'whitespace-nowrap font-medium'
               : 'whitespace-nowrap text-muted-foreground'
           }
         >
-          {p.text}
+          {first.text}
         </span>
-      ))}
+      )}
+      {weaker.length > 0 && (
+        <span
+          aria-hidden
+          data-tier={weaker.length === 1 ? weaker[0].tier : undefined}
+          className="whitespace-nowrap text-muted-foreground"
+        >
+          {weaker.length === 1
+            ? weaker[0].text
+            : t('emergingThreats.affected.more.unsure', undefined, { n: likely + possible })}
+        </span>
+      )}
       {internet > 0 && (
         <span aria-hidden className="inline-flex items-center gap-1">
           <Globe className="size-3.5 text-muted-foreground" />
