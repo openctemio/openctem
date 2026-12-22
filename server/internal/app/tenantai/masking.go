@@ -141,7 +141,7 @@ func (s *MaskingService) GetMasking(ctx context.Context, tenantID string) (Maski
 	if err != nil {
 		return MaskingView{}, err
 	}
-	return maskingView(p), nil
+	return s.view(ctx, tid, p)
 }
 
 // SaveMasking replaces the organization's policy and audits the change.
@@ -181,7 +181,8 @@ func (s *MaskingService) SaveMasking(ctx context.Context, tenantID string, in Ma
 		WithMessage(msg).
 		WithSeverity(audit.SeverityHigh)
 	s.logAudit(ctx, actx, event)
-	return maskingView(next), nil
+	next.Connections = cur.Connections
+	return s.view(ctx, tid, next)
 }
 
 func classNames(cs []tenant.AIMaskClass) string {
@@ -203,7 +204,7 @@ type PreviewInput struct {
 }
 
 // PreviewMasking builds the bundle the AI would get for one finding, with a
-// throwaway key, and returns it masked. No real value leaves this call.
+// throwaway key, and returns it masked, as the connection in use would get it.
 func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, actx auditapp.AuditContext) (MaskingPreview, error) {
 	if s.findings == nil || s.bundles == nil {
 		return MaskingPreview{}, ErrPreviewUnavailable
@@ -237,7 +238,15 @@ func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, ac
 	if _, err := rand.Read(key); err != nil {
 		return MaskingPreview{}, fmt.Errorf("masking key: %w", err)
 	}
-	bin, err := s.bundleInput(ctx, tid, f, ceiling, policy, key)
+	conn, err := s.connection(ctx, tid)
+	if err != nil {
+		return MaskingPreview{}, err
+	}
+	// The preview shows what the connection in use gets, but never a secret,
+	// whether or not secret values are sent.
+	masker := policy.MaskerPolicyFor(conn)
+	masker.RealSecrets = false
+	bin, err := s.bundleInput(ctx, tid, f, ceiling, masker, key)
 	if err != nil {
 		return MaskingPreview{}, err
 	}
@@ -271,18 +280,20 @@ func (s *MaskingService) logAudit(ctx context.Context, actx auditapp.AuditContex
 
 // BundleInput assembles the bundle builder's input for a finding under the
 // organization's masking policy: its asset and the organization's name as
-// seeded identifiers. The preview and the built-in executor use the same
-// input, so the preview shows exactly what a run sends.
+// seeded identifiers. conn is the connection the caller is about to use: the
+// masking is that connection's (real_data.go), and an unknown one is masked.
+// The preview and the built-in executor use the same input, so the preview
+// shows what a run sends.
 func (s *MaskingService) BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error) {
 	policy, err := s.repo.GetMasking(ctx, tenantID)
 	if err != nil {
 		return aibundle.Input{}, err
 	}
-	return s.bundleInput(ctx, tenantID, f, ceiling, policy, runKey)
+	return s.bundleInput(ctx, tenantID, f, ceiling, policy.MaskerPolicyFor(conn), runKey)
 }
 
-func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, policy tenant.AIMaskingPolicy, key []byte) (aibundle.Input, error) {
-	bin := aibundle.Input{TenantID: tid, Finding: f, Ceiling: ceiling, Policy: policy.MaskerPolicy(), RunKey: key}
+func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, policy aimask.Policy, key []byte) (aibundle.Input, error) {
+	bin := aibundle.Input{TenantID: tid, Finding: f, Ceiling: ceiling, Policy: policy, RunKey: key}
 	// The organization's and the asset's names are seeded identifiers the
 	// masker replaces wherever they appear. Without them the text would go out
 	// with those names readable, so a failed lookup stops the run (fail closed).

@@ -688,7 +688,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// organization's names are pseudonymised under its masking policy before
 	// anything leaves for the provider. A failed policy or name lookup stops
 	// the request (fail closed) and the queue retries it.
-	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling, tenant.AIConnection{})
+	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection())
 	if err != nil {
 		s.logger.Error("AI triage: masking unavailable", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)
@@ -783,7 +783,8 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	if err != nil {
 		// SECURITY: Log detailed error internally, store a fixed code.
 		// Log first 500 chars of content for debugging (truncate for safety)
-		contentPreview := llmResp.Content
+		// and take out any secret value the model was given.
+		contentPreview, _ := masker.Unmasker().Unmask(llmResp.Content)
 		if len(contentPreview) > 500 {
 			contentPreview = contentPreview[:500] + "...[truncated]"
 		}
@@ -1562,7 +1563,7 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		// A secret finding's description can quote the credential; mask it
 		// before it leaves for the model provider.
 		desc := f.Description()
-		if carriesSecret(f) {
+		if carriesSecret(f) && !m.Policy().RealSecrets {
 			desc = safetext.RedactSecrets(desc)
 		}
 		fmt.Fprintf(&b, "- **Description**: %s\n", masked(desc))

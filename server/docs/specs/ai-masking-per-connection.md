@@ -141,4 +141,10 @@ let one connection have the real data, and every other connection keeps masking.
 
 | Requirement | Test |
 |---|---|
-| | written before the code, listed with it |
+| R1, R3, R7, R10 | `pkg/domain/tenant`: `TestAIMaskingPolicy_RealDataPerConnection`, `TestAISettings_Connection` |
+| R2, R4, R5, R8 | `internal/app/tenantai`: `TestRealData_TwoChoicesForTheOwnConnection`, `TestRealData_Refusals` |
+| R5, R6, R11, R12 | `pkg/aimask`: `TestReal_*` |
+| R4, R7, R8, R9 | `internal/infra/http/routes`: `TestAIRealDataRoutes_DB`, `TestStepUpRoutes*` |
+| R10 | `TestAITriage_MasksForTheConnectionInUse`, `TestAIExecutor_RealDataForTheOwnModel_DB`, `TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB`, `TestRealData_BoundToTheConnectionInHand` |
+| R11 | `TestAITriage_RepeatedSecretIsRemoved`, `TestAIExecutor_RealDataForTheOwnModel_DB` |
+| R8, scenario 18 | with the assistant, whichever of the two lands second |

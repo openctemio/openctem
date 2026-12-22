@@ -128,8 +128,11 @@ type Masker struct {
 	classes map[string]Class  // token -> class
 	seeds   []seed
 	secrets []secretInfo
-	cidrs   map[string]netip.Prefix // token -> prefix (for membership facts)
-	ips     map[string]netip.Addr   // token -> address
+	// sent are the secret values given to the model (policy RealSecrets), in
+	// memory only.
+	sent  []string
+	cidrs map[string]netip.Prefix // token -> prefix (for membership facts)
+	ips   map[string]netip.Addr   // token -> address
 }
 
 // New returns a masker for one run. runKey is 32 random bytes made for the
@@ -260,10 +263,16 @@ func (m *Masker) token(c Class, prefix, value string) string {
 	return t
 }
 
-// secretToken records a secret's type and length and returns SECRET_<n>.
-// The value is not kept anywhere.
-func (m *Masker) secretToken(kind string, length int) string {
-	m.secrets = append(m.secrets, secretInfo{kind: kind, length: length})
+// secretToken records a secret's type and length and returns SECRET_<n>. The
+// value is not kept anywhere, unless the policy sends secrets: then it is
+// returned as it is and kept in memory, so that it can be taken out of the
+// answer (Unmasker.Unmask).
+func (m *Masker) secretToken(kind, value string) string {
+	if m.policy.Real && m.policy.RealSecrets {
+		m.sent = append(m.sent, secretParts(kind, value)...)
+		return value
+	}
+	m.secrets = append(m.secrets, secretInfo{kind: kind, length: len(value)})
 	return fmt.Sprintf("SECRET_%d", len(m.secrets))
 }
 

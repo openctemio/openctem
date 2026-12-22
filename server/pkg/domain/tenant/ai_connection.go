@@ -69,11 +69,24 @@ type AIRealData struct {
 	Secrets bool
 }
 
-// RealData is what the policy allows the connection.
-func (p AIMaskingPolicy) RealData(c AIConnection) AIRealData { return AIRealData{} }
+// RealData is what the policy allows the connection. The permission counts
+// only for the provider and address it was given for.
+func (p AIMaskingPolicy) RealData(c AIConnection) AIRealData {
+	g, ok := p.Connections[c.ID]
+	if !ok || !c.MayHaveRealData() || g.Provider != c.Provider || g.BaseURL != c.BaseURL {
+		return AIRealData{}
+	}
+	return AIRealData{Allowed: true, Secrets: g.Secrets}
+}
 
-// MaskerPolicyFor is the masker's policy for the connection.
-func (p AIMaskingPolicy) MaskerPolicyFor(c AIConnection) aimask.Policy { return p.MaskerPolicy() }
+// MaskerPolicyFor is the masker's policy for the connection: the
+// organization's masked classes, unless it may have real data.
+func (p AIMaskingPolicy) MaskerPolicyFor(c AIConnection) aimask.Policy {
+	if r := p.RealData(c); r.Allowed {
+		return aimask.RealPolicy(r.Secrets)
+	}
+	return p.MaskerPolicy()
+}
 
 // ErrAIConnectionChanged: the connection is not the one the person confirmed.
 var ErrAIConnectionChanged = fmt.Errorf("%w: the AI connection changed; reload and confirm again", shared.ErrConflict)

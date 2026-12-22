@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -67,6 +68,35 @@ type AIMaskingResponse struct {
 	MaxTerms  int        `json:"max_terms"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 	UpdatedBy string     `json:"updated_by,omitempty"`
+	// Connection is where the organization's AI requests go now.
+	Connection AIMaskingConnection `json:"connection"`
+}
+
+// AIMaskingConnection is the AI connection in use and what it may get beyond
+// masked data. Real data can only be allowed for the organization's own
+// OpenAI-compatible model.
+type AIMaskingConnection struct {
+	// ID: platform, own, or empty while AI is off.
+	ID       string `json:"id"`
+	Provider string `json:"provider,omitempty"`
+	BaseURL  string `json:"base_url,omitempty"`
+	// MayHaveRealData: real data can be allowed for this connection.
+	MayHaveRealData bool `json:"may_have_real_data"`
+	// RealData: names, addresses and code are sent as they are.
+	RealData bool `json:"real_data"`
+	// RealSecrets: secret values are sent too.
+	RealSecrets bool       `json:"real_secrets"`
+	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
+	UpdatedBy   string     `json:"updated_by,omitempty"`
+}
+
+// AllowAIRealDataRequest names the connection the person confirmed.
+type AllowAIRealDataRequest struct {
+	Provider string `json:"provider" validate:"required,max=64"`
+	BaseURL  string `json:"base_url" validate:"required,max=512"`
+	// UnderOurControl confirms that the model runs under the organization's
+	// control and passes nothing on.
+	UnderOurControl bool `json:"under_our_control"`
 }
 
 // UpdateAIMaskingRequest replaces the policy.
@@ -110,6 +140,12 @@ func toAIMaskingResponse(v tenantai.MaskingView) AIMaskingResponse {
 	for _, c := range v.Classes {
 		out.Classes = append(out.Classes, AIMaskingClassState{Class: c.Class, Masked: c.Masked})
 	}
+	c := v.Connection
+	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, MayHaveRealData: c.MayHaveRealData,
+		RealData: c.Allowed, RealSecrets: c.Secrets}
+	if c.Grant != nil {
+		out.Connection.UpdatedAt, out.Connection.UpdatedBy = c.Grant.UpdatedAt, c.Grant.UpdatedBy
+	}
 	return out
 }
 
@@ -134,6 +170,12 @@ func (h *AIMaskingHandler) fail(w http.ResponseWriter, err error) {
 			"Nothing of this finding may be sent under this data class.").WriteJSON(w)
 	case errors.Is(err, tenantai.ErrPreviewUnavailable):
 		apierror.ServiceUnavailable("The preview is not available on this server.").WriteJSON(w)
+	case errors.Is(err, tenant.ErrAIConnectionChanged):
+		apierror.Conflict("The AI connection changed. Reload the page and confirm again.").WriteJSON(w)
+	case errors.Is(err, tenantai.ErrRealDataFirst):
+		apierror.Conflict("Turn on real data first.").WriteJSON(w)
+	case errors.Is(err, tenantai.ErrRealDataUnavailable):
+		apierror.ServiceUnavailable("This setting is not available on this server.").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Finding").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
@@ -248,4 +290,94 @@ func (h *AIMaskingHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		out.Placeholders = append(out.Placeholders, AIMaskingPlaceholder{Token: ph.Token, Class: string(ph.Class)})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// AllowRealData handles POST /api/v1/organization/settings/ai/masking/real-data
+// @Summary      Send real data to the organization's own AI model
+// @Description  Lets the organization's own OpenAI-compatible model get names, addresses, people and code from findings as they are; secret values stay masked. The body names the provider and address the person confirmed: when the saved ones differ, 409. Never offered for the platform's model, a named hosted provider or AI workers. Changing the source, provider or address ends it. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
+// @Tags         Tenants
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body body AllowAIRealDataRequest true "Confirmed connection"
+// @Success      200  {object}  AIMaskingResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Router       /organization/settings/ai/masking/real-data [post]
+func (h *AIMaskingHandler) AllowRealData(w http.ResponseWriter, r *http.Request) {
+	h.allowReal(w, r, h.store.AllowRealData)
+}
+
+// AllowRealSecrets handles POST /api/v1/organization/settings/ai/masking/real-data/secrets
+// @Summary      Send secret values to the organization's own AI model too
+// @Description  A second choice, possible only while real data is on: passwords, keys and tokens found in findings are sent as they are. A value the model repeats is removed from every answer, comment, stored result and log line. Same gates as real data.
+// @Tags         Tenants
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body body AllowAIRealDataRequest true "Confirmed connection"
+// @Success      200  {object}  AIMaskingResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Router       /organization/settings/ai/masking/real-data/secrets [post]
+func (h *AIMaskingHandler) AllowRealSecrets(w http.ResponseWriter, r *http.Request) {
+	h.allowReal(w, r, h.store.AllowRealSecrets)
+}
+
+func (h *AIMaskingHandler) allowReal(w http.ResponseWriter, r *http.Request,
+	allow func(context.Context, string, tenantai.RealDataInput, auditapp.AuditContext) (tenantai.MaskingView, error)) {
+	tenantID := middleware.GetTenantID(r.Context())
+	if tenantID == "" {
+		apierror.BadRequest("Tenant context required").WriteJSON(w)
+		return
+	}
+	req, ok := decodeAIMaskingJSON[AllowAIRealDataRequest](w, r, h.validator, 4<<10)
+	if !ok {
+		return
+	}
+	v, err := allow(r.Context(), tenantID,
+		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, UnderOurControl: req.UnderOurControl}, h.actx(r))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAIMaskingResponse(v))
+}
+
+// StopRealData handles DELETE /api/v1/organization/settings/ai/masking/real-data
+// @Summary      Mask what the organization's own AI model gets again
+// @Description  Turns real data and secret values off from the next model call on. One click, no recent sign-in. Owners and administrators; audited.
+// @Tags         Tenants
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  AIMaskingResponse
+// @Router       /organization/settings/ai/masking/real-data [delete]
+func (h *AIMaskingHandler) StopRealData(w http.ResponseWriter, r *http.Request) {
+	h.stopReal(w, r, false)
+}
+
+// StopRealSecrets handles DELETE /api/v1/organization/settings/ai/masking/real-data/secrets
+// @Summary      Stop sending secret values to the organization's own AI model
+// @Description  Real data stays on; secret values are masked from the next model call on. One click, no recent sign-in. Owners and administrators; audited.
+// @Tags         Tenants
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  AIMaskingResponse
+// @Router       /organization/settings/ai/masking/real-data/secrets [delete]
+func (h *AIMaskingHandler) StopRealSecrets(w http.ResponseWriter, r *http.Request) {
+	h.stopReal(w, r, true)
+}
+
+func (h *AIMaskingHandler) stopReal(w http.ResponseWriter, r *http.Request, secretsOnly bool) {
+	tenantID := middleware.GetTenantID(r.Context())
+	if tenantID == "" {
+		apierror.BadRequest("Tenant context required").WriteJSON(w)
+		return
+	}
+	v, err := h.store.StopRealData(r.Context(), tenantID, secretsOnly, h.actx(r))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAIMaskingResponse(v))
 }

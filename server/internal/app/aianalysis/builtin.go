@@ -378,7 +378,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret}
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker()}
 	actions, cited, err := e.apply(ctx, p, run, finding, kind, in, prep.uc)
 	if err != nil {
 		return actions, err
@@ -437,7 +437,14 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, tenant.AIConnection{}, key)
+	// Masking is the setting of the connection the bundle goes to: the one of
+	// the settings read above, which the provider is built from, or the AI
+	// workers.
+	conn := settings.Connection()
+	if executor != aidom.ExecutorBuiltin {
+		conn = tenant.AIWorkerConnection()
+	}
+	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, conn, key)
 	if err != nil {
 		return nil, err
 	}
@@ -469,8 +476,8 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	for _, f := range bundle.FieldsWithheld {
 		run.FieldsWithheld = append(run.FieldsWithheld, string(f))
 	}
-	// The mapping stays on the platform; result handling reads it back
-	// through the store, the same path a worker's result takes.
+	// The mapping stays on the platform: a worker's result is read back
+	// through the store.
 	if err := e.maps.Save(ctx, run.TenantID, run.ID, key, bundle.Masker.Snapshot()); err != nil {
 		return nil, err
 	}
@@ -533,6 +540,10 @@ type applyInput struct {
 	knowledgeRefs []string
 	ret           *retrieval
 	seenVersion   *int64
+	// unmasker is the live masker's, for a run in this process: it also
+	// removes secret values the model was given, which the stored mapping
+	// never holds (nil: read the stored mapping; a worker gets no secrets).
+	unmasker *aimask.Unmasker
 	// provenance adds what only the caller knows (the worker, the result).
 	provenance func(aidom.Provenance) aidom.Provenance
 }
@@ -566,11 +577,14 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if err != nil {
 		return nil, nil, failed(RunErrInvalidOutput)
 	}
-	_, snap, err := e.maps.Load(ctx, run.TenantID, run.ID)
-	if err != nil {
-		return nil, nil, err
+	unm := in.unmasker
+	if unm == nil {
+		_, snap, err := e.maps.Load(ctx, run.TenantID, run.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		unm = aimask.NewUnmasker(snap)
 	}
-	unm := aimask.NewUnmasker(snap)
 	known := make(map[string]bool, len(run.FieldsSent))
 	for _, f := range run.FieldsSent {
 		known["bundle:"+f] = true
