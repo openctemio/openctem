@@ -214,13 +214,30 @@ func (r *TenantRepository) UpdateSettingsSection(
 	return &tenant.SettingsConflictError{Section: section, ETag: tenant.SectionETag(cur), Current: cur}
 }
 
-// Delete removes a tenant.
+// Delete removes a tenant. It takes the organization's lock first, so no
+// worker is in the middle of its assets (organization_delete_lock.go). A
+// deadlock with anything else changed nothing and is tried again once.
 func (r *TenantRepository) Delete(ctx context.Context, id shared.ID) error {
+	err := r.deleteOnce(ctx, id)
+	if isDeadlockError(err) {
+		err = r.deleteOnce(ctx, id)
+	}
+	return err
+}
+
+func (r *TenantRepository) deleteOnce(ctx context.Context, id shared.ID) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("failed to delete tenant: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if err := lockOrganizationForDelete(ctx, tx, id.String()); err != nil {
+		return err
+	}
+	if err := clearOrganizationQueues(ctx, tx, id.String()); err != nil {
+		return err
+	}
 
 	// Tables without a foreign key to tenants do not cascade: erase them here,
 	// in the same transaction, so a deleted organization leaves nothing behind.
