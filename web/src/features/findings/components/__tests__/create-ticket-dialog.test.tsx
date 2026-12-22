@@ -3,7 +3,7 @@
  * ticket goes and what is sent, and creates it in one press.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ApiClientError } from '@/lib/api/error-handler'
@@ -182,7 +182,7 @@ describe('CreateTicketDialog', () => {
 
   it('stays open with its values when Jira refuses', async () => {
     const user = userEvent.setup()
-    m.create.mockRejectedValue(new ApiClientError('Jira refused Severity.', 'BAD_REQUEST', 400))
+    m.create.mockRejectedValue(new ApiClientError('Jira refused Severity.', 'BAD_GATEWAY', 502))
     show()
     await user.click(submit())
     expect(await screen.findByRole('alert')).toHaveTextContent('Jira refused Severity.')
@@ -212,8 +212,7 @@ describe('CreateTicketDialog', () => {
     expect(screen.getByText('Could not load where this ticket goes.')).toBeInTheDocument()
   })
 
-  it('closes and forgets the choice when it is opened again', async () => {
-    await waitFor(() => expect(true).toBe(true))
+  it('asks for nothing while it is closed', () => {
     const { rerender } = show()
     rerender(<CreateTicketDialog findingId="f1" open={false} onOpenChange={() => {}} />)
     expect(m.picked).toHaveBeenLastCalledWith('f1', false, undefined)
