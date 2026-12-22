@@ -47,6 +47,20 @@ func toVia(v vialabel.View) *ViaResponse {
 	return out
 }
 
+// ownVia is the label of a record this request has just created: that of its
+// own credential, nil for a person's session.
+func ownVia(r *http.Request) *ViaResponse {
+	l, ok := vialabel.From(r.Context())
+	if !ok {
+		return nil
+	}
+	out := &ViaResponse{Kind: string(l.Kind), Name: l.Name, Publisher: l.Publisher, Verified: &l.Verified, Suggested: l.Suggested}
+	if l.PersonID != nil {
+		out.Person = &ViaPerson{ID: l.PersonID.String()}
+	}
+	return out
+}
+
 // viasOf reads the labels of a page of records. An error must fail the
 // request: a record shown without its label would pass for a person's.
 func viasOf(ctx context.Context, r vialabel.Reader, tenantID string, record vialabel.Record, ids []shared.ID) (map[shared.ID]*ViaResponse, error) {
