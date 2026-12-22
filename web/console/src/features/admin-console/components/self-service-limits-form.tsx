@@ -9,7 +9,13 @@ import { Input } from '@/components/ui/input'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsBlock, SettingsRow, SettingsSaveBar, SettingsSection } from '@/features/shared'
 import { useLimitKeyLabel } from '@/features/limits/components/limits-usage-table'
-import { LIMIT_KEYS, parseLimit, UNLIMITED, type LimitKey } from '@/features/limits/lib/limit-keys'
+import {
+  LIMIT_KEYS,
+  limitText,
+  parseLimit,
+  UNLIMITED,
+  type LimitKey,
+} from '@/features/limits/lib/limit-keys'
 import type { SelfServiceLimitsResponse } from '@/lib/api/generated'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { saveSelfServiceLimits } from '../api/use-limits'
@@ -109,7 +115,7 @@ export function SelfServiceLimitsForm({ defaults, canEdit, onSaved }: SelfServic
         title={t('limits.console.defaults.title', 'Defaults for self-service organizations')}
         description={t(
           'limits.console.defaults.description',
-          'The limits an organization starts with when a person creates it themselves. Leave a value empty for no limit (the default). Organizations created in this console have no limits, and existing organizations keep theirs.'
+          'Limits for new organizations that people create themselves: an empty field uses the value it shows.'
         )}
         meta={
           sources.length > 0 && (
@@ -131,7 +137,7 @@ export function SelfServiceLimitsForm({ defaults, canEdit, onSaved }: SelfServic
             <Input
               value={values[k]}
               onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
-              placeholder={t('limits.unlimited', 'Unlimited')}
+              placeholder={limitText(k, undefined, t)}
               inputMode="numeric"
               className="w-28"
               disabled={!canEdit}
@@ -146,7 +152,7 @@ export function SelfServiceLimitsForm({ defaults, canEdit, onSaved }: SelfServic
               <p role="alert" className="text-dense text-destructive">
                 {t(
                   'limits.console.invalidValue',
-                  'Use a whole number of 0 or more, or leave it empty for no limit.'
+                  'Use a whole number of 0 or more, or leave it empty.'
                 )}
               </p>
             )}

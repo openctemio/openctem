@@ -353,6 +353,7 @@
   "org.invite.code.ALREADY_MEMBER": "This person is already a member.",
   "org.invite.code.INVALID_EMAIL": "Enter a valid email address.",
   "org.invite.code.INVITATIONS_RATE_LIMITED": "You sent many invitations in the last hour. Try again later.",
+  "org.invite.code.INVITATIONS_TOO_MANY_OPEN": "{open, plural, one {# invitation is} other {# invitations are}} open and the limit is {limit}. Close some in the Invitations list on this page, or wait until they expire.",
   "org.invite.code.INVITEE_DOMAIN_NOT_ALLOWED": "Your organization invites only addresses on its verified or allowed domains.",
   "org.invite.code.INVITEE_NOT_ON_VERIFIED_DOMAIN": "Your organization invites only addresses on its verified domains.",
   "org.invite.code.LIMIT_REACHED": "The organization's limit is reached (seats or invitations a day).",

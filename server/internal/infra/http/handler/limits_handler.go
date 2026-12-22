@@ -489,7 +489,8 @@ func LimitMessage(lim *limits.ErrLimitReached) string {
 	label := map[limits.Key]string{
 		limits.Seats: "seats", limits.Assets: "assets", limits.Sensors: "sensors", limits.APIKeys: "API keys",
 		limits.CITrusts: "CI trust configurations", limits.SSOConnections: "single sign-on connections", limits.InvitesPerDay: "invitations a day",
-		limits.OrgsPerUser: "organizations per person", limits.Findings: "findings",
+		limits.OpenInvitations: "open invitations",
+		limits.OrgsPerUser:     "organizations per person", limits.Findings: "findings",
 		limits.PlatformScansPerDay: "shared sensor scans a day", limits.PlatformScansConcurrent: "shared sensor jobs at a time",
 		limits.LifecycleSubStatuses: "finding sub-statuses", limits.LifecycleSchemes: "finding lifecycles",
 		limits.ContentSources: "rule sources", limits.ContentStorageMB: "MiB of rule snapshots",
