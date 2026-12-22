@@ -317,7 +317,7 @@ describe('EmergingThreatsList', () => {
     // The header: one main action, the rest in the header's More menu; the
     // state, priority and exploit chips on one line under the title.
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('button', { name: /Create remediation task/ })).toBeVisible()
+    expect(within(dialog).getByRole('button', { name: /Start response/ })).toBeVisible()
     expect(within(dialog).queryByRole('button', { name: 'Acknowledge' })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: /Scan affected/ })).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'More actions' })).toBeInTheDocument()

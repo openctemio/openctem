@@ -99,6 +99,7 @@ type Service struct {
 	reports      ReportReader
 	claimer      SyncClaimer
 	scope        ScopeAdder
+	mitigated    MitigatedReevaluator
 	grants       GrantReader
 	ledger       CoverageLedger
 	audit        *auditapp.AuditService
@@ -206,6 +207,15 @@ type ScopeAdder interface {
 	NotifyConnectorScope(ctx context.Context, tenantID shared.ID, connector string)
 	AddConnectorAssets(ctx context.Context, tenantID shared.ID, connector string, commandID shared.ID) (int, error)
 }
+
+// MitigatedReevaluator closes, once a sync settled, the findings its
+// mitigated rows named that a host check now proves (*ingest.Service).
+type MitigatedReevaluator interface {
+	ReevaluateMitigated(ctx context.Context, tenantID, commandID shared.ID, tool string) int
+}
+
+// SetMitigatedReevaluator wires the re-evaluation after a settled sync.
+func (s *Service) SetMitigatedReevaluator(r MitigatedReevaluator) { s.mitigated = r }
 
 // SetScopeAdder makes a successful sync add the exact scope entries of the
 // public names and addresses it synced, while the connector's
@@ -599,6 +609,12 @@ func (s *Service) finish(ctx context.Context, intg *integration.Integration, sta
 			state.Catalog = res.Catalog
 		}
 		s.applyScope(ctx, intg, &state, cmd)
+		if s.mitigated != nil && cmd != nil {
+			if n := s.mitigated.ReevaluateMitigated(ctx, intg.TenantID(), cmd.ID, ToolName); n > 0 {
+				s.logger.Info("tenable.sc sync: mitigated findings closed after their host checks arrived",
+					"tenant_id", intg.TenantID().String(), "integration_id", intg.ID().String(), "closed", n)
+			}
+		}
 		writeState(intg, state)
 		stats := intg.Stats()
 		stats.TotalAssets, stats.TotalFindings = res.Hosts, res.Open

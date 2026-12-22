@@ -77,11 +77,16 @@ vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => me.id }))
 
 import ExceptionsPage from '../page'
 
+// No pause between user actions (the default waits a timer tick after each
+// one) and the reason is pasted, not typed key by key: the page is heavy, and a
+// loaded CI worker spent the whole 5 s on the pauses.
+const user = userEvent.setup({ delay: null })
+
 async function openFromMenu(item: 'Approve' | 'Reject') {
   render(<ExceptionsPage />)
   const menus = await screen.findAllByRole('button', { name: /^Actions for / })
-  await userEvent.click(menus[0])
-  await userEvent.click(await screen.findByRole('menuitem', { name: item }))
+  await user.click(menus[0])
+  await user.click(await screen.findByRole('menuitem', { name: item }))
 }
 
 describe('Exceptions page approve', () => {
@@ -107,7 +112,7 @@ describe('Exceptions page approve', () => {
     expect(within(dialog).queryByText('preview')).not.toBeInTheDocument()
     const approve = within(dialog).getByRole('button', { name: 'Approve' })
     expect(approve).toBeDisabled()
-    await userEvent.click(approve)
+    await user.click(approve)
     expect(triggerApprove).not.toHaveBeenCalled()
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeEnabled()
   })
@@ -139,7 +144,7 @@ describe('Exceptions page approve', () => {
     const dialog = await screen.findByRole('alertdialog', {
       name: 'Approve the exception "Ignore staging scanner noise"?',
     })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Exception approved; 1 open finding closed.')
     )
@@ -174,12 +179,10 @@ describe('Exceptions page reject', () => {
     expect(reject).toBeDisabled()
     expect(reject).toHaveAccessibleDescription('Type a reason to continue.')
     expect(within(dialog).getByTestId('reason-needed')).toBeVisible()
-    await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Reason for rejection' }),
-      'Not a false positive'
-    )
+    await user.click(within(dialog).getByRole('textbox', { name: 'Reason for rejection' }))
+    await user.paste('Not a false positive')
     expect(within(dialog).queryByTestId('reason-needed')).not.toBeInTheDocument()
-    await userEvent.click(reject)
+    await user.click(reject)
     await waitFor(() =>
       expect(triggerReject).toHaveBeenCalledWith({ reason: 'Not a false positive' })
     )

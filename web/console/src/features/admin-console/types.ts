@@ -48,6 +48,8 @@ export interface AdminIdPCallbackResult {
   status: AdminLoginStatus | 'signed_in'
   otpauth_uri?: string
   secret?: string
+  /** A promoted administrator's first setup also needs their account's code. */
+  account_code_required?: boolean
   admin?: AdminIdentity
 }
 
@@ -99,6 +101,8 @@ export interface AdminLoginResult {
   secret?: string
   /** The second factors this administrator may use, preferred first. */
   methods?: AdminSignInMethod[]
+  /** A promoted administrator's first setup also needs their account's code. */
+  account_code_required?: boolean
 }
 
 export interface AdminOrganization {
@@ -624,6 +628,7 @@ export type AdminApprovalAction =
   | 'audit_chain.rebaseline'
   | 'organization.purge'
   | 'user.reset_mfa'
+  | 'admin.promote_super_admin'
 
 export type AdminApprovalStatus =
   'pending' | 'approved' | 'rejected' | 'canceled' | 'expired' | 'used'

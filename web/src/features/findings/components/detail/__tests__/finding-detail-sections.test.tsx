@@ -215,6 +215,32 @@ describe('FindingWhyItMatters', () => {
     expect(screen.getAllByText(/The deadline follows the priority/)).toHaveLength(1)
   })
 
+  it('links what raised the priority: the crown jewel and the business unit', () => {
+    render(
+      <FindingWhyItMatters
+        finding={finding({
+          priorityClassReason:
+            "high severity, reachable · criticality raised to critical by business unit 'Card payments'",
+          assets: [{ ...finding().assets[0], isCrownJewel: true }],
+        })}
+      />
+    )
+    const row = document.querySelector('[data-slot="priority-source"]') as HTMLElement
+    expect(within(row).getByRole('link', { name: 'Crown jewel' })).toHaveAttribute(
+      'href',
+      '/crown-jewels'
+    )
+    expect(within(row).getByRole('link', { name: 'Business unit Card payments' })).toHaveAttribute(
+      'href',
+      '/business-units?q=Card%20payments'
+    )
+  })
+
+  it('shows no source row when nothing on the business side raised it', () => {
+    render(<FindingWhyItMatters finding={finding()} />)
+    expect(document.querySelector('[data-slot="priority-source"]')).toBeNull()
+  })
+
   it('renders nothing without a priority or any signal', () => {
     const { container } = render(
       <FindingWhyItMatters

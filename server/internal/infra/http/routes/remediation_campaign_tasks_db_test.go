@@ -36,6 +36,13 @@ type campaignTasksHarness struct {
 	taskA  shared.ID // holds findingA (memberA's scope)
 	taskB  shared.ID // holds findingB (outside it)
 	taskA2 shared.ID // another task on findingA's asset, in no campaign
+
+	// The services and router behind srv, for tests that mount more routes
+	// before their first call.
+	taskService     *appremediation.TaskService
+	campaignService *exposure.RemediationCampaignService
+	crouter         Router
+	cenforcer       *datascope.Enforcer
 }
 
 func newCampaignTasksHarness(t *testing.T) *campaignTasksHarness {
@@ -68,7 +75,7 @@ func newCampaignTasksHarness(t *testing.T) *campaignTasksHarness {
 	srv := httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
 	t.Cleanup(srv.Close)
 
-	h := &campaignTasksHarness{dsHarness: ds, srv: srv,
+	h := &campaignTasksHarness{dsHarness: ds, srv: srv, taskService: tasks, campaignService: svc, crouter: router, cenforcer: enforcer,
 		perms: append(append([]string{}, dsMemberPerms...), permission.RemediationRead.String(), permission.RemediationWrite.String())}
 	h.taskA, h.taskB, h.taskA2 = h.task("ct-task-a", h.findingA), h.task("ct-task-b", h.findingB), h.task("ct-task-a2", h.finding(h.assetA))
 	return h

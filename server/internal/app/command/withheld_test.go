@@ -111,3 +111,47 @@ func TestWithheldNotes_LogOncePerSensorAndCode(t *testing.T) {
 		t.Fatalf("after the window the sensor logs again: %v", logs)
 	}
 }
+
+// A hold that runs in code after the poll query records why it kept a job
+// from the sensor, for the pending commands it kept only: the run's tasks
+// and an unclaimed run's failure then name the hold instead of "waiting for
+// a sensor" / NO_SENSOR. Without a sensor identity nothing is recorded.
+func TestNoteHeld_RecordsTheHoldOfKeptOutCommands(t *testing.T) {
+	repo := &withheldRepo{}
+	s := NewService(repo, logger.NewNop())
+	tenant, sensor := shared.NewID(), shared.NewID()
+	a := withheldCmd(`{"scanner":"nuclei","targets":["a.example.com"]}`, "")
+	b := withheldCmd(`{"scanner":"nuclei","targets":["b.example.com"]}`, "")
+	before := idsOf([]*commanddom.Command{a, b})
+
+	s.noteHeld(context.Background(), tenant, &sensor, before, []*commanddom.Command{a}, commanddom.PlacementProgramHeld)
+	if len(repo.calls) != 1 || len(repo.calls[0]) != 1 || repo.calls[0][b.ID] != commanddom.PlacementProgramHeld {
+		t.Fatalf("recorded %v, want program_held on the held command only", repo.calls)
+	}
+	if repo.tens[0] != tenant {
+		t.Fatalf("recorded under tenant %s, want the poll's tenant", repo.tens[0])
+	}
+	// Nothing held, or no sensor: nothing recorded.
+	s.noteHeld(context.Background(), tenant, &sensor, before, []*commanddom.Command{a, b}, commanddom.PlacementScopeHeld)
+	s.noteHeld(context.Background(), tenant, nil, before, nil, commanddom.PlacementScopeHeld)
+	if len(repo.calls) != 1 {
+		t.Fatalf("recorded %v without a held command or a sensor", repo.calls)
+	}
+}
+
+// The proxy-pool hold names its reason per command type.
+func TestEgressHeldReasons(t *testing.T) {
+	scan := &commanddom.Command{ID: shared.NewID(), Type: commanddom.CommandTypeScan}
+	validate := &commanddom.Command{ID: shared.NewID(), Type: commanddom.CommandTypeValidate}
+	if got := (egressDecision{}).heldReasons([]*commanddom.Command{scan, validate}); got != nil {
+		t.Fatalf("an open decision held %v", got)
+	}
+	got := (egressDecision{blocked: true, validateBlocked: true, quarantined: true}).heldReasons([]*commanddom.Command{scan, validate})
+	if got[scan.ID] != commanddom.PlacementEgressPoolQuarantined || got[validate.ID] != commanddom.PlacementEgressPoolQuarantined {
+		t.Fatalf("quarantined pool: %v", got)
+	}
+	got = (egressDecision{validateBlocked: true}).heldReasons([]*commanddom.Command{scan, validate})
+	if len(got) != 1 || got[validate.ID] != commanddom.PlacementEgressValidateUnsupported {
+		t.Fatalf("validate-only block: %v", got)
+	}
+}

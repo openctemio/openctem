@@ -331,6 +331,9 @@ const (
 	ContextKeyRequestID ContextKey = "request_id"
 	ContextKeyUserID    ContextKey = "user_id"
 	ContextKeyTenantID  ContextKey = "tenant_id"
+	// ContextKeyIsAdmin is the request's administrator flag (bool), set by the
+	// HTTP auth middleware; repositories read it to fail closed for people.
+	ContextKeyIsAdmin ContextKey = "is_admin"
 )
 
 // WithContext returns a new Logger with context values.

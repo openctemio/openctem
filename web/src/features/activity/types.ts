@@ -62,6 +62,11 @@ export interface ActivityCommentItem {
   visibility?: 'team' | 'client'
   /** Written by an AI client (MCP) acting for the author: its name. */
   via?: string
+  /**
+   * Copied from a linked tracker issue (read-only, masked): the tracker's
+   * name and the issue key.
+   */
+  fromTracker?: { name: string; issueKey?: string }
   editedAt?: string
   attachments?: ActivityAttachment[]
   /** The comment's own id (edit, delete, reactions), when it differs from `id`. */

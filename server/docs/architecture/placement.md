@@ -200,6 +200,14 @@ The dispatch gate runs in code after the poll query, so a task that every
 sensor's gate withholds never shows up in the claim SQL as blocked. To keep
 such a task from waiting in silence until its run deadline:
 
+- The holds that run in code after the gate on an organization sensor's
+  claim record their reason the same way: the scope re-check (`scope_held`:
+  targets limited to ports or paths the sensor does not enforce, or the
+  check could not run), the scan window (`window_closed`), the program rules
+  (`program_held`), the tool settings (`tool_settings_held`) and the proxy
+  pool (`egress_unsupported`, `egress_validate_unsupported`,
+  `egress_host_direct`, `egress_pool_quarantined`). Claim balancing records
+  nothing: a less-loaded sensor takes the job.
 - Every refusal by the gate (poll, claim by id, claim of a shared sensor) is
   recorded on the pending command: `commands.withheld_reason` holds the
   placement code (`grant_credentials`, `intensity`, `local_policy_refuses`,
@@ -209,8 +217,8 @@ such a task from waiting in silence until its run deadline:
   command and code per 10 minutes (`withheldNotes`), and in SQL a code
   recorded within that window is not written again. Only pending commands
   of the caller's tenant are written.
-- One log line per sensor and code per 10 minutes ("dispatch gate withheld
-  commands from a sensor") with the tenant, the sensor, the code and the
+- One log line per sensor and code per 10 minutes ("commands withheld from a
+  sensor") with the tenant, the sensor, the code and the
   count. No payload, target or setting is logged.
 - The explainer returns the recorded code as `withheld`, also for a platform
   task and for the shared fleet, whose sensors are never listed.

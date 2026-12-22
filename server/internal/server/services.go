@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ingestqueue"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
 	threatalertapp "github.com/openctemio/openctem/server/internal/app/threatalert"
+	"github.com/openctemio/openctem/server/internal/app/threatresponse"
 
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
@@ -54,6 +55,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
 	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
+	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
 	"github.com/openctemio/openctem/server/internal/app/sensorgrant"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
@@ -747,6 +749,8 @@ type Services struct {
 	ThreatAlertPlanner *threatalertapp.Planner
 	// ThreatAlerts is the emerging-threat alert API.
 	ThreatAlerts *threatalertapp.Service
+	// ThreatResponse starts the remediation response to an alert.
+	ThreatResponse *threatresponse.Service
 	// VersionCheck is the release feed check (RFC-105); never nil with a database.
 	VersionCheck *versioncheck.Service
 	CertMonitor  *certmonitorapp.Service
@@ -1107,6 +1111,9 @@ type Services struct {
 	LeakedSecretPolicy *leakedsecretpolicy.Service
 	// PrivateDestinations: the console's private ranges for outbound requests.
 	PrivateDestinations *privatedestinations.Service
+	// OutboundProxy: the console's outbound routes (direct or through a
+	// proxy, per destination type).
+	OutboundProxy *outboundproxy.Service
 	// VulnFeedSources is where the vulnerability feed is fetched from (the
 	// console setting over the environment); nil without the settings store.
 	VulnFeedSources *vulnfeedsources.Service
@@ -1277,6 +1284,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.PrivateDestinations.SetSignupOpen(cfg.Auth.SignupMode == config.SignupModeOpen)
 		// Every replica applies the console ranges now and keeps them current.
 		s.PrivateDestinations.Start(context.Background())
+		s.OutboundProxy = outboundproxy.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder, log)
+		// Every replica applies the saved routes now and keeps them current.
+		s.OutboundProxy.Start(context.Background())
 	}
 	s.initVulnFeedSources(cfg, repos, log)
 	s.IdleWorkspaces = lifecycleapp.NewService(repos.IdleLifecycle, s.Audit, repos.AdminAuditLog, repos.Admin, nil, log)
@@ -2306,6 +2316,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetAssetRouteResolver(assetRoutes)
 	// Inbound status changes are recorded with the integration as the actor.
 	s.JiraSync.SetActivityRecorder(s.FindingActivity)
+	// Comments (when the project's profile imports them) and status changes
+	// of a linked issue are copied into its findings' timelines.
+	if deps.DB != nil {
+		s.JiraSync.SetTrackerHistoryStore(postgres.NewTrackerHistoryRepository(&postgres.DB{DB: deps.DB}))
+	}
 	// Inbound status changes go through the finding service rules (transition
 	// map, gates, "mark fixed" with proof of fix) for every finding linked to
 	// the issue; refusals are commented back once per window (all replicas).
@@ -2781,7 +2796,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// closes a finding.
 	if s.TenableSC != nil {
 		s.Ingest.SetRotationRepositoryReader(s.TenableSC)
+		// Its findings close only by per-host evidence; a settled sync
+		// re-evaluates its mitigated rows once its host checks are in.
+		s.TenableSC.SetMitigatedReevaluator(s.Ingest)
 	}
+	s.Ingest.SetVAEvidenceStore(repos.VAEvidence)
 	// One notice about held critical findings (a held finding sends no
 	// new-finding message until it is checked).
 	s.Ingest.SetHeldNoticeOutbox(s.Outbox)
@@ -2893,6 +2912,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.ThreatAlertPlanner = threatalertapp.NewPlanner(repos.ThreatAlert, repos.Tenant, log)
 		s.VulnMatch.SetAlertQueue(s.ThreatAlertPlanner)
 		s.ThreatAlerts = threatalertapp.NewService(repos.ThreatAlert, s.Audit, log)
+		// "Start response": a campaign with one task per owner, or one
+		// task, through the campaign and task services.
+		if s.RemediationTask != nil && s.RemediationCampaign != nil && repos.ThreatAlertResponse != nil {
+			s.ThreatResponse = threatresponse.NewService(s.ThreatAlerts, repos.ThreatAlertResponse, s.RemediationTask, s.RemediationCampaign, log)
+			s.ThreatResponse.SetJoiner(repos.RemediationSuggestion)
+			s.ThreatResponse.SetAuditLogger(s.Audit)
+		}
 	}
 	s.Ingest.SetSoftwareChangeSink(s.VulnMatch)
 	s.SBOMImport.SetSoftwareChangeSink(s.VulnMatch)                  // An imported SBOM is matched in minutes
@@ -3372,6 +3398,16 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// — closes the resolve→verification automation loop the old inline TODO left
 	// open. Best-effort/async inside the dispatcher.
 	s.Vulnerability.SetWorkflowStatusDispatch(s.WorkflowDispatcher.DispatchFindingStatusChanged)
+	// A finding held until it reaches its tracker policy's create-from status
+	// gets its issue right after the status change, not at the next release
+	// job run.
+	if s.TicketPolicy != nil {
+		if s.Module != nil {
+			// Skip tenants that turned the integrations module off.
+			s.TicketPolicy.SetModuleChecker(s.Module)
+		}
+		s.Vulnerability.SetTicketStatusRelease(s.TicketPolicy.ReleaseWaitingAsync)
+	}
 
 	// Wire AI-triage completion/failure into the same workflow dispatcher so
 	// automation rules can trigger on triage verdicts. The SetWorkflowDispatcher
@@ -4133,6 +4169,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	// IDs are kept in process (single replica only).
 	if redisClient != nil {
 		s.SAML.SetReplayStore(redisClient)
+		s.SAML.SetTestStore(samlTestRedisStore{c: redisClient})
 	} else {
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}
@@ -4204,6 +4241,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 			workflowPermissionReader{roles: repos.Role},
 		}, s.Notification)
 		s.RemediationTask.SetModuleGuard(s.Module)
+	}
+	if s.ThreatResponse != nil && s.Module != nil {
+		s.ThreatResponse.SetModuleGuard(s.Module)
 	}
 
 	// Scope entries: settings, the approval count and the widening notice to
@@ -4654,4 +4694,27 @@ func (r rolePermissionSource) GetPermissionsWithFallback(ctx context.Context, te
 		return nil, err
 	}
 	return r.roles.GetUserPermissions(ctx, tid, uid)
+}
+
+// samlTestRedisStore keeps SAML sign-in test records in Redis, so a test
+// started on one replica finishes on any other.
+type samlTestRedisStore struct{ c *redis.Client }
+
+func (s samlTestRedisStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	return s.c.Set(ctx, key, value, ttl)
+}
+
+func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, error) {
+	v, err := s.c.Get(ctx, key)
+	if errors.Is(err, redis.ErrKeyNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return v, true, nil
+}
+
+func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
+	return s.c.GetDel(ctx, key)
 }

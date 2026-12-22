@@ -94,6 +94,10 @@ func TestCompileRoutesRefusesBadSettings(t *testing.T) {
 			t.Errorf("%s: error repeats the credentials: %v", name, err)
 		}
 	}
+	// The console shows this text: it must say where a proxy may be.
+	if _, err := CompileRoutes(cases["loopback"]); err == nil || !strings.Contains(err.Error(), "use the proxy's address on your network") {
+		t.Errorf("loopback proxy: %v", err)
+	}
 	if _, err := CompileRoutes(RouteSettings{Proxies: []RouteProxy{{ID: "main", URL: "socks5://proxy.example.com"}}}); err != nil {
 		t.Errorf("socks5 refused: %v", err)
 	}

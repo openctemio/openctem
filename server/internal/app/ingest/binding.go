@@ -49,6 +49,15 @@ const (
 	// asset, never reopens a finding a person resolved, never resolves
 	// anything, and never moves another source's sighting (scan id, sensor).
 	BindingEdge
+	// BindingLate: a report of a run that lost its lease, sent late by the
+	// sensor that held it (v2_late.go, late_apply.go). Observations, never
+	// authority: its items are kept only inside the old run's targets and
+	// tool (the rest is held for review); like an edge report it creates
+	// assets and findings and updates open findings, but never changes an
+	// existing asset, never reopens a finding a person resolved, never
+	// resolves anything and never moves a finding's scan identity. It names
+	// no command, so it never settles the run that replaced the lost one.
+	BindingLate
 )
 
 // Binding is the authority behind a report.
@@ -83,6 +92,10 @@ type Binding struct {
 	// JobPorts and JobTopPorts are the bound command's port settings
 	// (BindingCommand only): what a port scan covered.
 	JobPorts, JobTopPorts string
+	// LateCommandID and LateLeaseEpoch are the run a late report was made
+	// for (BindingLate only): provenance, never a binding to the command.
+	LateCommandID  *shared.ID
+	LateLeaseEpoch int
 }
 
 // Run is the scan task or CI run the report belongs to ("" for none).
@@ -143,6 +156,8 @@ func (b Binding) String() string {
 		return "ci_run"
 	case BindingEdge:
 		return "edge"
+	case BindingLate:
+		return "late"
 	default:
 		return "unsolicited"
 	}
@@ -434,7 +449,9 @@ func newAlterScope(b Binding) *alterScope {
 		s.commandTool, s.commandType, s.commandID = b.Tool, b.CommandType, b.CommandID
 	case BindingCIRun:
 		s.targets = newCoverTargets(b.Targets)
-	case BindingEdge:
+	case BindingEdge, BindingLate:
+		// A late report's targets bound what it may carry (late_apply.go,
+		// held before ingest), never what existing assets it may change.
 		s.evidenceOnly = true
 	}
 	return s

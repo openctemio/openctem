@@ -191,6 +191,20 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 
 	// A SAML response is a few KB; cap the form body the service parses.
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+	// A response to a sign-in test is checked like a sign-in and recorded
+	// for the administrator; it never signs anyone in.
+	handled, terr := h.svc.CompleteTest(r.Context(), key, base, r, possibleRequestIDs)
+	if handled {
+		if terr != nil {
+			h.logger.Error("saml sign-in test could not be recorded", "error", terr)
+			writeSAMLTestPage(w, http.StatusOK, samlTestPageFailed)
+			return
+		}
+		writeSAMLTestPage(w, http.StatusOK, samlTestPageDone)
+		return
+	}
+
 	result, err := h.svc.ACS(auth.WithClientInfo(r.Context(), getClientIP(r), r.UserAgent()), key, base, r, possibleRequestIDs, forcedAuthn)
 	if err != nil {
 		h.redirectWithError(w, r, err)

@@ -46,7 +46,7 @@ func (r *passiveFailRepo) FailPending(_ context.Context, c *commanddom.Command, 
 	return true, nil
 }
 
-func (r *passiveFailRepo) NarrowPendingPayload(context.Context, *commanddom.Command, json.RawMessage) (bool, error) {
+func (r *passiveFailRepo) NarrowPendingPayload(context.Context, *commanddom.Command, json.RawMessage, commanddom.ChangeNote) (bool, error) {
 	return true, nil
 }
 

@@ -1810,6 +1810,11 @@ and the run ends with `precheck: failed` and a non-zero exit, never `precheck: o
 (`.github/scripts/precheck.test.sh` is the self-test). A step skipped on purpose, such
 as web checks for a change with no web files, still skips quietly.
 
+`lint-ci` gets the branch's merge base with the base branch as `BASE_REF`, not
+the base branch's tip: a pushed branch that is behind but merges cleanly is
+checked as it is, and the base's tip would count lines the base changed since as
+the branch's new code.
+
 The checks can run on a build host instead of the machine that pushes: set
 `PRECHECK_REMOTE` to the build host's ssh alias. The sync with the base stays local;
 [`scripts/precheck-remote.sh`](../../../scripts/precheck-remote.sh) sends the git

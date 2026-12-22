@@ -59,3 +59,36 @@ func TestAfterStatusChange_QueuesCIRejudgeForGateDecisions(t *testing.T) {
 		t.Fatal("a move the gate does not honor asked for a re-judge")
 	}
 }
+
+// An applied move to an open status asks the tracker create policy to
+// re-check the finding's waiting holds at once (create from a later status),
+// once per batch, in the mover's tenant; a move to a closed status and a
+// "move" that changed nothing ask nothing.
+func TestAfterStatusChange_ReleasesWaitingTicketHolds(t *testing.T) {
+	tenant := shared.NewID()
+	mk := func() *vulnerability.Finding {
+		f, err := vulnerability.NewFinding(tenant, shared.NewID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityHigh, "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	triaged, fixing, closed, same := mk(), mk(), mk(), mk()
+	var calls int
+	var gotTenant shared.ID
+	var got []shared.ID
+	s := &VulnerabilityService{logger: logger.NewNop()}
+	s.SetTicketStatusRelease(func(_ context.Context, tid shared.ID, ids []shared.ID) {
+		calls++
+		gotTenant, got = tid, append(got, ids...)
+	})
+	s.afterStatusChange(context.Background(), tenant, "user-1", []statusChange{
+		{f: triaged, old: vulnerability.FindingStatusNew, new: vulnerability.FindingStatusConfirmed},
+		{f: fixing, old: vulnerability.FindingStatusConfirmed, new: vulnerability.FindingStatusInProgress},
+		{f: closed, old: vulnerability.FindingStatusNew, new: vulnerability.FindingStatusFalsePositive},
+		{f: same, old: vulnerability.FindingStatusConfirmed, new: vulnerability.FindingStatusConfirmed},
+	})
+	if calls != 1 || gotTenant != tenant || len(got) != 2 || got[0] != triaged.ID() || got[1] != fixing.ID() {
+		t.Fatalf("release asked %d times for %v (tenant %s)", calls, got, gotTenant)
+	}
+}

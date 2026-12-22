@@ -242,13 +242,15 @@ var (
 	)
 
 	// IngestLateReportsTotal counts unbound sensor reports that name the
-	// command and lease epoch they were made for (late reports): refused
-	// because the lease was superseded, taken as unsolicited because it is
-	// the command's last one, or unknown in the sensor's tenant.
+	// command and lease epoch they were made for (late reports): accepted
+	// as observations of the run the sensor held (late_applied), refused
+	// because the sensor never held that lease (superseded), taken as
+	// unsolicited because it is the command's last one, or unknown in the
+	// sensor's tenant.
 	IngestLateReportsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "ingest_late_reports_total",
-			Help: "Late sensor reports (X-OpenCTEM-Late-Command), by outcome (superseded, accepted, unknown)",
+			Help: "Late sensor reports (X-OpenCTEM-Late-Command), by outcome (late_applied, superseded, accepted, unknown)",
 		},
 		[]string{"outcome"},
 	)

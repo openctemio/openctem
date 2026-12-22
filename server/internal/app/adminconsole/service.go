@@ -110,6 +110,10 @@ type LoginResult struct {
 	// Methods lists the second factors this administrator may use, WebAuthn
 	// first (MethodWebAuthn, MethodTOTP, MethodRecoveryCode).
 	Methods []string
+	// AccountCodeRequired (enrolment only): the administrator was promoted
+	// from an existing account, so the enrolment also needs a fresh code from
+	// that account's own authenticator app (promotion.go).
+	AccountCodeRequired bool
 }
 
 // ClientInfo is recorded on sessions and audit entries.
@@ -158,6 +162,11 @@ type Service struct {
 	// rosterNotifier tells the other administrators when someone changes who
 	// may administer the platform, or how they sign in (roster_notice.go).
 	rosterNotifier RosterChangeNotifier
+
+	// Promotions of existing accounts (promotion.go); nil when not wired.
+	promotions    admin.PromotionRepository
+	promoAccounts PromotionAccounts
+	promoMailer   PromotionMailer
 }
 
 // SignedInUser is the account whose password the console just checked.
@@ -266,6 +275,12 @@ func (s *Service) Start(ctx context.Context, email, password string, client Clie
 		return nil, admin.ErrInvalidCredentials
 	}
 	a, err := s.admins.GetByUserID(ctx, u.UserID)
+	if admin.IsAdminNotFound(err) && s.promotions != nil {
+		// An account that accepted a promotion becomes an administrator on
+		// its first console sign-in (promotion.go).
+		s.linkAcceptedPromotions(ctx, &u.UserID)
+		a, err = s.admins.GetByUserID(ctx, u.UserID)
+	}
 	if err != nil {
 		if admin.IsAdminNotFound(err) {
 			return nil, admin.ErrInvalidCredentials
@@ -362,11 +377,12 @@ func (s *Service) beginSecondFactorBinding(ctx context.Context, a *admin.AdminUs
 		return nil, err
 	}
 	return &LoginResult{
-		Status:       StatusMFAEnrollment,
-		PendingToken: pending,
-		OTPAuthURI:   totp.URI(secret, s.enrolmentIssuer(), a.Email()),
-		Secret:       secret,
-		Methods:      []string{MethodTOTP},
+		Status:              StatusMFAEnrollment,
+		PendingToken:        pending,
+		OTPAuthURI:          totp.URI(secret, s.enrolmentIssuer(), a.Email()),
+		Secret:              secret,
+		Methods:             []string{MethodTOTP},
+		AccountCodeRequired: s.promotedOrUnknown(ctx, a),
 	}, nil
 }
 
@@ -385,6 +401,16 @@ func (s *Service) enrolmentIssuer() string {
 // session and, on success, replaces it with a verified session. Wrong codes
 // count toward the same lockout as wrong passwords.
 func (s *Service) VerifyMFA(ctx context.Context, pendingToken, code string, client ClientInfo) (string, *admin.AdminUser, error) {
+	return s.VerifyMFAWithAccountCode(ctx, pendingToken, code, "", client)
+}
+
+// VerifyMFAWithAccountCode is VerifyMFA with accountCode, a fresh code from
+// the linked account's own authenticator app. Only the first enrolment of a
+// promoted administrator needs it (admin.ErrPromotionAccountCodeRequired
+// without it): whoever holds only the account's inbox (a password reset) or
+// an identity provider token for its address cannot enroll the console
+// factor first.
+func (s *Service) VerifyMFAWithAccountCode(ctx context.Context, pendingToken, code, accountCode string, client ClientInfo) (string, *admin.AdminUser, error) {
 	sess, a, err := s.pendingSession(ctx, pendingToken)
 	if err != nil {
 		return "", nil, err
@@ -402,6 +428,11 @@ func (s *Service) VerifyMFA(ctx context.Context, pendingToken, code string, clie
 	creds, err := s.console.GetCredentials(ctx, a.ID())
 	if err != nil || creds.MFASecretEncrypted == "" {
 		return "", nil, admin.ErrInvalidMFACode
+	}
+	if !creds.MFAEnabled && s.promotedOrUnknown(ctx, a) {
+		if err := s.checkAccountCode(ctx, a, accountCode, client); err != nil {
+			return "", nil, err
+		}
 	}
 	secret, err := s.encryptor.DecryptString(creds.MFASecretEncrypted)
 	if err != nil {
@@ -549,6 +580,14 @@ func (s *Service) openVerifiedSession(ctx context.Context, a *admin.AdminUser, a
 	if a.LastUsedAt() == nil {
 		s.NotifyRosterChange(ctx, a, RosterAdminFirstSignIn,
 			fmt.Sprintf("signed in to the console for the first time as %s", roleLabel(a.Role())), client)
+	}
+	// A promoted administrator's every console sign-in is announced: their
+	// account is also an everyday sign-in, more exposed than a dedicated one.
+	if a.LastUsedAt() != nil && s.promotions != nil {
+		if promoted, perr := s.IsPromotedAdmin(ctx, a); perr != nil || promoted {
+			s.NotifyRosterChange(ctx, a, RosterPromotedSignIn,
+				"signed in to the console (an administrator promoted from an existing account)", client)
+		}
 	}
 	// Compared with the last address before RecordUsage replaces it.
 	s.noteSignInNetwork(ctx, a, client)

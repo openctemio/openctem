@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -30,7 +31,12 @@ type RunEvent struct {
 	SensorID string `json:"sensor_id,omitempty"`
 	Code     string `json:"code,omitempty"`
 	Message  string `json:"message,omitempty"`
-	At       string `json:"at"`
+	// LeftOut and Total: for code narrowed.scope (event changed), how many
+	// of the task's targets were left out at claim because the scope
+	// changed, of how many.
+	LeftOut int    `json:"left_out,omitempty"`
+	Total   int    `json:"total,omitempty"`
+	At      string `json:"at"`
 }
 
 // RunEventsResponse is a run's timeline, oldest first. Truncated: the run
@@ -92,6 +98,14 @@ func toRunEvent(e command.Event) RunEvent {
 	}
 	if e.SensorID != nil && !e.Platform {
 		out.SensorID = e.SensorID.String()
+	}
+	if e.Code == command.NarrowedScopeCode {
+		// The platform writes this message itself (scope re-check at
+		// claim): "<left> of <total> targets left out: ...".
+		var left, total int
+		if n, _ := fmt.Sscanf(e.Message, "%d of %d targets left out", &left, &total); n == 2 {
+			out.LeftOut, out.Total = left, total
+		}
 	}
 	return out
 }
