@@ -120,7 +120,7 @@ describe('Campaigns page', () => {
     const hrefs = Array.from(document.querySelectorAll('a[data-slot="campaign-name"]')).map((a) =>
       a.getAttribute('href')
     )
-    expect(hrefs).toEqual(['/pentest/campaigns/c1', '/remediation/campaigns/f1'])
+    expect(hrefs).toEqual(['/campaigns/c1', '/campaigns/f1'])
   })
 
   it('has one tab row, Active, Planned and Closed, with their counts', () => {

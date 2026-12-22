@@ -185,6 +185,9 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// The kind of a campaign id: each kind's service reads by tenant and id, and
+	// another organization's id answers the one 404 of every refusal.
+	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
 	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAIAssistantRepository_DB",
