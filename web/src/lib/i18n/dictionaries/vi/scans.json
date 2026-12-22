@@ -1882,7 +1882,7 @@
   "scans.lookup.span.missing": "Nhập đủ hai mốc thời gian.",
   "scans.lookup.span.order": "Thời điểm kết thúc phải sau thời điểm bắt đầu.",
   "scans.lookup.startHint": "Nhập máy chủ nhận lưu lượng, hoặc địa chỉ nơi lưu lượng đi ra.",
-  "scans.lookup.startTitle": "Kiểm tra lưu lượng có phải do ta quét",
+  "scans.lookup.startTitle": "Lưu lượng này có phải do ta quét không?",
   "scans.lookup.subject": "Máy chủ hoặc địa chỉ IP",
   "scans.lookup.submit": "Tra cứu",
   "scans.lookup.to": "Đến",

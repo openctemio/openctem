@@ -1882,7 +1882,7 @@
   "scans.lookup.span.missing": "Enter both times.",
   "scans.lookup.span.order": "The end must be after the start.",
   "scans.lookup.startHint": "Enter the host that got the traffic, or the address it came from.",
-  "scans.lookup.startTitle": "Find out if traffic came from our scans",
+  "scans.lookup.startTitle": "Did this traffic come from our scans?",
   "scans.lookup.subject": "Host or IP address",
   "scans.lookup.submit": "Look up",
   "scans.lookup.to": "To",
