@@ -233,6 +233,7 @@ const (
 	noViewsForm      = "settings form: no list of records to filter"
 	noViewsGraph     = "graph or map: its state is not a list query"
 	noViewsEditor    = "form, wizard or editor"
+	noViewsLookup    = "one question at a time: its answer is not a list to come back to"
 	noViewsPreset    = "a fixed preset of the Needs attention list (assets.attention holds its views)"
 	noViewsEntry     = "entry or account step outside the lists"
 	noViewsAccount   = "the member's own account page"
@@ -260,6 +261,7 @@ var PagesWithoutViews = map[string]string{
 	"/dashboards":                 noViewsDashboard,
 	"/reports":                    noViewsDashboard,
 	"/scoping":                    noViewsDashboard,
+	"/scans/lookup":               noViewsLookup,
 	"/attack-surface":             noViewsDashboard,
 	"/attack-surface/posture":     noViewsDashboard,
 	"/exposures":                  noViewsDashboard,

@@ -18,6 +18,7 @@ import {
   Crown,
   Fence,
   FileKey,
+  FileSearch,
   FileSignature,
   FileWarning,
   FolderKanban,
@@ -214,6 +215,15 @@ export const SCANS_SECTION_TABS: readonly SectionTab[] = [
     module: 'scans',
     permission: Permission.ScansRead,
     keywords: ['approval', 'approve', 'governance', 'review'],
+  },
+  {
+    label: 'Was this us?',
+    labelKey: 'nav.tab.trafficLookup',
+    href: '/scans/lookup',
+    icon: FileSearch,
+    module: 'scans',
+    permission: Permission.ScansRead,
+    keywords: ['run log', 'traffic', 'lookup', 'firewall', 'waf', 'source ip', 'pentest'],
   },
 ]
 

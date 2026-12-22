@@ -27,9 +27,11 @@ import {
   DetailSection,
   DetailSections,
   DetailSheet,
+  DetailTabs,
   ErrorState,
   MetaItem,
   RunStatusBadge,
+  useDetailTab,
 } from '@/features/shared'
 import { get, post } from '@/lib/api/client'
 import { scanRunEndpoints } from '@/lib/api/endpoints'
@@ -46,6 +48,7 @@ import {
   runSubjectFindingId,
   runTaskProgress,
 } from '@/features/scans/lib/run-display'
+import { RunLogTab } from './run-log-tab'
 import { RunSentWith, stepsWithSentWith } from './run-sent-with'
 import { RunTasksTable } from './run-tasks-table'
 import { RunZoneSplitPanel } from './run-zone-split'
@@ -58,6 +61,8 @@ import { formatDateTime, formatNumber } from '@/lib/app-locale'
 const RunMap = dynamic(() => import('./run-map').then((m) => m.RunMap), {
   ssr: false,
 })
+
+const RUN_TABS = ['overview', 'log'] as const
 
 interface RunDetailSheetProps {
   runId: string | null
@@ -123,6 +128,7 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
       refreshInterval: runRefreshInterval,
     }
   )
+  const [tab, setTab] = useDetailTab('run_tab', RUN_TABS)
   const duration = run ? durationOf(run, t) : null
   const progress = run ? runTaskProgress(run.task_summary, t) : null
   const deadline = run ? runDeadline(run, t) : null
@@ -167,6 +173,17 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
         onOpenChange={onOpenChange}
         // Room for the run flow: three steps side by side.
         width="2xl"
+        panel={tab}
+        tabs={
+          <DetailTabs
+            tabs={[
+              { value: 'overview', label: t('scans.runDetail.overview') },
+              { value: 'log', label: t('scans.runLog.title') },
+            ]}
+            value={tab}
+            onValueChange={setTab}
+          />
+        }
         header={
           <DetailHeader
             title={
@@ -259,6 +276,8 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
             <Skeleton className="h-6 w-1/3" />
             <Skeleton className="h-24 w-full" />
           </div>
+        ) : tab === 'log' ? (
+          <RunLogTab key={run.id} runId={run.id} refreshInterval={runRefreshInterval(run)} />
         ) : (
           <div className="space-y-5">
             {run.error_message && (
