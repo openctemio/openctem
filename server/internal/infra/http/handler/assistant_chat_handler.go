@@ -111,6 +111,11 @@ type AssistantCitationResponse struct {
 	Href string `json:"href"`
 }
 
+// assistantEndResponse says why an answer ended early.
+type assistantEndResponse struct {
+	Code string `json:"code"`
+}
+
 // AssistantStepResponse is one tool the answer read.
 type AssistantStepResponse struct {
 	Tool  string `json:"tool"`
@@ -358,10 +363,10 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		// Deleted meanwhile, or the person left: nothing to say.
 	case err != nil:
 		h.logger.Error("assistant: answer not stored", "error", logger.SanitizeError(err))
-		s.send("error", map[string]string{"code": reason})
+		s.send("error", assistantEndResponse{Code: reason})
 	default:
 		if reason != "" {
-			s.send("error", map[string]string{"code": reason})
+			s.send("error", assistantEndResponse{Code: reason})
 		}
 		s.send("answer", toAssistantMessage(msg))
 	}

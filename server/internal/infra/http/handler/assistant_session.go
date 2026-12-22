@@ -83,13 +83,15 @@ type recordRoute struct {
 	names []string
 }
 
+const recordTitleField = "title"
+
 var recordRoutes = map[string]recordRoute{
 	assistantapp.RefFinding: {list: "/api/v1/findings", one: "/api/v1/findings/", href: "/findings/",
-		names: []string{"display_title", "title"}},
-	assistantapp.RefAsset:    {list: "/api/v1/assets", one: "/api/v1/assets/", href: "/assets/", names: []string{"name"}},
-	assistantapp.RefCampaign: {one: "/api/v1/pentest/campaigns/", href: "/pentest/campaigns/", names: []string{"name"}},
-	assistantapp.RefScan:     {one: "/api/v1/scans/", href: "/scans/", names: []string{"name"}},
-	assistantapp.RefSensor:   {one: "/api/v1/sensors/", href: "/sensors?sensor=", names: []string{"name"}},
+		names: []string{"display_title", recordTitleField}},
+	assistantapp.RefAsset:    {list: "/api/v1/assets", one: "/api/v1/assets/", href: "/assets/", names: []string{assetNameField}},
+	assistantapp.RefCampaign: {one: "/api/v1/pentest/campaigns/", href: "/pentest/campaigns/", names: []string{assetNameField}},
+	assistantapp.RefScan:     {one: "/api/v1/scans/", href: "/scans/", names: []string{assetNameField}},
+	assistantapp.RefSensor:   {one: "/api/v1/sensors/", href: "/sensors?sensor=", names: []string{assetNameField}},
 }
 
 // recordBatch is how many ids one list read asks for.

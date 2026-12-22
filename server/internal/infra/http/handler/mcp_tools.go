@@ -164,7 +164,7 @@ func requireActingUser(ctx context.Context) (string, error) {
 func (h *MCPHandler) buildTools() []mcpTool {
 	return append([]mcpTool{
 		{
-			Name: "list_findings",
+			Name: toolNameListFindings,
 			Description: "List this tenant's findings you can see, with the findings list's filters and order " +
 				"(the console's Findings page). Comma lists are OR within a filter; filters are ANDed; filter takes " +
 				"the search box syntax for anything else. Paged: " +
@@ -182,7 +182,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			call:         h.toolGetFinding,
 		},
 		{
-			Name: "finding_stats",
+			Name: toolNameFindingStats,
 			Description: "Aggregate finding posture for this tenant: totals by severity and " +
 				"status plus risk rollups (open KEV findings, high-EPSS open findings, SLA-breached). " +
 				"Counts the same findings as list_active_cves: kev_open equals the open_kev_findings " +

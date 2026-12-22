@@ -39,6 +39,12 @@ type SessionTool struct {
 	Class aipolicy.Class
 }
 
+// Tools the registry and the assistant's own view both define.
+const (
+	toolNameListFindings = "list_findings"
+	toolNameFindingStats = "finding_stats"
+)
+
 // sessionToolClasses names every tool of the view and the most sensitive
 // data class of its result. It is the allow list too: a read tool added to
 // the registry stays out of the assistant until it is classed here, and a
@@ -50,9 +56,9 @@ type SessionTool struct {
 //   - restricted: the pentest write-up and what surrounds it.
 //   - public: the vulnerability catalog.
 var sessionToolClasses = map[string]aipolicy.Class{
-	"list_findings":            aipolicy.ClassInternal,
+	toolNameListFindings:       aipolicy.ClassInternal,
 	"get_finding":              aipolicy.ClassInternal,
-	"finding_stats":            aipolicy.ClassInternal,
+	toolNameFindingStats:       aipolicy.ClassInternal,
 	"list_active_cves":         aipolicy.ClassInternal,
 	"explain_finding_priority": aipolicy.ClassInternal,
 	"list_finding_transitions": aipolicy.ClassInternal,

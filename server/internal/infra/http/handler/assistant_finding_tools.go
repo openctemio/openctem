@@ -63,7 +63,7 @@ func applyListDefault(a *findingListArgs, includeInformational bool) findingList
 func (h *MCPHandler) sessionFindingTools() []mcpTool {
 	return []mcpTool{
 		{
-			Name: "list_findings",
+			Name: toolNameListFindings,
 			Description: "The findings you can see, as the Findings page shows them: open ones, without compliance checks and " +
 				"usually without informational ones; left_out counts those. state=all, severity=info or practice=compliance " +
 				"shows them. Comma lists are OR within a filter; filters are ANDed. Paged: page and limit, with total. The " +
@@ -73,7 +73,7 @@ func (h *MCPHandler) sessionFindingTools() []mcpTool {
 			call:         h.sessionListFindings,
 		},
 		{
-			Name: "finding_stats",
+			Name: toolNameFindingStats,
 			Description: "Counts of the findings you can see: by severity and status, open known-exploited, high EPSS, past " +
 				"deadline. open and the open counts are what the Findings page shows; left_out counts the open ones it " +
 				"leaves out (informational, compliance checks).",

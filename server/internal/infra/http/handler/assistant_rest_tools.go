@@ -52,6 +52,13 @@ func personReader(router func() http.Handler, r *http.Request) personRead {
 	}
 }
 
+// Arguments and fields of the list tools.
+const (
+	argStatus = "status"
+	argHealth = "health"
+	argSearch = "search"
+)
+
 var errReadBudget = errors.New("assistant read: the read limit is used up")
 
 const assistantPaging = `"page":{"type":"integer","description":"page number, from 1"},` +
@@ -68,8 +75,8 @@ func assistantRESTTools(read personRead) []mcpTool {
 				`"status":{"type":"string","enum":["active","paused","disabled"]},` +
 				`"search":{"type":"string","description":"text in the name or description"},` + assistantPaging + `}}`),
 			RequiredPerm: string(permission.ScansRead),
-			call: restListTool(read, "/api/v1/scans", "scans", map[string]string{"status": "status", "search": "q"},
-				"id", "name", "description", "status", "scan_type", "scanner_name", "intensity", "depth", "schedule_type",
+			call: restListTool(read, "/api/v1/scans", "scans", map[string]string{argStatus: argStatus, argSearch: "q"},
+				"id", assetNameField, "description", argStatus, "scan_type", "scanner_name", "intensity", "depth", "schedule_type",
 				"schedule_timezone", "next_run_at", "last_run_at", "last_run_status", "last_missed_at", "last_missed_reason",
 				"total_runs", "successful_runs", "failed_runs", "partial_runs", "approval_status"),
 		},
@@ -82,8 +89,8 @@ func assistantRESTTools(read personRead) []mcpTool {
 				`"status":{"type":"string","enum":["active","disabled","revoked"]},` +
 				`"search":{"type":"string"},` + assistantPaging + `}}`),
 			RequiredPerm: string(permission.SensorsRead),
-			call: restListTool(read, "/api/v1/sensors", "sensors", map[string]string{"health": "health", "status": "status", "search": "search"},
-				"id", "name", "type", "description", "status", "health", "status_message", "version", "capabilities", "region",
+			call: restListTool(read, "/api/v1/sensors", "sensors", map[string]string{argHealth: argHealth, argStatus: argStatus, argSearch: argSearch},
+				"id", assetNameField, "type", "description", argStatus, argHealth, "status_message", "version", "capabilities", "region",
 				"current_jobs", "available_slots", "last_seen_at", "heartbeat_state", "error_count"),
 		},
 		{
@@ -138,7 +145,7 @@ func restListTool(read personRead, path, key string, params map[string]string, f
 		if err := parseToolArgs(raw, &a); err != nil {
 			return nil, err
 		}
-		page, limit := pageOf(intArg(a["page"]), intArg(a["limit"]))
+		page, limit := pageOf(intArg(a[mcpParamPage]), intArg(a[neighborhoodLimitParam]))
 		q := url.Values{mcpParamPage: {strconv.Itoa(page)}, mcpParamPerPage: {strconv.Itoa(limit)}}
 		for arg, param := range params {
 			if v, ok := a[arg].(string); ok && strings.TrimSpace(v) != "" {
@@ -161,7 +168,7 @@ func restListTool(read personRead, path, key string, params map[string]string, f
 		for _, r := range append(res.Data, res.Items...) {
 			rows = append(rows, pick(r, fields))
 		}
-		return untrustedResult(map[string]any{key: rows}, map[string]any{"total": res.Total, "page": page, "limit": limit}), nil
+		return untrustedResult(map[string]any{key: rows}, map[string]any{"total": res.Total, mcpParamPage: page, neighborhoodLimitParam: limit}), nil
 	}
 }
 
@@ -172,10 +179,16 @@ func intArg(v any) int {
 	return 0
 }
 
+// emptyJSON reports null or an empty string: nothing to tell the model.
+func emptyJSON(v json.RawMessage) bool {
+	var s *string
+	return json.Unmarshal(v, &s) == nil && (s == nil || *s == "")
+}
+
 func pick(row map[string]json.RawMessage, fields []string) map[string]json.RawMessage {
 	out := make(map[string]json.RawMessage, len(fields))
 	for _, f := range fields {
-		if v, ok := row[f]; ok && string(v) != "null" && string(v) != `""` {
+		if v, ok := row[f]; ok && !emptyJSON(v) {
 			out[f] = v
 		}
 	}
