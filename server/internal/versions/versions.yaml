@@ -61,22 +61,22 @@
 # The scanning sensor (openctemio/sensor).
 sensor:
   product: openctemio-sensor
-  latest: v0.43.2
+  latest: v0.44.1
   min: v0.36.0
   image: ghcr.io/openctemio/sensor
   install: sensor
   release_identity: https://github.com/openctemio/sensor/.github/workflows/docker-publish.yml
-  digest: sha256:6398939f0c9a9e766fb7a5ac796400d6cdf7bd2fd99f5dd0eda95fe9a3e81d81
+  digest: sha256:dd218f2f5e59aa34c7020e6159d8185b0ab80672ecf27f10c9fc874e2f7ee5a1
 
 # The Tenable.sc connector (openctemio/connector-tenable).
 connector-tenable:
   product: openctemio-connector-tenable
-  latest: v0.3.0
+  latest: v0.4.0
   min: v0.2.0
   image: ghcr.io/openctemio/connector-tenable
   install: connector-tenable
   release_identity: https://github.com/openctemio/connector-tenable/.github/workflows/images.yml
-  digest: sha256:c6c044f83a63c92c393c83f4a954d6933fbf9f2bba38c57cea002ccd10e05dd5
+  digest: sha256:bafb372c3782c84653fa4257984a0522043bf46c1f636de7f134943480ced1cc
 
 # SDK (openctemio/sdk-go) a sensor is built with. Informational only: whether
 # a sensor works with this platform is its protocol version and the
@@ -91,7 +91,7 @@ connector-tenable:
 # advisory, separated by spaces; a sensor built with one is degraded with a
 # warning. "" = none.
 sdk:
-  latest: v0.53.0
+  latest: v0.54.0
   min: v0.46.0
   advisories: ""
 
@@ -104,5 +104,5 @@ sdk:
 # runner that speaks CTIS 2.0, a protocol floor: this platform refuses CTIS 1.x
 # runners, so it moves again only with the next protocol change.
 ci:
-  latest: v0.7.0
+  latest: v0.7.1
   min: v0.4.0
