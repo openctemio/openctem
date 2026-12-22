@@ -22,6 +22,7 @@ import {
   DataTableRowActions,
   type RowAction,
 } from '@/features/shared/components/data-table-row-actions'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { ErrorState } from '@/features/shared/components/error-state'
 import {
@@ -540,9 +541,6 @@ const OPEN_COLUMNS = ['level', 'ets', 'state', 'event']
 const CLOSED_COLUMNS = ['reason', 'closed']
 
 function DateCell({ at }: { at: string | null }) {
-  return (
-    <span className="whitespace-nowrap text-sm tabular-nums">
-      {at ? formatDate(new Date(at)) : '—'}
-    </span>
-  )
+  if (!at) return <EmptyCell />
+  return <span className="whitespace-nowrap text-sm tabular-nums">{formatDate(new Date(at))}</span>
 }
