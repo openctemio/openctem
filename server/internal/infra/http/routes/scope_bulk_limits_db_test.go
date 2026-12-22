@@ -10,6 +10,7 @@ import (
 	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -100,7 +101,7 @@ func TestScopeBulkRoutes_TakeTheScopeCheckBudget_DB(t *testing.T) {
 		s.SetEntryImpact(cov)
 	})
 	if scanTriggerLimiter == nil {
-		t.Skip("the route registration built no scope check limiter")
+		testneed.Skipf(t, "the route registration built no scope check limiter")
 	}
 	org := h.tenant()
 	cases := []struct {

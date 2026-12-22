@@ -34,6 +34,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/app/asset"
+	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	"github.com/openctemio/openctem/server/internal/app/attack"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -231,6 +232,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	auth := Middleware(h.dsAuth)
 	assetHandler := handler.NewAssetHandler(assetSvc, v, log)
 	assetHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+	assetHandler.SetSelections(selectionapp.NewService(assetRepo, enforcer))
 	registerAssetRoutes(router, assetHandler, auth, nil)
 	importHandler := handler.NewAssetImportHandler(asset.NewAssetImportService(assetRepo, log), log)
 	importHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
