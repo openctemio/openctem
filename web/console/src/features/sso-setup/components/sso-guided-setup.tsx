@@ -360,7 +360,7 @@ function SharedSteps({
           as="li"
           n={first + 1}
           id={ids.test}
-          title={t('admin.ssoSetup.test.title', 'Test sign-in')}
+          title={t('admin.ssoSetup.firstSignIn.title', 'Sign in once')}
           state={testState}
           stateLabel={stateLabel(testState)}
         >
