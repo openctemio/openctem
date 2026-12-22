@@ -32,10 +32,11 @@ sequenceDiagram
   S->>J: GET status. At target: stop. Else transition, or comment when none reaches it
   Note over C,J: inbound delivery for the epic
   J->>S: HandleJiraWebhook (signed, see ticketing-integration.md)
-  S->>C: HandleEpicStatusChange(tenant, site URL, key, status, account)
+  S->>C: HandleEpicStatusChange(tenant, site URL, key, status, status event)
   C->>T: GetByIssue(tenant, jira, key, site/browse/key)
-  C->>C: done-like status: ClaimTaskFixed for every campaign task
-  C-->>S: refusals, commented once per hour on the epic
+  C->>C: done and closed as fixed: ClaimTaskFixed for every campaign task
+  C->>C: done any other way: no claim; audit remediation_campaign.epic_done
+  C-->>S: refusals or a note, commented once per hour on the epic
 ```
 
 ## Endpoint
@@ -140,15 +141,22 @@ follow-up.
 ## Inbound status sync (epic → campaign)
 
 The reverse direction. A Jira webhook that moves a campaign's linked epic to a
-done state (`Done`/`Resolved`/`Closed`/`Complete`/`Completed`) is a **fix
-claim** for the campaign's live tasks, not a completion.
+done state (the done status category, or `Done`/`Resolved`/`Closed`/`Complete`/
+`Completed`) is a **fix claim** for the campaign's live tasks, not a
+completion, but only when the epic was closed as fixed: its resolution, or
+with no resolution its status name, clearly means fixed
+(`ticketmap.DoneMeaning`). An epic closed as Won't Do, Canceled, Declined,
+Duplicate or a bare "Closed" claims nothing; OpenCTEM posts a note on the
+epic. Both outcomes are audited (`remediation_campaign.epic_done`: issue,
+status id, resolution, Jira account, outcome, task count).
 
 - `HandleJiraWebhook` asks `CampaignEpicSink.HandleEpicStatusChange` first; a
   campaign epic is handled there and never treated as a finding ticket.
 - `RemediationCampaignService.HandleEpicStatusChange`: reverse lookup
   (`CampaignTicketRepository.GetByIssue`: the key and the browse URL built
   from the delivering integration's site, so an epic with the same key on
-  another site does not match) → done-status guard (`isJiraDoneStatus`) →
+  another site does not match) → done-status guard (the status category, else
+  `isJiraDoneStatus`) → closed-as-fixed guard (`epicClosedAsFixed`) →
   task-level mark fixed of every task of the campaign
   (`ClaimTaskFixed`: legal steps to `fix_applied`, proof of fix per
   finding), with the Jira account recorded. The campaign stays as it is: it completes when its

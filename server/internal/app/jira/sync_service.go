@@ -255,10 +255,12 @@ type SyncService struct {
 type CampaignEpicSink interface {
 	// HandleEpicStatusChange reacts to the linked epic of a campaign moving
 	// in Jira. It returns the refusals to comment back on the epic (one line
-	// per finding the rules kept where it is), and handled=false when the
-	// issue is not a campaign epic. site is the base URL of the integration
-	// the delivery came from: only an epic on that site matches.
-	HandleEpicStatusChange(ctx context.Context, tenantID shared.ID, site, issueKey, jiraStatus, jiraAccount string) (refusals []string, handled bool, err error)
+	// per finding the rules kept where it is), a note to post on the epic
+	// (empty for none), and handled=false when the issue is not a campaign
+	// epic. site is the base URL of the integration the delivery came from:
+	// only an epic on that site matches. ev carries the status id, category,
+	// resolution and the Jira account that made the change.
+	HandleEpicStatusChange(ctx context.Context, tenantID shared.ID, site, issueKey, jiraStatus string, ev ticketmap.StatusEvent) (refusals []string, note string, handled bool, err error)
 }
 
 // InboundRefusal is one finding an inbound ticket change did not move, with
@@ -1152,13 +1154,16 @@ func (s *SyncService) HandleJiraWebhook(ctx context.Context, tenantID, integrati
 	// of the campaign's findings; it never completes the campaign). Only an
 	// epic on this integration's site matches.
 	if s.campaignSink != nil {
-		refusals, handled, cerr := s.campaignSink.HandleEpicStatusChange(ctx, tenantID, mapping.SiteURL, payload.Issue.Key, newJiraStatus, payload.User.ID())
+		refusals, note, handled, cerr := s.campaignSink.HandleEpicStatusChange(ctx, tenantID, mapping.SiteURL, payload.Issue.Key, newJiraStatus, statusEvent(payload))
 		if cerr != nil {
 			s.logger.Warn("jira webhook: inbound campaign epic sync failed",
 				"issue_key", logger.SanitizeValue(payload.Issue.Key), "error", cerr)
 		}
 		if handled {
 			s.commentRefusals(ctx, in, payload.Issue.Key, newJiraStatus, refusals)
+			if note != "" {
+				s.commentOnce(ctx, in, payload.Issue.Key, newJiraStatus, note)
+			}
 			return nil
 		}
 	}
