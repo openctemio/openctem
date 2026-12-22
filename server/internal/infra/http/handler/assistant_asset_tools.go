@@ -15,12 +15,19 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
+// The asset tools' names, and the asset id in their arguments and answers.
+const (
+	toolNameGetAsset     = "get_asset"
+	toolNameSearchAssets = "search_assets"
+	assetIDField         = "asset_id"
+)
+
 // sessionAssetTools are get_asset, search_assets and check_scope as the
 // assistant has them.
 func (h *MCPHandler) sessionAssetTools(findings mcpTool) []mcpTool {
 	out := []mcpTool{
 		{
-			Name: "get_asset",
+			Name: toolNameGetAsset,
 			Description: "One asset you can see, by asset_id or exact name. sections (default all): overview, findings (open " +
 				"ones, most urgent first), coverage (last scans and gaps), ports, lineage (how it was found), changes. A " +
 				"section you may not read says so." + mcpUntrustedHint,
@@ -34,7 +41,7 @@ func (h *MCPHandler) sessionAssetTools(findings mcpTool) []mcpTool {
 			},
 		},
 		{
-			Name: "search_assets",
+			Name: toolNameSearchAssets,
 			Description: "Search the assets you can see: name or description text, an IP or CIDR, type, exposure, " +
 				"criticality, internet_facing, owner_id, technology, and filter in the search box syntax for other fields " +
 				"(domain, port, tag, last_seen). Riskiest first, paged. For the assets with a CVE use list_findings with cve." + mcpUntrustedHint,
@@ -86,7 +93,7 @@ func (h *MCPHandler) sessionGetAsset(ctx context.Context, tenantID string, raw j
 	if only {
 		rest = []string{assetSecOverview} // resolves the asset in the person's scope
 	}
-	b, err := json.Marshal(map[string]any{"asset_id": a.AssetID, assetNameField: a.Name, "sections": rest})
+	b, err := json.Marshal(getAssetArgs{AssetID: a.AssetID, Name: a.Name, Sections: rest})
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +103,7 @@ func (h *MCPHandler) sessionGetAsset(ctx context.Context, tenantID string, raw j
 	}
 	out, _ := res.(map[string]any)
 	parts, _ := out["untrusted_data"].(map[string]any)
-	id, _ := out["asset_id"].(string)
+	id, _ := out[assetIDField].(string)
 	if id == "" || parts == nil {
 		return res, nil // several assets have that name: the candidates
 	}
@@ -115,7 +122,7 @@ func (h *MCPHandler) sessionAssetFindings(ctx context.Context, tenantID, id stri
 	if terr := h.toolGate(ctx, tenantID, &findings); terr != nil {
 		return mcpSectionError{Error: terr.Code}
 	}
-	args, err := json.Marshal(map[string]any{"asset_id": id, "state": vulnerability.FindingLensOpen, "limit": mcpAssetTopFindings})
+	args, err := json.Marshal(map[string]any{assetIDField: id, "state": vulnerability.FindingLensOpen, neighborhoodLimitParam: mcpAssetTopFindings})
 	if err != nil {
 		return sectionError(err)
 	}
@@ -128,5 +135,5 @@ func (h *MCPHandler) sessionAssetFindings(ctx context.Context, tenantID, id stri
 		meta["left_out"] = left
 	}
 	rows, _ := list["untrusted_data"].(map[string]any)
-	return map[string]any{"open": list["total"], "top": rows["findings"], "more": list["has_more"]}
+	return map[string]any{vulnerability.FindingLensOpen: list["total"], "top": rows["findings"], "more": list["has_more"]}
 }
