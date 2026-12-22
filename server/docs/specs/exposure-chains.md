@@ -224,7 +224,7 @@ view as a table with headings.
 - Migration: none.
 - Existing data: unchanged.
 - Size: 50,000 assets and 100,000 to 300,000 relationships. One extra linear-size pass, kept in the existing 5 minute cache.
-  A prototype took 7 to 23 ms (median). The finding and owner reads are two queries limited to the assets shown. Slices 1
+  It adds about 25 to 35 ms per computation (measured in slice 1). The finding and owner reads are two queries limited to the assets shown. Slices 1
   and 2 publish measured numbers with `EXPLAIN (ANALYZE, BUFFERS)`, slice 2 both for an administrator and for a member with
   a narrow data scope, where filtering costs most.
 - Drawing: at most about 60 elements at rest for 100 targets; redraw under 50 ms on a laptop, measured in slice 3.
@@ -278,7 +278,7 @@ Ready to start when A1 and A2 are answered. Slices 1 and 2 depend on neither.
 
 | Requirement | Test |
 |---|---|
-| R1 | `internal/app/attack`: scenarios 1, 2, 27 and a benchmark at 50,000 assets |
+| R1 | `internal/app/attack/required_steps_test.go`: scenarios 1, 2, 27 and benchmarks at 50,000 assets |
 | R2 to R8 | `internal/app/attack` and a database test of the route: scenarios 3 to 10 |
 | R9, R16 | `web/src/components/flow`: layout and folding |
 | R10 to R17, R20 to R22 | page tests and one browser test: scenarios 4, 6, 11 to 14, 16, 19 to 22, 26 |
