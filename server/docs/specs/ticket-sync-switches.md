@@ -31,8 +31,9 @@ upgrade itself starts and stops nothing.
 - **R5.** A new connection starts with all of them off.
 - **R6.** The earlier setting `ticketing.sync_enabled` keeps working for API clients:
   a request that changes it changes the three values with it, and the answer shows them.
-- **R7.** Replacing the ticket route table needs a recent sign-in, like changing the
-  same routing on the connection.
+- **R7.** Replacing the ticket route table follows the organization's rule for
+  sensitive actions, like changing the same routing on the connection: a recent
+  sign-in when the organization asks for it, and never an API key.
 
 ## What happens today, and what is stored
 
@@ -68,17 +69,18 @@ upgrade itself starts and stops nothing.
    true, then the three values are on; given one that leaves it as it was, nothing changes.
 8. **One value at a time** (R1): given a request with one field, then the others stay,
    also the switch for changes from Jira.
-9. **Access**: without `integrations:manage` 403; without a recent sign-in 403; a
+9. **Access**: without `integrations:manage` 403; without the sign-in the organization asks for 403; a
    connection of another organization 404, and its values do not change.
-10. **Route table** (R7): given no recent sign-in, then 403 and nothing is stored.
+10. **Route table** (R7): given an organization that asks for a recent sign-in on sensitive
+    actions and a session without one, then 403 and nothing is stored; given an API key, then 403.
 
 ## Permissions and isolation
 
-- Who may do it: `integrations:manage` and a recent sign-in.
+- Who may do it: `integrations:manage` and the organization's rule for sensitive actions.
 - Data scope: none, these are settings of a connection.
 - Another organization: 404; every read and write is by organization and connection.
 - What could be abused, and what stops it: turning a switch on sends finding states and
-  comments to Jira, so it needs a recent sign-in and is audited; the outbound rules for
+  comments to Jira, so it is a sensitive action and is audited; the outbound rules for
   content still apply. A value that cannot be read stops the write and is retried, it
   is never taken as on.
 - Audit: `integration.updated` with the values before and after.
