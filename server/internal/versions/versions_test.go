@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/version"
 )
 
@@ -18,7 +19,7 @@ func rootManifest(t *testing.T) []byte {
 	_, file, _, _ := runtime.Caller(0)
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "versions.yaml"))
 	if err != nil {
-		t.Skipf("no repository versions.yaml next to this module: %v", err)
+		testneed.Skipf(t, "no repository versions.yaml next to this module: %v", err)
 	}
 	return b
 }

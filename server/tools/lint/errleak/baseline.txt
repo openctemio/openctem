@@ -196,7 +196,7 @@ wrap-err internal/app/asset/service.go:withInventoryFilters 1
 wrap-err internal/app/auth/sso.go:SSOService.adoptExistingUser 2
 wrap-err internal/app/auth/sso.go:SSOService.findOrCreateUser 1
 wrap-err internal/app/cirun/preview.go:errPreviewWrap 1
-wrap-err internal/app/command/job_signing.go:Service.signJob 4
+wrap-err internal/app/command/job_signing.go:Service.signJob 1
 wrap-err internal/app/compliance/pentest.go:PentestService.ChangeCampaignStatus 1
 wrap-err internal/app/compliance/pentest.go:PentestService.CreateCampaign 1
 wrap-err internal/app/compliance/pentest.go:PentestService.CreateReport 2

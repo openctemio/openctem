@@ -471,6 +471,11 @@ func registerIntegrationRoutes(
 		// List repositories from SCM integration
 		r.GET("/{id}/repositories", h.ListRepositories, middleware.Require(permission.IntegrationsRead))
 
+		// The projects of one Jira connection, for the dialogs that edit it.
+		if jiraHandler != nil {
+			r.GET("/{id}/jira/projects", jiraHandler.ListConnectionJiraProjects, middleware.Require(permission.IntegrationsRead))
+		}
+
 		// Jira field and workflow metadata for the mapping editor.
 		if ticketMapping != nil {
 			r.GET("/{id}/jira/issue-types", ticketMapping.IssueTypes, middleware.Require(permission.IntegrationsRead))

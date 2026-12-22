@@ -193,6 +193,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// comes from the stored row, and the organization's slug never resolves.
 	"GET /api/v1/integrations/{id}/ticket-sync":                          "test: TestTicketSync_SwitchAuthzAndTenant_DB",
 	"PUT /api/v1/integrations/{id}/ticket-sync":                          "test: TestTicketSync_SwitchAuthzAndTenant_DB",
+	"GET /api/v1/integrations/{id}/jira/projects":                        "test: TestJiraProjects_OfOneConnection",
 	"GET /api/v1/integrations/edge-links/{id}":                           "test: TestEdgeLink_OtherTenantGetsNotFound",
 	"POST /api/v1/integrations/edge-links/{id}/approve":                  "test: TestEdgeLink_OtherTenantGetsNotFound",
 	"POST /api/v1/integrations/edge-links/{id}/revoke":                   "test: TestEdgeLink_OtherTenantGetsNotFound",
