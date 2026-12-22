@@ -128,6 +128,9 @@ var stepUpCoreRoutes = []string{
 	"POST /api/v1/credentials/{id}/reveal",
 	"POST /api/v1/findings/{id}/evidence-items/{id}/reveal",
 	"POST /api/v1/pentest/campaigns/{id}/secrets/{id}/reveal",
+	// Sending real data, and secret values, to the organization's AI model.
+	"POST /api/v1/organization/settings/ai/masking/real-data",
+	"POST /api/v1/organization/settings/ai/masking/real-data/secrets",
 	// Long-lived credentials for the API.
 	"POST /api/v1/api-keys",
 	"POST /api/v1/service-accounts/{id}/api-keys",
@@ -253,8 +256,6 @@ var stepUpSensitiveRoutes = []string{
 	"PUT /api/v1/organization/settings/ai",
 	// The AI masking policy decides what of a finding a model sees unmasked.
 	"PUT /api/v1/organization/settings/ai/masking",
-	"POST /api/v1/organization/settings/ai/masking/real-data",
-	"POST /api/v1/organization/settings/ai/masking/real-data/secrets",
 	"POST /api/v1/ci/gate-overrides",
 	// A published ticket mapping decides what leaves for the tracker.
 	"POST /api/v1/integrations/ticket-mappings/{id}/publish",

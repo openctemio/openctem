@@ -100,10 +100,11 @@ func registerAISettingsRoutes(router Router, h *handler.AISettingsHandler, maski
 		if masking != nil {
 			r.GET("/masking", masking.Get, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
 			r.PUT("/masking", masking.Update, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUpSensitive())
-			// Real data for the organization's own model: turning it on needs a
-			// recent sign-in, turning it off is one click.
-			r.POST("/masking/real-data", masking.AllowRealData, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUpSensitive())
-			r.POST("/masking/real-data/secrets", masking.AllowRealSecrets, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUpSensitive())
+			// Real data for the organization's own model: turning it on is asked
+			// for re-authentication whatever the organization's policy, like
+			// revealing a secret; turning it off is one click.
+			r.POST("/masking/real-data", masking.AllowRealData, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
+			r.POST("/masking/real-data/secrets", masking.AllowRealSecrets, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite), requireStepUp())
 			r.DELETE("/masking/real-data", masking.StopRealData, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 			r.DELETE("/masking/real-data/secrets", masking.StopRealSecrets, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 			r.POST("/masking/preview", masking.Preview, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
