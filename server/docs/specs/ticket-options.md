@@ -1,6 +1,6 @@
 # Create a ticket from a finding: see where it goes and what is sent
 
-- Status: Draft
+- Status: Building
 - Design: none. How it works: [ticketing integration](../architecture/ticketing-integration.md)
 
 ## Problem
@@ -61,7 +61,8 @@ what is sent, and creates in one press.
 ## Interface
 
 `GET /api/v1/findings/{id}/ticket-options?integration_id=&project_key=&issue_type_id=`. Without a
-destination the rules choose it.
+destination the rules choose it. `POST /api/v1/findings/{id}/create-ticket` also accepts
+`issue_type_id`, so the type shown is the type created on a site in another language.
 
 ## Out of scope
 
@@ -69,4 +70,12 @@ destination the rules choose it.
 
 ## Tests
 
-Filled in with the code.
+| Requirement | Test |
+|---|---|
+| R1 | `internal/app/jira` `TestTicketOptions_ChosenIsWhereTheCreateGoes`, `TestTicketOptions_Pick`, `TestTicketOptions_WhatIsSent` |
+| R1 | `tests/integration` `TestTicketOptions_PreviewIsWhatTheMappingSends` |
+| R1, access | `internal/infra/http/routes` `TestTicketOptions_ScopeAndPermission_DB` |
+| R2, R3 | `internal/app/jira` `TestTicketOptions_OnlyTicketProjects`, `TestTicketOptions_RouteRules` |
+| R4 | `internal/app/jira` `TestTicketOptions_OutboundRefusal` |
+| R5, R6 | `internal/app/jira` `TestTicketOptions_BelowPolicyAndExistingTickets` |
+| R3 to R7 | `web/src/features/findings/components/__tests__/create-ticket-dialog.test.tsx` |
