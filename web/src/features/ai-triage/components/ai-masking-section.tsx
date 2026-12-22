@@ -24,6 +24,7 @@ import {
   type AIMaskingUpdate,
 } from '../api/use-ai-masking'
 import { AIMaskingPreviewPanel } from './ai-masking-preview'
+import { AIRealData } from './ai-real-data'
 
 type T = ReturnType<typeof useTranslation>['t']
 
@@ -165,6 +166,11 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        <AIRealData
+          connection={data.connection}
+          canEdit={canEdit}
+          onSaved={(next) => void mutate(next, { revalidate: false })}
+        />
         <div className="divide-y rounded-md border">
           <div className="flex items-start gap-3 p-3" data-testid="ai-masking-secrets">
             <Switch id="ai-mask-secrets" checked disabled aria-describedby="ai-mask-secrets-desc" />

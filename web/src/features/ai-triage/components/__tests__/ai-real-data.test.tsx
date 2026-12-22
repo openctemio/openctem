@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+import type { AIMaskingConnection } from '../../api/use-ai-masking'
+import { AIRealData } from '../ai-real-data'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const allow = vi.fn()
+const stop = vi.fn()
+vi.mock('../../api/use-ai-masking', () => ({
+  allowRealData: (...a: unknown[]) => allow(...a),
+  stopRealData: (...a: unknown[]) => stop(...a),
+}))
+
+const own: AIMaskingConnection = {
+  id: 'own',
+  provider: 'openai_compatible',
+  base_url: 'https://llm.example.com/v1',
+  may_have_real_data: true,
+  real_data: false,
+  real_secrets: false,
+}
+const saved = vi.fn()
+const show = (over: Partial<AIMaskingConnection> = {}, canEdit = true) =>
+  render(<AIRealData connection={{ ...own, ...over }} canEdit={canEdit} onSaved={saved} />)
+
+// API docs: specs/ai-masking-per-connection.md
+describe('AIRealData', () => {
+  beforeEach(() => {
+    allow.mockReset().mockResolvedValue({ next: true })
+    stop.mockReset().mockResolvedValue({ next: true })
+    saved.mockReset()
+  })
+
+  it('is offered only for a connection that may have real data', () => {
+    const { container } = show({ may_have_real_data: false })
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('names the address and sends only after the person confirmed control', async () => {
+    show()
+    expect(screen.queryByRole('switch', { name: 'Secret values too' })).toBeNull()
+    await userEvent.click(screen.getByRole('switch', { name: 'Send real data to this model' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('go to https://llm.example.com/v1')
+    const send = within(dialog).getByRole('button', { name: 'Send' })
+    expect(send).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /runs under our control/ }))
+    await userEvent.click(send)
+    await waitFor(() => expect(saved).toHaveBeenCalledWith({ next: true }))
+    expect(allow).toHaveBeenCalledExactlyOnceWith('data', expect.objectContaining(own))
+  })
+
+  it('offers secret values as a second choice while real data is on', async () => {
+    show({ real_data: true })
+    await userEvent.click(screen.getByRole('switch', { name: 'Secret values too' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(/Passwords, keys and tokens/)
+    await userEvent.click(within(dialog).getByRole('checkbox'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(allow).toHaveBeenCalledExactlyOnceWith('secrets', expect.anything()))
+  })
+
+  it('turns off with one click', async () => {
+    show({ real_data: true, real_secrets: true })
+    await userEvent.click(screen.getByRole('switch', { name: 'Secret values too' }))
+    expect(stop).toHaveBeenCalledExactlyOnceWith('secrets')
+    await userEvent.click(screen.getByRole('switch', { name: 'Send real data to this model' }))
+    expect(stop).toHaveBeenLastCalledWith('data')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('only shows the state to someone who may not change it', () => {
+    show({ real_data: true }, false)
+    for (const s of screen.getAllByRole('switch')) expect(s).toBeDisabled()
+  })
+})
