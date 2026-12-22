@@ -1,7 +1,7 @@
 {
   "workEmail.hint": "Gửi email khi có việc được giao, được trả lời hoặc đến hạn. Chỉ kèm liên kết, tối đa vài thư mỗi ngày; ai cũng tắt được phần của mình.",
   "workEmail.notNow": "Để sau",
-  "workEmail.notice": "Mọi người giờ có thể nhận email về việc của mình. Tổ chức của bạn đang tắt.",
+  "workEmail.notice": "Mọi người giờ có thể nhận email về việc của mình. Tổ chức của bạn chưa bật tính năng này.",
   "workEmail.saveFailed": "Không lưu được cài đặt",
   "workEmail.section": "Mọi người",
   "workEmail.title": "Email cá nhân",
