@@ -96,7 +96,7 @@ func TestFindingStatusSets_ConsumersAgree(t *testing.T) {
 	var open, p1, closedToday int
 	var mttrHigh sql.NullFloat64
 	if err := db.QueryRow(`SELECT findings_open, p1_open, findings_closed_today, mttr_high_hours
-		FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = CURRENT_DATE`, tenant.String()).
+		FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = (now() AT TIME ZONE 'UTC')::date`, tenant.String()).
 		Scan(&open, &p1, &closedToday, &mttrHigh); err != nil {
 		t.Fatalf("read snapshot: %v", err)
 	}
