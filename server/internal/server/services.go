@@ -4215,6 +4215,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if redisClient != nil {
 		s.SAML.SetReplayStore(redisClient)
 		s.SAML.SetTestStore(samlTestRedisStore{c: redisClient})
+		s.SSO.SetTestStore(samlTestRedisStore{c: redisClient})
 	} else {
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}

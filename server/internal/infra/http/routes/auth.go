@@ -220,6 +220,13 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			r.GET("/sso/{provider}/authorize", ssoAuthorizeHandler.ServeHTTP)
 			ssoCallbackHandler := ChainFunc(h.SSO.Callback, crossSite, federatedRL.FederatedMiddleware("sso-callback"))
 			r.POST("/sso/{provider}/callback", ssoCallbackHandler.ServeHTTP)
+			// Sign-in test of a provider's values: a one-time token the
+			// console posts into a popup (never in a URL), then the
+			// provider's answer. Neither signs anyone in.
+			ssoTest := ChainFunc(h.SSO.TestLogin, federatedRL.FederatedMiddleware("sso-authorize"))
+			r.POST("/sso-test/{provider}", ssoTest.ServeHTTP)
+			ssoTestCallback := ChainFunc(h.SSO.TestCallback, federatedRL.FederatedMiddleware("sso-callback"))
+			r.GET("/sso-test/{provider}/callback", ssoTestCallback.ServeHTTP)
 
 			// OIDC Back-Channel Logout 1.0 (public — authenticated by the signed
 			// logout_token, NOT a user session; no CSRF, rate-limited). The IdP
