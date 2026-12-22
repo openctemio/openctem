@@ -462,10 +462,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	jobRecovery := controller.NewJobRecoveryController(
 		repos.Command,
 		&controller.JobRecoveryControllerConfig{
-			Interval:              60 * time.Second,
-			StuckThresholdMinutes: 30,
-			MaxRetries:            commanddom.MaxDispatchAttempts,
-			Logger:                log.With("controller", "job-recovery"),
+			Interval:      60 * time.Second,
+			LeaseDuration: commanddom.ClampLeaseDuration(cfg.SensorConfig.CommandLease),
+			MaxRetries:    commanddom.MaxDispatchAttempts,
+			Logger:        log.With("controller", "job-recovery"),
 		},
 	)
 	// A poison command (dispatch attempts exhausted) fails its workflow step.
@@ -634,6 +634,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.AccessRequest != nil {
 		w.ControllerManager.Register(controller.NewAccessRequestRetentionController(
 			svc.AccessRequest, log.With("controller", "access-request-retention")))
+	}
+
+	// Assistant conversations go once their organization's retention has
+	// passed since the last message.
+	if svc.AssistantConversations != nil {
+		w.ControllerManager.Register(controller.NewAssistantRetentionController(
+			svc.AssistantConversations, log.With("controller", "assistant-retention")))
 	}
 
 	// Sign-up events are kept 90 days.
@@ -1101,6 +1108,19 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// fill on every asset and edge change (docs/architecture/asset-domain-membership.md).
 	w.ControllerManager.Register(controller.NewAssetDomainMembershipController(postgres.NewAssetDomainMembershipRepository(&postgres.DB{DB: deps.DB}), 0,
 		log.With("controller", "asset-domain-membership")))
+	// Inventory health: refresh each tenant's health facts in batches
+	// (docs/architecture/inventory-health.md).
+	w.ControllerManager.Register(controller.NewAssetHealthController(postgres.NewAssetHealthRepository(&postgres.DB{DB: deps.DB}), 0,
+		log.With("controller", "asset-health")))
+	// Owner confirmation: once a day per tenant, ask the owners of key assets
+	// to confirm they still own them; it never blocks anything
+	// (docs/architecture/owner-confirmation.md).
+	var ownerNotifier controller.OwnerConfirmationNotifier
+	if svc != nil && svc.Notification != nil {
+		ownerNotifier = svc.Notification
+	}
+	w.ControllerManager.Register(controller.NewOwnerConfirmationController(postgres.NewOwnerConfirmationRepository(&postgres.DB{DB: deps.DB}), ownerNotifier, 0,
+		log.With("controller", "owner-confirmation")))
 	// Open ports of assets: drain the queue that database triggers fill on
 	// every port, address and edge change (docs/architecture/asset-ports.md).
 	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,
@@ -1182,6 +1202,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.RemediationTask, 5*time.Minute, log.With("controller", "remediation-task-queries"),
 		))
 	}
+	// Threat alert responses: later matches join their owner's task.
+	if svc != nil && svc.ThreatResponse != nil {
+		w.ControllerManager.Register(controller.NewThreatAlertResponseController(
+			svc.ThreatResponse, 10*time.Minute, log.With("controller", "threat-alert-responses"),
+		))
+	}
 	// Task issues: push each task's state to its tracker issue (move and a
 	// progress comment) when it changed since the last push.
 	if svc != nil && svc.JiraSync != nil && repos.TicketLink != nil {
@@ -1192,6 +1218,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			tickets.SetModuleGuard(svc.Module) // no pushes for tenants with remediation off
 		}
 		w.ControllerManager.Register(tickets)
+		// Daily check that linked issues still exist (a deleted issue
+		// unlinks; the finding stays open).
+		w.ControllerManager.Register(controller.NewTicketIssueCheckController(
+			repos.TicketLink, svc.JiraSync, time.Hour, log.With("controller", "ticket-issue-check"),
+		))
 	}
 	// Remediation suggestions: propose groups and tasks from the remediation
 	// keys (never create them) and send the daily digest.

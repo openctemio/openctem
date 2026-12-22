@@ -133,11 +133,30 @@ Each closed cycle stores its own metrics over its active window
 (`internal/infra/postgres/ctem_cycle_metrics_repository.go`); charter success
 criteria and the maturity breakdown read them.
 
-These metrics count the whole organization, including assets outside
-the scope frozen into the cycle. The Outcome tab of the cycle says so ("Measured on the whole
-organization"), and warns when the charter narrowed the scope to in-scope
-services, because a criterion can then be unmet through work outside the
-cycle; the Close confirmation says the same before the irreversible close.
+A cycle measures its own scope. Once it has a scope snapshot (taken at
+activation: the assets of the charter's in-scope services, or every asset when
+it names none), the finding metrics (`mttr_hours`, `findings_opened`,
+`findings_resolved`, `p_class_churn`, `validation_coverage`, `p0_resolved`,
+`p1_resolved`) count only findings on the snapshot's assets, so a cycle
+cannot be credited with work outside it. `scope_assets` stores the
+snapshot's size. A cycle without a snapshot still counts the whole
+organization. `scope_drift_size` (new surface, outside any snapshot by
+definition) and the risk snapshot metrics (`risk_before`, `risk_after`,
+`p0_open_at_close`, `p1_open_at_close`: daily organization totals) stay
+organization-wide.
+
+The charter evaluation records what it was measured on (`measured_on`:
+`cycle_scope` or `organization`). The Outcome tab says "Measured on the
+assets of this cycle"; an evaluation stored before this rule has no
+`measured_on`, reads "Measured on the whole organization", and keeps the
+warning when the charter narrowed the scope. The Close confirmation says what
+the criteria are measured on before the irreversible close. Stored metrics of
+closed cycles are not rewritten; a later recompute of an old cycle uses the
+new rule.
+
+Cost: the snapshot filter is one hashed `IN` over `ctem_cycle_scope_snapshots`
+(index on `cycle_id`); measured 44 ms against 26 ms unfiltered for the
+resolved count over 200,000 findings and a 4,000-asset snapshot.
 
 - `mttr_hours`, `findings_resolved`, `validation_coverage`, `p0_resolved` and
   `p1_resolved` count only **remediated** findings

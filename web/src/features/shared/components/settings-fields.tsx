@@ -65,6 +65,21 @@ export interface SettingsRowProps {
   id?: string
 }
 
+/** UI rules v2 (R2, R5): a visible hint is one sentence of 15 words at most. */
+export const SETTINGS_HINT_MAX_WORDS = 15
+const warnedHints = new Set<string>()
+
+/** Development only: says once per text when a hint runs over the budget. */
+export function warnLongHint(hint: ReactNode): void {
+  if (process.env.NODE_ENV === 'production' || typeof hint !== 'string') return
+  const words = hint.trim().split(/\s+/).filter(Boolean).length
+  if (words <= SETTINGS_HINT_MAX_WORDS || warnedHints.has(hint)) return
+  warnedHints.add(hint)
+  console.warn(
+    `SettingsRow: a ${words}-word hint (budget ${SETTINGS_HINT_MAX_WORDS}). Keep one short sentence; move the rest to a HintText tooltip or the docs (LearnMoreLink): "${hint.slice(0, 60)}…"`
+  )
+}
+
 export function SettingsRow({
   label,
   hint,
@@ -75,6 +90,7 @@ export function SettingsRow({
   className,
   id,
 }: SettingsRowProps) {
+  warnLongHint(hint)
   const besideOnPhone = !wide && children != null
   return (
     <div
@@ -87,6 +103,12 @@ export function SettingsRow({
         wide
           ? '@[45rem]:grid-cols-[minmax(0,1fr)_minmax(20rem,40%)]'
           : '@[45rem]:grid-cols-[minmax(0,1fr)_auto]',
+        // A very wide row (a 2560 px screen): the text column stops at
+        // 52rem and the control stands right after it, so a switch stays
+        // near its label; the row's hairline still runs the page's width.
+        wide
+          ? '@[80rem]:grid-cols-[minmax(0,52rem)_minmax(20rem,40rem)] @[80rem]:justify-start'
+          : '@[80rem]:grid-cols-[minmax(0,52rem)_auto] @[80rem]:justify-start',
         className
       )}
     >

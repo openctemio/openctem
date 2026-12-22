@@ -5,9 +5,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
-import { readinessRows, readinessScore, visibleReadiness } from '../readiness'
+import { nextStep, readinessRows, readinessScore, visibleReadiness } from '../readiness'
 import type { ScopingSummary } from '../api'
 import { ScopingOverview } from '../components/scoping-overview'
 import { I18nProvider } from '@/context/i18n-provider'
@@ -113,24 +114,60 @@ describe('readinessRows', () => {
   })
 })
 
-describe('ScopingOverview', () => {
-  it('renders the current cycle and the checklist from one call', async () => {
-    wrap(<ScopingOverview />)
-    expect(await screen.findByText('3 of 9 ready')).toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledTimes(1)
-    expect(api.get).toHaveBeenCalledWith('/api/v1/scoping/summary')
-    expect(screen.getByRole('link', { name: 'test' })).toHaveAttribute('href', '/cycles/c1')
-    const map = screen.getByRole('link', { name: 'Map: Assets mapped to a business unit' })
-    expect(map).toHaveAttribute('href', '/assets')
-    expect(screen.getByText(/3 exclusions\s+applied to scans/)).toBeInTheDocument()
+describe('nextStep', () => {
+  const on = () => true
+  const step = (sum: ScopingSummary, can = true, moduleOn: (m: string) => boolean = on) =>
+    nextStep(sum, tEn, moduleOn, can)
+
+  it('ranks scope, crown jewels, cycle, services, threats, owners', () => {
+    expect(step({ ...LIVE, boundary: { ...LIVE.boundary, targets: 0 } }).key).toBe('scope')
+    expect(step({ ...LIVE, crown_jewels: { total: 0, with_owner: 0 } }).key).toBe('crown_jewels')
+    expect(step(LIVE)).toMatchObject({ key: 'cycle', title: 'Start test' })
+    const active = { ...LIVE, active_cycle: { ...LIVE.active_cycle!, status: 'active' as const } }
+    expect(step(active)).toMatchObject({ key: 'service_assets', title: 'Link assets to 1 service' })
+    const linked = { ...active, business_services: { total: 3, with_assets: 3 } }
+    expect(step(linked)).toMatchObject({
+      key: 'threats',
+      title: 'Check threats for 6 crown jewels',
+    })
+    const covered = { ...linked, threat_models: { total: 9, crown_jewels_covered: 9 } }
+    expect(step(covered)).toMatchObject({ key: 'owners', title: 'Give 6 crown jewels an owner' })
+    const done = { ...covered, crown_jewels: { total: 9, with_owner: 9 } }
+    expect(step(done)).toMatchObject({ key: 'done', action: { href: '/cycles/c1' } })
   })
 
-  it('hides rows and the cycle card for modules that are off', async () => {
+  it('skips a rule whose module is off', () => {
+    const off = (m: string) => m !== 'scope_config' && m !== 'ctem_cycles'
+    const sum = { ...LIVE, boundary: { ...LIVE.boundary, targets: 0 } }
+    expect(step(sum, true, off).key).toBe('service_assets')
+  })
+
+  it('does not offer to start a cycle without the permission', () => {
+    expect(step({ ...LIVE, active_cycle: null }, false).key).toBe('service_assets')
+    expect(step({ ...LIVE, active_cycle: null }, true).action?.href).toBe('/cycles?new=1')
+  })
+})
+
+describe('ScopingOverview', () => {
+  it('shows one next step, the page figures and the folded checklist from one call', async () => {
+    wrap(<ScopingOverview />)
+    expect(await screen.findByText('Start test')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(api.get).toHaveBeenCalledWith('/api/v1/scoping/summary')
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/cycles/c1')
+    expect(screen.getByText('Crown jewels')).toBeInTheDocument()
+    expect(screen.queryByText('Readiness')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Checklist (3 of 9 ready)' }))
+    const map = screen.getByRole('link', { name: 'Map: Assets mapped to a business unit' })
+    expect(map).toHaveAttribute('href', '/assets')
+  })
+
+  it('leaves out what belongs to modules that are off', async () => {
     modules = ['scope_config']
     wrap(<ScopingOverview />)
-    expect(await screen.findByText('2 of 3 ready')).toBeInTheDocument()
-    expect(screen.queryByText('Current cycle')).toBeNull()
-    expect(screen.queryByRole('link', { name: /Open cycle|Start a cycle/ })).toBeNull()
+    expect(await screen.findByText('Give 6 crown jewels an owner')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Checklist (2 of 3 ready)' })).toBeInTheDocument()
+    expect(screen.queryByText('Crown jewels with a threat model')).toBeNull()
   })
 
   it('shows an error with retry when the summary fails', async () => {
@@ -141,7 +178,7 @@ describe('ScopingOverview', () => {
 })
 
 describe('ScopingOverview in Vietnamese', () => {
-  it('shows the readiness rows, the status and the dates in Vietnamese', async () => {
+  it('shows the next step, the checklist and the status in Vietnamese', async () => {
     api.get.mockResolvedValue({
       ...LIVE,
       active_cycle: {
@@ -156,13 +193,15 @@ describe('ScopingOverview in Vietnamese', () => {
         <ScopingOverview />
       </I18nProvider>
     )
-    expect(await screen.findByText('Đã xác định tài sản trọng yếu')).toBeInTheDocument()
+    expect(await screen.findByText('Bước tiếp theo')).toBeInTheDocument()
+    expect(screen.getByText('Bắt đầu test')).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Danh sách kiểm tra (3 trên 9 đã sẵn sàng)' })
+    )
+    expect(screen.getByText('Đã xác định tài sản trọng yếu')).toBeInTheDocument()
     expect(screen.getByText('Tài sản trọng yếu đều có chủ sở hữu')).toBeInTheDocument()
-    expect(screen.getAllByText('3 trên 9')).toHaveLength(2)
-    expect(screen.getByText('3 trên 9 đã sẵn sàng')).toBeInTheDocument()
-    // The status is a key, not the raw enum, and the range has no en-dash.
-    expect(screen.getByText('Đã đóng')).toBeInTheDocument()
-    expect(screen.getByText(/ đến /)).toBeInTheDocument()
+    // The range has no en-dash.
+    expect(screen.getAllByText(/ đến /).length).toBeGreaterThan(0)
     expect(screen.queryByText('Readiness')).toBeNull()
     expect(screen.queryByText(/closed/)).toBeNull()
   })

@@ -30,12 +30,13 @@ describe('Discovery > Scans', () => {
     expect(scans.sections).toBe(SCANS_SECTION_TABS)
   })
 
-  it('lists Scans, Runs, Workflows and Approvals under /scans', () => {
+  it('lists Scans, Runs, Workflows, Approvals and Was this us? under /scans', () => {
     expect(SCANS_SECTION_TABS.map((t) => [t.label, t.href, t.module])).toEqual([
       ['Scans', '/scans', 'scans'],
       ['Runs', '/scans/runs', 'scans'],
       ['Workflows', '/scans/workflows', 'scan_workflows'],
       ['Approvals', '/scans/approvals', 'scans'],
+      ['Was this us?', '/scans/lookup', 'scans'],
     ])
   })
 
@@ -70,6 +71,7 @@ describe('Discovery > Scans', () => {
       '(discovery)/scans/page.tsx',
       '(discovery)/scans/runs/page.tsx',
       '(discovery)/scans/workflows/page.tsx',
+      '(discovery)/scans/lookup/page.tsx',
       '(discovery)/scans/workflows/[id]/page.tsx',
     ]) {
       expect(existsSync(join(APP, page)), page).toBe(true)

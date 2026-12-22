@@ -325,6 +325,19 @@ console passkey and recovery-code sign-in fails with `permission denied`; the
 shipped Compose stack does it through `db-grants`, and the ansible kit must
 vendor `least-privilege-roles.sql` from this release.
 
+## Administrator promotions
+
+Migration `admin_promotions` adds the table that records a request to promote
+an existing account to platform administrator
+([admin-promotion.md](../architecture/admin-promotion.md)). The console role
+has full DML on it (it creates, withdraws and links promotions). The app role
+reads it and may change only `status` and `decided_at` (the account's answer
+on the main site): a tenant-plane injection cannot create a promotion or link
+an administrator. An installation that uses `DB_ADMIN_USER` re-runs this
+release's grant script after migrating, or promoting an account fails with
+`permission denied`; the shipped Compose stack does it through `db-grants`,
+and the ansible kit must vendor `least-privilege-roles.sql` from this release.
+
 ## Organization audit history
 
 Migration `audit_chain_owner_only` takes `UPDATE`, `DELETE` and `TRUNCATE` on

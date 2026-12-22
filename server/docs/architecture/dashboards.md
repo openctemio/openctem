@@ -730,6 +730,42 @@ Code: `internal/app/dashboard/widgets/quality.go`,
   a small tool and another tenant, and equals the false-positive list over
   the closed list).
 
+### Ticket noise
+
+Four breakdown metrics answer "do the tickets we send help or swamp the
+teams": organization dashboards only (an issue carries findings a member
+may not see, so any other personal read is `organization_only` and reads
+nothing). Computed into the snapshot by the refresher like every widget, from
+the tenant's `ticket_links` (own links, any state: an issue deleted later was
+still made). Code: `internal/app/dashboard/widgets/tickets.go`,
+`internal/infra/postgres/dashboard_ticket_repository.go`; on the Operations
+template.
+
+| Metric | Rows | Not measured |
+|---|---|---|
+| `tickets.per_team_week` (timed, no previous period, polarity lower better) | per owning team: issues made in the window ÷ weeks in the window (one decimal), busiest first, at most 10; `label` = the group name, `none` = no team; `n` = issues; `total` = all issues per week. The team: the task's assignee group; for a finding, its earliest group routing, else the earliest primary, then secondary, group owner of its asset | `no_tickets` |
+| `tickets.findings_per_ticket` (timed, no previous period, polarity higher better) | issues made in the window by findings carried: `1`, `2_4`, `5_plus` (a task issue counts the task's current members, a finding issue its finding links, in both cases only findings that pass `findingWhere`; an issue with none is left out, here and in `tickets.per_team_week`); `total` = issues | `no_tickets` |
+| `tickets.out_of_step` (current, polarity lower better) | active finding issues now: `finding_closed_issue_open` (finding closed, issue `todo` or `in_progress`), `issue_done_finding_open` (issue `done`, finding open); an issue whose state was never received is not counted | never (0 and 0 is the goal) |
+| `tickets.outcomes` (timed, no previous period, polarity lower better, unit percent) | of the findings behind an issue (directly or through a task) closed or reopened in the window: `reopen_rate` (reopened in it), `false_positive_rate`, `duplicate_rate`; `n` = those findings | `too_few_ticket_closes` under 10 (`MinTicketCloses`) |
+
+- Rows carry no list link: the findings list cannot filter on a ticket yet.
+- Threat model: every statement starts with `tenant_id = $1`, joins groups,
+  findings, tasks and members on the same tenant, and binds the window
+  start; the spec carries only the metric id and range. Findings pass the
+  same rules as every finding widget (`findingWhere`): a branch-only finding,
+  or one on a deleted or program-only asset (a private bug-bounty program),
+  adds no issue, state or close. A group name reaches
+  the web as plain text, and every organization viewer may see group names.
+  Permission on a personal read: `findings:read`.
+- Cost (20 tenants, 400 000 findings, 200 000 links, one tenant with
+  20 000): about 0.1 s per statement, at snapshot refresh only; the reads use
+  `idx_ticket_links_tenant_integration` and the members' and groups'
+  existing indexes, so no index was added.
+- Tests: `widgets/tickets_test.go` (organization only, the read's tenant,
+  rows, per-week figure, minimum, no comparison),
+  `postgres/dashboard_ticket_repository_db_test.go` (another tenant's links
+  and a program-only finding never count, team, sizes, out of step, outcomes, the window).
+
 ### Emerging threats
 
 `intel.emerging_threats` ("Emerging threats affecting you", kind `breakdown`,

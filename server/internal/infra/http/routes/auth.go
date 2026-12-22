@@ -243,6 +243,11 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			// form, so it must not sit behind the CSRF middleware.
 			samlACS := ChainFunc(h.SAML.ACS, federatedRL.FederatedMiddleware("saml-acs"))
 			r.POST("/saml/{connection}/acs", samlACS.ServeHTTP)
+			// One-time sign-in test token the console posts into a popup
+			// (single use, 10 minutes, never in a URL); the ACS above
+			// finishes the test without a session.
+			samlTest := ChainFunc(h.SAML.TestLogin, federatedRL.FederatedMiddleware("saml-login"))
+			r.POST("/saml/{connection}/test", samlTest.ServeHTTP)
 		}
 	})
 }
@@ -343,6 +348,31 @@ func registerUserRoutes(
 			r.POST("/me/2fa/disable", localAuthHandler.DisableMFA, withCSRF(sensitiveRL)...)
 			r.POST("/me/2fa/recovery-codes", localAuthHandler.RegenerateRecoveryCodes, withCSRF(sensitiveRL)...)
 		}
+	}, middlewares...)
+}
+
+// registerAccountPromotionRoutes mounts the account side of a promotion to
+// platform administrator (docs/architecture/admin-promotion.md). Self-scoped:
+// the account is the session's, and the token must be one e-mailed to it.
+// Accepting checks a fresh authenticator code in the service (never the
+// step-up window or a password), so it has the code rate limit and the CSRF
+// check; declining has the CSRF check. No organization is needed.
+func registerAccountPromotionRoutes(router Router, h *handler.AccountPromotionHandler, authMiddleware, userSyncMiddleware Middleware) {
+	middlewares := []Middleware{authMiddleware}
+	if userSyncMiddleware != nil {
+		middlewares = append(middlewares, userSyncMiddleware)
+	}
+	codeRL := newAuthRateLimiter("account-admin-promotion").LoginMiddleware()
+	withCSRF := func(mws ...Middleware) []Middleware {
+		if csrfProtectionMiddleware != nil {
+			return append([]Middleware{csrfProtectionMiddleware}, mws...)
+		}
+		return mws
+	}
+	router.Group("/api/v1/me/admin-promotion", func(r Router) {
+		r.GET("/", h.Get)
+		r.POST("/accept", h.Accept, withCSRF(codeRL)...)
+		r.POST("/decline", h.Decline, withCSRF(codeRL)...)
 	}, middlewares...)
 }
 

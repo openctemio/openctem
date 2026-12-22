@@ -591,12 +591,14 @@ func (h *TicketMappingHandler) Diff(w http.ResponseWriter, r *http.Request) {
 // Validate handles POST /api/v1/integrations/ticket-mappings/{mapping_id}/verify?version=.
 //
 //	@Summary		Check a ticket mapping against the tracker
-//	@Description	Validation issues of a version (0 = the draft) against the live fields and workflow.
+//	@Description	Validation issues and field states of a version (0 = the draft), or of the unsaved spec in the body, against the live fields and workflow. Nothing is stored.
 //	@Tags			Integrations
+//	@Accept			json
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			mapping_id	path	string	true	"Mapping profile ID"
 //	@Param			version	query	int	false	"Version"
+//	@Param			body	body	CheckTicketMappingRequest	false	"Unsaved spec to check"
 //	@Success		200	{object}	map[string]any
 //	@Failure		400	{object}	apierror.Error
 //	@Failure		404	{object}	apierror.Error
@@ -608,12 +610,25 @@ func (h *TicketMappingHandler) Validate(w http.ResponseWriter, r *http.Request) 
 		apierror.NotFound("mapping").WriteJSON(w)
 		return
 	}
-	issues, err := h.svc.Validate(r.Context(), tid, id, versionParam(r, "version"))
+	var req CheckTicketMappingRequest
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxMappingBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	res, err := h.svc.Validate(r.Context(), tid, id, versionParam(r, "version"), req.Spec)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"issues": nonNilIssues(issues)})
+	writeJSON(w, http.StatusOK, res)
+}
+
+// CheckTicketMappingRequest optionally carries the editor's unsaved spec,
+// checked instead of the stored version (nothing is stored).
+type CheckTicketMappingRequest struct {
+	Spec *ticketmap.Spec `json:"spec,omitempty"`
 }
 
 func nonNilIssues(i []ticketmap.Issue) []ticketmap.Issue {

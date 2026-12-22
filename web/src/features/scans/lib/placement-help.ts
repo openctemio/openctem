@@ -125,6 +125,9 @@ export const PLACEMENT_FIX: Record<string, FixTarget | null> = {
   egress_pool_quarantined: 'proxies',
   no_free_slot: null,
   source_retired: 'sources',
+  scope_held: 'sensors',
+  program_held: null,
+  tool_settings_held: 'sensors',
 }
 
 /** The grant refusal prefix ("grant_tools", "grant_tier_ceiling", ...). */

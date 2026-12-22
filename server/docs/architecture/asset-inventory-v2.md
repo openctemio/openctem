@@ -318,9 +318,12 @@ hierarchy.
 ### The counts: `GET /assets/attention/summary`
 
 One read gives every reason's count (`validate_primary`, `decide_monitoring`,
-`unscanned`, `no_owner`, `context`, `relationships`, `duplicates`, each
-`{count, capped}`), for the tab's number, the "N reasons need work" line and
-the reasons list. Same permission as the asset list (`assets:read`).
+`unscanned`, `no_owner`, `context`, `missing_details`, `missing_link`,
+`owner_not_confirmed` (see [owner-confirmation.md](owner-confirmation.md)), `relationships`, `duplicates`, each `{count, capped}`), for the tab's number,
+the "N reasons need work" line and the reasons list, plus the inventory health
+figure `not_seen_lately` (stale assets; see
+[inventory-health.md](inventory-health.md)). Same permission as the asset list
+(`assets:read`).
 
 - **No drift from the lists.** Each asset reason is counted with the very
   params its queue lists with (`assetlist.AttentionReasons`, the web's

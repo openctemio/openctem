@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
@@ -70,6 +71,9 @@ type Handlers struct {
 	AISettings *handler.AISettingsHandler
 	// AIMasking is the organization's AI masking policy and its preview.
 	AIMasking *handler.AIMaskingHandler
+	// Assistant is the person's own assistant conversations; nil without a
+	// database.
+	Assistant *handler.AssistantHandler
 	// MCPConnections is the connected applications (RFC-062 §12), tenant
 	// and platform console; nil without the authorization server.
 	MCPConnections *handler.MCPConnectionsHandler
@@ -339,7 +343,10 @@ type Handlers struct {
 	// directory per administrator (bulk harvesting of accounts).
 	AdminDirectoryReadLimiter *middleware.AdminMappingRateLimiter
 	AdminConsole              *handler.AdminConsoleHandler
-	AdminAuditChain           *handler.AdminAuditChainHandler
+	// AccountPromotion: the account's answer to a promotion to platform
+	// administrator (main site, /api/v1/me/admin-promotion).
+	AccountPromotion *handler.AccountPromotionHandler
+	AdminAuditChain  *handler.AdminAuditChainHandler
 	// AccessRequest: the request-access queue (public form + console).
 	AccessRequest *handler.AccessRequestHandler
 	// Limits: per-organization limits and feature denies (console
@@ -699,6 +706,9 @@ func Register(
 	if h.User != nil {
 		registerUserRoutes(router, h.User, h.LocalAuth, authMiddleware, userSync, authCfg.Provider)
 	}
+	if h.AccountPromotion != nil {
+		registerAccountPromotionRoutes(router, h.AccountPromotion, authMiddleware, userSync)
+	}
 	// Linked sign-in methods exist only where social sign-in is configured.
 	if h.OAuth != nil {
 		registerIdentityLinkRoutes(router, h.OAuth, authMiddleware, userSync)
@@ -829,6 +839,7 @@ func Register(
 	registerEvidenceSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCredentialSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCycleSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerOwnerConfirmationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerSharedSensorsSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingCorrelationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingViewSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
@@ -974,6 +985,11 @@ func Register(
 	// Remediation Campaign routes
 	if h.RemediationCampaign != nil {
 		registerRemediationCampaignRoutes(router, h.RemediationCampaign, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleRemediation))
+	}
+	// One list of campaigns of every kind (Test and Fix); each kind keeps
+	// its own permission, module and visibility rule (campaigns_handler.go).
+	if h.Pentest != nil || h.RemediationCampaign != nil {
+		registerCampaignRoutes(router, handler.NewCampaignsHandler(h.Pentest, h.RemediationCampaign, h.ModuleGate, log), authMiddleware, userSync)
 	}
 	if h.RemediationTask != nil {
 		registerRemediationTaskRoutes(router, h.RemediationTask, h.JiraWebhook, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleRemediation), log)
@@ -1314,6 +1330,7 @@ func Register(
 	if h.Notification != nil {
 		registerNotificationRoutes(router, h.Notification, authMiddleware, userSync)
 	}
+	registerAssistantRoutes(router, h.Assistant, authMiddleware, userSync)
 
 	// Notification Outbox routes (tenant from JWT token)
 	if h.Outbox != nil {
@@ -1405,6 +1422,36 @@ var apiKeyOrJWT func(func(http.Handler) http.Handler) func(http.Handler) http.Ha
 // scanTriggerLimiter limits the scan-starting routes (scan trigger, quick
 // scan, emergency run, asset scan, discovery runs), set on every Register.
 var scanTriggerLimiter *middleware.TriggerRateLimiter //nolint:gochecknoglobals // set once during init
+
+// scopeCheckLimit is the scope check budget middleware, or none before the
+// limiter is built (tests that register routes alone).
+func scopeCheckLimit() []Middleware {
+	if scanTriggerLimiter == nil {
+		return nil
+	}
+	return []Middleware{scanTriggerLimiter.ScopeCheckMiddleware()}
+}
+
+// scopeCheckLimitWithQuery is the scope check budget for a request that
+// carries a non-empty query parameter param (a list read that pages the
+// whole scope only for that filter); other requests pass untouched.
+func scopeCheckLimitWithQuery(param string) []Middleware {
+	limits := scopeCheckLimit()
+	if len(limits) == 0 {
+		return nil
+	}
+	limit := limits[0]
+	return []Middleware{func(next http.Handler) http.Handler {
+		limited := limit(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.TrimSpace(r.URL.Query().Get(param)) != "" {
+				limited.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}}
+}
 
 // scanTriggerLimit is the scan-start budget middleware, or none before
 // Register set the limiter (route tests that register a group alone).

@@ -22,12 +22,42 @@
  *   titlecase  a short label (one phrase, up to 7 words) with three or more
  *              capitalised words in a row that are not a known proper noun
  *              (sentence case, research/236 C2)
+ *
+ * UI rules v2 (web/docs/ui-style-contract.md section 10, research/560):
+ *   length     over the word budget of the key's role, read from its last
+ *              segment (keyRole below): button/tab 3 words and 24 characters,
+ *              label/column/nav row/page title 4, other titles 6 (a question
+ *              or an error title 10), empty-state title 6, hint 15, empty-state
+ *              body 15, page description 12, description 20, toast 6, error
+ *              toast 12; any other string 40 (longer text goes to the docs)
+ *   sentences  more than one sentence in a hint, description or empty-state body
+ *   clauses    two or more semicolons, or three or more mid-sentence colons
+ *   please     "please": ask plainly ("Enter a name")
+ *   failedTo   "Failed to ...": errors start with "Could not"
+ *   threedots  "..." instead of the ellipsis "…"
+ *   auditline  a long string that restates "recorded in the audit log / every
+ *              administrator is emailed": ConfirmDialog's `audited` mark says it
+ *   verifyline "you will be asked to verify it's you": the re-verification
+ *              step explains itself when it opens
+ *   restates   a description, hint or empty body that repeats its title or
+ *              label and adds four words or fewer
+ *   jargon     a title, label or button using a word from the jargon list
+ *   viLength   the Vietnamese value of a changed key runs over 1.4x the
+ *              English length (strings of 60 characters or more), or over
+ *              32 characters on a button or tab
+ *
+ * Old strings: scripts/copy-debt.json holds the count per namespace and rule
+ * of every string that breaks a rule today. It may only go down: the gate
+ * fails when a count rises, and a clean-up lowers it with
+ *   node scripts/check-copy.mjs --update-debt
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const DICT_DIR = 'src/lib/i18n/dictionaries/en'
+const VI_DIR = 'src/lib/i18n/dictionaries/vi'
+const DEBT_FILE = 'scripts/copy-debt.json'
 
 // Keys whose words are real security terms, not marketing.
 const KEY_ALLOW = [/^admin\.users\.action\.unlock/, /^admin\.elevation\./]
@@ -57,6 +87,30 @@ const SMALL = new Set(
 
 function stripPlaceholders(v) {
   return v.replace(/\{[^}]*\}/g, ' ').replace(/<[^>]*>/g, ' ')
+}
+
+/** ICU placeholders (nested plurals too) become one word "X"; tags go. */
+function flatten(v) {
+  let out = v.replace(/<[^>]*>/g, ' ')
+  for (let prev = ''; prev !== out;) {
+    prev = out
+    out = out.replace(/\{[^{}]*\}/g, 'X')
+  }
+  return out
+}
+
+export function wordCount(v) {
+  return flatten(v)
+    .split(/\s+/)
+    .filter((w) => /[\p{L}\p{N}]/u.test(w)).length
+}
+
+export function sentenceCount(v) {
+  const s = flatten(v)
+    .replace(/\b(e\.g|i\.e|etc|vs|approx|incl|no)\./gi, '$1')
+    .replace(/\d\.\d/g, '0')
+    .replace(/\.{3}|…/g, ' ')
+  return s.split(/[.!?]+(?:\s+|$)/).filter((x) => /[\p{L}\p{N}]/u.test(x)).length
 }
 
 function titleCaseRun(v) {
@@ -100,6 +154,146 @@ export function checkValue(key, value) {
   return out
 }
 
+/**
+ * The role of a key, from its last segment (and its parent): what the string
+ * is on screen, and so which word budget applies. null = no specific role.
+ */
+export function keyRole(key) {
+  const segs = key.split('.')
+  const last = segs[segs.length - 1]
+  const parent = segs[segs.length - 2] || ''
+  if (/empty|noResults|noMatch/i.test(last) || /^empty/i.test(parent)) {
+    if (/title$/i.test(last)) return 'emptyTitle'
+    if (/(body|desc|description|hint|text|message|empty|noResults|noMatch)$/i.test(last))
+      return 'emptyBody'
+  }
+  if (/^(hint|help)$|(Hint|Help)$/.test(last)) return 'hint'
+  if (/^(description|desc|subtitle)$|(Description|Desc|Subtitle)$/.test(last))
+    return /^page$/i.test(parent) || /^page(Description|Desc|Subtitle)$/.test(last)
+      ? 'pageDescription'
+      : 'description'
+  if (/^toasts?$/i.test(parent) || /toast/i.test(last))
+    return /(failed|error)/i.test(last) ? 'errorToast' : 'toast'
+  if (
+    /^(button|cta)$|(Button|Cta)$/.test(last) ||
+    (/^(tabs?|buttons?)$/i.test(parent) && !/(label|aria|failed|error)/i.test(last))
+  )
+    return 'button'
+  if (
+    /^(label|column|col|heading|header)$|(Label|Column|Heading|Header)$/.test(last) ||
+    /^(nav|sidebar|columns?|cols)$/i.test(parent)
+  )
+    return 'label'
+  if (/^title$|Title$/.test(last))
+    return /^page$/i.test(parent) || last === 'pageTitle' ? 'label' : 'title'
+  return null
+}
+
+// Word budgets per role (UI rules v2, R2). `long` is the budget of a title
+// that is a question or an error ("Delete this rule?", "Could not load ...").
+const BUDGET = {
+  button: { words: 3, chars: 24 },
+  label: { words: 4 },
+  title: { words: 6, long: 10 },
+  emptyTitle: { words: 6 },
+  emptyBody: { words: 15, sentences: 1 },
+  hint: { words: 15, sentences: 1 },
+  pageDescription: { words: 12, sentences: 1 },
+  description: { words: 20, sentences: 1 },
+  toast: { words: 6 },
+  errorToast: { words: 12 },
+}
+const ANY_BUDGET = 40
+
+const PLEASE = /\bplease\b/i
+const FAILED_TO = /(^|[.:!?]\s+)Failed to\b/
+const AUDIT_LINE =
+  /\b(recorded in the audit log|written to the audit log|is audited|are audited|(every|all|other) (platform )?(administrators?|admins|owners) (is|are|gets?) (e-?mailed|notified))\b/i
+const VERIFY_LINE =
+  /\b(you('ll| will) be asked (to|for)|asks? you to (verify|confirm|sign in|enter your)|(confirm|verify) your identity|verify (it'?s|it is) you)\b/i
+const VERIFY_KEYS =
+  /(^auth\.|^errors\.auth|stepUp|stepup|reauth|reAuth|reverif|verifyIdentity|session)/
+const JARGON =
+  /\b(posture|levers?|enrichment|dispositioned|disposition|operationali[sz]\w*|synerg\w*|holistic|ingestion)\b/i
+const STOP = new Set(
+  `a an and are as at be by can for from has have in into is it its of on or that the their them this
+  these those to was we what when which will with you your yours our not no all any each only may
+  how here there where`.split(/\s+/)
+)
+
+function contentWords(v) {
+  return new Set(
+    flatten(v)
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length > 1 && !STOP.has(w))
+      .map((w) => w.replace(/(ies)$/, 'y').replace(/s$/, ''))
+  )
+}
+
+/** The key of the title or label a description, hint or empty body belongs to. */
+export function siblingTitleKey(key) {
+  const m = key.match(/^(.*?)(description|desc|subtitle|hint|help|body)$/i)
+  if (!m) return []
+  const [, head, tail] = m
+  const cap = head.length && !head.endsWith('.')
+  const t = cap ? 'Title' : 'title'
+  const l = cap ? 'Label' : 'label'
+  return /^(hint|help)$/i.test(tail) ? [head + l, head + t] : [head + t]
+}
+
+/** A description that says nothing its title does not (R4). */
+export function restates(key, value, dict) {
+  const role = keyRole(key)
+  if (!['description', 'pageDescription', 'hint', 'emptyBody'].includes(role)) return false
+  for (const tk of siblingTitleKey(key)) {
+    const title = dict[tk]
+    if (typeof title !== 'string') continue
+    const tw = contentWords(title)
+    if (!tw.size) continue
+    const dw = contentWords(value)
+    if (![...tw].every((w) => dw.has(w))) continue
+    const extra = [...dw].filter((w) => !tw.has(w)).length
+    if (extra <= 4) return true
+  }
+  return false
+}
+
+/** UI rules v2 on top of checkValue. `dict` (the whole en catalog) enables `restates`. */
+export function checkValueV2(key, value, dict = {}) {
+  const out = checkValue(key, value)
+  if (typeof value !== 'string' || KEY_ALLOW.some((r) => r.test(key))) return out
+  const v = value.trim()
+  const role = keyRole(key)
+  const words = wordCount(v)
+  const b = BUDGET[role]
+  if (b) {
+    let max = b.words
+    if (b.long && (/\?\s*$/.test(v) || /(error|failed|warning)/i.test(key.split('.').pop())))
+      max = b.long
+    if (words > max || (b.chars && flatten(v).length > b.chars)) out.push('length')
+    if (b.sentences && sentenceCount(v) > b.sentences) out.push('sentences')
+  } else if (words > ANY_BUDGET) out.push('length')
+  if ((v.match(/;/g) || []).length >= 2 || (v.match(/:\s/g) || []).length >= 3) out.push('clauses')
+  if (PLEASE.test(v)) out.push('please')
+  if (FAILED_TO.test(v)) out.push('failedTo')
+  if (v.includes('...')) out.push('threedots')
+  if (words >= 10 && !/^(auditLog\.|confirm\.audited\.)/.test(key) && AUDIT_LINE.test(v)) out.push('auditline')
+  if (words >= 6 && !VERIFY_KEYS.test(key) && VERIFY_LINE.test(v)) out.push('verifyline')
+  if (restates(key, v, dict)) out.push('restates')
+  if (['button', 'label', 'title'].includes(role) && JARGON.test(v)) out.push('jargon')
+  return out
+}
+
+/** Vietnamese length against English (R2: vi checked in characters). */
+export function checkVi(key, en, vi) {
+  if (typeof en !== 'string' || typeof vi !== 'string') return []
+  const e = flatten(en.trim())
+  const t = flatten(vi.trim())
+  if (keyRole(key) === 'button') return t.length > 32 ? ['viLength'] : []
+  return e.length >= 60 && t.length > e.length * 1.4 ? ['viLength'] : []
+}
+
 function readJSON(text) {
   try {
     return JSON.parse(text)
@@ -138,6 +332,20 @@ const RULE_HELP = {
   emdash: 'an em dash: use two sentences, a colon or a comma (the lone placeholder is fine)',
   middot: 'a middle-dot separator: separate elements instead',
   titlecase: 'Title Case: write labels and headings in sentence case',
+  length:
+    'over the word budget of its role (button 3, label 4, title 6, hint 15, description 20, toast 6; section 10 of web/docs/ui-style-contract.md): cut it, move the rest to the docs behind LearnMoreLink or into a HintText tooltip',
+  sentences: 'one sentence in a hint, description or empty state: move the rest to the docs',
+  clauses: 'stacked clauses (semicolons, colons): split it or cut it',
+  please: '"please": ask plainly ("Enter a name")',
+  failedTo: '"Failed to": errors start with "Could not"',
+  threedots: '"...": use the ellipsis character "…"',
+  auditline: 'an audit or notification sentence: use ConfirmDialog `audited` (the mark says it)',
+  verifyline:
+    'a "you will be asked to verify" sentence: the re-verification step says it when it opens',
+  restates: 'repeats its title or label: delete it or say something new',
+  jargon: 'jargon in a title, label or button: use the plain word (docs/ui/copy.md)',
+  viLength:
+    'the Vietnamese text runs over 1.4x the English (32 characters on a button): shorten it',
 }
 
 function report(findings) {
@@ -150,6 +358,57 @@ function report(findings) {
   }
 }
 
+function loadCatalog(dir) {
+  const out = {}
+  for (const name of readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort())
+    out[name] = readJSON(readFileSync(join(dir, name), 'utf8'))
+  return out
+}
+
+function allFindings(en, vi) {
+  const dict = Object.assign({}, ...Object.values(en))
+  const viAll = Object.assign({}, ...Object.values(vi))
+  const findings = []
+  for (const [name, d] of Object.entries(en))
+    for (const [k, v] of Object.entries(d)) {
+      const rules = [...checkValueV2(k, v, dict), ...checkVi(k, v, viAll[k])]
+      if (rules.length) findings.push({ file: join(DICT_DIR, name), key: k, value: v, rules })
+    }
+  return findings
+}
+
+/** Count per namespace (first key segment) and rule. */
+export function debtCounts(findings) {
+  const out = {}
+  for (const f of findings) {
+    const ns = f.key.split('.')[0]
+    out[ns] ??= {}
+    for (const r of f.rules) out[ns][r] = (out[ns][r] || 0) + 1
+  }
+  const sorted = {}
+  for (const ns of Object.keys(out).sort()) {
+    sorted[ns] = {}
+    for (const r of Object.keys(out[ns]).sort()) sorted[ns][r] = out[ns][r]
+  }
+  return sorted
+}
+
+/** Rises against the recorded debt (fail) and falls (lower the file). */
+export function compareDebt(recorded, now) {
+  const up = []
+  const down = []
+  for (const ns of new Set([...Object.keys(recorded), ...Object.keys(now)]))
+    for (const r of new Set([...Object.keys(recorded[ns] || {}), ...Object.keys(now[ns] || {})])) {
+      const a = recorded[ns]?.[r] || 0
+      const b = now[ns]?.[r] || 0
+      if (b > a) up.push(`${ns} ${r}: ${a} -> ${b}`)
+      else if (b < a) down.push(`${ns} ${r}: ${a} -> ${b}`)
+    }
+  return { up, down }
+}
+
 function main(argv) {
   if (argv[0] === '--file') {
     const d = readJSON(readFileSync(argv[1], 'utf8'))
@@ -160,49 +419,77 @@ function main(argv) {
     report(findings)
     return findings.length ? 1 : 0
   }
+  const en = loadCatalog(DICT_DIR)
+  const vi = loadCatalog(VI_DIR)
+  if (argv[0] === '--update-debt') {
+    const counts = debtCounts(allFindings(en, vi))
+    writeFileSync(DEBT_FILE, JSON.stringify(counts, null, 2) + '\n')
+    console.log(`check-copy: wrote ${DEBT_FILE}.`)
+    return 0
+  }
   const all = argv[0] === '--all'
-  const base = all ? null : argv[0] || 'origin/develop'
-  if (base && /(^|\/)(main|master)$/.test(base)) {
+  if (all) {
+    const findings = allFindings(en, vi)
+    report(findings)
+    console.log(`\ncheck-copy: ${findings.length} string(s) to clean up.`)
+    return 0
+  }
+  const base = argv[0] || 'origin/develop'
+  if (/(^|\/)(main|master)$/.test(base)) {
     console.log(`check-copy: base is '${base}' (release merge); skipping.`)
     return 0
   }
   let mergeBase = null
-  if (base) {
-    try {
-      mergeBase = execFileSync('git', ['merge-base', base, 'HEAD'], { encoding: 'utf8' }).trim()
-    } catch {
-      if (process.env.CI) {
-        console.error(`check-copy: base ref '${base}' not found (needs fetch-depth: 0).`)
-        return 1
-      }
-      console.error(`check-copy: base ref '${base}' not found; skipping (not CI).`)
-      return 0
+  try {
+    mergeBase = execFileSync('git', ['merge-base', base, 'HEAD'], { encoding: 'utf8' }).trim()
+  } catch {
+    if (process.env.CI) {
+      console.error(`check-copy: base ref '${base}' not found (needs fetch-depth: 0).`)
+      return 1
     }
+    console.error(`check-copy: base ref '${base}' not found; skipping (not CI).`)
+    return 0
   }
+  const dict = Object.assign({}, ...Object.values(en))
+  const viAll = Object.assign({}, ...Object.values(vi))
   const findings = []
-  for (const name of readdirSync(DICT_DIR)
-    .filter((f) => f.endsWith('.json'))
-    .sort()) {
+  for (const [name, now] of Object.entries(en)) {
     const file = join(DICT_DIR, name)
-    const now = readJSON(readFileSync(file, 'utf8'))
-    const before = mergeBase ? baseDict(mergeBase, file) : {}
+    const before = baseDict(mergeBase, file)
+    const viBefore = baseDict(mergeBase, join(VI_DIR, name))
     for (const [k, v] of Object.entries(now)) {
-      if (mergeBase && before[k] === v) continue
-      const rules = checkValue(k, v)
+      if (before[k] === v && viBefore[k] === viAll[k]) continue
+      const rules =
+        before[k] === v
+          ? checkVi(k, v, viAll[k])
+          : [...checkValueV2(k, v, dict), ...checkVi(k, v, viAll[k])]
       if (rules.length) findings.push({ file, key: k, value: v, rules })
     }
   }
   report(findings)
-  if (all) {
-    console.log(`\ncheck-copy: ${findings.length} string(s) to clean up.`)
-    return 0
-  }
+  let rc = 0
   if (findings.length) {
     console.log(`\ncheck-copy: ${findings.length} added or changed string(s) break the copy rules.`)
-    return 1
+    rc = 1
+  } else console.log('check-copy: no added or changed string breaks the copy rules.')
+
+  // The ratchet on old strings.
+  let recorded = {}
+  try {
+    recorded = JSON.parse(readFileSync(DEBT_FILE, 'utf8'))
+  } catch {
+    recorded = {}
   }
-  console.log('check-copy: no added or changed string breaks the copy rules.')
-  return 0
+  const { up, down } = compareDebt(recorded, debtCounts(allFindings(en, vi)))
+  if (up.length) {
+    console.log(`\ncheck-copy: copy debt rose (${DEBT_FILE}):\n  ${up.join('\n  ')}`)
+    rc = 1
+  }
+  if (down.length)
+    console.log(
+      `\ncheck-copy: copy debt fell; keep the gain with node scripts/check-copy.mjs --update-debt:\n  ${down.join('\n  ')}`
+    )
+  return rc
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.argv.slice(2)))

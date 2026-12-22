@@ -63,6 +63,8 @@ type AssetHandler struct {
 	attentionSuggestions AttentionSuggestionCounter
 	attentionDedup       AttentionDedupCounter
 	attentionModules     AttentionModuleReader
+
+	ownerConfirmation OwnerConfirmationAnswerer
 }
 
 // SetSavedViews wires saved views, so GET /assets?view=<id> runs one.
@@ -762,11 +764,13 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  technology  query  []string  false  "technology name, or name@version: any of (comma list)"  collectionFormat(csv)
 // @Param  technology_not  query  []string  false  "technology name, or name@version: none of (comma list)"  collectionFormat(csv)
 // @Param  technology_version  query  []string  false  "a technology of this exact version: any of (comma list)"  collectionFormat(csv)
-// @Param  technology_category  query  []string  false  "technology category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, other)
+// @Param  technology_category  query  []string  false  "technology category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, operating_system, other)
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
 // @Param  has_owner  query  boolean  false  "has owner equals"
+// @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
+// @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
 // @Param  under  query  []string  false  "names equal to or below these DNS names: any of (comma list)"  collectionFormat(csv)
 // @Param  domain  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): any of (comma list)"  collectionFormat(csv)
 // @Param  domain_not  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): none of (comma list)"  collectionFormat(csv)
@@ -939,11 +943,13 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  technology  query  []string  false  "technology name, or name@version: any of (comma list)"  collectionFormat(csv)
 // @Param  technology_not  query  []string  false  "technology name, or name@version: none of (comma list)"  collectionFormat(csv)
 // @Param  technology_version  query  []string  false  "a technology of this exact version: any of (comma list)"  collectionFormat(csv)
-// @Param  technology_category  query  []string  false  "technology category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, other)
+// @Param  technology_category  query  []string  false  "technology category: any of (comma list)"  collectionFormat(csv)  Enums(web_server, framework, language, js_library, cdn, hosting, waf, analytics, security_header, operating_system, other)
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
 // @Param  has_owner  query  boolean  false  "has owner equals"
+// @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
+// @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
 // @Param  under  query  []string  false  "names equal to or below these DNS names: any of (comma list)"  collectionFormat(csv)
 // @Param  domain  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): any of (comma list)"  collectionFormat(csv)
 // @Param  domain_not  query  []string  false  "domain (x: x and everything that belongs to it; *.x: only below x): none of (comma list)"  collectionFormat(csv)
@@ -2776,89 +2782,6 @@ func (h *AssetHandler) BulkSync(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(response)
-}
-
-// ScanResponse represents the response from a scan trigger.
-type ScanResponse struct {
-	Success  bool      `json:"success"`
-	Message  string    `json:"message"`
-	ScanID   string    `json:"scan_id,omitempty"`
-	QueuedAt time.Time `json:"queued_at"`
-}
-
-// TriggerScan handles POST /api/v1/assets/{id}/scan
-// @Summary      Trigger security scan
-// @Description  Triggers a security scan for the repository asset
-// @Tags         Assets
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id   path      string  true  "Asset ID"
-// @Success      202  {object}  ScanResponse
-// @Failure      400  {object}  map[string]string
-// @Failure      401  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Failure      500  {object}  map[string]string
-// @Router       /assets/{id}/scan [post]
-func (h *AssetHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.MustGetTenantID(r.Context())
-
-	id := r.PathValue("id")
-	if id == "" {
-		apierror.BadRequest("Asset ID is required").WriteJSON(w)
-		return
-	}
-
-	// GetAsset now enforces tenant isolation internally
-	a, err := h.service.GetAsset(r.Context(), tenantID, id)
-	if err != nil {
-		h.handleServiceError(w, err)
-		return
-	}
-
-	// Verify it's a repository asset
-	if a.Type() != asset.AssetTypeRepository {
-		apierror.BadRequest("Asset is not a repository").WriteJSON(w)
-		return
-	}
-
-	// Get repository extension to check if scanning is enabled
-	repoExt, err := h.service.GetRepositoryExtension(r.Context(), tenantID, id)
-	if err != nil {
-		h.handleServiceError(w, err)
-		return
-	}
-
-	// Record the scan request
-	err = h.service.RecordRepositoryScan(r.Context(), id)
-	if err != nil {
-		h.logger.Error("failed to record scan", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-		return
-	}
-
-	// Scan jobs are queued via the scan workflow system (POST /scans/{id}/trigger).
-	// This endpoint records the ad-hoc scan request and returns success.
-
-	response := ScanResponse{
-		Success:  true,
-		Message:  "Scan queued successfully",
-		QueuedAt: time.Now(),
-	}
-
-	// Add note about scan status
-	if !repoExt.ScanEnabled() {
-		response.Message = "Scan queued. Note: Automatic scanning is disabled for this repository."
-	}
-
-	h.logger.Info("scan triggered for repository",
-		"asset_id", id,
-		"repository", repoExt.FullName(),
-		"scan_enabled", repoExt.ScanEnabled(),
-	)
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(response)
 }
 

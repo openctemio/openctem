@@ -421,6 +421,10 @@ func registerIntegrationRoutes(
 		// recent sign-in like creating or disabling the integration.
 		r.POST("/{id}/enable", h.Enable, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		r.POST("/{id}/disable", h.Disable, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+		// Disconnect and keep history: the connection stops for good (its
+		// credentials are removed) and its issue links stay as read-only
+		// history. The way out for a connection that delete refuses.
+		r.POST("/{id}/disconnect", h.DisconnectKeepHistory, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 
 		// Inbound Jira webhook of one integration: its URL and whether a
 		// secret is set (no secret in the response), and the secret's
@@ -617,6 +621,21 @@ func registerNotificationRoutes(
 		r.GET("/preferences", h.GetPreferences)
 		r.PUT("/preferences", h.UpdatePreferences)
 	}, tenantMiddlewares...)
+}
+
+// registerAssistantRoutes wires the person's own assistant conversations
+// (docs/architecture/ai-assistant.md). Self-scoped: the tenant and the person
+// come from the session and the repository filters on both, so no
+// permission gate applies; the handler refuses API keys and MCP connections.
+func registerAssistantRoutes(router Router, h *handler.AssistantHandler, authMiddleware, userSyncMiddleware Middleware) {
+	if h == nil {
+		return
+	}
+	router.Group("/api/v1/assistant", func(r Router) {
+		r.GET("/conversations", h.ListConversations)
+		r.DELETE("/conversations", h.DeleteAllConversations)
+		r.DELETE("/conversations/{id}", h.DeleteConversation)
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 
 // registerPlatformScanningRoutes registers platform scanning as a tenant sees

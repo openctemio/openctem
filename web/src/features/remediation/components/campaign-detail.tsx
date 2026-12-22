@@ -247,7 +247,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
       <DetailPageHeader
         title={c.name}
         parent={{
-          href: '/remediation/campaigns',
+          href: '/campaigns?kind=fix',
           label: t('remediationCampaigns.detail.back'),
         }}
         chips={
@@ -415,7 +415,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
             aria-valuemin={0}
             aria-valuemax={s.findings}
             aria-valuenow={Math.min(s.findings, s.closed_findings)}
-            className="bg-muted flex h-1 w-full max-w-md overflow-hidden rounded-full"
+            className="bg-muted flex h-1 w-full overflow-hidden rounded-full"
           >
             <div
               className="bg-success h-full"
@@ -534,7 +534,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
         handleConfirm={async () => {
           if (await run(() => campaignApi.remove(c.id), t('remediationCampaigns.toast.deleted'))) {
             setConfirm(null)
-            router.push('/remediation/campaigns')
+            router.push('/campaigns?kind=fix')
           }
         }}
       />

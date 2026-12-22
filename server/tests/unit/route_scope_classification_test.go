@@ -122,6 +122,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"POST /api/v1/scope/exclusions/bulk/preview$":  {classScoped, "counts and names only the caller's visible inventory assets (research/124)"},
 	"/api/v1/programs":                             {classScoped, "bug-bounty programs (RFC-065): a caller sees only programs whose group has them unless full-data; another program is 404"},
 	"GET /api/v1/scope/stats":                      {classScoped, "inventory coverage counted in SQL over the caller's data scope (research/53 S-3)"},
+	"POST /api/v1/scope/targets/bulk/preview":      {classScoped, "counts only the caller's visible inventory assets a change of the chosen entries moves, in SQL over the data scope"},
 	"POST /api/v1/scope/targets/preview":           {classScoped, "names an entry would confirm, counted over the caller's data scope (RFC-054 §4.3)"},
 	"GET /api/v1/scope/provider-addresses":         {classScoped, "scope entries (tenant configuration) plus person-confirmed addresses read with an SQL data-scope condition (research/531)"},
 	"/api/v1/ci/settings":                          {classConfig, "CI settings: tenant configuration (RFC-051)"},
@@ -229,6 +230,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"/api/v1/vulnerabilities/cve/{cveId}/affected-assets":       {classScoped, "affected assets filtered"},
 	"/api/v1/vulnerability-exposures/":                          {classScoped, "the findings list's compiled filter; software and alert reads scoped by asset"},
 	"/api/v1/notifications":                                     {classScoped, "per-recipient scope on finding and asset notices"},
+	"/api/v1/assistant/conversations":                           {classSeparate, "the caller's own assistant conversations (titles and dates), tenant+user from the session; no other person's rows, administrators included"},
 	"/api/v1/ws":                                                {classScoped, "finding and triage channels need the finding in scope"},
 	"/api/v1/mcp":                                               {classScoped, "each tool runs as the key's user (API keys never get full data)"},
 
@@ -254,6 +256,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 
 	// --- separate ------------------------------------------------------------------
 	"/api/v1/pentest":                     {classSeparate, "campaign membership (D5 engagement scope is P2)"},
+	"/api/v1/campaigns":                   {classSeparate, "campaigns of every kind: Test rows by campaign membership (as /api/v1/pentest), Fix rows and their counts by the reader's scope (as /api/v1/remediation)"},
 	"/api/v1/pentest/report-templates":    {classConfig, "organization report templates: tenant settings, no asset data (RFC-076)"},
 	"/api/v1/pentest/checklist-templates": {classConfig, "organization methodology checklist templates: tenant settings, no asset data (RFC-087)"},
 	"/api/v1/attachments":                 {classSeparate, "pentest and finding evidence; campaign membership"},

@@ -466,6 +466,48 @@ func (s *EmailService) SendAdminInvitationEmail(ctx context.Context, recipientEm
 	return nil
 }
 
+// AdminPromotionURL is the main-site page where an account answers a
+// promotion to platform administrator. The token is in the fragment, which
+// the browser never sends to a server; the page reads it and sends it in a
+// request body.
+func (s *EmailService) AdminPromotionURL(token string) string {
+	return fmt.Sprintf("%s/admin-promotion#token=%s", strings.TrimSuffix(s.config.BaseURL, "/"), url.QueryEscape(token))
+}
+
+// SendAdminPromotionEmail asks an existing account to accept becoming a
+// platform administrator (docs/architecture/admin-promotion.md). It uses the
+// platform sender only and returns an error when none is configured or the
+// send fails, so the console never reports a request nobody received.
+// roleLabel and requestedBy are shown as given (requestedBy may be empty).
+func (s *EmailService) SendAdminPromotionEmail(ctx context.Context, recipientEmail, recipientName, requestedBy, roleLabel, token string, expiresAt time.Time) error {
+	if !s.IsConfigured() {
+		return fmt.Errorf("email: no SMTP sender configured")
+	}
+	loc := s.localeForEmail(ctx, recipientEmail, "")
+	if strings.TrimSpace(requestedBy) == "" {
+		requestedBy = emaildom.Text(loc, "notice.adminPromotion.someone")
+	}
+	link := s.AdminPromotionURL(token)
+	data := emaildom.SecurityNoticeData{
+		ActionURL:   link,
+		ActionLabel: emaildom.Text(loc, "notice.adminPromotion.action"),
+		Invitation:  true,
+		Lang:        emaildom.Lang{Locale: loc},
+		UserName:    recipientName,
+		Email:       recipientEmail,
+		Subject:     emaildom.Text(loc, "notice.adminPromotion.subject"),
+		Message:     emaildom.Text(loc, "notice.adminPromotion.message", requestedBy, roleLabel, emaildom.FormatDate(loc, expiresAt.UTC())),
+		OccurredAt:  emaildom.FormatTime(loc, time.Now().UTC()),
+		AppName:     s.appName,
+		Branding:    s.branding,
+	}
+	if err := s.sender.SendTemplate(ctx, recipientEmail, emaildom.TemplateSecurityNotice, data); err != nil {
+		s.logger.Error("failed to send administrator promotion email")
+		return fmt.Errorf("failed to send administrator promotion email: %w", err)
+	}
+	return nil
+}
+
 // SendTeamInvitationEmail sends a team invitation email.
 // Uses per-tenant SMTP if configured, otherwise falls back to system SMTP.
 func (s *EmailService) SendTeamInvitationEmail(ctx context.Context, recipientEmail, inviterName, teamName, token string, expiresIn time.Duration, tenantID ...string) error {

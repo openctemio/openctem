@@ -55,8 +55,13 @@ func (f fakeScopedAssets) GetAssetInCallerScope(context.Context, string, string)
 
 func getAttribution(t *testing.T, h *AssetAttributionHandler, tenant shared.ID) (*httptest.ResponseRecorder, AssetAttributionResponse) {
 	t.Helper()
+	return getAttributionOf(t, h, tenant, shared.NewID().String())
+}
+
+func getAttributionOf(t *testing.T, h *AssetAttributionHandler, tenant shared.ID, assetID string) (*httptest.ResponseRecorder, AssetAttributionResponse) {
+	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/assets/x/attribution", nil)
-	req.SetPathValue("id", shared.NewID().String())
+	req.SetPathValue("id", assetID)
 	req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, tenant.String()))
 	rec := httptest.NewRecorder()
 	h.Get(rec, req)

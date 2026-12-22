@@ -105,7 +105,7 @@ describe('useAssetPageActions', () => {
     ])
     probe(ASSET)
     expect(screen.getByRole('button', { name: 'Scan now' })).toBeInTheDocument()
-    expect(ids(got.menu)).toEqual(['edit', 'snooze', 'out-of-scope', 'archive'])
+    expect(ids(got.menu)).toEqual(['edit', 'snooze', 'out-of-scope', 'crown-jewel', 'archive'])
   })
 
   it('makes Edit the main action when the scan gate holds scans back', () => {
@@ -114,7 +114,21 @@ describe('useAssetPageActions', () => {
     probe(ASSET)
     expect(screen.queryByRole('button', { name: 'Scan now' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
-    expect(ids(got.menu)).toEqual(['snooze', 'out-of-scope', 'archive'])
+    expect(ids(got.menu)).toEqual(['snooze', 'out-of-scope', 'crown-jewel', 'archive'])
+  })
+
+  it('does not offer Scan now for an asset an active scope exclusion covers', () => {
+    state.perms = new Set(['assets:write', 'scans:write', 'scans:execute'])
+    state.attribution = {
+      state: 'confirmed',
+      active_checks_allowed: false,
+      active_checks_blocked_by: 'excluded',
+      blocked_code: 'excluded',
+      scope_status: 'excluded',
+    }
+    probe(ASSET)
+    expect(screen.queryByRole('button', { name: 'Scan now' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
   })
 
   it('needs both scans:write and scans:execute for Scan now', () => {
@@ -144,7 +158,7 @@ describe('useAssetPageActions', () => {
     state.perms = new Set(['assets:write'])
     probe({ ...ASSET, status: 'archived' } as Asset)
     // assets:write alone also records "not ours" (Mark out of scope), as in the drawer.
-    expect(ids(got.menu)).toEqual(['snooze', 'out-of-scope'])
+    expect(ids(got.menu)).toEqual(['snooze', 'out-of-scope', 'crown-jewel'])
   })
 
   it('lists Clear snooze only while a snooze runs', () => {

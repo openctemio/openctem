@@ -40,6 +40,8 @@ export type FindingSource =
   | 'pentest' // Penetration testing engagement
   | 'bug_bounty' // Bug bounty program submission
   | 'red_team' // Red team exercise
+  | 'audit' // Internal or external audit
+  | 'incident' // Follow-up of a security incident
   // External sources
   | 'external' // Imported from external tools/systems
   | 'threat_intel' // Threat intelligence feeds
@@ -837,6 +839,8 @@ export interface FindingApiFilters {
   asset_group_id?: string
   /** Findings on crown jewels (the dashboard's "crown jewels exposed"). Sent as `asset_crown_jewel=true`. */
   asset_crown_jewel?: boolean
+  /** The "No owner" queue: no assignee, no team, no asset owner. Sent as `no_owner=true`. */
+  no_owner?: boolean
   /** Sort spec, e.g. 'priority_class,severity,-created_at'. */
   sort?: string
   page?: number

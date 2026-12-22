@@ -204,11 +204,14 @@ func (r *BusinessContextLookupRepo) foldBusinessUnitCriticality(
 		return v
 	}
 
+	// Members are direct links and the assets of asset groups linked to the
+	// unit (business_unit_members view). A unit of another tenant never
+	// resolves: resolve only knows this tenant's units.
 	const membershipQuery = `
-		SELECT bua.asset_id, bua.business_unit_id
-		FROM business_unit_assets bua
-		WHERE bua.tenant_id = $1
-		  AND bua.asset_id = ANY($2)
+		SELECT DISTINCT m.asset_id, m.business_unit_id
+		FROM business_unit_members m
+		WHERE m.tenant_id = $1
+		  AND m.asset_id = ANY($2)
 	`
 	rows, err := r.db.QueryContext(ctx, membershipQuery, tenantID.String(), pq.Array(assetIDStrings))
 	if err != nil {

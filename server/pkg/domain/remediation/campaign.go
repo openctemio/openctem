@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/campaign"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -52,7 +53,33 @@ type Campaign struct {
 	// version is the optimistic-concurrency token: every full save checks it
 	// and bumps it (CampaignRepository.Update).
 	version int
+	// campaignType is the Fix-kind template key (fix, emergency), set at
+	// create and never changed.
+	campaignType string
 }
+
+// Type is the campaign's template key (fix, emergency).
+func (c *Campaign) Type() string {
+	if c.campaignType == "" {
+		return campaign.TypeFix
+	}
+	return c.campaignType
+}
+
+// SetType sets the template key at create; it must be a Fix-kind type.
+func (c *Campaign) SetType(key string) error {
+	if key == "" {
+		key = campaign.Default(campaign.KindFix)
+	}
+	if !campaign.ValidFor(campaign.KindFix, key) {
+		return fmt.Errorf("%w: unknown campaign type %q", shared.ErrValidation, key)
+	}
+	c.campaignType = key
+	return nil
+}
+
+// RestoreType sets the template key read from storage.
+func (c *Campaign) RestoreType(key string) { c.campaignType = key }
 
 // NewCampaign creates a new remediation campaign.
 func NewCampaign(tenantID shared.ID, name string, priority CampaignPriority) (*Campaign, error) {
@@ -70,6 +97,8 @@ func NewCampaign(tenantID shared.ID, name string, priority CampaignPriority) (*C
 		createdAt: now,
 		updatedAt: now,
 		version:   1,
+
+		campaignType: campaign.TypeFix,
 	}, nil
 }
 
@@ -349,8 +378,15 @@ func (v CampaignViewer) Restricted() bool { return v.Scope.Restricted() }
 type CampaignFilter struct {
 	TenantID *shared.ID
 	Status   *CampaignStatus
-	Priority *CampaignPriority
-	Search   *string
+	// Statuses: campaigns in any of these statuses (with Status nil).
+	Statuses []CampaignStatus
+	// Types: campaigns of any of these type keys (fix, emergency).
+	Types []string
+	// NewestFirst orders by creation, newest first (the campaigns list
+	// across kinds), instead of active first by due date.
+	NewestFirst bool
+	Priority    *CampaignPriority
+	Search      *string
 	// Viewer limits the list to the campaigns the caller may see: a
 	// restricted caller sees a campaign they created or own, or one with a
 	// task that has a finding in their scope.

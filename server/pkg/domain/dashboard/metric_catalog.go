@@ -300,7 +300,25 @@ var catalog = []Metric{
 	// pass rate (passed / (passed + failed)) of each, from the precomputed
 	// posture rows the compliance view of the findings list reads.
 	{ID: "compliance.benchmarks", Group: "compliance", Kind: MetricKindBreakdown, Polarity: PolarityHigherBetter},
+	// Ticket noise, organization dashboards only (docs/architecture/
+	// dashboards.md, "Ticket noise"): tracker issues created per week by
+	// owning team; issues created in the window by how many findings each
+	// carries; active issues out of step with their findings now; and how
+	// the findings behind an issue closed in the window (reopened, false
+	// positive, duplicate shares).
+	{ID: MetricTicketsPerTeamWeek, Group: "remediation", Kind: MetricKindBreakdown, Polarity: PolarityLowerBetter, Timed: true, NoPrevious: true},
+	{ID: MetricTicketsFindingsPerTicket, Group: "remediation", Kind: MetricKindBreakdown, Polarity: PolarityHigherBetter, Timed: true, NoPrevious: true},
+	{ID: MetricTicketsOutOfStep, Group: "remediation", Kind: MetricKindBreakdown, Polarity: PolarityLowerBetter},
+	{ID: MetricTicketsOutcomes, Group: "remediation", Kind: MetricKindBreakdown, Polarity: PolarityLowerBetter, Timed: true, NoPrevious: true},
 }
+
+// The ticket noise metrics.
+const (
+	MetricTicketsPerTeamWeek       = "tickets.per_team_week"
+	MetricTicketsFindingsPerTicket = "tickets.findings_per_ticket"
+	MetricTicketsOutOfStep         = "tickets.out_of_step"
+	MetricTicketsOutcomes          = "tickets.outcomes"
+)
 
 var catalogByID = func() map[string]Metric {
 	m := make(map[string]Metric, len(catalog))

@@ -544,6 +544,50 @@ func (r *AssetGroupRepository) TeamUses(ctx context.Context, tenantID, groupID s
 		ORDER BY t.name LIMIT 50`, tenantID, groupID)
 }
 
+// ListUsedRules lists the rules of the tenant's groups that an active team
+// scope rule names or a scan that is not archived targets. A stored rule the
+// evaluator cannot read is left out (it does not evaluate either, so its
+// membership is frozen); a read error is returned so callers fail closed.
+func (r *AssetGroupRepository) ListUsedRules(ctx context.Context, tenantID shared.ID) ([]assetgroup.UsedRule, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT ag.id::text, ag.rule,
+		       EXISTS (SELECT 1 FROM group_asset_scope_rules sr
+		               WHERE sr.tenant_id = $1 AND sr.is_active AND ag.id = ANY(sr.match_asset_group_ids)),
+		       EXISTS (SELECT 1 FROM scans s
+		               WHERE s.tenant_id = $1 AND s.archived_at IS NULL
+		                 AND (s.asset_group_id = ag.id OR ag.id = ANY(s.asset_group_ids)))
+		FROM asset_groups ag
+		WHERE ag.tenant_id = $1 AND ag.rule IS NOT NULL`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list used group rules: %w", err)
+	}
+	defer rows.Close()
+	var out []assetgroup.UsedRule
+	for rows.Next() {
+		var (
+			idStr      string
+			raw        []byte
+			team, scan bool
+		)
+		if err := rows.Scan(&idStr, &raw, &team, &scan); err != nil {
+			return nil, fmt.Errorf("scan used group rule: %w", err)
+		}
+		if !team && !scan {
+			continue
+		}
+		id, err := shared.IDFromString(idStr)
+		if err != nil {
+			continue
+		}
+		rule, err := assetgroup.ParseRule(raw)
+		if err != nil {
+			continue
+		}
+		out = append(out, assetgroup.UsedRule{GroupID: id, Rule: rule, TeamUse: team, ScanUse: scan})
+	}
+	return out, rows.Err()
+}
+
 // EditorActive implements assetgroup.RuleStore.
 func (r *AssetGroupRepository) EditorActive(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
 	var ok bool

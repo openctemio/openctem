@@ -151,6 +151,19 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 		}
 		r.POST("/test", on(privateDest, ps.TestPrivateDestination), testMW...)
 	}, adminMiddlewares...)
+	// Outbound connections: routes every organization's integration traffic.
+	// The test sends one request through the chosen route, bounded per
+	// administrator like the destination test.
+	outbound := ps.OutboundProxy != nil
+	router.Group("/api/v1/admin/settings/outbound-connections", func(r Router) {
+		r.GET("/", on(outbound, ps.GetOutboundConnections))
+		r.PUT("/", on(outbound, ps.UpdateOutboundConnections), freshStepUp("settings.outbound_connections"))
+		testMW := []Middleware{}
+		if h.AdminDestinationTestLimiter != nil {
+			testMW = append(testMW, h.AdminDestinationTestLimiter.WriteMiddleware())
+		}
+		r.POST("/test", on(outbound, ps.TestOutboundConnection), testMW...)
+	}, adminMiddlewares...)
 	// Vulnerability feed address: the test makes outbound requests to the
 	// addresses given (through the guarded feed client), bounded per
 	// administrator like the destination test.

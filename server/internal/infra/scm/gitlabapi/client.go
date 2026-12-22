@@ -53,7 +53,7 @@ func New(host, token string, httpClient *http.Client) (*Client, error) {
 		if _, err := httpsec.ValidateURL(base); err != nil {
 			return nil, fmt.Errorf("gitlab: host not allowed: %w", err)
 		}
-		httpClient = httpsec.SafeHTTPClient(20 * time.Second)
+		httpClient = httpsec.SafeHTTPClient(20*time.Second, httpsec.ForClass(httpsec.ClassSourceControl))
 	}
 	c := *httpClient
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

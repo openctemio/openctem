@@ -6,7 +6,7 @@ import { findEmptyTail, findMatrixBreaks, openedPath } from '../helpers/layout-m
  * each must flag the defect it was written for and stay quiet for the layout
  * that is right.
  *   - a control past its rail column (the finding watchers control near 2000 px);
- *   - text cut at a table scroller's edge with no ellipsis (/remediation/campaigns
+ *   - text cut at a table scroller's edge with no ellipsis (/campaigns
  *     Due column at 1024 px, sidebar expanded);
  *   - a row of its own holding only "Updated ..." or one small control above the
  *     first data row (/my-work at iPad width);

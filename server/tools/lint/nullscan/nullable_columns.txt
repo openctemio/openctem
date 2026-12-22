@@ -21,6 +21,10 @@ admin_audit_logs.resource_type
 admin_audit_logs.response_status
 admin_audit_logs.user_agent
 admin_credentials.mfa_secret_encrypted
+admin_promotions.admin_id
+admin_promotions.decided_at
+admin_promotions.linked_at
+admin_promotions.requested_by
 admin_recovery_codes.used_at
 admin_sessions.elevated_role
 admin_sessions.elevated_until
@@ -55,6 +59,7 @@ ai_agent_owners.user_id
 ai_agents.attested_by
 ai_agents.created_by
 ai_agents.pause_reason
+ai_assistant_messages.sent_prompt
 ai_knowledge_chunks.search
 ai_knowledge_documents.created_by
 ai_knowledge_documents.decided_at
@@ -120,6 +125,8 @@ api_keys.created_by
 api_keys.description
 api_keys.expires_at
 api_keys.expiry_notified_at
+api_keys.import_asset_group_id
+api_keys.import_format
 api_keys.key_pepper_id
 api_keys.last_used_at
 api_keys.last_used_ip
@@ -175,6 +182,9 @@ asset_groups.owner_email
 asset_groups.rule
 asset_groups.rule_editor_id
 asset_groups.rule_evaluated_at
+asset_health_runs.cursor_id
+asset_health_runs.refreshed_at
+asset_health_runs.started_at
 asset_liveness.dns_fail_last
 asset_liveness.dns_fail_since
 asset_liveness.last_alive_at
@@ -191,6 +201,12 @@ asset_merge_log.merged_asset_name
 asset_merge_log.new_name
 asset_merge_log.old_name
 asset_merge_log.source
+asset_owner_confirmations.answer_note
+asset_owner_confirmations.answered_at
+asset_owner_confirmations.answered_by
+asset_owner_confirmations.confirmed_at
+asset_owner_confirmations.reminded_at
+asset_owner_confirmations.requested_at
 asset_owners.assigned_at
 asset_owners.assigned_by
 asset_owners.assignment_source
@@ -1261,6 +1277,8 @@ ingest_reports.command_lease_epoch
 ingest_reports.committed_at
 ingest_reports.content_sha256
 ingest_reports.integrity
+ingest_reports.late_command_id
+ingest_reports.late_lease_epoch
 ingest_reports.scan_zone_id
 ingest_reports.segment_count
 instance_enrollment_tokens.created_by
@@ -1655,6 +1673,10 @@ scan_profiles.metadata
 scan_profiles.tags
 scan_profiles.timeout_seconds
 scan_profiles.tools_config
+scan_run_logs.scan_run_id
+scan_run_logs.seen_ip
+scan_run_logs.sensor_id
+scan_run_logs.started_at
 scan_run_stage_plans.closed_at
 scan_run_stage_plans.first_dispatch_at
 scan_run_steps.attempt
@@ -2185,10 +2207,17 @@ threat_actors.target_industries
 threat_actors.target_regions
 threat_actors.ttps
 threat_alert_assets.finding_id
+threat_alert_responses.action_id
+threat_alert_responses.campaign_id
+threat_alert_responses.created_by
+threat_alert_responses.due_at
+threat_alert_responses.first_task_id
+threat_alert_responses.last_joined_at
 threat_alert_tenant_state.baseline_at
 threat_alert_tenant_state.last_digest_at
 threat_alert_tenant_state.last_digest_on
 threat_alert_tenant_state.last_fold_at
+threat_alert_tenant_state.reconciled_at
 threat_alerts.acknowledged_at
 threat_alerts.epss
 threat_alerts.event_at
@@ -2230,6 +2259,7 @@ threat_models.threats_total
 ticket_create_policies.updated_by
 ticket_links.campaign_id
 ticket_links.created_by
+ticket_links.drift_checked_at
 ticket_links.external_updated_at
 ticket_links.finding_id
 ticket_links.last_synced_at
@@ -2274,6 +2304,8 @@ tools.tenant_id
 tools.update_cmd
 tools.version_cmd
 tools.version_regex
+tracker_history_imports.activity_id
+tracker_history_imports.source_updated_at
 user_dashboards.flow_panel_at
 user_dashboards.next_refresh_at
 user_dashboards.paused_at
@@ -2310,6 +2342,11 @@ users.service_owner_id
 users.service_tenant_id
 users.sso_signed_in_at
 users.sso_tenant_id
+va_finding_checks.checked_at
+va_finding_keys.plugin_mod_date
+va_finding_keys.source_last_seen
+va_host_checks.command_id
+va_host_checks.feed_version
 validation_evidence.simulation_run_id
 validation_evidence.summary
 validation_evidence.technique

@@ -102,3 +102,42 @@ describe('RunDetailSheet: cancel a run in progress', () => {
     expect(screen.queryByRole('menuitem', { name: 'Cancel run' })).not.toBeInTheDocument()
   })
 })
+
+// A quick scan whose targets are all excluded leaves a blocked run: its page
+// says why in plain words, not only "Blocked".
+describe('RunDetailSheet: a blocked run says why', () => {
+  beforeEach(() => getMock.mockReset())
+
+  it('says the reason once, and the code only in the details', async () => {
+    getMock.mockResolvedValue({
+      ...apiRun,
+      status: 'blocked',
+      refusal_code: 'ALL_TARGETS_EXCLUDED',
+      error_message: 'Every target of this scan is excluded by scope; nothing to scan.',
+    })
+    renderSheet(apiRun.id)
+    await screen.findByText('Timeline')
+    expect(
+      screen.getByText('Blocked: every target is excluded by your scope rules')
+    ).toBeInTheDocument()
+    // The server message only restates the reason: it is not appended.
+    expect(screen.queryByText(/nothing to scan/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/excluded by/)).toHaveLength(1)
+    expect(screen.getByText('ALL_TARGETS_EXCLUDED')).toBeInTheDocument()
+  })
+
+  it('keeps a server message that says more than the reason', async () => {
+    getMock.mockResolvedValue({
+      ...apiRun,
+      status: 'blocked',
+      refusal_code: 'ALL_TARGETS_EXCLUDED',
+      error_message: 'Excluded: app.example.com (exclusion from the vendor list), db.example.com',
+    })
+    renderSheet(apiRun.id)
+    await screen.findByText('Timeline')
+    expect(
+      screen.getByText('Blocked: every target is excluded by your scope rules')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/vendor list/)).toBeInTheDocument()
+  })
+})

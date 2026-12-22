@@ -108,10 +108,8 @@ the build, and so does a registered key missing from the table below.
 | `findings.imports` | `/findings/imports` | `findings:read` |
 | `findings.ready-to-close` | `/findings/ready-to-close` | `findings:read` |
 | `findings.triage` | `/findings/triage` | `findings:status` |
-| `pentest.campaigns` | `/pentest/campaigns` | `pentest:campaigns:read` |
 | `priority-rules` | `/priority-rules` | `ctem:priority_rules:read` |
 | `programs` | `/programs` | `attack_surface:programs:read` |
-| `remediation.campaigns` | `/remediation/campaigns` | `findings:remediation:read` |
 | `remediation.suggestions` | `/remediation/suggestions` | `findings:remediation:read` |
 | `remediation.tasks` | `/remediation/tasks` | `findings:remediation:read` |
 | `scans` | `/scans` | `scans:read` |
@@ -119,9 +117,7 @@ the build, and so does a registered key missing from the table below.
 | `scans.runs` | `/scans/runs` | `scans:read` |
 | `scans.workflows` | `/scans/workflows` | `scans:workflows:read` |
 | `scope` | `/scope` | `attack_surface:scope:read` |
-| `scope.domain-proof` | `/scope/domain-proof` | `attack_surface:scope:read` |
 | `scope.letters` | `/scope/letters` | `attack_surface:scope:read` |
-| `scope.networks` | `/scope/networks` | `attack_surface:scope:read` |
 | `sensors` | `/sensors` | `sensors:read` |
 | `settings.api-keys` | `/settings/api-keys` | `integrations:api_keys:read` |
 | `settings.asset-sources` | `/settings/asset-sources` | `team:update` |
@@ -169,6 +165,10 @@ the personal pages every member opens (`/my-work`, `/notifications`: a view
 is gated by the read permission of its page's list, and they have none),
 and the fixed presets of the Needs attention list (they share the views of
 `assets.attention`). Detail and edit pages (a route with an id) need no entry.
+
+The **Campaigns** list (`/campaigns`) has no views either: it merges Test and Fix
+campaigns, which are read with different permissions, and a view is gated by
+one. The two lists it replaced never offered views.
 
 The lists of the **admin console** are excluded too. A saved view is stored
 per organization and belongs to a member of it; an administrator of the

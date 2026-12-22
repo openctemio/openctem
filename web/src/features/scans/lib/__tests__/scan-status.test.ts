@@ -59,6 +59,32 @@ describe('lastRunReason', () => {
     ).toBe('Wildcard target not allowed: Target "*.x" is a pattern')
   })
 
+  it('does not repeat a message that only restates the reason, for any known code', () => {
+    const run = (refusal_code: string, error_message: string) => ({
+      id: 'r',
+      status: 'blocked',
+      created_at: '',
+      refusal_code,
+      error_message,
+    })
+    expect(
+      lastRunReason(
+        run(
+          'ALL_TARGETS_EXCLUDED',
+          'Every target of this scan is excluded by scope; nothing to scan.'
+        )
+      )
+    ).toBe('Every target is excluded by your scope rules')
+    expect(lastRunReason(run('NO_SENSOR_AVAILABLE', 'No sensor online.'))).toBe('No sensor online')
+    expect(lastRunReason(run('NO_TARGETS', 'This scan has no targets.'))).toBe('No targets')
+    // More than a restatement is kept.
+    expect(
+      lastRunReason(
+        run('NO_SENSOR_AVAILABLE', 'No sensor online for tools nuclei, httpx in zone dmz')
+      )
+    ).toBe('No sensor online: No sensor online for tools nuclei, httpx in zone dmz')
+  })
+
   it('shows an unknown code as sent, and escapes control characters', () => {
     expect(
       lastRunReason({ id: 'r', status: 'blocked', created_at: '', refusal_code: 'NEW_CODE' })

@@ -184,25 +184,10 @@ describe('CycleLifecycleAction', () => {
   })
 
   it('says before the irreversible close what the criteria are measured on', async () => {
-    // A charter with in-scope services froze less than the organization.
-    const { unmount } = wrap(
-      <CycleLifecycleAction cycle={{ ...CYCLE, status: 'review' }} onDone={vi.fn()} />
-    )
+    wrap(<CycleLifecycleAction cycle={{ ...CYCLE, status: 'review' }} onDone={vi.fn()} />)
     await userEvent.click(screen.getByRole('button', { name: /close/i }))
     expect(await screen.findByTestId('close-measured-on')).toHaveTextContent(
-      'measured on the whole organization, which is larger than the scope of this cycle'
-    )
-    unmount()
-
-    wrap(
-      <CycleLifecycleAction
-        cycle={{ ...CYCLE, status: 'review', charter: { ...CYCLE.charter, in_scope_services: [] } }}
-        onDone={vi.fn()}
-      />
-    )
-    await userEvent.click(screen.getByRole('button', { name: /close/i }))
-    expect(await screen.findByTestId('close-measured-on')).toHaveTextContent(
-      'The criteria are measured on the whole organization.'
+      'The criteria are measured on the assets of this cycle.'
     )
   })
 

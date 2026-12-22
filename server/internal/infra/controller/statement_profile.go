@@ -34,6 +34,8 @@ var sqlProfiles = map[string]SQLProfile{
 	"DashboardFactsController":           SQLLong, // dirty-queue processing
 	"AssetDomainMembershipController":    SQLLong, // queue batch: SET LOCAL statement_timeout 60s in ProcessQueue
 	"AssetPortsController":               SQLLong, // queue batch: SET LOCAL statement_timeout 30s in ProcessQueue
+	"AssetHealthController":              SQLLong, // batch: SET LOCAL statement_timeout 30s in RefreshBatch
+	"OwnerConfirmationController":        SQLLong, // one tenant pass: SET LOCAL statement_timeout 60s in Run
 	"DashboardFactReconcileController":   SQLLong, // full run steps, partition upkeep
 
 	"VulnFeedImportController":            SQLLong,  // CVE corpus chunks and bundle finish
@@ -63,6 +65,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"WebSurfaceRetentionController":       SQLBatched,
 	"WebVerifyController":                 SQLBatched,
 	"AccessRequestRetentionController":    SQLBatched,
+	"AssistantRetentionController":        SQLBatched,
 	"SignupEventRetentionController":      SQLBatched,
 	"DataExpirationController":            SQLBatched,
 	"PurgeController":                     SQLBatched,
@@ -95,6 +98,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"ScopeEffectsController":              SQLBatched,
 	"AssetLivenessController":             SQLBatched,
 	"RemediationTaskQueryController":      SQLBatched,
+	"ThreatAlertResponseController":       SQLBatched,
 	"ThreatAlertPlannerController":        SQLBatched,
 	"ThreatModelRefreshController":        SQLBatched,
 	"SLAEscalationController":             SQLBatched,
@@ -143,6 +147,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"SensorLegacyKeysController":       SQLLight,
 	"StalledRunRepairController":       SQLLight,
 	"TaskTicketController":             SQLLight,
+	"TicketIssueCheckController":       SQLLight,
 	"TeamMembershipExpiryController":   SQLLight,
 	"ServiceKeyCreatorController":      SQLLight,
 	"VersionCheckController":           SQLLight,

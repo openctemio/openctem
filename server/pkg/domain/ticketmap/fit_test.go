@@ -93,9 +93,11 @@ func TestFitToProject_PresetOnAProjectScreen(t *testing.T) {
 		t.Errorf("source map: %+v", src.Transform)
 	}
 
-	// No environment attribute exists: that field stays an error, nothing invented.
-	if _, ok := rowFor(spec, "customfield_5"); ok {
-		t.Fatalf("environment was mapped to something")
+	// The environment comes from the asset's environment; staging has no
+	// option here and is left out with a warning, never sent as a guess.
+	env, ok := rowFor(spec, "customfield_5")
+	if !ok || env.Source.Attr != attrEnvironment || env.Transform.Map["production"] != "Production" || env.Transform.Map["test"] != "UAT" || env.Transform.Default != "" {
+		t.Fatalf("environment: %+v", env)
 	}
 	issues := Validate(ObjectFinding, spec, meta)
 	var errs []Issue
@@ -106,11 +108,11 @@ func TestFitToProject_PresetOnAProjectScreen(t *testing.T) {
 			errs = append(errs, i)
 		}
 	}
-	if len(errs) != 1 || errs[0].Code != "required_unmapped" || errs[0].FieldID != "customfield_5" {
-		t.Fatalf("want only Target Environment unmapped, got %+v", errs)
+	if len(errs) != 0 {
+		t.Fatalf("every required field is suggested, got %+v", errs)
 	}
-	if got["suggested_row"] != 4 {
-		t.Errorf("want 4 suggested_row notes, got %d", got["suggested_row"])
+	if got["suggested_row"] != 5 {
+		t.Errorf("want 5 suggested_row notes, got %d", got["suggested_row"])
 	}
 	if got["value_map_default"] < 1 {
 		t.Errorf("the severity map's unmatched level is not reported: %v", got)
@@ -206,7 +208,7 @@ func TestSuggestRows_VietnameseNamesAnyCase(t *testing.T) {
 		}
 	}
 	if _, ok := by["customfield_25"]; ok {
-		t.Errorf("no environment attribute exists, nothing may be suggested: %+v", by["customfield_25"])
+		t.Errorf("a text field gets no environment guess: %+v", by["customfield_25"])
 	}
 	m := by["customfield_20"].Transform.Map
 	wantMap := map[string]string{"critical": "Rất cao", "high": "cao", "medium": "TRUNG BÌNH", "low": "Thap", "info": "Thông tin"}

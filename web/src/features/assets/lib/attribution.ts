@@ -1,4 +1,5 @@
 import { formatDate } from '@/lib/app-locale'
+import { scopeRefusalMessage } from '@/features/scope/lib/scope-codes'
 /**
  * Asset attribution (RFC-036 §6.4): whether the platform believes an asset
  * is the organization's, and why. Pure helpers shared by the attribution
@@ -67,7 +68,7 @@ export interface AssetAttribution {
   /**
    * Why scans skip the asset when active_checks_allowed is false: its state,
    * `rejected` also for a name under a rejected name, or `unattributed` (no
-   * record, and no scope target, seed or verified domain covers it).
+   * record, and no active scope entry covers it).
    */
   active_checks_blocked_by?:
     AttributionState | 'unattributed' | 'out_of_scope' | 'wildcard_only' | 'guardrailed'
@@ -79,7 +80,7 @@ export interface AssetAttribution {
    * resources). Older API responses leave it out.
    */
   scope_status?: 'in_scope' | 'out_of_scope' | 'internal' | 'not_applicable' | string
-  /** The organization's scope entry, seed or verified domain that covers it. */
+  /** The organization's scope entry that covers it. */
   covered_by?: { kind?: string; id?: string; pattern?: string; proof?: string }
   /** On a certificate: why it is in scope or held, and whether it is yours. */
   certificate?: CertificateStanding
@@ -355,22 +356,46 @@ export function scopeStandingText(
   }
 }
 
+/**
+ * An active scope exclusion covers the asset. The server says so in two
+ * places: a list row asked with triage (`triage.scopeStatus` and
+ * `scanRefusalCode`), and the attribution answer when it carries the code
+ * (`scope_status`, `blocked_code`). The attribution answer's own
+ * `active_checks_allowed` looks at ownership only and does not weigh exclusions, so
+ * an exclusion must veto it wherever a scan is offered.
+ */
+export function excludedFromScans(
+  asset?: { triage?: { scopeStatus?: string; scanRefusalCode?: string } } | null,
+  attribution?: Pick<AssetAttribution, 'scope_status' | 'blocked_code'> | null
+): boolean {
+  return (
+    asset?.triage?.scopeStatus === 'excluded' ||
+    asset?.triage?.scanRefusalCode === 'excluded' ||
+    attribution?.scope_status === 'excluded' ||
+    attribution?.blocked_code === 'excluded'
+  )
+}
+
 /** What a scan does with this asset, in words. */
 export function scanStanding(
   t: AttributionT,
-  a: Pick<AssetAttribution, 'active_checks_allowed' | 'state' | 'active_checks_blocked_by'>
+  a: Pick<
+    AssetAttribution,
+    'active_checks_allowed' | 'state' | 'active_checks_blocked_by' | 'scope_status' | 'blocked_code'
+  >
 ): string {
+  if (excludedFromScans(null, a)) return scopeRefusalMessage(t, 'excluded')
   if (a.active_checks_allowed)
     return t('assets.attribution.scan.reachable', 'Scans can reach this asset.')
   if (a.active_checks_blocked_by === 'unattributed')
     return t(
       'assets.attribution.scan.unattributed',
-      'Scans skip this asset: no scope target, seed or verified domain covers it. Add it to Scoping › Scope.'
+      'Scans skip this asset: no scope entry covers it. Add it to Scoping › Scope.'
     )
   if (a.active_checks_blocked_by === 'out_of_scope')
     return t(
       'assets.attribution.scan.outOfScope',
-      'Scans skip this asset: it is confirmed as yours, but no scope target, seed or verified domain covers it. Add it to Scoping › Scope to scan it.'
+      'Scans skip this asset: it is confirmed as yours, but no scope entry covers it. Add it to Scoping › Scope to scan it.'
     )
   if (a.active_checks_blocked_by === 'wildcard_only')
     return t(

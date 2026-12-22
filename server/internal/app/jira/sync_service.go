@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+
 	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -210,13 +212,21 @@ type SyncService struct {
 
 	// activity records inbound status changes with the integration as actor.
 	activity StatusActivityRecorder
+	// deletedRecorder and deletedNotifier tell people about a deleted issue
+	// (issue_deleted.go); nil: the links still move to deleted.
+	deletedRecorder IssueDeletedRecorder
+	deletedNotifier IssueDeletedNotifier
 
 	// applier, workItems and refusalGuard serve inbound status changes.
 	applier      InboundStatusApplier
+	auditor      SyncAuditor
 	workItems    WorkItemFindingLister
 	refusalGuard RefusalCommentGuard
 	// links stores ticket link records (nil → URL strings only).
 	links ticketlink.Repository
+	// history copies tracker comments and status changes into finding
+	// timelines (tracker_history.go; nil → off).
+	history TrackerHistoryStore
 
 	// taskAccess and taskReader serve task issues; webBase links back.
 	taskAccess TaskAccess
@@ -294,6 +304,14 @@ const maxRefusalLines = 20
 // SetInboundApplier wires the finding service path for inbound changes. Without
 // it, inbound status changes are not applied (fail closed).
 func (s *SyncService) SetInboundApplier(a InboundStatusApplier) { s.applier = a }
+
+// SyncAuditor records the sync's own actions in the organization's audit log.
+type SyncAuditor interface {
+	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
+}
+
+// SetAuditor wires the audit log for sync actions (nil: none recorded).
+func (s *SyncService) SetAuditor(a SyncAuditor) { s.auditor = a }
 
 // SetWorkItemFindingLister wires the all-findings-of-a-ticket lookup.
 func (s *SyncService) SetWorkItemFindingLister(l WorkItemFindingLister) { s.workItems = l }
@@ -1010,6 +1028,9 @@ type WebhookPayload struct {
 	User      WebhookUser  `json:"user"`
 	Issue     WebhookIssue `json:"issue"`
 	Changelog *Changelog   `json:"changelog,omitempty"`
+	// Comment is the comment of a comment_created / comment_updated
+	// delivery (tracker_history.go).
+	Comment *WebhookComment `json:"comment,omitempty"`
 }
 
 // WebhookUser is the actor block of a Jira webhook payload.
@@ -1017,6 +1038,8 @@ type WebhookUser struct {
 	AccountID string `json:"accountId"`
 	Name      string `json:"name"`
 	Key       string `json:"key"`
+	// DisplayName is the account's name as Jira shows it (a label only).
+	DisplayName string `json:"displayName"`
 }
 
 // ID is the account identifier to record: accountId, else name, else key,
@@ -1044,6 +1067,8 @@ type WebhookIssue struct {
 
 // Changelog carries the before/after values of changed fields.
 type Changelog struct {
+	// ID is the changelog entry's id, unique per issue change.
+	ID    string       `json:"id"`
 	Items []ChangeItem `json:"items"`
 }
 
@@ -1087,6 +1112,10 @@ var ErrInboundNoIntegration = fmt.Errorf("%w: an inbound delivery names its inte
 func (s *SyncService) HandleJiraWebhook(ctx context.Context, tenantID, integrationID shared.ID, payload WebhookPayload) error {
 	if integrationID.IsZero() {
 		return ErrInboundNoIntegration
+	}
+	if payload.WebhookEvent == WebhookIssueDeleted {
+		// Unlinks only: a deleted issue never changes a finding's status.
+		return s.handleIssueDeleted(ctx, tenantID, integrationID, payload.Issue)
 	}
 	if payload.Changelog == nil {
 		// No changes — nothing to sync.

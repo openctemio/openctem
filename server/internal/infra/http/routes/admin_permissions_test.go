@@ -62,6 +62,9 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/access-requests/{id}/approve":                        admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/access-requests/{id}/reject":                         admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/administrators/":                                     admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/administrators/promotions":                           admin.AdminRoleSuperAdmin,
+	"GET /api/v1/admin/administrators/promotions":                            admin.AdminRoleSuperAdmin,
+	"DELETE /api/v1/admin/administrators/promotions/{id}":                    admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/announcements/":                                      admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/announcements/{announcement_id}/cancel":              admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/approvals/":                                          admin.AdminRoleSuperAdmin,
@@ -107,6 +110,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/tenants/{tenantId}/users":                            admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/tenants/{tenantId}/owner-invitation/resend":          admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/platform-users/{user_id}/setup-link":                 admin.AdminRoleOpsAdmin,
+	"POST /api/v1/admin/platform-users/{user_id}/owner-email":                admin.AdminRoleOpsAdmin,
 	"DELETE /api/v1/admin/tenants/{tenantId}/owner-invitation":               admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/threat-intel/sync":                                   admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/users/{id}/break-glass-test":                         admin.AdminRoleSuperAdmin,
@@ -127,6 +131,8 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"PUT /api/v1/admin/settings/leaked-secret-storage/":                      admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/private-destinations/":                       admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/private-destinations/test":                  admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/settings/outbound-connections/":                       admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/settings/outbound-connections/test":                  admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/vulnfeed-sources/":                           admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/vulnfeed-sources/test":                      admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/legal/":                                      admin.AdminRoleSuperAdmin,
@@ -164,7 +170,11 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata":            admin.AdminRoleSuperAdmin,
 	// Added with connection-keyed SAML addresses: an SSO write like its siblings.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/saml/address": admin.AdminRoleSuperAdmin,
-	"PUT /api/v1/admin/version-check/enabled":                admin.AdminRoleSuperAdmin,
+	// A SAML sign-in test needs the SSO write permission like the setup it
+	// belongs to.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests":          admin.AdminRoleSuperAdmin,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}": admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/version-check/enabled":                       admin.AdminRoleSuperAdmin,
 }
 
 type fixedPlatformRoles []platformauthz.RoleKey

@@ -170,6 +170,10 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     destination: '/pentest/campaigns/:id',
     permanent: true,
   },
+  // One Campaigns page lists every kind: the old list pages land on it,
+  // filtered to their kind (the campaign pages keep their URLs).
+  { source: '/pentest/campaigns', destination: '/campaigns?kind=test', permanent: true },
+  { source: '/remediation/campaigns', destination: '/campaigns?kind=fix', permanent: true },
   {
     source: '/pentest/findings/:id((?!new$)[^/]+)',
     destination: '/findings/:id',
@@ -200,6 +204,11 @@ export const LEGACY_DISCOVERY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     permanent: true,
   },
   { source: '/attack-surface/cloud', destination: '/assets?types=cloud_account', permanent: true },
+  // Scope keeps one tab row (Scope, Programs, Letters): proved domains are a
+  // section of Settings > Scope, and the networks discovery looks up are a
+  // section of Attack surface > Discovery.
+  { source: '/scope/domain-proof', destination: '/settings/scope', permanent: true },
+  { source: '/scope/networks', destination: '/attack-surface/discovery', permanent: true },
 ]
 
 /**
@@ -268,7 +277,7 @@ export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
 export const SECTION_PARENT_REDIRECTS: LegacyRouteRedirect[] = [
   { source: '/settings/scanning', destination: '/settings', permanent: true },
   { source: '/insights', destination: '/insights/executive', permanent: true },
-  { source: '/pentest', destination: '/pentest/campaigns', permanent: true },
+  { source: '/pentest', destination: '/campaigns?kind=test', permanent: true },
   { source: '/about', destination: '/about/licenses', permanent: true },
 ]
 

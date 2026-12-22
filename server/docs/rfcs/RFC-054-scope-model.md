@@ -186,8 +186,12 @@ run). The `scope-join` controller repeats every tenant every 6 h as the
 safety net (it also picks up exclusions that expire).
 
 **Feedback.** `POST /scope/targets/preview` `{target_type, pattern}` answers
-`{would_confirm}`: the names waiting for review the entry would confirm if it
-were permanent and in effect. A change that put an entry into effect or
+`{would_confirm, assets_entering}`: the names waiting for review the entry would confirm if it
+were permanent and in effect, and the known assets it would bring into scope
+once in effect (no entry in effect covers them today; excluded and internal
+assets stay out; the same count as the bulk preview, so the asset list
+agrees). `assets_entering` is absent when it cannot be counted in time. The
+preview shares the scope check rate limit. A change that put an entry into effect or
 changed one in effect (create, approve, activate, update) runs the join at
 once and answers `join: {confirmed_count, assets_filter: {covered_by}}`;
 `GET /assets?covered_by=<entry id>` lists the assets the join confirmed
@@ -643,7 +647,9 @@ The review queue already exists (RFC-036 §6.10); the web uses it as the
   (`in_scope`, `out_of_scope`, `internal` for zone-gated names,
   `not_applicable` for repositories and cloud resources) and `covered_by`
   (as above); `active_checks_allowed` / `active_checks_blocked_by` use the
-  same gate, with `blocked_code` (a §6.5 code).
+  same gate, with `blocked_code` (a §6.5 code). An asset an active scope
+  exclusion covers answers `scope_status: "excluded"` with `blocked_code`
+  `excluded` and `active_checks_allowed: false`, matched as a scan matches it.
 - **`GET /api/v1/attack-surface/stats`**: every count uses §4.4;
   `recent_changes[]` items add `asset_id`, `attribution_state`
   (`confirmed`, `needs_review`, `candidate`, `dependency`, `monitor_only`,
@@ -783,7 +789,7 @@ scope target covers and no exclusion removes:
 `inventory_excluded` is the internet-facing inventory an active, approved,
 unexpired exclusion removes (covered by an entry or not);
 `inventory_not_covered` is the rest that no active entry covers: found, but
-neither in nor out of scope (the Scope page's "Found but unknown"). Both use
+neither in nor out of scope (the Scope page's "Not decided" view, `/scope?view=undecided`). Both use
 the same data scope as the other inventory counts.
 
 ## 7. Approvals and notification (S3)
@@ -1198,6 +1204,73 @@ Response `200`:
     {"target_type": "domain", "pattern": "*.com", "result": "refused", "code": "PUBLIC_SUFFIX", "message": "…"}],
   "created": 1, "existing": 1, "refused": 1 }
 ```
+
+### 14.2.1 Change many entries
+
+The Scope list selects entries (a page, or every entry the filters match up
+to 200) and applies one action to them.
+
+`POST /scope/targets/bulk/actions` (`attack_surface:scope:write`)
+
+```json
+{ "action": "set_max_tier", "target_ids": ["…", "…"], "max_tier": "t1" }
+```
+
+- `action`: `activate`, `deactivate`, `set_max_tier` (`max_tier`),
+  `set_expiry` (`expires_at` in the future, or `clear_expiry`), `add_tags`,
+  `remove_tags` (`tags`, at most 20 per entry). 1 to 200 ids. Deleting
+  stays `POST /scope/targets/bulk/delete` (`scope:delete`).
+- Each entry goes through the service call of a change of that one entry
+  (`ActivateTarget`, `DeactivateTarget`, `UpdateTarget`): the same Strict
+  approvals, the CI trust that manages an entry (RFC-051), program rules
+  and guardrails. A batch can do nothing a person could not do row by row.
+- A batch that widens testing (an entry put into effect, a higher
+  intensity, a later or no end date) needs a recent re-authentication,
+  checked once before any entry changes (`403 STEP_UP_REQUIRED`, nothing
+  written).
+- Results are per entry, not all-or-nothing: an entry that changed stays
+  changed and is audited on its own (`scope_target.activated`, `.deactivated`
+  or `.updated`, each with metadata `batch_id`); one that did not answers the
+  code and message a single change answers. An id that is not the caller's
+  tenant's, or an entry of a private program the caller may not see, answers
+  `NOT_FOUND` like a missing one.
+
+Response `200`:
+
+```json
+{ "batch_id": "…", "action": "deactivate", "affected": 1, "failed": 1,
+  "results": [{"id": "…", "ok": true, "status": "inactive"},
+              {"id": "…", "ok": false, "code": "NOT_FOUND", "message": "Scope target not found"}] }
+```
+
+`POST /scope/targets/bulk/preview` (`attack_surface:scope:read`) counts, in
+SQL over the caller's data scope, the inventory assets the change moves:
+`activate` answers `assets_entering` (assets no entry in effect covers today
+that a chosen entry would), `deactivate`, `delete` and `exclude` answer
+`assets_leaving` (assets in scope today only through the chosen entries).
+The count follows the asset list's scope status (excluded and internal
+assets never count) and reads each entry and each asset's host once, so it
+costs one pass over the tenant's assets. Like every interactive read it is
+bounded (5 s); past the bound it answers `unknown: true`. Measured on 100,000
+assets of one tenant (200,000 in all) and 182 entries, 50 chosen: 2.9 s
+leaving, 3.4 s entering, about 1.2 s of it reading the hosts.
+
+The preview counts only entries the caller may see: entries of a private
+program the caller is not part of are dropped before counting (they answer
+`NOT_FOUND` to the action too), so the count says nothing about a hidden
+program's scope.
+
+`GET /scope/targets/providers` (`scope:read`) lists the providers whose
+published shared address ranges the entries name, with a count each;
+`GET /scope/targets?provider=<name>` lists only those entries (an unknown
+name lists none). Only address, CIDR and range entries can name a provider's
+addresses, so both read those candidates alone, as id, type and pattern, in
+one query bounded at 20,000 rows (program entries left out), and classify
+them against the published ranges in memory.
+
+The preview, the action, the provider list and a list read with `?provider=`
+take the scope check budget (30 a minute per person, 120 per organization by
+default, `429` with `Retry-After` past it), shared with `POST /scope/check`.
 
 ### 14.3 Threat model of the relaxations
 

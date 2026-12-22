@@ -58,6 +58,7 @@ var findingStatusWriters = map[string]int{
 	"asset_merge_findings.go":                2, // identity merge: survivor inherits, tombstone -> duplicate
 	"ci_coverage_repository.go":              1, // sourceRetiredFromSQL (going stale is observation_state, not a status)
 	"source_retirement_repository.go":        2, // sourceRetireFromSQL (archive), restore to the journalled new or confirmed
+	"finding_approval_repository.go":         1, // pentestAcceptanceWriteSQL: accepted from pentest.RiskAcceptanceFromStatuses (TestRiskAcceptanceFrom_FollowsThePentestLifecycle), guarded by source and status in the statement
 	"finding_acceptance_expiry.go":           1, // accepted -> confirmed when the acceptance ended (guarded by status under lock)
 	"finding_decision_review.go":             1, // ReopenResolved: resolved -> confirmed, guarded by fixedReopenFromSQL
 	"finding_correlation_repository.go":      2, // correlate: open -> duplicate (isOpenStatus checked under lock); release: duplicate -> prior open status
@@ -80,6 +81,7 @@ var findingStatusWriters = map[string]int{
 	"suppression_repository.go":              2, // suppressionRelinkFromSQL, suppressionLiftFromSQL
 	"license_policy_repository.go":           2, // autoResolveFromSQL (policy no longer flags), fixedReopenFromSQL (flags again)
 	"info_reclassify_repository.go":          2, // move an informational template match to an exposure: open -> resolved(reclassified_exposure) guarded by autoResolveFromSQL; undo: resolved(reclassified_exposure) -> the timeline status, guarded by the closure reason
+	"va_evidence_repository.go":              1, // autoResolveFromSQL: a scanner finding closed by a host check of the same machine (ResolveVerified)
 	"vex_statement_repository.go":            1, // per-row move decided by vex.Decide (lifecycle edges, TestDecideFollowsLifecycle), guarded by the old status
 }
 

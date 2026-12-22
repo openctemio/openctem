@@ -214,7 +214,7 @@ Planned pages that do not exist today start inside the budget.
 |  | Services tab | `GET /api/v1/business-services` | tab open | working | read | shipped |
 |  | Units tab | `GET /api/v1/business-units` | tab open | working | read | shipped |
 | Scope (/scope) | Figure strip (In scope 1,204, Excluded 38, Pending proof 3, Found but unknown 57) | `GET /api/v1/scope/stats` | first view | snapshot | scope read | shipped |
-|  | Domain proof tab | `GET /api/v1/easm/verified-domains` | first view | working | read | shipped |
+|  | Proved domains (Settings > Scope) | `GET /api/v1/easm/verified-domains` | first view | working | read | shipped |
 |  | Networks tab | `GET /api/v1/easm/network-seeds` | tab open | working | read | shipped |
 |  | Programs tab | `GET /api/v1/programs` | tab open | working | read | shipped |
 |  | Letters tab | `GET /api/v1/scope/letters` | tab open | working | read | shipped |
@@ -264,7 +264,7 @@ Planned pages that do not exist today start inside the budget.
 |  | Technologies, Certificates | `GET /api/v1/attack-surface/technologies`, `/certificates` | tab open | working | read | shipped |
 |  | Endpoints (web) | `GET /api/v1/web-endpoints` | tab open | working | read | shipped |
 |  | Review (found but unknown) | `GET /api/v1/easm/candidates`, `GET /api/v1/easm/suggestions` | tab open | working | read | shipped |
-| Assets: needs attention, categories, groups (/assets/attention, /assets/categories, /assets/groups) | Needs attention counts (Validate primary 3, Decide scope, No owner, Criticality not set, Not scanned in 30 days, Relationships, Possible duplicates; "225 to clear, 18 cleared this week") | `GET /api/v1/assets/attention/summary` | first view | snapshot | assets read, caller scope | shipped |
+| Assets: needs attention, categories, groups (/assets/attention, /assets/categories, /assets/groups) | Needs attention counts (Validate primary 3, Decide scope, No owner, Criticality not set, Not scanned in 30 days, Missing details, Missing link, Owner not confirmed, Relationships, Possible duplicates, plus Not seen lately; "225 to clear, 18 cleared this week") | `GET /api/v1/assets/attention/summary` | first view | snapshot | assets read, caller scope | shipped |
 |  | Queue rows | `GET /api/v1/assets?attention=<queue>` | first view | working | assets read | shipped, change planned |
 |  | Relationship suggestions | `GET /api/v1/relationships/suggestions`, `/count` | tab open | working | read | shipped |
 |  | Possible duplicates | `GET /api/v1/assets/dedup/reviews` | tab open | working | read | shipped |
@@ -295,7 +295,6 @@ Planned pages that do not exist today start inside the budget.
 |  | (see screen description) | `GET /api/v1/ci/code-scanning/repositories/{id}` | first view or on open |  |  | shipped |
 |  | (see screen description) | `GET /api/v1/assets/{id}/findings` | first view or on open |  |  | shipped |
 |  | (see screen description) | `POST /api/v1/assets/{id}/sync` | action |  |  | shipped |
-|  | (see screen description) | `POST /api/v1/assets/{id}/scan` | action |  |  | shipped |
 | Exposures and credential leaks | (see screen description) | `GET /api/v1/exposures/stats` | first view or on open |  |  | shipped |
 |  | (see screen description) | `GET /api/v1/exposures` | first view or on open |  |  | shipped |
 |  | (see screen description) | `GET /api/v1/exposures/facets` | first view or on open |  |  | shipped |

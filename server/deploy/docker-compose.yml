@@ -204,6 +204,9 @@ services:
       ADMIN_API_URL: http://api:8081
       # The public API for the instance brand (name, colors, logo).
       BACKEND_API_URL: http://api:8080
+      # The app's public origin (same value as the API's APP_URL): the only
+      # address the console's SAML test sign-in may post to.
+      NEXT_PUBLIC_APP_URL: ${OPENCTEM_PUBLIC_URL:-https://${OPENCTEM_HOSTNAME}}
       SECURE_COOKIES: "true"
       # The gateway overwrites X-Real-IP / X-Forwarded-For; passed on to the
       # API for the console's audit log. Safe only because the console is not
@@ -395,6 +398,8 @@ services:
       VULNFEED_MIRRORS: ${VULNFEED_MIRRORS:-}
       VULNFEED_BUNDLE_DIR: ${VULNFEED_BUNDLE_DIR:-}
       VULNFEED_ROOT_KEY_ID: ${VULNFEED_ROOT_KEY_ID:-}
+      OPENCTEM_EGRESS_PROXY: ${OPENCTEM_EGRESS_PROXY:-}
+      OPENCTEM_EGRESS_NO_PROXY: ${OPENCTEM_EGRESS_NO_PROXY:-}
       OPENCTEM_HTTPSEC_FEED_PROXY: ${OPENCTEM_HTTPSEC_FEED_PROXY:-}
       OPENCTEM_HTTPSEC_FEED_NO_PROXY: ${OPENCTEM_HTTPSEC_FEED_NO_PROXY:-}
       OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS: ${OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS:-}

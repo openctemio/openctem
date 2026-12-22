@@ -141,6 +141,40 @@ export const METRICS: readonly MetricMeta[] = [
     keySuffix: '.label',
     ordinal: true,
   },
+  // Ticket noise, organization dashboards only. Rows are teams named by the
+  // server (busiest first), or "none".
+  {
+    id: 'tickets.per_team_week',
+    group: 'remediation',
+    unit: 'count',
+    defaultGroupBy: [],
+    keyPrefix: 'dashboards.ticketTeam',
+    ordinal: true,
+  },
+  {
+    id: 'tickets.findings_per_ticket',
+    group: 'remediation',
+    unit: 'count',
+    defaultGroupBy: [],
+    keyPrefix: 'dashboards.ticketSize',
+    ordinal: true,
+  },
+  {
+    id: 'tickets.out_of_step',
+    group: 'remediation',
+    unit: 'count',
+    defaultGroupBy: [],
+    keyPrefix: 'dashboards.ticketStep',
+    ordinal: true,
+  },
+  {
+    id: 'tickets.outcomes',
+    group: 'remediation',
+    unit: 'percent',
+    defaultGroupBy: [],
+    keyPrefix: 'dashboards.ticketOutcome',
+    ordinal: true,
+  },
 ]
 
 export const METRIC_GROUPS: readonly MetricGroup[] = [
@@ -301,7 +335,7 @@ const SENSOR_ACTION: MetricEmptyAction = {
 const CAMPAIGN_ACTION: MetricEmptyAction = {
   labelKey: 'dashboards.empty.campaign',
   fallback: 'Start a campaign',
-  path: '/remediation/campaigns',
+  path: '/campaigns?kind=fix',
   needs: ['findings:remediation:write'],
 }
 

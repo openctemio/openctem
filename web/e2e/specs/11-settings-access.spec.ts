@@ -10,7 +10,7 @@ import { getE2EConfig } from '../helpers/env'
  *   1. /settings/integrations/saml redirected a tenant owner into the
  *      platform admin console's sign-in. SSO moved there (RFC-022): saml
  *      redirects to Authentication, which says so. Domain verification for
- *      attack-surface management lives in Scoping > Scope > Domain proof, at /scope/domain-proof (the
+ *      attack-surface management lives in Settings > Scope, section Proved domains (the
  *      old /settings/integrations/verified-domains URL has no redirect: moved
  *      pages get none).
  *   2. Members and viewers saw an enabled "Generate token" on the SCIM page,
@@ -32,21 +32,20 @@ test(
   }
 )
 
-test('domain proof opens in Scoping > Scope', { tag: ['@settings'] }, async ({ page }) => {
-  // Domain verification for attack-surface management: the Domain proof route tab.
-  await page.goto('/scope/domain-proof')
-  // Every Scope tab keeps the section title; the tab names the page.
-  await expect(page.getByRole('heading', { name: 'Scope', level: 1 })).toBeVisible({
-    timeout: 30_000,
-  })
-  // The breadcrumb also names the page; check the section tab.
-  const tabs = page.getByRole('navigation', { name: 'Scope sections' })
-  await expect(tabs.getByRole('link', { name: /^Domain proof/ })).toHaveAttribute(
-    'aria-current',
-    'page'
-  )
-  expect(new URL(page.url()).pathname).toBe('/scope/domain-proof')
-})
+test(
+  'the old domain proof tab opens Proved domains in Settings > Scope',
+  { tag: ['@settings'] },
+  async ({ page }) => {
+    // Scope keeps one tab row: proved domains are a section of the scope settings.
+    await page.goto('/scope/domain-proof')
+    await expect(page.getByRole('heading', { name: 'Proved domains' })).toBeVisible({
+      timeout: 30_000,
+    })
+    expect(new URL(page.url()).pathname).toBe('/settings/scope')
+    const tabs = page.getByRole('navigation', { name: 'Scope sections' })
+    await expect(tabs).toHaveCount(0)
+  }
+)
 
 base(
   'SCIM tokens: no Generate token for a member or viewer',

@@ -9,6 +9,7 @@
 
 'use client'
 
+import { useEffect, useState } from 'react'
 import useSWR, { type SWRConfiguration } from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, put, del } from '@/lib/api/client'
@@ -45,6 +46,11 @@ import type {
   ApiScopeProviderAddresses,
   ApiScopeProviderMove,
   ApiScopeProviderKeep,
+  ApiBulkScopeTargetActionResponse,
+  ApiBulkScopeTargetPreview,
+  ApiScopeProviderCounts,
+  BulkScopeTargetActionInput,
+  BulkScopeTargetPreviewAction,
 } from './scope-api.types'
 
 // ============================================
@@ -95,6 +101,7 @@ function buildTargetsEndpoint(filters?: ScopeTargetFilters): string {
   if (filters.sort_by) params.set('sort_by', filters.sort_by)
   if (filters.sort_order) params.set('sort_order', filters.sort_order)
   if (filters.include) params.set('include', filters.include)
+  if (filters.provider) params.set('provider', filters.provider)
 
   const queryString = params.toString()
   return queryString ? `${url}?${queryString}` : url
@@ -565,6 +572,69 @@ export function setScopeTargetActive(id: string, active: boolean) {
   return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/${action}`, {})
 }
 
+/** Most entries one bulk change takes (the server's limit). */
+export const MAX_BULK_ENTRIES = 200
+
+/**
+ * POST /scope/targets/bulk/actions: one action on up to 200 entries, each
+ * through the rules of a change of that one entry; per-entry results. A
+ * widening batch asks for re-authentication once (the shared client).
+ */
+export function bulkScopeTargetAction(input: BulkScopeTargetActionInput) {
+  return post<ApiBulkScopeTargetActionResponse>(`${BASE_URL}/targets/bulk/actions`, input)
+}
+
+/** POST /scope/targets/bulk/preview: the visible assets a change moves; saves nothing. */
+export function previewBulkScopeTargets(action: BulkScopeTargetPreviewAction, ids: string[]) {
+  return post<ApiBulkScopeTargetPreview>(`${BASE_URL}/targets/bulk/preview`, {
+    action,
+    target_ids: ids,
+  })
+}
+
+/** POST /scope/targets/bulk/delete (at most 100 ids a request: sent in chunks). */
+export async function bulkDeleteScopeTargets(ids: string[]) {
+  let affected = 0
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await post<BulkOperationResponse>(`${BASE_URL}/targets/bulk/delete`, {
+      target_ids: ids.slice(i, i + 100),
+    })
+    affected += r?.affected_count ?? 0
+  }
+  return affected
+}
+
+/**
+ * Every entry the list's filters match, up to `max`, read page by page (the
+ * "select all N that match" of the bulk bar).
+ */
+export async function fetchMatchingScopeTargets(
+  filters: Omit<ScopeTargetFilters, 'page' | 'per_page' | 'include'>,
+  max = MAX_BULK_ENTRIES
+): Promise<ApiScopeTarget[]> {
+  const out: ApiScopeTarget[] = []
+  for (let page = 1; out.length < max; page++) {
+    const res = await get<ApiScopeTargetListResponse>(
+      buildTargetsEndpoint({ ...filters, page, per_page: 100 })
+    )
+    const rows = res?.data ?? []
+    out.push(...rows)
+    if (rows.length < 100) break
+  }
+  return out.slice(0, max)
+}
+
+/** GET /scope/targets/providers: the shared provider filter's options. */
+/** GET /scope/targets/providers; `enabled` false skips the request (loaded when the filters open). */
+export function useScopeTargetProvidersApi(enabled = true, config?: SWRConfiguration) {
+  const { currentTenant } = useTenant()
+  return useSWR<ApiScopeProviderCounts>(
+    currentTenant && enabled ? `${BASE_URL}/targets/providers` : null,
+    (url: string) => get<ApiScopeProviderCounts>(url),
+    { ...defaultConfig, ...config }
+  )
+}
+
 /** PUT /scope/targets/{id} */
 export function updateScopeTarget(id: string, input: UpdateScopeTargetInput) {
   return put<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}`, input)
@@ -768,4 +838,46 @@ export function useScopeAddMode(enabled = true) {
     /** The caller may add (or, under Strict, request) an entry. */
     canAdd: canWrite && (!isRequest || requestsAllowed),
   }
+}
+
+/** What adding one entry would do (POST /scope/targets/preview); saves nothing. */
+export interface ScopeEntryImpact {
+  would_confirm: number
+  /** Known assets the entry, once in effect, brings into scope; absent when not counted. */
+  assets_entering?: number
+}
+
+/** Wait this long after the last keystroke before asking (the preview shares the scope check limit). */
+const ENTRY_IMPACT_DELAY_MS = 600
+
+/**
+ * The impact of one entry being composed: asked once typing pauses, only
+ * while `enabled` (one valid value, a dialog open, a member who may add).
+ * A failed or limited read shows nothing, never a guessed zero.
+ */
+export function useScopeEntryImpact(targetType: string, pattern: string, enabled: boolean) {
+  const { currentTenant } = useTenant()
+  const [settled, setSettled] = useState<{ targetType: string; pattern: string } | null>(null)
+  useEffect(() => {
+    if (!enabled || !pattern) {
+      setSettled(null)
+      return
+    }
+    const id = window.setTimeout(() => setSettled({ targetType, pattern }), ENTRY_IMPACT_DELAY_MS)
+    return () => window.clearTimeout(id)
+  }, [enabled, targetType, pattern])
+  const key =
+    currentTenant && settled && settled.pattern === pattern && settled.targetType === targetType
+      ? ['scope-entry-impact', currentTenant.id, settled.targetType, settled.pattern]
+      : null
+  const { data, isLoading } = useSWR<ScopeEntryImpact>(
+    key,
+    () =>
+      post<ScopeEntryImpact>(`${BASE_URL}/targets/preview`, {
+        target_type: targetType,
+        pattern,
+      }),
+    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 60_000 }
+  )
+  return { assetsEntering: key ? data?.assets_entering : undefined, isLoading: !!key && isLoading }
 }

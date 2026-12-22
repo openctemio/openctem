@@ -20,6 +20,11 @@ func registerEmergingThreatRoutes(router Router, h *handler.EmergingThreatHandle
 		r.GET("/", h.List, middleware.Require(permission.VulnerabilitiesRead))
 		r.GET("/{id}", h.Get, middleware.Require(permission.VulnerabilitiesRead))
 		r.POST("/{id}/state", h.SetState, middleware.Require(permission.FindingsTriage))
+		// "Start response": the gate of creating a remediation campaign or
+		// task, plus reading the alert. The campaign and task services add
+		// the caller's data scope.
+		r.GET("/{id}/response", h.PreviewResponse, middleware.RequireAll(permission.VulnerabilitiesRead, permission.RemediationWrite))
+		r.POST("/{id}/response", h.StartResponse, middleware.RequireAll(permission.VulnerabilitiesRead, permission.RemediationWrite))
 	}, mws...)
 }
 
@@ -81,6 +86,12 @@ func registerAISettingsRoutes(router Router, h *handler.AISettingsHandler, maski
 		// recent sign-in, asked by the service.
 		r.GET("/autonomy", h.GetAutonomy, middleware.Require(permission.SettingsRead))
 		r.PUT("/autonomy", h.UpdateAutonomy, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
+		// In-product assistant (docs/architecture/ai-assistant.md): whether
+		// members can ask it, the data class sent, retention and limits.
+		// Anyone with settings:read reads; a loosening needs a recent
+		// sign-in, asked by the service; tightening is one click.
+		r.GET("/assistant", h.GetAssistant, middleware.Require(permission.SettingsRead))
+		r.PUT("/assistant", h.UpdateAssistant, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 
 		// Masking of AI context (docs/architecture/ai-context-masking.md):
 		// what is replaced by placeholders before finding data reaches a

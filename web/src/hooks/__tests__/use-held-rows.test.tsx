@@ -13,6 +13,11 @@ function List({ rows, viewKey = 'v1' }: { rows: Row[]; viewKey?: string }) {
       <p data-testid="toolbar">toolbar</p>
       <table>
         <tbody>
+          {rows.length === 0 && (
+            <tr data-testid="placeholder">
+              <td>loading</td>
+            </tr>
+          )}
           {held.rows.map((r) => (
             <tr key={r.id}>
               <td>
@@ -55,6 +60,13 @@ describe('useHeldRows', () => {
     // A row the re-read no longer returns stays as it was.
     rerender(<List rows={[C, { ...A, status: 'completed' }]} />)
     expect(shown()).toEqual(['a:completed', 'b:pending'])
+  })
+
+  it('shows the first rows under a pointer that waits on the placeholders', () => {
+    const { rerender } = render(<List rows={[]} />)
+    fireEvent.pointerOver(screen.getByText('loading'))
+    rerender(<List rows={[A, B]} />)
+    expect(shown()).toEqual(['a:running', 'b:pending'])
   })
 
   it('shows the list as read once the pointer leaves it', () => {

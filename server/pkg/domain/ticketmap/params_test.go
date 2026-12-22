@@ -43,6 +43,11 @@ func TestIssues_CodesAndParams(t *testing.T) {
 		attrRow("k", "finding.assignee", "customfield_nope", DirIn, Transform{}),
 		attrRow("l", "finding.title", "customfield_nope2", DirOut, Transform{}),
 	}}, secMeta())...)
+	requiredDesc := secMeta()
+	requiredDesc.Fields[1].Required = true
+	all = append(all, Validate(ObjectFinding, Spec{Minimization: MinSummary, Fields: []Row{
+		attrRow("a", "finding.description", "description", DirOut, Transform{}),
+	}}, requiredDesc)...)
 	all = append(all, Validate(ObjectFinding, Spec{Minimization: MinFull, Fields: []Row{
 		attrRow("a", "finding.assignee", "description", DirIn, Transform{}),
 		attrRow("b", "finding.title", "customfield_7", DirOut, Transform{}),
@@ -66,6 +71,7 @@ func TestIssues_CodesAndParams(t *testing.T) {
 	all = append(all, Validate(ObjectFinding, Spec{Minimization: MinSummary, Status: StatusMap{
 		Outbound: map[string]StatusTarget{StateNew: {StatusID: "1"}},
 	}}, noWorkflow)...)
+	all = append(all, doneStatusIssues()...)
 
 	old := *secMeta()
 	live := *secMeta()
@@ -123,7 +129,7 @@ func TestIssues_CodesAndParams(t *testing.T) {
 		"winner_sync":             nil,
 		"tracker_unreachable":     nil,
 		"no_metadata":             nil,
-		"summary_default":         nil,
+		"required_minimized":      {"name", "attr", "level"},
 		"no_workflow":             nil,
 		"status_missing":          {"state", "status"},
 		"inbound_status_missing":  {"index"},
@@ -131,6 +137,12 @@ func TestIssues_CodesAndParams(t *testing.T) {
 		"status_unreachable":      {"state", "status", "reason"},
 		"status_partly_reachable": {"state", "status", "reason"},
 		"status_unmapped":         {"status"},
+		"dedup_by_text":           nil,
+		"dedup_none":              nil,
+		"done_status_unmapped":    {"status"},
+		"done_counts_as_fix":      {"status"},
+		"resolution_unset":        {"state", "status"},
+		"resolution_never_set":    nil,
 		"field_removed":           {"name"},
 		"field_renamed":           {"name", "new_name"},
 		"value_removed":           {"value", "name"},
@@ -247,4 +259,24 @@ func TestIssues_LegacyCodesStay(t *testing.T) {
 	if i := TrackerUnreachable(); i.Code != "no_metadata" || i.MessageCode != "tracker_unreachable" {
 		t.Fatalf("%+v", i)
 	}
+}
+
+// doneStatusIssues produces the done-status and resolution codes: a False
+// Positive status caught by the rule for every done status, a close whose
+// optional resolution is left empty, and a workflow that never sets one.
+func doneStatusIssues() []Issue {
+	optional := secMeta()
+	optional.Workflow.Statuses = append(optional.Workflow.Statuses, WorkflowStatus{ID: "11", Name: "False Positive", Category: CategoryDone})
+	optional.Workflow.Transitions = append(optional.Workflow.Transitions, WorkflowTransition{ID: "51", Name: "Not a bug", From: []string{"3"}, To: "11", Fields: []TransitionField{
+		{ID: ResolutionFieldID, Name: "Resolution"},
+	}})
+	out := Validate(ObjectFinding, Spec{Minimization: MinSummary, Status: StatusMap{
+		Outbound: map[string]StatusTarget{StateFalsePositive: {StatusID: "11", Name: "False Positive"}},
+		Inbound:  []InboundRule{{Category: CategoryDone, Intent: IntentFixClaim}},
+	}}, optional)
+	never := secMeta()
+	never.Workflow.Transitions[2].Fields = nil
+	return append(out, Validate(ObjectFinding, Spec{Minimization: MinSummary, Status: StatusMap{
+		Outbound: map[string]StatusTarget{StateVerified: {StatusID: "10", Name: "Done"}},
+	}}, never)...)
 }

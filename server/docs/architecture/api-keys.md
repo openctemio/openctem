@@ -194,9 +194,31 @@ database), `internal/infra/http/middleware/apikey_rest_auth_test.go`,
 `tests/unit/apikey_route_policy_test.go`, which fails when a new route without
 a permission gate is reachable by a key.
 
-## Open decision: write access
+## Import-only keys (issue #4899)
 
-Keys are read-only on the REST API, and minting refuses a scope that is not a
+A service account's key may carry the access `import` (column
+`api_keys.access`, default `read`). It exists for unattended imports: a CI
+job or a scheduled task running `openctem import` with `OPENCTEM_API_KEY`, or
+any client sending `POST /api/v1/findings/imports`.
+
+| Rule | How |
+|---|---|
+| Routes | `OrJWT` serves an import key only on `ImportKeyRouteAllowed`: `POST /api/v1/findings/imports` and `GET /api/v1/findings/imports/{id}/result`. Every other route, reads included, answers 403 "This key can only send imports"; the MCP endpoint refuses it too. `tests/unit/apikey_import_allowlist_test.go` walks every registered route. |
+| Rights | fixed by the server: `findings:write`, `assets:write`, `assets:import`, `findings:read` (`apikey.ImportScopes`), narrowed at every request to what the service account still holds. The request sends no scopes. |
+| Who mints | only an owner or administrator, only on `POST /api/v1/service-accounts/{id}/api-keys` with `access: "import"`; the service account must hold the import rights. `/api/v1/api-keys` refuses `access: "import"`. Step-up and a credential factor as for every key. |
+| Lifetime | expiry required: the organization's maximum (default 90 days), at most a year. Revoked by deleting the key, removing the service account, or when the person who minted it loses `service_accounts:manage`. |
+| Rate | default 300 requests per hour, at most 3600 (per key), plus the upload route's per-organization limit (6 per minute). |
+| Limits | optional `import_asset_group_id` (findings land only on that group's assets; a group that is gone refuses the upload) and `import_format` (a format name or `mapping:<name>`; an upload without a format gets it, another format is 403). |
+| Scope | without a group limit the upload imports like an unrestricted uploader (it may create assets); every host is still judged against the organization's scope (outside hosts are recorded as candidates, never scanned). Always partial coverage: `coverage=full` is refused, VEX never requests a false positive. |
+| Tenant | from the key only, never from the request or the report. |
+| Audit | the import record carries `api_key_id` and `api_key_name` (accept and worker paths); the worker re-reads the key, its access and its limits before importing. |
+
+Code: `internal/app/apikey/import_access.go`, `internal/app/findingimport/import_key.go`,
+`ImportKeyRouteAllowed` in `internal/infra/http/middleware/apikey_auth.go`.
+
+## Open decision: general write access
+
+Apart from import-only keys (above), keys are read-only on the REST API, and minting refuses a scope that is not a
 read scope (`permission.IsReadScope`, "API keys are read-only"). Keys minted
 before that check may still carry write scopes; they are never honoured,
 because `OrJWT` refuses every unsafe method for a key. Allowing writes needs a

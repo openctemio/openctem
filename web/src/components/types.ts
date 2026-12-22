@@ -100,9 +100,10 @@ type NavLink = BaseNavItem & {
   sections?: readonly NavSectionLink[]
   /**
    * Lists the list's quick views (with counts) under this row while that
-   * list is open: the Findings views, or the asset inventory's lenses.
+   * list is open: the Findings views. (The inventory's lenses are chips on
+   * the Assets page, not a third nav level.)
    */
-  quickViews?: 'findings' | 'assets'
+  quickViews?: 'findings'
 }
 
 // ✅ Nav item dạng collapsible có danh sách con

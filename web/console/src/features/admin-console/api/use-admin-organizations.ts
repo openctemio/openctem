@@ -166,3 +166,21 @@ export function purgeOrganization(id: string, reason: string, totpCode?: string)
     body: { reason, totp_code: totpCode },
   })
 }
+
+/**
+ * Replaces the wrong email of an owner who has not set a password yet and
+ * issues a new set-password link for the new address (ops_admin+, fresh
+ * step-up, reason, audited). Emailed when the server can send email, else
+ * returned once: the answer is a bearer secret.
+ */
+export function changePendingOwnerEmail(
+  userId: string,
+  organizationId: string,
+  newEmail: string,
+  reason: string
+) {
+  return adminFetch<AdminCreatedOrganizationUser>(
+    `/platform-users/${encodeURIComponent(userId)}/owner-email`,
+    { method: 'POST', body: { organization_id: organizationId, new_email: newEmail, reason } }
+  )
+}

@@ -1,23 +1,20 @@
 'use client'
 
 /**
- * The Web section of an origin asset (http_service, website): the security
- * header posture, and the origin's endpoints, parameters and changes. It
- * reuses the endpoint and change tables, the sheet and the data-scoped list
- * endpoints of the Web surface page, filtered by this origin. Everything
- * shown is scan output and renders as text: no HTML, no raw links (the
- * origin itself links through SafeExternalLink, http and https only).
+ * The parts of an origin asset's Web tab (http_service, website) beside its
+ * path tree: the site summary (counts, security headers, cookie flags) shown
+ * at the tree's root, and the site's parameters and changes, each a table in
+ * an overlay. They reuse the tables and the data-scoped list endpoints of the
+ * Web surface page, filtered by this origin. Everything shown is scan output
+ * and renders as text: no HTML, no raw links.
  */
 
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Download, ShieldQuestion } from 'lucide-react'
 import { toast } from 'sonner'
-import { SafeExternalLink } from '@/components/safe-external-link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DataTable,
@@ -29,7 +26,6 @@ import {
   TonePill,
   type MetricStripItem,
 } from '@/features/shared'
-import { Permission, useHasPermission } from '@/lib/permissions'
 import type { WebEndpointResponse } from '@/lib/api/generated'
 import {
   useWebEndpointEvents,
@@ -47,24 +43,15 @@ import {
   type PostureCookie,
 } from '../lib/origin-posture'
 import { downloadCsv, eventsCsv, fetchAllEvents, paramsCsv } from '../lib/web-csv'
-import { EndpointSheet, RISK_LABEL, useWebLabels } from './endpoint-sheet'
+import { RISK_LABEL, useWebLabels } from './endpoint-detail'
 import { MethodBadge, PathText } from './web-surface-badges'
 import { EVENT_KINDS, num, useEventColumns } from './web-surface-columns'
 import { DEFAULT_TABLE_PAGE_SIZE } from '@/lib/page-size-options'
 
 const PAGE_SIZES = [20, 50, 100]
-const SECTION_TABS = ['overview', 'parameters', 'changes'] as const
-type SectionTab = (typeof SECTION_TABS)[number]
 
-export interface OriginWebSectionProps {
-  assetId: string
-  /** The asset name; shown as a link when it is an http(s) URL. */
-  assetName?: string
-  /** The asset's properties (`asset.metadata`), read for `http_posture`. */
-  properties?: unknown
-  /** Opens the origin's Paths (its endpoints as a tree), where the endpoint list lives. */
-  onOpenPaths?: () => void
-}
+/** Opens one endpoint (the tab's detail pane, or the sheet on a narrow screen). */
+type OnEndpoint = (endpointId: string) => void
 
 /**
  * Whether an asset is a web origin: stored as a service with the http
@@ -208,55 +195,67 @@ export function PostureCard({ posture }: { posture: OriginPosture | null }) {
   )
 }
 
-function OverviewTab({ assetId, assetName, properties, onOpenPaths }: OriginWebSectionProps) {
+/**
+ * The site as a whole, at the root of the path tree: what needs a look
+ * (sensitive paths answering without sign-in, paths never tested) and the
+ * security headers and cookie flags the site sends.
+ */
+export function OriginSiteSummary({
+  assetId,
+  properties,
+  onUntested,
+}: {
+  assetId: string
+  /** The asset's properties (`asset.metadata`), read for `http_posture`. */
+  properties?: unknown
+  /** Shows the paths under a scope exclusion (the tree's scope filter). */
+  onUntested?: () => void
+}) {
   const { t } = useTranslation()
   const filters: EndpointFilters = useMemo(() => ({ originAssetId: assetId }), [assetId])
   const stats = useWebEndpointStats(filters)
   const s = stats.data
   const items: MetricStripItem[] = [
     {
-      key: 'endpoints',
-      label: t('attackSurface.originWeb.metric.endpoints', 'Endpoints'),
-      value: num(s?.total),
-      onClick: onOpenPaths,
-    },
-    {
       key: 'unauth',
       label: t('attackSurface.originWeb.metric.unauth', 'Sensitive, no auth'),
       value: num(s?.unauth_sensitive),
       tone: 'danger',
-      onClick: onOpenPaths,
     },
     {
       key: 'untested',
       label: t('attackSurface.originWeb.metric.untested', 'Excluded, untested'),
       value: num(s?.excluded_untested),
       tone: 'warning',
-      onClick: onOpenPaths,
+      onClick: onUntested,
     },
   ]
   const posture = useMemo(() => readPosture(properties), [properties])
-  const isUrl = !!assetName && /^https?:\/\//i.test(assetName)
   return (
-    <div className="space-y-4">
+    <div className="flex min-w-0 flex-col gap-4" data-testid="origin-site-summary">
       <MetricStrip
         loading={stats.isLoading && !s}
         error={stats.error && !s ? stats.error : undefined}
         items={items}
       />
-      {isUrl && (
-        <p className="text-sm">
-          <SafeExternalLink href={assetName} className="break-words underline underline-offset-2">
-            {assetName}
-          </SafeExternalLink>
-        </p>
-      )}
-      <PostureCard posture={posture} />
+      <section className="flex min-w-0 flex-col gap-2" aria-labelledby="origin-site-headers">
+        <h4 id="origin-site-headers" className="text-sm font-medium">
+          {t('attackSurface.originWeb.posture.headers', 'Security headers')}
+        </h4>
+        <PostureCard posture={posture} />
+      </section>
     </div>
   )
 }
 
-function ParametersTab({ assetId }: { assetId: string }) {
+/** Every parameter name of the site, one row per endpoint and name (values are never stored). */
+export function OriginParametersTable({
+  assetId,
+  onEndpoint,
+}: {
+  assetId: string
+  onEndpoint: OnEndpoint
+}) {
   const { t } = useTranslation()
   const labels = useWebLabels()
   const paging = usePaging()
@@ -362,6 +361,7 @@ function ParametersTab({ assetId }: { assetId: string }) {
       columns={columns}
       data={rows}
       getRowId={(p) => `${p.endpointId}:${p.location}:${p.name}`}
+      onRowClick={(p) => p.endpointId && onEndpoint(p.endpointId)}
       showSearch={false}
       showColumnToggle={false}
       toolbarStart={
@@ -415,7 +415,14 @@ function ParametersTab({ assetId }: { assetId: string }) {
   )
 }
 
-function ChangesTab({ assetId }: { assetId: string }) {
+/** New, gone and changed endpoints of the site, newest first. */
+export function OriginChangesTable({
+  assetId,
+  onEndpoint,
+}: {
+  assetId: string
+  onEndpoint: OnEndpoint
+}) {
   const { t } = useTranslation()
   const paging = usePaging()
   const [kind, setKind] = useState('')
@@ -431,110 +438,67 @@ function ChangesTab({ assetId }: { assetId: string }) {
     return m
   }, [catalog])
   const columns = useEventColumns(catalogByKey)
-  const [selected, setSelected] = useState<string | null>(null)
   const exp = useExport()
   return (
-    <>
-      <DataTable
-        columns={columns}
-        data={list.rows}
-        getRowId={(e) => e.id ?? ''}
-        onRowClick={(e) => setSelected(e.endpoint_id ?? null)}
-        showSearch={false}
-        showColumnToggle={false}
-        toolbarStart={
-          <FilterSelect<string>
-            label={t('attackSurface.originWeb.changes.kind', 'Change')}
-            value={kind}
-            options={Object.entries(EVENT_KINDS).map(([k, label]) => ({
-              value: k,
-              label: t(`attackSurface.web.event.${k}`, label),
-            }))}
-            onChange={(v) => {
-              setKind(v ?? '')
-              paging.reset()
-            }}
+    <DataTable
+      columns={columns}
+      data={list.rows}
+      getRowId={(e) => e.id ?? ''}
+      onRowClick={(e) => e.endpoint_id && onEndpoint(e.endpoint_id)}
+      showSearch={false}
+      showColumnToggle={false}
+      toolbarStart={
+        <FilterSelect<string>
+          label={t('attackSurface.originWeb.changes.kind', 'Change')}
+          value={kind}
+          options={Object.entries(EVENT_KINDS).map(([k, label]) => ({
+            value: k,
+            label: t(`attackSurface.web.event.${k}`, label),
+          }))}
+          onChange={(v) => {
+            setKind(v ?? '')
+            paging.reset()
+          }}
+        />
+      }
+      toolbarEnd={
+        <ExportButton
+          busy={exp.busy}
+          onClick={() =>
+            void exp.run(
+              async () =>
+                eventsCsv(await fetchAllEvents(filters), [
+                  t('attackSurface.web.col.when', 'When'),
+                  t('attackSurface.web.col.change', 'Change'),
+                  t('attackSurface.originWeb.csv.method', 'Method'),
+                  t('attackSurface.originWeb.csv.path', 'Path'),
+                  t('attackSurface.originWeb.csv.catalog', 'Catalog entry'),
+                ]),
+              'web-changes'
+            )
+          }
+        />
+      }
+      isLoading={list.isLoading && list.rows.length === 0}
+      errorState={
+        list.error && !list.isLoading ? (
+          <ErrorState
+            title={t('attackSurface.originWeb.errorTitle', 'web surface')}
+            error={list.error}
+            onRetry={() => list.mutate()}
           />
-        }
-        toolbarEnd={
-          <ExportButton
-            busy={exp.busy}
-            onClick={() =>
-              void exp.run(
-                async () =>
-                  eventsCsv(await fetchAllEvents(filters), [
-                    t('attackSurface.web.col.when', 'When'),
-                    t('attackSurface.web.col.change', 'Change'),
-                    t('attackSurface.originWeb.csv.method', 'Method'),
-                    t('attackSurface.originWeb.csv.path', 'Path'),
-                    t('attackSurface.originWeb.csv.catalog', 'Catalog entry'),
-                  ]),
-                'web-changes'
-              )
-            }
-          />
-        }
-        isLoading={list.isLoading && list.rows.length === 0}
-        errorState={
-          list.error && !list.isLoading ? (
-            <ErrorState
-              title={t('attackSurface.originWeb.errorTitle', 'web surface')}
-              error={list.error}
-              onRetry={() => list.mutate()}
-            />
-          ) : undefined
-        }
-        manualPagination
-        rowCount={list.total}
-        pagination={paging.pagination}
-        onPaginationChange={paging.setPagination}
-        pageSizeOptions={PAGE_SIZES}
-        emptyMessage={t('attackSurface.web.noChanges', 'No changes')}
-        emptyDescription={t(
-          'attackSurface.web.noChangesHint',
-          'New, gone and changed endpoints appear here after each crawl.'
-        )}
-      />
-      <EndpointSheet endpointId={selected} onClose={() => setSelected(null)} />
-    </>
-  )
-}
-
-export function OriginWebSection(props: OriginWebSectionProps) {
-  const { t } = useTranslation()
-  const canRead = useHasPermission(Permission.AssetsRead)
-  const [tab, setTab] = useState<SectionTab>('overview')
-  if (!canRead) return null
-  const labels: Record<SectionTab, string> = {
-    overview: t('attackSurface.originWeb.tab.overview', 'Overview'),
-    parameters: t('attackSurface.originWeb.tab.parameters', 'Parameters'),
-    changes: t('attackSurface.originWeb.tab.changes', 'Changes'),
-  }
-  return (
-    <Card id="asset-web">
-      <CardHeader>
-        <CardTitle>{t('attackSurface.originWeb.title', 'Web')}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as SectionTab)}>
-          <TabsList>
-            {SECTION_TABS.map((k) => (
-              <TabsTrigger key={k} value={k}>
-                {labels[k]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <TabsContent value="overview" className="pt-4">
-            <OverviewTab {...props} />
-          </TabsContent>
-          <TabsContent value="parameters" className="pt-4">
-            {tab === 'parameters' && <ParametersTab assetId={props.assetId} />}
-          </TabsContent>
-          <TabsContent value="changes" className="pt-4">
-            {tab === 'changes' && <ChangesTab assetId={props.assetId} />}
-          </TabsContent>
-        </Tabs>
-      </CardContent>
-    </Card>
+        ) : undefined
+      }
+      manualPagination
+      rowCount={list.total}
+      pagination={paging.pagination}
+      onPaginationChange={paging.setPagination}
+      pageSizeOptions={PAGE_SIZES}
+      emptyMessage={t('attackSurface.web.noChanges', 'No changes')}
+      emptyDescription={t(
+        'attackSurface.web.noChangesHint',
+        'New, gone and changed endpoints appear here after each crawl.'
+      )}
+    />
   )
 }

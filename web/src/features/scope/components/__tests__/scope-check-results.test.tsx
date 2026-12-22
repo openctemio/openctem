@@ -74,8 +74,11 @@ describe('ScopeCheckList', () => {
     )
     const rows = screen.getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('promo.net')
-    expect(rows[0]).toHaveTextContent('Not in scope')
-    expect(rows[0]).toHaveTextContent('No scope entry, seed or verified domain covers this target.')
+    // In neither list: light checks by default, never "Refused".
+    expect(rows[0]).toHaveTextContent('Not decided: light checks only')
+    expect(rows[0]).not.toHaveTextContent('Not in scope')
+    expect(within(rows[0]).queryByLabelText('Refused')).toBeNull()
+    expect(within(rows[0]).getByLabelText('Not decided')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Allow for 7 days' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add to scope' })).toBeInTheDocument()
     expect(rows[1]).toHaveTextContent('Allowed by *.acme.io')
@@ -174,6 +177,20 @@ describe('ScopeCheckList', () => {
       `/assets/${ASSET}`
     )
   })
+  it('a target in neither list follows the Not decided setting in force', async () => {
+    api.get.mockResolvedValue({
+      unclassified_scans: 'low_impact',
+      unclassified_scans_effective: 'off',
+    })
+    wrap(
+      <ScopeCheckList
+        results={[{ target: 'new.example.com', allowed: false, code: 'no_entry', fixes: [] }]}
+      />
+    )
+    const row = await screen.findByTestId('scope-check-not-decided')
+    await waitFor(() => expect(row).toHaveTextContent('Not decided: watched only'))
+    expect(row).toHaveTextContent('Watched only, never scanned.')
+  })
 })
 
 describe('refusals from errors', () => {
@@ -199,14 +216,15 @@ describe('refusals from errors', () => {
     expect(fixHref({ action: 'review_asset' }, { kind: 'asset', id: 'javascript:alert(1)' })).toBe(
       '/attack-surface/review'
     )
-    expect(fixHref({ action: 'add_zone' })).toBe('/sensors?tab=zones')
+    expect(fixHref({ action: 'add_zone' })).toBe('/sensors?tab=zones&new=zone')
     expect(fixHref({ action: 'approve_entry' })).toBeNull()
   })
 
   it('says where an allowed target authority comes from', () => {
-    expect(viaText({ kind: 'verified_domain', pattern: 'acme.io' })).toBe(
-      'Allowed under the verified domain acme.io'
-    )
+    // Only an active scope entry allows a scan: no other kind is named as
+    // the authority.
+    expect(viaText({ kind: 'verified_domain', pattern: 'acme.io' })).toBe('Allowed')
+    expect(viaText({ kind: 'seed', pattern: 'acme.io' })).toBe('Allowed')
     expect(viaText({ kind: 'internal' })).toBe('Private target: routed by its scan zone')
   })
 })

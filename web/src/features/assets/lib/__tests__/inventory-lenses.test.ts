@@ -4,7 +4,13 @@
  * the caller's own (scoped) stats, with the view the URL shows.
  */
 import { describe, it, expect } from 'vitest'
-import { activeQuickView, assetQuickViews, lensCounts, typeKeyOf } from '../inventory-lenses'
+import {
+  activeLens,
+  activeQuickView,
+  assetQuickViews,
+  lensCounts,
+  typeKeyOf,
+} from '../inventory-lenses'
 import type { AssetTypeRegistry } from '@/features/asset-types/lib/asset-registry'
 
 const REGISTRY = {
@@ -73,13 +79,13 @@ describe('assetQuickViews', () => {
 
   it('lists All assets, every lens with an asset in registry order, then Other', () => {
     const views = assetQuickViews(REGISTRY, 287, counts)
-    expect(views.map((v) => [v.key, v.count, v.href])).toEqual([
-      ['all', 287, '/assets'],
-      ['external_surface', 277, '/assets?lens=external_surface'],
-      ['applications', 4, '/assets?lens=applications'],
-      ['containers_k8s', 2, '/assets?lens=containers_k8s'],
-      ['data', 3, '/assets?lens=data'],
-      ['other', 1, '/assets?types=unclassified'],
+    expect(views.map((v) => [v.key, v.count, v.patch])).toEqual([
+      ['all', 287, {}],
+      ['external_surface', 277, { lens: 'external_surface' }],
+      ['applications', 4, { lens: 'applications' }],
+      ['containers_k8s', 2, { lens: 'containers_k8s' }],
+      ['data', 3, { lens: 'data' }],
+      ['other', 1, { types: ['unclassified'] }],
     ])
   })
 
@@ -99,6 +105,16 @@ describe('assetQuickViews', () => {
     // A type picked by hand is a filter, not a view; an unknown lens is no view.
     expect(activeQuickView(q('types=subdomain'), counts)).toBeUndefined()
     expect(activeQuickView(q('lens=bogus'), counts)).toBeUndefined()
+  })
+})
+
+describe('activeLens', () => {
+  const counts = lensCounts(REGISTRY, SCOPED)
+  it('reads the lens bar view from the list filters', () => {
+    expect(activeLens({}, counts)).toBe('all')
+    expect(activeLens({ lens: 'data' }, counts)).toBe('data')
+    expect(activeLens({ types: ['unclassified'] }, counts)).toBe('other')
+    expect(activeLens({ types: ['subdomain'] }, counts)).toBeUndefined()
   })
 })
 

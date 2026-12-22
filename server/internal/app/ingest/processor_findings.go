@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/software"
+	"github.com/openctemio/openctem/server/pkg/domain/vaevidence"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -44,6 +45,9 @@ type FindingProcessor struct {
 	// rotationRepos says which source repositories a connector's license
 	// rotation empties (rotation_rows.go); nil skips the check.
 	rotationRepos RotationRepositoryReader
+	// vaStore records network scanner evidence and gates closing by it
+	// (va_evidence.go); nil: such findings never close by a mitigated row.
+	vaStore VAEvidenceStore
 	// vexMode is how a VEX not_affected statement acts (interop.go); "" is
 	// dry_run.
 	vexMode VEXMode
@@ -505,6 +509,11 @@ func (p *FindingProcessor) processBatch(
 
 	var mitigations []vulnerability.SourceMitigation
 	repoOf := sourceRepositoryLookup(report)
+	// The machine and check of every sighting and mitigated row of a
+	// network scanner, recorded before anything in the report may close a
+	// finding (va_evidence.go).
+	vaIdx := newVAReport(report)
+	var vaKeys []vaevidence.Key
 	mitigatedNow := time.Now()
 	// The compliance results of the batch, recorded once the findings are
 	// written (a failure's state links its finding).
@@ -528,6 +537,11 @@ func (p *FindingProcessor) processBatch(
 			output.FingerprintsByIndex = make(map[int][]string, len(candidates))
 		}
 		output.FingerprintsByIndex[fm.index] = append(output.FingerprintsByIndex[fm.index], fm.fingerprint)
+		if vaIdx != nil {
+			if k, ok := vaIdx.key(fm.fingerprint, &fm.finding); ok {
+				vaKeys = append(vaKeys, k)
+			}
+		}
 		// The source says it is mitigated (RFC-047 §7.6): not a sighting.
 		if isSourceMitigated(report, &fm.finding) {
 			mitigations = append(mitigations, vulnerability.SourceMitigation{
@@ -576,6 +590,7 @@ func (p *FindingProcessor) processBatch(
 		p.logger.Debug("folded repeated findings within one report", "count", duplicatesInReport)
 	}
 
+	p.recordVAKeys(ctx, tenantID, vaIdx, vaKeys, scope)
 	p.applySourceMitigations(ctx, tenantID, report, mitigations, scope, output)
 	output.SightedFingerprints = append(output.SightedFingerprints, fingerprints...)
 	if len(validFindings) == 0 {
@@ -1376,6 +1391,10 @@ func (p *FindingProcessor) buildFinding(
 	if report.Tool != nil || reportCapability(report) != "" {
 		source = findingTechnique(report, ctisFinding)
 	}
+	bounty, isBounty := uploadedBountyReport(ctx, ctisFinding)
+	if isBounty {
+		source = vulnerability.FindingSourceBugBounty
+	}
 	if report.Tool != nil {
 		toolName = report.Tool.Name
 		toolVersion = report.Tool.Version
@@ -1406,6 +1425,13 @@ func (p *FindingProcessor) buildFinding(
 	// Set core identifiers
 	f.SetFingerprint(fp)
 	f.MarkIngestV1Key() // a version-2 identity applied later replaces it
+	if isBounty {
+		if err := f.SetBountyReport(bounty, time.Now()); err != nil {
+			// The importer validated the object already; a value it let
+			// through and the domain refuses stays source data only.
+			p.logger.Warn("bounty report object refused", "error", logger.SanitizeError(err))
+		}
+	}
 	f.SetSensorID(sensorID)
 	f.SetScanID(reportIDOf(ctx))
 	if tech := findingClaimedTechnique(ctisFinding); tech != "" {

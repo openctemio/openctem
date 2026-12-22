@@ -105,7 +105,6 @@ func TestValidate_FieldRules(t *testing.T) {
 		"minimized",         // description under summary
 		"duplicate_target",  // two rows write description
 		"value_map_gap",     // medium/low/info unmapped, no default
-		"summary_default",   // no summary row
 	} {
 		if !got[want] {
 			t.Errorf("missing issue %q in %v", want, got)

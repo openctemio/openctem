@@ -466,9 +466,18 @@ export interface UpdateStepRequest {
 }
 
 export interface QuickScanRequest {
-  targets: string[]
+  /** Typed targets. At least one target or asset id. */
+  targets?: string[]
+  /** Inventory assets, each named by the server (scope-checked there). */
+  asset_ids?: string[]
   scanner_name?: string
   workflow_id?: string
+  /** auto (default), tenant or platform. */
+  sensor_preference?: 'auto' | 'tenant' | 'platform'
+  /** One of the organization's scan zones; omitted = Automatic routing. */
+  scan_zone_id?: string
+  /** A scan profile the organization may use. */
+  profile_id?: string
 }
 
 /** POST /scans/quick: the run started and the (unsaved) scan it belongs to. */
@@ -502,6 +511,8 @@ export interface ScanRunListFilters {
   asset_id?: string
   /** The scan the runs belong to (a scan's "View all runs"). */
   scan_id?: string
+  /** A sensor that took a task of the run (a sensor's "Runs"). */
+  sensor_id?: string
   /** Run kinds, comma-separated; system runs are hidden unless named. */
   kind?: string
   /** `system` lists only runs of platform-managed scans (continuous coverage), `user` leaves them out. */

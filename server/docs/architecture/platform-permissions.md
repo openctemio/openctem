@@ -126,6 +126,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/access-requests/{id}/approve` | `platform.tenants.create` |
 | `POST /api/v1/admin/access-requests/{id}/reject` | `platform.tenants.create` |
 | `POST /api/v1/admin/administrators/` | `platform.admins.manage` |
+| `GET /api/v1/admin/administrators/promotions` | `platform.admins.manage` |
+| `POST /api/v1/admin/administrators/promotions` | `platform.admins.manage` |
+| `DELETE /api/v1/admin/administrators/promotions/{id}` | `platform.admins.manage` |
 | `GET /api/v1/admin/announcements/` | `platform.settings.read` |
 | `POST /api/v1/admin/announcements/` | `platform.announcements.write` |
 | `POST /api/v1/admin/announcements/{announcement_id}/cancel` | `platform.announcements.write` |
@@ -203,6 +206,7 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/platform-users/{user_id}/block` | `platform.users.support` |
 | `POST /api/v1/admin/platform-users/{user_id}/mark-verified` | `platform.users.credentials` |
 | `POST /api/v1/admin/platform-users/{user_id}/mfa/reset` | `platform.users.credentials` |
+| `POST /api/v1/admin/platform-users/{user_id}/owner-email` | `platform.tenants.owner_bootstrap` |
 | `POST /api/v1/admin/platform-users/{user_id}/password-reset` | `platform.users.support` |
 | `POST /api/v1/admin/platform-users/{user_id}/reset-link` | `platform.users.credentials` |
 | `POST /api/v1/admin/platform-users/{user_id}/revoke-sessions` | `platform.users.support` |
@@ -239,6 +243,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `PUT /api/v1/admin/settings/legal/` | `platform.settings.legal.write` |
 | `GET /api/v1/admin/settings/limits/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/limits/` | `platform.settings.limits.write` |
+| `GET /api/v1/admin/settings/outbound-connections/` | `platform.settings.read` |
+| `PUT /api/v1/admin/settings/outbound-connections/` | `platform.settings.network` |
+| `POST /api/v1/admin/settings/outbound-connections/test` | `platform.settings.network` |
 | `GET /api/v1/admin/settings/platform-sensor-proof/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/platform-sensor-proof/` | `platform.sensors.manage` |
 | `GET /api/v1/admin/settings/private-destinations/` | `platform.settings.read` |
@@ -336,6 +343,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/saml` | `platform.tenants.sso.write` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests` | `platform.tenants.sso.write` |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/address` | `platform.tenants.sso.write` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/saml/idp-metadata` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/saml/sp-metadata` | `platform.tenants.read` |

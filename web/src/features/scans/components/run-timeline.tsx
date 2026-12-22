@@ -79,17 +79,37 @@ export function movedSentence(
   return t(key, undefined, { sensor, attempt: Math.min((e.attempt ?? 0) + 1, 3) })
 }
 
+/**
+ * The sentence for a task the platform narrowed before it started (event
+ * changed, code "narrowed.*"): targets left out because the scope changed
+ * while it was queued, or the task limited to what the scope now allows.
+ * Null for any other event.
+ */
+export function narrowedSentence(
+  e: Pick<RunEvent, 'event' | 'code' | 'left_out' | 'total'>,
+  t: Translate = enTranslate
+): string | null {
+  if (e.event !== 'changed') return null
+  if (e.code === 'narrowed.clamped') return t('scans.timeline.narrowed.clamped')
+  if (e.code !== 'narrowed.scope') return null
+  if (e.left_out && e.total) {
+    return t('scans.timeline.narrowed.scope', undefined, { count: e.left_out, total: e.total })
+  }
+  return t('scans.timeline.narrowed.scopeNoCount')
+}
+
 /** How long a task can sit queued before the run says it waits for a sensor. */
 export const WAITING_FOR_SENSOR_MS = 5 * 60 * 1000
 
 /**
- * The tasks still waiting for a sensor: their last event is queued or
- * requeued, longer ago than WAITING_FOR_SENSOR_MS.
+ * The tasks still waiting for a sensor: their last event (a "changed" one
+ * aside) is queued or requeued, longer ago than WAITING_FOR_SENSOR_MS.
  */
 export function tasksWaitingForSensor(events: RunEvent[], now = Date.now()): string[] {
   const last = new Map<string, RunEvent>()
   for (const e of events) {
-    if (e.task_id) last.set(e.task_id, e)
+    // A "changed" event (narrowed while queued) does not end the wait.
+    if (e.task_id && e.event !== 'changed') last.set(e.task_id, e)
   }
   const waiting: string[] = []
   for (const [task, e] of last) {
@@ -164,9 +184,9 @@ export function RunTimeline({ runId, refreshInterval }: RunTimelineProps) {
                   actor,
                 ]}
               />
-              {movedSentence(e, t) ? (
+              {movedSentence(e, t) || narrowedSentence(e, t) ? (
                 <p className="min-w-0 break-words text-meta text-muted-foreground [unicode-bidi:isolate]">
-                  {movedSentence(e, t)}
+                  {movedSentence(e, t) ?? narrowedSentence(e, t)}
                 </p>
               ) : (
                 (e.code || e.message) && (

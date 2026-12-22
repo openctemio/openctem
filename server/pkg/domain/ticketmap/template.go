@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -207,6 +208,26 @@ func truncateRunes(s string, n int) string {
 		return string(r[:n])
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// truncateWords cuts s to at most n runes on a word boundary and ends it with
+// an ellipsis. A single word longer than half of n is cut inside the word.
+func truncateWords(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	if n <= 1 {
+		return string(r[:n])
+	}
+	cut := r[:n-1]
+	for i := len(cut) - 1; i > len(cut)/2; i-- {
+		if unicode.IsSpace(cut[i]) {
+			cut = cut[:i]
+			break
+		}
+	}
+	return strings.TrimRightFunc(string(cut), unicode.IsSpace) + "…"
 }
 
 // Value is one attribute value: exactly one of the fields is set.

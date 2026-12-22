@@ -146,19 +146,39 @@ func (p *V2JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byt
 		return nil, ingestjob.Permanent(ErrorReportDropped, errors.New("not applied: "+dropped.Reason))
 	}
 
+	// A late report (its run lost the lease, v2_late.go) is applied only
+	// while its command exists and this sensor is the recorded holder of
+	// the epoch it ran under; its items are bound to that run's targets and
+	// tool as observations (late_apply.go).
+	var late *Binding
+	if rep.LateCommandID != nil {
+		b, reason, err := p.service.lateBinding(ctx, rep)
+		if err != nil {
+			return nil, err
+		}
+		if reason != "" {
+			p.service.dropQueuedReport(ctx, rep, reason)
+			if err := p.reports.MarkFailed(ctx, rep.ID); err != nil {
+				return nil, fmt.Errorf("v2 processor: fail a late report: %w", err)
+			}
+			return nil, ingestjob.Permanent(ErrorReportDropped, errors.New("not applied: "+reason))
+		}
+		late = b
+	}
+
 	// A shared sensor's report is written into the command's tenant (the
 	// report's, set at accept) as that tenant never sees the sensor:
 	// evidence says sensor:platform (docs/rfcs/RFC-100-shared-sensors.md §8).
 	sharedSensor := agt != nil && agt.IsShared()
 	if !seg.IsCommit() {
-		r, err := p.processSegment(ctx, rep, job, *seg.Seq, sharedSensor)
+		r, err := p.processSegment(ctx, rep, job, *seg.Seq, sharedSensor, late)
 		if err != nil {
 			p.failOnLastAttempt(ctx, job, rep)
 			return nil, err
 		}
 		result.Accepted, result.Rejected = r.AcceptedFindings, r.RejectedFindings
 	}
-	if err := p.finalize(ctx, rep, sharedSensor); err != nil {
+	if err := p.finalize(ctx, rep, sharedSensor, late); err != nil {
 		p.failOnLastAttempt(ctx, job, rep)
 		return nil, err
 	}
@@ -191,7 +211,7 @@ func (p *V2JobProcessor) provenance(rep *ingestreport.Report, seq int, job *inge
 	return prov
 }
 
-func (p *V2JobProcessor) processSegment(ctx context.Context, rep *ingestreport.Report, job *ingestjob.Job, seq int, sharedSensor bool) (ingestreport.SegmentOutcome, error) {
+func (p *V2JobProcessor) processSegment(ctx context.Context, rep *ingestreport.Report, job *ingestjob.Job, seq int, sharedSensor bool, late *Binding) (ingestreport.SegmentOutcome, error) {
 	payload, err := openSegment(p.sealer, job)
 	if errors.Is(err, errNoSegmentSealer) {
 		// A configuration gap, not a bad segment: retried.
@@ -216,10 +236,14 @@ func (p *V2JobProcessor) processSegment(ctx context.Context, rep *ingestreport.R
 			Pointer: "", Code: protov2.CodeProcessingFailed, Detail: protov2.DetailProcessingFailed}}}
 		return o, p.reports.RecordSegmentOutcome(ctx, rep.ID, seq, o, nil)
 	}
-	if rep.CommandID == nil {
+	prov := p.provenance(rep, seq, job, sharedSensor)
+	prov.Late = late
+	if rep.CommandID == nil && late == nil {
 		// A report without a command (RFC-040 §5.3): quarantined or applied
-		// with the unsolicited limits, decided here once per segment.
-		if o, held, err := p.service.admitV2Segment(ctx, p.provenance(rep, seq, job, sharedSensor), report); err != nil {
+		// with the unsolicited limits, decided here once per segment. A late
+		// report was authorized when its run was handed out: its items are
+		// bound to that run's targets and tool instead.
+		if o, held, err := p.service.admitV2Segment(ctx, prov, report); err != nil {
 			return ingestreport.SegmentOutcome{}, err
 		} else if held {
 			if err := p.reports.RecordSegmentOutcome(ctx, rep.ID, seq, o, nil); err != nil {
@@ -229,7 +253,7 @@ func (p *V2JobProcessor) processSegment(ctx context.Context, rep *ingestreport.R
 			return o, nil
 		}
 	}
-	res, err := p.service.IngestV2Segment(ctx, p.provenance(rep, seq, job, sharedSensor), report)
+	res, err := p.service.IngestV2Segment(ctx, prov, report)
 	if err != nil {
 		return ingestreport.SegmentOutcome{}, fmt.Errorf("v2: ingest segment: %w", err)
 	}
@@ -243,7 +267,7 @@ func (p *V2JobProcessor) processSegment(ctx context.Context, rep *ingestreport.R
 // finalize claims and runs the commit-time steps when the report is committed
 // and every segment has an outcome. Losing the claim is not an error: another
 // job, or a later one, finalizes.
-func (p *V2JobProcessor) finalize(ctx context.Context, rep *ingestreport.Report, sharedSensor bool) error {
+func (p *V2JobProcessor) finalize(ctx context.Context, rep *ingestreport.Report, sharedSensor bool, late *Binding) error {
 	claimed, ok, err := p.reports.ClaimFinalize(ctx, rep.ID)
 	if err != nil {
 		return fmt.Errorf("v2: claim finalize: %w", err)
@@ -255,10 +279,17 @@ func (p *V2JobProcessor) finalize(ctx context.Context, rep *ingestreport.Report,
 	if err := json.Unmarshal(claimed.Header, &header); err != nil {
 		p.logger.Error("v2: stored header does not parse", "report_ref", claimed.ID.String())
 	}
-	res := p.service.CommitV2Report(ctx, p.provenance(claimed, -1, nil, sharedSensor), header, claimed.TouchedAssetIDs, p.guard)
-	// A complete report of a trusted collector: the assets its source
-	// created and no longer lists are marked not seen.
-	p.service.sweepCollectorReport(ctx, claimed, header, p.guard)
+	prov := p.provenance(claimed, -1, nil, sharedSensor)
+	prov.Late = late
+	res := p.service.CommitV2Report(ctx, prov, header, claimed.TouchedAssetIDs, p.guard)
+	if late == nil {
+		// A complete report of a trusted collector: the assets its source
+		// created and no longer lists are marked not seen. A late report
+		// is observations only: it never marks anything unseen.
+		p.service.sweepCollectorReport(ctx, claimed, header, p.guard)
+	} else {
+		p.service.auditLateApplied(ctx, claimed, late)
+	}
 	if err := p.reports.Finish(ctx, claimed.ID, protov2.StateCompleted, res.AutoResolved, res.AutoResolve); err != nil {
 		return fmt.Errorf("v2: finish report: %w", err)
 	}

@@ -135,7 +135,7 @@ export function ProofMethodList({ methods, label, noPrimary, className }: ProofM
     <ul
       data-slot="proof-methods"
       aria-label={label}
-      className={cn('max-w-3xl min-w-0 divide-y divide-border-subtle', className)}
+      className={cn('min-w-0 divide-y divide-border-subtle', className)}
     >
       {ordered.map((m) => (
         <ProofMethodRow

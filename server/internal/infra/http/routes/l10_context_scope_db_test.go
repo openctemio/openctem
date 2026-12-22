@@ -95,6 +95,9 @@ func newL10cHarness(t *testing.T) *l10cHarness {
 				permission.AssetsRead.String(), permission.AssetsWrite.String(), permission.AttackPathsRead.String(),
 				permission.BusinessServicesRead.String(), permission.BusinessServicesWrite.String(),
 				permission.CTEMCyclesRead.String(),
+				// Changing business-context links also needs the priority
+				// rules permission; these tests cover the data scope.
+				permission.PriorityRulesWrite.String(),
 			})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

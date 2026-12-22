@@ -137,3 +137,13 @@ type RuleStore interface {
 	// TeamUses lists the teams whose scope rules name the group.
 	TeamUses(ctx context.Context, tenantID, groupID shared.ID) ([]Use, error)
 }
+
+// UsedRule is the rule of a group that a team scope rule or a scan uses.
+type UsedRule struct {
+	GroupID shared.ID
+	Rule    *Rule
+	// TeamUse: an active team scope rule names the group.
+	TeamUse bool
+	// ScanUse: a scan that is not archived targets the group.
+	ScanUse bool
+}

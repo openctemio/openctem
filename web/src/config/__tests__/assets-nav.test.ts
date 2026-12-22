@@ -52,6 +52,9 @@ describe('Discovery > Assets', () => {
       ['Not scanned in 30 days', '/assets/attention/unscanned', 'assets'],
       ['No owner', '/assets/attention/no-owner', 'assets'],
       ['Criticality not set', '/assets/attention/context', 'assets'],
+      ['Missing details', '/assets/attention/missing-details', 'assets'],
+      ['Missing link', '/assets/attention/missing-link', 'assets'],
+      ['Owner not confirmed', '/assets/attention/owner-not-confirmed', 'assets'],
       ['Relationships', '/assets/suggestions', 'relationships'],
       ['Possible duplicates', '/assets/duplicates', 'assets'],
     ])

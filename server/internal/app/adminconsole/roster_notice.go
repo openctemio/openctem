@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Roster changes: who may administer the platform and how administrators
@@ -32,6 +33,14 @@ const (
 	RosterIdentityProvider = "platform_identity_provider"
 	RosterIdPUnbound       = "admin_idp_unbound"
 	RosterPlatformRole     = "admin_platform_role"
+	// RosterOwnerEmailChanged: the email of an organization's pending owner was replaced.
+	RosterOwnerEmailChanged = "org_owner_email_changed"
+	// RosterAdminPromotion: an existing account was asked to become an
+	// administrator, or answered, or the request was withdrawn or expired.
+	RosterAdminPromotion = "admin_promotion"
+	// RosterPromotedSignIn: an administrator promoted from an existing
+	// account signed in to the console (announced every time).
+	RosterPromotedSignIn = "admin_promoted_sign_in"
 )
 
 // RosterChange describes one change for the notice.
@@ -86,19 +95,33 @@ func (s *Service) SetRosterChangeNotifier(n RosterChangeNotifier) { s.rosterNoti
 // out-of-band notice. Handlers outside this package (administrator update and
 // delete) call it after a successful change.
 func (s *Service) NotifyRosterChange(ctx context.Context, actor *admin.AdminUser, kind, summary string, client ClientInfo) {
+	var actorID *shared.ID
+	actorEmail := ""
+	if actor != nil {
+		id := actor.ID()
+		actorID = &id
+		actorEmail = actor.Email()
+	}
+	s.notifyRoster(ctx, actorID, actorEmail, kind, summary, client, "")
+}
+
+// notifyRoster is NotifyRosterChange for an actor that may not be an
+// administrator (an account answering a promotion, or the system). actorID,
+// when set, is left out of the recipients; via completes the sentence (""
+// is the admin console).
+func (s *Service) notifyRoster(ctx context.Context, actorID *shared.ID, actorEmail, kind, summary string, client ClientInfo, via string) {
 	recipients := []string{}
 	if others, err := s.admins.ListActive(ctx); err != nil {
 		s.log.Warn("list administrators for roster notice", "error", err)
 	} else {
 		for _, o := range others {
-			if actor == nil || o.ID() != actor.ID() {
+			if actorID == nil || o.ID() != *actorID {
 				recipients = append(recipients, o.Email())
 			}
 		}
 	}
-	actorEmail := ""
-	if actor != nil {
-		actorEmail = actor.Email()
+	if actorEmail == "" {
+		actorEmail = "The platform"
 	}
 	s.log.Warn("platform administrator roster or sign-in policy changed",
 		"alert", AlertRosterChange,
@@ -117,6 +140,7 @@ func (s *Service) NotifyRosterChange(ctx context.Context, actor *admin.AdminUser
 		IP:         client.IP,
 		At:         s.now(),
 		Recipients: recipients,
+		Via:        via,
 	}); err != nil {
 		s.log.Warn("notify administrators of a roster change", "alert", AlertRosterChange, "error", err)
 	}

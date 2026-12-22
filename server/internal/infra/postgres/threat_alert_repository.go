@@ -120,7 +120,7 @@ func (r *ThreatAlertRepository) TenantsAffectedBy(ctx context.Context, vulnIDs [
 		)
 		SELECT cv.key, f.tenant_id FROM findings f
 		JOIN cv ON cv.cve = f.cve_id
-		WHERE `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+		WHERE NOT f.branch_only AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
 		UNION
 		SELECT cv.key, s.tenant_id FROM cv
 		JOIN vulnerability_affected va ON va.cve_id = cv.cve
@@ -228,7 +228,9 @@ func (r *ThreatAlertRepository) cveVuln(ctx context.Context, vulnID string, even
 		LEFT JOIN epss_scores e ON e.cve_id = x.id
 		LEFT JOIN vuln_ssvc ss ON ss.cve_id = x.id
 		LEFT JOIN LATERAL (
-			SELECT kind, at, source_at FROM vuln_events WHERE vuln_id = x.id AND at >= $2 ORDER BY at DESC, id DESC LIMIT 1
+			SELECT kind, at, source_at FROM vuln_events
+			WHERE vuln_id = x.id AND at >= $2 AND kind NOT IN `+vulnevent.SilentKindsSQL()+`
+			ORDER BY at DESC, id DESC LIMIT 1
 		) ev ON true`, vulnID, eventsSince).
 		Scan(&known, &sev, &vector, &desc, &status, &score, &published, &inKEV, &kevAdded, &ransomware, &epss, &lastKind, &lastAt, &lastSource, &ssvcExpl)
 	if err != nil {
@@ -310,7 +312,7 @@ func (r *ThreatAlertRepository) affectedAssets(ctx context.Context, tenantID sha
 		), conf AS (
 			SELECT DISTINCT ON (f.asset_id) f.asset_id, f.id AS finding_id, COALESCE(f.confidence, 100) AS confidence
 			FROM findings f
-			WHERE f.tenant_id = $1 AND f.cve_id = ANY($2::text[]) AND f.asset_id IS NOT NULL AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			WHERE f.tenant_id = $1 AND f.cve_id = ANY($2::text[]) AND f.asset_id IS NOT NULL AND NOT f.branch_only AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
 			ORDER BY f.asset_id, COALESCE(f.confidence, 100) DESC, f.id
 		), poss AS (
 			SELECT DISTINCT ON (s.asset_id) s.asset_id, p.name AS product, v.raw AS version, s.confidence
@@ -342,7 +344,7 @@ func (r *ThreatAlertRepository) affectedAssets(ctx context.Context, tenantID sha
 		FROM rows x
 		JOIN assets a ON a.tenant_id = $1 AND a.id = x.asset_id AND a.status <> 'archived'
 		ORDER BY x.possible, a.name
-		LIMIT 5000`, tenantID.String(), pq.Array(cves), cardID)
+		LIMIT $4`, tenantID.String(), pq.Array(cves), cardID, threatalert.MaxAssets+1)
 	if err != nil {
 		return nil, fmt.Errorf("affected assets: %w", err)
 	}
@@ -543,6 +545,88 @@ func (r *ThreatAlertRepository) SaveAlert(ctx context.Context, a *threatalert.Al
 	return nil
 }
 
+// ResolveAlert (see threatalert.PlannerStore). The alert's assets and host
+// counts are kept: they are what it affected when it closed.
+func (r *ThreatAlertRepository) ResolveAlert(ctx context.Context, a *threatalert.Alert) error {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE threat_alerts SET state = 'resolved', state_reason = $3, resolved_at = $4, state_changed_at = $4,
+			state_changed_by = NULL, digest_pending = true, planned_at = now(), updated_at = now()
+		WHERE tenant_id = $1 AND id = $2 AND state IN `+openAlertStates+` AND updated_at = $5`,
+		a.TenantID.String(), a.ID.String(), a.StateReason, nullTime(a.ResolvedAt), a.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("resolve alert: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return threatalert.ErrStale
+	}
+	return nil
+}
+
+// HostCloseReasons (see threatalert.PlannerStore). Per held host: archived
+// (or its finding closed as an obsolete asset) is asset_gone; a finding
+// closed as out of scope is out_of_scope; a finding resolved as fixed,
+// mitigated or with no recorded reason is fixed; anything else (a false
+// positive, a duplicate, an accepted risk, a narrowed advisory, a product
+// no longer seen) is no_longer_matches.
+func (r *ThreatAlertRepository) HostCloseReasons(ctx context.Context, tenantID, alertID shared.ID) (map[string]int, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT reason, count(*) FROM (
+			SELECT CASE
+				WHEN a.id IS NULL OR a.status = 'archived' OR f.closure_reason = 'obsolete_asset' THEN 'asset_gone'
+				WHEN f.closure_reason = 'out_of_scope' THEN 'out_of_scope'
+				WHEN f.status = 'resolved' AND COALESCE(f.closure_reason, 'unknown') IN ('fixed', 'mitigated', 'unknown') THEN 'fixed'
+				ELSE 'no_longer_matches' END AS reason
+			FROM threat_alert_assets taa
+			LEFT JOIN assets a ON a.tenant_id = taa.tenant_id AND a.id = taa.asset_id
+			LEFT JOIN findings f ON f.tenant_id = taa.tenant_id AND f.id = taa.finding_id
+			WHERE taa.tenant_id = $1 AND taa.alert_id = $2
+		) x GROUP BY reason`, tenantID.String(), alertID.String())
+	if err != nil {
+		return nil, fmt.Errorf("host close reasons: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var reason string
+		var n int
+		if err := rows.Scan(&reason, &n); err != nil {
+			return nil, fmt.Errorf("host close reasons: %w", err)
+		}
+		out[reason] = n
+	}
+	return out, rows.Err()
+}
+
+// ReconcileDue (see threatalert.PlannerStore). Platform-wide by design: the
+// periodic re-plan picks the organizations due, oldest first, and queues
+// their open alerts (each organization's own rows, joined on tenant_id).
+func (r *ThreatAlertRepository) ReconcileDue(ctx context.Context, due, at time.Time, limit int) (int, int, error) {
+	var tenants, queued int
+	err := r.db.QueryRowContext(ctx, `
+		WITH picked AS (
+			SELECT tenant_id FROM threat_alert_tenant_state
+			WHERE baseline_at IS NOT NULL AND (reconciled_at IS NULL OR reconciled_at < $1)
+			ORDER BY reconciled_at NULLS FIRST, tenant_id
+			LIMIT $3 FOR UPDATE SKIP LOCKED
+		), marked AS (
+			UPDATE threat_alert_tenant_state s SET reconciled_at = $2
+			FROM picked WHERE s.tenant_id = picked.tenant_id
+			RETURNING s.tenant_id
+		), queued AS (
+			INSERT INTO threat_alert_queue (tenant_id, vuln_id)
+			SELECT a.tenant_id, a.vuln_id FROM threat_alerts a
+			JOIN marked m ON a.tenant_id = m.tenant_id
+			WHERE a.state IN `+openAlertStates+`
+			ON CONFLICT (tenant_id, vuln_id) DO NOTHING
+			RETURNING 1
+		)
+		SELECT (SELECT count(*) FROM marked), (SELECT count(*) FROM queued)`, due, at, limit).Scan(&tenants, &queued)
+	if err != nil {
+		return 0, 0, fmt.Errorf("reconcile alerts: %w", err)
+	}
+	return tenants, queued, nil
+}
+
 // ResolveVuln (see threatalert.PlannerStore). Platform-wide by design: a
 // CVE rejected upstream resolves it everywhere.
 func (r *ThreatAlertRepository) ResolveVuln(ctx context.Context, vulnID, reason string, at time.Time) (int, error) {
@@ -708,12 +792,12 @@ func (r *ThreatAlertRepository) TenantsWithoutBaseline(ctx context.Context, limi
 func (r *ThreatAlertRepository) ActiveWindowVulns(ctx context.Context, tenantID shared.ID, eventsSince, kevSince time.Time) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH win AS (
-			SELECT DISTINCT vuln_id FROM vuln_events WHERE at >= $2 AND kind <> 'rejected'
+			SELECT DISTINCT vuln_id FROM vuln_events WHERE at >= $2 AND kind <> 'rejected' AND kind NOT IN `+vulnevent.SilentKindsSQL()+`
 			UNION
 			SELECT cve_id FROM kev_catalog WHERE date_added >= $3::date
 		)
 		SELECT DISTINCT f.cve_id FROM findings f JOIN win ON win.vuln_id = f.cve_id
-		WHERE f.tenant_id = $1 AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+		WHERE f.tenant_id = $1 AND NOT f.branch_only AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
 		UNION
 		SELECT DISTINCT va.cve_id FROM asset_software s
 		JOIN software_versions v ON v.id = s.software_version_id
@@ -779,10 +863,11 @@ func (r *ThreatAlertRepository) DigestSummary(ctx context.Context, tenantID shar
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.level = 'digest' AND (a.digest_pending OR a.notified_at >= $2)),
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.level = 'listed' AND a.created_at >= $2),
 			count(*) FILTER (WHERE a.state = 'resolved' AND a.resolved_at >= $2),
+			count(*) FILTER (WHERE a.state = 'resolved' AND a.state_reason = 'fixed' AND a.resolved_at >= $2),
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.in_kev AND (a.digest_pending OR a.notified_at >= $2)),
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.in_kev)
 		FROM threat_alerts a WHERE a.tenant_id = $1 AND `+visible, base...).
-		Scan(&d.Immediate, &d.Digest, &d.Listed, &d.Resolved, &d.KEV, &d.Exploited)
+		Scan(&d.Immediate, &d.Digest, &d.Listed, &d.Resolved, &d.Fixed, &d.KEV, &d.Exploited)
 	if err != nil {
 		return d, fmt.Errorf("digest summary: %w", err)
 	}

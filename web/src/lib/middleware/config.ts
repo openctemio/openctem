@@ -43,6 +43,10 @@ export const PUBLIC_ROUTES = [
   '/privacy',
   '/dpa',
   '/subprocessors',
+  // The page a promotion to platform administrator e-mail links to: it keeps
+  // the token from the fragment across the trip to sign in, and answers only
+  // with the signed-in account the request names.
+  '/admin-promotion',
 ] as const
 
 export type PublicRoute = (typeof PUBLIC_ROUTES)[number]

@@ -162,6 +162,23 @@ describe('AssetScanningSection', () => {
     expect(screen.queryByRole('button', { name: 'Mark out of scope' })).not.toBeInTheDocument()
   })
 
+  it('an exclusion vetoes an ownership answer that allows scans: no Scan now, the reason is said', () => {
+    state.attribution = attribution({ active_checks_allowed: true, scope_status: 'excluded' })
+    state.perms = ALL
+    const { rerender } = render(<AssetScanningSection asset={SUBDOMAIN} />)
+    expect(screen.queryByRole('button', { name: 'Scan now' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mark out of scope' })).not.toBeInTheDocument()
+    expect(screen.getByText('An active scope exclusion covers this target.')).toBeInTheDocument()
+    // The same when only the row's triage knows it.
+    state.attribution = attribution({})
+    rerender(
+      <AssetScanningSection
+        asset={{ ...SUBDOMAIN, triage: { scopeStatus: 'excluded' } as never }}
+      />
+    )
+    expect(screen.queryByRole('button', { name: 'Scan now' })).not.toBeInTheDocument()
+  })
+
   it('a type without a scan target (repository) gets no Scan now', () => {
     state.attribution = attribution({ scope_status: 'not_applicable' })
     state.perms = ALL

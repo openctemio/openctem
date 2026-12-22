@@ -79,6 +79,8 @@ const NOT_A_RULE_FORM: Record<string, string> = {
     'adds a field to sync inside a mapping, not a rule',
   'src/features/ticket-mapping/components/transform-editor.tsx':
     'adds a value transform step inside a field mapping',
+  'src/features/integrations/components/ticket-create-policy-dialog.tsx':
+    'edits the one issue-creation policy of an integration (thresholds and the status to wait for); the matched key ticketPolicy.fromStatus.new names a finding status, not an add action',
 }
 
 const KEY = /\bt\(\s*['"]([\w.]+)['"]/g

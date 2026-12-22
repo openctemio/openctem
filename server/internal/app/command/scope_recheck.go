@@ -54,7 +54,10 @@ type FailureObserver interface {
 // ScopeRecheckStore writes the re-check's outcome (the command repository).
 // Both writes apply only while the command is still pending as read.
 type ScopeRecheckStore interface {
-	NarrowPendingPayload(ctx context.Context, cmd *commanddom.Command, payload json.RawMessage) (bool, error)
+	// NarrowPendingPayload writes the narrower payload while the command is
+	// still pending with the payload that was read, and records note as a
+	// command event in the same statement.
+	NarrowPendingPayload(ctx context.Context, cmd *commanddom.Command, payload json.RawMessage, note commanddom.ChangeNote) (bool, error)
 	FailPending(ctx context.Context, cmd *commanddom.Command, message string) (bool, error)
 }
 
@@ -502,7 +505,9 @@ func (s *Service) settle(ctx context.Context, j recheckJob, v targetVerdict,
 		log.Warn("cannot narrow a job whose scope changed; withholding it", "error", err)
 		return
 	}
-	won, err := store.NarrowPendingPayload(ctx, j.cmd, payload)
+	won, err := store.NarrowPendingPayload(ctx, j.cmd, payload, commanddom.ChangeNote{
+		Code: commanddom.NarrowedScopeCode, Message: narrowedMessage(len(refused), len(kept)+len(refused), refused),
+	})
 	if err != nil || !won {
 		// Changed by another claim meanwhile: the next poll reads it anew.
 		outcomes[j.cmd.ID] = recheckWithheld
@@ -589,6 +594,24 @@ const maxListedRefused = 10
 func scopeChangedMessage(refused map[string]string) string {
 	return refusedListMessage(FailureScopeChanged+
 		": the scope changed while the job was queued and none of its targets may be scanned now: ", refused)
+}
+
+// narrowedMessage is the event message of a job narrowed at claim: how many
+// of its targets were left out, of how many, and the refusal codes with
+// their counts. The run timeline reads the two numbers from the start.
+func narrowedMessage(left, total int, refused map[string]string) string {
+	codes := refusalCodes(refused)
+	names := make([]string, 0, len(codes))
+	for c := range codes {
+		names = append(names, c)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, c := range names {
+		parts = append(parts, fmt.Sprintf("%s: %d", c, codes[c]))
+	}
+	return fmt.Sprintf("%d of %d targets left out: the scope changed while the job was queued (%s)",
+		left, total, strings.Join(parts, ", "))
 }
 
 // refusedListMessage is prefix and the refused targets with their code,

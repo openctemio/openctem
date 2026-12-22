@@ -626,11 +626,11 @@ var ErrSlugChangeOwnerOnly = fmt.Errorf("%w: only the organization owner can cha
 // A conflict, not a malformed value; it names no slug and no organization.
 var ErrSlugNotAvailable = fmt.Errorf("%w: this URL is not available; choose another", shared.ErrConflict)
 
-// ErrSlugChangeWithSSO: the slug is frozen while an OIDC identity provider is
-// configured (HasUsableSSOPath counts OIDC connections only): sign-in links
-// such as /login?org=<slug> name the organization by it. SAML addresses are
-// keyed by connection id (or a frozen legacy key), never by the current
-// slug, so a SAML-only organization may rename itself.
+// ErrSlugChangeWithSSO: the slug is frozen while single sign-on is usable
+// (HasUsableSSOPath: an OIDC identity provider or an enabled SAML connection):
+// sign-in links such as /login?org=<slug> name the organization by it. The
+// SAML addresses themselves are keyed by connection id (or a frozen legacy
+// key), but the sign-in page finds the connection through the slug.
 var ErrSlugChangeWithSSO = fmt.Errorf("%w: the slug cannot change while single sign-on is configured; sign-in links that name the organization use it", shared.ErrValidation)
 
 // UpdateTenant updates a tenant's information.

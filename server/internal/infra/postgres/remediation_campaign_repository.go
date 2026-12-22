@@ -35,7 +35,7 @@ var _ remediation.CampaignRepository = (*RemediationCampaignRepository)(nil)
 
 const rcSelectCols = `c.id, c.tenant_id, c.name, c.description, c.status, c.priority,
 	c.assigned_to, c.assigned_team, c.start_date, c.due_date, c.completed_at,
-	c.tags, c.created_by, c.created_at, c.updated_at, c.version`
+	c.tags, c.created_by, c.created_at, c.updated_at, c.version, c.type`
 
 // liveTaskStates are the task states that still take work.
 const liveTaskStatesSQL = `('open', 'in_progress', 'verifying', 'on_hold')`
@@ -51,20 +51,23 @@ func (r *RemediationCampaignRepository) scanCampaign(scan func(dest ...any) erro
 		createdBy                       sql.NullString
 		createdAt, updatedAt            time.Time
 		version                         int
+		campaignType                    string
 	)
 	if err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &name, &description, &status, &priority,
 		&assignedTo, &assignedTeam, &startDate, &dueDate, &completedAt,
-		&tags, &createdBy, &createdAt, &updatedAt, &version); err != nil {
+		&tags, &createdBy, &createdAt, &updatedAt, &version, &campaignType); err != nil {
 		return nil, err
 	}
-	return remediation.ReconstituteCampaign(
+	c := remediation.ReconstituteCampaign(
 		id, tenantID, name, description,
 		remediation.CampaignStatus(status), remediation.CampaignPriority(priority),
 		rtNullID(assignedTo), rtNullID(assignedTeam),
 		rtTimePtr(startDate), rtTimePtr(dueDate), rtTimePtr(completedAt),
 		[]string(tags), rtNullID(createdBy),
 		createdAt, updatedAt, version,
-	), nil
+	)
+	c.RestoreType(campaignType)
+	return c, nil
 }
 
 // Create inserts a campaign.
@@ -72,13 +75,13 @@ func (r *RemediationCampaignRepository) Create(ctx context.Context, c *remediati
 	_, err := r.db.ExecContext(ctx, `INSERT INTO remediation_campaigns (
 		id, tenant_id, name, description, status, priority,
 		assigned_to, assigned_team, start_date, due_date,
-		tags, created_by, created_at, updated_at, version
-	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		tags, created_by, created_at, updated_at, version, type
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 		c.ID().String(), c.TenantID().String(),
 		c.Name(), c.Description(), string(c.Status()), string(c.Priority()),
 		idArg(c.AssignedTo()), idArg(c.AssignedTeam()), c.StartDate(), c.DueDate(),
 		pq.StringArray(c.Tags()), idArg(c.CreatedBy()),
-		c.CreatedAt(), c.UpdatedAt(), c.Version(),
+		c.CreatedAt(), c.UpdatedAt(), c.Version(), c.Type(),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create remediation campaign: %w", err)
@@ -182,6 +185,16 @@ func campaignListWhere(filter remediation.CampaignFilter) (string, []any) {
 	if filter.Status != nil {
 		conds = append(conds, "c.status = "+next(string(*filter.Status)))
 	}
+	if filter.Status == nil && len(filter.Statuses) > 0 {
+		sts := make([]string, len(filter.Statuses))
+		for i, st := range filter.Statuses {
+			sts[i] = string(st)
+		}
+		conds = append(conds, "c.status = ANY("+next(pq.StringArray(sts))+")")
+	}
+	if len(filter.Types) > 0 {
+		conds = append(conds, "c.type = ANY("+next(pq.StringArray(filter.Types))+")")
+	}
 	if filter.Priority != nil {
 		conds = append(conds, "c.priority = "+next(string(*filter.Priority)))
 	}
@@ -202,9 +215,12 @@ func (r *RemediationCampaignRepository) List(ctx context.Context, filter remedia
 	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM remediation_campaigns c WHERE "+where, args...).Scan(&total); err != nil {
 		return pagination.Result[*remediation.Campaign]{}, fmt.Errorf("failed to count campaigns: %w", err)
 	}
-	query := "SELECT " + rcSelectCols + " FROM remediation_campaigns c WHERE " + where +
-		` ORDER BY CASE c.status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
-		  c.due_date ASC NULLS LAST, c.created_at DESC, c.id` +
+	order := ` ORDER BY CASE c.status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
+		  c.due_date ASC NULLS LAST, c.created_at DESC, c.id`
+	if filter.NewestFirst {
+		order = ` ORDER BY c.created_at DESC, c.id DESC`
+	}
+	query := "SELECT " + rcSelectCols + " FROM remediation_campaigns c WHERE " + where + order +
 		fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, page.Offset())
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {

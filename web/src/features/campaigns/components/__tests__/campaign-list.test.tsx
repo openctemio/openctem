@@ -1,0 +1,193 @@
+/**
+ * The Campaigns page: one list of both kinds, tabs by stage group with their
+ * counts, kind and type filters limited to the kinds the person may see, rows
+ * that open each kind's own page, and New campaign only with a write
+ * permission.
+ */
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { CampaignListItem, CampaignListResponse } from '../../api/campaigns-api'
+import { ApiClientError } from '@/lib/api/error-handler'
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+
+const state = vi.hoisted(() => ({
+  perms: new Set<string>(),
+  response: undefined as CampaignListResponse | undefined,
+  error: undefined as unknown,
+  counts: {} as Record<string, number | undefined>,
+  lastQuery: undefined as unknown,
+  mutate: vi.fn(),
+  push: vi.fn(),
+}))
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: state.push, replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => '/campaigns',
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}))
+vi.mock('@/context/permission-provider', () => ({
+  usePermissions: () => ({ hasPermission: (p: string) => state.perms.has(p) }),
+}))
+vi.mock('../../api/campaigns-api', async (orig) => ({
+  ...(await orig<typeof import('../../api/campaigns-api')>()),
+  useCampaigns: (q: unknown) => {
+    state.lastQuery = q
+    return { data: state.response, error: state.error, isLoading: false, mutate: state.mutate }
+  },
+  useCampaignTabCounts: () => state.counts,
+}))
+
+import { CampaignList } from '../campaign-list'
+
+const item = (over: Partial<CampaignListItem>): CampaignListItem => ({
+  kind: 'test',
+  id: 'c1',
+  type: 'pentest',
+  name: 'Payments web app, Q1 pentest',
+  status: 'in_progress',
+  stage: 'work',
+  start_date: '2027-01-06T00:00:00Z',
+  end_date: '2099-01-24T00:00:00Z',
+  lead_name: 'Minh',
+  progress: 55,
+  created_at: '2027-01-01T00:00:00Z',
+  updated_at: '2027-01-01T00:00:00Z',
+  ...over,
+})
+
+const page = (
+  data: CampaignListItem[],
+  kinds: CampaignListResponse['kinds'] = ['test', 'fix']
+) => ({
+  data,
+  total: data.length,
+  page: 1,
+  per_page: 25,
+  total_pages: 1,
+  kinds,
+})
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/campaigns')
+  state.perms = new Set([
+    'pentest:campaigns:read',
+    'findings:remediation:read',
+    'pentest:campaigns:write',
+    'findings:remediation:write',
+  ])
+  state.error = undefined
+  state.counts = { active: 2, planned: 4, closed: 57 }
+  state.response = page([
+    item({}),
+    item({
+      kind: 'fix',
+      id: 'f1',
+      type: 'emergency',
+      name: 'CVE-2026-41234 emergency',
+      stage: 'work',
+      start_date: undefined,
+      lead_name: undefined,
+      progress: 33,
+      open_items: 2,
+    }),
+  ])
+  state.push.mockReset()
+})
+
+describe('Campaigns page', () => {
+  it('lists both kinds with kind, stage, window, progress and lead', () => {
+    render(<CampaignList />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeInTheDocument()
+    for (const col of ['Campaign', 'Kind', 'Stage', 'Window', 'Progress', 'Lead'])
+      expect(screen.getAllByText(col).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Testing').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Fixing').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Emergency response').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Due /).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Minh').length).toBeGreaterThan(0)
+    // Never a raw type key.
+    expect(screen.queryByText('emergency')).toBeNull()
+  })
+
+  it('links each row to its kind’s own page', () => {
+    render(<CampaignList />)
+    const hrefs = Array.from(document.querySelectorAll('a[data-slot="campaign-name"]')).map((a) =>
+      a.getAttribute('href')
+    )
+    expect(hrefs).toEqual(['/pentest/campaigns/c1', '/remediation/campaigns/f1'])
+  })
+
+  it('has one tab row, Active, Planned and Closed, with their counts', () => {
+    render(<CampaignList />)
+    expect(screen.getAllByRole('tablist')).toHaveLength(1)
+    const tabs = screen.getAllByRole('tab').map((t) => t.textContent)
+    expect(tabs).toEqual(['Active2', 'Planned4', 'Closed57'])
+    expect(screen.getByRole('tab', { name: /Active/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('reads the tab, kind and type from the address', () => {
+    window.history.replaceState(null, '', '/campaigns?tab=closed&kind=fix&type=emergency')
+    render(<CampaignList />)
+    expect(state.lastQuery).toMatchObject({ tab: 'closed', kind: 'fix', types: ['emergency'] })
+  })
+
+  it('drops a type of another kind and an unknown tab', () => {
+    window.history.replaceState(null, '', '/campaigns?tab=nope&kind=fix&type=red_team')
+    render(<CampaignList />)
+    expect(state.lastQuery).toMatchObject({ tab: 'active', kind: 'fix', types: [] })
+  })
+
+  it('switching tabs writes the tab to the address', async () => {
+    render(<CampaignList />)
+    await userEvent.click(screen.getByRole('tab', { name: /Planned/ }))
+    expect(window.location.search).toContain('tab=planned')
+  })
+
+  it('offers the Kind filter only when the person may see both kinds', () => {
+    state.response = page([item({})], ['test'])
+    render(<CampaignList />)
+    expect(screen.queryByRole('button', { name: /^Kind/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Type/ })).toBeInTheDocument()
+  })
+
+  it('offers New campaign only with a write permission of a visible kind', () => {
+    state.perms = new Set(['pentest:campaigns:read', 'findings:remediation:read'])
+    const { unmount } = render(<CampaignList />)
+    expect(screen.queryByRole('button', { name: 'New campaign' })).toBeNull()
+    unmount()
+    state.perms.add('findings:remediation:write')
+    render(<CampaignList />)
+    expect(screen.getByRole('button', { name: 'New campaign' })).toBeInTheDocument()
+  })
+
+  it('says a refused read is about access, not an empty list', () => {
+    state.response = undefined
+    state.error = new ApiClientError('no campaign kind is readable', 'FORBIDDEN', 403)
+    render(<CampaignList />)
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.queryByText(/No campaign is running/)).toBeNull()
+  })
+
+  it('shows a failed read with Retry, not an empty list', () => {
+    state.response = undefined
+    state.error = new Error('boom: upstream timeout')
+    render(<CampaignList />)
+    expect(screen.queryByText(/No campaign is running/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+    expect(state.mutate).toHaveBeenCalled()
+  })
+
+  it('an empty tab does not claim the organization has no campaigns', () => {
+    state.response = page([])
+    render(<CampaignList />)
+    const empty = screen.getByText('No campaign is running').closest('div')!
+    expect(within(document.body).getByText(/campaigns you are on/)).toBeInTheDocument()
+    expect(empty).toBeTruthy()
+  })
+})

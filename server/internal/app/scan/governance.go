@@ -34,6 +34,9 @@ type ApprovalGate interface {
 // (*postgres.ScanApprovalRepository). Tenant-scoped.
 type GovernanceAssets interface {
 	TargetAssetFacts(ctx context.Context, tenantID shared.ID, names []string, groupIDs []shared.ID, wildcardRoots []string) (scangov.AssetFacts, error)
+	// GroupRuleDigests returns, for each of the tenant's listed groups that
+	// has a rule, the digest of the rule and its editor.
+	GroupRuleDigests(ctx context.Context, tenantID shared.ID, groupIDs []shared.ID) (map[shared.ID]string, error)
 }
 
 // SetApprovalGate wires scan approval. Without a gate every run is allowed
@@ -111,6 +114,20 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 	groups := scanGroupIDs(sc)
 	for _, g := range groups {
 		def.AssetGroupIDs = append(def.AssetGroupIDs, g.String())
+	}
+	// A group's members follow its rule at run time, so the approval binds
+	// the rule's content, not only the group id.
+	if s.governanceAssets != nil && len(groups) > 0 {
+		digests, err := s.governanceAssets.GroupRuleDigests(ctx, sc.TenantID, groups)
+		if err != nil {
+			return scangov.Definition{}, scangov.Facts{}, err
+		}
+		for g, d := range digests {
+			if def.AssetGroupRules == nil {
+				def.AssetGroupRules = map[string]string{}
+			}
+			def.AssetGroupRules[g.String()] = d
+		}
 	}
 	if sc.ScanWorkflowID != nil {
 		def.WorkflowID = sc.ScanWorkflowID.String()

@@ -38,14 +38,15 @@ const utcToday = `(now() AT TIME ZONE 'UTC')::date`
 // Get returns the integration's policy, or the defaults when none is stored.
 func (r *TicketCreatePolicyRepository) Get(ctx context.Context, tenantID, integrationID shared.ID) (ticketpolicy.Policy, error) {
 	var (
-		p   ticketpolicy.Policy
-		sev string
-		by  sql.NullString
+		p    ticketpolicy.Policy
+		sev  string
+		from string
+		by   sql.NullString
 	)
 	err := r.db.QueryRowContext(ctx, `
-		SELECT min_severity, min_priority_class, always_kev, daily_cap, updated_by, updated_at
+		SELECT min_severity, min_priority_class, always_kev, daily_cap, create_from_status, updated_by, updated_at
 		FROM ticket_create_policies WHERE tenant_id = $1 AND integration_id = $2`,
-		tenantID.String(), integrationID.String()).Scan(&sev, &p.MinPriorityClass, &p.AlwaysKEV, &p.DailyCap, &by, &p.UpdatedAt)
+		tenantID.String(), integrationID.String()).Scan(&sev, &p.MinPriorityClass, &p.AlwaysKEV, &p.DailyCap, &from, &by, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ticketpolicy.Default(), nil
 	}
@@ -53,6 +54,7 @@ func (r *TicketCreatePolicyRepository) Get(ctx context.Context, tenantID, integr
 		return ticketpolicy.Policy{}, fmt.Errorf("get ticket create policy: %w", err)
 	}
 	p.MinSeverity = vulnerability.Severity(sev)
+	p.CreateFromStatus = vulnerability.FindingStatus(from)
 	p.UpdatedBy = optID(by)
 	return p, nil
 }
@@ -66,14 +68,16 @@ func (r *TicketCreatePolicyRepository) Save(ctx context.Context, tenantID, integ
 	}
 	err := r.db.QueryRowContext(ctx, `
 		INSERT INTO ticket_create_policies
-			(tenant_id, integration_id, min_severity, min_priority_class, always_kev, daily_cap, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+			(tenant_id, integration_id, min_severity, min_priority_class, always_kev, daily_cap, create_from_status, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (tenant_id, integration_id) DO UPDATE SET
 			min_severity = EXCLUDED.min_severity, min_priority_class = EXCLUDED.min_priority_class,
 			always_kev = EXCLUDED.always_kev, daily_cap = EXCLUDED.daily_cap,
+			create_from_status = EXCLUDED.create_from_status,
 			updated_by = EXCLUDED.updated_by, updated_at = now()
 		RETURNING updated_at`,
-		tenantID.String(), integrationID.String(), string(p.MinSeverity), p.MinPriorityClass, p.AlwaysKEV, p.DailyCap, by,
+		tenantID.String(), integrationID.String(), string(p.MinSeverity), p.MinPriorityClass, p.AlwaysKEV, p.DailyCap,
+		string(p.Normalize().CreateFromStatus), by,
 	).Scan(&p.UpdatedAt)
 	if err != nil {
 		var pqErr *pq.Error
@@ -117,10 +121,12 @@ func (r *TicketCreatePolicyRepository) Stats(ctx context.Context, tenantID, inte
 }
 
 // passSQL is the policy predicate over findings alias f; $sev, $cls, $kev
-// are the positions of the allowed severities, classes and the KEV switch.
-// It mirrors ticketpolicy.Policy.Evaluate (without the open check).
-func passSQL(sev, cls, kev int) string {
-	return fmt.Sprintf(`(f.severity = ANY($%d) OR COALESCE(f.priority_class, '') = ANY($%d) OR ($%d AND f.is_in_kev))`, sev, cls, kev)
+// are the positions of the allowed severities, classes and the KEV switch,
+// and $st the statuses that reached the policy's create-from status (empty:
+// any). It mirrors ticketpolicy.Policy.Evaluate (without the open check).
+func passSQL(sev, cls, kev, st int) string {
+	return fmt.Sprintf(`(f.severity = ANY($%d) OR COALESCE(f.priority_class, '') = ANY($%d) OR ($%d AND f.is_in_kev))`+
+		` AND (cardinality($%d::text[]) = 0 OR f.status = ANY($%d::text[]))`, sev, cls, kev, st, st)
 }
 
 // Preview counts what a policy would let through: findings first seen in
@@ -128,19 +134,20 @@ func passSQL(sev, cls, kev int) string {
 func (r *TicketCreatePolicyRepository) Preview(ctx context.Context, tenantID, integrationID shared.ID, p ticketpolicy.Policy) (ticketpolicy.Preview, error) {
 	var out ticketpolicy.Preview
 	sev, cls := pq.Array(p.AllowedSeverities()), pq.Array(nonNil(p.AllowedClasses()))
+	st := pq.Array(nonNil(p.AllowedStatuses()))
 	err := r.db.QueryRowContext(ctx, `
-		SELECT count(*), count(*) FILTER (WHERE `+passSQL(2, 3, 4)+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`)
+		SELECT count(*), count(*) FILTER (WHERE `+passSQL(2, 3, 4, 5)+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`)
 		FROM findings f WHERE f.tenant_id = $1 AND f.created_at >= now() - interval '30 days'`,
-		tenantID.String(), sev, cls, p.AlwaysKEV).Scan(&out.Last30DaysTotal, &out.Last30DaysPass)
+		tenantID.String(), sev, cls, p.AlwaysKEV, st).Scan(&out.Last30DaysTotal, &out.Last30DaysPass)
 	if err != nil {
 		return out, fmt.Errorf("preview ticket policy: %w", err)
 	}
 	err = r.db.QueryRowContext(ctx, `
-		SELECT count(*), count(*) FILTER (WHERE `+passSQL(3, 4, 5)+` AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`)
+		SELECT count(*), count(*) FILTER (WHERE `+passSQL(3, 4, 5, 6)+` AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`)
 		FROM ticket_create_holds h
 		JOIN findings f ON f.tenant_id = h.tenant_id AND f.id = h.finding_id
 		WHERE h.tenant_id = $1 AND h.integration_id = $2`,
-		tenantID.String(), integrationID.String(), sev, cls, p.AlwaysKEV).Scan(&out.HeldNow, &out.HeldWouldPass)
+		tenantID.String(), integrationID.String(), sev, cls, p.AlwaysKEV, st).Scan(&out.HeldNow, &out.HeldWouldPass)
 	if err != nil {
 		return out, fmt.Errorf("preview ticket holds: %w", err)
 	}
@@ -218,18 +225,24 @@ func (r *TicketCreatePolicyRepository) ListFindingHolds(ctx context.Context, ten
 	return out, nil
 }
 
-// DueHolds lists holds to re-check (see ticketpolicy.Repository).
-func (r *TicketCreatePolicyRepository) DueHolds(ctx context.Context, limit int, retryAfter time.Duration) ([]ticketpolicy.Candidate, error) {
-	rows, err := r.db.QueryContext(ctx, `
+// candidateSelect reads a hold with its finding's signals and the
+// integration's policy (scanned by scanCandidates).
+func candidateSelect() string {
+	return `
 		SELECT h.tenant_id, h.integration_id, h.finding_id, h.reason, h.detail, h.held_at, h.checked_at,
-			f.severity, COALESCE(f.priority_class, ''), f.is_in_kev, (`+vulnerability.OpenStatusSQL("f.status")+`),
-			(f.verification_state = 'held'),
+			f.severity, COALESCE(f.priority_class, ''), f.is_in_kev, (` + vulnerability.OpenStatusSQL("f.status") + `),
+			(f.verification_state = 'held'), f.status,
 			EXISTS (SELECT 1 FROM ticket_links l WHERE l.tenant_id = h.tenant_id AND l.integration_id = h.integration_id
 				AND l.finding_id = h.finding_id AND l.state = 'active'),
-			p.min_severity, p.min_priority_class, p.always_kev, p.daily_cap, p.updated_at
+			p.min_severity, p.min_priority_class, p.always_kev, p.daily_cap, p.create_from_status, p.updated_at
 		FROM ticket_create_holds h
 		JOIN findings f ON f.tenant_id = h.tenant_id AND f.id = h.finding_id
-		LEFT JOIN ticket_create_policies p ON p.tenant_id = h.tenant_id AND p.integration_id = h.integration_id
+		LEFT JOIN ticket_create_policies p ON p.tenant_id = h.tenant_id AND p.integration_id = h.integration_id`
+}
+
+// DueHolds lists holds to re-check (see ticketpolicy.Repository).
+func (r *TicketCreatePolicyRepository) DueHolds(ctx context.Context, limit int, retryAfter time.Duration) ([]ticketpolicy.Candidate, error) {
+	rows, err := r.db.QueryContext(ctx, candidateSelect()+`
 		WHERE f.updated_at > h.checked_at
 			OR p.updated_at > h.checked_at
 			OR (h.reason = 'daily_cap' AND (h.checked_at AT TIME ZONE 'UTC')::date < `+utcToday+`)
@@ -240,6 +253,29 @@ func (r *TicketCreatePolicyRepository) DueHolds(ctx context.Context, limit int, 
 	if err != nil {
 		return nil, fmt.Errorf("list due ticket holds: %w", err)
 	}
+	return scanCandidates(rows)
+}
+
+// WaitingHolds lists the tenant's waiting_status holds of these findings
+// (see ticketpolicy.Repository).
+func (r *TicketCreatePolicyRepository) WaitingHolds(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) ([]ticketpolicy.Candidate, error) {
+	if len(findingIDs) == 0 {
+		return []ticketpolicy.Candidate{}, nil
+	}
+	ids := make([]string, len(findingIDs))
+	for i, id := range findingIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, candidateSelect()+`
+		WHERE h.tenant_id = $1 AND h.finding_id = ANY($2::uuid[]) AND h.reason = '`+ticketpolicy.ReasonWaitingStatus+`'
+		ORDER BY h.held_at`, tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list waiting ticket holds: %w", err)
+	}
+	return scanCandidates(rows)
+}
+
+func scanCandidates(rows *sql.Rows) ([]ticketpolicy.Candidate, error) {
 	defer func() { _ = rows.Close() }()
 	out := []ticketpolicy.Candidate{}
 	for rows.Next() {
@@ -247,14 +283,15 @@ func (r *TicketCreatePolicyRepository) DueHolds(ctx context.Context, limit int, 
 			c             ticketpolicy.Candidate
 			tid, iid, fid string
 			pSev, pCls    sql.NullString
+			pFrom         sql.NullString
 			pKEV          sql.NullBool
 			pCap          sql.NullInt64
 			pAt           sql.NullTime
 		)
 		if err := scanNullAsZero(rows, &tid, &iid, &fid, &c.Reason, &c.Detail, &c.HeldAt, &c.CheckedAt,
-			&c.Signals.Severity, &c.Signals.PriorityClass, &c.Signals.InKEV, &c.Signals.Open, &c.Signals.Held, &c.Linked,
-			&pSev, &pCls, &pKEV, &pCap, &pAt); err != nil {
-			return nil, fmt.Errorf("scan due ticket hold: %w", err)
+			&c.Signals.Severity, &c.Signals.PriorityClass, &c.Signals.InKEV, &c.Signals.Open, &c.Signals.Held, &c.Signals.Status, &c.Linked,
+			&pSev, &pCls, &pKEV, &pCap, &pFrom, &pAt); err != nil {
+			return nil, fmt.Errorf("scan ticket hold: %w", err)
 		}
 		c.TenantID, _ = shared.IDFromString(tid)
 		c.IntegrationID, _ = shared.IDFromString(iid)
@@ -263,13 +300,14 @@ func (r *TicketCreatePolicyRepository) DueHolds(ctx context.Context, limit int, 
 		if pSev.Valid {
 			c.Policy = ticketpolicy.Policy{
 				MinSeverity: vulnerability.Severity(pSev.String), MinPriorityClass: pCls.String,
-				AlwaysKEV: pKEV.Bool, DailyCap: int(pCap.Int64), UpdatedAt: pAt.Time,
+				AlwaysKEV: pKEV.Bool, DailyCap: int(pCap.Int64),
+				CreateFromStatus: vulnerability.FindingStatus(pFrom.String), UpdatedAt: pAt.Time,
 			}
 		}
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list due ticket holds: %w", err)
+		return nil, fmt.Errorf("list ticket holds: %w", err)
 	}
 	return out, nil
 }

@@ -234,10 +234,12 @@ func (g *ActiveGate) AssetTargets(ctx context.Context, tenantID shared.ID, ids [
 	return out, nil
 }
 
-// Scope statuses of an asset (RFC-054 §6.6).
+// Scope statuses of an asset (RFC-054 §6.6). excluded is set by the
+// attribution handler from AssetExclusions, not by ScopeOfAsset.
 const (
 	ScopeStatusInScope       = "in_scope"
 	ScopeStatusOutOfScope    = "out_of_scope"
+	ScopeStatusExcluded      = "excluded"
 	ScopeStatusInternal      = "internal"
 	ScopeStatusNotApplicable = "not_applicable"
 )
@@ -671,9 +673,9 @@ func (g *ActiveGate) StatementLimits(ctx context.Context, tenantID shared.ID, ta
 
 // TierExceeded returns the targets the tenant's scope authority covers, but
 // not at tier (RFC-054 §4.2 step 6, refusal tier_exceeds): every covering
-// scope target has a lower max_tier, or only a seed or verified domain
-// covers it and tier is above t1. Each is mapped to the covering entry with
-// the highest ceiling (nil for a seed or verified domain). Targets nothing
+// scope target has a lower max_tier. Each is mapped to the covering entry
+// with the highest ceiling. Only active scope entries authorize: a seed or a
+// verified domain covers nothing here. Targets nothing
 // covers, and private or internal targets (scan zones gate them), are not
 // listed: the ownership gate answers for them. Outside the Strict scan
 // approval mode nothing exceeds (SetTierPolicy). Part of scan.AttributionGate.
@@ -718,9 +720,8 @@ func (g *ActiveGate) TierExceeded(ctx context.Context, tenantID shared.ID, targe
 }
 
 // UncoveredTargets returns the targets naming an internet host or public
-// address that no scope authority of the tenant covers: no active scope
-// target, and no root-domain seed or verified domain at or above the name
-// (RFC-071: a passive step takes only names in scope). Private and
+// address that no active scope entry of the tenant covers (only entries
+// authorize; a verified domain is proof of control, never a grant) (RFC-071: a passive step takes only names in scope). Private and
 // internal targets are not listed (scan zones gate them). Part of
 // scan.AttributionGate.
 func (g *ActiveGate) UncoveredTargets(ctx context.Context, tenantID shared.ID, targets []string) ([]string, error) {

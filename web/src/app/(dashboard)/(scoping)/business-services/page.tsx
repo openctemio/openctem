@@ -54,7 +54,12 @@ import { BusinessServiceAssets } from '@/features/business-services/components/b
 import { toast } from 'sonner'
 import { post, put, del } from '@/lib/api/client'
 import { useRegisterPages } from '@/lib/api/use-register-pages'
-import { Can, Permission } from '@/lib/permissions'
+import { Can, Permission, useHasPermission } from '@/lib/permissions'
+import {
+  ContextLockedNote,
+  CriticalityReasonField,
+} from '@/features/business-units/components/criticality-reason-field'
+import { isCriticalityLowered } from '@/features/business-units/lib/criticality-change'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
@@ -136,12 +141,24 @@ export default function BusinessServicesPage() {
   const allServices: BusinessService[] = useMemo(() => data?.data ?? [], [data])
   // Quick filter set from the metric strip; lives in the URL so the view links.
   const [quick, setQuick] = useUrlFilter('show', '')
+  // The search lives in the URL too, so a finding's "Raised by" link opens the service.
+  const [searchQuery, setSearchQuery] = useUrlFilter('q', '')
   const services = useMemo(() => {
-    if (quick === 'critical') return allServices.filter((s) => s.criticality === 'critical')
-    if (quick === 'pii') return allServices.filter((s) => s.handles_pii)
-    if (quick === 'financial') return allServices.filter((s) => s.handles_financial)
-    return allServices
-  }, [allServices, quick])
+    let rows = allServices
+    if (quick === 'critical') rows = rows.filter((s) => s.criticality === 'critical')
+    if (quick === 'pii') rows = rows.filter((s) => s.handles_pii)
+    if (quick === 'financial') rows = rows.filter((s) => s.handles_financial)
+    const q = searchQuery.trim().toLowerCase()
+    if (q) {
+      rows = rows.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          (s.description ?? '').toLowerCase().includes(q) ||
+          (s.owner_name ?? '').toLowerCase().includes(q)
+      )
+    }
+    return rows
+  }, [allServices, quick, searchQuery])
 
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingService, setEditingService] = useState<BusinessService | null>(null)
@@ -151,6 +168,14 @@ export default function BusinessServicesPage() {
   const [assetsService, setAssetsService] = useState<BusinessService | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [isSaving, setIsSaving] = useState(false)
+  const [lowerReason, setLowerReason] = useState('')
+  const [reasonError, setReasonError] = useState<string | null>(null)
+  // A service's criticality and asset links set the priority of findings
+  // on its assets: changing them needs the priority rules permission.
+  const canChangeContext = useHasPermission(Permission.PriorityRulesWrite)
+  const contextLocked = !!editingService && !canChangeContext
+  const lowering =
+    !!editingService && isCriticalityLowered(editingService.criticality, form.criticality)
 
   const stats = useMemo(() => {
     return {
@@ -202,6 +227,8 @@ export default function BusinessServicesPage() {
   }
 
   function openEdit(service: BusinessService) {
+    setLowerReason('')
+    setReasonError(null)
     setEditingService(service)
     setForm({
       name: service.name,
@@ -394,7 +421,8 @@ export default function BusinessServicesPage() {
                   icon: Trash2,
                   onClick: () => setDeletingService(row.original),
                   destructive: true,
-                  permission: Permission.BusinessServicesWrite,
+                  // Removing a service lowers its assets' criticality.
+                  permission: Permission.PriorityRulesWrite,
                 },
               ]}
             />
@@ -423,6 +451,11 @@ export default function BusinessServicesPage() {
       focusFirstInvalid(document.querySelector('[role="dialog"]'))
       return
     }
+    if (lowering && !lowerReason.trim()) {
+      setReasonError(t('businessContext.lower.reasonRequired', 'Say why it is lower.'))
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
+      return
+    }
 
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
@@ -435,6 +468,7 @@ export default function BusinessServicesPage() {
       owner_name: form.owner_name.trim(),
       owner_email: form.owner_email.trim(),
     }
+    if (lowering) payload.reason = lowerReason.trim()
 
     if (form.availability_target) {
       const val = Number(form.availability_target)
@@ -461,6 +495,8 @@ export default function BusinessServicesPage() {
       setIsDialogOpen(false)
       setEditingService(null)
       setForm(emptyForm)
+      setLowerReason('')
+      setReasonError(null)
       await mutate()
     } catch (err) {
       const message =
@@ -533,18 +569,20 @@ export default function BusinessServicesPage() {
             <DataTable
               columns={columns}
               data={services}
-              searchPlaceholder={t(
-                'businessContext.services.search.placeholder',
-                'Search services…'
-              )}
+              search={{
+                value: searchQuery,
+                onChange: setSearchQuery,
+                placeholder: t('businessContext.services.search.placeholder', 'Search services…'),
+                label: t('businessContext.services.search.aria', 'Search business services'),
+              }}
               onRowClick={(service) => setAssetsService(service)}
               emptyMessage={
-                quick
+                quick || searchQuery
                   ? t('businessContext.services.empty.noMatch', 'No services match this filter')
                   : t('businessContext.services.empty.none', 'No business services yet')
               }
               emptyDescription={
-                quick
+                quick || searchQuery
                   ? t(
                       'businessContext.services.empty.noMatchDesc',
                       'Clear the filter to see every service.'
@@ -613,6 +651,7 @@ export default function BusinessServicesPage() {
                   </Label>
                   <Select
                     value={form.criticality}
+                    disabled={contextLocked}
                     onValueChange={(value) =>
                       setForm({ ...form, criticality: value as Criticality })
                     }
@@ -628,7 +667,19 @@ export default function BusinessServicesPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {contextLocked && <ContextLockedNote />}
                 </div>
+                {lowering && (
+                  <CriticalityReasonField
+                    id="svc-lower-reason"
+                    value={lowerReason}
+                    onChange={(v) => {
+                      setLowerReason(v)
+                      setReasonError(null)
+                    }}
+                    error={reasonError ?? undefined}
+                  />
+                )}
 
                 <div className="grid gap-2">
                   <Label>{t('businessContext.services.form.compliance', 'Compliance scope')}</Label>

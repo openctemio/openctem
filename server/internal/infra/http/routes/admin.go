@@ -573,12 +573,17 @@ func registerAdminRoutes(
 		}, adminMiddlewares...)
 	}
 
-	// Provisioning a platform administrator (always a new users-table
-	// account). Super admin only, with step-up; the service writes the audit
-	// row (console.admin_provisioned).
+	// Provisioning a platform administrator: a new users-table account by
+	// default, or the promotion of an existing account
+	// (docs/architecture/admin-promotion.md). Super admin only, with step-up
+	// on every write; the service writes the high audit rows
+	// (console.admin_provisioned, console.admin_promotion_*).
 	if h.AdminConsole != nil {
 		router.Group("/api/v1/admin/administrators", func(r Router) {
 			r.POST("/", h.AdminConsole.Provision, stepUp("admin.provision"))
+			r.POST("/promotions", h.AdminConsole.RequestPromotion, stepUp("admin.promote"))
+			r.GET("/promotions", h.AdminConsole.ListPromotions)
+			r.DELETE("/promotions/{id}", h.AdminConsole.CancelPromotion, stepUp("admin.promotion_cancel"))
 		}, adminMiddlewares...)
 
 		// The administrators' identity provider (System -> Admin sign-in):
@@ -700,6 +705,11 @@ func registerAdminRoutes(
 				// Reads the IdP's metadata for the form (fetches the URL under
 				// the SSRF guard); stores nothing, the save above does.
 				r.POST("/{tenantId}/sso/saml/idp-metadata", h.SAML.ImportIdPMetadata, write("organization.saml_metadata_import")...)
+				// Sign-in test: changes nothing and signs no one in, so no
+				// step-up; audited, and the result is readable only by the
+				// administrator who started it.
+				r.POST("/{tenantId}/sso/saml-tests", h.SAML.StartTest, with(read, audit("organization.saml_test"))...)
+				r.GET("/{tenantId}/sso/saml-tests/{test_id}", h.SAML.TestResult, read...)
 			}
 			// SAML and identity-provider creates/updates from here wait for an
 			// owner of the organization (unless it has no owner yet); the
@@ -840,6 +850,13 @@ func registerAdminRoutes(
 					setupLinkMW = append(setupLinkMW, h.AdminAuditMiddleware.AuditLog("organization.owner_setup_link", "user", "user_id"))
 				}
 				r.POST("/{user_id}/setup-link", h.AdminOrganization.IssueOwnerSetupLink, setupLinkMW...)
+				// A wrong owner address on an organization whose owner has not
+				// set a password yet: the same gates as the setup link.
+				ownerEmailMW := append(cloneMW(supportMW), freshStepUp("organization.owner_email_change"))
+				if h.AdminAuditMiddleware != nil {
+					ownerEmailMW = append(ownerEmailMW, h.AdminAuditMiddleware.AuditLog("organization.owner_email_change", "user", "user_id"))
+				}
+				r.POST("/{user_id}/owner-email", h.AdminOrganization.ChangePendingOwnerEmail, ownerEmailMW...)
 			}
 			r.POST("/{user_id}/mfa/reset", h.AdminPlatformUser.ResetMFA, auditedFresh("platform_user.mfa_reset", supportMW)...)
 			// Block / unblock platform-wide: ops_admin+, step-up, reason; the

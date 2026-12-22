@@ -178,6 +178,23 @@ the administrator hands things over instead of the mailbox.
   | One live link | A new link revokes the old one. |
   | Audit | The admin audit log (`organization.owner_setup_link`: who, for which account, which organization in the request) and the organization's audit log record it, never the link. |
 
+### Changing the owner's email
+
+An organization created with a wrong owner address is fixed in place. On the
+Users tab the pending owner's row has **Change email** (also with email on;
+next to **New setup link** without email):
+`POST /api/v1/admin/platform-users/{user_id}/owner-email` with `organization_id`,
+`new_email` and a reason.
+
+| Rule | Detail |
+|---|---|
+| Only a pending owner | An active owner of that organization (404 otherwise) who has no password, never signed in, is a console-created account and is in no other organization (409 otherwise). A used account is never changed. |
+| Only a free address | The new address must be valid, different, allowed by the organization's email domains, and have no account (409 otherwise). Nothing else is changed. |
+| Old links stop | The previous set-password link, the verification link and every unaccepted invitation to the old address in this organization stop working. Other members are never touched. |
+| One new link | A new one-time link for the new address: emailed when the organization can send email (never shown then), else returned once like New setup link. |
+| Gates | Same as New setup link: `platform.tenants.owner_bootstrap` (ops_admin and up), fresh step-up, reason of 10 to 500 characters, support rate limit. |
+| Audit and notice | The admin audit log (`organization.owner_email_change`) and the organization's audit log record old and new address masked (`***@example.com`), never the link. The other platform administrators get the roster-change email. |
+
 ## Key files
 
 - `server/migrations/20261102094502_organization_owner_invitations.up.sql`

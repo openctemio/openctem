@@ -44,6 +44,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -133,13 +134,20 @@ type outputRules struct {
 	// pass when it lies inside the job's targets; flagMismatch records what
 	// passed that way (flagMismatch reads what was let through).
 	waive func(a *ctis.Asset) bool
+	// outside, set only for a late report (late_apply.go), names a located
+	// asset outside the targets of the run the report was made for: it is
+	// held with its findings and dependencies, whatever its type.
+	outside func(a *ctis.Asset) bool
 }
 
-func (r outputRules) empty() bool { return len(r.stages) == 0 && r.declared == nil }
+func (r outputRules) empty() bool { return len(r.stages) == 0 && r.declared == nil && r.outside == nil }
 
 // assetAllowed reports whether the asset is in contract; label names its
 // type for the summary when it is not.
 func (r outputRules) assetAllowed(a *ctis.Asset) (bool, string) {
+	if r.outside != nil && r.outside(a) {
+		return false, ingestreceipt.ReasonOutsideJob
+	}
 	rt := resolveCTISAssetType(a).stored
 	ref := asset.TypeRef{Type: rt.Type, SubType: rt.SubType}
 	if len(r.stages) > 0 && (rt.Type == asset.AssetTypeUnclassified || !inContract(r.stages, ref)) {
@@ -230,8 +238,20 @@ func splitByContract(report *ctis.Report, rules outputRules) *contractSplit {
 		keptFindings = append(keptFindings, f)
 	}
 	keptDeps, heldDeps := report.Dependencies, []ctis.Dependency(nil)
-	if len(report.Dependencies) > 0 && !rules.dependenciesAllowed() {
+	switch {
+	case len(report.Dependencies) > 0 && !rules.dependenciesAllowed():
 		keptDeps, heldDeps = nil, report.Dependencies
+		sp.heldTypes[sensor.ProduceDependency] += len(heldDeps)
+	case len(report.Dependencies) > 0 && rules.outside != nil:
+		// A late report: a dependency of a held asset (or of none) is held.
+		keptDeps = make([]ctis.Dependency, 0, len(report.Dependencies))
+		for _, d := range report.Dependencies {
+			if d.AssetRef == "" || sp.heldAssetRefs[d.AssetRef] {
+				heldDeps = append(heldDeps, d)
+				continue
+			}
+			keptDeps = append(keptDeps, d)
+		}
 		sp.heldTypes[sensor.ProduceDependency] += len(heldDeps)
 	}
 	keptEndpoints, heldEndpoints := report.Endpoints, []ctis.Endpoint(nil)
@@ -316,7 +336,7 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 		// never drives capability-specific handling.
 		setReportCapability(report, "")
 	}
-	if binding.Kind != BindingCommand || report == nil ||
+	if (binding.Kind != BindingCommand && binding.Kind != BindingLate) || report == nil ||
 		(len(report.Assets) == 0 && len(report.Findings) == 0 && len(report.Dependencies) == 0 && len(report.Endpoints) == 0) {
 		return report, 0, 0, nil, nil
 	}
@@ -325,6 +345,12 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 		tool = report.Tool.Name
 	}
 	rules := outputRules{stages: outputContract(tool), declared: s.declaredContract(ctx, agt, tool)}
+	if binding.Kind == BindingLate {
+		// A late report: the tool's contract and the old run's targets, no
+		// waiver, held whatever the tenant's mode (late_apply.go).
+		rules.outside = lateOutside(binding, report)
+		return s.holdLate(ctx, agt, tenantID, binding, tool, report, rules, opts)
+	}
 	// The capability the report answers is the platform's, from the
 	// command's tool: the sensor's metadata.capability is only a hint.
 	setReportCapability(report, boundCapability(rules, reportCapability(report), tool))

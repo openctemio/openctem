@@ -94,6 +94,27 @@ export function useSimulations(filters?: {
   return useSWR<PaginatedResponse<Simulation>>(key, get, { revalidateOnFocus: false })
 }
 
+/** One run of a simulation (GET /simulations/{id}/runs, pentest:read). */
+export interface SimulationRun {
+  id: string
+  status: string
+  result: string
+  detection: string
+  prevention: string
+  duration_ms: number
+  started_at: string | null
+  completed_at: string | null
+}
+
+/** A simulation's runs, newest first; null id skips the request. */
+export function useSimulationRuns(id: string | null, page = 1) {
+  return useSWR<PaginatedResponse<SimulationRun>>(
+    id ? `/api/v1/simulations/${encodeURIComponent(id)}/runs?page=${page}&per_page=20` : null,
+    get,
+    { revalidateOnFocus: false }
+  )
+}
+
 export function useSimulation(id: string) {
   return useSWR<Simulation>(id ? `/api/v1/simulations/${id}` : null, get)
 }

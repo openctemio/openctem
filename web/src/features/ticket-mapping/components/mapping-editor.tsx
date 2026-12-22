@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import {
@@ -8,6 +8,7 @@ import {
   Download,
   FlaskConical,
   Link2,
+  MoreHorizontal,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -19,8 +20,8 @@ import { Main, useBreadcrumbTitle } from '@/components/layout'
 import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -57,8 +58,16 @@ import {
   withoutIssueRow,
 } from '../lib/mapping-utils'
 import { issueText } from '../lib/issue-text'
-import type { MappingSpec, ValidationIssue } from '../types/ticket-mapping.types'
+import type {
+  CatalogAttribute,
+  FieldState,
+  MappingSpec,
+  Minimization,
+  ValidationIssue,
+} from '../types/ticket-mapping.types'
 import { FieldMapper, MappingSettingsBar } from './field-mapper'
+import { NeedsYouChecklist } from './needs-you-checklist'
+import { mappingStatusText } from '../lib/mapping-status'
 import { WorkflowMapper } from './workflow-mapper'
 import { MappingPreview } from './mapping-preview'
 import { MappingHistory } from './mapping-history'
@@ -69,9 +78,40 @@ interface IssueListProps {
   onRemoveRow?: (issue: ValidationIssue) => void
   /** One-click start on a required field without a mapping. */
   onMapField?: (issue: ValidationIssue) => void
+  /** Fixes of a required field the data level leaves empty. */
+  onFixBlocked?: (issue: ValidationIssue, how: 'template' | 'raise' | 'other') => void
+  /** Whether a summary-level source is suggested for the field. */
+  canUseTemplate?: (issue: ValidationIssue) => boolean
 }
 
-export function IssueList({ issues, onRemoveRow, onMapField }: IssueListProps) {
+const LEVELS: Minimization[] = ['title_only', 'summary', 'full']
+
+/** Issues the needs-you checklist shows; the problem list leaves them out. */
+const CHECKLIST_CODES = ['required_unmapped', 'required_minimized']
+
+/** The attributes a higher data level would add, for the confirm. */
+export function addedByLevel(
+  attrs: CatalogAttribute[],
+  from: Minimization,
+  to: Minimization
+): string[] {
+  const a = LEVELS.indexOf(from)
+  const b = LEVELS.indexOf(to)
+  return attrs
+    .filter((x) => {
+      const r = LEVELS.indexOf(x.tier)
+      return r > a && r <= b
+    })
+    .map((x) => x.path)
+}
+
+export function IssueList({
+  issues,
+  onRemoveRow,
+  onMapField,
+  onFixBlocked,
+  canUseTemplate,
+}: IssueListProps) {
   const { t, locale } = useTranslation()
   if (issues.length === 0) {
     return (
@@ -107,6 +147,21 @@ export function IssueList({ issues, onRemoveRow, onMapField }: IssueListProps) {
                 {t('ticketMapping.fix.removeRow', 'Remove this row')}
               </Button>
             )}
+          {onFixBlocked && i.code === 'required_minimized' && i.field_id && (
+            <span className="ms-2 inline-flex flex-wrap gap-1">
+              {canUseTemplate?.(i) && (
+                <Button variant="outline" size="sm" onClick={() => onFixBlocked(i, 'template')}>
+                  {t('ticketMapping.fix.useTemplate', 'Use the description template')}
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => onFixBlocked(i, 'raise')}>
+                {t('ticketMapping.fix.raiseLevel', 'Send more data')}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => onFixBlocked(i, 'other')}>
+                {t('ticketMapping.fix.otherSource', 'Pick another source')}
+              </Button>
+            </span>
+          )}
           {onMapField && (MAP_FIELD_CODES as readonly string[]).includes(i.code) && i.field_id && (
             <Button variant="outline" size="sm" className="ms-2" onClick={() => onMapField(i)}>
               <Link2 className="me-1 h-3 w-3" aria-hidden />
@@ -145,6 +200,11 @@ export function MappingEditor({ id }: { id: string }) {
   const [spec, setSpec] = useState<MappingSpec | null>(null)
   const [dirty, setDirty] = useState(false)
   const [issues, setIssues] = useState<ValidationIssue[]>([])
+  // Field states come with the issues from one check of the spec on screen.
+  const [fieldStates, setFieldStates] = useState<FieldState[]>([])
+  const [checking, setChecking] = useState(false)
+  // A raised data level waits for the admin to confirm what more is sent.
+  const [raiseTo, setRaiseTo] = useState<Minimization | null>(null)
   const [busy, setBusy] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importText, setImportText] = useState('')
@@ -175,17 +235,32 @@ export function MappingEditor({ id }: { id: string }) {
     if (base && !dirty) setSpec(normalizeSpec(base.spec))
   }, [base, dirty])
 
-  const verify = useCallback(async () => {
-    try {
-      const res = await mappingApi.verify(id, 0)
-      setIssues(res.issues)
-    } catch {
-      /* the editor still works without the check */
-    }
-  }, [id])
+  // The check runs on the spec on screen (saved or not) after every change,
+  // a reload or a suggestion, so the problems are never older than the
+  // field list. Only the latest answer is kept.
+  const checkSeq = useRef(0)
+  const verify = useCallback(
+    async (s?: MappingSpec | null) => {
+      const seq = ++checkSeq.current
+      setChecking(true)
+      try {
+        const res = await mappingApi.verify(id, 0, s ?? undefined)
+        if (seq !== checkSeq.current) return
+        setIssues(res.issues ?? [])
+        setFieldStates(res.field_states ?? [])
+      } catch {
+        /* the editor still works without the check */
+      } finally {
+        if (seq === checkSeq.current) setChecking(false)
+      }
+    },
+    [id]
+  )
   useEffect(() => {
-    if (profile) void verify()
-  }, [profile, verify])
+    if (!profile || !spec) return
+    const timer = setTimeout(() => void verify(spec), 400)
+    return () => clearTimeout(timer)
+  }, [profile, spec, verify])
 
   const edit = (s: MappingSpec) => {
     setSpec(s)
@@ -353,6 +428,62 @@ export function MappingEditor({ id }: { id: string }) {
     setTargetField(issue.field_id)
   }
 
+  // A field that needs the admin, mapped from the list: the server's
+  // suggestion when there is one, else the admin picks the source.
+  const mapFieldId = (fieldId: string) => {
+    if (!spec) return
+    setTab('fields')
+    const sug = fieldStates.find((f) => f.field_id === fieldId)?.suggestion?.row
+    if (sug) {
+      edit({
+        ...spec,
+        fields: [...spec.fields.filter((r) => r.id !== sug.id), { ...sug, suggested: true }],
+      })
+      setFocusRow(sug.id)
+      setTargetField(null)
+      return
+    }
+    setTargetField(fieldId)
+  }
+
+  // Every suggestion of the checklist at once, in one edit.
+  const applyAll = (fieldIds: string[]) => {
+    if (!spec) return
+    const rows = fieldIds
+      .map((id) => fieldStates.find((f) => f.field_id === id)?.suggestion?.row)
+      .filter((r): r is NonNullable<typeof r> => !!r)
+    const ids = new Set(rows.map((r) => r.id))
+    edit({
+      ...spec,
+      fields: [
+        ...spec.fields.filter((r) => !ids.has(r.id)),
+        ...rows.map((r) => ({ ...r, suggested: true })),
+      ],
+    })
+  }
+
+  // The admin picks the source of a field instead of the suggestion.
+  const pickField = (fieldId: string) => {
+    setTab('fields')
+    setTargetField(fieldId)
+  }
+
+  // Fixes of a required field the data level leaves empty.
+  const fixBlocked = (issue: ValidationIssue, how: 'template' | 'raise' | 'other') => {
+    if (!spec || !issue.field_id) return
+    const st = fieldStates.find((f) => f.field_id === issue.field_id)
+    if (how === 'template' && st?.suggestion?.row.source.kind === 'template') {
+      mapFieldId(issue.field_id)
+    } else if (how === 'raise') {
+      const tier = catalog?.attributes.find((a) => a.path === st?.attr)?.tier
+      if (tier) setRaiseTo(tier)
+    } else {
+      edit(withoutIssueRow(spec, issue))
+      setTab('fields')
+      setTargetField(issue.field_id)
+    }
+  }
+
   const doImport = async () => {
     setImportTried(true)
     if (!profile || !importText.trim()) return
@@ -401,6 +532,68 @@ export function MappingEditor({ id }: { id: string }) {
 
   const errorCount = issues.filter((i) => i.severity === 'error').length
 
+  // Everything but the three main actions, in one menu (a bottom sheet on a
+  // phone). Delete confirms first.
+  const moreItems: ActionMenuEntry[] = [
+    {
+      id: 'export',
+      label: t('ticketMapping.editor.export', 'Export'),
+      icon: Download,
+      onSelect: () =>
+        exportToJSON(
+          exportDocument(spec, profile.object_kind, profile.project_key, profile.issue_type),
+          `ticket-mapping-${profile.project_key}-${profile.object_kind}`
+        ),
+    },
+  ]
+  if (canManage) {
+    moreItems.push(
+      {
+        id: 'import',
+        label: t('ticketMapping.editor.import', 'Import'),
+        icon: Upload,
+        onSelect: () => setImportOpen(true),
+      },
+      {
+        id: 'drift',
+        label: t('ticketMapping.editor.drift', 'Check for Jira changes'),
+        icon: TriangleAlert,
+        onSelect: () => void checkDrift(),
+        disabledReason:
+          profile.published_version === 0
+            ? t('ticketMapping.editor.driftNeedsPublish', 'Publish once first')
+            : undefined,
+      },
+      {
+        id: 'dry-run',
+        label: t(
+          'ticketMapping.editor.dryRun',
+          'Dry run: built-in fields are used, this mapping is only logged'
+        ),
+        icon: FlaskConical,
+        checked: profile.dry_run,
+        // Turning dry run off starts Jira writes: ask first. On is one click.
+        onSelect: () => (profile.dry_run ? setAskDryRunOff(true) : void setDryRun(true)),
+      },
+      {
+        id: 'discard',
+        label: t('ticketMapping.editor.discard', 'Discard draft'),
+        onSelect: () => void discard(),
+        disabledReason:
+          profile.draft_version > 0 && !busy
+            ? undefined
+            : t('ticketMapping.editor.noDraft', 'No draft to discard'),
+      },
+      {
+        id: 'delete',
+        label: t('ticketMapping.editor.delete', 'Delete'),
+        icon: Trash2,
+        destructive: true,
+        onSelect: () => setDeleteOpen(true),
+      }
+    )
+  }
+
   return (
     <Main>
       <PageStack width="wide">
@@ -415,40 +608,65 @@ export function MappingEditor({ id }: { id: string }) {
           title={profile.name}
           description={
             <span className="flex flex-wrap items-center gap-2">
-              <span>{profile.project_key}</span>
-              <span>{profile.issue_type || profile.issue_type_id}</span>
               <span>
-                {profile.object_kind === 'task'
-                  ? t('ticketMapping.kind.taskShort', 'Tasks')
-                  : t('ticketMapping.kind.findingShort', 'Findings')}
+                {t('ticketMapping.editor.subtitle', 'Project {key}, type {type}', {
+                  key: profile.project_key,
+                  type: profile.issue_type || profile.issue_type_id,
+                })}
               </span>
-              {profile.published_version > 0 ? (
-                <Badge variant="outline">
-                  {t('ticketMapping.list.published', 'Published v{v}', {
-                    v: profile.published_version,
-                  })}
-                </Badge>
-              ) : (
-                <Badge variant="outline">
-                  {t('ticketMapping.list.notPublished', 'Not published')}
-                </Badge>
-              )}
-              {profile.draft_version > 0 && (
-                <Badge variant="secondary">
-                  {t('ticketMapping.list.draft', 'Draft v{v}', { v: profile.draft_version })}
+              <Badge variant="outline">{mappingStatusText(profile, t)}</Badge>
+              {profile.dry_run && (
+                <Badge
+                  variant="secondary"
+                  title={t(
+                    'ticketMapping.list.dryRunHint',
+                    'Tickets use the built-in fields, this mapping is only logged'
+                  )}
+                >
+                  <FlaskConical className="me-1 h-3 w-3" aria-hidden />
+                  {t('ticketMapping.list.dryRun', 'Dry run')}
                 </Badge>
               )}
             </span>
           }
         >
-          {canManage && (
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => void verify(spec)} disabled={checking}>
+              <ShieldCheck className="me-1 h-4 w-4" aria-hidden />
+              {t('ticketMapping.editor.verify', 'Check')}
+            </Button>
+            <Button variant="outline" onClick={() => void reload()} disabled={metaLoading}>
+              <RefreshCw
+                className={cn('me-1 h-4 w-4', metaLoading && 'animate-spin')}
+                aria-hidden
+              />
+              {t('ticketMapping.editor.reloadJira', 'Reload from Jira')}
+            </Button>
+            {canManage && (
               <Button onClick={publish} disabled={busy || errorCount > 0}>
                 <Send className="me-1 h-4 w-4" aria-hidden />
                 {t('ticketMapping.editor.publish', 'Publish')}
               </Button>
-            </div>
-          )}
+            )}
+            <ActionMenu
+              title={profile.name}
+              label={t('ticketMapping.editor.moreActions', 'More actions for {name}', {
+                name: profile.name,
+              })}
+              items={moreItems}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('ticketMapping.editor.moreActions', 'More actions for {name}', {
+                    name: profile.name,
+                  })}
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden />
+                </Button>
+              }
+            />
+          </div>
         </PageHeader>
 
         {profile.drifted && (
@@ -464,75 +682,38 @@ export function MappingEditor({ id }: { id: string }) {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => void reload()} disabled={metaLoading}>
-            <RefreshCw className={cn('me-1 h-4 w-4', metaLoading && 'animate-spin')} aria-hidden />
-            {t('ticketMapping.editor.reloadJira', 'Reload from Jira')}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={verify}>
-            <ShieldCheck className="me-1 h-4 w-4" aria-hidden />
-            {t('ticketMapping.editor.verify', 'Check')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={checkDrift}
-            disabled={!canManage || profile.published_version === 0}
-          >
-            <TriangleAlert className="me-1 h-4 w-4" aria-hidden />
-            {t('ticketMapping.editor.drift', 'Check for Jira changes')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              exportToJSON(
-                exportDocument(spec, profile.object_kind, profile.project_key, profile.issue_type),
-                `ticket-mapping-${profile.project_key}-${profile.object_kind}`
-              )
-            }
-          >
-            <Download className="me-1 h-4 w-4" aria-hidden />
-            {t('ticketMapping.editor.export', 'Export')}
-          </Button>
-          {canManage && (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => setImportOpen(true)}>
-                <Upload className="me-1 h-4 w-4" aria-hidden />
-                {t('ticketMapping.editor.import', 'Import')}
-              </Button>
-              {profile.draft_version > 0 && (
-                <Button variant="ghost" size="sm" onClick={discard} disabled={busy}>
-                  {t('ticketMapping.editor.discard', 'Discard draft')}
-                </Button>
-              )}
-              <label className="ms-2 flex items-center gap-2 text-sm">
-                <FlaskConical className="h-4 w-4 text-muted-foreground" aria-hidden />
-                <Switch
-                  checked={profile.dry_run}
-                  // Turning dry run off starts Jira writes: ask first. On is one click.
-                  onCheckedChange={(v) => (v ? void setDryRun(true) : setAskDryRunOff(true))}
-                />
-                {t('ticketMapping.editor.dryRun', 'Dry run (log only)')}
-              </label>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ms-4 text-destructive hover:text-destructive"
-                onClick={() => setDeleteOpen(true)}
-              >
-                <Trash2 className="me-1 h-4 w-4" aria-hidden />
-                {t('ticketMapping.editor.delete', 'Delete')}
-              </Button>
-            </>
-          )}
-        </div>
+        <NeedsYouChecklist
+          states={fieldStates}
+          readOnly={readOnly || !canManage}
+          onApply={mapFieldId}
+          onApplyAll={applyAll}
+          onPick={pickField}
+          onFixBlocked={(st, how) =>
+            fixBlocked(
+              {
+                severity: 'error',
+                code: 'required_minimized',
+                field_id: st.field_id,
+                row_id: st.row_id,
+                message: '',
+              },
+              how
+            )
+          }
+        />
 
         <div>
           <IssueList
-            issues={[...issues, ...fitNotes]}
+            issues={[...issues, ...fitNotes].filter(
+              (i) => fieldStates.length === 0 || !CHECKLIST_CODES.includes(i.code)
+            )}
             onRemoveRow={canManage ? removeIssueRow : undefined}
             onMapField={canManage ? (i) => void mapField(i) : undefined}
+            onFixBlocked={canManage ? fixBlocked : undefined}
+            canUseTemplate={(i) =>
+              fieldStates.find((f) => f.field_id === i.field_id)?.suggestion?.row.source.kind ===
+              'template'
+            }
           />
         </div>
 
@@ -556,8 +737,11 @@ export function MappingEditor({ id }: { id: string }) {
                   onChange={edit}
                   catalog={catalog}
                   fields={fields}
+                  fieldStates={fieldStates}
                   issues={issues}
                   readOnly={readOnly}
+                  onMapField={canManage ? mapFieldId : undefined}
+                  onPickField={canManage ? pickField : undefined}
                   onSuggest={canManage ? suggest : undefined}
                   targetFieldId={targetField}
                   onTargetDone={() => setTargetField(null)}
@@ -662,6 +846,31 @@ export function MappingEditor({ id }: { id: string }) {
           </DialogContent>
         </Dialog>
 
+        <ConfirmDialog
+          open={raiseTo !== null}
+          onOpenChange={(o) => !o && setRaiseTo(null)}
+          title={t('ticketMapping.fix.raiseTitle', 'Send more data to Jira?')}
+          desc={
+            <span className="grid gap-2">
+              <span>
+                {t(
+                  'ticketMapping.fix.raiseDesc',
+                  'Jira will also get these values for every ticket:'
+                )}
+              </span>
+              <span className="font-mono text-xs">
+                {raiseTo && catalog
+                  ? addedByLevel(catalog.attributes, spec.minimization, raiseTo).join(', ')
+                  : ''}
+              </span>
+            </span>
+          }
+          confirmText={t('ticketMapping.fix.raiseBtn', 'Send more data')}
+          handleConfirm={() => {
+            if (raiseTo) edit({ ...spec, minimization: raiseTo })
+            setRaiseTo(null)
+          }}
+        />
         <ConfirmDialog
           open={askDryRunOff}
           onOpenChange={setAskDryRunOff}

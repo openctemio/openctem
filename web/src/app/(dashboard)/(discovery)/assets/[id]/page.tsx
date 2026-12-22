@@ -23,7 +23,6 @@ import {
   ArrowLeft,
   Bug,
   Cpu,
-  FolderTree,
   Globe,
   Hash,
   History,
@@ -67,6 +66,7 @@ import { SettleGroup, useSettleSignal } from '@/features/shared/components/settl
 import { OpenFindingsCell } from '@/features/assets/components/service-cells'
 import { AssetAttributeSourcesSection } from '@/features/assets/components/asset-attribute-sources-section'
 import { AssetFreshnessSection } from '@/features/assets/components/asset-freshness-section'
+import { AssetServicesSection } from '@/features/assets/components/asset-services-section'
 import { AssetCoverageSection } from '@/features/assets/components/asset-coverage-section'
 import { AssetAttributionSection } from '@/features/assets/components/asset-attribution-section'
 import { AssetIdentitySections } from '@/features/assets/components/asset-identity-sections'
@@ -94,10 +94,7 @@ import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-st
 import { AssetScanWindowCard } from '@/features/scan-windows/components/asset-scan-window-card'
 import { AssetWebEvidenceCard } from '@/features/attack-surface/components/asset-web-evidence-card'
 import { useWebEvidence } from '@/features/attack-surface/hooks/use-web-evidence'
-import {
-  OriginWebSection,
-  isWebOriginType,
-} from '@/features/web-surface/components/origin-web-section'
+import { isWebOriginType } from '@/features/web-surface/components/origin-web-section'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { useTranslation } from '@/context/i18n-provider'
 import { AssetNextSteps } from '@/features/exploration/components/asset-next-steps'
@@ -145,7 +142,8 @@ const AssetRelationshipsTab = dynamic(
   { ssr: false, loading: TabSkeleton }
 )
 // The open findings and the technologies read their own lists when their tab opens.
-// The origin's path tree: its own chunk, loaded when the tab opens.
+// The origin's Web tab (path tree, endpoint detail, site summary): its own
+// chunk, loaded when the tab opens.
 const OriginPathsTab = dynamic(
   () => import('@/features/web-surface/components/origin-paths-tab').then((m) => m.OriginPathsTab),
   { ssr: false, loading: TabSkeleton }
@@ -170,7 +168,6 @@ type TabKey =
   | 'ports'
   | 'technologies'
   | 'web'
-  | 'paths'
   | 'owners'
   | 'activity'
 
@@ -182,7 +179,6 @@ const TAB_LABEL: Record<TabKey, string> = {
   ports: 'Ports and services',
   technologies: 'Technologies',
   web: 'Web',
-  paths: 'Paths',
   owners: 'Owners and access',
   activity: 'Activity',
 }
@@ -195,10 +191,11 @@ const TAB_ICON: Record<TabKey, LucideIcon> = {
   ports: Plug,
   technologies: Cpu,
   web: Globe,
-  paths: FolderTree,
   owners: Users,
   activity: History,
 }
+
+const TAB_ALIASES: Readonly<Record<string, TabKey>> = { paths: 'web' }
 
 /** The shared detail grid: the tab strip across, then the panel beside the properties rail. */
 const GRID = cn(DETAIL_GRID, 'gap-page')
@@ -217,7 +214,6 @@ const WIDE_TABS: ReadonlySet<TabKey> = new Set<TabKey>([
   'ports',
   'technologies',
   'web',
-  'paths',
 ])
 const RAIL_ASIDE = 'xl:hidden'
 const PANEL_FULL = DETAIL_PANEL_FULL
@@ -267,10 +263,21 @@ function PanelSkeleton() {
 }
 
 /** Reports the page-level reads that decide which tabs exist to the SettleGroup. */
-/** The origin's Paths; "Crawl this site" follows the page's scan gate. */
-function AssetPathsTab({ asset }: { asset: Asset }) {
+/**
+ * A web origin's Web tab: its paths, endpoints and site summary, with what a
+ * sensor saw at the root; "Crawl this site" follows the page's scan gate.
+ */
+function AssetWebTab({ asset }: { asset: Asset }) {
   const { canScan } = useAssetScanGate(asset)
-  return <OriginPathsTab assetId={asset.id} assetName={asset.name} canCrawl={canScan} />
+  return (
+    <OriginPathsTab
+      assetId={asset.id}
+      assetName={asset.name}
+      canCrawl={canScan}
+      properties={asset.metadata}
+      siteEvidence={<AssetWebEvidenceCard assetId={asset.id} />}
+    />
+  )
 }
 
 function SettleOn({ pending }: { pending: boolean }) {
@@ -385,18 +392,17 @@ export default function AssetDetailPage() {
         ...(hasResolvedPorts(asset?.type ?? '') ? (['ports'] as const) : []),
         // What probes fingerprinted on the asset (RFC-112), when anything.
         ...(technologyCount > 0 ? (['technologies'] as const) : []),
-        // The web tab holds the origin's own section, or what a sensor saw
-        // when it fetched the asset; hidden when neither applies.
+        // The web tab: an origin's paths, endpoints and site summary, or what
+        // a sensor saw when it fetched any other asset; hidden when neither applies.
         ...(isWebOriginType(asset?.type, asset?.subType) || webEvidence.items.length > 0
           ? (['web'] as const)
           : []),
-        // The origin's endpoints as a tree of paths.
-        ...(isWebOriginType(asset?.type, asset?.subType) ? (['paths'] as const) : []),
         'owners',
         'activity',
       ]
     : ['overview']
-  const [tab, setTab] = useDetailTab<TabKey>('tab', tabs)
+  // "Paths" was its own tab until it joined Web: old links open Web.
+  const [tab, setTab] = useDetailTab<TabKey>('tab', tabs, TAB_ALIASES)
 
   // useAssetPage sends nothing until the tenant is known, so wait for it instead
   // of reading the empty answer as "not found".
@@ -620,6 +626,7 @@ export default function AssetDetailPage() {
                   <AssetAttributeSourcesSection assetId={asset.id} />
                   <AssetFreshnessSection assetId={asset.id} />
                   <AssetCoverageSection assetId={asset.id} />
+                  <AssetServicesSection assetId={asset.id} />
                   <AssetIdentitySections
                     assetId={asset.id}
                     assetName={asset.name}
@@ -641,25 +648,13 @@ export default function AssetDetailPage() {
                 </TabsContent>
               )}
               <TabsContent value="web">
-                <div className="flex min-w-0 flex-col gap-page">
-                  {/* What a sensor saw when it fetched the asset (RFC-081); hidden when none. */}
+                {isWebOriginType(asset.type, asset.subType) ? (
+                  <AssetWebTab asset={asset} />
+                ) : (
+                  // What a sensor saw when it fetched the asset (RFC-081); hidden when none.
                   <AssetWebEvidenceCard assetId={asset.id} />
-                  {/* Header posture, endpoints, parameters and changes of a web origin (research/292). */}
-                  {isWebOriginType(asset.type, asset.subType) && (
-                    <OriginWebSection
-                      assetId={asset.id}
-                      assetName={asset.name}
-                      properties={asset.metadata}
-                      onOpenPaths={() => setTab('paths')}
-                    />
-                  )}
-                </div>
+                )}
               </TabsContent>
-              {isWebOriginType(asset.type, asset.subType) && (
-                <TabsContent value="paths">
-                  <AssetPathsTab asset={asset} />
-                </TabsContent>
-              )}
               <TabsContent value="owners">
                 <AssetOwnersTab assetId={asset.id} />
               </TabsContent>

@@ -7,7 +7,9 @@
  *    response that lacks the cookie sets one, for the sign-in steps to echo
  *    before a console session exists. The API proxy checks its own requests.
  * 2. Locale (shared with the tenant app).
- * 3. The console's strict Content-Security-Policy with a fresh nonce.
+ * 3. The console's strict Content-Security-Policy with a fresh nonce. One
+ *    page, matched by its exact path, has a policy of its own: the first page
+ *    of the SAML test pop-up (lib/saml-test-window.ts).
  *
  * No session redirect: the console's session cookie is scoped to its API and
  * its CSRF token lives in memory, so the console shell asks the API and sends
@@ -21,13 +23,17 @@ import { generateNonce } from '@/lib/middleware/csp'
 import { csrfRejection, ensureCsrfCookie } from '@/lib/server-auth-cookies'
 import { CONSOLE_CSRF_COOKIE } from '@console/lib/csrf-cookie'
 import { buildConsoleCsp } from '@console/lib/csp'
+import { SAML_TEST_WINDOW, appOrigin, buildSamlTestWindowCsp } from '@console/lib/saml-test-window'
 
 export function proxy(req: NextRequest) {
   const csrf = csrfRejection(req, [], CONSOLE_CSRF_COOKIE)
   if (csrf) return csrf
 
   const nonce = generateNonce()
-  const csp = buildConsoleCsp(nonce, process.env.NODE_ENV === 'development')
+  const csp =
+    new URL(req.url).pathname === SAML_TEST_WINDOW
+      ? buildSamlTestWindowCsp(appOrigin())
+      : buildConsoleCsp(nonce, process.env.NODE_ENV === 'development')
 
   const headers = new Headers(req.headers)
   headers.set('x-nonce', nonce)
@@ -51,5 +57,7 @@ export const config = {
         { type: 'header', key: 'purpose', value: 'prefetch' },
       ],
     },
+    // Never without its policy, whatever headers a request carries.
+    '/saml-test-window',
   ],
 }

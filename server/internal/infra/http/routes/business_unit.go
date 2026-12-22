@@ -26,7 +26,11 @@ func registerBusinessUnitRoutes(
 		// 2026-10-02): members hold assets:write, and a delete drops the
 		// unit's asset links and child hierarchy for the whole organization.
 		r.DELETE("/{id}", h.Delete, middleware.RequireAdmin(), middleware.Require(permission.AssetsWrite))
-		r.POST("/{id}/assets", h.AddAsset, middleware.Require(permission.AssetsWrite))
-		r.DELETE("/{id}/assets/{assetId}", h.RemoveAsset, middleware.Require(permission.AssetsWrite))
+		// A unit's criticality reaches every asset linked to it (and so the
+		// priority of its findings): changing the links also needs the
+		// permission that changes priority inputs. A criticality or parent
+		// change in PUT is checked in the service.
+		r.POST("/{id}/assets", h.AddAsset, middleware.Require(permission.AssetsWrite), middleware.Require(permission.PriorityRulesWrite))
+		r.DELETE("/{id}/assets/{assetId}", h.RemoveAsset, middleware.Require(permission.AssetsWrite), middleware.Require(permission.PriorityRulesWrite))
 	}, tenantMiddlewares...)
 }

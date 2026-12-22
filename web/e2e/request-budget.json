@@ -22,7 +22,8 @@
     "/settings/ai": 7,
     "/settings/members": 7,
     "/settings/scanning/scan-windows": 6,
-    "/settings/scanning/sensor-safety": 6
+    "/settings/scanning/sensor-safety": 7,
+    "/settings/finding-lifecycle": 6
   },
   "$comment_account": "The account area (/account/*, its own shell) runs on the account session, outside any organization, so it never sends /me/bootstrap (the gate wants 0) and asks the account reads directly: /users/me, /users/me/tenants and the ownership invitations banner (GET /me/ownership-invitations) that the organization shell takes from the bootstrap. That is why /account/security is budgeted at 8: the former 7 counted the bootstrap, and the account shell adds /users/me and the invitations read in its place (+1 net).",
   "$comment_providers": "/scope sends one more request than its counts need: GET /api/v1/scope/provider-addresses lists the entries that lie on a provider's shared addresses and still wait for the person's answer (move out of scope, or keep scanning). It is its own resource: the count strip and the table read other lists, and the card has its own mutations that refresh only it. Folding it into the entries list would make every entries page carry provider groups it does not show.",
@@ -41,7 +42,8 @@
   ],
   "$comment_pageUses": "A page that needs one of those endpoints for its own content, not for the shell: the change-password card reads the password policy from /auth/providers.",
   "pageUsesSessionEndpoint": {},
-  "$comment_sensorSafety": "/settings/scanning/sensor-safety loads the opt-in impact, shared-sensor setting, tenant settings, identity policy and the last-changed audit line, plus the support-access banner.",
+  "$comment_findingLifecycle": "/settings/finding-lifecycle reads the closure settings, the sub-statuses and, for owners and administrators, the automatic retest settings (GET /api/v1/organization/settings/retest): its own resource, changed only by that form, so neither the bootstrap nor the cache holds it.",
+  "$comment_sensorSafety": "The result policy switches read GET /api/v1/sensors/result-policy (its own resource, changed only by those switches), which is why the budget is 7. /settings/scanning/sensor-safety loads the opt-in impact, shared-sensor setting, tenant settings, identity policy and the last-changed audit line, plus the support-access banner.",
   "$comment_settingsAi": "/settings/ai shows five independent resources on open (AI settings, AI config, sources, AI agents, masking) and two more cards that each read their own tenant-scoped resource: the auto-triage policy and the knowledge sources list. None of them can come from the bootstrap (they are admin-only reads that change on save) and each card reads only its own endpoint, so the page is budgeted at seven.",
   "$comment_supportAccess": "The support-access banner (a shell element on every page) takes the active grants from /me/bootstrap and sends no request on a load (it re-reads once a minute afterwards), so a page budget counts only the page's own reads; /settings/members also loads join requests and the ownership transfer.",
   "$comment_scans": "/scans lists the scans the platform runs itself (continuous coverage) in a read-only section above the table: GET /api/v1/scans?origin=system&per_page=10&sort=name. It is a different query from the paginated, filtered table (page 1 of 25 mixes both origins), changes with every coverage run (not bootstrap data), is not cached on a hard load and has no event, so the page needs one more request (7 to 8). With the origin filter on System the section is not rendered and the table serves both.",
@@ -72,11 +74,11 @@
       "max": 4
     },
     "/pentest/campaigns/[id]": {
-      "from": "/pentest/campaigns",
+      "sample": "/api/v1/pentest/campaigns?per_page=1",
       "max": 6
     },
     "/pentest/findings/[id]/edit": {
-      "from": "/pentest/campaigns",
+      "from": "/campaigns?kind=test",
       "max": 6
     },
     "/programs/[id]": {
@@ -84,7 +86,7 @@
       "max": 2
     },
     "/remediation/campaigns/[id]": {
-      "from": "/remediation/campaigns",
+      "sample": "/api/v1/remediation/campaigns?per_page=1",
       "max": 6
     },
     "/remediation/tasks/[id]": {
@@ -116,15 +118,11 @@
       "max": 5
     }
   },
-  "$comment_sheetRoutes": "A list with its quick-view sheet open from the link (?task=, ?campaign=): the list, the record and its first rows. The sheet reads its timeline and query only when expanded. Measured 2026-11-22 with E2E_BUDGET_REPORT: tasks 8 (the list's 4 plus the task, its first findings, the owner names and the campaign name), campaigns 7 (the list plus the campaign, its first tasks and the owner names).",
+  "$comment_sheetRoutes": "A list with its quick-view sheet open from the link (?task=): the list, the record and its first rows. The sheet reads its timeline and query only when expanded. Measured 2026-11-22 with E2E_BUDGET_REPORT: tasks 8 (the list's 4 plus the task, its first findings, the owner names and the campaign name).",
   "sheetRoutes": {
     "/remediation/tasks?task=[id]": {
       "sample": "/api/v1/remediation/tasks?per_page=1",
       "max": 8
-    },
-    "/remediation/campaigns?campaign=[id]": {
-      "sample": "/api/v1/remediation/campaigns?per_page=1",
-      "max": 7
     }
   }
 }

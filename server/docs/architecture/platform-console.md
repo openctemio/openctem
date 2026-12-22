@@ -36,7 +36,7 @@ doing, and ends with one Settings entry:
 
 On a settings page the sidebar shows the settings rail instead (sections with
 `rail: 'settings'`), led by "Back to console" (the last console page outside
-the rail, same-origin only): General (Configuration, Keys and trust, Private networks, Legal), Sign-in and
+the rail, same-origin only): General (Configuration, Keys and trust, Private networks, Outbound connections, Legal), Sign-in and
 sign-up (Sign-up, Social login, CAPTCHA, Admin sign-in), Organizations
 (Limits, Two-factor), Scanning (Scan approval, Scan identification, Platform
 scanning), Notifications (E-mail, Alerts), AI (AI provider). The palette lists
@@ -277,6 +277,14 @@ and token exchange), cannot join an organization (409
 `ACCOUNT_CANNOT_JOIN_ORGANIZATION`) and cannot approve a four-eyes request.
 Other administrators may also be members on the main site (one identity);
 only break-glass accounts are console-only.
+
+A new administrator gets a new, dedicated account by default. For a person
+whose only e-mail already has an account, a super admin can instead promote
+that account: the account must have two-step sign-in on and accept with its
+own sign-in and a fresh code, its first console enrolment also asks that
+code, and each of its console sign-ins is announced. It can never be a
+break-glass account. Design and threat model:
+[admin-promotion.md](admin-promotion.md).
 
 ## Security controls
 

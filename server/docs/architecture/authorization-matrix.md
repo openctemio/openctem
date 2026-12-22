@@ -2975,7 +2975,7 @@ from a custom role to deny that one action.
 | Permission | Routes | Old gate |
 |---|---|---|
 | `assets:import` | `POST /assets/import/csv`, `POST /findings/imports` (with `findings:write`) | `assets:write` |
-| `scans:execute` | `POST /scans/{id}/trigger`, `POST /scans/quick`, `POST /assets/{id}/scan` | `scans:write` / `assets:write` |
+| `scans:execute` | `POST /scans/{id}/trigger`, `POST /scans/quick` | `scans:write` / `assets:write` |
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
 | `ai_triage:read` | `GET /findings/{id}/ai-triage*`, `GET /findings/ai-triage/config` | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
@@ -3094,7 +3094,7 @@ accountable for it (`service_owner_id`, the creator), and never signs in.
 | One organization | trigger on `tenant_members`: a service account is a member of its own organization only |
 | Never owner, administrator or full data | trigger on `tenant_members` (label) and on `user_roles` (owner, admin, any full-data role); the role grant guard refuses the same (`ErrServiceAccountRoleCeiling`); a team carrying a full-data role refuses it as it refuses an external member; turning on `has_full_data_access` for a role a service account holds, directly or through a team, is refused (`UpdateRole` and a `BEFORE UPDATE OF has_full_data_access` trigger on `roles`) |
 | Starts with nothing | created with no role: roles come from the role APIs (grant ceiling) and teams; data scope from teams |
-| Acts through keys | keys are minted for it with `POST /api/v1/service-accounts/{id}/api-keys` (`user_id` = the account); each scope must be held by the person minting it, and at request time a key carries only the scopes the account still holds, within its data scope; keys are read-only on the REST API, and no key reaches `/api/v1/service-accounts` |
+| Acts through keys | keys are minted for it with `POST /api/v1/service-accounts/{id}/api-keys` (`user_id` = the account); each scope must be held by the person minting it, and at request time a key carries only the scopes the account still holds, within its data scope; keys are read-only on the REST API, except an import-only key (`access: "import"`, owner or administrator only), which reaches only the finding upload and its result (`api-keys.md`, "Import-only keys"); no key reaches `/api/v1/service-accounts` |
 | Keys outlive their minter? No | the active keys a person minted for service accounts are revoked (audited, `revoked_by` = the acting administrator) when that person is offboarded or leaves, is suspended, is demoted from administrator or owner to member or viewer, or loses `service_accounts:manage` because a custom role was removed from them (and no other role or team gives it back); the demotion revoke commits in the same transaction as the role change, so a failed revoke refuses the change; the access report lists the keys first (`service_account_keys`) and the offboarding result and the audit event count them (`revoked_service_account_keys`) |
 | Removal | `DELETE /api/v1/service-accounts/{id}` removes the account with its roles, team memberships and keys at once |
 

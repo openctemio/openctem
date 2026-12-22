@@ -19,7 +19,7 @@ func TestListCreateFields_PagesAndBothShapes(t *testing.T) {
 		if r.URL.Query().Get("startAt") == "0" {
 			// Data Center shape: "values".
 			_, _ = w.Write([]byte(`{"startAt":0,"maxResults":1,"total":2,"isLast":false,"values":[
-				{"fieldId":"priority","name":"Priority","required":false,"schema":{"type":"priority","system":"priority"},
+				{"fieldId":"priority","name":"Priority","required":true,"hasDefaultValue":true,"defaultValue":{"id":"3","name":"Medium "},"schema":{"type":"priority","system":"priority"},
 				 "allowedValues":[{"id":"1","name":"Highest"},{"id":"2","name":"High"}]}]}`))
 			return
 		}
@@ -36,7 +36,8 @@ func TestListCreateFields_PagesAndBothShapes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || got[0].ID != "priority" || got[0].AllowedValues[1].Name != "High" ||
-		got[1].ID != "customfield_10050" || !got[1].Required || got[1].AllowedValues[0].Name != "Payments" {
+		got[1].ID != "customfield_10050" || !got[1].Required || got[1].AllowedValues[0].Name != "Payments" ||
+		got[0].Default != "Medium" || got[1].Default != "" {
 		t.Fatalf("fields: %+v", got)
 	}
 }

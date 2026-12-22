@@ -307,6 +307,27 @@ func (s *FindingActivityService) RecordIntegrationStatusChange(
 	return err
 }
 
+// RecordTicketIssueDeleted records that the finding's tracker issue was
+// deleted in the tracker and its link kept as deleted (found by the webhook
+// or the daily check). Actor type integration; the finding's status is not
+// changed.
+func (s *FindingActivityService) RecordTicketIssueDeleted(ctx context.Context, tenantID, findingID shared.ID, integration, ref, how string) error {
+	_, err := s.RecordActivity(ctx, RecordActivityInput{
+		TenantID:     tenantID.String(),
+		FindingID:    findingID.String(),
+		ActivityType: string(vulnerability.ActivityUnlinked),
+		ActorType:    string(vulnerability.ActorTypeIntegration),
+		Changes: map[string]any{
+			"ticket_key": ref,
+			"reason":     "issue_deleted",
+			"found_by":   how,
+		},
+		Source:         string(vulnerability.SourceWebhook),
+		SourceMetadata: map[string]any{"integration": integration, "ticket": ref},
+	})
+	return err
+}
+
 // RecordSeverityChange is a convenience method for recording severity changes.
 func (s *FindingActivityService) RecordSeverityChange(
 	ctx context.Context,

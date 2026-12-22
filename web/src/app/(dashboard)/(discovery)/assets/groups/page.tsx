@@ -46,7 +46,9 @@ import {
   SearchX,
   Package,
   MoreHorizontal,
+  Radar,
 } from 'lucide-react'
+import { newScanHref } from '@/lib/context-link'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   ConfirmDialog,
@@ -511,6 +513,15 @@ export default function AssetGroupsPage() {
                 icon: Plus,
                 onClick: () => setAddAssetsGroup(group),
                 permission: Permission.AssetGroupsWrite,
+              },
+              {
+                label: t('assetGroups.action.scan'),
+                icon: Radar,
+                onClick: () =>
+                  router.push(
+                    newScanHref({ groupId: group.id, from: { kind: 'asset_group', id: group.id } })
+                  ),
+                permission: Permission.ScansWrite,
               },
               {
                 label: t('assetGroups.action.manageAssets', 'Manage assets'),

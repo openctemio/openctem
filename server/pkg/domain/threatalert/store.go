@@ -9,6 +9,10 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnevent"
 )
 
+// MaxAssets is how many affected assets one alert holds; an organization
+// with more is planned on the first MaxAssets (confirmed and likely first).
+const MaxAssets = 20000
+
 // QueueItem is one organization and vulnerability waiting to be planned.
 type QueueItem struct {
 	TenantID shared.ID
@@ -54,8 +58,11 @@ type Digest struct {
 	Digest    int
 	Listed    int
 	Resolved  int
-	KEV       int
-	Top       []DigestItem
+	// Fixed counts the resolved alerts closed as fixed (ReasonFixed): the
+	// only closes that are a fix.
+	Fixed int
+	KEV   int
+	Top   []DigestItem
 	// Exploited counts the open alerts whose CVE is in KEV (the baseline
 	// digest's headline).
 	Exploited int
@@ -94,7 +101,8 @@ type PlannerStore interface {
 	// AffectedAssets lists the organization's affected assets: open
 	// findings for the vulnerability (confirmed or likely) and assets
 	// running a product the vulnerability names whose version is unknown
-	// (possible).
+	// (possible), confirmed and likely first, at most MaxAssets+1 (one more
+	// says the list is longer).
 	AffectedAssets(ctx context.Context, tenantID shared.ID, vulnID string) ([]Asset, error)
 	// PlannedAssets lists the assets the alert held when it was last
 	// planned (id, name and match kind), so the planner can tell a new host
@@ -109,6 +117,20 @@ type PlannerStore interface {
 	// it has not changed since (its updated_at); otherwise ErrStale, so a
 	// triage decision made meanwhile is never overwritten.
 	SaveAlert(ctx context.Context, a *Alert, assets []Asset) error
+	// ResolveAlert closes an open alert that no longer affects any host,
+	// with a.StateReason, and marks it for the digest. The hosts it held
+	// stay (what it affected is never lost). Like SaveAlert it applies only
+	// to the version read (a.UpdatedAt); otherwise ErrStale.
+	ResolveAlert(ctx context.Context, a *Alert) error
+	// HostCloseReasons says why each host the alert held left it, as reason
+	// (CloseReasons) -> hosts, from the hosts' state and their findings'
+	// closure.
+	HostCloseReasons(ctx context.Context, tenantID, alertID shared.ID) (map[string]int, error)
+	// ReconcileDue queues every open alert of up to limit organizations
+	// whose alerts were last re-planned before due (or never), marks them
+	// re-planned at at, and reports how many organizations and alerts.
+	// Platform-wide: the planner's periodic re-plan.
+	ReconcileDue(ctx context.Context, due, at time.Time, limit int) (tenants, queued int, err error)
 	// CardsGrouping maps each of the vulnerability ids that a reviewed
 	// advisory card groups to that card's id (the alert key).
 	CardsGrouping(ctx context.Context, vulnIDs []string) (map[string]string, error)

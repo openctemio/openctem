@@ -112,7 +112,7 @@ export function IdentityProvidersPanel({
       tenant_identifier: '',
       allowed_domains: '',
       auto_provision: true,
-      default_role: 'member',
+      default_role: 'viewer',
       is_active: true,
     }
   }

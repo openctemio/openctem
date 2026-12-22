@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ingestqueue"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
 	threatalertapp "github.com/openctemio/openctem/server/internal/app/threatalert"
+	"github.com/openctemio/openctem/server/internal/app/threatresponse"
 
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
@@ -54,6 +55,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/leakedsecretpolicy"
 	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
+	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
 	"github.com/openctemio/openctem/server/internal/app/sensorgrant"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
@@ -94,6 +96,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/actscope"
 	"github.com/openctemio/openctem/server/internal/app/assetdiscovery"
 	assetfreshnessapp "github.com/openctemio/openctem/server/internal/app/assetfreshness"
+	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/internal/app/attack"
 	"github.com/openctemio/openctem/server/internal/app/auth/domainverify"
 	bountyprogramapp "github.com/openctemio/openctem/server/internal/app/bountyprogram"
@@ -433,6 +436,26 @@ func membershipAdminLookup(tenants tenant.Repository) datascope.AdminLookup {
 // member who does not belong to the tenant (the DB FK only checks users.id, not
 // tenant membership — a cross-tenant IDOR without this guard). Fails closed:
 // unparseable IDs, a missing membership, or a lookup error all report "not a member".
+// pentestRiskAcceptanceAdapter records a pentest risk acceptance in the
+// finding service's exception record (the finding service checks the
+// campaign role again and evaluates the approval policy).
+type pentestRiskAcceptanceAdapter struct{ findings *finding.VulnerabilityService }
+
+func (a pentestRiskAcceptanceAdapter) RequestPentestRiskAcceptance(ctx context.Context, in compliance.RiskAcceptanceInput) (*vulnerability.Approval, error) {
+	return a.findings.RequestApproval(ctx, finding.RequestApprovalInput{
+		TenantID:            in.TenantID,
+		FindingID:           in.FindingID,
+		RequestedStatus:     string(vulnerability.FindingStatusAccepted),
+		Justification:       in.Justification,
+		RequestedBy:         in.RequestedBy,
+		ExpiresAt:           in.ExpiresAt,
+		ClosureReason:       in.ClosureReason,
+		CanApprove:          in.CanApprove,
+		ViaPentestCampaign:  true,
+		PentestActorIsAdmin: in.ActorIsAdmin,
+	})
+}
+
 type pentestTenantMemberAdapter struct{ tenants tenant.Repository }
 
 func (a pentestTenantMemberAdapter) IsTenantMember(ctx context.Context, tenantID, userID string) bool {
@@ -747,6 +770,8 @@ type Services struct {
 	ThreatAlertPlanner *threatalertapp.Planner
 	// ThreatAlerts is the emerging-threat alert API.
 	ThreatAlerts *threatalertapp.Service
+	// ThreatResponse starts the remediation response to an alert.
+	ThreatResponse *threatresponse.Service
 	// VersionCheck is the release feed check (RFC-105); never nil with a database.
 	VersionCheck *versioncheck.Service
 	CertMonitor  *certmonitorapp.Service
@@ -1107,6 +1132,9 @@ type Services struct {
 	LeakedSecretPolicy *leakedsecretpolicy.Service
 	// PrivateDestinations: the console's private ranges for outbound requests.
 	PrivateDestinations *privatedestinations.Service
+	// OutboundProxy: the console's outbound routes (direct or through a
+	// proxy, per destination type).
+	OutboundProxy *outboundproxy.Service
 	// VulnFeedSources is where the vulnerability feed is fetched from (the
 	// console setting over the environment); nil without the settings store.
 	VulnFeedSources *vulnfeedsources.Service
@@ -1125,6 +1153,8 @@ type Services struct {
 	ScanGovernance *scangovapp.Service
 	// The request-access queue (sign-up closed, requests allowed).
 	AccessRequest *accessrequestapp.Service
+	// AssistantConversations is each person's assistant conversations.
+	AssistantConversations *assistantapp.ConversationService
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
 	// Plans and limits.
@@ -1277,6 +1307,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.PrivateDestinations.SetSignupOpen(cfg.Auth.SignupMode == config.SignupModeOpen)
 		// Every replica applies the console ranges now and keeps them current.
 		s.PrivateDestinations.Start(context.Background())
+		s.OutboundProxy = outboundproxy.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder, log)
+		// Every replica applies the saved routes now and keeps them current.
+		s.OutboundProxy.Start(context.Background())
 	}
 	s.initVulnFeedSources(cfg, repos, log)
 	s.IdleWorkspaces = lifecycleapp.NewService(repos.IdleLifecycle, s.Audit, repos.AdminAuditLog, repos.Admin, nil, log)
@@ -1397,6 +1430,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Scope.SetCoverage(scopeCoverage, s.DataScope)
 	s.Scope.SetCITrustLinks(postgres.NewScopeCITrustLinkRepository(&postgres.DB{DB: deps.DB})) // CI trusts manage repository entries
 	s.Scope.SetExclusionMatches(scopeCoverage)                                                 // bulk exclusion preview (research/124)
+	s.Scope.SetEntryImpact(scopeCoverage)                                                      // bulk entry change preview
 	// The Scope page's provider addresses card (research/531): decisions,
 	// the move out of scope, the person-confirmed addresses.
 	s.Scope.SetProviderAddresses(postgres.NewScopeProviderRepository(&postgres.DB{DB: deps.DB}))
@@ -1883,6 +1917,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.PentestReport, log,
 	)
 	s.Pentest.SetAssetRefChecker(s.DataScope)
+	// A lead or reviewer accepting a risk goes through the exception record.
+	s.Pentest.SetRiskAcceptanceRequester(pentestRiskAcceptanceAdapter{findings: s.Vulnerability})
 	s.Pentest.SetCampaignMemberRepository(repos.PentestCampaignMember)
 	s.Pentest.SetCampaignGroupGrantRepository(repos.PentestCampaignGroups)
 	s.Pentest.SetCampaignSignoffRepository(repos.PentestSignoff)
@@ -2184,6 +2220,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		s.AssistantConversations = assistantapp.NewConversationService(repos.AIAssistant, s.Audit, log)
 		if s.Tenant != nil {
 			s.TenantAI.SetLooseningNotifier(s.Tenant)
 		}
@@ -2264,6 +2301,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// During an encryption-key rotation, keys hashed under the old key
 	// (APP_ENCRYPTION_KEY_PREVIOUS) keep authenticating.
 	s.APIKey.SetLegacyPeppers(cfg.Encryption.PreviousKeys...)
+	// An import-only key's asset group limit must be a group of its tenant.
+	if repos.AssetGroup != nil {
+		s.APIKey.SetImportGroupChecker(repos.AssetGroup.GroupInTenant)
+	}
 
 	// SCIM 2.0 provisioning (RFC-009): per-tenant bearer token + user lifecycle.
 	repos.ScimToken.SetKeyPepperID(crypto.PepperID(cfg.Encryption.Key))
@@ -2301,10 +2342,17 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetAssetRouteResolver(assetRoutes)
 	// Inbound status changes are recorded with the integration as the actor.
 	s.JiraSync.SetActivityRecorder(s.FindingActivity)
+	// Comments (when the project's profile imports them) and status changes
+	// of a linked issue are copied into its findings' timelines.
+	if deps.DB != nil {
+		s.JiraSync.SetTrackerHistoryStore(postgres.NewTrackerHistoryRepository(&postgres.DB{DB: deps.DB}))
+	}
 	// Inbound status changes go through the finding service rules (transition
 	// map, gates, "mark fixed" with proof of fix) for every finding linked to
 	// the issue; refusals are commented back once per window (all replicas).
 	s.JiraSync.SetInboundApplier(ticketbridge.Jira{Vuln: s.Vulnerability})
+	// Sync actions of its own (a note for a status with no rule) are audited.
+	s.JiraSync.SetAuditor(s.Audit)
 	s.JiraSync.SetWorkItemFindingLister(repos.Finding)
 	if deps.RedisClient != nil {
 		s.JiraSync.SetRefusalCommentGuard(redis.NewWebhookDeliveryStore(deps.RedisClient))
@@ -2760,13 +2808,15 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		ingBranch = postgres.NewBranchRepository(deps.IngestDB)
 	}
 	// Tags that rules read (team access, scan approval, scan windows,
-	// assignment) are changed only by people holding the rule's permission,
-	// and never by an import.
+	// assignment, and the rules of asset groups teams or scans use) are
+	// changed only by people holding the rule's permission, and never by an
+	// import.
 	s.TagGovernor = taggov.NewGovernor(15*time.Second,
 		taggov.ScopeRuleSource(repos.AccessControl),
 		taggov.AssignmentRuleSource(repos.AccessControl),
 		taggov.ScanWindowSource(repos.ScanWindowPolicy),
 		taggov.ApprovalRuleSource(s.Tenant),
+		taggov.AssetGroupRuleSource(repos.AssetGroup),
 	)
 	s.Ingest = ingest.NewService(ingAsset, ingFinding, ingVuln, ingComp, repos.Sensor, ingBranch, repos.Tenant, repos.Audit, log)
 	s.Ingest.SetTagGovernor(s.TagGovernor)
@@ -2774,7 +2824,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// closes a finding.
 	if s.TenableSC != nil {
 		s.Ingest.SetRotationRepositoryReader(s.TenableSC)
+		// Its findings close only by per-host evidence; a settled sync
+		// re-evaluates its mitigated rows once its host checks are in.
+		s.TenableSC.SetMitigatedReevaluator(s.Ingest)
 	}
+	s.Ingest.SetVAEvidenceStore(repos.VAEvidence)
 	// One notice about held critical findings (a held finding sends no
 	// new-finding message until it is checked).
 	s.Ingest.SetHeldNoticeOutbox(s.Outbox)
@@ -2886,6 +2940,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.ThreatAlertPlanner = threatalertapp.NewPlanner(repos.ThreatAlert, repos.Tenant, log)
 		s.VulnMatch.SetAlertQueue(s.ThreatAlertPlanner)
 		s.ThreatAlerts = threatalertapp.NewService(repos.ThreatAlert, s.Audit, log)
+		// "Start response": a campaign with one task per owner, or one
+		// task, through the campaign and task services.
+		if s.RemediationTask != nil && s.RemediationCampaign != nil && repos.ThreatAlertResponse != nil {
+			s.ThreatResponse = threatresponse.NewService(s.ThreatAlerts, repos.ThreatAlertResponse, s.RemediationTask, s.RemediationCampaign, log)
+			s.ThreatResponse.SetJoiner(repos.RemediationSuggestion)
+			s.ThreatResponse.SetAuditLogger(s.Audit)
+		}
 	}
 	s.Ingest.SetSoftwareChangeSink(s.VulnMatch)
 	s.SBOMImport.SetSoftwareChangeSink(s.VulnMatch)                  // An imported SBOM is matched in minutes
@@ -3365,6 +3426,16 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// — closes the resolve→verification automation loop the old inline TODO left
 	// open. Best-effort/async inside the dispatcher.
 	s.Vulnerability.SetWorkflowStatusDispatch(s.WorkflowDispatcher.DispatchFindingStatusChanged)
+	// A finding held until it reaches its tracker policy's create-from status
+	// gets its issue right after the status change, not at the next release
+	// job run.
+	if s.TicketPolicy != nil {
+		if s.Module != nil {
+			// Skip tenants that turned the integrations module off.
+			s.TicketPolicy.SetModuleChecker(s.Module)
+		}
+		s.Vulnerability.SetTicketStatusRelease(s.TicketPolicy.ReleaseWaitingAsync)
+	}
 
 	// Wire AI-triage completion/failure into the same workflow dispatcher so
 	// automation rules can trigger on triage verdicts. The SetWorkflowDispatcher
@@ -3731,6 +3802,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	// Wire in-app notification service to pentest service
 	s.Pentest.SetUserNotificationService(s.Notification)
+
+	// A Jira issue deleted in the tracker: timeline entry and a notice to the
+	// finding's assignee (the finding itself is never changed).
+	if s.JiraSync != nil {
+		s.JiraSync.SetIssueDeletedNotices(s.FindingActivity, s.Notification)
+	}
 
 	// The content catalog tells owners and administrators when install
 	// approval is being switched off (RFC-099).
@@ -4113,10 +4190,14 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 
 	// SAML 2.0 SP (RFC-009 9d/9e): reuses SSO's session/provisioning tail.
 	s.SAML = auth.NewSAMLService(repos.SAMLProvider, repos.Tenant, s.SSO, log)
+	// The sign-in page lists the organization's SAML connection, and
+	// Require SSO counts it as a usable path.
+	s.SSO.SetSAMLLookup(s.SAML)
 	// Each assertion is accepted once across every replica; without Redis the
 	// IDs are kept in process (single replica only).
 	if redisClient != nil {
 		s.SAML.SetReplayStore(redisClient)
+		s.SAML.SetTestStore(samlTestRedisStore{c: redisClient})
 	} else {
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}
@@ -4188,6 +4269,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 			workflowPermissionReader{roles: repos.Role},
 		}, s.Notification)
 		s.RemediationTask.SetModuleGuard(s.Module)
+	}
+	if s.ThreatResponse != nil && s.Module != nil {
+		s.ThreatResponse.SetModuleGuard(s.Module)
 	}
 
 	// Scope entries: settings, the approval count and the widening notice to
@@ -4638,4 +4722,27 @@ func (r rolePermissionSource) GetPermissionsWithFallback(ctx context.Context, te
 		return nil, err
 	}
 	return r.roles.GetUserPermissions(ctx, tid, uid)
+}
+
+// samlTestRedisStore keeps SAML sign-in test records in Redis, so a test
+// started on one replica finishes on any other.
+type samlTestRedisStore struct{ c *redis.Client }
+
+func (s samlTestRedisStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	return s.c.Set(ctx, key, value, ttl)
+}
+
+func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, error) {
+	v, err := s.c.Get(ctx, key)
+	if errors.Is(err, redis.ErrKeyNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return v, true, nil
+}
+
+func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
+	return s.c.GetDel(ctx, key)
 }

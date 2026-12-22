@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
@@ -22,6 +23,9 @@ type AttentionCount struct {
 	Capped bool
 }
 
+// NotSeenLatelyID keys the "Not seen lately" figure in AttentionAssetCounts.
+const NotSeenLatelyID = "not_seen_lately"
+
 // AttentionAssetCounts counts each asset reason (assetlist.AttentionReasons)
 // for the caller, keyed by reason id, in one read transaction.
 func (s *AssetService) AttentionAssetCounts(ctx context.Context, c ListCaller, scanned bool) (map[string]AttentionCount, error) {
@@ -29,8 +33,12 @@ func (s *AssetService) AttentionAssetCounts(ctx context.Context, c ListCaller, s
 	if !ok {
 		return nil, ErrListUnavailable
 	}
-	wheres := make([]*filterspec.Where, len(assetlist.AttentionReasons))
-	for i, r := range assetlist.AttentionReasons {
+	// The reasons, then the "Not seen lately" health figure (counted the
+	// same way, as the inventory filter it opens).
+	reasons := append(slices.Clone(assetlist.AttentionReasons),
+		assetlist.AttentionReason{ID: NotSeenLatelyID, Params: assetlist.NotSeenLatelyParams})
+	wheres := make([]*filterspec.Where, len(reasons))
+	for i, r := range reasons {
 		q, err := url.ParseQuery(r.Params)
 		if err != nil {
 			return nil, fmt.Errorf("attention reason %s: %w", r.ID, err)
@@ -48,7 +56,7 @@ func (s *AssetService) AttentionAssetCounts(ctx context.Context, c ListCaller, s
 		return nil, err
 	}
 	out := make(map[string]AttentionCount, len(counts))
-	for i, r := range assetlist.AttentionReasons {
+	for i, r := range reasons {
 		out[r.ID] = AttentionCount{Count: counts[i].Total, Capped: counts[i].Capped}
 	}
 	return out, nil

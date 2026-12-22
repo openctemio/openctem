@@ -85,9 +85,10 @@ export function UntrustedTextBlock({
   return (
     <div className={cn('min-w-0', className)} data-slot="untrusted-text">
       {caption && <p className="mb-1 text-xs font-medium text-muted-foreground">{caption}</p>}
-      {/* As wide as its longest line, up to the column: a five-line snippet
-          is not stretched across a wide page. */}
-      <div className="relative w-fit max-w-full min-w-[min(100%,20rem)]">
+      {/* As wide as its column, like every other block on the page: a short
+          snippet sized to its text left a small box at the start of a wide
+          column with an empty band beside it (owner report 2026-12-21). */}
+      <div className="relative w-full min-w-0">
         <pre
           aria-label={label}
           data-testid="untrusted-text-block"

@@ -211,7 +211,7 @@ export function ScopeExclusionsTable({
       out.push({
         label: t('scope.existing.openApprovals', 'Open approvals'),
         icon: Inbox,
-        onClick: () => router.push('/scope?tab=approvals'),
+        onClick: () => router.push('/scope?view=waiting'),
       })
     } else if (x.status === 'pending') {
       out.push({

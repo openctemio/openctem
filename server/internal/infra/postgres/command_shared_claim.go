@@ -395,6 +395,7 @@ func (r *CommandRepository) ClaimManyShared(ctx context.Context, sensorID shared
 			FOR UPDATE SKIP LOCKED
 		)
 		  AND c.status = 'pending' AND c.is_platform_job = TRUE
+		  AND c.id = ANY($3::uuid[])
 		RETURNING c.id`, []any{sensorID.String(), pq.Array(capabilities), pq.Array(keep), r.leaseSeconds()}, len(keep))
 	if err != nil {
 		return nil, err

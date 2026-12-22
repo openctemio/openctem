@@ -2,7 +2,14 @@ import { ATTRIBUTION_FILTER_VALUES, type InventoryFilters } from '../../lib/inve
 
 /** The asset reasons of Needs attention. */
 export type AttentionReason =
-  'validate_primary' | 'decide_monitoring' | 'no_owner' | 'context' | 'unscanned'
+  | 'validate_primary'
+  | 'decide_monitoring'
+  | 'no_owner'
+  | 'context'
+  | 'unscanned'
+  | 'missing_details'
+  | 'missing_link'
+  | 'owner_not_confirmed'
 
 /**
  * The monitoring states that wait for a person: a name awaiting review, or a
@@ -21,4 +28,7 @@ export const ATTENTION_FILTERS: Record<AttentionReason, InventoryFilters> = {
   no_owner: { hasOwner: false },
   context: { criticalities: ['none'] },
   unscanned: { coverage: 'uncovered' },
+  missing_details: { health: 'missing_details' },
+  missing_link: { health: 'missing_link' },
+  owner_not_confirmed: { ownerConfirmation: 'open' },
 }

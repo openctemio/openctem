@@ -11,7 +11,6 @@ export {
   useCreateRepository,
   useUpdateRepository,
   useDeleteRepository,
-  useTriggerRepositoryScan,
   useSyncRepository,
   useUpdateBranchConfig,
   useActivateRepository,

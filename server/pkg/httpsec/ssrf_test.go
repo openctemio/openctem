@@ -231,7 +231,7 @@ func TestValidateHost(t *testing.T) {
 // response-header wait.
 func TestSafeHTTPClientWithHeaderTimeout(t *testing.T) {
 	c := SafeHTTPClientWithHeaderTimeout(60*time.Second, 50*time.Second)
-	tr, ok := c.Transport.(*http.Transport)
+	tr, ok := baseOf(c)
 	if !ok || tr.ResponseHeaderTimeout != 50*time.Second || c.Timeout != 60*time.Second {
 		t.Fatalf("client = %+v", c)
 	}
@@ -239,7 +239,7 @@ func TestSafeHTTPClientWithHeaderTimeout(t *testing.T) {
 	if _, err := c.Do(req); err == nil || !strings.Contains(err.Error(), "ssrf guard") {
 		t.Fatalf("localhost not refused: %v", err)
 	}
-	if d := SafeHTTPClientWithHeaderTimeout(time.Second, 0).Transport.(*http.Transport).ResponseHeaderTimeout; d != 15*time.Second {
+	if d := mustBase(t, SafeHTTPClientWithHeaderTimeout(time.Second, 0)).ResponseHeaderTimeout; d != 15*time.Second {
 		t.Fatalf("default header timeout lost: %s", d)
 	}
 }

@@ -153,6 +153,16 @@ const coreSidebarData: SidebarData = {
           permission: Permission.FindingsRead,
           module: 'findings',
         },
+        {
+          // Campaigns of every kind (Test and Fix) in one list. Each kind has
+          // its own read permission and module; the page and the API show only
+          // the kinds the person may read, so the row needs either permission.
+          title: 'Campaigns',
+          url: '/campaigns',
+          icon: ClipboardList,
+          permission: [Permission.PentestCampaignsRead, Permission.RemediationRead],
+          keywords: ['pentest', 'remediation', 'red team', 'bug bounty'],
+        },
       ],
     },
 
@@ -299,9 +309,6 @@ const coreSidebarData: SidebarData = {
           url: '/assets',
           icon: Container,
           sections: ASSETS_SECTION_TABS,
-          // The inventory's lenses (All assets, External surface, ...) with
-          // counts, listed under this row while the inventory is open.
-          quickViews: 'assets',
         },
         // /assets opens on the full, filterable list; the category cards are a
         // view switch on the same page (?view=categories). Every asset type is a
@@ -464,13 +471,6 @@ const coreSidebarData: SidebarData = {
           url: '/validation',
           icon: LayoutDashboard,
           permission: Permission.FindingsRead,
-        },
-        {
-          title: 'Pentest campaigns',
-          url: '/pentest/campaigns',
-          icon: ClipboardList,
-          permission: Permission.PentestCampaignsRead,
-          module: 'pentest',
         },
         {
           title: 'Attack simulation',

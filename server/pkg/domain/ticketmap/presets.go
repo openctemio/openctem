@@ -29,6 +29,22 @@ var (
 	schemaAssignee = FieldSchema{Type: "user", System: "assignee"}
 )
 
+// Description templates of the presets. Every path is allowed at the
+// summary data level, so they are also what a required Description is
+// filled with when the data level blocks the full description.
+const (
+	findingDescriptionTemplate = "Asset: {{ finding.asset_name | default:\"-\" }}\nLocation: {{ finding.location | default:\"-\" }}\nCVE: {{ finding.cve_ids | join:\", \" | default:\"-\" }}\nSLA due: {{ finding.sla_deadline | date | default:\"-\" }}\n\nFix: {{ finding.fix_guidance | default:\"see the finding\" }}\n\nOpen in OpenCTEM: {{ finding.url }}"
+	taskDescriptionTemplate    = "Remediation task with {{ task.finding_count }} findings: {{ task.url }}"
+)
+
+// DescriptionTemplate is the description template of an object kind.
+func DescriptionTemplate(kind ObjectKind) string {
+	if kind == ObjectTask {
+		return taskDescriptionTemplate
+	}
+	return findingDescriptionTemplate
+}
+
 func severityPriorityMap() Transform {
 	return Transform{Kind: TransformValueMap, Map: map[string]string{
 		"critical": "Highest", "high": "High", "medium": "Medium", "low": "Low", "info": "Lowest",
@@ -42,7 +58,7 @@ func Presets(kind ObjectKind) []Preset {
 		return []Preset{
 			{ID: "security_task", ObjectKind: ObjectTask, Description: "Remediation task in a delivery project: findings table, priority, due date, owner.",
 				Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
-					{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "{{ task.title | truncate:240 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
+					{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "{{ task.title | truncate:240 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 					{ID: "description", Source: Source{Kind: SourceAttr, Attr: "task.findings_table"}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 					{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "task.priority"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways,
 						Transform: Transform{Kind: TransformValueMap, Map: map[string]string{"critical": "Highest", "high": "High", "medium": "Medium", "low": "Low"}, Default: "Medium"}},
@@ -52,16 +68,16 @@ func Presets(kind ObjectKind) []Preset {
 				}}},
 			{ID: "minimal", ObjectKind: ObjectTask, Description: "Title and a link back only.",
 				Spec: Spec{Minimization: MinTitleOnly, Fields: []Row{
-					{ID: "summary", Source: Source{Kind: SourceAttr, Attr: "task.title"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
-					{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Remediation task with {{ task.finding_count }} findings: {{ task.url }}"}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
+					{ID: "summary", Source: Source{Kind: SourceAttr, Attr: taskTitleAttr}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
+					{ID: "description", Source: Source{Kind: SourceTemplate, Template: taskDescriptionTemplate}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 				}}},
 		}
 	}
 	return []Preset{
 		{ID: "security_bug", ObjectKind: ObjectFinding, Description: "Security bug in a software project: severity as priority, CVEs as labels, SLA as due date.",
 			Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
-				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity | upper }}] {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
-				{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Asset: {{ finding.asset_name | default:\"-\" }}\nLocation: {{ finding.location | default:\"-\" }}\nCVE: {{ finding.cve_ids | join:\", \" | default:\"-\" }}\nSLA due: {{ finding.sla_deadline | date | default:\"-\" }}\n\nFix: {{ finding.fix_guidance | default:\"see the finding\" }}\n\nOpen in OpenCTEM: {{ finding.url }}"},
+				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity | upper }}] {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
+				{ID: "description", Source: Source{Kind: SourceTemplate, Template: findingDescriptionTemplate},
 					Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "finding.severity"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: severityPriorityMap()},
 				{ID: "labels", Source: Source{Kind: SourceAttr, Attr: "finding.cve_ids"}, Target: Target{FieldID: "labels", Name: "Labels", Schema: schemaLabels}, Direction: DirOut, Sync: SyncAlways, Transform: Transform{Kind: TransformList}},
@@ -70,14 +86,14 @@ func Presets(kind ObjectKind) []Preset {
 			}}},
 		{ID: "service_desk_incident", ObjectKind: ObjectFinding, Description: "Incident in a service-desk project for a SOC hand-off: urgent findings, minimal technical text.",
 			Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
-				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "Security exposure: {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
+				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "Security exposure: {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Severity: {{ finding.severity }} ({{ finding.priority_class | default:\"unprioritized\" }})\nKnown exploited: {{ finding.is_kev }}\nAsset: {{ finding.asset_name | default:\"-\" }}\nDetails: {{ finding.url }}"},
 					Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "finding.severity"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: severityPriorityMap()},
 			}}},
 		{ID: "minimal", ObjectKind: ObjectFinding, Description: "Title, severity and a link back only.",
 			Spec: Spec{Minimization: MinTitleOnly, Fields: []Row{
-				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity }}] {{ finding.title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: "Summary", Schema: schemaString}, Direction: DirOut, Sync: SyncAlways},
+				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity }}] {{ finding.title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Open in OpenCTEM: {{ finding.url }}"}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncCreate},
 			}}},
 	}
@@ -96,11 +112,34 @@ func PresetByID(kind ObjectKind, id string) (Preset, bool) {
 // AutoMapStatus proposes a status map for a workflow from status categories
 // and common names. The admin reviews it before publishing.
 func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
+	// meaningOf is what a done status's name means ("" when unclear).
+	meaningOf := func(s WorkflowStatus) Intent {
+		i, _ := DoneMeaning(s.Name)
+		return i
+	}
 	pick := func(cat string, prefer ...string) (WorkflowStatus, bool) {
 		var cands []WorkflowStatus
 		for _, s := range wf.Statuses {
+			// A done status that means false positive, accepted risk or
+			// duplicate is never where a fix goes.
+			if cat == CategoryDone && meaningOf(s) != "" && meaningOf(s) != IntentFixClaim {
+				continue
+			}
 			if s.Category == cat {
 				cands = append(cands, s)
+			}
+		}
+		if cat == CategoryDone {
+			// A name that clearly means fixed beats an unclear one
+			// ("Fixed" over "Closed").
+			var fixed []WorkflowStatus
+			for _, c := range cands {
+				if meaningOf(c) == IntentFixClaim {
+					fixed = append(fixed, c)
+				}
+			}
+			if len(fixed) > 0 {
+				cands = fixed
 			}
 		}
 		for _, p := range prefer {
@@ -118,6 +157,15 @@ func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
 	}
 	m := StatusMap{Outbound: map[string]StatusTarget{}, VerifyingLabel: "openctem:verifying", SLABreachLabel: "openctem:sla-breached", Regression: RegressionNewIssue}
 	todo, okTodo := pick(CategoryNew, "To Do", "Open", "Backlog")
+	// doneMeaning is the first done status whose name means intent.
+	doneMeaning := func(intent Intent) (WorkflowStatus, bool) {
+		for _, s := range wf.Statuses {
+			if s.Category == CategoryDone && meaningOf(s) == intent {
+				return s, true
+			}
+		}
+		return WorkflowStatus{}, false
+	}
 	prog, okProg := pick(CategoryIndeterminate, "In Progress")
 	done, okDone := pick(CategoryDone, "Done", "Closed", "Resolved")
 	target := func(s WorkflowStatus, res string) StatusTarget {
@@ -151,6 +199,14 @@ func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
 				m.Outbound[StateFalsePositive] = target(done, wontDo)
 			}
 		}
+		// A status of its own (False Positive, Risk Accepted) wins over
+		// the generic done status with a resolution.
+		if s, ok := doneMeaning(IntentRequestFP); ok {
+			m.Outbound[StateFalsePositive] = target(s, "")
+		}
+		if s, ok := doneMeaning(IntentRequestAccept); ok {
+			m.Outbound[StateAccepted] = target(s, "")
+		}
 	}
 	// Inbound: resolution-specific rules first, then categories.
 	if wontDo != "" {
@@ -167,8 +223,20 @@ func AutoMapStatus(kind ObjectKind, wf Workflow) StatusMap {
 			m.Inbound = append(m.Inbound, InboundRule{StatusID: s.ID, Intent: IntentReopen})
 		}
 	}
+	// Done statuses are mapped one by one, by status id: only a name that
+	// clearly means fixed claims a fix; False Positive, Risk Accepted and a
+	// duplicate close ask for their own review. A done status whose name is
+	// unclear gets no rule: moving an issue there changes nothing and leaves
+	// a note, and the Check asks the admin to decide.
+	for _, s := range wf.Statuses {
+		if s.Category != CategoryDone {
+			continue
+		}
+		if i := meaningOf(s); i != "" {
+			m.Inbound = append(m.Inbound, InboundRule{StatusID: s.ID, Intent: i})
+		}
+	}
 	m.Inbound = append(m.Inbound,
-		InboundRule{Category: CategoryDone, Intent: IntentFixClaim},
 		InboundRule{Category: CategoryIndeterminate, Intent: IntentInProgress},
 		InboundRule{Category: CategoryNew, Intent: IntentIgnore},
 	)

@@ -9,6 +9,7 @@
  * scope service, the Zones page, the host): the checklist only points.
  */
 
+import { fromValue, hrefWith } from '@/lib/context-link'
 import { useState } from 'react'
 import {
   AlertTriangle,
@@ -199,7 +200,15 @@ function ReadinessFixAction({
     case 'add_zone':
       return (
         <Button asChild variant="outline" size="sm">
-          <Link href="/sensors?tab=zones">{t('sensors.readiness.fix.add_zone')}</Link>
+          <Link
+            href={hrefWith('/sensors', {
+              tab: 'zones',
+              new: 'zone',
+              from: fromValue('sensor', sensorId),
+            })}
+          >
+            {t('sensors.readiness.fix.add_zone')}
+          </Link>
         </Button>
       )
     case 'enable_private':

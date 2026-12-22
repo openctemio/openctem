@@ -96,6 +96,12 @@ vi.mock('../api/use-ticket-mapping-api', () => ({
 
 import { MappingEditor } from '../components/mapping-editor'
 
+/** Picks an item of the editor's "More actions" menu. */
+async function fromMenu(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(screen.getByRole('button', { name: /^More actions for/ }))
+  await user.click(await screen.findByText(label))
+}
+
 describe('MappingEditor confirmations', () => {
   beforeEach(() => {
     api.dryRun = false
@@ -118,10 +124,10 @@ describe('MappingEditor confirmations', () => {
     api.dryRun = true
     const user = userEvent.setup()
     render(<MappingEditor id="mp1" />)
-    await user.click(screen.getByRole('switch'))
+    await fromMenu(user, 'Dry run: built-in fields are used, this mapping is only logged')
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Turn off dry run for "Security tasks"?')
-    expect(dialog).toHaveTextContent('writes to Jira')
+    expect(dialog).toHaveTextContent("with this mapping's fields instead of the built-in ones")
     expect(api.setDryRun).not.toHaveBeenCalled()
     await user.click(within(dialog).getByRole('button', { name: 'Turn off dry run' }))
     await waitFor(() => expect(api.setDryRun).toHaveBeenCalledWith('mp1', false))
@@ -131,7 +137,7 @@ describe('MappingEditor confirmations', () => {
     api.dryRun = true
     const user = userEvent.setup()
     render(<MappingEditor id="mp1" />)
-    await user.click(screen.getByRole('switch'))
+    await fromMenu(user, 'Dry run: built-in fields are used, this mapping is only logged')
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(api.setDryRun).not.toHaveBeenCalled()
   })
@@ -140,7 +146,7 @@ describe('MappingEditor confirmations', () => {
     api.dryRun = false
     const user = userEvent.setup()
     render(<MappingEditor id="mp1" />)
-    await user.click(screen.getByRole('switch'))
+    await fromMenu(user, 'Dry run: built-in fields are used, this mapping is only logged')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await waitFor(() => expect(api.setDryRun).toHaveBeenCalledWith('mp1', true))
   })
@@ -148,7 +154,7 @@ describe('MappingEditor confirmations', () => {
   it('deleting the mapping needs its name', async () => {
     const user = userEvent.setup()
     render(<MappingEditor id="mp1" />)
-    await user.click(screen.getByRole('button', { name: /^Delete$/ }))
+    await fromMenu(user, 'Delete')
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Delete the mapping "Security tasks"?')
     const confirm = within(dialog).getByRole('button', { name: 'Delete mapping' })

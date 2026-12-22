@@ -58,13 +58,15 @@ type SAMLService struct {
 	expiry samlCertExpiryNotifier
 	// metadataFetcher reads IdP metadata URLs (nil: the SSRF-guarded default).
 	metadataFetcher *idpMetadataFetcher
+	// tests keeps the short-lived sign-in test records (Redis in production).
+	tests SAMLTestStore
 }
 
 // NewSAMLService wires the service. sso supplies the shared session/provisioning
 // tail (CompleteFederatedLogin).
 func NewSAMLService(repo samldom.Repository, tenantRepo tenantdom.Repository, sso *SSOService, log *logger.Logger) *SAMLService {
 	return &SAMLService{repo: repo, tenantRepo: tenantRepo, sso: sso, logger: log.With("service", "saml"),
-		replay: newMemorySAMLReplayStore()}
+		replay: newMemorySAMLReplayStore(), tests: newMemorySAMLTestStore()}
 }
 
 // SAMLConfigInput is an admin create/update of a tenant's SAML config.
@@ -76,6 +78,23 @@ type SAMLConfigInput struct {
 	DefaultRole    string
 	AutoProvision  bool
 	Enabled        bool
+}
+
+// ActiveSAMLConnection implements SAMLConnectionLookup: the tenant's connection
+// address key when it is enabled and has the IdP entity id, SSO URL and
+// certificate every sign-in needs. Disabled or incomplete: ok is false.
+func (s *SAMLService) ActiveSAMLConnection(ctx context.Context, tenantID shared.ID) (string, bool, error) {
+	p, err := s.repo.GetByTenant(ctx, tenantID)
+	if err != nil {
+		if errors.Is(err, samldom.ErrNotFound) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	if !p.Enabled() || p.IDPEntityID() == "" || p.IDPSSOURL() == "" || p.IDPCertificate() == "" {
+		return "", false, nil
+	}
+	return p.PathKey(), true, nil
 }
 
 // GetConfig returns the tenant's SAML config (samldom.ErrNotFound when absent).
