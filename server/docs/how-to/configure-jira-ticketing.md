@@ -47,16 +47,27 @@ Open **Configure** on the connected card:
 - **Ticket defaults & mapping:** default priority and a **Severity → Jira
   priority** grid (defaults: critical→Highest, high→High, medium→Medium,
   low→Low, info→Lowest).
-- **Bidirectional status sync:** a switch, **off by default** — connecting never
-  writes to Jira until you turn this on. Set the outbound status names if you use
-  a custom Jira workflow (defaults: new/confirmed→To Do, in_progress→In
-  Progress, fix_applied/resolved→Done).
+- **Outbound status names:** for a custom Jira workflow in projects without a field
+  mapping (defaults: new/confirmed→To Do, in_progress→In Progress,
+  fix_applied/resolved→Done).
 - **Inbound status mapping:** map Jira status names → finding status. A Jira
   status may set only confirmed, in_progress or fix_applied (defaults:
   done/resolved/closed/completed/fixed/verified→fix_applied; in progress/in
   review/in development/reviewing→in_progress; open/to do/backlog/selected/
   reopened→confirmed). Duplicate, false positive and accepted are never set
   from Jira: they need a person's decision in OpenCTEM.
+
+**Changes to Jira** (row action) says what OpenCTEM writes to existing tickets. Both
+switches are off until you turn them on, and count for every project of the connection:
+
+- **Finding moves, ticket follows:** a ticket moves with its finding, as the field mapping
+  of its project says, or by the status names above without one. Off stops every move and
+  its comment.
+- **Post check results as comments:** a retest or a scan that finds it fixed, or sees it
+  again. A finding closed because its asset left the scope gets a comment only with both on.
+
+A connection from before may move tickets only in projects with a field mapping. The dialog
+then says so, and **Same everywhere** makes the other projects follow too.
 
 Optionally set **Routing rules** from the row menu (severity / asset scope /
 asset criticality / finding tags / asset groups, by name or id → project, first
@@ -138,7 +149,7 @@ Outbound (OpenCTEM to Jira) needs no webhook and works once **status sync** is o
 
 | Symptom | Cause / fix |
 |---------|-------------|
-| Integration "connected" but nothing pushes | **Bidirectional status sync** is off (default) — turn it on in Configure. |
+| Integration "connected" but nothing pushes | **Finding moves, ticket follows** is off (default). Turn it on under Changes to Jira. |
 | Project picker is empty / shows a text box | Credentials can't list projects (non-Cloud or wrong token) — enter the key manually, or fix the token. |
 | Findings never get a ticket automatically | Ticket creation is on demand (Create ticket) or by a workflow's create ticket action. A workflow's finding can be held by **When to create issues** (shown as "Not sent to Jira" on the finding). |
 | Inbound transitions don't reflect | The Jira webhook has no secret, another integration's secret, or the old secret after a rotation: deliveries are refused (fails closed). Set the secret again in **Inbound webhook** and in Jira. |

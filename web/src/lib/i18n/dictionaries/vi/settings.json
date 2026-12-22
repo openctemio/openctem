@@ -1422,7 +1422,6 @@
   "settings.ticketing.defaultsDescription": "Ghi đè cách {product} điền phiếu mới. Để trống để dùng giá trị mặc định.",
   "settings.ticketing.emailHint": "Email của tài khoản Atlassian sở hữu API token.",
   "settings.ticketing.inboundHint": "Chỉ dùng cho trạng thái Jira tùy chỉnh: các tên mặc định (To Do, In Progress, Done) đã được ánh xạ sẵn.",
-  "settings.ticketing.syncDescription": "Khi trạng thái của một phát hiện thay đổi trong {product}, chuyển phiếu Jira liên kết sang trạng thái tương ứng. Thay đổi trạng thái phía Jira đã tự động đồng bộ ngược lại.",
   "settings.trust.allowApiKeys": "Cho phép khóa API",
   "settings.trust.allowApiKeysHint": "Nhân sự của họ có thể tạo khóa API trong tổ chức này.",
   "settings.trust.approve.attest": "Nhà cung cấp danh tính của chúng tôi yêu cầu yếu tố xác thực thứ hai với mọi người.",

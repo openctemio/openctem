@@ -1,7 +1,8 @@
 /**
  * Whether findings follow their tickets on one Jira connection, and how
  * changes arrive from Jira now
- * (server/docs/specs/jira-changes-without-webhook.md).
+ * (server/docs/specs/jira-changes-without-webhook.md), and what is written to
+ * its tickets (server/docs/specs/ticket-sync-switches.md).
  */
 import useSWR from 'swr'
 import { mutate } from '@/lib/swr-mutate'
@@ -34,8 +35,15 @@ export interface ChangesFromJira {
 
 export interface TicketSync {
   finding_follows_ticket: boolean
+  ticket_follows_finding: boolean
+  /** Also in projects without a published field mapping. */
+  ticket_follows_unmapped: boolean
+  check_result_comments: boolean
   changes_from_jira: ChangesFromJira
 }
+
+/** The switches to change; one that is left out stays as it is. */
+export type TicketSyncChange = Partial<Omit<TicketSync, 'changes_from_jira'>>
 
 const ticketSyncPath = (integrationId: string) =>
   `/api/v1/integrations/${encodeURIComponent(integrationId)}/ticket-sync`
@@ -49,8 +57,12 @@ export function useTicketSync(integrationId: string, enabled = true) {
 }
 
 /** Turn "findings follow tickets" on or off; everything else stays. */
-export async function setFindingFollowsTicket(integrationId: string, on: boolean) {
-  const res = await put<TicketSync>(ticketSyncPath(integrationId), { finding_follows_ticket: on })
+export function setFindingFollowsTicket(integrationId: string, on: boolean) {
+  return setTicketSync(integrationId, { finding_follows_ticket: on })
+}
+
+export async function setTicketSync(integrationId: string, change: TicketSyncChange) {
+  const res = await put<TicketSync>(ticketSyncPath(integrationId), change)
   await mutate(ticketSyncPath(integrationId), res, { revalidate: false })
   return res
 }
