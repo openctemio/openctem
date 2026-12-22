@@ -7,6 +7,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/scannertemplate"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -27,6 +28,13 @@ type Scan struct {
 	// TargetOptions tunes how each run resolves the selectors among Targets
 	// (wildcard domains, CIDRs) against the inventory (RFC-068).
 	TargetOptions TargetOptions
+	// AssetSelection is a rule that chooses assets, resolved as the scan's
+	// owner at every run (nil: none). Its matches join Targets and the groups.
+	AssetSelection *assetselection.Selection
+	// AssetSelectionEmptySince is the start of the first of the latest runs in
+	// a row for which the rule matched nothing (nil: the last one matched, or
+	// none ran). Written by ScanRepository.SetSelectionEmpty only.
+	AssetSelectionEmptySince *time.Time
 	// SkippedTargets are the targets the user chose to leave out when the
 	// scan was saved because the scope check refused them, with the reason. They are not in Targets; every run records them.
 	SkippedTargets []SkippedTarget
@@ -109,12 +117,12 @@ type Scan struct {
 	LastMissedReason string
 
 	// SettingsUnreadable lists, comma-separated, the stored settings
-	// (step_params, target_options, skipped_targets) this release could not
+	// (step_params, target_options, skipped_targets, asset_selection) this release could not
 	// read. Those fields are empty in memory; the repository never writes
 	// them back (the stored value and the flag survive any save), the
 	// scheduler takes the scan out of the schedule, and triggering or
 	// activating it is refused until each setting is supplied again
-	// (SetStepParams, SetTargetOptions, SetSkippedTargets). Never stored.
+	// (SetStepParams, SetTargetOptions, SetSkippedTargets, SetAssetSelection). Never stored.
 	SettingsUnreadable string
 	TotalRuns          int
 	SuccessfulRuns     int
@@ -808,6 +816,13 @@ func (s *Scan) settingSupplied(name string) {
 	s.SettingsUnreadable = strings.Join(keep, ",")
 }
 
+// SetAssetSelection replaces the rule that chooses assets (nil: none).
+func (s *Scan) SetAssetSelection(sel *assetselection.Selection) {
+	s.AssetSelection = sel
+	s.UpdatedAt = time.Now()
+	s.settingSupplied("asset_selection")
+}
+
 // SetSkippedTargets replaces the targets the scan leaves out.
 func (s *Scan) SetSkippedTargets(t []SkippedTarget) {
 	s.SkippedTargets = t
@@ -867,11 +882,11 @@ func (s *Scan) Validate() error {
 		return shared.NewDomainError("VALIDATION", "name is required", shared.ErrValidation)
 	}
 
-	// Require EITHER asset_group_id/asset_group_ids OR targets (can have any combination)
+	// Require at least one of asset groups, targets and a rule (any combination)
 	hasAssetGroup := !s.AssetGroupID.IsZero() || len(s.AssetGroupIDs) > 0
 	hasTargets := len(s.Targets) > 0
-	if !hasAssetGroup && !hasTargets {
-		return shared.NewDomainError("VALIDATION", "either asset_group_id/asset_group_ids or targets must be provided", shared.ErrValidation)
+	if !hasAssetGroup && !hasTargets && s.AssetSelection == nil {
+		return shared.NewDomainError("VALIDATION", "targets, asset_group_ids or asset_selection must be provided", shared.ErrValidation)
 	}
 
 	switch s.ScanType {
@@ -979,6 +994,7 @@ func (s *Scan) Clone(newName string) *Scan {
 		ScannerName:         s.ScannerName,
 		TargetsPerJob:       s.TargetsPerJob,
 		TargetOptions:       s.TargetOptions,
+		AssetSelection:      s.AssetSelection,
 		ScheduleType:        s.ScheduleType,
 		ScheduleCron:        s.ScheduleCron,
 		ScheduleDay:         s.ScheduleDay,

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -107,6 +108,24 @@ func refreshScanRunSummaries(ctx context.Context, db *DB, q scanRunSummaryStatem
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("refresh scan run summary: commit: %w", err)
+	}
+	return nil
+}
+
+// SetSelectionEmpty records whether the scan's asset rule matched nothing at
+// the run that starts at at: the first such run in a row sets the date, a run
+// with a match clears it. A scan of another tenant is left untouched.
+func (r *ScanRepository) SetSelectionEmpty(ctx context.Context, tenantID, id shared.ID, empty bool, at time.Time) error {
+	var since any
+	if empty {
+		since = at
+	}
+	// Written only when it changes: most runs match and find it empty.
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE scans SET asset_selection_empty_since = $3
+		WHERE tenant_id = $1 AND id = $2 AND (asset_selection_empty_since IS NULL) <> ($3::timestamptz IS NULL)`,
+		tenantID.String(), id.String(), since); err != nil {
+		return fmt.Errorf("record empty selection: %w", err)
 	}
 	return nil
 }
