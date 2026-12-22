@@ -72,6 +72,12 @@ present again without a regression flag.
 | Daily risk snapshots | `NOT branch_only` in `risk_snapshot.go` |
 | Asset finding counts (inventory, `has_findings`, aggregate stats, graph), asset group and business unit counts, group findings | `NOT branch_only` in the asset, asset group and business unit repositories |
 | Threat model status (findings on the model's assets) | `ListThreatFindings` |
+| Remediation suggestions, and the auto-join of new findings into a fix | `RemediationSuggestionRepository.Candidates` |
+| Remediation groups: list, bulk resolve, campaign progress by fix | `NOT branch_only` in `FindingRemediationKeyRepository` |
+| Emerging-threat alerts: which organizations an event plans, the affected assets, the baseline, the auto-join into a response task | `NOT branch_only` in `ThreatAlertRepository` and `ThreatAlertResponseRepository`; a promoted finding queues its CVE for planning (migration `promoted_finding_queues_threat_alert`) |
+
+A finding a person already put in a remediation task stays there: only the
+automatic paths skip branch-only findings.
 
 Unchanged on purpose: the CI gate and the run page (they read the run's own
 fingerprints; the gate's findings link adds `branch_only=true` for a run on a

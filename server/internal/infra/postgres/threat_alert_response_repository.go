@@ -200,7 +200,7 @@ func (r *ThreatAlertResponseRepository) UnclaimedAlertFindings(ctx context.Conte
 		JOIN threat_alerts al ON al.tenant_id = taa.tenant_id AND al.id = taa.alert_id AND al.state IN `+openAlertStates+`
 		JOIN findings f ON f.tenant_id = taa.tenant_id AND f.id = taa.finding_id
 		WHERE taa.tenant_id = $1 AND taa.alert_id = $2 AND taa.finding_id IS NOT NULL
-		  AND f.source <> 'pentest' AND f.status <> ALL($3::text[])
+		  AND f.source <> 'pentest' AND NOT f.branch_only AND f.status <> ALL($3::text[])
 		  AND NOT EXISTS (SELECT 1 FROM remediation_task_members m
 		                  WHERE m.tenant_id = f.tenant_id AND m.finding_id = f.id AND m.left_at IS NULL AND m.role = 'primary')
 		ORDER BY taa.finding_id

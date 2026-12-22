@@ -56,8 +56,9 @@ func (r *RemediationSuggestionRepository) TenantsWithKeysForPlatform(ctx context
 	return out, rows.Err()
 }
 
-// Candidates reads the tenant's open, keyed, non-pentest findings that are
-// not the primary member of an active task, with the asset's primary owner
+// Candidates reads the tenant's open, keyed, non-pentest findings that count
+// (not branch-only, docs/architecture/branch-only-findings.md) and are not
+// the primary member of an active task, with the asset's primary owner
 // (the first primary user and the first primary group).
 func (r *RemediationSuggestionRepository) Candidates(ctx context.Context, tenantID shared.ID) ([]remediation.Candidate, error) {
 	q := `
@@ -81,6 +82,7 @@ func (r *RemediationSuggestionRepository) Candidates(ctx context.Context, tenant
 		WHERE frk.tenant_id = $1
 		  AND frk.algorithm_version >= $4
 		  AND f.source <> 'pentest'
+		  AND NOT f.branch_only
 		  AND f.status <> ALL($2::text[])
 		  AND NOT EXISTS (SELECT 1 FROM remediation_task_members m
 		                  WHERE m.tenant_id = f.tenant_id AND m.finding_id = f.id AND m.left_at IS NULL AND m.role = 'primary')
