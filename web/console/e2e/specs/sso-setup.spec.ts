@@ -29,12 +29,11 @@ async function firstOrganization(page: Page): Promise<string> {
 }
 
 const STEP_TITLES = [
-  'Create the sign-in address',
-  'Download the metadata file and upload it in Entra',
-  "Paste Entra's federation metadata URL",
-  'Turn on sign-in and save',
-  'Verify the email domain',
+  'Add OpenCTEM to Microsoft Entra ID',
+  "Paste Entra's metadata URL",
   'Test sign-in',
+  'Turn on',
+  'Verify the email domain',
   'Require single sign-on',
 ]
 
@@ -63,7 +62,8 @@ test.describe.serial('organization single sign-on setup', () => {
     await expect(steps.getByRole('heading', { level: 3 })).toHaveText(STEP_TITLES)
     await expect(steps.getByTestId('step-needs-role').first()).toBeVisible()
     await expect(steps.locator('#idp_entity_id')).toHaveCount(0)
-    await expect(steps.getByRole('button', { name: 'Save changes' })).toHaveCount(0)
+    await expect(steps.getByRole('button', { name: 'Test sign-in' })).toHaveCount(0)
+    await expect(steps.getByRole('button', { name: 'Turn on' })).toHaveCount(0)
   })
 
   test('elevated: the actions are there', async ({ page, browser }) => {
@@ -75,7 +75,7 @@ test.describe.serial('organization single sign-on setup', () => {
     const steps = page.getByTestId('sso-setup-steps')
     await expect(steps.getByRole('heading', { level: 3 })).toHaveText(STEP_TITLES)
     await expect(steps.getByTestId('step-needs-role')).toHaveCount(0)
-    await expect(steps.getByRole('button', { name: 'Save changes' })).toBeVisible()
+    await expect(steps.getByRole('button', { name: 'Test sign-in' })).toBeVisible()
     await expect(steps.getByRole('button', { name: 'Enter details by hand' })).toBeVisible()
     await expect(steps.locator('#idp_entity_id')).toHaveCount(0)
   })

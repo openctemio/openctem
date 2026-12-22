@@ -11,11 +11,11 @@
   },
   "admin": {
     "auditline": 15,
-    "clauses": 3,
+    "clauses": 2,
     "failedTo": 6,
-    "length": 164,
+    "length": 159,
     "restates": 18,
-    "sentences": 166,
+    "sentences": 161,
     "threedots": 4,
     "verifyline": 2,
     "viLength": 1

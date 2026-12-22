@@ -8,6 +8,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { GuidedStep } from '@/features/shared/components/guided-step'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -43,17 +49,20 @@ import {
   type IdPMetadata,
   type IdPMetadataSource,
 } from '@console/features/saml/lib/saml-metadata'
+import { samlDraftKey, useSamlSignInTest } from '@console/features/saml/lib/use-saml-test'
+import { SamlTestResultView } from '@console/features/saml/components/saml-test-result'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { emptySamlConfig, type SamlConfig } from '@console/features/saml/types/saml.types'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 import {
-  certificateCount,
-  pendingKinds,
+  samlIdPComplete,
   samlStepStates,
+  pendingKinds,
   type SamlVendor,
 } from '@console/features/sso-setup/lib/sso-setup'
 import {
   metadataStepText,
+  samlValueLabels,
   samlVendorName,
   SamlVendorGuide,
   vendorUploadsMetadata,
@@ -70,22 +79,34 @@ interface SamlConfigFormProps {
   tenantId: string
   /** Organization slug: the removal confirmation asks for it. */
   tenantSlug: string
-  /** The identity provider: picks the instructions of steps 2 and 3. */
+  /** The identity provider: picks the instructions of steps 1 and 2. */
   vendor: SamlVendor
   /** False for a read-only administrator: values are shown as text, actions name who can act. */
   canManage: boolean
   /** Owners of the organization: with one, a save waits for an owner's approval. */
   ownerCount: number
+  /** The sign-in address is being created (picking the provider started it). */
+  addressPending?: boolean
   /** Called after a save or removal, e.g. to refresh the organization summary. */
   onChanged?: () => void
 }
 
+/** The host of an address, or the text itself when it is not one. */
+function hostOf(address: string): string {
+  try {
+    return new URL(address.trim()).host
+  } catch {
+    return address.trim()
+  }
+}
+
 /**
  * SAML 2.0 setup of one organization as guided steps 1 to 4 (admin console;
- * SSO setup is not a tenant operation): create the sign-in address, register
- * it at the identity provider, import the provider's metadata, then turn
- * sign-in on and save. Each item is a GuidedStep `li`; the caller renders
- * them in a GuidedSteps list followed by the steps every method shares.
+ * SSO setup is not a tenant operation): add OpenCTEM at the identity provider
+ * (the sign-in address was created when the provider was picked), import the
+ * provider's metadata, test the sign-in with the draft values, then turn it
+ * on. Each item is a GuidedStep `li`; the caller renders them in a
+ * GuidedSteps list followed by the steps every method shares.
  */
 export function SamlConfigForm({
   tenantId,
@@ -93,25 +114,30 @@ export function SamlConfigForm({
   vendor,
   canManage,
   ownerCount,
+  addressPending = false,
   onChanged,
 }: SamlConfigFormProps) {
   const { t } = useTranslation()
   const stateLabel = useStepStateLabel()
   const ids = {
-    address: useId(),
     register: useId(),
     idp: useId(),
+    test: useId(),
     enable: useId(),
   }
   const { data, error, isLoading, mutate } = useSamlConfig(tenantId)
   const { trigger: save, isMutating: isSaving } = useSaveSamlConfig(tenantId)
   const { trigger: remove, isMutating: isDeleting } = useDeleteSamlConfig(tenantId)
   const { data: pending, mutate: mutatePending } = usePendingSSOChanges(tenantId)
+  const signInTest = useSamlSignInTest(tenantId)
 
   const [form, setForm] = useState<SamlConfig>(emptySamlConfig)
   const [domainsText, setDomainsText] = useState('')
   const [removeOpen, setRemoveOpen] = useState(false)
   const [manualOpen, setManualOpen] = useState(false)
+  const [joinOpen, setJoinOpen] = useState(false)
+  const [domainsOpen, setDomainsOpen] = useState(false)
+  const [addressDetailsOpen, setAddressDetailsOpen] = useState(false)
   const [metadataUrl, setMetadataUrl] = useState('')
   const [isImporting, setIsImporting] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
@@ -154,22 +180,38 @@ export function SamlConfigForm({
       }
     : null
 
+  // The test covers the draft as it is now: change a value and it must be run again.
+  const draft = {
+    idp_entity_id: form.idp_entity_id,
+    idp_sso_url: form.idp_sso_url,
+    idp_certificate: form.idp_certificate,
+  }
+  const draftKey = samlDraftKey(draft)
+  const draftComplete = samlIdPComplete(form)
+  const tested = draftComplete && signInTest.passedKey === draftKey
+  const testBusy = signInTest.phase === 'starting' || signInTest.phase === 'pending'
+
   const states = samlStepStates({
     hasAddress: !!spURLs,
     saved: data,
     draft: form,
     pending: pendingKinds(pending?.changes).saml,
+    tested,
   })
   const vendorName = samlVendorName(vendor, t)
   const metadataText = metadataStepText(vendor, t)
+  const valueLabels = samlValueLabels(vendor, t)
   const needsRole = <RoleRequiredNotice permission={SSO_WRITE} variant="step" />
 
   const set = <K extends keyof SamlConfig>(key: K, value: SamlConfig[K]) =>
     setForm((f) => ({ ...f, [key]: value }))
 
-  const handleSave = async () => {
+  // Saves the form (an owner approves it when the organization has one).
+  // `enabled` overrides the stored switch: Turn on and Turn off are saves.
+  const handleSave = async (enabled?: boolean) => {
     const payload: SamlConfig = {
       ...form,
+      enabled: enabled ?? form.enabled,
       allowed_domains: domainsText
         .split(',')
         .map((d) => d.trim().toLowerCase())
@@ -202,8 +244,41 @@ export function SamlConfigForm({
     }
   }
 
+  // Runs inside the click: the popup opens before the request, so it is not blocked.
+  const runTest = async () => {
+    try {
+      const outcome = await signInTest.start(draft)
+      if (outcome === 'popup_blocked') {
+        toast.error(
+          t(
+            'admin.samlTest.popupBlocked',
+            'The test opens in a pop-up. Allow pop-ups for this page and test again.'
+          )
+        )
+      } else if (outcome === 'app_url') {
+        toast.error(
+          t(
+            'admin.samlTest.appUrl',
+            "The console does not have the app's address. Set NEXT_PUBLIC_APP_URL on the console to the same value as APP_URL on the API."
+          )
+        )
+      } else if (outcome === 'idp_http') {
+        toast.error(
+          t(
+            'admin.samlTest.idpHttp',
+            "The provider's sign-in address uses http, so the test can't run from the console. To go on, open More and choose Turn on without testing."
+          )
+        )
+      }
+    } catch (e) {
+      toast.error(
+        getErrorMessage(e, t('admin.samlTest.startFailed', 'Could not start the test sign-in'))
+      )
+    }
+  }
+
   // Fills the IdP fields from the IdP's metadata. Nothing is saved until the
-  // administrator saves (an owner then approves the change).
+  // administrator turns sign-in on (an owner then approves the change).
   const runImport = async (source: IdPMetadataSource) => {
     setIsImporting(true)
     try {
@@ -215,12 +290,7 @@ export function SamlConfigForm({
         idp_certificate: md.idp_certificate,
       }))
       setImported(md)
-      toast.success(
-        t(
-          'admin.samlConfigForm.metadataImportedStep',
-          'Filled in from the metadata. Check the values, then save in the next step.'
-        )
-      )
+      toast.success(t('admin.samlConfigForm.metadataImportedStep2', 'Filled in from the metadata.'))
     } catch (e) {
       setImported(null)
       toast.error(metadataErrorMessage(e, t))
@@ -269,8 +339,8 @@ export function SamlConfigForm({
     }
   }
 
-  // An audited console write behind step-up, as before: picking a provider
-  // only shows the steps and never creates anything by itself.
+  // Only when picking the provider could not create the address (for example
+  // a failed write): an audited console write behind step-up, on click only.
   const handleCreateAddress = async () => {
     setIsCreatingAddress(true)
     try {
@@ -337,12 +407,84 @@ export function SamlConfigForm({
     )
   }
 
-  const certCount = imported ? imported.certificates.length : certificateCount(form.idp_certificate)
-  const certExpiry = imported ? firstExpiry(imported) : data?.certificate_not_after
+  const unchangedCert = form.idp_certificate === (data?.idp_certificate ?? '')
+  const certExpiry = imported
+    ? firstExpiry(imported)
+    : unchangedCert
+      ? data?.certificate_not_after
+      : ''
+  const certDate = certExpiry ? new Date(certExpiry) : null
+  const expiryText =
+    certDate && !Number.isNaN(certDate.getTime()) ? certDate.toISOString().slice(0, 10) : ''
+  const idpHost = hostOf(form.idp_sso_url || form.idp_entity_id)
+  const live = !!data?.enabled
   const unsavedIdP =
     form.idp_entity_id !== (data?.idp_entity_id ?? '') ||
     form.idp_sso_url !== (data?.idp_sso_url ?? '') ||
     form.idp_certificate !== (data?.idp_certificate ?? '')
+  const whoCanJoin = (
+    <div className="space-y-3">
+      <div className="space-y-2">
+        <Label htmlFor="saml_default_role">
+          {t('admin.samlConfigForm.defaultRoleForNewUsers', 'Default role for new users')}
+        </Label>
+        <Select value={form.default_role} onValueChange={(v) => set('default_role', v)}>
+          <SelectTrigger id="saml_default_role">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="viewer">{t('admin.samlConfigForm.viewer', 'Viewer')}</SelectItem>
+            <SelectItem value="member">{t('admin.samlConfigForm.member', 'Member')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex items-center justify-between gap-4 rounded-md border p-3">
+        <div>
+          <p className="text-body font-medium">
+            {t('admin.ssoSetup.join.autoProvision', 'Let people from verified domains join')}
+          </p>
+          <p className="text-cap text-muted-foreground">
+            {t(
+              'admin.ssoSetup.join.autoProvisionHint',
+              'They get an account the first time they sign in.'
+            )}
+          </p>
+        </div>
+        <Switch
+          aria-label={t(
+            'admin.ssoSetup.join.autoProvision',
+            'Let people from verified domains join'
+          )}
+          checked={form.auto_provision}
+          onCheckedChange={(v) => set('auto_provision', v)}
+        />
+      </div>
+      <Collapsible open={domainsOpen} onOpenChange={setDomainsOpen}>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" className="-ms-3">
+            <ChevronDown
+              className={cn('me-1 h-4 w-4 transition-transform', domainsOpen && 'rotate-180')}
+            />
+            {t('admin.ssoSetup.details', 'Details')}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-2 pt-2">
+          <Label htmlFor="allowed_domains">
+            {t('admin.samlConfigForm.allowedEmailDomains', 'Allowed email domains')}
+          </Label>
+          <Input
+            id="allowed_domains"
+            value={domainsText}
+            onChange={(e) => setDomainsText(e.target.value)}
+            placeholder={t(
+              'admin.samlConfigForm.acmeComContosoComBlank',
+              'acme.com, contoso.com (blank = any)'
+            )}
+          />
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  )
 
   return (
     <>
@@ -350,7 +492,10 @@ export function SamlConfigForm({
         <li>
           <Alert>
             <AlertTitle>
-              {t('admin.samlConfigForm.legacyEmailMatchTitle', 'Set NameID format to Persistent')}
+              {t(
+                'admin.samlConfigForm.legacyEmailMatchTitle2',
+                'Set the name identifier to Persistent'
+              )}
             </AlertTitle>
             <AlertDescription>
               {t(
@@ -361,69 +506,20 @@ export function SamlConfigForm({
           </Alert>
         </li>
       )}
-      {/* 1. The sign-in address */}
+      {/* 1. Add OpenCTEM at the identity provider */}
       <GuidedStep
         as="li"
         n={1}
-        id={ids.address}
-        title={t('admin.ssoSetup.address.title', 'Create the sign-in address')}
-        state={states.address}
-        stateLabel={stateLabel(states.address)}
-      >
-        <p className="text-body text-muted-foreground">
-          {t(
-            'admin.ssoSetup.address.hint',
-            'The address {provider} sends people back to after they sign in. It never changes, even when the organization is renamed.',
-            { provider: vendorName }
-          )}
-        </p>
-        {spLoading ? (
-          <Skeleton className="h-8 w-48" />
-        ) : spURLs ? (
-          spURLs.legacy && (
-            <p className="text-body text-muted-foreground">
-              {t(
-                'admin.samlConfigForm.legacyAddress',
-                'This connection uses an older address. It keeps working. A new connection gets a permanent address that does not change when the organization is renamed.'
-              )}
-            </p>
-          )
-        ) : spMetadata === null ? (
-          <p className="text-body text-muted-foreground">
-            {t(
-              'admin.ssoSetupGuide.noAppUrl',
-              'The public address of the app is not set. Set APP_URL on the API to see the addresses to register.'
-            )}
-          </p>
-        ) : canManage ? (
-          <Button onClick={() => void handleCreateAddress()} disabled={isCreatingAddress}>
-            {isCreatingAddress && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-            {t('admin.ssoSetup.address.create', 'Create the sign-in address')}
-          </Button>
-        ) : (
-          needsRole
-        )}
-      </GuidedStep>
-
-      {/* 2. Register it at the identity provider */}
-      <GuidedStep
-        as="li"
-        n={2}
         id={ids.register}
-        title={
-          vendor === 'entra'
-            ? t(
-                'admin.ssoSetup.register.entraTitle',
-                'Download the metadata file and upload it in Entra'
-              )
-            : t('admin.ssoSetup.register.title', 'Register the app at {provider}', {
-                provider: vendorName,
-              })
-        }
+        title={t('admin.ssoSetup.add.title', 'Add {product} to {provider}', {
+          provider: vendorName,
+        })}
         state={states.register}
         stateLabel={stateLabel(states.register)}
       >
-        {spURLs ? (
+        {spLoading || (addressPending && !spURLs) ? (
+          <Skeleton className="h-24 w-full" />
+        ) : spURLs ? (
           <div className="space-y-4">
             {vendorUploadsMetadata(vendor) && (
               <Button
@@ -441,34 +537,66 @@ export function SamlConfigForm({
             )}
             <div className="grid gap-3 lg:grid-cols-2">
               <CopyableValue
-                label={t('admin.samlConfigForm.metadataEntityId', 'Metadata / Entity ID')}
+                label={valueLabels.identifier}
+                caption={t('admin.ssoSetup.value.entityIdCaption', 'Entity ID')}
                 value={spURLs.metadata}
               />
               <CopyableValue
-                label={t('admin.samlConfigForm.acsReplyUrl', 'ACS (reply) URL')}
+                label={valueLabels.reply}
+                caption={t('admin.ssoSetup.value.acsCaption', 'ACS URL')}
                 value={spURLs.acs}
-              />
-              <CopyableValue
-                label={t('admin.samlConfigForm.loginUrlSpInitiated', 'Login URL (SP-initiated)')}
-                value={spURLs.login}
               />
             </div>
             <SamlVendorGuide vendor={vendor} />
+            <Collapsible open={addressDetailsOpen} onOpenChange={setAddressDetailsOpen}>
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" className="-ms-3">
+                  <ChevronDown
+                    className={cn(
+                      'me-1 h-4 w-4 transition-transform',
+                      addressDetailsOpen && 'rotate-180'
+                    )}
+                  />
+                  {t('admin.ssoSetup.details', 'Details')}
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-3 pt-2">
+                <CopyableValue
+                  label={t('admin.ssoSetup.value.signOnUrl', 'Sign-on URL')}
+                  value={spURLs.login}
+                />
+                {spURLs.legacy && (
+                  <p className="text-body text-muted-foreground">
+                    {t(
+                      'admin.samlConfigForm.legacyAddress',
+                      'This connection uses an older address. It keeps working. A new connection gets a permanent address that does not change when the organization is renamed.'
+                    )}
+                  </p>
+                )}
+              </CollapsibleContent>
+            </Collapsible>
           </div>
-        ) : (
+        ) : spMetadata === null ? (
           <p className="text-body text-muted-foreground">
             {t(
-              'admin.ssoSetup.register.needsAddress',
-              'The addresses and the metadata file appear here once the sign-in address exists.'
+              'admin.ssoSetupGuide.noAppUrl',
+              'The public address of the app is not set. Set APP_URL on the API to see the addresses to register.'
             )}
           </p>
+        ) : canManage ? (
+          <Button onClick={() => void handleCreateAddress()} disabled={isCreatingAddress}>
+            {isCreatingAddress && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {t('admin.ssoSetup.address.create', 'Create the sign-in address')}
+          </Button>
+        ) : (
+          needsRole
         )}
       </GuidedStep>
 
-      {/* 3. The identity provider's metadata */}
+      {/* 2. The identity provider's metadata */}
       <GuidedStep
         as="li"
-        n={3}
+        n={2}
         id={ids.idp}
         title={metadataText.title}
         state={states.idp}
@@ -530,29 +658,31 @@ export function SamlConfigForm({
         ) : (
           needsRole
         )}
-        <SetupValues
-          values={[
-            {
-              label: t('admin.ssoSetup.idp.issuer', 'Entity ID (issuer)'),
-              value: form.idp_entity_id,
-              mono: true,
-            },
-            {
-              label: t('admin.ssoSetup.idp.signInUrl', 'Sign-in URL'),
-              value: form.idp_sso_url,
-              mono: true,
-            },
-            {
-              label: t('admin.ssoSetup.idp.certificates', 'Signing certificates'),
-              value:
-                certCount > 0 ? <CertificateSummary count={certCount} notAfter={certExpiry} /> : '',
-            },
-          ]}
-        />
-        {canManage && unsavedIdP && (
-          <p className="text-body text-muted-foreground" role="status">
-            {t('admin.ssoSetup.idp.unsaved', 'Not saved yet: save in the next step.')}
+        {draftComplete && (
+          <p className="text-body" data-testid="saml-idp-summary">
+            {expiryText
+              ? t('admin.ssoSetup.idp.found', 'Found {host}, certificate valid to {date}', {
+                  host: idpHost,
+                  date: expiryText,
+                })
+              : t('admin.ssoSetup.idp.foundNoDate', 'Found {host}', { host: idpHost })}
           </p>
+        )}
+        {!canManage && (
+          <SetupValues
+            values={[
+              {
+                label: t('admin.ssoSetup.idp.issuer2', 'Issuer'),
+                value: form.idp_entity_id,
+                mono: true,
+              },
+              {
+                label: t('admin.ssoSetup.idp.signInUrl', 'Sign-in URL'),
+                value: form.idp_sso_url,
+                mono: true,
+              },
+            ]}
+          />
         )}
         {canManage && (
           <Collapsible open={manualOpen} onOpenChange={setManualOpen}>
@@ -596,8 +726,8 @@ export function SamlConfigForm({
               <div className="space-y-2">
                 <Label htmlFor="idp_certificate">
                   {t(
-                    'admin.samlConfigForm.idpSigningCertificatesPem',
-                    'IdP signing certificates (PEM, one or more)'
+                    'admin.samlConfigForm.idpSigningCertificates',
+                    'Signing certificates (one or more)'
                   )}
                 </Label>
                 <Textarea
@@ -616,12 +746,74 @@ export function SamlConfigForm({
         )}
       </GuidedStep>
 
-      {/* 4. Turn sign-in on and save */}
+      {/* 3. Test sign-in, with the draft values */}
+      <GuidedStep
+        as="li"
+        n={3}
+        id={ids.test}
+        title={t('admin.ssoSetup.test.title', 'Test sign-in')}
+        state={states.test}
+        stateLabel={stateLabel(states.test)}
+      >
+        <p className="text-body text-muted-foreground">
+          {t(
+            'admin.ssoSetup.test.hintSaml2',
+            'A window opens at {provider}. Sign in with an account assigned to the app. Nothing is saved and nobody is signed in to {product}.',
+            { provider: vendorName }
+          )}
+        </p>
+        {canManage ? (
+          <div className="space-y-3">
+            {testBusy ? (
+              <div className="flex flex-wrap items-center gap-3" role="status">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span className="text-body">
+                  {t('admin.samlTest.waiting', 'Waiting for {provider}…', {
+                    provider: vendorName,
+                  })}
+                </span>
+                <Button variant="outline" onClick={signInTest.cancel}>
+                  {t('admin.samlTest.cancel', 'Cancel')}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant={tested ? 'outline' : 'default'}
+                onClick={() => void runTest()}
+                disabled={!draftComplete}
+              >
+                {t('admin.ssoSetup.test.run', 'Test sign-in')}
+              </Button>
+            )}
+            {!draftComplete && (
+              <p className="text-body text-muted-foreground">
+                {t('admin.samlTest.needsMetadata', 'Import the metadata first.')}
+              </p>
+            )}
+            {signInTest.result &&
+              signInTest.phase === 'done' &&
+              (signInTest.resultKey === draftKey ? (
+                <SamlTestResultView result={signInTest.result} provider={vendorName} />
+              ) : (
+                <p className="text-body text-muted-foreground">
+                  {t(
+                    'admin.samlTest.stale',
+                    'The values changed since this test. Test sign-in again.'
+                  )}
+                </p>
+              ))}
+          </div>
+        ) : (
+          needsRole
+        )}
+      </GuidedStep>
+
+      {/* 4. Turn on */}
       <GuidedStep
         as="li"
         n={4}
         id={ids.enable}
-        title={t('admin.ssoSetup.enable.title', 'Turn on sign-in and save')}
+        title={t('admin.ssoSetup.enable.title2', 'Turn on')}
         state={states.enable}
         stateLabel={stateLabel(states.enable)}
       >
@@ -638,85 +830,64 @@ export function SamlConfigForm({
         </p>
         {canManage ? (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4 rounded-md border p-3">
-              <div>
-                <p className="text-body font-medium">
-                  {t('admin.samlConfigForm.enableSamlLogin', 'Enable SAML login')}
-                </p>
-                <p className="text-cap text-muted-foreground">
-                  {t(
-                    'admin.samlConfigForm.whenOffSamlIsConfigured',
-                    'When off, SAML is configured but the login endpoint refuses requests.'
-                  )}
-                </p>
-              </div>
-              <Switch
-                aria-label={t('admin.samlConfigForm.enableSamlLogin', 'Enable SAML login')}
-                checked={form.enabled}
-                onCheckedChange={(v) => set('enabled', v)}
-              />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="allowed_domains">
-                  {t('admin.samlConfigForm.allowedEmailDomains', 'Allowed email domains')}
-                </Label>
-                <Input
-                  id="allowed_domains"
-                  value={domainsText}
-                  onChange={(e) => setDomainsText(e.target.value)}
-                  placeholder={t(
-                    'admin.samlConfigForm.acmeComContosoComBlank',
-                    'acme.com, contoso.com (blank = any)'
-                  )}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="saml_default_role">
-                  {t('admin.samlConfigForm.defaultRoleForNewUsers', 'Default role for new users')}
-                </Label>
-                <Select value={form.default_role} onValueChange={(v) => set('default_role', v)}>
-                  <SelectTrigger id="saml_default_role">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="member">
-                      {t('admin.samlConfigForm.member', 'Member')}
-                    </SelectItem>
-                    <SelectItem value="viewer">
-                      {t('admin.samlConfigForm.viewer', 'Viewer')}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="flex items-center justify-between gap-4 rounded-md border p-3">
-              <div>
-                <p className="text-body font-medium">
-                  {t('admin.samlConfigForm.autoProvisionUsers', 'Auto-provision users')}
-                </p>
-                <p className="text-cap text-muted-foreground">
-                  {t(
-                    'admin.samlConfigForm.createAnAccountOnFirst',
-                    'Create an account on first login for allowed domains.'
-                  )}
-                </p>
-              </div>
-              <Switch
-                aria-label={t('admin.samlConfigForm.autoProvisionUsers', 'Auto-provision users')}
-                checked={form.auto_provision}
-                onCheckedChange={(v) => set('auto_provision', v)}
-              />
-            </div>
+            {live && unsavedIdP && !tested && (
+              <p className="text-body text-muted-foreground" role="status">
+                {t(
+                  'admin.ssoSetup.enable.testFirst',
+                  'The provider values changed. Test sign-in before you save.'
+                )}
+              </p>
+            )}
+            {!live && !tested && (
+              <p className="text-body text-muted-foreground">
+                {t('admin.ssoSetup.enable.needsTest', 'Test sign-in first.')}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={handleSave} disabled={!isDirty || isSaving}>
-                {isSaving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-                {t('admin.samlConfigForm.saveChanges', 'Save changes')}
-              </Button>
-              <Button variant="outline" onClick={resetToSaved} disabled={!isDirty}>
-                <RotateCcw className="me-2 h-4 w-4" />
-                {t('admin.samlConfigForm.reset', 'Reset')}
-              </Button>
+              {live ? (
+                <>
+                  <Button onClick={() => void handleSave()} disabled={!isDirty || isSaving}>
+                    {isSaving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                    {t('admin.samlConfigForm.saveChanges', 'Save changes')}
+                  </Button>
+                  <Button variant="outline" onClick={resetToSaved} disabled={!isDirty}>
+                    <RotateCcw className="me-2 h-4 w-4" />
+                    {t('admin.samlConfigForm.reset', 'Reset')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => void handleSave(false)}
+                    disabled={isSaving}
+                  >
+                    {t('admin.ssoSetup.enable.turnOff', 'Turn off')}
+                  </Button>
+                </>
+              ) : tested ? (
+                <Button onClick={() => void handleSave(true)} disabled={isSaving}>
+                  {isSaving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                  {t('admin.ssoSetup.enable.turnOn', 'Turn on')}
+                </Button>
+              ) : (
+                <>
+                  <Button disabled>{t('admin.ssoSetup.enable.turnOn', 'Turn on')}</Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost">
+                        {t('admin.ssoSetup.enable.more', 'More')}
+                        <ChevronDown className="ms-1 h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuItem
+                        disabled={!draftComplete || isSaving}
+                        onSelect={() => void handleSave(true)}
+                      >
+                        {t('admin.ssoSetup.enable.withoutTest', 'Turn on without testing')}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              )}
               {data && (
                 <Button
                   variant="destructive"
@@ -729,13 +900,24 @@ export function SamlConfigForm({
                 </Button>
               )}
             </div>
+            <Collapsible open={joinOpen} onOpenChange={setJoinOpen}>
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" className="-ms-3">
+                  <ChevronDown
+                    className={cn('me-1 h-4 w-4 transition-transform', joinOpen && 'rotate-180')}
+                  />
+                  {t('admin.ssoSetup.join.title', 'Who can join')}
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-2">{whoCanJoin}</CollapsibleContent>
+            </Collapsible>
           </div>
         ) : (
           <>
             <SetupValues
               values={[
                 {
-                  label: t('admin.samlConfigForm.enableSamlLogin', 'Enable SAML login'),
+                  label: t('admin.ssoSetup.enable.status', 'Sign-in'),
                   value: data
                     ? data.enabled
                       ? t('admin.ssoSetup.on', 'On')
@@ -761,7 +943,10 @@ export function SamlConfigForm({
                     : '',
                 },
                 {
-                  label: t('admin.samlConfigForm.autoProvisionUsers', 'Auto-provision users'),
+                  label: t(
+                    'admin.ssoSetup.join.autoProvision',
+                    'Let people from verified domains join'
+                  ),
                   value: data
                     ? data.auto_provision
                       ? t('admin.ssoSetup.on', 'On')
@@ -790,12 +975,6 @@ export function SamlConfigForm({
       </GuidedStep>
     </>
   )
-}
-
-/** The SP-initiated sign-in address, for the test step. */
-export function useSamlLoginUrl(tenantId: string): string | null {
-  const { data } = useSpMetadata(tenantId)
-  return data?.has_address ? data.login_url : null
 }
 
 type Translate = ReturnType<typeof useTranslation>['t']
@@ -889,34 +1068,5 @@ export function metadataErrorMessage(e: unknown, t: Translate): string {
   return getErrorMessage(
     e,
     t('admin.samlConfigForm.metadataImportFailed', 'Could not read the metadata')
-  )
-}
-
-/** How many signing certificates, and when the first one expires (highlighted within 30 days). */
-function CertificateSummary({ count, notAfter }: { count: number; notAfter?: string }) {
-  const { t } = useTranslation()
-  const [now] = useState(() => Date.now())
-  const at = notAfter ? new Date(notAfter) : null
-  if (!at || Number.isNaN(at.getTime())) {
-    return <>{t('admin.ssoSetup.idp.certCount', '{count}', { count })}</>
-  }
-  const days = Math.ceil((at.getTime() - now) / 86_400_000)
-  const date = at.toISOString().slice(0, 10)
-  if (days <= 0) {
-    return (
-      <span className="text-destructive">
-        {t('admin.samlConfigForm.certificateExpired', 'The stored certificate expired on {date}.', {
-          date,
-        })}
-      </span>
-    )
-  }
-  return (
-    <span className={cn(days <= 30 && 'text-warning')}>
-      {t('admin.ssoSetup.idp.certExpires', '{count} in total, the first expires on {date}', {
-        count,
-        date,
-      })}
-    </span>
   )
 }

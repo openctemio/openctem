@@ -13,12 +13,24 @@ import { useTranslation } from '@/context/i18n-provider'
  * record). The one copy field of the SSO setup; the label is optional when
  * the value sits in a sentence that already names it.
  */
-export function CopyableValue({ label, value }: { label: string; value: string }) {
+export function CopyableValue({
+  label,
+  value,
+  caption,
+}: {
+  label: string
+  value: string
+  /** The technical name, small, after the label (for example "Entity ID"). */
+  caption?: string
+}) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   return (
     <div className="min-w-0 space-y-1">
-      <Label className="text-cap text-muted-foreground">{label}</Label>
+      <Label className="text-cap text-muted-foreground">
+        {label}
+        {caption && <span className="ms-1.5 opacity-70">{caption}</span>}
+      </Label>
       <div className="flex items-center gap-2">
         <code
           className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-code"

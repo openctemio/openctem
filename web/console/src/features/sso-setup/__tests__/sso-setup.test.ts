@@ -69,39 +69,57 @@ describe('parseMethod', () => {
 })
 
 describe('samlStepStates', () => {
-  it('a new organization has every step to do', () => {
-    expect(
-      samlStepStates({ hasAddress: false, saved: null, draft: emptySamlConfig, pending: false })
-    ).toEqual({ address: 'todo', register: 'todo', idp: 'todo', enable: 'todo' })
+  const input = (over: Partial<Parameters<typeof samlStepStates>[0]>) => ({
+    hasAddress: true,
+    saved: null,
+    draft: emptySamlConfig,
+    pending: false,
+    tested: false,
+    ...over,
   })
 
-  it('an import completes step 3 before it is saved, but not step 2 or 4', () => {
-    expect(
-      samlStepStates({ hasAddress: true, saved: null, draft: saml(), pending: false })
-    ).toEqual({ address: 'done', register: 'todo', idp: 'done', enable: 'todo' })
+  it('a new organization has every step to do', () => {
+    expect(samlStepStates(input({ hasAddress: false }))).toEqual({
+      register: 'todo',
+      idp: 'todo',
+      test: 'todo',
+      enable: 'todo',
+    })
+  })
+
+  it('an import completes the metadata step before it is saved, not the others', () => {
+    expect(samlStepStates(input({ draft: saml() }))).toEqual({
+      register: 'todo',
+      idp: 'done',
+      test: 'todo',
+      enable: 'todo',
+    })
+  })
+
+  it('a pass completes the test step, but not turning on', () => {
+    expect(samlStepStates(input({ draft: saml(), tested: true }))).toMatchObject({
+      test: 'done',
+      enable: 'todo',
+    })
   })
 
   it('a saved, enabled configuration completes every step', () => {
     const s = saml({ enabled: true })
-    expect(samlStepStates({ hasAddress: true, saved: s, draft: s, pending: false })).toEqual({
-      address: 'done',
+    expect(samlStepStates(input({ saved: s, draft: s }))).toEqual({
       register: 'done',
       idp: 'done',
+      test: 'done',
       enable: 'done',
     })
   })
 
-  it('a saved but disabled configuration leaves step 4 to do', () => {
+  it('a saved but disabled configuration leaves turning on to do', () => {
     const s = saml({ enabled: false })
-    expect(samlStepStates({ hasAddress: true, saved: s, draft: s, pending: false }).enable).toBe(
-      'todo'
-    )
+    expect(samlStepStates(input({ saved: s, draft: s })).enable).toBe('todo')
   })
 
-  it('a change waiting for an owner shows on step 4', () => {
-    expect(
-      samlStepStates({ hasAddress: true, saved: null, draft: saml(), pending: true }).enable
-    ).toBe('waiting')
+  it('a change waiting for an owner shows on the Turn on step', () => {
+    expect(samlStepStates(input({ draft: saml(), pending: true })).enable).toBe('waiting')
   })
 })
 
