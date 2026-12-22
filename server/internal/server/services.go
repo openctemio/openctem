@@ -2616,6 +2616,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform packs: their own storage namespace (not a tenant id, so an
 	// organization's erasure never reaches it) and the platform content key.
 	s.PlatformContentPacks = contentpackapp.NewPlatformService(repos.PlatformContentPack, fileStorage, contentSigner, log)
+	s.PlatformContentPacks.SetRelayMode(s.feedsOverRelay)
 	if contentSigner != nil && s.SensorPairing != nil {
 		// A sensor pins the content keys at pairing (RFC-061 §3.7).
 		s.SensorPairing.SetContentKeys(contentSigner)
