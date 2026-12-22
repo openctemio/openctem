@@ -1,0 +1,103 @@
+# Switches of a ticketing connection mean what they say
+
+- Status: Draft
+- Design: none. How it works: [ticketing integration](../architecture/ticketing-integration.md)
+
+## Problem
+
+An administrator turns "Two-way status sync" off and tickets of a project with a
+published field mapping still move. "Post verification results as comments" in a
+mapping changes nothing: the comments follow the other switch. Solved when each
+switch shows what really happens and turning it off stops it, and when the
+upgrade itself starts and stops nothing.
+
+## Requirements
+
+- **R1.** "Finding moves, ticket follows" is one stored switch per connection. Off:
+  no status move of a finding's ticket and no comment about such a move leaves, with
+  or without a field mapping. On: the published mapping of the project decides.
+- **R2.** A project without a published mapping has its own stored value, "also without
+  a mapping". It counts only while the first switch is on.
+- **R3.** "Post check results as comments" is one stored switch per connection. Off:
+  no comment about a retest, a scan result or a finding closed because its asset left
+  the scope. On: they are sent. The note about a finding that left the scope also
+  needs the first switch.
+- **R4.** After the upgrade the same finding changes give the same calls to Jira as
+  before, for every stored connection.
+- **R5.** A new connection starts with all of them off.
+- **R6.** The earlier setting `ticketing.sync_enabled` keeps working for API clients:
+  a request that changes it changes the three values with it, and the answer shows them.
+- **R7.** Replacing the ticket route table needs a recent sign-in, like changing the
+  same routing on the connection.
+
+## What happens today, and what is stored
+
+| Connection | Moves, mapped project | Moves, other projects | Comments | Stored: follows / also without a mapping / comments |
+|---|---|---|---|---|
+| Old switch on, no published mapping | none exists | yes | yes | on / on / on |
+| Old switch on, published mapping | yes | yes | yes | on / on / on |
+| Old switch off or never saved, published mapping | yes | no | no | on / off / off |
+| Old switch off or never saved, no published mapping | none exists | no | no | off / off / off, no row |
+
+- Only mappings of findings count. A mapping that only logs still only logs.
+- The comment choice inside a mapping was never read, so it is not used as the
+  stored value. It leaves the mapping editor; imported files may still carry it.
+
+## Acceptance scenarios
+
+1. **Upgrade changes nothing** (R4): for each combination of old switch on, off or
+   never saved; no mapping, a draft, a published, a log-only or a task mapping; the
+   mapping's comment choice on or off; a mapped and an unmapped project. Given the
+   connection as stored before, when a finding moves, a retest ends or a finding is
+   closed because its asset left the scope, then the calls to Jira are the recorded ones.
+2. **Off means off** (R1): given a published mapping, when the switch is off and a finding
+   moves, then Jira gets no call.
+3. **On, mapped** (R1): then the mapping's status list decides.
+4. **On, not mapped** (R2): then the ticket moves only with "also without a mapping".
+5. **Comments** (R3): given comments off and moves on, when a retest ends, then no
+   comment is sent; given comments on and moves off, then it is sent.
+6. **First mapping published while off** (R1): then no ticket moves until a person turns
+   the switch on, and the page says that it is off.
+7. **Old API client** (R6): given a request that changes `sync_enabled` from false to
+   true, then the three values are on; given one that leaves it as it was, nothing changes.
+8. **One value at a time** (R1): given a request with one field, then the others stay,
+   also the switch for changes from Jira.
+9. **Access**: without `integrations:manage` 403; without a recent sign-in 403; a
+   connection of another organization 404, and its values do not change.
+10. **Route table** (R7): given no recent sign-in, then 403 and nothing is stored.
+
+## Permissions and isolation
+
+- Who may do it: `integrations:manage` and a recent sign-in.
+- Data scope: none, these are settings of a connection.
+- Another organization: 404; every read and write is by organization and connection.
+- What could be abused, and what stops it: turning a switch on sends finding states and
+  comments to Jira, so it needs a recent sign-in and is audited; the outbound rules for
+  content still apply. A value that cannot be read stops the write and is retried, it
+  is never taken as on.
+- Audit: `integration.updated` with the values before and after.
+
+## Data
+
+- Migration: three columns on `ticketing_sync_settings`, all off, and one insert or
+  update for connections with the old switch on or a published finding mapping. The
+  connections, mappings and links are not changed.
+- Size: one row per connection.
+
+## Interface
+
+- `GET` and `PUT /api/v1/integrations/{id}/ticket-sync`: `ticket_follows_finding`,
+  `ticket_follows_unmapped`, `check_result_comments`, beside `finding_follows_ticket`.
+
+## Out of scope
+
+- Tickets of remediation tasks and campaign epics: they keep moving as today.
+- The switch for changes from Jira.
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R4 | `tests/integration` `TestTicketSyncSwitches_UpgradeChangesNothing` |
+
+The rest is filled in with the code.
