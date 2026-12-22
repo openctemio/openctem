@@ -15,6 +15,7 @@ import (
 	"time"
 
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
+	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	appfinding "github.com/openctemio/openctem/server/internal/app/finding"
 	integrationapp "github.com/openctemio/openctem/server/internal/app/integration"
@@ -65,6 +66,8 @@ type AssetHandler struct {
 	attentionModules     AttentionModuleReader
 
 	ownerConfirmation OwnerConfirmationAnswerer
+
+	selections *selectionapp.Service
 }
 
 // SetSavedViews wires saved views, so GET /assets?view=<id> runs one.
