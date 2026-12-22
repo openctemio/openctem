@@ -166,5 +166,6 @@ func (s *personSession) Records(ctx context.Context, refs []assistantapp.Ref) (m
 // refused reports an answer that means "not yours to read", as opposed to a
 // check that failed.
 func refused(err error) bool {
+	//errmap:ok not an answer: decides whether a citation is left out
 	return errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden)
 }

@@ -170,7 +170,7 @@ func (h *AssistantHandler) session(r *http.Request) *personSession {
 // failAsk answers a refused question.
 func (h *AssistantHandler) failAsk(w http.ResponseWriter, err error) {
 	var limit *assistantapp.LimitError
-	switch {
+	switch { //errmap:ok each refusal has its own code the panel explains; the rest goes through h.fail
 	case errors.As(err, &limit):
 		w.Header().Set("Retry-After", strconv.Itoa(int(limit.RetryAfter/time.Second)+1))
 		apierror.New(http.StatusTooManyRequests, codeAssistantLimit, "You have reached your question limit. Try again later.").WriteJSON(w)

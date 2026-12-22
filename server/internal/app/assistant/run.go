@@ -125,6 +125,7 @@ type outcome struct {
 	status   assistantdom.Status
 	reason   string
 	answer   checked
+	names    map[Ref]Record // of the cited records, read with the answer
 	steps    []assistantdom.Step
 	provider string
 	model    string
@@ -191,19 +192,26 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 	}
 	msg := toMessage(answer)
 	if len(out.answer.refs) > 0 {
-		msg.Citations = r.describe(ctx, out.answer.refs)
+		if out.names == nil {
+			out.names = r.describe(ctx, out.answer.refs)
+		}
+		msg.Citations = citations(out.answer.refs, out.names)
 	}
 	return msg, out.reason, nil
 }
 
-// describe names the cited records for the live answer. finish already
-// checked that each is readable; a name that cannot be read is left out.
-func (r *Run) describe(ctx context.Context, refs []Ref) []Citation {
-	names, err := r.s.records(ctx, r.sess, refs)
+// describe names the records an unfinished answer read. One the person can no
+// longer open, or that cannot be checked now, is left out.
+func (r *Run) describe(ctx context.Context, refs []Ref) map[Ref]Record {
+	fresh, err := r.sess.Refresh(ctx)
 	if err != nil {
-		names = map[Ref]Record{}
+		return map[Ref]Record{}
 	}
-	return citations(refs, names)
+	names, err := r.s.records(fresh, r.sess, refs)
+	if err != nil {
+		return map[Ref]Record{}
+	}
+	return names
 }
 
 // loop asks the model, runs the tools it names as the person, and ends with
@@ -380,6 +388,10 @@ func (r *Run) callTool(ctx context.Context, t turn, tools []Tool, limit aipolicy
 		res = r.sess.Call(fresh, tool.Name, args)
 	}
 	if res.Failed() {
+		if res.ErrorCode == "permission_denied" {
+			// The registry's own text addresses an external application.
+			res.ErrorMessage = "the person asking does not have access to this"
+		}
 		return refuse(res.ErrorCode, res.ErrorMessage), ""
 	}
 	p, err := prepareResult(tool, res.Text, limit, masker, sn)
@@ -409,14 +421,14 @@ func (r *Run) finish(ctx context.Context, raw string, sn *seen, u *aimask.Unmask
 	if err != nil {
 		return refreshReason(err)
 	}
-	ok, err := r.s.stillReadable(fresh, r.sess, ans.refs, out.steps)
+	names, ok, err := r.s.stillReadable(fresh, r.sess, ans.refs, out.steps)
 	if err != nil {
 		return EndInternal
 	}
 	if !ok {
 		return EndAccessChanged
 	}
-	out.status, out.reason, out.answer = assistantdom.StatusComplete, "", ans
+	out.status, out.reason, out.answer, out.names = assistantdom.StatusComplete, "", ans, names
 	return ""
 }
 

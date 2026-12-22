@@ -139,13 +139,13 @@ func (s *Service) records(ctx context.Context, sess Session, refs []Ref) (map[Re
 }
 
 // stillReadable reports whether the person may still open every record of
-// refs and still run every tool of steps.
-func (s *Service) stillReadable(ctx context.Context, sess Session, refs []Ref, steps []assistantdom.Step) (bool, error) {
+// refs and still run every tool of steps, with the records' names.
+func (s *Service) stillReadable(ctx context.Context, sess Session, refs []Ref, steps []assistantdom.Step) (map[Ref]Record, bool, error) {
 	names, err := s.records(ctx, sess, refs)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
-	return allReadable(refs, names) && stepsAllowed(steps, toolNames(sess.Tools(ctx))), nil
+	return names, allReadable(refs, names) && stepsAllowed(steps, toolNames(sess.Tools(ctx))), nil
 }
 
 // allReadable ignores help pages: a page dropped from a newer index takes

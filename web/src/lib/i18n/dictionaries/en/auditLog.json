@@ -93,7 +93,7 @@
   "auditLog.action.assignment_rule.deleted": "Assignment rule deleted",
   "auditLog.action.assignment_rule.updated": "Assignment rule updated",
   "auditLog.action.assistant.conversations_deleted": "Assistant conversations deleted",
-  "auditLog.action.assistant.question_asked": "Asked the assistant",
+  "auditLog.action.assistant.question_asked": "Assistant question asked",
   "auditLog.action.assistant.settings_updated": "Assistant settings updated",
   "auditLog.action.assistant.tool_called": "Assistant tool called",
   "auditLog.action.attachment.deleted": "Attachment deleted",
