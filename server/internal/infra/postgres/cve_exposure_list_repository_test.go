@@ -42,9 +42,9 @@ func TestCVEListOrderBy(t *testing.T) {
 // page near the top reads its own CVEs again and keeps nothing.
 func TestCVEListStatement_ReadsFindingsOnceWhenMostCVEsAreCounted(t *testing.T) {
 	yes := true
-	tenant := shared.NewID()
-	actor, err := filterspec.UserActor(filterspec.UserActorInput{TenantID: tenant, UserID: shared.NewID(), IsAdmin: true,
-		Scope: &shared.DataScope{TenantID: tenant, Unrestricted: true}})
+	tenant, user := shared.NewID(), shared.NewID()
+	actor, err := filterspec.UserActor(filterspec.UserActorInput{TenantID: tenant, UserID: user, IsAdmin: true,
+		Scope: &shared.DataScope{TenantID: tenant, UserID: user, Unrestricted: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
