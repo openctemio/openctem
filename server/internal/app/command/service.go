@@ -108,6 +108,10 @@ type Service struct {
 	// withheld rate-limits the record and log of dispatch-gate refusals
 	// (withheld.go).
 	withheld withheldNotes
+	// signer holds claims while the job signer is down (signer_breaker.go).
+	signer signerBreaker
+	// freeTakeBacks bounds the take-backs that cost a job nothing.
+	freeTakeBacks takeBackBound
 }
 
 // TemplateSigner signs the custom templates embedded in a command payload
@@ -440,6 +444,12 @@ func (s *Service) Claim(ctx context.Context, input ClaimInput) ([]*commanddom.Co
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid sensor id", shared.ErrValidation)
 	}
+	if err := s.signerHeld(); err != nil {
+		return nil, err
+	}
+	// Admitted: if this claim is the probe it is over when the claim ends,
+	// answered or not (signer_breaker.go).
+	defer s.signer.probeEnded()
 	defer observeClaimDuration(claimModePoll, time.Now())
 
 	held, err := claimer.CountHeldScans(ctx, tenantID, sensorID)
@@ -488,7 +498,7 @@ func (s *Service) Claim(ctx context.Context, input ClaimInput) ([]*commanddom.Co
 	// never left to expire as if the sensor had gone offline.
 	handBack := func(err error) ([]*commanddom.Command, error) {
 		for _, id := range claimed {
-			s.unclaim(ctx, tenantID, id, input.SensorID, pinned[id])
+			s.takeBackForError(ctx, err, tenantID, id, input.SensorID, pinned[id])
 		}
 		return nil, err
 	}
@@ -609,7 +619,7 @@ func withHTTPPolicy(payload json.RawMessage, pol sensordom.ToolHTTPPolicy) (json
 	if len(payload) == 0 || string(payload) == "null" {
 		fields = map[string]json.RawMessage{}
 	} else if err := json.Unmarshal(payload, &fields); err != nil {
-		return nil, fmt.Errorf("scan command payload: %w", err)
+		return nil, jobFault(fmt.Errorf("scan command payload: %w", err))
 	}
 	if pol.IsZero() {
 		if _, ok := fields["http_policy"]; !ok {
