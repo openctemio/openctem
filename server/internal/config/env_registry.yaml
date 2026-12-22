@@ -1813,7 +1813,7 @@ vars:
     component: api
     group: "AI triage"
     type: string
-    default: "claude-sonnet-4-20250514"
+    default: "claude-sonnet-5-6"
     description: "Model name passed to the provider."
   - name: AI_PLATFORM_PROVIDER
     component: api

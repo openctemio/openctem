@@ -9,13 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 const (
 	// Gemini API endpoint format: https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
 	geminiAPIURLBase   = "https://generativelanguage.googleapis.com/v1beta/models/"
-	defaultGeminiModel = "gemini-1.5-pro"
+	defaultGeminiModel = config.DefaultGeminiModel
 )
 
 // GeminiProvider implements the Provider interface for Google's Gemini.
