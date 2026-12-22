@@ -52,6 +52,12 @@ const (
 	LineLastProblem = "last_problem"
 )
 
+// Codes used by more than one rule.
+const (
+	codeNever = "never"
+	codeNone  = "none"
+)
+
 // knownRights are the rights the console has a sentence for.
 var knownRights = []string{"see_project", "create_issues", "add_comments", "move_issues"}
 
@@ -239,17 +245,19 @@ func DescribeConnection(f ConnectionFacts, now time.Time) ConnectionStatus {
 	disconnected := login.Result == ResultOff
 	out.CheckDue = login.Result == ResultNeutral
 	// Without a login nothing behind it is known.
-	blind := disconnected || login.Result == ResultProblem || login.Code == "never"
+	blind := disconnected || login.Result == ResultProblem || login.Code == codeNever
 
 	rights, unknown := rightsLine(f, now)
 	out.UnknownRights = unknown
-	lines := []StatusLine{login, rights, toJiraLine(f.Switches), fromJiraLine(changes)}
+	out.Lines = []StatusLine{login, rights, toJiraLine(f.Switches), fromJiraLine(changes), lastTicketLine(f), lastProblemLine(f)}
 	if blind {
-		for i := range lines[1:] {
-			lines[i+1] = StatusLine{ID: lines[i+1].ID, Result: ResultWaiting, Code: "after_login"}
+		for i, l := range out.Lines {
+			switch l.ID {
+			case LineRights, LineToJira, LineFromJira:
+				out.Lines[i] = StatusLine{ID: l.ID, Result: ResultWaiting, Code: "after_login"}
+			}
 		}
 	}
-	out.Lines = append(lines, lastTicketLine(f), lastProblemLine(f))
 
 	switch {
 	case disconnected:
@@ -296,7 +304,7 @@ func loginLine(f ConnectionFacts, changes ChangesFromJira, proven *time.Time, no
 		// The newest word of the tracker, whatever the test said before.
 		l.Result, l.Code = ResultProblem, "refused_reading"
 	case proven == nil:
-		l.Result, l.Code = ResultNeutral, "never"
+		l.Result, l.Code = ResultNeutral, codeNever
 	case now.Sub(*proven) > ProofLasts:
 		l.Result, l.Code = ResultNeutral, "old"
 	default:
@@ -368,7 +376,7 @@ func fromJiraLine(c ChangesFromJira) StatusLine {
 
 func lastTicketLine(f ConnectionFacts) StatusLine {
 	if f.LastTicket == nil {
-		return StatusLine{ID: LineLastTicket, Result: ResultNeutral, Code: "none"}
+		return StatusLine{ID: LineLastTicket, Result: ResultNeutral, Code: codeNone}
 	}
 	return StatusLine{ID: LineLastTicket, Result: ResultGood, Code: "created", At: &f.LastTicket.CreatedAt,
 		TicketKey: f.LastTicket.Key, TicketURL: f.LastTicket.URL}
@@ -377,7 +385,7 @@ func lastTicketLine(f ConnectionFacts) StatusLine {
 // lastProblemLine is the newest refusal, a problem only while no ticket was
 // created after it; else the creates that failed and wait.
 func lastProblemLine(f ConnectionFacts) StatusLine {
-	l := StatusLine{ID: LineLastProblem, Result: ResultNeutral, Code: "none"}
+	l := StatusLine{ID: LineLastProblem, Result: ResultNeutral, Code: codeNone}
 	after := func(t time.Time) bool { return f.LastTicket == nil || t.After(f.LastTicket.CreatedAt) }
 	for i := range f.Refusals {
 		r := &f.Refusals[i]
