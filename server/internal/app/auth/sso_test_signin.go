@@ -70,6 +70,7 @@ const (
 	SSOTestDetailNonce     = "nonce"
 	SSOTestDetailExpired   = "expired"
 	SSOTestDetailMissing   = "missing"
+	SSOTestDetailMalformed = "malformed"
 	SSOTestDetailOther     = "other"
 )
 
@@ -453,10 +454,11 @@ func ssoTestTokenDetail(err error) string {
 	}{
 		{SSOTestDetailMissing, []string{"no id_token", "empty id_token"}},
 		{SSOTestDetailNonce, []string{"nonce"}},
-		{SSOTestDetailAudience, []string{"audience", "azp"}},
-		{SSOTestDetailIssuer, []string{"issuer", "tenant mismatch", "tid claim"}},
+		{SSOTestDetailAudience, []string{"audience", "azp", "aud claim"}},
+		{SSOTestDetailIssuer, []string{"issuer", "tenant mismatch", "tid claim", "iss claim"}},
 		{SSOTestDetailExpired, []string{"expired", "not valid yet", "used before issued"}},
-		{SSOTestDetailSignature, []string{"signature", "jwks", "key"}},
+		{SSOTestDetailSignature, []string{"signature", "unverifiable", "jwks", "key", "unsupported alg"}},
+		{SSOTestDetailMalformed, []string{"malformed", "not a readable", "too large", "is missing", "required claim"}},
 	} {
 		for _, w := range d.words {
 			if strings.Contains(m, w) {

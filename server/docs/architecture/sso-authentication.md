@@ -253,12 +253,15 @@ saving them, with the connection off or a change waiting for an owner. Spec:
 | `provider_refused` | The provider answered with an error; the detail is a standard OAuth code or `other` |
 | `client_refused` | Wrong client ID or client secret |
 | `exchange_failed` | The code could not be redeemed (address unreachable, or refused) |
-| `invalid_token` | A check of the id_token failed: `signature`, `issuer`, `audience`, `nonce`, `expired`, `missing`, `other` |
+| `invalid_token` | A check of the id_token failed: `signature`, `issuer`, `audience`, `nonce`, `expired`, `missing` (no id_token), `malformed`, `other` |
 | `email_unverified`, `no_email` | The provider does not vouch for the e-mail (`xms_edov` for Entra ID), or sent none |
 | `profile_failed` | The userinfo endpoint refused |
 | `domain_not_allowed` | The account's domain is not admitted |
 | `other_browser` | The answer came from a browser that did not start the test |
 | `internal` | The server could not run the check |
+
+A real account signs in at the provider, so the provider's own log shows it. We know
+of no lockout at a provider that a test counts against.
 
 A sign-in state sent to the test endpoint is refused and stays usable; a test
 state sent to the sign-in callback is refused. Records live in Redis when it is

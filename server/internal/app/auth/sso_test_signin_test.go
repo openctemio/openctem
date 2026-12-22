@@ -5,17 +5,24 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	jwtv5 "github.com/golang-jwt/jwt/v5"
 
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/oidc"
 )
 
 // Scenarios of server/docs/specs/identity-provider-sign-in.md, part A, against
@@ -413,3 +420,54 @@ func reverse(s string) string {
 
 func (reversingEncryptor) EncryptString(s string) (string, error) { return reverse(s), nil }
 func (reversingEncryptor) DecryptString(s string) (string, error) { return reverse(s), nil }
+
+// Every way the verifier can refuse an id_token has a detail of its own kind:
+// the errors written in pkg/oidc (read from its source, so a new or reworded one
+// is noticed) and those of the JWT library.
+func TestSSOTest_EveryVerifierErrorHasADetail(t *testing.T) {
+	// Our own mistakes and checks a test never asks for.
+	expectedOther := map[string]bool{
+		"incomplete expectations":                                    true,
+		"incomplete token policy":                                    true,
+		"id_token: the provider did not authenticate the user again": true,
+	}
+	src := ""
+	for _, f := range []string{"verify.go", "issuers.go"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "pkg", "oidc", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		src += string(b)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "pkg", "oidc", "oidc.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, verify, ok := strings.Cut(string(b), "func (c *Client) VerifyIDToken(")
+	if !ok {
+		t.Fatal("VerifyIDToken not found")
+	}
+	verify, _, _ = strings.Cut(verify, "\n}\n")
+	found := regexp.MustCompile(`errors\.New\("([^"]+)"\)`).FindAllStringSubmatch(src+verify, -1)
+	if len(found) < 15 {
+		t.Fatalf("only %d errors read from pkg/oidc: did the files move?", len(found))
+	}
+	for _, m := range found {
+		if got := ssoTestTokenDetail(errors.New(m[1])); (got == SSOTestDetailOther) != expectedOther[m[1]] {
+			t.Errorf("%q: detail %q", m[1], got)
+		}
+	}
+	for want, errs := range map[string][]error{
+		SSOTestDetailSignature: {jwtv5.ErrTokenSignatureInvalid, jwtv5.ErrTokenUnverifiable, oidc.ErrKeyNotFound, oidc.ErrJWKSUnavailable},
+		SSOTestDetailAudience:  {jwtv5.ErrTokenInvalidAudience},
+		SSOTestDetailIssuer:    {jwtv5.ErrTokenInvalidIssuer},
+		SSOTestDetailExpired:   {jwtv5.ErrTokenExpired, jwtv5.ErrTokenNotValidYet, jwtv5.ErrTokenUsedBeforeIssued},
+		SSOTestDetailMalformed: {jwtv5.ErrTokenMalformed, jwtv5.ErrTokenRequiredClaimMissing, oidc.ErrTokenSize},
+	} {
+		for _, e := range errs {
+			if got := ssoTestTokenDetail(fmt.Errorf("id_token: %w", e)); got != want {
+				t.Errorf("%v: detail %q, want %q", e, got, want)
+			}
+		}
+	}
+}
