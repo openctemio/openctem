@@ -230,13 +230,14 @@ slow down the same way. `TestFirstImportReadsTheSamePerBatch_DB` counts the inde
 
 | First import on an empty installation, 500 findings a batch | Before | After |
 |---|---|---|
-| 20,000 findings, one worker | 51 to 52 s | 24 s |
-| 20,000 findings, four workers | 45 to 46 s | 8 to 9 s |
-| 100,000 findings, one worker | 155 s | 132 s |
-| 100,000 findings, four workers | 80 s | 49 s |
+| 20,000 findings, one worker, 3 rounds | 32.9, 25.3, 52.0 s | 25.1, 22.1, 27.4 s |
+| 20,000 findings, four workers, 3 rounds | 11.8, 12.1, 45.0 s | 7.4, 7.3, 8.5 s |
+| 100,000 findings, one worker | 158.8 s | 134.8 s |
+| 100,000 findings, four workers | 59.4 s | 41.8 s |
 
-Measured on a busy shared machine, 20,000 twice and 100,000 once. With four workers the gain is larger than the check
-above explains; the second cause is not identified.
+Measured in turns on a busy shared machine. The time before the change varies a lot, probably with how soon autovacuum
+wakes after the import starts. With four workers the gain is larger than the check above explains; the second cause is
+not identified.
 
 ## Campaign conversion functions
 
