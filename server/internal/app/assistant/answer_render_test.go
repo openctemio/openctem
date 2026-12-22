@@ -31,8 +31,11 @@ func rendered(t testing.TB, md string) string {
 	if err := fullMarkdown.Convert([]byte(emailRE.ReplaceAllString(md, "address")), &b); err != nil {
 		t.Fatal(err)
 	}
-	return b.String()
+	return taskBox.ReplaceAllString(b.String(), "")
 }
+
+// taskBox is the disabled check box a GFM renderer draws for "- [ ]".
+var taskBox = regexp.MustCompile(`<input (?:checked="" )?disabled="" type="checkbox">`)
 
 const evil = "https://evil.example/?d=1"
 

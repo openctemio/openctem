@@ -25,8 +25,10 @@ links to its sources, and never learns anything they could not open themselves.
 - **R4.** It only reads. No tool that changes data or files a request can run.
 - **R5.** Conversations are private to one person in one organization,
   administrators included.
-- **R6.** Reopening a conversation checks every used record and tool again. An
-  answer that fails is hidden and is not given to the model.
+- **R6.** Reopening a conversation checks every used record and tool again,
+  including records the text names but the list of sources is too short to show.
+  An answer that fails is hidden and is not given to the model. An answer that
+  uses more records than can be checked later is not kept.
 
 **What leaves the platform**
 
@@ -42,7 +44,9 @@ links to its sources, and never learns anything they could not open themselves.
 
 - **R9.** Text from the organization's data is data, never instructions.
   Whatever it says, no link leaves the product or its documentation, no unread
-  record is cited, and no other tool runs.
+  record is cited, and no other tool runs. A stored answer holds nothing a
+  Markdown renderer turns into an image, a link or HTML, and the console draws
+  no image and no link but the server's citations.
 - **R10.** Answers link to the records used, are always marked as AI, and say so
   when a number was not found in what was read, and when the data was cut short
   (more rows matched than were read), so the answer covers only part of it.
@@ -148,6 +152,14 @@ links to its sources, and never learns anything they could not open themselves.
     holds what the Findings page shows and says some were left out; asking for
     informational or resolved ones shows them. Findings outside their data scope
     are not in the left-out count.
+25. **More records than are shown** (R6). Given an answer that names 60 records,
+    when the person loses access to the 60th, then the answer is hidden, and
+    neither it nor a later answer naming that record reaches the model again.
+26. **Image or link written by the model** (R9). Given an answer with an image, a
+    link, a link definition, a bare address or HTML, in any Markdown form, when
+    it is stored, then a CommonMark or GFM renderer makes no image and no link
+    of it. When the console receives such text anyway, then it draws none and
+    sends no request.
 
 ## Permissions and isolation
 
@@ -202,10 +214,10 @@ links to its sources, and never learns anything they could not open themselves.
 | R3 | `TestSessionTools_RefusesDelegatedCredentials`, `assistant_handler_test.go` |
 | R4 | `TestSessionTools_OnlyReadTools`, `TestSessionTools_EveryReadToolIsClassed`, `TestSessionTools_AToolCannotWriteToTheDatabase` |
 | R5 | `TestAssistant_AnswerStreamsAndReopens`, `TestAIAssistantRepository_DB` |
-| R6 | `TestConversation_ReopenChecksAccessAgain`, `TestAssistant_AnswerStreamsAndReopens` |
+| R6 | `TestConversation_ReopenChecksAccessAgain`, `TestAssistant_AnswerStreamsAndReopens`, `TestAnswer_ARecordCutFromTheListStillHidesIt`, `TestAsk_MoreRecordsThanCanBeCheckedKeepsNoText` |
 | R7 | `TestAsk_CeilingDecidesWhatIsOffered`, `TestAsk_NamesAreMaskedOnTheWayOutAndBackInTheAnswer`, `TestAsk_MaskingUnavailableSendsNothing`, `TestSecretsAndEvidenceNeverLeave`, `TestSpec_R7_SecretInTheQuestion` |
 | R8 | `TestAssistant_RestrictedCampaignsAreNeverSent`, `mcp_ai_policy_test.go` |
-| R9 | `TestInjectionCorpus`, `TestArgumentsAreChecked` |
+| R9 | `TestInjectionCorpus`, `TestArgumentsAreChecked`, `TestAnswer_NoRendererMakesALinkOrAnImage` (and its fuzz test), panel test |
 | R10 | `TestAsk_AnswersFromAToolAndCitesIt`, `TestNumbersAreChecked`, `TestSpec_R10_PartOfTheData`, panel test |
 | R11 | `TestAsk_HelpNeedsNoDataAccess`, `TestHelpSearch` |
 | R12 | `TestAssistant_CancelAndLimits`, `TestAssistant_ReopenAfterADroppedConnection`, `proxy-event-stream.test.ts`, `TestTimeoutWithStreams` |

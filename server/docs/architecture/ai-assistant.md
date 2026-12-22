@@ -80,7 +80,7 @@ person's own request, as server-sent events. There is no job and no worker.
 | `step` | the model is working |
 | `tool` | a tool ran: its name, how many rows it read, or a refusal code |
 | `answer` | the checked answer (`AssistantMessageResponse`) |
-| `error` | a code: `timeout`, `too_many_steps`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `budget`, `provider_error`, `unreadable_reply`, `internal` |
+| `error` | a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `budget`, `provider_error`, `unreadable_reply`, `internal` |
 | `done` | the end |
 
 The service (`internal/app/assistant`) holds no repository of findings or
@@ -103,7 +103,8 @@ and an unchecked link or citation must never appear, not even for a moment.
 - The question with any secret in it masked, before it is stored as well.
 - Names, hosts, addresses and e-mail addresses masked under the organization's
   masking policy with a key made for this answer; the real values go back in
-  on the platform. If the policy cannot be read, nothing is sent. A name in the
+  on the platform. The policy is the organization's and applies to every AI
+  provider and model alike. If it cannot be read, nothing is sent. A name in the
   question that no pattern recognizes and no result has named yet is sent as
   typed.
 - Every result, and every earlier answer, inside a tag whose name is random for
@@ -113,13 +114,18 @@ and an unchecked link or citation must never appear, not even for a moment.
 
 - A link exists only as a citation `[[type:id]]` of a record read in this
   answer. The server builds its address from the type and id. Markdown links,
-  images and HTML from the model are removed; an address in the text stays
-  text.
+  images and HTML from the model are removed, an address in the text becomes its
+  host, and then the characters that open an image, a link, a link definition
+  or a tag are pulled apart. So a form the removal does not know is still plain
+  text in any Markdown renderer. The console, as a second line, draws no image
+  and no link but the citations.
 - Every number must appear in a result or the question; otherwise the answer
   is marked (`unchecked_numbers`).
 - When a read held only part of what matches, or the lists' default left
   findings out, the answer is marked (`part_of_data`, `left_out`).
-- A record the text names without citing is added to the citations.
+- A record the text names without citing is added to the citations. All are
+  stored (up to 1,000) and decide whether the answer may be shown; 50 are
+  listed. An answer that uses more is not kept (`too_many_records`).
 - The person must still be able to open every cited record and run every tool
   used; otherwise the answer is not shown (`access_changed`).
 
