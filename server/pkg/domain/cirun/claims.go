@@ -99,6 +99,22 @@ type Claims struct {
 	azureOrg, azureProject string
 }
 
+// Repository visibilities.
+const (
+	VisibilityPublic   = "public"
+	VisibilityInternal = "internal"
+	VisibilityPrivate  = "private"
+)
+
+// CleanVisibility returns a known visibility in lower case, else "".
+func CleanVisibility(s string) string {
+	switch v := strings.ToLower(strings.TrimSpace(s)); v {
+	case VisibilityPublic, VisibilityInternal, VisibilityPrivate:
+		return v
+	}
+	return ""
+}
+
 // Owner is the first path segment of the repository: the GitHub
 // organization or user, or the GitLab top-level group.
 func (c Claims) Owner() string {
@@ -419,6 +435,7 @@ func ParseGitHubClaims(m map[string]any) Claims {
 		RepositoryID:   str(m, "repository_id"),
 		Ref:            str(m, "ref"),
 		RefType:        str(m, "ref_type"),
+		Visibility:     CleanVisibility(str(m, "repository_visibility")),
 		SHA:            strings.ToLower(str(m, "sha")),
 		Actor:          str(m, "actor"),
 		OwnerName:      strings.ToLower(str(m, "repository_owner")),
@@ -463,6 +480,7 @@ func ParseGitLabClaims(m map[string]any) Claims {
 		OwnerID:        str(m, "namespace_id"),
 		RefType:        str(m, "ref_type"),
 		RefProtected:   str(m, "ref_protected") == "true",
+		Visibility:     CleanVisibility(str(m, "project_visibility")),
 		SHA:            strings.ToLower(str(m, "sha")),
 		Actor:          str(m, "user_login"),
 		RunID:          str(m, "pipeline_id"),

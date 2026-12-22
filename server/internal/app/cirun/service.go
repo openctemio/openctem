@@ -769,6 +769,7 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 		CommitSHA:         truncate(c.SHA, 64),
 		CommitVerified:    c.CommitVerified,
 		BaseRef:           truncate(CleanBaseRef(c), 255),
+		Visibility:        c.Visibility,
 		PullRequest:       truncate(c.PullRequest, 32),
 		DefaultBranch:     defaultBranch,
 		IsDefaultBranch:   cirun.IsDefaultBranchRun(c, defaultBranch),

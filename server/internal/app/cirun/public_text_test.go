@@ -246,3 +246,55 @@ func TestClaimsVisibility(t *testing.T) {
 		t.Errorf("an unknown value is kept: %q", c.Visibility)
 	}
 }
+
+// repostRepo records which repositories' older comments were queued.
+type repostRepo struct {
+	fakeDecorationRepo
+	queued *[]shared.ID
+}
+
+func (r repostRepo) RepostAsPublic(_ context.Context, _, assetID, _ shared.ID) (int, error) {
+	*r.queued = append(*r.queued, assetID)
+	return 1, nil
+}
+
+// A repository that became public gets its older comments rewritten: the
+// comment only, on an open pull request, also when it has newer commits.
+func TestRepositoryBecomesPublic(t *testing.T) {
+	tenant := shared.NewID()
+	post := func(run cirun.Run, now, head, state string) (*fakePoster, []shared.ID, string) {
+		t.Helper()
+		p, queued := &fakePoster{}, []shared.ID{}
+		p.pr.MergeCommitSHA, p.pr.Head.SHA, p.pr.State, p.pr.Base.Repo.Visibility = "m-"+head, head, state, now
+		j := NewDecorationJob(repostRepo{queued: &queued}, fakeInstalls{tenant: tenant}, p, "https://console.example", nil)
+		st, _ := j.decorate(context.Background(), &run)
+		return p, queued, st
+	}
+	run := publicTextRun(t, tenant, publicTextVerdict(t, true, false, nil), "7")
+	run.RepositoryAssetID, run.Visibility = shared.NewID(), "private"
+
+	if _, queued, _ := post(run, "public", "merge1", "open"); len(queued) != 1 || queued[0] != run.RepositoryAssetID {
+		t.Fatalf("older comments not queued: %v", queued)
+	}
+	for _, now := range []string{"private", "internal"} {
+		if _, queued, _ := post(run, now, "merge1", "open"); len(queued) != 0 {
+			t.Fatalf("queued for a repository that is %s", now)
+		}
+	}
+	unknown := run
+	unknown.Visibility = ""
+	if _, queued, _ := post(unknown, "", "merge1", "open"); len(queued) != 0 {
+		t.Fatal("queued although nobody said the repository is public")
+	}
+
+	old := run
+	old.Repost = true
+	p, queued, st := post(old, "public", "newer-head", "open")
+	if st != cirun.DecorationPosted || len(p.comments) != 1 || len(p.checks) != 0 || len(queued) != 0 {
+		t.Fatalf("rewrite: %s, %d comments, %d checks, queued %v", st, len(p.comments), len(p.checks), queued)
+	}
+	wantNone(t, "rewritten comment", p.comments[0], oldDetails...)
+	if p, _, _ := post(old, "public", "newer-head", "closed"); len(p.comments)+len(p.checks) != 0 {
+		t.Fatal("a closed pull request was written to")
+	}
+}

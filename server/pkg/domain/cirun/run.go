@@ -88,7 +88,10 @@ type Run struct {
 	BaseRef string
 	// Visibility is the repository's visibility when the job ran
 	// (Claims.Visibility), "" when unknown.
-	Visibility      string
+	Visibility string
+	// Repost: the run was posted before and is posted again only to rewrite
+	// its comment, because the repository became public.
+	Repost          bool
 	PullRequest     string
 	DefaultBranch   string
 	IsDefaultBranch bool

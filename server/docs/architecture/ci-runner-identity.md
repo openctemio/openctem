@@ -835,6 +835,23 @@ choice afterwards).
 - A finding the run sees only on a non-counting branch is branch-only: left
   out of exposure views until a counting branch sees it
   (`branch-only-findings.md`).
+- **Public repositories.** Everybody can read a public repository's pull
+  requests, checks and job logs, so the comment, the check with its
+  annotations, and the verdict its job gets give details only of problems the
+  pull request adds (`cirun.publicVerdict`). Problems that were there before,
+  every problem of a run that is no pull request, and every problem while the
+  target branch was never scanned are a count and a link. A secret the pull
+  request adds is named by its kind and place; an exception's reason is left
+  out. The decision, the reasons' codes and the counts do not change, so the
+  job's exit code does not either. The visibility is the code host's answer
+  when posting (GitHub: the pull request; GitLab: the project), else the
+  signed claim (`repository_visibility`, `project_visibility`,
+  `ci_runs.visibility`). Without either the repository is treated as public;
+  `internal` is not public. When a repository turns out to be public, the
+  comments on its open pull requests from the last 180 days are rewritten, at
+  most 20 per post, the newest first (`RepostAsPublic`,
+  `ci_runs.repost_until`). A code host keeps the edit
+  history of a comment and the annotations of an older check.
 - Neither the CI provider's token nor the run token is logged, stored (only the
   run token's SHA-256) or audited. The trust preview stores nothing and
   records no token id.

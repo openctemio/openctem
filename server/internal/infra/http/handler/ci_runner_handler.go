@@ -635,7 +635,8 @@ func (h *CIRunnerHandler) Evaluate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
+	// The job prints the verdict into its log.
+	_ = json.NewEncoder(w).Encode(cirunapp.JobVerdict(run, v))
 }
 
 // Refusals of a CI upload: what is wrong and what the job should change.

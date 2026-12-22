@@ -602,7 +602,7 @@ func Evaluate(in GateInput) GateVerdict {
 			v.Summary.PreExisting++
 		}
 		base := GateReason{FindingID: f.ID.String(), Fingerprint: f.Fingerprint, Title: f.Title, Severity: f.Severity,
-			RuleID: f.RuleID, File: f.FilePath, Line: f.StartLine}
+			RuleID: f.RuleID, File: f.FilePath, Line: f.StartLine, PreExisting: !isNew, SecretType: f.SecretType}
 		if in.FindingURL != nil && !f.ID.IsZero() {
 			base.URL = in.FindingURL(f.ID)
 		}
@@ -620,7 +620,7 @@ func Evaluate(in GateInput) GateVerdict {
 				add(r)
 			} else {
 				note(GateReason{Code: ReasonSecretPreExisting, FindingID: base.FindingID, Fingerprint: base.Fingerprint,
-					Title: base.Title, File: base.File, Line: base.Line, URL: base.URL,
+					Title: base.Title, File: base.File, Line: base.Line, URL: base.URL, PreExisting: true, SecretType: base.SecretType,
 					Message: "a secret already committed on the default branch: rotate it; it fails default-branch runs"})
 			}
 			continue

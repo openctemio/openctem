@@ -58,6 +58,10 @@ type Verdict struct {
 	// re-run). Empty otherwise, and the job's own exit decides (fail
 	// closed). Computed when answering, never stored.
 	DecidedBy string `json:"decided_by,omitempty"`
+
+	// withheld marks, by index, the reasons whose details publicVerdict took
+	// out.
+	withheld []bool
 }
 
 // DecidedByGitHubCheck is Verdict.DecidedBy when the App check decides.
