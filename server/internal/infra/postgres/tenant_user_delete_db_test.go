@@ -357,6 +357,13 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"ai_mask_maps": func(*schemaSeeder) map[string]any {
 		return map[string]any{"created_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-02T00:00:00Z"}
 	},
+	// Only a transaction that carries a label may write one (the via_labels
+	// migration): the rows seeded after this one are labeled with it.
+	"via_labels": func(s *schemaSeeder) map[string]any {
+		id := shared.NewID().String()
+		mustExecTx(s.t, s.tx, `SELECT set_config('openctem.via_label', $1, true)`, id)
+		return map[string]any{"id": id, "kind": "connected", "name": "FK Delete assistant", "person_id": s.userID}
+	},
 	"ai_agent_owners": func(s *schemaSeeder) map[string]any {
 		return map[string]any{"user_id": s.userID, "group_id": nil}
 	},

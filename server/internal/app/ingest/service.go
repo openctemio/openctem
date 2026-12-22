@@ -1266,10 +1266,11 @@ func (s *Service) createIngestAuditLog(ctx context.Context, agt *sensor.Sensor, 
 	// Concurrency: LogEvent takes the shared AuditService.chainMu before
 	// reading prev_hash and appending, so concurrent ingests for the same
 	// tenant are serialized exactly like synchronous request-path audit
-	// events. Detached from the request context — the audit must outlive
-	// the request — but capped so a stalled DB cannot pin the goroutine.
+	// events. Detached from the request's deadline — the audit must outlive
+	// the request, and keeps its values (the label of an API key) — but
+	// capped so a stalled DB cannot pin the goroutine.
 	safego.Go(s.logger, "ingest:audit-log", func() {
-		auditCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 
 		if err := s.writeIngestAuditLog(auditCtx, actx, event); err != nil {

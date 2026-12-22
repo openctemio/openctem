@@ -1,0 +1,78 @@
+# The label on everything an AI agent does
+
+Everything an AI agent changes is stored with a label that says which agent it was and for whom. The label comes from
+the credential of the request. Nobody can leave it out, choose it or remove it.
+
+Code: `pkg/domain/vialabel` (the label), `internal/infra/postgres/via_label.go` (hands it to the database),
+migration `via_labels` (tables and triggers).
+
+> Shipped: the label in the database and in the audit log. Planned: showing it in the console, the API, exports and
+> notifications, and the filter by agent.
+
+## Who gets a label
+
+| Request | Kind | Person | Agent |
+|---|---|---|---|
+| An application a person connected over MCP | `connected` | that person | the application's name, and its publisher when its client id is a web address |
+| The built-in AI agent | `ai_agent` | none | the AI agent's name |
+| An API key | `api_key` | the key's owner, if any | the key's name |
+| A person in the console, a scanner, a job | none | | |
+
+The application chooses its own name, so the label also stores whether somebody else vouches for it (`verified`): the
+host that publishes it, or the organization that registered it. An application that registered itself is not verified.
+
+## How it is written
+
+```mermaid
+flowchart LR
+  cred["Credential<br/>token, key or AI agent run"] --> ctx["Label in the request context"]
+  ctx --> db["postgres.DB<br/>begin_via_label() in the transaction"]
+  db --> set["Transaction setting<br/>openctem.via_label"]
+  set --> row["Trigger: via_id on the row"]
+  set --> audit["Trigger: metadata.via in the audit entry"]
+```
+
+1. The middleware (or the AI agent's executor) puts the label in the request context.
+2. Every transaction the request opens calls `begin_via_label`, which finds or creates the row in `via_labels` and sets
+   `openctem.via_label` until the transaction ends. A statement outside a transaction gets one of its own.
+3. A trigger on each labeled table copies the setting to `via_id`. It does not matter which code, database function or
+   other trigger writes the row, so a feature that has never heard of labels is labeled too.
+4. The audit entry gets the label in `metadata.via` before it is chained, so the chain check covers it.
+
+It fails closed: if the label cannot be stored, the transaction fails and nothing changes. A writing query outside a
+transaction (`INSERT ... RETURNING` through `QueryRowContext`) cannot carry the label. For a labeled request it is refused
+when it writes a table in `labelGuarded`; run it in `DB.Transaction`.
+
+## Rules the database enforces
+
+- `via_id` never changes after the insert, and only a transaction that carries a label may set it.
+- A row can only point to a label of its own organization.
+- A row in `via_labels` never changes. A new name makes a new row, so history keeps the name of that time. One
+  exception: deleting a person's account clears the person.
+- Disconnecting an application or deleting an AI agent or a key does not touch the label.
+
+These rules protect against mistakes and against the application's own code paths. They do not protect against somebody
+who administers the database.
+
+## Tables
+
+- **Labeled:** `finding_activities`, `finding_comments`, `finding_status_approvals`, `finding_severity_requests`,
+  `finding_retests`, `remediation_tasks`, `remediation_task_events`, `scan_runs`, `scan_approval_requests`,
+  `pentest_retests`, `notifications`, `notification_outbox`; and `audit_logs` through `metadata.via`.
+- **Contributors** (the agents that worked on a finding or task) are read from its timeline; there is no second copy to
+  keep in step when findings merge.
+
+Rows written before the upgrade have no label.
+
+## Adding to it
+
+- **A new table that records who did something:** add `via_id` and the two triggers as the `via_labels` migration does, and
+  add the table to `labelGuarded`.
+- **New code that writes:** nothing to do when it uses `postgres.DB`. `TestViaLabel_NoWriteGoesAroundTheLabel` fails when
+  a repository uses the inner `*sql.DB` directly.
+
+## Tests
+
+`internal/infra/postgres/via_label_db_test.go`: every way a repository writes, rows written by database triggers, refusals
+to forge, change or remove, the audit chain, the built-in AI agent. `via_label_gate_test.go`: no write goes
+around the label.
