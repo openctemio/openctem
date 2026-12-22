@@ -120,7 +120,7 @@ func (r *ThreatAlertRepository) TenantsAffectedBy(ctx context.Context, vulnIDs [
 		)
 		SELECT cv.key, f.tenant_id FROM findings f
 		JOIN cv ON cv.cve = f.cve_id
-		WHERE `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+		WHERE NOT f.branch_only AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
 		UNION
 		SELECT cv.key, s.tenant_id FROM cv
 		JOIN vulnerability_affected va ON va.cve_id = cv.cve
@@ -312,7 +312,7 @@ func (r *ThreatAlertRepository) affectedAssets(ctx context.Context, tenantID sha
 		), conf AS (
 			SELECT DISTINCT ON (f.asset_id) f.asset_id, f.id AS finding_id, COALESCE(f.confidence, 100) AS confidence
 			FROM findings f
-			WHERE f.tenant_id = $1 AND f.cve_id = ANY($2::text[]) AND f.asset_id IS NOT NULL AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			WHERE f.tenant_id = $1 AND f.cve_id = ANY($2::text[]) AND f.asset_id IS NOT NULL AND NOT f.branch_only AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
 			ORDER BY f.asset_id, COALESCE(f.confidence, 100) DESC, f.id
 		), poss AS (
 			SELECT DISTINCT ON (s.asset_id) s.asset_id, p.name AS product, v.raw AS version, s.confidence
@@ -797,7 +797,7 @@ func (r *ThreatAlertRepository) ActiveWindowVulns(ctx context.Context, tenantID 
 			SELECT cve_id FROM kev_catalog WHERE date_added >= $3::date
 		)
 		SELECT DISTINCT f.cve_id FROM findings f JOIN win ON win.vuln_id = f.cve_id
-		WHERE f.tenant_id = $1 AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+		WHERE f.tenant_id = $1 AND NOT f.branch_only AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
 		UNION
 		SELECT DISTINCT va.cve_id FROM asset_software s
 		JOIN software_versions v ON v.id = s.software_version_id

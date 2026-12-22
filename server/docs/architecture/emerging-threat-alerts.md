@@ -88,7 +88,9 @@ public event arrives (migration `threat_alert_reconcile`):
 - **Finding changes:** statement triggers on `findings` queue the organization's alert of the
   finding's CVE when a finding with a CVE is inserted or its status changes (a person, a scan, the
   matcher, the out-of-scope pass), and on a status change also every alert that holds the finding.
-  One queue insert per statement, not per row.
+  One queue insert per statement, not per row. A finding seen only on a branch that does not count is
+  not affected exposure ([branch-only-findings.md](branch-only-findings.md)); when a counting branch
+  sees it, its CVE is queued even if the organization has no alert for it yet.
 - **Host changes:** a trigger on `assets` queues the alerts that hold an asset when its status changes
   (archived, restored) or before it is deleted.
 - **Periodic re-plan:** every run, `ReconcileDue` queues every open alert of up to 20 organizations not
