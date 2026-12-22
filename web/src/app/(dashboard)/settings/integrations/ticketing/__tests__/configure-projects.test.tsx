@@ -37,6 +37,9 @@ vi.mock('@/features/integrations/components/issue-type-mapping', () => ({
 vi.mock('@/features/integrations/components/jira-changes-line', () => ({
   JiraChangesSection: () => null,
 }))
+vi.mock('@/features/integrations/api/use-ticketing-status', () => ({
+  useTicketingStatusList: () => ({ data: undefined }),
+}))
 vi.mock('@/lib/permissions', () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
   usePermissions: () => ({ can: () => true, permissions: [], isLoading: false }),
