@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -150,7 +149,7 @@ func TestFindingSightings_Filters_DB(t *testing.T) {
 // whatever else ran in the database (a merge-queue group), so the test checks
 // that the index can serve the query, not that the planner prefers it.
 func TestFindingSightings_FiltersUseIndexes_DB(t *testing.T) {
-	f := newReceiptFixture(t)
+	f := newBulkReceiptFixture(t)
 	// The caller's own tenant holds the bulk: 20,000 findings, each seen by
 	// another sensor, scan and tool, and 2,000 run receipts acting on them.
 	noiseSensor := f.sensor(f.tenant)
@@ -186,12 +185,8 @@ func TestFindingSightings_FiltersUseIndexes_DB(t *testing.T) {
 	f.record(&ingestreceipt.Delta{TenantID: f.tenant, Source: ingestreceipt.Source{Kind: ingestreceipt.SourceCommand, CommandID: &c},
 		Tool: "nuclei", Instance: ingestreceipt.Instance{Kind: ingestreceipt.InstanceSensor, ID: sensor.String()},
 		Reports: 1, Created: []shared.ID{mine}})
-	// ANALYZE skips a table the connection does not own, and the app role owns
-	// nothing: the owner runs it, or the planner works from whatever autovacuum
-	// last saw, which made the plan depend on the other tests of a group.
-	owner := testdb.OpenMigrator(t)
 	for _, tbl := range []string{"findings", "finding_sightings", "finding_ingest_actions", "ingest_receipts"} {
-		if _, err := owner.ExecContext(f.ctx, `ANALYZE `+tbl); err != nil {
+		if _, err := f.db.ExecContext(f.ctx, `ANALYZE `+tbl); err != nil {
 			t.Fatal(err)
 		}
 	}

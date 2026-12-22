@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/sourceretire"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -181,7 +180,7 @@ func TestFindingRetiredSourceOnlyFilter_DB(t *testing.T) {
 // finding_sightings: on a seeded table, with sequential scans off, the plan
 // reads sightings through an index and never scans the table.
 func TestFindingRetiredSourceOnlyFilterUsesIndex_DB(t *testing.T) {
-	f := newRetireFixture(t)
+	f := newRetireFixtureOn(t, newBulkReceiptFixture(t))
 	if _, err := f.db.ExecContext(f.ctx, `
 		INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
 		SELECT gen_random_uuid(), $1, $2, 'dast', 'nuclei', 'm', 'high', 'fp-ro-noise-' || g, 'new'
@@ -195,9 +194,8 @@ func TestFindingRetiredSourceOnlyFilterUsesIndex_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.create(f.tenant, f.selector(), sourceretire.Options{})
-	owner := testdb.OpenMigrator(t)
 	for _, tbl := range []string{"findings", "finding_sightings", "source_retirements"} {
-		if _, err := owner.ExecContext(f.ctx, `ANALYZE `+tbl); err != nil {
+		if _, err := f.db.ExecContext(f.ctx, `ANALYZE `+tbl); err != nil {
 			t.Fatal(err)
 		}
 	}

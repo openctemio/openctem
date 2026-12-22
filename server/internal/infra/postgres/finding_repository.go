@@ -574,6 +574,9 @@ func (r *FindingRepository) CreateBatchWithResult(ctx context.Context, findings 
 		}
 	}
 
+	if result.Created > 0 {
+		r.refreshGrowingStats(ctx)
+	}
 	return result, nil
 }
 
