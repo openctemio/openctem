@@ -20,8 +20,11 @@ fix status stays on the finding, exceptions and retests stay per finding.
 
 ## Types
 
-A type is a template inside a kind: default stage labels, default report
-type and sign-off roles. Types are data: the key is stored in the `type`
+A type is a name inside a kind. Today it is stored, shown on the campaign
+page and in the list, and used as a filter; the catalog's stage labels,
+report template and sign-off roles are not read by any code, and a type
+applies no defaults of its own. Checklists start from the campaign's
+targets (what is tested), not from its type. Types are data: the key is stored in the `type`
 column of the kind's table and is never renamed (contract v1). The catalog
 is `server/pkg/domain/campaign`; an extension adds its own types with
 `campaign.Register`, so the database checks only the key's shape
@@ -34,6 +37,15 @@ catalog and the kind on create. The type is set at create and does not change.
 | Fix | `fix`, `emergency` | `fix` |
 
 Rows created before the column existed read as the kind's default.
+
+The new campaign dialog offers only the types that are expected to change what
+the platform does: for Test, `pentest`, `red_team`, `vuln_assessment` and
+`cloud_review`; for Fix, `fix` and `emergency`. The other keys stay valid in
+the API and on existing campaigns, and in the list filter; they are not
+offered for new campaigns. The dialog asks what is tested (the organization's
+own target list) and sends it as `targets`, so the campaign starts with the
+default checklists of those targets; with no target it starts with none. A
+copy of a campaign keeps its type and does not need a client name.
 
 ## Stages
 

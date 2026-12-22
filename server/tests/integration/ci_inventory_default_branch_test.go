@@ -22,23 +22,28 @@ func TestCIInventoryFollowsDefaultBranch(t *testing.T) {
 	const affected, fixed = "1.4.2", "2.1.0"
 	push := func(ref string) map[string]any { return map[string]any{"ref": ref, "event_name": "push"} }
 	scenarios := []struct {
-		name      string
-		claims    map[string]any
-		protect   string
-		noDefault bool
-		writes    bool
-		// refused: the upload is not applied at all (a tag run names no
-		// branch, which the report format needs); it must still change
-		// nothing.
-		refused bool
+		name    string
+		claims  map[string]any
+		protect string
+		// noDefault: nobody knows the default branch. guessOnly: only the
+		// connection's default_branch, which nobody confirmed.
+		noDefault, guessOnly bool
+		writes               bool
+		// adds: packages are added, none is removed.
+		adds bool
 	}{
 		{name: "pull request", claims: map[string]any{"ref": "refs/pull/5/merge", "head_ref": "x", "base_ref": "main", "event_name": "pull_request"}},
 		{name: "pull request from a branch called main", claims: map[string]any{"ref": "refs/pull/6/merge", "head_ref": "main", "base_ref": "main", "event_name": "pull_request"}},
 		{name: "fork event", claims: map[string]any{"ref": "refs/heads/main", "event_name": "pull_request_target"}},
-		{name: "tag", claims: map[string]any{"ref": "refs/tags/v2.1.0", "ref_type": "tag", "event_name": "push"}, refused: true},
+		{name: "tag", claims: map[string]any{"ref": "refs/tags/v2.1.0", "ref_type": "tag", "event_name": "push"}},
 		{name: "feature branch", claims: push("refs/heads/feature/x")},
 		{name: "protected release branch", claims: push("refs/heads/release/1.x"), protect: "release/1.x"},
-		{name: "default branch unknown", claims: push("refs/heads/main"), noDefault: true},
+		{name: "nothing known, push to master", claims: push("refs/heads/master"), noDefault: true, adds: true},
+		{name: "only the connection's guess, push to master", claims: push("refs/heads/master"), guessOnly: true, adds: true},
+		{name: "only the connection's guess, scheduled run on master", claims: map[string]any{"ref": "refs/heads/master", "event_name": "schedule"}, guessOnly: true, adds: true},
+		{name: "only the connection's guess, pull request", claims: map[string]any{"ref": "refs/pull/7/merge", "head_ref": "master", "base_ref": "master", "event_name": "pull_request"}, guessOnly: true},
+		{name: "only the connection's guess, fork event", claims: map[string]any{"ref": "refs/heads/master", "event_name": "pull_request_target"}, guessOnly: true},
+		{name: "only the connection's guess, tag", claims: map[string]any{"ref": "refs/tags/v2", "ref_type": "tag", "event_name": "push"}, guessOnly: true},
 		{name: "push to main", claims: push("refs/heads/main"), writes: true},
 		{name: "scheduled run on main", claims: map[string]any{"ref": "refs/heads/main", "event_name": "schedule"}, writes: true},
 	}
@@ -111,7 +116,15 @@ func TestCIInventoryFollowsDefaultBranch(t *testing.T) {
 				if sc.noDefault {
 					_, err := e.pdb.ExecContext(t.Context(), `UPDATE ci_trust_configs SET default_branch = '' WHERE tenant_id = $1`, tn.String())
 					require.NoError(t, err)
-					_, err = e.pdb.ExecContext(t.Context(), `UPDATE repository_branches b SET is_default = FALSE FROM assets a WHERE a.id = b.repository_id AND a.tenant_id = $1`, tn.String())
+				}
+				if sc.noDefault || sc.guessOnly {
+					_, err := e.pdb.ExecContext(t.Context(), `UPDATE repository_branches b SET is_default = FALSE FROM assets a WHERE a.id = b.repository_id AND a.tenant_id = $1`, tn.String())
+					require.NoError(t, err)
+				} else {
+					// The code host named the default branch.
+					_, err := e.pdb.ExecContext(t.Context(), `INSERT INTO repository_branches (repository_id, name, branch_type, is_default, default_source)
+						SELECT id, 'main', 'main', TRUE, 'provider' FROM assets WHERE tenant_id = $1 AND name = 'github.com/acme/api'
+						ON CONFLICT (repository_id, name) DO UPDATE SET is_default = TRUE, default_source = 'provider'`, tn.String())
 					require.NoError(t, err)
 				}
 
@@ -129,17 +142,19 @@ func TestCIInventoryFollowsDefaultBranch(t *testing.T) {
 						require.Equal(t, "new", got[0].Status)
 						require.Equal(t, 1, pending)
 					}
+				} else if sc.adds {
+					require.Equal(t, "new", got[0].Status, "the finding closed; package list %v", versions(tn))
+					require.Zero(t, pending)
+					require.Equal(t, []string{affected, fixed}, versions(tn))
+					require.NotContains(t, out, "packages_kept_on_run")
+					require.NotEmpty(t, out["packages_note"])
 				} else {
 					require.Equal(t, "new", got[0].Status, "the finding closed; package list %v", versions(tn))
 					require.Zero(t, pending)
 					require.Equal(t, []string{affected}, versions(tn))
-					if sc.refused {
-						require.Equal(t, "failed", out["status"])
-					} else {
-						require.EqualValues(t, 1, out["packages_kept_on_run"], "%v", out)
-						require.Equal(t, []any{e.purl(fixed)}, out["kept_packages"])
-						require.NotEmpty(t, out["packages_note"])
-					}
+					require.EqualValues(t, 1, out["packages_kept_on_run"], "%v", out)
+					require.Equal(t, []any{e.purl(fixed)}, out["kept_packages"])
+					require.NotEmpty(t, out["packages_note"])
 				}
 				// The other organization's repository of the same name is untouched.
 				require.Equal(t, []string{affected}, versions(other))

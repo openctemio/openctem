@@ -816,6 +816,8 @@ choice afterwards).
   `pull/<n>` (GitHub, Azure Pipelines, Bitbucket, CircleCI, Jenkins) or
   `merge-requests/<n>` (GitLab), never on its head branch's name, which the
   author picks and may equal a real branch (a fork's `main`, `release/1.x`).
+  A tag records on `tag:<name>` (`Run.ReportBranch`), compared with the
+  default branch; it closes nothing and never writes the package list.
   A fork event records on `fork/pr-<n>`. A GitLab merge request pipeline
   (`pipeline_source` `merge_request_event`: detached, merged results or a
   merge train) whose token names only its source branch as `ref` records on
@@ -835,6 +837,39 @@ choice afterwards).
 - A finding the run sees only on a non-counting branch is branch-only: left
   out of exposure views until a counting branch sees it
   (`branch-only-findings.md`).
+- **Public repositories.** Everybody can read a public repository's pull
+  requests, checks and job logs, so the comment, the check with its
+  annotations, and the verdict its job gets give details only of problems the
+  pull request adds (`cirun.publicVerdict`). Problems that were there before,
+  every problem of a run that is no pull request, and every problem while the
+  target branch was never scanned are a count and a link. A secret the pull
+  request adds is named by its kind and place; an exception's reason is left
+  out. The upload result tells the job which results are decided, not how or
+  by which rule (`cirun.JobUpload`). The decision, the reasons' codes and the counts do not change, so the
+  job's exit code does not either. The visibility is the code host's answer
+  when posting (GitHub: the pull request; GitLab: the project), else the
+  signed claim (`repository_visibility`, `project_visibility`,
+  `ci_runs.visibility`). Without either the repository is treated as public,
+  and the text says that it is not known whether it is private;
+  `internal` is not public. The tokens of Azure DevOps, Bitbucket, CircleCI
+  and Jenkins never say it, and neither does a GitLab that does not sign
+  `project_visibility`: their job logs always leave these details out. The
+  console shows them.
+- **Comments posted before a repository became public.** New comments are
+  correct on GitHub and GitLab. On GitHub the older comments are rewritten.
+  On GitLab, comments on merge requests posted before the project became
+  public are usually not rewritten: check them, and edit or delete them by
+  hand. The reason: we expect the token of a merge request pipeline to name
+  the source branch, not the merge request, and then the run is stored
+  without a merge request number (`ci_runs.pull_request` is empty) and the
+  rewriting does not find it. A GitLab run whose token names the merge
+  request is rewritten like a GitHub one. Rewriting (`RepostAsPublic`,
+  `ci_runs.repost_until`) covers open pull requests whose newest posted run
+  is at most 180 days old. It starts when a later run of the repository is
+  posted, at most 20 comments per post, the newest first. The newest run that
+  wrote or will write a comment decides, so an older verdict never replaces a
+  newer one (`NewerCommentState`). What cannot be undone: a code host keeps
+  the edit history of a comment and the annotations of an older check.
 - Neither the CI provider's token nor the run token is logged, stored (only the
   run token's SHA-256) or audited. The trust preview stores nothing and
   records no token id.

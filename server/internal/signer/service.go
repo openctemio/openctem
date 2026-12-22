@@ -226,6 +226,14 @@ func (s *Service) Sign(raw []byte) ([]byte, *refusal) {
 		s.refused(entry, ref)
 		return nil, ref
 	}
+	// What the signer signs stays within the size limit as written, so the
+	// envelope stays within what its client accepts: a statement that does not
+	// fit is refused with a reason, never reported as the signer failing.
+	if len(payload) > jobsign.MaxStatementBytes {
+		ref = refuse(http.StatusRequestEntityTooLarge, ReasonBodyTooLarge, "statement exceeds %d bytes once written", jobsign.MaxStatementBytes)
+		s.refused(entry, ref)
+		return nil, ref
+	}
 	env, err := json.Marshal(jobsign.Sign(s.key, payload))
 	if err != nil {
 		ref = refuse(http.StatusInternalServerError, ReasonInternal, "envelope does not encode")

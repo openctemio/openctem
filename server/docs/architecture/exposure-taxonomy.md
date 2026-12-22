@@ -37,7 +37,7 @@ category, so the "by type" counts on the Exposures view are stable:
 | `cloud_storage` | `bucket_public`, `bucket_private` | planned |
 | `code_repositories` | `repo_public`, `repo_private` | planned |
 | `credentials_data` | `credential_leaked`, `sensitive_data_exposed` | credential imports |
-| `dns` | `subdomain_discovered`, `subdomain_removed`, `dns_change` | discovery |
+| `dns` | `subdomain_discovered`, `subdomain_removed`, `dns_change`, `domain_expiring`, `domain_expired` | discovery, [domain registration check](easm-domain-expiry.md) |
 | `lookalike_domains` | `lookalike_domain` | lookalike monitoring |
 | `identity` | `identity_mfa_gap`, `identity_stale_principal`, `identity_overprivileged` | identity sources |
 | `other` | `custom` and any unknown type | imports, template scanner info matches (technology, WAF) |

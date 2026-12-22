@@ -6,6 +6,7 @@ import (
 
 	compliancecheckapp "github.com/openctemio/openctem/server/internal/app/compliancecheck"
 
+	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	navpinapp "github.com/openctemio/openctem/server/internal/app/navpin"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
@@ -305,6 +306,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	assetHandler.SetAuditService(svc.Audit)
 	assetHandler.SetTagGovernor(svc.TagGovernor)
 	assetHandler.SetRiskGovernance(svc.AssetRiskGovernance)
+	assetHandler.SetSelections(selectionapp.NewService(repos.Asset, svc.DataScope)) // POST /assets/selection/preview
 
 	// Command handler with scan run service wired
 	commandHandler := handler.NewCommandHandler(svc.Command, v, log)
@@ -2283,6 +2285,10 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	// with a "Rotate <secret type>" task.
 	if repos.RemediationTask != nil {
 		ciSvc.SetSecretExposure(cirunapp.NewSecretExposure(repos.CIRun, repos.RemediationTask, log))
+		if repos.SCMApp != nil && svc.Encryptor != nil {
+			// A request's secret only when its changes are the repository's own.
+			ciSvc.SetOriginChecker(newCIDecorationJob(cfg, repos, svc, log))
+		}
 	}
 	// A GitLab merge request run's baseline is its target branch as GitLab
 	// reports it through the organization's connection.

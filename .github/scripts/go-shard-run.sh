@@ -5,7 +5,7 @@
 #   go-shard-run.sh <i> <n> <json-out> [go test flags...]
 #
 # Every process writes `go test -json` lines; all of them end up in <json-out>
-# (for check-db-test-skips.sh) and the readable log is printed as it runs.
+# (for check_test_skips.py) and the readable log is printed as it runs.
 # With -coverprofile=<file> among the flags, each process writes its own
 # profile and the profiles are merged into <file> at the end. The exit code is
 # non-zero when any process failed; every process runs regardless.

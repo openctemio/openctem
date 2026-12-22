@@ -15,11 +15,11 @@ import (
 // name, are stored private and not internet-accessible; public-zone names
 // and their root keep the public default.
 func TestIngest_PrivateDNSZoneExposure(t *testing.T) {
-	r := newV2Rig(t, ingest.DefaultBlindingGuard())
+	r := collectorRig(t)
 	ctx := context.Background()
 	tn := r.newTenant("gcp-dns")
 	tid := tn.tenant
-	agt := &sensor.Sensor{ID: tn.sensor, TenantID: &tid, Type: sensor.SensorTypeCollector, Status: sensor.SensorStatusActive}
+	agt := &sensor.Sensor{ID: r.addCollector(tn, sensor.TrustTrusted), TenantID: &tid, Type: sensor.SensorTypeCollector, Status: sensor.SensorStatusActive}
 	// A zone name is a domain_name marked reachable or not from the internet;
 	// its apex is a domain_name of the document, linked by subdomain_of.
 	name := func(n, vis string) ctis.Asset {

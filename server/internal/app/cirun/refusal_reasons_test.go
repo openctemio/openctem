@@ -16,6 +16,7 @@ import (
 
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
@@ -63,7 +64,7 @@ func TestIssuerCause_ThroughOIDCClient(t *testing.T) {
 	}
 	_, err = c.VerifyWorkloadToken(context.Background(), raw, oidc.WorkloadExpectations{Issuer: "https://gitlab.example.com", Audience: "a"})
 	if !errors.Is(err, oidc.ErrJWKSUnavailable) {
-		t.Skipf("the verifier refused the token before fetching keys: %v", err)
+		testneed.Skipf(t, "the verifier refused the token before fetching keys: %v", err)
 	}
 	if got := IssuerCause(err); got != IssuerCauseDNS {
 		t.Fatalf("IssuerCause = %q (%v), want dns", got, err)

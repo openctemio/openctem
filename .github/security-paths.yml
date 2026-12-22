@@ -178,6 +178,7 @@ ci-release:
   - .github/scripts/**
   - .github/security-paths.yml
   - .github/quarantine.yml
+  - .github/test-skips.txt
   - .github/CODEOWNERS
   - .githooks/**
   - server/scripts/release-branch.sh

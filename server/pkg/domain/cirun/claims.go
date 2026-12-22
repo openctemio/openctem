@@ -1,6 +1,8 @@
 package cirun
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -44,6 +46,10 @@ type Claims struct {
 	Ref          string
 	RefType      string // branch | tag
 	RefProtected bool
+	// Visibility is who may read the repository, from the signed token
+	// (GitHub repository_visibility, GitLab project_visibility): public,
+	// internal or private, "" when the provider signs none.
+	Visibility string
 	// Branch is the branch the results belong to: the pushed branch, or the
 	// source branch of a pull request. Empty for a tag.
 	Branch string
@@ -93,6 +99,22 @@ type Claims struct {
 	// Azure organization and project names from the subject, for the run's
 	// web address only.
 	azureOrg, azureProject string
+}
+
+// Repository visibilities.
+const (
+	VisibilityPublic   = "public"
+	VisibilityInternal = "internal"
+	VisibilityPrivate  = "private"
+)
+
+// CleanVisibility returns a known visibility in lower case, else "".
+func CleanVisibility(s string) string {
+	switch v := strings.ToLower(strings.TrimSpace(s)); v {
+	case VisibilityPublic, VisibilityInternal, VisibilityPrivate:
+		return v
+	}
+	return ""
 }
 
 // Owner is the first path segment of the repository: the GitHub
@@ -183,6 +205,29 @@ func PullRequestBranch(number string) string { return "pull/" + number }
 // MergeRequestBranch is the branch a GitLab merge request's results are
 // recorded on ("merge-requests/17").
 func MergeRequestBranch(number string) string { return "merge-requests/" + number }
+
+// TagBranch is the scope a tag's results are recorded on ("tag:v1.2.0"). Git
+// allows no colon in a branch name, so no real branch can share it. It
+// never counts as exposure (docs/specs/ci-tag-scans.md).
+func TagBranch(tag string) string { return "tag:" + tag }
+
+// maxBranchName is the longest branch name stored.
+const maxBranchName = 255
+
+// ReportBranch is the branch the run's findings are recorded on: the tag's
+// own scope for a tag, else ReportBranchName.
+func (r *Run) ReportBranch() string {
+	if tag, ok := strings.CutPrefix(r.Ref, "refs/tags/"); ok && tag != "" && r.Branch == "" && r.PullRequest == "" && !r.Fork {
+		if name := TagBranch(tag); len(name) <= maxBranchName {
+			return name
+		}
+		// Too long to store: cut, with a digest that keeps two tags apart.
+		sum := sha256.Sum256([]byte(tag))
+		cut := strings.ToValidUTF8(tag[:maxBranchName-len(TagBranch(""))-17], "")
+		return TagBranch(cut + "-" + hex.EncodeToString(sum[:8]))
+	}
+	return ReportBranchName(r.Branch, r.Event, r.PullRequest, r.Fork)
+}
 
 // ReportBranchName is the branch a run's findings are recorded on. A fork
 // event's branch claim names the base branch (or a branch of the fork that
@@ -415,6 +460,7 @@ func ParseGitHubClaims(m map[string]any) Claims {
 		RepositoryID:   str(m, "repository_id"),
 		Ref:            str(m, "ref"),
 		RefType:        str(m, "ref_type"),
+		Visibility:     CleanVisibility(str(m, "repository_visibility")),
 		SHA:            strings.ToLower(str(m, "sha")),
 		Actor:          str(m, "actor"),
 		OwnerName:      strings.ToLower(str(m, "repository_owner")),
@@ -459,6 +505,7 @@ func ParseGitLabClaims(m map[string]any) Claims {
 		OwnerID:        str(m, "namespace_id"),
 		RefType:        str(m, "ref_type"),
 		RefProtected:   str(m, "ref_protected") == "true",
+		Visibility:     CleanVisibility(str(m, "project_visibility")),
 		SHA:            strings.ToLower(str(m, "sha")),
 		Actor:          str(m, "user_login"),
 		RunID:          str(m, "pipeline_id"),
