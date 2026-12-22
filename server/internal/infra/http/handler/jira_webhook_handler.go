@@ -415,7 +415,11 @@ func (h *JiraWebhookHandler) handleError(w http.ResponseWriter, err error) {
 	if writeEgressRefusal(w, err) {
 		return
 	}
+	var refused *jira.TrackerRefusedError
 	switch {
+	case errors.As(err, &refused):
+		h.logger.Warn("jira refused a request", "error", err)
+		apierror.BadGateway(refused.Message).WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("finding not found").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):

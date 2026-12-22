@@ -13,6 +13,11 @@
 # there. The runner records as applied only the files of the release whose
 # highest version is V; every other file stays pending and runs.
 #
+# A release whose tag was withdrawn is listed in
+# server/migrations/withdrawn-releases.txt. Its entry in released.json stays as
+# recorded, because databases of that release still exist. A release tag that
+# is missing and not listed there is an error, so a lost tag is noticed.
+#
 # --check: fail when the committed file differs from what the tags give
 # (CI; needs the tags, e.g. actions/checkout with fetch-depth: 0).
 # Run from anywhere inside the repository.
@@ -22,10 +27,43 @@ set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 out="$root/server/migrations/released.json"
+withdrawn_file="$root/server/migrations/withdrawn-releases.txt"
 
-generate() {
-  local t
-  git -C "$root" tag -l 'v*' | sort -V | while IFS= read -r t; do
+fail() { echo "::error::released-migrations: $1"; exit 1; }
+
+# "<tag> <hash>" of every withdrawn release; the hash is that of its versions.
+withdrawn() { [[ ! -f "$withdrawn_file" ]] || sed 's/#.*//' "$withdrawn_file" | awk 'NF'; }
+
+# "<tag> <version,version,...>" of every release in the committed file.
+recorded() {
+  [[ -f "$out" ]] || return 0
+  sed -n 's/^ *{"tags": \[\(.*\)\], "versions": \[\([0-9,]*\)\]},\{0,1\}$/\1|\2/p' "$out" \
+    | awk -F'|' '{ n = split($1, t, ", "); for (i = 1; i <= n; i++) { gsub(/"/, "", t[i]); print t[i], $2 } }'
+}
+
+# Fail when a withdrawn release has no entry or another one than recorded, and
+# when a release in the file has neither a tag nor a line in the list.
+check_tags() {
+  local t want vs
+  while read -r t want; do
+    vs="$(recorded | awk -v t="$t" '$1 == t { print $2 }')"
+    [[ -n "$vs" ]] || fail "released.json has no entry for withdrawn release $t: restore it from the git history"
+    [[ "$(printf '%s\n' "$vs" | git hash-object --stdin)" == "$want" ]] \
+      || fail "the entry of withdrawn release $t was changed: restore it from the git history"
+  done < <(withdrawn)
+  while read -r t _; do
+    git -C "$root" rev-parse -q --verify "refs/tags/$t" >/dev/null && continue
+    withdrawn | awk -v t="$t" '$1 == t { f = 1 } END { exit !f }' && continue
+    fail "release tag $t is missing in this clone: fetch the tags (git fetch --tags); list it in server/migrations/withdrawn-releases.txt only when it was withdrawn on purpose"
+  done < <(recorded)
+}
+
+# "<tag> <version,version,...>", from the tags and, for withdrawn releases, from the file.
+release_sets() {
+  local t d vs
+  withdrawn | while read -r t _; do recorded | awk -v t="$t" '$1 == t'; done
+  git -C "$root" tag -l 'v*' | while IFS= read -r t; do
+    if withdrawn | awk -v t="$t" '$1 == t { f = 1 } END { exit !f }'; then continue; fi
     # Tags from before the backend directory rename keep the old directory name.
     d=server
     git -C "$root" cat-file -e "$t:$d/migrations" 2>/dev/null || d=api
@@ -34,8 +72,12 @@ generate() {
     vs="$(git -C "$root" ls-tree --name-only "$t" "$d/migrations/" \
       | sed -n "s#^$d/migrations/\([0-9]\{1,13\}\)_.*\.up\.sql\$#\1#p" \
       | sed 's/^0*//' | sort -n | paste -sd, -)"
-    [[ -n "$vs" ]] && echo "$t $vs"
-  done | awk '
+    if [[ -n "$vs" ]]; then echo "$t $vs"; fi
+  done
+}
+
+generate() {
+  release_sets | sort -V -k1,1 | awk '
     {
       if (!($2 in idx)) { idx[$2] = ++n; set[n] = $2; tags[n] = "\"" $1 "\"" }
       else { tags[idx[$2]] = tags[idx[$2]] ", \"" $1 "\"" }
@@ -55,6 +97,7 @@ if [[ "${1:-}" == --check ]]; then
     echo "::error::released-migrations: no release tags in this clone (fetch them: git fetch --tags, or fetch-depth: 0)"
     exit 1
   fi
+  check_tags
   if ! diff -u "$out" <(generate) >/dev/null 2>&1; then
     echo "::error::server/migrations/released.json does not match the release tags: regenerate it with make -C server migrations-released, then commit"
     diff -u "$out" <(generate) | head -20 || true
@@ -63,5 +106,7 @@ if [[ "${1:-}" == --check ]]; then
   echo "released.json matches the release tags"
   exit 0
 fi
-generate >"$out"
+check_tags
+new="$(generate)"
+printf '%s\n' "$new" >"$out"
 echo "wrote ${out#"$root"/}"

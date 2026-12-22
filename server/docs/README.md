@@ -13,6 +13,7 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 - [Repositories and how the platform fits together](development/repositories.md)
 - [Architecture overview](architecture/overview.md)
 - [Glossary](glossary.md): one name per concept, for every layer
+- [Feature specs](specs/README.md): what a feature must do, agreed before the code
 - [RFCs](rfcs/README.md): design documents and decisions
 - [User guide](https://docs.openctem.io/user-guide/): the product from a user's point of view
 - Web console: [`web/docs/`](../../web/docs/README.md)

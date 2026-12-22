@@ -121,8 +121,8 @@ func (c *TeamsClient) Send(ctx context.Context, msg Message) (*SendResult, error
 	// SECURITY: Limit response body to 1MB to prevent memory exhaustion from malicious responses
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 
-	// Teams returns 200 OK on success
-	if resp.StatusCode != http.StatusOK {
+	// An incoming webhook answers 200, a Workflows webhook 202.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return &SendResult{
 			Success: false,
 			Error:   fmt.Sprintf("teams returned status %d: %s", resp.StatusCode, echoBody(body)),

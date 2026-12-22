@@ -1,0 +1,8 @@
+# Releases whose git tag was withdrawn. Their entries in released.json stay as
+# recorded, so openctem-migrate still takes over a database of such a release.
+# One per line: the tag, then the hash of its versions as released.json lists
+# them (printf '%s\n' "<version,version,...>" | git hash-object --stdin).
+# scripts/released-migrations.sh reads this file; a missing tag that is not
+# listed here fails CI.
+v0.9.6 ca6dfb96417f007a35f8cb094c70b28f3e3bb933
+v0.9.7 e9924311e59e31f1527f7523bf2f2172ed7b10be

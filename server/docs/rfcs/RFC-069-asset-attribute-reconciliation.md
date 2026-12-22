@@ -108,6 +108,16 @@ Only a trusted binding (a server-side ingest) may name its kind
 (`ingest.Options.SourceKind`); every sensor binding is `scan`. The source
 name (tool, importer, integration, user id) is informational.
 
+**Exposure floor.** From most to least exposed: `public`, `unknown`,
+`restricted`, `private`, `isolated`. Only `manual` and `integration` lower the
+exposure an asset shows; `scan`, `import` and `feed` only raise it. "Not
+reachable" from a scan says where the scanner stood, not what the asset is. The
+rule is fixed: the precedence settings do not change it. A claim that would
+lower is kept and listed as `cannot_lower`; it never replaces the same source's
+own evidence of exposure, and it never holds the value below what another
+counted source states. A held sensor report stays a `scan` when a person
+releases it: the release decides about the report, not about the asset.
+
 ### 5.2 Tracked attributes (P0)
 
 `criticality`, `owner_ref`, `exposure`, `data_classification`: the business
@@ -155,7 +165,7 @@ Defaults (`asset.DefaultReconciliationPolicy`):
 | Attribute | Precedence after manual |
 |---|---|
 | criticality, owner_ref, data_classification | integration, import (scanners not trusted) |
-| exposure | scan, integration, import (a scan that reached the asset beats an inventory's claim) |
+| exposure | scan, integration, import (a scan that reached the asset beats an inventory's claim). Only a person or an integration lowers it (§5.1) |
 
 TTL: integration 30 days, import 90 days, scan 30 days, manual never. An
 organization may reorder or drop kinds per attribute and change TTLs
@@ -216,7 +226,7 @@ instance is terminated) is P1, with the first connector.
 
 | Route | Gate | |
 |---|---|---|
-| `GET /api/v1/assets/{id}/attribute-sources` | `assets:read` + data scope | per attribute: value, locked, conflict, decided_by, every source with status `winner` / `outranked` / `stale` / `untrusted` |
+| `GET /api/v1/assets/{id}/attribute-sources` | `assets:read` + data scope | per attribute: value, locked, conflict, decided_by, every source with status `winner` / `outranked` / `stale` / `untrusted` / `cannot_lower` |
 | `PUT /api/v1/assets/{id}/attribute-sources/{attribute}/lock` `{value}` | `assets:write` + data scope | set and lock; audited (`asset.updated`) |
 | `DELETE /api/v1/assets/{id}/attribute-sources/{attribute}/lock` | `assets:write` + data scope | release; audited |
 | `GET/PUT /api/v1/organization/settings/asset-reconciliation` | owner/admin | precedence and TTL; audited (`tenant.asset_source_updated`) |

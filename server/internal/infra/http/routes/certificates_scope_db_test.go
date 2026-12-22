@@ -75,7 +75,7 @@ func TestCertificates_DataScopeAndTenant_DB(t *testing.T) {
 	// fingerprint, subject or counts, nor a deleted one.
 	st, body := h.do(h.memberA, false, http.MethodGet, list, nil)
 	if st != http.StatusOK || certTotal(t, body) != 1 || !strings.Contains(body, certMarkerA) ||
-		!strings.Contains(body, `"status":"expired"`) || strings.Contains(body, "SECRET") || strings.Contains(body, "bb22") ||
+		!strings.Contains(body, `"status":"expired"`) || strings.Contains(body, "SECRET") || strings.Contains(body, `"bb22"`) ||
 		strings.Contains(body, certMarkerGone) {
 		t.Fatalf("memberA list = %d %s", st, body)
 	}
@@ -100,7 +100,7 @@ func TestCertificates_DataScopeAndTenant_DB(t *testing.T) {
 	// The owner sees the tenant's two live certificates, never another
 	// tenant's or the deleted one; the status filter and counts agree.
 	st, body = h.do(h.owner, true, http.MethodGet, list, nil)
-	if st != http.StatusOK || certTotal(t, body) != 2 || strings.Contains(body, certMarkerOther) || strings.Contains(body, "dd44") || strings.Contains(body, certMarkerGone) {
+	if st != http.StatusOK || certTotal(t, body) != 2 || strings.Contains(body, certMarkerOther) || strings.Contains(body, `"dd44"`) || strings.Contains(body, certMarkerGone) {
 		t.Fatalf("owner list = %d %s", st, body)
 	}
 	if st, body := h.do(h.owner, true, http.MethodGet, list+"?status=expiring_soon", nil); st != http.StatusOK || certTotal(t, body) != 1 || !strings.Contains(body, certMarkerB) {

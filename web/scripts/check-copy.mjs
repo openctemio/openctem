@@ -47,13 +47,17 @@
  *              32 characters on a button or tab
  *
  * Old strings: scripts/copy-debt.json holds the count per namespace and rule
- * of every string that breaks a rule today. It may only go down: the gate
- * fails when a count rises, and a clean-up lowers it with
+ * of every string that breaks a rule today. It may only go down, and a clean-up
+ * lowers it with
  *   node scripts/check-copy.mjs --update-debt
+ * A pull request fails for the rise it makes itself: a count above both the
+ * strings and the recorded number at its merge base. A rise the base already
+ * has is printed as a note, so one merge does not turn every open pull request
+ * red, and raising the recorded number does not hide a rise.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 const DICT_DIR = 'src/lib/i18n/dictionaries/en'
 const VI_DIR = 'src/lib/i18n/dictionaries/vi'
@@ -278,7 +282,8 @@ export function checkValueV2(key, value, dict = {}) {
   if (PLEASE.test(v)) out.push('please')
   if (FAILED_TO.test(v)) out.push('failedTo')
   if (v.includes('...')) out.push('threedots')
-  if (words >= 10 && !/^(auditLog\.|confirm\.audited\.)/.test(key) && AUDIT_LINE.test(v)) out.push('auditline')
+  if (words >= 10 && !/^(auditLog\.|confirm\.audited\.)/.test(key) && AUDIT_LINE.test(v))
+    out.push('auditline')
   if (words >= 6 && !VERIFY_KEYS.test(key) && VERIFY_LINE.test(v)) out.push('verifyline')
   if (restates(key, v, dict)) out.push('restates')
   if (['button', 'label', 'title'].includes(role) && JARGON.test(v)) out.push('jargon')
@@ -409,6 +414,27 @@ export function compareDebt(recorded, now) {
   return { up, down }
 }
 
+/** The higher count of two debts, per namespace and rule. */
+export function maxDebt(a, b) {
+  const out = {}
+  for (const ns of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    out[ns] = {}
+    for (const r of new Set([...Object.keys(a[ns] || {}), ...Object.keys(b[ns] || {})]))
+      out[ns][r] = Math.max(a[ns]?.[r] || 0, b[ns]?.[r] || 0)
+  }
+  return out
+}
+
+/** The dictionaries of `dir` as they are at `ref`. */
+function catalogAt(ref, dir) {
+  const files = execFileSync('git', ['ls-tree', '--name-only', ref, `${dir}/`], {
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter((f) => f.endsWith('.json'))
+  return Object.fromEntries(files.map((f) => [basename(f), baseDict(ref, f)]))
+}
+
 function main(argv) {
   if (argv[0] === '--file') {
     const d = readJSON(readFileSync(argv[1], 'utf8'))
@@ -480,11 +506,21 @@ function main(argv) {
   } catch {
     recorded = {}
   }
-  const { up, down } = compareDebt(recorded, debtCounts(allFindings(en, vi)))
-  if (up.length) {
-    console.log(`\ncheck-copy: copy debt rose (${DEBT_FILE}):\n  ${up.join('\n  ')}`)
+  const now = debtCounts(allFindings(en, vi))
+  const atBase = debtCounts(
+    allFindings(catalogAt(mergeBase, DICT_DIR), catalogAt(mergeBase, VI_DIR))
+  )
+  const own = compareDebt(maxDebt(atBase, baseDict(mergeBase, DEBT_FILE)), now).up
+  if (own.length) {
+    console.log(`\ncheck-copy: this change raises the copy debt:\n  ${own.join('\n  ')}`)
     rc = 1
   }
+  const { down } = compareDebt(recorded, now)
+  const inherited = compareDebt(recorded, atBase).up
+  if (inherited.length)
+    console.log(
+      `\ncheck-copy: note: develop is over the recorded copy debt (${DEBT_FILE}), not because of this change:\n  ${inherited.join('\n  ')}`
+    )
   if (down.length)
     console.log(
       `\ncheck-copy: copy debt fell; keep the gain with node scripts/check-copy.mjs --update-debt:\n  ${down.join('\n  ')}`

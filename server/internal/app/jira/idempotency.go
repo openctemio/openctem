@@ -83,7 +83,7 @@ func (s *SyncService) findMarked(ctx context.Context, c Client, m *IssueMarker, 
 	if err != nil {
 		// Without the lookup a retry could duplicate the issue: refuse
 		// rather than guess (the create would reach the same site anyway).
-		return nil, fmt.Errorf("look up an issue already created for this %s: %w", m.Kind, err)
+		return nil, trackerRefusal(fmt.Errorf("look up an issue already created for this %s: %w", m.Kind, err))
 	}
 	for _, h := range hits {
 		if h.Marker != *m || !ticketlink.ValidKey(h.Key) || (accept != nil && !accept(h.Key)) {

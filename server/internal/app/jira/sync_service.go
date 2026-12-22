@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketroute"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
@@ -898,7 +901,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		})
 		s.noteCreate(ctx, tenantID, integrationID, IssueKindFinding, issueType, err)
 		if err != nil {
-			return nil, fmt.Errorf("create jira ticket: %w", err)
+			return nil, trackerRefusal(fmt.Errorf("create jira ticket: %w", err))
 		}
 	}
 
@@ -1358,7 +1361,7 @@ type IssueRef struct {
 // their site (the production client; test stubs need not).
 type issueSearcher interface {
 	SiteURL() string
-	SearchIssues(ctx context.Context, text string, max int) ([]IssueRef, error)
+	SearchIssues(ctx context.Context, text string, projects []string, max int) ([]IssueRef, error)
 }
 
 // ErrIssueSearchUnsupported: the tenant's Jira client cannot search.
@@ -1378,6 +1381,11 @@ func (s *SyncService) SiteURL(ctx context.Context, tenantID shared.ID) (string, 
 }
 
 // SearchIssues searches the tenant's Jira for an issue picker (at most 20).
+// It looks only in the projects the organization uses for tickets (the
+// default project, routing rules and mapping profiles), the same set an
+// issue may be linked from, and drops any other issue the site returns. An
+// exact key of another project therefore answers like a key that does not
+// exist: an empty list.
 func (s *SyncService) SearchIssues(ctx context.Context, tenantID shared.ID, text string) ([]IssueRef, error) {
 	c, err := s.resolveClient(ctx, tenantID)
 	if err != nil {
@@ -1387,5 +1395,103 @@ func (s *SyncService) SearchIssues(ctx context.Context, tenantID shared.ID, text
 	if !ok {
 		return nil, ErrIssueSearchUnsupported
 	}
-	return is.SearchIssues(ctx, text, 20)
+	var intg shared.ID
+	if ii, ok := c.(IssueIdentifier); ok {
+		intg = ii.IntegrationID()
+	}
+	allowed, err := s.allowedProjects(ctx, tenantID, intg)
+	if err != nil {
+		return nil, err
+	}
+	projects := make([]string, 0, len(allowed))
+	for p := range allowed {
+		projects = append(projects, p)
+	}
+	sort.Strings(projects)
+	if len(projects) == 0 {
+		return []IssueRef{}, nil
+	}
+	refs, err := is.SearchIssues(ctx, text, projects, 20)
+	if err != nil {
+		return nil, searchFailure(err)
+	}
+	out := make([]IssueRef, 0, len(refs))
+	for _, r := range refs {
+		if allowed[strings.ToUpper(ticketlink.ProjectOf(r.Key))] {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// trackerStatus is the HTTP status of a tracker's refusal, 0 when err is
+// not one. A rate limit the client turned into a RetryAfterError is 429.
+func trackerStatus(err error) int {
+	var us *httpsec.UpstreamStatusError
+	if errors.As(err, &us) {
+		return us.Status
+	}
+	var ra *RetryAfterError
+	if errors.As(err, &ra) {
+		return http.StatusTooManyRequests
+	}
+	return 0
+}
+
+// TrackerRefusedError is the tracker's own refusal or outage of a request
+// made for a person (create a ticket, search), in plain words with what to
+// do. It is neither the person's mistake (not a validation error) nor an
+// internal error: callers answer 502 and store "tracker_error". The cause
+// stays in the chain, so retry logic still reaches Retry-After and the
+// upstream status.
+type TrackerRefusedError struct {
+	Message string
+	Cause   error
+}
+
+func (e *TrackerRefusedError) Error() string { return e.Message }
+func (e *TrackerRefusedError) Unwrap() error { return e.Cause }
+
+// NewTrackerRefusal words a tracker's refusal; nil when err is not one.
+func NewTrackerRefusal(err error) *TrackerRefusedError {
+	st := trackerStatus(err)
+	if st == 0 {
+		return nil
+	}
+	msg := "Jira could not be reached or refused the request. Try again in a minute; if it keeps failing, ask an administrator to test the connection."
+	switch st {
+	case http.StatusGone, http.StatusNotFound:
+		msg = "Jira refused the request because it no longer accepts what OpenCTEM sent. Ask an administrator to update OpenCTEM."
+	case http.StatusUnauthorized, http.StatusForbidden:
+		msg = "Jira refused the account of this connection. Ask an administrator to test the connection and update its token."
+	case http.StatusTooManyRequests:
+		msg = "Jira is limiting requests. Wait a minute and try again."
+	}
+	return &TrackerRefusedError{Message: msg, Cause: err}
+}
+
+// trackerRefusal returns err worded as the tracker's refusal, or unchanged
+// when it is not one.
+func trackerRefusal(err error) error {
+	if r := NewTrackerRefusal(err); r != nil {
+		return r
+	}
+	return err
+}
+
+// searchFailure words a failed issue search for the person using the
+// picker: what happened and what to do, with nothing of the tracker's
+// answer.
+func searchFailure(err error) error {
+	st := trackerStatus(err)
+	msg := "Jira could not be searched right now. Try again, or type the issue key."
+	switch st {
+	case http.StatusGone, http.StatusNotFound:
+		msg = "This Jira site does not support the search the picker uses. Ask an administrator to update OpenCTEM, or paste the issue link instead."
+	case http.StatusUnauthorized, http.StatusForbidden:
+		msg = "Jira refused the search. Ask an administrator to test the connection and update its token."
+	case http.StatusTooManyRequests:
+		msg = "Jira is limiting requests. Wait a minute and try again."
+	}
+	return &TrackerRefusedError{Message: msg, Cause: err}
 }

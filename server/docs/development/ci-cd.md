@@ -1000,7 +1000,9 @@ Linters, scanners, signing tools and the like are pinned inline (a version in a
 workflow `env`, a Makefile variable, a Dockerfile `ARG`), where Dependabot does not
 look. `.github/tool-pins.tsv` lists each pin: the tool, its GitHub repository, whether
 upstream versions come from releases or tags, the highest major version we follow
-(`golangci-lint` follows v2, the line that reads Go 1.27), the file
+(`golangci-lint` follows v2, the line that reads Go 1.27; betterleaks stays on v1:
+v2 drops the allowlists, the ignore file format and the SARIF report we use, and its
+`-v` sends found credentials to their providers to check them), the file
 and a regular expression that captures the pinned version, and flags (`checksum`: a
 SHA-256 sits next to the pin and changes with it; `optional`: the pin may not exist
 yet). Add a row whenever you pin a new tool inline.
@@ -1011,8 +1013,11 @@ newer stable release (release candidates are ignored) and closes the issue when
 nothing is behind. It uses the `GITHUB_TOKEN` of the job with `contents: read` and
 `issues: write`, so it never opens a pull request: a person or an agent bumps the
 pins in one pull request and CI runs on it, which is why it needs no GitHub App. A
-pin the script cannot find fails the run instead of passing silently (a renamed
-variable would otherwise turn the check into a check of nothing). The Workflow Lint
+pin the script cannot find, or a repository it cannot read, fails the run instead of
+passing silently (a renamed variable would otherwise turn the check into a check of
+nothing); the other pins are still compared and the issue lists what was not checked.
+When an organization refuses the job's token (an IP allow list), the tags of its
+public repository are read with git, without a token. The Workflow Lint
 job runs `.github/scripts/tool-pins.test.sh`. Run it by hand with
 `GH_TOKEN=$(gh auth token) python3 .github/scripts/tool-pins.py`.
 ### Upgrade test
