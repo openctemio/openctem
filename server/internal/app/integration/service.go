@@ -146,9 +146,7 @@ func NewIntegrationService(
 	encryptor crypto.Encryptor,
 	log *logger.Logger,
 ) *IntegrationService {
-	if encryptor == nil {
-		encryptor = crypto.NewNoOpEncryptor()
-	}
+	encryptor = crypto.OrRefuse(encryptor)
 	return &IntegrationService{
 		repo:                repo,
 		scmExtRepo:          scmExtRepo,
