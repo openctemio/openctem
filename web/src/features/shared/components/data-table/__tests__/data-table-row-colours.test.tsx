@@ -35,7 +35,9 @@ describe('row state colours', () => {
   })
 
   it('the pinned cell repeats the row tokens, not a colour of its own', () => {
-    expect(PINNED_CELL_CLASS).toContain('group-hover/row:bg-[linear-gradient(var(--hov),var(--hov))]')
+    expect(PINNED_CELL_CLASS).toContain(
+      'group-hover/row:bg-[linear-gradient(var(--hov),var(--hov))]'
+    )
     expect(PINNED_CELL_CLASS).toContain(
       'group-focus-within/row:bg-[linear-gradient(var(--hov),var(--hov))]'
     )

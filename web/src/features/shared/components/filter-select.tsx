@@ -196,11 +196,7 @@ export function FilterSelect<V extends string>({
       <div
         data-slot="filter-select"
         data-filtered={filtered ? 'true' : 'false'}
-        className={cn(
-          box,
-          'absolute inset-0 flex bg-background',
-          filtered && 'bg-muted/50'
-        )}
+        className={cn(box, 'absolute inset-0 flex bg-background', filtered && 'bg-muted/50')}
       >
         <DropdownMenu onOpenChange={onOpenChange}>
           <DropdownMenuTrigger
