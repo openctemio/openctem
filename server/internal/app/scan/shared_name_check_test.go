@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -26,9 +27,15 @@ type mapResolver struct {
 	calls *int
 }
 
+// mapResolverCalls guards the call counters: the router resolves the
+// targets of a plan in separate goroutines.
+var mapResolverCalls sync.Mutex
+
 func (r mapResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
 	if r.calls != nil {
+		mapResolverCalls.Lock()
 		*r.calls++
+		mapResolverCalls.Unlock()
 	}
 	if r.err != nil {
 		return nil, r.err

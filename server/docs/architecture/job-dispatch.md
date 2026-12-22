@@ -669,7 +669,28 @@ flowchart TD
   unsigned claim is: pending, the pin kept as it was, no lease. It never waits
   for the lease to expire, which would count an attempt, record the sensor as
   offline and exclude a healthy sensor (`command/service.go:Claim`,
-  `shared_claim.go`).
+  `shared_claim.go`). Such a hand-back counts nothing against the job: no
+  `requeue_count` and no back-off (`UnclaimForPlatform`). The free take-back is
+  bounded: after 5 in a row for one job without a successful hand-out (each API
+  process counts for itself) the job is failed as `QUEUE_ERROR` with a reason on
+  its run. A cause that does not name the job (a database error, a policy read)
+  restarts its count whenever no other job was handed out since it began, so an
+  outage fails nothing and is not counted once it is over; a cause tied to the job (its own payload) always does.
+  A take-back because the signer is down never counts.
+- **Signer down.** When the job signer does not answer (`command.ErrSignerDown`,
+  returned by the signer client for no connection, a timeout, a 5xx or an answer
+  no statement can cause), the claimed jobs go back uncounted and a circuit
+  breaker in the API process holds further claims (claim-N and the shared
+  claim): the poll answers an empty list with `Retry-After`, without touching
+  the queue, for 5 seconds, doubling while the signer stays down, up to 1
+  minute. When the hold is over one claim probes the signer while the others
+  wait a second; a signing call that answers, and began after the breaker last
+  opened, closes it (`command/signer_breaker.go`). Nothing else opens it: a
+  refusal by the signer, a job whose content cannot be pinned, and a job that
+  cannot be prepared (web scope, templates, limits, zone, pinned content) are
+  that job's own problem. It is left out, the rest of the claim is signed and
+  other organizations are served; it is taken back free and fails after 5
+  tries like any job in the bound above.
 - **Late results.** A report is accepted only for a command the sensor holds;
   when the sensor states its lease epoch, it must be the current one. The
   report records the epoch it was accepted under, and the ingest worker
@@ -869,10 +890,9 @@ change and this page updated when it lands:
 - **Lease epoch** becomes mandatory on every request a holder makes (start,
   complete, fail, release, logs, results), and the unused per-job token
   columns are removed.
-- **Signer availability.** While the signer is down every claim acknowledges
-  and takes back its candidates; planned: a short circuit breaker. A
-  multi-host API needs the signer reachable over an authenticated network
-  socket.
+- **Signer availability.** A multi-host API needs the signer reachable over
+  an authenticated network socket. The circuit breaker (see "Signer down"
+  above) is per API process.
 - The non-claiming v2 poll, the per-tenant template-key fallback and the unused
   `routing_tags` payload field are to be removed.
 
