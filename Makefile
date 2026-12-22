@@ -1,7 +1,7 @@
 # OpenCTEM monorepo — thin root targets that delegate to server/ (make) and web/ (npm).
 # Component-specific targets stay in server/Makefile and web/package.json.
 
-.PHONY: help setup hooks precheck generate generate-api generate-web generate-docker dev-api dev-web build test lint check api-types budgets-update allinone api-% web-%
+.PHONY: help setup hooks precheck generate node-modules generate-api generate-web generate-docker dev-api dev-web build test lint check api-types budgets-update allinone api-% web-%
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_%-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n",$$1,$$2}'
@@ -24,15 +24,18 @@ precheck: ## Sync with the PR base branch, then run the lint and static checks C
 # permission map come from the Go source, the web API types from the spec.
 # CI and the image builds run `make generate` first; run it locally after
 # pulling or after changing a handler, a route or its gate.
-generate: generate-api generate-web ## Generate every contract file (needs Go and Node)
+generate: node-modules generate-api generate-web ## Generate every contract file (needs Go and Node)
+
+# Asked first: the Go part takes minutes, and generate-web needs the packages.
+node-modules:
+	@test -d web/node_modules || { echo "web/node_modules is missing: run npm ci in web/ first" >&2; exit 1; }
 
 generate-api: ## Generate the spec, route manifest and route permission map (needs Go)
 	@command -v go >/dev/null || { echo "make generate-api needs Go (or run: make generate-docker)" >&2; exit 1; }
 	$(MAKE) -C server contract
 
-generate-web: ## Generate the web API types from the spec (needs Node and web/node_modules)
+generate-web: node-modules ## Generate the web API types from the spec (needs Node and web/node_modules)
 	@command -v node >/dev/null || { echo "make generate-web needs Node (or run: make generate-docker)" >&2; exit 1; }
-	@test -d web/node_modules || { echo "web/node_modules is missing: run npm ci in web/ first" >&2; exit 1; }
 	cd web && npm run generate:api-types
 
 generate-docker: ## Generate every contract file in containers (needs only Docker)

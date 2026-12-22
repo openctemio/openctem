@@ -506,6 +506,7 @@ ci_runs.decoration_updated_at
 ci_runs.evaluated_at
 ci_runs.pipeline_id
 ci_runs.policy_snapshot
+ci_runs.repost_until
 ci_runs.scan_failures
 ci_runs.token_expires_at
 ci_runs.token_hash

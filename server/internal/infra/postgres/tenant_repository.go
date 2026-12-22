@@ -737,7 +737,8 @@ func (r *TenantRepository) UpdateMembershipStatus(ctx context.Context, m *tenant
 // DeleteMembership removes a membership and all user_roles of its user in
 // its tenant, in one transaction: either both are gone or neither is. (A
 // database trigger also removes the roles; the explicit delete keeps this
-// method correct without it.)
+// method correct without it.) The applications the person connected there end
+// with it.
 func (r *TenantRepository) DeleteMembership(ctx context.Context, memberTenantID, id shared.ID) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		var userID string
@@ -757,7 +758,8 @@ func (r *TenantRepository) DeleteMembership(ctx context.Context, memberTenantID,
 		); err != nil {
 			return fmt.Errorf("failed to delete member roles: %w", err)
 		}
-		return nil
+		_, err = endMemberConnections(ctx, tx, memberTenantID.String(), userID)
+		return err
 	})
 }
 
