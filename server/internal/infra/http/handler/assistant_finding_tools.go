@@ -42,7 +42,7 @@ func applyListDefault(a *findingListArgs, includeInformational bool) findingList
 		}
 		return false
 	}
-	if a.State == "" && a.Status == "" && !says("state", "status") {
+	if a.State == "" && a.Status == "" && !says(argState, argStatus) {
 		a.State = vulnerability.FindingLensOpen
 	}
 	var d findingListDefault

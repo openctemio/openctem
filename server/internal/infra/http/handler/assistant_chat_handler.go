@@ -21,6 +21,7 @@ import (
 
 	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -352,7 +353,7 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s := openStream(w)
+	s := openStream(w, h.logger)
 	defer s.close()
 	s.send("step", struct{}{})
 	msg, reason, err := run.Execute(r.Context(), func(p assistantapp.Progress) {
@@ -392,7 +393,7 @@ type eventStream struct {
 	gone sync.WaitGroup
 }
 
-func openStream(w http.ResponseWriter) *eventStream {
+func openStream(w http.ResponseWriter, log *logger.Logger) *eventStream {
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-store, no-transform")
@@ -402,7 +403,7 @@ func openStream(w http.ResponseWriter) *eventStream {
 	_ = s.rc.SetWriteDeadline(time.Now().Add(assistantapp.RunTimeout + 2*assistantStreamMargin))
 	w.WriteHeader(http.StatusOK)
 	s.gone.Add(1)
-	go func() {
+	safego.Go(log, "assistant:stream-heartbeat", func() {
 		defer s.gone.Done()
 		t := time.NewTicker(assistantHeartbeat)
 		defer t.Stop()
@@ -411,10 +412,10 @@ func openStream(w http.ResponseWriter) *eventStream {
 			case <-s.stop:
 				return
 			case <-t.C:
-				s.write([]byte(": wait\n\n"))
+				_ = safego.Run(log, "assistant:stream-heartbeat-write", func() { s.write([]byte(": wait\n\n")) })
 			}
 		}
-	}()
+	})
 	return s
 }
 

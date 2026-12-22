@@ -122,7 +122,7 @@ func (h *MCPHandler) sessionAssetFindings(ctx context.Context, tenantID, id stri
 	if terr := h.toolGate(ctx, tenantID, &findings); terr != nil {
 		return mcpSectionError{Error: terr.Code}
 	}
-	args, err := json.Marshal(map[string]any{assetIDField: id, "state": vulnerability.FindingLensOpen, neighborhoodLimitParam: mcpAssetTopFindings})
+	args, err := json.Marshal(map[string]any{assetIDField: id, argState: vulnerability.FindingLensOpen, neighborhoodLimitParam: mcpAssetTopFindings})
 	if err != nil {
 		return sectionError(err)
 	}

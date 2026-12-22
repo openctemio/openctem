@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -485,7 +486,7 @@ func offered(tools []Tool, limit aipolicy.Class) []Tool {
 // function reports whether that happened.
 func (r *Run) watchCancel(ctx context.Context, cancel context.CancelFunc) func() bool {
 	hit := make(chan struct{})
-	go func() {
+	safego.Go(r.s.d.Log, "assistant:watch-cancel", func() {
 		t := time.NewTicker(cancelPoll)
 		defer t.Stop()
 		for {
@@ -493,14 +494,19 @@ func (r *Run) watchCancel(ctx context.Context, cancel context.CancelFunc) func()
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if ok, err := r.s.d.Runs.Canceled(ctx, r.conv.ID.String(), r.id); err == nil && ok {
+				stop := false
+				_ = safego.Run(r.s.d.Log, "assistant:cancel-poll", func() {
+					ok, err := r.s.d.Runs.Canceled(ctx, r.conv.ID.String(), r.id)
+					stop = err == nil && ok
+				})
+				if stop {
 					close(hit)
 					cancel()
 					return
 				}
 			}
 		}
-	}()
+	})
 	return func() bool {
 		select {
 		case <-hit:

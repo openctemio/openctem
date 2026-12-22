@@ -58,6 +58,7 @@ const (
 	argStatus = "status"
 	argHealth = "health"
 	argSearch = "search"
+	argState  = "state"
 )
 
 var errReadBudget = errors.New("assistant read: the read limit is used up")
