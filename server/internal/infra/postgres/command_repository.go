@@ -1983,6 +1983,28 @@ func (r *CommandRepository) UnclaimForSensor(ctx context.Context, tenantID, comm
 	return n > 0, nil
 }
 
+// UnclaimForPlatform is UnclaimForSensor for a take-back whose cause is the
+// platform's (command.PlatformUnclaimer): requeue_count and the requeue
+// backoff are left as they are.
+func (r *CommandRepository) UnclaimForPlatform(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE commands
+		SET status = 'pending',
+		    sensor_id = CASE WHEN $4 THEN sensor_id ELSE NULL END,
+		    acknowledged_at = NULL, lease_expires_at = NULL
+		WHERE id = $1 AND tenant_id = $2 AND sensor_id = $3
+		  AND status = 'acknowledged'`,
+		commandID.String(), tenantID.String(), sensorID, keepPin)
+	if err != nil {
+		return false, fmt.Errorf("failed to unclaim command: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("failed to read rows affected: %w", err)
+	}
+	return n > 0, nil
+}
+
 // InstanceScanZoneID returns the instance scan zone of a shared job, nil
 // when it has none (docs/rfcs/RFC-100-shared-sensors.md §6.1).
 func (r *CommandRepository) InstanceScanZoneID(ctx context.Context, tenantID, commandID shared.ID) (*shared.ID, error) {

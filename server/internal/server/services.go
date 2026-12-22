@@ -109,6 +109,7 @@ import (
 	contentsourceapp "github.com/openctemio/openctem/server/internal/app/contentsource"
 	coverageapp "github.com/openctemio/openctem/server/internal/app/coverage"
 	"github.com/openctemio/openctem/server/internal/app/deploymentregion"
+	"github.com/openctemio/openctem/server/internal/app/domainexpiry"
 	easmdnsapp "github.com/openctemio/openctem/server/internal/app/easmdns"
 	entitlementapp "github.com/openctemio/openctem/server/internal/app/entitlement"
 	evidenceapp "github.com/openctemio/openctem/server/internal/app/evidence"
@@ -785,6 +786,7 @@ type Services struct {
 	// ScopeGuardrails are the operator's scope guardrails (RFC-054 §8).
 	ScopeGuardrails  scopedom.Guardrails
 	EASMDNS          *easmdnsapp.Service
+	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
 
@@ -1733,6 +1735,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			s.EASMDNS.SetTenantSettings(s.Tenant)
 		}
 	}
+	// Domain registrations that end soon or have ended: reads what lookups
+	// stored, contacts nobody.
+	s.DomainExpiry = domainexpiry.NewService(postgres.NewDomainExpiryRepository(easmDB).WithAlerts(easmAlerts), easmExposures, log)
 	// Run-now and seed-triggered sweeps (research/22 P0-11): CT then DNS
 	// checks for one tenant, each honoring the tenant's switches.
 	var sweepCT easmapp.SweepCT

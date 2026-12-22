@@ -1252,10 +1252,10 @@ func TestMCP_ScopeNotice(t *testing.T) {
 	}
 	for _, c := range cases {
 		for _, tool := range tools {
+			if tool == "list_assets" && !slices.Contains(c.scopes, "assets:read") {
+				continue // the tool is not offered to this connection
+			}
 			t.Run(c.name+"/"+tool, func(t *testing.T) {
-				if tool == "list_assets" && !slices.Contains(c.scopes, "assets:read") {
-					t.Skip("tool needs assets:read")
-				}
 				h := NewMCPHandler(&fakeFindingReader{}, nil, nil, nil, nil, fakeTotalAssets{total: c.visible, org: c.org}, nil, logger.NewNop())
 				h.SetFullDataRoles(fakeRoles{full: c.role})
 				resp := doRPCAs(t, h, c.provider, c.fullData, c.scopes,
