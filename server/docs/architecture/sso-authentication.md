@@ -49,7 +49,7 @@ organization's `Security.AllowedDomains` (if any) contains it. This is checked
 before an account is created; a refused login gets a generic 403 and leaves no
 account behind. It does not depend on the sign-up policy's mode (which still
 governs the global social sign-in buttons). JIT members get the provider's
-`default_role` (`member` or `viewer`, default **viewer**, set by the platform
+`default_role` (`viewer`, `fixer` or `member`, default **viewer**, set by the platform
 administrator; `admin` is refused); only the display name is re-synced on later logins.
 
 ### Flow
@@ -775,7 +775,8 @@ used for an organization that requires 2FA (`mfa_required`) gets
 ## Default role of just-in-time members
 
 An SSO provider (OIDC or SAML) may
-only provision **member** or **viewer** (decision B18). `admin` is
+only provision **viewer** (the default), **fixer** or **member**
+(`tenant.JITRoles`, decision B18). `fix_lead` and `admin` are
 refused when the provider is saved, and a provider stored before this rule
 with `admin` provisions viewers: an IdP misconfiguration must not mint
 administrators. Admins are promoted explicitly.

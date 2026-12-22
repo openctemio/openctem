@@ -303,7 +303,7 @@ type CreateProviderRequest struct {
 	Scopes           []string `json:"scopes" validate:"max=20,dive,max=100"`
 	AllowedDomains   []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
 	AutoProvision    bool     `json:"auto_provision"`
-	DefaultRole      string   `json:"default_role" validate:"omitempty,oneof=member viewer"`
+	DefaultRole      string   `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
 }
 
 // CreateProvider creates a new identity provider configuration.
@@ -457,7 +457,7 @@ type UpdateProviderRequest struct {
 	Scopes           []string `json:"scopes" validate:"max=20,dive,max=100"`
 	AllowedDomains   []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
 	AutoProvision    *bool    `json:"auto_provision"`
-	DefaultRole      *string  `json:"default_role" validate:"omitempty,oneof=member viewer"`
+	DefaultRole      *string  `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
 	IsActive         *bool    `json:"is_active"`
 }
 
@@ -634,7 +634,7 @@ func (h *SSOHandler) handleAdminError(w http.ResponseWriter, err error) {
 		h.logger.Warn("invalid provider configuration", "error", err)
 		apierror.BadRequest("Invalid identity provider configuration. Please verify all required fields.").WriteJSON(w)
 	case errors.Is(err, auth.ErrSSOInvalidDefaultRole):
-		apierror.BadRequest("Invalid default role. Must be member or viewer").WriteJSON(w)
+		apierror.BadRequest("Invalid default role. Must be viewer, fixer or member").WriteJSON(w)
 	default:
 		h.logger.Error("identity provider error", "error", err)
 		apierror.InternalServerError("An internal error occurred").WriteJSON(w)

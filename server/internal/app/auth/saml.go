@@ -129,16 +129,16 @@ func (s *SAMLService) BuildConfig(ctx context.Context, tenantID shared.ID, in SA
 		return nil, err
 	}
 	role := strings.ToLower(strings.TrimSpace(in.DefaultRole))
-	switch role {
-	case string(tenantdom.RoleMember), string(tenantdom.RoleViewer):
-	case "":
+	switch {
+	case tenantdom.IsJITRole(role):
+	case role == "":
 		// Least privilege for just-in-time members; the platform administrator
 		// raises it per organization when wanted.
 		role = string(tenantdom.RoleViewer)
 	default:
 		// Never admin: an IdP misconfiguration (or a hostile IdP) must not mint
 		// administrators by just-in-time provisioning (owner decision B18).
-		return nil, samlValidationErr("default_role must be member or viewer")
+		return nil, samlValidationErr("default_role must be viewer, fixer or member")
 	}
 
 	// Preserve the existing id when updating so it's a true upsert. A new

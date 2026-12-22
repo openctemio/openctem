@@ -162,18 +162,20 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 		return
 	}
 	need, modules := map[string]bool{}, map[string]bool{}
+	var anyOf [][]string
 	for _, key := range twin.routes {
 		g, ok := gates[key]
-		if !ok || len(g.Permissions) == 0 {
+		if !ok || len(g.Permissions)+len(g.AnyOf) == 0 {
 			t.Errorf("%s: %q is not a route with a permission", what, key)
 			continue
 		}
-		if len(g.AnyOf) > 0 || g.MinRole != "" || g.StepUp {
+		if g.MinRole != "" || g.StepUp {
 			t.Errorf("%s: %q has a gate this test does not compare; extend it", what, key)
 		}
 		for _, p := range g.Permissions {
 			need[p] = true
 		}
+		anyOf = append(anyOf, g.AnyOf...)
 		for _, m := range g.Modules {
 			modules[m] = true
 		}
@@ -187,8 +189,19 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 			t.Errorf("%s does not ask for %s, which its REST routes %v need", what, p, twin.routes)
 		}
 	}
+	// A route that takes any permission of a group: the tool must ask for one
+	// of them, so whoever may use the tool may use the route.
+	inGroup := map[string]bool{}
+	for _, group := range anyOf {
+		if !slices.ContainsFunc(group, func(p string) bool { return has[p] }) {
+			t.Errorf("%s asks for none of %v, one of which its REST routes %v need", what, group, twin.routes)
+		}
+		for _, p := range group {
+			inGroup[p] = true
+		}
+	}
 	for p := range has {
-		if !need[p] {
+		if !need[p] && !inGroup[p] {
 			t.Errorf("%s asks for %q, which its REST routes %v do not", what, p, twin.routes)
 		}
 	}

@@ -24,7 +24,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Findings
 		FindingsRead, FindingsWrite, FindingsDelete,
 		FindingsAssign, FindingsTriage, FindingsStatus, FindingsExport, FindingsBulkUpdate, FindingsApprove,
-		FindingsFixApply, FindingsVerify, FindingsComment, FindingsSeverity,
+		FindingsFixApply, FindingsRequest, FindingsVerify, FindingsComment, FindingsSeverity,
 		ExposuresRead, ExposuresWrite, ExposuresDelete, ExposuresTriage,
 		SuppressionsRead, SuppressionsWrite, SuppressionsDelete, SuppressionsApprove,
 		FindingsLifecyclesWrite, FindingsRetestChecksWrite, FindingsViewsShare,
@@ -109,7 +109,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// Findings
 		FindingsRead, FindingsWrite, FindingsDelete,
 		FindingsAssign, FindingsTriage, FindingsStatus, FindingsExport, FindingsBulkUpdate, FindingsApprove,
-		FindingsFixApply, FindingsVerify, FindingsComment, FindingsSeverity,
+		FindingsFixApply, FindingsRequest, FindingsVerify, FindingsComment, FindingsSeverity,
 		ExposuresRead, ExposuresWrite, ExposuresDelete, ExposuresTriage,
 		SuppressionsRead, SuppressionsWrite, SuppressionsDelete, SuppressionsApprove,
 		FindingsLifecyclesWrite, FindingsRetestChecksWrite, FindingsViewsShare,
@@ -198,7 +198,7 @@ var RolePermissions = map[tenant.Role][]Permission{
 		// matrix reflects real capability (behavior unchanged). Tightening the
 		// member's assign/bulk grant is a separate product decision.
 		FindingsRead, FindingsWrite,
-		FindingsTriage, FindingsStatus, FindingsAssign, FindingsBulkUpdate, FindingsFixApply,
+		FindingsTriage, FindingsStatus, FindingsAssign, FindingsBulkUpdate, FindingsFixApply, FindingsRequest,
 		FindingsComment, FindingsSeverity,
 		ExposuresRead, ExposuresWrite, ExposuresTriage,
 		SuppressionsRead,
@@ -266,6 +266,16 @@ var RolePermissions = map[tenant.Role][]Permission{
 		CompensatingControlsRead,
 		VerificationChecklistsRead, VerificationChecklistsWrite,
 	},
+
+	// Fixes what is assigned to them or their team. Signals only: nothing here
+	// closes, verifies, dismisses, re-scores, assigns or deletes a finding, and
+	// nothing reads organization settings, members, sensors or integrations.
+	tenant.RoleFixer: fixerPermissions,
+
+	// A fixer who also hands out and plans the work inside their data scope.
+	tenant.RoleFixLead: append(append([]Permission{}, fixerPermissions...),
+		FindingsAssign, RemediationWrite,
+	),
 
 	tenant.RoleViewer: {
 		// Core (the audit log is owner/admin only)
@@ -375,4 +385,12 @@ func CanWrite(role tenant.Role, resource string) bool {
 func CanDelete(role tenant.Role, resource string) bool {
 	perm := Permission(resource + ":delete")
 	return HasPermission(role, perm)
+}
+
+// fixerPermissions is everything a Fixer may do. TestFixerRole_IsBounded pins
+// it: a new entry needs a decision that a developer should have it.
+var fixerPermissions = []Permission{
+	AssetsRead, ComponentsRead,
+	FindingsRead, VulnerabilitiesRead, RemediationRead, SLARead,
+	FindingsComment, FindingsFixApply, FindingsRequest,
 }
