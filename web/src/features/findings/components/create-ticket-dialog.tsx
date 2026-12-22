@@ -143,7 +143,7 @@ export function CreateTicketDialog({
   const [failure, setFailure] = useState<string | null>(null)
   const [created, setCreated] = useState<{ key: string; url: string } | null>(null)
 
-  const { data, error, isLoading } = useTicketOptions(findingId, open, pick)
+  const { data, error, isLoading, mutate: reload } = useTicketOptions(findingId, open, pick)
   const { trigger, isMutating } = useCreateFindingTicketApi(findingId)
 
   function change(next: boolean) {
@@ -166,9 +166,17 @@ export function CreateTicketDialog({
   const chosen = pick ?? data?.chosen
   const project = data?.projects.find((p) => chosen && projectId(p) === projectId(chosen))
   // What is on the screen for the last answer is not shown for a new choice.
-  const answered = !!chosen && !!data?.chosen && projectId(chosen) === projectId(data.chosen)
+  const answered =
+    !!chosen &&
+    !!data?.chosen &&
+    projectId(chosen) === projectId(data.chosen) &&
+    chosen.issue_type === data.chosen.issue_type
   const canCreate =
-    !!data && !data.refusal && data.projects.length > 0 && !created && (another || !data.tickets.length)
+    !!data &&
+    !data.refusal &&
+    data.projects.length > 0 &&
+    !created &&
+    (another || !data.tickets.length)
 
   async function handleCreate() {
     if (!chosen) {
@@ -196,7 +204,8 @@ export function CreateTicketDialog({
   if (created) {
     body = (
       <p className="text-sm" role="status">
-        {t('findings.createTicket.createdText')} <TicketLink ticketKey={created.key} url={created.url} />
+        {t('findings.createTicket.createdText')}{' '}
+        <TicketLink ticketKey={created.key} url={created.url} />
       </p>
     )
   } else if (isLoading && !data) {
@@ -299,7 +308,17 @@ export function CreateTicketDialog({
         {answered && data.sends ? (
           <WhatIsSent sends={data.sends} />
         ) : (
-          chosen && !error && <Skeleton className="h-28 w-full" />
+          chosen &&
+          (error ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+              <p className="text-sm">{t('findings.createTicket.previewFailed')}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
+                {t('findings.createTicket.retryButton')}
+              </Button>
+            </div>
+          ) : (
+            <Skeleton className="h-28 w-full" />
+          ))
         )}
         {answered && data.below_policy && (
           <p className="text-sm text-muted-foreground">{t('findings.createTicket.belowPolicy')}</p>
@@ -323,16 +342,22 @@ export function CreateTicketDialog({
           <Button type="button" variant="outline" onClick={() => change(false)}>
             {canCreate ? t('common.cancel') : t('common.close')}
           </Button>
-          {!created && !data?.refusal && !!data?.projects.length && !!data.tickets.length && !another && (
-            <Button type="button" variant="outline" onClick={() => setAnother(true)}>
-              {t('findings.createTicket.anotherButton')}
-            </Button>
-          )}
+          {!created &&
+            !data?.refusal &&
+            !!data?.projects.length &&
+            !!data.tickets.length &&
+            !another && (
+              <Button type="button" variant="outline" onClick={() => setAnother(true)}>
+                {t('findings.createTicket.anotherButton')}
+              </Button>
+            )}
           {canCreate && (
-            <Button type="button" onClick={handleCreate} disabled={isMutating}>
-              {isMutating
-                ? t('findings.createTicket.creating')
-                : t('findings.createTicket.submit')}
+            <Button
+              type="button"
+              onClick={handleCreate}
+              disabled={isMutating || (!!chosen && !answered)}
+            >
+              {isMutating ? t('findings.createTicket.creating') : t('findings.createTicket.submit')}
             </Button>
           )}
         </DialogFooter>

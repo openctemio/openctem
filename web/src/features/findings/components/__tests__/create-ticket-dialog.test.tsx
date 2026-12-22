@@ -163,7 +163,9 @@ describe('CreateTicketDialog', () => {
 
   it('shows a ticket that exists first; another one is a choice', async () => {
     const user = userEvent.setup()
-    m.options = options({ tickets: [{ key: 'PAY-3', url: 'https://main.example.com/browse/PAY-3' }] })
+    m.options = options({
+      tickets: [{ key: 'PAY-3', url: 'https://main.example.com/browse/PAY-3' }],
+    })
     show()
     expect(screen.getByRole('link', { name: /PAY-3/ })).toBeInTheDocument()
     expect(screen.queryByLabelText('Project')).not.toBeInTheDocument()
