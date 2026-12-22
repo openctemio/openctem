@@ -52,6 +52,7 @@ which stay on `develop`.
 | API CI `Detect API changes` step "Changelog fragments" | PR, merge queue, push (also docs-only changes) | `server/scripts/changelog.py check`: fragment format, no entry under Unreleased in `server/CHANGELOG.md`, no committed merge-conflict marker | — |
 | Release Reminder (`release-reminder.yml`) | Mondays 01:00 UTC (train weeks only); manual | Opens/updates the issue "Release train vX.Y.Z" with the proposal and changelog preview | — |
 | Security Gate (`security-gate.yml`) | PR (opened, pushed, reopened; labelled and retargeted through `security-gate-label.yml`); merge queue | Classifies the PR against `.github/security-paths.yml` and reviews its diff; a security-sensitive PR passes only with the `security-ack` label and no open HIGH (see [Security gate](#security-gate)). The gate's unit tests and the CODEOWNERS mirror run in **Workflow Lint** (they run PR code; the gate job never does) | **security-gate** |
+| Web E2E Label (`web-e2e-label.yml`) | PR (`run-e2e` or `ci:full` added) | Cancels the pull request's Web E2E run when it started before the label, and re-runs it, so the suite reads the new label. No other label starts anything | none |
 | Security Gate Label (`security-gate-label.yml`) | PR (`security-ack` added or removed, retargeted) | Re-runs the head's `security-gate` run, which the pinned gate workflow does not start on labels; decides nothing itself | |
 | Security Ack Command (`security-ack-command.yml`) | `issue_comment` on a PR (runs from the default branch) | `/security-ack` or `/security-unack` by a listed acker adds or removes the `security-ack` label and reacts +1 or -1; a second job re-runs the head's gate run (see [Acknowledging by comment](#acknowledging-by-comment)) | |
 | CLA (`cla.yml`) | PR to any branch (opened, pushed, reopened); a PR comment that signs or says `recheck`; merge queue (passes) | Checks that every commit author has accepted the [Contributor License Agreement](../../../CONTRIBUTING.md#contributor-license-agreement); records new signatures in the private `openctemio/cla-signatures`. Runs in the base context and never checks out pull request code. In the merge queue it passes at once, so it can be required on pull requests. **CLA scope test** (`cla-test.yml`, when the workflow changes) tests who must sign against recorded commit lists | **cla** |
@@ -735,9 +736,12 @@ post-merge run.
   takes more than 8 minutes is split by its routes into files of their own
   (35, 35b, 35c; 62, 62b; 75a to 75g), each with an estimate until a green run
   records it.
-- **Labels.** Only `run-e2e` and `ci:full` start the suite again. Any other
-  label starts a run that does nothing: it cancels no running suite and does not
-  report `E2E OK`, so the check stays what the suite of the commit made it.
+- **Labels.** Only `run-e2e` and `ci:full` start the suite again, through
+  `web-e2e-label.yml`: it re-runs the existing Web E2E run (cancelled first when
+  it is still going). `web-e2e.yml` itself never starts on a label: GitHub judges
+  `E2E OK` by the newest run of the workflow, so a run a label started would hide
+  the real result. The same holds for every workflow with a required check
+  (`.github/scripts/e2e-label.test.sh`).
 - **Gate.** `Web checks` (Web CI) runs `node web/e2e/ci/select.mjs check`: it
   lists the tests with Playwright and fails when one has no area tag, a tag
   is missing from the `tags` list of the map, a listed tag is used by no
