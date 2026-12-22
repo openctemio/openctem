@@ -875,9 +875,9 @@ change and this page updated when it lands:
   out. Planned in sdk-go: keep running and send the results late while the
   platform is unreachable. A gap that only cut sensors off (ingress down while
   the API and database ran) is not detected.
-- **Shared sensors and the doorbell.** The doorbell does not compute pending
-  work for shared sensors, so they rely on the 5-minute safety poll. Planned:
-  wake shared streams and report shared pending work.
+- **Shared sensors and the stream.** A shared sensor hears about shared work
+  on its heartbeat (`pending_jobs`), not by a push: the control stream is
+  for organization sensors only.
 - **Claim cost.** The candidate read evaluates and sorts every pending row of
   the organization before taking the
   first 1000; measured about 5 ms at 1k, 45 ms at 10k and 370 ms at 100k
