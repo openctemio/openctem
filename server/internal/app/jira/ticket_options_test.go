@@ -60,7 +60,7 @@ func newOptHarness(t *testing.T, tags ...string) *optHarness {
 
 func (h *optHarness) read(t *testing.T, pick TicketDestination) TicketOptions {
 	t.Helper()
-	o, err := h.opts.ForFinding(context.Background(), h.tenant, h.routeHarness.repo.finding.ID(), pick)
+	o, err := h.opts.ForFinding(context.Background(), h.tenant, h.repo.finding.ID(), pick)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestTicketOptions_WhatIsSent(t *testing.T) {
 	h := newOptHarness(t)
 	o := h.read(t, TicketDestination{})
 	if o.Sends == nil || o.Sends.Level != "full" || len(o.Sends.Fields) == 0 || o.Sends.Fields[0].Name != "Summary" ||
-		o.Sends.Fields[0].Value != ticketSummary(h.routeHarness.repo.finding, "") {
+		o.Sends.Fields[0].Value != ticketSummary(h.repo.finding, "") {
 		t.Fatalf("without a mapping = %+v", o.Sends)
 	}
 	h.maps.preview = &TicketPreview{Level: "summary", Fields: []TicketField{{Name: "Summary", Value: "x"}}}
@@ -147,7 +147,7 @@ func TestTicketOptions_Pick(t *testing.T) {
 		"type not offered":          {IntegrationID: h.a.intg.String(), ProjectKey: "SEC", IssueType: "Epic"},
 		"half a destination":        {ProjectKey: "SEC"},
 	} {
-		if _, err := h.opts.ForFinding(context.Background(), h.tenant, h.routeHarness.repo.finding.ID(), bad); !errors.Is(err, shared.ErrValidation) {
+		if _, err := h.opts.ForFinding(context.Background(), h.tenant, h.repo.finding.ID(), bad); !errors.Is(err, shared.ErrValidation) {
 			t.Errorf("%s: err = %v, want a validation error", name, err)
 		}
 	}
@@ -197,10 +197,10 @@ func TestTicketOptions_OutboundRefusal(t *testing.T) {
 func TestTicketOptions_BelowPolicyAndExistingTickets(t *testing.T) {
 	h := newOptHarness(t)
 	h.svc.SetLinkStore(&memLinks{rows: []*ticketlink.Link{
-		findingLink(t, h.tenant, h.a.intg, h.routeHarness.repo.finding.ID(), h.a.site, "SEC-7", "7")}})
+		findingLink(t, h.tenant, h.a.intg, h.repo.finding.ID(), h.a.site, "SEC-7", "7")}})
 	h.policy.policy = &ticketpolicy.Policy{MinSeverity: "critical"}
 	o := h.read(t, TicketDestination{})
-	if o.BelowPolicy != (h.routeHarness.repo.finding.Severity() != "critical") {
+	if o.BelowPolicy != (h.repo.finding.Severity() != "critical") {
 		t.Errorf("below policy = %v", o.BelowPolicy)
 	}
 	if len(o.Tickets) != 1 || o.Tickets[0].Key != "SEC-7" || o.Tickets[0].URL != h.a.site+"/browse/SEC-7" {
