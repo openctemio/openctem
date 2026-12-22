@@ -274,6 +274,8 @@ export function CampaignList() {
             <TabsContent value={tab}>
               <DataTable
                 columns={columns}
+                // Type says nearly what Kind says: Kind stays under Display and as a filter.
+                initialColumnVisibility={{ kind: false }}
                 data={rows}
                 search={{
                   value: search,

@@ -51,7 +51,7 @@ export function CampaignWindow({
   const reversed = !!start && !!end && Date.parse(end) < Date.parse(start)
   if (start && end) {
     // A window across two years shows both, else "Dec 20 to Jan 10" reads backwards.
-    const years = reversed || new Date(start).getFullYear() !== new Date(end).getFullYear()
+    const years = new Date(start).getFullYear() !== new Date(end).getFullYear()
     text = t('campaigns.window.range', '{start} to {end}', {
       start: short(start, years),
       end: short(end, years),
@@ -67,10 +67,13 @@ export function CampaignWindow({
       data-slot="campaign-window"
       data-late={late || undefined}
       data-reversed={reversed || undefined}
+      title={
+        reversed ? t('campaigns.window.reversedTitle', 'The end date is before the start date') : undefined
+      }
       className={cn('whitespace-nowrap', late && 'font-medium text-destructive', className)}
     >
       {text}
-      {reversed && <> {t('campaigns.window.reversed', '(end before start)')}</>}
+      {reversed && <> {t('campaigns.window.reversed', '(check dates)')}</>}
       {late && <> {t('campaigns.window.late', '(late)')}</>}
     </span>
   )

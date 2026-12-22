@@ -104,7 +104,7 @@ describe('Campaigns page', () => {
   it('lists both kinds with kind, stage, window, progress and lead', () => {
     render(<CampaignList />)
     expect(screen.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeInTheDocument()
-    for (const col of ['Campaign', 'Kind', 'Stage', 'Window', 'Progress', 'Lead'])
+    for (const col of ['Campaign', 'Type', 'Stage', 'Window', 'Progress', 'Lead'])
       expect(screen.getAllByText(col).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Testing').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Fixing').length).toBeGreaterThan(0)
@@ -140,17 +140,18 @@ describe('Campaigns page', () => {
     expect(state.push).not.toHaveBeenCalled()
   })
 
-  it('shows Kind and Type as the shared classification tag, in their own columns', () => {
+  it('shows Type as the shared classification tag; Kind is off by default, still under Display', () => {
     render(<CampaignList />)
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
     expect(headers).toEqual(
-      expect.arrayContaining(['Campaign', 'Type', 'Kind', 'Stage', 'Window', 'Progress', 'Lead'])
+      expect.arrayContaining(['Campaign', 'Type', 'Stage', 'Window', 'Progress', 'Lead'])
     )
+    expect(headers).not.toContain('Kind')
     const row = document.querySelector('tbody tr') as HTMLElement
     const tags = Array.from(row.querySelectorAll('[data-slot="tag"]')).map((t) => t.textContent)
-    expect(tags).toEqual(['Pentest', 'Test'])
-    // No dot of its own for the kind.
-    expect(row.querySelector('[data-slot="campaign-kind"] .rounded-full')).toBeNull()
+    expect(tags).toEqual(['Pentest'])
+    // The Kind filter stays.
+    expect(screen.getByRole('button', { name: /^Kind/ })).toBeInTheDocument()
   })
 
   it('sets no text size of its own in a cell: the table gives it', () => {

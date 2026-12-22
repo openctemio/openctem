@@ -94,7 +94,7 @@ describe('CampaignWindow', () => {
     expect(text).toMatch(/2031/)
   })
 
-  it('says plainly when the end is before the start, with the years shown', () => {
+  it('marks an end before the start with a short mark and the full words as its tooltip', () => {
     const year = new Date().getFullYear()
     render(
       <CampaignWindow
@@ -108,8 +108,9 @@ describe('CampaignWindow', () => {
     )
     const el = document.querySelector('[data-slot="campaign-window"]')!
     expect(el).toHaveAttribute('data-reversed')
-    expect(el.textContent).toMatch(/end before start/i)
-    expect(el.textContent).toContain(String(year))
+    expect(el.textContent).toMatch(/\(check dates\)/)
+    expect(el.textContent!.length).toBeLessThan(40)
+    expect(el).toHaveAttribute('title', 'The end date is before the start date')
   })
 
   it('reads a Fix due date as "Due" and a Test end as "Ends"', () => {
