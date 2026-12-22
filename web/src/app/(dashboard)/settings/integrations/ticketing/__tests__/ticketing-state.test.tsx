@@ -126,16 +126,19 @@ describe('State of a ticketing connection in the list', () => {
       { id: 'last_problem', result: 'problem', code: 'waiting' },
       'Tickets could not be created. They are tried again.',
     ],
-    [
-      'an old proof',
-      { id: 'login', result: 'neutral', code: 'old' },
-      'The login was not proven for a day. Check it now.',
-    ],
   ])('names the cause: %s', (_name, line, text) => {
     const row = show('needs_attention', { id: 'login', result: 'good', code: 'proven' }, line)
     expect(row.getByText('Needs attention')).toBeInTheDocument()
     expect(row.getByText(text)).toBeInTheDocument()
     expect(attention()).toHaveTextContent('1')
+  })
+
+  it('is neutral about a proof that is only old: no alarm, and no good sign', () => {
+    const row = show('needs_attention', { id: 'login', result: 'neutral', code: 'old' })
+    expect(row.getByText('Not checked lately')).toBeInTheDocument()
+    expect(row.getByText('The login was not proven for a day. Check it now.')).toBeInTheDocument()
+    expect(row.queryByText('Working')).not.toBeInTheDocument()
+    expect(attention()).toHaveTextContent('0')
   })
 
   it('does not claim that it works while the state is not known', () => {

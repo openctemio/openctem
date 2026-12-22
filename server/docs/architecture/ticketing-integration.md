@@ -446,6 +446,16 @@ alike:
 - **Outbound opt-in**: every switch defaults to off, so connecting an integration never
   silently writes to existing Jira issues.
 
+### Whether a connection works
+
+`GET /api/v1/integrations/ticketing-status` (all connections, one query) and
+`GET /api/v1/integrations/{id}/ticketing-status` word what is already stored; they ask no
+tracker ([spec](../specs/ticketing-connection-page.md)). The login is proven by the newest of
+a good connection test, a ticket the platform created and an answer to reading changes, for
+24 hours. A login refused while reading counts against it, whatever the last test said. Lines
+behind a login that does not work say so instead of showing an old result. The answer holds
+codes and times, never an account, a credential or the tracker's own error text.
+
 ### What is written to existing tickets
 
 Stored per connection in `ticketing_sync_settings` ([spec](../specs/ticket-sync-switches.md)),

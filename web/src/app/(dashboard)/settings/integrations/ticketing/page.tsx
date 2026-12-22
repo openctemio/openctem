@@ -60,6 +60,17 @@ import { Can } from '@/lib/permissions'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { RoutingRulesDialog } from '@/features/integrations/components/routing-rules-dialog'
+import { HealthStatus } from '@/components/ui/health-status'
+import {
+  useTicketingStatusList,
+  type ConnectionStatus,
+} from '@/features/integrations/api/use-ticketing-status'
+import {
+  CONNECTION_STATE_HEALTH,
+  connectionCause,
+  listState,
+  needsAttention,
+} from '@/features/integrations/lib/connection-state'
 import { JiraChangesSection } from '@/features/integrations/components/jira-changes-line'
 import { TicketChangesDialog } from '@/features/integrations/components/ticket-changes-dialog'
 import { JiraWebhookDialog } from '@/features/integrations/components/jira-webhook-dialog'
@@ -148,13 +159,29 @@ function getProjectKey(integration: Integration): string {
 // Status badge
 // ─────────────────────────────────────────────────────────
 
-function StatusBadge({ integration }: { integration: Integration }) {
+function StatusBadge({
+  integration,
+  status,
+}: {
+  integration: Integration
+  status?: ConnectionStatus
+}) {
   const { t } = useTranslation()
   if (!isSupported(integration)) {
     return (
       <Badge variant="outline">
         {t('ticketingIntegration.status.notSupported', 'Not supported')}
       </Badge>
+    )
+  }
+  if (status) {
+    const state = listState(status)
+    return (
+      <HealthStatus
+        state={CONNECTION_STATE_HEALTH[state]}
+        value={state}
+        label={t(`ticketingIntegration.state.${state}`)}
+      />
     )
   }
   return <IntegrationHealth status={integration.status} />
@@ -944,7 +971,7 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
   )
 }
 
-function useColumns(): ColumnDef<Integration>[] {
+function useColumns(statusOf: Map<string, ConnectionStatus>): ColumnDef<Integration>[] {
   const { t } = useTranslation()
   return useMemo<ColumnDef<Integration>[]>(
     () => [
@@ -956,7 +983,8 @@ function useColumns(): ColumnDef<Integration>[] {
             primary={row.original.name}
             secondary={
               isSupported(row.original)
-                ? row.original.status === 'error'
+                ? (connectionCause(statusOf.get(row.original.id), t) ??
+                  (row.original.status === 'error'
                   ? connectionProblem(
                       row.original,
                       t,
@@ -968,7 +996,7 @@ function useColumns(): ColumnDef<Integration>[] {
                         }
                       )
                     ).message
-                  : row.original.description
+                  : row.original.description))
                 : t(
                     'ticketingIntegration.unsupportedNote',
                     'This provider has no client yet, so this connection does nothing.'
@@ -1014,7 +1042,9 @@ function useColumns(): ColumnDef<Integration>[] {
         // The row's state: a phone card shows it on its title line.
         meta: { kind: 'status' },
         header: t('ticketingIntegration.columns.status', 'Status'),
-        cell: ({ row }) => <StatusBadge integration={row.original} />,
+        cell: ({ row }) => (
+          <StatusBadge integration={row.original} status={statusOf.get(row.original.id)} />
+        ),
       },
       {
         id: 'last_sync',
@@ -1029,7 +1059,7 @@ function useColumns(): ColumnDef<Integration>[] {
         cell: ({ row }) => <TicketingRowActions integration={row.original} />,
       },
     ],
-    [t]
+    [t, statusOf]
   )
 }
 
@@ -1413,7 +1443,12 @@ function UpdateJiraTokenDialog({
 
 export default function TicketingIntegrationPage() {
   const { t } = useTranslation()
-  const columns = useColumns()
+  const { data: statusData } = useTicketingStatusList()
+  const statusOf = useMemo(
+    () => new Map((statusData?.connections ?? []).map((c) => [c.integration_id, c])),
+    [statusData]
+  )
+  const columns = useColumns(statusOf)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const {
@@ -1428,7 +1463,9 @@ export default function TicketingIntegrationPage() {
   // The shared strip groups; an unsupported row does nothing, so it needs
   // attention rather than counting as pending.
   const groupOf = (c: (typeof connections)[number]): IntegrationStatusGroup | null =>
-    isSupported(c) ? integrationStatusGroup(c.status) : 'attention'
+    !isSupported(c) || needsAttention(statusOf.get(c.id))
+      ? 'attention'
+      : integrationStatusGroup(c.status)
 
   const connectButton = (
     <Can route="POST /api/v1/integrations">

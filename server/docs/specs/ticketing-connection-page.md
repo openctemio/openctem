@@ -30,10 +30,11 @@ something that was not checked.
 - **R11.** The list reads every connection's state in one request, with the same number of
   database queries for one connection as for twenty.
 - **R4.** Last ticket names the ticket and the time. Last problem names the time, the
-  project and the field as Jira calls it, never Jira's own text or an id.
+  ticket type and the fields as Jira calls them, never Jira's own text or an id.
 - **R5.** Check now runs the connection's own test and updates the lines in place.
 - **R6.** The list shows the same state, and the cause under a connection that does not
-  work or needs attention, with the fix as the row's button.
+  work or needs attention. An old proof alone is no alarm in the list: it shows "Not checked lately",
+  neutral and not counted.
 - **R7.** A person who may only read sees every line, no button that changes something, and
   one sentence saying who can.
 - **R8.** Below the lines: one row per project tickets go to, with what Jira receives
