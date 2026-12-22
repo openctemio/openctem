@@ -499,7 +499,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "settings:read",
-		Jobs:       []string{"AIUseCaseDowngradeController", "AutomationRunReaper", "AutomationRunRetention"},
+		Jobs:       []string{"AIUseCaseDowngradeController", "AssistantRetentionController", "AutomationRunReaper", "AutomationRunRetention"},
 	},
 	{
 		ID: ModuleAPIKeys, Slug: "api_keys", Name: "API Keys",

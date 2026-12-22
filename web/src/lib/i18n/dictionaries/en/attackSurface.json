@@ -935,7 +935,7 @@
   "attackSurface.web.sheet.firstSeen": "First seen",
   "attackSurface.web.sheet.foundBy": "Found by",
   "attackSurface.web.sheet.ignore": "Ignore",
-  "attackSurface.web.sheet.ignoreDesc": "It leaves the lists and counts. Restore it any time.",
+  "attackSurface.web.sheet.ignoreDesc": "It leaves the lists and counts until you restore it.",
   "attackSurface.web.sheet.ignoreTitle": "Ignore this endpoint?",
   "attackSurface.web.sheet.ignored": "Endpoint ignored",
   "attackSurface.web.sheet.kind": "Type",

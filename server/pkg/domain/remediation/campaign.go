@@ -378,8 +378,15 @@ func (v CampaignViewer) Restricted() bool { return v.Scope.Restricted() }
 type CampaignFilter struct {
 	TenantID *shared.ID
 	Status   *CampaignStatus
-	Priority *CampaignPriority
-	Search   *string
+	// Statuses: campaigns in any of these statuses (with Status nil).
+	Statuses []CampaignStatus
+	// Types: campaigns of any of these type keys (fix, emergency).
+	Types []string
+	// NewestFirst orders by creation, newest first (the campaigns list
+	// across kinds), instead of active first by due date.
+	NewestFirst bool
+	Priority    *CampaignPriority
+	Search      *string
 	// Viewer limits the list to the campaigns the caller may see: a
 	// restricted caller sees a campaign they created or own, or one with a
 	// task that has a finding in their scope.

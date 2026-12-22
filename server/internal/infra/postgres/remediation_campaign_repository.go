@@ -185,6 +185,16 @@ func campaignListWhere(filter remediation.CampaignFilter) (string, []any) {
 	if filter.Status != nil {
 		conds = append(conds, "c.status = "+next(string(*filter.Status)))
 	}
+	if filter.Status == nil && len(filter.Statuses) > 0 {
+		sts := make([]string, len(filter.Statuses))
+		for i, st := range filter.Statuses {
+			sts[i] = string(st)
+		}
+		conds = append(conds, "c.status = ANY("+next(pq.StringArray(sts))+")")
+	}
+	if len(filter.Types) > 0 {
+		conds = append(conds, "c.type = ANY("+next(pq.StringArray(filter.Types))+")")
+	}
 	if filter.Priority != nil {
 		conds = append(conds, "c.priority = "+next(string(*filter.Priority)))
 	}
@@ -205,9 +215,12 @@ func (r *RemediationCampaignRepository) List(ctx context.Context, filter remedia
 	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM remediation_campaigns c WHERE "+where, args...).Scan(&total); err != nil {
 		return pagination.Result[*remediation.Campaign]{}, fmt.Errorf("failed to count campaigns: %w", err)
 	}
-	query := "SELECT " + rcSelectCols + " FROM remediation_campaigns c WHERE " + where +
-		` ORDER BY CASE c.status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
-		  c.due_date ASC NULLS LAST, c.created_at DESC, c.id` +
+	order := ` ORDER BY CASE c.status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
+		  c.due_date ASC NULLS LAST, c.created_at DESC, c.id`
+	if filter.NewestFirst {
+		order = ` ORDER BY c.created_at DESC, c.id DESC`
+	}
+	query := "SELECT " + rcSelectCols + " FROM remediation_campaigns c WHERE " + where + order +
 		fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, page.Offset())
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {

@@ -85,12 +85,14 @@ export interface SamlStepInput {
   draft: SamlConfig
   /** A SAML change waits for an owner's approval. */
   pending: boolean
+  /** The test sign-in passed with the draft values as they are now. */
+  tested: boolean
 }
 
 export interface SamlStepStates {
-  address: GuidedStepState
   register: GuidedStepState
   idp: GuidedStepState
+  test: GuidedStepState
   enable: GuidedStepState
 }
 
@@ -99,15 +101,17 @@ export function samlStepStates({
   saved,
   draft,
   pending,
+  tested,
 }: SamlStepInput): SamlStepStates {
   const savedIdP = samlIdPComplete(saved)
+  const live = !!saved?.enabled && savedIdP
   return {
-    address: hasAddress ? 'done' : 'todo',
     // The identity provider's side is known to be done once its metadata
     // has been saved here: before that, nothing on this side can tell.
-    register: savedIdP ? 'done' : 'todo',
+    register: hasAddress && savedIdP ? 'done' : 'todo',
     idp: savedIdP || samlIdPComplete(draft) ? 'done' : 'todo',
-    enable: pending ? 'waiting' : saved?.enabled && savedIdP ? 'done' : 'todo',
+    test: tested || live ? 'done' : 'todo',
+    enable: pending ? 'waiting' : live ? 'done' : 'todo',
   }
 }
 

@@ -425,7 +425,9 @@ the check ran and did not find it (`pkg/domain/vaevidence`,
   bound to a connector command of the same tool is read; lists are capped
   (5,000 entries; a capped list is incomplete) and a time more than an hour
   ahead is refused. A connector release that sends no host checks closes
-  nothing.
+  nothing. A check is recorded whether or not its report also lists findings
+  (a host whose every finding is fixed reports none), and it is kept only as
+  evidence, never as an attribute of the asset.
 - **Machine identity**: each sighting remembers its machine (host UUID,
   MAC addresses, FQDN, NetBIOS name, address and repository) in
   `va_finding_keys`. A check is the same machine when the host UUID

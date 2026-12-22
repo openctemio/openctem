@@ -95,10 +95,10 @@ var Features = []Feature{
 	},
 	{
 		ID: "remediation", Title: "Remediation and automation",
-		Description: "Remediation campaigns, suppression and exception rules, assignment rules and automation workflows.",
+		Description: "Campaigns of every kind, remediation campaigns, suppression and exception rules, assignment rules and automation workflows.",
 		Stages:      []string{StageMobilization},
 		Registers: []string{
-			"registerRemediationCampaignRoutes", "registerRemediationTaskRoutes", "registerParticipationRoutes", "registerRemediationSuggestionRoutes", "registerSuppressionRoutes", "registerAssignmentRuleRoutes",
+			"registerCampaignRoutes", "registerRemediationCampaignRoutes", "registerRemediationTaskRoutes", "registerParticipationRoutes", "registerRemediationSuggestionRoutes", "registerSuppressionRoutes", "registerAssignmentRuleRoutes",
 			"registerWorkflowRoutes",
 		},
 	},
@@ -197,9 +197,9 @@ var Features = []Feature{
 	},
 	{
 		ID: "account", Title: "Sign-in and own account",
-		Description: "Authentication, the caller's own account, notifications, platform announcements, bootstrap data and the real-time socket.",
+		Description: "Authentication, the caller's own account, notifications, assistant conversations, platform announcements, bootstrap data and the real-time socket.",
 		Registers: []string{
-			"registerAuthRoutes", "registerUserRoutes", "registerIdentityLinkRoutes", "registerSSOLinkRoutes", "registerAccountPromotionRoutes", "registerNotificationRoutes", "registerBootstrapRoutes",
+			"registerAuthRoutes", "registerUserRoutes", "registerIdentityLinkRoutes", "registerSSOLinkRoutes", "registerAccountPromotionRoutes", "registerNotificationRoutes", "registerAssistantRoutes", "registerBootstrapRoutes",
 			"registerWebSocketRoutes", "registerAnnouncementRoute",
 		},
 	},

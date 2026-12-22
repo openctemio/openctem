@@ -785,6 +785,10 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// findings (info_matches.go).
 	s.routeInfoMatches(ctx, tenantID, report, assetMap, output, binding, factsMap, scope)
 
+	// The host checks of a network scanner, whether or not the report also
+	// lists findings (va_evidence.go).
+	s.findingProcessor.recordVAHostChecks(ctx, tenantID, report, scope)
+
 	// Step 2c: Process findings using batch operations (if findingRepo is available)
 	if s.findingRepo != nil && len(report.Findings) > 0 {
 		if err := s.findingProcessor.processBatch(ctx, agt, tenantID, report, assetMap, tenantRules, output, cveMap,

@@ -13,7 +13,8 @@
  * step-up and audit (and an owner's approval when the organization has one).
  */
 
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { OptionCards, type OptionCard } from '@/components/ui/option-cards'
@@ -22,6 +23,7 @@ import { TextLink } from '@/components/ui/text-link'
 import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState } from '@/features/shared'
 import { GuidedStep, GuidedSteps } from '@/features/shared/components/guided-step'
+import { getErrorMessage } from '@/lib/api/error-handler'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { useSSOEnforcement } from '@console/features/admin-console/api/use-admin-organizations'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
@@ -32,6 +34,7 @@ import {
   useSamlConfig,
   useSpMetadata,
 } from '@console/features/saml/api/use-saml-config'
+import { createSamlAddress } from '@console/features/saml/lib/saml-metadata'
 import { SamlConfigForm, SSO_WRITE } from '@console/features/saml/components/saml-config-form'
 import { useOrgIdentityProviders } from '@console/features/sso/api/use-org-identity-providers'
 import { CopyableValue } from '@console/features/sso/components/copyable-value'
@@ -70,12 +73,32 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
   const { data: saml } = useSamlConfig(org.id)
   const { data: providers, appUrl } = useOrgIdentityProviders(org.id)
   const [rawMethod, setMethod] = useUrlFilter('idp', '')
+  const { data: sp, mutate: mutateSp } = useSpMetadata(org.id)
+  const [addressPending, setAddressPending] = useState(false)
   const inUse = methodInUse(saml, providers)
   const method = parseMethod(rawMethod) || inUse
 
   const samlInUse = saml && saml.idp_entity_id.trim() ? samlVendorOf(saml.idp_entity_id) : ''
   const oidcInUse = (providers ?? []).length > 0
   const inUseTag = <Badge variant="secondary">{t('admin.ssoSetup.inUse', 'In use')}</Badge>
+  // Picking a SAML provider reserves the sign-in address when there is none:
+  // one audited write, on the click only (never when the page is viewed).
+  const pick = (next: SSOMethod) => {
+    setMethod(next)
+    if (!canManage || !isSamlMethod(next) || !sp || sp.has_address || addressPending) return
+    setAddressPending(true)
+    createSamlAddress(org.id)
+      .then((created) => mutateSp(created, { revalidate: false }))
+      .catch((e) =>
+        toast.error(
+          getErrorMessage(
+            e,
+            t('admin.samlConfigForm.createAddressFailed', 'Could not create the SAML address')
+          )
+        )
+      )
+      .finally(() => setAddressPending(false))
+  }
   const options: OptionCard<SSOMethod>[] = SSO_METHODS.map((m) => ({
     key: m,
     label: methodLabel(m, t),
@@ -114,7 +137,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
         <CardContent>
           <OptionCards
             value={method}
-            onChange={setMethod}
+            onChange={pick}
             options={options}
             labelledBy={pickerId}
             className="sm:grid-cols-2 xl:grid-cols-3"
@@ -140,6 +163,7 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
                   vendor={method}
                   canManage={canManage}
                   ownerCount={org.owner_count}
+                  addressPending={addressPending}
                   onChanged={onChanged}
                 />
               ) : (
@@ -254,7 +278,7 @@ function SharedSteps({
 }: {
   org: AdminOrganization
   first: number
-  /** SAML sign-in starts at the connection's own address: the sign-in page lists OIDC providers only. */
+  /** SAML tests inside its own steps, so the test step below is for OIDC only. */
   saml: boolean
   appUrl: string | undefined
   canManage: boolean
@@ -272,11 +296,7 @@ function SharedSteps({
   const domainState = domainStepState(domains, pendingKinds(pending?.changes).domain)
   const unverified = (domains ?? []).filter((d) => d.status !== 'verified' && d.instructions)
   const testState = enforcement?.readiness?.admin_sso_signin ? 'done' : 'todo'
-  const signInUrl = saml
-    ? sp?.has_address
-      ? sp.login_url
-      : null
-    : testSignInUrl(appUrl || sp?.base_url, org.slug)
+  const signInUrl = testSignInUrl(appUrl || sp?.base_url, org.slug)
   const requireState = org.sso_enforced ? 'done' : 'todo'
   const hasVerifiedDomain = (domains ?? []).some((d) => d.status === 'verified')
 
@@ -335,61 +355,45 @@ function SharedSteps({
         )}
       </GuidedStep>
 
-      <GuidedStep
-        as="li"
-        n={first + 1}
-        id={ids.test}
-        title={t('admin.ssoSetup.test.title', 'Test sign-in')}
-        state={testState}
-        stateLabel={stateLabel(testState)}
-      >
-        <p className="text-body text-muted-foreground">
-          {saml
-            ? t(
-                'admin.ssoSetup.test.hintSaml',
-                'Open the SAML sign-in address in a private window and sign in with an account assigned to the app. Give this address (or the app tile at the identity provider) to the members: the sign-in page offers OIDC providers only. An owner or admin must sign in this way once before single sign-on can be required.'
-              )
-            : t(
-                'admin.ssoSetup.test.hint',
-                'Open the sign-in page in a private window and sign in with an account of the organization. An owner or admin must do this once before single sign-on can be required.'
+      {!saml && (
+        <GuidedStep
+          as="li"
+          n={first + 1}
+          id={ids.test}
+          title={t('admin.ssoSetup.test.title', 'Test sign-in')}
+          state={testState}
+          stateLabel={stateLabel(testState)}
+        >
+          <p className="text-body text-muted-foreground">
+            {t(
+              'admin.ssoSetup.test.hint',
+              'Open the sign-in page in a private window and sign in with an account of the organization. An owner or admin must do this once before single sign-on can be required.'
+            )}
+          </p>
+          {signInUrl ? (
+            <div className="space-y-2">
+              <TextLink href={signInUrl} external variant="inline">
+                {t('admin.ssoSetup.test.open', 'Open the sign-in page')}
+              </TextLink>
+              <CopyableValue
+                label={t('admin.ssoSetup.test.url', 'Sign-in page')}
+                value={signInUrl}
+              />
+            </div>
+          ) : (
+            <p className="text-body text-muted-foreground">
+              {t(
+                'admin.ssoSetupGuide.noAppUrl',
+                'The public address of the app is not set. Set APP_URL on the API to see the addresses to register.'
               )}
-        </p>
-        {signInUrl ? (
-          <div className="space-y-2">
-            <TextLink href={signInUrl} external variant="inline">
-              {saml
-                ? t('admin.ssoSetup.test.openSaml', 'Open the SAML sign-in')
-                : t('admin.ssoSetup.test.open', 'Open the sign-in page')}
-            </TextLink>
-            <CopyableValue
-              label={
-                saml
-                  ? t('admin.samlConfigForm.loginUrlSpInitiated', 'Login URL (SP-initiated)')
-                  : t('admin.ssoSetup.test.url', 'Sign-in page')
-              }
-              value={signInUrl}
-            />
-          </div>
-        ) : saml && sp ? (
-          <p className="text-body text-muted-foreground">
-            {t(
-              'admin.ssoSetup.register.needsAddress',
-              'The addresses and the metadata file appear here once the sign-in address exists.'
-            )}
-          </p>
-        ) : (
-          <p className="text-body text-muted-foreground">
-            {t(
-              'admin.ssoSetupGuide.noAppUrl',
-              'The public address of the app is not set. Set APP_URL on the API to see the addresses to register.'
-            )}
-          </p>
-        )}
-      </GuidedStep>
+            </p>
+          )}
+        </GuidedStep>
+      )}
 
       <GuidedStep
         as="li"
-        n={first + 2}
+        n={saml ? first + 1 : first + 2}
         id={ids.require}
         title={t('admin.ssoSetup.require.title', 'Require single sign-on')}
         state={requireState}

@@ -337,7 +337,10 @@ A claim (claim-N) is one request: `GET /api/v2/sensor/commands?limit=n`
 (with or without the `capacity` feature), or `ClaimCommands` on v3. The
 commands returned are already acknowledged to the sensor; the poll never
 lists queued work it does not claim. A claim by id takes a scan only into a
-free slot of the sensor (the same count and per-sensor lock as claim-N).
+free slot of the sensor (the same count and per-sensor lock as claim-N). Its
+update names the ids it was given both inside and outside its locking
+subquery, so that subquery runs at most once per id even when the database's row
+counts are stale after a burst of new jobs.
 
 Scan-starting routes (a scan's trigger, quick scan and its preview,
 emergency run, an asset's scan, discovery runs) are rate limited per member
@@ -359,7 +362,7 @@ sequenceDiagram
     API->>API: holds: local policy and grant, scope re-check,<br/>scan windows, program rules, tool settings
   end
   API->>API: proxy-pool filter, balance the claim across steps
-  API->>DB: ClaimManyForSensor: lock host keys, drop shared hosts,<br/>capToFreeSlots (per-sensor lock, recount),<br/>UPDATE … WHERE id IN (… FOR UPDATE SKIP LOCKED)<br/>→ acknowledged, sensor_id, lease_epoch + 1, lease
+  API->>DB: ClaimManyForSensor: lock host keys, drop shared hosts,<br/>capToFreeSlots (per-sensor lock, recount),<br/>UPDATE … WHERE id IN (… FOR UPDATE SKIP LOCKED) AND id = ANY(ids)<br/>→ acknowledged, sensor_id, lease_epoch + 1, lease
   DB-->>API: ids won (others were taken by another sensor)
   API->>DB: extend run deadlines
   API->>API: proxy stamp, then deliver: organization HTTP policy,<br/>program rules, tool settings, template signatures

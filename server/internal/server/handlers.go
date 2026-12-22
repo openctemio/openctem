@@ -603,6 +603,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TenantAI != nil {
 		aiSettings = handler.NewAISettingsHandler(svc.TenantAI, v, log)
 	}
+	var assistantH *handler.AssistantHandler
+	if svc.AssistantConversations != nil {
+		assistantH = handler.NewAssistantHandler(svc.AssistantConversations, log)
+	}
 	var aiMasking *handler.AIMaskingHandler
 	if svc.AIMasking != nil {
 		aiMasking = handler.NewAIMaskingHandler(svc.AIMasking, v, log)
@@ -671,6 +675,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		MCPSettings:           mcpSettings,
 		AISettings:            aiSettings,
 		AIMasking:             aiMasking,
+		Assistant:             assistantH,
 		MCPConnections:        mcpConnections,
 		MCPClients:            mcpClients,
 		APIKeyAuth:            apiKeyAuth,
@@ -931,6 +936,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Admin Auth (API Key authentication for Admin UI)
 		AdminAuth: handler.NewAdminAuthHandler(log),
 		AdminOrganization: handler.NewAdminOrganizationHandler(repos.AdminOrg, svc.Tenant, repos.User, v, log).WithUserProvisioning(svc.UserProvisioning).WithStepUp(adminConsoleSvc).
+			WithRosterNotifier(adminConsoleSvc).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
 			WithAppBaseURL(cfg.SMTP.BaseURL),
 		AdminOverview: handler.NewAdminOverviewHandler(
@@ -1998,6 +2004,10 @@ func newAssetAttributionHandler(repos *Repositories, svc *Services, log *logger.
 		h.SetActiveGate(svc.ActiveGate)
 		h.SetScopeReader(svc.ActiveGate)       // scope_status, covered_by (RFC-054 §6.6)
 		h.SetCertificateReader(svc.ActiveGate) // certificate standing (RFC-054 §19)
+	}
+	if svc.Scope != nil {
+		// excluded: the match a scan applies (values, resolved addresses).
+		h.SetExclusionReader(easmapp.NewAssetExclusions(svc.Scope, repos.Attribution))
 	}
 	if svc.Audit != nil {
 		h.SetAuditService(svc.Audit)

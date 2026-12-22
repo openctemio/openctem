@@ -324,39 +324,6 @@ export interface BranchConfig {
 }
 
 // ============================================
-// Scan Types
-// ============================================
-
-export interface RepositoryScan {
-  id: string
-  assetId: string
-  branch: string
-  commitSha?: string
-  commitMessage?: string
-  trigger: 'manual' | 'scheduled' | 'push' | 'pr' | 'api'
-  scanMode: 'full' | 'diff' | 'incremental'
-  scanners: ScannerType[]
-  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
-  progress: number
-  findingsNew: number
-  findingsFixed: number
-  findingsTotal: number
-  qualityGatePassed?: boolean
-  queuedAt: string
-  startedAt?: string
-  completedAt?: string
-  durationSeconds?: number
-  errorMessage?: string
-}
-
-export interface TriggerScanInput {
-  branch?: string
-  scanMode?: 'full' | 'diff'
-  scanners?: ScannerType[]
-  baseBranch?: string
-}
-
-// ============================================
 // Repository Filter Types
 // ============================================
 

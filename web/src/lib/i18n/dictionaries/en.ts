@@ -106,6 +106,7 @@ import en_workflowStages from './en/workflowStages.json'
 import en_remediationHub from './en/remediationHub.json'
 import en_remediationClaim from './en/remediationClaim.json'
 import en_remediationCampaigns from './en/remediationCampaigns.json'
+import en_campaigns from './en/campaigns.json'
 import en_queryFields from './en/queryFields.json'
 import en_queryInput from './en/queryInput.json'
 import en_queue from './en/queue.json'
@@ -221,6 +222,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   remediationHub: en_remediationHub,
   remediationClaim: en_remediationClaim,
   remediationCampaigns: en_remediationCampaigns,
+  campaigns: en_campaigns,
   queryFields: en_queryFields,
   queryInput: en_queryInput,
   queue: en_queue,

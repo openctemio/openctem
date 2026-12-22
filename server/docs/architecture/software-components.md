@@ -61,6 +61,17 @@ Links stored before channels were recorded (copied from the legacy component
 table, which kept no producer, so the channel cannot be backfilled) are
 pruned only by a full inventory, never by a partial list.
 
+A CI run writes the list only for the repository's default branch
+(`cirun.writesInventory`): the list describes one line of code. The branch, the event and the
+default branch come from the verified token and the platform, never from the
+report. A pull or merge request, a tag, a fork event, any other branch
+(protected ones too: a release line has its own versions) and a run whose
+branch or default branch is unknown leave the list as it is. Their findings
+keep the package they name, and the upload's result lists the packages
+(`packages_kept_on_run`, `kept_packages`, `packages_note`). What such a
+report says about the repository itself (technologies, services) is left out
+too: it is software inventory by another name.
+
 So a CI run never deletes the rest of a lock file that an SBOM upload or a
 code-host connector stored, and an SBOM that later confirms a package CI
 listed first takes it over. A scanner finding that names a package only

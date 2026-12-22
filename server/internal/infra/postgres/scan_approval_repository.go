@@ -496,6 +496,43 @@ func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID 
 	return f, nil
 }
 
+// GroupRuleDigests returns, for each of the tenant's listed groups that has a
+// rule, "sha256:<hex>" of the stored rule (jsonb text, which is canonical:
+// key order and spacing do not change it) and the rule's editor. A group of
+// another tenant is never read.
+func (r *ScanApprovalRepository) GroupRuleDigests(ctx context.Context, tenantID shared.ID, groupIDs []shared.ID) (map[shared.ID]string, error) {
+	out := map[shared.ID]string{}
+	if len(groupIDs) == 0 {
+		return out, nil
+	}
+	ids := make([]string, 0, len(groupIDs))
+	for _, g := range groupIDs {
+		ids = append(ids, g.String())
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT ag.id::text,
+		       encode(sha256(convert_to(ag.rule::text || '|' || COALESCE(ag.rule_editor_id::text, ''), 'UTF8')), 'hex')
+		FROM asset_groups ag
+		WHERE ag.tenant_id = $1 AND ag.id = ANY($2::uuid[]) AND ag.rule IS NOT NULL`,
+		tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("read group rule digests: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var idStr, sum string
+		if err := rows.Scan(&idStr, &sum); err != nil {
+			return nil, fmt.Errorf("scan group rule digest: %w", err)
+		}
+		id, err := shared.IDFromString(idStr)
+		if err != nil {
+			return nil, fmt.Errorf("group rule digest: %w", err)
+		}
+		out[id] = "sha256:" + sum
+	}
+	return out, rows.Err()
+}
+
 // escapeApprovalLike escapes the LIKE wildcards of s (backslash is the
 // default escape character).
 func escapeApprovalLike(s string) string {

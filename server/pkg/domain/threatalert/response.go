@@ -122,7 +122,7 @@ type ResponseStore interface {
 	// MarkJoined records an auto-join pass over a response.
 	MarkJoined(ctx context.Context, tenantID, alertID shared.ID, at time.Time) error
 	// UnclaimedAlertFindings lists the alert's open, non-pentest findings
-	// that are in no active task. A closed alert (resolved, not affected)
+	// that count (not branch-only) and are in no active task. A closed alert (resolved, not affected)
 	// has none: it keeps its hosts, but nothing more joins its response.
 	UnclaimedAlertFindings(ctx context.Context, tenantID, alertID shared.ID, limit int) ([]shared.ID, error)
 	// LiveResponseTasks lists the open and in-progress tasks of an action.

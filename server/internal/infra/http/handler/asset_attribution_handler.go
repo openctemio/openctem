@@ -19,6 +19,7 @@ import (
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -48,6 +49,7 @@ type AssetAttributionHandler struct {
 	audit        AttributionAuditor
 	activeGate   ActiveScanGate
 	scope        AssetScopeReader
+	exclusions   AssetExclusionReader
 	certificates CertificateStandingReader
 	effects      *easmapp.DecisionEffects
 	confirm      *easmapp.ConfirmScope
@@ -78,6 +80,17 @@ type AssetScopeReader interface {
 
 // SetScopeReader fills scope_status and covered_by (RFC-054 §6.6).
 func (h *AssetAttributionHandler) SetScopeReader(s AssetScopeReader) { h.scope = s }
+
+// AssetExclusionReader answers whether an active scope exclusion covers an
+// asset, with the values a scan matches (*easm.AssetExclusions). An error
+// means the answer is unknown.
+type AssetExclusionReader interface {
+	Excluded(ctx context.Context, tenantID shared.ID, a *assetdom.Asset) (bool, error)
+}
+
+// SetExclusionReader makes the answer report an asset an active scope
+// exclusion covers as excluded, as a scan does. Nil: exclusions are not read.
+func (h *AssetAttributionHandler) SetExclusionReader(x AssetExclusionReader) { h.exclusions = x }
 
 // CertificateStandingReader answers the standing of certificate assets
 // (*easm.ActiveGate).
@@ -120,12 +133,15 @@ type AssetAttributionResponse struct {
 	// rejected name), unattributed: no record, and neither inside a scope
 	// entry, or
 	// out_of_scope: confirmed, but no scope entry
-	// covers it (confirmation alone does not authorize active checks).
+	// covers it (confirmation alone does not authorize active checks), or
+	// excluded: an active scope exclusion covers it.
 	ActiveChecksBlockedBy string `json:"active_checks_blocked_by,omitempty"`
 	// BlockedCode is the structured refusal code for
 	// active_checks_blocked_by.
 	BlockedCode string `json:"blocked_code,omitempty"`
-	// ScopeStatus: in_scope, out_of_scope, internal (zone-gated) or
+	// ScopeStatus: in_scope, out_of_scope, excluded (an active scope
+	// exclusion covers it; scans skip it, and active_checks_blocked_by and
+	// blocked_code are excluded), internal (zone-gated) or
 	// not_applicable. CoveredBy is the organization's scope target, seed or
 	// verified domain that covers it. Removing the scope entry
 	// keeps the asset and its findings; active checks stop (out_of_scope).
@@ -180,7 +196,8 @@ func (h *AssetAttributionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Tenant isolation and data scope, as for the asset itself.
-	if _, err := h.assets.GetAssetInCallerScope(ctx, tenant, assetID); err != nil {
+	a, err := h.assets.GetAssetInCallerScope(ctx, tenant, assetID)
+	if err != nil {
 		if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) {
 			apierror.NotFound("Asset").WriteJSON(w)
 			return
@@ -198,8 +215,34 @@ func (h *AssetAttributionHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := toAssetAttributionResponse(view, found)
 	h.applyActiveGate(ctx, tenantID, assetID, &resp)
+	h.applyExclusion(ctx, tenantID, a, &resp)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// applyExclusion reports an asset an active scope exclusion covers as
+// excluded, which is what a scan does with it: the dispatcher drops it
+// before any ownership or scope check. It runs after the ownership and scope
+// answers and overrides them. A failed lookup reports not allowed (fail
+// closed, as the dispatcher refuses when it cannot read exclusions).
+func (h *AssetAttributionHandler) applyExclusion(ctx context.Context, tenantID shared.ID, a *assetdom.Asset, resp *AssetAttributionResponse) {
+	if h.exclusions == nil {
+		return
+	}
+	excluded, err := h.exclusions.Excluded(ctx, tenantID, a)
+	if err != nil {
+		h.logger.Warn("scope exclusion lookup failed", "error", logger.SanitizeError(err))
+		resp.ActiveChecksAllowed = false
+		return
+	}
+	if !excluded {
+		return
+	}
+	resp.ActiveChecksAllowed = false
+	resp.ActiveChecksBlockedBy = scopedom.RefusalExcluded
+	resp.BlockedCode = scopedom.RefusalExcluded
+	resp.ScopeStatus = easmapp.ScopeStatusExcluded
+	resp.CoveredBy = nil
 }
 
 // applyActiveGate answers active_checks_allowed with the gate scans use, so
@@ -342,7 +385,8 @@ func (h *AssetAttributionHandler) Decide(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	userID := middleware.GetUserID(ctx)
-	if _, err := h.assets.GetAssetInCallerScope(ctx, tenant, assetID); err != nil {
+	scoped, err := h.assets.GetAssetInCallerScope(ctx, tenant, assetID)
+	if err != nil {
 		if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) {
 			apierror.NotFound("Asset").WriteJSON(w)
 			return
@@ -408,6 +452,7 @@ func (h *AssetAttributionHandler) Decide(w http.ResponseWriter, r *http.Request)
 	resp := toAssetAttributionResponse(view, found)
 	resp.Scope = added
 	h.applyActiveGate(ctx, tenantID, assetID, &resp)
+	h.applyExclusion(ctx, tenantID, scoped, &resp)
 	_ = json.NewEncoder(w).Encode(resp)
 }
 

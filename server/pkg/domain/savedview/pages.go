@@ -136,7 +136,6 @@ var pages = []Page{
 	page("/ci-cd", permission.CIRead),
 
 	// Validation.
-	page("/pentest/campaigns", permission.PentestCampaignsRead),
 	page("/validation/retests", permission.PentestRead),
 	page("/attack-simulation", permission.PentestRead),
 	page("/control-testing", permission.PentestRead),
@@ -145,7 +144,6 @@ var pages = []Page{
 
 	// Remediation and automation.
 	page("/remediation/tasks", permission.RemediationRead),
-	page("/remediation/campaigns", permission.RemediationRead),
 	page("/remediation/suggestions", permission.RemediationRead),
 	page("/automations", permission.AutomationsRead),
 
@@ -233,12 +231,17 @@ const (
 	noViewsForm      = "settings form: no list of records to filter"
 	noViewsGraph     = "graph or map: its state is not a list query"
 	noViewsEditor    = "form, wizard or editor"
+	noViewsLookup    = "one question at a time: its answer is not a list to come back to"
 	noViewsPreset    = "a fixed preset of the Needs attention list (assets.attention holds its views)"
 	noViewsEntry     = "entry or account step outside the lists"
 	noViewsAccount   = "the member's own account page"
 	// noViewsPersonal: every view is gated by the read permission of its
 	// page's list, and these pages have none (any member opens them).
 	noViewsPersonal = "personal page with no list read permission to gate its views by"
+	// noViewsMixedKinds: the list merges two kinds that are read with different
+	// permissions, and a view is gated by one permission. The two lists it
+	// replaced (/pentest/campaigns, /remediation/campaigns) never offered views.
+	noViewsMixedKinds = "one list of two kinds (Test and Fix), each read with its own permission; a view is gated by one permission"
 	// noViewsAdmin: a saved view belongs to an organization and to a member
 	// of it; an administrator of the installation signs in to no
 	// organization, so the admin console lists need a store of their own
@@ -255,11 +258,13 @@ var PagesWithoutViews = map[string]string{
 	"/about/licenses":             noViewsEntry,
 	"/activate":                   noViewsEntry,
 	"/ci-cd/github-app/callback":  noViewsEntry,
+	"/campaigns":                  noViewsMixedKinds,
 	"/my-work":                    noViewsPersonal,
 	"/notifications":              noViewsPersonal,
 	"/dashboards":                 noViewsDashboard,
 	"/reports":                    noViewsDashboard,
 	"/scoping":                    noViewsDashboard,
+	"/scans/lookup":               noViewsLookup,
 	"/attack-surface":             noViewsDashboard,
 	"/attack-surface/posture":     noViewsDashboard,
 	"/exposures":                  noViewsDashboard,
@@ -332,43 +337,44 @@ var PagesWithoutViews = map[string]string{
 	"/settings/tenant/create":                    noViewsEditor,
 	"/settings/vulnerability-matching":           noViewsForm,
 
-	"console:/":                           noViewsAdmin,
-	"console:/about/licenses":             noViewsAdmin,
-	"console:/health":                     noViewsAdmin,
-	"console:/organizations":              noViewsAdmin,
-	"console:/requests":                   noViewsAdmin,
-	"console:/requests/sign-ups":          noViewsAdmin,
-	"console:/scanning/content-catalog":   noViewsAdmin,
-	"console:/scanning/platform":          noViewsAdmin,
-	"console:/scanning/target-mappings":   noViewsAdmin,
-	"console:/security/activity":          noViewsAdmin,
-	"console:/security/administrators":    noViewsAdmin,
-	"console:/security/approvals":         noViewsAdmin,
-	"console:/security/keys":              noViewsAdmin,
-	"console:/security/roles":             noViewsAdmin,
-	"console:/security/sessions":          noViewsAdmin,
-	"console:/sensors":                    noViewsAdmin,
-	"console:/support":                    noViewsAdmin,
-	"console:/system/admin-sign-in":       noViewsAdmin,
-	"console:/system/ai-applications":     noViewsAdmin,
-	"console:/system/ai-provider":         noViewsAdmin,
-	"console:/system/alerts":              noViewsAdmin,
-	"console:/system/announcements":       noViewsAdmin,
-	"console:/system/captcha":             noViewsAdmin,
-	"console:/system/configuration":       noViewsAdmin,
-	"console:/system/content-packs":       noViewsAdmin,
-	"console:/system/email":               noViewsAdmin,
-	"console:/system/keys-and-trust":      noViewsAdmin,
-	"console:/system/leaked-credentials":  noViewsAdmin,
-	"console:/system/legal":               noViewsAdmin,
-	"console:/system/limits":              noViewsAdmin,
-	"console:/system/private-networks":    noViewsAdmin,
-	"console:/system/scan-approval":       noViewsAdmin,
-	"console:/system/scan-identification": noViewsAdmin,
-	"console:/system/sign-up":             noViewsAdmin,
-	"console:/system/social-login":        noViewsAdmin,
-	"console:/system/software-updates":    noViewsAdmin,
-	"console:/system/threat-intel":        noViewsAdmin,
-	"console:/system/two-factor":          noViewsAdmin,
-	"console:/users":                      noViewsAdmin,
+	"console:/":                            noViewsAdmin,
+	"console:/about/licenses":              noViewsAdmin,
+	"console:/health":                      noViewsAdmin,
+	"console:/organizations":               noViewsAdmin,
+	"console:/requests":                    noViewsAdmin,
+	"console:/requests/sign-ups":           noViewsAdmin,
+	"console:/scanning/content-catalog":    noViewsAdmin,
+	"console:/scanning/platform":           noViewsAdmin,
+	"console:/scanning/target-mappings":    noViewsAdmin,
+	"console:/security/activity":           noViewsAdmin,
+	"console:/security/administrators":     noViewsAdmin,
+	"console:/security/approvals":          noViewsAdmin,
+	"console:/security/keys":               noViewsAdmin,
+	"console:/security/roles":              noViewsAdmin,
+	"console:/security/sessions":           noViewsAdmin,
+	"console:/sensors":                     noViewsAdmin,
+	"console:/support":                     noViewsAdmin,
+	"console:/system/admin-sign-in":        noViewsAdmin,
+	"console:/system/ai-applications":      noViewsAdmin,
+	"console:/system/ai-provider":          noViewsAdmin,
+	"console:/system/alerts":               noViewsAdmin,
+	"console:/system/announcements":        noViewsAdmin,
+	"console:/system/captcha":              noViewsAdmin,
+	"console:/system/configuration":        noViewsAdmin,
+	"console:/system/content-packs":        noViewsAdmin,
+	"console:/system/email":                noViewsAdmin,
+	"console:/system/keys-and-trust":       noViewsAdmin,
+	"console:/system/leaked-credentials":   noViewsAdmin,
+	"console:/system/legal":                noViewsAdmin,
+	"console:/system/limits":               noViewsAdmin,
+	"console:/system/outbound-connections": noViewsAdmin,
+	"console:/system/private-networks":     noViewsAdmin,
+	"console:/system/scan-approval":        noViewsAdmin,
+	"console:/system/scan-identification":  noViewsAdmin,
+	"console:/system/sign-up":              noViewsAdmin,
+	"console:/system/social-login":         noViewsAdmin,
+	"console:/system/software-updates":     noViewsAdmin,
+	"console:/system/threat-intel":         noViewsAdmin,
+	"console:/system/two-factor":           noViewsAdmin,
+	"console:/users":                       noViewsAdmin,
 }

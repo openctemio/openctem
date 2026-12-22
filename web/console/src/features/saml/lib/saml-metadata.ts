@@ -81,3 +81,68 @@ export async function readMetadataFile(file: File): Promise<string | null> {
   if (file.size > MAX_IDP_METADATA_FILE_BYTES) return null
   return file.text()
 }
+
+/** The draft identity provider values a test sign-in runs with (nothing is saved). */
+export interface SamlTestDraft {
+  idp_entity_id: string
+  idp_sso_url: string
+  idp_certificate: string
+}
+
+/** A started test: open `url` in a popup; the console then polls the result. */
+export interface SamlTestStart {
+  test_id: string
+  /** The one-time test address (no query string). The token is sent in a POST body, never in a URL. */
+  url: string
+  token: string
+  expires_at: string
+}
+
+export type SamlTestReason =
+  | 'invalid_response'
+  | 'no_email'
+  | 'no_stable_id'
+  | 'entra_mismatch'
+  | 'internal'
+  /** Set by the console when no result arrived in time. */
+  | 'timeout'
+
+export type SamlTestDetail =
+  | 'signature'
+  | 'audience'
+  | 'destination'
+  | 'expired'
+  | 'request'
+  | 'issuer'
+  | 'replayed'
+  | 'unreadable'
+  | 'other'
+
+/** The result of a test sign-in. It never created a session, a user or a membership. */
+export interface SamlTestResult {
+  test_id: string
+  status: 'pending' | 'passed' | 'failed'
+  reason?: SamlTestReason
+  detail?: SamlTestDetail
+  email?: string
+  name?: string
+  domain?: string
+  domain_verified?: boolean
+  stable_subject?: 'entra_object_id' | 'persistent_name_id'
+  checked_at?: string
+}
+
+/** Starts a test sign-in with the draft values (all empty tests the saved ones). */
+export function startSamlTest(tenantId: string, draft: SamlTestDraft) {
+  return adminFetch<SamlTestStart>(`/tenants/${tenantId}/sso/saml-tests`, {
+    method: 'POST',
+    body: draft,
+  })
+}
+
+/** Reads the result of a test sign-in. */
+export function getSamlTest(tenantId: string, testId: string) {
+  return adminFetch<SamlTestResult>(
+    `/tenants/${tenantId}/sso/saml-tests/${encodeURIComponent(testId)}`
+  )
+}

@@ -15,6 +15,14 @@ import (
 type fakeRepo struct {
 	saved []runlog.Entry
 	q     *runlog.Query
+	match []runlog.Match
+	cov   []runlog.ToolCoverage
+	covQ  runlog.CoverageQuery
+}
+
+func (f *fakeRepo) Coverage(_ context.Context, _ shared.ID, q runlog.CoverageQuery) ([]runlog.ToolCoverage, error) {
+	f.covQ = q
+	return f.cov, nil
 }
 
 func (f *fakeRepo) Save(_ context.Context, e runlog.Entry) (bool, error) {
@@ -28,7 +36,7 @@ func (f *fakeRepo) ListForRun(context.Context, shared.ID, shared.ID, int, int) (
 
 func (f *fakeRepo) Lookup(_ context.Context, _ shared.ID, q runlog.Query) ([]runlog.Match, error) {
 	f.q = &q
-	return nil, nil
+	return f.match, nil
 }
 
 type fakeSubjects struct {
@@ -141,5 +149,39 @@ func TestLookup_Validation(t *testing.T) {
 	}
 	if _, err := s.Lookup(ctx, tenant, LookupInput{Subject: "198.51.100.7"}); err != nil || repo.q.Addr.String() != "198.51.100.7" || repo.q.Host != "" {
 		t.Fatalf("address lookup: %+v %v", repo.q, err)
+	}
+}
+
+// The answer is "no" only when nothing could have been missed.
+func TestLookup_Answer(t *testing.T) {
+	full := runlog.ToolCoverage{Tool: "nuclei", Tasks: 3}
+	cases := []struct {
+		name  string
+		match []runlog.Match
+		cov   []runlog.ToolCoverage
+		all   bool
+		want  string
+	}{
+		{"a match", []runlog.Match{{Kind: runlog.MatchTarget}}, []runlog.ToolCoverage{{Tool: "nuclei", Tasks: 2, Unrecorded: 1}}, true, AnswerYes},
+		{"every task recorded", nil, []runlog.ToolCoverage{full}, true, AnswerNo},
+		{"nothing ran", nil, nil, true, AnswerNo},
+		{"a task without a run log", nil, []runlog.ToolCoverage{{Tool: "nuclei", Tasks: 3, Unrecorded: 1}}, true, AnswerNotRecorded},
+		{"a task from an unknown address", nil, []runlog.ToolCoverage{{Tool: "nuclei", Tasks: 3, UnknownSource: 1}}, true, AnswerNotRecorded},
+		{"an unknown tool counts", nil, []runlog.ToolCoverage{{Tool: "", Tasks: 1, Unrecorded: 1}}, true, AnswerNotRecorded},
+		{"a passive tool sends targets nothing", nil, []runlog.ToolCoverage{full, {Tool: "subfinder", Tasks: 4, Unrecorded: 4}}, true, AnswerNo},
+		{"the caller may not see every task", nil, []runlog.ToolCoverage{full}, false, AnswerNotRecorded},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo := &fakeRepo{match: c.match, cov: c.cov}
+			res, err := NewService(repo, nil).Lookup(context.Background(), shared.NewID(),
+				LookupInput{Subject: "198.51.100.7", IncludeFindingTasks: c.all})
+			if err != nil || res.Answer != c.want || res.Limited == c.all {
+				t.Fatalf("answer %+v %v, want %s", res, err, c.want)
+			}
+			if !repo.covQ.Addr || !repo.covQ.From.Equal(repo.q.From) || !repo.covQ.To.Equal(repo.q.To) {
+				t.Fatalf("coverage asked for %+v, lookup for %+v", repo.covQ, repo.q)
+			}
+		})
 	}
 }

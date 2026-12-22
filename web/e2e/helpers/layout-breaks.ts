@@ -481,54 +481,46 @@ function fixPlanTasks(scen: Scenario) {
   return { data, total, page: 1, per_page: 25 }
 }
 
-/** Campaigns with every column hard on the layout: a late due date, overdue and hidden tasks, a long name and owner. */
-function campaignPage(scen: Scenario) {
+/** Campaigns of both kinds with every column hard on the layout: a long name and lead, a late window, a hidden progress. */
+function campaignListPage(scen: Scenario) {
   const day = 86_400_000
-  const mk = (i: number, status: string, dueDays: number, over: Record<string, unknown> = {}) => ({
+  const at = (d: number) => new Date(Date.now() + d * day).toISOString()
+  const mk = (
+    i: number,
+    kind: 'test' | 'fix',
+    type: string,
+    stage: string,
+    over: Record<string, unknown> = {}
+  ) => ({
+    kind,
     id: `00000000-0000-4000-8000-00000000c0${i}`,
+    type,
     name: [
-      'Secrets Rotation',
+      'Payments web app, Q1 pentest',
       'Fix Critical CVEs Q2 for the payment gateways and the regional card schemes',
       'Network Segmentation',
-      'SSL/TLS Hardening',
+      'Cloud accounts, quarterly review',
     ][i % 4],
-    description: ['Rotate credentials', 'Remediate critical CVEs', 'Micro-segmentation', ''][i % 4],
-    status,
-    priority: 'high',
-    due_date: new Date(Date.now() + dueDays * day).toISOString(),
-    tags: [],
+    status: kind === 'test' ? 'in_progress' : 'active',
+    stage,
+    start_date: at(-20),
+    end_date: at(i === 1 ? -208 : 12),
+    lead_id: '00000000-0000-4000-8000-00000000a001',
+    lead_name: i === 1 ? 'Nguyễn Thị Phương Thảo, Network and Platform Engineering' : 'Minh',
+    progress: i === 3 ? undefined : 10 + i * 20,
+    open_items: kind === 'fix' ? 1204 : undefined,
     created_at: '2026-10-01T00:00:00Z',
     updated_at: '2026-10-01T00:00:00Z',
-    version: 1,
-    is_overdue: dueDays < 0 && status === 'active',
-    can_edit: true,
-    summary: {
-      tasks: i === 0 ? 2 : i === 1 ? 1204 : 0,
-      live_tasks: 2,
-      done_tasks: 0,
-      overdue_tasks: i === 0 ? 2 : 0,
-      hidden_tasks: i === 1 ? 3 : 0,
-      findings: i === 0 ? 2 : 0,
-      closed_findings: 0,
-      verified_findings: 0,
-      progress: 0,
-    },
     ...over,
   })
   const all = [
-    mk(0, 'active', -23),
-    mk(1, 'active', -208),
-    mk(2, 'active', 12),
-    mk(3, 'completed', 90),
+    mk(0, 'test', 'pentest', 'work'),
+    mk(1, 'fix', 'emergency', 'work'),
+    mk(2, 'fix', 'fix', 'verify', { start_date: undefined }),
+    mk(3, 'test', 'cloud_review', 'on_hold'),
   ]
   const data = scen === 'empty' ? [] : scen === 'one' ? all.slice(0, 1) : all
-  return {
-    data,
-    total: data.length,
-    page: 1,
-    per_page: 25,
-    status_counts: { draft: 0, active: data.length, completed: 0, canceled: 0 },
-  }
+  return { data, total: data.length, page: 1, per_page: 25, total_pages: 1, kinds: ['test', 'fix'] }
 }
 
 /** Tasks with a late deadline, a long title and a long owner. */
@@ -645,12 +637,7 @@ const ROUTE_DATA: Record<string, { url: string; body: (scen: Scenario) => unknow
   ],
   '/attack-surface/changes': [{ url: '**/api/v1/easm/changes?*', body: easmChanges }],
   '/remediation': [{ url: '**/api/v1/remediation/tasks?*', body: fixPlanTasks }],
-  // The quick-view sheet (overlay `detail`) opens the first row: its own
-  // record answers from the same fixture, not a 404 for a made-up id.
-  '/remediation/campaigns': [
-    { url: '**/api/v1/remediation/campaigns?*', body: campaignPage },
-    { url: '**/api/v1/remediation/campaigns/*', body: () => campaignPage('rich').data[0] },
-  ],
+  '/campaigns': [{ url: '**/api/v1/campaigns?*', body: campaignListPage }],
   '/remediation/tasks': [
     { url: '**/api/v1/remediation/tasks?*', body: taskPage },
     { url: '**/api/v1/remediation/tasks/*', body: () => taskPage('rich').data[0] },
@@ -1434,7 +1421,7 @@ const DETAIL_CASES: DetailCase[] = [
     name: 'pentest-campaign',
     tabs: ['overview', 'findings', 'scope', 'team'],
     url: async (page) => {
-      await page.goto('/pentest/campaigns', { timeout: 60_000 })
+      await page.goto('/campaigns', { timeout: 60_000 })
       const id = await page.evaluate(async (long) => {
         const csrf = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/)?.[1] ?? ''
         const res = await fetch('/api/v1/pentest/campaigns', {
@@ -1932,12 +1919,6 @@ export function remediationSheets(options: Options) {
       param: 'task',
       id: '00000000-0000-4000-8000-00000000d00',
       one: 'tasks',
-    },
-    {
-      route: '/remediation/campaigns',
-      param: 'campaign',
-      id: '00000000-0000-4000-8000-00000000c00',
-      one: 'campaigns',
     },
   ]
   test.describe('Layout breaks: remediation sheets', options, () => {
