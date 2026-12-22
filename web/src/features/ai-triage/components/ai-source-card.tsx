@@ -54,6 +54,8 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
   timeout: 'The provider did not answer in time.',
   unreachable: 'The provider could not be reached.',
   provider_error: 'The provider answered with an error. Check the model name.',
+  model_not_available:
+    'The provider does not have this model, or the key may not use it. Enter another model.',
 }
 
 export interface AISourceCardProps {
