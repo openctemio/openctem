@@ -880,6 +880,7 @@ func (r *ThreatAlertRepository) DigestSummary(ctx context.Context, tenantID shar
 	}
 	// The host counts of each listed alert are those in scope (a scoped
 	// member's e-mail never counts assets they cannot see).
+	//nolint:gosec // G202: fixed SQL, the scope predicate binds its values
 	rows, err := tx.QueryContext(ctx, `
 		SELECT a.id, a.vuln_id, vs.title, vs.level, vs.ets, a.in_kev, vc.c, vc.l, vc.p, vc.i
 		FROM threat_alerts a `+facts+`
