@@ -357,6 +357,11 @@ func (r *TriageResult) ReleaseForRetry() error {
 	return nil
 }
 
+// UseModel notes the model that is about to be asked.
+func (r *TriageResult) UseModel(provider, model string) {
+	r.llmProvider, r.llmModel = provider, model
+}
+
 // MarkFailed marks the triage as failed with an error message.
 func (r *TriageResult) MarkFailed(errMsg string) error {
 	now := time.Now().UTC()

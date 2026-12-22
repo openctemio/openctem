@@ -63,6 +63,8 @@ const NAMED: Record<string, string> = {
   // Look-alike domain checks
   ct_certificates: 'Certificates in transparency logs',
   name_servers: 'Name servers',
+  // The date of a domain its registry is releasing
+  registry_date: 'Date the registry shows',
 }
 
 /** "has_mx" -> "Has MX record"; "ct_logged_at" -> "Certificate transparency logged at". */

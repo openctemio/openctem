@@ -76,7 +76,7 @@ func (s *Service) ciCloseDecision(ctx context.Context, run *cirun.Run, in runClo
 	if gaps > 0 {
 		return nil, ciCloseCoverageGap
 	}
-	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, cirun.ReportBranchName(run.Branch, run.Event, run.PullRequest, run.Fork))
+	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, run.ReportBranch())
 	if err != nil || br == nil {
 		return nil, ciCloseBranch
 	}

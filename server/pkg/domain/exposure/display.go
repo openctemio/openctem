@@ -100,6 +100,8 @@ var categoryOf = map[EventType]DisplayCategory{
 	EventTypeSubdomainDiscovered:    CategoryDNS,
 	EventTypeSubdomainRemoved:       CategoryDNS,
 	EventTypeDNSChange:              CategoryDNS,
+	EventTypeDomainExpiring:         CategoryDNS,
+	EventTypeDomainExpired:          CategoryDNS,
 	EventTypeLookalikeDomain:        CategoryLookalikes,
 	EventTypeIdentityMFAGap:         CategoryIdentity,
 	EventTypeIdentityStalePrincipal: CategoryIdentity,
@@ -161,6 +163,9 @@ func SummaryOf(t EventType, title string, details map[string]any) Summary {
 		return s
 	}
 	if s, ok := nameSummary(t, a); ok {
+		return s
+	}
+	if s, ok := registrationSummary(t, a); ok {
 		return s
 	}
 	return Summary{Text: cleanTitle(title), Variant: "title", Args: map[string]string{"title": cleanTitle(title)}}
@@ -307,6 +312,25 @@ func nameSummary(t EventType, a summaryArgs) (Summary, bool) {
 		if domain != "" {
 			return mkSummary("", fmt.Sprintf("%s is a registered lookalike of your domain", domain), map[string]string{"domain": domain}), true
 		}
+	}
+	return Summary{}, false
+}
+
+// registrationSummary covers the registration of a domain. The title already
+// says which domain and what happened to it, so the summary says what to do.
+func registrationSummary(t EventType, a summaryArgs) (Summary, bool) {
+	reason := a.arg("reason")
+	switch t {
+	case EventTypeDomainExpiring:
+		if reason == "date passed" {
+			return mkSummary("passed", "Renew it at the registrar now", nil), true
+		}
+		return mkSummary("", "Renew it at the registrar", nil), true
+	case EventTypeDomainExpired:
+		if reason == "not registered" {
+			return mkSummary("unregistered", "Register it again before someone else does", nil), true
+		}
+		return mkSummary("", "Ask the registrar to restore it now", nil), true
 	}
 	return Summary{}, false
 }

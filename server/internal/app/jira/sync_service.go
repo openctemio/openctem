@@ -600,6 +600,20 @@ func (s *SyncService) ListProjects(ctx context.Context, tenantID shared.ID) ([]P
 	return client.ListProjects(ctx)
 }
 
+// ListProjectsOf returns the projects visible to one named connection of the
+// tenant, never another's: a connection of another tenant, a missing one and
+// one that is not connected are all ErrNoTicketingIntegration.
+func (s *SyncService) ListProjectsOf(ctx context.Context, tenantID, integrationID shared.ID) ([]ProjectRef, error) {
+	if integrationID.IsZero() {
+		return nil, ErrNoTicketingIntegration
+	}
+	client, err := s.clientFor(ctx, tenantID, integrationID)
+	if err != nil {
+		return nil, err
+	}
+	return client.ListProjects(ctx)
+}
+
 // CreateTicketInput is the payload for auto-creating a Jira ticket from a finding.
 type CreateTicketInput struct {
 	TenantID   string `json:"tenant_id"`

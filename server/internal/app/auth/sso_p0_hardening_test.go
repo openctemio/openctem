@@ -8,6 +8,7 @@ import (
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -214,7 +215,7 @@ func TestFix4_SSO_RegistrationDisabled_BindsExisting(t *testing.T) {
 		t.Fatalf("new: %v", err)
 	}
 	if invited.PasswordHash() != nil {
-		t.Skip("userdom.New unexpectedly set a password")
+		testneed.Skipf(t, "userdom.New unexpectedly set a password")
 	}
 	repo := &ssoFakeUserRepo{byEmail: invited}
 	svc := &SSOService{
@@ -258,7 +259,7 @@ func TestFix4_OAuth_RegistrationDisabled_BindsExisting(t *testing.T) {
 		t.Fatalf("new: %v", err)
 	}
 	if invited.PasswordHash() != nil {
-		t.Skip("userdom.New unexpectedly set a password")
+		testneed.Skipf(t, "userdom.New unexpectedly set a password")
 	}
 	repo := &fakeUserRepo{byEmail: invited}
 	svc := &OAuthService{userRepo: repo, logger: logger.NewNop(), authConfig: config.AuthConfig{}}

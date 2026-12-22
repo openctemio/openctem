@@ -19,7 +19,9 @@ Standard library only. Subcommands:
   secrets          print the values to mask in CI logs from a credentials file.
   run              the journey: console sign-in of the first administrator,
                    the first organization and its owner, scope, the Add sensor
-                   command, pairing on host B, approval, trust, a Web scan.
+                   command, pairing on host B, approval, trust, a Web scan,
+                   then the recovery kit: the keys are deleted on host A,
+                   restored from the kit, and used.
 
 Accounts, passwords and authenticator secrets are generated per run and never
 printed; a CI log masks them (run.sh).
@@ -351,6 +353,8 @@ def first_admin(j: Journey) -> Browser:
         mask(pw)
         c.call("POST", "/api/v1/admin/auth/password", {"current_password": temp, "new_password": pw})
         c, _ = console_sign_in(j, j.a.admin_email, pw, secret)  # the change ends every session
+        temp = pw
+    j.admin_password = temp
     j.admin_secret = secret
     j.step("console_first_sign_in")
     # "Elevate": the console is read-only until the session elevates.
@@ -617,14 +621,54 @@ def first_scan(j: Journey, b: Browser):
     j.check("at least one asset", int(n) >= 1, n)
 
 
+# --- the recovery kit ---------------------------------------------------------
+
+def recovery(j: Journey, b: Browser, sensor_id: str):
+    """Loses host A's keys and restores them from the kit the installer wrote
+    (recovery.sh), then uses them: the administrator's authenticator secret is
+    stored encrypted with APP_ENCRYPTION_KEY, so its code is accepted only
+    when the restored key opens it; the paired sensor pins the platform's CA
+    and the job signer."""
+    kit = subprocess.run(["docker", "exec", j.a.host_a, "test", "-s", j.a.kit], check=False).returncode == 0
+    j.check("the installer wrote the recovery kit", kit)
+    if not kit:
+        raise RuntimeError("the installer wrote no recovery kit (%s)" % j.a.kit)
+    p = subprocess.run(["docker", "exec", "-w", j.a.bundle, j.a.host_a, "bash", "/root/recovery.sh", j.a.kit, j.a.kit_passphrase],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+    for ln in p.stdout.splitlines():
+        print("  A| " + ln, file=sys.stderr, flush=True)
+    j.check("keys deleted and restored from the kit", p.returncode == 0)
+    if p.returncode:
+        raise RuntimeError("the restore from the recovery kit failed")
+    j.step("restored_from_kit")
+
+    c, _ = console_sign_in(j, j.a.admin_email, j.admin_password, j.admin_secret)
+    me = c.call("GET", "/api/v1/admin/auth/validate")
+    j.check("a stored credential opens with the restored key", bool(me))
+    j.step("sign_in_after_restore")
+
+    before = b.call("GET", "/api/v1/sensors/" + sensor_id).get("last_seen_at") or ""
+
+    def back():
+        s = b.call("GET", "/api/v1/sensors/" + sensor_id)
+        return s if (s.get("last_seen_at") or "") > before and s.get("health") == "online" else None
+    wait_for("the sensor reports to the restored platform", back, 300, 5)
+    j.check("the paired sensor trusts the restored platform", True)
+    j.step("sensor_back_after_restore")
+
+
 def run_journey(a, j: Journey) -> int:
     try:
         c = first_admin(j)
         owner, token = first_organization(j, c)
         b = owner_sign_in(j, owner, token)
         add_scope(j, b)
-        add_sensor(j, b)
+        sensor_id = add_sensor(j, b)
         first_scan(j, b)
+        if a.kit:
+            recovery(j, b, sensor_id)
+        else:
+            j.warnings.append("the recovery kit was not tested: the images of this release cannot write one")
     except Exception as e:  # the result file says what failed; the caller fails the job
         log("FAILED: %s" % e)
         j.check("journey", False, str(e)[:500])
@@ -657,6 +701,10 @@ def main(argv=None) -> int:
               "--snippets", "--state"):
         s.add_argument(f, required=True)
     s.add_argument("--strict-snippets", default="0")
+    s.add_argument("--host-a", default="")
+    s.add_argument("--bundle", default="", help="the release bundle's directory on host A")
+    s.add_argument("--kit", default="", help="the recovery kit on host A; empty: do not test it")
+    s.add_argument("--kit-passphrase", default="", help="the passphrase file on host A")
     s.add_argument("--online-limit", type=int, default=180)
     s.add_argument("--scan-limit", type=int, default=1200)
     a = ap.parse_args(argv)

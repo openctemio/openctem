@@ -469,6 +469,7 @@
   "attackSurface.kind.cert_expiring": "Chứng chỉ sắp hết hạn",
   "attackSurface.kind.dns_changed": "DNS thay đổi",
   "attackSurface.kind.dns_dangling": "DNS treo",
+  "attackSurface.kind.domain_expiring": "Tên miền sắp hoặc đã hết hạn",
   "attackSurface.kind.exposure_new": "Điểm phơi nhiễm mới",
   "attackSurface.kind.host_added": "Máy chủ mới",
   "attackSurface.kind.host_removed": "Máy chủ không còn",
