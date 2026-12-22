@@ -362,21 +362,32 @@ func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out 
 	res, err := p.Complete(cctx, llm.CompletionRequest{
 		SystemPrompt: system, UserPrompt: user, MaxTokens: answerTokens, Temperature: 0.1, JSONMode: true,
 	})
+	if res != nil { // a declined question was paid for as well
+		r.spend(ctx, res, out)
+	}
 	if err != nil {
 		r.s.d.Log.Warn("assistant: model call failed", "provider", p.Name(), "error", logger.SanitizeError(err))
 		return "", err
 	}
-	out.prompt += res.PromptTokens
-	out.reply += res.CompletionTokens
-	if r.s.d.Budget != nil {
-		// The tokens are spent even when the person has gone.
-		bctx, bcancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer bcancel()
-		if err := r.s.d.Budget.Record(bctx, r.conv.TenantID, res.PromptTokens+res.CompletionTokens); err != nil {
-			r.s.d.Log.Error("assistant: record token use", "error", logger.SanitizeError(err))
-		}
+	if res.Cut() {
+		// Not whole, however well it reads: the model is asked again.
+		return "", nil
 	}
 	return res.Content, nil
+}
+
+// spend counts the tokens of a call, also when the person has gone.
+func (r *Run) spend(ctx context.Context, res *llm.CompletionResponse, out *outcome) {
+	out.prompt += res.PromptTokens
+	out.reply += res.CompletionTokens
+	if r.s.d.Budget == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := r.s.d.Budget.Record(ctx, r.conv.TenantID, res.PromptTokens+res.CompletionTokens); err != nil {
+		r.s.d.Log.Error("assistant: record token use", "error", logger.SanitizeError(err))
+	}
 }
 
 // callTool runs the tool the model named, as the person, with their rights
