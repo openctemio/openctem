@@ -295,7 +295,6 @@ Planned pages that do not exist today start inside the budget.
 |  | (see screen description) | `GET /api/v1/ci/code-scanning/repositories/{id}` | first view or on open |  |  | shipped |
 |  | (see screen description) | `GET /api/v1/assets/{id}/findings` | first view or on open |  |  | shipped |
 |  | (see screen description) | `POST /api/v1/assets/{id}/sync` | action |  |  | shipped |
-|  | (see screen description) | `POST /api/v1/assets/{id}/scan` | action |  |  | shipped |
 | Exposures and credential leaks | (see screen description) | `GET /api/v1/exposures/stats` | first view or on open |  |  | shipped |
 |  | (see screen description) | `GET /api/v1/exposures` | first view or on open |  |  | shipped |
 |  | (see screen description) | `GET /api/v1/exposures/facets` | first view or on open |  |  | shipped |

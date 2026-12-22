@@ -23,8 +23,6 @@ import type {
   RepositoryListResponse,
   RepositoryFilters,
   RepositoryStats,
-  RepositoryScan,
-  TriggerScanInput,
   Branch,
   BranchConfig,
   SCMConnection,
@@ -457,20 +455,6 @@ export function useDeleteRepository(assetId: string) {
     currentTenant && assetId ? `/api/v1/assets/${assetId}` : null,
     async (url: string) => {
       return del<void>(url)
-    }
-  )
-}
-
-/**
- * Trigger a scan for a repository
- */
-export function useTriggerRepositoryScan(assetId: string) {
-  const { currentTenant } = useTenant()
-
-  return useSWRMutation(
-    currentTenant && assetId ? `/api/v1/assets/${assetId}/scan` : null,
-    async (url: string, { arg }: { arg: TriggerScanInput }) => {
-      return post<RepositoryScan>(url, arg)
     }
   )
 }

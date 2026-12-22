@@ -291,7 +291,6 @@ make security-scan   # Run security scan (semgrep + betterleaks + trivy)
 | DELETE | `/api/v1/assets/{id}` | Delete asset |
 | GET | `/api/v1/assets/stats` | Aggregated statistics (SQL) |
 | POST | `/api/v1/assets/bulk/status` | Atomic bulk status update |
-| POST | `/api/v1/assets/{id}/scan` | Trigger scan |
 
 ### Findings, Scans, Integrations, Compliance, Pentest, Workflows...
 
