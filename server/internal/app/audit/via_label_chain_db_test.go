@@ -30,7 +30,7 @@ func TestDBChain_LabeledEntriesVerify(t *testing.T) {
 		id  string
 	}{{ctx, "person"}, {assistant, "assistant"}, {ctx, "person again"}, {key, "key"}} {
 		ev := auditapp.NewSuccessEvent(auditdom.ActionSettingsUpdated, auditdom.ResourceTypeSettings, e.id).
-			WithMetadata("kept", "Ünïcode").WithMetadata("via", "forged by the caller")
+			WithMetadata("kept", "Ünïcode").WithMetadata("via", "review_queue")
 		if err := svc.LogEvent(e.ctx, auditapp.AuditContext{TenantID: tenant.String(), ActorID: actor.String()}, ev); err != nil {
 			t.Fatalf("%s: %v", e.id, err)
 		}
@@ -52,9 +52,9 @@ func TestDBChain_LabeledEntriesVerify(t *testing.T) {
 		if err := json.Unmarshal(raw, &m); err != nil {
 			t.Fatal(err)
 		}
-		via, _ := m["via"].(map[string]any)
+		via, _ := m["via_label"].(map[string]any)
 		name, _ := via["name"].(string)
-		if name != want[id] || m["kept"] != "Ünïcode" {
+		if name != want[id] || m["kept"] != "Ünïcode" || m["via"] != "review_queue" {
 			t.Errorf("%s: metadata %s, want the label %q", id, raw, want[id])
 		}
 	}

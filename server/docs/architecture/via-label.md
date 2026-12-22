@@ -29,7 +29,7 @@ flowchart LR
   ctx --> db["postgres.DB<br/>begin_via_label() in the transaction"]
   db --> set["Transaction setting<br/>openctem.via_label"]
   set --> row["Trigger: via_id on the row"]
-  set --> audit["Trigger: metadata.via in the audit entry"]
+  set --> audit["Trigger: metadata.via_label in the audit entry"]
 ```
 
 1. The middleware (or the AI agent's executor) puts the label in the request context.
@@ -37,7 +37,9 @@ flowchart LR
    `openctem.via_label` until the transaction ends. A statement outside a transaction gets one of its own.
 3. A trigger on each labeled table copies the setting to `via_id`. It does not matter which code, database function or
    other trigger writes the row, so a feature that has never heard of labels is labeled too.
-4. The audit entry gets the label in `metadata.via` before it is chained, so the chain check covers it.
+4. The audit entry gets the label in `metadata.via_label` before it is chained, so the chain check covers it.
+   Only that trigger writes the key. A value a writer put there itself is kept beside it as `via_label_given`, also on an
+   entry without a label, so nothing recorded is lost and a person's entry never looks labeled.
 
 It fails closed: if the label cannot be stored, the transaction fails and nothing changes. A query on the pool cannot carry
 the label. When it would write a labeled row, for a person it runs as before and for an agent or key it is refused. That
@@ -66,7 +68,7 @@ who administers the database.
 
 - **Labeled:** `finding_activities`, `finding_comments`, `finding_status_approvals`, `finding_severity_requests`,
   `finding_retests`, `remediation_tasks`, `remediation_task_events`, `scan_runs`, `scan_approval_requests`,
-  `pentest_retests`, `notifications`, `notification_outbox`; and `audit_logs` through `metadata.via`.
+  `pentest_retests`, `notifications`, `notification_outbox`; and `audit_logs` through `metadata.via_label`.
 - **Contributors** (the agents that worked on a finding or task) are read from its timeline; there is no second copy to
   keep in step when findings merge.
 
@@ -84,4 +86,4 @@ Rows written before the upgrade have no label.
 `internal/infra/postgres/via_label_db_test.go`: every way a repository writes, rows written by database triggers, refusals
 to forge, change or remove, the built-in AI agent. `internal/app/audit/via_label_chain_db_test.go`:
 labeled and unlabeled entries written through the audit service verify as one chain. `via_label_gate_test.go`: no write goes
-around the label.
+around the label, and no code writes its audit key.

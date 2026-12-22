@@ -217,7 +217,7 @@ func TestViaLabel_AuditEntryCarriesItAndTheChainHolds(t *testing.T) {
 		ctx context.Context
 		msg string
 	}{{f.assistant(), "agent"}, {context.Background(), "person"}} {
-		if _, err := f.db.ExecContext(c.ctx, q, f.tenant.String(), f.person.String(), f.finding.String(), c.msg, `{"via":{"name":"forged"},"kept":1}`); err != nil {
+		if _, err := f.db.ExecContext(c.ctx, q, f.tenant.String(), f.person.String(), f.finding.String(), c.msg, `{"via_label":{"name":"forged"},"via":"review_queue"}`); err != nil {
 			t.Fatalf("%s: %v", c.msg, err)
 		}
 	}
@@ -228,18 +228,61 @@ func TestViaLabel_AuditEntryCarriesItAndTheChainHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	var m struct {
-		Kept int `json:"kept"`
-		Via  struct {
+		// How the change was made: another fact, kept beside the label.
+		Via   string `json:"via"`
+		Label struct {
 			Name      string `json:"name"`
 			Publisher string `json:"publisher"`
 			PersonID  string `json:"person_id"`
-		} `json:"via"`
+		} `json:"via_label"`
 	}
 	if err := json.Unmarshal(meta, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Via.Name != "Desk Assistant" || m.Via.Publisher != "assistant.example" || m.Via.PersonID != f.person.String() || m.Kept != 1 || !chained {
+	if m.Label.Name != "Desk Assistant" || m.Label.Publisher != "assistant.example" || m.Label.PersonID != f.person.String() || m.Via != "review_queue" || !chained {
 		t.Errorf("audit metadata %s, chained %v", meta, chained)
+	}
+}
+
+// The label never takes the place of something the writer recorded, and an
+// entry of a person never looks labeled.
+func TestViaLabel_AuditEntryLosesNothing(t *testing.T) {
+	f := newLabelFixture(t)
+	person := context.Background()
+	for name, c := range map[string]struct {
+		ctx     context.Context
+		meta    any
+		want    string // the metadata without the label
+		labeled bool
+	}{
+		"agent, other facts":      {f.assistant(), `{"via":"review_queue","n":1}`, `{"via":"review_queue","n":1}`, true},
+		"agent, the label's key":  {f.assistant(), `{"via_label":{"name":"given"},"n":1}`, `{"via_label_given":{"name":"given"},"n":1}`, true},
+		"agent, both keys":        {f.assistant(), `{"via_label":"a","via_label_given":"b"}`, `{"via_label_given":"b","via_label_given_given":"a"}`, true},
+		"agent, a null value":     {f.assistant(), `{"via_label":null}`, `{"via_label_given":null}`, true},
+		"agent, no metadata":      {f.assistant(), nil, `{}`, true},
+		"agent, JSON null":        {f.assistant(), `null`, `{}`, true},
+		"agent, not an object":    {f.assistant(), `["x"]`, `{"metadata_given":["x"]}`, true},
+		"person, other facts":     {person, `{"via":"review_queue"}`, `{"via":"review_queue"}`, false},
+		"person, the label's key": {person, `{"via_label":{"name":"Desk Assistant"}}`, `{"via_label_given":{"name":"Desk Assistant"}}`, false},
+	} {
+		var id string
+		if _, err := f.db.ExecContext(c.ctx, `INSERT INTO audit_logs (tenant_id, action, resource_type, resource_id, message, metadata)
+			VALUES ($1, 'finding.updated', 'finding', $2, $3, $4)`, f.tenant.String(), f.finding.String(), name, c.meta); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var kept, label string
+		var same, chained bool
+		if err := f.db.DB.QueryRowContext(person, `SELECT l.id, (l.metadata - 'via_label')::text, COALESCE(l.metadata->'via_label'->>'name', ''),
+				l.metadata - 'via_label' = $3::jsonb, c.hash = audit_log_row_hash(c.prev_hash, l)
+			FROM audit_logs l JOIN audit_log_chain c ON c.audit_log_id = l.id WHERE l.tenant_id = $1 AND l.message = $2`,
+			f.tenant.String(), name, c.want).Scan(&id, &kept, &label, &same, &chained); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if !same || (label == "Desk Assistant") != c.labeled || !chained {
+			t.Errorf("%s: kept %s, want %s; label %q, want one: %v; chained %v", name, kept, c.want, label, c.labeled, chained)
+		}
 	}
 }
 

@@ -115,18 +115,41 @@ BEGIN
 END;
 $$;
 
--- The audit entry carries the label inside its metadata, before the entry is
--- chained, so the chain covers it.
+-- The audit entry carries the label in metadata.via_label, before the entry is
+-- chained, so the chain covers it. Only this function writes that key: a value the
+-- writer gave there, or metadata that is not an object, is a recorded fact and is
+-- kept beside it under a free key ending in _given. Refusing instead could lose
+-- the whole entry, because many callers only log a failed audit write.
 CREATE FUNCTION stamp_audit_via_label() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = public, pg_temp
     AS $$
+DECLARE
+    cur   uuid  := NULLIF(current_setting('openctem.via_label', true), '')::uuid;
+    meta  jsonb := NEW.metadata;
+    aside text  := 'via_label_given';
+    label jsonb;
 BEGIN
-    NEW.metadata := COALESCE(NEW.metadata, '{}'::jsonb) || jsonb_build_object('via', (
+    IF meta IS NULL OR jsonb_typeof(meta) = 'null' THEN
+        meta := '{}'::jsonb;
+    ELSIF jsonb_typeof(meta) <> 'object' THEN
+        meta := jsonb_build_object('metadata_given', meta);
+    END IF;
+    IF meta ? 'via_label' THEN
+        WHILE meta ? aside LOOP
+            aside := aside || '_given';
+        END LOOP;
+        meta := (meta - 'via_label') || jsonb_build_object(aside, meta -> 'via_label');
+    END IF;
+    IF cur IS NOT NULL THEN
         SELECT jsonb_build_object('id', l.id, 'kind', l.kind, 'name', l.name, 'publisher', l.publisher,
                                   'verified', l.verified, 'suggested', l.suggested, 'person_id', l.person_id)
+          INTO STRICT label
           FROM via_labels l
-         WHERE l.id = current_setting('openctem.via_label')::uuid));
+         WHERE l.id = cur;
+        meta := meta || jsonb_build_object('via_label', label);
+    END IF;
+    NEW.metadata := meta;
     RETURN NEW;
 END;
 $$;
