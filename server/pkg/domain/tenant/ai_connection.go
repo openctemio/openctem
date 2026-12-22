@@ -94,9 +94,17 @@ var ErrAIConnectionChanged = fmt.Errorf("%w: the AI connection changed; reload a
 // AIRealDataRepository stores the permission of the organization's own
 // connection (tenant_ai_settings.masking, key connections).
 type AIRealDataRepository interface {
-	// SaveRealData writes the permission of the organization's own
+	// AllowRealData writes the permission of the organization's own
 	// connection, only while that connection is in use with the provider and
-	// address the permission names; otherwise ErrAIConnectionChanged. nil
-	// ends it, whatever the connection.
-	SaveRealData(ctx context.Context, tenantID shared.ID, g *AIRealDataGrant) error
+	// address g names; otherwise ErrAIConnectionChanged. It never changes the
+	// choice about secret values: a permission already stored for the same
+	// provider and address keeps its own, a new one starts without. g.Secrets
+	// is not read.
+	AllowRealData(ctx context.Context, tenantID shared.ID, g AIRealDataGrant) error
+	// SetRealSecrets changes only whether secret values may be sent, in a
+	// stored permission for exactly this provider and address. false: there is
+	// none (ended in the meantime), and nothing was changed.
+	SetRealSecrets(ctx context.Context, tenantID shared.ID, c AIConnection, on bool) (bool, error)
+	// StopRealData ends the permission, whatever the connection.
+	StopRealData(ctx context.Context, tenantID shared.ID) error
 }

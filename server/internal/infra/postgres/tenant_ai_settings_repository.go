@@ -205,7 +205,7 @@ func (r *TenantAISettingsRepository) GetMasking(ctx context.Context, tenantID sh
 // consents); the row's updated_at is left alone, so a concurrent edit of the
 // provider settings is not reported as a conflict.
 func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID shared.ID, p tenant.AIMaskingPolicy) error {
-	p.Connections = nil // kept as stored; SaveRealData writes it
+	p.Connections = nil // kept as stored; AllowRealData and SetRealSecrets write it
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return fmt.Errorf("encode AI masking policy: %w", err)
@@ -222,24 +222,22 @@ func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID s
 
 var _ tenant.AIRealDataRepository = (*TenantAISettingsRepository)(nil)
 
-// SaveRealData writes the permission of the organization's own connection. The
+// AllowRealData writes the permission of the organization's own connection. The
 // update holds only while that connection is in use with exactly the provider
 // and address the permission names, so a change made after the person
-// confirmed is never covered by it. nil removes it.
-func (r *TenantAISettingsRepository) SaveRealData(ctx context.Context, tenantID shared.ID, g *tenant.AIRealDataGrant) error {
-	if g == nil {
-		if _, err := r.db.ExecContext(ctx, `UPDATE tenant_ai_settings SET masking = masking - 'connections' WHERE tenant_id = $1`,
-			tenantID.String()); err != nil {
-			return fmt.Errorf("remove AI real data permission: %w", err)
-		}
-		return nil
-	}
-	raw, err := json.Marshal(map[tenant.AIConnectionID]tenant.AIRealDataGrant{tenant.AIConnectionOwn: *g})
+// confirmed is never covered by it. The choice about secret values is taken
+// from the row at the moment of the write, so one that was just turned off is
+// not brought back.
+func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID shared.ID, g tenant.AIRealDataGrant) error {
+	g.Secrets = false
+	raw, err := json.Marshal(g)
 	if err != nil {
 		return fmt.Errorf("encode AI real data permission: %w", err)
 	}
 	const q = `
-		UPDATE tenant_ai_settings SET masking = jsonb_set(masking, '{connections}', $2::jsonb)
+		UPDATE tenant_ai_settings SET masking = masking || jsonb_build_object('connections', jsonb_build_object('own',
+			$2::jsonb || CASE WHEN masking#>>'{connections,own,provider}' = $3 AND masking#>>'{connections,own,base_url}' = $4
+				AND masking#>'{connections,own,secrets}' = 'true'::jsonb THEN '{"secrets":true}'::jsonb ELSE '{}'::jsonb END))
 		 WHERE tenant_id = $1 AND source = 'own' AND provider = $3 AND base_url = $4`
 	res, err := r.db.ExecContext(ctx, q, tenantID.String(), raw, string(g.Provider), g.BaseURL)
 	if err != nil {
@@ -247,6 +245,31 @@ func (r *TenantAISettingsRepository) SaveRealData(ctx context.Context, tenantID 
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return tenant.ErrAIConnectionChanged
+	}
+	return nil
+}
+
+// SetRealSecrets changes the choice about secret values inside a permission
+// that is stored for exactly this provider and address, and nothing else.
+// Turning it on also needs that connection to be in use.
+func (r *TenantAISettingsRepository) SetRealSecrets(ctx context.Context, tenantID shared.ID, c tenant.AIConnection, on bool) (bool, error) {
+	const q = `
+		UPDATE tenant_ai_settings SET masking = jsonb_set(masking, '{connections,own,secrets}', to_jsonb($4::boolean))
+		 WHERE tenant_id = $1 AND masking#>>'{connections,own,provider}' = $2 AND masking#>>'{connections,own,base_url}' = $3
+		   AND (NOT $4::boolean OR (source = 'own' AND provider = $2 AND base_url = $3))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.Provider), c.BaseURL, on)
+	if err != nil {
+		return false, fmt.Errorf("save AI real data permission: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// StopRealData removes the permission.
+func (r *TenantAISettingsRepository) StopRealData(ctx context.Context, tenantID shared.ID) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE tenant_ai_settings SET masking = masking - 'connections' WHERE tenant_id = $1`,
+		tenantID.String()); err != nil {
+		return fmt.Errorf("remove AI real data permission: %w", err)
 	}
 	return nil
 }

@@ -19,16 +19,34 @@ import (
 
 const ownURL = "https://llm.example.com/v1"
 
-// SaveRealData answers like the repository: only the connection in use.
-func (f *fakeMaskingRepo) SaveRealData(_ context.Context, id shared.ID, g *tenant.AIRealDataGrant) error {
+// The fake answers like the repository: only the connection in use, and a
+// choice about secrets only inside a stored permission.
+func (f *fakeMaskingRepo) AllowRealData(_ context.Context, id shared.ID, g tenant.AIRealDataGrant) error {
+	if f.conn == nil || f.conn.Provider != g.Provider || f.conn.BaseURL != g.BaseURL {
+		return tenant.ErrAIConnectionChanged
+	}
+	p := f.byTenant[id]
+	g.Secrets = p.RealData(*f.conn).Secrets
+	p.Connections = map[tenant.AIConnectionID]tenant.AIRealDataGrant{tenant.AIConnectionOwn: g}
+	f.byTenant[id] = p
+	return nil
+}
+
+func (f *fakeMaskingRepo) SetRealSecrets(_ context.Context, id shared.ID, c tenant.AIConnection, on bool) (bool, error) {
+	p := f.byTenant[id]
+	if !p.RealData(c).Allowed {
+		return false, nil
+	}
+	g := p.Connections[c.ID]
+	g.Secrets = on
+	p.Connections = map[tenant.AIConnectionID]tenant.AIRealDataGrant{c.ID: g}
+	f.byTenant[id] = p
+	return true, nil
+}
+
+func (f *fakeMaskingRepo) StopRealData(_ context.Context, id shared.ID) error {
 	p := f.byTenant[id]
 	p.Connections = nil
-	if g != nil {
-		if f.conn == nil || f.conn.Provider != g.Provider || f.conn.BaseURL != g.BaseURL {
-			return tenant.ErrAIConnectionChanged
-		}
-		p.Connections = map[tenant.AIConnectionID]tenant.AIRealDataGrant{tenant.AIConnectionOwn: *g}
-	}
 	f.byTenant[id] = p
 	return nil
 }

@@ -783,8 +783,9 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	if err != nil {
 		// SECURITY: Log detailed error internally, store a fixed code.
 		// Log first 500 chars of content for debugging (truncate for safety)
-		// and take out any secret value the model was given.
-		contentPreview, _ := masker.Unmasker().Unmask(llmResp.Content)
+		// after taking out any secret value the model was given. Placeholders
+		// stay placeholders: a log line never holds the real values.
+		contentPreview := masker.Unmasker().RemoveSent(llmResp.Content)
 		if len(contentPreview) > 500 {
 			contentPreview = contentPreview[:500] + "...[truncated]"
 		}

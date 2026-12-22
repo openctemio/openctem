@@ -137,8 +137,10 @@ that connection's masker policy (`tenant.AIMaskingPolicy.MaskerPolicyFor`).
 - The permission is stored in `tenant_ai_settings.masking` under
   `connections.own` with the provider and address it was given for, and counts for
   exactly those. `Save` of the AI settings removes it in the same statement when
-  the source, provider or address changes; `SaveRealData` writes it only while the
-  connection is the one that was confirmed.
+  the source, provider or address changes; `AllowRealData` writes it only while
+  the connection is the one that was confirmed. `SetRealSecrets` changes only the
+  choice about secret values, and only inside a permission that is still stored,
+  so a choice turned off at the same moment stays off.
 - A caller that makes several model calls asks `MaskingService.RealData` again
   before each one.
 - Input shaped like a placeholder is escaped in every setting.

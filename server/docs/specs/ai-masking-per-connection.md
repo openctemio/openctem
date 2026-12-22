@@ -40,7 +40,8 @@ let one connection have the real data, and every other connection keeps masking.
   once the assistant is part of the product.
 - **R11.** No secret value that was sent comes back out: not in an answer, a
   comment, a stored analysis, a raw response or a log line. A model that repeats
-  one gets it replaced by `[REDACTED]`. The masking preview never shows one.
+  one gets it replaced by `[REDACTED]`. The masking preview never shows one. A log
+  line of a masked organization shows placeholders, never the values behind them.
 - **R12.** Text shaped like one of our placeholders is escaped in every setting,
   so imported text cannot pass for one.
 - **R7.** The permission belongs to one provider and address. Changing the
@@ -49,6 +50,8 @@ let one connection have the real data, and every other connection keeps masking.
 - **R8.** Turning either off takes one click and no step-up; turning real
   data off also turns secret values off. It holds for the next call to the
   model, also inside an answer that is being written: such an answer ends.
+  A choice that was turned off stays off, whatever another administrator was
+  saving at that moment.
 - **R9.** On and off are audited with the address and the person, turning it on
   as critical, and owners and administrators are told. When a change of address
   ended it, the audit row of that change says so.
@@ -94,6 +97,9 @@ let one connection have the real data, and every other connection keeps masking.
 18. **Turned off during an answer** (R8). Given an assistant answer that makes a
     second call to the model, when real data is turned off after the first, then
     the second call is not made and the answer ends.
+19. **Turned off while another saves** (R8). Given real data is on, when one
+    administrator turns it off while another turns secret values on, then the
+    second gets 409 and both stay off.
 
 ## Permissions and isolation
 
@@ -151,4 +157,6 @@ let one connection have the real data, and every other connection keeps masking.
 | R13 | `TestReal_SecretsMaskedWhateverIsAllowed`; the assistant's own test comes with it |
 | R10 | `TestAITriage_MasksForTheConnectionInUse`, `TestAIExecutor_RealDataForTheOwnModel_DB`, `TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB`, `TestRealData_BoundToTheConnectionInHand` |
 | R11 | `TestAITriage_RepeatedSecretIsRemoved`, `TestAIExecutor_RealDataForTheOwnModel_DB` |
+| R8, scenario 19 | `TestAIRealData_TurningOffWins_DB` |
+| R11, log line | `TestAITriage_UnreadableAnswerIsLoggedMasked` |
 | R8, scenario 18 | with the assistant, whichever of the two lands second |
