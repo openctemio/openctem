@@ -13,6 +13,11 @@ description: What a pull request in this repository needs before it is ready - v
   pre-push hook refuses a branch that conflicts with its base; one that is only behind but merges cleanly passes.
 - Several agents work at once: run it right before pushing, not only when the branch was created.
 
+## Spec, for a feature or a behaviour change
+- An agreed spec in `server/docs/specs/` (`server/docs/specs/README.md` says when one is needed). The PR body names
+  the requirements it delivers (`R1`, `R2`), and the spec table names the test for each of them.
+- The code does what the spec says; if not, the spec changes in this PR.
+
 ## Verify (from `server/` or `web/`)
 - API: `GOWORK=off go build ./... && GOWORK=off go vet ./...`; tests of the touched packages (integration
   tests against a scratch Postgres and Redis); `make lint-new` (golangci-lint pinned to v2.14.0 with
