@@ -187,7 +187,7 @@ describe('Campaigns page', () => {
     state.response = page([])
     render(<CampaignList />)
     const empty = screen.getByText('No campaign is running').closest('div')!
-    expect(within(document.body).getByText(/campaigns you can see/)).toBeInTheDocument()
+    expect(within(document.body).getByText(/campaigns you are on/)).toBeInTheDocument()
     expect(empty).toBeTruthy()
   })
 })

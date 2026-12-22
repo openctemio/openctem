@@ -319,7 +319,7 @@ export function CampaignList() {
                       title={nothingYet[tab]}
                       description={t(
                         'campaigns.empty.description',
-                        'This list shows the campaigns you can see: the ones you are on, and those in your data.'
+                        'You see the campaigns you are on and those in your data.'
                       )}
                       action={tab === 'closed' ? undefined : newButton}
                       card
