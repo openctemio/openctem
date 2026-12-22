@@ -58,6 +58,12 @@ type Verdict struct {
 	// re-run). Empty otherwise, and the job's own exit decides (fail
 	// closed). Computed when answering, never stored.
 	DecidedBy string `json:"decided_by,omitempty"`
+
+	// withheld marks, by index, the reasons whose details publicVerdict took
+	// out.
+	withheld []bool
+	// withheldWhy is the reason the reader is given.
+	withheldWhy string
 }
 
 // DecidedByGitHubCheck is Verdict.DecidedBy when the App check decides.
@@ -315,6 +321,10 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	}
 	if err := s.repo.RecordRunOutcome(ctx, run.TenantID, run.ID, in.ScanFailures); err != nil {
 		return nil, fmt.Errorf("save run outcome: %w", err)
+	}
+	if requestRun(run) {
+		// The code host may not have answered when the report arrived.
+		s.raiseSecrets(ctx, run, findings)
 	}
 	s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	s.auditVerdict(ctx, run, in, v)

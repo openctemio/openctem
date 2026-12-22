@@ -44,6 +44,10 @@ type Claims struct {
 	Ref          string
 	RefType      string // branch | tag
 	RefProtected bool
+	// Visibility is who may read the repository, from the signed token
+	// (GitHub repository_visibility, GitLab project_visibility): public,
+	// internal or private, "" when the provider signs none.
+	Visibility string
 	// Branch is the branch the results belong to: the pushed branch, or the
 	// source branch of a pull request. Empty for a tag.
 	Branch string
@@ -93,6 +97,22 @@ type Claims struct {
 	// Azure organization and project names from the subject, for the run's
 	// web address only.
 	azureOrg, azureProject string
+}
+
+// Repository visibilities.
+const (
+	VisibilityPublic   = "public"
+	VisibilityInternal = "internal"
+	VisibilityPrivate  = "private"
+)
+
+// CleanVisibility returns a known visibility in lower case, else "".
+func CleanVisibility(s string) string {
+	switch v := strings.ToLower(strings.TrimSpace(s)); v {
+	case VisibilityPublic, VisibilityInternal, VisibilityPrivate:
+		return v
+	}
+	return ""
 }
 
 // Owner is the first path segment of the repository: the GitHub
@@ -415,6 +435,7 @@ func ParseGitHubClaims(m map[string]any) Claims {
 		RepositoryID:   str(m, "repository_id"),
 		Ref:            str(m, "ref"),
 		RefType:        str(m, "ref_type"),
+		Visibility:     CleanVisibility(str(m, "repository_visibility")),
 		SHA:            strings.ToLower(str(m, "sha")),
 		Actor:          str(m, "actor"),
 		OwnerName:      strings.ToLower(str(m, "repository_owner")),
@@ -459,6 +480,7 @@ func ParseGitLabClaims(m map[string]any) Claims {
 		OwnerID:        str(m, "namespace_id"),
 		RefType:        str(m, "ref_type"),
 		RefProtected:   str(m, "ref_protected") == "true",
+		Visibility:     CleanVisibility(str(m, "project_visibility")),
 		SHA:            strings.ToLower(str(m, "sha")),
 		Actor:          str(m, "user_login"),
 		RunID:          str(m, "pipeline_id"),
