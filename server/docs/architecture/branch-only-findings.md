@@ -22,6 +22,12 @@ branch is
 - in a repository with **no known default branch yet**: nothing is hidden
   until the platform knows which branch is the baseline.
 
+The scopes CI records requests, fork events and tags on (`pull/<n>`,
+`merge-requests/<n>`, `merge-requests/source/<branch>`, `fork/...`,
+`tag/<name>`) never count, known default or not: none of them can be the
+default branch. A finding only they show counts once a branch of the
+repository shows it.
+
 A branch that no longer exists counts (fail open: a finding is never hidden by
 a missing row). Feature, hotfix, develop and other branches do not count.
 
