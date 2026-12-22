@@ -770,7 +770,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}
-			h.SetViaLabels(repos.ViaLabel, svc.Vulnerability)
+			h.SetViaLabels(repos.ViaLabel)
 			return h
 		}(),
 		FindingRetestCheck: handler.NewFindingRetestCheckHandler(svc.RetestCheck, log),
@@ -2396,7 +2396,7 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Vulnerability != nil {
 		vulns := svc.Vulnerability
 		boot.PendingApprovalCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
-			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), 1, 1)
+			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), "", 1, 1)
 			if err != nil {
 				return 0, err
 			}

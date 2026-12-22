@@ -8,11 +8,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
-	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -50,56 +48,56 @@ func TestVia_EveryLabeledRecordShowsIt(t *testing.T) {
 	}
 }
 
-type readAccess struct {
-	access finding.FindingReadAccess
-	err    error
-}
-
-func (a readAccess) AuthorizeFindingRead(context.Context, string, string, string, bool) (*vulnerability.Finding, finding.FindingReadAccess, error) {
-	return nil, a.access, a.err
-}
-
 // recordLabels answers one label per record kind.
 type recordLabels struct {
 	vialabel.Reader
 	views map[vialabel.Record]map[shared.ID]vialabel.View
+	// viewer receives who reads.
+	viewer *shared.FindingViewer
 }
 
-func (l recordLabels) LabelsOf(_ context.Context, _ shared.ID, r vialabel.Record, _ []shared.ID) (map[shared.ID]vialabel.View, error) {
+func (l recordLabels) LabelsOf(_ context.Context, _ shared.ID, v shared.FindingViewer, r vialabel.Record, _ []shared.ID) (map[shared.ID]vialabel.View, error) {
+	if l.viewer != nil {
+		*l.viewer = v
+	}
 	return l.views[r], nil
 }
 
-// A finding's retests name the agent that asked, for the team; a campaign's
-// client does not see it, and an unreadable access refuses.
-func TestFindingRetests_NameWhoAskedToTheTeam(t *testing.T) {
+// A finding's retests, automated and by hand, name the agent that asked.
+func TestFindingRetests_NameWhoAsked(t *testing.T) {
 	auto, manual := shared.NewID(), shared.NewID()
-	labels := recordLabels{views: map[vialabel.Record]map[shared.ID]vialabel.View{
+	h := &FindingRetestHandler{logger: logger.NewNop()}
+	h.SetViaLabels(recordLabels{views: map[vialabel.Record]map[shared.ID]vialabel.View{
 		vialabel.RecordFindingRetest: {auto: {ID: shared.NewID(), Name: "Desk Assistant"}},
 		vialabel.RecordPentestRetest: {manual: {ID: shared.NewID(), Name: "Report helper"}},
-	}}
-	run := func(a readAccess) (code int, got []FindingRetestResponse, ok bool) {
-		h := &FindingRetestHandler{logger: logger.NewNop()}
-		h.SetViaLabels(labels, a)
-		page := []FindingRetestResponse{{ID: auto.String()}, {ID: manual.String()}}
-		w := httptest.NewRecorder()
-		ok = h.attachVias(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil), shared.NewID().String(), shared.NewID().String(), page[:1], page[1:])
-		return w.Code, page, ok
+	}})
+	page := []FindingRetestResponse{{ID: auto.String()}, {ID: manual.String()}}
+	if !h.attachVias(httptest.NewRecorder(), memberRequest(), shared.NewID().String(), page[:1], page[1:]) ||
+		page[0].Via == nil || page[0].Via.Name != "Desk Assistant" || page[1].Via == nil || page[1].Via.Name != "Report helper" {
+		t.Errorf("retests: %+v", page)
 	}
-	if _, got, ok := run(readAccess{}); !ok || got[0].Via == nil || got[0].Via.Name != "Desk Assistant" || got[1].Via == nil || got[1].Via.Name != "Report helper" {
-		t.Errorf("team: %+v, %v", got, ok)
-	}
-	if _, got, ok := run(readAccess{access: finding.FindingReadAccess{ClientOnly: true}}); !ok || got[0].Via != nil || got[1].Via != nil {
-		t.Errorf("client: %+v, %v", got, ok)
-	}
-	if code, _, ok := run(readAccess{err: errors.New("db down")}); ok || code < http.StatusBadRequest {
-		t.Errorf("unreadable access: %d, %v", code, ok)
+}
+
+// The reader is told who reads, from the session: it hides the agents from a
+// campaign's client.
+func TestViasOf_SaysWhoReads(t *testing.T) {
+	person, id := shared.NewID(), shared.NewID()
+	for _, admin := range []bool{false, true} {
+		var got shared.FindingViewer
+		ctx := context.WithValue(context.WithValue(context.Background(), middleware.UserIDKey, person.String()), middleware.IsAdminKey, admin)
+		if _, err := viasOf(ctx, recordLabels{viewer: &got}, shared.NewID().String(), vialabel.RecordFindingApproval, []shared.ID{id}); err != nil {
+			t.Fatal(err)
+		}
+		if got != (shared.FindingViewer{UserID: person, Admin: admin}) {
+			t.Errorf("viewer %+v", got)
+		}
 	}
 }
 
 // failingLabels cannot be read.
 type failingLabels struct{ vialabel.Reader }
 
-func (failingLabels) LabelsOf(context.Context, shared.ID, vialabel.Record, []shared.ID) (map[shared.ID]vialabel.View, error) {
+func (failingLabels) LabelsOf(context.Context, shared.ID, shared.FindingViewer, vialabel.Record, []shared.ID) (map[shared.ID]vialabel.View, error) {
 	return nil, errors.New("db down")
 }
 
@@ -109,27 +107,21 @@ func memberRequest() *http.Request {
 	return httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
 }
 
-// A pending severity change names the agent that asked, for the team only.
-func TestSeverityRequest_NamesWhoAskedToTheTeam(t *testing.T) {
+// A pending severity change names the agent that asked, or is refused.
+func TestSeverityRequest_NamesWhoAsked(t *testing.T) {
 	id := shared.NewID()
 	labels := recordLabels{views: map[vialabel.Record]map[shared.ID]vialabel.View{
 		vialabel.RecordSeverityRequest: {id: {ID: shared.NewID(), Name: "Desk Assistant"}},
 	}}
-	run := func(l vialabel.Reader, a readAccess) (*SeverityRequestResponse, error) {
-		q := &SeverityRequestResponse{ID: id.String()}
-		return q, labelSeverityRequest(memberRequest(), l, a, shared.NewID().String(), shared.NewID().String(), q)
+	q := &SeverityRequestResponse{ID: id.String()}
+	if err := labelSeverityRequest(context.Background(), labels, shared.NewID().String(), q); err != nil || q.Via == nil || q.Via.Name != "Desk Assistant" {
+		t.Errorf("%+v, %v", q.Via, err)
 	}
-	if q, err := run(labels, readAccess{}); err != nil || q.Via == nil || q.Via.Name != "Desk Assistant" {
-		t.Errorf("team: %+v, %v", q.Via, err)
-	}
-	if q, err := run(labels, readAccess{access: finding.FindingReadAccess{ClientOnly: true}}); err != nil || q.Via != nil {
-		t.Errorf("client: %+v, %v", q.Via, err)
-	}
-	if _, err := run(labels, readAccess{err: errors.New("db down")}); err == nil {
-		t.Error("unreadable access passes")
-	}
-	if _, err := run(failingLabels{}, readAccess{}); err == nil {
+	if err := labelSeverityRequest(context.Background(), failingLabels{}, shared.NewID().String(), q); err == nil {
 		t.Error("unreadable labels pass")
+	}
+	if err := labelSeverityRequest(context.Background(), failingLabels{}, shared.NewID().String(), nil); err != nil {
+		t.Errorf("no request: %v", err)
 	}
 }
 
@@ -163,5 +155,37 @@ func TestOwnVia(t *testing.T) {
 	v := ownVia(r.WithContext(vialabel.With(r.Context(), l)))
 	if v == nil || v.Name != "Desk Assistant" || v.Publisher != "agent.example" || v.Verified == nil || !*v.Verified || v.Person == nil || v.Person.ID != person.String() {
 		t.Errorf("own label: %+v", v)
+	}
+}
+
+// contributors answers the agents of each finding, or fails.
+type contributors struct {
+	vialabel.Reader
+	list map[shared.ID][]vialabel.Contributor
+}
+
+func (c contributors) ContributorsOf(context.Context, shared.ID, shared.FindingViewer, []shared.ID) (map[shared.ID][]vialabel.Contributor, error) {
+	if c.list == nil {
+		return nil, errors.New("db down")
+	}
+	return c.list, nil
+}
+
+// An exported finding names the AI agents that worked on it; a name that
+// starts like a formula is defused; unreadable labels are an error.
+func TestFindingExport_NamesTheContributors(t *testing.T) {
+	id := shared.NewID()
+	names, err := aiAgentNames(context.Background(), contributors{list: map[shared.ID][]vialabel.Contributor{id: {
+		{View: vialabel.View{Name: "=Desk Assistant", Publisher: "assistant.example", Verified: true}}, {View: vialabel.View{Name: "Helper"}},
+	}}}, shared.NewID().String(), []shared.ID{id})
+	if err != nil || len(names[id]) != 2 {
+		t.Fatalf("%v, %v", names, err)
+	}
+	cells := FindingExportRow{Via: names[id]}.csvCells()
+	if got, want := cells[len(cells)-1], "'=Desk Assistant (assistant.example);Helper (not verified)"; got != want || findingExportColumns[len(cells)-1] != "via" {
+		t.Errorf("%s: %q, want %q", findingExportColumns[len(cells)-1], got, want)
+	}
+	if _, err := aiAgentNames(context.Background(), contributors{}, shared.NewID().String(), []shared.ID{id}); !errors.Is(err, errViaLabelsUnread) {
+		t.Errorf("unreadable labels: %v", err)
 	}
 }

@@ -21,7 +21,7 @@ func TestViaLabelReader_LabelsOf(t *testing.T) {
 		}
 	}
 	ids := []shared.ID{byAssistant, byPerson, shared.NewID()}
-	got, err := r.LabelsOf(ctx, f.tenant, vialabel.RecordFindingActivity, ids)
+	got, err := r.LabelsOf(ctx, f.tenant, shared.FindingViewer{Admin: true}, vialabel.RecordFindingActivity, ids)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,19 +30,19 @@ func TestViaLabelReader_LabelsOf(t *testing.T) {
 		v.Kind != vialabel.KindConnected || v.Person == nil || v.Person.ID != f.person || v.Person.Name != "Example Person" {
 		t.Fatalf("labels %+v", got)
 	}
-	if got, err := r.LabelsOf(ctx, f.other, vialabel.RecordFindingActivity, ids); err != nil || len(got) != 0 {
+	if got, err := r.LabelsOf(ctx, f.other, shared.FindingViewer{Admin: true}, vialabel.RecordFindingActivity, ids); err != nil || len(got) != 0 {
 		t.Errorf("another organization reads %+v, %v", got, err)
 	}
-	if _, err := r.LabelsOf(ctx, f.tenant, vialabel.Record("users"), ids); err == nil {
+	if _, err := r.LabelsOf(ctx, f.tenant, shared.FindingViewer{Admin: true}, vialabel.Record("users"), ids); err == nil {
 		t.Error("a table that is not labeled was read")
 	}
-	if got, err := r.LabelsOf(ctx, f.tenant, vialabel.RecordFindingActivity, nil); err != nil || len(got) != 0 {
+	if got, err := r.LabelsOf(ctx, f.tenant, shared.FindingViewer{Admin: true}, vialabel.RecordFindingActivity, nil); err != nil || len(got) != 0 {
 		t.Errorf("no ids: %+v, %v", got, err)
 	}
 
 	// The person's account is deleted: the label stays, without a name.
 	f.exec(`DELETE FROM users WHERE id = $1`, f.person.String())
-	got, err = r.LabelsOf(ctx, f.tenant, vialabel.RecordFindingActivity, ids)
+	got, err = r.LabelsOf(ctx, f.tenant, shared.FindingViewer{Admin: true}, vialabel.RecordFindingActivity, ids)
 	if err != nil || got[byAssistant].Name != "Desk Assistant" || got[byAssistant].Person != nil || !got[byAssistant].FormerMember {
 		t.Errorf("after the account was deleted: %+v, %v", got, err)
 	}
@@ -64,7 +64,7 @@ func TestViaLabelReader_KnowsEveryLabeledTable(t *testing.T) {
 			t.Fatal(err)
 		}
 		n++
-		if _, err := r.LabelsOf(context.Background(), f.tenant, vialabel.Record(table), []shared.ID{shared.NewID()}); err != nil {
+		if _, err := r.LabelsOf(context.Background(), f.tenant, shared.FindingViewer{Admin: true}, vialabel.Record(table), []shared.ID{shared.NewID()}); err != nil {
 			t.Errorf("%s: %v", table, err)
 		}
 	}
@@ -84,24 +84,25 @@ func TestViaLabelReader_Contributors(t *testing.T) {
 	ctx := context.Background()
 	second := vialabel.With(ctx, vialabel.AIAgent(f.tenant, nil, shared.NewID(), "Triage helper"))
 	key := vialabel.With(ctx, vialabel.APIKey(f.tenant, &f.person, shared.NewID().String(), "nightly import"))
-	for _, c := range []context.Context{key, f.assistant(), f.assistant(), second, ctx} {
+	renamed := vialabel.With(ctx, vialabel.Connected(f.tenant, f.person, "https://assistant.example/client.json", "Desk Assistant 1"))
+	for _, c := range []context.Context{key, renamed, f.assistant(), f.assistant(), second, ctx} {
 		if _, err := f.db.ExecContext(c, `INSERT INTO finding_activities (id, tenant_id, finding_id, activity_type, actor_id, actor_type, source, created_at)
 			VALUES ($1, $2, $3, 'comment_added', $4, 'user', 'api', clock_timestamp())`,
 			shared.NewID().String(), f.tenant.String(), f.finding.String(), f.person.String()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := r.ContributorsOfFinding(ctx, f.tenant, f.finding)
-	if err != nil {
-		t.Fatal(err)
+	admin := shared.FindingViewer{Admin: true}
+	all, err := r.ContributorsOf(ctx, f.tenant, admin, []shared.ID{f.finding, shared.NewID()})
+	if err != nil || len(all) != 1 {
+		t.Fatalf("contributors %+v, %v", all, err)
 	}
-	if len(got) != 2 || got[0].Name != "Triage helper" || got[1].Name != "Desk Assistant" || got[1].Actions != 2 {
+	got := all[f.finding]
+	if len(got) != 2 || got[0].Name != "Triage helper" || got[1].Name != "Desk Assistant" || got[1].Actions != 3 ||
+		got[1].Person == nil || !got[1].FirstAt.Before(got[1].LastAt) {
 		t.Fatalf("contributors %+v", got)
 	}
-	if got, err := r.ContributorsOfFinding(ctx, f.other, f.finding); err != nil || len(got) != 0 {
+	if got, err := r.ContributorsOf(ctx, f.other, admin, []shared.ID{f.finding}); err != nil || len(got) != 0 {
 		t.Errorf("another organization reads %+v, %v", got, err)
-	}
-	if got, err := r.ContributorsOfFinding(ctx, f.tenant, shared.NewID()); err != nil || len(got) != 0 {
-		t.Errorf("another finding: %+v, %v", got, err)
 	}
 }

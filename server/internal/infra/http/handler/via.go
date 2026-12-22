@@ -2,8 +2,11 @@ package handler
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
@@ -61,6 +64,26 @@ func ownVia(r *http.Request) *ViaResponse {
 	return out
 }
 
+// viaViewer is who reads the labels, from the authenticated principal.
+func viaViewer(ctx context.Context) shared.FindingViewer {
+	v := shared.FindingViewer{Admin: middleware.IsAdmin(ctx)}
+	if id, err := shared.IDFromString(middleware.GetUserID(ctx)); err == nil {
+		v.UserID = id
+	}
+	return v
+}
+
+// viaFilter reads the via query parameter. On a wrong value it writes the
+// refusal and returns false.
+func viaFilter(w http.ResponseWriter, r *http.Request) (string, bool) {
+	v, err := vialabel.ParseFilter(r.URL.Query().Get("via"))
+	if err != nil {
+		apierror.BadRequest("via must be any or the id of a label").WriteJSON(w)
+		return "", false
+	}
+	return v, true
+}
+
 // viasOf reads the labels of a page of records. An error must fail the
 // request: a record shown without its label would pass for a person's.
 func viasOf(ctx context.Context, r vialabel.Reader, tenantID string, record vialabel.Record, ids []shared.ID) (map[shared.ID]*ViaResponse, error) {
@@ -71,7 +94,7 @@ func viasOf(ctx context.Context, r vialabel.Reader, tenantID string, record vial
 	if err != nil {
 		return nil, err
 	}
-	labels, err := r.LabelsOf(ctx, tid, record, ids)
+	labels, err := r.LabelsOf(ctx, tid, viaViewer(ctx), record, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +129,39 @@ func attachVias[T any](w http.ResponseWriter, r *http.Request, log *logger.Logge
 		*via = vias[ids[i]]
 	}
 	return true
+}
+
+// errViaLabelsUnread marks a failed read of labels inside a stream.
+var errViaLabelsUnread = errors.New("labels unavailable")
+
+// aiAgentNames names, by finding, the AI agents that worked on it, as words
+// for a file: the name, its publisher, and that nobody vouches for it.
+func aiAgentNames(ctx context.Context, r vialabel.Reader, tenantID string, ids []shared.ID) (map[shared.ID][]string, error) {
+	if r == nil {
+		return map[shared.ID][]string{}, nil
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	all, err := r.ContributorsOf(ctx, tid, viaViewer(ctx), ids)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errViaLabelsUnread, err)
+	}
+	out := make(map[shared.ID][]string, len(all))
+	for id, list := range all {
+		for _, c := range list {
+			name := c.Name
+			if c.Publisher != "" {
+				name += " (" + c.Publisher + ")"
+			}
+			if !c.Verified {
+				name += " (not verified)"
+			}
+			out[id] = append(out[id], name)
+		}
+	}
+	return out, nil
 }
 
 // writeLabelsUnavailable answers a read whose labels cannot be loaded with an

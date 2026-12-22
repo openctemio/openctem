@@ -57,7 +57,8 @@ type View struct {
 	FormerMember bool
 }
 
-// Contributor is an agent that worked on a record.
+// Contributor is an AI agent that worked on a finding. The view is its last
+// label; without a person when it acted for several.
 type Contributor struct {
 	View
 	FirstAt time.Time
@@ -69,9 +70,11 @@ type Contributor struct {
 // checked that the reader may open the records.
 type Reader interface {
 	// LabelsOf returns the labels of the given rows; rows without one are
-	// not in the map.
-	LabelsOf(ctx context.Context, tenantID shared.ID, record Record, ids []shared.ID) (map[shared.ID]View, error)
-	// ContributorsOfFinding lists the agents that worked on a finding, the
-	// last one first.
-	ContributorsOfFinding(ctx context.Context, tenantID, findingID shared.ID) ([]Contributor, error)
+	// not in the map. A viewer who reads a row as the client of a pentest
+	// campaign gets none for it: which agents the team uses is the team's.
+	LabelsOf(ctx context.Context, tenantID shared.ID, viewer shared.FindingViewer, record Record, ids []shared.ID) (map[shared.ID]View, error)
+	// ContributorsOf lists, by finding, the AI agents that worked on it, the
+	// last one first and each once; API keys are not listed. A viewer who
+	// reads a finding as the client of its campaign gets none.
+	ContributorsOf(ctx context.Context, tenantID shared.ID, viewer shared.FindingViewer, findingIDs []shared.ID) (map[shared.ID][]Contributor, error)
 }

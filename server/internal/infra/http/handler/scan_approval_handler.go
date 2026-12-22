@@ -342,6 +342,7 @@ func (h *ScanApprovalHandler) Emergency(w http.ResponseWriter, r *http.Request) 
 // @Produce      json
 // @Param        status    query  string  false  "Statuses"
 // @Param        scan_id   query  string  false  "Scan ID"
+// @Param        via       query  string  false  "any: requests of any AI agent; a label id: requests of that AI agent or API key"
 // @Param        page      query  int     false  "Page (1-based)"
 // @Param        per_page  query  int     false  "Page size (max 100)"
 // @Success      200  {object}  map[string]any
@@ -362,6 +363,10 @@ func (h *ScanApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	if id, err := shared.IDFromString(q.Get("scan_id")); err == nil {
 		f.ScanID = &id
+	}
+	var ok bool
+	if f.Via, ok = viaFilter(w, r); !ok {
+		return
 	}
 	pg, ok := listPage(w, r, 50)
 	if !ok {

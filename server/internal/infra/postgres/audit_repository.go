@@ -13,6 +13,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -630,7 +631,19 @@ func (r *AuditRepository) buildWhereClause(filter audit.Filter) (string, []any) 
 	if filter.ExcludeSystem {
 		conditions = append(conditions, fmt.Sprintf("actor_email != $%d", argIndex))
 		args = append(args, "System")
-		// argIndex not incremented — this is the last condition.
+		argIndex++
+	}
+
+	if filter.Via != "" {
+		if filter.TenantID == nil { // a label belongs to an organization
+			conditions = append(conditions, "FALSE")
+		} else {
+			// Written as idx_audit_logs_via_label indexes it.
+			conditions = append(conditions, "metadata ? 'via_label'",
+				"metadata->'via_label'->>'id' = ANY(ARRAY(SELECT v.id::text FROM ("+vialabel.FilterSQL("$1", fmt.Sprintf("$%d", argIndex))+") v))")
+			args = append(args, filter.Via)
+			// argIndex not incremented: this is the last condition.
+		}
 	}
 
 	return strings.Join(conditions, " AND "), args

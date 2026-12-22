@@ -30,7 +30,7 @@ type fakeLabels struct {
 	err   error
 }
 
-func (f fakeLabels) LabelsOf(context.Context, shared.ID, vialabel.Record, []shared.ID) (map[shared.ID]vialabel.View, error) {
+func (f fakeLabels) LabelsOf(context.Context, shared.ID, shared.FindingViewer, vialabel.Record, []shared.ID) (map[shared.ID]vialabel.View, error) {
 	return f.views, f.err
 }
 

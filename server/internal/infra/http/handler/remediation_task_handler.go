@@ -223,7 +223,7 @@ func parseOptID(field, s string) (*shared.ID, error) {
 }
 
 // List lists tasks. Query: state (comma list), assignee (me or a user id),
-// group_id, action_id, action_kind, campaign_id, finding_id, overdue, search, sort
+// group_id, action_id, action_kind, campaign_id, finding_id, overdue, search, via, sort
 // (deadline, risk, updated, created), page, per_page.
 // @Summary      List remediation tasks
 // @Description  Tasks the caller may see: a restricted member sees tasks with at least one finding in their data scope, with the counters over those findings (hidden_members counts the rest).
@@ -239,6 +239,7 @@ func parseOptID(field, s string) (*shared.ID, error) {
 // @Param        no_campaign  query  bool    false  "Only tasks in no campaign"
 // @Param        overdue      query  boolean false  "true keeps tasks whose deadline has passed (combine with state for the open ones)"
 // @Param        search       query  string  false  "Title search"
+// @Param        via          query  string  false  "any: tasks any AI agent made or worked on; a label id: tasks of that AI agent or API key"
 // @Param        sort         query  string  false  "deadline (default), risk, updated or created"
 // @Param        page         query  int     false  "Page number" default(1)
 // @Param        per_page     query  int     false  "Items per page" default(25)
@@ -305,6 +306,9 @@ func (h *RemediationTaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	in.Filter.Search = strings.TrimSpace(q.Get("search"))
 	if len(in.Filter.Search) > 200 {
 		apierror.BadRequest("search is longer than 200 characters").WriteJSON(w)
+		return
+	}
+	if in.Filter.Via, ok = viaFilter(w, r); !ok {
 		return
 	}
 	if s := q.Get("sort"); s != "" {

@@ -1395,6 +1395,7 @@ func (h *ScanWorkflowHandler) scanRunsListRoute() filterquery.Route {
 // @Param  sensor_id  query  []string  false  "sensor that took a task of the run: any of (comma list)"  collectionFormat(csv)
 // @Param  sensor_id_not  query  []string  false  "sensor that took a task of the run: none of (comma list)"  collectionFormat(csv)
 // @Param  origin  query  string  false  "origin equals"  Enums(user, system)
+// @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  created_at_gte  query  string  false  "created at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  created_at_lte  query  string  false  "created at at most (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  created_at_gt  query  string  false  "created at greater than (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"

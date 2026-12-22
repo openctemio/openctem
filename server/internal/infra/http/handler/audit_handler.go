@@ -195,7 +195,7 @@ func (h *AuditHandler) handleServiceError(w http.ResponseWriter, err error) {
 // and its export.
 var auditFilterParams = []string{
 	"actor_id", "action", "resource_type", "resource_id", "result", "severity",
-	"request_id", "since", "until", "search", "exclude_system",
+	"request_id", "since", "until", "search", "exclude_system", "via",
 }
 
 // parseAuditFilters reads the filter parameters shared by the list and the
@@ -238,6 +238,7 @@ func parseAuditFilters(query url.Values, input *auditsvc.ListAuditLogsInput) {
 	if query.Get("exclude_system") == queryParamTrue {
 		input.ExcludeSystem = true
 	}
+	input.Via = query.Get("via")
 }
 
 // List handles GET /api/v1/audit-logs
@@ -257,6 +258,7 @@ func parseAuditFilters(query url.Values, input *auditsvc.ListAuditLogsInput) {
 // @Param        since         query     string  false  "Filter since (RFC3339)"
 // @Param        until         query     string  false  "Filter until (RFC3339)"
 // @Param        search        query     string  false  "Search term"
+// @Param        via           query     string  false  "any: entries of any AI agent; a label id: entries of that AI agent or API key"
 // @Success      200  {object}  AuditLogListResponse
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string

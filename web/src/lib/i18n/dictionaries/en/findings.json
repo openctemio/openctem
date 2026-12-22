@@ -1015,6 +1015,7 @@
   "findings.export.column.updated_at": "Updated",
   "findings.export.column.validation": "Validation",
   "findings.export.column.verification_state": "Verification",
+  "findings.export.column.via": "AI agents",
   "findings.export.done": "Export downloaded",
   "findings.export.failed": "The export failed. Try again.",
   "findings.export.forbidden": "You cannot export findings",

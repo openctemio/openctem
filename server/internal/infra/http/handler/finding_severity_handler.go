@@ -90,23 +90,16 @@ func (h *VulnerabilityHandler) enrichFindingWithSeverityRequest(ctx context.Cont
 }
 
 // labelSeverityRequest names the agent that asked for a finding's pending
-// severity change, for the team; a campaign's client does not see it.
-func labelSeverityRequest(r *http.Request, labels vialabel.Reader, readers FindingReadAuthorizer, tenantID, findingID string, req *SeverityRequestResponse) error {
-	if req == nil || labels == nil {
-		return nil
-	}
-	_, access, err := readers.AuthorizeFindingRead(r.Context(), tenantID, findingID, middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()))
-	if err != nil {
-		return err
-	}
-	if access.ClientOnly {
+// severity change.
+func labelSeverityRequest(ctx context.Context, labels vialabel.Reader, tenantID string, req *SeverityRequestResponse) error {
+	if req == nil {
 		return nil
 	}
 	id, err := shared.IDFromString(req.ID)
 	if err != nil {
 		return err
 	}
-	vias, err := viasOf(r.Context(), labels, tenantID, vialabel.RecordSeverityRequest, []shared.ID{id})
+	vias, err := viasOf(ctx, labels, tenantID, vialabel.RecordSeverityRequest, []shared.ID{id})
 	if err != nil {
 		return err
 	}
@@ -130,7 +123,7 @@ func (h *VulnerabilityHandler) writeSeverityResult(w http.ResponseWriter, r *htt
 	}
 	// The change is made, so an unreadable label cannot refuse it: the
 	// request is left out rather than shown as a person's.
-	if err := labelSeverityRequest(r, h.labels, h.service, res.Finding.TenantID().String(), resp.ID, resp.PendingSeverityRequest); err != nil {
+	if err := labelSeverityRequest(r.Context(), h.labels, res.Finding.TenantID().String(), resp.PendingSeverityRequest); err != nil {
 		h.logger.Error("failed to read the label of a severity request", "error", logger.SanitizeError(err))
 		resp.PendingSeverityRequest = nil
 	}

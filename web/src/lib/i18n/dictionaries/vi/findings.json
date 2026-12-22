@@ -1015,6 +1015,7 @@
   "findings.export.column.updated_at": "Cập nhật",
   "findings.export.column.validation": "Kiểm chứng",
   "findings.export.column.verification_state": "Xác minh",
+  "findings.export.column.via": "AI agent",
   "findings.export.done": "Đã tải xuống tệp xuất",
   "findings.export.failed": "Xuất thất bại. Hãy thử lại.",
   "findings.export.forbidden": "Bạn không thể xuất phát hiện",

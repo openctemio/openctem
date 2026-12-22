@@ -161,6 +161,7 @@ func (h *FindingActivityHandler) ListActivities(w http.ResponseWriter, r *http.R
 		Page:          page,
 		PageSize:      pageSize,
 		ClientView:    access.ClientOnly,
+		Via:           r.URL.Query().Get("via"),
 	}
 
 	result, err := h.activityService.ListActivities(r.Context(), input)
