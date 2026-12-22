@@ -138,7 +138,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-cap text-muted-foreground">
             {t('activity.composer.markdown', 'Markdown supported')}
           </span>
         </div>
@@ -221,12 +221,12 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
               </button>
             )}
             {visibility === 'choose' && !clientVisible && (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-cap text-muted-foreground">
                 {t('findings.commentVisibility.teamOnlyNote', 'Team only')}
               </span>
             )}
             {visibility === 'team' && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-cap text-muted-foreground">
                 {t(
                   'findings.commentVisibility.teamNote',
                   'Only the campaign team reads your comments.'
@@ -234,7 +234,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
               </span>
             )}
             {visibility === 'client' && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-cap text-muted-foreground">
                 <Eye className="h-3 w-3" aria-hidden />
                 {t(
                   'findings.commentVisibility.clientNote',
@@ -245,7 +245,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
             {body.length > MAX_COMMENT_LENGTH * 0.8 && (
               <span
                 className={cn(
-                  'text-[11px] tabular-nums',
+                  'text-cap tabular-nums',
                   tooLong ? 'text-destructive' : 'text-muted-foreground'
                 )}
               >
@@ -254,7 +254,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
             )}
           </div>
           <div className="flex items-center gap-2">
-            <span className="hidden text-[11px] text-muted-foreground sm:inline">
+            <span className="hidden text-cap text-muted-foreground sm:inline">
               <kbd className="font-sans">⌘</kbd>/<kbd className="font-sans">Ctrl</kbd>+
               <kbd className="font-sans">Enter</kbd>
             </span>
