@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { translate, type TranslateVars } from '@/lib/i18n'
 import { vi as viDict } from '@/lib/i18n/dictionaries/vi'
-import { priorityReasonText, prioritySources } from '../priority-reason'
+import { priorityReasonFirst, priorityReasonText, prioritySources } from '../priority-reason'
 
 const tVi = (key: string, fallback?: string, vars?: TranslateVars) =>
   translate(viDict, key, fallback, vars, 'vi')
@@ -76,6 +76,29 @@ describe('priorityReasonText', () => {
     expect(priorityReasonText(`high severity, reachable · ${CRITICALITY_NOTES[0]}`)).toBe(
       'High severity, reachable. Criticality raised to Critical by the business unit Payments.'
     )
+  })
+})
+
+describe('priorityReasonFirst', () => {
+  it('is the first part of the reason, worded, without the notes', () => {
+    expect(
+      priorityReasonFirst(`high severity, reachable · ${CRITICALITY_NOTES[0]} · custom rule hit`)
+    ).toBe('High severity, reachable')
+  })
+
+  it('is worded in the page language', () => {
+    expect(priorityReasonFirst('Medium severity, reachable', tVi)).toBe(
+      'Mức Trung bình, tiếp cận được'
+    )
+  })
+
+  it('keeps a part this build does not know as written', () => {
+    expect(priorityReasonFirst('custom rule hit · high severity, reachable')).toBe('Custom rule hit')
+  })
+
+  it('is empty without a reason', () => {
+    expect(priorityReasonFirst(null)).toBe('')
+    expect(priorityReasonFirst(' · ')).toBe('')
   })
 })
 
