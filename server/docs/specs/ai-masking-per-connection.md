@@ -24,8 +24,8 @@ let one connection have the real data, and every other connection keeps masking.
   it. An address is no proof of where a model runs, so the person confirms that
   the model runs under the organization's control and passes nothing on.
 - **R4.** Only an owner or administrator with `settings:write` turns it on,
-  after the step-up check that every loosening of an AI setting asks for
-  (sensitive tier). The confirmation says in one sentence what
+  after a step-up that no organization policy turns off (critical tier, like
+  revealing a stored secret). The confirmation says in one sentence what
   leaves and to which address, and the request names that address: when the saved
   one differs by then, it is refused.
 - **R5.** With it on, names, addresses, e-mail addresses and code go out as they

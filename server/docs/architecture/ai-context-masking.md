@@ -151,7 +151,7 @@ Settings > AI > Data masking (API):
 |---|---|---|
 | `GET /api/v1/organization/settings/ai/masking` | owner or admin, `settings:read` | classes, label switch, terms |
 | `PUT /api/v1/organization/settings/ai/masking` | owner or admin, `settings:write`, recent sign-in | replace the policy; audited `ai_settings.masking_updated` (high), `loosened` flags a change that masks less; term values are counted, never logged |
-| `POST /api/v1/organization/settings/ai/masking/real-data`, `.../real-data/secrets` | owner or admin, `settings:write`, recent sign-in | names the confirmed provider and address (409 when they changed); audited `ai_settings.real_data_allowed` or `real_secrets_allowed` (critical), owners and administrators are told |
+| `POST /api/v1/organization/settings/ai/masking/real-data`, `.../real-data/secrets` | owner or admin, `settings:write`, step-up whatever the policy | names the confirmed provider and address (409 when they changed); audited `ai_settings.real_data_allowed` or `real_secrets_allowed` (critical), owners and administrators are told |
 | `DELETE` of the same | owner or admin, `settings:write` | masks again from the next model call; audited `ai_settings.real_data_stopped` |
 | `POST /api/v1/organization/settings/ai/masking/preview` | owner or admin, `settings:read` | the masked bundle of one finding the caller can read (data scope and pentest campaign rules), placeholders with their class only, fields sent and withheld; nothing goes to a model and the map is discarded; audited `ai_settings.masking_previewed` |
 

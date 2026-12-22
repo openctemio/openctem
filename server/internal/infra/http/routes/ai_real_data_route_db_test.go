@@ -40,8 +40,8 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		path    = "/api/v1/organization/settings/ai/masking"
 		real    = path + "/real-data"
 		secrets = real + "/secrets"
-		url     = "https://llm.example.com/v1"
-		other   = "https://other.example.com/v1"
+		url     = "https://1.1.1.1/v1" // a literal, so that no name is resolved
+		other   = "https://8.8.8.8/v1"
 	)
 	h := newRealDataRouteHarness(t)
 	org, foreign := h.tenant(), h.tenant()
@@ -111,7 +111,7 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		has("both on", h.expect(admin, http.MethodPost, secrets, confirm(url), http.StatusOK), true, true)
 	}
 	for name, steps := range map[string][2]string{
-		"address":  {`{"base_url":"https://other.example.net/v1"}`, `{"base_url":"` + url + `"}`},
+		"address":  {`{"base_url":"` + other + `"}`, `{"base_url":"` + url + `"}`},
 		"source":   {`{"source":"platform"}`, `{"source":"own"}`},
 		"provider": {`{"provider":"claude","api_key":"sk-` + strings.ReplaceAll(uuid.NewString(), "-", "") + `"}`, `{"provider":"openai_compatible","base_url":"` + url + `"}`},
 	} {
