@@ -39,16 +39,17 @@ type Progress struct {
 
 // Reasons an answer ended early or failed, for the panel to explain.
 const (
-	EndTimeout       = "timeout"
-	EndTooManySteps  = "too_many_steps"
-	EndCanceled      = "canceled"
-	EndSession       = "session_ended"
-	EndAccessChanged = "access_changed"
-	EndTurnedOff     = "assistant_off"
-	EndBudget        = "budget"
-	EndProvider      = "provider_error"
-	EndUnreadable    = "unreadable_reply"
-	EndInternal      = "internal"
+	EndTimeout        = "timeout"
+	EndTooManySteps   = "too_many_steps"
+	EndTooManyRecords = "too_many_records"
+	EndCanceled       = "canceled"
+	EndSession        = "session_ended"
+	EndAccessChanged  = "access_changed"
+	EndTurnedOff      = "assistant_off"
+	EndBudget         = "budget"
+	EndProvider       = "provider_error"
+	EndUnreadable     = "unreadable_reply"
+	EndInternal       = "internal"
 )
 
 // Run is an accepted question about to be answered.

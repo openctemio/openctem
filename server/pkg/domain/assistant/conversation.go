@@ -22,9 +22,13 @@ var (
 const (
 	MaxTitleRunes   = 200
 	MaxContentRunes = 32000
-	MaxCitations    = 50
-	MaxSteps        = 20
-	MaxListLimit    = 100
+	// MaxCitations is how many records an answer may use. All of them are
+	// stored: losing access to any one hides the answer.
+	MaxCitations = 50
+	// MaxShownCitations is how many of them are listed under the answer.
+	MaxShownCitations = 50
+	MaxSteps          = 20
+	MaxListLimit      = 100
 )
 
 // Role is who wrote a message.
