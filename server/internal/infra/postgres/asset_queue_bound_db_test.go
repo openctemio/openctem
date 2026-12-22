@@ -92,7 +92,7 @@ func TestAssetQueues_StoppedBatchAndDeferredHead_DB(t *testing.T) {
 			var due, waiting int
 			_ = db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE enqueued_at <= now()),
 				count(*) FILTER (WHERE asset_id = $1 AND enqueued_at > now() + interval '50 minutes')
-				FROM `+c.queue, aid).Scan(&due, &waiting)
+				FROM `+c.queue+` WHERE tenant_id = $2`, aid, s.tenant.String()).Scan(&due, &waiting) // other tests queue rows of their own tenants
 			if due != 0 || waiting != 1 {
 				t.Fatalf("after the drain: %d rows due, deferred head waiting %d; want 0 and 1", due, waiting)
 			}
