@@ -23,12 +23,15 @@ export default function SecurityPage() {
   return (
     <PageStack>
       <TwoFactorCard email={profile?.email} onOtherSessionsSignedOut={() => mutateSessions()} />
-      <PasswordCard
-        isLocalAccount={profile ? profile.auth_provider === 'local' : true}
-        onChanged={() => mutateSessions()}
-        activeApiKeys={activeApiKeys}
+      <SignInMethodsCard
+        leading={
+          <PasswordCard
+            isLocalAccount={profile ? profile.auth_provider === 'local' : true}
+            onChanged={() => mutateSessions()}
+            activeApiKeys={activeApiKeys}
+          />
+        }
       />
-      <SignInMethodsCard />
       <OrganizationSignInCard />
       <SessionsCard
         sessions={sessions}

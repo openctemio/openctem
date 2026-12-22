@@ -129,7 +129,7 @@ describe('SessionsCard grouping (R5)', () => {
     ]
     render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
-    const group = screen.getByRole('button', { name: /7 sessions/ })
+    const group = screen.getByRole('button', { name: /7 other sessions/ })
     expect(group).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'true')
@@ -140,7 +140,7 @@ describe('SessionsCard grouping (R5)', () => {
     revokeSession.mockResolvedValue(undefined)
     const list = [mk('me', { is_current: true }), mk('a'), mk('b')]
     render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button', { name: /2 sessions/ }))
+    await userEvent.click(screen.getByRole('button', { name: /2 other sessions/ }))
     await userEvent.click(screen.getAllByRole('button', { name: /^Sign out session/ })[0])
     await userEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sign out' })
@@ -156,7 +156,7 @@ describe('SessionsCard grouping (R5)', () => {
     ]
     render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.queryByRole('button', { name: /2 sessions/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /2 other sessions/ })).toBeNull()
   })
 
   it('with no other device shows only This device and no sign-out-others button', () => {
@@ -169,6 +169,19 @@ describe('SessionsCard grouping (R5)', () => {
     )
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /Sign out other devices/ })).toBeNull()
+  })
+
+  it('says when the group was last used, and "Active now" for this device', () => {
+    const list = [
+      mk('me', { is_current: true }),
+      mk('a', { ip_address: '198.51.100.9' }),
+      mk('b', { ip_address: '198.51.100.9' }),
+    ]
+    render(<SessionsCard sessions={list} isLoading={false} onChanged={vi.fn()} />)
+    const items = screen.getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Active now')
+    expect(items[1]).toHaveTextContent(/198\.51\.100\.9, Last active/)
+    expect(screen.getByRole('button', { name: /2 sessions/ })).toBeInTheDocument()
   })
 
   it('names the bulk action "Sign out other devices" and keeps its confirmation', async () => {

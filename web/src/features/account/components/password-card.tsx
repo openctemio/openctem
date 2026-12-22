@@ -1,11 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { KeyRound, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { SettingsSection } from '@/features/shared'
+import { SignInMethodRow } from './sign-in-method-row'
 import {
   Dialog,
   DialogContent,
@@ -77,27 +77,29 @@ export function PasswordCard({ isLocalAccount, onChanged, activeApiKeys }: Passw
   }
 
   return (
-    <SettingsSection
-      framed
-      card
-      id="password"
-      title={t('account.password.title', 'Password')}
-      description={
-        isLocalAccount
-          ? undefined
-          : t(
-              'account.password.federated',
-              'You sign in through your organization’s identity provider. Change your password there.'
-            )
-      }
-      actions={
-        isLocalAccount && (
-          <Button variant="outline" onClick={() => setOpen(true)}>
-            {t('account.password.change', 'Change password')}
-          </Button>
-        )
-      }
-    >
+    <>
+      <SignInMethodRow
+        testId="password-row"
+        icon={<KeyRound className="text-muted-foreground" />}
+        title={t('account.password.title', 'Password')}
+        lines={
+          isLocalAccount
+            ? undefined
+            : [
+                t(
+                  'account.password.federated',
+                  'You sign in through your organization’s identity provider. Change your password there.'
+                ),
+              ]
+        }
+        action={
+          isLocalAccount && (
+            <Button variant="outline" className="shrink-0" onClick={() => setOpen(true)}>
+              {t('account.password.change', 'Change password')}
+            </Button>
+          )
+        }
+      />
       <Dialog
         open={open}
         onOpenChange={(o) => {
@@ -176,6 +178,6 @@ export function PasswordCard({ isLocalAccount, onChanged, activeApiKeys }: Passw
           </DialogForm>
         </DialogContent>
       </Dialog>
-    </SettingsSection>
+    </>
   )
 }

@@ -18,7 +18,9 @@ from another.
 
 - **R1.** One pattern: groups of rows in one bordered card. A row is an optional
   icon, a name, one line of detail and an action. The existing settings row is
-  extended for this; there is no second row component.
+  extended for this; there is no second row component. The heading of a group
+  stands above its card, never inside it, on every page; the rail's Sign out and
+  the phone tab row follow the same items as the pages.
 - **R2.** From 768 px a rail (224 px) shows the avatar, name and address, the
   four pages and Sign out; the content is at most 656 px wide. Below 768 px the
   pages are one swipeable row and Sign out is in the header.
@@ -29,14 +31,16 @@ from another.
   accessible text. On: a plain row with the number of backup codes; three or
   fewer keeps the low-codes warning. Required by an organization: the block says
   so, and until when if there is a deadline.
-- **R5.** Devices: this device first, then the others grouped by browser, system
-  and IP address. A group of more than one session opens to its single sessions,
-  each with Sign out. Unknown devices are never merged. "Sign out other devices"
+- **R5.** Devices: this device first ("Active now"), then the others grouped by
+  browser, system and IP address. A group row says when it was last used; the
+  group that is this very device reads "N other sessions". A group of more than
+  one session opens to its single sessions, each with Sign out. Unknown devices are never merged. "Sign out other devices"
   keeps its confirmation and the API key choice.
 - **R6.** Profile: rows are read first. Edit opens the field in its row with Save
   and Cancel. Enter saves, Escape cancels, and focus returns to the Edit button.
   An error stays under the field. There is no page-wide save bar and no created
-  or updated dates.
+  or updated dates. Name and phone stay editable for an account of an identity
+  provider: the server keeps the edit and a sign-in never overwrites it.
 - **R7.** Preferences apply at once and say Saved. On an error the old value
   returns with the reason. Theme is a radio group of three pictures. Language
   reloads the page as today.
@@ -45,13 +49,15 @@ from another.
   `POST /api/v1/me/memberships/{id}/leave` with step-up, and says why when it is
   refused (the last owner). The line about invitations is one short sentence at
   the end.
-- **R9.** Delete account stands on Profile, last, in its own card. Its flow is
-  unchanged.
+- **R9.** Delete account stands on Profile, last, as one row in a card of its
+  own: name, one line, an outlined red Delete button. The long text is in the
+  confirmation dialog. The flow is unchanged.
 - **R10.** The pages stay reachable without an organization and when an
   organization's sign-in rule is not met.
 - **R11.** Same tokens, control heights, focus ring and touch sizes as the rest of
   the console. English and Vietnamese. One name for the feature: "two-factor
-  authentication" (Vietnamese "xác thực hai lớp").
+  authentication" (Vietnamese "xác thực hai lớp"), and the codes are "backup
+codes" ("mã dự phòng") in every text of the area, buttons and dialogs too.
 
 ## Acceptance scenarios
 
@@ -64,7 +70,7 @@ from another.
    date.
 4. **Only Google, no password** (R1): Then the sign-in group shows Google with its
    last use and no password row; its unlink is allowed only when the API says so.
-5. **Seven sessions of one device** (R5): Then one group row "7 sessions" that
+5. **Seven sessions of one device** (R5): Then one group row "7 other sessions" (this device's own group) that
    opens to seven rows, each with Sign out.
 6. **Unknown device** (R5): Two sessions with no readable browser are two rows.
 7. **No other device** (R5): Then only "This device" shows and no Sign out other
@@ -72,8 +78,8 @@ from another.
 8. **Edit a name** (R6): Edit opens the field with focus; Enter saves; Escape
    cancels and focus returns to Edit; a failed save keeps the field open with the
    error under it.
-9. **Read-only profile** (R6): A profile managed by an identity provider has no
-   Edit and says who manages it.
+9. **Identity-provider account** (R6): The name and phone stay editable; the
+   server keeps the edit.
 10. **No phone** (R6): The phone row says it is not set and offers Add.
 11. **Apply at once** (R7): Changing the language saves at once and says Saved; if
     the save fails the old value returns and the reason shows.

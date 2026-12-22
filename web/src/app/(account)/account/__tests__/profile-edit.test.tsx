@@ -77,14 +77,16 @@ describe('Profile page', () => {
     const del = screen.getByTestId('delete-account')
     const groups = document.querySelectorAll('[data-slot="settings-group"]')
     expect(groups.length).toBeGreaterThan(0)
-    expect(del.compareDocumentPosition(groups[groups.length - 1]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(
+      del.compareDocumentPosition(groups[groups.length - 1]) & Node.DOCUMENT_POSITION_PRECEDING
+    ).toBeTruthy()
   })
 
-  it('has no Edit on the name or phone of an account managed by an identity provider', () => {
+  it('keeps the name and phone editable for an identity-provider account: the server keeps the edit', () => {
     h.profile = { ...h.profile, auth_provider: 'google' }
     render(<ProfilePage />)
-    expect(screen.queryByRole('button', { name: /^(Edit|Add) / })).toBeNull()
-    expect(screen.getByText(/Managed by/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit Full name' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Phone number' })).toBeInTheDocument()
     h.profile = { ...h.profile, auth_provider: 'local' }
   })
 })

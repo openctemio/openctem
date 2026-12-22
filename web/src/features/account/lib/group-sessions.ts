@@ -11,11 +11,19 @@ export interface SessionGroup {
   /** Most recent first. */
   sessions: Session[]
   lastActivityAt: string
+  /** Same browser, system and address as the device being used. */
+  matchesCurrent: boolean
 }
 
 export interface GroupedSessions {
   current: Session | null
   groups: SessionGroup[]
+}
+
+function keyOf(s: Session): string | null {
+  const d = describeUserAgent(s.user_agent)
+  const known = d.browser !== 'Unknown browser' && d.os !== 'unknown device'
+  return known ? `${d.browser}|${d.os}|${s.ip_address ?? ''}` : null
 }
 
 const byRecent = (a: Session, b: Session) => b.last_activity_at.localeCompare(a.last_activity_at)
@@ -30,8 +38,7 @@ export function groupSessions(sessions: Session[]): GroupedSessions {
   const groups = new Map<string, SessionGroup>()
   for (const s of sessions.filter((x) => !x.is_current).sort(byRecent)) {
     const d = describeUserAgent(s.user_agent)
-    const known = d.browser !== 'Unknown browser' && d.os !== 'unknown device'
-    const key = known ? `${d.browser}|${d.os}|${s.ip_address ?? ''}` : `unknown|${s.id}`
+    const key = keyOf(s) ?? `unknown|${s.id}`
     const g = groups.get(key)
     if (g) {
       g.sessions.push(s)
@@ -44,6 +51,7 @@ export function groupSessions(sessions: Session[]): GroupedSessions {
         kind: d.kind,
         sessions: [s],
         lastActivityAt: s.last_activity_at,
+        matchesCurrent: !!current && keyOf(current) === keyOf(s) && keyOf(s) !== null,
       })
     }
   }

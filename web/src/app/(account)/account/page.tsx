@@ -9,7 +9,6 @@ import { StatusLozenge } from '@/components/ui/status-lozenge'
 import { SettingsEditRow, SettingsGroup } from '@/features/shared'
 import { DeleteAccountCard, useProfile, useUpdateProfile } from '@/features/account'
 import { useTranslation } from '@/context/i18n-provider'
-import { identityProviderLabel } from '@/lib/identity-provider-label'
 
 /**
  * Account > Profile (docs/specs/account-area.md, R6, R9): the name, the
@@ -34,10 +33,6 @@ export default function ProfilePage() {
     )
   }
 
-  const managedBy =
-    profile?.auth_provider && profile.auth_provider !== 'local'
-      ? identityProviderLabel(profile.auth_provider, t)
-      : null
   const save = (field: 'name' | 'phone') => async (value: string) => {
     const result = await updateProfile({ [field]: value })
     if (result) mutate(result)
@@ -52,11 +47,6 @@ export default function ProfilePage() {
           value={profile?.name && profile.name !== profile.email ? profile.name : ''}
           emptyText={t('account.profile.notSet', 'Not set')}
           maxLength={255}
-          readOnlyNote={
-            managedBy
-              ? t('account.profile.managedBy', 'Managed by {provider}', { provider: managedBy })
-              : undefined
-          }
           onSave={save('name')}
         />
         <SettingsEditRow
@@ -83,7 +73,6 @@ export default function ProfilePage() {
         />
         <SettingsEditRow
           icon={<Phone />}
-          readOnly={!!managedBy}
           type="tel"
           maxLength={50}
           label={t('account.profile.phone', 'Phone number')}

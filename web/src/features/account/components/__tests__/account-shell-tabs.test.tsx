@@ -34,6 +34,8 @@ vi.mock('../account-sign-out', () => ({
   AccountSignOut: () => null,
   AccountSignOutConfirm: () => null,
 }))
+const attention = vi.hoisted(() => ({ on: false }))
+vi.mock('../../api/use-security-attention', () => ({ useSecurityAttention: () => attention.on }))
 vi.mock('../account-rail', () => ({ ConnectedAccountRail: () => null }))
 vi.mock('../ownership-invitation-banner', () => ({ OwnershipInvitationBanner: () => null }))
 
@@ -77,5 +79,17 @@ describe('AccountShell tab row', () => {
     expect(scrollBy).toHaveBeenCalled()
     expect(scrollBy.mock.calls[0][0]).toBeGreaterThan(0)
     expect(nav().dataset.fadeEnd).toBe('true')
+  })
+
+  it('marks Security in the tab row too while two-factor authentication is off', () => {
+    attention.on = true
+    render(
+      <AccountShell>
+        <p>page</p>
+      </AccountShell>
+    )
+    const security = screen.getByRole('link', { name: /Security/ })
+    expect(security).toHaveAccessibleName(/two-factor authentication is off/i)
+    attention.on = false
   })
 })

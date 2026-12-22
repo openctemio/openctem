@@ -99,7 +99,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
 
   const view = welcomeView(options)
   const email = profile?.email
-  const { data: memberships } = useMyTenants({ skip: starting })
+  const { data: memberships, mutate: reloadMemberships } = useMyTenants({ skip: starting })
   const [currentId] = useState(readTenantCookieId)
   const firstRun = !!memberships && memberships.length === 0
   const hasMemberships = !!memberships && memberships.length > 0
@@ -204,10 +204,6 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
         />
       )}
 
-      {memberships && memberships.length > 0 && (
-        <MembershipsCard memberships={memberships} currentId={currentId} />
-      )}
-
       {notice && (
         <WelcomeNotice notice={notice.notice} org={noticeOrg} email={email ?? undefined} />
       )}
@@ -257,6 +253,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
       {options && view.invitations.length > 0 && (
         <SettingsSection
           framed
+          card
           id="invitations"
           title={t('auth.welcome.invitations', 'Your invitations')}
           // A label without its value reads as broken: no address, no line.
@@ -307,6 +304,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
       {options && view.organizations.length > 0 && (
         <SettingsSection
           framed
+          card
           id="company-organizations"
           title={t('org.onboarding.yourCompany')}
           description={t('org.onboarding.yourCompanyDesc')}
@@ -339,6 +337,14 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
             ))}
           </ul>
         </SettingsSection>
+      )}
+
+      {memberships && memberships.length > 0 && (
+        <MembershipsCard
+          memberships={memberships}
+          currentId={currentId}
+          onLeft={() => void reloadMemberships?.()}
+        />
       )}
 
       {options && view.canCreate && (

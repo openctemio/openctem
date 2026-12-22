@@ -480,32 +480,32 @@ export function SettingsEditRow({
         <label htmlFor={`${errId}-in`} className="text-body font-medium">
           {label}
         </label>
-        <div className="mt-2 flex flex-wrap items-start gap-2">
-          <div className="min-w-0 flex-[1_1_14rem]">
-            <Input
-              id={`${errId}-in`}
-              type={type}
-              value={draft}
-              maxLength={maxLength}
-              autoFocus
-              {...fieldErrorProps(errId, error).control}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  if (!saving) void save()
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  close()
-                }
-              }}
-            />
-            <FieldError {...fieldErrorProps(errId, error).message} className="mt-1 block" />
-          </div>
+        <div className="mt-2 min-w-0">
+          <Input
+            id={`${errId}-in`}
+            type={type}
+            value={draft}
+            maxLength={maxLength}
+            autoFocus
+            {...fieldErrorProps(errId, error).control}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (!saving) void save()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                close()
+              }
+            }}
+          />
+          <FieldError {...fieldErrorProps(errId, error).message} className="mt-1 block" />
+        </div>
+        <div className="mt-2 flex gap-2">
           <Button onClick={() => void save()} disabled={saving}>
             {t('common.save', 'Save')}
           </Button>
-          <Button variant="ghost" onClick={close} disabled={saving}>
+          <Button variant="outline" onClick={close} disabled={saving}>
             {t('common.cancel', 'Cancel')}
           </Button>
         </div>
@@ -522,22 +522,22 @@ export function SettingsEditRow({
       )}
       <div className="min-w-0 flex-1">
         <div className="text-cap text-muted-foreground">{label}</div>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="min-w-0">
           {current ? (
-            <span className="truncate text-body font-medium" title={current}>
+            <div className="truncate text-body font-medium" title={current}>
               {current}
-            </span>
+            </div>
           ) : (
-            <span className="text-body text-muted-foreground">{emptyText}</span>
+            <div className="text-body text-muted-foreground">{emptyText}</div>
           )}
-          {badge}
+          {badge && <div className="mt-1">{badge}</div>}
         </div>
         {readOnlyNote && <div className="text-cap text-muted-foreground">{readOnlyNote}</div>}
       </div>
       {!readOnlyNote && !readOnly && (
         <Button
           ref={editRef}
-          variant="ghost"
+          variant="outline"
           className="shrink-0"
           aria-label={
             current

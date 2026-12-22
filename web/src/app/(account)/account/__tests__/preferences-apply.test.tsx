@@ -12,6 +12,13 @@ const h = vi.hoisted(() => ({
   prefs: { theme: 'light', language: 'en', findings_informational: 'default' },
 }))
 vi.mock('sonner', () => ({ toast: { success: h.toastOk, error: vi.fn() } }))
+vi.mock('@/components/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}))
 vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'light', setTheme: vi.fn() }) }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
@@ -51,5 +58,11 @@ describe('Preferences page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your preferences')
     expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Dark' })).not.toBeChecked()
+  })
+
+  it('points to the organization for notifications, in a row of Preferences', () => {
+    render(<PreferencesPage />)
+    expect(screen.getByText('Set in each organization.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/settings/me')
   })
 })

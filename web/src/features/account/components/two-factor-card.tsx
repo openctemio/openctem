@@ -148,7 +148,7 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
   )
 
   // The dialogs stand outside the branches: turning it on flips the status
-  // while the recovery codes are still shown.
+  // while the backup codes are still shown.
   const body = (() => {
     if (isLoading || !status) {
       return <Skeleton className="h-16 w-full" />
@@ -286,7 +286,7 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
             </Button>
             <Button variant="outline" onClick={() => setDialog('regenerate')}>
               <KeyRound className="h-4 w-4" aria-hidden />
-              {t('settings.twoFactor.newCodes', 'New recovery codes')}
+              {t('settings.twoFactor.newCodes', 'New backup codes')}
             </Button>
             {canTurnOff && (
               <Button
@@ -326,7 +326,7 @@ function SaveCodesConfirm({
     <div className="flex items-center gap-2">
       <Checkbox id={id} checked={saved} onCheckedChange={(v) => onSavedChange(v === true)} />
       <Label htmlFor={id} className="font-normal">
-        {t('settings.twoFactor.codesSaved', 'I have saved my recovery codes')}
+        {t('settings.twoFactor.codesSaved', 'I have saved my backup codes')}
       </Label>
     </div>
   )
@@ -409,12 +409,12 @@ function EnableTwoFactorDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                {t('settings.twoFactor.saveCodesTitle', 'Save your recovery codes')}
+                {t('settings.twoFactor.saveCodesTitle', 'Save your backup codes')}
               </DialogTitle>
               <DialogDescription>
                 {t(
                   'settings.twoFactor.saveCodesBody',
-                  'Two-factor authentication is on, and your other sessions were signed out. Use a recovery code to sign in if you lose your authenticator.'
+                  'Two-factor authentication is on, and your other sessions were signed out. Use a backup code to sign in if you lose your authenticator.'
                 )}
               </DialogDescription>
             </DialogHeader>
@@ -584,9 +584,9 @@ function RegenerateCodesDialog({
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('settings.twoFactor.newCodesTitle', 'New recovery codes')}</DialogTitle>
+            <DialogTitle>{t('settings.twoFactor.newCodesTitle', 'New backup codes')}</DialogTitle>
             <DialogDescription>
-              {t('settings.twoFactor.newCodesBody', 'Your old recovery codes no longer work.')}
+              {t('settings.twoFactor.newCodesBody', 'Your old backup codes no longer work.')}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -604,10 +604,10 @@ function RegenerateCodesDialog({
     <StepUpDialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={t('settings.twoFactor.regenerateTitle', 'Generate new recovery codes')}
+      title={t('settings.twoFactor.regenerateTitle', 'Generate new backup codes')}
       description={t(
         'settings.twoFactor.regenerateBody',
-        'This replaces all of your recovery codes. Enter a code from your authenticator app to confirm.'
+        'This replaces all of your backup codes. Enter a code from your authenticator app to confirm.'
       )}
       submitLabel={t('settings.twoFactor.generate', 'Generate')}
       onSubmit={async (proof) => {

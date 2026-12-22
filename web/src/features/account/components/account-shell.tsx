@@ -35,6 +35,7 @@ import { ACCOUNT_NAV, activeAccountItem } from '@/config/account-nav'
 
 import { AccountSignOutConfirm } from './account-sign-out'
 import { ConnectedAccountRail } from './account-rail'
+import { useSecurityAttention } from '../api/use-security-attention'
 import { OwnershipInvitationBanner } from './ownership-invitation-banner'
 import { AdminPromotionBanner } from './admin-promotion-banner'
 
@@ -69,6 +70,7 @@ export function AccountShell({
   // and an edge with hidden tabs fades, so no label is cut mid-word at rest.
   const navRef = useRef<HTMLElement>(null)
   useTabStripScroll(navRef)
+  const securityAttention = useSecurityAttention()
 
   return (
     <AccountSpaceProvider>
@@ -138,6 +140,17 @@ export function AccountShell({
                   )}
                 >
                   {t(`account.area.nav.${item.id}`, item.title)}
+                  {item.id === 'security' && securityAttention && (
+                    <>
+                      <span
+                        aria-hidden
+                        className="ms-1.5 inline-block size-2 rounded-full bg-warning align-middle"
+                      />
+                      <span className="sr-only">
+                        {t('account.area.securityAttention', 'Two-factor authentication is off')}
+                      </span>
+                    </>
+                  )}
                 </Link>
               )
             })}

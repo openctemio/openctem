@@ -6,7 +6,13 @@ import { SettingsEditRow } from '../settings-fields'
 
 function setup(onSave = vi.fn().mockResolvedValue(undefined), props = {}) {
   render(
-    <SettingsEditRow label="Full name" value="An Nguyen" emptyText="Not set" onSave={onSave} {...props} />
+    <SettingsEditRow
+      label="Full name"
+      value="An Nguyen"
+      emptyText="Not set"
+      onSave={onSave}
+      {...props}
+    />
   )
   return onSave
 }
@@ -30,8 +36,9 @@ describe('SettingsEditRow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit Full name' }))
     const input = screen.getByRole('textbox', { name: 'Full name' })
     expect(input).toHaveFocus()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Save' })
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    expect(save.parentElement).toBe(cancel.parentElement)
   })
 
   it('Enter saves the new value and returns to reading', async () => {

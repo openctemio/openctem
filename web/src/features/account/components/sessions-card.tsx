@@ -196,12 +196,14 @@ function deviceName(t: T, browser: string, os: string) {
   })
 }
 
-function detail(t: T, s: Session) {
+function detail(t: T, ip: string | undefined, lastActivityAt: string, now = false) {
   return [
-    s.ip_address ?? t('account.sessions.unknownIp', 'Unknown IP'),
-    t('account.sessions.lastActive', 'Last active {when}', {
-      when: formatRelative(s.last_activity_at),
-    }),
+    ip ?? t('account.sessions.unknownIp', 'Unknown IP'),
+    now
+      ? t('account.sessions.activeNow', 'Active now')
+      : t('account.sessions.lastActive', 'Last active {when}', {
+          when: formatRelative(lastActivityAt),
+        }),
   ].join(', ')
 }
 
@@ -242,7 +244,9 @@ function SessionLine({
               </Button>
             )}
           </div>
-          <p className="truncate text-sm text-muted-foreground">{detail(t, s)}</p>
+          <p className="text-sm text-muted-foreground">
+            {detail(t, s.ip_address, s.last_activity_at, s.is_current)}
+          </p>
         </div>
       </div>
     </li>
@@ -265,7 +269,15 @@ function GroupLine({
 }) {
   const Icon = DEVICE_ICON[g.kind]
   const name = deviceName(t, g.browser, g.os)
-  const count = t('account.sessions.count', '{n} sessions', { n: String(g.sessions.length) })
+  const count = g.matchesCurrent
+    ? t(
+        'account.sessions.otherCount',
+        '{n, plural, one {# other session} other {# other sessions}}',
+        { n: g.sessions.length }
+      )
+    : t('account.sessions.count', '{n, plural, one {# session} other {# sessions}}', {
+        n: g.sessions.length,
+      })
   return (
     <li className="border-t border-border-subtle py-3.5">
       <div className="flex min-w-0 items-start gap-3">
@@ -284,9 +296,7 @@ function GroupLine({
               <ChevronDown aria-hidden className={expanded ? 'rotate-180' : undefined} />
             </Button>
           </div>
-          <p className="truncate text-sm text-muted-foreground">
-            {g.ip ?? t('account.sessions.unknownIp', 'Unknown IP')}
-          </p>
+          <p className="text-sm text-muted-foreground">{detail(t, g.ip, g.lastActivityAt)}</p>
           {expanded && (
             <ul className="mt-2">
               {g.sessions.map((s) => (

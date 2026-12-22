@@ -97,13 +97,9 @@ describe('account pages in Vietnamese', () => {
     inVi(<PreferencesPage />)
     expect(screen.getByText('Giao diện')).toBeInTheDocument()
     expect(screen.getByText('Ngôn ngữ')).toBeInTheDocument()
-    expect(
-      screen.getByText('Hệ thống: theo chế độ sáng hoặc tối của thiết bị.')
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByText('System follows the light or dark setting of your device.')
-    ).toBeNull()
-    // Nothing changed yet: no save button.
+    expect(screen.getByRole('radiogroup', { name: 'Chủ đề' })).toBeInTheDocument()
+    expect(screen.queryByText('Light')).toBeNull()
+    // A choice applies at once: no save button.
     expect(screen.queryByText('Lưu thay đổi')).not.toBeInTheDocument()
   })
 

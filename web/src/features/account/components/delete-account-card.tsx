@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
-import { DangerZone, DangerZoneItem } from '@/features/shared'
+import { SettingsGroup, SettingsRow } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { fetcher, fetcherWithOptions } from '@/lib/api/client'
 import { formatDate } from '@/lib/app-locale'
@@ -58,12 +58,13 @@ export function DeleteAccountCard({ email }: { email?: string }) {
   }
 
   return (
-    <DangerZone id="delete-account" card>
-      <DangerZoneItem
-        title={t('settings.accountDelete.title')}
-        description={
+    <SettingsGroup label={t('settings.accountDelete.title')} id="delete-account">
+      <SettingsRow
+        icon={<Trash2 />}
+        label={t('settings.accountDelete.title')}
+        hint={
           <>
-            {t('settings.accountDelete.desc')}
+            {t('settings.accountDelete.short')}
             {data?.scheduled && data.erase_after && (
               <span className="mt-1 block text-destructive">
                 {t('settings.accountDelete.pending', undefined, {
@@ -78,13 +79,16 @@ export function DeleteAccountCard({ email }: { email?: string }) {
             )}
           </>
         }
-        action={
-          <Button variant="destructive" onClick={() => setOpen(true)}>
-            <Trash2 aria-hidden />
-            {t('settings.accountDelete.button')}
-          </Button>
-        }
-      />
+      >
+        <Button
+          variant="outline"
+          className="border-destructive/50 text-destructive hover:text-destructive"
+          aria-label={t('settings.accountDelete.title')}
+          onClick={() => setOpen(true)}
+        >
+          {t('settings.accountDelete.delete')}
+        </Button>
+      </SettingsRow>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
@@ -96,6 +100,6 @@ export function DeleteAccountCard({ email }: { email?: string }) {
         isLoading={busy}
         handleConfirm={handleDelete}
       />
-    </DangerZone>
+    </SettingsGroup>
   )
 }

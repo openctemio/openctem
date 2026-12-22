@@ -9,6 +9,7 @@ vi.mock('@/components/link', () => ({
     </a>
   ),
 }))
+vi.mock('../../api/use-security-attention', () => ({ useSecurityAttention: () => false }))
 vi.mock('../account-sign-out', () => ({
   AccountSignOut: ({ className }: { className?: string }) => (
     <button type="button" className={className}>

@@ -9,7 +9,7 @@ import { initials } from '@/lib/initials'
 import { cn } from '@/lib/utils'
 
 import { useProfile } from '../api/use-profile'
-import { useTwoFactorStatus } from '../api/use-security'
+import { useSecurityAttention } from '../api/use-security-attention'
 import { AccountSignOut } from './account-sign-out'
 
 /**
@@ -80,8 +80,8 @@ export function AccountRail({
           )
         })}
       </nav>
-      <div className="border-t border-border-subtle pt-3">
-        <AccountSignOut className="w-full justify-start" />
+      <div className="border-t border-border-subtle pt-2">
+        <AccountSignOut asItem />
       </div>
     </aside>
   )
@@ -90,13 +90,12 @@ export function AccountRail({
 /** The rail with the signed-in person's own data. */
 export function ConnectedAccountRail({ className }: { className?: string }) {
   const { profile } = useProfile()
-  const { status } = useTwoFactorStatus()
   return (
     <AccountRail
       className={className}
       name={profile?.name}
       email={profile?.email}
-      securityAttention={!!status && status.supported && !status.enabled}
+      securityAttention={useSecurityAttention()}
     />
   )
 }

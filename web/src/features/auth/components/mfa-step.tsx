@@ -2,9 +2,9 @@
  * Second login step.
  *
  * - purpose "verify": the user has 2FA on; ask for an authenticator code or a
- *   recovery code.
+ *   backup code.
  * - purpose "enroll": an organization the user belongs to requires 2FA and the
- *   user has not set it up; enroll an authenticator, show the recovery codes
+ *   user has not set it up; enroll an authenticator, show the backup codes
  *   once, then continue.
  *
  * The challenge itself lives in an httpOnly cookie set by loginAction; this
@@ -218,7 +218,7 @@ function VerifyStep({
         // The page above already names the step: only the hint here.
         <p className="text-body text-muted-foreground">
           {useRecovery
-            ? t('auth.mfa.recoveryHint', 'Enter one of your recovery codes. Each code works once.')
+            ? t('auth.mfa.recoveryHint', 'Enter one of your backup codes. Each code works once.')
             : t('auth.mfa.codeHint', 'Enter the 6-digit code from your authenticator app.')}
         </p>
       ) : (
@@ -227,10 +227,7 @@ function VerifyStep({
           title={t('auth.mfa.title', 'Two-factor authentication')}
           description={
             useRecovery
-              ? t(
-                  'auth.mfa.recoveryHint',
-                  'Enter one of your recovery codes. Each code works once.'
-                )
+              ? t('auth.mfa.recoveryHint', 'Enter one of your backup codes. Each code works once.')
               : t('auth.mfa.codeHint', 'Enter the 6-digit code from your authenticator app.')
           }
         />
@@ -241,7 +238,7 @@ function VerifyStep({
         id="mfa-code"
         label={
           useRecovery
-            ? t('auth.mfa.recoveryCodeLabel', 'Recovery code')
+            ? t('auth.mfa.recoveryCodeLabel', 'Backup code')
             : t('auth.mfa.codeLabel', 'Authentication code')
         }
         mode={useRecovery ? 'alphanumeric' : 'numeric'}
@@ -271,7 +268,7 @@ function VerifyStep({
       >
         {useRecovery
           ? t('auth.mfa.useApp', 'Use your authenticator app instead')
-          : t('auth.mfa.useRecovery', 'Use a recovery code instead')}
+          : t('auth.mfa.useRecovery', 'Use a backup code instead')}
       </Button>
 
       <BackButton onCancel={() => onCancel()} label={backLabel} />
@@ -355,10 +352,10 @@ function EnrollStep({
       <div data-entry-step="recovery-codes" className="flex flex-col gap-3.5">
         <EntryHeader
           level={headingLevel}
-          title={t('auth.mfa.saveCodesTitle', 'Save your recovery codes')}
+          title={t('auth.mfa.saveCodesTitle', 'Save your backup codes')}
           description={t(
             'auth.mfa.saveCodesBody',
-            'Two-factor authentication is on. If you lose your authenticator, a recovery code is the only way back into your account.'
+            'Two-factor authentication is on. If you lose your authenticator, a backup code is the only way back into your account.'
           )}
         />
         <RecoveryCodesPanel
@@ -372,7 +369,7 @@ function EnrollStep({
             onCheckedChange={(v) => setSaved(v === true)}
           />
           <Label htmlFor="codes-saved" className="font-normal">
-            {t('auth.mfa.codesSaved', 'I have saved my recovery codes')}
+            {t('auth.mfa.codesSaved', 'I have saved my backup codes')}
           </Label>
         </div>
         <Button

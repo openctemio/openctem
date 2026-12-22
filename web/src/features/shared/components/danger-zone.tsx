@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import {
-  SETTINGS_CARD_FRAME,
   SETTINGS_SECTION_BODY,
   SETTINGS_SECTION_FRAME,
   SETTINGS_SECTION_HEAD,
@@ -20,8 +19,6 @@ interface DangerZoneProps {
   children: ReactNode
   className?: string
   id?: string
-  /** The rows stand in a bordered card (the account pages). */
-  card?: boolean
 }
 
 /**
@@ -39,16 +36,11 @@ export function DangerZone({
   children,
   className,
   id,
-  card = false,
 }: DangerZoneProps) {
   const { t } = useTranslation()
   return (
-    <section
-      id={id}
-      data-slot="danger-zone"
-      className={cn(card ? SETTINGS_CARD_FRAME : SETTINGS_SECTION_FRAME, className)}
-    >
-      <div data-slot="settings-section-head" className={cn(SETTINGS_SECTION_HEAD, card && 'py-3')}>
+    <section id={id} data-slot="danger-zone" className={cn(SETTINGS_SECTION_FRAME, className)}>
+      <div data-slot="settings-section-head" className={SETTINGS_SECTION_HEAD}>
         <div className="min-w-0">
           <Heading className="text-section">
             {title ?? t('common.dangerZone', 'Danger zone')}

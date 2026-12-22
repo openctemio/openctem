@@ -31,6 +31,16 @@ describe('groupSessions', () => {
     expect(groupSessions([])).toEqual({ current: null, groups: [] })
   })
 
+  it('marks the group that is this very device', () => {
+    const r = groupSessions([
+      s('me', { is_current: true }),
+      s('a'),
+      s('b', { ip_address: '198.51.100.7' }),
+    ])
+    const flags = Object.fromEntries(r.groups.map((g) => [g.ip, g.matchesCurrent]))
+    expect(flags).toEqual({ '192.0.2.10': true, '198.51.100.7': false })
+  })
+
   it('has no groups when this device is the only session', () => {
     const r = groupSessions([s('me', { is_current: true })])
     expect(r.groups).toEqual([])

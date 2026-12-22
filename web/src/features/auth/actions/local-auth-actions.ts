@@ -670,7 +670,7 @@ function errorLockedUntil(error: unknown): string | undefined {
 const MFA_EXPIRED_MESSAGE = 'Your sign-in expired. Please enter your password again.'
 
 /**
- * Second login step: check an authenticator code or a recovery code against
+ * Second login step: check an authenticator code or a backup code against
  * the challenge from loginAction, then finish the login.
  */
 export async function verifyMfaAction(input: {
@@ -793,11 +793,11 @@ export async function startMfaEnrollmentAction(): Promise<MfaEnrollmentStart> {
 
 /**
  * Forced enrollment: confirm the authenticator with a code. Turns 2FA on and
- * returns the recovery codes (shown once).
+ * returns the backup codes (shown once).
  *
  * The session the API just issued is NOT installed yet: setting the auth
  * cookies here would make the /login page redirect into the app on its next
- * render, before the user has seen the recovery codes. It is parked in a
+ * render, before the user has seen the backup codes. It is parked in a
  * short-lived httpOnly cookie that /login ignores, and
  * finishMfaEnrollmentAction installs it when the user continues.
  */
@@ -862,7 +862,7 @@ export async function confirmMfaEnrollmentAction(code: string): Promise<LoginRes
 }
 
 /**
- * Forced enrollment, last step: the user saved the recovery codes; install
+ * Forced enrollment, last step: the user saved the backup codes; install
  * the parked session and pick the tenant like any other login.
  */
 export async function finishMfaEnrollmentAction(): Promise<LoginResult> {
