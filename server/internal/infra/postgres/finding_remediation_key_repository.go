@@ -66,7 +66,8 @@ func (r *FindingRemediationKeyRepository) Delete(ctx context.Context, tenantID, 
 }
 
 // ListGroups rolls up the tenant's open, non-pentest findings by remediation
-// key, over the findings in scope (nil = all).
+// key, over the findings in scope (nil = all). Branch-only findings are in no
+// group (docs/architecture/branch-only-findings.md).
 func (r *FindingRemediationKeyRepository) ListGroups(ctx context.Context, tenantID shared.ID, excludeStatuses []string, scope *shared.DataScope) ([]remediation.Group, error) {
 	scopeCond, args := dataScopeCond("f.asset_id", scope, []any{tenantID.String(), pq.Array(excludeStatuses)})
 	q := `
@@ -83,6 +84,7 @@ func (r *FindingRemediationKeyRepository) ListGroups(ctx context.Context, tenant
 		JOIN findings f ON f.id = frk.finding_id AND f.tenant_id = frk.tenant_id
 		WHERE frk.tenant_id = $1
 		  AND f.source <> 'pentest'
+		  AND NOT f.branch_only
 		  AND f.status <> ALL($2::text[])
 		  AND ` + scopeCond + `
 		GROUP BY frk.remediation_key
@@ -123,6 +125,7 @@ func (r *FindingRemediationKeyRepository) OpenFindingIDs(ctx context.Context, te
 		WHERE frk.tenant_id = $1
 		  AND frk.remediation_key = $2
 		  AND f.source <> 'pentest'
+		  AND NOT f.branch_only
 		  AND f.status <> ALL($3::text[])
 		  AND ` + scopeCond
 
@@ -170,6 +173,7 @@ func (r *FindingRemediationKeyRepository) CountByKeyInScope(ctx context.Context,
 		WHERE frk.tenant_id = $1
 		  AND frk.remediation_key = $2
 		  AND f.source <> 'pentest'
+		  AND NOT f.branch_only
 		  AND ` + inScope
 
 	var total, resolved int64

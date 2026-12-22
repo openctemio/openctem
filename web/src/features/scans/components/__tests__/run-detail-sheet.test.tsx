@@ -108,7 +108,7 @@ describe('RunDetailSheet: cancel a run in progress', () => {
 describe('RunDetailSheet: a blocked run says why', () => {
   beforeEach(() => getMock.mockReset())
 
-  it('shows the refusal in words, the server message and the code', async () => {
+  it('says the reason once, and the code only in the details', async () => {
     getMock.mockResolvedValue({
       ...apiRun,
       status: 'blocked',
@@ -117,8 +117,27 @@ describe('RunDetailSheet: a blocked run says why', () => {
     })
     renderSheet(apiRun.id)
     await screen.findByText('Timeline')
-    expect(screen.getByText(/Every target is excluded by scope/)).toBeInTheDocument()
-    expect(screen.getByText(/nothing to scan/)).toBeInTheDocument()
+    expect(
+      screen.getByText('Blocked: every target is excluded by your scope rules')
+    ).toBeInTheDocument()
+    // The server message only restates the reason: it is not appended.
+    expect(screen.queryByText(/nothing to scan/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/excluded by/)).toHaveLength(1)
     expect(screen.getByText('ALL_TARGETS_EXCLUDED')).toBeInTheDocument()
+  })
+
+  it('keeps a server message that says more than the reason', async () => {
+    getMock.mockResolvedValue({
+      ...apiRun,
+      status: 'blocked',
+      refusal_code: 'ALL_TARGETS_EXCLUDED',
+      error_message: 'Excluded: app.example.com (exclusion from the vendor list), db.example.com',
+    })
+    renderSheet(apiRun.id)
+    await screen.findByText('Timeline')
+    expect(
+      screen.getByText('Blocked: every target is excluded by your scope rules')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/vendor list/)).toBeInTheDocument()
   })
 })

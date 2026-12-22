@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
+	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
 // fakeVAStore keeps evidence in memory.
@@ -229,6 +230,7 @@ func runVAMitigated(t *testing.T, store *fakeVAStore, report *ctis.Report, match
 	cmd := shared.NewID()
 	scope := newAlterScope(Binding{Kind: BindingCommand, Tool: "tenable_sc", CommandType: command.CommandTypeConnectorSync, CommandID: &cmd})
 	out := &Output{}
+	p.recordVAHostChecks(context.Background(), tenantID, report, scope)
 	err := p.processBatch(context.Background(), newTestSensor(t, tenantID), tenantID, report,
 		map[string]shared.ID{"ip:198.51.100.5": shared.NewID(), "svc:198.51.100.5:445/tcp": shared.NewID()},
 		branch.BranchTypeRules{}, out, map[string]shared.ID{}, false, scope, vulnerability.SourceIdentity{})
@@ -399,4 +401,39 @@ func TestVACheckedNames(t *testing.T) {
 		"2001:db8::5", "[2001:db8::5]:443/tcp",
 	}, names)
 	assert.Equal(t, []string{"host-a"}, uuids)
+}
+
+// A host whose every finding is fixed is reported with its host check and no
+// finding: the check is recorded all the same, and only for a report bound to
+// a connector command of the same tool. It is evidence, never an attribute
+// of the asset.
+func TestVAEvidence_HostCheckWithoutFindings(t *testing.T) {
+	cmd := shared.NewID()
+	bound := func(kind BindingKind, tool string, typ command.CommandType) *alterScope {
+		return newAlterScope(Binding{Kind: kind, Tool: tool, CommandType: typ, CommandID: &cmd})
+	}
+	for name, tc := range map[string]struct {
+		scope *alterScope
+		want  int
+	}{
+		"a connector scan":           {bound(BindingCommand, "tenable_sc", command.CommandTypeConnectorScan), 1},
+		"a connector sync":           {bound(BindingCommand, "tenable_sc", command.CommandTypeConnectorSync), 1},
+		"a command of another tool":  {bound(BindingCommand, "nuclei", command.CommandTypeConnectorScan), 0},
+		"another kind of command":    {bound(BindingCommand, "tenable_sc", command.CommandTypeScan), 0},
+		"a report without a command": {newAlterScope(Binding{Kind: BindingUnsolicited}), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeVAStore{}
+			p := &FindingProcessor{logger: logger.NewNop(), vaStore: store}
+			report := vaReportOf(hostCheckProperty("yes"), false)
+			require.Empty(t, report.Findings)
+			p.recordVAHostChecks(context.Background(), shared.NewID(), report, tc.scope)
+			assert.Len(t, store.checks, tc.want)
+		})
+	}
+	report := vaReportOf(hostCheckProperty("yes"), false)
+	ap := &AssetProcessor{logger: logger.NewNop(), propsValidator: validator.NewPropertiesValidator()}
+	props := ap.buildPropertiesFromCTIS(&report.Assets[0])
+	assert.NotContains(t, props, vaHostCheckProperty)
+	assert.Equal(t, "1", props["tenable_repository_id"])
 }
