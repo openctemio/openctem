@@ -22,7 +22,14 @@ import (
 // a power of ten either order can meet either pair of tables.
 func orderOrganizationTriggers(ctx context.Context, t *testing.T, db *sql.DB, reversed bool) {
 	t.Helper()
-	rows, err := db.QueryContext(ctx, `SELECT tgname FROM pg_trigger WHERE tgrelid = 'tenants'::regclass AND tgisinternal AND tgtype & 8 = 8 ORDER BY oid`)
+	if n := orderCascades(ctx, t, db, "tenants", reversed); n < 100 {
+		t.Fatalf("only %d cascades on tenants", n)
+	}
+}
+
+func orderCascades(ctx context.Context, t *testing.T, db *sql.DB, table string, reversed bool) int {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND tgisinternal AND tgtype & 8 = 8 ORDER BY oid`, table)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,17 +41,18 @@ func orderOrganizationTriggers(ctx context.Context, t *testing.T, db *sql.DB, re
 		}
 		names = append(names, n)
 	}
-	if err := rows.Err(); err != nil || len(names) < 100 {
-		t.Fatalf("%d cascades on tenants: %v", len(names), err)
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	if reversed {
 		slices.Reverse(names)
 	}
 	for i, n := range names {
-		if _, err := db.ExecContext(ctx, fmt.Sprintf(`ALTER TRIGGER %q ON tenants RENAME TO "order_%t_%05d"`, n, reversed, i)); err != nil {
+		if _, err := db.ExecContext(ctx, fmt.Sprintf(`ALTER TRIGGER %q ON %q RENAME TO "order_%t_%05d"`, n, table, reversed, i)); err != nil {
 			t.Fatalf("rename a cascade in the private database: %v", err)
 		}
 	}
+	return len(names)
 }
 
 type blockedOrganization struct {
@@ -160,7 +168,9 @@ func TestOrganizationDelete_FailureChangesNothing_DB(t *testing.T) {
 // lateBlockingKeys lists the keys that can stop the deletion of a row of root
 // depending on the order of the cascades: the row they protect goes in an
 // earlier round of cascades than the row that refers to it. When both hang on
-// root directly, all of them are gone before any key is checked.
+// root directly, all of them are gone before any key is checked. A key that is
+// INITIALLY DEFERRED is checked at the commit, when both are gone, so it is
+// not listed; DEFERRABLE alone is still checked at the statement.
 const lateBlockingKeys = `
 	WITH RECURSIVE walk(rel, depth) AS (
 		SELECT $1::regclass::oid, 0
@@ -171,13 +181,14 @@ const lateBlockingKeys = `
 	d AS (SELECT rel, min(depth) AS depth FROM walk GROUP BY rel)
 	SELECT c.conrelid::regclass::text || ' (' || c.conname || ')'
 	FROM pg_constraint c JOIN d parent ON parent.rel = c.confrelid LEFT JOIN d child ON child.rel = c.conrelid
-	WHERE c.contype = 'f' AND c.confdeltype IN ('r', 'a') AND c.conrelid <> c.confrelid AND parent.depth > 0
+	WHERE c.contype = 'f' AND c.confdeltype IN ('r', 'a') AND NOT c.condeferred AND c.conrelid <> c.confrelid AND parent.depth > 0
 	  AND (child.depth IS NULL OR child.depth > parent.depth)
 	ORDER BY 1`
 
 // A new key of that kind fails here, not on an installation that has run for
 // years. Give the table that refers its own key to tenants (ON DELETE
-// CASCADE), or add it to organizationReferrers.
+// CASCADE), make the key DEFERRABLE INITIALLY DEFERRED (the answer to deleting a
+// row in use then comes at the commit), or add it to organizationReferrers.
 func TestOrganizationDelete_NoUnhandledBlockingKey_DB(t *testing.T) {
 	db := openSensorDB(t)
 	ctx := context.Background()
@@ -208,5 +219,56 @@ func TestOrganizationDelete_NoUnhandledBlockingKey_DB(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The guard lists exactly the keys the database trips over: a key checked at
+// the statement stops the deletion when its label goes first, whether it could
+// be deferred or not; a deferred one does not, and still protects the label.
+func TestLateBlockingKeys_AcceptsOnlyDeferredKeys_DB(t *testing.T) {
+	db := testdb.PrivateDatabase(t, "lateblocking", "../../../migrations")
+	ctx := context.Background()
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+	exec(`CREATE TABLE late_root (id int PRIMARY KEY);
+		CREATE TABLE late_label (id int PRIMARY KEY, root_id int NOT NULL REFERENCES late_root ON DELETE CASCADE);
+		CREATE TABLE late_mid (id int PRIMARY KEY, root_id int NOT NULL REFERENCES late_root ON DELETE CASCADE);
+		CREATE TABLE late_deep (id int PRIMARY KEY, mid_id int NOT NULL REFERENCES late_mid ON DELETE CASCADE, label_id int NOT NULL)`)
+	orderCascades(ctx, t, db, "late_root", false) // the label goes first
+
+	for _, tc := range []struct {
+		name, key string
+		late      bool
+	}{
+		{"restrict", "ON DELETE RESTRICT", true},
+		{"no action", "", true},
+		{"deferrable only", "DEFERRABLE INITIALLY IMMEDIATE", true},
+		{"deferred", "DEFERRABLE INITIALLY DEFERRED", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exec(`TRUNCATE late_root CASCADE;
+				ALTER TABLE late_deep DROP CONSTRAINT IF EXISTS late_key;
+				ALTER TABLE late_deep ADD CONSTRAINT late_key FOREIGN KEY (label_id) REFERENCES late_label ` + tc.key + `;
+				INSERT INTO late_root VALUES (1); INSERT INTO late_label VALUES (1, 1);
+				INSERT INTO late_mid VALUES (1, 1); INSERT INTO late_deep VALUES (1, 1, 1)`)
+
+			var listed int
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM (`+lateBlockingKeys+`) k`, "late_root").Scan(&listed); err != nil {
+				t.Fatal(err)
+			}
+			if (listed == 1) != tc.late {
+				t.Errorf("the guard lists %d keys", listed)
+			}
+			if _, err := db.ExecContext(ctx, `DELETE FROM late_label WHERE id = 1`); !isForeignKeyViolation(err) {
+				t.Errorf("a label in use: %v", err)
+			}
+			if _, err := db.ExecContext(ctx, `DELETE FROM late_root WHERE id = 1`); isForeignKeyViolation(err) != tc.late || (err != nil && !tc.late) {
+				t.Errorf("the deletion with the label first: %v", err)
+			}
+		})
 	}
 }
