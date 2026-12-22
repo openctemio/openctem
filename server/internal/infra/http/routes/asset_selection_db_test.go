@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	selection "github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -365,5 +366,58 @@ func wantSelectionCode(t *testing.T, err error, code string) {
 	var de *shared.DomainError
 	if !errors.As(err, &de) || de.Code != code {
 		t.Fatalf("error %v, want code %s", err, code)
+	}
+}
+
+// R10: a rule is not resolved for a person who no longer has access: not with
+// nothing, and above all not with everything. Every case resolves first, so a
+// refusal can only come from the change. The roles are looked up as production
+// does.
+func TestSelectionResolve_PersonWithoutAccess(t *testing.T) {
+	const removeRoles = `DELETE FROM user_roles WHERE tenant_id = $1 AND user_id = $2`
+	changes := map[string][]string{
+		"left the organization": {removeRoles, `DELETE FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`},
+		"suspended":             {`UPDATE tenant_members SET status = 'suspended', suspended_at = now() WHERE tenant_id = $1 AND user_id = $2`},
+		"offboarded":            {`UPDATE tenant_members SET status = 'offboarded' WHERE tenant_id = $1 AND user_id = $2`},
+		"membership expired":    {`UPDATE tenant_members SET expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND user_id = $2`},
+		"account deactivated":   {`UPDATE users SET status = 'inactive' WHERE id = $2 AND $1::uuid IS NOT NULL`},
+		"lost every role":       {removeRoles},
+		"role without assets": {removeRoles,
+			`INSERT INTO roles (id, tenant_id, slug, name, hierarchy_level) VALUES ($2, $1, 'no-assets-' || $2::text, 'No assets ' || $2::text, 10)`,
+			`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($2, $1, $2)`},
+	}
+	for change, statements := range changes {
+		t.Run(change, func(t *testing.T) {
+			h := newSelHarness(t)
+			members := postgres.NewTenantRepository(&postgres.DB{DB: h.db})
+			h.enforcer.SetAdminLookup(datascope.MembershipAdminLookup(members))
+			h.enforcer.SetOwnerLookup(datascope.MembershipOwnerLookup(members))
+			rule := scanRule(prodRule)
+			// The organization's owner cannot leave without a successor, so an
+			// administrator stands for the people who see everything by role.
+			admin := h.memberFree
+			h.exec(removeRoles, h.tenant.String(), admin.String())
+			h.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($2, $1, '00000000-0000-0000-0000-000000000002')`, h.tenant.String(), admin.String())
+			for who, person := range map[string]struct {
+				id   shared.ID
+				sees []string
+			}{
+				"administrator":    {admin, []string{dsMarkerAssetA, dsMarkerAssetB}},
+				"full data role":   {h.memberFull, []string{dsMarkerAssetA, dsMarkerAssetB}},
+				"member of a team": {h.memberA, []string{dsMarkerAssetA}},
+			} {
+				wantNames(t, who+" before", h.resolve(h.tenant, person.id, rule), person.sees...)
+				for _, q := range statements {
+					h.exec(q, h.tenant.String(), person.id.String())
+				}
+				m, err := h.svc.ResolveAs(context.Background(), h.tenant, person.id, h.sel(rule))
+				if err == nil {
+					t.Errorf("%s, %s: resolved %v without an error", who, change, memberNames(m))
+				}
+				if len(m.Assets) != 0 || m.Archived != 0 {
+					t.Errorf("%s, %s: an error with %d assets", who, change, len(m.Assets))
+				}
+			}
+		})
 	}
 }
