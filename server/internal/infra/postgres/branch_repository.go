@@ -321,6 +321,15 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 	return tx.Commit()
 }
 
+// SetDefaultBranchIfNone makes branchID the repository's default branch
+// when the repository has none. set is false when it has one.
+func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (set bool, err error) {
+	if cur, err := r.GetDefaultBranch(ctx, repositoryID); err == nil && cur != nil {
+		return false, nil
+	}
+	return true, r.SetDefaultBranch(ctx, repositoryID, branchID, source)
+}
+
 // Count returns the number of branches matching the filter.
 func (r *BranchRepository) Count(ctx context.Context, filter branch.Filter) (int64, error) {
 	query := `SELECT COUNT(*) FROM repository_branches`

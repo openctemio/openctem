@@ -275,6 +275,11 @@ type Output struct {
 	ReportID string `json:"report_id"`
 	// KeptPackages is set by the CI upload path (cirun), never by Ingest.
 	KeptPackages KeptPackages `json:"-"`
+	// PackagesNotRecorded counts the packages of a sensor's report left out
+	// of a repository's package list; PackagesNote says how the list was
+	// treated when the report is not a scan of the known default branch.
+	PackagesNotRecorded int    `json:"packages_not_recorded,omitempty"`
+	PackagesNote        string `json:"packages_note,omitempty"`
 	// ReceiptID is the receipt the ingest was recorded on ("" when the
 	// receipt could not be written; the ingest itself stands).
 	ReceiptID string `json:"receipt_id,omitempty"`
