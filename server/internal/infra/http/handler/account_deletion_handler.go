@@ -8,7 +8,6 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/accountdeletion"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
-	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"

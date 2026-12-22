@@ -443,6 +443,16 @@ describe('OrganizationsHub redesign (R8)', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/me/memberships/t-1/leave'))
   })
 
+  it('gives focus back to the Leave button when the dialog is closed with Escape', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    await renderHub(options())
+    const leave = screen.getByRole('button', { name: 'Leave Example Org' })
+    await userEvent.click(leave)
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(leave).toHaveFocus())
+  })
+
   it('says why when the last owner cannot leave, and keeps the row', async () => {
     mocks.tenants.mockReturnValue([{ ...MEMBERSHIP, role: 'owner' as const }])
     post.mockRejectedValue(

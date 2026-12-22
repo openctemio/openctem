@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import Link from '@/components/link'
 import { Building2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -50,6 +50,8 @@ export function MembershipsCard({
   const [refusals, setRefusals] = useState<Record<string, MembershipRefusal>>({})
   const [, startTransition] = useTransition()
   const [toLeave, setToLeave] = useState<TenantMembership | null>(null)
+  // The button that opened the dialog: focus goes back to it when the dialog closes.
+  const leaveOpener = useRef<HTMLElement | null>(null)
   const [leaveError, setLeaveError] = useState<string | null>(null)
 
   // The account route: it works for an organization that cannot be opened
@@ -193,7 +195,8 @@ export function MembershipsCard({
                 <Button
                   variant="outline"
                   aria-label={t('account.orgs.leaveNamed', 'Leave {name}', { name: m.name })}
-                  onClick={() => {
+                  onClick={(e) => {
+                    leaveOpener.current = e.currentTarget
                     setLeaveError(null)
                     setToLeave(m)
                   }}
@@ -211,6 +214,8 @@ export function MembershipsCard({
           if (!o) {
             setToLeave(null)
             setLeaveError(null)
+            // After the dialog's own focus handling has run.
+            setTimeout(() => leaveOpener.current?.focus(), 0)
           }
         }}
         title={t('account.orgs.leaveTitle', 'Leave {name}?', { name: toLeave?.name ?? '' })}
