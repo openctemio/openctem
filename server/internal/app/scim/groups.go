@@ -31,7 +31,10 @@ type GroupMembershipReader interface {
 // to that person; without one, the audit entry names the SCIM token (see
 // audit.WithSCIMTokenActor). The entry is severity High either way.
 type RoleManager interface {
-	UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID) error
+	// leftGroup is the name of the directory group whose removal causes this
+	// change ("" when none does). It comes from the identity provider; the
+	// implementation cleans it before it reaches the audit entry.
+	UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID, leftGroup string) error
 }
 
 // AuditLogger writes tenant audit events (satisfied by *audit.AuditService).
@@ -51,8 +54,9 @@ var ErrOwnerRequiredForAdminMapping = fmt.Errorf(
 // user's tenant role: a group whose displayName (case-insensitive) is member
 // or viewer maps its members to that role, and any group can be mapped to a
 // role explicitly (SetRoleMappings). A user's effective role is the
-// highest-privilege role-group they belong to; when they belong to none, it
-// defaults to member.
+// highest-privilege role-group they belong to. When they belong to none, a
+// role the group they just left gave falls back to viewer; a role given by
+// hand stays.
 //
 // The admin role is under the owner's control:
 //   - only a mapping the owner configured can grant admin (a group named
@@ -100,7 +104,7 @@ func (s *GroupService) Create(ctx context.Context, tenantID shared.ID, in GroupI
 	if err := s.groups.Create(ctx, g); err != nil {
 		return nil, err
 	}
-	s.reconcileUsers(ctx, tenantID, in.MemberIDs, nil)
+	s.reconcileUsers(ctx, tenantID, in.MemberIDs, nil, nil)
 	return g, nil
 }
 
@@ -132,13 +136,15 @@ func (s *GroupService) Rename(ctx context.Context, tenantID, id shared.ID, displ
 	if err != nil {
 		return nil, err
 	}
+	before := existing.Members()
+	was := leaving(existing.DisplayName(), before)
 	if displayName == existing.DisplayName() {
 		return existing, nil
 	}
 	if err := s.groups.UpdateDisplayName(ctx, tenantID, id, displayName); err != nil {
 		return nil, err
 	}
-	s.reconcileUsers(ctx, tenantID, existing.Members(), nil)
+	s.reconcileUsers(ctx, tenantID, before, nil, was)
 	return s.groups.GetByID(ctx, tenantID, id)
 }
 
@@ -149,6 +155,8 @@ func (s *GroupService) Replace(ctx context.Context, tenantID, id shared.ID, in G
 	if err != nil {
 		return nil, err
 	}
+	before := existing.Members()
+	was := leaving(existing.DisplayName(), before)
 	if strings.TrimSpace(in.DisplayName) != "" && in.DisplayName != existing.DisplayName() {
 		if uerr := s.groups.UpdateDisplayName(ctx, tenantID, id, in.DisplayName); uerr != nil {
 			return nil, uerr
@@ -160,17 +168,19 @@ func (s *GroupService) Replace(ctx context.Context, tenantID, id shared.ID, in G
 	if err := s.groups.SetMembers(ctx, tenantID, id, in.MemberIDs); err != nil {
 		return nil, err
 	}
-	s.reconcileUsers(ctx, tenantID, union(existing.Members(), in.MemberIDs), nil)
+	s.reconcileUsers(ctx, tenantID, union(before, in.MemberIDs), nil, was)
 	return s.groups.GetByID(ctx, tenantID, id)
 }
 
 // PatchMembers applies incremental add/remove member operations (the common IdP
 // PATCH) and reconciles affected users' roles.
 func (s *GroupService) PatchMembers(ctx context.Context, tenantID, id shared.ID, add, remove []shared.ID) (*scimgroup.ScimGroup, error) {
-	if _, err := s.groups.GetByID(ctx, tenantID, id); err != nil {
+	existing, err := s.groups.GetByID(ctx, tenantID, id)
+	if err != nil {
 		return nil, err
 	}
-	add, err := s.tenantMembersOnly(ctx, tenantID, add)
+	was := leaving(existing.DisplayName(), existing.Members())
+	add, err = s.tenantMembersOnly(ctx, tenantID, add)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +194,7 @@ func (s *GroupService) PatchMembers(ctx context.Context, tenantID, id shared.ID,
 			return nil, err
 		}
 	}
-	s.reconcileUsers(ctx, tenantID, union(add, remove), nil)
+	s.reconcileUsers(ctx, tenantID, union(add, remove), nil, was)
 	return s.groups.GetByID(ctx, tenantID, id)
 }
 
@@ -195,13 +205,15 @@ func (s *GroupService) ReplaceMembers(ctx context.Context, tenantID, id shared.I
 	if err != nil {
 		return nil, err
 	}
+	before := existing.Members()
+	was := leaving(existing.DisplayName(), before)
 	if memberIDs, err = s.tenantMembersOnly(ctx, tenantID, memberIDs); err != nil {
 		return nil, err
 	}
 	if err := s.groups.SetMembers(ctx, tenantID, id, memberIDs); err != nil {
 		return nil, err
 	}
-	s.reconcileUsers(ctx, tenantID, union(existing.Members(), memberIDs), nil)
+	s.reconcileUsers(ctx, tenantID, union(before, memberIDs), nil, was)
 	return s.groups.GetByID(ctx, tenantID, id)
 }
 
@@ -235,26 +247,42 @@ func (s *GroupService) Delete(ctx context.Context, tenantID, id shared.ID) error
 	if err != nil {
 		return err
 	}
+	before := existing.Members()
+	was := leaving(existing.DisplayName(), before)
 	if err := s.groups.Delete(ctx, tenantID, id); err != nil {
 		return err
 	}
-	s.reconcileUsers(ctx, tenantID, existing.Members(), nil)
+	s.reconcileUsers(ctx, tenantID, before, nil, was)
 	return nil
 }
 
 // reconcileUsers recomputes + applies each user's effective role from their
 // current role-group memberships. Best-effort per user (logged, non-fatal) so
 // one bad user doesn't fail the whole group operation. actorID: see RoleManager.
-func (s *GroupService) reconcileUsers(ctx context.Context, tenantID shared.ID, userIDs []shared.ID, actorID *shared.ID) {
+// was names the group each person belonged to before the change (leaving).
+func (s *GroupService) reconcileUsers(ctx context.Context, tenantID shared.ID, userIDs []shared.ID, actorID *shared.ID, was map[shared.ID]string) {
 	for _, uid := range dedupe(userIDs) {
-		if err := s.reconcileUser(ctx, tenantID, uid, actorID); err != nil {
+		if err := s.reconcileUser(ctx, tenantID, uid, actorID, was[uid]); err != nil {
 			s.logger.Warn("scim group: role reconciliation failed",
 				"tenant_id", tenantID.String(), "user_id", uid.String(), "error", err)
 		}
 	}
 }
 
-func (s *GroupService) reconcileUser(ctx context.Context, tenantID, userID shared.ID, actorID *shared.ID) error {
+// leaving records, for the members a group had before a change, the group's
+// name at that time: the role that name gave is what a person who is in no
+// role group afterwards loses.
+func leaving(groupName string, members []shared.ID) map[shared.ID]string {
+	out := make(map[shared.ID]string, len(members))
+	for _, m := range members {
+		out[m] = groupName
+	}
+	return out
+}
+
+// reconcileUser applies the role userID's groups give. wasIn is the name of
+// the changed group when the person belonged to it before ("" otherwise).
+func (s *GroupService) reconcileUser(ctx context.Context, tenantID, userID shared.ID, actorID *shared.ID, wasIn string) error {
 	m, err := s.members.GetMembership(ctx, userID, tenantID)
 	if err != nil || m == nil {
 		// Not a tenant member → nothing to reconcile (the SCIM Users path owns
@@ -274,14 +302,23 @@ func (s *GroupService) reconcileUser(ctx context.Context, tenantID, userID share
 	}
 	desired := effectiveRole(names, mappings)
 	current := string(m.Role())
+	leftGroup := ""
 	if desired == "" {
-		// No role group: least privilege, nothing is raised. Only an
-		// administrator falls back (to member), so leaving the admin group
-		// still removes admin.
-		if current != string(tenantdom.RoleAdmin) {
+		// No role group left: nothing is raised. A person whose role came from
+		// the group they just left falls back to viewer, the role people join
+		// with, so leaving a group in the identity provider takes back what it
+		// gave. A role given by hand (it is not the one the group gives) stays.
+		// An administrator falls back to member at least.
+		lost, _ := resolveGroupRole(wasIn, mappings)
+		switch {
+		case lost == current:
+			desired = string(tenantdom.RoleViewer)
+			leftGroup = wasIn
+		case current == string(tenantdom.RoleAdmin):
+			desired = string(tenantdom.RoleMember)
+		default:
 			return nil
 		}
-		desired = string(tenantdom.RoleMember)
 	}
 	if current == desired {
 		return nil
@@ -296,7 +333,7 @@ func (s *GroupService) reconcileUser(ctx context.Context, tenantID, userID share
 			"tenant_id", tenantID.String(), "user_id", userID.String(), "would_be", desired)
 		return nil
 	}
-	return s.roles.UpdateMemberRole(ctx, tenantID, m.ID(), desired, actorID)
+	return s.roles.UpdateMemberRole(ctx, tenantID, m.ID(), desired, actorID, leftGroup)
 }
 
 // ownerManagesAdminsViaSCIM reports whether the owner configured at least one
@@ -397,7 +434,7 @@ func (s *GroupService) SetRoleMappings(ctx context.Context, tenantID shared.ID, 
 	for _, g := range groups {
 		affected = append(affected, g.Members()...)
 	}
-	s.reconcileUsers(ctx, tenantID, affected, &actorID)
+	s.reconcileUsers(ctx, tenantID, affected, &actorID, nil)
 	return nil
 }
 
@@ -458,8 +495,9 @@ func (s *GroupService) auditMappingChange(ctx context.Context, tenantID shared.I
 // per-tenant mapping (keyed by lowercased display name) takes precedence; groups
 // with no mapping fall back to a name-match default (member, viewer). The
 // highest-privilege match wins. No match returns "": the caller keeps the
-// current role (a group change never raises anyone by default) except that an
-// administrator falls back to member. Admin comes only from a mapping the
+// current role (a group change never raises anyone by default) except that a
+// role the group just left gave falls back to viewer, and an administrator
+// falls back to member at least. Admin comes only from a mapping the
 // owner configured.
 func effectiveRole(groupNames []string, mappings map[string]scimgroup.RoleMapping) string {
 	best := ""

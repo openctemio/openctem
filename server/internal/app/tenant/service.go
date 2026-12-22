@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // EmailJobEnqueuer builds the durable job that sends an invitation e-mail
@@ -940,6 +941,11 @@ func (s *TenantService) addMember(ctx context.Context, tenantID string, input Ad
 // UpdateMemberRoleInput represents the input for updating a member's role.
 type UpdateMemberRoleInput struct {
 	Role string `json:"role" validate:"required,oneof=admin member viewer"`
+	// LeftGroup names the directory group whose removal causes this change.
+	// Only the SCIM group service sets it (never read from a request); the
+	// audit entry of the change then names the group. It comes from the
+	// identity provider, so it is cleaned and bounded before use.
+	LeftGroup string `json:"-"`
 }
 
 // UpdateMemberRole updates a member's role.
@@ -1085,10 +1091,17 @@ func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID strin
 	if revokedSAKeys > 0 {
 		event = event.WithMetadata("revoked_service_account_keys", revokedSAKeys)
 	}
+	if grp := safetext.SingleLine(input.LeftGroup, maxLeftGroupRunes); grp != "" {
+		event = event.WithMetadata("scim_group_left", grp).
+			WithMessage(fmt.Sprintf("Member role changed from %s to %s after leaving the directory group %q", oldRole, input.Role, grp))
+	}
 	s.logAudit(ctx, actx, event)
 
 	return membership, nil
 }
+
+// maxLeftGroupRunes bounds the directory group name kept in an audit entry.
+const maxLeftGroupRunes = 100
 
 // SuspendMember suspends a member's access to a tenant. The membership
 // row stays in the database (preserving audit trail, ownership

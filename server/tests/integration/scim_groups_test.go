@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,12 +24,12 @@ import (
 // scim.RoleManager for the SCIM group → role mapping, exactly as the server's
 // scimMembershipAdapter does: as the actor when there is one, else as SCIM
 // provisioning.
-func (a scimMemberMgr) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID) error {
+func (a scimMemberMgr) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID, leftGroup string) error {
 	actx := auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: "scim-provisioning"}
 	if actorID != nil {
 		actx = auditapp.AuditContext{TenantID: tenantID.String(), ActorID: actorID.String()}
 	}
-	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenant.UpdateMemberRoleInput{Role: role}, actx)
+	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenant.UpdateMemberRoleInput{Role: role, LeftGroup: leftGroup}, actx)
 	return err
 }
 
@@ -418,5 +419,114 @@ func TestSCIMGroups_ListPage_RealDB(t *testing.T) {
 	}
 	if _, total, _ = repo.ListPage(ctx, tenantID, scimgroup.ListFilter{}, 0, 0); total != 5 {
 		t.Fatalf("count only: %d", total)
+	}
+}
+
+// Leaving the group that gave a role lowers the person to viewer and the ONE
+// audit entry of that change names the group, the old role and the new role.
+// A role change that no group left caused carries no group.
+func TestSCIMGroups_LeavingGroupAuditNamesGroup_RealDB(t *testing.T) {
+	sqlDB := setupTestDB(t)
+	db := &postgres.DB{DB: sqlDB}
+	log := logger.NewNop()
+	ctx := context.Background()
+
+	tenantID := createTestTenant(t, sqlDB, "scimleft")
+	t.Cleanup(func() {
+		_, _ = sqlDB.Exec(`DELETE FROM audit_log_chain WHERE tenant_id = $1`, tenantID.String())
+		_, _ = sqlDB.Exec(`DELETE FROM audit_logs WHERE tenant_id = $1`, tenantID.String())
+		cleanupTestData(sqlDB, tenantID)
+	})
+
+	tenantRepo := postgres.NewTenantRepository(db)
+	auditSvc := auditapp.NewAuditService(postgres.NewAuditRepository(db), log)
+	tenantSvc := tenant.NewTenantService(tenantRepo, log, tenant.WithTenantAuditService(auditSvc))
+	groupSvc := scim.NewGroupService(postgres.NewScimGroupRepository(db), tenantRepo, scimMemberMgr{svc: tenantSvc}, log)
+	groupSvc.SetAuditService(auditSvc)
+
+	owner := scimTestOwner(t, sqlDB, tenantID, "owner")
+	person := scimTestOwner(t, sqlDB, tenantID, "viewer")
+	other := scimTestOwner(t, sqlDB, tenantID, "member")
+
+	// The group name comes from the identity provider: a control character
+	// and a very long tail must not reach the audit entry as they are.
+	name := "Analysts\u202e\u200b" + strings.Repeat("x", 200)
+	if err := groupSvc.SetRoleMappings(ctx, tenantID, map[string]string{name: "member"}, auditapp.AuditContext{ActorID: owner.String()}); err != nil {
+		t.Fatalf("map group: %v", err)
+	}
+	g, err := groupSvc.Create(ctx, tenantID, scim.GroupInput{DisplayName: name, MemberIDs: []shared.ID{person}})
+	if err != nil {
+		t.Fatalf("create group: %v", err)
+	}
+	if _, err := groupSvc.PatchMembers(ctx, tenantID, g.ID(), nil, []shared.ID{person}); err != nil {
+		t.Fatalf("leave group: %v", err)
+	}
+	m, err := tenantRepo.GetMembership(ctx, person, tenantID)
+	if err != nil || m.Role() != tenantdom.RoleViewer {
+		t.Fatalf("role after leaving = %v (%v), want viewer", m, err)
+	}
+
+	type row struct{ message, changes, meta string }
+	rowsFor := func(membershipID string) []row {
+		t.Helper()
+		rs, qerr := sqlDB.QueryContext(ctx, `SELECT COALESCE(message,''), COALESCE(changes::text,''), COALESCE(metadata::text,'')
+			FROM audit_logs WHERE tenant_id = $1 AND action = 'member.role_changed' AND resource_id = $2 ORDER BY logged_at`,
+			tenantID.String(), membershipID)
+		if qerr != nil {
+			t.Fatal(qerr)
+		}
+		defer rs.Close()
+		var out []row
+		for rs.Next() {
+			var r row
+			if serr := rs.Scan(&r.message, &r.changes, &r.meta); serr != nil {
+				t.Fatal(serr)
+			}
+			out = append(out, r)
+		}
+		return out
+	}
+
+	got := rowsFor(m.ID().String())
+	// Joining the group raised viewer to member (no group); leaving lowered it.
+	if len(got) != 2 {
+		t.Fatalf("role_changed entries = %d (%+v), want 2: the join and the leave, one entry each", len(got), got)
+	}
+	join, leave := got[0], got[1]
+	if strings.Contains(join.meta, "scim_group_left") {
+		t.Errorf("the join entry carries a group: %s", join.meta)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal([]byte(leave.meta), &meta); err != nil {
+		t.Fatalf("metadata: %v", err)
+	}
+	grp, _ := meta["scim_group_left"].(string)
+	if !strings.HasPrefix(grp, "Analysts") || strings.ContainsAny(grp, "\u202e\u200b") || len([]rune(grp)) > 100 {
+		t.Errorf("scim_group_left = %q, want the cleaned and bounded group name", grp)
+	}
+	for _, want := range []string{"member", "viewer"} {
+		if !strings.Contains(leave.changes, want) {
+			t.Errorf("changes %s lack the role %q", leave.changes, want)
+		}
+	}
+	if !strings.Contains(leave.message, "member") || !strings.Contains(leave.message, "viewer") || !strings.Contains(leave.message, "Analysts") {
+		t.Errorf("message %q lacks the roles or the group", leave.message)
+	}
+
+	// A change not caused by leaving a group carries no group.
+	om, err := tenantRepo.GetMembership(ctx, other, tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenantSvc.UpdateMemberRole(ctx, om.ID().String(), tenant.UpdateMemberRoleInput{Role: "viewer"},
+		auditapp.AuditContext{TenantID: tenantID.String(), ActorID: owner.String()}); err != nil {
+		t.Fatalf("manual role change: %v", err)
+	}
+	manual := rowsFor(om.ID().String())
+	if len(manual) != 1 {
+		t.Fatalf("manual change entries = %d, want 1", len(manual))
+	}
+	if strings.Contains(manual[0].meta, "scim_group_left") || strings.Contains(manual[0].message, "directory group") {
+		t.Errorf("a manual role change names a group: %+v", manual[0])
 	}
 }

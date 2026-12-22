@@ -1224,13 +1224,13 @@ func (a scimMembershipAdapter) OffboardMember(ctx context.Context, tenantID, mem
 // person, so the owner-only rule for changing an administrator applies and
 // the audit entry names them. Without one (an identity-provider push) it runs
 // as SCIM provisioning and the audit entry carries the SCIM token from the
-// request context.
-func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID) error {
+// request context. leftGroup, when set, is named in that one entry.
+func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID, leftGroup string) error {
 	actx := scimAuditContext(tenantID)
 	if actorID != nil {
 		actx = audit.AuditContext{TenantID: tenantID.String(), ActorID: actorID.String()}
 	}
-	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role}, actx)
+	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role, LeftGroup: leftGroup}, actx)
 	return err
 }
 

@@ -171,6 +171,7 @@ type roleCall struct {
 	membershipID shared.ID
 	role         string
 	actor        *shared.ID
+	leftGroup    string
 }
 
 // roleRecorder applies role changes to the member store and records them.
@@ -179,8 +180,8 @@ type roleRecorder struct {
 	calls   []roleCall
 }
 
-func (r *roleRecorder) UpdateMemberRole(_ context.Context, _, membershipID shared.ID, role string, actorID *shared.ID) error {
-	r.calls = append(r.calls, roleCall{membershipID: membershipID, role: role, actor: actorID})
+func (r *roleRecorder) UpdateMemberRole(_ context.Context, _, membershipID shared.ID, role string, actorID *shared.ID, leftGroup string) error {
+	r.calls = append(r.calls, roleCall{membershipID: membershipID, role: role, actor: actorID, leftGroup: leftGroup})
 	mem := r.members.find(membershipID)
 	if mem == nil {
 		return shared.ErrNotFound
@@ -409,8 +410,8 @@ func TestReconcile_AdminRoleNeedsOwnerConfiguredMapping(t *testing.T) {
 		if _, err := f.svc.PatchMembers(context.Background(), f.tenant, g.ID(), nil, []shared.ID{u}); err != nil {
 			t.Fatal(err)
 		}
-		if f.roleOf(u) != tenantdom.RoleMember {
-			t.Errorf("after leaving it: %s, want member", f.roleOf(u))
+		if f.roleOf(u) != tenantdom.RoleViewer {
+			t.Errorf("after leaving it: %s, want viewer", f.roleOf(u))
 		}
 		for _, c := range f.roles.calls {
 			if c.actor != nil {
@@ -436,5 +437,187 @@ func TestReconcile_NoRoleGroupNeverRaises(t *testing.T) {
 	f.group("Engineering", u)
 	if f.roleOf(u) != tenantdom.RoleViewer || len(f.roles.calls) != 0 {
 		t.Errorf("role %s calls %+v, want the viewer left alone", f.roleOf(u), f.roles.calls)
+	}
+}
+
+// Leaving the group that gave a role takes the role back; a role the group did
+// not give, and a role another group still gives, stay.
+func TestReconcile_LeavingARoleGroupFallsBackToViewer(t *testing.T) {
+	ctx := context.Background()
+	leave := map[string]func(f *groupFixture, g *scimgroup.ScimGroup, u shared.ID) error{
+		"patch remove": func(f *groupFixture, g *scimgroup.ScimGroup, u shared.ID) error {
+			_, err := f.svc.PatchMembers(ctx, f.tenant, g.ID(), nil, []shared.ID{u})
+			return err
+		},
+		"replace members": func(f *groupFixture, g *scimgroup.ScimGroup, _ shared.ID) error {
+			_, err := f.svc.ReplaceMembers(ctx, f.tenant, g.ID(), nil)
+			return err
+		},
+		"put without the member": func(f *groupFixture, g *scimgroup.ScimGroup, _ shared.ID) error {
+			_, err := f.svc.Replace(ctx, f.tenant, g.ID(), GroupInput{DisplayName: g.DisplayName()})
+			return err
+		},
+		"group deleted": func(f *groupFixture, g *scimgroup.ScimGroup, _ shared.ID) error {
+			return f.svc.Delete(ctx, f.tenant, g.ID())
+		},
+		"group renamed": func(f *groupFixture, g *scimgroup.ScimGroup, _ shared.ID) error {
+			_, err := f.svc.Rename(ctx, f.tenant, g.ID(), "Engineering")
+			return err
+		},
+	}
+	for name, do := range leave {
+		t.Run(name, func(t *testing.T) {
+			f := newGroupFixture(t)
+			f.repo.mappings["analysts"] = scimgroup.RoleMapping{Role: "member"}
+			u := f.member(tenantdom.RoleViewer)
+			g := f.group("Analysts", u)
+			if f.roleOf(u) != tenantdom.RoleMember {
+				t.Fatalf("after joining: %s, want member", f.roleOf(u))
+			}
+			if err := do(f, g, u); err != nil {
+				t.Fatal(err)
+			}
+			if f.roleOf(u) != tenantdom.RoleViewer {
+				t.Errorf("after leaving: %s, want viewer", f.roleOf(u))
+			}
+		})
+	}
+
+	t.Run("another role group keeps the role", func(t *testing.T) {
+		f := newGroupFixture(t)
+		u := f.member(tenantdom.RoleViewer)
+		g := f.group("member", u)
+		f.repo.mappings["analysts"] = scimgroup.RoleMapping{Role: "member"}
+		f.group("Analysts", u)
+		if err := f.svc.Delete(ctx, f.tenant, g.ID()); err != nil {
+			t.Fatal(err)
+		}
+		if f.roleOf(u) != tenantdom.RoleMember {
+			t.Errorf("role %s, want member (the other group)", f.roleOf(u))
+		}
+	})
+
+	t.Run("a role given by hand stays when an unmapped group is left", func(t *testing.T) {
+		f := newGroupFixture(t)
+		u := f.member(tenantdom.RoleMember)
+		g := f.group("Engineering", u)
+		if err := f.svc.Delete(ctx, f.tenant, g.ID()); err != nil {
+			t.Fatal(err)
+		}
+		if f.roleOf(u) != tenantdom.RoleMember || len(f.roles.calls) != 0 {
+			t.Errorf("role %s calls %+v, want the member left alone", f.roleOf(u), f.roles.calls)
+		}
+	})
+
+	t.Run("a hand-appointed admin leaving a member group stays admin", func(t *testing.T) {
+		f := newGroupFixture(t)
+		u := f.member(tenantdom.RoleAdmin)
+		g := f.group("member", u)
+		if err := f.svc.Delete(ctx, f.tenant, g.ID()); err != nil {
+			t.Fatal(err)
+		}
+		if f.roleOf(u) != tenantdom.RoleAdmin {
+			t.Errorf("role %s, want admin", f.roleOf(u))
+		}
+	})
+}
+
+// The group a person left is passed on only when leaving it is what lowers
+// the role; any other change carries none.
+func TestReconcile_LeftGroupIsPassedOnlyWhenItCausedTheChange(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("leaving the group that gave the role names it", func(t *testing.T) {
+		f := newGroupFixture(t)
+		f.repo.mappings["analysts"] = scimgroup.RoleMapping{Role: "member"}
+		u := f.member(tenantdom.RoleViewer)
+		g := f.group("Analysts", u)
+		if _, err := f.svc.PatchMembers(ctx, f.tenant, g.ID(), nil, []shared.ID{u}); err != nil {
+			t.Fatal(err)
+		}
+		last := f.roles.calls[len(f.roles.calls)-1]
+		if last.role != "viewer" || last.leftGroup != "Analysts" {
+			t.Errorf("call = %+v, want viewer with the group Analysts", last)
+		}
+	})
+
+	t.Run("joining a group names none", func(t *testing.T) {
+		f := newGroupFixture(t)
+		f.repo.mappings["analysts"] = scimgroup.RoleMapping{Role: "member"}
+		u := f.member(tenantdom.RoleViewer)
+		f.group("Analysts", u)
+		for _, c := range f.roles.calls {
+			if c.leftGroup != "" {
+				t.Errorf("a join carried the group %q", c.leftGroup)
+			}
+		}
+	})
+
+	t.Run("an administrator lowered to member by a different rule names none", func(t *testing.T) {
+		f := newGroupFixture(t)
+		owner := f.member(tenantdom.RoleOwner)
+		if err := f.setMappings(owner, map[string]string{"IT-Admins": "admin"}); err != nil {
+			t.Fatal(err)
+		}
+		u := f.member(tenantdom.RoleAdmin)
+		g := f.group("Engineering", u) // unmapped group: not the one that gave admin
+		f.roles.calls = nil
+		if err := f.svc.Delete(ctx, f.tenant, g.ID()); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range f.roles.calls {
+			if c.leftGroup != "" {
+				t.Errorf("call %+v named a group that gave no role", c)
+			}
+		}
+	})
+}
+
+// Leaving a group never lowers an owner, not even the only owner of the
+// organization and not when a group mapped to the role they hold is left.
+func TestReconcile_OwnerIsNeverLoweredByLeavingAGroup(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		group   string
+		mapping string
+	}{
+		{"group named like their role", "owner", ""},
+		{"group mapped to admin", "Org-Admins", "admin"},
+		{"group mapped to member", "Everyone", "member"},
+		{"group mapped to viewer", "Readers", "viewer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newGroupFixture(t)
+			only := f.member(tenantdom.RoleOwner) // the organization's only owner
+			if tc.mapping != "" {
+				f.repo.mappings[strings.ToLower(tc.group)] = scimgroup.RoleMapping{Role: tc.mapping, ConfiguredByOwner: true}
+			}
+			g := f.group(tc.group, only)
+			steps := map[string]func() error{
+				"patch remove": func() error {
+					_, err := f.svc.PatchMembers(ctx, f.tenant, g.ID(), nil, []shared.ID{only})
+					return err
+				},
+				"replace members": func() error {
+					_, err := f.svc.ReplaceMembers(ctx, f.tenant, g.ID(), nil)
+					return err
+				},
+				"rename": func() error {
+					_, err := f.svc.Rename(ctx, f.tenant, g.ID(), "Other")
+					return err
+				},
+				"delete": func() error { return f.svc.Delete(ctx, f.tenant, g.ID()) },
+			}
+			for name, do := range steps {
+				if err := do(); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if f.roleOf(only) != tenantdom.RoleOwner || len(f.roles.calls) != 0 {
+					t.Fatalf("%s: role %s, calls %+v: the owner must stay and no role change may be asked", name, f.roleOf(only), f.roles.calls)
+				}
+				g = f.group(tc.group, only) // back in a group for the next way out
+			}
+		})
 	}
 }

@@ -70,8 +70,19 @@ Azure AD member-op styles.
 > for an administrator). The same list is `GET`/`PUT
 > /api/v1/scim-tokens/group-mappings` with
 > `{"mappings":{"Acme-OpenCTEM-Admins":"admin"}}`. Without a mapped group nothing
-> is raised (people stay `viewer`); only an administrator who leaves the admin
-> group falls back to `member`.
+> is raised (people stay `viewer`). A person who leaves the group that gave
+> their role (removed from it, or the group is deleted or renamed), and is in
+> no other role group, falls back to `viewer`; a role given by hand stays.
+> An administrator who leaves the group mapped to `admin` (and is in no other
+> role group) becomes `viewer`, not `member`. The audit entry of that role
+> change (`member.role_changed`, one entry, with the old and the new role) also
+> names the group that was left in its metadata (`scim_group_left`) and in its
+> message. The name comes from the identity provider, so it is cleaned and cut
+> to 100 characters. A role change that no group departure caused names no
+> group.
+> Deleting a role group in the directory, or renaming it to a name that gives no
+> role, lowers everybody in it who is in no other role group: each of them falls
+> back to `viewer` and gets their own audit entry.
 
 ## Troubleshooting
 
