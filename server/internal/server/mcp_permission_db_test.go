@@ -73,6 +73,12 @@ func TestMCP_AssetToolsNeedTheFindingsPermissionForFindings(t *testing.T) {
 	if out := get(r.assetIn, "assets:read"); strings.Contains(out, r.findingIn) || !strings.Contains(out, "permission_denied") {
 		t.Errorf("get_asset shows findings without findings:read")
 	}
+	// The section says it is not readable: an empty list or a zero would read
+	// as "no findings". The rest of the asset is there.
+	out := get(r.assetIn, "assets:read")
+	if !strings.Contains(out, "no access") || strings.Contains(out, `\"open\":`) || strings.Contains(out, `\"top\":`) || !strings.Contains(out, `\"overview\":`) {
+		t.Errorf("the refused section does not say so: %.900s", out)
+	}
 	if out := r.tool("search_assets", map[string]any{"cve": r.cve}, "assets:read"); strings.Contains(out, r.assetIn) {
 		t.Errorf("search_assets answers which assets have a CVE without findings:read: %.600s", out)
 	}
@@ -101,9 +107,32 @@ func TestMCP_CampaignPromptsNeedTheFindingsPermission(t *testing.T) {
 			t.Errorf("%s shows campaign findings without pentest:findings:read (title %v, description %v)", name,
 				strings.Contains(out, "pentest-title"), strings.Contains(out, "pentest-description"))
 		}
+		// Refused as a whole, in words, never a summary with nothing in it.
+		for _, one := range []string{"pentest:campaigns:read", "pentest:findings:read"} {
+			if out := prompt(one); strings.Contains(out, "CONTEXT DATA") || !strings.Contains(out, "permission") {
+				t.Errorf("%s with %s only: %.600s", name, one, out)
+			}
+		}
 		if out := prompt("pentest:campaigns:read", "pentest:findings:read"); !strings.Contains(out, "pentest-title") {
 			t.Errorf("%s lost its findings: %.600s", name, out)
 		}
+	}
+}
+
+func TestMCP_FindingWriteupNeedsTheTemplatesPermissionForTheTemplate(t *testing.T) {
+	r := newMCPPermRig(t)
+	r.exec(`UPDATE findings SET metadata = '{"owasp_category":"A01"}' WHERE id = $1`, r.pentest)
+	r.exec(`INSERT INTO pentest_finding_templates (id, tenant_id, name, owasp_category, severity, category, cwe_id, description, business_impact, technical_impact, remediation)
+		VALUES ($1, $2, 'house-template', 'A01', 'high', 'web', '', '', '', '', '')`,
+		r.uid(), r.tenantA.String())
+	prompt := func(perms ...string) string {
+		return r.rpc("prompts/get", map[string]any{"name": "finding_writeup", "arguments": map[string]string{"finding_id": r.pentest}}, perms...)
+	}
+	if out := prompt("pentest:findings:read"); strings.Contains(out, "house-template") || !strings.Contains(out, "no access") || !strings.Contains(out, "pentest-title") {
+		t.Errorf("without the templates permission: %.1500s", out)
+	}
+	if out := prompt("pentest:findings:read", "pentest:templates:read"); !strings.Contains(out, "house-template") || strings.Contains(out, "no access") {
+		t.Errorf("with it: %.1500s", out)
 	}
 }
 

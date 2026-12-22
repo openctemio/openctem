@@ -285,7 +285,15 @@ type getAssetArgs struct {
 // mcpSectionError is a section the caller may not read or that failed: the
 // rest of the asset is still returned.
 type mcpSectionError struct {
-	Error string `json:"error"`
+	Error   string `json:"error"`
+	Message string `json:"message,omitempty"`
+}
+
+// noAccessSection stands in for a part of an answer the caller may not read.
+// It says so in words, so the part never reads as empty.
+func noAccessSection(what string, perm permission.Permission) mcpSectionError {
+	return mcpSectionError{Error: mcpErrPermissionDenied, Message: "no access: this connection may not read " + what +
+		" (" + string(perm) + "). It does not mean there are none."}
 }
 
 func (h *MCPHandler) toolGetAsset(ctx context.Context, tenantID string, raw json.RawMessage) (any, error) {
@@ -426,7 +434,7 @@ func (h *MCPHandler) resolveAssetRef(ctx context.Context, tenantID, id, name str
 func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID string) any {
 	// The findings list's own permission, as on the asset page.
 	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
-		return mcpSectionError{Error: mcpErrPermissionDenied}
+		return noAccessSection("findings", permission.FindingsRead)
 	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
