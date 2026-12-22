@@ -163,6 +163,7 @@ func (s *TenantService) offboardMember(ctx context.Context, membershipID string,
 		WithMetadata("user_id", userID).
 		WithMetadata("revoked_keys", result.RevokedKeys).
 		WithMetadata("revoked_service_account_keys", result.RevokedServiceAccountKeys).
+		WithMetadata("ended_connections", result.EndedConnections).
 		WithMetadata("removed_groups", result.RemovedGroups).
 		WithMetadata("removed_grants", result.RemovedGrants).
 		WithMetadata("removed_campaigns", result.RemovedCampaigns).
@@ -456,7 +457,7 @@ var ErrLeaveNeedsReassignment = fmt.Errorf("%w: you still own work in this organ
 
 // LeaveOrganization lets a member leave the organization of their own
 // credential (docs/rfcs/RFC-104): the same offboarding an administrator
-// runs (keys revoked, groups, grants and roles stripped, a tombstone kept),
+// runs (keys revoked, connected applications ended, groups, grants and roles stripped, a tombstone kept),
 // started by the person. An owner may leave only while another active owner
 // remains; a member who still owns assignable work is told to ask an
 // administrator (nothing is reassigned without one).
@@ -512,7 +513,8 @@ func (s *TenantService) LeaveOrganization(ctx context.Context, tenantID, userID 
 		WithMessage("Member left the organization").
 		WithMetadata("user_id", userID.String()).
 		WithMetadata("revoked_keys", result.RevokedKeys).
-		WithMetadata("revoked_service_account_keys", result.RevokedServiceAccountKeys))
+		WithMetadata("revoked_service_account_keys", result.RevokedServiceAccountKeys).
+		WithMetadata("ended_connections", result.EndedConnections))
 	s.notifyAdminsMsg(ctx, tenantID, notificationdom.Msg("member.left", "member", actx.ActorEmail), "A member left the organization",
 		fmt.Sprintf("%s left the organization.", actx.ActorEmail), notificationdom.SeverityInfo)
 	return nil
