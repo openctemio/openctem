@@ -1,5 +1,9 @@
 // Tests for scripts/check-copy.mjs: each rule, and the strings it must leave alone.
-import { describe, expect, it } from 'vitest'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   checkValue,
   checkValueV2,
@@ -195,5 +199,91 @@ describe('copy debt ratchet', () => {
     )
     expect(up).toEqual(['a length: 1 -> 2', 'b please: 0 -> 1'])
     expect(down).toEqual(['a sentences: 2 -> 1'])
+  })
+})
+
+// A pull request answers for what it raises, not for what develop already has.
+describe('copy debt of a pull request', () => {
+  const script = resolve('scripts/check-copy.mjs')
+  const LONG = 'One two three four five six seven' // over the title budget of 6 words
+  let repo = ''
+  afterEach(() => rmSync(repo, { recursive: true, force: true }))
+
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: repo,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+  const commit = (en, debt) => {
+    const write = (file, value) => {
+      const path = join(repo, 'web', file)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, JSON.stringify(value))
+    }
+    write('src/lib/i18n/dictionaries/en/a.json', en)
+    write('src/lib/i18n/dictionaries/vi/a.json', {})
+    write('scripts/copy-debt.json', debt)
+    git('add', '.')
+    git('commit', '-q', '--no-verify', '-m', 'x')
+  }
+  /** Runs the gate on a branch: develop's strings and debt, then the pull request's. */
+  const gate = (develop, pr) => {
+    repo = mkdtempSync(join(tmpdir(), 'check-copy-'))
+    git('init', '-q', '-b', 'develop')
+    commit(...develop)
+    git('checkout', '-q', '-b', 'pr')
+    commit(...pr)
+    const run = spawnSync(process.execPath, [script, 'develop'], {
+      cwd: join(repo, 'web'),
+      encoding: 'utf8',
+    })
+    return { code: run.status, out: run.stdout }
+  }
+
+  it('fails on a rise the pull request makes', () => {
+    const { code, out } = gate([{ 'a.x': 'Fine' }, {}], [{ 'a.x': 'Fine', 'a.title': LONG }, {}])
+    expect(code).toBe(1)
+    expect(out).toContain('this change raises the copy debt')
+    expect(out).toContain('a length: 0 -> 1')
+  })
+
+  it('fails when a changed title makes an unchanged description repeat it', () => {
+    // The string that breaks the rule is not one the pull request touched.
+    const { code, out } = gate(
+      [{ 'a.title': 'Reports', 'a.description': 'Manage your sensors' }, {}],
+      [{ 'a.title': 'Sensors', 'a.description': 'Manage your sensors' }, {}]
+    )
+    expect(code).toBe(1)
+    expect(out).toContain('a restates: 0 -> 1')
+  })
+
+  it('fails when the pull request raises the recorded number to cover its own rise', () => {
+    const { code } = gate(
+      [{ 'a.title': 'Reports', 'a.description': 'Manage your sensors' }, {}],
+      [{ 'a.title': 'Sensors', 'a.description': 'Manage your sensors' }, { a: { restates: 1 } }]
+    )
+    expect(code).toBe(1)
+  })
+
+  it('only notes a rise develop already has', () => {
+    const { code, out } = gate([{ 'a.title': LONG }, {}], [{ 'a.title': LONG, 'a.x': 'Fine' }, {}])
+    expect(code).toBe(0)
+    expect(out).toContain('note: develop is over the recorded copy debt')
+    expect(out).toContain('a length: 0 -> 1')
+  })
+
+  it('fails on its own rise on top of one develop has, and names only its own', () => {
+    const { code, out } = gate(
+      [{ 'a.title': LONG }, {}],
+      [{ 'a.title': LONG, 'a.b.title': LONG }, {}]
+    )
+    expect(code).toBe(1)
+    expect(out).toContain('a length: 1 -> 2')
+  })
+
+  it('passes when nothing rises', () => {
+    const { code, out } = gate([{ 'a.x': 'Fine' }, {}], [{ 'a.x': 'Fine too' }, {}])
+    expect(code).toBe(0)
+    expect(out).not.toContain('note:')
   })
 })
