@@ -59,6 +59,7 @@ import (
 	explorationapp "github.com/openctemio/openctem/server/internal/app/exploration"
 	"github.com/openctemio/openctem/server/internal/app/findingimport"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/app/jira"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/controller"
@@ -504,6 +505,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if repos.ConnectionStatus != nil {
+			ticketMappingHandler.SetConnectionStatus(jira.NewStatusService(repos.ConnectionStatus, svc.JiraSync))
+		}
 		if repos.TicketingSyncSettings != nil && repos.JiraChanges != nil {
 			ticketMappingHandler.SetTicketSync(repos.TicketingSyncSettings, repos.JiraChanges)
 		}

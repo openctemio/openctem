@@ -355,6 +355,13 @@ func registerIntegrationRoutes(
 			r.PUT("/ticket-routes", ticketMapping.PutTicketRoutes, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		}
 
+		// Whether each Jira connection works (static path; must be before
+		// /{id} routes). The organization-wide count in it is left out for a
+		// caller without integrations:manage.
+		if ticketMapping.HasConnectionStatus() {
+			r.GET("/ticketing-status", ticketMapping.ListTicketingStatus, middleware.Require(permission.IntegrationsRead))
+		}
+
 		// Ticket field and status mapping profiles (static paths; must be
 		// before /{id} routes). Reading is integrations:read; every change is
 		// integrations:manage, and publishing also needs a fresh step-up. A
@@ -489,6 +496,9 @@ func registerIntegrationRoutes(
 		// Whether findings follow their tickets on this connection, and how
 		// changes arrive from Jira. Turning it on lets ticket moves change
 		// findings, so saving needs a recent sign-in.
+		if ticketMapping.HasConnectionStatus() {
+			r.GET("/{id}/ticketing-status", ticketMapping.GetTicketingStatus, middleware.Require(permission.IntegrationsRead))
+		}
 		if ticketMapping.HasTicketSync() {
 			r.GET("/{id}/ticket-sync", ticketMapping.GetTicketSync, middleware.Require(permission.IntegrationsManage))
 			r.PUT("/{id}/ticket-sync", ticketMapping.PutTicketSync, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())

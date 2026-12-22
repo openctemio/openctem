@@ -125,6 +125,7 @@ type Repositories struct {
 	ImportMapping             *postgres.ImportMappingRepository
 	TicketCreatePolicy        *postgres.TicketCreatePolicyRepository
 	TicketingSyncSettings     *postgres.TicketingSyncSettingsRepository
+	ConnectionStatus          *postgres.ConnectionStatusRepository
 	JiraChanges               *postgres.JiraChangeRepository
 	TicketRoute               *postgres.TicketRouteRepository
 	FindingRemediationKey     *postgres.FindingRemediationKeyRepository
@@ -544,6 +545,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		ImportMapping:             postgres.NewImportMappingRepository(db),
 		TicketCreatePolicy:        postgres.NewTicketCreatePolicyRepository(db),
 		TicketingSyncSettings:     postgres.NewTicketingSyncSettingsRepository(db),
+		ConnectionStatus:          postgres.NewConnectionStatusRepository(db),
 		JiraChanges:               postgres.NewJiraChangeRepository(db),
 		TicketRoute:               postgres.NewTicketRouteRepository(db),
 		FindingRemediationKey:     postgres.NewFindingRemediationKeyRepository(db),
