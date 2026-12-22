@@ -17,24 +17,52 @@ import (
 )
 
 // ticketIssues is one row per tracker issue (integration and key) of the
-// tenant that a finding in scope or a task got since the window start (an
-// own link, any state: an issue deleted later was still created). A finding
-// link counts only when its finding passes the dashboard's finding rules
-// (findingWhere: no branch-only finding, none on a deleted or program-only
-// asset, the campaign rule), so a hidden finding adds nothing. b holds those
-// rules over alias f; since is the bound window start.
+// tenant made since the window start (an own link, any state: an issue
+// deleted later was still made), with findings: how many findings it
+// carries. Only findings that pass the dashboard's finding rules count
+// (findingWhere: the caller's data scope, the pentest member rule, no
+// branch-only finding, none on a deleted or program-only asset): a finding
+// issue counts its visible finding links, a task issue the task's visible
+// current members. An issue with no visible finding is left out, so a hidden
+// finding adds no issue and no size. b holds those rules over alias f; since
+// is the bound window start.
 func ticketIssues(b *whereBuilder, since string) string {
+	// visible is computed once (one pass over the tenant's findings) and
+	// probed by hash: per-link and per-member checks were three times
+	// slower on a large tenant.
 	return `
-	WITH issues AS (
-		SELECT tl.integration_id, tl.external_key,
-			(array_agg(tl.task_id ORDER BY tl.created_at) FILTER (WHERE tl.task_id IS NOT NULL))[1] AS task_id,
-			(array_agg(tl.finding_id ORDER BY tl.created_at) FILTER (WHERE tl.finding_id IS NOT NULL))[1] AS finding_id,
-			COUNT(DISTINCT tl.finding_id) AS finding_links
+	WITH visible AS MATERIALIZED (
+		SELECT f.id FROM findings f WHERE ` + b.sql() + `
+	),
+	linked AS (
+		SELECT tl.integration_id, tl.external_key, tl.task_id, tl.finding_id, tl.created_at,
+			tl.finding_id IS NOT NULL AND tl.finding_id IN (SELECT id FROM visible) AS seen
 		FROM ticket_links tl
 		WHERE tl.tenant_id = $1 AND tl.role = 'own' AND tl.created_at >= ` + since + `
-		  AND (tl.task_id IS NOT NULL OR (tl.finding_id IS NOT NULL AND EXISTS (
-			SELECT 1 FROM findings f WHERE f.id = tl.finding_id AND ` + b.sql() + `)))
-		GROUP BY tl.integration_id, tl.external_key
+		  AND (tl.task_id IS NOT NULL OR tl.finding_id IS NOT NULL)
+	),
+	grouped AS (
+		SELECT l.integration_id, l.external_key,
+			(array_agg(l.task_id ORDER BY l.created_at) FILTER (WHERE l.task_id IS NOT NULL))[1] AS task_id,
+			(array_agg(l.finding_id ORDER BY l.created_at) FILTER (WHERE l.seen))[1] AS finding_id,
+			COUNT(DISTINCT l.finding_id) FILTER (WHERE l.seen) AS finding_links
+		FROM linked l
+		GROUP BY l.integration_id, l.external_key
+	),
+	task_sizes AS (
+		SELECT tm.task_id, COUNT(*) AS n
+		FROM remediation_task_members tm
+		JOIN visible v ON v.id = tm.finding_id
+		WHERE tm.tenant_id = $1 AND tm.left_at IS NULL
+		  AND tm.task_id IN (SELECT g.task_id FROM grouped g WHERE g.task_id IS NOT NULL)
+		GROUP BY tm.task_id
+	),
+	issues AS (
+		SELECT * FROM (
+			SELECT g.*, CASE WHEN g.task_id IS NOT NULL THEN COALESCE(ts.n, 0) ELSE g.finding_links END AS findings
+			FROM grouped g
+			LEFT JOIN task_sizes ts ON ts.task_id = g.task_id
+		) sized WHERE sized.findings > 0
 	)`
 }
 
@@ -96,19 +124,13 @@ func (r *DashboardWidgetRepository) TicketNoise(ctx context.Context, scope dashb
 	b := findingWhere(scope)
 	since := b.arg(from.UTC())
 
-	// Findings per issue: the finding links of the issue, or the task's
-	// current members.
+	// Findings per issue: the visible finding links of the issue, or the
+	// task's visible current members (ticketIssues).
 	//nolint:gosec // G202: fixed SQL (constant expressions), values bound
 	q := ticketIssues(b, since) + `,
-	sized AS (
-		SELECT CASE WHEN i.task_id IS NOT NULL THEN
-			(SELECT COUNT(*) FROM remediation_task_members tm
-				WHERE tm.tenant_id = $1 AND tm.task_id = i.task_id AND tm.left_at IS NULL)
-			ELSE i.finding_links END AS n
-		FROM issues i
-	)
-	SELECT COUNT(*), COUNT(*) FILTER (WHERE n <= 1), COUNT(*) FILTER (WHERE n BETWEEN 2 AND 4), COUNT(*) FILTER (WHERE n >= 5)
-	FROM sized`
+	sizes AS (SELECT i.findings AS n FROM issues i)
+	SELECT COUNT(*), COUNT(*) FILTER (WHERE n = 1), COUNT(*) FILTER (WHERE n BETWEEN 2 AND 4), COUNT(*) FILTER (WHERE n >= 5)
+	FROM sizes`
 	row, cancel := r.queryRow(ctx, q, b.args)
 	err := row.Scan(&c.Tickets, &c.Findings1, &c.Findings2to4, &c.Findings5Plus)
 	cancel()

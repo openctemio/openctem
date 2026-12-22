@@ -16,6 +16,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -542,7 +543,22 @@ func applyApprovedInTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approva
 		// one person alone establishes no verification.
 		closure.Verification = vulnerability.VerificationSecurityReview
 	}
-	query, args, err := statusWriteSQL(a.TenantID, []shared.ID{a.FindingID}, status, "", a.ApprovedBy, closure, acceptanceEnd, nil)
+	pentestFinding, err := findingIsPentestTx(ctx, tx, a.TenantID, a.FindingID)
+	if err != nil {
+		return err
+	}
+	var (
+		query string
+		args  []any
+	)
+	if pentestFinding {
+		// A pentest finding's only request is a risk acceptance, written by
+		// its own guarded statement (the shared one leaves pentest
+		// findings alone).
+		query, args, err = pentestAcceptanceWriteSQL(a.TenantID, a.FindingID, status, a.ApprovedBy, closure, acceptanceEnd)
+	} else {
+		query, args, err = statusWriteSQL(a.TenantID, []shared.ID{a.FindingID}, status, "", a.ApprovedBy, closure, acceptanceEnd, nil)
+	}
 	if err != nil {
 		return err
 	}
@@ -933,4 +949,42 @@ func (r *FindingApprovalRepository) ClaimUnnotifiedVEXRequests(ctx context.Conte
 		out[tid] = append(out[tid], fid)
 	}
 	return out, rows.Err()
+}
+
+// findingIsPentestTx reports whether the finding is a pentest finding (its
+// campaign governs it). Not found: ErrNotFound.
+func findingIsPentestTx(ctx context.Context, tx *sql.Tx, tenantID, findingID shared.ID) (bool, error) {
+	var source string
+	err := tx.QueryRowContext(ctx, `SELECT source FROM findings WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), findingID.String()).Scan(&source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: finding not found", shared.ErrNotFound)
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the finding's source: %w", err)
+	}
+	return source == string(vulnerability.FindingSourcePentest), nil
+}
+
+// pentestAcceptanceWriteSQL is the status write of an approved risk
+// acceptance on a pentest finding: accepted, with its end, only while the
+// finding is still a published open finding of the tenant
+// (pentest.RiskAcceptanceFromStatuses).
+func pentestAcceptanceWriteSQL(tenantID, findingID shared.ID, status vulnerability.FindingStatus, resolvedBy *shared.ID,
+	closure vulnerability.Closure, acceptanceEnd *time.Time,
+) (string, []any, error) {
+	if status != vulnerability.FindingStatusAccepted || acceptanceEnd == nil {
+		return "", nil, fmt.Errorf("%w: a pentest finding takes an accepted risk with an end only", shared.ErrValidation)
+	}
+	reasonArg, verificationArg, err := closureArgs(status, closure)
+	if err != nil {
+		return "", nil, err
+	}
+	query := `
+		UPDATE findings f
+		SET status = 'accepted', resolution = NULL, resolved_by = $3, closure_reason = $4, verification = $5,
+		    resolved_at = NOW(), acceptance_expires_at = $6, updated_at = NOW()
+		WHERE f.tenant_id = $1 AND f.id = $2 AND f.source = 'pentest' AND f.status = ANY($7)`
+	return query, []any{tenantID.String(), findingID.String(), nullID(resolvedBy), reasonArg, verificationArg,
+		*acceptanceEnd, pq.Array(statusStrings(pentest.RiskAcceptanceFromStatuses()))}, nil
 }

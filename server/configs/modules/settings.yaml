@@ -11,5 +11,6 @@
   permission: "settings:read"
   jobs:
     - AIUseCaseDowngradeController
+    - AssistantRetentionController
     - AutomationRunReaper
     - AutomationRunRetention

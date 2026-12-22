@@ -71,6 +71,9 @@ type Handlers struct {
 	AISettings *handler.AISettingsHandler
 	// AIMasking is the organization's AI masking policy and its preview.
 	AIMasking *handler.AIMaskingHandler
+	// Assistant is the person's own assistant conversations; nil without a
+	// database.
+	Assistant *handler.AssistantHandler
 	// MCPConnections is the connected applications (RFC-062 §12), tenant
 	// and platform console; nil without the authorization server.
 	MCPConnections *handler.MCPConnectionsHandler
@@ -1330,6 +1333,7 @@ func Register(
 	if h.Notification != nil {
 		registerNotificationRoutes(router, h.Notification, authMiddleware, userSync)
 	}
+	registerAssistantRoutes(router, h.Assistant, authMiddleware, userSync)
 
 	// Notification Outbox routes (tenant from JWT token)
 	if h.Outbox != nil {

@@ -682,8 +682,8 @@ func registerAdminRoutes(
 			// ops_admin+ (abuse response), a fresh authenticator code, a
 			// reason; the service writes the critical admin audit row.
 			if h.AdminSuspension != nil {
-				r.POST("/{tenantId}/suspend", h.AdminSuspension.SuspendOrganization, stepUp("organization.suspend"), scope)
-				r.POST("/{tenantId}/unsuspend", h.AdminSuspension.UnsuspendOrganization, stepUp("organization.unsuspend"), scope)
+				r.POST("/{tenantId}/suspend", h.AdminSuspension.SuspendOrganization, freshStepUp("organization.suspend"), scope)
+				r.POST("/{tenantId}/unsuspend", h.AdminSuspension.UnsuspendOrganization, freshStepUp("organization.unsuspend"), scope)
 				// Delete now (docs/architecture/organization-deletion.md):
 				// irreversible, so super_admin and a fresh code, not the
 				// step-up window.
@@ -850,6 +850,13 @@ func registerAdminRoutes(
 					setupLinkMW = append(setupLinkMW, h.AdminAuditMiddleware.AuditLog("organization.owner_setup_link", "user", "user_id"))
 				}
 				r.POST("/{user_id}/setup-link", h.AdminOrganization.IssueOwnerSetupLink, setupLinkMW...)
+				// A wrong owner address on an organization whose owner has not
+				// set a password yet: the same gates as the setup link.
+				ownerEmailMW := append(cloneMW(supportMW), freshStepUp("organization.owner_email_change"))
+				if h.AdminAuditMiddleware != nil {
+					ownerEmailMW = append(ownerEmailMW, h.AdminAuditMiddleware.AuditLog("organization.owner_email_change", "user", "user_id"))
+				}
+				r.POST("/{user_id}/owner-email", h.AdminOrganization.ChangePendingOwnerEmail, ownerEmailMW...)
 			}
 			r.POST("/{user_id}/mfa/reset", h.AdminPlatformUser.ResetMFA, auditedFresh("platform_user.mfa_reset", supportMW)...)
 			// Block / unblock platform-wide: ops_admin+, step-up, reason; the

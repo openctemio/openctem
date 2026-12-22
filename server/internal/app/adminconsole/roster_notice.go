@@ -33,6 +33,8 @@ const (
 	RosterIdentityProvider = "platform_identity_provider"
 	RosterIdPUnbound       = "admin_idp_unbound"
 	RosterPlatformRole     = "admin_platform_role"
+	// RosterOwnerEmailChanged: the email of an organization's pending owner was replaced.
+	RosterOwnerEmailChanged = "org_owner_email_changed"
 	// RosterAdminPromotion: an existing account was asked to become an
 	// administrator, or answered, or the request was withdrawn or expired.
 	RosterAdminPromotion = "admin_promotion"

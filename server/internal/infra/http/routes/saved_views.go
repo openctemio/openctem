@@ -25,7 +25,7 @@ func registerSavedViewRoutes(router Router, h *handler.SavedViewHandler, authMid
 			permission.CTEMCyclesRead, permission.CompensatingControlsRead, permission.ComplianceFrameworksRead,
 			permission.ComponentsRead, permission.ContentPacksRead, permission.CredentialsRead, permission.ExposuresRead,
 			permission.FindingsRead, permission.FindingsStatus, permission.GroupsRead, permission.IntegrationsManage,
-			permission.IntegrationsRead, permission.MembersRead, permission.PentestCampaignsRead, permission.PentestRead,
+			permission.IntegrationsRead, permission.MembersRead, permission.PentestRead,
 			permission.PriorityRulesRead, permission.ProgramsRead, permission.RemediationRead, permission.RolesRead,
 			permission.SLARead, permission.ScanProfilesRead, permission.ScanWorkflowsRead,
 			permission.ScannerTemplatesRead, permission.ScansRead, permission.ScopeRead, permission.SecretStoreRead,

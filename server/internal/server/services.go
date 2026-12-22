@@ -96,6 +96,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/actscope"
 	"github.com/openctemio/openctem/server/internal/app/assetdiscovery"
 	assetfreshnessapp "github.com/openctemio/openctem/server/internal/app/assetfreshness"
+	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/internal/app/attack"
 	"github.com/openctemio/openctem/server/internal/app/auth/domainverify"
 	bountyprogramapp "github.com/openctemio/openctem/server/internal/app/bountyprogram"
@@ -436,6 +437,26 @@ func membershipAdminLookup(tenants tenant.Repository) datascope.AdminLookup {
 // member who does not belong to the tenant (the DB FK only checks users.id, not
 // tenant membership — a cross-tenant IDOR without this guard). Fails closed:
 // unparseable IDs, a missing membership, or a lookup error all report "not a member".
+// pentestRiskAcceptanceAdapter records a pentest risk acceptance in the
+// finding service's exception record (the finding service checks the
+// campaign role again and evaluates the approval policy).
+type pentestRiskAcceptanceAdapter struct{ findings *finding.VulnerabilityService }
+
+func (a pentestRiskAcceptanceAdapter) RequestPentestRiskAcceptance(ctx context.Context, in compliance.RiskAcceptanceInput) (*vulnerability.Approval, error) {
+	return a.findings.RequestApproval(ctx, finding.RequestApprovalInput{
+		TenantID:            in.TenantID,
+		FindingID:           in.FindingID,
+		RequestedStatus:     string(vulnerability.FindingStatusAccepted),
+		Justification:       in.Justification,
+		RequestedBy:         in.RequestedBy,
+		ExpiresAt:           in.ExpiresAt,
+		ClosureReason:       in.ClosureReason,
+		CanApprove:          in.CanApprove,
+		ViaPentestCampaign:  true,
+		PentestActorIsAdmin: in.ActorIsAdmin,
+	})
+}
+
 type pentestTenantMemberAdapter struct{ tenants tenant.Repository }
 
 func (a pentestTenantMemberAdapter) IsTenantMember(ctx context.Context, tenantID, userID string) bool {
@@ -1136,6 +1157,8 @@ type Services struct {
 	ScanGovernance *scangovapp.Service
 	// The request-access queue (sign-up closed, requests allowed).
 	AccessRequest *accessrequestapp.Service
+	// AssistantConversations is each person's assistant conversations.
+	AssistantConversations *assistantapp.ConversationService
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
 	// Plans and limits.
@@ -1898,6 +1921,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.PentestReport, log,
 	)
 	s.Pentest.SetAssetRefChecker(s.DataScope)
+	// A lead or reviewer accepting a risk goes through the exception record.
+	s.Pentest.SetRiskAcceptanceRequester(pentestRiskAcceptanceAdapter{findings: s.Vulnerability})
 	s.Pentest.SetCampaignMemberRepository(repos.PentestCampaignMember)
 	s.Pentest.SetCampaignGroupGrantRepository(repos.PentestCampaignGroups)
 	s.Pentest.SetCampaignSignoffRepository(repos.PentestSignoff)
@@ -2200,6 +2225,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenantAI = tenantai.NewService(repos.TenantAISettings, s.Encryptor, s.Audit, llmFactory, orgPolicy, log)
 		s.TenantAI.SetAutoTriageDefaults(s.AITriage.AutoTriageDefaults)
+		s.AssistantConversations = assistantapp.NewConversationService(repos.AIAssistant, s.Audit, log)
 		if s.Tenant != nil {
 			s.TenantAI.SetLooseningNotifier(s.Tenant)
 		}
@@ -2787,13 +2813,15 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		ingBranch = postgres.NewBranchRepository(deps.IngestDB)
 	}
 	// Tags that rules read (team access, scan approval, scan windows,
-	// assignment) are changed only by people holding the rule's permission,
-	// and never by an import.
+	// assignment, and the rules of asset groups teams or scans use) are
+	// changed only by people holding the rule's permission, and never by an
+	// import.
 	s.TagGovernor = taggov.NewGovernor(15*time.Second,
 		taggov.ScopeRuleSource(repos.AccessControl),
 		taggov.AssignmentRuleSource(repos.AccessControl),
 		taggov.ScanWindowSource(repos.ScanWindowPolicy),
 		taggov.ApprovalRuleSource(s.Tenant),
+		taggov.AssetGroupRuleSource(repos.AssetGroup),
 	)
 	s.Ingest = ingest.NewService(ingAsset, ingFinding, ingVuln, ingComp, repos.Sensor, ingBranch, repos.Tenant, repos.Audit, log)
 	s.Ingest.SetTagGovernor(s.TagGovernor)

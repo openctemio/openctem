@@ -347,10 +347,10 @@ func vaList(v any, fold bool) []string {
 	return out
 }
 
-// recordVAEvidence stores the keys of a report's findings and its host
-// checks, before anything in the report may close a finding. Only a report
-// bound to a connector command of the same tool counts.
-func (p *FindingProcessor) recordVAEvidence(ctx context.Context, tenantID shared.ID, r *vaReport, keys []vaevidence.Key, scope *alterScope) {
+// recordVAKeys stores the machine and check of a report's findings, before
+// anything in the report may close a finding. Only a report bound to a
+// connector command of the same tool counts.
+func (p *FindingProcessor) recordVAKeys(ctx context.Context, tenantID shared.ID, r *vaReport, keys []vaevidence.Key, scope *alterScope) {
 	if p.vaStore == nil || r == nil || !vaBound(scope, r.tool) {
 		return
 	}
@@ -360,10 +360,26 @@ func (p *FindingProcessor) recordVAEvidence(ctx context.Context, tenantID shared
 	if err := p.vaStore.RecordFindingKeys(ctx, tenantID, r.tool, keys); err != nil {
 		p.logger.Warn("finding keys not recorded", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 	}
-	if checks := r.hostChecks(); len(checks) > 0 {
-		if err := p.vaStore.RecordHostChecks(ctx, tenantID, r.tool, scope.commandID, checks); err != nil {
-			p.logger.Warn("host checks not recorded", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
-		}
+}
+
+// recordVAHostChecks stores the host checks of a report's machines, before
+// its findings are processed. A report may list machines and no finding: a
+// host whose every finding is fixed reports nothing else, and its check is
+// what proves the fix.
+func (p *FindingProcessor) recordVAHostChecks(ctx context.Context, tenantID shared.ID, report *ctis.Report, scope *alterScope) {
+	if p.vaStore == nil {
+		return
+	}
+	r := newVAReport(report)
+	if r == nil || !vaBound(scope, r.tool) {
+		return
+	}
+	checks := r.hostChecks()
+	if len(checks) == 0 {
+		return
+	}
+	if err := p.vaStore.RecordHostChecks(ctx, tenantID, r.tool, scope.commandID, checks); err != nil {
+		p.logger.Warn("host checks not recorded", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 	}
 }
 

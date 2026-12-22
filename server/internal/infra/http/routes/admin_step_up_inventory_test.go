@@ -91,6 +91,7 @@ var adminWriteInventory = map[string]struct {
 	"POST /api/v1/admin/access-requests/{id}/approve":                        {stepUpRoute, "creates an organization and its owner"},
 	"POST /api/v1/admin/tenants/{tenantId}/users":                            {stepUpRoute, "creates or recovers an organization owner"},
 	"POST /api/v1/admin/platform-users/{user_id}/setup-link":                 {stepUpRoute, "hands over a new owner's set-password link"},
+	"POST /api/v1/admin/platform-users/{user_id}/owner-email":                {stepUpRoute, "replaces a pending owner's email and hands over a new set-password link"},
 	"POST /api/v1/admin/tenants/{tenantId}/owner-invitation/resend":          {stepUpRoute, "sends an ownership invitation again"},
 	"DELETE /api/v1/admin/tenants/{tenantId}/owner-invitation":               {stepUpRoute, "withdraws an ownership invitation"},
 	"PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement":                   {stepUpRoute, "organization sign-in trust"},
@@ -110,8 +111,8 @@ var adminWriteInventory = map[string]struct {
 	"PUT /api/v1/admin/tenants/{tenantId}/scan-approval-policy":              {stepUpRoute, "scan governance of an organization"},
 	"PUT /api/v1/admin/tenants/{tenantId}/shared-sensors":                    {stepUpRoute, "whether an organization's scans may run on shared sensors"},
 	"PUT /api/v1/admin/tenants/{tenantId}/modules/{module_id}/deny":          {stepUpRoute, "module entitlement"},
-	"POST /api/v1/admin/tenants/{tenantId}/suspend":                          {stepUpRoute, "cuts every credential of the organization; reason, critical audit"},
-	"POST /api/v1/admin/tenants/{tenantId}/unsuspend":                        {stepUpRoute, "restores every credential of the organization; reason, critical audit"},
+	"POST /api/v1/admin/tenants/{tenantId}/suspend":                          {stepUpRoute, "cuts every credential of the organization; fresh code, reason, critical audit"},
+	"POST /api/v1/admin/tenants/{tenantId}/unsuspend":                        {stepUpRoute, "restores every credential of the organization; fresh code, reason, critical audit"},
 	"POST /api/v1/admin/tenants/{tenantId}/purge":                            {stepUpRoute, "deletes the organization now; fresh code, reason, critical audit"},
 	"DELETE /api/v1/admin/tenants/{tenantId}/modules/{module_id}/deny":       {stepUpRoute, "module entitlement"},
 	"PUT /api/v1/admin/tenants/{tenantId}/limits/{key}":                      {stepUpRoute, "a limit of 0 freezes the organization"},
@@ -312,6 +313,8 @@ func TestFactorRoutesDemandFreshStepUp(t *testing.T) {
 		{"DELETE", "/api/v1/admin/platform-idp/", "platform_idp.delete"},
 		{"POST", "/api/v1/admin/approvals/" + shared.NewID().String() + "/approve", "approval.approve"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/users", "organization.owner_create"},
+		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/suspend", "organization.suspend"},
+		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/unsuspend", "organization.unsuspend"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/purge", "organization.purge"},
 		// Account credentials: a reset link handed to the administrator, an
 		// email marked verified without the person, a second factor removed.

@@ -93,8 +93,10 @@ func TimeoutWithLogger(timeout time.Duration, log *logger.Logger) func(http.Hand
 				tw.mu.Lock()
 				defer tw.mu.Unlock()
 
+				// The response ends here. The handler may still be running: every
+				// later write of it is refused, also after a first one.
+				tw.timedOut = true
 				if !tw.written {
-					tw.timedOut = true
 					apierror.New(http.StatusGatewayTimeout, "TIMEOUT", "Request timeout").WriteJSON(w)
 				}
 			}

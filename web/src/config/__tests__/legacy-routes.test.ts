@@ -165,7 +165,11 @@ describe('legacy route redirects', () => {
     expect(redirectOnce('/pentest/retests?tab=history')).toBe('/validation/retests?tab=history')
     expect(redirectOnce('/pentest/mitre-coverage')).toBe('/validation/attack-coverage')
     expect(redirectOnce('/pentest/templates/abc/edit')).toBe('/settings/pentest/templates/abc/edit')
-    expect(redirectOnce('/pentest/campaigns')).toBeNull()
+    expect(redirectOnce('/pentest/campaigns')).toBe('/campaigns?kind=test')
+    expect(redirectOnce('/remediation/campaigns?type=emergency')).toBe(
+      '/campaigns?kind=fix&type=emergency'
+    )
+    expect(redirectOnce('/remediation/campaigns/c9')).toBeNull()
     // Notification deep links.
     expect(redirectOnce('/pentest/campaigns?id=c9')).toBe('/pentest/campaigns/c9?id=c9')
     expect(redirectOnce('/pentest/findings/f7')).toBe('/findings/f7')

@@ -518,9 +518,9 @@ An edit of an asset's tags is a change, never a new list:
 
 ### Governing tags
 
-A tag is governing when an enabled team access rule (tag match), scan approval rule, scan window or assignment rule names it. A governing `key:value` tag governs its whole key (`env:staging` is a change when a rule reads `env:prod`). Changing a governing tag changes who sees an asset, whether a scan needs approval, when it may run or who receives findings, so:
+A tag is governing when an enabled team access rule (tag match), scan approval rule, scan window or assignment rule names it, or when the rule of an asset group reads it (required or excluded tags) and a scan that is not archived or an active team access rule uses that group. A governing `key:value` tag governs its whole key (`env:staging` is a change when a rule reads `env:prod`). Changing a governing tag changes who sees an asset, whether a scan needs approval, when it may run or who receives findings, so:
 
-- Creating, updating or CSV-importing an asset with a changed governing tag needs the permission that edits that kind of rule: `team:groups:write` (team access rule), `team:assignment_rules:write` (assignment rule), `scans:windows:manage` (scan window), an owner or administrator (scan approval rule). `assets:write` alone returns 403. If the rules cannot be read, the change is refused (503).
+- Creating, updating or CSV-importing an asset with a changed governing tag needs the permission that edits that kind of rule: `team:groups:write` (team access rule), `team:assignment_rules:write` (assignment rule), `scans:windows:manage` (scan window), an owner or administrator (scan approval rule), `assets:groups:write` (asset group rule; a group a team uses also needs `team:groups:write`). `assets:write` alone returns 403. If the rules cannot be read, the change is refused (503).
 - An import (sensor report, connector, importer) never sets a governing tag: it is dropped and counted as `openctem_ingest_asset_tags_dropped_total{reason="protected"}`.
 - An allowed change is audited as `asset.governed_tags_changed` (tags and kinds of rule, never values of other fields); a refused one is audited with the result `denied`.
 - The set is cached for 15 seconds per organization, so a rule change applies within that time.

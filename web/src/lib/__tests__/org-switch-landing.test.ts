@@ -86,7 +86,7 @@ describe('orgSwitchLanding', () => {
   it('keeps the section: the list root of a detail page', () => {
     expect(orgSwitchLanding(`/findings/${OLD_ORG_ID}`)).toBe('/findings')
     expect(orgSwitchLanding(`/assets/groups/${OLD_ORG_ID}`)).toBe('/assets/groups')
-    expect(orgSwitchLanding(`/pentest/campaigns/${OLD_ORG_ID}`)).toBe('/pentest/campaigns')
+    expect(orgSwitchLanding(`/assets/${OLD_ORG_ID}`)).toBe('/assets')
     expect(orgSwitchLanding(`/scans/${OLD_ORG_ID}`)).toBe('/scans')
     expect(orgSwitchLanding('/findings')).toBe('/findings')
     expect(orgSwitchLanding('/findings/approvals')).toBe('/findings/approvals')

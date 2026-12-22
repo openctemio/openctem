@@ -34,6 +34,7 @@ package tenant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -46,6 +47,7 @@ import (
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/password"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // FirstOwnerStore checks for and creates an organization's first owner
@@ -214,6 +216,28 @@ func (s *UserProvisioningService) IssueFirstOwnerSetupLink(ctx context.Context, 
 // account and delivers it by the first-owner rule, then writes the tenant
 // audit event (the actor is the platform administrator, see actx).
 func (s *UserProvisioningService) issueFirstOwnerLink(ctx context.Context, t *tenantdom.Tenant, u *userdom.User, actx auditapp.AuditContext, message string) (*ProvisionedUser, error) {
+	result, err := s.issueFirstOwnerToken(ctx, t, u)
+	if err != nil {
+		return nil, err
+	}
+	actx.TenantID = t.ID().String()
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionUserCreated, audit.ResourceTypeUser, u.ID().String()).
+		WithResourceName(u.Email()).
+		WithMessage(fmt.Sprintf(message, u.Email())).
+		WithMetadata("role", tenantdom.RoleOwner.String()).
+		WithMetadata("bootstrap_owner", true).
+		WithMetadata("setup_link_emailed", result.EmailSent).
+		WithMetadata("setup_link_returned", result.SetupToken != "").
+		WithSeverity(audit.SeverityHigh))
+	return result, nil
+}
+
+// issueFirstOwnerToken stores a fresh single-use token (hash only) on the
+// account, which replaces any earlier one, and delivers it by the first-owner
+// rule: emailed when the organization can send email (never returned then,
+// even when the send fails), else returned once. It writes no audit event.
+// The same Update stores any other change made to u beforehand.
+func (s *UserProvisioningService) issueFirstOwnerToken(ctx context.Context, t *tenantdom.Tenant, u *userdom.User) (*ProvisionedUser, error) {
 	token, err := password.GenerateResetToken()
 	if err != nil {
 		return nil, fmt.Errorf("generate setup token: %w", err)
@@ -221,6 +245,9 @@ func (s *UserProvisioningService) issueFirstOwnerLink(ctx context.Context, t *te
 	expiresAt := s.now().Add(AccountSetupTTL)
 	u.SetPasswordResetToken(crypto.HashToken(token), expiresAt)
 	if err := s.users.Update(ctx, u); err != nil {
+		if errors.Is(err, shared.ErrAlreadyExists) {
+			return nil, ErrAccountExists
+		}
 		return nil, fmt.Errorf("store setup token: %w", err)
 	}
 
@@ -239,17 +266,101 @@ func (s *UserProvisioningService) issueFirstOwnerLink(ctx context.Context, t *te
 	default:
 		result.SetupToken = token
 	}
+	return result, nil
+}
 
-	actx.TenantID = tenantID
-	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionUserCreated, audit.ResourceTypeUser, u.ID().String()).
-		WithResourceName(u.Email()).
-		WithMessage(fmt.Sprintf(message, u.Email())).
+// ChangePendingOwnerEmail replaces the e-mail address of an organization's
+// owner account that the platform console created and that has never been
+// used (no password, never signed in), for an organization created with the
+// wrong owner address. It returns the account with a new one-time
+// set-password link for the new address, delivered by the first-owner rule
+// (emailed when the organization can send email, else returned once), and the
+// old address.
+//
+// Rules: the account is an active owner of tenantID (not found otherwise, so
+// another organization's account answers like a missing one); it is pending
+// setup, not a service account, and belongs to no other organization
+// (ErrNotPendingSetup); the new address is a different, valid address the
+// organization allows, with no account yet (ErrAccountExists). Every earlier
+// set-password link and verification link of the account stops working, and
+// so does every unaccepted invitation to the old address in this
+// organization. No other member is touched. The audit event names both
+// addresses masked, never the link.
+func (s *UserProvisioningService) ChangePendingOwnerEmail(ctx context.Context, tenantID, userID shared.ID, newEmail string, actx auditapp.AuditContext) (*ProvisionedUser, string, error) {
+	newEmail = userdom.NormalizeEmail(newEmail)
+	if newEmail == "" || !strings.Contains(newEmail, "@") {
+		return nil, "", fmt.Errorf("%w: a valid email is required", shared.ErrValidation)
+	}
+	m, err := s.tenants.GetMembership(ctx, userID, tenantID)
+	if err != nil {
+		return nil, "", err
+	}
+	if !m.IsOwner() || !m.IsActive() {
+		return nil, "", ErrNotPendingSetup
+	}
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	if !u.IsPendingSetup() || strings.HasSuffix(u.Email(), "@"+serviceaccount.EmailDomain) {
+		return nil, "", ErrNotPendingSetup
+	}
+	memberships, err := s.tenants.GetUserMembershipsWithStatus(ctx, userID)
+	if err != nil {
+		return nil, "", fmt.Errorf("list memberships: %w", err)
+	}
+	for _, other := range append(append([]tenantdom.UserMembership{}, memberships.Active...), memberships.Suspended...) {
+		if other.TenantID != tenantID.String() {
+			return nil, "", ErrNotPendingSetup
+		}
+	}
+	oldEmail := u.Email()
+	if newEmail == oldEmail {
+		return nil, "", fmt.Errorf("%w: this is already the owner's email", shared.ErrValidation)
+	}
+	t, err := s.tenants.GetByID(ctx, tenantID)
+	if err != nil {
+		return nil, "", err
+	}
+	if !t.TypedSettings().Security.EmailDomainAllowed(newEmail) {
+		return nil, "", ErrEmailDomainNotAllowed
+	}
+	if _, err := s.users.GetByEmail(ctx, newEmail); err == nil {
+		return nil, "", ErrAccountExists
+	} else if !shared.IsNotFound(err) {
+		return nil, "", fmt.Errorf("look up account: %w", err)
+	}
+
+	// Invitations are found by the account's current address: drop them
+	// before it changes.
+	if _, err := s.tenants.DeletePendingInvitationsByUserID(ctx, tenantID, userID); err != nil {
+		return nil, "", fmt.Errorf("drop invitations: %w", err)
+	}
+	if err := u.UpdateEmail(newEmail); err != nil {
+		return nil, "", err
+	}
+	if u.Name() == oldEmail {
+		u.UpdateProfile(newEmail, u.Phone(), u.AvatarURL())
+	}
+	u.ClearEmailVerificationToken()
+	result, err := s.issueFirstOwnerToken(ctx, t, u)
+	if err != nil {
+		return nil, "", err
+	}
+	result.Membership = m
+
+	actx.TenantID = tenantID.String()
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionUserUpdated, audit.ResourceTypeUser, u.ID().String()).
+		WithResourceName(safetext.MaskEmails(newEmail)).
+		WithMessage(fmt.Sprintf("Owner email changed from %s to %s by a platform administrator before the owner set a password; every earlier setup link stopped working",
+			safetext.MaskEmails(oldEmail), safetext.MaskEmails(newEmail))).
 		WithMetadata("role", tenantdom.RoleOwner.String()).
-		WithMetadata("bootstrap_owner", true).
+		WithMetadata("old_email", safetext.MaskEmails(oldEmail)).
+		WithMetadata("new_email", safetext.MaskEmails(newEmail)).
 		WithMetadata("setup_link_emailed", result.EmailSent).
 		WithMetadata("setup_link_returned", result.SetupToken != "").
 		WithSeverity(audit.SeverityHigh))
-	return result, nil
+	return result, oldEmail, nil
 }
 
 // ErrSetupLinkEmailAvailable is returned when the platform console asks for a

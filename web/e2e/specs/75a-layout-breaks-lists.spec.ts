@@ -39,11 +39,12 @@ layoutRoutes(
     '/scans/runs',
     '/scans/workflows',
     '/scans/approvals',
+    '/scans/lookup',
     '/attack-surface/exposures',
     '/attack-surface/technologies',
     '/remediation',
     '/remediation/tasks',
-    '/remediation/campaigns',
+    '/campaigns',
     '/attack-surface/discovery',
   ],
   { sweepOwner: true }

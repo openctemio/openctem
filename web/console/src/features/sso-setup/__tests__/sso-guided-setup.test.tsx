@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { emptySamlConfig, type SamlConfig } from '@console/features/saml/types/saml.types'
 import type { AdminOrganization } from '@console/features/admin-console/types'
 
@@ -24,12 +25,13 @@ const state = vi.hoisted(() => ({
   providers: [] as Record<string, unknown>[],
   pending: [] as Record<string, unknown>[],
   domains: [] as Record<string, unknown>[],
+  save: vi.fn(),
 }))
 
 vi.mock('@console/features/saml/api/use-saml-config', () => ({
   useSamlConfig: () => ({ data: state.saml, error: undefined, isLoading: false, mutate: vi.fn() }),
   useSpMetadata: () => ({ data: state.sp, isLoading: false, mutate: vi.fn() }),
-  useSaveSamlConfig: () => ({ trigger: vi.fn(), isMutating: false }),
+  useSaveSamlConfig: () => ({ trigger: state.save, isMutating: false }),
   useDeleteSamlConfig: () => ({ trigger: vi.fn(), isMutating: false }),
   usePendingSSOChanges: () => ({ data: { changes: state.pending }, mutate: vi.fn() }),
 }))
@@ -90,6 +92,8 @@ const metadata = vi.hoisted(() => ({
   importIdPMetadata: vi.fn(),
   downloadSpMetadata: vi.fn(),
   readMetadataFile: vi.fn(),
+  startSamlTest: vi.fn(),
+  getSamlTest: vi.fn(),
 }))
 vi.mock('@console/features/saml/lib/saml-metadata', () => metadata)
 
@@ -126,6 +130,8 @@ beforeEach(() => {
   state.providers = []
   state.pending = []
   state.domains = []
+  state.save = vi.fn().mockResolvedValue({})
+  metadata.createSamlAddress.mockResolvedValue(SP)
 })
 
 describe('SSO guided setup: the provider picker', () => {
@@ -138,18 +144,17 @@ describe('SSO guided setup: the provider picker', () => {
     expect(screen.queryByTestId('sso-setup-steps')).not.toBeInTheDocument()
   })
 
-  it('choosing Entra ID opens its seven numbered steps', async () => {
+  it('choosing Entra ID opens its six numbered steps', async () => {
     const user = userEvent.setup()
     render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
     await user.click(screen.getByRole('radio', { name: /^Microsoft Entra ID/ }))
     const headings = steps().getAllByRole('heading', { level: 3 })
     expect(headings.map((h) => h.textContent)).toEqual([
-      'Create the sign-in address',
-      'Download the metadata file and upload it in Entra',
-      "Paste Entra's federation metadata URL",
-      'Turn on sign-in and save',
-      'Verify the email domain',
+      'Add OpenCTEM to Microsoft Entra ID',
+      "Paste Entra's metadata URL",
       'Test sign-in',
+      'Turn on',
+      'Verify the email domain',
       'Require single sign-on',
     ])
   })
@@ -166,7 +171,7 @@ describe('SSO guided setup: the provider picker', () => {
     render(<SSOGuidedSetup org={org({ saml_enabled: true })} canManage onChanged={vi.fn()} />)
     expect(screen.getByRole('radio', { name: /^Microsoft Entra ID/ })).toBeChecked()
     expect(screen.getByText('In use')).toBeInTheDocument()
-    expect(steps().getByText("Paste Entra's federation metadata URL")).toBeInTheDocument()
+    expect(steps().getByText("Paste Entra's metadata URL")).toBeInTheDocument()
   })
 
   it('an organization with only an OIDC provider opens on OIDC', () => {
@@ -189,23 +194,41 @@ describe('SSO guided setup: the provider picker', () => {
 })
 
 describe('SSO guided setup: a super admin', () => {
-  it('creates the sign-in address with one click', async () => {
+  it('creates the sign-in address when a SAML provider is picked, never on view', async () => {
     metadata.createSamlAddress.mockResolvedValue(SP)
     const user = userEvent.setup()
     render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
+    expect(metadata.createSamlAddress).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('radio', { name: /^OIDC/ }))
+    expect(metadata.createSamlAddress).not.toHaveBeenCalled()
     await user.click(screen.getByRole('radio', { name: /^Microsoft Entra ID/ }))
-    await user.click(steps().getByRole('button', { name: 'Create the sign-in address' }))
-    expect(metadata.createSamlAddress).toHaveBeenCalledWith('o1')
+    await waitFor(() => expect(metadata.createSamlAddress).toHaveBeenCalledWith('o1'))
+    expect(metadata.createSamlAddress).toHaveBeenCalledTimes(1)
+    expect(steps().queryByRole('heading', { name: 'Create the sign-in address' })).toBeNull()
   })
 
-  it('shows the addresses with copy buttons and the Entra claim once the address exists', async () => {
+  it('does not create the address again when it exists, nor for a read-only administrator', async () => {
+    const user = userEvent.setup()
+    state.sp = SP
+    const { unmount } = render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
+    await user.click(screen.getByRole('radio', { name: /^Okta/ }))
+    unmount()
+    state.sp = { ...SP, has_address: false }
+    render(<SSOGuidedSetup org={org()} canManage={false} onChanged={vi.fn()} />)
+    await user.click(screen.getByRole('radio', { name: /^Okta/ }))
+    expect(metadata.createSamlAddress).not.toHaveBeenCalled()
+  })
+
+  it('shows the two values with copy buttons and the Entra claim once the address exists', async () => {
     state.sp = SP
     const user = userEvent.setup()
     render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
     await user.click(screen.getByRole('radio', { name: /^Microsoft Entra ID/ }))
     expect(steps().getByRole('button', { name: 'Download the metadata file' })).toBeInTheDocument()
-    expect(steps().getByRole('button', { name: 'Copy ACS (reply) URL' })).toBeInTheDocument()
-    expect(steps().getByText('user.objectid')).toBeInTheDocument()
+    expect(steps().getByRole('button', { name: 'Copy Reply URL' })).toBeInTheDocument()
+    expect(steps().getByText(/user\.objectid/)).toBeInTheDocument()
+    expect(steps().getByText('Entity ID')).toBeInTheDocument()
+    expect(steps().getByText('ACS URL')).toBeInTheDocument()
   })
 
   it('pasting the metadata URL fills the values and shows the certificate expiry', async () => {
@@ -230,10 +253,14 @@ describe('SSO guided setup: a super admin', () => {
     expect(metadata.importIdPMetadata).toHaveBeenCalledWith('o1', {
       metadata_url: 'https://login.microsoftonline.com/m.xml',
     })
-    await waitFor(() => expect(steps().getByText(ENTRA)).toBeInTheDocument())
-    expect(steps().getByText(/1 in total, the first expires on 2099-01-02/)).toBeInTheDocument()
-    expect(steps().getByText('Not saved yet: save in the next step.')).toBeInTheDocument()
-    expect(steps().getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    await waitFor(() =>
+      expect(
+        steps().getByText('Found login.microsoftonline.com, certificate valid to 2099-01-02')
+      ).toBeInTheDocument()
+    )
+    // The draft is testable at once; nothing was saved.
+    expect(state.save).not.toHaveBeenCalled()
+    expect(steps().getByRole('button', { name: 'Test sign-in' })).toBeEnabled()
   })
 
   it('keeps the manual fields folded under Enter details by hand', async () => {
@@ -254,7 +281,7 @@ describe('SSO guided setup: a super admin', () => {
     expect(steps().getByRole('button', { name: 'Upload file' })).toBeInTheDocument()
   })
 
-  it('shows a change waiting for an owner on step 4', async () => {
+  it('shows a change waiting for an owner on the Turn on step', async () => {
     state.pending = [
       {
         id: 'c1',
@@ -267,14 +294,14 @@ describe('SSO guided setup: a super admin', () => {
     const user = userEvent.setup()
     render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
     await user.click(screen.getByRole('radio', { name: /^Microsoft Entra ID/ }))
-    const step4 = steps().getByRole('heading', { name: 'Turn on sign-in and save' })
+    const step4 = steps().getByRole('heading', { name: 'Turn on' })
     expect(step4.closest('li')).toHaveAttribute('data-state', 'waiting')
     expect(
       within(step4.closest('li') as HTMLElement).getByText("Waiting for an owner's approval")
     ).toBeInTheDocument()
   })
 
-  it('shows the TXT record to publish with a copy button, and the test link', async () => {
+  it('shows the TXT record to publish with a copy button', async () => {
     state.domains = [
       {
         id: 'd1',
@@ -293,24 +320,253 @@ describe('SSO guided setup: a super admin', () => {
     await user.click(screen.getByRole('radio', { name: /^Microsoft Entra ID/ }))
     expect(steps().getByText('openctem-domain-verification=tok')).toBeInTheDocument()
     expect(steps().getByRole('button', { name: 'Copy Value' })).toBeInTheDocument()
-    // SAML starts at the connection's own address (the sign-in page lists OIDC only).
-    expect(steps().getByText(/Give this address .* to the members/)).toBeInTheDocument()
   })
 
-  it('the test step links the SAML sign-in address for SAML and the sign-in page for OIDC', async () => {
+  it('keeps the sign-in page link for OIDC and the Sign-on URL under Details for SAML', async () => {
     state.sp = SP
     const user = userEvent.setup()
     render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
     await user.click(screen.getByRole('radio', { name: /^Okta/ }))
-    expect(steps().getByRole('link', { name: /Open the SAML sign-in/ })).toHaveAttribute(
-      'href',
-      SP.login_url
-    )
+    expect(steps().queryByRole('link', { name: /Open the SAML sign-in/ })).toBeNull()
+    expect(steps().queryByText(SP.login_url)).toBeNull()
+    await user.click(steps().getAllByRole('button', { name: 'Details' })[0])
+    expect(steps().getByText(SP.login_url)).toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: /^OIDC/ }))
     expect(steps().getByRole('link', { name: /Open the sign-in page/ })).toHaveAttribute(
       'href',
       'https://app.example.com/login?org=acme'
     )
+  })
+})
+
+describe('SSO guided setup: test sign-in before turning on', () => {
+  const OKTA = 'http://www.okta.com/exk1abcd'
+  const complete = (over: Partial<SamlConfig> = {}): SamlConfig => ({
+    ...emptySamlConfig,
+    idp_entity_id: OKTA,
+    idp_sso_url: 'https://acme.okta.com/app/x/sso/saml',
+    idp_certificate: PEM,
+    enabled: false,
+    ...over,
+  })
+  const popup = {
+    closed: false,
+    close: vi.fn(),
+    opener: null as unknown,
+    location: { pathname: '/saml-test-window' },
+    document: document.implementation.createHTMLDocument(''),
+  }
+  const started = {
+    test_id: 't1',
+    url: 'https://app.example.com/api/v1/auth/saml/c1/test',
+    token: 'one-time-token',
+    expires_at: '2099-01-01T00:00:00Z',
+  }
+  const submitted: { action: string; token: string }[] = []
+  let open: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    popup.close = vi.fn()
+    popup.opener = window
+    popup.document = document.implementation.createHTMLDocument('')
+    popup.document.body.innerHTML =
+      '<form method="post" data-app-origin="https://app.example.com"><input type="hidden" name="token"></form>'
+    Object.defineProperty(popup.document, 'readyState', { value: 'complete' })
+    submitted.length = 0
+    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (
+      this: HTMLFormElement
+    ) {
+      submitted.push({
+        action: this.getAttribute('action') ?? '',
+        token: (this.elements.namedItem('token') as HTMLInputElement).value,
+      })
+    })
+    open = vi.fn().mockReturnValue(popup)
+    vi.stubGlobal('open', open)
+    state.saml = complete()
+    state.sp = SP
+    metadata.startSamlTest.mockResolvedValue(started)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const setup = async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
+    await user.click(screen.getByRole('radio', { name: /^Okta/ }))
+    return user
+  }
+  const stepOf = (name: string) =>
+    within(steps().getByRole('heading', { name }).closest('li') as HTMLElement)
+  const poll = () => act(() => vi.advanceTimersByTimeAsync(2000))
+
+  it('runs the test with the draft values, waits, and shows who signed in', async () => {
+    metadata.getSamlTest
+      .mockResolvedValueOnce({ test_id: 't1', status: 'pending' })
+      .mockResolvedValueOnce({
+        test_id: 't1',
+        status: 'passed',
+        email: 'ada@corp.example',
+        domain: 'corp.example',
+        domain_verified: true,
+        stable_subject: 'persistent_name_id',
+      })
+    const user = await setup()
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
+    expect(open).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(metadata.startSamlTest).toHaveBeenCalled())
+    expect(metadata.startSamlTest).toHaveBeenCalledWith('o1', {
+      idp_entity_id: OKTA,
+      idp_sso_url: 'https://acme.okta.com/app/x/sso/saml',
+      idp_certificate: PEM,
+    })
+    await waitFor(() => expect(submitted).toHaveLength(1))
+    // The token goes in a POST body sent by the popup itself, never in an
+    // address, and the popup cannot reach back to the console.
+    expect(submitted[0]).toEqual({
+      action: started.url,
+      token: 'one-time-token',
+    })
+    expect(popup.opener).toBeNull()
+    expect(started.url).not.toContain('?')
+    expect(stepOf('Test sign-in').getByText('Waiting for Okta…')).toBeInTheDocument()
+    await poll()
+    expect(stepOf('Test sign-in').getByText('Waiting for Okta…')).toBeInTheDocument()
+    await poll()
+    expect(stepOf('Test sign-in').getByText('Signed in as ada@corp.example')).toBeInTheDocument()
+    expect(
+      stepOf('Test sign-in').getByText('The domain corp.example is verified.')
+    ).toBeInTheDocument()
+    expect(popup.close).toHaveBeenCalled()
+  })
+
+  it('names the setting to fix when the provider sent no permanent user ID', async () => {
+    metadata.getSamlTest.mockResolvedValue({
+      test_id: 't1',
+      status: 'failed',
+      reason: 'no_stable_id',
+    })
+    const user = await setup()
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
+    await waitFor(() => expect(submitted).toHaveLength(1))
+    await poll()
+    expect(
+      stepOf('Test sign-in').getByText(
+        'Okta sent no permanent user ID. Set the name identifier format to Persistent and test again.'
+      )
+    ).toBeInTheDocument()
+    expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeDisabled()
+  })
+
+  it('Cancel stops the wait and closes the popup', async () => {
+    metadata.getSamlTest.mockResolvedValue({ test_id: 't1', status: 'pending' })
+    const user = await setup()
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
+    await waitFor(() => expect(submitted).toHaveLength(1))
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Cancel' }))
+    expect(popup.close).toHaveBeenCalled()
+    expect(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' })).toBeInTheDocument()
+  })
+
+  it('offers Turn on only after a pass on the same values; before, test first and More', async () => {
+    metadata.getSamlTest.mockResolvedValue({
+      test_id: 't1',
+      status: 'passed',
+      email: 'ada@corp.example',
+      domain: 'corp.example',
+      domain_verified: false,
+    })
+    const user = await setup()
+    // Untested: the primary action is the test, Turn on is not offered.
+    expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeDisabled()
+    expect(stepOf('Turn on').getByText('Test sign-in first.')).toBeInTheDocument()
+    expect(steps().getAllByRole('button', { name: 'Test sign-in' })).toHaveLength(1)
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'More' }))
+    expect(await screen.findByRole('menuitem', { name: 'Turn on without testing' })).toBeVisible()
+    await user.keyboard('{Escape}')
+
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
+    await waitFor(() => expect(submitted).toHaveLength(1))
+    await poll()
+    await waitFor(() =>
+      expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeEnabled()
+    )
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'Turn on' }))
+    await waitFor(() => expect(state.save).toHaveBeenCalled())
+    expect(state.save.mock.calls[0][0]).toMatchObject({ enabled: true, idp_entity_id: OKTA })
+  })
+
+  it('changing a value after a pass drops back to test first', async () => {
+    metadata.getSamlTest.mockResolvedValue({
+      test_id: 't1',
+      status: 'passed',
+      email: 'ada@corp.example',
+      domain: 'corp.example',
+      domain_verified: true,
+    })
+    const user = await setup()
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
+    await waitFor(() => expect(submitted).toHaveLength(1))
+    await poll()
+    await waitFor(() =>
+      expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeEnabled()
+    )
+    await user.click(
+      stepOf("Paste Okta's metadata URL").getByRole('button', { name: 'Enter details by hand' })
+    )
+    await user.type(screen.getByLabelText('IdP entity ID (issuer)'), 'x')
+    expect(stepOf('Turn on').getByRole('button', { name: 'Turn on' })).toBeDisabled()
+    expect(stepOf('Test sign-in').getByText(/values changed since this test/)).toBeInTheDocument()
+    expect(stepOf('Turn on').getByRole('button', { name: 'More' })).toBeInTheDocument()
+  })
+
+  it('Turn on without testing saves with sign-in on (power kept)', async () => {
+    const user = await setup()
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'More' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Turn on without testing' }))
+    await waitFor(() => expect(state.save).toHaveBeenCalled())
+    expect(state.save.mock.calls[0][0]).toMatchObject({ enabled: true })
+    expect(metadata.startSamlTest).not.toHaveBeenCalled()
+  })
+
+  it('an http sign-in address: says why, posts nowhere, Turn on without testing stays', async () => {
+    state.saml = { ...complete(), idp_sso_url: 'http://idp.corp.example/sso' }
+    const user = await setup()
+    await user.click(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringMatching(/sign-in address uses http.*Turn on without testing/)
+      )
+    )
+    expect(submitted).toHaveLength(0)
+    expect(popup.close).toHaveBeenCalled()
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'More' }))
+    expect(
+      await screen.findByRole('menuitem', { name: 'Turn on without testing' })
+    ).not.toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('keeps who can join folded: Viewer by default, domains under Details', async () => {
+    state.saml = null
+    const user = await setup()
+    expect(screen.queryByLabelText('Default role for new users')).not.toBeInTheDocument()
+    await user.click(stepOf('Turn on').getByRole('button', { name: 'Who can join' }))
+    expect(screen.getByLabelText('Default role for new users')).toHaveTextContent('Viewer')
+    expect(
+      screen.getByRole('switch', { name: 'Let people from verified domains join' })
+    ).toBeChecked()
+    expect(screen.queryByLabelText('Allowed email domains')).not.toBeInTheDocument()
+  })
+
+  it('the test needs the provider values first', async () => {
+    state.saml = null
+    await setup()
+    expect(stepOf('Test sign-in').getByRole('button', { name: 'Test sign-in' })).toBeDisabled()
+    expect(stepOf('Test sign-in').getByText('Import the metadata first.')).toBeInTheDocument()
   })
 })
 
@@ -332,12 +588,15 @@ describe('SSO guided setup: a read-only administrator', () => {
         "You can view this organization's single sign-on setup. Each step says who can change it."
       )
     ).toBeInTheDocument()
-    expect(steps().getAllByRole('heading', { level: 3 })).toHaveLength(7)
+    expect(steps().getAllByRole('heading', { level: 3 })).toHaveLength(6)
     // Values, never editable-looking empty fields.
     expect(steps().getByText(ENTRA)).toBeInTheDocument()
     expect(steps().queryAllByRole('textbox')).toHaveLength(0)
     expect(steps().queryByRole('switch')).not.toBeInTheDocument()
     expect(steps().queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+    expect(steps().queryByRole('button', { name: 'Test sign-in' })).not.toBeInTheDocument()
+    expect(steps().queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument()
+    expect(steps().queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
     expect(steps().queryByRole('button', { name: 'Import' })).not.toBeInTheDocument()
     expect(steps().queryByRole('button', { name: 'Enter details by hand' })).not.toBeInTheDocument()
     // Each action names the role that can do it.

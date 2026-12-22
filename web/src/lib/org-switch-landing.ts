@@ -50,7 +50,7 @@ export const STATIC_BESIDE_DYNAMIC: Readonly<Record<string, readonly string[]>> 
   '/findings': ['approvals', 'imports', 'ready-to-close', 'triage'],
   '/pentest/findings': ['new'],
   '/programs': ['new'],
-  '/scans': ['approvals', 'runs', 'workflows'],
+  '/scans': ['approvals', 'lookup', 'runs', 'workflows'],
   '/settings/integrations/import-mappings': ['new'],
   '/settings/pentest/templates': ['new'],
 }

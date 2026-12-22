@@ -413,7 +413,16 @@ func (s *VulnerabilityService) FindingApprovalPolicy(ctx context.Context, tenant
 	if err != nil {
 		return nil, err
 	}
-	if err := s.assertFindingScope(ctx, f); err != nil {
+	if isPentest(f) {
+		// A pentest finding takes a risk acceptance only, asked by a lead or
+		// reviewer of its campaign (or an organization admin).
+		if kind != approvalpolicy.KindAccepted {
+			return nil, ErrPentestRequestNotFromModule
+		}
+		if err := s.pentestAcceptanceActor(ctx, f, caller, s.callerIsAdmin(ctx, caller)); err != nil {
+			return nil, err
+		}
+	} else if err := s.assertFindingScope(ctx, f); err != nil {
 		return nil, err
 	}
 	ev, err := s.evaluateFindingRequest(ctx, f, kind, caller, false, callerCanApprove, caller)

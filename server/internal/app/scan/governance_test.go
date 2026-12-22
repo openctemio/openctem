@@ -11,8 +11,20 @@ import (
 )
 
 type stubApprovalAssets struct {
-	got  [][]string
-	resp scangov.AssetFacts
+	got     [][]string
+	resp    scangov.AssetFacts
+	digests map[shared.ID]string
+	digErr  error
+}
+
+func (s *stubApprovalAssets) GroupRuleDigests(_ context.Context, _ shared.ID, ids []shared.ID) (map[shared.ID]string, error) {
+	out := map[shared.ID]string{}
+	for _, id := range ids {
+		if d, ok := s.digests[id]; ok {
+			out[id] = d
+		}
+	}
+	return out, s.digErr
 }
 
 func (s *stubApprovalAssets) TargetAssetFacts(_ context.Context, _ shared.ID, names []string, _ []shared.ID, roots []string) (scangov.AssetFacts, error) {
@@ -158,5 +170,44 @@ func TestGateCommandPayload_ScanApprovalMode(t *testing.T) {
 	}
 	if err := (&Service{}).refuseGovernedCommand(ctx, tid); err != nil {
 		t.Fatalf("no gate: %v", err)
+	}
+}
+
+// An approval of a scan on a group that fills itself from a rule binds the
+// rule's digest: a widened rule changes the definition (a new approval is
+// needed), a group without a rule leaves the definition as it was, and a
+// read error refuses (the caller refuses the run).
+func TestGovernanceSubjectOf_GroupRuleBindsTheApproval(t *testing.T) {
+	ruled, plain := shared.NewID(), shared.NewID()
+	assets := &stubApprovalAssets{digests: map[shared.ID]string{ruled: "sha256:a"}}
+	s := &Service{}
+	s.SetApprovalGate(nil, assets)
+	sc := &scan.Scan{TenantID: shared.NewID(), ScanType: scan.ScanTypeSingle, ScannerName: "nuclei",
+		AssetGroupID: plain, ScheduleType: scan.ScheduleManual}
+	ctx := context.Background()
+
+	before, _, err := s.GovernanceSubjectOf(ctx, sc)
+	if err != nil || len(before.AssetGroupRules) != 0 {
+		t.Fatalf("a group without a rule: %v %+v", err, before.AssetGroupRules)
+	}
+	sc.AssetGroupIDs = []shared.ID{ruled}
+	approved, _, err := s.GovernanceSubjectOf(ctx, sc)
+	if err != nil || approved.AssetGroupRules[ruled.String()] != "sha256:a" {
+		t.Fatalf("rule digest not bound: %v %+v", err, approved.AssetGroupRules)
+	}
+	assets.digests[ruled] = "sha256:b"
+	widened, _, err := s.GovernanceSubjectOf(ctx, sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if widened.Digest() == approved.Digest() {
+		t.Fatal("a changed rule kept the approved digest")
+	}
+	if ch := scangov.Diff(approved, widened); len(ch) != 1 || ch[0].Field != "asset_group_rules" {
+		t.Fatalf("diff = %+v, want asset_group_rules only", ch)
+	}
+	assets.digErr = errors.New("db down")
+	if _, _, err := s.GovernanceSubjectOf(ctx, sc); err == nil {
+		t.Fatal("a rule digest read error was ignored")
 	}
 }

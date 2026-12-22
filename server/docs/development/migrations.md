@@ -83,6 +83,10 @@ Nobody picks a version by hand.
   exactly the matching release's files and runs the rest. Regenerate it with
   `make -C server migrations-released` after tagging such a release (CI checks it
   against the tags); never edit it by hand.
+- `migrations/withdrawn-releases.txt` lists the releases whose tag was
+  withdrawn. Their entries in `released.json` stay as recorded, because
+  databases of those releases still exist. A release tag that is missing and
+  not in this list fails CI.
 
 ### Indexes
 

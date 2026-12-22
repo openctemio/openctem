@@ -1,0 +1,103 @@
+/** The shared campaign pieces: the stage bar per kind, the kind marker and the window. */
+import { describe, expect, it } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { CampaignStageBar } from '../stage-bar'
+import { CampaignKindBadge } from '../campaign-kind-badge'
+import { CampaignStageChip } from '../campaign-stage-chip'
+import { CampaignWindow, isPastEnd } from '../campaign-window'
+
+const steps = () =>
+  Array.from(document.querySelectorAll('[data-slot="stage-bar"] > li')).map((li) =>
+    li.textContent?.trim()
+  )
+
+describe('CampaignStageBar', () => {
+  it('names the Test steps and marks the current one', () => {
+    render(<CampaignStageBar kind="test" stage="report" />)
+    expect(steps()).toEqual(['Plan', 'Testing', 'Reporting', 'Follow up', 'Closed'])
+    expect(screen.getByText('Reporting').closest('[aria-current="step"]')).toBeTruthy()
+  })
+
+  it('names the Fix steps', () => {
+    render(<CampaignStageBar kind="fix" stage="work" />)
+    expect(steps()).toEqual(['Plan', 'Fixing', 'Verifying', 'Closed'])
+    expect(screen.getByText('Fixing').closest('[aria-current="step"]')).toBeTruthy()
+  })
+
+  it('shows on hold on the work step, said in words', () => {
+    render(<CampaignStageBar kind="test" stage="on_hold" />)
+    const here = document.querySelector('[aria-current="step"]')!
+    expect(here.textContent).toContain('Testing')
+    expect(here.textContent).toContain('On hold')
+  })
+
+  it('shows a cancelled campaign in place of Closed, with no step marked done', () => {
+    render(<CampaignStageBar kind="fix" stage="canceled" />)
+    expect(steps()).toEqual(['Plan', 'Fixing', 'Verifying', 'Canceled'])
+    expect(document.querySelector('[aria-current="step"]')?.textContent).toBe('Canceled')
+    expect(document.querySelectorAll('.lucide-check').length).toBe(0)
+  })
+})
+
+describe('CampaignKindBadge', () => {
+  it('is a dot and a word, never colour alone', () => {
+    render(<CampaignKindBadge kind="fix" />)
+    const badge = document.querySelector('[data-slot="campaign-kind"]')!
+    expect(badge.textContent).toBe('Fix')
+    expect(badge.querySelector('[aria-hidden="true"]')).not.toBeNull()
+  })
+})
+
+describe('CampaignStageChip', () => {
+  it('names the work stage for the kind', () => {
+    render(
+      <>
+        <CampaignStageChip kind="test" stage="work" />
+        <CampaignStageChip kind="fix" stage="work" />
+      </>
+    )
+    expect(screen.getByText('Testing')).toBeInTheDocument()
+    expect(screen.getByText('Fixing')).toBeInTheDocument()
+  })
+})
+
+describe('CampaignWindow', () => {
+  const day = 86_400_000
+  const iso = (d: number) => new Date(Date.now() + d * day).toISOString()
+
+  it('says "to" between two dates, never a separator', () => {
+    render(
+      <CampaignWindow
+        campaign={{ kind: 'test', stage: 'work', start_date: iso(-3), end_date: iso(9) }}
+      />
+    )
+    const el = document.querySelector('[data-slot="campaign-window"]')!
+    expect(el.textContent).toMatch(/ to /)
+    expect(el.textContent).not.toMatch(/[·•]/)
+    expect(el).not.toHaveAttribute('data-late')
+  })
+
+  it('reads a Fix due date as "Due" and a Test end as "Ends"', () => {
+    render(
+      <>
+        <CampaignWindow campaign={{ kind: 'fix', stage: 'work', end_date: iso(5) }} />
+        <CampaignWindow campaign={{ kind: 'test', stage: 'plan', end_date: iso(5) }} />
+      </>
+    )
+    expect(screen.getByText(/^Due /)).toBeInTheDocument()
+    expect(screen.getByText(/^Ends /)).toBeInTheDocument()
+  })
+
+  it('marks an open campaign past its end as late in words, a closed one never', () => {
+    expect(isPastEnd({ stage: 'work', end_date: iso(-2) })).toBe(true)
+    expect(isPastEnd({ stage: 'closed', end_date: iso(-2) })).toBe(false)
+    expect(isPastEnd({ stage: 'work', end_date: iso(0) })).toBe(false)
+    render(<CampaignWindow campaign={{ kind: 'fix', stage: 'work', end_date: iso(-2) }} />)
+    expect(screen.getByText(/\(late\)/)).toBeInTheDocument()
+  })
+
+  it('shows the empty cell with no dates', () => {
+    render(<CampaignWindow campaign={{ kind: 'test', stage: 'plan' }} />)
+    expect(document.querySelector('[data-slot="empty-cell"]')).not.toBeNull()
+  })
+})

@@ -529,6 +529,7 @@ var findingReadsReviewed = map[string]string{
 	"buildFindingPageQuery":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"campaignVisibleCond":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"closedFindingsInTx":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"findingIsPentestTx":               "by-id read of one column (source) of the finding an approval already names, tenant-scoped, inside the decision transaction, to pick the write statement; nothing is returned to the caller",
 	"confirmVersionMatches":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"countAlreadyOnReceipt":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"cveListScopedCTE":                 "rule: compiled findings registry (data scope and MemberVisibility)",

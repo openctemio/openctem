@@ -65,6 +65,7 @@ type Repositories struct {
 	AITriage         *postgres.AITriageRepository              // AI-powered vulnerability triage
 	AITriageBudget   *postgres.AITriageBudgetRepository        // Per-tenant LLM token budget (RFC-008)
 	TenantAISettings *postgres.TenantAISettingsRepository      // Organizations' AI settings (consent, source, own provider)
+	AIAssistant      *postgres.AIAssistantRepository           // Each person's assistant conversations
 	AIAnalysis       *postgres.AIAnalysisRepository            // AI agents, their owners and runs
 	AIMaskMaps       *postgres.AIMaskMapRepository             // Per AI run masking maps (encrypted, expiring)
 	AIKnowledge      *postgres.AIKnowledgeRepository           // Knowledge sources for AI agents and what runs retrieved
@@ -482,6 +483,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		AITriage:         postgres.NewAITriageRepository(db),       // AI-powered vulnerability triage
 		AITriageBudget:   postgres.NewAITriageBudgetRepository(db), // RFC-008 monthly LLM token budget
 		TenantAISettings: postgres.NewTenantAISettingsRepository(db),
+		AIAssistant:      postgres.NewAIAssistantRepository(db),
 		AIAnalysis:       postgres.NewAIAnalysisRepository(db),
 		AIMaskMaps:       postgres.NewAIMaskMapRepository(db),
 		AIKnowledge:      postgres.NewAIKnowledgeRepository(db),

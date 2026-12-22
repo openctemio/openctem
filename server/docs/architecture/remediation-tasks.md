@@ -255,8 +255,8 @@ keep their own owner check.
 
 The generator only proposes; nothing is created until a person accepts.
 
-- **Candidates:** open, non-pentest findings with a remediation key (`finding_remediation_keys`) that are not
-  the primary member of an active task and not excluded for that key (`remediation_key_exclusions`).
+- **Candidates:** open, non-pentest findings with a remediation key (`finding_remediation_keys`), not
+  [branch-only](branch-only-findings.md), not the primary member of an active task and not excluded for that key (`remediation_key_exclusions`).
 - **Owner:** the asset's first primary user owner (an active member) and first primary group owner
   (`asset_owners`); none = the default queue.
 - **Kinds:** a key with no action → one `new_group` suggestion with a partition per owner (at least two

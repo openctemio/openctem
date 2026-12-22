@@ -7,9 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/ctis/v2"
+
+	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/app/tenablesc"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vaevidence"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // vaSeedAsset adds an asset of the tenant.
@@ -185,4 +191,57 @@ func got0(t *testing.T, repo *postgres.VAEvidenceRepository, ctx context.Context
 		t.Fatalf("checks: %v", err)
 	}
 	return c[0].ID
+}
+
+// A connector report that lists a machine and no finding (every finding of
+// the host is fixed) still leaves the machine's host check, which is what
+// closes them; the check is not kept as an attribute of the asset.
+func TestVAEvidence_ReportWithoutFindingsKeepsItsHostCheck(t *testing.T) {
+	sqldb := setupTestDB(t)
+	t.Cleanup(func() { _ = sqldb.Close() })
+	db := &postgres.DB{DB: sqldb}
+	ctx := context.Background()
+	intRepo, sensorRepo := postgres.NewIntegrationRepository(db), postgres.NewSensorRepository(db)
+	svc := tenablesc.NewService(intRepo, sensorRepo, postgres.NewCommandRepository(db), postgres.NewFindingRepository(db), nil, logger.NewNop())
+	ing := ingest.NewService(postgres.NewAssetRepository(db), postgres.NewFindingRepository(db),
+		postgres.NewVulnerabilityRepository(db), postgres.NewComponentRepository(db),
+		sensorRepo, postgres.NewBranchRepository(db), postgres.NewTenantRepository(db),
+		postgres.NewAuditRepository(db), logger.NewNop())
+	repo := postgres.NewVAEvidenceRepository(db)
+	ing.SetVAEvidenceStore(repo)
+
+	org, other := newTSCOrg(t, sqldb, intRepo), newTSCOrg(t, sqldb, intRepo)
+	res, err := svc.RequestSync(ctx, org.tenant, org.intg.ID(), tenablesc.TriggerManual, nil)
+	if err != nil {
+		t.Fatalf("request sync: %v", err)
+	}
+	report := &ctis.Report{
+		Version:  ctis.SchemaVersion,
+		Metadata: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC(), CoverageType: ctis.CoverageIncremental},
+		Tool:     &ctis.Tool{Name: tenablesc.ToolName},
+		Assets: []ctis.Asset{{ID: "ip:198.51.100.77", Type: ctis.AssetTypeIPAddress, Value: "198.51.100.77",
+			SourceRefs: []ctis.SourceRef{{System: "tenable_sc", ID: "host:host-77"}},
+			Properties: ctis.Properties{"tenable_repository_id": "1", "tenable_host_check": map[string]any{
+				"v": float64(1), "scan_result_id": "4711", "checked_at": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
+				"completed": true, "alive": true, "credentialed": "yes", "feed_version": "202612010000",
+				"open_ports": []any{"445/tcp"}, "found": []any{"19506:0/tcp"}, "found_complete": true}}}},
+	}
+	cmd := res.CommandID
+	out, err := ing.Ingest(ctx, org.sensor, ingest.Input{Report: report, Options: ingest.Options{Binding: ingest.Binding{
+		Kind: ingest.BindingCommand, CommandID: &cmd, Tool: tenablesc.ToolName, CommandType: command.CommandTypeConnectorSync}}})
+	if err != nil || len(out.Errors) > 0 {
+		t.Fatalf("ingest: %v %v", err, out.Errors)
+	}
+	checks, err := repo.HostChecksOfCommand(ctx, org.tenant, cmd)
+	if err != nil || len(checks) != 1 || checks[0].Identity.HostUUID != "host-77" || checks[0].ScanRef != "4711" {
+		t.Fatalf("host checks of a report without findings: %v %+v", err, checks)
+	}
+	if got, _ := repo.HostChecksOfCommand(ctx, other.tenant, cmd); len(got) != 0 {
+		t.Fatalf("another organization sees the check: %+v", got)
+	}
+	var has bool
+	if err := sqldb.QueryRowContext(ctx, `SELECT properties ? 'tenable_host_check' FROM assets WHERE tenant_id = $1 AND name = '198.51.100.77'`,
+		org.tenant.String()).Scan(&has); err != nil || has {
+		t.Fatalf("the host check is stored as an asset attribute: %v %v", err, has)
+	}
 }
