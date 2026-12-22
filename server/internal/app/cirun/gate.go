@@ -320,6 +320,10 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	if err := s.repo.RecordRunOutcome(ctx, run.TenantID, run.ID, in.ScanFailures); err != nil {
 		return nil, fmt.Errorf("save run outcome: %w", err)
 	}
+	if requestRun(run) {
+		// The code host may not have answered when the report arrived.
+		s.raiseSecrets(ctx, run, findings)
+	}
 	s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	s.auditVerdict(ctx, run, in, v)
 	// A clean, trusted run closes what it proved fixed (coverage_close.go).

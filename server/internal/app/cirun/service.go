@@ -199,10 +199,12 @@ type Service struct {
 	gitlab          GitLabClients
 	identity        RepositoryIdentity
 	secrets         SecretExposureRaiser
-	uploads         UploadQueue
-	vex             VEXApplier
-	kev             KEVChecker
-	mappings        MappingResolver
+	// origins tells whose changes a request brings (request_origin.go).
+	origins  OriginChecker
+	uploads  UploadQueue
+	vex      VEXApplier
+	kev      KEVChecker
+	mappings MappingResolver
 	// heads and ruleReader serve re-judging after a decision (rejudge.go).
 	heads        HeadChecker
 	ruleReader   SuppressionRuleReader
@@ -1457,6 +1459,16 @@ func (s *Service) raiseSecretExposure(ctx context.Context, run *cirun.Run, repor
 	findings, err := s.repo.FindingsByFingerprints(ctx, run.TenantID, run.RepositoryAssetID, out.SightedFingerprints)
 	if err != nil {
 		s.log.Warn("ci run: secrets not raised", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		return
+	}
+	s.raiseSecrets(ctx, run, findings)
+}
+
+// raiseSecrets raises the secrets that page among findings, unless the run is
+// of a request whose changes are not known to be the repository's own. It is
+// safe to call again: a secret already raised joins its task.
+func (s *Service) raiseSecrets(ctx context.Context, run *cirun.Run, findings []cirun.RunFinding) {
+	if s.secrets == nil || !slices.ContainsFunc(findings, cirun.RunFinding.SecretPages) || !s.ownChanges(ctx, run) {
 		return
 	}
 	for _, r := range s.secrets.Raise(ctx, run, findings) {
