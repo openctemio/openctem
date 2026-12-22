@@ -17,9 +17,16 @@ type Definition struct {
 	// Targets: direct targets and selectors (wildcard domains, CIDRs),
 	// sorted. A selector is approved as written: each run resolves it
 	// again within its pattern.
-	Targets       []string       `json:"targets"`
-	AssetGroupIDs []string       `json:"asset_group_ids"`
-	TargetOptions map[string]any `json:"target_options,omitempty"`
+	Targets       []string `json:"targets"`
+	AssetGroupIDs []string `json:"asset_group_ids"`
+	// AssetGroupRules: for each target group that fills itself from a rule,
+	// the digest of its rule and the person it evaluates as. The members
+	// are resolved at run time, so an approval covers the rule as approved:
+	// a later rule edit (or a new editor, whose data scope the rule then
+	// evaluates in) needs a new approval. Empty for groups without a rule,
+	// so approvals of such scans keep matching.
+	AssetGroupRules map[string]string `json:"asset_group_rules,omitempty"`
+	TargetOptions   map[string]any    `json:"target_options,omitempty"`
 	// What runs.
 	ScanType      string         `json:"scan_type"`
 	ScannerName   string         `json:"scanner_name,omitempty"`

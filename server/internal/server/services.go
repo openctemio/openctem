@@ -2808,13 +2808,15 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		ingBranch = postgres.NewBranchRepository(deps.IngestDB)
 	}
 	// Tags that rules read (team access, scan approval, scan windows,
-	// assignment) are changed only by people holding the rule's permission,
-	// and never by an import.
+	// assignment, and the rules of asset groups teams or scans use) are
+	// changed only by people holding the rule's permission, and never by an
+	// import.
 	s.TagGovernor = taggov.NewGovernor(15*time.Second,
 		taggov.ScopeRuleSource(repos.AccessControl),
 		taggov.AssignmentRuleSource(repos.AccessControl),
 		taggov.ScanWindowSource(repos.ScanWindowPolicy),
 		taggov.ApprovalRuleSource(s.Tenant),
+		taggov.AssetGroupRuleSource(repos.AssetGroup),
 	)
 	s.Ingest = ingest.NewService(ingAsset, ingFinding, ingVuln, ingComp, repos.Sensor, ingBranch, repos.Tenant, repos.Audit, log)
 	s.Ingest.SetTagGovernor(s.TagGovernor)

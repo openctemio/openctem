@@ -324,3 +324,15 @@ func DomainMatches(c DomainCondition, name string) bool {
 	}
 	return c.Subdomains && strings.HasSuffix(n, "."+c.Name)
 }
+
+// TagsRead returns the tags whose presence or absence decides whether an
+// asset matches the rule: the tags it requires and the tags it excludes.
+// Adding or removing either kind moves an asset into or out of the group.
+func (r *Rule) TagsRead() []string {
+	if r == nil {
+		return nil
+	}
+	out := make([]string, 0, len(r.Filter.Tags)+len(r.Filter.ExcludeTags))
+	out = append(out, r.Filter.Tags...)
+	return append(out, r.Filter.ExcludeTags...)
+}
