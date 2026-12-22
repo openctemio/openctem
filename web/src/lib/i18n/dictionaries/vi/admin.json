@@ -2243,7 +2243,7 @@
   "admin.samlTest.popupBlocked": "Bài kiểm tra mở trong cửa sổ bật lên. Cho phép cửa sổ bật lên cho trang này rồi kiểm tra lại.",
   "admin.samlTest.stale": "Giá trị đã đổi kể từ lần kiểm tra này. Hãy kiểm tra đăng nhập lại.",
   "admin.samlTest.startFailed": "Không bắt đầu được bài kiểm tra đăng nhập",
-  "admin.samlTest.waiting": "Đang chờ {provider}...",
+  "admin.samlTest.waiting": "Đang chờ {provider}…",
   "admin.scanIdent.confirm": "Lưu nhận diện lưu lượng quét",
   "admin.scanIdent.confirmDesc": "Giá trị mới được gửi kèm mọi tác vụ quét giao từ bây giờ, cho mọi tổ chức.",
   "admin.scanIdent.confirmTitle": "Thay đổi nhận diện lưu lượng quét của mọi tổ chức?",

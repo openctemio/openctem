@@ -768,7 +768,7 @@ export function SamlConfigForm({
               <div className="flex flex-wrap items-center gap-3" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span className="text-body">
-                  {t('admin.samlTest.waiting', 'Waiting for {provider}...', {
+                  {t('admin.samlTest.waiting', 'Waiting for {provider}…', {
                     provider: vendorName,
                   })}
                 </span>

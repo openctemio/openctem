@@ -2243,7 +2243,7 @@
   "admin.samlTest.popupBlocked": "The test opens in a pop-up. Allow pop-ups for this page and test again.",
   "admin.samlTest.stale": "The values changed since this test. Test sign-in again.",
   "admin.samlTest.startFailed": "Could not start the test sign-in",
-  "admin.samlTest.waiting": "Waiting for {provider}...",
+  "admin.samlTest.waiting": "Waiting for {provider}…",
   "admin.scanIdent.confirm": "Save scan identification",
   "admin.scanIdent.confirmDesc": "The new values go out with every scan job delivered from now on, for every organization.",
   "admin.scanIdent.confirmTitle": "Change the scan identification of every organization?",
