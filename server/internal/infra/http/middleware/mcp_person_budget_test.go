@@ -59,7 +59,7 @@ func TestMCPCredentialAuth_PersonBudgetIsShared(t *testing.T) {
 	}
 	a, b := replica(), replica()
 	call := func(h http.Handler, grant, user string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/mcp", nil)
 		req.Header.Set("Authorization", "Bearer "+mcpoauth.AccessTokenPrefix+grant+"."+user)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -107,7 +107,7 @@ func TestMCPCredentialAuth_APIKeysKeepTheirOwnLimit(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	for token, want := range map[string]int{"oct_key": http.StatusOK, mcpoauth.AccessTokenPrefix + "g1.alice": http.StatusTooManyRequests} {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/mcp", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
