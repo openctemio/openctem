@@ -50,7 +50,7 @@ prints how to sign in. Details are in [Deploying](#deploying) below. Documentati
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg">
-  <img alt="How OpenCTEM fits together: people, AI assistants and tools reach a gateway on your server; the gateway routes to the web apps and the API server, which uses PostgreSQL, Redis and a signer without network access; AI triage and AI agents use a language model you choose; sensors near your assets connect out, run signed jobs and scan your assets" src="docs/assets/readme/architecture-light.svg">
+  <img alt="How OpenCTEM fits together: people, your own AI agents and tools reach a gateway on your server; the gateway routes to the web apps and the API server, which uses PostgreSQL, Redis and a signer without network access; the built-in AI agents use a language model you choose; sensors near your assets connect out, run signed jobs and scan your assets" src="docs/assets/readme/architecture-light.svg">
 </picture>
 
 The platform runs on one server. Sensors run near the assets you want to test and connect out
@@ -59,12 +59,12 @@ signed by the signer, a separate process with no network access.
 
 AI is optional and off until you turn it on. It comes in three parts:
 
-- **AI triage and AI agents** explain and sort findings, and can ask for a retest or a decision.
+- **Built-in AI agents** explain and sort findings, and can ask for a retest or a decision.
   They never approve, close or change settings: a person does.
 - **A language model you choose** does the thinking: a provider with your own key, or a model you
   run yourself. Secrets are masked before anything is sent.
-- **AI assistants** such as Claude can connect to the platform's MCP server. They see only what the
-  person who connects them may see.
+- **Your own AI agents**, such as Claude or opencode, can connect to the platform's MCP server.
+  They see only what the person who connects them may see.
 
 More detail: [architecture overview](server/docs/architecture/overview.md) and
 [AI analysis](server/docs/architecture/ai-analysis.md).
