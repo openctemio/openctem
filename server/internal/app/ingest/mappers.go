@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"maps"
 	"net"
 	"strings"
 	"time"
@@ -309,10 +310,23 @@ func buildDomainProperties(domain *ctis.DomainTechnical) map[string]any {
 		props["dns_records"] = records
 	}
 	if len(domain.WHOIS) > 0 {
-		props["whois"] = domain.WHOIS
+		props["whois"] = registrationAnswer(domain)
 	}
 
 	return props
+}
+
+// registrationAnswer is the whois block of a domain. A registry's answer (it
+// names its RDAP server) also carries the expiry date that answer gave: the
+// asset's own expires_at survives an answer without a date, so it alone does
+// not say what the registry last said (docs/architecture/easm-domain-expiry.md).
+func registrationAnswer(domain *ctis.DomainTechnical) map[string]string {
+	if domain.WHOIS["rdap_server"] == "" || domain.ExpiresAt == nil {
+		return domain.WHOIS
+	}
+	out := maps.Clone(domain.WHOIS)
+	out["expires_at"] = domain.ExpiresAt.UTC().Format(time.RFC3339)
+	return out
 }
 
 // buildIPAddressProperties builds properties from CTIS IPAddressTechnical.
