@@ -298,3 +298,23 @@ func TestResolveReportsRenamedMigrations(t *testing.T) {
 		t.Fatalf("renamed = %+v, want %+v", p.Renamed, want)
 	}
 }
+
+// A database from a release whose tag was withdrawn is still taken over: the
+// shipped file keeps what those releases contained.
+func TestShippedReleasedMigrationsKeepWithdrawnReleases(t *testing.T) {
+	rels, err := LoadReleases("../../migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, r := range rels {
+		for _, tag := range r.Tags {
+			got[tag] = r.highest()
+		}
+	}
+	for tag, want := range map[string]int64{"v0.9.6": 2134, "v0.9.7": 2135} {
+		if got[tag] != want {
+			t.Errorf("%s ends at %d, want %d", tag, got[tag], want)
+		}
+	}
+}

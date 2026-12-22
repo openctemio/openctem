@@ -88,7 +88,9 @@ release tag that still shipped the earlier tool, exactly the migration
 versions it contained (tags with the same set grouped), generated from the
 tags by `scripts/released-migrations.sh` and checked in CI
 (`released-migrations.sh --check`; the upgrade test also checks the previous
-release is listed with its own files).
+release is listed with its own files). A release whose tag was withdrawn keeps
+its recorded entry: `server/migrations/withdrawn-releases.txt` names it with
+the hash of that entry, and any other missing tag fails the check.
 
 On the first run the runner records the files of the one release whose highest
 version is V; every other shipped file, 003420 included, stays pending and
