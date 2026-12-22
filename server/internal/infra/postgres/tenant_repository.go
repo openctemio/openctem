@@ -238,6 +238,9 @@ func (r *TenantRepository) deleteOnce(ctx context.Context, id shared.ID) error {
 	if err := clearOrganizationQueues(ctx, tx, id.String()); err != nil {
 		return err
 	}
+	if err := releaseOrganizationReferrers(ctx, tx, id.String()); err != nil {
+		return err
+	}
 
 	// Tables without a foreign key to tenants do not cascade: erase them here,
 	// in the same transaction, so a deleted organization leaves nothing behind.

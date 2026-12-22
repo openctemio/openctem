@@ -1166,6 +1166,12 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 	t.Run("delete user keeps authored rows", func(t *testing.T) {
 		mustExecTx(t, tx, "SAVEPOINT del_user")
 		defer mustExecTx(t, tx, "ROLLBACK TO SAVEPOINT del_user")
+		// The person's dashboards go, and their audience with them. Postgres
+		// checks every key of a row again when the row was written in the same
+		// transaction, as here, so clearing the audience's author after the
+		// dashboard went would fail; whether it comes after depends on object
+		// numbers. Rows written earlier, as in the product, are not checked.
+		mustExecTx(t, tx, `DELETE FROM dashboard_audience WHERE created_by = $1`, s.userID)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, s.userID); err != nil {
 			t.Fatalf("DELETE FROM users: %v", err)
 		}
@@ -1214,6 +1220,11 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 	t.Run("delete tenant leaves no orphans", func(t *testing.T) {
 		mustExecTx(t, tx, "SAVEPOINT del_tenant")
 		defer mustExecTx(t, tx, "ROLLBACK TO SAVEPOINT del_tenant")
+		// As TenantRepository.Delete does: without it the result depends on
+		// object numbers (organization_delete_lock.go).
+		if err := releaseOrganizationReferrers(ctx, tx, s.tenantID); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tenants WHERE id = $1`, s.tenantID); err != nil {
 			t.Fatalf("DELETE FROM tenants: %v", err)
 		}

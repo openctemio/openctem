@@ -141,3 +141,37 @@ func isDeadlockError(err error) bool {
 	var pqErr *pq.Error
 	return errors.As(err, &pqErr) && pqErr.Code == "40P01"
 }
+
+// organizationReferrer is a table whose rows keep other rows of the
+// organization from being deleted (a key that blocks), and the statement that
+// lets go of them.
+type organizationReferrer struct{ table, release string }
+
+// organizationReferrers are released before the organization goes. Deleting
+// the organization reaches these rows only through another table (a sensor, a
+// run, a team, a workflow), and what they refer to directly. Postgres fires
+// those cascades by name, and a name ends in an object number compared as text
+// (..._103529 comes before ..._96395): on a server that has run for long the
+// pool can go before the sensor that uses it, and its key then refuses the
+// whole deletion. The keys stay as they are: a pool, a role or a tool in use is
+// still not deleted on its own. TestOrganizationDelete_NoUnhandledBlockingKey
+// finds a new key of this kind.
+var organizationReferrers = []organizationReferrer{
+	{"proxy_sensor_assignments", `DELETE FROM proxy_sensor_assignments WHERE tenant_id = $1`},
+	{"scan_run_scope_snapshots", `DELETE FROM scan_run_scope_snapshots WHERE tenant_id = $1`},
+	{"group_role_bindings", `DELETE FROM group_role_bindings WHERE tenant_id = $1`},
+	// The step stays until its workflow goes: deleting it here would take its
+	// runs along one by one.
+	{"scan_workflow_steps", `UPDATE scan_workflow_steps s SET tool_id = NULL FROM scan_workflows w
+		WHERE w.tenant_id = $1 AND s.scan_workflow_id = w.id AND s.tool_id IS NOT NULL`},
+}
+
+// releaseOrganizationReferrers runs the statements of organizationReferrers.
+func releaseOrganizationReferrers(ctx context.Context, tx *sql.Tx, tenantID string) error {
+	for _, r := range organizationReferrers {
+		if _, err := tx.ExecContext(ctx, r.release, tenantID); err != nil {
+			return fmt.Errorf("release %s: %w", r.table, err)
+		}
+	}
+	return nil
+}
