@@ -1814,7 +1814,7 @@ vars:
     group: "AI triage"
     type: string
     default: "claude-sonnet-5-6"
-    description: "Model name passed to the provider."
+    description: "Model name passed to the provider. Unset: a current model of AI_PLATFORM_PROVIDER (the default shown is for claude)."
   - name: AI_PLATFORM_PROVIDER
     component: api
     group: "AI triage"

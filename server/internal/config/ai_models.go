@@ -7,3 +7,15 @@ const (
 	DefaultOpenAIModel = "gpt-6-luna"
 	DefaultGeminiModel = "gemini-3.8-flash"
 )
+
+// defaultPlatformModel is the model of a platform provider when
+// AI_PLATFORM_MODEL is not set.
+func defaultPlatformModel(provider string) string {
+	switch provider {
+	case "openai":
+		return DefaultOpenAIModel
+	case "gemini":
+		return DefaultGeminiModel
+	}
+	return DefaultClaudeModel
+}

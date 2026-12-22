@@ -54,6 +54,8 @@ type aiScriptedModel struct {
 	reply  string
 	// during runs while the model "thinks" (a person's concurrent edit).
 	during func()
+	stop   string
+	err    error
 }
 
 func (m *aiScriptedModel) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
@@ -63,7 +65,7 @@ func (m *aiScriptedModel) Complete(_ context.Context, req llm.CompletionRequest)
 	if m.during != nil {
 		m.during()
 	}
-	return &llm.CompletionResponse{Content: m.reply, PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120}, nil
+	return &llm.CompletionResponse{Content: m.reply, StopReason: m.stop, PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120}, m.err
 }
 func (m *aiScriptedModel) Name() string    { return "scripted" }
 func (m *aiScriptedModel) Model() string   { return "scripted-1" }
@@ -320,6 +322,40 @@ func TestAIExecutor_TriageAIAgentActsWithinItsPreset_DB(t *testing.T) {
 	}
 	if sev != "high" {
 		t.Fatalf("a triage agent lowered severity to %s without a person", sev)
+	}
+}
+
+// An answer that was cut off or refused does nothing, also when its text reads
+// as whole: the run says why and keeps what it cost.
+func TestAIExecutor_AnUnfinishedAnswerDoesNothing_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	h.model.reply = `{"suggestions":[{"kind":"severity","payload":{"severity":"high","reason":"Internet facing."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"}]}]}`
+	for code, set := range map[string]func(){
+		aianalysis.RunErrAnswerCut:     func() { h.model.stop, h.model.err = "max_tokens", nil },
+		aianalysis.RunErrRefused:       func() { h.model.stop, h.model.err = "refusal", llm.ErrRefused },
+		aianalysis.RunErrPlatformModel: func() { h.model.stop, h.model.err = "", llm.ErrModelNotAvailable },
+	} {
+		set()
+		f := h.findingFor(a, "medium")
+		_, _ = h.analyze(a, f, "triage.v1")
+		var status, got, model, sev string
+		var tokens int
+		if err := h.db.QueryRow(`SELECT r.status, r.error_code, r.model, COALESCE(r.tokens_out, 0), f.severity FROM ai_runs r JOIN findings f ON f.id = r.subject_id WHERE r.subject_id = $1`, f).
+			Scan(&status, &got, &model, &tokens, &sev); err != nil {
+			t.Fatal(err)
+		}
+		if status != string(aidom.RunFailed) || got != code || model != "scripted-1" || tokens != 20 || sev != "medium" {
+			t.Errorf("%s: run %s/%s model %s tokens %d, severity %s", code, status, got, model, tokens, sev)
+		}
+		var acted int
+		if err := h.db.QueryRow(`SELECT (SELECT count(*) FROM finding_status_approvals WHERE finding_id = $1) + (SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND actor_type = 'ai')`, f).Scan(&acted); err != nil {
+			t.Fatal(err)
+		}
+		if acted != 0 {
+			t.Errorf("%s: %d changes from an answer that is none", code, acted)
+		}
 	}
 }
 
