@@ -35,9 +35,10 @@ name: Web E2E
 # nightly and dispatch: all of them. Pull request: the @smoke set, or with
 # impact selection the changed files mapped to area tags with
 # web/e2e/impact-map.yml (the @smoke specs always run; a shared or unmapped
-# path runs everything; only docs and unit tests select nothing). The specs are split into 1 to 5 shards
+# path runs everything; only docs and unit tests select nothing). The specs are split into 1 to 14 shards
 # by their recorded durations (artifact `e2e-timings` of the last green
-# develop run, the median for a spec without one), longest first, and the
+# develop run, an estimate or the heaviest
+# spec's for one without), longest first, and the
 # every-page request budget check runs only when the @budget specs are
 # selected. Details: server/docs/development/ci-cd.md.
 #
@@ -47,7 +48,7 @@ name: Web E2E
 #            commits with the same inputs), by digest. `build` pulls them once
 #            and hands the shards one artifact, so no shard builds. A fork pull
 #            request builds them in `build` (bake, GitHub Actions layer cache).
-#   shards   Playwright runs the specs `plan` assigned to each shard (1 to 5)
+#   shards   Playwright runs the specs `plan` assigned to each shard (1 to 14)
 #            plus, when selected, one job for the every-page request budget
 #            check, each against its own stack; 25 minute cap each. The first
 #            failing shard cancels the others (matrix fail-fast, plus
@@ -59,8 +60,8 @@ name: Web E2E
 #            passes is "flaky": the `report` job lists these in the run summary.
 #   reports  each shard writes a blob report; `report` merges them into one HTML
 #            report (artifact `playwright-report`, failures only).
-# Wall time: build 3-11 min (warm/cold layer cache), shards about 6-8 min in
-# parallel (stack start, install, a quarter of the tests), merge about 1 min.
+# Wall time: build 3-11 min (warm/cold layer cache), shards about 10 min in
+# parallel (stack start, install, about 8 min of tests), merge about 1 min.
 
 on:
   schedule:
@@ -68,7 +69,11 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main, develop, next]
-    # labeled: adding `run-e2e` to a pull request starts the suite.
+    # labeled: only a label that changes what runs (`run-e2e`, `ci:full`)
+    # starts the suite. For any other label the run does nothing: it cancels no
+    # running suite (a concurrency group of its own) and does not report
+    # `E2E OK` (e2e-ok has another name then), so the check keeps saying what
+    # the suite of this commit says: running, failed or passed.
     types: [opened, synchronize, reopened, labeled]
   push:
     branches: [develop, next]
@@ -77,7 +82,7 @@ on:
 # A newer push to the same PR cancels the older run. Never a queued group (a
 # cancelled check ejects it) or a develop push (the branch's baseline).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'run-e2e' && github.event.label.name != 'ci:full' && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -88,6 +93,7 @@ permissions:
 jobs:
   changes:
     name: Detect web changes
+    if: github.event.action != 'labeled' || github.event.label.name == 'run-e2e' || github.event.label.name == 'ci:full'
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
@@ -445,17 +451,16 @@ jobs:
     # the tests call http://localhost, which on the self-hosted runner (Docker via
     # dind) is a different machine. Playwright's apt dependencies need sudo too.
     runs-on: ubuntu-latest
-    # Stack start, install and a seventh of the tests; no image build here.
-    # The heaviest shard took 21-24 min on green runs and now passes 25 once
-    # the lists hold seeded rows: 40 leaves room until `plan` re-balances on
-    # fresh durations (recorded only by green push runs).
-    timeout-minutes: 40
+    # Stack start, seed and install (about 2 minutes) and about 8 minutes of
+    # tests; no image build here. 25 leaves room for retries and for a spec that
+    # grew since the last green run recorded its duration.
+    timeout-minutes: 25
     strategy:
       # The first red shard cancels the rest on a pull request or in the queue:
       # the gate fails either way. A push (develop, next) and the nightly run
       # let every shard finish, so one report covers the whole suite.
       fail-fast: ${{ github.event_name != 'push' && github.event_name != 'schedule' }}
-      # From `plan`: one entry per shard (id 1..4, `files` = its specs) and,
+      # From `plan`: one entry per shard (id 1..14, `files` = its specs) and,
       # when @budget is selected, id 0 = the request budget check alone.
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
@@ -644,8 +649,10 @@ jobs:
   # It does not wait for `report`: the merged HTML report and the flaky list
   # are for people, so a report failure never fails the check and the queue
   # does not wait the extra minute for it.
+  # No `if:` that skips it: a skipped job still reports its name as passing. A
+  # label that changes nothing gives it another name instead (see `on:`).
   e2e-ok:
-    name: E2E OK
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'run-e2e' && github.event.label.name != 'ci:full' && 'E2E (label changes nothing)' || 'E2E OK' }}
     if: always()
     needs: [changes, plan, images, images-pr, build, e2e]
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
@@ -660,7 +667,9 @@ jobs:
           COUNT: ${{ needs.plan.outputs.count }}
           MODE: ${{ needs.plan.outputs.mode }}
           TREE_NOTE: ${{ needs.changes.outputs.tree_note }}
+          NOTHING: ${{ github.event.action == 'labeled' && github.event.label.name != 'run-e2e' && github.event.label.name != 'ci:full' }}
         run: |
+          if [ "$NOTHING" = true ]; then echo "this label does not change what runs; E2E OK is not reported here"; exit 0; fi
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           if [ -n "$TREE_NOTE" ]; then echo "$TREE_NOTE"; fi
           if echo "$NEEDS" | jq -e 'to_entries | map(.value.result) | any(. == "failure" or . == "cancelled")' >/dev/null; then

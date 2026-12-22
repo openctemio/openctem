@@ -180,24 +180,55 @@ test('mode none gives an empty matrix', () => {
   assert.deepEqual(r.matrix.include, [])
 })
 
-test('shards: count follows total duration, clamped to 1..7', () => {
+test('shards: count follows total duration, clamped to 1..14', () => {
   const fs = Array.from({ length: 10 }, (_, i) => `f${i}`)
   const t = (s) => Object.fromEntries(fs.map((f) => [f, s]))
   assert.equal(shard(fs, t(10)).length, 1) // 100 s
-  assert.equal(shard(fs, t(120)).length, 2) // 1200 s / 600 s
-  assert.equal(shard(fs, t(600)).length, 7) // clamped
+  assert.equal(shard(fs, t(90)).length, 2) // 900 s / 480 s
+  assert.equal(shard(fs, t(900)).length, 14) // clamped
   assert.equal(shard([], {}).length, 0)
 })
 
-test('shards: the full suite leaves a shard well inside its 25 minute job timeout', () => {
-  // The recorded durations of the full suite (about 5300 s) plus a stack start
-  // of a few minutes and a retry or two must not reach the timeout.
-  // The shard job has 25 minutes, of which the stack start takes about 3: a
-  // shard must hold well under 17 minutes of tests, not nearly all of them.
+test('shards: a full suite takes about 10 minutes per shard, stack start included', () => {
+  // About 5300 s of tests. A shard also starts a stack, seeds it and installs
+  // (about 2 minutes), so it may hold about 8 minutes of tests.
   const specs = Array.from({ length: 127 }, (_, i) => `s${i}`)
   const bins = shard(specs, Object.fromEntries(specs.map((f) => [f, 5300 / 127])))
-  assert.equal(bins.length, 7)
-  assert.ok(Math.max(...bins.map((b) => b.seconds)) <= 14 * 60)
+  assert.equal(bins.length, 12)
+  assert.ok(Math.max(...bins.map((b) => b.seconds)) <= 8 * 60)
+})
+
+test('shards: a spec recorded with no time costs nothing', () => {
+  // Every test of it is skipped on CI. Costing it as the heaviest spec added
+  // 21 minutes of work that did not exist for each such spec.
+  const bins = shard(['a', 'b', 'skipped'], { a: 300, b: 200, skipped: 0 }, { targetSeconds: 480 })
+  assert.equal(bins.length, 2)
+  assert.equal(
+    bins.reduce((n, b) => n + b.seconds, 0),
+    500
+  )
+})
+
+test('timings of a whole run name the specs that ran no test', () => {
+  const report = {
+    suites: [
+      {
+        file: 'specs/a.spec.ts',
+        specs: [{ file: 'specs/a.spec.ts', tests: [{ results: [{ duration: 1500 }] }] }],
+      },
+    ],
+  }
+  assert.deepEqual(timingsFromReport(report, ['e2e/specs/a.spec.ts', 'e2e/specs/none.spec.ts']), {
+    'e2e/specs/a.spec.ts': 1.5,
+    'e2e/specs/none.spec.ts': 0,
+  })
+})
+
+test('no spec holds more than one shard of tests', async () => {
+  // A longer spec cannot be shared: split it (docs/development/ci-cd.md).
+  const { loadEstimates } = await import('./select.mjs')
+  for (const [f, s] of Object.entries(loadEstimates()))
+    assert.ok(s <= 480, `${f} takes ${s} s: split it by its routes`)
 })
 
 test('shards: longest first keeps the heaviest shard near the mean', () => {
@@ -376,4 +407,50 @@ test('estimates name only specs that exist', async () => {
   const est = loadEstimates()
   assert.ok(Object.keys(est).length > 0)
   for (const f of Object.keys(est)) assert.ok(files.has(f), `${f} is not a spec`)
+})
+
+// The workflow's label rule, read from the workflow and evaluated here: only
+// `run-e2e` and `ci:full` start the suite again. Any other label must neither
+// cancel a running suite nor report `E2E OK` for a commit it did not test.
+test('workflow: a label that changes nothing leaves the suite and its check alone', async () => {
+  const { readFileSync } = await import('node:fs')
+  const yml = readFileSync(
+    new URL('../../../.github/workflows/web-e2e.yml', import.meta.url),
+    'utf8'
+  )
+  const value = (re) => yml.match(re)[1]
+  const evaluate = (text, github) => {
+    const run = (expr) =>
+      new Function('github', 'format', `return (${expr})`)(github, (s, v) => s.replace('{0}', v))
+    return text.replace(/\$\{\{(.*?)\}\}/g, (_, e) => String(run(e) ?? ''))
+  }
+  const group = value(/^concurrency:\n {2}group: (.*)$/m)
+  const okName = value(/^ {2}e2e-ok:\n {4}name: (.*)$/m)
+  const start = `\${{ ${value(/^ {2}changes:\n {4}name: .*\n {4}if: (.*)$/m)} }}`
+  const nothing = value(/^ {10}NOTHING: (.*)$/m)
+  const event = (action, label, run) => ({
+    workflow: 'Web E2E',
+    ref: 'refs/pull/7/merge',
+    run_id: run,
+    event: { action, label: { name: label }, pull_request: { number: 7 }, merge_group: {} },
+  })
+  const push = event('synchronize', undefined, 1)
+  for (const label of ['run-e2e', 'ci:full']) {
+    const e = event('labeled', label, 2)
+    assert.equal(evaluate(group, e), evaluate(group, push), `${label} replaces the running suite`)
+    assert.equal(evaluate(okName, e), 'E2E OK')
+    assert.equal(evaluate(start, e), 'true')
+    assert.equal(evaluate(nothing, e), 'false')
+  }
+  for (const label of ['security-ack', 'notes:migration', 'ci:full-later']) {
+    const e = event('labeled', label, 3)
+    assert.notEqual(evaluate(group, e), evaluate(group, push), `${label} must not cancel the suite`)
+    assert.notEqual(evaluate(okName, e), 'E2E OK', `${label} must not report the check`)
+    assert.equal(evaluate(start, e), 'false')
+    assert.equal(evaluate(nothing, e), 'true')
+  }
+  assert.equal(evaluate(okName, push), 'E2E OK')
+  assert.equal(evaluate(start, push), 'true')
+  // The gate job never carries an `if` that could skip it under the real name.
+  assert.match(yml, /^ {2}e2e-ok:\n {4}name: .*\n {4}if: always\(\)$/m)
 })
