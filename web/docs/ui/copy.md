@@ -4,6 +4,9 @@ The source for how the console words things. Section 10 of
 [`ui-style-contract.md`](../ui-style-contract.md) ("Words and decoration")
 holds the rules; this page holds the tables they point to. The copy check
 (`scripts/check-copy.mjs`) runs on every added or changed English string.
+Old strings that break a rule are counted in `scripts/copy-debt.json`. A pull
+request fails for the rise it makes itself; a rise develop already has is only
+printed as a note.
 
 ## Word budgets
 
