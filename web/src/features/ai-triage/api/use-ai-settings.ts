@@ -62,6 +62,7 @@ export type AITestCode =
   | 'timeout'
   | 'unreachable'
   | 'provider_error'
+  | 'model_not_available'
 
 export interface AITestResult {
   ok: boolean

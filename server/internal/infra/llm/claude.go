@@ -18,9 +18,6 @@ const (
 	claudeAPIURL       = "https://api.anthropic.com/v1/messages"
 	claudeAPIVersion   = "2023-06-01"
 	defaultClaudeModel = config.DefaultClaudeModel
-	// claudeThinkingTokens is room on top of the answer: current models think
-	// first, and that counts toward max_tokens.
-	claudeThinkingTokens = 6000
 )
 
 // ClaudeProvider implements the Provider interface for Anthropic's Claude.
@@ -97,7 +94,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	// req.Temperature is not sent: current models refuse a request that has one.
 	body := claudeRequest{
 		Model:     p.model,
-		MaxTokens: maxTokens + claudeThinkingTokens,
+		MaxTokens: maxTokens + thinkingTokens,
 		Messages: []claudeMessage{
 			{
 				Role:    "user",
@@ -176,6 +173,9 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	if resp.StatusCode != http.StatusOK {
 		var errResp claudeErrorResponse
 		if err := json.Unmarshal(respBody, &errResp); err == nil {
+			if errResp.Error.Type == "not_found_error" {
+				return nil, fmt.Errorf("%w: claude: %s", ErrModelNotAvailable, errResp.Error.Message)
+			}
 			return nil, fmt.Errorf("claude API error: %s - %s", errResp.Error.Type, errResp.Error.Message)
 		}
 		return nil, fmt.Errorf("claude API error: status %d", resp.StatusCode)
@@ -196,7 +196,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	}
 	content := contentBuilder.String()
 
-	return &CompletionResponse{
+	res := &CompletionResponse{
 		Content:          content,
 		PromptTokens:     claudeResp.Usage.InputTokens,
 		CompletionTokens: claudeResp.Usage.OutputTokens,
@@ -204,7 +204,11 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		Model:            claudeResp.Model,
 		FinishReason:     claudeResp.StopReason,
 		StopReason:       claudeResp.StopReason,
-	}, nil
+	}
+	if claudeResp.StopReason == "refusal" {
+		return res, fmt.Errorf("%w: claude: refusal", ErrRefused)
+	}
+	return res, nil
 }
 
 // Claude API request/response structures

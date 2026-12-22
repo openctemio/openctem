@@ -1930,7 +1930,7 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 		},
 		AITriage: AITriageConfig{
 			PlatformProvider:            getEnv("AI_PLATFORM_PROVIDER", "claude"),
-			PlatformModel:               getEnv("AI_PLATFORM_MODEL", DefaultClaudeModel),
+			PlatformModel:               getEnv("AI_PLATFORM_MODEL", defaultPlatformModel(getEnv("AI_PLATFORM_PROVIDER", "claude"))),
 			AnthropicAPIKey:             getEnv("ANTHROPIC_API_KEY", ""),
 			OpenAIAPIKey:                getEnv("OPENAI_API_KEY", ""),
 			GeminiAPIKey:                getEnv("GEMINI_API_KEY", ""),

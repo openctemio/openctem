@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/config"
@@ -145,16 +146,12 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		case refused == "temperature" && body.Temperature != 0:
 			body.Temperature = 0
 		case refused == "max_tokens" && body.MaxTokens != 0:
-			body.MaxTokens, body.MaxCompletionTokens = 0, body.MaxTokens+openAIReasoningTokens
+			body.MaxTokens, body.MaxCompletionTokens = 0, body.MaxTokens+thinkingTokens
 		default:
 			return res, err
 		}
 	}
 }
-
-// openAIReasoningTokens is room on top of the answer for the models that take
-// max_completion_tokens: they reason first, and that counts toward it.
-const openAIReasoningTokens = 6000
 
 // send makes the call; refused is the parameter the provider does not take.
 func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *CompletionResponse, refused string, _ error) {
@@ -233,6 +230,9 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *Compl
 		if resp.StatusCode == http.StatusBadRequest {
 			refused = errResp.Error.Param
 		}
+		if resp.StatusCode == http.StatusNotFound && (errResp.Error.Code == "model_not_found" || strings.Contains(strings.ToLower(errResp.Error.Message), "model")) {
+			return nil, "", fmt.Errorf("%w: %s", ErrModelNotAvailable, p.Name())
+		}
 		// A self-hosted endpoint's error text is not ours to relay: it can
 		// carry anything the server chooses, so only the status is reported.
 		if errResp.Error.Message != "" && p.name != ProviderOpenAICompatible {
@@ -255,7 +255,7 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *Compl
 	content := openAIResp.Choices[0].Message.Content
 	finishReason := openAIResp.Choices[0].FinishReason
 
-	return &CompletionResponse{
+	res := &CompletionResponse{
 		Content:          content,
 		PromptTokens:     openAIResp.Usage.PromptTokens,
 		CompletionTokens: openAIResp.Usage.CompletionTokens,
@@ -263,7 +263,11 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *Compl
 		Model:            openAIResp.Model,
 		FinishReason:     finishReason,
 		StopReason:       finishReason,
-	}, "", nil
+	}
+	if finishReason == "content_filter" || openAIResp.Choices[0].Message.Refusal != "" {
+		return res, "", fmt.Errorf("%w: %s", ErrRefused, p.Name())
+	}
+	return res, "", nil
 }
 
 // OpenAI API request/response structures
@@ -281,6 +285,7 @@ type openAIRequest struct {
 type openAIMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	Refusal string `json:"refusal,omitempty"`
 }
 
 type openAIResponseFormat struct {

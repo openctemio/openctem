@@ -460,7 +460,7 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `AI_AUTO_TRIAGE_DELAY` | duration | `60s` |  |  | Delay before an automatic triage job runs. |
 | `AI_MASK_MAP_TTL` | duration | `168h` |  |  | How long the platform keeps a run's AI masking map (placeholder to real value, encrypted) so it can turn the model's output back into real values; expired maps are purged. |
 | `AI_MAX_TOKENS` | int | `4096` |  |  | Maximum tokens per request. |
-| `AI_PLATFORM_MODEL` | string | `claude-sonnet-5-6` |  |  | Model name passed to the provider. |
+| `AI_PLATFORM_MODEL` | string | `claude-sonnet-5-6` |  |  | Model name passed to the provider. Unset: a current model of AI_PLATFORM_PROVIDER (the default shown is for claude). |
 | `AI_PLATFORM_PROVIDER` | string | `claude` |  |  | Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (`openai_compatible`, with a base URL) is set in the console, not here. |
 | `AI_RATE_LIMIT_RPM` | int | `60` |  |  | Completions per minute per API key. `0` or less turns the cap off. |
 | `AI_RATE_LIMIT_TENANT_RPM` | int | `20` |  |  | Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. `0` turns it off. Organizations with their own key have their own allowance. |
