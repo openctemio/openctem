@@ -209,6 +209,7 @@ func findingOutcomes(o *ingestreport.SegmentOutcome, kept []ctis.Finding, keptId
 // the ingest recorded about it (Output).
 type notStoredReasons struct {
 	excluded, held, overCap, outOfScope map[string]bool
+	overLimit                           map[string]bool
 	heldFindings                        map[int]bool
 	holdLost                            bool
 }
@@ -220,6 +221,7 @@ func notStoredReasonsOf(out *Output) notStoredReasons {
 	return notStoredReasons{
 		excluded: out.ExcludedAssetRefs, held: out.HeldAssetRefs, overCap: out.OverCapAssetRefs,
 		outOfScope:   out.OutOfScopeAssetRefs,
+		overLimit:    out.OverLimitAssetRefs,
 		heldFindings: out.HeldFindings, holdLost: out.HoldLost,
 	}
 }
@@ -243,6 +245,8 @@ func (r notStoredReasons) assetCode(ref string) (code, detail string) {
 		return protov2.CodeTooMany, protov2.DetailOutsideTargetsOverCap
 	case r.outOfScope[ref]:
 		return protov2.CodeOutOfScope, protov2.DetailOutOfScope
+	case r.overLimit[ref]:
+		return protov2.CodeOverLimit, protov2.DetailOverLimit
 	}
 	return protov2.CodeAssetInvalid, protov2.DetailAssetInvalid
 }
@@ -250,7 +254,7 @@ func (r notStoredReasons) assetCode(ref string) (code, detail string) {
 // findingCode is the item error of a finding whose asset was not stored.
 func (r notStoredReasons) findingCode(assetRef string) (code, detail string) {
 	switch c, d := r.assetCode(assetRef); c {
-	case protov2.CodeTooMany, protov2.CodeOutOfScope:
+	case protov2.CodeTooMany, protov2.CodeOutOfScope, protov2.CodeOverLimit:
 		return c, d
 	}
 	return protov2.CodeAssetUnresolved, protov2.DetailAssetNotStored
