@@ -150,6 +150,7 @@ type assistantAnswer struct {
 	Status    string `json:"status"`
 	AI        bool   `json:"ai"`
 	Hidden    bool   `json:"hidden"`
+	LeftOut   bool   `json:"left_out"`
 	Citations []struct {
 		Type, ID, Label, Href string
 	} `json:"citations"`
@@ -565,5 +566,79 @@ func TestAssistant_AuditHoldsNoContent(t *testing.T) {
 	}
 	if seen["assistant.question_asked"] != 1 || seen["assistant.tool_called"] != 2 {
 		t.Fatalf("audit rows %v", seen)
+	}
+}
+
+// R18: the assistant lists and counts what the Findings page opens on: open
+// findings without compliance checks and informational ones, and it says how
+// many it left out. Asking for them shows them. A finding outside the person's
+// data scope is never counted, not even as left out.
+func TestAssistant_FindingsFollowTheListDefault(t *testing.T) {
+	r := newAssistantRig(t)
+	seed := func(asset, severity, practice string) string {
+		id := r.uid()
+		r.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, practice)
+			VALUES ($1::uuid, $2, $3, 'sast', 'xo-tool', $4, $5, $1::text, 'confirmed', $6)`, id, r.tenantA.String(), asset, xoName("finding"), severity, practice)
+		return id
+	}
+	info, compliance := seed(r.assetIn, "info", "infra"), seed(r.assetIn, "medium", "compliance")
+	seed(r.assetOut, "info", "infra")
+	seed(r.assetOut, "medium", "compliance")
+	result := func(tool string, args map[string]any) (string, assistantAnswer) {
+		t.Helper()
+		r.model.script(callTool(tool, args), answerWith("ok"))
+		a, _ := r.ask("member", r.start("member"), "q")
+		p := r.model.prompts()
+		return p[1][strings.LastIndex(p[1], "\nResult: "):], a
+	}
+
+	list, a := result("list_findings", nil)
+	if !strings.Contains(list, r.findingIn) || strings.Contains(list, info) || strings.Contains(list, compliance) {
+		t.Errorf("the default list: %.600s", list)
+	}
+	if !strings.Contains(list, `"left_out":{"compliance_checks":1,"informational":1}`) || !a.LeftOut {
+		t.Errorf("left out (flag %v): %.600s", a.LeftOut, list)
+	}
+	stats, a := result("finding_stats", nil)
+	if !strings.Contains(stats, `"open":1`) || !strings.Contains(stats, `"left_out":{"compliance_checks":1,"informational":1}`) || !a.LeftOut {
+		t.Errorf("counts (flag %v): %.600s", a.LeftOut, stats)
+	}
+	if out, a := result("list_findings", map[string]any{"severity": "info"}); !strings.Contains(out, info) || a.LeftOut {
+		t.Errorf("asked for informational (flag %v): %.600s", a.LeftOut, out)
+	}
+	if out, a := result("list_findings", map[string]any{"practice": "compliance"}); !strings.Contains(out, compliance) || a.LeftOut {
+		t.Errorf("asked for compliance (flag %v): %.600s", a.LeftOut, out)
+	}
+	r.exec(`UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`, r.findingIn)
+	if out, _ := result("list_findings", nil); strings.Contains(out, r.findingIn) {
+		t.Errorf("a resolved finding is in the default list: %.600s", out)
+	}
+	if out, _ := result("list_findings", map[string]any{"state": "all"}); !strings.Contains(out, r.findingIn) {
+		t.Errorf("state all lost the resolved finding: %.600s", out)
+	}
+}
+
+// R12: a dropped connection leaves a conversation the person can reopen: the
+// question, a stopped answer, and room for the next question.
+func TestAssistant_ReopenAfterADroppedConnection(t *testing.T) {
+	r := newAssistantRig(t)
+	conv := r.start("member")
+	r.model.script(callTool("list_findings", nil), func(ctx context.Context) string { <-ctx.Done(); return "" })
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	r.stream(ctx, "member", conv, "What is open?")
+	var body string
+	for range 50 {
+		if _, body = r.call(r.tokens["member"], http.MethodGet, "/api/v1/assistant/conversations/"+conv, nil); strings.Contains(body, `"status":"canceled"`) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !strings.Contains(body, "What is open?") || !strings.Contains(body, `"status":"canceled"`) {
+		t.Fatalf("reopened: %.600s", body)
+	}
+	r.model.script(answerWith("ok"))
+	if a, _ := r.ask("member", conv, "again"); a.Status != "complete" {
+		t.Fatalf("the next question: %+v", a)
 	}
 }
