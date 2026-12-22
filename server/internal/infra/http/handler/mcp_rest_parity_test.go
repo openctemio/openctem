@@ -1,0 +1,271 @@
+package handler
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/openctemio/openctem/server/internal/authzdoc"
+)
+
+// mcpTwin names the REST routes that return (or change) the same data as an
+// MCP tool or prompt. The routes' own gates are read from the source, so a
+// permission or module added to a route is asked of the tool too.
+type mcpTwin struct {
+	routes []string
+	// partial are permissions beyond RequiredPerm that the executor checks for
+	// a part of the answer. TestMCP_*Need* (internal/server) prove each one.
+	partial []string
+	// notRequired are permissions of a route that the tool leaves out on
+	// purpose, each with the decision.
+	notRequired map[string]string
+}
+
+const (
+	rFindings   = "GET /api/v1/findings"
+	rFinding    = "GET /api/v1/findings/{id}"
+	rAsset      = "GET /api/v1/assets/{id}"
+	rCampaign   = "GET /api/v1/pentest/campaigns/{id}"
+	rCampFinds  = "GET /api/v1/pentest/campaigns/{id}/findings"
+	rPentestOne = "GET /api/v1/pentest/findings/{findingId}"
+	rTemplates  = "GET /api/v1/pentest/templates"
+
+	pFindings  = "findings:read"
+	pTemplates = "pentest:templates:read"
+)
+
+// mcpAssetSectionTwins is the route of each get_asset section.
+var mcpAssetSectionTwins = map[string]string{
+	assetSecOverview: rAsset,
+	assetSecFindings: rFindings,
+	assetSecCoverage: rAsset + "/coverage",
+	assetSecPorts:    rAsset + "/resolved-ports",
+	assetSecLineage:  rAsset + "/lineage",
+	assetSecChanges:  rAsset + "/changes",
+}
+
+var mcpToolTwins = map[string]mcpTwin{
+	"list_findings":            {routes: []string{rFindings}},
+	"get_finding":              {routes: []string{rFinding}},
+	"finding_stats":            {routes: []string{"GET /api/v1/findings/stats"}},
+	"explain_finding_priority": {routes: []string{"GET /api/v1/findings/{id}/priority-explanation"}},
+	"list_finding_transitions": {routes: []string{"GET /api/v1/findings/{id}/transitions"}},
+	"list_remediation_groups":  {routes: []string{"GET /api/v1/findings/remediation-groups"}},
+	"list_active_cves": {routes: []string{"GET /api/v1/vulnerability-exposures"}, notRequired: map[string]string{
+		"findings:vulnerabilities:read": "Decided, do not add it: no OAuth scope carries this permission, so asking for it " +
+			"would refuse every connected AI application. The tool returns only the caller's own findings, grouped by CVE, " +
+			"with public catalog facts.",
+	}},
+	"get_exposure_chains":    {routes: []string{"GET /api/v1/attack-surface/exposure-chains"}},
+	"compliance_posture":     {routes: []string{"GET /api/v1/compliance/stats", "GET /api/v1/compliance/frameworks"}},
+	"list_assets":            {routes: []string{"GET /api/v1/assets"}},
+	"search_assets":          {routes: []string{"GET /api/v1/assets", rFindings}, partial: []string{pFindings}},
+	"get_asset":              {routes: assetSectionRoutes(), partial: []string{pFindings}},
+	"check_scope":            {routes: []string{"POST /api/v1/scope/check"}},
+	"list_campaigns":         {routes: []string{"GET /api/v1/pentest/campaigns", rCampaign + "/stats"}},
+	"my_work":                {routes: []string{"GET /api/v1/pentest/campaigns", rCampaign + "/stats"}},
+	"get_campaign":           {routes: []string{rCampaign, rCampaign + "/members"}},
+	"campaign_report_stats":  {routes: []string{rCampaign + "/stats"}},
+	"list_campaign_findings": {routes: []string{rCampFinds}},
+	"get_pentest_finding":    {routes: []string{rPentestOne}},
+	"list_retests":           {routes: []string{"GET /api/v1/pentest/findings/{findingId}/retests"}},
+	"list_finding_templates": {routes: []string{rTemplates}},
+	"add_finding_comment":    {routes: []string{"POST /api/v1/findings/{id}/comments"}},
+	"propose_finding_status": {routes: []string{"POST /api/v1/findings/{id}/approvals"}},
+	"draft_pentest_finding":  {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
+}
+
+var mcpPromptTwins = map[string]mcpTwin{
+	"exec_summary":         {routes: []string{rCampFinds, rCampaign, rCampaign + "/members", rCampaign + "/stats"}},
+	"attack_narrative":     {routes: []string{rCampFinds, rCampaign}},
+	"finding_writeup":      {routes: []string{rPentestOne, rTemplates}, partial: []string{pTemplates}},
+	"remediation_guidance": {routes: []string{rPentestOne}},
+}
+
+func assetSectionRoutes() []string {
+	out := make([]string, 0, len(mcpAssetSectionTwins))
+	for _, r := range mcpAssetSectionTwins {
+		out = append(out, r)
+	}
+	return out
+}
+
+// newFullMCP has every optional tool on.
+func newFullMCP() *MCPHandler {
+	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
+	h.SetAssetContext(&fakeAssetCtx{}, "https://openctem.example")
+	h.SetScopeCheck(&scopeFake{}, &scopeFake{}, &scopeFake{})
+	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
+	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
+	return h
+}
+
+// TestMCPToolsAndPromptsMatchTheirRESTRoutes: every tool and prompt names its
+// REST routes and asks for what they ask for. A new one without an entry
+// fails here, and so does a route whose gate changes without its tool.
+func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
+	parsed, err := authzdoc.ParseRoutes("../../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gates := map[string]authzdoc.Gate{}
+	for _, r := range parsed {
+		gates[r.Key()] = r.Gate
+	}
+	h := newFullMCP()
+	tools, prompts := map[string]bool{}, map[string]bool{}
+	for _, tool := range h.tools {
+		tools[tool.Name] = true
+		checkTwin(t, "tool "+tool.Name, tool.RequiredPerm, tool.Module, mcpToolTwins[tool.Name], gates)
+	}
+	for _, p := range h.prompts {
+		prompts[p.Name] = true
+		twin := mcpPromptTwins[p.Name]
+		if p.AlsoPerm != "" {
+			twin.partial = append(slices.Clone(twin.partial), p.AlsoPerm)
+		}
+		checkTwin(t, "prompt "+p.Name, p.RequiredPerm, p.Module, twin, gates)
+	}
+	for name := range mcpToolTwins {
+		if !tools[name] {
+			t.Errorf("mcpToolTwins has %q, which is not a tool", name)
+		}
+	}
+	for name := range mcpPromptTwins {
+		if !prompts[name] {
+			t.Errorf("mcpPromptTwins has %q, which is not a prompt", name)
+		}
+	}
+	for _, s := range assetSections {
+		if mcpAssetSectionTwins[s] == "" {
+			t.Errorf("get_asset section %q has no REST route in mcpAssetSectionTwins", s)
+		}
+	}
+	// A tool behind a setter newFullMCP does not call would escape the above.
+	for _, name := range mcpNamesInSource(t) {
+		if !tools[name] && !prompts[name] {
+			t.Errorf("%q is defined in the source but not switched on in newFullMCP", name)
+		}
+	}
+}
+
+func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[string]authzdoc.Gate) {
+	t.Helper()
+	if len(twin.routes) == 0 {
+		t.Errorf("%s names no REST route: add it to the twins table with the routes that return the same data", what)
+		return
+	}
+	need, modules := map[string]bool{}, map[string]bool{}
+	for _, key := range twin.routes {
+		g, ok := gates[key]
+		if !ok || len(g.Permissions) == 0 {
+			t.Errorf("%s: %q is not a route with a permission", what, key)
+			continue
+		}
+		if len(g.AnyOf) > 0 || g.MinRole != "" || g.StepUp {
+			t.Errorf("%s: %q has a gate this test does not compare; extend it", what, key)
+		}
+		for _, p := range g.Permissions {
+			need[p] = true
+		}
+		for _, m := range g.Modules {
+			modules[m] = true
+		}
+	}
+	has := map[string]bool{perm: true}
+	for _, p := range twin.partial {
+		has[p] = true
+	}
+	for p := range need {
+		if !has[p] && twin.notRequired[p] == "" {
+			t.Errorf("%s does not ask for %s, which its REST routes %v need", what, p, twin.routes)
+		}
+	}
+	for p := range has {
+		if !need[p] {
+			t.Errorf("%s asks for %q, which its REST routes %v do not", what, p, twin.routes)
+		}
+	}
+	for p, why := range twin.notRequired {
+		if has[p] || !need[p] {
+			t.Errorf("%s: %s is recorded as left out on purpose, which no longer matches: %s", what, p, why)
+		}
+	}
+	if module != "" && !modules[module] || module == "" && len(modules) > 0 {
+		t.Errorf("%s is in module %q, its REST routes in %v", what, module, modules)
+	}
+}
+
+// mcpNamesInSource is the Name of every mcpTool and mcpPrompt literal in the
+// MCP files of this package.
+func mcpNamesInSource(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasPrefix(n, "mcp_") || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), n, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(node ast.Node) bool {
+			lit, ok := node.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			if isMCPDef(lit.Type) {
+				names = append(names, literalName(t, n, lit))
+			}
+			if arr, ok := lit.Type.(*ast.ArrayType); ok && isMCPDef(arr.Elt) {
+				for _, el := range lit.Elts {
+					if c, ok := el.(*ast.CompositeLit); ok && c.Type == nil {
+						names = append(names, literalName(t, n, c))
+					}
+				}
+			}
+			return true
+		})
+	}
+	if len(names) < len(mcpToolTwins) {
+		t.Fatalf("found only %d definitions in the source: %v", len(names), names)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func isMCPDef(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && (id.Name == "mcpTool" || id.Name == "mcpPrompt")
+}
+
+func literalName(t *testing.T, file string, lit *ast.CompositeLit) string {
+	t.Helper()
+	for _, el := range lit.Elts {
+		kv, ok := el.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		if k, ok := kv.Key.(*ast.Ident); !ok || k.Name != "Name" {
+			continue
+		}
+		if v, ok := kv.Value.(*ast.BasicLit); ok {
+			if s, err := strconv.Unquote(v.Value); err == nil {
+				return s
+			}
+		}
+		t.Errorf("%s: a tool or prompt name must be a plain string", file)
+	}
+	return ""
+}

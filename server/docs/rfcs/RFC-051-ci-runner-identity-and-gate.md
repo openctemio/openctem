@@ -391,7 +391,12 @@ remediation task "Rotate <secret type>" is opened for it (origin `system`, kind
 identity: the same credential found in other repositories or branches joins the
 open task instead of opening another, and a later sighting never opens a second
 one. Removing the secret from the branch does not close it, because history
-keeps it. A fork's run never raises one.
+keeps it. A fork's run never raises one. A pull or merge request can bring a
+fork's changes without its token saying so, so a request's secret is raised
+only when the code host, asked through the organization's app installation or
+connection, says that both sides are the same repository. If nobody can tell,
+the secret stays on the request, where the merge check judges it, until a
+branch of the repository has it.
 
 Which secrets page, for the gate and for this task: the finding is a secret, it
 is not validated false, and its rule is not on the allowlist of known generic or

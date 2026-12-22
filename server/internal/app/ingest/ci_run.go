@@ -32,7 +32,9 @@ func ciRunSubmitter(tenantID, runID shared.ID) *sensor.Sensor {
 // (docs/rfcs/RFC-051-ci-runner-identity-and-gate.md). The binding limits the
 // report to the run's repository; the caller has already checked that every
 // asset in the report is that repository.
-func (s *Service) IngestForCIRun(ctx context.Context, tenantID, runID shared.ID, repository string, report *ctis.Report) (*Output, error) {
+// addPackagesOnly: the repository's package list gains the report's packages
+// and loses none.
+func (s *Service) IngestForCIRun(ctx context.Context, tenantID, runID shared.ID, repository string, report *ctis.Report, addPackagesOnly bool) (*Output, error) {
 	return s.Ingest(ctx, ciRunSubmitter(tenantID, runID), Input{
 		Report: report,
 		Options: Options{
@@ -41,6 +43,7 @@ func (s *Service) IngestForCIRun(ctx context.Context, tenantID, runID shared.ID,
 			RequireAssetForFindings: true,
 			NoCatalogWrites:         true,
 			DeferSensorStats:        true,
+			AddPackagesOnly:         addPackagesOnly,
 		},
 	})
 }

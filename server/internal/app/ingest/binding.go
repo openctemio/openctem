@@ -333,6 +333,10 @@ type alterScope struct {
 	// untrusted are the tracked attributes the report's source may not
 	// decide (RFC-069): an asset it creates does not take its claims.
 	untrusted map[asset.TrackedAttribute]bool
+	// lowersExposure: the report's source may lower an exposure (an
+	// inventory source). False: a DNS name it calls not reachable starts as
+	// unknown instead of private.
+	lowersExposure bool
 	// collector is a trusted collector's authority (collector_reports.go):
 	// a complete report may change the existing assets its source owns.
 	collector *collectorScope
@@ -352,6 +356,9 @@ type alterScope struct {
 func (s *alterScope) dropUntrustedClaims(a *asset.Asset) {
 	if s == nil || a == nil {
 		return
+	}
+	if !s.lowersExposure && a.Exposure() == asset.ExposurePrivate {
+		a.SetExposure(asset.ExposureUnknown)
 	}
 	if s.untrusted[asset.AttrOwnerRef] {
 		a.SetOwnerRef("")
