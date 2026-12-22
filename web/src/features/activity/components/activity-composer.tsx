@@ -52,7 +52,7 @@ export interface ActivityComposerHandle {
 
 export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityComposerProps>(
   function ActivityComposer(
-    { entityKey, viewerId, onSend, allowInternal, visibility, placeholder = 'Add a comment…' },
+    { entityKey, viewerId, onSend, allowInternal, visibility, placeholder },
     ref
   ) {
     const { t } = useTranslation()
@@ -116,7 +116,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <div
             role="group"
-            aria-label="Composer mode"
+            aria-label={t('activity.composer.mode', 'Composer mode')}
             className="inline-flex items-center gap-0.5 rounded-md border bg-muted/40 p-0.5 text-xs"
           >
             {(['write', 'preview'] as const).map((m) => (
@@ -132,18 +132,22 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                {m === 'write' ? 'Write' : 'Preview'}
+                {m === 'write'
+                  ? t('activity.composer.write', 'Write')
+                  : t('activity.composer.preview', 'Preview')}
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-muted-foreground">Markdown supported</span>
+          <span className="text-[11px] text-muted-foreground">
+            {t('activity.composer.markdown', 'Markdown supported')}
+          </span>
         </div>
 
         {mode === 'write' ? (
           <textarea
             ref={textareaRef}
-            aria-label="Comment"
-            placeholder={placeholder}
+            aria-label={t('activity.composer.comment', 'Comment')}
+            placeholder={placeholder ?? t('activity.composer.placeholder', 'Add a comment…')}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             onKeyDown={(e) => {
@@ -161,12 +165,14 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
         ) : (
           <div
             className="max-h-60 min-h-16 overflow-y-auto rounded-md border px-3 py-2"
-            aria-label="Comment preview"
+            aria-label={t('activity.composer.previewLabel', 'Comment preview')}
           >
             {body.trim() ? (
               <MarkdownPreview content={body} className={COMMENT_MARKDOWN} />
             ) : (
-              <p className="text-sm text-muted-foreground">Nothing to preview yet.</p>
+              <p className="text-sm text-muted-foreground">
+                {t('activity.composer.previewBlank', 'Nothing to preview yet.')}
+              </p>
             )}
           </div>
         )}
@@ -178,7 +184,10 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
                 type="button"
                 aria-pressed={internal}
                 onClick={() => setInternal((v) => !v)}
-                title="Internal: only people in your organization see it. Never sent to Jira or other integrations."
+                title={t(
+                  'activity.item.internalTitle',
+                  'Internal: only people in your organization see it. Never sent to Jira or other integrations.'
+                )}
                 className={cn(
                   'inline-flex h-control-dense items-center gap-1 rounded-full border px-2.5 text-xs font-medium max-md:h-control-touch-dense transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                   internal
@@ -187,7 +196,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
                 )}
               >
                 <Lock className="h-3 w-3" aria-hidden />
-                Internal
+                {t('activity.item.internal', 'Internal')}
               </button>
             )}
             {visibility === 'choose' && (
@@ -251,7 +260,7 @@ export const ActivityComposer = forwardRef<ActivityComposerHandle, ActivityCompo
             </span>
             <Button size="sm" onClick={send} disabled={!canSend}>
               <Send className="h-3.5 w-3.5" />
-              Send
+              {t('activity.composer.send', 'Send')}
             </Button>
           </div>
         </div>
