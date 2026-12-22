@@ -857,7 +857,9 @@ choice afterwards).
   most 20 per post, the newest first (`RepostAsPublic`,
   `ci_runs.repost_until`). The newest run that wrote or will write a comment
   decides, so an older verdict never replaces a newer one
-  (`NewerCommentState`). A code host keeps the edit
+  (`NewerCommentState`). Older comments of GitLab merge request runs whose
+  token names only the source branch are not rewritten when the project
+  becomes public; edit or remove them by hand. A code host keeps the edit
   history of a comment and the annotations of an older check.
 - Neither the CI provider's token nor the run token is logged, stored (only the
   run token's SHA-256) or audited. The trust preview stores nothing and
