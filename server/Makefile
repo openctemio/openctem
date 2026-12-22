@@ -508,7 +508,7 @@ pre-commit-install:
 	fi
 	@if ! command -v betterleaks >/dev/null 2>&1; then \
 		echo "Installing betterleaks..."; \
-		go install github.com/betterleaks/betterleaks@v1.9.0; \
+		go install github.com/betterleaks/betterleaks@v1.10.1; \
 	fi
 	@if ! command -v trivy >/dev/null 2>&1; then \
 		echo "Installing trivy..."; \
