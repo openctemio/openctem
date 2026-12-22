@@ -257,7 +257,7 @@ func (i Input) IsFullCoverage() bool {
 // of the report: such a report proves nothing about what it did not report.
 func (o *Output) DroppedItems() bool {
 	return o.FindingsSkipped > 0 || o.FindingsHeld > 0 || o.FindingsLost > 0 || o.FindingsOverCap > 0 ||
-		o.AssetsOverCap > 0 || len(o.Errors) > 0 || o.ReceiptFailed || o.BranchOccurrencesFailed
+		o.AssetsOverCap > 0 || o.AssetsOverLimit > 0 || o.DerivedOverLimit > 0 || len(o.Errors) > 0 || o.ReceiptFailed || o.BranchOccurrencesFailed
 }
 
 // KeptPackages are the packages of a CI upload that stay on its run because
@@ -327,6 +327,13 @@ type Output struct {
 	AssetsOverCap    int             `json:"assets_over_cap,omitempty"`
 	FindingsOverCap  int             `json:"findings_over_cap,omitempty"`
 	OverCapAssetRefs map[string]bool `json:"-"`
+	// AssetsOverLimit counts the report's new assets the organization's asset
+	// limit refused (asset_limit.go), OverLimitAssetRefs are their report
+	// refs; their findings are refused with them. DerivedOverLimit counts the
+	// parent domains and resolved addresses it refused, which no producer sent.
+	AssetsOverLimit    int             `json:"assets_over_limit,omitempty"`
+	DerivedOverLimit   int             `json:"derived_over_limit,omitempty"`
+	OverLimitAssetRefs map[string]bool `json:"-"`
 	// OutsideTargetAssetIDs are the persisted assets of OutsideJobAssetRefs.
 	OutsideTargetAssetIDs map[shared.ID]bool `json:"-"`
 	// practiceFacts are the practice facts of the assets this ingest

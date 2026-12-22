@@ -805,6 +805,7 @@ func (p *AssetProcessor) processBatch(
 		allAssets = append(allAssets, newAssets...)
 		allAssets = append(allAssets, updateAssets...)
 		created, updated, persistedIDs, err := p.repo.UpsertBatch(ctx, allAssets)
+		over, err := overAssetLimit(err)
 		if err != nil {
 			// None of the new assets was stored: do not hand out their local
 			// ids, or findings are linked to rows that do not exist and v2
@@ -815,6 +816,7 @@ func (p *AssetProcessor) processBatch(
 		output.AssetsCreated = created
 		output.AssetsUpdated = updated
 		persisted = persistedIDs
+		noteOverLimit(over, newAssets, assetMap, existingMap, output)
 
 		// A new asset the database refused (the repository skips just that
 		// row) was never stored: unmap it so its findings are not linked to
@@ -1141,11 +1143,14 @@ func (p *AssetProcessor) ensureRootDomainAssets(
 	}
 
 	created, _, persistedIDs, err := p.repo.UpsertBatch(ctx, newDomains)
+	over, err := overAssetLimit(err)
+	noteDerivedOverLimit(over, existingMap, output)
 	if err != nil {
 		p.logger.Warn("failed to batch create root domain assets",
 			"count", len(newDomains),
 			"error", logger.SanitizeError(err),
 		)
+		addError(output, "parent domains could not be stored")
 		// Remove from existingMap since creation failed
 		for _, a := range newDomains {
 			delete(existingMap, a.Name())
@@ -1434,7 +1439,10 @@ func (p *AssetProcessor) linkResolvedAddresses(
 
 	if len(newIPs) > 0 {
 		created, _, persistedIDs, err := p.repo.UpsertBatch(ctx, newIPs)
+		over, err := overAssetLimit(err)
+		noteDerivedOverLimit(over, existingMap, output)
 		if err != nil {
+			addError(output, "resolved addresses could not be stored")
 			p.logger.Warn("failed to create IP assets from DNS resolution", "error", logger.SanitizeError(err))
 			for _, a := range newIPs {
 				delete(existingMap, a.Name())

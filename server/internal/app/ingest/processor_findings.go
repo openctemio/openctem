@@ -375,6 +375,13 @@ func (p *FindingProcessor) processBatch(
 					ingestreceipt.PolicyBinding, nil)
 				continue
 			}
+			if output.OverLimitAssetRefs[ctisFinding.AssetRef] {
+				// Its asset is new and over the organization's asset limit.
+				output.FindingsSkipped++
+				addItem(output, report, &ctisFinding, ingestreceipt.DispositionRejected, ingestreceipt.ReasonOverLimit,
+					ingestreceipt.PolicyAssetLimit, nil)
+				continue
+			}
 			if output.OutsideJobAssetRefs[ctisFinding.AssetRef] {
 				// Its asset was recorded outside the bound command's targets:
 				// the finding is kept (research 436) and runs no automations.
