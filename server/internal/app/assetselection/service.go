@@ -6,6 +6,7 @@ package assetselection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -31,6 +32,8 @@ const (
 const (
 	CodeTooLarge = "SELECTION_TOO_LARGE"
 	CodeInvalid  = "SELECTION_INVALID"
+	// CodeNoAccess: the person a rule is resolved as may not read assets now.
+	CodeNoAccess = "SELECTION_OWNER_NO_ACCESS"
 )
 
 // SampleAsset is one match a preview names.
@@ -93,6 +96,8 @@ func NewService(store Store, scope *datascope.Enforcer) *Service {
 var (
 	errTooLarge = shared.NewDomainError(CodeTooLarge,
 		fmt.Sprintf("The selection matches more than %d assets. Narrow it.", MaxMatches), shared.ErrValidation)
+	errNoAccess = shared.NewDomainError(CodeNoAccess,
+		"The person this selection belongs to no longer has access to assets. Someone else must take it over.", shared.ErrValidation)
 	errInvalid = shared.NewDomainError(CodeInvalid,
 		"The selection names a business unit or an owner that no longer exists. Edit it.", shared.ErrValidation)
 )
@@ -135,10 +140,14 @@ func (s *Service) Preview(ctx context.Context, c datascope.ListCaller, raw []byt
 
 // ResolveAs returns the members of sel inside the data scope userID holds now,
 // whoever makes the request. Every one still has to pass the caller's gates.
-// It returns all of them or none: CodeTooLarge over MaxMatches, CodeInvalid
-// when a record the rule names is gone.
+// It returns all of them or none: CodeNoAccess when that person may not read
+// assets now, CodeTooLarge over MaxMatches, CodeInvalid when a record the rule
+// names is gone.
 func (s *Service) ResolveAs(ctx context.Context, tenantID, userID shared.ID, sel *selection.Selection) (Members, error) {
 	actor, err := datascope.StoredListActor(ctx, s.scope, tenantID, userID)
+	if errors.Is(err, datascope.ErrInactivePrincipal) {
+		return Members{}, errNoAccess
+	}
 	if err != nil {
 		return Members{}, err
 	}

@@ -383,7 +383,7 @@ func TestSelectionResolve_PersonWithoutAccess(t *testing.T) {
 		"account deactivated":   {`UPDATE users SET status = 'inactive' WHERE id = $2 AND $1::uuid IS NOT NULL`},
 		"lost every role":       {removeRoles},
 		"role without assets": {removeRoles,
-			`INSERT INTO roles (id, tenant_id, slug, name, hierarchy_level) VALUES ($2, $1, 'no-assets-' || $2::text, 'No assets ' || $2::text, 10)`,
+			`INSERT INTO roles (id, tenant_id, slug, name, hierarchy_level) VALUES ($2, $1, 'na-' || gen_random_uuid(), 'na ' || gen_random_uuid(), 10)`,
 			`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($2, $1, $2)`},
 	}
 	for change, statements := range changes {
@@ -413,6 +413,8 @@ func TestSelectionResolve_PersonWithoutAccess(t *testing.T) {
 				m, err := h.svc.ResolveAs(context.Background(), h.tenant, person.id, h.sel(rule))
 				if err == nil {
 					t.Errorf("%s, %s: resolved %v without an error", who, change, memberNames(m))
+				} else {
+					wantSelectionCode(t, err, selectionapp.CodeNoAccess)
 				}
 				if len(m.Assets) != 0 || m.Archived != 0 {
 					t.Errorf("%s, %s: an error with %d assets", who, change, len(m.Assets))

@@ -69,16 +69,39 @@ func ListActor(ctx context.Context, e *Enforcer, c ListCaller) (filterspec.Actor
 	return a, tenantID, err
 }
 
+// AssetReaders tells whether a stored person may read assets at all
+// (*postgres.DataScopeRepository).
+type AssetReaders interface {
+	// MayReadAssets reports whether the person is an active member with an
+	// active account, before the end of their membership, and holds a role
+	// that reads assets.
+	MayReadAssets(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+}
+
 // StoredListActor is ListActor for background work done as a stored person (a
 // scan's owner): the tenant, and the data scope and roles the person holds
-// now. The request's caller, if there is one, plays no part. It fails closed:
-// no person, no enforcer, or a scope that does not resolve is an error.
+// now. The request's caller, if there is one, plays no part. A request has
+// passed sign-in and a permission check before it reaches a list; a stored
+// person has not, so both are checked here. It fails closed: no person, one
+// without access (ErrInactivePrincipal), a repository that cannot tell, or a
+// scope that does not resolve is an error.
 func StoredListActor(ctx context.Context, e *Enforcer, tenantID, userID shared.ID) (filterspec.Actor, error) {
 	if userID.IsZero() {
 		return filterspec.Actor{}, ErrScopeUnresolved
 	}
 	if e == nil || e.repo == nil {
 		return filterspec.Actor{}, ErrNotConfigured
+	}
+	readers, ok := e.repo.(AssetReaders)
+	if !ok {
+		return filterspec.Actor{}, ErrNotConfigured
+	}
+	may, err := readers.MayReadAssets(ctx, tenantID, userID)
+	if err != nil {
+		return filterspec.Actor{}, err
+	}
+	if !may {
+		return filterspec.Actor{}, ErrInactivePrincipal
 	}
 	c, err := e.storedCaller(ctx, tenantID, userID)
 	if err != nil {

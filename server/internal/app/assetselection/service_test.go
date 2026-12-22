@@ -39,6 +39,16 @@ func (fullData) HasHiddenAssets(context.Context, shared.ID, shared.ID) (bool, er
 	return false, nil
 }
 
+func (fullData) MayReadAssets(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
+// noAccess is fullData for a person who lost their access.
+type noAccess struct{ fullData }
+
+func (noAccess) MayReadAssets(context.Context, shared.ID, shared.ID) (bool, error) { return false, nil }
+
+// cannotTell does not know who may read assets.
+type cannotTell struct{ datascope.Repository }
+
 var rule = []byte(`{"v":1,"filter":{"field":"tag","op":"in","value":["env:prod"]}}`)
 
 func newSized(s sizedStore) *Service {
@@ -107,6 +117,8 @@ func TestResolveAs_FailsClosed(t *testing.T) {
 		"nobody":         {newSized(sizedStore{}).scope, shared.ID{}},
 		"no data scope":  {nil, shared.NewID()},
 		"no scope store": {datascope.New(nil, nil, nil), shared.NewID()},
+		"no access":      {datascope.New(noAccess{}, nil, nil), shared.NewID()},
+		"cannot tell":    {datascope.New(cannotTell{}, nil, nil), shared.NewID()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, err := NewService(sizedStore{n: 5}, c.scope).ResolveAs(context.Background(), shared.NewID(), c.user, sel)

@@ -27,11 +27,13 @@ inventory. Shipped: the rule, its resolution and the preview. Scans that hold a 
 
 | Use | Resolved as | Over 20,000 matches |
 |---|---|---|
-| `POST /assets/selection/preview` (`assets:read`) | the caller, in their data scope | `matched_capped` |
+| `POST /assets/selection/preview` (`assets:read`, heavy-read limiter) | the caller, in their data scope | `matched_capped` |
 | `Service.ResolveAs` | a stored person, with the roles and data scope they hold now, whoever makes the request | `SELECTION_TOO_LARGE`, no assets returned |
 
-`ResolveAs` fails closed: a person who is no longer an active member, no person, or a data scope that does not
-resolve is an error. A rule authorizes nothing: archived assets are counted and left out, and every other match,
+`ResolveAs` fails closed. The person must be an active member with an active account, before the end of their
+membership, and hold a role with `assets:read`; otherwise it answers `SELECTION_OWNER_NO_ACCESS` and returns no
+asset. No person, or a data scope that does not resolve, is an error too. The check is part of
+`datascope.StoredListActor`, so no user of it can leave it out. A rule authorizes nothing: archived assets are counted and left out, and every other match,
 excluded ones included, goes to the caller's own gate, which decides and says why.
 
 ## Preview

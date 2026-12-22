@@ -45,7 +45,8 @@ is solved when a person writes the rule in the form, sees how many assets match,
 - **R10. Owner.** A scan with a rule needs an owner, also when it has no schedule. If the owner is suspended, deactivated or gone,
   every run is refused with the existing owner codes; a scheduled scan is paused and administrators are told once, as
   today. A smaller data scope means fewer matches at the next run. After "Take ownership" the rule is resolved as the new
-  owner.
+  owner. An owner who is active but no longer holds a role with `assets:read`, or whose membership has ended, is refused
+  with `SELECTION_OWNER_NO_ACCESS`.
 - **R11.** A rule that can no longer be read, or names a business unit or owner that no longer exists, refuses the run with
   `SELECTION_INVALID`. It is never read as "no condition".
 
@@ -220,8 +221,8 @@ is solved when a person writes the rule in the form, sees how many assets match,
 | R5 | `routes`: `TestSelectionResolve_AsTheOwner`; the person who starts the run: to write |
 | R7 | `routes`: `TestSelectionResolve_ArchivedAndExcluded`; at the gate: to write |
 | R9 | `assetselection` (app): `TestPreview_Limits`, `TestResolveAs_AllOrNone`; `postgres`: `TestSelectionReads_StopAtTheLimit`; the run: to write |
-| R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; pause and take ownership: to write |
+| R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; `routes`: `TestSelectionResolve_PersonWithoutAccess`; pause and take ownership: to write |
 | R11 | `routes`: `TestSelectionResolve_MissingReference`; the run: to write |
 | R14 | `assetselection` (domain): `TestSelection_TagsRead`; `taggov` source and `ingest`: to write |
-| R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
+| R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`, `TestSelectionPreview_SharesHeavyReadCap`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
 | R4, R6, R8, R12, R13, R15, R17, R18 | to write, each with its pull request |
