@@ -7,6 +7,8 @@ import { endpoints } from '@/lib/api/endpoints'
 import { fetchAdvancedAssets } from '../api/advanced-fetch'
 import { primeView, type ViewResponse } from '@/lib/api/view-prime'
 import { isCoverageCause, type CoverageCause } from '../lib/coverage-cause'
+import { isInventoryHealthGap, type InventoryHealthGap } from '../lib/inventory-health'
+import { isOwnerConfirmationState, type OwnerConfirmationState } from '../lib/owner-confirmation'
 import { useTenant } from '@/context/tenant-provider'
 import { usePermissions, Permission } from '@/lib/permissions'
 import type { RiskRequest } from '../lib/risk-impact'
@@ -100,6 +102,10 @@ export interface AssetSearchFilters {
   coverage?: 'covered' | 'uncovered'
   /** Uncovered assets whose coverage gap has this cause (the dashboard's coverage causes). */
   coverageCause?: CoverageCause
+  /** Inventory health gap: a field its type recommends is empty, or a link it expects is absent. */
+  health?: InventoryHealthGap
+  /** Owner confirmation: owners were asked and have not answered (due), said it is not theirs (disputed), or either (open). */
+  ownerConfirmation?: OwnerConfirmationState
   /** Assets using any of these technologies (normalised names, RFC-112). */
   technologies?: string[]
   /** Assets with a technology in any of these categories (RFC-112). */
@@ -601,6 +607,9 @@ export function buildAssetQueryParams(filters?: AssetSearchFilters): Record<stri
     params.coverage = filters.coverage
   if (filters.coverageCause && isCoverageCause(filters.coverageCause))
     params.coverage_cause = filters.coverageCause
+  if (filters.health && isInventoryHealthGap(filters.health)) params.health = filters.health
+  if (filters.ownerConfirmation && isOwnerConfirmationState(filters.ownerConfirmation))
+    params.owner_confirmation = filters.ownerConfirmation
   list('technology', filters.technologies)
   list('technology_category', filters.technologyCategories)
   if (filters.technologyVersion !== undefined && filters.technologies?.length)

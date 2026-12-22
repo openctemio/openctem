@@ -374,7 +374,7 @@ alike:
   issue entity property `openctem` = `{"o": <object id>, "k": "task"|"finding",
   "i": <integration id>}` and, where the request already sends labels, the label
   `openctem-ref-<object id>`. Before creating, the platform searches the label
-  on the integration (`labels = "openctem-ref-<id>"`, with the property returned)
+  on the integration (`labels = "openctem-ref-<id>" OR text ~ "\"openctem-ref-<id>\""`, with the property returned)
   and adopts an issue only when its **property** names exactly this object,
   kind and integration, and the issue is in the target project (a finding) or a
   configured project (a task). A create whose response was lost (Jira created
@@ -384,8 +384,12 @@ alike:
   the lookup fails the create is refused rather than risk a duplicate. The
   label is the search key because issue properties are only searchable in JQL
   when an installed app indexes them. A mapping profile that sends no labels
-  gets the property only (a create screen without labels would refuse the
-  issue), so such creates are not looked up.
+  gets no label (a create screen without labels would refuse the issue); its
+  description, when it sends one, ends with the line
+  `OpenCTEM reference: openctem-ref-<id>`, which the text half of the search
+  finds. The Check warns on both weaker cases: `dedup_by_text` (description
+  only) and `dedup_none` (neither labels nor a description: a lost create
+  answer can open a second issue).
 - **Secret redaction** (#135): secret-leak findings never copy the raw value, the
   masked preview, the snippet or the fingerprint into a ticket (outbound gate);
   descriptions are run through redaction patterns as defense-in-depth.
@@ -582,8 +586,21 @@ An inbound change goes through the finding service, never a direct row write
   its key at its browse URL on the delivering integration's site.
 
 > Inbound never auto-applies `false_positive`/`accepted` (they require approval),
-> and every Jira "done"-like status maps to `fix_applied` (not `resolved`, which
-> needs verification) — the rescan hook promotes to `resolved`. See
+> and a Jira status that means fixed maps to `fix_applied` (not `resolved`, which
+> needs verification); the rescan hook promotes to `resolved`. A done status is
+> not always a fix: a mapping profile maps each done status by its id
+> (`AutoMapStatus` reads the name: fixed-like names claim a fix, False Positive
+> and Risk Accepted open their requests, a duplicate close is a suggestion for
+> a person, an unclear name such as "Closed" gets no rule). A move to a done
+> status the profile does not name changes nothing and leaves one note on the
+> issue, recorded in the audit log as `ticket.status_no_rule` (integration, issue, status id, outcome); the Check warns on it (`done_status_unmapped`), on a saved rule that
+> counts every done status as a fix (`done_counts_as_fix`, kept as saved until
+> the admin changes it), and on a close that leaves the resolution empty
+> (`resolution_unset`, `resolution_never_set`).
+> Without a mapping profile the built-in name map applies: Done, Resolved,
+> Closed, Completed, Fixed and Verified are fix claims (`fix_applied`, a
+> verification queued; never `resolved`). The inbound webhook dialog says so
+> when the connection has no published finding mapping. See
 > [RFC-006 Phase 3 §3.6.1](../rfcs/RFC-006-phase-3-bidirectional-sync.md) for the
 > full status-model rationale.
 
@@ -614,6 +631,107 @@ Personal data: only the account id and display name are stored. Unlinking a
 link (or the issue being deleted) clears them; deleting the organization
 deletes its links. A tracker account is not a member, so member erasure has
 nothing to remove; erasure on a tracker-side signal comes with OAuth.
+
+## Tracker history on the finding timeline
+
+Comments and status changes of a linked Jira issue are copied into the
+timeline of every finding linked to the issue on the delivering integration
+(`internal/app/jira/tracker_history.go`), so the history stays in OpenCTEM
+when Jira is no longer used.
+
+- **Comments** (`comment_created`, `comment_updated` deliveries) are copied
+  only when the published mapping profile of the issue's project has
+  "Import Jira comments to the timeline" on (`Spec.CommentsIn`), and only
+  when the comment is public in Jira: a comment restricted to a role or a
+  group (`visibility`) or an internal service-desk note (`jsdPublic: false`)
+  is never copied, since finding viewers are not its audience. The text is
+  masked before it is stored (`safetext.RedactSecrets`, then
+  `safetext.MaskEmails`), capped at 10,000 characters, and stored as a
+  `tracker_comment` entry with the author's display name, the issue key and
+  the time Jira gives (names are e-mail-masked too). All later edits of a
+  comment share one "edited" entry, replaced in place by a newer edit (an
+  older, late delivery changes nothing). The web console shows it as a
+  read-only comment card marked "From Jira" (no edit, delete or reactions).
+  A deleted Jira comment stays in the timeline (history is kept).
+- **Status changes** (an issue update with a status item in its changelog)
+  are always recorded as `tracker_status_changed` (from, to, the Jira user's
+  display name, the time). Moving the finding stays with the inbound status
+  rules above; the entry itself changes nothing.
+- **Once each.** `tracker_history_imports` keys every entry by tenant,
+  finding, integration, kind and the tracker's own id (comment id, comment id
+  plus `@edit`, changelog id) and keeps the edit time (`source_updated_at`). The key and the timeline entry are written in
+  one transaction, so a redelivered webhook adds nothing.
+- **Scope.** Only findings linked to the issue (finding links, active) on the
+  delivering integration of the tenant the signed delivery belongs to receive
+  the entry; the key's foreign key is on `(finding_id, tenant_id)`. Who can
+  read an entry follows the finding's data scope like every timeline entry.
+- The Jira webhook must send the comment events too: subscribe it to
+  **Issue updated**, **Comment created** and **Comment updated**.
+
+Known limit: comments the integration itself posts to the issue come back as
+copied comments under the integration account's name.
+
+Planned: a final import of each linked issue's comments and status history
+when a connection is disconnected.
+
+### Deleted issues
+
+An issue deleted in Jira never closes or changes a finding. It is found in two
+ways (`internal/app/jira/issue_deleted.go`):
+
+- the signed `jira:issue_deleted` webhook of the integration (subscribe to the
+  "issue deleted" event next to "issue updated"). The issue's active links of
+  that integration are matched by id, then key. When the integration can still
+  read the issue, the event is ignored: a forged or misrouted event cannot
+  unlink a live issue.
+- the daily check (`TicketIssueCheckController`, hourly passes of at most 200
+  tracker reads, each active link at most once a day; `drift_checked_at`,
+  `idx_ticket_links_drift_check`). An issue the tracker no longer has, in a
+  project the integration still lists, is deleted. An issue in a project the
+  integration cannot list any more gets a sync error instead (access lost, not
+  deleted). When more than half of one integration's checked links (and at
+  least 5) look deleted in one pass, nothing changes and a warning is logged:
+  that is lost access far more often than mass deletion.
+
+Then each link moves to state `deleted` (the row stays as history, its external
+assignee is cleared), the issue's URL leaves the finding's ticket list, the
+finding's timeline gets an `unlinked` entry with reason `issue_deleted`, and
+the finding's assignee (else the person who made the link) gets an in-app
+notice. The finding keeps its status. The finding page shows "SEC-12 was
+deleted in Jira" with "Create a new ticket": a new issue is made only when a
+person asks.
+
+## Leaving a tracker: delete refused, disconnect keeps history
+
+Deleting a ticketing integration would delete its issue links with it (the
+`ticket_links` foreign key cascades) and with them every issue key, URL, last
+status and tracker assignee. So `DELETE /api/v1/integrations/{id}` answers
+**409 `INTEGRATION_HAS_TICKET_LINKS`** while the integration owns any link, in
+any state (an unlinked or deleted link is history too); `details.ticket_links`
+holds the count. The check and the delete are one statement
+(`IntegrationRepository.Delete`), so a link made meanwhile cannot slip past.
+An integration with no links is deleted as before.
+
+The way out is **"Disconnect and keep history"**:
+`POST /api/v1/integrations/{id}/disconnect` (`integrations:manage` plus a
+recent sign-in, ticketing integrations only, tenant-scoped: another
+organization's id answers 404). It:
+
+- sets the integration to `disabled` with status code
+  `INTEGRATION_DISCONNECTED_KEEP_HISTORY`, so nothing syncs (outbound needs a
+  connected integration; inbound deliveries to a disabled one are refused);
+- removes the stored API token and the inbound webhook secret, so neither can
+  be used again; saving a new token and enabling it brings it back;
+- keeps every issue link, read-only, with its key, URL and last status, and
+  keeps the mappings and routes;
+- writes the audit entry `integration.disconnected` (high severity).
+
+The settings page offers it in the row menu of a Jira connection, and opens it
+when a delete is refused. The row then reads "Disconnected on <date>. Issue
+links are kept as history."
+
+Planned: a final import of each linked issue's comments and status history
+before the disconnect, and the archived state on links.
 
 ## Roadmap (RFC-006)
 

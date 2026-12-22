@@ -55,6 +55,8 @@ func TestSensorPairingRoutes_RestartWithSameKey_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	svc.SetOrganizations(postgres.NewTenantRepository(db))
+	orgSlug := pairingRouteTestOrg(t, sqldb)
 	deny := func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
 	}
@@ -66,7 +68,8 @@ func TestSensorPairingRoutes_RestartWithSameKey_DB(t *testing.T) {
 	start := func(signer *sensorsig.Signer, nonce byte) (int, string) {
 		t.Helper()
 		body, _ := json.Marshal(pairing.StartRequest{Protocol: pairing.Version, PublicKey: pairing.Encode(signer.PublicKey()),
-			Commitment: pairing.Encode(pairing.Commit(bytes.Repeat([]byte{nonce}, 32))), Host: pairing.HostFacts{Hostname: "io-sensor"}})
+			Commitment: pairing.Encode(pairing.Commit(bytes.Repeat([]byte{nonce}, 32))), Host: pairing.HostFacts{Hostname: "io-sensor"},
+			Organization: orgSlug})
 		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/api/v2/sensor/pairings", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		if err := signer.Sign(req, body); err != nil {

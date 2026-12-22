@@ -122,6 +122,8 @@ export interface FieldMeta {
   required: boolean
   has_default: boolean
   schema: FieldSchema
+  /** The Jira default's name, when it has one. */
+  default?: string
   allowed_values?: AllowedValue[]
 }
 
@@ -189,6 +191,47 @@ export interface ValidationIssue {
   params?: Record<string, unknown>
   /** The exact sentence when `code` is shared by several; wins over `code` for wording. */
   message_code?: string
+}
+
+/** The state of one Jira field under a spec. The server computes it with the
+ *  same rule as the check, so the field list and the problems always agree. */
+export interface FieldState {
+  field_id: string
+  name: string
+  required: boolean
+  state: 'mapped' | 'auto' | 'needs_you' | 'optional'
+  row_id?: string
+  /** Attribute path, 'template' or 'const' of the row writing the field. */
+  source?: string
+  suggested?: boolean
+  /** How an 'auto' field is set. */
+  auto?: 'project' | 'issue_type' | 'title' | 'tracker_default'
+  /** The Jira default's name, when it has one ('Medium'). */
+  default?: string
+  /** Why a field needs the admin; attr is the attribute the data level blocks. */
+  reason?: 'unmapped' | 'minimized'
+  attr?: string
+  /** A row that would cover the field, with why; on optional fields only
+   *  when strong ("worth adding"). */
+  suggestion?: FieldSuggestion
+}
+
+/** The server's suggestion for one Jira field (one rule for every caller). */
+export interface FieldSuggestion {
+  row: MappingRow
+  reason: 'title' | 'template' | 'name' | 'values' | 'codes' | 'link'
+  /** matched of total values found an option (choice fields). */
+  matched?: number
+  total?: number
+  /** The option unmatched values go to. */
+  fallback?: string
+  strong?: boolean
+}
+
+/** A check of a spec: issues and field states from one Jira read. */
+export interface CheckResult {
+  issues: ValidationIssue[]
+  field_states: FieldState[]
 }
 
 export interface CatalogAttribute {

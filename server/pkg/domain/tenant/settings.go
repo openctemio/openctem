@@ -73,6 +73,9 @@ type Settings struct {
 	APIKeys APIKeySettings `json:"api_keys,omitempty"`
 	// Credentials is the leaked-credential policy (whether secret values are kept).
 	Credentials CredentialSettings `json:"credentials,omitempty"`
+	// OwnerConfirmation is the periodic "do you still own this" question to
+	// the owners of key assets (docs/architecture/owner-confirmation.md).
+	OwnerConfirmation OwnerConfirmationSettings `json:"owner_confirmation,omitempty"`
 }
 
 // FindingCorrelationSettings are the per-organization kill switches of
@@ -894,6 +897,9 @@ func (s *Settings) Validate() error {
 		return fmt.Errorf("%w: %s", shared.ErrValidation, err.Error())
 	}
 	if err := s.EmergingThreats.Validate(); err != nil {
+		return err
+	}
+	if err := s.OwnerConfirmation.Validate(); err != nil {
 		return err
 	}
 	if err := s.APIKeys.Validate(); err != nil {

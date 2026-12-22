@@ -62,9 +62,19 @@
 #                                Without it, an install with no terminal writes
 #                                no kit and says so loudly
 #   --version vX.Y.Z             the release (default: this bundle's VERSION)
+#   --upgrade-from DIR           upgrade: run in the NEW release's bundle
+#                                directory, naming the current install's
+#                                directory. Moves its settings here (.env and
+#                                the files the install created), verifies the
+#                                new images' signatures, pins their digests,
+#                                starts the stack, and once it is healthy
+#                                removes the secrets left in DIR (.env and its
+#                                backups, certs/, backup-secrets/)
+#   --upgrade                    upgrade in place (a git checkout at the new
+#                                release tag, or --version): the same checks
 #   --set NAME=VALUE             any other .env setting for a new .env (repeatable)
-#   --admin-site, --admin-host, --admin-port, --admin-cidrs, --admin-public
-#                                the platform console's site (see setup.sh -h)
+#   --admin-site, --admin-host, --admin-port, --admin-bind, --admin-cidrs,
+#   --admin-public               the platform console's site (see setup.sh -h)
 #   --timeout SECONDS            readiness deadline (default 900;
 #                                OPENCTEM_INSTALL_TIMEOUT)
 #   --no-verify                  skip the image signature check (says so loudly)
@@ -108,7 +118,7 @@ kit_out="${OPENCTEM_INSTALL_RECOVERY_KIT_OUT:-}"
 kit_pass_file="${OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE:-}"
 timeout="${OPENCTEM_INSTALL_TIMEOUT:-900}"
 version="${OPENCTEM_VERSION:-}"
-yes="" force="" no_verify="" install_docker=""
+yes="" force="" no_verify="" install_docker="" upgrade_from="" upgrade_in_place=""
 setup_args=() sets=()
 
 need_arg() { [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"; }
@@ -133,7 +143,9 @@ while [[ $# -gt 0 ]]; do
 		[[ "$2" == *=* ]] || die "--set needs NAME=VALUE"
 		valid_setting "${2%%=*}" "${2#*=}" || die "--set ${2%%=*}: $oc_reason"
 		sets+=("$2"); shift ;;
-	--admin-site | --admin-host | --admin-port | --admin-cidrs)
+	--upgrade-from) need_arg "$@"; upgrade_from="$2"; shift ;;
+	--upgrade) upgrade_in_place=1 ;;
+	--admin-site | --admin-host | --admin-port | --admin-bind | --admin-cidrs)
 		need_arg "$@"; setup_args+=("$1" "$2"); shift ;;
 	--admin-public) setup_args+=("$1") ;;
 	--timeout) need_arg "$@"; timeout="$2"; shift ;;
@@ -231,6 +243,95 @@ default_host() {
 	is_ipv4 "$h" && printf '%s' "$h"
 }
 
+# ---------------------------------------------------------------------------
+# Upgrade: the same verified path as an install (signatures, digest pins),
+# on the existing settings. --upgrade-from moves them from the current
+# install's directory; --upgrade changes the release in place.
+# ---------------------------------------------------------------------------
+upgrade_marker="$here/.upgrade-from"
+# The release this directory installs: --version, else the bundle's VERSION,
+# else the release tag a git checkout is at.
+this_release() {
+	if [[ -n "$version" ]]; then
+		printf '%s' "$version"
+	elif [[ -f "$here/VERSION" ]] && ! git -C "$here" ls-files --error-unmatch install.sh >/dev/null 2>&1; then
+		tr -d '[:space:]' <"$here/VERSION"
+	else
+		git -C "$here" describe --tags --exact-match HEAD 2>/dev/null | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true
+	fi
+}
+# copy_setup <from>: the files an install creates, from the old directory.
+copy_setup() {
+	local from="$1" f
+	(
+		umask 077
+		cp -p "$from/.env" "$env_file"
+		chmod 600 "$env_file"
+		[[ ! -f "$from/.install-state" ]] || cp -p "$from/.install-state" "$state_file"
+	)
+	for f in ca certs backup-secrets; do
+		[[ -d "$from/$f" ]] || continue
+		mkdir -p "$here/$f"
+		cp -Rp "$from/$f/." "$here/$f/"
+	done
+	[[ ! -f "$from/docker-compose.override.yml" ]] || cp -p "$from/docker-compose.override.yml" "$here/"
+	if [[ -f "$from/sensor/sensor-policy.yaml" ]]; then
+		mkdir -p "$here/sensor"
+		cp -p "$from/sensor/sensor-policy.yaml" "$here/sensor/"
+	fi
+}
+# remove_secret <path...>: overwrite, then delete (best effort on copy-on-write
+# or journaling file systems, where only the delete is certain).
+remove_secret() {
+	local f
+	for f in "$@"; do
+		[[ -e "$f" ]] || continue
+		if [[ -d "$f" ]]; then
+			find "$f" -type f -exec sh -c 'command -v shred >/dev/null 2>&1 && shred -u -- "$@" || rm -f -- "$@"' _ {} +
+			rm -rf -- "$f"
+		elif command -v shred >/dev/null 2>&1; then
+			shred -u -- "$f"
+		else
+			rm -f -- "$f"
+		fi
+	done
+}
+[[ -z "$upgrade_from" || -z "$upgrade_in_place" ]] || die "--upgrade-from and --upgrade are exclusive (--upgrade-from moves an install from another directory; --upgrade upgrades the one here)"
+oc_upgrade_from=""
+if [[ -n "$upgrade_from" ]]; then
+	old_dir="$(cd "$upgrade_from" 2>/dev/null && pwd -P)" || die "--upgrade-from: $upgrade_from is not a directory"
+	[[ "$old_dir" != "$here" ]] || die "--upgrade-from names this directory; to upgrade in place use --upgrade"
+	new_release="$(this_release)"
+	[[ -n "$new_release" ]] || die "--upgrade-from: the release of this directory is unknown (no VERSION file, not at a release tag): pass --version vX.Y.Z"
+	if [[ -e "$env_file" ]]; then
+		# A run that stopped after moving the settings resumes; anything else
+		# is another install's .env, never overwritten.
+		[[ -f "$upgrade_marker" && "$(cat "$upgrade_marker")" == "$old_dir" ]] ||
+			die "$env_file already exists: run --upgrade-from in a new directory with the new release's bundle"
+		info "resuming the upgrade from $old_dir"
+	else
+		[[ -f "$old_dir/.env" ]] || die "$old_dir has no .env to upgrade$([[ -f "$old_dir/UPGRADED.txt" ]] && printf ' (it was upgraded already: %s/UPGRADED.txt)' "$old_dir")"
+		old_release="$(env_get "$old_dir/.env" OPENCTEM_VERSION)"
+		version_ge "$new_release" "$old_release" ||
+			die "$old_dir runs $old_release, newer than this directory's $new_release: a downgrade is a restore (docs: backup and restore), not an upgrade"
+		info "upgrading $old_dir ($old_release) to $new_release here: moving its settings"
+		copy_setup "$old_dir"
+		env_put "$env_file" OPENCTEM_VERSION "$new_release"
+		(umask 077 && printf '%s\n' "$old_dir" >"$upgrade_marker")
+	fi
+	version="$new_release"
+	oc_upgrade_from="$old_dir"
+elif [[ -n "$upgrade_in_place" ]]; then
+	[[ -f "$env_file" ]] || die "--upgrade needs an existing install here ($env_file); for a bundle in a new directory use --upgrade-from <current install's directory>"
+	new_release="$(this_release)"
+	[[ -n "$new_release" ]] || die "--upgrade: the release to upgrade to is unknown: check out the release tag, or pass --version vX.Y.Z"
+	old_release="$(env_get "$env_file" OPENCTEM_VERSION)"
+	version_ge "$new_release" "$old_release" ||
+		die "this install runs $old_release, newer than $new_release: a downgrade is a restore (docs: backup and restore), not an upgrade"
+	[[ "$new_release" == "$old_release" ]] || env_set "$env_file" OPENCTEM_VERSION "$new_release"
+	version="$new_release"
+fi
+
 reuse=""
 [[ -e "$env_file" ]] && reuse=1
 
@@ -257,7 +358,7 @@ if [[ -n "$reuse" ]]; then
 	env_host="$(env_get "$env_file" OPENCTEM_HOSTNAME)"
 	env_version="$(env_get "$env_file" OPENCTEM_VERSION)"
 	[[ -z "$host" || "$host" == "$env_host" ]] || die "$env_file is for $env_host, not $host. It is never overwritten: install $host from another directory, or move the file away"
-	[[ -z "$version" || "$version" == "$env_version" ]] || die "$env_file installs $env_version, not $version. Changing the release is an upgrade, not an install: docs.openctem.io/install/docker-compose/#upgrading-to-a-new-release"
+	[[ -z "$version" || "$version" == "$env_version" ]] || die "$env_file installs $env_version, not $version. Changing the release is an upgrade: ./install.sh --upgrade (here, at the new release), or ./install.sh --upgrade-from $here from the new release's bundle directory"
 	if [[ -f "$here/VERSION" ]]; then
 		bundle="$(tr -d '[:space:]' <"$here/VERSION")"
 		[[ "$bundle" == "$env_version" ]] || warn "this directory is release $bundle, its .env installs $env_version"
@@ -274,6 +375,7 @@ if [[ -n "$reuse" ]]; then
 		--admin-site) differs --admin-site OPENCTEM_ADMIN_SITE "${setup_args[i + 1]}" ;;
 		--admin-host) differs --admin-host OPENCTEM_ADMIN_HOST "${setup_args[i + 1]}" ;;
 		--admin-port) differs --admin-port OPENCTEM_ADMIN_PORT "${setup_args[i + 1]}" ;;
+		--admin-bind) differs --admin-bind OPENCTEM_ADMIN_BIND "${setup_args[i + 1]}" ;;
 		--admin-cidrs) differs --admin-cidrs OPENCTEM_ADMIN_ALLOWED_CIDRS "${setup_args[i + 1]}" ;;
 		--admin-public) differs --admin-public OPENCTEM_ADMIN_ALLOWED_CIDRS "0.0.0.0/0 ::/0" ;;
 		esac
@@ -797,6 +899,20 @@ fi
 admin_url="$(env_get "$env_file" OPENCTEM_ADMIN_PUBLIC_URL)"
 say ""
 say "OpenCTEM $version is running."
+# The upgrade is done: the old directory keeps no secrets (its .env and the
+# backups of it, the TLS key, the backup secrets), only a note.
+if [[ -n "$oc_upgrade_from" ]]; then
+	remove_secret "$oc_upgrade_from/.env" "$oc_upgrade_from"/.env.bak-* "$oc_upgrade_from/.install-state" \
+		"$oc_upgrade_from/certs" "$oc_upgrade_from/backup-secrets"
+	cat >"$oc_upgrade_from/UPGRADED.txt" <<NOTE
+This install was upgraded to $version on $(date -u +%Y-%m-%dT%H:%M:%SZ).
+Its settings and secrets (.env, certs/, backup-secrets/) now live in:
+  $here
+and were removed from this directory. Run every docker compose command there.
+NOTE
+	rm -f "$upgrade_marker"
+	info "upgrade done: $oc_upgrade_from keeps no settings or secrets now (see its UPGRADED.txt)"
+fi
 say "  App:       $public_url"
 if [[ "$admin_site" != off && -n "$admin_url" ]]; then
 	say "  Console:   $admin_url (platform administration; private networks only by default)"
@@ -840,7 +956,7 @@ else
 	if [[ "$sensor" == yes ]]; then
 		feed_needs="the bundled sensor relays the feed. The sensor's host needs outbound HTTPS (443) to $feed_hosts."
 	else
-		feed_needs="direct. The api container needs outbound HTTPS (443) to $feed_hosts, or set OPENCTEM_HTTPSEC_FEED_PROXY or a mirror in .env, or designate a relay sensor in Console > Sensors and scanning > Threat intelligence > Feed delivery."
+		feed_needs="direct. The api container needs outbound HTTPS (443) to $feed_hosts, or set OPENCTEM_EGRESS_PROXY or a mirror in .env, or designate a relay sensor in Console > Sensors and scanning > Threat intelligence > Feed delivery."
 	fi
 	if [[ -n "$reuse" ]]; then
 		say "Vulnerability feed: the mode is set in the database; see Console > Sensors and scanning > Threat intelligence > Feed delivery."

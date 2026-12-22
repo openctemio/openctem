@@ -2329,8 +2329,11 @@ already claimed for it: acknowledged, lease and epoch set, in one
 tenant, pinning, zone, tool and capability gates. Scans are capped at the
 sensor's effective max jobs minus the scans it holds, counted from the
 commands, and at a fresh reported `slots_free`. Its later `claim` of each
-command is a replay (`200`). Without the feature the poll only lists, as
-before.
+command is a replay (`200`). A sensor that does not name the feature gets
+the same claim: the poll never lists queued work without claiming it, so a
+sensor sees only what it takes and can run. A claim by id
+(`POST …/{id}/claim`) takes a scan only into a free slot, under the same
+per-sensor lock as claim-N; a full sensor's claim answers `command-claimed`.
 
 A sensor hands a command it holds back with
 `POST /api/v2/sensor/commands/{id}/release` (feature `release`): the
@@ -2403,9 +2406,11 @@ A sensor holds every command it claims under a **lease** (migration 000260:
     `X-OpenCTEM-Lease-Epoch` on `complete` and `fail`; a different current
     epoch refuses the change.
   - **Duplicate ids.** The SDK never runs the same command id twice at once.
-- **Legacy reaper.** The 10-minute reaper for `acknowledged` commands
-  (`recover_stuck_tenant_commands`) only handles commands without a lease
-  (claimed before migration 000260).
+- **One mechanism.** The lease is the only recovery for held commands; the
+  older SQL reapers were removed (migration
+  `20261221084056_drop_stuck_command_recovery_functions`). After a platform
+  gap, leases that ran out get one more lease instead of being re-queued
+  ([job dispatch](job-dispatch.md#holding-a-job-leases-heartbeat-progress)).
 
 ### Task budgets, progress and stalls
 

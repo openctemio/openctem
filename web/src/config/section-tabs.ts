@@ -10,6 +10,7 @@ import {
   Bug,
   Building2,
   ClipboardCheck,
+  ClipboardList,
   Copy,
   FileCode2,
   Container,
@@ -22,17 +23,17 @@ import {
   FolderKanban,
   GitBranch,
   Globe,
-  GlobeLock,
   History,
   LayoutDashboard,
   Link2,
   ListChecks,
-  Network,
   Radar,
   FileBadge,
   ShieldCheck,
   Swords,
   Trophy,
+  Unlink,
+  UserCheck,
   UserX,
   Gauge,
   Wrench,
@@ -84,8 +85,10 @@ export const REMEDIATION_SECTION_TABS: readonly SectionTab[] = [
 ]
 
 /**
- * Scoping > Scope: the organization's own scope entries and exclusions, and
- * the bug-bounty programs it tests (RFC-065). Each tab carries the route
+ * Scoping > Scope: one tab row, Scope | Programs | Letters. Proved domains
+ * live in Settings > Scope, and the networks discovery looks up live on
+ * Attack surface > Discovery (both keep their old URLs as redirects). The
+ * bug-bounty programs it tests (RFC-065). Each tab carries the route
  * guard's permission, so a researcher with only programs:read sees Programs.
  * Render with `GatedSectionTabs`.
  */
@@ -96,23 +99,6 @@ export const SCOPE_SECTION_TABS: readonly SectionTab[] = [
     href: '/scope',
     icon: Fence,
     module: 'scope_config',
-    permission: Permission.ScopeRead,
-  },
-  {
-    // Domains proved by DNS; its own page so Scope keeps one tab row.
-    label: 'Domain proof',
-    labelKey: 'scope.tabs.proof',
-    href: '/scope/domain-proof',
-    icon: GlobeLock,
-    module: 'attack_surface',
-    permission: Permission.ScopeRead,
-  },
-  {
-    label: 'Networks',
-    labelKey: 'networkSeeds.tab',
-    href: '/scope/networks',
-    icon: Network,
-    module: 'attack_surface',
     permission: Permission.ScopeRead,
   },
   {
@@ -295,6 +281,9 @@ export interface AttentionReasonDef {
     | 'no_owner'
     | 'context'
     | 'unscanned'
+    | 'missing_details'
+    | 'missing_link'
+    | 'owner_not_confirmed'
     | 'relationships'
     | 'duplicates'
   label: string
@@ -378,6 +367,47 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
     unit: ASSETS_UNIT,
     href: '/assets/attention/context',
     icon: Gauge,
+    module: 'assets',
+    permission: Permission.AssetsRead,
+  },
+  {
+    // Inventory health (research/583): what each type should carry, from
+    // the asset type registry (recommended fields, expected links).
+    id: 'missing_details',
+    label: 'Missing details',
+    labelKey: 'assets.attention.tab.missingDetails',
+    whyKey: 'assets.attention.why.missingDetails',
+    why: 'Owner, environment or other details their type should have are empty.',
+    unitKey: 'assets.attention.unit.assets',
+    unit: ASSETS_UNIT,
+    href: '/assets/attention/missing-details',
+    icon: ClipboardList,
+    module: 'assets',
+    permission: Permission.AssetsRead,
+  },
+  {
+    id: 'missing_link',
+    label: 'Missing link',
+    labelKey: 'assets.attention.tab.missingLink',
+    whyKey: 'assets.attention.why.missingLink',
+    why: 'Not linked to what they run on, such as a port without its address.',
+    unitKey: 'assets.attention.unit.assets',
+    unit: ASSETS_UNIT,
+    href: '/assets/attention/missing-link',
+    icon: Unlink,
+    module: 'assets',
+    permission: Permission.AssetsRead,
+  },
+  {
+    id: 'owner_not_confirmed',
+    label: 'Owner not confirmed',
+    labelKey: 'assets.attention.tab.ownerNotConfirmed',
+    whyKey: 'assets.attention.why.ownerNotConfirmed',
+    why: 'Owners of key assets have not confirmed them lately, or said they are not theirs.',
+    unitKey: 'assets.attention.unit.assets',
+    unit: ASSETS_UNIT,
+    href: '/assets/attention/owner-not-confirmed',
+    icon: UserCheck,
     module: 'assets',
     permission: Permission.AssetsRead,
   },

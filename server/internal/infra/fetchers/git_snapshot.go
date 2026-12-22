@@ -44,7 +44,7 @@ const gitTimeout = 5 * time.Minute
 // server's disk. checkRemote already accepts https URLs only; with these
 // removed, a URL that reaches go-git some other way still has no transport.
 func init() {
-	guarded := githttp.NewClient(httpsec.RequestPolicyHTTPClient(gitTimeout))
+	guarded := githttp.NewClient(httpsec.RequestPolicyHTTPClient(gitTimeout, httpsec.ForClass(httpsec.ClassSourceControl)))
 	client.InstallProtocol("https", guarded)
 	client.InstallProtocol("http", guarded)
 	for _, scheme := range []string{"ssh", "git", "file"} {

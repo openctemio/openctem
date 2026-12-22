@@ -10,14 +10,18 @@ const (
 	ActionTenantEmergingThreatsUpdated Action = "tenant.emerging_threats_updated"
 	// ActionEmergingThreatStateChanged records a triage decision on an alert.
 	ActionEmergingThreatStateChanged Action = "emerging_threat.state_changed"
+	// ActionEmergingThreatResponseStarted records "Start response": the
+	// remediation campaign or task made from an alert's findings.
+	ActionEmergingThreatResponseStarted Action = "emerging_threat.response_started"
 )
 
 // ResourceTypeEmergingThreat is an emerging-threat alert.
 const ResourceTypeEmergingThreat ResourceType = "emerging_threat"
 
 var _ = registerActions("emerging_threat", map[Action]Severity{
-	ActionTenantEmergingThreatsUpdated: SeverityMedium,
-	ActionEmergingThreatStateChanged:   SeverityMedium,
+	ActionTenantEmergingThreatsUpdated:  SeverityMedium,
+	ActionEmergingThreatStateChanged:    SeverityMedium,
+	ActionEmergingThreatResponseStarted: SeverityLow,
 })
 
 func init() {

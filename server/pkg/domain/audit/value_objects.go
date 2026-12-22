@@ -485,6 +485,11 @@ const (
 	// command that lie outside the command's targets: recorded as
 	// discoveries that grant nothing, and refused past the per-report cap.
 	ActionSensorResultsOutsideJob Action = "sensor.results_outside_job"
+	// ActionSensorLateResultsApplied records a late report applied as
+	// observations: the results of a run that lost its lease, sent by the
+	// sensor that held it, kept inside that run's targets and tool. It
+	// never completes or settles the run that replaced the lost one.
+	ActionSensorLateResultsApplied Action = "sensor.late_results_applied"
 	// ActionSensorResultContractMismatch records a verified first-party
 	// tool reporting a type its signed descriptor does not declare: the
 	// in-scope part was ingested and flagged.
@@ -923,6 +928,10 @@ const (
 	// MCP actions — read-only Model Context Protocol tool invocations by an
 	// `oct_` API key. Every tools/call is audited (success and error alike).
 	ActionMCPToolCalled Action = "mcp.tool_called"
+	// ActionAssistantToolCalled records one read tool call the in-product
+	// assistant made on the signed-in person's own session (same registry and
+	// gates as an MCP call; success, refusal and error alike).
+	ActionAssistantToolCalled Action = "assistant.tool_called"
 	// ActionMCPPromptGotten records a prompts/get: an AI client pulled a report
 	// section template pre-filled with campaign/finding context. Audited because
 	// it reads the same gated pentest data a tools/call does.
@@ -1014,7 +1023,7 @@ func (a Action) IsValid() bool {
 		ActionSensorContentRefreshRequested, ActionSensorContentPolicyUpdated, ActionSensorCommandsReleased,
 		ActionSensorResultsQuarantined, ActionSensorResultsAccepted, ActionSensorResultsDiscarded,
 		ActionSensorResultPolicyUpdated, ActionSensorResultsOutsideJob, ActionSensorResultAutoAccepted,
-		ActionSensorResultContractMismatch,
+		ActionSensorResultContractMismatch, ActionSensorLateResultsApplied,
 		ActionSensorPairingExpected, ActionSensorPairingApproved, ActionSensorPairingDenied, ActionSensorPairingCompleted, ActionSensorPairingSuperseded, ActionSensorPairingLookupLocked, ActionSensorPairingCodeRefused,
 		ActionSensorRepaired, ActionSensorKeyRevoked, ActionSensorIdentityPolicySet, ActionSensorKeyBound, ActionSensorKeyBindRefused,
 		ActionSensorEnrollmentTokenCreated, ActionSensorEnrollmentTokenRevoked, ActionSensorEnrolled, ActionSensorEnrollmentRefused,
@@ -1101,7 +1110,7 @@ func (a Action) IsValid() bool {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged,
 		ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
-		ActionMCPToolCalled, ActionMCPPromptGotten,
+		ActionMCPToolCalled, ActionMCPPromptGotten, ActionAssistantToolCalled,
 		ActionAuditChainRebaselined, ActionAuditLogExported:
 		return true
 	}
@@ -1242,6 +1251,8 @@ func (a Action) Category() string {
 		return "remediation_campaign"
 	case ActionMCPToolCalled, ActionMCPPromptGotten:
 		return "mcp"
+	case ActionAssistantToolCalled:
+		return "assistant"
 	case ActionAuditChainRebaselined, ActionAuditLogExported:
 		return "audit"
 	case ActionSSOSAMLConfigUpdated, ActionSSOSAMLConfigDeleted,

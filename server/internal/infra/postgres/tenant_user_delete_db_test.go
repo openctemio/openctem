@@ -269,6 +269,10 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"source_retirement_findings": func(*schemaSeeder) map[string]any {
 		return map[string]any{"prior_status": "new", "restored_at": nil, "restore_outcome": nil}
 	},
+	// A health fact has at least one gap (chk_asset_health_facts_not_empty).
+	"asset_health_facts": func(*schemaSeeder) map[string]any {
+		return map[string]any{"missing_fields": "{owner}", "missing_links": "{}"}
+	},
 	// A finished apply run (chk_provider_address_moves_finished) and its
 	// journal item with array columns (chk_provider_address_move_items_json).
 	"provider_address_moves": func(*schemaSeeder) map[string]any {
@@ -473,6 +477,8 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	},
 	// fingerprint has a NOT LIKE CHECK; its literal is the excluded pattern.
 	"finding_fingerprints": func(s *schemaSeeder) map[string]any { return map[string]any{"fingerprint": s.uniq()} },
+	// host has a length CHECK.
+	"scan_run_log_hosts": func(s *schemaSeeder) map[string]any { return map[string]any{"host": s.uniq() + ".example"} },
 	// target_version has a range CHECK.
 	"finding_rekey_runs": func(*schemaSeeder) map[string]any { return map[string]any{"target_version": "2"} },
 	// Ticket links: an issue key (CHECK) and exactly one object (the finding).

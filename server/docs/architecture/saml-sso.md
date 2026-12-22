@@ -14,6 +14,18 @@
   `ServiceProvider` is built from the stored certificate, the assertion
   signature, conditions and `InResponseTo` (replay) are validated, and a
   session is issued via `SSOService.CompleteFederatedLogin`.
+- **Sign-in page (shipped)** — an enabled, complete connection (IdP entity id,
+  SSO URL and certificate set) is listed by `GET /api/v1/auth/sso/providers?org=`
+  as `{"id": "<connection key>", "provider": "saml"}`, after the organization's
+  OIDC providers. The sign-in page shows a "Continue with single sign-on"
+  button that visits `/api/v1/auth/saml/<key>/login` (with `?reauth=1` in
+  step-up mode). The key is the connection id (or a frozen legacy key), the
+  same value the IdP already holds in the SP metadata; listing grants nothing,
+  because the ACS keeps every check. Email-first discovery routes a verified
+  domain of a SAML-only organization to SSO, and the SAML connection counts as
+  a usable SSO path for Require SSO. A disabled or incomplete connection is not
+  listed. An unknown organization answers an empty list after the same lookup
+  on a random id.
 - **Hardening (shipped)** — one signed assertion, SHA-1 refused, assertion-ID
   replay cache, certificate expiry alerts (see below).
 
@@ -77,11 +89,14 @@ sequenceDiagram
         API-->>B: /login?error=saml_failed (reason only in the log)
     end
     API->>API: identity key = tenantid/objectidentifier (Entra) else persistent NameID, scope_tenant_id = org
+    break no stable key and the connection does not keep the email rule (legacy_email_match false)
+        API-->>B: /login?error=saml_no_stable_id
+    end
     API->>API: completeFederatedLogin(key) - member, or email match with DNS-verified domain, or JIT (auto_provision, verified domain, AllowedDomains)
     break password account, not a member and no JIT, domain not verified, awaiting approval
         API-->>B: /login?error=link_required, not_member, domain_not_allowed or awaiting_approval
     end
-    break email already bound to another subject at this IdP (ErrFederatedIdentityConflict, not mapped)
+    break email already bound to another subject at this IdP, or no key for an account with a subject in this org (ErrFederatedIdentityConflict, not mapped)
         API-->>B: /login?error=saml_failed
     end
     API->>API: createSession(auth_method saml, idp_tenant = org), MFA evidence when AuthnContext is multi-factor, audit auth.login
@@ -120,6 +135,11 @@ owner yet gets it applied directly.
 `GET /api/v1/auth/saml/{connection}/metadata` (public) returns the SP metadata XML the
 admin registers with their IdP. The SP entity id / ACS URL are
 `<origin>/api/v1/auth/saml/{connection}/{metadata,acs}`.
+
+The metadata asks for a `persistent` NameID (`NameIDFormat`): an immutable user id, never the
+email address. The AuthnRequest's `NameIDPolicy` names no format (unspecified), so an identity
+provider that keys people some other way is not refused for the request itself; what counts is
+the assertion (see Stable user id below).
 
 The metadata's `validUntil` (365 days ahead) is the document's freshness: it is regenerated on each download, and the IdP copies the entity ID and ACS URL once. The date to watch is the IdP signing certificate, which OpenCTEM warns about (see Certificate expiry).
 
@@ -214,6 +234,31 @@ with `details.reason` (`doctype`, `not_metadata`, `no_signing_certificate`,
 `url_blocked`, …); the document and the URL are never echoed. A signature on
 the metadata itself is not required: the platform administrator chose the
 source, and the owner approves the resulting certificate (shown by SHA-256).
+
+## Stable user id
+
+A returning person is found by a stable key, scoped to the organization whose certificate
+signed the assertion (`user_identities.scope_tenant_id`), never by the email address alone:
+
+- Entra ID: `tenantid/objectidentifier`, counted only when the assertion's Issuer is that
+  directory's STS (Entra sends the object id whatever NameID the application uses);
+- any other identity provider: a NameID in the `persistent` format.
+
+An assertion without a stable key (an `emailAddress`, `transient` or `unspecified` NameID from
+a provider other than Entra ID) is refused with `saml_no_stable_id` ("set the SAML NameID
+format to Persistent"). This holds for connections that existed before the upgrade too: there
+is no email-matching grace period (`saml_providers.legacy_email_match` is false for every row;
+only an operator can set it in the database, and any save clears it). Even then the email never
+opens an account that already has a stable key recorded in the organization
+(`ErrFederatedIdentityConflict`). The console reminds admins of a saved connection to set the
+NameID format to Persistent. Owner break-glass (password plus second factor) is unaffected, so an
+organization that requires SSO is never locked out by this rule.
+
+The first sign-in that carries a stable key records it on the account (after the
+existing-account checks: member of the organization, DNS-verified email domain, no password).
+From then on that key finds the account, whatever email the identity provider sends, and an
+assertion naming the account's email with another key, or with none, is refused. A key bound
+in one organization never finds an account in another.
 
 ## Federated-login seam (shared with future SAML ACS)
 
@@ -317,6 +362,44 @@ expiry stops every SAML sign-in.
   resets it. Only the owners of the organization that owns the certificate are
   told.
 
+## Test sign-in
+
+A platform administrator proves a SAML connection works before turning it on,
+without saving, without the owner's approval and without signing anyone in.
+
+1. The console calls `POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests`
+   with the identity provider values it is about to save (or none: the saved
+   ones). The values follow the save rules; the sign-in URL must be an absolute
+   http(s) address. The organization needs a SAML address. Answer: a test id
+   a one-time token valid 10 minutes and the address on the public origin to
+   post it to, `/api/v1/auth/saml/{connection}/test`.
+2. The console posts the token as the form field `token` into a popup. It is
+   never put in a URL, so no log, history or Referer carries it. It is
+   consumed on first use
+   (the store keeps only a SHA-256 of the token) and must be opened at its own
+   connection's address. It sends the browser to the identity provider with a
+   normal AuthnRequest and the normal request-tracking cookie.
+3. The identity provider posts to the connection's ACS. The ACS looks up the
+   request ID from the cookie; when it names a test request (single use), it
+   runs every check of a sign-in with the tested values (signature, issuer,
+   audience, destination, InResponseTo, replay cache, Entra tenant agreement,
+   stable subject) and records the result. It then stops: no session, cookie,
+   user, membership or identity binding. The browser gets a fixed page that
+   shows nothing from the response.
+4. The console reads `GET .../sso/saml-tests/{test_id}`: `pending`, `passed` or
+   `failed` with a reason (`invalid_response` with the refusing check,
+   `no_email`, `no_stable_id`, `entra_mismatch`), the e-mail, its domain and
+   whether the domain is verified for the organization, and the kind of stable
+   subject. Only the administrator who started the test, in that organization,
+   can read it (anything else is 404); results expire after 30 minutes. The
+   result never carries the assertion, its attributes or error text.
+
+Records live in Redis when it is configured (any replica can finish a test),
+otherwise in process (single replica only, like the replay cache). Starting a
+test is audited (`organization.saml_test`) and needs
+`platform.tenants.sso.write`; it changes nothing, so it needs no step-up. The
+test form and the ACS share the federated sign-in rate limits.
+
 ## Code map
 
 | Piece | Where |
@@ -327,12 +410,13 @@ expiry stops every SAML sign-in.
 | HTTP | `internal/infra/http/handler/saml_handler.go`, routes in `routes/auth.go` |
 | Response hardening, replay cache | `internal/app/auth/saml_strict.go` |
 | IdP metadata import | `internal/app/auth/saml_idp_metadata.go` |
+| Test sign-in | `internal/app/auth/saml_test_signin.go`, `internal/infra/http/handler/saml_test_handler.go` |
 | Certificate expiry alerts | `internal/app/auth/saml_cert_expiry.go`, `internal/infra/controller/saml_cert_expiry.go` |
 | Migration | `001146_baseline` (table), `003295_saml_cert_expiry_notice` |
 
 ## Default role of just-in-time members
 
-An SSO provider (OIDC or SAML) and the `SSO_ENTRA_DEFAULT_ROLE` fallback may
+An SSO provider (OIDC or SAML) may
 only provision **member** or **viewer** (decision B18). `admin` is
 refused when the provider is saved, and a provider stored before this rule
 with `admin` provisions viewers: an IdP misconfiguration must not mint

@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"net/netip"
+	"testing"
+)
 
 func TestParseAdminAllowedCIDRs(t *testing.T) {
 	p, err := ParseAdminAllowedCIDRs([]string{"10.0.0.0/8", " 203.0.113.7 ", "2001:db8::1", "192.168.1.9/16"})
@@ -131,5 +134,50 @@ func TestPlaneValidation(t *testing.T) {
 	}
 	if (AdminPlaneConfig{Plane: PlaneTenant}).ServesConsole() || (AdminPlaneConfig{Plane: PlaneAdmin}).ServesTenant() {
 		t.Fatal("tenant must not serve the console, admin must not serve tenants")
+	}
+}
+
+func TestParseAdminDenyPeerCIDRs(t *testing.T) {
+	if p, err := ParseAdminDenyPeerCIDRs(nil); err != nil || len(p) != 0 {
+		t.Fatalf("unset: %v, %v", p, err)
+	}
+	p, err := ParseAdminDenyPeerCIDRs([]string{"172.30.80.0/24", " 10.9.9.9 ", "fd00:30::/64,172.30.81.7/24"})
+	if err != nil || len(p) != 4 || p[1].String() != "10.9.9.9/32" || p[3].String() != "172.30.81.0/24" {
+		t.Fatalf("parsed %v, %v", p, err)
+	}
+	for _, bad := range [][]string{{"intranet"}, {"10.0.0.0/33"}, {"0.0.0.0/0"}, {"::/0"}} {
+		if _, err := ParseAdminDenyPeerCIDRs(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	prev := interfaceNetworks
+	t.Cleanup(func() { interfaceNetworks = prev })
+	interfaceNetworks = func() ([]netip.Prefix, error) {
+		return []netip.Prefix{netip.MustParsePrefix("172.30.80.0/24")}, nil
+	}
+	p, err = ParseAdminDenyPeerCIDRs([]string{"auto", "10.8.0.0/16"})
+	if err != nil || len(p) != 2 || p[0].String() != "172.30.80.0/24" {
+		t.Fatalf("auto: %v, %v", p, err)
+	}
+	cfg := &Config{AdminPlane: AdminPlaneConfig{DenyPeerCIDRs: []string{"auto"}}}
+	if err := cfg.validateAdminPlane(); err != nil || len(cfg.AdminPlane.DeniedPeerPrefixes()) != 1 {
+		t.Fatalf("validate auto: %v %v", err, cfg.AdminPlane.DeniedPeerPrefixes())
+	}
+	cfg.AdminPlane.DenyPeerCIDRs = []string{"nope"}
+	if err := cfg.validateAdminPlane(); err == nil {
+		t.Fatal("bad ADMIN_DENY_PEER_CIDRS accepted at startup")
+	}
+}
+
+// The real interface listing never returns loopback and always masks.
+func TestInterfaceNetworksReal(t *testing.T) {
+	nets, err := interfaceNetworks()
+	if err != nil {
+		t.Skipf("no interfaces: %v", err)
+	}
+	for _, n := range nets {
+		if n.Addr().IsLoopback() || n != n.Masked() {
+			t.Fatalf("unexpected network %v", n)
+		}
 	}
 }

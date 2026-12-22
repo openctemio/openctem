@@ -7,7 +7,7 @@
  * form to show.
  */
 
-export type OpenForm = 'scan' | 'import' | 'asset' | 'finding' | 'task' | 'invite'
+export type OpenForm = 'scan' | 'import' | 'asset' | 'finding' | 'task' | 'invite' | 'zone'
 
 const FORMS: ReadonlySet<string> = new Set<OpenForm>([
   'scan',
@@ -16,6 +16,7 @@ const FORMS: ReadonlySet<string> = new Set<OpenForm>([
   'finding',
   'task',
   'invite',
+  'zone',
 ])
 
 /** The page address that opens a form. */

@@ -218,6 +218,17 @@ Beyond the classic inputs, the explanation now also surfaces:
 > threat-path term was added so a finding on an open path counts as reachable
 > even when the asset is not directly internet-facing).
 
+## In the console
+
+The finding's "Why it matters" block words the reason in the reader's
+language, including the note a business signal adds ("criticality raised to
+critical by business unit 'Payments'"). Under the reason, a "Raised by" row
+links each business source to where it is set: Crown jewel to the Crown jewels
+page, the business unit to `/business-units?q=<name>` and the business service
+to `/business-services?q=<name>` (both lists read `q` from the URL). The row is
+absent when no business signal applies. Parsing lives in
+`web/src/features/findings/lib/priority-reason.ts` (`prioritySources`).
+
 ## Layering
 
 | Layer | File |

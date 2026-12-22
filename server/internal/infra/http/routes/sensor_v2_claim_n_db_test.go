@@ -74,15 +74,35 @@ func TestSensorV2ClaimN_ClaimsUpToFreeSlotsAndClaimIsAReplay(t *testing.T) {
 		}
 	}
 
-	// Without the feature the poll lists and claims nothing.
-	other := h.newSensor(h.tenantID, "lister")
+	// Without the feature the poll claims too, up to the sensor's free
+	// slots: it never lists work it does not take.
+	other := h.newSensor(h.tenantID, "no-feature")
+	h.setMaxJobs(other.id, 1)
 	resp, raw = h.call(other.key, http.MethodGet, "/api/v2/sensor/commands?limit=10", nil)
 	h.want(resp, raw, 200, "")
-	if l := decodeAs[protov2.CommandList](t, raw); len(l.Commands) != 2 || l.Commands[0].Status != "pending" {
-		t.Fatalf("listing poll: %s", raw)
+	l := decodeAs[protov2.CommandList](t, raw)
+	if len(l.Commands) != 1 || l.Commands[0].Status != "acknowledged" || l.Commands[0].SensorID == nil || *l.Commands[0].SensorID != other.id {
+		t.Fatalf("poll without the feature: %s", raw)
 	}
-	if st, _, _ := h.commandState(ids[1]); st != "pending" {
-		t.Fatalf("a listing poll claimed a command: %s", st)
+	pending := 0
+	for _, id := range ids[1:] {
+		if st, _, _ := h.commandState(id); st == "pending" {
+			pending++
+		}
+	}
+	if pending != 1 {
+		t.Fatalf("%d commands left pending, want 1", pending)
+	}
+}
+
+// requeueAll puts every command of tenantID back in the queue, unclaimed:
+// for tests that check what several sensors would each be handed.
+func (h *ctlHarness) requeueAll(tenantID string) {
+	h.t.Helper()
+	if _, err := h.db.ExecContext(context.Background(), `UPDATE commands SET status = 'pending', sensor_id = NULL,
+		pinned_sensor_id = NULL, acknowledged_at = NULL, lease_expires_at = NULL
+		WHERE tenant_id = $1 AND status = 'acknowledged'`, tenantID); err != nil {
+		h.t.Fatalf("requeue: %v", err)
 	}
 }
 

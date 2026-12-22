@@ -37,10 +37,10 @@ var (
 	pairingPerCredentialBurst   = 3
 	pairingCredentialPerIPRate  = 30.0 / 3600
 	pairingCredentialPerIPBurst = 10
-	// Start requests platform-wide: 600 per hour, burst 50. The open-request
-	// cap (sensorpairing.DefaultMaxOpen) is the hard limit across replicas.
-	pairingStartGlobalRate  = 600.0 / 3600
-	pairingStartGlobalBurst = 50
+	// There is no platform-wide start budget: one would be shared by every
+	// organization, so callers spread over many addresses could spend it
+	// and stop every sensor from pairing. The hard limit is the open-request
+	// cap, counted per organization (sensorpairing.DefaultMaxOpen).
 	// Reveal, poll and confirm per pairing: 1 per second, burst 5.
 	pairingPerRequestRate  = 1.0
 	pairingPerRequestBurst = 5
@@ -91,14 +91,12 @@ func (b *pairingStartBudget) ChargeStart(r *http.Request, credential string) (ti
 // /api/v1/sensor-pairings.
 func registerSensorPairingRoutes(router Router, h *handler.SensorPairingHandler, authMiddleware, userSyncMiddleware Middleware, log *logger.Logger) {
 	perIP := middleware.NewTelemetryRateLimiter(pairingStartPerIPRate, pairingStartPerIPBurst, 2*time.Hour, log)
-	global := middleware.NewTelemetryRateLimiter(pairingStartGlobalRate, pairingStartGlobalBurst, 2*time.Hour, log)
 	perRequest := middleware.NewTelemetryRateLimiter(pairingPerRequestRate, pairingPerRequestBurst, 30*time.Minute, log)
 	perUser := middleware.NewTelemetryRateLimiter(pairingPerUserRate, pairingPerUserBurst, time.Hour, log)
 
 	h.SetStartBudget(newPairingStartBudget(log))
 	start := []Middleware{
 		pairingLimit(perIP, pairingSourceKey),
-		pairingLimit(global, func(*http.Request) string { return "global" }),
 	}
 	perPairing := perPairingChain(perRequest)
 

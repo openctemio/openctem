@@ -403,18 +403,21 @@ func TestSensorV2Control_CommandLifecycleIsIdempotent(t *testing.T) {
 	id := h.newCommand(h.tenantID, "")
 	base := "/api/v2/sensor/commands/" + id
 
-	resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=5", nil)
-	h.want(resp, raw, 200, "")
-	list := decodeAs[protov2.CommandList](t, raw)
-	if len(list.Commands) != 1 || list.Commands[0].ID != id || list.Commands[0].SensorID != nil || list.Commands[0].Status != "pending" {
-		t.Fatalf("poll %s", raw)
-	}
-
 	// Transitions out of order are refused with the current state.
-	resp, raw = h.call(s.key, http.MethodPost, base+"/start", nil)
+	resp, raw := h.call(s.key, http.MethodPost, base+"/start", nil)
 	h.want(resp, raw, 409, sensorProblem("invalid-transition"))
 	if p := decodeAs[protov2.Problem](t, raw); p.State != "pending" {
 		t.Fatalf("state %q", p.State)
+	}
+
+	// The poll claims what it lists, with or without the capacity feature:
+	// the claim by id that follows is a replay.
+	resp, raw = h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=5", nil)
+	h.want(resp, raw, 200, "")
+	list := decodeAs[protov2.CommandList](t, raw)
+	if len(list.Commands) != 1 || list.Commands[0].ID != id || list.Commands[0].SensorID == nil ||
+		*list.Commands[0].SensorID != s.id || list.Commands[0].Status != "acknowledged" {
+		t.Fatalf("poll %s", raw)
 	}
 
 	for _, step := range []struct {
@@ -667,5 +670,59 @@ func TestSensorV2Control_SuppressionsOwnTenantOnly(t *testing.T) {
 		if l.Count != 1 || len(l.Rules) != 1 || l.Rules[0].RuleID != c.want {
 			t.Fatalf("tenant %s sensor got %s, want only %s", c.tenant, raw, c.want)
 		}
+	}
+}
+
+// A sensor that polls without the capacity feature is not shown queued work
+// it does not take: the poll claims for it, up to its free slots, and the
+// rest stays queued for its peers. Another organization's sensor sees none
+// of it.
+func TestSensorV2Control_PollWithoutCapacityClaimsOnlyFreeSlots(t *testing.T) {
+	h := newCtlHarness(t)
+	a := h.newSensor(h.tenantID, "hoarder")
+	b := h.newSensor(h.tenantID, "peer")
+	x := h.newSensor(h.newTenant(), "stranger")
+	for _, id := range []string{a.id, b.id} {
+		if _, err := h.db.ExecContext(context.Background(), `UPDATE sensors SET max_concurrent_jobs = 2 WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queued := map[string]bool{}
+	for range 5 {
+		queued[h.newCommand(h.tenantID, "")] = true
+	}
+	poll := func(s ctlSensor) []protov2.Command {
+		t.Helper()
+		resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=50", nil)
+		h.want(resp, raw, 200, "")
+		return decodeAs[protov2.CommandList](t, raw).Commands
+	}
+	if got := poll(x); len(got) != 0 {
+		t.Fatalf("another organization's sensor was shown %d commands", len(got))
+	}
+	got := poll(a)
+	if len(got) != 2 {
+		t.Fatalf("poll listed %d commands to a sensor with 2 free slots", len(got))
+	}
+	for _, c := range got {
+		if !queued[c.ID] || c.Status != "acknowledged" || c.SensorID == nil || *c.SensorID != a.id {
+			t.Fatalf("listed command not claimed for the sensor: %+v", c)
+		}
+		delete(queued, c.ID)
+	}
+	// Polling again shows nothing more: its slots are full.
+	if again := poll(a); len(again) != 0 {
+		t.Fatalf("a full sensor was shown %d more commands", len(again))
+	}
+	// Nor can it take more by id.
+	for id := range queued {
+		resp, raw := h.call(a.key, http.MethodPost, "/api/v2/sensor/commands/"+id+"/claim", nil)
+		if resp.StatusCode == http.StatusOK {
+			t.Fatalf("a full sensor claimed %s by id: %s", id, raw)
+		}
+	}
+	// The peer gets the rest, up to its own slots.
+	if peer := poll(b); len(peer) != 2 {
+		t.Fatalf("peer got %d commands, want 2", len(peer))
 	}
 }

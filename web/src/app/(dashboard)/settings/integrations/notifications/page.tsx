@@ -352,7 +352,7 @@ export default function NotificationIntegrationsPage() {
               <ConnectionNote integration={integration} className="max-w-[250px]" />
               <TemplateIssueNote
                 issue={integration.notification_extension?.message_template_issue}
-                className="max-w-[250px]"
+                compact
               />
             </div>
           )

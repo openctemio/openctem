@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
@@ -339,7 +340,10 @@ type Handlers struct {
 	// directory per administrator (bulk harvesting of accounts).
 	AdminDirectoryReadLimiter *middleware.AdminMappingRateLimiter
 	AdminConsole              *handler.AdminConsoleHandler
-	AdminAuditChain           *handler.AdminAuditChainHandler
+	// AccountPromotion: the account's answer to a promotion to platform
+	// administrator (main site, /api/v1/me/admin-promotion).
+	AccountPromotion *handler.AccountPromotionHandler
+	AdminAuditChain  *handler.AdminAuditChainHandler
 	// AccessRequest: the request-access queue (public form + console).
 	AccessRequest *handler.AccessRequestHandler
 	// Limits: per-organization limits and feature denies (console
@@ -518,6 +522,12 @@ func Register(
 	// /tenants/{tenant}) stay JWT-only. Reset on every Register so a previous
 	// router's setting can't leak into this one.
 	authRateLimitBackend = h.AuthRateLimitBackend
+	// Scan-starting routes are limited per member and per organization in
+	// the shared store, whatever RATE_LIMIT_ENABLED says (a security floor).
+	if scanTriggerLimiter != nil {
+		scanTriggerLimiter.Stop()
+	}
+	scanTriggerLimiter = middleware.NewSharedTriggerRateLimiter(middleware.DefaultTriggerRateLimitConfig(), h.AuthRateLimitBackend, log)
 	authTokenExchangePerMin = cfg.RateLimit.TokenExchangePerMin
 	// Step-up re-authentication for sensitive routes. Reset on every Register
 	// so a previous router's checker cannot leak into this one.
@@ -693,6 +703,9 @@ func Register(
 	if h.User != nil {
 		registerUserRoutes(router, h.User, h.LocalAuth, authMiddleware, userSync, authCfg.Provider)
 	}
+	if h.AccountPromotion != nil {
+		registerAccountPromotionRoutes(router, h.AccountPromotion, authMiddleware, userSync)
+	}
 	// Linked sign-in methods exist only where social sign-in is configured.
 	if h.OAuth != nil {
 		registerIdentityLinkRoutes(router, h.OAuth, authMiddleware, userSync)
@@ -823,6 +836,7 @@ func Register(
 	registerEvidenceSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCredentialSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCycleSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerOwnerConfirmationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerSharedSensorsSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingCorrelationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingViewSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
@@ -1165,12 +1179,8 @@ func Register(
 		registerFindingLifecycleRoutes(router, h.FindingLifecycle, authMiddleware, userSync)
 	}
 
-	// Initialize trigger rate limiter for scan workflow/scan trigger endpoints
-	// This prevents abuse and ensures fair resource usage across tenants
-	var triggerRateLimiter *middleware.TriggerRateLimiter
-	if cfg.RateLimit.Enabled {
-		triggerRateLimiter = middleware.NewTriggerRateLimiter(middleware.DefaultTriggerRateLimitConfig(), log)
-	}
+	// The scan-starting routes' limiter (set at the top of Register).
+	triggerRateLimiter := scanTriggerLimiter
 
 	// Scan workflow and scan run routes (tenant from JWT token)
 	if h.ScanWorkflow != nil {
@@ -1340,7 +1350,7 @@ func Register(
 	// These routes are for OpenCTEM platform administrators only.
 	// They manage shared infrastructure that serves all tenants.
 	if h.AdminNetwork == nil {
-		h.AdminNetwork = middleware.RequireAdminNetwork(cfg.AdminPlane.AllowedPrefixes(), log)
+		h.AdminNetwork = middleware.RequireAdminNetwork(cfg.AdminPlane.AllowedPrefixes(), log, middleware.WithDeniedPeers(cfg.AdminPlane.DeniedPeerPrefixes()))
 	}
 	// A tenant-plane process (OPENCTEM_PLANE=tenant) has no console routes.
 	if cfg.AdminPlane.ServesConsole() {
@@ -1399,6 +1409,49 @@ var csrfProtectionMiddleware Middleware //nolint:gochecknoglobals // set once du
 // middleware.APIKeyAuthMiddleware.OrJWT). Set during Register when the API-key
 // service is wired; nil keeps the token-tenant chains JWT-only.
 var apiKeyOrJWT func(func(http.Handler) http.Handler) func(http.Handler) http.Handler //nolint:gochecknoglobals // set once during init
+
+// scanTriggerLimiter limits the scan-starting routes (scan trigger, quick
+// scan, emergency run, asset scan, discovery runs), set on every Register.
+var scanTriggerLimiter *middleware.TriggerRateLimiter //nolint:gochecknoglobals // set once during init
+
+// scopeCheckLimit is the scope check budget middleware, or none before the
+// limiter is built (tests that register routes alone).
+func scopeCheckLimit() []Middleware {
+	if scanTriggerLimiter == nil {
+		return nil
+	}
+	return []Middleware{scanTriggerLimiter.ScopeCheckMiddleware()}
+}
+
+// scopeCheckLimitWithQuery is the scope check budget for a request that
+// carries a non-empty query parameter param (a list read that pages the
+// whole scope only for that filter); other requests pass untouched.
+func scopeCheckLimitWithQuery(param string) []Middleware {
+	limits := scopeCheckLimit()
+	if len(limits) == 0 {
+		return nil
+	}
+	limit := limits[0]
+	return []Middleware{func(next http.Handler) http.Handler {
+		limited := limit(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.TrimSpace(r.URL.Query().Get(param)) != "" {
+				limited.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}}
+}
+
+// scanTriggerLimit is the scan-start budget middleware, or none before
+// Register set the limiter (route tests that register a group alone).
+func scanTriggerLimit() []Middleware {
+	if scanTriggerLimiter == nil {
+		return nil
+	}
+	return []Middleware{scanTriggerLimiter.ScanMiddleware()}
+}
 
 // authRateLimitBackend is the shared store for the auth rate limits, set on
 // every Register from Handlers.AuthRateLimitBackend (nil = in-memory).

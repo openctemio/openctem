@@ -233,41 +233,17 @@
     text-align: start;
   }
 
-  /* Page widths (web/docs/ui-style-contract.md, "Page widths"). A page is
-     full width unless its outer PageStack declares a width (`data-page-width`):
-     then it is one centred column of that width, its header, banners and
-     blocks sharing the column's two edges. The shell's notices
-     (`data-slot="page-notice-frame"`, inside the page root) line up with the
-     same column, so a notice under a settings form ends where the form ends.
-     The breakpoint is --page-wide-from (88rem) of the main area (the
-     `content` container): a container query cannot read a variable, and
-     sizes-doc.test.ts holds the two equal. */
-  [data-page-width='form'],
-  [data-page-width='wide'],
-  [data-page-width='prose'],
+  /* Page widths (web/docs/ui-style-contract.md, "Page widths"): one page
+     frame. Every page, whatever its PageStack declares, uses the main area
+     between the page gutters, so the header, the first block and the last
+     block start and end at the same place on every page at a given window
+     width. `data-page-width` changes what is inside the frame (a form page
+     stands each settings section's heading beside its rows from a main area
+     of --page-wide-from, utilities layer below), never the frame itself.
+     The shell's notices (`data-slot="page-notice-frame"`) take the same
+     frame. */
   [data-slot='page-notice-frame'] {
     width: 100%;
-    margin-inline: auto;
-  }
-  [data-page-width='form'],
-  [data-page-root]:has([data-page-width='form']) [data-slot='page-notice-frame'] {
-    max-width: var(--page-form);
-  }
-  [data-page-width='wide'],
-  [data-page-root]:has([data-page-width='wide']) [data-slot='page-notice-frame'] {
-    max-width: var(--page-wide);
-  }
-  [data-page-width='prose'],
-  [data-page-root]:has([data-page-width='prose']) [data-slot='page-notice-frame'] {
-    max-width: var(--page-prose);
-  }
-  @container content (min-width: 88rem) {
-    /* A wide main area: the form column grows by a heading column (the
-       section grid is in the utilities layer below). */
-    [data-page-width='form'],
-    [data-page-root]:has([data-page-width='form']) [data-slot='page-notice-frame'] {
-      max-width: var(--page-wide);
-    }
   }
 
   /* Override Radix scroll locking for sticky headers */

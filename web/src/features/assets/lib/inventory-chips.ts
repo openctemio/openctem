@@ -192,6 +192,23 @@ export function inventoryChips(filters: InventoryFilters, ctx: ChipContext): Inv
       clear: without('coverage'),
     })
   }
+  if (filters.health) {
+    chips.push({
+      key: 'health',
+      text:
+        filters.health === 'missing_link'
+          ? t('assets.chip.missingLink', 'Missing link')
+          : t('assets.chip.missingDetails', 'Missing details'),
+      clear: without('health'),
+    })
+  }
+  if (filters.ownerConfirmation) {
+    chips.push({
+      key: 'ownerConfirmation',
+      text: t('assets.chip.ownerNotConfirmed', 'Owner not confirmed'),
+      clear: without('ownerConfirmation'),
+    })
+  }
   if (filters.freshness) {
     chips.push({
       key: 'freshness',

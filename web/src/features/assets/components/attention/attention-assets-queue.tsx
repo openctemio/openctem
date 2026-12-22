@@ -25,7 +25,12 @@ import { accessStateOf } from '@/lib/api/access-state'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { safeHref } from '@/lib/safe-href'
 import { useAssets, type AssetSearchFilters } from '../../hooks/use-assets'
-import { attributionQuery, serializeInventoryFilters, SORT_FIELDS } from '../../lib/inventory-url'
+import {
+  attributionQuery,
+  serializeInventoryFilters,
+  SORT_FIELDS,
+  type InventoryFilters,
+} from '../../lib/inventory-url'
 import { ATTENTION_FILTERS, type AttentionReason } from './attention-filters'
 import { refreshAttentionCounts } from './use-attention-count'
 import { useInventoryTableBulk } from '../inventory/inventory-bulk-bar'
@@ -41,6 +46,43 @@ const DECISION_REASONS: readonly AttentionReason[] = ['validate_primary', 'decid
 
 export function AttentionAssetsQueue({ reason }: { reason: AttentionReason }) {
   const { t } = useTranslation()
+  return (
+    <AssetsQueue
+      key={reason}
+      base={ATTENTION_FILTERS[reason]}
+      decisions={DECISION_REASONS.includes(reason)}
+      ownerConfirmation={reason === 'owner_not_confirmed'}
+      emptyTitle={t('assets.attention.empty', 'Nothing needs attention here')}
+      emptyHint={t('assets.attention.emptyHint', 'Every asset you can see has this covered.')}
+    />
+  )
+}
+
+interface AssetsQueueProps {
+  /** The queue's fixed filter: the list here and the inventory link agree. */
+  base: InventoryFilters
+  /** The bulk bar leads with the ownership decisions (Ours, Watch only, Not ours). */
+  decisions?: boolean
+  /** The bulk bar leads with the owner's answer (Yes, mine / Not mine). */
+  ownerConfirmation?: boolean
+  /** What an empty queue says (it is done). */
+  emptyTitle: string
+  emptyHint: string
+}
+
+/**
+ * One fixed filter of the inventory as a queue: the same list API, data
+ * scope, table and bulk bar, a header with the count and an "Open in the
+ * inventory" link. Needs attention and Scope's Not decided view use it.
+ */
+export function AssetsQueue({
+  base,
+  decisions = false,
+  ownerConfirmation = false,
+  emptyTitle,
+  emptyHint,
+}: AssetsQueueProps) {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const canWrite = can(Permission.AssetsWrite)
   const isPhone = useIsMobile()
@@ -53,7 +95,6 @@ export function AttentionAssetsQueue({ reason }: { reason: AttentionReason }) {
   })
   const { page, perPage: pageSize, sort, searchTerm } = list
 
-  const base = ATTENTION_FILTERS[reason]
   const query = useMemo<AssetSearchFilters>(
     () => ({
       ...base,
@@ -72,10 +113,11 @@ export function AttentionAssetsQueue({ reason }: { reason: AttentionReason }) {
   const noAccess = !!error && accessStateOf(error) === 'no_access'
 
   // The table draws the checkbox column and the bulk bar; a new page, size,
-  // sort or reason starts with nothing selected.
+  // sort or queue starts with nothing selected.
   const tableBulk = useInventoryTableBulk({
     canWrite,
-    decisions: DECISION_REASONS.includes(reason),
+    decisions,
+    ownerConfirmation,
     onDone: () => {
       void mutate()
       refreshAttentionCounts(globalMutate)
@@ -84,8 +126,8 @@ export function AttentionAssetsQueue({ reason }: { reason: AttentionReason }) {
   const clearSelection = tableBulk.clear
   useEffect(() => {
     clearSelection()
-  }, [reason, page, pageSize, sort, searchTerm, clearSelection])
-  // Phone cards have no header checkbox: "Select" is in the reason's More.
+  }, [base, page, pageSize, sort, searchTerm, clearSelection])
+  // Phone cards have no header checkbox: "Select" is in the queue's More.
   const phoneSelect = usePhoneSelectMode(isPhone && !!tableBulk.bulk)
 
   if (noAccess) {
@@ -179,13 +221,7 @@ export function AttentionAssetsQueue({ reason }: { reason: AttentionReason }) {
         // An empty queue is done (the same block as the other queues); with
         // a search it is "no match", with Clear filters.
         emptyState={{
-          nothingYet: (
-            <QueueEmpty
-              kind="nothing-waiting"
-              title={t('assets.attention.empty', 'Nothing needs attention here')}
-              hint={t('assets.attention.emptyHint', 'Every asset you can see has this covered.')}
-            />
-          ),
+          nothingYet: <QueueEmpty kind="nothing-waiting" title={emptyTitle} hint={emptyHint} />,
         }}
       />
       {tableBulk.dialogs}

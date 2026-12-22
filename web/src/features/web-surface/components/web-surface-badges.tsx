@@ -53,7 +53,14 @@ export function AuthPill({ state }: { state?: string }) {
     redirect_login: t('attackSurface.web.auth.redirect_login', 'Login redirect'),
     unknown: t('attackSurface.web.auth.unknown', 'Unknown'),
   }
-  return <TonePill tone={AUTH_TONE[key]} label={labels[key]} />
+  // What each state means, on hover (the label stays the fact).
+  const hints: Record<string, string> = {
+    none: t('attackSurface.web.auth.noneHint', 'Answered without signing in'),
+    required: t('attackSurface.web.auth.requiredHint', 'Asks to sign in'),
+    redirect_login: t('attackSurface.web.auth.redirectHint', 'Sends to a sign-in page'),
+    unknown: t('attackSurface.web.auth.unknownHint', 'Sign-in not checked yet'),
+  }
+  return <TonePill tone={AUTH_TONE[key]} label={labels[key]} title={hints[key]} />
 }
 
 const SEVERITY_TONE: Record<string, PillTone> = {
@@ -64,18 +71,37 @@ const SEVERITY_TONE: Record<string, PillTone> = {
   info: 'muted',
 }
 
-/** A sensitive-path catalog match: its title, toned by how bad exposure is. */
-export function CatalogBadge({ entry }: { entry?: WebPathCatalogEntry }) {
+/**
+ * A sensitive-path catalog match: its title, toned by how bad exposure is.
+ * `explained` (a detail header, where the chip stands alone) names what the
+ * title is: "Sensitive path: Spring Boot actuator index".
+ */
+export function CatalogBadge({
+  entry,
+  explained = false,
+}: {
+  entry?: WebPathCatalogEntry
+  explained?: boolean
+}) {
   const { t } = useTranslation()
   if (!entry?.key) return null
+  const title = entry.title ?? entry.key
   return (
     <TonePill
       tone={SEVERITY_TONE[entry.severity ?? ''] ?? 'muted'}
-      label={entry.title ?? entry.key}
-      title={t('attackSurface.web.catalog.title', 'Sensitive path ({category}, {severity})', {
-        category: entry.category ?? 'catalog',
-        severity: entry.severity ?? 'unknown',
-      })}
+      label={
+        explained
+          ? t('attackSurface.web.catalog.chip', 'Sensitive path: {title}', { title })
+          : title
+      }
+      title={
+        explained
+          ? t('attackSurface.web.catalog.hint', 'Known path that often leaks data')
+          : t('attackSurface.web.catalog.title', 'Sensitive path ({category}, {severity})', {
+              category: entry.category ?? 'catalog',
+              severity: entry.severity ?? 'unknown',
+            })
+      }
     />
   )
 }
@@ -103,7 +129,7 @@ export function ExcludedBadge({ exclusionId }: { exclusionId?: string }) {
   if (!exclusionId) return badge
   return (
     <Link
-      href="/scope?tab=exclusions"
+      href="/scope?view=out"
       className="inline-flex"
       aria-label={t(
         'attackSurface.web.excludedOpen',

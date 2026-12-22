@@ -45,16 +45,29 @@ func decodeDispatchGate(b []byte) *command.DispatchGate {
 // NarrowPendingPayload replaces the payload of a pending command of its
 // tenant with a narrower one, only while it is still pending with the
 // payload the re-check read (no other writer narrowed or claimed it since).
-func (r *CommandRepository) NarrowPendingPayload(ctx context.Context, cmd *command.Command, payload json.RawMessage) (bool, error) {
-	res, err := r.db.ExecContext(ctx, `
-		UPDATE commands SET payload = $3
-		WHERE id = $1 AND tenant_id = $2 AND status = 'pending'
-		  AND payload = $4::jsonb`,
-		cmd.ID.String(), cmd.TenantID.String(), []byte(payload), []byte(cmd.Payload))
-	if err != nil {
-		return false, fmt.Errorf("narrow command payload: %w", err)
-	}
-	n, err := res.RowsAffected()
+// note, when it has a code, is recorded as a "changed" command event in the
+// same statement (the status does not change, so the events trigger writes
+// nothing), so a run's timeline says what was left out and why.
+func (r *CommandRepository) NarrowPendingPayload(ctx context.Context, cmd *command.Command, payload json.RawMessage, note command.ChangeNote) (bool, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx, `
+		WITH upd AS (
+			UPDATE commands SET payload = $3
+			WHERE id = $1 AND tenant_id = $2 AND status = 'pending'
+			  AND payload = $4::jsonb
+			RETURNING id, tenant_id, payload, dispatch_attempts, is_platform_job
+		), ev AS (
+			INSERT INTO command_events (tenant_id, command_id, run_id, event, status, attempt, platform, code, message)
+			SELECT tenant_id, id,
+			       CASE WHEN payload ->> 'scan_run_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+			            THEN (payload ->> 'scan_run_id')::uuid END,
+			       'changed', 'pending', COALESCE(dispatch_attempts, 0), COALESCE(is_platform_job, false),
+			       left($5, 100), left($6, 2000)
+			FROM upd WHERE $5 <> ''
+			RETURNING 1
+		)
+		SELECT count(*) FROM upd`,
+		cmd.ID.String(), cmd.TenantID.String(), []byte(payload), []byte(cmd.Payload), note.Code, note.Message).Scan(&n)
 	if err != nil {
 		return false, fmt.Errorf("narrow command payload: %w", err)
 	}

@@ -63,6 +63,7 @@ import { useListParams } from '@/hooks/use-list-params'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { CellNameLine } from '@/features/shared/components/cell-name-line'
+import { AuditChainCheck } from '@/features/audit-log/components/audit-chain-check'
 import {
   formatDate as localeFormatDate,
   formatDateTime,
@@ -554,7 +555,7 @@ export default function AuditLogPage() {
 
   return (
     <>
-      <SettingsPage title={title} description={description}>
+      <SettingsPage title={title} description={description} actions={<AuditChainCheck />}>
         {needsFullData ? (
           <EmptyState
             icon={ShieldX}

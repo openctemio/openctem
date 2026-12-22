@@ -17,6 +17,7 @@ import { Activity, Building2, ChevronRight, Gavel, Globe, ShieldQuestion } from 
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { safeHref } from '@/lib/safe-href'
 import { PriorityClassBadge } from '../priority-class-badge'
 import { ScoreBreakdown } from './priority-explanation-card'
 import { useFindingPriorityExplanation } from '../../api/use-finding-priority-explanation'
@@ -26,7 +27,7 @@ import { PriorityClassSla, usePrioritySlaBasis } from '@/features/sla/components
 import { riskSignals, type RiskSignal, type SignalGroup } from '../../lib/finding-signals'
 import { assetDetailHref, isLinkableAssetId } from '../../lib/asset-link'
 import { useTranslation } from '@/context/i18n-provider'
-import { priorityReasonText } from '../../lib/priority-reason'
+import { priorityReasonText, prioritySources } from '../../lib/priority-reason'
 
 /**
  * The API caps a finding at P2 while its asset's attribution is not
@@ -90,10 +91,16 @@ export function SignalChip({ signal }: { signal: RiskSignal }) {
   )
 }
 
-function ScoreDetails({ findingId }: { findingId: string }) {
+function ScoreDetails({
+  findingId,
+  priorityClass,
+}: {
+  findingId: string
+  priorityClass?: PriorityClass | null
+}) {
   const { t } = useTranslation()
   const { explanation, isLoading } = useFindingPriorityExplanation(findingId)
-  if (isLoading) return <Skeleton className="mt-2 h-28 w-full max-w-md" />
+  if (isLoading) return <Skeleton className="mt-2 h-28 w-full" />
   if (!explanation) {
     return (
       <p className="mt-2 text-sm text-muted-foreground">
@@ -102,7 +109,7 @@ function ScoreDetails({ findingId }: { findingId: string }) {
     )
   }
   return (
-    <div className="mt-2 max-w-md space-y-2">
+    <div className="mt-2 space-y-2">
       {explanation.source === 'rule' && explanation.rule_name && (
         <Badge variant="secondary" className="gap-1">
           <Gavel className="h-3 w-3" aria-hidden />
@@ -111,7 +118,9 @@ function ScoreDetails({ findingId }: { findingId: string }) {
           })}
         </Badge>
       )}
-      {explanation.score_breakdown && <ScoreBreakdown breakdown={explanation.score_breakdown} />}
+      {explanation.score_breakdown && (
+        <ScoreBreakdown breakdown={explanation.score_breakdown} priorityClass={priorityClass} />
+      )}
     </div>
   )
 }
@@ -134,6 +143,69 @@ function SlaBasis({
   )
 }
 
+/**
+ * What raised the finding's priority on the business side, each a link to
+ * where it is set: the asset as a crown jewel, and the business unit or
+ * service the API named in the reason. Nothing when neither applies.
+ */
+export function PrioritySourceLinks({
+  finding,
+  reason,
+}: {
+  finding: FindingDetail
+  reason: string | null | undefined
+}) {
+  const { t } = useTranslation()
+  const links: { key: string; href: string; label: string }[] = []
+  if (finding.assets.some((a) => a.isCrownJewel)) {
+    links.push({
+      key: 'crown',
+      href: '/crown-jewels',
+      label: t('findings.whyItMatters.source.crownJewel', 'Crown jewel'),
+    })
+  }
+  for (const src of prioritySources(reason)) {
+    const q = encodeURIComponent(src.name)
+    links.push(
+      src.kind === 'unit'
+        ? {
+            key: `unit-${src.name}`,
+            href: `/business-units?q=${q}`,
+            label: t('findings.whyItMatters.source.unit', 'Business unit {name}', {
+              name: src.name,
+            }),
+          }
+        : {
+            key: `service-${src.name}`,
+            href: `/business-services?q=${q}`,
+            label: t('findings.whyItMatters.source.service', 'Business service {name}', {
+              name: src.name,
+            }),
+          }
+    )
+  }
+  if (links.length === 0) return null
+  return (
+    <p
+      className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
+      data-slot="priority-source"
+    >
+      <span className="text-muted-foreground">
+        {t('findings.whyItMatters.source.label', 'Raised by')}
+      </span>
+      {links.map((l) => (
+        <Link
+          key={l.key}
+          href={safeHref(l.href) ?? '#'}
+          className="font-medium underline underline-offset-2"
+        >
+          {l.label}
+        </Link>
+      ))}
+    </p>
+  )
+}
+
 export interface FindingWhyItMattersProps {
   finding: FindingDetail
   /** `compact` for the drawer: one flat list of chips, no group labels. */
@@ -150,6 +222,8 @@ export function FindingWhyItMatters({
   className,
 }: FindingWhyItMattersProps) {
   const { t } = useTranslation()
+  // Closed until asked for: the page loads from the finding's view alone, and
+  // the score breakdown is read only once someone opens it.
   const [scoreOpen, setScoreOpen] = useState(false)
   const signals = riskSignals(finding, t)
   const pc = finding.priorityClass
@@ -177,7 +251,6 @@ export function FindingWhyItMatters({
             <PriorityClassSla
               priorityClass={pc}
               assetId={slaAsset}
-              severity={finding.severity}
               variant="sentence"
               className="text-sm text-muted-foreground"
             />
@@ -192,6 +265,7 @@ export function FindingWhyItMatters({
       {reason && (
         <p className="mt-1.5 text-sm text-muted-foreground">{priorityReasonText(reason, t)}</p>
       )}
+      <PrioritySourceLinks finding={finding} reason={reason} />
       {pc && !closed && (
         <SlaBasis priorityClass={pc} assetId={slaAsset} severity={finding.severity} />
       )}
@@ -233,7 +307,13 @@ export function FindingWhyItMatters({
             ))}
           </ul>
         ) : (
-          <div className="mt-3 grid gap-3 md:grid-cols-3">
+          // The groups that have chips share the column in equal parts (two
+          // groups: halves, three: thirds), so they spread over the whole
+          // width; under 14rem a part, they stack.
+          <div
+            data-slot="signal-groups"
+            className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-8 gap-y-3"
+          >
             {GROUPS.map((g) => {
               const items = signals.filter((s) => s.group === g.key)
               if (items.length === 0) return null
@@ -257,6 +337,7 @@ export function FindingWhyItMatters({
 
       {pc && !compact && (
         <details
+          open={scoreOpen}
           className="group mt-3 text-sm"
           onToggle={(e) => setScoreOpen((e.target as HTMLDetailsElement).open)}
         >
@@ -267,7 +348,7 @@ export function FindingWhyItMatters({
             />
             {t('findings.whyItMatters.howScored', 'How this was scored')}
           </summary>
-          {scoreOpen && <ScoreDetails findingId={finding.id} />}
+          {scoreOpen && <ScoreDetails findingId={finding.id} priorityClass={pc} />}
         </details>
       )}
     </section>

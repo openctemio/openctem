@@ -13,8 +13,14 @@ import (
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
-// maxExplainTargets bounds the entries one explanation reads.
-const maxExplainTargets = 1000
+// explainPageSize is the page the explanation reads the entries in (the
+// pagination package caps a page at 100).
+const explainPageSize = 100
+
+// maxExplainTargets bounds the entries one explanation reads (memory only:
+// an organization this large still gets every "why" below the bound, and
+// the gate's decision never depends on the explanation).
+const maxExplainTargets = 20000
 
 // Explainer answers the dry run's "why" for one tenant, reading its entries
 // and exclusions once.
@@ -32,19 +38,41 @@ func (s *Service) NewExplainer(ctx context.Context, tenantID string) (*Explainer
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
-	page, err := s.targetRepo.List(ctx, scopedom.TargetFilter{TenantID: &tenantID}, pagination.New(1, maxExplainTargets))
+	targets, err := s.explainTargets(ctx, tenantID)
 	if err != nil {
-		return nil, fmt.Errorf("list scope targets: %w", err)
+		return nil, err
 	}
 	excl, err := s.effectiveExclusions(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("list scope exclusions: %w", err)
 	}
-	e := &Explainer{targets: page.Data, exclusions: excl, now: time.Now(), oneOffDays: scopedom.DefaultOneOffDays}
+	e := &Explainer{targets: targets, exclusions: excl, now: time.Now(), oneOffDays: scopedom.DefaultOneOffDays}
 	if p, err := s.loadPolicy(ctx, id); err == nil {
 		e.oneOffDays = p.settings.DefaultDays()
 	}
 	return e, nil
+}
+
+// explainTargets reads every scope entry of the tenant (every status), page
+// by page, up to maxExplainTargets. One page was not enough: an entry past
+// the first page that would cover a target (pending, expired, deactivated)
+// was missing from the "why".
+func (s *Service) explainTargets(ctx context.Context, tenantID string) ([]*scopedom.Target, error) {
+	var out []*scopedom.Target
+	for page := 1; len(out) < maxExplainTargets; page++ {
+		res, err := s.targetRepo.List(ctx, scopedom.TargetFilter{TenantID: &tenantID}, pagination.New(page, explainPageSize))
+		if err != nil {
+			return nil, fmt.Errorf("list scope targets: %w", err)
+		}
+		out = append(out, res.Data...)
+		if len(res.Data) < explainPageSize || (res.Total > 0 && int64(len(out)) >= res.Total) {
+			break
+		}
+	}
+	if len(out) > maxExplainTargets {
+		out = out[:maxExplainTargets]
+	}
+	return out, nil
 }
 
 // OneOffDays is the organization's default one-off duration.

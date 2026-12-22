@@ -31,7 +31,7 @@ connection goes through.
 | Platform services | Never, whatever range is opened and with `PrivateAllowedHTTPClient` too: the addresses of the platform's own services. At start-up, and again every minute, the server resolves its database and cache hosts (`DB_HOST`, `REDIS_HOST`), the web and gateway health URLs (`SYSTEM_WEB_HEALTH_URL`, `SYSTEM_GATEWAY_HEALTH_URL`), the hosts in `OPENCTEM_HTTPSEC_PLATFORM_HOSTS` and the addresses of its own network interfaces, and adds them to the never-reachable list (`httpsec.SetPlatformServiceAddrs`, reason `platform_service`). An address seen once stays on the list, and a failed lookup keeps the previous list, so a service that moves or a DNS failure never unblocks one. Without it, a private range opened for one organization's GitLab that also holds the platform's container network (for example `172.16.0.0/12`) would let every organization's webhooks reach the database. On a single-host install the host's own address is on the list: a self-hosted service on the same machine as the API is not reachable by outbound calls. |
 | Blocked names | `localhost` and the metadata aliases, in any case and with a trailing dot, before any lookup. |
 | Schemes | http and https only. Rule sources: https only, and go-git has no ssh, `git://` or `file://` transport registered. |
-| Proxies | No guarded client takes a proxy from the environment (`HTTP_PROXY`, `HTTPS_PROXY`): the check would then vet the proxy instead of the destination. The one exception is the opt-in platform feed proxy below, used by `FeedHTTPClient` only. |
+| Proxies | A guarded client's direct transport never takes a proxy from the environment. Proxies come only from the outbound routes ("Outbound proxy" below), which check the destination before the proxy sees it. |
 | Redirects | Each hop is dialed through the guard again. The default policy also refuses https to http and stops after 5 hops. Clients that carry a credential either refuse redirects or follow only https hops through the guard (Jira, DefectDojo). |
 | Errors | A refusal says only that the destination is blocked (`ErrBlockedDestination`); a lookup failure says only that the host does not resolve (`ErrUnresolvable`). Neither names the resolved address or the platform's resolver, so a probe of chosen host names cannot map the internal network. |
 | Bodies | Responses are read through `httpsec.ReadLimited` or `httpsec.DecodeJSON` with a cap, and an upstream body is never copied into an error (security lint rules 8 and 9). |
@@ -115,24 +115,80 @@ change and is limited to 10 tests a minute per administrator.
 | PUT | `/api/v1/admin/settings/private-destinations` | `platform.settings.network` + fresh step-up + reason |
 | POST | `/api/v1/admin/settings/private-destinations/test` | `platform.settings.network`, rate limited |
 
-## Platform feed proxy
+## Outbound proxy
 
 An installation inside a corporate network often reaches the internet only
-through an HTTPS proxy. `OPENCTEM_HTTPSEC_FEED_PROXY` (and
-`OPENCTEM_HTTPSEC_FEED_NO_PROXY` for hosts reached directly) routes the
-platform's own feed fetchers through it: vulnerability bundles, CISA KEV,
-EPSS, the CTEM-ID catalog, the public program feed and the release feed.
-They use `httpsec.FeedHTTPClient`; without the setting it is
-`SafeHTTPClient`.
+through a proxy. The outbound routes send the platform's own outbound HTTP(S)
+requests directly or through an operator proxy, per destination class.
+
+Every client built by `pkg/httpsec` names its class (`httpsec.ForClass`;
+`ClassOther` when it names none) and, when its destinations are fixed in code
+or set by the operator or a platform administrator, `httpsec.PlatformChosen()`:
+
+| Class | Clients |
+|---|---|
+| `source_control` | GitHub, GitLab, Bitbucket, Azure DevOps, the GitHub App, rule sources over git |
+| `ai` | AI providers (platform and organization keys) |
+| `ticketing` | Jira |
+| `imports` | DefectDojo, bug bounty platforms |
+| `notifications` | Slack, Teams, Telegram, webhooks, Splunk HEC, the platform alert webhook |
+| `identity` | organization SSO (OIDC, SAML metadata), social sign-in, the console's own identity provider, CI identity tokens, CAPTCHA verification, MCP client metadata |
+| `public_data` | vulnerability feed, release feed, program feed, content packs, public lookups |
+| `other` | organization file storage, anything untagged |
+
+E-mail (SMTP) is never proxied: a web proxy does not carry it. The platform's
+own services, system probes, the audit sink and the trace exporter stay direct.
+
+The client's transport reads the routes in force on every request (an atomic
+snapshot, `httpsec.SetRoutes`), so a change applies without a restart; a new
+route table closes idle connections. Each class follows the main proxy, goes
+direct, or uses another proxy. Proxy schemes: `http`, `https` (TLS to the
+proxy) and `socks5`; sign-in is Basic (or SOCKS5 user and password).
+
+Where the routes come from: the console setting System > Outbound connections
+(platform setting `network.outbound`, `internal/app/outboundproxy`) once it is
+saved in console mode; before that, or after "Server settings" is chosen, the
+environment's routes. The console setting holds the proxies (passwords
+encrypted with `APP_ENCRYPTION_KEY` in one value, write-only, covered by
+`cmd/rekey`), the default route, a route per class, the reach-directly list,
+the names the proxy may look up and the CA bundle. A change needs
+`platform.settings.network`, a fresh step-up and a reason; it is audited
+critical (passwords recorded as changed or not, the CA bundle by subject and
+SHA-256) and every administrator is told. The saving server applies it at
+once, the others within the console cache bound; a stored value that no longer
+decrypts or validates falls back to the environment's routes and the page says
+so. The page's Test sends one GET through a class's route (saved or draft
+settings) and reports `httpsec.ClassifyEgress`'s code, never the body,
+addresses or credentials. A test needs no step-up, so in a draft a saved
+proxy password is reused only when the proxy keeps its saved scheme, host and
+port; a draft that moves a proxy elsewhere is tested without a password unless
+it carries its own.
+
+The environment's routes: `OPENCTEM_EGRESS_PROXY` / `OPENCTEM_EGRESS_NO_PROXY`,
+else the standard `HTTPS_PROXY` / `NO_PROXY`, read once at start-up; the
+deprecated `OPENCTEM_HTTPSEC_FEED_PROXY` routes `public_data` only, when neither
+is set. A malformed value stops the start, and the refusal never repeats the
+password.
 
 | Rule | Why |
 |---|---|
-| Only `FeedHTTPClient` uses the proxy; every client that can reach a URL an organization supplies keeps dialing directly through the guard | the destination check would otherwise be done by the proxy's network, not ours |
-| The destination is checked before the request is handed to the proxy: dangerous names, blocked address literals and names whose local answers fall in a blocked range are refused; a name the local resolver cannot answer is left to the proxy | a network whose only exit is a proxy usually has no outside DNS; the feed URLs are fixed or set by the operator, never by an organization |
-| Only https destinations are proxied (CONNECT); plain http and loopback names take the guarded direct dial | TLS stays end to end, so the certificate is still verified against the destination's name and the proxy cannot read or change the feed |
-| The proxy may be on a private address; loopback, link-local and metadata addresses are refused | it is the operator's own setting; the hard-blocked ranges are never reachable |
-| A malformed value stops the start; the password is never logged (start-up log shows host:port, logged URLs lose their userinfo) | a silently ignored setting is debugged for hours; credentials stay out of logs |
+| Before a request goes to a proxy: a dangerous name or a blocked address literal is refused; the name is resolved locally and any blocked answer refuses it | the proxy must never be a way into a range the direct dial refuses (metadata, loopback, platform services, closed private ranges) |
+| A private address, or a name with a private local answer (a range the installation opened), goes direct | internal services never leave through the proxy, and need no Reach directly entry |
+| A name the server cannot resolve goes to the proxy only for a platform-chosen client, or when it is a known public service of the class (`httpsec.KnownServices`) or on the administrator's list of names the proxy may look up; otherwise it is refused as unresolvable (`ProxyLookupError`, which an organization sees as "does not resolve") | the proxy may resolve names inside networks the server cannot see; an organization member must not reach them through a name only the proxy knows |
+| A name the server resolves to public addresses is pinned: the proxy is asked to connect to the first checked address (`CONNECT 203.0.113.10:443`, SOCKS5 by address), never to the name; TLS server name, certificate check and the `Host` header keep the name. Only the allowed unresolvable names above go to the proxy by name | the proxy cannot resolve a tenant-chosen name (webhook, tracker, import URL) again to an internal address (rebinding, split-horizon DNS) and so bypass the guard |
+| Every proxied request is a tunnel (CONNECT), plain `http://` destinations too; the proxy must allow CONNECT to the destination port | one pinned path; no absolute-form request the proxy would resolve itself |
+| Reach directly entries (host, `.suffix`, address, CIDR) and loopback names take the guarded direct dial | internal mirrors and services |
+| The proxy itself may be on a private address; loopback, link-local, metadata and platform service addresses are refused | it is the operator's own setting; the never-reachable list stays |
+| TLS is end to end (CONNECT); the CA bundle, when set, is trusted on proxied connections only, beside the system roots | a TLS-inspecting proxy needs it; direct connections never trust a custom root |
+| A proxy's refusal of CONNECT is `ProxyRefusedError` (407: sign-in), a proxy that cannot be reached is `ProxyUnreachableError`; `httpsec.ClassifyEgress` names the problem for administrators | set-up problems are told apart from the destination's |
+| Errors through a proxy lose the proxy password; logs show `scheme://host:port` only | credentials stay out of logs and stored statuses |
+| Each class counts outcomes on this server (`httpsec.EgressStatus`: last success, last failure and its problem, counts over 24 hours) | an outbound path that stopped working is visible |
 | Signatures do not change: bundles are verified against the pinned root key whatever path delivered them | the proxy is a transport, never a trust anchor |
+
+Residual risk: a name the server cannot resolve and that is allowed by name
+(platform-chosen clients, known services, the administrator's list) is
+resolved by the proxy; the proxy should still refuse internal destinations
+itself.
 
 ## External attack-surface sync
 
@@ -157,7 +213,8 @@ reason in `server/scripts/security-lint.sh`.
   range checks and the resolve-only destination test.
 - `server/internal/app/privatedestinations/`: the console setting (store,
   audit, refresh on every server).
-- `server/pkg/httpsec/feed_proxy.go`: the platform feed proxy (`FeedHTTPClient`).
+- `server/pkg/httpsec/egress.go`, `egress_transport.go`, `egress_status.go`: outbound routes, the
+  proxy decision and per-class status; `feed_proxy.go`: `FeedHTTPClient` and the legacy feed proxy.
 - `server/pkg/httpsec/bypass_test.go`: the bypass suite (address spellings, host
   spellings, schemes, redirects, proxy environment, error text).
 - `server/internal/infra/fetchers/git_snapshot.go`: rule-source fetches.

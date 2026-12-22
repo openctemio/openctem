@@ -225,6 +225,7 @@ export type AuditAction =
   | 'integration.deleted'
   | 'integration.enabled'
   | 'integration.disabled'
+  | 'integration.disconnected'
   | 'integration.credentials_changed'
   | 'integration.webhook_secret_read'
   | 'integration.webhook_secret_rotated'
@@ -342,6 +343,12 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'business_service.asset_linked': 'Asset linked to business service',
+  'business_service.asset_unlinked': 'Asset unlinked from business service',
+  'business_service.updated': 'Business service changed',
+  'business_unit.asset_added': 'Asset added to business unit',
+  'business_unit.asset_removed': 'Asset removed from business unit',
+  'business_unit.updated': 'Business unit changed',
   'auth.failed': 'Authentication failed',
   // One verb for taking a request back: the action value keeps its name.
   'content_package.request_canceled': 'Content package request withdrawn',
@@ -396,6 +403,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'storage_config.updated': 'Evidence storage changed',
   'integration.webhook_secret_read': 'Webhook secret viewed',
   'integration.webhook_secret_rotated': 'Webhook secret rotated',
+  'ticket.status_no_rule': 'Jira status with no mapping rule',
   'notification_outbox.retried': 'Notification retried',
   'notification_outbox.deleted': 'Notification deleted',
   // A lead is a "next step" in the console.
@@ -404,6 +412,10 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_dismissed': 'Exploration step dismissed',
   'exploration.lead_state_changed': 'Exploration step state changed',
   'exploration.lead_verdict': 'Exploration step answered',
+  'asset.owner_confirmed': 'Owner confirmed an asset',
+  'asset.owner_disputed': 'Owner said an asset is not theirs',
+  'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
+  'integration.disconnected': 'Integration disconnected, history kept',
 }
 
 /**

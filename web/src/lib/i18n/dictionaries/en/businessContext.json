@@ -1,5 +1,9 @@
 {
   "businessContext.keyNumbers": "Key numbers",
+  "businessContext.lower.help": "Lowering it can lower the priority of findings on its assets. The reason goes to the audit log.",
+  "businessContext.lower.locked": "Only an owner, an admin or a program lead can change criticality, parent or assets.",
+  "businessContext.lower.reason": "Why lower it? *",
+  "businessContext.lower.reasonRequired": "Say why it is lower.",
   "businessContext.sectionsLabel": "Business context sections",
   "businessContext.services.action.delete": "Delete",
   "businessContext.services.action.edit": "Edit",
@@ -50,6 +54,7 @@
   "businessContext.services.metric.total": "Services",
   "businessContext.services.new": "New service",
   "businessContext.services.noAvailabilityTitle": "No availability target is set",
+  "businessContext.services.search.aria": "Search business services",
   "businessContext.services.search.placeholder": "Search services…",
   "businessContext.services.sheet.meta": "The assets this service runs on. A cycle scoped to the service covers them.",
   "businessContext.services.title": "Business services",

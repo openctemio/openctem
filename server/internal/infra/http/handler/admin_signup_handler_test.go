@@ -254,7 +254,7 @@ func TestSignupPolicyDrivesProvidersAndTenantCreation(t *testing.T) {
 		t.Fatalf("admin_only must refuse POST /tenants, got %d", rec.Code)
 	}
 
-	providers := NewAuthProvidersHandler(config.OAuthConfig{}, config.EntraSSOConfig{}, false, logger.NewNop()).
+	providers := NewAuthProvidersHandler(config.OAuthConfig{}, false, logger.NewNop()).
 		WithTenantCreationMode("self_service").WithSignupPolicy(src)
 	rec = httptest.NewRecorder()
 	providers.GetProviders(rec, httptest.NewRequest(http.MethodGet, "/api/v1/auth/providers", nil))

@@ -26,13 +26,21 @@ import (
 func newPKCESSOService(t *testing.T, enc crypto.Encryptor, allow []string) *SSOService {
 	t.Helper()
 	tn, _ := tenantdom.NewTenant("Acme", "acme", "00000000-0000-0000-0000-000000000001")
+	// The organization's own Entra ID provider, its secret stored encrypted.
+	secret, err := enc.EncryptString("tenant-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := identityproviderdom.New("ip-1", "tid", identityproviderdom.ProviderEntraID, "Tenant Entra", "tenant-client-id", secret)
+	ip.SetTenantIdentifier(testEntraDirectory)
 	return &SSOService{
-		ipRepo:     &fakeIPRepo{byProvider: map[identityproviderdom.Provider]*identityproviderdom.IdentityProvider{}},
+		ipRepo: &fakeIPRepo{byProvider: map[identityproviderdom.Provider]*identityproviderdom.IdentityProvider{
+			identityproviderdom.ProviderEntraID: ip,
+		}},
 		tenantRepo: &fakeTenantRepo{t: tn},
 		encryptor:  enc,
 		authConfig: config.AuthConfig{
 			JWTSecret:           "test-secret-key-for-sso-testing-32ch",
-			EntraSSO:            enabledEntra(),
 			AllowedRedirectURIs: allow,
 		},
 		logger: logger.NewNop(),

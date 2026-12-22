@@ -293,7 +293,12 @@ For each target, in order:
    scope. The dry run (`POST /scope/check`) answers the same codes for typed
    targets and for inventory assets (`asset_ids`, checked by name); an asset
    the caller may not see, or that is not the tenant's, answers
-   `out_of_data_scope` by its id only, whichever it is. Each refused result
+   `out_of_data_scope` by its id only, whichever it is. A caller who may read
+   scope but holds neither `scans:write` nor `scans:execute` gets the scope
+   decision alone: the dry run skips scan-zone routing for them, so nothing
+   is resolved on their behalf and no answer depends on DNS. The route has a
+   per-member budget (30 a minute) and a per-organization budget (120 a
+   minute) in the shared rate-limit store. Each refused result
    of the dry run also carries `remedies`, the ranked choices a scan form
    offers for it, best first: `run_on_tenant_sensor` (only for
    `proof_required` and `program_platform`, when one of the organization's
@@ -536,7 +541,12 @@ out: out of `targets`, `target` and `context.targets`, and out of the target
 lists of the tool settings (`config`, `scanner_config` and
 `context.scanner_config`, where a quick scan carries its targets too), in
 the response and in the stored payload (a conditional write on the pending command), so result
-binding narrows too. A job left with no target is not handed out: it is
+binding narrows too. The same statement records a command event (`changed`,
+code `narrowed.scope`, message "<left> of <total> targets left out: the scope
+changed while the job was queued (<code>: <n>, ...)"); a job clamped to the
+low-impact or web-port caps records `narrowed.clamped`. The run timeline
+says how many targets were left out and why (`GET /scan-runs/{id}/events`
+returns `left_out` and `total`). A job left with no target is not handed out: it is
 failed with `SCOPE_CHANGED: <target> (<code>); ...` (a conditional write on
 the pending command, so a second or concurrent claim records nothing), or,
 when every refusal is `unresolved` (the names stopped resolving while the

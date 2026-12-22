@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
+	"github.com/openctemio/openctem/server/pkg/domain/assettech"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -61,6 +62,10 @@ func (r *AssetTechnologyBackfillRepository) SoftwareLinkProgress(ctx context.Con
 	return p, nil
 }
 
+// osReadingKeyPattern preselects the technology keys that may be an
+// operating system reading; software.ParseOS decides.
+const osReadingKeyPattern = `linux|windows|ubuntu|debian|centos|rocky|almalinux|red hat|rhel|fedora|suse|alpine|freebsd|esxi|mac ?os|oracle|amazon`
+
 // ScanVersionlessTechnologies (see assettechapp.SoftwareLinkStore). It walks
 // the primary key (tenant_id, asset_id, name_key) from the saved position,
 // so every batch reads forward from where the last one stopped.
@@ -71,11 +76,12 @@ func (r *AssetTechnologyBackfillRepository) ScanVersionlessTechnologies(ctx cont
 		afterAsset = zeroUUID
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT asset_id, name_key, name, confidence, last_seen FROM asset_technologies
+		SELECT asset_id, name_key, name, COALESCE(cpe, ''), category, confidence, last_seen FROM asset_technologies
 		 WHERE tenant_id = $1 AND (asset_id, name_key) > ($2::uuid, $3::text)
-		   AND btrim(version) = '' AND cpe IS NULL AND name_key = ANY($4::text[])
+		   AND ((btrim(version) = '' AND cpe IS NULL AND name_key = ANY($4::text[]))
+		     OR (category IN ('other', 'operating_system') AND name_key ~ $6))
 		 ORDER BY asset_id, name_key
-		 LIMIT $5`, tenantID.String(), afterAsset, afterKey, pq.Array(keys), limit)
+		 LIMIT $5`, tenantID.String(), afterAsset, afterKey, pq.Array(keys), limit, osReadingKeyPattern)
 	if err != nil {
 		return nil, fmt.Errorf("scan version-less technologies: %w", err)
 	}
@@ -84,12 +90,14 @@ func (r *AssetTechnologyBackfillRepository) ScanVersionlessTechnologies(ctx cont
 	for rows.Next() {
 		var id string
 		var t assettechapp.VersionlessTechnology
-		if err := rows.Scan(&id, &t.Key, &t.Name, &t.Confidence, &t.LastSeen); err != nil {
+		var cat string
+		if err := rows.Scan(&id, &t.Key, &t.Name, &t.CPE, &cat, &t.Confidence, &t.LastSeen); err != nil {
 			return nil, fmt.Errorf("scan version-less technology: %w", err)
 		}
 		if t.AssetID, err = shared.IDFromString(id); err != nil {
 			continue
 		}
+		t.Category = assettech.Category(cat)
 		out = append(out, t)
 	}
 	return out, rows.Err()

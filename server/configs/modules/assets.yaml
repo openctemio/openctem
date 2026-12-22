@@ -26,6 +26,8 @@
     - AssetRiskReconcileController
     - AssetDomainMembershipController
     - AssetPortsController
+    - AssetHealthController
+    - OwnerConfirmationController
     - OwnerResolutionController
     - DataExpirationController
     - DomainReverifyController

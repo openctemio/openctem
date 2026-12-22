@@ -36,6 +36,8 @@ func NewRemediationCampaignHandler(svc *exposure.RemediationCampaignService, log
 
 // CreateRemCampaignRequest creates a campaign, optionally with tasks.
 type CreateRemCampaignRequest struct {
+	// Type is the campaign type (fix, emergency); omitted: fix. Set at create only.
+	Type         string   `json:"type,omitempty"`
 	Name         string   `json:"name"`
 	Description  string   `json:"description"`
 	Priority     string   `json:"priority"`
@@ -92,7 +94,9 @@ type CampaignSummaryResponse struct {
 
 // RemediationCampaignResponse is a campaign as the caller sees it.
 type RemediationCampaignResponse struct {
-	ID           string                       `json:"id"`
+	ID string `json:"id"`
+	// Type is the campaign type key (fix, emergency).
+	Type         string                       `json:"type" enums:"fix,emergency"`
 	Name         string                       `json:"name"`
 	Description  string                       `json:"description"`
 	Status       string                       `json:"status" enums:"draft,active,completed,canceled"`
@@ -128,6 +132,7 @@ func toRemediationCampaignResp(v exposure.CampaignView) RemediationCampaignRespo
 	}
 	return RemediationCampaignResponse{
 		ID:           c.ID().String(),
+		Type:         c.Type(),
 		Name:         c.Name(),
 		Description:  c.Description(),
 		Status:       string(c.Status()),
@@ -246,6 +251,7 @@ func (h *RemediationCampaignHandler) Create(w http.ResponseWriter, r *http.Reque
 	}
 	v, err := h.service.CreateCampaign(r.Context(), exposure.CreateRemediationCampaignInput{
 		TenantID:     middleware.MustGetTenantID(r.Context()),
+		Type:         req.Type,
 		Name:         req.Name,
 		Description:  req.Description,
 		Priority:     req.Priority,

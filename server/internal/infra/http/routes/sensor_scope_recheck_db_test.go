@@ -178,19 +178,23 @@ func TestSensorV2ScopeRecheck_ListingPollAndClaimByID(t *testing.T) {
 	gate := newScopeGateStub()
 	h := newCtlHarness(t, command.WithScopeRecheck(gate))
 	s := h.newSensor(h.tenantID, "lister")
-	id := createScan(t, h.cmds, h.tenantID, recheckPayload, &commanddom.DispatchGate{Tier: 1})
+	polled := createScan(t, h.cmds, h.tenantID, recheckPayload, &commanddom.DispatchGate{Tier: 1})
 	gate.excluded["drop.example.com"] = true
 
-	// The listing poll (no capacity feature) shows the narrowed job.
+	h.setMaxJobs(s.id, 5)
+
+	// The poll (no capacity feature) claims the narrowed job.
 	resp, raw := h.call(s.key, http.MethodGet, "/api/v2/sensor/commands?limit=10", nil)
 	h.want(resp, raw, 200, "")
 	list := decodeAs[protov2.CommandList](t, raw)
-	if len(list.Commands) != 1 || strings.Join(commandTargetsOf(t, list.Commands[0]), ",") != "keep.example.com" {
-		t.Fatalf("listing poll: %s", raw)
+	if len(list.Commands) != 1 || list.Commands[0].ID != polled || strings.Join(commandTargetsOf(t, list.Commands[0]), ",") != "keep.example.com" {
+		t.Fatalf("poll: %s", raw)
 	}
 
-	// Then keep.example.com is excluded too: the claim by id refuses the
-	// job as claimed (the sensor drops it) and fails it with SCOPE_CHANGED.
+	id := createScan(t, h.cmds, h.tenantID, recheckPayload, &commanddom.DispatchGate{Tier: 1})
+	// Then keep.example.com is excluded too: the claim by id of another
+	// such job refuses it as claimed (the sensor drops it) and fails it with
+	// SCOPE_CHANGED.
 	gate.excluded["keep.example.com"] = true
 	resp, raw = h.call(s.key, http.MethodPost, "/api/v2/sensor/commands/"+id+"/claim", nil)
 	if resp.StatusCode != http.StatusConflict || !strings.Contains(string(raw), string(protov2.ProblemCommandClaimed)) {

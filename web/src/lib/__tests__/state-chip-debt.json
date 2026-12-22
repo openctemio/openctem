@@ -3,7 +3,6 @@
   "console/src/features/admin-console/components/support-access-panel.tsx": 1,
   "console/src/features/sso/components/identity-providers-panel.tsx": 1,
   "src/app/(dashboard)/(mobilization)/automations/page.tsx": 1,
-  "src/app/(dashboard)/(validation)/attack-simulation/page.tsx": 1,
   "src/app/(dashboard)/(validation)/control-testing/page.tsx": 2,
   "src/app/(dashboard)/(validation)/pentest/campaigns/page.tsx": 1,
   "src/app/(dashboard)/settings/integrations/notifications/page.tsx": 2,
@@ -68,6 +67,5 @@
   "src/features/ticket-mapping/components/field-mapper.tsx": 1,
   "src/features/vuln-matching/components/asset-software-tab.tsx": 2,
   "src/features/vulnerabilities/components/vulnerability-detail-sheet.tsx": 1,
-  "src/features/web-surface/components/endpoint-sheet.tsx": 1,
   "src/features/web-surface/components/web-surface-badges.tsx": 2
 }

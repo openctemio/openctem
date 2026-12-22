@@ -30,6 +30,7 @@ type Repositories struct {
 	AdvisoryCards           *postgres.AdvisoryCardRepository            // advisory cards from the signed bundle (RFC-117)
 	VulnEvent               *postgres.VulnEventRepository               // material vulnerability changes (RFC-117)
 	ThreatAlert             *postgres.ThreatAlertRepository             // emerging-threat alerts (RFC-117)
+	ThreatAlertResponse     *postgres.ThreatAlertResponseRepository     // responses to emerging-threat alerts
 	SoftwareMatch           *postgres.SoftwareMatchRepository           // Inventory vulnerability matcher (RFC-066)
 	AssetAttributeSources   *postgres.AssetAttributeSourceRepository    // Per-source asset attribute values (RFC-069)
 	AssetFreshness          *postgres.AssetFreshnessRepository          // Last observation per attribute class (RFC-075)
@@ -160,6 +161,7 @@ type Repositories struct {
 	SensorHeartbeatHistory *postgres.SensorHeartbeatHistoryRepository
 	// CommandLog keeps the per-task logs sensors send (command_logs).
 	CommandLog *postgres.CommandLogRepository
+	RunLog     *postgres.RunLogRepository
 	Command    *postgres.CommandRepository
 	// ToolDurationStats are the learned per-target durations (research/122).
 	ToolDurationStats *postgres.ToolDurationStatsRepository
@@ -182,6 +184,7 @@ type Repositories struct {
 
 	// Scan coverage rotation (RFC-007)
 	ScanCoverage *postgres.ScanCoverageRepository
+	VAEvidence   *postgres.VAEvidenceRepository
 
 	// Scan zones (RFC-023)
 	ScanZone *postgres.ScanZoneRepository
@@ -442,6 +445,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		AdvisoryCards:           postgres.NewAdvisoryCardRepository(db),
 		VulnEvent:               postgres.NewVulnEventRepository(db),
 		ThreatAlert:             postgres.NewThreatAlertRepository(db),
+		ThreatAlertResponse:     postgres.NewThreatAlertResponseRepository(db),
 		SoftwareMatch:           postgres.NewSoftwareMatchRepository(db),
 		AssetAttributeSources:   postgres.NewAssetAttributeSourceRepository(db),
 		AssetFreshness:          postgres.NewAssetFreshnessRepository(db),
@@ -561,6 +565,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		CommandEvent:           postgres.NewCommandEventRepository(db),
 		SensorHeartbeatHistory: postgres.NewSensorHeartbeatHistoryRepository(db),
 		CommandLog:             postgres.NewCommandLogRepository(db),
+		RunLog:                 postgres.NewRunLogRepository(db),
 		Command:                postgres.NewCommandRepository(db),
 		ToolDurationStats:      postgres.NewToolDurationStatsRepository(db),
 		SensorContentPolicy:    postgres.NewSensorContentPolicyRepository(db),
@@ -574,6 +579,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 
 		// Scan coverage rotation (RFC-007)
 		ScanCoverage: postgres.NewScanCoverageRepository(db),
+		VAEvidence:   postgres.NewVAEvidenceRepository(db),
 
 		// Scan zones (RFC-023)
 		ScanZone:            postgres.NewScanZoneRepository(db),

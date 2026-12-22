@@ -23,7 +23,7 @@ type siteverify struct {
 }
 
 func newSiteverify() *siteverify {
-	return &siteverify{url: turnstileVerifyURL, client: httpsec.SafeHTTPClient(10 * time.Second)}
+	return &siteverify{url: turnstileVerifyURL, client: httpsec.SafeHTTPClient(10*time.Second, httpsec.ForClass(httpsec.ClassIdentity), httpsec.PlatformChosen())}
 }
 
 type siteverifyAnswer struct {

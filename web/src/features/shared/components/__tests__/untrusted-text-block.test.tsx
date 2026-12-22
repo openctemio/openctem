@@ -48,4 +48,10 @@ describe('UntrustedTextBlock (scanner output)', () => {
       expect(readFileSync(f, 'utf8')).not.toContain('dangerouslySetInnerHTML')
     }
   })
+  it('fills its column: no width of its own sized to the text', () => {
+    render(<UntrustedTextBlock text="mvn -q verify" label="Fix snippet" />)
+    const frame = screen.getByTestId('untrusted-text-block').parentElement as HTMLElement
+    expect(frame.className).toMatch(/\bw-full\b/)
+    expect(frame.className).not.toMatch(/\bw-fit\b|\bmax-w-/)
+  })
 })

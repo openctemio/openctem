@@ -18,7 +18,7 @@
  * the dialog only explains it before the click.
  */
 
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { BadgeCheck, Info, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -51,6 +51,7 @@ import {
   createScopeTarget,
   createScopeTargetsBulk,
   invalidateScopeCache,
+  useScopeEntryImpact,
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeTarget, ScopeTier } from '../api/scope-api.types'
@@ -157,6 +158,19 @@ export function approvalsForNew(opts: {
   const t2Floor = opts.entriesNeedApproval ?? true
   return opts.tier === 't2' && t2Floor ? Math.max(1, base) : base
 }
+
+/** A file's text through FileReader, which every browser and the test DOM have. */
+function readText(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(file)
+  })
+}
+
+/** The largest list file the box reads (1 MB, far above 1,000 values). */
+const MAX_LIST_FILE_BYTES = 1024 * 1024
 
 export function ScopeEntryDialog({
   open,
@@ -310,6 +324,47 @@ export function ScopeEntryDialog({
   const proofNeeded = !!proofRoot && proofMode === 'platform_sensors'
   const proofRow = proofNeeded ? domainFor(proofRoot, verifiedDomains) : undefined
   const proofMissing = !multi && proofNeeded && proofRow?.status !== 'verified'
+
+  // What the entry changes, before it is saved: the known assets it brings
+  // into scans (one value only; a list shows its own preview).
+  const fileRef = useRef<HTMLInputElement>(null)
+  const applyName = (v: string) => {
+    const vals = splitScopeValues(v)
+    const apex = vals.length <= 1 ? wildcardApex(vals[0] ?? '') : ''
+    // Typing "*.x" picks "x and every name below it".
+    if (apex && !isRequest) {
+      setName(apex)
+      setCoverage('subdomains')
+      setCoverageTouched(true)
+    } else {
+      setName(v)
+      if (!coverageTouched) {
+        if (vals.length <= 1) setCoverage(defaultCoverage(vals[0] ?? v))
+        else if (vals.some((x) => wildcardApex(x))) setCoverage('subdomains')
+      }
+    }
+    setError(null)
+  }
+  // A dropped or chosen list file joins the box as text, one value per line;
+  // the same parser and preview check it, and nothing is sent until Add.
+  const addFile = async (file: File) => {
+    if (file.size > MAX_LIST_FILE_BYTES) {
+      setError(t('scope.entry.fileTooBig', 'That file is over 1 MB. Paste fewer values.'))
+      return
+    }
+    let text: string
+    try {
+      text = (await readText(file)).replace(/\r\n?/g, '\n').trim()
+    } catch {
+      setError(
+        t('scope.entry.fileUnreadable', 'That file could not be read. Paste the values instead.')
+      )
+      return
+    }
+    if (!text) return
+    applyName(name.trim() ? `${name.trim()}\n${text}` : text)
+  }
+  const impact = useScopeEntryImpact(type, pattern, open && !multi && !!pattern)
 
   const validate = (): string | null => {
     if (multi) {
@@ -513,25 +568,41 @@ export function ScopeEntryDialog({
                       e.currentTarget.form?.requestSubmit()
                     }
                   }}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    const vals = splitScopeValues(v)
-                    const apex = vals.length <= 1 ? wildcardApex(vals[0] ?? '') : ''
-                    // Typing "*.x" picks "x and every name below it".
-                    if (apex && !isRequest) {
-                      setName(apex)
-                      setCoverage('subdomains')
-                      setCoverageTouched(true)
-                    } else {
-                      setName(v)
-                      if (!coverageTouched) {
-                        if (vals.length <= 1) setCoverage(defaultCoverage(vals[0] ?? v))
-                        else if (vals.some((x) => wildcardApex(x))) setCoverage('subdomains')
-                      }
-                    }
-                    setError(null)
+                  onChange={(e) => applyName(e.target.value)}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+                  }}
+                  onDrop={(e) => {
+                    const file = e.dataTransfer.files?.[0]
+                    if (!file) return
+                    e.preventDefault()
+                    void addFile(file)
                   }}
                 />
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{t('scope.entry.orFile', 'Or drop a .txt or .csv file here.')}</span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    {t('scope.entry.chooseFile', 'Choose a file')}
+                  </Button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".txt,.csv,text/plain,text/csv"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (file) void addFile(file)
+                    }}
+                  />
+                </div>
                 {multi ? (
                   <ScopeListPreview
                     parsed={parsed}
@@ -730,6 +801,17 @@ export function ScopeEntryDialog({
                   {expiring &&
                     ` ${t('scope.entry.outcomeExpires', 'It stops on {date}.', { date: expiresOn })}`}
                 </p>
+                {typeof impact.assetsEntering === 'number' && (
+                  <p className="text-muted-foreground" data-testid="entry-impact">
+                    {impact.assetsEntering > 0
+                      ? t(
+                          'scope.entry.impactEntering',
+                          'Brings {count, plural, one {# known asset} other {# known assets}} into scans.',
+                          { count: impact.assetsEntering }
+                        )
+                      : t('scope.entry.impactNone', 'No known asset is added now.')}
+                  </p>
+                )}
                 {proofMissing && (
                   <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
                     <p className="min-w-0 flex-1 text-xs text-muted-foreground">

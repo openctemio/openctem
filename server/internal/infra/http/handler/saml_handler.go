@@ -191,6 +191,20 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 
 	// A SAML response is a few KB; cap the form body the service parses.
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+	// A response to a sign-in test is checked like a sign-in and recorded
+	// for the administrator; it never signs anyone in.
+	handled, terr := h.svc.CompleteTest(r.Context(), key, base, r, possibleRequestIDs)
+	if handled {
+		if terr != nil {
+			h.logger.Error("saml sign-in test could not be recorded", "error", terr)
+			writeSAMLTestPage(w, http.StatusOK, samlTestPageFailed)
+			return
+		}
+		writeSAMLTestPage(w, http.StatusOK, samlTestPageDone)
+		return
+	}
+
 	result, err := h.svc.ACS(auth.WithClientInfo(r.Context(), getClientIP(r), r.UserAgent()), key, base, r, possibleRequestIDs, forcedAuthn)
 	if err != nil {
 		h.redirectWithError(w, r, err)
@@ -287,6 +301,10 @@ type samlConfigView struct {
 	// CertificateNotAfter is when the IdP certificate expires (RFC 3339);
 	// empty when it does not parse.
 	CertificateNotAfter string `json:"certificate_not_after,omitempty"`
+	// LegacyEmailMatch: the email still finds an account when the identity
+	// provider sends no persistent NameID. False for every configuration
+	// (only an operator can set it in the database); the next save clears it.
+	LegacyEmailMatch bool `json:"legacy_email_match"`
 }
 
 func toSAMLConfigView(p *samldom.SAMLProvider) samlConfigView {
@@ -298,6 +316,8 @@ func toSAMLConfigView(p *samldom.SAMLProvider) samlConfigView {
 		DefaultRole:    p.DefaultRole(),
 		AutoProvision:  p.AutoProvision(),
 		Enabled:        p.Enabled(),
+
+		LegacyEmailMatch: p.LegacyEmailMatch(),
 	}
 	if na := auth.CertificateNotAfter(p.IDPCertificate()); !na.IsZero() {
 		v.CertificateNotAfter = na.UTC().Format(time.RFC3339)

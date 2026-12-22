@@ -118,6 +118,7 @@ import {
 import {
   parseInventoryFilters,
   attributionQuery,
+  statusQuery,
   ATTRIBUTION_FILTER_VALUES,
   serializeInventoryFilters,
   countActiveFilters,
@@ -130,16 +131,18 @@ import { InventoryViewsMenu } from './inventory-views-menu'
 import { useInventoryTableBulk } from './inventory-bulk-bar'
 import { InventoryFacetPanel } from './inventory-facet-panel'
 import { InventoryTable } from './inventory-table'
+import { InventoryHealthLine } from './inventory-health-line'
 import { InventoryHiddenChip } from './inventory-hidden-chip'
 import { InventoryAddFilter, InventoryFilterBar } from './inventory-filter-bar'
 import { InventoryProviderChip } from './inventory-provider-chip'
 import { inventoryChips } from '../../lib/inventory-chips'
 import { propertyLabel as attributeLabel } from '@/features/asset-types/lib/property-schema'
-import { inventoryLenses, lensCounts } from '../../lib/inventory-lenses'
+import { activeLens, inventoryLenses, lensCounts } from '../../lib/inventory-lenses'
+import { InventoryLensSelect } from './inventory-lens-select'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 
 /** Translate the inventory filter model into the useAssets query shape. */
-function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
+export function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
   return {
     search: f.search,
     types: f.types,
@@ -148,7 +151,7 @@ function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
     minRiskScore: f.minRiskScore,
     propertiesFilter: f.propertiesFilter,
     criticalities: f.criticalities,
-    statuses: f.statuses,
+    statuses: statusQuery(f),
     scopes: f.scopes,
     exposures: f.exposures,
     tags: f.tags,
@@ -758,7 +761,15 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   // lens, else every asset. "Modified" says the filter differs from that view
   // (a saved view changed, or filters added to a built-in one); Reset goes
   // back to it. Saving is in the Views menu, on the chips row on a phone.
-  const viewTitle = activeView?.name ?? scopeLabel ?? t('assets.quickView.all', 'All assets')
+  // "Other" (the types outside every lens) is a lens of the bar too: it names the list.
+  const otherLabel =
+    !typeView &&
+    !filters.lens &&
+    activeLens(filters, lensCounts(registry, stats.byTypeSubType)) === 'other'
+      ? t('assets.lens.other', 'Other')
+      : undefined
+  const viewTitle =
+    activeView?.name ?? scopeLabel ?? otherLabel ?? t('assets.quickView.all', 'All assets')
   const titleModified = activeView ? viewModified : activeCount > 0 || Boolean(filters.search)
   const resetView = () => (activeView ? void discardViewChanges() : clearAll())
   // Save view opens the one save dialog, which the Views menu owns (anyone
@@ -962,7 +973,12 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     <span className="hidden truncate text-xs text-muted-foreground md:inline">
       {t(`assets.lensDescription.${lens.id}`, lens.description)}
     </span>
-  ) : undefined
+  ) : (
+    // The list at rest: the inventory's health figures, each a link to the
+    // list that fixes it. From 768 px; on a phone the reasons are one tap
+    // away on Needs attention.
+    <InventoryHealthLine className="hidden md:block" />
+  )
 
   return (
     <Main>
@@ -1119,6 +1135,13 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                       stats={scopeLabel ? typeStats : stats}
                       onChange={setFilters}
                       onOpenChange={(open) => open && setFacetsWanted(true)}
+                    />
+                    <InventoryLensSelect
+                      registry={registry}
+                      total={stats.total}
+                      byTypeSubType={stats.byTypeSubType}
+                      filters={filters}
+                      onChange={setFilters}
                     />
                   </>
                 }

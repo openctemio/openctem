@@ -71,7 +71,7 @@ var Registry = []Definition{
 		UserFacing: true,
 		Permission: "assets:read",
 		MCP:        []string{"list_assets", "search_assets", "get_asset"},
-		Jobs:       []string{"AssetGroupRulesController", "AssetIdentityBackfillController", "AssetTechnologyBackfillController", "AssetSoftwareLinkBackfillController", "AssetChangeTimelineController", "AssetLifecycleController", "AssetLivenessController", "AssetPurgeController", "AssetRiskScoreController", "AssetRiskReconcileController", "AssetDomainMembershipController", "AssetPortsController", "OwnerResolutionController", "DataExpirationController", "DomainReverifyController"},
+		Jobs:       []string{"AssetGroupRulesController", "AssetIdentityBackfillController", "AssetTechnologyBackfillController", "AssetSoftwareLinkBackfillController", "AssetChangeTimelineController", "AssetLifecycleController", "AssetLivenessController", "AssetPurgeController", "AssetRiskScoreController", "AssetRiskReconcileController", "AssetDomainMembershipController", "AssetPortsController", "AssetHealthController", "OwnerConfirmationController", "OwnerResolutionController", "DataExpirationController", "DomainReverifyController"},
 	},
 	{
 		ID: ModuleFindings, Slug: "findings", Name: "Findings",
@@ -397,7 +397,7 @@ var Registry = []Definition{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "remediation closes findings"},
 		},
 		Routes: []string{"/api/v1/remediation/campaigns", "/api/v1/remediation/tasks", "/api/v1/remediation/suggestions", "/api/v1/remediation/actions", "/api/v1/remediation/moves"},
-		Jobs:   []string{"RemediationProgressController", "RemediationTaskController", "RemediationTaskQueryController", "TaskTicketController", "RemediationSuggestionController"},
+		Jobs:   []string{"RemediationProgressController", "RemediationTaskController", "RemediationTaskQueryController", "TaskTicketController", "RemediationSuggestionController", "ThreatAlertResponseController"},
 	},
 	{
 		ID: ModuleSuppressions, Slug: "suppressions", Name: "Suppressions",
@@ -452,7 +452,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "integrations:read",
-		Jobs:       []string{"SCMSyncController", "DefectDojoSyncController", "TenableSCSyncController", "EdgeSyncController", "TicketHoldReleaseController"},
+		Jobs:       []string{"SCMSyncController", "DefectDojoSyncController", "TenableSCSyncController", "EdgeSyncController", "TicketHoldReleaseController", "TicketIssueCheckController"},
 	},
 	{
 		ID: ModuleSensors, Slug: "sensors", Name: "Sensors",

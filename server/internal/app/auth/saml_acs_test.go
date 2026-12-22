@@ -112,7 +112,11 @@ func newSAMLACSFixture(t *testing.T) *samlACSFixture {
 	repo := newFakeSAMLRepo()
 	connID := shared.NewID()
 	repo.byTenant[tn.ID()] = samldom.Reconstruct(connID, tn.ID(), "https://idp.example.com/metadata",
-		"https://idp.example.com/sso", certPEM, nil, "viewer", true, true, time.Now(), time.Now())
+		"https://idp.example.com/sso", certPEM, nil, "viewer", true, true, time.Now(), time.Now()).
+		// The fixture IdP sends an emailAddress NameID: an older connection
+		// that still accepts it, so these validation tests reach the account
+		// checks. New connections refuse it (saml_stable_subject_test.go).
+		WithLegacyEmailMatch(true)
 
 	pwUser, _ := userdom.NewLocalUser("owner@acme.com", "Owner", "hash")
 	sso := &SSOService{userRepo: &fakeUserRepo{byEmail: pwUser}, logger: logger.NewNop()}
@@ -220,7 +224,7 @@ func TestSAMLACS_SeveralSigningCertificates(t *testing.T) {
 	other := genTestCertPEM(t)
 	setCerts := func(certs string) {
 		repo.byTenant[tenantID] = samldom.Reconstruct(p.ID(), tenantID, p.IDPEntityID(), p.IDPSSOURL(), certs,
-			nil, "viewer", true, true, time.Now(), time.Now())
+			nil, "viewer", true, true, time.Now(), time.Now()).WithLegacyEmailMatch(true)
 	}
 
 	// The IdP's key is the SECOND configured certificate.
@@ -255,7 +259,7 @@ func TestSAMLACS_NoEmbeddedCertificateTriesEveryStoredCertificate(t *testing.T) 
 	other, other2 := genTestCertPEM(t), genTestCertPEM(t)
 	setCerts := func(certs string) {
 		repo.byTenant[tenantID] = samldom.Reconstruct(p.ID(), tenantID, p.IDPEntityID(), p.IDPSSOURL(), certs,
-			nil, "viewer", true, true, time.Now(), time.Now())
+			nil, "viewer", true, true, time.Now(), time.Now()).WithLegacyEmailMatch(true)
 	}
 	// Assertion-only signature, no KeyInfo.
 	bare := func(resp string) string {
@@ -292,7 +296,7 @@ func TestSAMLACS_EmbeddedCertificateMustMatchAStoredOne(t *testing.T) {
 	}
 	other, other2 := genTestCertPEM(t), genTestCertPEM(t)
 	repo.byTenant[tenantID] = samldom.Reconstruct(p.ID(), tenantID, p.IDPEntityID(), p.IDPSSOURL(), other+other2,
-		nil, "viewer", true, true, time.Now(), time.Now())
+		nil, "viewer", true, true, time.Now(), time.Now()).WithLegacyEmailMatch(true)
 	_, resp := f.respond(t, false, time.Now(), nil)
 	if err := f.post(resp); err == nil || errors.Is(err, ErrSSOFederatedTakeover) {
 		t.Fatalf("an embedded certificate that is not stored must be refused, got %v", err)

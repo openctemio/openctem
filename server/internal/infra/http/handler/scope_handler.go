@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
@@ -282,11 +283,16 @@ type ScopeEntryPreviewResponse struct {
 	// WouldConfirm: names waiting for review the entry would confirm, if it
 	// were permanent and in effect, counted over the caller's data scope.
 	WouldConfirm int `json:"would_confirm"`
+	// AssetsEntering: known assets the caller may see that the entry, once
+	// in effect, would bring into scope (no entry in effect covers them
+	// today; excluded and internal assets stay out). Absent when it could not
+	// be counted in time.
+	AssetsEntering *int `json:"assets_entering,omitempty"`
 }
 
 // PreviewTarget handles POST /api/v1/scope/targets/preview
 // @Summary      Preview a scope entry
-// @Description  What adding a permanent scope entry would do: the discovered names waiting for review it would confirm, counted over the caller's data scope. Exclusions, tombstones, rejected names and a person's decision still win. Nothing is written.
+// @Description  What adding a permanent scope entry would do: the discovered names waiting for review it would confirm, and the known assets it would bring into scope once in effect, both counted over the caller's data scope. Exclusions, tombstones, rejected names and a person's decision still win. Nothing is written. Shares the scope check rate limit.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -305,16 +311,32 @@ func (h *ScopeHandler) PreviewTarget(w http.ResponseWriter, r *http.Request) {
 		h.handleValidationError(w, err)
 		return
 	}
-	fb, err := h.service.PreviewJoin(r.Context(), middleware.MustGetTenantID(r.Context()), req.TargetType, req.Pattern)
+	tenantID := middleware.MustGetTenantID(r.Context())
+	fb, err := h.service.PreviewJoin(r.Context(), tenantID, req.TargetType, req.Pattern)
 	if err != nil {
 		h.handleServiceError(w, "Scope entry", err)
 		return
 	}
+	out := ScopeEntryPreviewResponse{WouldConfirm: fb.ConfirmedCount}
+	// The asset count is extra: when it cannot be counted (in time, or the
+	// data scope does not resolve) the preview says nothing rather than a
+	// guess, and the rest of it still answers.
+	if n, err := h.service.EntryPatternImpact(r.Context(), tenantID, req.TargetType, req.Pattern); err == nil {
+		out.AssetsEntering = &n
+	} else if !errors.Is(err, scope.ErrImpactNotCounted) {
+		h.logger.Warn("scope entry preview: assets not counted", "error", logger.SanitizeError(err))
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(ScopeEntryPreviewResponse{WouldConfirm: fb.ConfirmedCount})
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func (h *ScopeHandler) auditTarget(r *http.Request, action audit.Action, id string, before, after *scopedom.Target) {
+	h.auditTargetBatch(r, action, id, before, after, "")
+}
+
+// auditTargetBatch audits one entry's change; batchID (when set) ties the
+// entries of one bulk change together.
+func (h *ScopeHandler) auditTargetBatch(r *http.Request, action audit.Action, id string, before, after *scopedom.Target, batchID string) {
 	name := ""
 	var b, a map[string]any
 	if before != nil {
@@ -328,7 +350,16 @@ func (h *ScopeHandler) auditTarget(r *http.Request, action audit.Action, id stri
 			a["government_rule_lifted_by_verified_domain"] = domain
 		}
 	}
-	auditResourceChange(h.audit, h.logger, r, action, audit.ResourceTypeScopeTarget, id, name, b, a)
+	event := auditsvc.NewSuccessEvent(action, audit.ResourceTypeScopeTarget, id).WithResourceName(name)
+	if b != nil || a != nil {
+		changes := audit.NewChanges()
+		changes.Before, changes.After = b, a
+		event = event.WithChanges(changes)
+	}
+	if batchID != "" {
+		event = event.WithMetadata("batch_id", batchID)
+	}
+	logRequestChange(h.audit, h.logger, r, event)
 }
 
 func (h *ScopeHandler) auditExclusion(r *http.Request, action audit.Action, id string, before, after *scopedom.Exclusion) {
@@ -848,6 +879,7 @@ func (h *ScopeHandler) handleServiceError(w http.ResponseWriter, resource string
 // @Param        statuses  query     string  false  "Filter by statuses (comma-separated)"
 // @Param        tags      query     string  false  "Filter by tags (comma-separated)"
 // @Param        search    query     string  false  "Search by pattern"
+// @Param        provider  query     string  false  "Only entries on this provider's shared addresses (GET /scope/targets/providers)"
 // @Param        include   query     string  false  "status_counts: also count every entry the caller may see per status (status_counts), whatever the filters"
 // @Param        page      query     int     false  "Page number" default(1)
 // @Param        per_page  query     int     false  "Items per page" default(20)
@@ -871,6 +903,7 @@ func (h *ScopeHandler) ListTargets(w http.ResponseWriter, r *http.Request) {
 		Statuses:    parseQueryArray(query.Get("statuses")),
 		Tags:        parseQueryArray(query.Get("tags")),
 		Search:      query.Get("search"),
+		Provider:    strings.TrimSpace(query.Get("provider")),
 		Page:        paging.Page,
 		PerPage:     paging.PerPage,
 	}
@@ -1668,7 +1701,9 @@ type CheckScopeRequest struct {
 
 // ScopeCheckVia is what authorizes an allowed target.
 type ScopeCheckVia struct {
-	// Kind: scope_target, seed, verified_domain or internal (zone-gated).
+	// Kind: scope_target (the active entry that authorizes it) or internal
+	// (a private target, zone-gated). Only active entries authorize: seed
+	// and verified_domain are never sent (kept in the enum for old clients).
 	Kind    string `json:"kind"`
 	ID      string `json:"id,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
@@ -1800,8 +1835,13 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		}
 		pinnedZone = &zid
 	}
+	// A caller who may read scope but not start scans gets the scope
+	// decision alone: no zone routing, so nothing is resolved for them and
+	// no answer tells whether a name resolves. Fail closed: only a caller
+	// who holds a scan permission gets the routed answer.
+	scopeOnly := !scanCaller(ctx)
 	outcome, err := h.dryRun.DryRun(ctx, scansvc.DryRunInput{TenantID: tid, Targets: req.Targets, AssetIDs: assetIDs,
-		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName, ZoneID: pinnedZone})
+		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName, ZoneID: pinnedZone, ScopeOnly: scopeOnly})
 	if err != nil {
 		h.handleServiceError(w, "Scope check", err)
 		return
@@ -1872,7 +1912,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		item.Fixes = scopedom.FilterFixes(ref.Fixes, has)
 		out.Results = append(out.Results, item)
 	}
-	lower, err := h.lowerTiers(ctx, tid, req, tier, out.Results)
+	lower, err := h.lowerTiers(ctx, tid, req, tier, out.Results, scopeOnly)
 	if err != nil {
 		h.handleServiceError(w, "Scope check", err)
 		return
@@ -1893,6 +1933,14 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+// scanCaller reports whether the caller may create or start scans: only
+// then does the scope check route targets over scan zones (which resolves
+// names). Anyone else reads the scope decision alone.
+func scanCaller(ctx context.Context) bool {
+	return middleware.HasPermission(ctx, permission.ScansWrite.String()) ||
+		middleware.HasPermission(ctx, permission.ScansExecute.String())
+}
+
 // lowerTiers finds, for the typed targets refused only for their probe tier,
 // the highest lower tier at which the same gate lets them through: the
 // scan's intensity could be lowered to that. Only when the client asked at
@@ -1900,7 +1948,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 // scanner's own and cannot be lowered). The same dry run, for the same
 // caller and tenant: it tells nothing a check at that tier would not.
 func (h *ScopeHandler) lowerTiers(ctx context.Context, tenantID shared.ID, req CheckScopeRequest, tier int,
-	results []ScopeCheckResult,
+	results []ScopeCheckResult, scopeOnly bool,
 ) (map[string]int, error) {
 	found := map[string]int{}
 	if req.Tier == nil || tier <= int(scopedom.TierPassive) {
@@ -1914,7 +1962,7 @@ func (h *ScopeHandler) lowerTiers(ctx context.Context, tenantID shared.ID, req C
 	}
 	for lt := tier - 1; lt >= int(scopedom.TierPassive) && len(pending) > 0; lt-- {
 		outcome, err := h.dryRun.DryRun(ctx, scansvc.DryRunInput{TenantID: tenantID, Targets: pending,
-			SensorPreference: req.SensorPreference, Tier: lt, Tool: req.ScannerName})
+			SensorPreference: req.SensorPreference, Tier: lt, Tool: req.ScannerName, ScopeOnly: scopeOnly})
 		if err != nil {
 			return nil, err
 		}

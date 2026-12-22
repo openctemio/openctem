@@ -18,6 +18,7 @@ import {
   isSignedOutRoute,
   matrixWidths,
   MATRIX_KINDS,
+  FRAME_FULL_BLEED,
   openedPath,
   probeMenuDeadRoom,
   DETAIL_OVERLAY_WIDTHS,
@@ -1124,8 +1125,9 @@ export function layoutRoutes(
 }
 
 /**
- * A web origin's Paths tab (the tree from 1024 px, the drill-down list on a
- * phone) and its endpoint sheet, with tree data that is hard on the layout:
+ * A web origin's Web tab (the tree and the detail pane from 1024 px, the
+ * drill-down list on a phone) and its endpoint detail (in the pane from
+ * 1024 px, the sheet below), with tree data that is hard on the layout:
  * long segments, variable segments, five-digit counts, out-of-scope marks and
  * a long endpoint path. The origin is created through the API; its levels are
  * served by route mocks, so the check needs no crawl.
@@ -1217,7 +1219,7 @@ export function webOriginPaths(options: Options) {
     test.describe.configure({ mode: 'parallel' })
     for (const v of PATHS_VARIANTS()) {
       for (const name of ['root', 'level'] as const) {
-        test(`/assets/[id]?tab=paths ${name} ${v.tag}`, async ({ page, baseURL }, testInfo) => {
+        test(`/assets/[id]?tab=web ${name} ${v.tag}`, async ({ page, baseURL }, testInfo) => {
           test.setTimeout(90_000)
           await page.goto('/assets', { timeout: 60_000 })
           const created = await page.evaluate(async () => {
@@ -1240,7 +1242,7 @@ export function webOriginPaths(options: Options) {
           })
           const id = (created.body as { id?: string } | null)?.id
           test.skip(!id, `could not create a web origin: ${created.status}`)
-          const route = `/assets/${id}?tab=paths`
+          const route = `/assets/${id}?tab=web`
           const url = name === 'root' ? route : `${route}&path=${encodeURIComponent('/api/{int}')}`
           await prepare(page, v, baseURL!)
           await page.route('**/api/v1/assets/*/web-paths**', (r) =>
@@ -1270,17 +1272,18 @@ export function webOriginPaths(options: Options) {
           await settle(page)
           let scope = 'main'
           if (v.overlay) {
-            // The endpoint sheet: a phone list row, or a table row.
+            // The endpoint detail: a phone list row opens the sheet, a table
+            // row replaces the node pane (from 1024 px, no overlay).
             const row = page.locator('main [data-testid=path-drill] button, main tbody tr').first()
             test.skip(!(await row.count()), 'no such overlay')
             await row.click().catch(() => {})
             await page
-              .locator('[role=dialog]:visible')
+              .locator('[role=dialog]:visible, main [data-testid=endpoint-detail]')
               .last()
               .waitFor({ timeout: 5_000 })
               .catch(() => {})
             await page.waitForTimeout(400)
-            scope = '[role=dialog]'
+            scope = (await page.locator('[role=dialog]:visible').count()) ? '[role=dialog]' : 'main'
           }
           const found = await findBreaks(page, { scope, vi: v.lang === 'vi' })
           if (OUT || formatBreaks(found).length) {
@@ -1860,6 +1863,7 @@ export function layoutMatrix({ session = 'tenant', data, ...options }: MatrixOpt
           await ctx?.close()
           for (const [tag, found] of Object.entries(report)) {
             if (typeof found === 'string') continue
+            if (route in FRAME_FULL_BLEED) found.frameEdges = []
             for (const kind of [...BREAK_KINDS, ...MATRIX_KINDS])
               expect.soft(found[kind], `${route} ${tag}: ${kind}`).toEqual([])
           }

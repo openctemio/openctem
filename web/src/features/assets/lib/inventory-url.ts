@@ -16,6 +16,8 @@ import { isPropertyKey } from '@/features/asset-types/lib/property-schema'
 import { ASSET_LENSES, type AssetLens } from '@/features/asset-types/registry.generated'
 import type { AssetSearchFilters } from '../hooks/use-assets'
 import { isCoverageCause } from './coverage-cause'
+import { isInventoryHealthGap } from './inventory-health'
+import { isOwnerConfirmationState } from './owner-confirmation'
 import { TABS_LENS, tabById, tabFromTypes } from './inventory-tabs'
 import type { AssetType, Criticality, ExposureLevel, AssetScope } from '../types/asset.types'
 import { DEFAULT_TABLE_PAGE_SIZE } from '@/lib/page-size-options'
@@ -49,6 +51,8 @@ export type InventoryFilters = Pick<
   | 'resolution'
   | 'coverage'
   | 'coverageCause'
+  | 'health'
+  | 'ownerConfirmation'
   | 'technologies'
   | 'technologyCategories'
   | 'technologyVersion'
@@ -189,6 +193,10 @@ const MIN_RISK_PARAM = 'min_risk_score'
 const COVERAGE_PARAM = 'coverage'
 /** coverage_cause=<cause>: the uncovered assets of one cause (the dashboard's coverage causes). */
 const COVERAGE_CAUSE_PARAM = 'coverage_cause'
+/** health=missing_details|missing_link: an inventory health gap (Needs attention). */
+const HEALTH_PARAM = 'health'
+/** owner_confirmation=due|disputed|open: owner confirmations waiting (Needs attention). */
+const OWNER_CONFIRMATION_PARAM = 'owner_confirmation'
 /** technology_version: kept when present and empty (the unknown version). */
 const TECHNOLOGY_VERSION_PARAM = 'technology_version'
 
@@ -313,6 +321,10 @@ export function parseInventoryFilters(sp: URLSearchParams): InventoryFilters {
   if (coverage === 'covered' || coverage === 'uncovered') out.coverage = coverage
   const cause = sp.get(COVERAGE_CAUSE_PARAM)
   if (isCoverageCause(cause)) out.coverageCause = cause
+  const health = sp.get(HEALTH_PARAM)
+  if (isInventoryHealthGap(health)) out.health = health
+  const ownerConfirmation = sp.get(OWNER_CONFIRMATION_PARAM)
+  if (isOwnerConfirmationState(ownerConfirmation)) out.ownerConfirmation = ownerConfirmation
   const techVersion = sp.get(TECHNOLOGY_VERSION_PARAM)
   if (techVersion !== null && out.technologies?.length) out.technologyVersion = techVersion.trim()
 
@@ -355,6 +367,8 @@ export function serializeInventoryFilters(f: InventoryFilters): URLSearchParams 
   if (f.minRiskScore !== undefined) sp.set(MIN_RISK_PARAM, String(f.minRiskScore))
   if (f.coverage) sp.set(COVERAGE_PARAM, f.coverage)
   if (f.coverageCause) sp.set(COVERAGE_CAUSE_PARAM, f.coverageCause)
+  if (f.health) sp.set(HEALTH_PARAM, f.health)
+  if (f.ownerConfirmation) sp.set(OWNER_CONFIRMATION_PARAM, f.ownerConfirmation)
   if (f.technologyVersion !== undefined && f.technologies?.length)
     sp.set(TECHNOLOGY_VERSION_PARAM, f.technologyVersion)
   if (f.page && f.page > 1) sp.set('page', String(f.page))
@@ -489,6 +503,18 @@ export function attributionQuery(f: InventoryFilters): string[] {
   return f.attribution?.length ? f.attribution : DEFAULT_ATTRIBUTION
 }
 
+/**
+ * What the inventory lists when no status is selected: archived assets leave
+ * the default list (archive is how an asset with findings is put away, its
+ * findings kept). Selecting the Archived status lists them again.
+ */
+export const DEFAULT_STATUSES: NonNullable<InventoryFilters['statuses']> = ['active', 'inactive']
+
+/** The status query for the current filters. */
+export function statusQuery(f: InventoryFilters): NonNullable<InventoryFilters['statuses']> {
+  return f.statuses?.length ? f.statuses : DEFAULT_STATUSES
+}
+
 /** The default every list shares (25). */
 export const DEFAULT_PAGE_SIZE = DEFAULT_TABLE_PAGE_SIZE
 
@@ -530,6 +556,8 @@ export function countActiveFilters(f: InventoryFilters): number {
   if (f.minRiskScore !== undefined) n += 1
   if (f.coverage) n += 1
   if (f.coverageCause) n += 1
+  if (f.health) n += 1
+  if (f.ownerConfirmation) n += 1
   for (const values of Object.values(f.propertiesFilter ?? {})) n += values.length
   if (f.lastSeenBefore || f.lastSeenAfter) n += 1
   if (f.expiresBefore || f.expiresAfter) n += 1

@@ -87,7 +87,8 @@ func technologyObservations(id shared.ID, a *ctis.Asset, source string, seen tim
 		}
 		return len(out) < assettech.MaxPerAsset
 	}
-	for _, t := range a.Technologies {
+	for _, rt := range reportTechnologies(a) {
+		t := rt.Technology
 		tech, ok := assettech.Observation(id, t.Name, t.Version, t.Categories, t.Confidence, source, seen)
 		if !add(tech.WithCPE(t.CPE), ok) {
 			return out

@@ -12,7 +12,6 @@ import { useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import { ChevronDown } from 'lucide-react'
 import { FormField, FormRow, FormStack } from '@/features/shared/components/forms'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Select,
@@ -22,18 +21,14 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { Permission, useHasPermission } from '@/lib/permissions'
 import { maxDurationInput, optionsError, takesRuleSources } from '@/features/scans/lib/scan-form'
 import { templateTypeForScanner } from '@/features/scans/lib/rule-templates'
 import { RuleSourcesSection } from './rule-sources-section'
 import { StepSettingsSection } from './step-settings-section'
 import type { WorkflowPreviewRequest } from './workflow-preview'
 import { CommittedNumberInput } from '@/components/ui/committed-number-input'
-import { usePlatformScanning } from '@/lib/api/platform-hooks'
-import { gateSummary } from '@/features/scan-profiles/gate-summary'
-import { useScanProfiles } from '@/lib/api/scan-profile-hooks'
-import type { NewScanFormData, SensorPreference } from '../../types'
-import { SENSOR_PREFERENCE_CONFIG } from '../../types'
+import type { NewScanFormData } from '../../types'
+import { ScanProfileField, SensorPreferenceField } from './placement-fields'
 
 interface OptionsStepProps {
   data: NewScanFormData
@@ -44,8 +39,6 @@ interface OptionsStepProps {
   workflowRequest?: WorkflowPreviewRequest
 }
 
-const DEFAULT_PROFILE = 'default'
-
 export function OptionsStep({
   data,
   onChange,
@@ -54,80 +47,18 @@ export function OptionsStep({
 }: OptionsStepProps) {
   const { t } = useTranslation()
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const { offered: platformOffered } = usePlatformScanning()
-  const canReadProfiles = useHasPermission(Permission.ScanProfilesRead)
-  const { data: profilesData } = useScanProfiles(
-    showProfile && canReadProfiles ? { per_page: 100 } : undefined,
-    { revalidateOnFocus: false, isPaused: () => !(showProfile && canReadProfiles) }
-  )
-  const profiles = profilesData?.items ?? []
-  const preferences: SensorPreference[] =
-    platformOffered || data.sensorPreference === 'platform'
-      ? ['auto', 'tenant', 'platform']
-      : ['auto', 'tenant']
-  const chosenProfile = profiles.find((p) => p.id === data.profileId)
-
   return (
     <FormStack className="px-4 py-4 sm:px-6">
-      <FormField group label={t('scans.options.whereRuns')} hint={t('scans.options.zoneNote')}>
-        <RadioGroup
-          value={data.sensorPreference}
-          onValueChange={(value: SensorPreference) => onChange({ sensorPreference: value })}
-          className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]"
-        >
-          {preferences.map((p) => (
-            <label
-              key={p}
-              htmlFor={`sensor-${p}`}
-              className={cn(
-                'flex cursor-pointer items-start gap-2.5 rounded-lg border border-input p-3 hover:bg-muted/50 has-[[data-state=checked]]:border-foreground has-[[data-state=checked]]:bg-foreground/5'
-              )}
-            >
-              <RadioGroupItem value={p} id={`sensor-${p}`} className="mt-0.5" />
-              <span className="min-w-0 space-y-0.5">
-                <span className="block text-body font-medium">
-                  {t(`scans.sensorPref.${p}.label`, SENSOR_PREFERENCE_CONFIG[p].label)}
-                </span>
-                <span className="block text-dense text-muted-foreground">
-                  {t(`scans.sensorPref.${p}.description`, SENSOR_PREFERENCE_CONFIG[p].description)}
-                </span>
-              </span>
-            </label>
-          ))}
-        </RadioGroup>
-      </FormField>
+      <SensorPreferenceField
+        value={data.sensorPreference}
+        onChange={(sensorPreference) => onChange({ sensorPreference })}
+      />
 
-      {showProfile && canReadProfiles && profiles.length > 0 && (
-        <FormField
-          id="scan-profile"
-          label={t('scans.options.profile')}
-          required={false}
-          hint={
-            chosenProfile
-              ? `${gateSummary(chosenProfile.quality_gate, t)}${chosenProfile.description ? `, ${chosenProfile.description}` : ''}`
-              : t('scans.options.profileHelp')
-          }
-        >
-          {(control) => (
-            <Select
-              value={data.profileId ?? DEFAULT_PROFILE}
-              onValueChange={(v) => onChange({ profileId: v === DEFAULT_PROFILE ? undefined : v })}
-            >
-              <SelectTrigger {...control} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={DEFAULT_PROFILE}>{t('scans.options.orgDefault')}</SelectItem>
-                {profiles.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                    {p.is_default ? t('scans.options.defaultSuffix') : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </FormField>
+      {showProfile && (
+        <ScanProfileField
+          value={data.profileId}
+          onChange={(profileId) => onChange({ profileId })}
+        />
       )}
 
       {takesRuleSources(data) && (

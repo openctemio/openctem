@@ -125,6 +125,8 @@ export function useCreateActions(): CreateAction[] {
       hasPermission(Permission.FindingsRead),
     // settings/members/page.tsx "Invite user"
     invite: canInvite,
+    // Add scan zone opens only from a fix link (sensors-section.tsx), not the Create menu.
+    zone: false,
   }
   const key = (Object.keys(allowed) as OpenForm[]).filter((k) => allowed[k]).join(',')
   return useMemo(() => {

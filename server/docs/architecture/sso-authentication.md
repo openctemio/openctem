@@ -1,12 +1,12 @@
-# SSO Authentication (per-tenant + platform fallback)
+# SSO Authentication (per-tenant)
 
 > How OpenCTEM authenticates users against external identity providers, and how
-> the **Microsoft Entra ID** login resolves its configuration: a tenant's own
-> config first, then a platform-wide env fallback.
+> the **Microsoft Entra ID** login resolves its configuration: from the
+> organization's own identity provider, configured in the admin console.
 >
 > **Setting up Entra ID as an operator?** See the step-by-step how-to:
 > [`../how-to/configure-entraid.md`](../how-to/configure-entraid.md) (Azure app
-> registration, env vars, `xms_edov`, verified domains, troubleshooting). This
+> registration, `xms_edov`, verified domains, troubleshooting). This
 > document is the design/rationale reference.
 
 ## Two distinct "Microsoft" login paths
@@ -16,7 +16,7 @@ These are independent — don't confuse them:
 | Path | Code | Config source | Endpoint | Use |
 |------|------|---------------|----------|-----|
 | **Global Microsoft OAuth** | `internal/app/auth/oauth.go` | `OAUTH_MICROSOFT_*` env | `login.microsoftonline.com/common/…` | A generic "Sign in with Microsoft" social button, not tenant-scoped. |
-| **Per-tenant Entra ID SSO** | `internal/app/auth/sso.go` | tenant DB record **or** `SSO_ENTRA_*` env fallback | `login.microsoftonline.com/{directory}/…` | Enterprise SSO into a specific org (slug), with auto-provisioning + domain restriction. |
+| **Per-tenant Entra ID SSO** | `internal/app/auth/sso.go` | the organization's own provider record, configured in the console | `login.microsoftonline.com/{directory}/…` | Enterprise SSO into a specific org (slug), with auto-provisioning + domain restriction. |
 
 This document covers the **SSO** path.
 
@@ -68,7 +68,7 @@ sequenceDiagram
     end
     W->>S: GET /{provider}/authorize?org&redirect_uri (loginRL)
     S->>S: redirect_uri exact match on AllowedRedirectURIs else 400 SSO_INVALID_REDIRECT
-    S->>DB: tenant by slug, resolveProvider (tenant row, else env fallback for opted-in slugs), decrypt client secret
+    S->>DB: tenant by slug, resolveProvider (the organization's own provider row), decrypt client secret
     S->>R: sso_state record - org, provider, nonce, PKCE verifier, sha256(binding), 10 min
     S-->>W: authorization_url, HMAC-signed state handle, browser_binding (no-store)
     W->>W: cookies sso_state, binding, sso_org, sso_redirect - HttpOnly, Lax, 600 s
@@ -89,7 +89,7 @@ never read from IdP claims or groups: a just-in-time member gets the
 provider's `default_role`, and SCIM groups or administrators give more.
 Identity-provider rows are per organization (`tenant_identity_providers`,
 `saml_providers`); there is no installation-wide provider shared by several
-organizations other than the env fallback above.
+organizations.
 
 ### Email-first sign-in
 
@@ -224,46 +224,18 @@ an update that changes `issuer_url` (or the directory or organization in
 check runs when the change is submitted and again when an approved change is
 applied.
 
-## Configuration resolution (tenant → env fallback)
+## Configuration resolution
 
 `SSOService.resolveProvider(tenantID, provider)` returns the **effective**
-config for a login:
+config for a login: the organization's own *active* identity provider for that
+type, with its client secret decrypted from the DB. If the organization has
+none, the result is `ErrSSOProviderNotFound`.
 
-1. **Tenant's own provider wins.** If the tenant has an *active* identity
-   provider for that type, its config is used (client secret decrypted from the
-   DB).
-2. **Platform env fallback.** If the tenant has none, and the provider is
-   `entra_id` and the platform env fallback is configured, that shared config is
-   used instead.
-3. Otherwise → `ErrSSOProviderNotFound`.
-
-The login provider list (`GetProvidersForTenant`) mirrors this: when a tenant
-has no `entra_id` provider but the env fallback is configured, a synthetic
-`entra_id` entry (id `env:entra_id`) is appended so the button still appears. A
-tenant's own `entra_id` provider suppresses the fallback entry.
-
-### Env fallback variables (`config.AuthConfig.EntraSSO`)
-
-| Env var | Default | Meaning |
-|---------|---------|---------|
-| `SSO_ENTRA_ENABLED` | `false` | Master switch for the fallback. |
-| `SSO_ENTRA_CLIENT_ID` | — | App (client) ID of the shared Entra app registration. |
-| `SSO_ENTRA_CLIENT_SECRET` | — | Client secret (plaintext; env is the trust boundary — no DB encryption). |
-| `SSO_ENTRA_TENANT_ID` | `common` | Entra **directory** id. `common` = multi-tenant Microsoft sign-in. |
-| `SSO_ENTRA_ALLOWED_TENANTS` | _(empty = none)_ | CSV of organization slugs that opted in. An organization not listed gets no env button and no env login. |
-| `SSO_ENTRA_ALLOWED_DOMAINS` | _(empty)_ | CSV email-domain allow-list. **Required** with a multi-tenant authority (`common`, `organizations`, `consumers`): empty means the fallback is refused. |
-| `SSO_ENTRA_DEFAULT_ROLE` | `viewer` | Role granted to auto-provisioned users (least privilege). |
-| `SSO_ENTRA_AUTO_PROVISION` | `true` | Create tenant membership on first login. Forced off with a multi-tenant authority. |
-| `SSO_ENTRA_DISPLAY_NAME` | `Microsoft Entra ID` | Button label. |
-
-`EntraSSOConfig.IsConfigured()` requires `Enabled` + a client id + a client
-secret.
-
-> The fallback only supplies **credentials and endpoints**. The login is still
-> initiated for a specific org (slug); the user is provisioned into *that*
-> tenant. With `SSO_ENTRA_TENANT_ID=common` the fallback is refused unless
-> `SSO_ENTRA_ALLOWED_DOMAINS` is set, and it never auto-provisions
-> (`SSOService.envProvider`).
+The login provider list (`GetProvidersForTenant`) mirrors this: it lists only
+the organization's own active providers. Providers are added per organization
+in the admin console (Organizations, the organization, Sign-in / Single
+sign-on tab). There is no platform-wide Entra ID sign-in and no environment
+variable for it.
 
 ## Layering
 
@@ -305,9 +277,7 @@ completing login (`SSOService.verifyIDToken` → `oidc.Client.VerifyIDToken`):
   refused when the provider is saved, and a stored provider with such a value
   is not offered on the sign-in page and refuses sign-in
   (`ErrSSOProviderMisconfigured`, answered as "SSO provider not configured").
-  Only the operator's env fallback (`SSO_ENTRA_TENANT_ID`) may use the
-  multi-tenant `common`/`organizations` authority, and then it never
-  auto-provisions and requires `SSO_ENTRA_ALLOWED_DOMAINS`. For Okta the issuer
+  For Okta the issuer
   must be the configured org's default authorization server
   (`{org}/oauth2/default`); for Google it must be `https://accounts.google.com`
   (or `accounts.google.com`).
@@ -478,7 +448,7 @@ single `users.federated_issuer/subject` pair was copied there and migration
 | Organization OIDC, Entra ID; social Microsoft | verified `id_token` `iss` (contains the directory `tid`) | `oid` (the same for every app in the directory; `sub` is pairwise per app). Identities bound under `sub` are re-keyed on the next login. | platform-wide |
 | Social Google | `https://accounts.google.com` | Google account id (`sub`) | platform-wide |
 | Social GitHub | `https://github.com` | numeric user id | platform-wide |
-| SAML | assertion `Issuer` (IdP entity id) | Entra ID: `{tenantid}/{objectidentifier}` from the claims Entra always sends, whatever the NameID is (each claim exactly once, one value), used only when the assertion's Issuer is `https://sts.windows.net/{tenantid}/` (an Entra issuer whose tenantid claim disagrees is refused; the same attribute names from another IdP are ignored); other IdPs: `NameID`, only when its format is `persistent`. An email-format NameID keys nothing. Identities bound under a persistent NameID are re-keyed to the Entra object id on the next login. | **the organization** whose IdP certificate signed it |
+| SAML | assertion `Issuer` (IdP entity id) | Entra ID: `{tenantid}/{objectidentifier}` from the claims Entra always sends, whatever the NameID is (each claim exactly once, one value), used only when the assertion's Issuer is `https://sts.windows.net/{tenantid}/` (an Entra issuer whose tenantid claim disagrees is refused; the same attribute names from another IdP are ignored); other IdPs: `NameID`, only when its format is `persistent`. An email-format NameID keys nothing: such an assertion is refused (existing connections included), and an email never opens an account that has a key recorded in the organization ([saml-sso.md](saml-sso.md#stable-user-id)). Identities bound under a persistent NameID are re-keyed to the Entra object id on the next login. | **the organization** whose IdP certificate signed it |
 
 A SAML identity is scoped to its organization because the organization
 configures the signing certificate: another organization can configure the
@@ -576,8 +546,9 @@ person links the organization's sign-in from their own account instead
 This is how an organization's first owner, created by local sign-up, gets
 the organization's sign-in, and so how "Require single sign-on" becomes
 possible for them (the link counts as their sign-in through the organization's
-identity provider). OIDC providers only (Entra ID, Okta, Google Workspace);
-SAML linking is a follow-up.
+identity provider). OIDC providers only (Entra ID, Okta, Google Workspace):
+a SAML connection is listed on the sign-in page but has no link row, because a
+SAML identity binds on its first SAML sign-in.
 
 | Route | Gate |
 |---|---|
@@ -669,8 +640,9 @@ Single sign-on tab, via `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement`
 (super admin, step-up, audited).
 
 **Can't-enable guard:** enabling `sso_enforced` is refused (400, `ErrValidation`)
-unless the tenant has a *usable* SSO path — an active per-tenant identity
-provider or the opted-in env fallback (`SSOService.HasUsableSSOPath`, which reuses
+unless the tenant has a *usable* SSO path: an active per-tenant identity
+provider or an enabled, complete SAML connection (IdP entity id, SSO URL and
+certificate set) (`SSOService.HasUsableSSOPath`, which reuses
 the exact `GetProvidersForTenant` resolution the login page uses). This stops an
 admin enforcing SSO with no way for anyone to sign in. If the checker is not
 wired the guard is skipped (logged) — the owner break-glass below is the real
@@ -704,7 +676,7 @@ organization whose own identity provider issued it:
 | Login path | `auth_method` | `idp_tenant_id` |
 |------------|---------------|-----------------|
 | local password (with or without 2FA) | `password` | NULL |
-| organization OIDC callback (`SSOService.HandleCallback`), incl. the opted-in env fallback | `sso` | that organization |
+| organization OIDC callback (`SSOService.HandleCallback`) | `sso` | that organization |
 | organization SAML ACS (`SSOService.CompleteFederatedLogin`) | `saml` | that organization |
 | social OAuth — GitHub / Google / personal Microsoft (`OAuthService.createSession`) | `sso` | NULL |
 | any session created before migration `000269` | as recorded | NULL |
@@ -726,10 +698,8 @@ session (`Session.AuthMethodFor(tenantID)` returns `password`). Social OAuth and
 pre-`000269` sessions have no issuing organization, so they are exempt
 **nowhere**. `AuthMethod.IsFederated()` alone must not drive a policy exemption.
 
-The env fallback (`SSO_ENTRA_*`) counts as the organization's IdP: it is used
-only for an organization the operator opted in (`SSO_ENTRA_ALLOWED_TENANTS`)
-and only when that organization has no provider of its own, and the login runs
-the organization's own membership and domain checks.
+The organization's own identity provider is its IdP: the login runs the
+organization's own membership and domain checks.
 
 ### Enforcement point (tenant-selection / token-mint gate)
 
@@ -793,8 +763,6 @@ used for an organization that requires 2FA (`mfa_required`) gets
   asked for its own authenticator code (an SSO session, as for every SSO
   account). Running the account's second step there needs the step to keep
   the session an SSO sign-in of that organization.
-- The env fallback currently covers `entra_id` only; Okta/Google could follow
-  the same `envProvider` seam.
 - **SSO-enforcement residual window** — closed: the access token carries the
   `auth_method` claim (per tenant, see above) and `SSOEnforcementGate`
   re-checks it on every request (cached for 60 s).
@@ -803,13 +771,10 @@ used for an organization that requires 2FA (`mfa_required`) gets
   without `enforceSSOPolicy` / `enforceMFAPolicy`. The per-request SSO gate still
   refuses a non-SSO token for an SSO-enforced organization; the 2FA requirement
   applies from the next refresh (within one access-token lifetime).
-- **`HasUsableSSOPath` covers OIDC/env only**, not SAML-only tenants; a
-  SAML-only tenant can't yet pass the *can't-enable* guard (the owner break-glass
-  still prevents any lock-out).
 
 ## Default role of just-in-time members
 
-An SSO provider (OIDC or SAML) and the `SSO_ENTRA_DEFAULT_ROLE` fallback may
+An SSO provider (OIDC or SAML) may
 only provision **member** or **viewer** (decision B18). `admin` is
 refused when the provider is saved, and a provider stored before this rule
 with `admin` provisions viewers: an IdP misconfiguration must not mint

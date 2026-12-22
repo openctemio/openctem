@@ -45,6 +45,12 @@ const SAFE_CALLS = new Set([
   // features/asset-groups/lib/group-link.ts: /assets/groups/ with the id
   // URI-encoded as one path segment.
   'assetGroupHref',
+  // lib/context-link.ts: a fixed same-origin path; data only as
+  // URLSearchParams values (hrefWith, newScanHref) or as a UUID-checked,
+  // URI-encoded path segment of a known kind (contextHref).
+  'hrefWith',
+  'newScanHref',
+  'contextHref',
   // app/(dashboard)/settings/roles/page.tsx: `/settings/roles?role=` with the id URI-encoded in the query.
   'roleHref',
   // app/(dashboard)/settings/sla-policies/page.tsx: `/settings/sla-policies?policy=` with the id URI-encoded in the query.

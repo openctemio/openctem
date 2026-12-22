@@ -1,17 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { navigateAfterSessionChange } from '@/lib/session-navigation'
-
-import { useTenant } from '@/context/tenant-provider'
+import { useTranslation } from '@/context/i18n-provider'
+import { openOwnedOrganization } from './open-owned-organization'
 import { OwnershipInvitationsList } from './ownership-invitations-list'
 
 /**
- * Organizations waiting for this account to accept ownership, where the
- * organization context is mounted (inside an organization, and on
- * /ownership-invitations). After accepting, the organization is opened once
- * it is in the account's list, through the organization switcher's own call.
- * The account pages use the list directly with the account session's call.
+ * Organizations waiting for this account to accept ownership, on
+ * /ownership-invitations and inside an organization. The accepted organization
+ * is opened with the account session's own call (see openOwnedOrganization),
+ * so Open never depends on a cached organization list.
  */
 export function OwnershipInvitationsCard({
   hideWhenEmpty = false,
@@ -21,25 +18,12 @@ export function OwnershipInvitationsCard({
   /** `entry`: the page's own card on /ownership-invitations (title is the page's h1). */
   surface?: 'card' | 'entry'
 }) {
-  const { tenants, refreshTenants, switchTeam } = useTenant()
-  const [openNext, setOpenNext] = useState<string | null>(null)
-  useEffect(() => {
-    if (!openNext || !tenants.some((m) => m.id === openNext)) return
-    setOpenNext(null)
-    void switchTeam(openNext).then(
-      () => navigateAfterSessionChange('/', { replace: true }),
-      () => window.location.reload()
-    )
-  }, [openNext, tenants, switchTeam])
-
+  const { t } = useTranslation()
   return (
     <OwnershipInvitationsList
       hideWhenEmpty={hideWhenEmpty}
       surface={surface}
-      onAccepted={async (inv) => {
-        setOpenNext(inv.organization_id)
-        await refreshTenants()
-      }}
+      onAccepted={(inv) => openOwnedOrganization(inv, t)}
     />
   )
 }

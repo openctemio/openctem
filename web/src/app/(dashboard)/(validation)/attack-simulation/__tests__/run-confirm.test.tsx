@@ -5,6 +5,12 @@ import userEvent from '@testing-library/user-event'
 
 const runSimulation = vi.hoisted(() => vi.fn())
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
+  useSimulationRuns: () => ({
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+    mutate: () => {},
+  }),
   useSimulations: () => ({
     data: {
       data: [

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown, Download, Loader2, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { ErrorState } from '@/features/shared'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { GuidedStep } from '@/features/shared/components/guided-step'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -345,6 +346,21 @@ export function SamlConfigForm({
 
   return (
     <>
+      {data && (
+        <li>
+          <Alert>
+            <AlertTitle>
+              {t('admin.samlConfigForm.legacyEmailMatchTitle', 'Set NameID format to Persistent')}
+            </AlertTitle>
+            <AlertDescription>
+              {t(
+                'admin.samlConfigForm.legacyEmailMatchBody',
+                'At your identity provider. Sign-ins without a permanent user ID are refused.'
+              )}
+            </AlertDescription>
+          </Alert>
+        </li>
+      )}
       {/* 1. The sign-in address */}
       <GuidedStep
         as="li"

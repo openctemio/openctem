@@ -53,6 +53,8 @@ func TestSensorPairingRoutes_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	svc.SetOrganizations(postgres.NewTenantRepository(db))
+	orgSlug := pairingRouteTestOrg(t, sqldb)
 	deny := func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
 	}
@@ -77,7 +79,8 @@ func TestSensorPairingRoutes_DB(t *testing.T) {
 	}
 	startBody := func(k sensorKey) []byte {
 		b, _ := json.Marshal(pairing.StartRequest{Protocol: pairing.Version, PublicKey: pairing.Encode(k.signer.PublicKey()),
-			Commitment: pairing.Encode(pairing.Commit(bytes.Repeat([]byte{7}, 32))), Host: pairing.HostFacts{Hostname: "h"}})
+			Commitment: pairing.Encode(pairing.Commit(bytes.Repeat([]byte{7}, 32))), Host: pairing.HostFacts{Hostname: "h"},
+			Organization: orgSlug})
 		return b
 	}
 	send := func(method, path string, body []byte, signer *sensorsig.Signer) (*http.Response, *http.Request) {
@@ -131,8 +134,13 @@ func TestSensorPairingRoutes_DB(t *testing.T) {
 	created := []string{started.PairingID}
 	startWith := func(pairingCode string) (int, string) {
 		k := newKey(0)
+		org := ""
+		if pairingCode == "" {
+			org = orgSlug
+		}
 		b, _ := json.Marshal(pairing.StartRequest{Protocol: pairing.Version, PublicKey: pairing.Encode(k.signer.PublicKey()),
-			Commitment: pairing.Encode(pairing.Commit(bytes.Repeat([]byte{7}, 32))), Code: pairingCode, Host: pairing.HostFacts{Hostname: "h"}})
+			Commitment: pairing.Encode(pairing.Commit(bytes.Repeat([]byte{7}, 32))), Code: pairingCode, Host: pairing.HostFacts{Hostname: "h"},
+			Organization: org})
 		res, _ := send("POST", "/api/v2/sensor/pairings", b, k.signer)
 		var sr pairing.StartResponse
 		raw, _ := io.ReadAll(res.Body)

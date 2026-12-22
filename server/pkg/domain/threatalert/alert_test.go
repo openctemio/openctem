@@ -349,3 +349,26 @@ func TestReportedCardClaimDoesNotPage(t *testing.T) {
 		t.Fatal("check needed must be false for a reported card even at critical")
 	}
 }
+
+// An alert closes with the reason most of its hosts left for; a tie goes to
+// fixed, then asset_gone, then out_of_scope; no host left at all is
+// asset_gone (the held assets were deleted).
+func TestCloseReasonFor(t *testing.T) {
+	cases := []struct {
+		hosts map[string]int
+		want  string
+	}{
+		{nil, ReasonAssetGone},
+		{map[string]int{ReasonFixed: 3}, ReasonFixed},
+		{map[string]int{ReasonFixed: 1, ReasonAssetGone: 2}, ReasonAssetGone},
+		{map[string]int{ReasonFixed: 2, ReasonAssetGone: 2}, ReasonFixed},
+		{map[string]int{ReasonOutOfScope: 2, ReasonNoLongerMatches: 2}, ReasonOutOfScope},
+		{map[string]int{ReasonNoLongerMatches: 1}, ReasonNoLongerMatches},
+		{map[string]int{"something_else": 9, ReasonNoLongerMatches: 1}, ReasonNoLongerMatches},
+	}
+	for _, c := range cases {
+		if got := CloseReasonFor(c.hosts); got != c.want {
+			t.Errorf("CloseReasonFor(%v) = %s, want %s", c.hosts, got, c.want)
+		}
+	}
+}

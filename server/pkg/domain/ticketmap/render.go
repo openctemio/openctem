@@ -159,6 +159,16 @@ func RenderOutbound(kind ObjectKind, s Spec, values Values, meta *ProjectMeta, o
 		}
 		res.Fields[r.Target.FieldID] = out
 	}
+	if _, ok := res.Fields[summaryField]; !ok && opt.Creating {
+		// No summary row, or it rendered empty: the object's title is the
+		// summary of a new issue. The title is allowed at every data level.
+		// An update never re-sends it, so a site's own summary rewrite stays.
+		title := Row{ID: summaryField, Source: Source{Kind: SourceAttr, Attr: TitleAttr(kind)},
+			Target: Target{FieldID: summaryField}, Direction: DirOut}
+		if out, ok, _ := shapeValue(title, visible[TitleAttr(kind)], FieldSchema{Type: schemaString.Type}, nil, opt, redact); ok {
+			res.Fields[summaryField] = out
+		}
+	}
 	return res
 }
 
@@ -223,8 +233,8 @@ func shapeValue(r Row, v Value, schema FieldSchema, fm *FieldMeta, opt RenderOpt
 		if s == "" {
 			return nil, false, noNote
 		}
-		if r.Target.FieldID == "summary" {
-			s = redact(strings.Join(strings.Fields(s), " "))
+		if r.Target.FieldID == summaryField {
+			s = truncateWords(redact(strings.Join(strings.Fields(s), " ")), maxSummaryRunes)
 			if opt.EncodeSummary != nil {
 				return opt.EncodeSummary(s, maxSummaryRunes), true, noNote
 			}

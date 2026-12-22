@@ -589,8 +589,8 @@ const maxManifestDigestLen = 71
 // =============================================================================
 
 // PollCommands handles GET /api/v2/sensor/commands?limit=n: the commands this
-// sensor may claim now, by the v1 poll's predicate, in the fair dispatch
-// order. With the capacity feature they come back already claimed (claim-N).
+// sensor may claim now, in the fair dispatch order, claimed for it (claim-N)
+// up to its free slots.
 func (h *SensorControlV2Handler) PollCommands(w http.ResponseWriter, r *http.Request) {
 	s := controlSensorForV2(w, r)
 	if s == nil {
@@ -614,18 +614,17 @@ func (h *SensorControlV2Handler) PollCommands(w http.ResponseWriter, r *http.Req
 		cmds, err = h.commands.service.ClaimShared(r.Context(), command.SharedClaimInput{
 			Sensor: s, Limit: limit, ReportedFree: freeSlotsNow(s),
 		})
-	case capacity:
-		// Claim-N: the listed commands are claimed for this sensor.
+	default:
+		// Claim-N, with or without the capacity feature: the listed
+		// commands are claimed for this sensor, up to its free slots. A
+		// sensor is never shown queued work it does not take, so it cannot
+		// read or hold more of its organization's queue than it can run. A
+		// client that does not send the feature claims each command by id
+		// afterwards, which is then a replay of this claim.
 		cmds, err = h.commands.service.Claim(r.Context(), command.ClaimInput{
 			TenantID: s.TenantID.String(), SensorID: s.ID.String(),
 			Capabilities: s.EffectiveCapabilities(), Limit: limit,
 			MaxJobs: s.EffectiveMaxConcurrentJobs(), ReportedFree: freeSlotsNow(s),
-		})
-	default:
-		cmds, err = h.commands.service.Poll(r.Context(), command.PollInput{
-			TenantID: s.TenantID.String(), SensorID: s.ID.String(),
-			Capabilities: s.EffectiveCapabilities(), Limit: limit,
-			MaxScanCommands: freeSlotsNow(s),
 		})
 	}
 	if err != nil {
@@ -783,6 +782,7 @@ func (h *SensorControlV2Handler) transition(w http.ResponseWriter, r *http.Reque
 			h.commands.triggerScanRunStarted(r.Context(), res.Command)
 		case command.TransitionComplete:
 			h.commands.triggerScanRunProgression(r.Context(), res.Command)
+			h.commands.recordRunLog(res.Command, getClientIP(r), s.IsShared())
 			h.commands.recordUnresolvableNames(res.Command)
 			h.commands.triggerValidationEvidence(res.Command)
 			h.commands.triggerSimulationFinalize(res.Command)

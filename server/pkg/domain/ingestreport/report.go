@@ -54,7 +54,13 @@ type Report struct {
 	// processes the report only while the sensor still holds the command
 	// under it.
 	CommandLeaseEpoch *int
-	State             State
+	// LateCommandID and LateLeaseEpoch are the late provenance of a report
+	// accepted after its run lost the lease (nil otherwise): the command and
+	// lease epoch it was made under. Such a report has no CommandID: its
+	// items are observations that never settle the command's current run.
+	LateCommandID  *shared.ID
+	LateLeaseEpoch *int
+	State          State
 
 	// Provenance stamped by the server.
 	MediaType  string

@@ -17,7 +17,6 @@
   "workflowStages.builder.publish": "Xuất bản",
   "workflowStages.builder.publishBlocked": "Hãy sửa các lỗi chặn để xuất bản",
   "workflowStages.builder.publishFailed": "Không thể xuất bản",
-  "workflowStages.builder.publishNothing": "Không có gì để xuất bản",
   "workflowStages.builder.publishReady": "Dùng bản nháp này làm phiên bản cho các lần chạy",
   "workflowStages.builder.published": "Đã xuất bản v{version}",
   "workflowStages.builder.publishedDone": "Đã xuất bản phiên bản {version}",

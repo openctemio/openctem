@@ -27,4 +27,12 @@ var AttentionReasons = []AttentionReason{
 	{ID: "unscanned", Params: "coverage=uncovered&attribution=approved"},
 	{ID: "no_owner", Params: "has_owner=false&attribution=approved"},
 	{ID: "context", Params: "criticality=none&attribution=approved"},
+	{ID: "missing_details", Params: "health=missing_details&attribution=approved"},
+	{ID: "missing_link", Params: "health=missing_link&attribution=approved"},
+	{ID: "owner_not_confirmed", Params: "owner_confirmation=open&attribution=approved"},
 }
+
+// NotSeenLatelyParams selects the assets the lifecycle worker marked stale:
+// the inventory health figure "Not seen lately" and the inventory filter it
+// opens (not a queue reason: nothing to decide, the asset may come back).
+const NotSeenLatelyParams = "status=stale&attribution=approved"

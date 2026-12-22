@@ -2,7 +2,7 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { useState, type FormEvent } from 'react'
-import { Check, Copy, Loader2, Plus } from 'lucide-react'
+import { Check, Copy, Loader2, Plus, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,6 +19,7 @@ import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -27,11 +28,16 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { copyToClipboard } from '@/lib/clipboard'
-import { provisionAdministrator } from '../api/use-admin-users'
+import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import type { AdminRole } from '../types'
 import { roleName } from '../lib/role-name'
 import { BreakText } from '@/features/shared/components/break-text'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 
 export const ADMIN_ROLE_OPTIONS: {
   value: AdminRole
@@ -56,6 +62,11 @@ export const ADMIN_ROLE_OPTIONS: {
  * link to choose their own password; no password is ever shown. Without
  * platform e-mail the link is shown here once (the API decides when that is
  * allowed).
+ *
+ * When the email already has an account, the dialog offers to promote that
+ * account instead: it must have two-step sign-in on, the person accepts with
+ * their own sign-in and a fresh code, and every console sign-in of theirs
+ * alerts the other administrators. Never for an emergency access account.
  */
 export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   const { t } = useTranslation()
@@ -74,6 +85,11 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     failed: boolean
   } | null>(null)
   const [copied, setCopied] = useState(false)
+  // The email has an account: offer to promote it instead.
+  const [offerPromotion, setOfferPromotion] = useState(false)
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState<string | null>(null)
+  const [promoted, setPromoted] = useState<string | null>(null)
 
   const close = () => {
     setOpen(false)
@@ -84,6 +100,39 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     setError(null)
     setCreated(null)
     setCopied(false)
+    setOfferPromotion(false)
+    setReason('')
+    setPromoted(null)
+  }
+
+  const promote = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!reason.trim()) {
+      setReasonError(t('admin.createAdminDialog.reasonRequired', 'Enter a reason.'))
+      const form = e.currentTarget
+      focusFirstInvalid(form)
+      return
+    }
+    setReasonError(null)
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await requestAdminPromotion({
+        email: email.trim(),
+        role,
+        reason: reason.trim(),
+      })
+      setPromoted(res.email)
+      onCreated()
+    } catch (err) {
+      setError(
+        err instanceof AdminApiError
+          ? err.message
+          : t('admin.createAdminDialog.promoteFailed', 'Could not send the promotion')
+      )
+    } finally {
+      setBusy(false)
+    }
   }
 
   const submit = async (e: FormEvent) => {
@@ -106,6 +155,10 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
       })
       onCreated()
     } catch (err) {
+      if (err instanceof AdminApiError && err.code === 'EMAIL_HAS_ACCOUNT' && !breakGlass) {
+        setOfferPromotion(true)
+        return
+      }
       setError(
         err instanceof AdminApiError
           ? err.message
@@ -125,7 +178,97 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
         </Button>
       </DialogTrigger>
       <DialogContent size="sm">
-        {created ? (
+        {promoted ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                {t('admin.createAdminDialog.promotionSent', 'Promotion sent')}
+              </DialogTitle>
+              <DialogDescription>
+                {t(
+                  'admin.createAdminDialog.promotionSentBody',
+                  'We emailed {email}. They become an administrator after they accept with their own sign-in and 2FA code, within 72 hours.',
+                  { email: promoted }
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody />
+            <DialogFooter>
+              <Button onClick={close}>{t('admin.createAdminDialog.done', 'Done')}</Button>
+            </DialogFooter>
+          </>
+        ) : offerPromotion ? (
+          <DialogForm onSubmit={promote}>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <UserCheck className="size-5" />
+                {t('admin.createAdminDialog.promoteTitle', 'Promote existing account')}
+              </DialogTitle>
+              <DialogDescription>
+                {t(
+                  'admin.createAdminDialog.emailHasAccount',
+                  'This email already has an account. Promote it instead?'
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <div className="space-y-4 py-4">
+                <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-body">
+                  <dt className="text-muted-foreground">
+                    {t('admin.createAdminDialog.email', 'Email')}
+                  </dt>
+                  <dd className="min-w-0 break-words">
+                    <BreakText>{email.trim()}</BreakText>
+                  </dd>
+                  <dt className="text-muted-foreground">
+                    {t('admin.createAdminDialog.role', 'Role')}
+                  </dt>
+                  <dd>{roleName(t, role)}</dd>
+                </dl>
+                <p className="text-cap text-muted-foreground">
+                  {t(
+                    'admin.createAdminDialog.promoteConditions',
+                    'They need 2FA on and must confirm by signing in. Every console sign-in of theirs alerts all administrators.'
+                  )}
+                </p>
+                <div className="space-y-2">
+                  <Label htmlFor="adm-promote-reason">
+                    {t('admin.createAdminDialog.reason', 'Reason')}
+                  </Label>
+                  <Textarea
+                    id="adm-promote-reason"
+                    maxLength={1000}
+                    rows={2}
+                    value={reason}
+                    onChange={(e) => {
+                      setReason(e.target.value)
+                      setReasonError(null)
+                    }}
+                    {...fieldErrorProps('adm-promote-reason', reasonError).control}
+                  />
+                  <FieldError {...fieldErrorProps('adm-promote-reason', reasonError).message} />
+                </div>
+              </div>
+            </DialogBody>
+            <DialogSubmitError message={error} />
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setOfferPromotion(false)
+                  setError(null)
+                }}
+              >
+                {t('admin.createAdminDialog.back', 'Back')}
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy && <Loader2 className="me-2 size-4 animate-spin" />}
+                {t('admin.createAdminDialog.promoteAction', 'Promote existing account')}
+              </Button>
+            </DialogFooter>
+          </DialogForm>
+        ) : created ? (
           <>
             <DialogHeader>
               <DialogTitle>
@@ -223,6 +366,12 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
+                  <p className="text-cap text-muted-foreground">
+                    {t(
+                      'admin.createAdminDialog.emailHint',
+                      'Use an address with no account yet, such as name+admin@company.com.'
+                    )}
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label>{t('admin.createAdminDialog.role', 'Role')}</Label>

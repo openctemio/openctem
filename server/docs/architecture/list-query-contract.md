@@ -197,8 +197,11 @@ rules. The query language has a matching `scans` entity
 The tenant-wide runs list reads the `scan_runs` registry
 (`pkg/domain/scanrun/run_fields.go`, `Unscoped` for the same reason). Fields:
 `id`, `status`, `kind`, `trigger_type`, `scan_id`, `scan_workflow_id`,
-`asset_id`, `origin` (`user` or `system`: the scan of the run is managed by a
-platform policy, the scan pinned to the run's tenant on both sides),
+`asset_id`, `sensor_id` (the sensors that took a task of the run: an
+`EXISTS` over the run's commands in the run's tenant, served by
+`idx_commands_scan_run`), `origin` (`user` or `system`: the scan of the run
+is managed by a platform policy, the scan pinned to the run's tenant on both
+sides),
 `created_at`, `started_at`, `completed_at`, `duration` (seconds) and
 `total_findings`; sortable by the time fields, `duration` and `total_findings`
 (default `-created_at`). Rules added by the server: system runs are left out

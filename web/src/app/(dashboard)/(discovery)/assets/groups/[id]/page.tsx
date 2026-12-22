@@ -65,7 +65,9 @@ import {
   Mail,
   Tags,
   Package,
+  Radar,
 } from 'lucide-react'
+import { newScanHref } from '@/lib/context-link'
 import {
   useAssetGroup,
   useGroupAssets,
@@ -741,6 +743,20 @@ function AssetGroupDetailContent({ params }: PageProps) {
               </div>
             }
           >
+            {/* New scan filled with this group; the API checks the group and scope on create. */}
+            <Can permission={Permission.ScansWrite}>
+              <Button variant="outline" size="sm" asChild>
+                <NextLink
+                  href={newScanHref({
+                    groupId: group.id,
+                    from: { kind: 'asset_group', id: group.id },
+                  })}
+                >
+                  <Radar className="h-4 w-4" aria-hidden />
+                  {t('assetGroups.detail.scan')}
+                </NextLink>
+              </Button>
+            </Can>
             <Can permission={Permission.AssetGroupsWrite}>
               <Button variant="outline" size="sm" onClick={handleEdit}>
                 <Pencil className="h-4 w-4" />

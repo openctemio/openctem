@@ -227,29 +227,71 @@ epoch sent" below:
 - **Protocol v3.** `PutResult` and `CommitResult` carry `lease_epoch`; the
   transport passes it to the v2 handler as `X-OpenCTEM-Lease-Epoch` together
   with the `results_lease_epoch` feature, so the rules above apply unchanged.
-- **Late reports** (`internal/app/ingest/v2_late.go`). A current sdk-go whose
-  command-bound report was refused as `command-not-found` sends it again
-  without the command, naming the command and the epoch it was made for:
-  `X-OpenCTEM-Late-Command` and `X-OpenCTEM-Late-Lease-Epoch` on the unbound
-  PUT and commit (protocol v3: `late_command_id` and `late_lease_epoch` on
-  `PutResultRequest` and `CommitResultRequest`). The headers are provenance,
-  never a binding. The command is looked up in the sensor's own tenant only
-  (a shared job never counts):
-  - the command was claimed again after the stated epoch, or it is no longer
-    held by this sensor (taken back or handed to another sensor): `409
-    lease-superseded`, nothing stored. The problem is final: the sensor
-    dead-letters the report and never sends it under another id. The
-    replacing run's results are the record;
+- **Late reports** (`internal/app/ingest/v2_late.go`, `late_apply.go`). A
+  current sdk-go whose command-bound report was refused as
+  `command-not-found` sends it again without the command, naming the
+  command and the epoch it was made for: `X-OpenCTEM-Late-Command` and
+  `X-OpenCTEM-Late-Lease-Epoch` on the unbound PUT and commit (protocol v3:
+  `late_command_id` and `late_lease_epoch` on `PutResultRequest` and
+  `CommitResultRequest`). The headers are provenance, never a binding. The
+  command is looked up in the sensor's own tenant only (a shared job never
+  counts):
+  - the command was claimed again after the stated epoch, or it is no
+    longer held by this sensor, **and this sensor is the recorded holder of
+    the stated epoch**: the report is accepted as a late report (below);
+  - the same, but this sensor never held that epoch (another sensor of the
+    tenant held it, or no holder is on record): `409 lease-superseded`,
+    nothing stored. The problem is final: the sensor dead-letters the
+    report and never sends it under another id;
   - the stated epoch is the command's last and this sensor holds it: the
     report goes on as an unsolicited report (logged with the command id);
   - anything else (no such command in the tenant, another tenant's command,
     an epoch the command never had, no epoch, a header that is not a UUID):
     exactly as if no header was sent. So the header cannot probe another
-    tenant's commands; `lease-superseded` is only ever an answer about a
-    command of the sensor's own tenant whose lease moved past the stated
-    epoch.
+    tenant's commands; a late acceptance and `lease-superseded` are only
+    ever answers about a command of the sensor's own tenant whose lease
+    moved past the stated epoch.
 
-  Counted in `ingest_late_reports_total{outcome="superseded"|"accepted"|"unknown"}`;
+  **Who held an epoch.** `command_lease_holders` (migration
+  `late_results_observations`) keeps one row per claim of an organization
+  command: command, epoch, tenant and the claiming sensor, written by the
+  `trg_command_lease_holder` trigger whenever `commands.lease_epoch` grows
+  with a sensor set, so every claim path is covered. The authenticated
+  sensor (its key or mTLS identity) must be that row's sensor. Epochs
+  claimed before the migration have no row (the migration records the
+  commands claimed at the time), so their late reports stay refused.
+
+  **A late report is evidence, not state** (binding `late`). It is stored
+  with `ingest_reports.late_command_id` and `late_lease_epoch` and no
+  `command_id`, so it never binds to the command. The worker checks again
+  that the command exists in the tenant and that the sensor is the
+  recorded holder (else the report fails and the drop is audited, as
+  above), then:
+  - the report's tool must be the run's tool (`422 tool-not-permitted` at
+    accept, refused again at processing);
+  - located assets outside the run's targets (by the bound-report rule:
+    at or under a target name, or an address a target or an in-bound
+    asset names; for an address-only run, an asset naming one of its
+    addresses), with their findings and dependencies, and items outside the
+    tool's contract are held in the results quarantine with reason
+    `late_run`, whatever the tenant's result policy, and counted as
+    `quarantined` on the segment outcome. They are never released
+    automatically; a person may accept them;
+  - the rest is applied like an edge report: it creates assets and
+    findings and updates open findings, but never changes an existing
+    asset, never reopens a finding a person resolved, never resolves
+    anything (no auto-resolve, no branch sweep, no collector not-seen
+    sweep) and never moves a finding's scan identity. Nothing of the
+    replacing run is completed, settled, closed or counted (no coverage
+    evaluation, no step outputs, no run receipt; the report has its own
+    receipt);
+  - each finalized late report is audited as
+    `sensor.late_results_applied` with the sensor, the command, the stated
+    and current epochs and the applied, held and refused counts, never a
+    payload; held items are audited as `sensor.results_quarantined` with
+    reason `late_run`.
+
+  Counted in `ingest_late_reports_total{outcome="late_applied"|"superseded"|"accepted"|"unknown"|"late_dropped"|"late_completed"}`;
   a refusal is logged with the command id, sensor id and both epochs, never
   the payload.
 
@@ -306,6 +348,13 @@ see (`routes/scanning.go`).
 
 Accept and discard are audited (`sensor.results_accepted`,
 `sensor.results_discarded`).
+
+In the web app the review is the **Held results** tab on the Sensors page
+(shown with `sensors:write`, with the number of waiting reports): each report
+opens a drawer with its preview, Accept and Discard (Discard asks first). The
+policy is the **Sensor results** section of Settings > Scanning > Sensor job
+safety: "Hold results for review" (`quarantine` on, `warn` off; turning it off
+asks first) and "Keep advisory evidence"; both save at once.
 
 Reviewed items (accepted or discarded) are deleted 30 days after review by the
 `sensor-result-quarantine-purge` controller (daily, one replica at a time);

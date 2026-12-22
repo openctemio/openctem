@@ -51,6 +51,9 @@ type Provenance struct {
 	SegmentSeq    int
 	ContentDigest string
 	MediaType     string
+	// Late is the binding of a late report (BindingLate, late_apply.go):
+	// the targets and tool of the run that lost its lease. nil otherwise.
+	Late *Binding
 }
 
 // V2Header is the part every segment of a report repeats: the tool and the
@@ -119,6 +122,9 @@ func (s *Service) IngestV2Segment(ctx context.Context, prov Provenance, report *
 	// command (V2JobProcessor.processSegment); a bound one changes only what
 	// its command covers.
 	opts.Binding = s.bindingFromCommandID(ctx, prov.TenantID, prov.CommandID)
+	if prov.Late != nil && prov.CommandID == nil {
+		opts.Binding = *prov.Late
+	}
 	opts.Admitted = true
 	// A finding that names no asset of its segment was refused above; it
 	// still counts as received on the receipt (outcome unresolved_ref).
@@ -423,10 +429,14 @@ func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2
 	if header.Tool == nil || s.findingRepo == nil || len(touched) == 0 {
 		return res
 	}
+	// A late report is observations of a run that lost its lease: it never
+	// resolves anything, whatever the tenant's mode.
+	if prov.Late != nil {
+		return res
+	}
 	// RFC-040 §5.3: a report without a command never auto-resolves in a
 	// tenant whose mode is quarantine; a bound one resolves only on the
 	// assets its command covers.
-	scoped := touched
 	if prov.CommandID == nil {
 		agt := &sensor.Sensor{ID: prov.SensorID, TenantID: &prov.TenantID}
 		if prov.SharedSensor {
@@ -439,11 +449,8 @@ func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2
 		}
 		// Warn mode: the per-branch occurrence sweep still runs, but a report
 		// without a command never closes a finding (owner decision O11).
-	} else {
-		scoped = s.coveredByCommand(ctx, tenantID, prov.CommandID, touched)
-		if len(scoped) == 0 {
-			return res
-		}
+	} else if len(s.coveredByCommand(ctx, tenantID, prov.CommandID, touched)) == 0 {
+		return res
 	}
 	toolName := header.Tool.Name
 	md := header.Metadata

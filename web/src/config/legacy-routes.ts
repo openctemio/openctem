@@ -200,6 +200,11 @@ export const LEGACY_DISCOVERY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     permanent: true,
   },
   { source: '/attack-surface/cloud', destination: '/assets?types=cloud_account', permanent: true },
+  // Scope keeps one tab row (Scope, Programs, Letters): proved domains are a
+  // section of Settings > Scope, and the networks discovery looks up are a
+  // section of Attack surface > Discovery.
+  { source: '/scope/domain-proof', destination: '/settings/scope', permanent: true },
+  { source: '/scope/networks', destination: '/attack-surface/discovery', permanent: true },
 ]
 
 /**

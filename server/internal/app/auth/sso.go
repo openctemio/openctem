@@ -122,6 +122,9 @@ type SSOService struct {
 	limits limits.Checker
 	// oidcVerifier verifies id_tokens and logout tokens (pkg/oidc).
 	oidcVerifier *oidc.Client
+	// samlLookup finds an organization's usable SAML connection so it is
+	// listed on the sign-in page (optional; nil: OIDC providers only).
+	samlLookup SAMLConnectionLookup
 
 	// For tenant membership creation
 	tenantMemberRepo TenantMemberCreator
@@ -224,7 +227,7 @@ func NewSSOService(
 	// dialer refuses to connect to loopback / RFC1918 / link-local / IPv6
 	// private ranges at transport level, even if validateTenantIdentifier
 	// (Okta whitelist) is bypassed by a future provider addition.
-	httpClient := httpsec.SafeHTTPClient(30 * time.Second)
+	httpClient := httpsec.SafeHTTPClient(30*time.Second, httpsec.ForClass(httpsec.ClassIdentity))
 
 	return &SSOService{
 		ipRepo:           ipRepo,
@@ -259,15 +262,39 @@ type SSOProviderInfo struct {
 	DisplayName string `json:"display_name"`
 }
 
+// SAMLProviderName is the Provider value of a SAML connection in
+// SSOProviderInfo. Its ID is the connection's address key, not an OIDC
+// provider id: the sign-in page sends the browser to
+// /api/v1/auth/saml/<ID>/login instead of the OIDC authorize call.
+const SAMLProviderName = "saml"
+
+// SAMLConnectionLookup answers whether a tenant has a SAML connection that can
+// sign people in.
+type SAMLConnectionLookup interface {
+	// ActiveSAMLConnection returns the address key of the tenant's SAML
+	// connection when it is enabled and complete (IdP entity id, SSO URL and
+	// certificate set); ok is false otherwise.
+	ActiveSAMLConnection(ctx context.Context, tenantID shared.ID) (pathKey string, ok bool, err error)
+}
+
+// SetSAMLLookup wires SAML into the sign-in provider list.
+func (s *SSOService) SetSAMLLookup(l SAMLConnectionLookup) { s.samlLookup = l }
+
+// activeSAML runs the SAML lookup; without one it answers none.
+func (s *SSOService) activeSAML(ctx context.Context, tenantID shared.ID) (string, bool, error) {
+	if s.samlLookup == nil {
+		return "", false, nil
+	}
+	return s.samlLookup.ActiveSAMLConnection(ctx, tenantID)
+}
+
 // HasUsableSSOPath reports whether the tenant has at least one way for members
-// to sign in via SSO — an active per-tenant identity provider or the opted-in
-// platform env fallback. It reuses the exact resolution the login page uses
+// to sign in via SSO: an active identity provider of its own or an enabled,
+// complete SAML connection. It reuses the exact resolution the login page uses
 // (GetProvidersForTenant), so "can enforce" matches "can actually sign in".
 // Consumed by TenantService.UpdateSecuritySettings to gate enabling sso_enforced.
-//
-// Note: this covers OIDC/OAuth identity providers + env fallback. SAML-only
-// tenants are not yet counted here (follow-up); the owner break-glass at the
-// enforcement gate still prevents any permanent lock-out.
+// The owner break-glass at the enforcement gate still prevents any permanent
+// lock-out.
 func (s *SSOService) HasUsableSSOPath(ctx context.Context, orgSlug string) (bool, error) {
 	providers, err := s.GetProvidersForTenant(ctx, orgSlug)
 	if err != nil {
@@ -289,6 +316,9 @@ func (s *SSOService) GetProvidersForTenant(ctx context.Context, orgSlug string) 
 		if _, lerr := s.ipRepo.ListActiveByTenant(ctx, shared.NewID().String()); lerr != nil {
 			return nil, fmt.Errorf("list active providers: %w", lerr)
 		}
+		if _, _, lerr := s.activeSAML(ctx, shared.NewID()); lerr != nil {
+			return nil, fmt.Errorf("look up saml connection: %w", lerr)
+		}
 		return []SSOProviderInfo{}, nil
 	}
 
@@ -298,15 +328,11 @@ func (s *SSOService) GetProvidersForTenant(ctx context.Context, orgSlug string) 
 	}
 
 	result := make([]SSOProviderInfo, 0, len(providers))
-	hasEntra := false
 	for _, p := range providers {
-		if p.Provider() == identityproviderdom.ProviderEntraID {
-			// The organization's own provider suppresses the env fallback even
-			// when it cannot be used (resolveProvider refuses it).
-			hasEntra = true
-			if !isEntraDirectoryID(p.TenantIdentifier()) {
-				continue
-			}
+		// An Entra ID provider without a directory id cannot be used
+		// (resolveProvider refuses it): no button.
+		if p.Provider() == identityproviderdom.ProviderEntraID && !isEntraDirectoryID(p.TenantIdentifier()) {
+			continue
 		}
 		result = append(result, SSOProviderInfo{
 			ID:          p.ID(),
@@ -314,20 +340,12 @@ func (s *SSOService) GetProvidersForTenant(ctx context.Context, orgSlug string) 
 			DisplayName: p.DisplayName(),
 		})
 	}
-
-	// Surface the platform-wide Entra fallback so the tenant's login page shows
-	// the button even though it has no entra_id provider of its own. A tenant's
-	// own active provider takes precedence and suppresses the fallback entry.
-	// SECURITY (FIX 1): only tenants that opted in (and pass the env safety
-	// gates) see the button — envProvider returns nil otherwise.
-	if !hasEntra {
-		if rp := s.envProvider(orgSlug, identityproviderdom.ProviderEntraID); rp != nil {
-			result = append(result, SSOProviderInfo{
-				ID:          "env:entra_id",
-				Provider:    string(identityproviderdom.ProviderEntraID),
-				DisplayName: rp.displayName,
-			})
-		}
+	key, ok, err := s.activeSAML(ctx, t.ID())
+	if err != nil {
+		return nil, fmt.Errorf("look up saml connection: %w", err)
+	}
+	if ok {
+		result = append(result, SSOProviderInfo{ID: key, Provider: SAMLProviderName})
 	}
 	return result, nil
 }
@@ -433,7 +451,7 @@ type resolvedProvider struct {
 	allowedDomains   []string
 	autoProvision    bool
 	defaultRole      string
-	source           string // "tenant" or "env" — for logging/telemetry
+	source           string // "tenant" or "saml" — for logging/telemetry
 }
 
 // isDomainAllowed mirrors IdentityProvider.IsDomainAllowed: empty allow-list
@@ -450,10 +468,9 @@ func (r *resolvedProvider) isDomainAllowed(emailDomain string) bool {
 	return false
 }
 
-// resolveProvider returns the effective SSO config for a tenant+provider. A
-// tenant's own active provider always wins; when the tenant has none, it falls
-// back to the platform-wide env config (currently Entra ID only). Returns
-// ErrSSOProviderNotFound when neither is available.
+// resolveProvider returns the tenant's own active provider config, or
+// ErrSSOProviderNotFound when the tenant has none. There is no platform-wide
+// fallback.
 func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug string, provider identityproviderdom.Provider) (*resolvedProvider, error) {
 	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, tenantID, provider)
 	if err == nil {
@@ -487,11 +504,6 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 		return nil, fmt.Errorf("get provider: %w", err)
 	}
 
-	// Tenant has no provider of its own — fall back to the platform env config,
-	// but ONLY if this specific tenant has opted in (see envProvider).
-	if rp := s.envProvider(orgSlug, provider); rp != nil {
-		return rp, nil
-	}
 	return nil, ErrSSOProviderNotFound
 }
 
@@ -503,77 +515,6 @@ func newOIDCClient(httpClient *http.Client) *oidc.Client {
 		_, err := httpsec.ValidateURL(raw)
 		return err
 	})
-}
-
-// envFallbackAllowedForTenant reports whether the given tenant slug has opted
-// in to the platform-wide env SSO fallback (SSO_ENTRA_ALLOWED_TENANTS). It is
-// fail-closed: an empty allow-list, or a slug not on it, returns false so the
-// shared `/common` app registration cannot let any Microsoft account self-join
-// an arbitrary organization.
-func (s *SSOService) envFallbackAllowedForTenant(orgSlug string) bool {
-	slug := strings.ToLower(strings.TrimSpace(orgSlug))
-	if slug == "" {
-		return false
-	}
-	for _, allowed := range s.authConfig.EntraSSO.AllowedTenants {
-		if strings.EqualFold(strings.TrimSpace(allowed), slug) {
-			return true
-		}
-	}
-	return false
-}
-
-// envProvider builds a resolvedProvider from the platform-wide env config for
-// the given provider+tenant, or nil when the env fallback is not configured, the
-// tenant has not opted in, or the config is not safe to use for that tenant.
-//
-// SECURITY (FIX 1): two fail-closed gates guard the shared env credentials:
-//  1. The tenant slug must be on SSO_ENTRA_ALLOWED_TENANTS (opt-in). Without it,
-//     no env button and no env login for this tenant.
-//  2. A non-specific directory (common/organizations/consumers/empty) accepts any
-//     Microsoft directory, so auto-provisioning is FORCED off and a non-empty
-//     AllowedDomains allow-list is REQUIRED — otherwise the fallback is refused
-//     entirely. A pinned config (real directory GUID + AllowedDomains) may still
-//     auto-provision.
-func (s *SSOService) envProvider(orgSlug string, provider identityproviderdom.Provider) *resolvedProvider {
-	if provider != identityproviderdom.ProviderEntraID || !s.authConfig.EntraSSO.IsConfigured() {
-		return nil
-	}
-	if !s.envFallbackAllowedForTenant(orgSlug) {
-		return nil
-	}
-	cfg := s.authConfig.EntraSSO
-	role := cfg.DefaultRole
-	if role == "" {
-		role = string(tenantdom.RoleViewer)
-	}
-	autoProvision := cfg.AutoProvision
-	if !oidc.IsMultiTenantEntraAuthority(cfg.TenantID) && !isEntraDirectoryID(cfg.TenantID) {
-		// A domain name or another value never equals the token's tid.
-		s.logger.Warn("env Entra fallback refused: SSO_ENTRA_TENANT_ID must be the directory GUID or common/organizations",
-			"tenant_slug", logger.SanitizeValue(orgSlug))
-		return nil
-	}
-	if oidc.IsMultiTenantEntraAuthority(cfg.TenantID) {
-		if len(cfg.AllowedDomains) == 0 {
-			s.logger.Warn("env Entra fallback refused: non-specific directory requires SSO_ENTRA_ALLOWED_DOMAINS",
-				"tenant_slug", logger.SanitizeValue(orgSlug), "directory", cfg.TenantID)
-			return nil
-		}
-		autoProvision = false // never auto-provision from a multi-tenant authority
-	}
-	return &resolvedProvider{
-		provider:         identityproviderdom.ProviderEntraID,
-		displayName:      cfg.DisplayName,
-		clientID:         cfg.ClientID,
-		clientSecret:     cfg.ClientSecret,
-		tenantIdentifier: cfg.TenantID,
-		scopes:           []string{"openid", "email", "profile", "User.Read"},
-		allowedDomains:   cfg.AllowedDomains,
-		autoProvision:    autoProvision,
-		defaultRole:      role,
-		source:           "env",
-	}
 }
 
 // GenerateAuthorizeURL builds the OAuth authorization URL for a tenant's SSO provider.
@@ -742,9 +683,6 @@ func (s *SSOService) HandleCallback(ctx context.Context, input SSOCallbackInput)
 
 	// Create session (federated OIDC → stamped 'sso', issued by this tenant's
 	// IdP: exempt from THIS tenant's SSO enforcement and 2FA requirement only).
-	// The platform env fallback counts as the tenant's IdP: it is used only for
-	// a tenant the operator opted in (envFallbackAllowedForTenant) and in place
-	// of a provider of its own.
 	// Capture the IdP session binding from the verified id_token so
 	// an OIDC Back-Channel Logout can later revoke this exact session. issuer/sid/
 	// sub come ONLY from the signature-verified id_token, never the userinfo body.
@@ -2151,9 +2089,24 @@ func (s *SSOService) admitExistingSAMLAccount(ctx context.Context, u *userdom.Us
 // bindSAMLIdentity binds the assertion's identity to an existing account
 // that passed the membership and domain checks. The identity was not found
 // by lookup, so an account already bound to another subject at this IdP is
-// someone else's: refused. No identity (no persistent NameID): nothing to do.
+// someone else's: refused.
+//
+// No identity (an older configuration that still accepts an assertion
+// without a stable subject): nothing to bind, and an account that already
+// has a stable subject bound in t is never matched by email alone. Its
+// subject is how it is found; an email-only assertion naming it is another
+// person's (a reassigned or edited address), refused.
 func (s *SSOService) bindSAMLIdentity(ctx context.Context, u *userdom.User, t *tenantdom.Tenant, key useridentity.Key) error {
 	if !key.Valid() {
+		bound, err := s.accounts().hasScopedIdentity(ctx, u, t.ID())
+		if err != nil {
+			return fmt.Errorf("check federated identities: %w", err)
+		}
+		if bound {
+			s.logger.Warn("federated login refused: the account has a stable subject in this organization and the assertion has none",
+				"user_id", u.ID().String(), "tenant_id", t.ID().String())
+			return ErrFederatedIdentityConflict
+		}
 		return nil
 	}
 	sameIssuer, _, err := s.accounts().boundIdentities(ctx, u, key)
@@ -2236,7 +2189,7 @@ var validSSODefaultRoles = map[string]bool{
 // validateDefaultRole checks that the default role is a valid non-owner role.
 func validateDefaultRole(role string) error {
 	if role == "" {
-		return nil // Will use entity default ("member")
+		return nil // Will use entity default ("viewer")
 	}
 	if !validSSODefaultRoles[role] {
 		return fmt.Errorf("%w: must be member or viewer", ErrSSOInvalidDefaultRole)

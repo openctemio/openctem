@@ -361,6 +361,24 @@ func build(scanned bool) *filterspec.Registry {
 			BoolTemplate: `EXISTS (SELECT 1 FROM asset_owners ao WHERE ao.asset_id = a.id
 				AND (ao.group_id IS NULL OR ao.group_id IN (SELECT id FROM groups WHERE tenant_id = {tenant}))
 				AND (ao.user_id IS NULL OR ao.user_id IN (SELECT user_id FROM tenant_members WHERE tenant_id = {tenant})))`},
+		// Inventory health (health.go): a stored fact names the gap and the
+		// asset still has it.
+		filterspec.Field{Name: "health", Type: filterspec.TypeEnum, Enum: []string{HealthMissingDetails, HealthMissingLink}, Ops: onlyEq, SQL: colID,
+			Doc: "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent)",
+			EnumTemplates: map[string]string{
+				HealthMissingDetails: healthFilterSQL("missing_fields", MissingFieldsSQL("a")),
+				HealthMissingLink:    healthFilterSQL("missing_links", MissingLinksSQL("a")),
+			}},
+		// Owner confirmation (owner_confirmation.go): the stored question
+		// about the asset's owners.
+		filterspec.Field{Name: "owner_confirmation", Type: filterspec.TypeEnum,
+			Enum: []string{OwnerConfirmationDue, OwnerConfirmationDisputed, OwnerConfirmationOpen}, Ops: onlyEq, SQL: colID,
+			Doc: "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed)",
+			EnumTemplates: map[string]string{
+				OwnerConfirmationDue:      ownerConfirmationFilterSQL("'due'"),
+				OwnerConfirmationDisputed: ownerConfirmationFilterSQL("'disputed'"),
+				OwnerConfirmationOpen:     ownerConfirmationFilterSQL("'due', 'disputed'"),
+			}},
 		filterspec.Field{Name: "under", Type: filterspec.TypeString, Ops: onlyIn, SQL: colName, MaxValues: maxUnderValues,
 			Normalize: normalizeUnder, Doc: "names equal to or below these DNS names",
 			Templates: map[filterspec.Op]string{filterspec.OpIn: underSQL}},

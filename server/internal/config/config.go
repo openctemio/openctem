@@ -930,12 +930,6 @@ type AuthConfig struct {
 	RefreshTokenCookieName string // Cookie name for refresh token (default: "refresh_token")
 	TenantCookieName       string // Cookie name for tenant (default: "app_tenant")
 
-	// EntraSSO is the platform-wide Microsoft Entra ID SSO fallback. When a
-	// tenant has NOT configured its own entra_id identity provider, the SSO
-	// flow falls back to this shared config (if Enabled). A tenant's own
-	// provider always takes precedence.
-	EntraSSO EntraSSOConfig
-
 	// AllowedRedirectURIs is the exact-match allow-list for the caller-supplied
 	// redirect_uri of the per-tenant SSO OIDC flow (SSO_ALLOWED_REDIRECT_URIS,
 	// csv). It is the OAuth 2.1 / RFC 9700 open-redirect guard: the frontend
@@ -947,32 +941,6 @@ type AuthConfig struct {
 	// (CORS allowed origins + OAuth frontend callback) so the shipped UI keeps
 	// working; an empty list at request time fails closed (rejects every URI).
 	AllowedRedirectURIs []string
-}
-
-// EntraSSOConfig holds the platform-wide (env-based) Microsoft Entra ID SSO
-// fallback used when a tenant has no entra_id provider of its own.
-type EntraSSOConfig struct {
-	Enabled        bool     // SSO_ENTRA_ENABLED
-	ClientID       string   // SSO_ENTRA_CLIENT_ID
-	ClientSecret   string   // SSO_ENTRA_CLIENT_SECRET (plaintext — env is the trust boundary)
-	TenantID       string   // SSO_ENTRA_TENANT_ID (Entra directory id; default "common")
-	AllowedDomains []string // SSO_ENTRA_ALLOWED_DOMAINS (csv; empty = any)
-	DefaultRole    string   // SSO_ENTRA_DEFAULT_ROLE (default "viewer", least privilege)
-	AutoProvision  bool     // SSO_ENTRA_AUTO_PROVISION (default true)
-	DisplayName    string   // SSO_ENTRA_DISPLAY_NAME (default "Microsoft Entra ID")
-
-	// AllowedTenants is the opt-in allow-list of tenant SLUGS (SSO_ENTRA_ALLOWED_TENANTS,
-	// csv) that may use this platform-wide env fallback. It is fail-closed: a tenant
-	// whose slug is NOT listed gets NO env SSO button and NO env-fallback login, so a
-	// shared multi-tenant (`/common`) app registration cannot let any Microsoft account
-	// self-join every organization. Empty ⇒ the env fallback is disabled for all tenants.
-	AllowedTenants []string // SSO_ENTRA_ALLOWED_TENANTS (csv of tenant slugs; empty = none)
-}
-
-// IsConfigured reports whether the platform-wide Entra SSO fallback is usable:
-// enabled and carrying the minimum credentials to drive an OAuth code flow.
-func (c EntraSSOConfig) IsConfigured() bool {
-	return c.Enabled && c.ClientID != "" && c.ClientSecret != ""
 }
 
 // OAuthConfig holds OAuth/Social login configuration.
@@ -1799,20 +1767,9 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 			CookieDomain:              getEnv("AUTH_COOKIE_DOMAIN", ""),      // Empty = current host
 			CookieSameSite:            getEnv("AUTH_COOKIE_SAMESITE", "lax"), // "strict", "lax", or "none"
 			// Fixed names: the web console and the gateway use the same ones.
-			AccessTokenCookieName:  "auth_token",
-			RefreshTokenCookieName: "refresh_token",
-			TenantCookieName:       "app_tenant",
-			EntraSSO: EntraSSOConfig{
-				Enabled:        getEnvBool("SSO_ENTRA_ENABLED", false),
-				ClientID:       getEnv("SSO_ENTRA_CLIENT_ID", ""),
-				ClientSecret:   getEnv("SSO_ENTRA_CLIENT_SECRET", ""),
-				TenantID:       getEnv("SSO_ENTRA_TENANT_ID", "common"),
-				AllowedDomains: getEnvSlice("SSO_ENTRA_ALLOWED_DOMAINS", nil),
-				DefaultRole:    getEnv("SSO_ENTRA_DEFAULT_ROLE", "viewer"),
-				AutoProvision:  getEnvBool("SSO_ENTRA_AUTO_PROVISION", true),
-				DisplayName:    getEnv("SSO_ENTRA_DISPLAY_NAME", "Microsoft Entra ID"),
-				AllowedTenants: getEnvSlice("SSO_ENTRA_ALLOWED_TENANTS", nil),
-			},
+			AccessTokenCookieName:      "auth_token",
+			RefreshTokenCookieName:     "refresh_token",
+			TenantCookieName:           "app_tenant",
 			AllowedRedirectURIs:        getEnvSlice("SSO_ALLOWED_REDIRECT_URIS", nil),
 			SignupMode:                 strings.ToLower(strings.TrimSpace(getEnv("SIGNUP_MODE", SignupModeDisabled))),
 			SignupCaptcha:              strings.TrimSpace(getEnv("SIGNUP_CAPTCHA", "")),
@@ -1956,6 +1913,7 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 		},
 		AdminPlane: AdminPlaneConfig{
 			AllowedCIDRs:             getEnvSlice("ADMIN_ALLOWED_CIDRS", DefaultAdminAllowedCIDRs),
+			DenyPeerCIDRs:            getEnvSlice("ADMIN_DENY_PEER_CIDRS", nil),
 			ListenAddr:               getEnv("ADMIN_LISTEN_ADDR", ""),
 			ListenAllowAllInterfaces: getEnvBool("ADMIN_LISTEN_ALLOW_ALL_INTERFACES", false),
 			Plane:                    getEnv("OPENCTEM_PLANE", PlaneAll),
@@ -2167,7 +2125,7 @@ func (c *Config) validateBasic() error {
 		os.Getenv(httpsec.EnvAllowPrivate), os.Getenv(httpsec.EnvAllowPrivateCIDRs)); err != nil {
 		return err
 	}
-	if err := httpsec.ValidateFeedProxy(os.Getenv(httpsec.EnvFeedProxy), os.Getenv(httpsec.EnvFeedNoProxy)); err != nil {
+	if err := httpsec.ValidateEnvRoutes(os.Getenv); err != nil {
 		return err
 	}
 	// The opened ranges are reachable by every organization's integrations.
@@ -2834,6 +2792,8 @@ const smtpMoved = "unset it; the platform SMTP server is set in the admin consol
 // ctMoved: the CT sources are the platform sensor's settings now.
 const ctMoved = "unset it; the platform makes no CT request, its platform sensors query CT (sensor settings SENSOR_CT_CRTSH_URL, SENSOR_CT_CERTSPOTTER_URL, SENSOR_CT_CERTSPOTTER_KEY)"
 
+const entraMoved = "unset it; there is no platform-wide Entra ID sign-in: add a Microsoft Entra ID identity provider to each organization in the admin console (Organizations, the organization, Sign-in)"
+
 // removedEnv lists settings that were removed without a replacement
 // variable. Startup refuses to run while one is set, saying what to do
 // instead, so an operator never believes a removed setting still applies.
@@ -2880,6 +2840,17 @@ var removedEnv = []struct{ Name, Instead string }{
 	{"SENSOR_LATEST_VERSION", sensorLineMoved},
 	{"SENSOR_MIN_VERSION", sensorLineMoved},
 	{"SENSOR_SDK_LATEST_VERSION", sensorLineMoved},
+	// The platform-wide Entra ID sign-in was removed: each organization's
+	// identity providers are configured in the admin console.
+	{"SSO_ENTRA_ENABLED", entraMoved},
+	{"SSO_ENTRA_CLIENT_ID", entraMoved},
+	{"SSO_ENTRA_CLIENT_SECRET", entraMoved},
+	{"SSO_ENTRA_TENANT_ID", entraMoved},
+	{"SSO_ENTRA_ALLOWED_DOMAINS", entraMoved},
+	{"SSO_ENTRA_DEFAULT_ROLE", entraMoved},
+	{"SSO_ENTRA_AUTO_PROVISION", entraMoved},
+	{"SSO_ENTRA_DISPLAY_NAME", entraMoved},
+	{"SSO_ENTRA_ALLOWED_TENANTS", entraMoved},
 	{"SENSOR_SDK_MIN_VERSION", "unset it; the SDK release is informational, sensor compatibility is the protocol and capabilities; SDK releases with a security advisory are listed in versions.yaml sdk.advisories"},
 }
 

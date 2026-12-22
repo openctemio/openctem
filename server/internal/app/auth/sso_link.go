@@ -456,7 +456,7 @@ func (s *SSOService) ListSSOLinks(ctx context.Context, userID string) (*SSOLinks
 	return out, nil
 }
 
-// organizationLinkRows is t's OIDC providers with the account's identity at
+// organizationLinkRows is t's OIDC providers (SAML is skipped) with the account's identity at
 // each; none when the account is not an active member of t.
 func (s *SSOService) organizationLinkRows(ctx context.Context, userID string, t *tenantdom.Tenant,
 	idents []*useridentity.Identity, hasPassword bool, matched map[shared.ID]bool) []SSOLinkOrganization {
@@ -470,6 +470,10 @@ func (s *SSOService) organizationLinkRows(ctx context.Context, userID string, t 
 	}
 	rows := make([]SSOLinkOrganization, 0, len(providers))
 	for _, p := range providers {
+		// Linking is OIDC-only: a SAML identity binds on its first SAML sign-in.
+		if p.Provider == SAMLProviderName {
+			continue
+		}
 		row := SSOLinkOrganization{OrgSlug: t.Slug(), OrgName: t.Name(), Provider: p.Provider, DisplayName: p.DisplayName}
 		dir := s.providerDirectory(ctx, t, p)
 		for _, ident := range idents {
@@ -495,12 +499,6 @@ func linkedIdentityView(ident *useridentity.Identity, hasPassword bool) *SSOLink
 // of an organization's provider as listed by GetProvidersForTenant.
 func (s *SSOService) providerDirectory(ctx context.Context, t *tenantdom.Tenant, p SSOProviderInfo) string {
 	prov := identityproviderdom.Provider(p.Provider)
-	if strings.HasPrefix(p.ID, "env:") {
-		if rp := s.envProvider(t.Slug(), prov); rp != nil {
-			return rp.tenantIdentifier
-		}
-		return ""
-	}
 	ip, err := s.ipRepo.GetByTenantAndProvider(ctx, t.ID().String(), prov)
 	if err != nil {
 		return ""

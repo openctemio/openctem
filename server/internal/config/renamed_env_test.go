@@ -86,3 +86,22 @@ func TestLoad_RefusesRemovedJiraWebhookSecret(t *testing.T) {
 		t.Fatalf("want JIRA_WEBHOOK_SECRET refused with the per-organization remedy, got %v", err)
 	}
 }
+
+// The platform-wide Entra ID sign-in was removed: an organization signs in
+// only through identity providers configured for it in the console. Startup
+// refuses any of its variables, even empty, so an operator does not believe
+// it still applies.
+func TestLoad_RefusesRemovedEntraFallback(t *testing.T) {
+	for _, name := range []string{"SSO_ENTRA_ENABLED", "SSO_ENTRA_CLIENT_ID", "SSO_ENTRA_CLIENT_SECRET",
+		"SSO_ENTRA_TENANT_ID", "SSO_ENTRA_ALLOWED_DOMAINS", "SSO_ENTRA_DEFAULT_ROLE",
+		"SSO_ENTRA_AUTO_PROVISION", "SSO_ENTRA_DISPLAY_NAME", "SSO_ENTRA_ALLOWED_TENANTS"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "")
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), name+" (removed:") ||
+				!strings.Contains(err.Error(), "Microsoft Entra ID identity provider") {
+				t.Fatalf("want %s refused with the console remedy, got %v", name, err)
+			}
+		})
+	}
+}

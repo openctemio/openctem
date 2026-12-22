@@ -95,6 +95,12 @@ type Pairing struct {
 	Status   PairingStatus
 	TenantID *shared.ID
 	CodeHash string
+	// OrgHintTenantID is the organization a default-mode request is for
+	// (the sensor's join hint, or the installation's only organization):
+	// only it can look the request up by its code. nil: no organization
+	// (a re-pair is then bound by its target sensor; anything else matches
+	// no organization).
+	OrgHintTenantID *shared.ID
 
 	PublicKey     []byte
 	Thumbprint    string
@@ -216,7 +222,9 @@ type PairingApprovalResult struct {
 // rows that may have no tenant yet (the sensor plane); they are called only
 // by the pairing service.
 type PairingRepository interface {
-	CountOpenUnscoped(ctx context.Context, now time.Time) (int, error)
+	// CountOpenUnscoped counts open default-mode requests for one
+	// organization (orgHint), or those for no organization (nil).
+	CountOpenUnscoped(ctx context.Context, orgHint *shared.ID, now time.Time) (int, error)
 	CreateForward(ctx context.Context, p *Pairing) error
 	// AttachToExpectationUnscoped fills an open expectation whose code hash
 	// matches with the sensor's key and nonces; false when none matches.

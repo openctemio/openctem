@@ -38,7 +38,8 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
-const { ScopeSettingsForm, effectiveApprovalsFor } = await import('../scope-settings-form')
+const { ScopeSettingsForm, effectiveApprovalsFor, wideningIsGated } =
+  await import('../scope-settings-form')
 
 const wrap = (ui: ReactNode) =>
   render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>)
@@ -68,27 +69,29 @@ describe('ScopeSettingsForm', () => {
     wrap(<ScopeSettingsForm settings={settings} />)
     expect(screen.getByText('Shared sensors need proof')).toBeInTheDocument()
     expect(screen.getByText('Always on')).toBeInTheDocument()
-    // The switches are auto-join, confirm-adds-to-scope, and under Advanced
-    // the review gate, the opt-in proof for CI scopes and the hold on
-    // provider shared addresses, on by default (none of them widens what may
-    // be scanned); nothing else toggles.
+    // Found assets holds auto-join, confirm-adds-to-scope, the review gate
+    // and the hold on provider shared addresses (on by default); Advanced
+    // holds the opt-in proof for CI scopes. None of them widens what may be
+    // scanned; nothing else toggles.
     let switches = screen.getAllByRole('switch')
-    expect(switches).toHaveLength(2)
+    expect(switches).toHaveLength(4)
     expect(switches[0]).toHaveAccessibleName('Add discovered names automatically')
     expect(switches[1]).toHaveAccessibleName('Confirming an asset adds it to scope')
     expect(switches[1]).toBeChecked()
-    const advanced = screen.getByRole('button', { name: 'Advanced, 3 options' })
+    expect(switches[2]).toHaveAccessibleName('Review discovered assets first')
+    expect(switches[2]).not.toBeChecked()
+    expect(switches[3]).toHaveAccessibleName('Hold shared provider addresses until answered')
+    expect(switches[3]).toBeChecked()
+    expect(screen.getByRole('heading', { name: 'Found assets' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Limits' })).toBeInTheDocument()
+    const advanced = screen.getByRole('button', { name: 'Advanced, 1 option' })
     expect(advanced).toHaveAttribute('aria-expanded', 'false')
     await user.click(advanced)
     expect(advanced).toHaveAttribute('aria-expanded', 'true')
     switches = screen.getAllByRole('switch')
     expect(switches).toHaveLength(5)
-    expect(switches[2]).toHaveAccessibleName('Review discovered assets first')
-    expect(switches[2]).not.toBeChecked()
-    expect(switches[3]).toHaveAccessibleName('Require proof for CI scopes')
-    expect(switches[3]).not.toBeChecked()
-    expect(switches[4]).toHaveAccessibleName('Hold shared provider addresses until answered')
-    expect(switches[4]).toBeChecked()
+    expect(switches[4]).toHaveAccessibleName('Require proof for CI scopes')
+    expect(switches[4]).not.toBeChecked()
     expect(screen.queryByText(/disable scope|turn scope off/i)).not.toBeInTheDocument()
   })
 
@@ -332,6 +335,39 @@ describe('ScopeSettingsForm', () => {
     wrap(<ScopeSettingsForm settings={settings} />)
     expect(screen.queryByRole('button', { name: /Save changes/ })).not.toBeInTheDocument()
     for (const sw of screen.getAllByRole('switch')) expect(sw).toBeDisabled()
+  })
+
+  it('never shows a chosen approval count that guards nothing', () => {
+    // Scan approval Off: widening applies at once, whatever count is stored.
+    wrap(
+      <ScopeSettingsForm
+        settings={
+          {
+            ...settings,
+            widening_approvals: 2,
+            effective_widening_approvals: 0,
+            approval_policy: { scan_approval: 'off', entries_need_approval: false },
+          } as unknown as typeof settings
+        }
+      />
+    )
+    expect(screen.queryByRole('combobox', { name: 'Approvals for widening' })).toBeNull()
+    expect(screen.queryByText('Two approvers')).toBeNull()
+    expect(screen.getByText('None: changes apply at once')).toBeInTheDocument()
+    expect(screen.getByText('Applies at once')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Change in Scan approval' })).toHaveAttribute(
+      'href',
+      '/settings/scanning/scan-approval'
+    )
+  })
+
+  it('offers the approval count only under Strict scan approval', () => {
+    expect(wideningIsGated({ scan_approval: 'strict' })).toBe(true)
+    expect(wideningIsGated({ scan_approval: 'on' })).toBe(false)
+    expect(wideningIsGated({ scan_approval: 'off', entries_need_approval: false })).toBe(false)
+    expect(wideningIsGated({ scan_approval: 'off', entries_need_approval: true })).toBe(true)
+    // An older server without the policy: keep the control.
+    expect(wideningIsGated(undefined)).toBe(true)
   })
 
   it('computes the approvals hint the way the server does', () => {

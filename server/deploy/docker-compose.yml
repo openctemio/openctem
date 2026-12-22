@@ -70,10 +70,11 @@ services:
     ports:
       - "${GATEWAY_BIND:-0.0.0.0}:${GATEWAY_HTTPS_PORT:-443}:443"
       # The platform console's site (OPENCTEM_ADMIN_SITE=port); it answers only
-      # OPENCTEM_ADMIN_ALLOWED_CIDRS (private networks by default).
-      # OPENCTEM_ADMIN_BIND puts it on one interface only (a private or VPN
-      # address): a published port is not filtered by the host firewall.
-      - "${OPENCTEM_ADMIN_BIND:-${GATEWAY_BIND:-0.0.0.0}}:${OPENCTEM_ADMIN_PORT:-8443}:${OPENCTEM_ADMIN_PORT:-8443}"
+      # OPENCTEM_ADMIN_ALLOWED_CIDRS (private networks by default). Published
+      # on loopback by default (reach it with an SSH tunnel);
+      # OPENCTEM_ADMIN_BIND puts it on one other interface (a private or VPN
+      # IPv4 address): a published port is not filtered by the host firewall.
+      - "${OPENCTEM_ADMIN_BIND:-127.0.0.1}:${OPENCTEM_ADMIN_PORT:-8443}:${OPENCTEM_ADMIN_PORT:-8443}"
     environment:
       OPENCTEM_HOSTNAME: ${OPENCTEM_HOSTNAME:?OPENCTEM_HOSTNAME is required (DNS name or IP clients use)}
       OPENCTEM_TLS_MODE: ${OPENCTEM_TLS_MODE:-internal}
@@ -92,6 +93,12 @@ services:
       # equal to it (both are published on this host).
       GATEWAY_HTTPS_PORT: ${GATEWAY_HTTPS_PORT:-443}
       OPENCTEM_ADMIN_ALLOWED_CIDRS: ${OPENCTEM_ADMIN_ALLOWED_CIDRS:-}
+      # Where the console port is published (above): on loopback the host
+      # itself (an SSH tunnel) may use the console; any other direct peer on
+      # the stack network is refused unless it is a trusted proxy.
+      OPENCTEM_ADMIN_BIND: ${OPENCTEM_ADMIN_BIND:-127.0.0.1}
+      GATEWAY_BIND: ${GATEWAY_BIND:-0.0.0.0}
+      OPENCTEM_ADMIN_RELAY_DENY: ${OPENCTEM_ADMIN_RELAY_DENY:-auto}
     volumes:
       # A directory, not single files: editors replace a file's inode on save
       # and a single-file bind mount keeps showing the old content.
@@ -344,6 +351,10 @@ services:
       # gateway's console site (empty = private networks).
       ADMIN_LISTEN_ADDR: ${OPENCTEM_NET_PREFIX:-172.30.80}.12:8081
       ADMIN_ALLOWED_CIDRS: ${OPENCTEM_ADMIN_ALLOWED_CIDRS:-}
+      # Console requests from the stack network come only through the trusted
+      # gateway, web and console services (SERVER_TRUSTED_PROXIES); any other
+      # service of the stack is refused.
+      ADMIN_DENY_PEER_CIDRS: ${OPENCTEM_NET_PREFIX:-172.30.80}.0/24
       # The console's public origin (setup.sh writes it from the console
       # address): its WebAuthn relying party. Empty it defaults to APP_URL's
       # origin, and registering a security key in the console then fails with
@@ -384,6 +395,8 @@ services:
       VULNFEED_MIRRORS: ${VULNFEED_MIRRORS:-}
       VULNFEED_BUNDLE_DIR: ${VULNFEED_BUNDLE_DIR:-}
       VULNFEED_ROOT_KEY_ID: ${VULNFEED_ROOT_KEY_ID:-}
+      OPENCTEM_EGRESS_PROXY: ${OPENCTEM_EGRESS_PROXY:-}
+      OPENCTEM_EGRESS_NO_PROXY: ${OPENCTEM_EGRESS_NO_PROXY:-}
       OPENCTEM_HTTPSEC_FEED_PROXY: ${OPENCTEM_HTTPSEC_FEED_PROXY:-}
       OPENCTEM_HTTPSEC_FEED_NO_PROXY: ${OPENCTEM_HTTPSEC_FEED_NO_PROXY:-}
       OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS: ${OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS:-}

@@ -2,7 +2,8 @@
 # or host): https://<OPENCTEM_HOSTNAME>:<OPENCTEM_ADMIN_PORT> or
 # https://<OPENCTEM_ADMIN_HOST>, set by the entrypoint as
 # OPENCTEM_ADMIN_ADDRESS. Only clients in OPENCTEM_ADMIN_ALLOWED_CIDRS (default
-# private networks) get past the gate; everyone else gets 403. Every request
+# private networks) get past the gate, and never through a relay that is not a
+# trusted proxy; everyone else gets 403. Every request
 # goes to the console service (OPENCTEM_CONSOLE_UPSTREAM, its own app at the
 # root of this site), which serves only the console's pages and its API proxy
 # to the API's console listener. The main site has no console
@@ -38,6 +39,38 @@
 		?Referrer-Policy same-origin
 		Strict-Transport-Security "max-age=31536000"
 		defer
+	}
+
+	# A direct peer on the gateway's own networks is a relay (Docker's port
+	# proxy, the bridge gateway, a proxy or another service of the stack), so
+	# its private address says nothing about the client: refused unless it is
+	# a trusted proxy, or the host itself while the console port is published
+	# on loopback only (OPENCTEM_ADMIN_HOST_PEERS). The entrypoint derives the
+	# lists (admin_peer_policy). remote_ip is the TCP peer on purpose.
+	@relayed {
+		remote_ip {$OPENCTEM_ADMIN_RELAY_DENY:255.255.255.255/32}
+		not remote_ip {$OPENCTEM_ADMIN_TRUSTED_PEERS:255.255.255.255/32}
+		not remote_ip {$OPENCTEM_ADMIN_HOST_PEERS:255.255.255.255/32}
+	}
+	handle @relayed {
+		respond "The platform console sees a relay address, not yours: list your proxy in OPENCTEM_TRUSTED_PROXIES, or publish the console on 127.0.0.1 and use an SSH tunnel." 403
+	}
+
+	# A request forwarded by a proxy that is not a trusted proxy: the proxy's
+	# address stands for every client behind it, so the allow-list below
+	# cannot judge it.
+	@forwarded_untrusted {
+		not remote_ip {$OPENCTEM_ADMIN_TRUSTED_PEERS:255.255.255.255/32}
+		not {
+			header !X-Forwarded-For
+			header !Forwarded
+			header !X-Real-Ip
+			header !Cf-Connecting-Ip
+			header !True-Client-Ip
+		}
+	}
+	handle @forwarded_untrusted {
+		respond "The platform console does not accept requests forwarded by an untrusted proxy: list your proxy in OPENCTEM_TRUSTED_PROXIES." 403
 	}
 
 	# Private networks only by default: the console is not part of the

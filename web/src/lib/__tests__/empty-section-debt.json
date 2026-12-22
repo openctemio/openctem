@@ -141,6 +141,5 @@
   "features/vulnerabilities/components/epss-trend.tsx": 1,
   "features/vulnerabilities/components/list/vulnerabilities-list.tsx": 1,
   "features/vulnerabilities/components/page/summary-timeline.tsx": 1,
-  "features/web-surface/components/endpoint-sheet.tsx": 2,
   "features/workflows/components/automation-inspector.tsx": 1
 }

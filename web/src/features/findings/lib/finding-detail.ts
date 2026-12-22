@@ -43,7 +43,14 @@ import { findingSourceLabel } from './source-labels'
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 
 /** Sources whose findings come from people, not scanners. */
-export const HUMAN_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team', 'manual'])
+export const HUMAN_SOURCES = new Set([
+  'pentest',
+  'bug_bounty',
+  'red_team',
+  'audit',
+  'incident',
+  'manual',
+])
 
 /**
  * Sources whose status, severity and assignee another module manages (a

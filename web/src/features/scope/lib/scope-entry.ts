@@ -347,7 +347,7 @@ export function authorizedByText(
 ): string {
   const tr: CoversT = t ?? ((_k, fallback, v) => fill(fallback, v))
   const trust = e.origin === 'ci_trust' ? e.managed_by?.[0]?.trust_name : undefined
-  if (trust) return tr('scope.authorizedBy.ciTrust', 'CI trust {name}', { name: trust })
+  if (trust) return tr('scope.authorizedBy.ciTrust', 'CI trust {name}', { name: plainName(trust) })
   switch (e.authorization_source) {
     case 'program':
       return tr('scope.authorizedBy.program', 'A bug bounty program')
@@ -358,4 +358,17 @@ export function authorizedByText(
     default:
       return tr('scope.authorizedBy.ownership', 'Our organization owns it')
   }
+}
+
+/** A CI trust still manages the entry (it changes through the trust). */
+export function ciTrustManaged(e: { origin?: string; managed_by?: unknown[] }): boolean {
+  return e.origin === 'ci_trust' && (e.managed_by?.length ?? 0) > 0
+}
+
+/**
+ * A name from data shown as plain words: a " · " between its parts (as some
+ * stored names carry) reads as a comma.
+ */
+export function plainName(name: string): string {
+  return name.replace(/\s*[\u00b7\u2022]\s*/g, ', ')
 }

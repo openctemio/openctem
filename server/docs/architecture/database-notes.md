@@ -117,9 +117,15 @@ Provider is detected from asset identifier patterns:
 
 Valid values (constraint `chk_findings_source`): `sast`, `dast`, `sca`,
 `secret`, `iac`, `container`, `cspm`, `easm`, `va`, `rasp`, `waf`, `siem`,
-`manual`, `pentest`, `bug_bounty`, `red_team`, `external`, `threat_intel`,
-`vendor`, `sarif`, `api`, and the legacy alias `sca_tool`. `source` is the
-**technique**, not the channel (see [ADR-004](decisions/004-finding-provenance.md)).
+`manual`, `pentest`, `bug_bounty`, `red_team`, `audit`, `incident`,
+`external`, `threat_intel`, `vendor`, `sarif`, and the legacy alias `sca_tool`.
+`source` is the **technique**, not the channel (see
+[ADR-004](decisions/004-finding-provenance.md)).
+
+A person owns the findings of `manual`, `pentest`, `bug_bounty`, `red_team`,
+`audit` and `incident` (`FindingSource.IsPersonOwned`,
+`vulnerability.PersonOwnedSourcesSQL`): no scan, coverage claim, source
+retirement, suppression rule or VEX statement closes them.
 
 ---
 
@@ -216,6 +222,22 @@ Migration `remediation_campaigns_hold_tasks` (docs/architecture/remediation-camp
   writes the audit rows, task and finding timeline entries and owner notices, and returns how many campaigns it
   reported. Idempotent. Not called by Go: the migration runs it, the contract step runs it once more and drops both
   functions.
+
+## Emerging-threat alert queue functions
+
+Migration `threat_alert_reconcile`; see [emerging-threat-alerts.md](emerging-threat-alerts.md#keeping-alerts-current).
+
+- `threat_alert_queue_from_finding_insert()` and `threat_alert_queue_from_finding_update()` - statement trigger
+  functions over the findings transition tables (`trg_findings_threat_alert_queue_insert`, `AFTER INSERT`;
+  `trg_findings_threat_alert_queue`, `AFTER UPDATE`, rows whose status changed): queue the organization's alert of
+  the finding's CVE, and on an update also the alerts that hold the finding, in `threat_alert_queue` (one
+  `INSERT ... ON CONFLICT DO NOTHING` per statement, keys in order). Go: the planner dequeues them
+  (`ThreatAlertRepository.Dequeue`).
+- `threat_alert_queue_for_asset()` - trigger function (`trg_assets_threat_alert_queue`, `AFTER UPDATE OF status`
+  when it changes; `trg_assets_threat_alert_queue_delete`, `BEFORE DELETE`, while the alert's asset rows still
+  exist): queues the alerts that hold the asset.
+- `threat_alert_tenant_state.reconciled_at` - when the planner last queued every open alert of the organization
+  (`ThreatAlertRepository.ReconcileDue`, every six hours).
 
 ## Best Practices
 

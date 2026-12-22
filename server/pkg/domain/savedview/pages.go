@@ -118,9 +118,7 @@ var pages = []Page{
 
 	// Scoping and business context.
 	page("/scope", permission.ScopeRead),
-	page("/scope/domain-proof", permission.ScopeRead),
 	page("/scope/letters", permission.ScopeRead),
-	page("/scope/networks", permission.ScopeRead),
 	page("/programs", permission.ProgramsRead),
 	page("/business-services", permission.BusinessServicesRead),
 	page("/business-units", permission.AssetsRead),
@@ -280,11 +278,14 @@ var PagesWithoutViews = map[string]string{
 	"/programs/new":               noViewsEditor,
 	"/pentest/findings/new":       noViewsEditor,
 
-	"/assets/attention/context":           noViewsPreset,
-	"/assets/attention/decide-monitoring": noViewsPreset,
-	"/assets/attention/no-owner":          noViewsPreset,
-	"/assets/attention/unscanned":         noViewsPreset,
-	"/assets/attention/validate-primary":  noViewsPreset,
+	"/assets/attention/context":             noViewsPreset,
+	"/assets/attention/decide-monitoring":   noViewsPreset,
+	"/assets/attention/missing-details":     noViewsPreset,
+	"/assets/attention/missing-link":        noViewsPreset,
+	"/assets/attention/owner-not-confirmed": noViewsPreset,
+	"/assets/attention/no-owner":            noViewsPreset,
+	"/assets/attention/unscanned":           noViewsPreset,
+	"/assets/attention/validate-primary":    noViewsPreset,
 
 	"/account":               noViewsAccount,
 	"/account/organizations": noViewsAccount,

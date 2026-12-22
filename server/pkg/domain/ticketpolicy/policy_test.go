@@ -12,6 +12,10 @@ func TestEvaluate(t *testing.T) {
 	def := Default()
 	off := Policy{MinSeverity: vulnerability.SeverityInfo}
 	strict := Policy{MinSeverity: vulnerability.SeverityCritical, MinPriorityClass: "P0"}
+	triaged := def
+	triaged.CreateFromStatus = vulnerability.FindingStatusConfirmed
+	fixing := def
+	fixing.CreateFromStatus = vulnerability.FindingStatusInProgress
 	cases := []struct {
 		name   string
 		p      Policy
@@ -34,6 +38,22 @@ func TestEvaluate(t *testing.T) {
 		// A held finding waits until it is checked, whatever it would pass on.
 		{"held critical waits", def, Signals{Severity: "critical", InKEV: true, Open: true, Held: true}, false, VerdictHeld},
 		{"held and closed is not ticketed", def, Signals{Severity: "critical", Open: false, Held: true}, false, "not_open"},
+		// Create from a later status: a finding that passes waits until it
+		// gets there; one below the thresholds stays below_threshold.
+		{"default creates from new", def, Signals{Severity: "high", Open: true, Status: "new"}, true, "severity"},
+		{"default ignores a missing status", def, Signals{Severity: "high", Open: true}, true, "severity"},
+		{"default passes a pentest draft (as today)", def, Signals{Severity: "high", Open: true, Status: "draft"}, true, "severity"},
+		{"triage first: new waits", triaged, Signals{Severity: "high", Open: true, Status: "new"}, false, ReasonWaitingStatus},
+		{"triage first: confirmed passes", triaged, Signals{Severity: "high", Open: true, Status: "confirmed"}, true, "severity"},
+		{"triage first: in progress is past it", triaged, Signals{Severity: "high", Open: true, Status: "in_progress"}, true, "severity"},
+		{"triage first: fix applied is past it", triaged, Signals{Severity: "high", Open: true, Status: "fix_applied"}, true, "severity"},
+		{"triage first: a draft waits", triaged, Signals{Severity: "high", Open: true, Status: "draft"}, false, ReasonWaitingStatus},
+		{"triage first: KEV waits too", triaged, Signals{Severity: "low", InKEV: true, Open: true, Status: "new"}, false, ReasonWaitingStatus},
+		{"triage first: below stays below", triaged, Signals{Severity: "info", Open: true, Status: "new"}, false, ReasonBelowThreshold},
+		{"triage first: closed is not ticketed", triaged, Signals{Severity: "high", Open: false, Status: "resolved"}, false, "not_open"},
+		{"triage first: held waits on the hold", triaged, Signals{Severity: "high", Open: true, Held: true, Status: "new"}, false, VerdictHeld},
+		{"in progress: confirmed waits", fixing, Signals{Severity: "critical", Open: true, Status: "confirmed"}, false, ReasonWaitingStatus},
+		{"in progress: in progress passes", fixing, Signals{Severity: "critical", Open: true, Status: "In_Progress"}, true, "severity"},
 	}
 	for _, c := range cases {
 		v := c.p.Evaluate(c.s)
@@ -51,7 +71,9 @@ func TestValidate(t *testing.T) {
 		}
 	}
 	bad := []Policy{{MinSeverity: ""}, {MinSeverity: "none"}, {MinSeverity: "high", MinPriorityClass: "P4"},
-		{MinSeverity: "high", DailyCap: -1}, {MinSeverity: "high", DailyCap: MaxDailyCap + 1}}
+		{MinSeverity: "high", DailyCap: -1}, {MinSeverity: "high", DailyCap: MaxDailyCap + 1},
+		{MinSeverity: "high", CreateFromStatus: "triaged"}, {MinSeverity: "high", CreateFromStatus: "fix_applied"},
+		{MinSeverity: "high", CreateFromStatus: "resolved"}, {MinSeverity: "high", CreateFromStatus: "draft"}}
 	for _, p := range bad {
 		if err := p.Validate(); !errors.Is(err, shared.ErrValidation) {
 			t.Errorf("%+v: want validation error, got %v", p, err)
@@ -59,6 +81,15 @@ func TestValidate(t *testing.T) {
 	}
 	if n := (Policy{MinSeverity: " HIGH ", MinPriorityClass: " p1 "}).Normalize(); n.MinSeverity != "high" || n.MinPriorityClass != "P1" {
 		t.Errorf("normalize: %+v", n)
+	}
+	if n := (Policy{MinSeverity: "high"}).Normalize(); n.CreateFromStatus != vulnerability.FindingStatusNew {
+		t.Errorf("empty create_from_status must read as new: %+v", n)
+	}
+	if n := (Policy{MinSeverity: "high", CreateFromStatus: " Confirmed "}).Normalize(); n.CreateFromStatus != vulnerability.FindingStatusConfirmed || n.Validate() != nil {
+		t.Errorf("normalize create_from_status: %+v", n)
+	}
+	if Default().CreateFromStatus != vulnerability.FindingStatusNew {
+		t.Error("the default must create as soon as found")
 	}
 }
 
@@ -74,5 +105,24 @@ func TestAllowedLists(t *testing.T) {
 	}
 	if got := (Policy{}).AllowedClasses(); got != nil {
 		t.Errorf("none: %v", got)
+	}
+}
+
+func TestAllowedStatusesAndHoldFor(t *testing.T) {
+	if got := Default().AllowedStatuses(); got != nil {
+		t.Errorf("new: %v", got)
+	}
+	p := Policy{MinSeverity: "high", CreateFromStatus: vulnerability.FindingStatusConfirmed}
+	if got := p.AllowedStatuses(); len(got) != 3 || got[0] != "confirmed" || got[2] != "fix_applied" {
+		t.Errorf("confirmed: %v", got)
+	}
+	if r, d := p.HoldFor(Verdict{Reason: ReasonWaitingStatus}); r != ReasonWaitingStatus || d != "confirmed" {
+		t.Errorf("waiting hold: %s %s", r, d)
+	}
+	if r, d := p.HoldFor(Verdict{Reason: ReasonBelowThreshold}); r != ReasonBelowThreshold || d != ReasonBelowThreshold {
+		t.Errorf("below hold: %s %s", r, d)
+	}
+	if r, d := p.HoldFor(Verdict{Reason: VerdictHeld}); r != ReasonBelowThreshold || d != VerdictHeld {
+		t.Errorf("held hold: %s %s", r, d)
 	}
 }

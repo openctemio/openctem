@@ -1561,6 +1561,16 @@ and the lead role):
 | observer | everything in the campaign | nothing |
 | client | the campaign, its team, the findings **published** to them and its **delivered** reports | nothing |
 
+Organization admins see every campaign of their organization, but act on a
+campaign through their campaign role: an admin who is a client, observer or
+tester on the team is treated as one. An admin who is not on the team keeps
+an organization override for finding changes (the role and ownership rules
+are not applied; each such change is in the audit log with
+`admin_override`). The campaign lock (completed, canceled, archived) applies
+to everyone, admins included; only the campaign lead changes the phase, which
+is also how a lock is lifted (an admin adds themselves as lead first, which
+the team audit records).
+
 A finding is published to the client once a reviewer or the lead confirms
 it, and stays published when it later moves on (in progress, fixed, retested,
 closed as a false positive or accepted). A draft, a finding in review, and a
@@ -1578,7 +1588,15 @@ hidden from a client (they include unpublished work). A client gets no other
 campaign-wide read: no exports, no campaign attachments and no
 report-writing (MCP) tools. Of the reports, a client lists, reads and
 downloads the delivered ones only (stored snapshots, without their
-generation options; downloads audited), never generates one on the fly. Every surface that lists or reads pentest
+generation options; downloads audited), never generates one on the fly.
+Each stored report records the findings it contains, and delivery is refused
+(409) unless every one of them is published to the client at that moment; a
+report delivered before reports recorded their findings is shown to a client
+only when its options asked for published statuses only (no
+`include_unpublished`, no draft, in review, false positive, duplicate or
+accepted in `statuses`). Of the retests, a client sees each result and its
+date, never the testers' notes, evidence or identity, and never retest
+evidence files. Every surface that lists or reads pentest
 findings (campaign list, the pentest findings list, the generic findings
 list and groups, single-finding reads, retests, evidence) applies the same
 rule in SQL or in `ResolveCampaignRoleForFinding`. A client does not read
@@ -3076,7 +3094,7 @@ accountable for it (`service_owner_id`, the creator), and never signs in.
 | One organization | trigger on `tenant_members`: a service account is a member of its own organization only |
 | Never owner, administrator or full data | trigger on `tenant_members` (label) and on `user_roles` (owner, admin, any full-data role); the role grant guard refuses the same (`ErrServiceAccountRoleCeiling`); a team carrying a full-data role refuses it as it refuses an external member; turning on `has_full_data_access` for a role a service account holds, directly or through a team, is refused (`UpdateRole` and a `BEFORE UPDATE OF has_full_data_access` trigger on `roles`) |
 | Starts with nothing | created with no role: roles come from the role APIs (grant ceiling) and teams; data scope from teams |
-| Acts through keys | keys are minted for it with `POST /api/v1/service-accounts/{id}/api-keys` (`user_id` = the account); each scope must be held by the person minting it, and at request time a key carries only the scopes the account still holds, within its data scope; keys are read-only on the REST API, and no key reaches `/api/v1/service-accounts` |
+| Acts through keys | keys are minted for it with `POST /api/v1/service-accounts/{id}/api-keys` (`user_id` = the account); each scope must be held by the person minting it, and at request time a key carries only the scopes the account still holds, within its data scope; keys are read-only on the REST API, except an import-only key (`access: "import"`, owner or administrator only), which reaches only the finding upload and its result (`api-keys.md`, "Import-only keys"); no key reaches `/api/v1/service-accounts` |
 | Keys outlive their minter? No | the active keys a person minted for service accounts are revoked (audited, `revoked_by` = the acting administrator) when that person is offboarded or leaves, is suspended, is demoted from administrator or owner to member or viewer, or loses `service_accounts:manage` because a custom role was removed from them (and no other role or team gives it back); the demotion revoke commits in the same transaction as the role change, so a failed revoke refuses the change; the access report lists the keys first (`service_account_keys`) and the offboarding result and the audit event count them (`revoked_service_account_keys`) |
 | Removal | `DELETE /api/v1/service-accounts/{id}` removes the account with its roles, team memberships and keys at once |
 

@@ -62,16 +62,11 @@ describe('shell notices', () => {
 
 describe('globals.css page width rules', () => {
   const css = readFileSync(path.join(web, 'src/app/globals.css'), 'utf8')
-  it('sizes a declared page and the notice frame of a page root that holds it', () => {
-    for (const [width, token] of [
-      ['form', '--page-form'],
-      ['wide', '--page-wide'],
-      ['prose', '--page-prose'],
-    ]) {
-      expect(css).toContain(
-        `[data-page-width='${width}'],\n  [data-page-root]:has([data-page-width='${width}']) [data-slot='page-notice-frame'] {\n    max-width: var(${token});`
-      )
-    }
+  it('keeps one page frame: no declared width caps or centres the page', () => {
+    // Every page shares the main area's two edges (owner 2026-12-20: pages
+    // were out of step, a settings page centred beside a full-width one).
+    expect(css).not.toMatch(/\[data-page-width=[^\]]*\][^{]*\{[^}]*(max-width|margin-inline)/)
+    expect(css).not.toMatch(/page-notice-frame'\][^{]*\{[^}]*(max-width|margin-inline)/)
   })
 
   it('stands a settings heading beside its rows only in a form page', () => {
@@ -87,6 +82,13 @@ describe('no page sets its own width', () => {
         (m) => `${file}: ${m[0]}`
       )
     )
+    expect(offenders).toEqual([])
+  })
+
+  it('no block takes a page width token by hand (the page frame belongs to the shell)', () => {
+    const offenders = sources
+      .filter(({ text }) => /\bmax-w-page-(form|wide|prose)\b/.test(text))
+      .map((s) => s.file)
     expect(offenders).toEqual([])
   })
 

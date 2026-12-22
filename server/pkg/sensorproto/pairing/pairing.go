@@ -134,6 +134,12 @@ type StartRequest struct {
 	// (an organization enrollment token, a sensor of the token's
 	// organization). Sent only with an organization token.
 	EnrollmentScope string `json:"enrollment_scope,omitempty"`
+	// Organization is the slug of the organization a start without a
+	// code is for (from the console's join hint). Only that organization
+	// can then enter the code the platform returns. On an installation
+	// with several organizations a start without a code, token, re-pair
+	// target or organization is refused. Never with EnrollmentToken.
+	Organization string `json:"organization,omitempty"`
 }
 
 // EnrollmentScopeOrganization marks an organization enrollment token.

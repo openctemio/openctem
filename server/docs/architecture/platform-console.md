@@ -233,7 +233,8 @@ How each applies without a restart:
 
 The same four settings in every installer (Compose and `setup.sh`, the Helm
 chart, the Ansible kit): mode (`port` | `host` | `off`), host name, port
-(default 8443) and client networks (private by default). Host mode is the
+(default 8443) and client networks (private by default). Compose adds where
+the console port is published (`OPENCTEM_ADMIN_BIND`, loopback by default). Host mode is the
 recommended production setup. Details: [Docker deployment](../deployment/docker.md#platform-console).
 
 ## Sign-in, elevation and break-glass flow
@@ -276,6 +277,14 @@ and token exchange), cannot join an organization (409
 `ACCOUNT_CANNOT_JOIN_ORGANIZATION`) and cannot approve a four-eyes request.
 Other administrators may also be members on the main site (one identity);
 only break-glass accounts are console-only.
+
+A new administrator gets a new, dedicated account by default. For a person
+whose only e-mail already has an account, a super admin can instead promote
+that account: the account must have two-step sign-in on and accept with its
+own sign-in and a fresh code, its first console enrolment also asks that
+code, and each of its console sign-ins is announced. It can never be a
+break-glass account. Design and threat model:
+[admin-promotion.md](admin-promotion.md).
 
 ## Security controls
 
@@ -352,8 +361,14 @@ only break-glass accounts are console-only.
   `alert=admin_roster_change`.
 - Four-eyes approvals (see the section below): the actions that hand over or
   loosen control of the platform need a second super admin.
-- Network: private client networks by default at the gateway and the API;
-  optional `OPENCTEM_ADMIN_BIND` to publish the console port on one interface.
+- Network: private client networks by default at the gateway and the API.
+  The Compose console port binds to loopback by default (`OPENCTEM_ADMIN_BIND`
+  to publish it on one private or VPN address). A peer on the deployment's own
+  networks counts only as a trusted proxy: the gateway refuses direct peers on
+  its own Docker networks (`OPENCTEM_ADMIN_RELAY_DENY`, except the host itself
+  with a loopback publish) and requests forwarded by an untrusted proxy; the API
+  refuses console requests from peers in `ADMIN_DENY_PEER_CIDRS` that are not
+  trusted proxies.
 
 ## Four-eyes approvals
 

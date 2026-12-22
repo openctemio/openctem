@@ -275,8 +275,8 @@ type AttributionGate interface {
 	// the highest ceiling.
 	TierExceeded(ctx context.Context, tenantID shared.ID, targets []string, tier scopedom.Tier) (map[string]*scopedom.RuleRef, error)
 	// UncoveredTargets returns the targets naming an internet host or
-	// address that no scope authority of the tenant covers (no scope
-	// target, root-domain seed or verified domain at or above them).
+	// address that no active scope entry of the tenant covers (only
+	// entries authorize).
 	UncoveredTargets(ctx context.Context, tenantID shared.ID, targets []string) ([]string, error)
 }
 

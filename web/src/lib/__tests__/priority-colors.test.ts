@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isPriorityClass,
+  scoreBand,
   PRIORITY_BOX_CLASS,
   PRIORITY_CHART_COLORS,
   PRIORITY_DOT_CLASS,
@@ -55,5 +56,31 @@ describe('other scales share the one set of tokens', () => {
         /red-|orange-|yellow-|amber-|blue-|sev-|prio-|signal/
       )
     }
+  })
+})
+
+describe('scoreBand', () => {
+  it.each([
+    [0, 'P3'],
+    [1.9, 'P3'],
+    [2, 'P2'],
+    [2.9, 'P2'],
+    [3, 'P1'],
+    [3.9, 'P1'],
+    [4, 'P0'],
+    [5, 'P0'],
+  ])('a %s of 5 is %s', (value, band) => {
+    expect(scoreBand(value)).toBe(band)
+  })
+
+  it('scales to another maximum (the 15-point total)', () => {
+    expect(scoreBand(12, 15)).toBe('P0')
+    expect(scoreBand(9, 15)).toBe('P1')
+    expect(scoreBand(6, 15)).toBe('P2')
+    expect(scoreBand(5.9, 15)).toBe('P3')
+  })
+
+  it('a zero maximum is the lowest band', () => {
+    expect(scoreBand(3, 0)).toBe('P3')
   })
 })

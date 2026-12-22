@@ -49,7 +49,9 @@ func FitToProject(kind ObjectKind, s Spec, meta ProjectMeta) (Spec, []Issue) {
 func requiredSuggestions(kind ObjectKind, s Spec, meta ProjectMeta) []Row {
 	need := map[string]bool{}
 	for _, f := range meta.Fields {
-		if f.Required && !f.HasDefault && !alwaysSent[f.ID] && f.ID != "summary" { //nolint:goconst // the tracker's field id, as in Validate
+		// The summary is proposed too: without a row the title is sent, and
+		// a visible row says so.
+		if f.Required && !f.HasDefault && !alwaysSent[f.ID] {
 			need[f.ID] = true
 		}
 	}
@@ -78,13 +80,21 @@ type hint struct {
 
 //nolint:gochecknoglobals,goconst // static table of words and attribute paths
 var hints = []hint{
+	{[]string{"finding source", "source kind", "nguon phat hien", "loai nguon", "source", "nguon"}, []targetShape{shapeOption}, attrSourceKind},
+	{[]string{"environment", "target environment", "env", "moi truong", "moi truong muc tieu"}, []targetShape{shapeOption}, attrEnvironment},
+	{[]string{"affected system", "system", "systems", "application", "he thong", "he thong bi anh huong", "ung dung"}, []targetShape{shapeOptions, shapeOption}, attrAssetSystems},
+	{[]string{"link", "openctem link", "finding link", "lien ket", "duong dan phat hien"}, []targetShape{shapeText}, "finding.url"},
+	{[]string{"remediation", "fix", "solution", "recommendation", "khac phuc", "giai phap", "khuyen nghi"}, []targetShape{shapeText}, "finding.fix_guidance"},
+	{[]string{"references", "reference", "tham khao", "tai lieu tham khao"}, []targetShape{shapeText, shapeLabels}, "finding.cve_ids"},
+	{[]string{"affected assets", "affected asset", "tai san bi anh huong"}, []targetShape{shapeText}, "finding.asset_name"},
+	{[]string{"description", "mo ta"}, []targetShape{shapeText}, "finding.description"},
 	{[]string{"cvss"}, []targetShape{shapeNumber}, "finding.cvss_score"},
 	{[]string{"epss"}, []targetShape{shapeNumber}, "finding.epss_score"},
 	{[]string{"cve"}, []targetShape{shapeLabels, shapeText}, "finding.cve_ids"},
 	{[]string{"cwe"}, []targetShape{shapeLabels, shapeText}, "finding.cwe_ids"},
 	{[]string{"severity", "muc do", "muc do nghiem trong"}, []targetShape{shapeOption, shapeText}, "finding.severity"},
 	{[]string{"priority", "uu tien", "muc uu tien", "do uu tien"}, []targetShape{shapeOption}, "finding.severity"},
-	{[]string{"location", "path", "url", "endpoint", "vi tri", "duong dan"}, []targetShape{shapeText}, "finding.location"},
+	{[]string{"location", "location finding", "path", "url", "endpoint", "vi tri", "duong dan"}, []targetShape{shapeText}, "finding.location"},
 	{[]string{"source", "nguon", "tool", "scanner", "cong cu"}, []targetShape{shapeOption}, "finding.source"},
 	{[]string{"source", "nguon"}, []targetShape{shapeText}, "finding.source"},
 	{[]string{"tool", "scanner", "cong cu"}, []targetShape{shapeText}, "finding.tool"},
@@ -111,15 +121,20 @@ func SuggestRows(kind ObjectKind, s Spec, meta ProjectMeta) []Row {
 		used[r.Target.FieldID] = true
 		ids[r.ID] = true
 	}
+	level := s.Minimization
+	if level.rank() == 0 {
+		level = MinSummary
+	}
 	var out []Row
 	for _, f := range meta.Fields {
 		if used[f.ID] || alwaysSent[f.ID] {
 			continue
 		}
-		r, ok := suggestFor(kind, f)
+		sug, ok := Suggest(kind, f, level)
 		if !ok {
 			continue
 		}
+		r := sug.Row
 		r.ID = uniqueRowID("suggest-"+f.ID, ids)
 		ids[r.ID] = true
 		out = append(out, r)
@@ -128,62 +143,19 @@ func SuggestRows(kind ObjectKind, s Spec, meta ProjectMeta) []Row {
 	return out
 }
 
-func suggestFor(kind ObjectKind, f FieldMeta) (Row, bool) {
-	name := normalizeWords(f.Name)
-	shape := shapeOf(f.Schema)
-	for _, h := range hints {
-		if !hasShape(h.shapes, shape) || !matchesAny(name, h.words) {
-			continue
-		}
-		a, ok := LookupAttr(kind, h.attr)
-		if !ok {
-			continue
-		}
-		r := Row{Source: Source{Kind: SourceAttr, Attr: a.Path}, Target: Target{FieldID: f.ID, Name: f.Name, Schema: f.Schema},
-			Direction: DirOut, Sync: SyncAlways}
-		switch shape {
-		case shapeLabels:
-			if a.Type != TypeList {
-				continue
-			}
-			r.Transform = Transform{Kind: TransformList}
-		case shapeText:
-			if a.Type == TypeUser || a.Type == TypeTable {
-				continue
-			}
-			if a.Type == TypeList {
-				r.Transform = Transform{Kind: TransformJoin, Separator: ", "}
-			}
-		case shapeNumber:
-			if a.Type != TypeNumber {
-				continue
-			}
-		case shapeDate:
-			if a.Type != TypeDate {
-				continue
-			}
-			r.Transform = Transform{Kind: TransformDate}
-		case shapeUser:
-			if a.Type != TypeUser {
-				continue
-			}
-			r.Transform = Transform{Kind: TransformUser}
-			r.Sync = SyncCreate
-		case shapeOption:
-			if a.Type != TypeEnum {
-				continue
-			}
-			tr, ok := buildValueMap(a, f.AllowedValues)
-			if !ok {
-				continue
-			}
-			r.Transform = tr
-		default:
-			continue
-		}
-		return r, true
+// templateAllowed reports whether every path of a template is allowed at
+// the data level.
+func templateAllowed(kind ObjectKind, src string, level Minimization) bool {
+	tpl, err := ParseTemplate(kind, src)
+	if err != nil {
+		return false
 	}
-	return Row{}, false
+	for _, p := range tpl.Paths() {
+		if a, ok := LookupAttr(kind, p); !ok || !level.Allows(a.Tier) {
+			return false
+		}
+	}
+	return true
 }
 
 // Words naming each value of the enum attributes a suggestion maps to option
@@ -229,8 +201,13 @@ const (
 )
 
 func enumWords(a Attribute) map[string][]string {
-	if a.Path == "finding.source" {
+	switch a.Path {
+	case "finding.source":
 		return sourceWords
+	case attrSourceKind:
+		return sourceKindWords
+	case attrEnvironment:
+		return envWords
 	}
 	return levelWords
 }
@@ -271,7 +248,7 @@ func buildValueMap(a Attribute, options []AllowedValue) (Transform, bool) {
 		switch {
 		case hasOther:
 			tr.Default = other
-		case a.Path != "finding.source":
+		case isLevelEnum(a):
 			for _, l := range defaultOrder {
 				if o, ok := m[l]; ok {
 					tr.Default = o
@@ -308,15 +285,6 @@ func bestValue(option string, words map[string][]string, inEnum map[string]bool)
 func hasShape(shapes []targetShape, s targetShape) bool {
 	for _, x := range shapes {
 		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
-func matchesAny(name string, words []string) bool {
-	for _, w := range words {
-		if matchesPhrase(name, w) {
 			return true
 		}
 	}

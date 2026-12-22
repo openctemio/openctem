@@ -206,8 +206,15 @@ func run() int {
 	if httpsec.AllowPrivate() {
 		log.Warn("outbound requests may reach every private network range (" + httpsec.EnvAllowPrivate + "=1, development only)")
 	}
-	if host := httpsec.FeedProxyHost(); host != "" {
-		log.Info("platform feeds go through the feed proxy ("+httpsec.EnvFeedProxy+")", "proxy", host)
+	if r := httpsec.EnvironmentRoutes(); r != nil {
+		var routed []string
+		for _, v := range r.Views() {
+			if v.Proxy != "" {
+				routed = append(routed, string(v.Class)+"="+v.Proxy)
+			}
+		}
+		log.Info("outbound requests go through a proxy from the server environment until the console setting is saved",
+			"routes", strings.Join(routed, ","))
 	}
 	if cidrs := httpsec.AllowedPrivateCIDRs(); len(cidrs) > 0 {
 		log.Warn("outbound requests may reach these private ranges for every tenant ("+httpsec.EnvAllowPrivateCIDRs+")",

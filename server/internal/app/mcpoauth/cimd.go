@@ -79,7 +79,7 @@ type HTTPMetadataFetcher struct {
 
 // NewHTTPMetadataFetcher builds the production fetcher.
 func NewHTTPMetadataFetcher() *HTTPMetadataFetcher {
-	c := httpsec.SafeHTTPClient(cimdTimeout)
+	c := httpsec.SafeHTTPClient(cimdTimeout, httpsec.ForClass(httpsec.ClassIdentity))
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &HTTPMetadataFetcher{client: c, now: time.Now}
 }
