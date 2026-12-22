@@ -96,7 +96,7 @@ func scopedFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, cond string
 	all := t.TypedSettings()
 	policy := all.EmergingThreats.Effective()
 	var passing []string
-	for _, s := range []string{pkgSevCritical, "high", "medium", "low", "none", ""} {
+	for _, s := range []string{pkgSevCritical, pkgSevHigh, pkgSevMedium, pkgSevLow, "none", ""} {
 		if all.VulnMatching.SeverityPasses(s) {
 			passing = append(passing, s)
 		}
