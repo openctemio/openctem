@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -290,7 +292,13 @@ func TestWorkMail_Due_DB(t *testing.T) {
 	}
 	due := func() (kinds []string) {
 		t.Helper()
-		if _, err := f.repo.EnqueueDue(ctx, time.Now().UTC()); err != nil {
+		if _, err := f.repo.EnqueueDueSoon(ctx, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		// What the SLA pass does with the breaches it announces.
+		if err := f.repo.db.Transaction(ctx, func(tx *sql.Tx) error {
+			return f.repo.EnqueueOverdueTx(ctx, tx, f.org.String(), []string{f.finding.String(), f.finding2.String()})
+		}); err != nil {
 			t.Fatal(err)
 		}
 		_, e, _ := f.take(f.lan, time.Now().UTC().Add(6*time.Minute))
@@ -346,4 +354,53 @@ func TestWorkMail_Due_DB(t *testing.T) {
 	set(f.finding2, "-1 hour", "assigned_to = NULL")
 	f.exec(`INSERT INTO finding_group_assignments (tenant_id, finding_id, group_id) VALUES ($1, $2, $3)`, f.org.String(), f.finding2.String(), f.team.String())
 	one("assigned to the team", "overdue")
+
+	// Who cannot or does not want to get e-mail is left out before anything is
+	// written about them.
+	stop(f.finding2)
+	set(f.finding2, "2 days", "")
+	for name, q := range map[string][2]string{
+		"switched off":   {`INSERT INTO notification_preferences (tenant_id, user_id, work_email) VALUES ($1, $2, false)`, `UPDATE notification_preferences SET work_email = true WHERE tenant_id = $1 AND user_id = $2`},
+		"suspended":      {`UPDATE tenant_members SET status = 'suspended' WHERE tenant_id = $1 AND user_id = $2`, `UPDATE tenant_members SET status = 'active' WHERE tenant_id = $1 AND user_id = $2`},
+		"access expired": {`UPDATE tenant_members SET expires_at = now() - interval '1 hour' WHERE tenant_id = $1 AND user_id = $2`, `UPDATE tenant_members SET expires_at = NULL WHERE tenant_id = $1 AND user_id = $2`},
+	} {
+		f.exec(`UPDATE findings SET sla_started_at = clock_timestamp() WHERE id = $1`, f.finding2.String())
+		f.exec(q[0], f.org.String(), f.lan.String())
+		one(name, "")
+		f.exec(q[1], f.org.String(), f.lan.String())
+	}
+	one("can get e-mail again", "due_soon")
+}
+
+// The deadline search runs every ten minutes over every organization: it reads
+// the range of the SLA index that is due soon, never all findings.
+func TestWorkMail_DueSoonReadsTheDeadlineIndex_DB(t *testing.T) {
+	f := newWMFixture(t)
+	ctx := context.Background()
+	var plan strings.Builder
+	if err := f.repo.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `EXPLAIN `+dueSoonSQL, time.Now().UTC(), dueWindowDays)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var l string
+			if err := rows.Scan(&l); err != nil {
+				return err
+			}
+			plan.WriteString(l + "\n")
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := plan.String()
+	i := strings.Index(got, "idx_findings_sla_breach_due")
+	if i < 0 || !strings.Contains(got[i:], "Index Cond: ((sla_deadline >") {
+		t.Fatalf("the search does not read a range of idx_findings_sla_breach_due:\n%s", got)
+	}
 }

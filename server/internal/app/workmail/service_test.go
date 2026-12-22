@@ -61,7 +61,10 @@ func (f *fakeStore) Switch(context.Context, shared.ID, bool, shared.ID) (bool, e
 }
 func (f *fakeStore) DismissNotice(context.Context, shared.ID, shared.ID) error { return nil }
 
-func (f *fakeStore) EnqueueDue(context.Context, time.Time) (int64, error) { f.dueRuns++; return 0, nil }
+func (f *fakeStore) EnqueueDueSoon(context.Context, time.Time) (int64, error) {
+	f.dueRuns++
+	return 0, nil
+}
 
 // Deadlines are read every 10 minutes, not on every run.
 func TestRun_ReadsDeadlinesEveryTenMinutes(t *testing.T) {

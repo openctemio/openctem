@@ -1094,6 +1094,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// pass updated sla_status but notified no one).
 		slaEscalation.SetWarningPublisher(sla.NewWarningOutboxAdapter(svc.Outbox))
 	}
+	if svc != nil && svc.WorkMail != nil {
+		slaEscalation.SetOverdueMail(repos.WorkMail)
+	}
 	w.ControllerManager.Register(slaEscalation)
 
 	// Asset risk score freshness: drain the rescore queue that database

@@ -398,4 +398,8 @@ web_endpoints
 web_path_discovery_runs
 web_snapshots
 web_watches
+work_email_due_sent
+work_email_queue
+work_email_sends
+work_email_settings
 work_item_subscriptions

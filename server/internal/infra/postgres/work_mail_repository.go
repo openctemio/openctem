@@ -303,30 +303,43 @@ func (r *WorkMailRepository) DismissNotice(ctx context.Context, tenantID, by sha
 	return nil
 }
 
-// dueWindowDays is how long before the deadline a person hears, and how far
-// back a missed run still catches up (older events are not e-mailed).
+// dueWindowDays is how long before the deadline a person hears.
 const dueWindowDays = 3
 
-// EnqueueDue queues, for the organizations with work e-mail on, the open
-// findings whose deadline came within dueWindowDays or passed, to the assignee
-// or the members of the assigned team. The marker keeps it to once per person,
-// kind and SLA clock. A finding that crossed the line before the organization
-// turned it on, that is held, or whose fix is already claimed is left out.
-func (r *WorkMailRepository) EnqueueDue(ctx context.Context, now time.Time) (int64, error) {
-	res, err := r.db.ExecContext(ctx, `
-		WITH due AS (
-			SELECT f.tenant_id, f.id, f.severity, f.assigned_to,
-			       CASE WHEN f.sla_deadline <= $1 THEN 'overdue' ELSE 'due_soon' END AS kind,
+// dueSoonSQL picks the open findings whose deadline is within the window ($2
+// days), in the organizations with work e-mail on; a finding that entered the
+// window before the organization turned it on is left out. It runs every ten
+// minutes over every organization, so it repeats the conditions of
+// idx_findings_sla_breach_due and reads only that range of the index: a
+// breach is never announced before the deadline.
+var dueSoonSQL = `
+			SELECT f.tenant_id, f.id, f.severity, f.assigned_to, 'due_soon' AS kind,
 			       COALESCE(f.sla_started_at, f.created_at) AS clock
-			FROM work_email_settings s
-			JOIN findings f ON f.tenant_id = s.tenant_id
-			WHERE s.enabled_at IS NOT NULL
-			  AND f.sla_deadline > $1::timestamptz - make_interval(days => $2)
+			FROM findings f
+			JOIN work_email_settings s ON s.tenant_id = f.tenant_id AND s.enabled_at IS NOT NULL
+			WHERE f.sla_deadline > $1::timestamptz
 			  AND f.sla_deadline <= $1::timestamptz + make_interval(days => $2)
-			  AND CASE WHEN f.sla_deadline <= $1 THEN f.sla_deadline ELSE f.sla_deadline - make_interval(days => $2) END >= s.enabled_at
-			  AND NOT f.branch_only
-			  AND f.status <> 'fix_applied' AND `+vulnerability.OpenStatusSQL("f.status")+`
-			  AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			  AND f.sla_deadline >= s.enabled_at + make_interval(days => $2)
+			  AND f.sla_breach_notified_at IS NULL AND f.sla_deadline IS NOT NULL AND NOT f.branch_only
+			  AND f.status <> 'fix_applied' AND ` + vulnerability.OpenStatusSQL("f.status") + `
+			  AND ` + vulnerability.NotHeldSQL("f.verification_state")
+
+// overdueSQL is the findings of $1, in organization $2, whose breach was just announced.
+var overdueSQL = `
+			SELECT f.tenant_id, f.id, f.severity, f.assigned_to, 'overdue' AS kind,
+			       COALESCE(f.sla_started_at, f.created_at) AS clock
+			FROM findings f
+			JOIN work_email_settings s ON s.tenant_id = f.tenant_id AND f.sla_deadline >= s.enabled_at
+			WHERE f.id = ANY($1::uuid[]) AND f.tenant_id = $2 AND f.sla_deadline <= now() AND NOT f.branch_only
+			  AND f.status <> 'fix_applied' AND ` + vulnerability.OpenStatusSQL("f.status") + `
+			  AND ` + vulnerability.NotHeldSQL("f.verification_state")
+
+// queueDeadlinesSQL queues the findings of due for the assignee or the members
+// of the assigned team who can get e-mail now: active, with an address, and
+// not switched off. The marker keeps it to once per person, kind and SLA clock.
+func queueDeadlinesSQL(due string) string {
+	return `
+		WITH due AS (` + due + `
 		), who AS (
 			SELECT d.*, d.assigned_to AS user_id FROM due d WHERE d.assigned_to IS NOT NULL
 			UNION
@@ -338,15 +351,35 @@ func (r *WorkMailRepository) EnqueueDue(ctx context.Context, now time.Time) (int
 			INSERT INTO work_email_due_sent (tenant_id, finding_id, user_id, kind, clock)
 			SELECT w.tenant_id, w.id, w.user_id, w.kind, w.clock FROM who w
 			JOIN tenant_members m ON m.tenant_id = w.tenant_id AND m.user_id = w.user_id AND m.status = 'active'
+			  AND (m.expires_at IS NULL OR m.expires_at > now())
+			JOIN users u ON u.id = m.user_id AND u.status = 'active' AND u.email <> ''
+			LEFT JOIN notification_preferences np ON np.tenant_id = m.tenant_id AND np.user_id = m.user_id
+			WHERE COALESCE(np.work_email, true)
 			ON CONFLICT DO NOTHING
 			RETURNING tenant_id, finding_id, user_id, kind
 		)
 		INSERT INTO work_email_queue (tenant_id, user_id, kind, item_kind, item_id, notification_type, severity)
 		SELECT n.tenant_id, n.user_id, n.kind, 'finding', n.finding_id, 'sla_breach', d.severity
 		FROM fresh n JOIN due d ON d.id = n.finding_id
-		ON CONFLICT (tenant_id, user_id, kind, item_id) WHERE done_at IS NULL DO NOTHING`, now, dueWindowDays)
+		ON CONFLICT (tenant_id, user_id, kind, item_id) WHERE done_at IS NULL DO NOTHING`
+}
+
+// EnqueueDueSoon queues the findings that are due within dueWindowDays. One
+// that is held, or whose fix is already claimed, is left out.
+func (r *WorkMailRepository) EnqueueDueSoon(ctx context.Context, now time.Time) (int64, error) {
+	res, err := r.db.ExecContext(ctx, queueDeadlinesSQL(dueSoonSQL), now, dueWindowDays)
 	if err != nil {
 		return 0, fmt.Errorf("queue deadlines for work e-mail: %w", err)
 	}
 	return res.RowsAffected()
+}
+
+// EnqueueOverdueTx queues findings of an organization whose SLA breach is being announced in tx,
+// so nothing has to search for them. A breach from before the organization
+// turned work e-mail on is left out.
+func (r *WorkMailRepository) EnqueueOverdueTx(ctx context.Context, tx *sql.Tx, tenantID string, findingIDs []string) error {
+	if _, err := tx.ExecContext(ctx, queueDeadlinesSQL(overdueSQL), pq.Array(findingIDs), tenantID); err != nil {
+		return fmt.Errorf("queue overdue findings for work e-mail: %w", err)
+	}
+	return nil
 }

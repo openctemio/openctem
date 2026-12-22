@@ -123,9 +123,10 @@ type Store interface {
 	// scope) now, and those the person already read about since the event.
 	Quiet(ctx context.Context, p Person, entries []Entry) (map[shared.ID]bool, error)
 	Prune(ctx context.Context, before time.Time) (int64, error)
-	// EnqueueDue queues the findings that became due within 3 days, or overdue,
-	// since each organization turned e-mail on: once per person and SLA clock.
-	EnqueueDue(ctx context.Context, now time.Time) (int64, error)
+	// EnqueueDueSoon queues the findings that are due within 3 days, for the
+	// organizations with e-mail on: once per person and SLA clock. The SLA
+	// pass queues the overdue ones as it announces each breach.
+	EnqueueDueSoon(ctx context.Context, now time.Time) (int64, error)
 	ReadSettings(ctx context.Context, tenantID shared.ID) (Settings, error)
 	// Switch turns it on (from now) or off and answers whether that
 	// changed anything; either way the notice is done.
@@ -231,7 +232,7 @@ func (s *Service) Tell(ctx context.Context, ev Event) {
 func (s *Service) Run(ctx context.Context, limit int) (int, error) {
 	if now := s.now(); !now.Before(s.nextDue) {
 		s.nextDue = now.Add(dueEvery)
-		if _, err := s.store.EnqueueDue(ctx, now); err != nil {
+		if _, err := s.store.EnqueueDueSoon(ctx, now); err != nil {
 			return 0, err
 		}
 	}

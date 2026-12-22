@@ -35,12 +35,20 @@ mail server refused 3 times is given up.
 1. The services that change findings and tasks call `workmail.Service.Tell`, which writes ids to
    `work_email_queue`. One waiting row per person, kind and item. Telling is best effort: it never
    fails the change itself.
-2. Every 10 minutes `EnqueueDue` reads the findings that came within 3 days of their deadline or
-   passed it, and marks each in `work_email_due_sent`, once per person and SLA clock. Findings that
-   are held, only on a branch, already marked as fixed or have no running deadline are left out.
-3. The `work-email` controller runs every minute. It takes a person's turn with a row in
+2. Every 10 minutes `EnqueueDueSoon` reads the findings that came within 3 days of their deadline.
+   It reads that range of `idx_findings_sla_breach_due`, not all findings.
+3. The SLA pass (`sla-escalation`, every 15 minutes) queues the overdue ones in the transaction that
+   announces the breach, so nothing searches for them. An overdue email can therefore come up to 15
+   minutes after the deadline, and a finding that was overdue before someone got it brings only the
+   email about the assignment. Each organization is queued behind its own savepoint with a short lock
+   wait: when that fails, only this email is lost (the log names the organization) and the breach is
+   announced all the same.
+4. Both steps mark each finding in `work_email_due_sent`, once per person and SLA clock. They leave
+   out people who cannot get email now (not active, no address, switched off) and findings that are
+   held, only on a branch, already marked as fixed or without a running deadline.
+5. The `work-email` controller runs every minute. It takes a person's turn with a row in
    `work_email_sends` under a lock, so several workers never send twice, checks each item and sends.
-4. Rows are deleted 7 days after they are done.
+6. Rows are deleted 7 days after they are done.
 
 ## Data
 
