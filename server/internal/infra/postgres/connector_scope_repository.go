@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,9 +33,10 @@ const (
 	// staleScopeParts is how long the parts of a pull that was never
 	// applied are kept.
 	staleScopeParts = 7 * 24 * time.Hour
-	// listedScopeEntries is how many entries of each kind a list row
-	// carries.
-	listedScopeEntries = 20
+	// listedScopeEntriesSQL is how many entries of each kind a list row
+	// carries, as the text of the query's array slices (a constant, so the
+	// statement stays constant text).
+	listedScopeEntriesSQL = "20"
 )
 
 // StagePart keeps one part of a pull until all of them arrived. The same
@@ -233,9 +235,9 @@ func (r *ConnectorScopeRepository) List(ctx context.Context, tenantID, integrati
 		return nil, 0, fmt.Errorf("count scope objects: %w", err)
 	}
 	args = append(args, f.Limit, f.Offset)
-	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`SELECT %s, ranges[1:%d], names[1:%d] FROM connector_scope_objects WHERE %s
+	rows, err := r.db.QueryContext(ctx, `SELECT `+scopeObjectColumns+`, ranges[1:`+listedScopeEntriesSQL+`], names[1:`+listedScopeEntriesSQL+`] FROM connector_scope_objects WHERE `+cond+`
 		ORDER BY gone_at IS NOT NULL, array_position(ARRAY['scan','asset_list','repository','scan_zone'], kind), lower(name), id
-		LIMIT $%d OFFSET $%d`, scopeObjectColumns, listedScopeEntries, listedScopeEntries, cond, len(args)-1, len(args)), args...)
+		LIMIT $`+strconv.Itoa(len(args)-1)+` OFFSET $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list scope objects: %w", err)
 	}
