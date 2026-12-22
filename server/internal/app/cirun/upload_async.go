@@ -586,7 +586,7 @@ func addOutput(t, o *ingest.Output) {
 	t.CVEsCreated += o.CVEsCreated
 	t.CVEsUpdated += o.CVEsUpdated
 	t.Errors = append(t.Errors, o.Errors...)
-	if k := o.KeptPackages; k.Total > 0 {
+	if k := o.KeptPackages; k.Note != "" {
 		t.KeptPackages.Total += k.Total
 		t.KeptPackages.Note = k.Note
 		room := max(0, maxKeptPackages-len(t.KeptPackages.PURLs))

@@ -94,7 +94,7 @@ func withSecretsPayload(payload json.RawMessage, set *secretref.Set) (json.RawMe
 		if set == nil {
 			return payload, nil // not an object: nothing to remove
 		}
-		return nil, fmt.Errorf("command payload: %w", err)
+		return nil, jobFault(fmt.Errorf("command payload: %w", err))
 	}
 	found := false
 	for k := range fields {

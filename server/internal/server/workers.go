@@ -451,7 +451,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// The OpenCTEM gate as a GitHub check run or GitLab commit status, and
 		// the pull or merge request comment (RFC-077).
 		if repos.SCMApp != nil {
-			job := newCIDecorationJob(deps, repos, svc, log)
+			job := newCIDecorationJob(deps.Config, repos, svc, log)
 			if svc.Outbox != nil {
 				job.SetNotifier(svc.Outbox)
 			}
@@ -994,6 +994,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		))
 	}
 
+	// Domain registrations that end soon or have ended: hourly, from stored data.
+	w.ControllerManager.Register(controller.NewDomainExpiryController(
+		svc.DomainExpiry, repos.Tenant, svc.Module, log))
+
 	// Passive lookalike-domain checks (RFC-083): hourly, bounded batches.
 	if svc.EASMLookalikes != nil {
 		w.ControllerManager.Register(controller.NewEASMLookalikeController(svc.EASMLookalikes, svc.Module, 0))
@@ -1143,7 +1147,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// the code host the way the decoration does.
 		if repos.CIRun != nil && repos.SCMApp != nil {
 			if ciSvc := newCIRunService(deps.Config, repos, svc, log); ciSvc != nil {
-				ciSvc.SetHeadChecker(newCIDecorationJob(deps, repos, svc, log))
+				ciSvc.SetHeadChecker(newCIDecorationJob(deps.Config, repos, svc, log))
 				handlers[durablejob.KindCIRejudge] = jobs.CIRejudgeHandler(ciSvc)
 			}
 		}
@@ -1826,13 +1830,13 @@ func softwareChangeSink(svc *Services) assettechapp.SoftwareChangeSink {
 
 // newCIDecorationJob builds the job that posts CI verdicts to the code host;
 // the re-judge uses its head check.
-func newCIDecorationJob(deps *WorkerDeps, repos *Repositories, svc *Services, log *logger.Logger) *cirunapp.DecorationJob {
+func newCIDecorationJob(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) *cirunapp.DecorationJob {
 	var poster cirunapp.GitHubPoster
-	if app := newGitHubApp(deps.Config, log); app != nil {
+	if app := newGitHubApp(cfg, log); app != nil {
 		poster = app
 	}
-	job := cirunapp.NewDecorationJob(repos.CIRun, repos.SCMApp, poster, deps.Config.SMTP.BaseURL, log)
-	gl := scmappsvc.NewService(repos.SCMApp, nil, deps.Config.Auth.JWTSecret, nil, log)
+	job := cirunapp.NewDecorationJob(repos.CIRun, repos.SCMApp, poster, cfg.SMTP.BaseURL, log)
+	gl := scmappsvc.NewService(repos.SCMApp, nil, cfg.Auth.JWTSecret, nil, log)
 	gl.SetGitLab(repos.SCMApp, svc.Encryptor, scmappsvc.DefaultGitLabFactory)
 	job.SetGitLab(gl)
 	return job

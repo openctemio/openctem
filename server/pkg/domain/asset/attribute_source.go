@@ -205,6 +205,9 @@ const (
 	// ObservationReplay: the same observation time as the stored record;
 	// ignored (a replayed report, or two values that cannot be ordered).
 	ObservationReplay ObservationVerdict = "replay"
+	// ObservationCannotLower: a lower exposure from a source that may not
+	// lower it (exposure_floor.go); the source's stored evidence is kept.
+	ObservationCannotLower ObservationVerdict = "cannot_lower"
 )
 
 // Accepted reports whether the verdict writes the record.
@@ -231,6 +234,8 @@ func ClassifyObservation(stored *AttributeObservation, in AttributeObservation, 
 		return ObservationOutOfOrder
 	case in.ObservedAt.Equal(stored.ObservedAt):
 		return ObservationReplay
+	case WeakerExposureClaim(*stored, in):
+		return ObservationCannotLower
 	case in.Value != stored.Value:
 		return ObservationChanged
 	case in.ObservedAt.Sub(stored.ObservedAt) >= refresh:
@@ -250,6 +255,9 @@ const (
 	CandidateOutranked CandidateStatus = "outranked" // trusted, fresh, lost on rank or recency
 	CandidateStale     CandidateStatus = "stale"     // not re-seen within its kind's TTL
 	CandidateUntrusted CandidateStatus = "untrusted" // the kind is not trusted for the attribute
+	// CandidateCannotLower: the source states a lower exposure and only a
+	// person or an inventory source may lower it (exposure_floor.go).
+	CandidateCannotLower CandidateStatus = "cannot_lower"
 )
 
 // Candidate is one source's value with its standing.
@@ -296,6 +304,13 @@ func ResolveFrom(attr TrackedAttribute, obs []AttributeObservation, p Reconcilia
 			res.Candidates = append(res.Candidates, Candidate{o, CandidateStale})
 		default:
 			eligible = append(eligible, o)
+		}
+	}
+	if attr == AttrExposure {
+		var refused []AttributeObservation
+		eligible, refused = applyExposureFloor(eligible, current)
+		for _, o := range refused {
+			res.Candidates = append(res.Candidates, Candidate{o, CandidateCannotLower})
 		}
 	}
 	sort.SliceStable(eligible, func(i, j int) bool {

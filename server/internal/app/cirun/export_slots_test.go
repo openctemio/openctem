@@ -42,7 +42,7 @@ func (r *slotRepo) RecordRunCoverageGap(context.Context, shared.ID, shared.ID) e
 // failSecond ingests the first report and fails the second.
 type failSecond struct{ calls int }
 
-func (f *failSecond) IngestForCIRun(context.Context, shared.ID, shared.ID, string, *ctis.Report) (*ingest.Output, error) {
+func (f *failSecond) IngestForCIRun(context.Context, shared.ID, shared.ID, string, *ctis.Report, bool) (*ingest.Output, error) {
 	f.calls++
 	if f.calls == 2 {
 		return nil, errors.New("database down")

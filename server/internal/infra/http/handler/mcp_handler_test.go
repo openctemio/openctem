@@ -909,7 +909,7 @@ func TestMCP_PromptsGet_ExecSummary(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
 	h.SetAuditService(auditapp.NewAuditService(repo, logger.NewNop()))
 	body := `{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"exec_summary","arguments":{"campaign_id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
-	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:campaigns:read"}, body)
+	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:campaigns:read", "pentest:findings:read"}, body)
 	if resp.Error != nil {
 		t.Fatalf("prompts/get errored: %+v", resp.Error)
 	}
@@ -1252,10 +1252,10 @@ func TestMCP_ScopeNotice(t *testing.T) {
 	}
 	for _, c := range cases {
 		for _, tool := range tools {
+			if tool == "list_assets" && !slices.Contains(c.scopes, "assets:read") {
+				continue // the tool is not offered to this connection
+			}
 			t.Run(c.name+"/"+tool, func(t *testing.T) {
-				if tool == "list_assets" && !slices.Contains(c.scopes, "assets:read") {
-					t.Skip("tool needs assets:read")
-				}
 				h := NewMCPHandler(&fakeFindingReader{}, nil, nil, nil, nil, fakeTotalAssets{total: c.visible, org: c.org}, nil, logger.NewNop())
 				h.SetFullDataRoles(fakeRoles{full: c.role})
 				resp := doRPCAs(t, h, c.provider, c.fullData, c.scopes,

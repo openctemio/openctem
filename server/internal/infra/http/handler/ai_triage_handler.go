@@ -110,6 +110,8 @@ type TriageResultResponse struct {
 	// ai_policy_restricted, provider_rate_limited, ...); the web UI
 	// translates it. Raw internal error text is never returned.
 	ErrorCode string `json:"error_code,omitempty"`
+	// LLMModel is the model that was asked.
+	LLMModel string `json:"llm_model,omitempty"`
 }
 
 // =============================================================================
@@ -419,6 +421,7 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		Summary:                 r.Summary,
 		CreatedAt:               r.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		ErrorCode:               r.ErrorCode,
+		LLMModel:                r.LLMModel,
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")

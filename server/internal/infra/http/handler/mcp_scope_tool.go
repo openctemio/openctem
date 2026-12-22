@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/brand"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -79,6 +80,7 @@ func (h *MCPHandler) buildScopeTool() mcpTool {
 			`"program_id":{"type":"string","format":"uuid","description":"bug-bounty program the work is for, when the target is covered by a program rule"}` +
 			`},"required":["target"]}`),
 		RequiredPerm: string(permission.ScopeRead),
+		Module:       moduledom.ModuleScopeConfig, // as POST /scope/check
 		call:         h.toolCheckScope,
 	}
 }

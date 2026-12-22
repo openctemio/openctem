@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/http"
 	"testing"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 func TestFatalListenerError(t *testing.T) {
@@ -23,7 +25,7 @@ func TestFatalListenerError(t *testing.T) {
 func TestFatalListenerError_BusyPort(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Skip("no loopback listener")
+		testneed.Skipf(t, "no loopback listener")
 	}
 	defer ln.Close()
 	srv := &http.Server{Addr: ln.Addr().String()}

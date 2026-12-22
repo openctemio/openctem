@@ -38,6 +38,9 @@ type JobResult struct {
 	FindingsSkipped int    `json:"findings_skipped"`
 	CVEsCreated     int    `json:"cves_created"`
 	CVEsUpdated     int    `json:"cves_updated"`
+	// PackagesNotRecorded and PackagesNote: see Output.
+	PackagesNotRecorded int    `json:"packages_not_recorded,omitempty"`
+	PackagesNote        string `json:"packages_note,omitempty"`
 }
 
 // ingester is the slice of *Service the job processor needs (kept small so the
@@ -229,6 +232,9 @@ func (p *JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byte,
 		FindingsSkipped: output.FindingsSkipped,
 		CVEsCreated:     output.CVEsCreated,
 		CVEsUpdated:     output.CVEsUpdated,
+
+		PackagesNotRecorded: output.PackagesNotRecorded,
+		PackagesNote:        output.PackagesNote,
 	}
 	return json.Marshal(result)
 }

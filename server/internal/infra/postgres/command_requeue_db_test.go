@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"testing"
 
@@ -164,5 +165,50 @@ func TestRequeue_CapFailsTheCommandWithAReason(t *testing.T) {
 	// Dispatch attempts were not charged by an unclaim.
 	if c.DispatchAttempts != 0 {
 		t.Fatalf("dispatch attempts %d", c.DispatchAttempts)
+	}
+}
+
+// A take-back whose cause is the platform's (the signer did not answer)
+// returns the command to the queue at once and charges it nothing: no
+// re-queue count and no back-off, so a signer outage never fails jobs with
+// "max re-queues exceeded". Another tenant's id changes nothing.
+func TestRequeue_PlatformUnclaimChargesNothing(t *testing.T) {
+	sqlDB := openSensorDB(t)
+	ctx := context.Background()
+	defer lockGlobalSweep(ctx, t, sqlDB)()
+	cmds := NewCommandRepository(&DB{DB: sqlDB})
+	tenant := seedTestTenant(ctx, t, sqlDB)
+	other := seedTestTenant(ctx, t, sqlDB)
+	a := seedZoneSensor(ctx, t, sqlDB, &tenant, "a", zoneSensorOpts{tools: []string{"nuclei"}})
+
+	raw, _ := json.Marshal(map[string]any{"scanner": "nuclei", "targets": []string{uniqueTestHost()}})
+	cmd, err := command.NewCommand(tenant, command.CommandTypeScan, command.CommandPriorityNormal, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmds.Create(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if ok, err := cmds.ClaimForSensor(ctx, tenant, cmd.ID, a.String()); err != nil || !ok {
+			t.Fatalf("claim %d: %v %v", i, ok, err)
+		}
+		if ok, err := cmds.UnclaimForPlatform(ctx, other, cmd.ID, a.String(), false); err != nil || ok {
+			t.Fatalf("unclaimed under another tenant: %v %v", ok, err)
+		}
+		if ok, err := cmds.UnclaimForPlatform(ctx, tenant, cmd.ID, a.String(), false); err != nil || !ok {
+			t.Fatalf("platform unclaim %d: %v %v", i, ok, err)
+		}
+	}
+	var requeues int
+	var scheduled sql.NullTime
+	if err := sqlDB.QueryRowContext(ctx, `SELECT requeue_count, scheduled_at FROM commands WHERE id = $1`, cmd.ID.String()).
+		Scan(&requeues, &scheduled); err != nil {
+		t.Fatal(err)
+	}
+	c := readAttempts(ctx, t, cmds, tenant, cmd.ID)
+	if requeues != 0 || scheduled.Valid || c.Status != command.CommandStatusPending || c.SensorID != nil || c.DispatchAttempts != 0 {
+		t.Fatalf("after platform take-backs: requeues %d scheduled %v status %s sensor %v attempts %d",
+			requeues, scheduled, c.Status, c.SensorID, c.DispatchAttempts)
 	}
 }

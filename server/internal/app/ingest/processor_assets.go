@@ -805,6 +805,7 @@ func (p *AssetProcessor) processBatch(
 		allAssets = append(allAssets, newAssets...)
 		allAssets = append(allAssets, updateAssets...)
 		created, updated, persistedIDs, err := p.repo.UpsertBatch(ctx, allAssets)
+		over, err := overAssetLimit(err)
 		if err != nil {
 			// None of the new assets was stored: do not hand out their local
 			// ids, or findings are linked to rows that do not exist and v2
@@ -815,6 +816,7 @@ func (p *AssetProcessor) processBatch(
 		output.AssetsCreated = created
 		output.AssetsUpdated = updated
 		persisted = persistedIDs
+		noteOverLimit(over, newAssets, assetMap, existingMap, output)
 
 		// A new asset the database refused (the repository skips just that
 		// row) was never stored: unmap it so its findings are not linked to
@@ -903,7 +905,7 @@ func (p *AssetProcessor) processBatch(
 	}
 
 	// Step 5.5: Auto-create root domain assets for orphaned subdomains
-	p.ensureRootDomainAssets(ctx, tenantID, report, existingMap, output, &discovered, excl)
+	p.ensureRootDomainAssets(ctx, tenantID, report, existingMap, output, &discovered, excl, scope)
 
 	// Step 6: Create subdomain-to-domain relationships
 	if p.relRepo != nil {
@@ -1034,6 +1036,7 @@ func (p *AssetProcessor) ensureRootDomainAssets(
 	output *Output,
 	discovered *[]*asset.Asset,
 	excl *scopeapp.ExclusionMatcher,
+	scope *alterScope,
 ) {
 	// Collect unique root domains that need to be created
 	needed := make(map[string]bool)
@@ -1128,6 +1131,7 @@ func (p *AssetProcessor) ensureRootDomainAssets(
 		// nature), unless only names of private DNS zones named it.
 		if !publicRoot[domainName] {
 			domainAsset.SetExposure(asset.ExposurePrivate)
+			scope.dropUntrustedClaims(domainAsset)
 		} else if inferred := inferAssetExposure(domainAsset); inferred != asset.ExposureUnknown {
 			domainAsset.SetExposure(inferred)
 		}
@@ -1141,11 +1145,14 @@ func (p *AssetProcessor) ensureRootDomainAssets(
 	}
 
 	created, _, persistedIDs, err := p.repo.UpsertBatch(ctx, newDomains)
+	over, err := overAssetLimit(err)
+	noteDerivedOverLimit(over, existingMap, output)
 	if err != nil {
 		p.logger.Warn("failed to batch create root domain assets",
 			"count", len(newDomains),
 			"error", logger.SanitizeError(err),
 		)
+		addError(output, "parent domains could not be stored")
 		// Remove from existingMap since creation failed
 		for _, a := range newDomains {
 			delete(existingMap, a.Name())
@@ -1434,7 +1441,10 @@ func (p *AssetProcessor) linkResolvedAddresses(
 
 	if len(newIPs) > 0 {
 		created, _, persistedIDs, err := p.repo.UpsertBatch(ctx, newIPs)
+		over, err := overAssetLimit(err)
+		noteDerivedOverLimit(over, existingMap, output)
 		if err != nil {
+			addError(output, "resolved addresses could not be stored")
 			p.logger.Warn("failed to create IP assets from DNS resolution", "error", logger.SanitizeError(err))
 			for _, a := range newIPs {
 				delete(existingMap, a.Name())
@@ -1782,7 +1792,8 @@ func (p *AssetProcessor) mergeCTISIntoAsset(existing *asset.Asset, ctisAsset *ct
 
 	// Backfill exposure on re-scan for assets that predate exposure inference
 	// (or that had no signal before) — only when still unknown, never overriding.
-	if existing.Exposure() == asset.ExposureUnknown {
+	// A DNS name the report calls not reachable gets no public default.
+	if existing.Exposure() == asset.ExposureUnknown && !privateZone(ctisAsset) {
 		if inferred := inferAssetExposure(existing); inferred != asset.ExposureUnknown {
 			existing.SetExposure(inferred)
 		}

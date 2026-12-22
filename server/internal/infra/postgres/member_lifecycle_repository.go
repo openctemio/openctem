@@ -20,6 +20,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -202,6 +203,10 @@ func (r *MemberLifecycleRepository) Disable(ctx context.Context, m *tenant.Membe
 	}
 	if n, _ := saKeys.RowsAffected(); n > 0 {
 		out.RevokedServiceAccountKeys = int(n)
+	}
+
+	if out.EndedConnections, err = endMemberConnections(ctx, tx, tid, uid); err != nil {
+		return nil, err
 	}
 
 	if out.PausedScans, err = execReturningRefs(ctx, tx, `
@@ -600,7 +605,33 @@ func reassignOwnedRemediation(ctx context.Context, tx *sql.Tx, tid, uid string, 
 	return nil
 }
 
-// stripAccess revokes the member's keys and removes every access source:
+// endMemberConnections ends the applications a person connected in one
+// organization: their grants are revoked, the tokens deleted and an approval
+// not yet redeemed canceled, in the transaction that ends the membership.
+// Coming back means connecting again. The person's connections in their other
+// organizations stay.
+func endMemberConnections(ctx context.Context, tx *sql.Tx, tid, uid string) (int, error) {
+	n, err := execCount(ctx, tx, `
+		UPDATE mcp_oauth_grants SET revoked_at = NOW(), revoked_reason = $3
+		WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL`, tid, uid, mcpoauth.RevokedMembershipGone)
+	if err != nil {
+		return 0, fmt.Errorf("end connected applications: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM mcp_oauth_tokens t USING mcp_oauth_grants g
+		WHERE t.grant_id = g.id AND g.tenant_id = $1 AND g.user_id = $2`, tid, uid); err != nil {
+		return 0, fmt.Errorf("delete connection tokens: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE mcp_oauth_requests SET status = 'denied'
+		WHERE tenant_id = $1 AND user_id = $2 AND status IN ('pending', 'approved')`, tid, uid); err != nil {
+		return 0, fmt.Errorf("cancel connection requests: %w", err)
+	}
+	return n, nil
+}
+
+// stripAccess revokes the member's keys, ends their connected applications
+// and removes every other access source:
 // group memberships, grants, engagement memberships, roles and invitations.
 func stripAccess(ctx context.Context, tx *sql.Tx, tid, uid string, actorArg any, out *tenant.OffboardResult) error {
 	counted := []struct {
@@ -630,6 +661,10 @@ func stripAccess(ctx context.Context, tx *sql.Tx, tid, uid string, actorArg any,
 			return fmt.Errorf("%s: %w", c.what, err)
 		}
 		*c.dst = n
+	}
+	var err error
+	if out.EndedConnections, err = endMemberConnections(ctx, tx, tid, uid); err != nil {
+		return err
 	}
 	for _, s := range []struct{ what, query string }{
 		{"remove roles", `DELETE FROM user_roles WHERE tenant_id = $1 AND user_id = $2`},

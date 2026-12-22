@@ -138,6 +138,11 @@ YAML
     image: x:${API_VERSION:-${OPENCTEM_VERSION:?run setup.sh}}
     image: ${SENSOR_IMAGE:-ghcr.io/openctemio/sensor}:${SENSOR_VERSION:-v0.6.4}
 YAML
+  cat >"$d/server/deploy/docker-compose.tenable-connector.yml" <<'YAML'
+services:
+  tenable-connector:
+    image: ${TENABLE_CONNECTOR_IMAGE:-ghcr.io/openctemio/connector-tenable}:${TENABLE_CONNECTOR_VERSION:-v0.1.0}
+YAML
   cat >"$d/server/deploy/docker-compose.relay-sensor.yml" <<'YAML'
     image: ${SENSOR_IMAGE:-ghcr.io/openctemio/sensor}:${SENSOR_VERSION:-v0.6.4}-relay
 YAML
