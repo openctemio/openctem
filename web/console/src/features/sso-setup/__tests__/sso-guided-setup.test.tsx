@@ -433,9 +433,9 @@ describe('SSO guided setup: test sign-in before turning on', () => {
     })
     expect(popup.opener).toBeNull()
     expect(started.url).not.toContain('?')
-    expect(stepOf('Test sign-in').getByText('Waiting for Okta...')).toBeInTheDocument()
+    expect(stepOf('Test sign-in').getByText('Waiting for Okta…')).toBeInTheDocument()
     await poll()
-    expect(stepOf('Test sign-in').getByText('Waiting for Okta...')).toBeInTheDocument()
+    expect(stepOf('Test sign-in').getByText('Waiting for Okta…')).toBeInTheDocument()
     await poll()
     expect(stepOf('Test sign-in').getByText('Signed in as ada@corp.example')).toBeInTheDocument()
     expect(
