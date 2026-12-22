@@ -47,6 +47,18 @@ func alertViewSQL(v threatalert.View) string {
 	return sqlFalse
 }
 
+// alertReach says how a read finds its alerts, which decides how the hosts in
+// scope are counted: the figures are the same, the cost is not.
+type alertReach int
+
+const (
+	// oneAlert: the read names its alerts, so each one's assets are looked up.
+	oneAlert alertReach = iota
+	// everyAlert: the read covers the organization ($1), so its alert assets
+	// are checked against the scope and grouped once.
+	everyAlert
+)
+
 // viewerFactsSQL joins to the alert a what a viewer sees of it; its arguments
 // are numbered from first.
 //
@@ -59,18 +71,24 @@ func alertViewSQL(v threatalert.View) string {
 // vs is the level, the score with its exposure and confidence, and the
 // searchable title. They are the stored ones when every asset of the alert is
 // in scope.
-func viewerFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, scope *shared.DataScope, first int) (string, []any, error) {
+func viewerFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, scope *shared.DataScope, reach alertReach, first int) (string, []any, error) {
 	cond, args := inScopeAsset(scope, first)
 	if scope == nil {
-		return viewerCountsSQL(cond) + `
+		return viewerCountsSQL(cond, reach) + `
 	CROSS JOIN LATERAL (SELECT false AS partial, a.level AS level, a.ets AS ets, 0 AS exposure, 0::float8 AS confidence, a.title AS title) vs`, args, nil
 	}
-	return scopedFactsSQL(ctx, db, tenantID, cond, args, first)
+	if reach == everyAlert {
+		// The scope is resolved once over the assets, not once per row of the
+		// alerts.
+		inScope, scopeArgs := dataScopeCondAt("sa.id", scope, first)
+		cond, args = `taa.asset_id = ANY (ARRAY(SELECT sa.id FROM assets sa WHERE sa.tenant_id = $1 AND `+inScope+`))`, scopeArgs
+	}
+	return scopedFactsSQL(ctx, db, tenantID, cond, args, reach, first)
 }
 
 // scopedFactsSQL is viewerFactsSQL for a scope predicate on taa.asset_id
 // whose arguments are numbered from first.
-func scopedFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, cond string, args []any, first int) (string, []any, error) {
+func scopedFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, cond string, args []any, reach alertReach, first int) (string, []any, error) {
 	t, err := NewTenantRepository(db).GetByID(ctx, tenantID)
 	if err != nil {
 		return "", nil, fmt.Errorf("alert policy: %w", err)
@@ -90,7 +108,7 @@ func scopedFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, cond string
 	immediate, digest := arg(policy.ImmediateThreshold)+"::int", arg(policy.DigestThreshold)+"::int"
 	possibleToo, severities := arg(policy.IncludePossibleInImmediate)+"::boolean", arg(pq.Array(passing))+"::text[]"
 	public := arg(pq.Array(threatalert.PublicExploitBases())) + "::text[]"
-	return viewerCountsSQL(cond) + `
+	return viewerCountsSQL(cond, reach) + `
 	CROSS JOIN LATERAL (
 		SELECT vc.n < (SELECT count(*) FROM threat_alert_assets z WHERE z.tenant_id = a.tenant_id AND z.alert_id = a.id) AS partial,
 			COALESCE((a.ets_breakdown->>'exploitation')::int, 0) AS exploitation,
@@ -118,6 +136,7 @@ func scopedFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, cond string
 				WHEN CASE WHEN vw.sure THEN vt.sure ELSE vt.maybe END >= ` + digest + ` OR a.severity = ANY(` + severities + `) THEN 'digest'
 				ELSE 'listed' END AS level,
 			CASE WHEN vb.partial AND a.vuln_id LIKE 'CVE-%' THEN concat_ws(' ', a.vuln_id, vc.pr) ELSE a.title END AS title
+		OFFSET 0 -- computed once per alert: without it every use repeats the whole expression
 	) vs`, args, nil
 }
 
@@ -125,14 +144,13 @@ func scopedFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, cond string
 // taa.asset_id. xc and xp are the exposure points (threatalert.Score) of the
 // confirmed or likely and of the possible assets, pi and pk whether a possible
 // asset is internet-facing, and internet-facing and critical.
-func viewerCountsSQL(cond string) string {
+func viewerCountsSQL(cond string, reach alertReach) string {
 	const (
 		possible = `taa.match_kind = 'possible'`
 		critical = `taa.criticality = 'critical'`
 		points   = `CASE WHEN taa.internet_facing AND ` + critical + ` THEN 30 WHEN taa.internet_facing THEN 20 WHEN ` + critical + ` THEN 15 ELSE 0 END`
 	)
-	return `LEFT JOIN LATERAL (
-		SELECT count(DISTINCT ` + alertHostKeySQL + `) FILTER (WHERE taa.match_kind = 'confirmed') AS c,
+	counts := `count(DISTINCT ` + alertHostKeySQL + `) FILTER (WHERE taa.match_kind = 'confirmed') AS c,
 			count(DISTINCT ` + alertHostKeySQL + `) FILTER (WHERE taa.match_kind = 'likely') AS l,
 			count(DISTINCT ` + alertHostKeySQL + `) FILTER (WHERE ` + possible + `) AS p,
 			count(DISTINCT ` + alertHostKeySQL + `) FILTER (WHERE taa.internet_facing) AS i,
@@ -145,7 +163,15 @@ func viewerCountsSQL(cond string) string {
 			COALESCE(max(` + points + `) FILTER (WHERE ` + possible + `), 0) AS xp,
 			COALESCE(bool_or(taa.internet_facing) FILTER (WHERE ` + possible + `), false) AS pi,
 			COALESCE(bool_or(taa.internet_facing AND ` + critical + `) FILTER (WHERE ` + possible + `), false) AS pk
-		FROM threat_alert_assets taa
+		FROM threat_alert_assets taa`
+	if reach == everyAlert {
+		return `JOIN (
+		SELECT taa.alert_id, ` + counts + `
+		WHERE taa.tenant_id = $1 AND ` + cond + ` GROUP BY taa.alert_id
+	) vc ON vc.alert_id = a.id`
+	}
+	return `LEFT JOIN LATERAL (
+		SELECT ` + counts + `
 		WHERE taa.tenant_id = a.tenant_id AND taa.alert_id = a.id AND ` + cond + `
 	) vc ON true`
 }
@@ -203,8 +229,8 @@ func beginAlertRead(ctx context.Context, db *DB) (*sql.Tx, error) {
 // alertsInScope is the FROM clause of every alert list read: the tenant's
 // alerts with at least one asset in the viewer's data scope ($1 is the
 // tenant), with what the viewer sees of each as vc and vs.
-func alertsInScope(ctx context.Context, db *DB, tenantID shared.ID, scope *shared.DataScope) (string, []any, error) {
-	facts, args, err := viewerFactsSQL(ctx, db, tenantID, scope, 2)
+func alertsInScope(ctx context.Context, db *DB, tenantID shared.ID, scope *shared.DataScope, reach alertReach) (string, []any, error) {
+	facts, args, err := viewerFactsSQL(ctx, db, tenantID, scope, reach, 2)
 	if err != nil {
 		return "", nil, err
 	}

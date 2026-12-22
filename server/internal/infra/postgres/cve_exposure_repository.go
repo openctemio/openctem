@@ -390,7 +390,7 @@ func (r *FindingRepository) cveExposureIntel(ctx context.Context, tx *sql.Tx, q 
 	frows.Close()
 
 	scopeCond, scopeArgs := q.AssetScope("taa.asset_id", 3)
-	facts, factArgs, err := scopedFactsSQL(ctx, r.db, q.TenantID, scopeCond, scopeArgs, 3)
+	facts, factArgs, err := scopedFactsSQL(ctx, r.db, q.TenantID, scopeCond, scopeArgs, oneAlert, 3)
 	if err != nil {
 		return err
 	}

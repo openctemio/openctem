@@ -854,7 +854,7 @@ func inScopeAsset(scope *shared.DataScope, first int) (string, []any) {
 // alerts with at least one asset in scope.
 func (r *ThreatAlertRepository) DigestSummary(ctx context.Context, tenantID shared.ID, since time.Time, scope *shared.DataScope) (threatalert.Digest, error) {
 	var d threatalert.Digest
-	facts, args, err := viewerFactsSQL(ctx, r.db, tenantID, scope, 3)
+	facts, args, err := viewerFactsSQL(ctx, r.db, tenantID, scope, everyAlert, 3)
 	if err != nil {
 		return d, err
 	}

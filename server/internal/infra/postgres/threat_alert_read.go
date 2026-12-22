@@ -40,7 +40,7 @@ type alertCounts struct {
 // level's figure equals the list filtered to that level and the open state.
 func alertSummary(ctx context.Context, db *DB, tenantID shared.ID, scope *shared.DataScope, view threatalert.View) (alertCounts, error) {
 	var out alertCounts
-	from, args, err := alertsInScope(ctx, db, tenantID, scope)
+	from, args, err := alertsInScope(ctx, db, tenantID, scope, everyAlert)
 	if err != nil {
 		return out, err
 	}
@@ -49,41 +49,48 @@ func alertSummary(ctx context.Context, db *DB, tenantID shared.ID, scope *shared
 		return out, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	// The tiles count within the open view asked for.
-	in := openAlertSQL
-	if view == threatalert.ViewAffected || view == threatalert.ViewUnsure {
-		in = alertViewSQL(view)
-	}
 	//nolint:gosec // G202: fixed SQL, the scope predicate binds its values
-	if err := tx.QueryRowContext(ctx, `SELECT
-			count(*),
-			count(*) FILTER (WHERE `+alertViewSQL(threatalert.ViewAffected)+`),
-			count(*) FILTER (WHERE `+alertViewSQL(threatalert.ViewUnsure)+`),
-			count(*) FILTER (WHERE `+alertViewSQL(threatalert.ViewClosed)+`),
-			count(*) FILTER (WHERE `+in+`),
-			count(*) FILTER (WHERE `+in+` AND a.state = 'new'),
-			count(*) FILTER (WHERE `+in+` AND vs.level = 'immediate'),
-			count(*) FILTER (WHERE `+in+` AND vs.level = 'digest'),
-			count(*) FILTER (WHERE `+in+` AND vs.level = 'listed'),
-			count(*) FILTER (WHERE `+in+` AND a.in_kev),
-			count(*) FILTER (WHERE `+in+` AND vc.i > 0)`+from, args...).
-		Scan(&out.Seen, &out.Affected, &out.Unsure, &out.Closed,
-			&out.Open, &out.New, &out.Immediate, &out.Digest, &out.Listed, &out.KEV, &out.InternetFacing); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT `+summaryColumns(view)+from, args...).Scan(out.dest()...); err != nil {
 		return out, fmt.Errorf("alert summary: %w", err)
 	}
 	return out, nil
 }
 
-// List (see threatalert.ReadStore).
-func (r *ThreatAlertRepository) List(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, f threatalert.ListFilter) ([]threatalert.Alert, int, threatalert.Summary, error) {
-	all, err := alertSummary(ctx, r.db, tenantID, scope, f.View)
-	sum := all.Summary
-	if err != nil {
-		return nil, 0, sum, err
+// summaryColumns are the counts alertCounts.dest reads. The tiles count
+// within the open view asked for, or over every open alert.
+func summaryColumns(view threatalert.View) string {
+	in := openAlertSQL
+	if view == threatalert.ViewAffected || view == threatalert.ViewUnsure {
+		in = alertViewSQL(view)
 	}
-	from, args, err := alertsInScope(ctx, r.db, tenantID, scope)
+	count := func(cond string) string { return `count(*) FILTER (WHERE ` + cond + `)` }
+	return strings.Join([]string{
+		`count(*)`,
+		count(alertViewSQL(threatalert.ViewAffected)),
+		count(alertViewSQL(threatalert.ViewUnsure)),
+		count(alertViewSQL(threatalert.ViewClosed)),
+		count(in),
+		count(in + ` AND a.state = 'new'`),
+		count(in + ` AND vs.level = 'immediate'`),
+		count(in + ` AND vs.level = 'digest'`),
+		count(in + ` AND vs.level = 'listed'`),
+		count(in + ` AND a.in_kev`),
+		count(in + ` AND vc.i > 0`),
+	}, ", ")
+}
+
+func (c *alertCounts) dest() []any {
+	return []any{&c.Seen, &c.Affected, &c.Unsure, &c.Closed, &c.Open, &c.New, &c.Immediate, &c.Digest, &c.Listed, &c.KEV, &c.InternetFacing}
+}
+
+// List (see threatalert.ReadStore). The counts, the total and the page's ids
+// come from one pass over the relation, so they always agree; the page's rows
+// are then read by id.
+func (r *ThreatAlertRepository) List(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, f threatalert.ListFilter) ([]threatalert.Alert, int, threatalert.Summary, error) {
+	var counts alertCounts
+	from, args, err := alertsInScope(ctx, r.db, tenantID, scope, everyAlert)
 	if err != nil {
-		return nil, 0, sum, err
+		return nil, 0, counts.Summary, err
 	}
 	where := ""
 	add := func(clause string, v any) {
@@ -118,24 +125,38 @@ func (r *ThreatAlertRepository) List(ctx context.Context, tenantID shared.ID, sc
 	}
 	tx, err := beginAlertRead(ctx, r.db)
 	if err != nil {
-		return nil, 0, sum, err
+		return nil, 0, counts.Summary, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var total int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*)`+from+where, args...).Scan(&total); err != nil {
-		return nil, 0, sum, fmt.Errorf("count alerts: %w", err)
-	}
 	per := max(1, min(f.PerPage, 200))
-	page := max(1, f.Page)
-	args = append(args, per, (page-1)*per)
+	first := (max(1, f.Page) - 1) * per
+	args = append(args, first+1, first+per)
 	order := `CASE vs.level WHEN 'immediate' THEN 0 WHEN 'digest' THEN 1 ELSE 2 END, vs.ets DESC, a.updated_at DESC, a.id`
 	if f.View == threatalert.ViewClosed {
 		order = `COALESCE(a.resolved_at, a.state_changed_at, a.updated_at) DESC, a.id`
 	}
-	q := `SELECT ` + alertColumns + `, ` + viewerColumns + from + where + `
-		ORDER BY ` + order + `
-		LIMIT $` + strconv.Itoa(len(args)-1) + ` OFFSET $` + strconv.Itoa(len(args))
-	rows, err := tx.QueryContext(ctx, q, args...)
+	match := `(TRUE` + where + `)`
+	var total int
+	var ids pq.StringArray
+	//nolint:gosec // G202: fixed SQL, every value is bound
+	if err := tx.QueryRowContext(ctx, `SELECT `+summaryColumns(f.View)+`, count(*) FILTER (WHERE `+match+`),
+			COALESCE((array_agg(a.id::text ORDER BY `+order+`) FILTER (WHERE `+match+`))[$`+strconv.Itoa(len(args)-1)+`::int:$`+strconv.Itoa(len(args))+`::int], '{}')`+from, args...).
+		Scan(append(counts.dest(), &total, &ids)...); err != nil {
+		return nil, 0, counts.Summary, fmt.Errorf("count alerts: %w", err)
+	}
+	sum := counts.Summary
+	if len(ids) == 0 {
+		return []threatalert.Alert{}, total, sum, nil
+	}
+	from, base, err := alertsInScope(ctx, r.db, tenantID, scope, oneAlert)
+	if err != nil {
+		return nil, 0, sum, err
+	}
+	base = append(base, ids)
+	at := "$" + strconv.Itoa(len(base))
+	//nolint:gosec // G202: fixed SQL, every value is bound
+	rows, err := tx.QueryContext(ctx, `SELECT `+alertColumns+`, `+viewerColumns+from+`
+		AND a.id = ANY(`+at+`::uuid[]) ORDER BY array_position(`+at+`::uuid[], a.id)`, base...)
 	if err != nil {
 		return nil, 0, sum, fmt.Errorf("list alerts: %w", err)
 	}
@@ -158,7 +179,7 @@ func (r *ThreatAlertRepository) List(ctx context.Context, tenantID shared.ID, sc
 func (r *ThreatAlertRepository) Get(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, id shared.ID) (*threatalert.Detail, error) {
 	cond, sargs := inScopeAsset(scope, 3)
 	assetArgs := append([]any{tenantID.String(), id.String()}, sargs...)
-	facts, fargs, err := viewerFactsSQL(ctx, r.db, tenantID, scope, 3)
+	facts, fargs, err := viewerFactsSQL(ctx, r.db, tenantID, scope, oneAlert, 3)
 	if err != nil {
 		return nil, err
 	}
