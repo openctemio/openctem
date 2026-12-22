@@ -1,10 +1,12 @@
 'use client'
 
 /**
- * New campaign: what do you want to do (Test or Fix), which type, then a
- * name and dates. Everything else takes the type's defaults and is set on
- * the campaign's own page, where it opens after the create. The campaign is
- * created through its kind's own route, which checks the permission again.
+ * New campaign: what do you want to do (Test or Fix), which type, a name,
+ * what is tested (a Test campaign's checklists start from it) and dates.
+ * "Starts with" says only what the server will really add. Everything else is
+ * set on the campaign's own page, where it opens after the create. The
+ * campaign is created through its kind's own route, which checks the
+ * permission again.
  */
 
 import { useEffect, useId, useMemo, useState } from 'react'
@@ -24,12 +26,56 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ChoiceGroup } from '@/components/ui/choice-group'
-import { OptionCards } from '@/components/ui/option-cards'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { TargetCheckboxes } from '@/features/pentest/components/target-checkboxes'
+import {
+  useChecklistTemplates,
+  useDefaultChecklistTemplates,
+} from '@/features/pentest/api/use-checklists'
 import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
-import { CAMPAIGN_TYPES, createCampaign, type CampaignKind } from '../api/campaigns-api'
+import { OFFERED_TYPES, createCampaign, type CampaignKind } from '../api/campaigns-api'
 import { useKindLabel, useTypeHint, useTypeLabel } from '../lib/labels'
+
+/**
+ * What a new Test campaign starts with, from the same defaults the server
+ * applies at create: the checklists of the targets, and the sharing level.
+ * When the checklists cannot be read the line leaves them out.
+ */
+function StartsWith({ targets }: { targets: string[] }) {
+  const { t } = useTranslation()
+  const { data: templates } = useChecklistTemplates()
+  const { data: defaults, error } = useDefaultChecklistTemplates(targets)
+  const tlp = 'TLP:AMBER'
+  let text: string
+  if (error || !defaults) {
+    text = t('campaigns.new.startsWithTlp', 'Starts with sharing level {tlp}.', { tlp })
+  } else {
+    const names = defaults.template_ids
+      .map((id) => templates?.data?.find((x) => x.id === id)?.name ?? '')
+      .filter(Boolean)
+    text = names.length
+      ? t('campaigns.new.startsWithChecklists', 'Starts with {names}. Sharing level {tlp}.', {
+          names: names.join(', '),
+          tlp,
+        })
+      : t('campaigns.new.startsWithNone', 'Starts with no checklists. Sharing level {tlp}.', {
+          tlp,
+        })
+  }
+  return (
+    <p className="text-cap text-muted-foreground" data-testid="new-campaign-starts-with">
+      {text}
+    </p>
+  )
+}
 
 export function NewCampaignDialog({
   open,
@@ -52,8 +98,9 @@ export function NewCampaignDialog({
   const typeHint = useTypeHint()
   const ids = useId()
   const [kind, setKind] = useState<CampaignKind>(kinds[0] ?? 'test')
-  const [type, setType] = useState<string>(CAMPAIGN_TYPES[kinds[0] ?? 'test'][0])
+  const [type, setType] = useState<string>(OFFERED_TYPES[kinds[0] ?? 'test'][0])
   const [name, setName] = useState('')
+  const [targets, setTargets] = useState<string[]>([])
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
@@ -64,8 +111,9 @@ export function NewCampaignDialog({
     if (!open) return
     const first = initialKind && kinds.includes(initialKind) ? initialKind : (kinds[0] ?? 'test')
     setKind(first)
-    setType(CAMPAIGN_TYPES[first][0])
+    setType(OFFERED_TYPES[first][0])
     setName('')
+    setTargets([])
     setStart('')
     setEnd('')
     setNameError(null)
@@ -74,7 +122,7 @@ export function NewCampaignDialog({
 
   const chooseKind = (next: CampaignKind) => {
     setKind(next)
-    setType(CAMPAIGN_TYPES[next][0])
+    setType(OFFERED_TYPES[next][0])
   }
 
   const kindOptions = useMemo(
@@ -89,15 +137,7 @@ export function NewCampaignDialog({
       })),
     [kinds, kindLabel, t]
   )
-  const typeOptions = useMemo(
-    () =>
-      CAMPAIGN_TYPES[kind].map((key) => ({
-        key,
-        label: typeLabel(key),
-        hint: typeHint(key) || undefined,
-      })),
-    [kind, typeLabel, typeHint]
-  )
+  const hint = typeHint(type)
 
   const badDates = !!start && !!end && end < start
   const nameField = fieldErrorProps(`${ids}-name`, nameError)
@@ -116,7 +156,7 @@ export function NewCampaignDialog({
     setBusy(true)
     setFailure(null)
     try {
-      const id = await createCampaign({ kind, type, name, start, end })
+      const id = await createCampaign({ kind, type, name, start, end, targets })
       onOpenChange(false)
       onCreated(kind, id)
     } catch (err) {
@@ -131,7 +171,7 @@ export function NewCampaignDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" data-testid="new-campaign-dialog">
+      <DialogContent size="md" data-testid="new-campaign-dialog">
         <DialogHeader>
           <DialogTitle>{t('campaigns.new.title', 'New campaign')}</DialogTitle>
           <DialogDescription>
@@ -156,15 +196,20 @@ export function NewCampaignDialog({
               />
             )}
             <div className="space-y-1.5">
-              <Label id={`${ids}-type`}>{t('campaigns.new.type', 'Type')}</Label>
-              <OptionCards
-                value={type}
-                onChange={setType}
-                options={typeOptions}
-                labelledBy={`${ids}-type`}
-                className="sm:grid-cols-2"
-                data-testid="new-campaign-type"
-              />
+              <Label htmlFor={`${ids}-type`}>{t('campaigns.new.type', 'Type')}</Label>
+              <Select value={type} onValueChange={setType}>
+                <SelectTrigger id={`${ids}-type`} data-testid="new-campaign-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {OFFERED_TYPES[kind].map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {typeLabel(key)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {hint && <p className="text-cap text-muted-foreground">{hint}</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor={`${ids}-name`}>{t('campaigns.new.name', 'Name')}</Label>
@@ -182,6 +227,7 @@ export function NewCampaignDialog({
               />
               <FieldError {...nameField.message} />
             </div>
+            {kind === 'test' && <TargetCheckboxes value={targets} onChange={setTargets} />}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor={`${ids}-start`}>{t('campaigns.new.start', 'Start date')}</Label>
@@ -214,12 +260,7 @@ export function NewCampaignDialog({
                 )}
               </div>
             </div>
-            <p className="text-cap text-muted-foreground">
-              {t(
-                'campaigns.new.defaults',
-                'Scope, people and the rest use the type defaults. Change them on the campaign page.'
-              )}
-            </p>
+            {kind === 'test' && <StartsWith targets={targets} />}
           </DialogBody>
           <DialogSubmitError message={failure?.sentence} requestId={failure?.reference} />
           <DialogFooter>
