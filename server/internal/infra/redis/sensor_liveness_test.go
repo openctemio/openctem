@@ -10,6 +10,7 @@ import (
 
 	redislib "github.com/redis/go-redis/v9"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -28,7 +29,7 @@ func livenessTestRedis(t *testing.T) redislib.UniversalClient {
 	}
 	rc := redislib.NewClient(&redislib.Options{Addr: net.JoinHostPort(host, port), Password: os.Getenv("REDIS_PASSWORD"), DB: 14})
 	if err := rc.Ping(context.Background()).Err(); err != nil {
-		t.Skipf("redis: %v", err)
+		testdb.Skipf(t, "redis: %v", err)
 	}
 	t.Cleanup(func() { _ = rc.Close() })
 	return rc
@@ -293,11 +294,11 @@ func TestEvictionPolicyWarning(t *testing.T) {
 	ctx := context.Background()
 	prev, err := rc.ConfigGet(ctx, "maxmemory-policy").Result()
 	if err != nil {
-		t.Skipf("CONFIG not available: %v", err)
+		testdb.Skipf(t, "CONFIG not available: %v", err)
 	}
 	t.Cleanup(func() { _ = rc.ConfigSet(ctx, "maxmemory-policy", prev["maxmemory-policy"]).Err() })
 	if err := rc.ConfigSet(ctx, "maxmemory-policy", "allkeys-lru").Err(); err != nil {
-		t.Skipf("CONFIG SET not available: %v", err)
+		testdb.Skipf(t, "CONFIG SET not available: %v", err)
 	}
 	if w := EvictionPolicyWarning(ctx, rc); w == "" {
 		t.Fatal("allkeys-lru not reported")

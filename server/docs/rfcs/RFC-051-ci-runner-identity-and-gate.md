@@ -426,14 +426,15 @@ snippet and fingerprints the value with a keyed per-tenant HMAC.
 
 `POST /api/v1/ci/runs/{id}/baseline-diff` splits fingerprints into new and
 already open on the run's baseline branch, for inline comments on new findings
-only. The baseline is the pull request's base branch (GitHub's signed
-`base_ref`, else the exchange's `base_ref` hint) when the repository has
-scanned it and it is a release line (default, protected, or of type `main` or
-`release`), else the default branch (RFC-077 G-5, `ci_runs.base_ref`).
+only. The baseline is the pull request's base branch when it is verified
+(GitHub's signed `base_ref`, or a merge request's target read from GitLab),
+the repository has scanned it and it is the default or a protected branch,
+else the default branch (RFC-077 G-5, `ci_runs.base_ref`). A branch name
+(`main`, `release/*`) never qualifies: anyone who can push can create it.
 
-A finding a run sees only on a branch that does not count as exposure (not
-the default, a protected, a `main` or a `release` branch) is stored
-branch-only: the gate and the run show it, while dashboards, SLA,
+A finding a run sees only on a branch that does not count as exposure
+(neither the default nor a protected branch), on a pull request, a fork event
+or a tag is stored branch-only: the gate and the run show it, while dashboards, SLA,
 notifications and the default findings list leave it out until a counting
 branch sees it. See `docs/architecture/branch-only-findings.md`.
 

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/openctemio/ctis/v2"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 // TestCTISSchemaParity proves the Go structs the strict v2 decoder uses and
@@ -126,7 +128,7 @@ func ctisSchemaDir(t *testing.T) string {
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
 	out, err := cmd.Output()
 	if err != nil {
-		t.Skipf("cannot locate the ctis module: %v", err)
+		testneed.Skipf(t, "cannot locate the ctis module: %v", err)
 	}
 	dir := filepath.Join(strings.TrimSpace(string(out)), "schemas", "v2")
 	if _, err := os.Stat(filepath.Join(dir, "report.json")); err != nil {

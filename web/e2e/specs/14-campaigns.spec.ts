@@ -42,8 +42,11 @@ test(
     const dialog = page.getByTestId('new-campaign-dialog')
     await expect(dialog.getByText('What do you want to do?').first()).toBeVisible()
     await dialog.getByRole('radio', { name: /^Fix/ }).first().click()
-    await expect(dialog.getByRole('radio', { name: /Emergency response/ })).toBeVisible()
-    await expect(dialog.getByRole('radio', { name: /Red team/ })).toHaveCount(0)
+    // The type is a select that lists only the types of the chosen kind.
+    await dialog.getByRole('combobox', { name: 'Type' }).click()
+    await expect(page.getByRole('option', { name: /Emergency response/ })).toBeVisible()
+    await expect(page.getByRole('option', { name: /Red team/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)
   }
