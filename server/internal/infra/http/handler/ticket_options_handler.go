@@ -4,13 +4,10 @@ package handler
 // (docs/specs/ticket-options.md).
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // SetTicketOptions wires the options of a finding's ticket (nil: the route is
@@ -45,15 +42,9 @@ func (h *JiraWebhookHandler) GetTicketOptions(w http.ResponseWriter, r *http.Req
 	q := r.URL.Query()
 	o, err := h.options.ForFinding(r.Context(), tid, fid, jira.TicketDestination{IntegrationID: q.Get("integration_id"),
 		ProjectKey: q.Get("project_key"), IssueTypeID: q.Get("issue_type_id"), IssueType: q.Get("issue_type")})
-	switch {
-	case err == nil:
-		writeJSON(w, http.StatusOK, o)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("finding").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.SafeBadRequest(err).WriteJSON(w)
-	default:
-		h.logger.Error("ticket options failed", "error", logger.SanitizeError(err))
-		apierror.InternalServerError("internal server error").WriteJSON(w)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "finding")
+		return
 	}
+	writeJSON(w, http.StatusOK, o)
 }
