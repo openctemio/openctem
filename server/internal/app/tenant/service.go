@@ -3437,7 +3437,7 @@ func (s *TenantService) notifyPolicyLoosenedCode(ctx context.Context, tenantID s
 	}
 	var msg *notificationdom.Message
 	if code != "" {
-		msg = notificationdom.Msg(code, "who", actorParam(named))
+		msg = notificationdom.Msg(code, paramWho, actorParam(named))
 	}
 	s.notifyAdminsAboutMsg(ctx, tid, adminNotice{
 		Type: notificationdom.TypeSystemAlert, ResourceType: resourceTenantSettings, URL: url,
