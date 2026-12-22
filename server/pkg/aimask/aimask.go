@@ -77,7 +77,16 @@ type Policy struct {
 	MaskSubdomainLabels bool `json:"mask_subdomain_labels"`
 	// Terms are extra names (customers, project code names) masked as ORG.
 	Terms []string `json:"terms,omitempty"`
+	// Real sends everything as it is, restricted data included, for a model
+	// under the organization's control (RealPolicy). Secrets stay masked
+	// unless RealSecrets is set too.
+	Real        bool `json:"real,omitempty"`
+	RealSecrets bool `json:"real_secrets,omitempty"`
 }
+
+// RealPolicy masks nothing but secrets, and with secrets not even those.
+// Text shaped like a placeholder is still escaped.
+func RealPolicy(secrets bool) Policy { return Policy{Real: true, RealSecrets: secrets} }
 
 // FullPolicy masks every class; the platform default and the policy for
 // restricted data.

@@ -74,7 +74,7 @@ type FindingCommands interface {
 // BundleInputs assembles a bundle input under the organization's masking
 // policy (tenantai.MaskingService).
 type BundleInputs interface {
-	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, runKey []byte) (aibundle.Input, error)
+	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
 }
 
 // BundleBuilder builds the masked context bundle (aibundle.Builder); it runs
@@ -437,7 +437,7 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, key)
+	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, tenant.AIConnection{}, key)
 	if err != nil {
 		return nil, err
 	}

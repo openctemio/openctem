@@ -1,0 +1,89 @@
+package tenant
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// AIConnectionID names where an organization's AI requests go. Masking is a
+// setting of each connection (docs/specs/ai-masking-per-connection.md).
+type AIConnectionID string
+
+const (
+	// AIConnectionPlatform is the model the platform operator provides.
+	AIConnectionPlatform AIConnectionID = "platform"
+	// AIConnectionOwn is the organization's own provider.
+	AIConnectionOwn AIConnectionID = "own"
+	// AIConnectionWorker is the organization's AI workers. The platform does
+	// not know which model a worker uses.
+	AIConnectionWorker AIConnectionID = "worker"
+)
+
+// AIConnection is the connection a caller is about to use. The zero value is
+// an unknown connection: always masked.
+type AIConnection struct {
+	ID       AIConnectionID
+	Provider LLMProvider
+	BaseURL  string
+}
+
+// AIWorkerConnection is the connection of a run on an AI worker.
+func AIWorkerConnection() AIConnection { return AIConnection{ID: AIConnectionWorker} }
+
+// Connection is where these settings send AI requests; zero when AI is off.
+func (s AISettings) Connection() AIConnection {
+	switch s.EffectiveMode() {
+	case AIModeBYOK:
+		return AIConnection{ID: AIConnectionOwn, Provider: s.Provider, BaseURL: s.BaseURL}
+	case AIModePlatform:
+		return AIConnection{ID: AIConnectionPlatform}
+	}
+	return AIConnection{}
+}
+
+// MayHaveRealData reports whether the connection can be allowed to get real
+// data: only an address the organization entered itself. The platform's model
+// and the named hosted providers never can.
+func (c AIConnection) MayHaveRealData() bool {
+	return c.ID == AIConnectionOwn && c.Provider == LLMProviderOpenAICompatible && c.BaseURL != ""
+}
+
+// AIRealDataGrant is the permission to send one connection real data. It
+// counts for exactly this provider and address.
+type AIRealDataGrant struct {
+	Provider LLMProvider `json:"provider"`
+	BaseURL  string      `json:"base_url"`
+	// Secrets: secret values may be sent too.
+	Secrets   bool       `json:"secrets,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	UpdatedBy string     `json:"updated_by,omitempty"`
+}
+
+// AIRealData is what a connection may get beyond masked data.
+type AIRealData struct {
+	Allowed bool
+	Secrets bool
+}
+
+// RealData is what the policy allows the connection.
+func (p AIMaskingPolicy) RealData(c AIConnection) AIRealData { return AIRealData{} }
+
+// MaskerPolicyFor is the masker's policy for the connection.
+func (p AIMaskingPolicy) MaskerPolicyFor(c AIConnection) aimask.Policy { return p.MaskerPolicy() }
+
+// ErrAIConnectionChanged: the connection is not the one the person confirmed.
+var ErrAIConnectionChanged = fmt.Errorf("%w: the AI connection changed; reload and confirm again", shared.ErrConflict)
+
+// AIRealDataRepository stores the permission of the organization's own
+// connection (tenant_ai_settings.masking, key connections).
+type AIRealDataRepository interface {
+	// SaveRealData writes the permission of the organization's own
+	// connection, only while that connection is in use with the provider and
+	// address the permission names; otherwise ErrAIConnectionChanged. nil
+	// ends it, whatever the connection.
+	SaveRealData(ctx context.Context, tenantID shared.ID, g *AIRealDataGrant) error
+}

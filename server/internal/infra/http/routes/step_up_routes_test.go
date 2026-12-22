@@ -253,6 +253,8 @@ var stepUpSensitiveRoutes = []string{
 	"PUT /api/v1/organization/settings/ai",
 	// The AI masking policy decides what of a finding a model sees unmasked.
 	"PUT /api/v1/organization/settings/ai/masking",
+	"POST /api/v1/organization/settings/ai/masking/real-data",
+	"POST /api/v1/organization/settings/ai/masking/real-data/secrets",
 	"POST /api/v1/ci/gate-overrides",
 	// A published ticket mapping decides what leaves for the tracker.
 	"POST /api/v1/integrations/ticket-mappings/{id}/publish",

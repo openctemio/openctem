@@ -75,10 +75,23 @@ func (f aiScriptedFactory) CreateProviderForTenant(string, tenant.AISettings) (l
 	return f.p, nil
 }
 
-type aiFixedInputs struct{ host string }
+type aiFixedInputs struct {
+	host string
+	// seen, when set, collects the connection each run was built for.
+	seen *[]tenant.AIConnection
+	// policy, when set, is the masker policy of a connection.
+	policy func(tenant.AIConnection) aimask.Policy
+}
 
-func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, key []byte) (aibundle.Input, error) {
-	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: aimask.FullPolicy(), RunKey: key,
+func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+	if i.seen != nil {
+		*i.seen = append(*i.seen, conn)
+	}
+	p := aimask.FullPolicy()
+	if i.policy != nil {
+		p = i.policy(conn)
+	}
+	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: p, RunKey: key,
 		Asset: &aibundle.Asset{Name: i.host, Type: "host", Identifiers: []string{i.host}}}, nil
 }
 
@@ -458,5 +471,84 @@ func TestAIExecutor_OnDemandRunFilesNoRiskLoweringRequest_DB(t *testing.T) {
 	}
 	if len(d.Actions) != 1 || d.Actions[0].Outcome != aianalysis.ActionCommented || d.Actions[0].Reason != "severity_needs_person" {
 		t.Fatalf("on-demand severity raise: %+v, want a comment", d.Actions)
+	}
+}
+
+// aiOwnModelSettings is an organization on its own OpenAI-compatible model.
+type aiOwnModelSettings struct{ tenant.AISettingsRepository }
+
+const aiOwnModelURL = "https://llm.example.com/v1"
+
+func (aiOwnModelSettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
+	d.SetOptIn(true, "admin", time.Now())
+	d.Mode, d.Provider, d.BaseURL, d.ModelOverride = tenant.AIModeBYOK, tenant.LLMProviderOpenAICompatible, aiOwnModelURL, "local"
+	return d, nil
+}
+
+// realForOwn sends the organization's own model everything, others nothing.
+func realForOwn(c tenant.AIConnection) aimask.Policy {
+	if c.ID == tenant.AIConnectionOwn {
+		return aimask.RealPolicy(true)
+	}
+	return aimask.FullPolicy()
+}
+
+// executorOn is an executor of h with other settings and masking inputs.
+func (h *aiExecHarness) executorOn(settings tenant.AISettingsRepository, inputs aianalysis.BundleInputs) *aianalysis.BuiltinExecutor {
+	h.t.Helper()
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		h.t.Fatal(err)
+	}
+	cipher, err := crypto.NewCipher(key)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	db := &postgres.DB{DB: h.db}
+	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
+	e := aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: h.svc},
+		settings, aiScriptedFactory{p: h.model}, inputs, aibundle.NewBuilder(aipolicy.New(nil, nil)), maps,
+		aianalysis.ExecutorConfig{MaxTokens: 500}, logger.NewNop())
+	e.SetAIAgents(h.aiAgents)
+	return e
+}
+
+// docs/specs/ai-masking-per-connection.md, R5, R6, R10, R11: a built-in run
+// is masked for the connection it calls; with secret values sent, one the
+// model repeats is not in the AI agent's comment.
+func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
+	const secret = "Sup3rSecret!"
+	h := newAIExecHarness(t)
+	a := h.aiAgent("suggest")
+	f := h.findingFor(a, "medium")
+	h.exec(`UPDATE findings SET description = $2 WHERE id = $1`, f, "Login on "+aiExecHost+" with password="+secret+" works.")
+	h.model.reply = `{"suggestions":[{"kind":"summary","payload":{"text":"The password ` + secret + ` opens ` + aiExecHost +
+		`."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.description","quote":"password=` + secret + `"}]}]}`
+	var seen []tenant.AIConnection
+	h.executor = h.executorOn(aiOwnModelSettings{}, aiFixedInputs{host: aiExecHost, seen: &seen, policy: realForOwn})
+	if _, err := h.analyze(a, f, "summary.v1"); err != nil {
+		t.Fatal(err)
+	}
+	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	if len(seen) != 1 || seen[0] != want {
+		t.Fatalf("masked for %+v, want %+v", seen, want)
+	}
+	if !strings.Contains(h.model.prompt, aiExecHost) || !strings.Contains(h.model.prompt, secret) {
+		t.Fatal("real data is on, but the prompt is masked")
+	}
+	var comment string
+	if err := h.db.QueryRow(`SELECT content FROM finding_comments WHERE finding_id = $1`, f).Scan(&comment); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(comment, secret) || !strings.Contains(comment, "REDACTED") || !strings.Contains(comment, aiExecHost) {
+		t.Fatalf("comment = %q, want the host and no secret", comment)
+	}
+	// Nothing of the run holds the secret.
+	var row string
+	if err := h.db.QueryRow(`SELECT row_to_json(r)::text FROM ai_runs r WHERE subject_id = $1`, f).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(row, secret) {
+		t.Fatalf("the run row holds the secret: %s", row)
 	}
 }

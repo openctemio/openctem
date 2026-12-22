@@ -25,6 +25,9 @@ type AIMaskingStore interface {
 	GetMasking(ctx context.Context, tenantID string) (tenantai.MaskingView, error)
 	SaveMasking(ctx context.Context, tenantID string, in tenantai.MaskingUpdate, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 	PreviewMasking(ctx context.Context, in tenantai.PreviewInput, actx auditapp.AuditContext) (tenantai.MaskingPreview, error)
+	AllowRealData(ctx context.Context, tenantID string, in tenantai.RealDataInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
+	AllowRealSecrets(ctx context.Context, tenantID string, in tenantai.RealDataInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
+	StopRealData(ctx context.Context, tenantID string, secretsOnly bool, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 }
 
 // AIMaskingHandler serves /api/v1/organization/settings/ai/masking.

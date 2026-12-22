@@ -129,7 +129,7 @@ type AITriageService struct {
 // organization's masking policy (*tenantai.MaskingService), the same input an
 // AI agent's run uses (docs/architecture/ai-context-masking.md).
 type MaskingInputs interface {
-	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, runKey []byte) (aibundle.Input, error)
+	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
 }
 
 // SetMaskingInputs wires the organization's AI masking policy.
@@ -139,7 +139,7 @@ func (s *AITriageService) SetMaskingInputs(m MaskingInputs) { s.masking = m }
 // key, the organization's policy and the asset's and organization's names
 // seeded. The mapping lives in memory for this request only; it is never
 // stored, logged or sent.
-func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class) (*aimask.Masker, error) {
+func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection) (*aimask.Masker, error) {
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.I
 	if s.masking == nil {
 		return aimask.New(key, aimask.FullPolicy())
 	}
-	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, key)
+	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, conn, key)
 	if err != nil {
 		return nil, err
 	}
@@ -688,7 +688,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// organization's names are pseudonymised under its masking policy before
 	// anything leaves for the provider. A failed policy or name lookup stops
 	// the request (fail closed) and the queue retries it.
-	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling)
+	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling, tenant.AIConnection{})
 	if err != nil {
 		s.logger.Error("AI triage: masking unavailable", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)

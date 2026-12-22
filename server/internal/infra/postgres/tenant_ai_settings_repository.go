@@ -212,3 +212,10 @@ func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID s
 	}
 	return nil
 }
+
+var _ tenant.AIRealDataRepository = (*TenantAISettingsRepository)(nil)
+
+// SaveRealData is not built yet.
+func (r *TenantAISettingsRepository) SaveRealData(ctx context.Context, tenantID shared.ID, g *tenant.AIRealDataGrant) error {
+	return nil
+}

@@ -58,6 +58,11 @@ type MaskingService struct {
 	tenants  TenantReader
 	bundles  *aibundle.Builder
 	audit    *auditapp.AuditService
+	// settings and grants serve the permission to send a connection real
+	// data (real_data.go). nil: every connection is masked.
+	settings tenant.AISettingsRepository
+	grants   tenant.AIRealDataRepository
+	notifier LooseningNotifier
 	log      *logger.Logger
 	now      func() time.Time
 }
@@ -90,6 +95,9 @@ type MaskingView struct {
 	MaxTerms            int
 	UpdatedAt           *time.Time
 	UpdatedBy           string
+	// Connection is where the organization's AI requests go now, and what it
+	// may get.
+	Connection ConnectionView
 }
 
 // MaskingUpdate replaces the policy.
@@ -265,7 +273,7 @@ func (s *MaskingService) logAudit(ctx context.Context, actx auditapp.AuditContex
 // organization's masking policy: its asset and the organization's name as
 // seeded identifiers. The preview and the built-in executor use the same
 // input, so the preview shows exactly what a run sends.
-func (s *MaskingService) BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, runKey []byte) (aibundle.Input, error) {
+func (s *MaskingService) BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error) {
 	policy, err := s.repo.GetMasking(ctx, tenantID)
 	if err != nil {
 		return aibundle.Input{}, err
