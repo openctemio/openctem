@@ -359,7 +359,7 @@
   "common.proofMethods.state.passed": "Passed",
   "common.proofMethods.state.running": "In progress",
   "common.proofMethods.state.unavailable": "Not available",
-  "common.rateLimited": "Too many requests in a short time. Wait a few seconds, then retry.",
+  "common.rateLimited": "Too many requests. Try again in a minute.",
   "common.refresh": "Refresh",
   "common.remove": "Remove",
   "common.removeImage": "Remove image",

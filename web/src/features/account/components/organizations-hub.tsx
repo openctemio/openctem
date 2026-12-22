@@ -21,6 +21,7 @@ import { onboardingDeclineAction } from '@/features/auth/actions/account-space-a
 import { ResendVerification } from '@/features/auth/components/resend-verification'
 import { CreateTeamForm } from '@/features/tenant/components/create-team-form'
 import { ErrorState, SettingsBlock, SettingsSection } from '@/features/shared'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { useMyTenants } from '@/lib/api/user-tenant-hooks'
 import { readTenantCookieId } from '@/lib/tenant-epoch'
 import { safeText } from '@/lib/api/error-message'
@@ -62,6 +63,8 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
   const { profile } = useProfile()
   const [options, setOptions] = useState<OnboardingOptions | null>(null)
   const [failed, setFailed] = useState(false)
+  // Why the load failed, so a rate limit does not read as a server fault.
+  const [failedCode, setFailedCode] = useState<string | undefined>()
   const [starting, setStarting] = useState(needsSession)
   const [busyRef, setBusyRef] = useState<string | null>(null)
   const [declining, setDeclining] = useState<{ ref: string; name: string } | null>(null)
@@ -76,6 +79,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
     } else if (res.sessionExpired) {
       window.location.replace('/login')
     } else {
+      setFailedCode(res.code)
       setFailed(true)
     }
   }, [])
@@ -221,6 +225,11 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
       {failed && !options && (
         <ErrorState
           title={t('auth.welcome.loadFailed', 'your invitations')}
+          error={
+            failedCode === 'RATE_LIMIT_EXCEEDED'
+              ? new ApiClientError('', failedCode, 429)
+              : undefined
+          }
           onRetry={() => {
             setFailed(false)
             void load()

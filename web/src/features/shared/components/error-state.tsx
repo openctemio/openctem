@@ -58,7 +58,7 @@ function errorMessage(error: unknown, t: Translate): string {
   if (status === 429) {
     return t(
       'common.rateLimited',
-      'Too many requests in a short time. Wait a few seconds, then retry.'
+      'Too many requests. Try again in a minute.'
     )
   }
   if (error instanceof TypeError && /fetch|network/i.test(error.message)) {

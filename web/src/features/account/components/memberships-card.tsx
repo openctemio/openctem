@@ -224,9 +224,11 @@ export function MembershipsCard({
           'Your access ends now and your API keys for it are revoked. Your history there stays.'
         )}
         confirmText={t('account.orgs.leave', 'Leave')}
-        cancelBtnText={t('common.cancel', 'Cancel')}
+        cancelBtnText={leaveError ? t('common.close', 'Close') : t('common.cancel', 'Cancel')}
         destructive
         handleConfirm={leave}
+        // After a refusal the same click would be refused again: only Close is left.
+        disabled={!!leaveError}
         className="sm:max-w-sm"
       >
         <FieldError id="leave-error" error={leaveError} />

@@ -260,6 +260,12 @@ describe('OrganizationsHub', () => {
     expect(screen.queryByText('Create an organization')).not.toBeInTheDocument()
   })
 
+  it('says "try again in a minute" when the load was rate limited, not that the server failed', async () => {
+    mocks.options.mockResolvedValue({ success: false, error: 'slow down', code: 'RATE_LIMIT_EXCEEDED' })
+    render(<OrganizationsHub needsSession={false} />)
+    expect(await screen.findByText('Too many requests. Try again in a minute.')).toBeInTheDocument()
+  })
+
   it('without an account session, lets /auth/continue decide from the memberships', async () => {
     const replace = vi.fn()
     vi.stubGlobal('location', { ...window.location, search: '', replace })
@@ -464,5 +470,9 @@ describe('OrganizationsHub redesign (R8)', () => {
     // The words come from the code, with what to do.
     expect(await screen.findByText(/Make somebody else an owner first/)).toBeInTheDocument()
     expect(screen.getByTestId('account-memberships')).toHaveTextContent('Example Org')
+    // The same click would be refused again: Leave is off, Close is what is left.
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByRole('button', { name: 'Leave' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeEnabled()
   })
 })

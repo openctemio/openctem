@@ -359,7 +359,7 @@
   "common.proofMethods.state.passed": "Đạt",
   "common.proofMethods.state.running": "Đang thực hiện",
   "common.proofMethods.state.unavailable": "Không dùng được",
-  "common.rateLimited": "Quá nhiều yêu cầu trong thời gian ngắn. Đợi vài giây rồi thử lại.",
+  "common.rateLimited": "Quá nhiều yêu cầu. Hãy thử lại sau một phút.",
   "common.refresh": "Làm mới",
   "common.remove": "Gỡ",
   "common.removeImage": "Gỡ ảnh",

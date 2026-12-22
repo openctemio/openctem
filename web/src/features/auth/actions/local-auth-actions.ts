@@ -1424,7 +1424,7 @@ export interface OnboardingOptions {
 
 export type OnboardingOptionsResult =
   | { success: true; options: OnboardingOptions }
-  | { success: false; error: string; sessionExpired?: boolean }
+  | { success: false; error: string; code?: string; sessionExpired?: boolean }
 
 /** The onboarding offers of the signed-in account without an organization. */
 export async function onboardingOptionsAction(): Promise<OnboardingOptionsResult> {
@@ -1438,7 +1438,8 @@ export async function onboardingOptionsAction(): Promise<OnboardingOptionsResult
     })
     return { success: true, options }
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'error' }
+    const code = (error as Error & { code?: string }).code
+    return { success: false, code, error: error instanceof Error ? error.message : 'error' }
   }
 }
 
