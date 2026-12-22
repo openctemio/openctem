@@ -56,6 +56,8 @@ const EXPOSURE_TYPE_LABEL: Record<string, [string, string]> = {
   subdomain_takeover: ['easmReview.exposure.subdomainTakeover', 'Subdomain takeover'],
   lookalike_domain: ['easmReview.exposure.lookalikeDomain', 'Lookalike domain'],
   third_party_script_added: ['easmReview.exposure.thirdPartyScriptAdded', 'New third-party script'],
+  domain_expiring: ['easmReview.exposure.domainExpiring', 'Domain expiring'],
+  domain_expired: ['easmReview.exposure.domainExpired', 'Domain expired'],
   port_open: ['easmReview.exposure.portOpen', 'Open port'],
   service_detected: ['easmReview.exposure.serviceDetected', 'Exposed service'],
 }
