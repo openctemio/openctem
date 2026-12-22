@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -105,7 +106,7 @@ func (h *MCPHandler) buildPrompts() []mcpPrompt {
 			Name:         "exec_summary",
 			Description:  "Draft an executive summary for a pentest campaign from its context and the statistics of its delivered report (published findings only).",
 			Arguments:    []mcpPromptArg{{Name: "campaign_id", Description: "campaign UUID", Required: true}},
-			RequiredPerm: string(permission.PentestCampaignsRead),
+			RequiredPerm: string(permission.PentestFindingsRead),
 			Module:       moduledom.ModulePentest,
 			build:        h.promptExecSummary,
 		},
@@ -132,7 +133,7 @@ func (h *MCPHandler) buildPrompts() []mcpPrompt {
 			Name:         "attack_narrative",
 			Description:  "Write the attack-path narrative for a campaign from the findings of its delivered report (published findings only), most severe first.",
 			Arguments:    []mcpPromptArg{{Name: "campaign_id", Description: "campaign UUID", Required: true}},
-			RequiredPerm: string(permission.PentestCampaignsRead),
+			RequiredPerm: string(permission.PentestFindingsRead),
 			Module:       moduledom.ModulePentest,
 			build:        h.promptAttackNarrative,
 		},
@@ -236,6 +237,10 @@ const mcpNarrativeMaxFindings = 100
 // its delivered report.
 func (h *MCPHandler) campaignPromptContext(ctx context.Context, tenantID string, args map[string]string) (string, pentestdom.CampaignRole, *pentestdom.Campaign, []*vulnerability.Finding, report.StatsData, error) {
 	var none report.StatsData
+	// The prompt's own permission is the findings'; the campaign needs its own.
+	if !middleware.HasPermission(ctx, string(permission.PentestCampaignsRead)) {
+		return "", "", nil, nil, none, fmt.Errorf("%w: this prompt also needs pentest:campaigns:read", shared.ErrForbidden)
+	}
 	campaignID := strings.TrimSpace(args["campaign_id"])
 	if campaignID == "" {
 		return "", "", nil, nil, none, toolInputError{"campaign_id is required"}
@@ -444,7 +449,7 @@ func (h *MCPHandler) promptAttackNarrative(ctx context.Context, tenantID string,
 // matchTemplate best-effort finds a finding template whose OWASP category matches
 // the finding's, to help the model align to house style. Cheap: one page scan.
 func (h *MCPHandler) matchTemplate(ctx context.Context, tenantID string, f *vulnerability.Finding) *pentestdom.Template {
-	if h.pentest == nil {
+	if h.pentest == nil || !middleware.HasPermission(ctx, string(permission.PentestTemplatesRead)) {
 		return nil
 	}
 	owasp := metaStr(f.SourceMetadata(), "owasp_category")

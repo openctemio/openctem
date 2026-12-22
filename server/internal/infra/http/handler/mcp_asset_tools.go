@@ -198,6 +198,9 @@ func (h *MCPHandler) toolSearchAssets(ctx context.Context, tenantID string, raw 
 		q.Set("q", t)
 	}
 	if c := strings.TrimSpace(a.CVE); c != "" {
+		if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
+			return nil, toolInputError{"the cve filter reads findings and needs findings:read; search without it"}
+		}
 		ids, err := h.assetIDsWithOpenCVE(ctx, tenantID, c)
 		if err != nil {
 			return nil, err
@@ -421,6 +424,10 @@ func (h *MCPHandler) resolveAssetRef(ctx context.Context, tenantID, id, name str
 // top ones by priority, from the findings list as the same caller (so the
 // asset page's findings tab and this section count the same findings).
 func (h *MCPHandler) assetFindingsSection(ctx context.Context, tenantID, assetID string) any {
+	// The findings list's own permission, as on the asset page.
+	if !middleware.HasPermission(ctx, string(permission.FindingsRead)) {
+		return mcpSectionError{Error: mcpErrPermissionDenied}
+	}
 	aiTLPs, err := h.aiAllowedTLPs(ctx, tenantID)
 	if err != nil {
 		return sectionError(err)
