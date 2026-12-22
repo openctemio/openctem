@@ -122,7 +122,7 @@
   "ticketingIntegration.metrics.needsAttention": "Cần chú ý",
   "ticketingIntegration.outbound.commentsHint": "Khi kiểm tra lại hoặc quét thấy đã sửa, hoặc thấy lại.",
   "ticketingIntegration.outbound.commentsLabel": "Ghi kết quả kiểm tra vào bình luận",
-  "ticketingIntegration.outbound.description": "Những gì OpenCTEM ghi vào phiếu của {name}.",
+  "ticketingIntegration.outbound.description": "Những gì {product} ghi vào phiếu của {name}.",
   "ticketingIntegration.outbound.followHint": "Khi tắt: không chuyển phiếu, không ghi bình luận về việc chuyển.",
   "ticketingIntegration.outbound.followLabel": "Phát hiện đổi, phiếu đổi theo",
   "ticketingIntegration.outbound.mappingOff": "Phiếu không chuyển: \"Phát hiện đổi, phiếu đổi theo\" đang tắt ở kết nối này.",
