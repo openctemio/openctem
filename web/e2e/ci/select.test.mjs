@@ -423,6 +423,77 @@ test('estimates name only specs that exist', async () => {
   for (const f of Object.keys(est)) assert.ok(files.has(f), `${f} is not a spec`)
 })
 
+// Reads the small part of the workflow expression language the label rule uses:
+// `||`, `&&`, `==`, `!=`, strings, github.* names and format('...{0}...', x).
+// Anything else is an error, so the rule cannot grow past what is tested here.
+function readExpression(text, github) {
+  const tokens = text.match(/'(?:[^']|'')*'|[A-Za-z_][\w.-]*|\|\||&&|==|!=|[(),]|\S/g) ?? []
+  let at = 0
+  const take = (want) => {
+    const token = tokens[at++]
+    if (want !== undefined && token !== want) throw new Error(`expected ${want}, got ${token}`)
+    return token
+  }
+  const operand = () => {
+    const token = take()
+    if (token?.startsWith("'")) return token.slice(1, -1).replaceAll("''", "'")
+    if (token === 'format') {
+      take('(')
+      const pattern = either()
+      take(',')
+      const filler = either()
+      take(')')
+      return pattern.replace('{0}', String(filler ?? ''))
+    }
+    if (token?.startsWith('github.'))
+      return token
+        .split('.')
+        .slice(1)
+        .reduce((o, k) => o?.[k], { ...github })
+    throw new Error(`the test cannot read "${token}"`)
+  }
+  const compare = () => {
+    const left = operand()
+    if (tokens[at] !== '==' && tokens[at] !== '!=') return left
+    const same = take() === '=='
+    return ((left ?? '') === (operand() ?? '')) === same
+  }
+  // As in the workflow: both sides are read, the deciding one is the value.
+  const both = () => {
+    let v = compare()
+    while (tokens[at] === '&&') {
+      take()
+      const next = compare()
+      v = v ? next : v
+    }
+    return v
+  }
+  const either = () => {
+    let v = both()
+    while (tokens[at] === '||') {
+      take()
+      const next = both()
+      v = v ? v : next
+    }
+    return v
+  }
+  const result = either()
+  if (at !== tokens.length) throw new Error(`unread: ${tokens.slice(at).join(' ')}`)
+  return result
+}
+
+test('workflow expressions: the reader follows the workflow rules and refuses the rest', () => {
+  const github = { event: { action: 'labeled', label: { name: 'x' } }, run_id: 7 }
+  const read = (e) => readExpression(e, github)
+  assert.equal(read("github.event.action == 'labeled' && 'yes' || 'no'"), 'yes')
+  assert.equal(read("github.event.action != 'labeled' && 'yes' || 'no'"), 'no')
+  assert.equal(read("github.event.missing.name == 'a' || github.event.label.name == 'x'"), true)
+  assert.equal(read("format('-label-{0}', github.run_id)"), '-label-7')
+  assert.equal(read("'it''s'"), "it's")
+  for (const bad of ["process.exit('1')", "contains(github.x, 'a')", "'a' 'b'", '!github.x', ''])
+    assert.throws(() => read(bad), undefined, bad)
+})
+
 // The workflow's label rule, read from the workflow and evaluated here: only
 // `run-e2e` and `ci:full` start the suite again. Any other label must neither
 // cancel a running suite nor report `E2E OK` for a commit it did not test.
@@ -433,11 +504,8 @@ test('workflow: a label that changes nothing leaves the suite and its check alon
     'utf8'
   )
   const value = (re) => yml.match(re)[1]
-  const evaluate = (text, github) => {
-    const run = (expr) =>
-      new Function('github', 'format', `return (${expr})`)(github, (s, v) => s.replace('{0}', v))
-    return text.replace(/\$\{\{(.*?)\}\}/g, (_, e) => String(run(e) ?? ''))
-  }
+  const evaluate = (text, github) =>
+    text.replace(/\$\{\{(.*?)\}\}/g, (_, e) => String(readExpression(e, github) ?? ''))
   const group = value(/^concurrency:\n {2}group: (.*)$/m)
   const okName = value(/^ {2}e2e-ok:\n {4}name: (.*)$/m)
   const start = `\${{ ${value(/^ {2}changes:\n {4}name: .*\n {4}if: (.*)$/m)} }}`
