@@ -224,6 +224,20 @@ test('timings of a whole run name the specs that ran no test', () => {
   })
 })
 
+test('a spec that defines no test on CI never gets a shard of its own', async () => {
+  // Playwright fails a run that finds no test ("No tests found").
+  const { loadEstimates, listSpecs } = await import('./select.mjs')
+  const none = 'e2e/specs/75e-layout-matrix.spec.ts'
+  const all = listSpecs()
+  const recorded = Object.fromEntries(
+    all.map((s) => [s.file, 40]).filter(([f]) => f !== none && !(f in loadEstimates()))
+  )
+  recorded['e2e/specs/58-sign-in-journeys.spec.ts'] = 1247 // the heaviest: an unknown spec costs this
+  const r = plan(['server/x.go'], map, all, { ...loadEstimates(), ...recorded }, { event: 'push' })
+  const job = r.matrix.include.find((j) => j.files.split(' ').includes(none))
+  assert.ok(job.files.split(' ').length > 1, `${none} is alone in ${job.name}`)
+})
+
 test('no spec holds more than one shard of tests', async () => {
   // A longer spec cannot be shared: split it (docs/development/ci-cd.md).
   const { loadEstimates } = await import('./select.mjs')

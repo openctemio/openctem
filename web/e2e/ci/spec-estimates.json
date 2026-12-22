@@ -8,5 +8,6 @@
   "e2e/specs/75b-layout-breaks-settings.spec.ts": 430,
   "e2e/specs/75c-layout-breaks-shell.spec.ts": 180,
   "e2e/specs/75d-layout-breaks-detail.spec.ts": 150,
+  "e2e/specs/75e-layout-matrix.spec.ts": 0,
   "e2e/specs/75g-layout-breaks-scans-remediation.spec.ts": 460
 }
