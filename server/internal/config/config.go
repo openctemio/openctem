@@ -177,6 +177,9 @@ type ScopeConfig struct {
 	// addition to the built-in list (SCOPE_PUBLIC_CODE_HOSTS_EXTRA): a
 	// repository scope entry there must name a namespace, never the host.
 	PublicCodeHostsExtra []string
+	// HideOutOfScope is the safety switch of out-of-scope hiding
+	// (SCOPE_HIDE_OUT_OF_SCOPE, default true).
+	HideOutOfScope bool
 	// ZoneResolver is the DNS resolver scan-zone routing resolves hostnames
 	// with (SCAN_ZONE_RESOLVER): "system" (the platform's own resolver, which
 	// may know internal names) or host[:port] of a recursive resolver.
@@ -1904,6 +1907,7 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 			MaxPublicCIDRv6:      getEnvInt("SCOPE_MAX_PUBLIC_CIDR_V6", 32),
 			DenyExtra:            getEnvSlice("SCOPE_DENY_EXTRA", nil),
 			PublicCodeHostsExtra: getEnvSlice("SCOPE_PUBLIC_CODE_HOSTS_EXTRA", nil),
+			HideOutOfScope:       getEnvBool("SCOPE_HIDE_OUT_OF_SCOPE", true),
 			// The public program feed (RFC-065 §16).
 			ProgramFeedDir:            getEnv("PROGRAMFEED_DIR", ""),
 			ProgramFeedRootKeyID:      getEnv("PROGRAMFEED_ROOT_KEY_ID", ""),

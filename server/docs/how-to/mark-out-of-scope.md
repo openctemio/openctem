@@ -188,7 +188,19 @@ does not refuse them by itself.
   dialog's check (`POST /scope/check`) say whether a target may be scanned,
   and why not.
 
-## 7. Troubleshooting
+## 7. For operators: switch hiding off
+
+The platform stores whether an asset is out of scope, so that default views can leave its findings out
+([how it works](../architecture/out-of-scope.md)). `SCOPE_HIDE_OUT_OF_SCOPE` turns this off for the whole installation:
+
+1. Set `SCOPE_HIDE_OUT_OF_SCOPE=false` for the API and restart it.
+2. The next background runs clear the state; everything hidden is back. Nothing was deleted.
+3. Remove the variable and restart to hide again.
+
+Scanning does not change either way, and findings closed as out of scope stay closed. A background run that fails
+shows as a failed `scope-effects` run in the controller metrics; the state keeps its last value until the next good run.
+
+## 8. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
