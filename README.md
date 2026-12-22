@@ -18,7 +18,10 @@ you run it on your own server.
 
 **[Install](#get-started)** &nbsp;&nbsp; [Documentation](https://docs.openctem.io) &nbsp;&nbsp; [Website](https://openctem.io) &nbsp;&nbsp; [Connect your AI agent](https://docs.openctem.io/user-guide/12-connect-an-ai-assistant/)
 
-![The OpenCTEM dashboard: what would cut exposure most, and the flow of findings from scanners to outcomes](docs/assets/readme/dashboard-dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/dashboard-dark.png">
+  <img alt="The OpenCTEM dashboard: findings flow from the scanners on the left through a ring of open findings by priority to the outcomes on the right" src="docs/assets/readme/dashboard-light.png" width="100%">
+</picture>
 
 ## What it does
 
