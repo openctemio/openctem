@@ -29,6 +29,8 @@ type WebSocketBroadcaster interface {
 
 // UpdatePreferencesInput represents input for updating notification preferences.
 type UpdatePreferencesInput struct {
+	// WorkEmail switches e-mail about the person's own work.
+	WorkEmail    *bool
 	InAppEnabled *bool    `json:"in_app_enabled"`
 	EmailDigest  *string  `json:"email_digest"` // "none", "daily", "weekly"
 	MutedTypes   []string `json:"muted_types"`
@@ -220,6 +222,7 @@ func (s *NotificationService) UpdatePreferences(
 		params.MinSeverity = *input.MinSeverity
 	}
 	params.AutoWatch = input.AutoWatch
+	params.WorkEmail = input.WorkEmail
 
 	prefs, err := s.repo.UpsertPreferences(ctx, tenantID, userID, params)
 	if err != nil {

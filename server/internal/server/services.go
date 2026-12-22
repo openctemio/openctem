@@ -158,6 +158,7 @@ import (
 	vexapp "github.com/openctemio/openctem/server/internal/app/vex"
 	"github.com/openctemio/openctem/server/internal/app/vulnmatch"
 	wordlistapp "github.com/openctemio/openctem/server/internal/app/wordlist"
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
 	"github.com/openctemio/openctem/server/internal/infra/bountysource"
@@ -791,6 +792,9 @@ type Services struct {
 	DefectDojoSync *defectdojo.SyncService
 	Outbox         *outbox.Service
 	Notification   *integration.NotificationService
+	// WorkMail e-mails people about their own work (nil without a database).
+	WorkMail      *workmail.Service
+	workMailStore *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor *sensorapp.SensorService
@@ -2139,6 +2143,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationTask.SetExceptionRequester(s.Vulnerability)
 	// Watchers of findings and tasks (RFC-120): the item services own the read
 	// rules, so a watcher can never see more than a member could open.
+	s.workMailStore = repos.WorkMail
 	s.Participation = participation.NewService(repos.WorkItemSubscription, repos.AccessControl, log)
 	s.Participation.SetItemAccess(participationdom.ItemFinding, s.Vulnerability.ParticipationAccess())
 	s.Participation.SetItemAccess(participationdom.ItemTask, s.RemediationTask.ParticipationAccess())
@@ -4276,6 +4281,15 @@ func (s *Services) InitEmailServices(cfg *config.Config, log *logger.Logger) err
 	s.Email.SetBranding(email.Branding{FooterText: cfg.Brand.EmailFooter, PoweredBy: cfg.Brand.ShowPoweredBy()})
 	if !s.Email.IsConfigured() {
 		log.Info("platform e-mail not configured yet: set it in the admin console (Settings > E-mail)")
+	}
+	// E-mail about people's own work: assignments, decisions, verdicts on a
+	// fix, regressions. Who may open an item is asked again when it is sent.
+	if s.workMailStore != nil && s.Participation != nil {
+		s.WorkMail = workmail.NewService(s.workMailStore, s.Participation, s.Email, log)
+		s.Vulnerability.SetWorkMail(s.WorkMail)
+		if s.RemediationTask != nil {
+			s.RemediationTask.SetWorkMail(s.WorkMail)
+		}
 	}
 	return s.guardPublicSignupMail(cfg, log)
 }

@@ -1,0 +1,346 @@
+package postgres
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/openctemio/openctem/server/internal/app/workmail"
+	"github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/participation"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+type wmFixture struct {
+	t                 *testing.T
+	repo              *WorkMailRepository
+	exec              func(q string, args ...any)
+	org, other        shared.ID
+	lan, minh, gone   shared.ID
+	team              shared.ID
+	finding, finding2 shared.ID
+	now               time.Time
+}
+
+func newWMFixture(t *testing.T) *wmFixture {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	f := &wmFixture{t: t, repo: NewWorkMailRepository(&DB{DB: db}), org: shared.NewID(), other: shared.NewID(),
+		lan: shared.NewID(), minh: shared.NewID(), gone: shared.NewID(), team: shared.NewID(), finding: shared.NewID(), finding2: shared.NewID(),
+		now: time.Now().UTC()}
+	f.exec = func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for _, id := range []shared.ID{f.org, f.other} {
+		f.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'Example Org', $2)`, id.String(), "wm-"+id.String())
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM findings WHERE tenant_id IN ($1, $2)`, f.org.String(), f.other.String())
+	})
+	for _, id := range []shared.ID{f.lan, f.minh, f.gone} {
+		f.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'n')`, id.String(), id.String()+"@example.com")
+		f.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'viewer')`, id.String(), f.org.String())
+	}
+	f.exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, f.gone.String())
+	f.exec(`INSERT INTO groups (id, tenant_id, name, slug) VALUES ($1, $2, 'Payments', $3)`, f.team.String(), f.org.String(), f.team.String())
+	for _, id := range []shared.ID{f.lan, f.minh, f.gone} {
+		f.exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, f.team.String(), id.String())
+	}
+	for _, id := range []shared.ID{f.finding, f.finding2} {
+		f.exec(`INSERT INTO findings (id, tenant_id, source, tool_name, message, severity, fingerprint, status) VALUES ($1::uuid, $2, 'sast', 't', 'm', 'high', $1::text, 'confirmed')`,
+			id.String(), f.org.String())
+	}
+	return f
+}
+
+func (f *wmFixture) tell(k workmail.Kind, users []shared.ID, team *shared.ID, actor *shared.ID, items ...shared.ID) {
+	f.t.Helper()
+	if err := f.repo.Enqueue(context.Background(), workmail.Event{TenantID: f.org, Kind: k, Item: participation.ItemFinding, ItemIDs: items,
+		UserIDs: users, GroupID: team, ActorID: actor, Type: notification.TypeFindingAssigned, Severity: "high"}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *wmFixture) due(at time.Time) map[shared.ID]bool {
+	f.t.Helper()
+	people, err := f.repo.Due(context.Background(), at, 10000)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	out := map[shared.ID]bool{}
+	for _, p := range people {
+		if p.TenantID == f.org {
+			out[p.UserID] = true
+		}
+	}
+	return out
+}
+
+func (f *wmFixture) take(u shared.ID, at time.Time) (shared.ID, []workmail.Entry, bool) {
+	f.t.Helper()
+	send, e, ok, err := f.repo.Take(context.Background(), workmail.Person{TenantID: f.org, UserID: u}, at)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return send, e, ok
+}
+
+// R5: events wait 5 minutes, the same one is queued once, and a team is its
+// active members but the person who did it.
+func TestWorkMail_QueueAndHold_DB(t *testing.T) {
+	f := newWMFixture(t)
+	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding, f.finding2)
+	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding)
+	if d := f.due(f.now.Add(4 * time.Minute)); len(d) != 0 {
+		t.Errorf("due before 5 minutes: %v", d)
+	}
+	if d := f.due(f.now.Add(6 * time.Minute)); len(d) != 1 || !d[f.lan] {
+		t.Errorf("due after 5 minutes: %v, want Lan", d)
+	}
+	if _, e, ok := f.take(f.lan, f.now.Add(6*time.Minute)); !ok || len(e) != 2 {
+		t.Errorf("took %d entries (%v), want 2", len(e), ok)
+	}
+	f.tell(workmail.KindAssigned, nil, &f.team, &f.lan, f.finding)
+	if d := f.due(f.now.Add(6 * time.Minute)); len(d) != 1 || !d[f.minh] {
+		t.Errorf("team event is due for %v, want Minh only (not the actor, not the suspended member)", d)
+	}
+}
+
+// R5: 30 minutes apart, 8 in 24 hours; what does not fit waits.
+func TestWorkMail_Limits_DB(t *testing.T) {
+	f := newWMFixture(t)
+	sent, at := 0, f.now.Add(6*time.Minute)
+	for at.Before(f.now.Add(24 * time.Hour)) {
+		f.exec(`INSERT INTO work_email_queue (tenant_id, user_id, kind, item_kind, item_id, notification_type, created_at)
+			VALUES ($1, $2, 'assigned', 'finding', $3, 'finding_assigned', $4)`, f.org.String(), f.lan.String(), shared.NewID().String(), at.Add(-6*time.Minute))
+		if f.due(at)[f.lan] {
+			if _, _, ok := f.take(f.lan, at); ok {
+				sent++
+				if _, _, again := f.take(f.lan, at.Add(29*time.Minute)); again {
+					t.Fatal("a second e-mail within 30 minutes")
+				}
+			}
+		}
+		at = at.Add(10 * time.Minute)
+	}
+	if sent != 8 {
+		t.Errorf("%d e-mails in 24 hours, want 8", sent)
+	}
+	if _, e, ok := f.take(f.lan, f.now.Add(25*time.Hour)); !ok || len(e) < 50 {
+		t.Errorf("the next day: %v with %d entries, want everything that waited", ok, len(e))
+	}
+}
+
+// Scenario 8: two workers at once, each event handed out once.
+func TestWorkMail_TwoWorkers_DB(t *testing.T) {
+	f := newWMFixture(t)
+	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding, f.finding2)
+	at := f.now.Add(6 * time.Minute)
+	var mu sync.Mutex
+	got, wins := 0, 0
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, e, ok, err := f.repo.Take(context.Background(), workmail.Person{TenantID: f.org, UserID: f.lan}, at)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				wins++
+			}
+			got += len(e)
+		}()
+	}
+	wg.Wait()
+	if wins != 1 || got != 2 {
+		t.Errorf("%d workers got %d entries, want one worker and 2", wins, got)
+	}
+}
+
+// An e-mail nobody needed does not count, and a failed one is tried 3 times.
+func TestWorkMail_ReleaseAndReturn_DB(t *testing.T) {
+	f := newWMFixture(t)
+	ctx, p := context.Background(), workmail.Person{TenantID: f.org, UserID: f.lan}
+	at := f.now.Add(6 * time.Minute)
+	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding)
+	send, _, _ := f.take(f.lan, at)
+	if err := f.repo.Release(ctx, p, send); err != nil {
+		t.Fatal(err)
+	}
+	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding2)
+	for try := 1; try <= 4; try++ {
+		send, e, ok := f.take(f.lan, at)
+		if want := try <= 3; ok != want {
+			t.Fatalf("try %d: taken %v, want %v", try, ok, want)
+		}
+		if !ok {
+			break
+		}
+		if len(e) != 1 || e[0].ItemID != f.finding2 {
+			t.Fatalf("try %d: entries %+v", try, e)
+		}
+		if err := f.repo.Return(ctx, p, send, []shared.ID{e[0].ID}, 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// R9, R10, scenario 9: who gets e-mail at all.
+func TestWorkMail_Recipient_DB(t *testing.T) {
+	f := newWMFixture(t)
+	ctx, p := context.Background(), workmail.Person{TenantID: f.org, UserID: f.lan}
+	read := func() workmail.Recipient {
+		t.Helper()
+		r, err := f.repo.Recipient(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := read(); !r.Active || !r.WantsMail || r.OnSince == nil || r.Email != f.lan.String()+"@example.com" || r.Organization != "Example Org" {
+		t.Errorf("a new organization: %+v", r)
+	}
+	f.exec(`INSERT INTO notification_preferences (tenant_id, user_id, work_email, muted_types) VALUES ($1, $2, false, '["finding_assigned"]')`, f.org.String(), f.lan.String())
+	if r := read(); r.WantsMail || !r.Prefs.IsTypeMuted("finding_assigned") {
+		t.Errorf("their own switch and mutes: %+v", r)
+	}
+	f.exec(`DELETE FROM work_email_settings WHERE tenant_id = $1`, f.org.String())
+	if r := read(); r.OnSince != nil {
+		t.Error("an organization from before the upgrade is on")
+	}
+	f.exec(`UPDATE tenant_members SET expires_at = now() - interval '1 minute' WHERE user_id = $1`, f.lan.String())
+	if r := read(); r.Active {
+		t.Error("an expired membership is active")
+	}
+	f.exec(`UPDATE tenant_members SET expires_at = NULL WHERE user_id = $1`, f.lan.String())
+	f.exec(`UPDATE users SET status = 'inactive' WHERE id = $1`, f.lan.String())
+	if r := read(); r.Active {
+		t.Error("a disabled account is active")
+	}
+	if r, err := f.repo.Recipient(ctx, workmail.Person{TenantID: f.other, UserID: f.lan}); err != nil || r.Active || r.Email != "" {
+		t.Errorf("another organization: %+v (%v)", r, err)
+	}
+}
+
+// R7, R15: held, deleted, or already read in the product.
+func TestWorkMail_Quiet_DB(t *testing.T) {
+	f := newWMFixture(t)
+	ctx, p := context.Background(), workmail.Person{TenantID: f.org, UserID: f.lan}
+	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding, f.finding2)
+	_, e, _ := f.take(f.lan, f.now.Add(6*time.Minute))
+	if len(e) != 2 {
+		t.Fatalf("entries %d", len(e))
+	}
+	quiet := func() (n int, first bool) {
+		t.Helper()
+		q, err := f.repo.Quiet(ctx, p, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range e {
+			if q[x.ID] {
+				n++
+				first = first || x.ItemID == f.finding
+			}
+		}
+		return n, first
+	}
+	if n, _ := quiet(); n != 0 {
+		t.Errorf("%d quiet at first", n)
+	}
+	n1 := shared.NewID()
+	f.exec(`INSERT INTO notifications (id, tenant_id, audience, audience_id, notification_type, title, severity, resource_type, resource_id, created_at)
+		VALUES ($1, $2, 'user', $3, 'finding_assigned', 't', 'high', 'finding', $4, now() + interval '1 second')`, n1.String(), f.org.String(), f.lan.String(), f.finding.String())
+	if n, _ := quiet(); n != 0 {
+		t.Errorf("an unread notice silences the e-mail")
+	}
+	f.exec(`INSERT INTO notification_reads (notification_id, user_id) VALUES ($1, $2)`, n1.String(), f.lan.String())
+	if n, first := quiet(); n != 1 || !first {
+		t.Errorf("read in the product: %d quiet (%v), want that one", n, first)
+	}
+	f.exec(`DELETE FROM notification_reads WHERE notification_id = $1`, n1.String())
+	f.exec(`UPDATE findings SET verification_state = 'held' WHERE id = $1`, f.finding.String())
+	if n, first := quiet(); n != 1 || !first {
+		t.Errorf("held: %d quiet (%v), want that one", n, first)
+	}
+}
+
+// R11, R12, R15: due in 3 days and overdue, once per SLA clock, from the
+// moment it was turned on; not for what is closed, held, claimed as fixed or
+// without a deadline.
+func TestWorkMail_Due_DB(t *testing.T) {
+	f := newWMFixture(t)
+	ctx := context.Background()
+	f.exec(`UPDATE work_email_settings SET enabled_at = now() - interval '1 day' WHERE tenant_id = $1`, f.org.String())
+	set := func(id shared.ID, deadline, extra string) {
+		t.Helper()
+		f.exec(`UPDATE findings SET assigned_to = $2, status = 'confirmed', verification_state = 'unchecked', sla_started_at = now() - interval '20 days', sla_deadline = now() + $3::interval WHERE id = $1`,
+			id.String(), f.lan.String(), deadline)
+		if extra != "" {
+			f.exec(`UPDATE findings SET `+extra+` WHERE id = $1`, id.String())
+		}
+	}
+	due := func() (kinds []string) {
+		t.Helper()
+		if _, err := f.repo.EnqueueDue(ctx, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		_, e, _ := f.take(f.lan, time.Now().UTC().Add(6*time.Minute))
+		f.exec(`DELETE FROM work_email_sends WHERE tenant_id = $1`, f.org.String())
+		for _, x := range e {
+			kinds = append(kinds, string(x.Kind))
+		}
+		return kinds
+	}
+	one := func(name string, want string) {
+		t.Helper()
+		got := due()
+		if (want == "" && len(got) != 0) || (want != "" && (len(got) != 1 || got[0] != want)) {
+			t.Errorf("%s: %v, want %q", name, got, want)
+		}
+	}
+	// The database never lets a running deadline move later: a new clock
+	// starts from none.
+	stop := func(id shared.ID) { f.exec(`UPDATE findings SET sla_deadline = NULL WHERE id = $1`, id.String()) }
+	set(f.finding, "4 days", "")
+	one("due in 4 days", "")
+	set(f.finding, "2 days 12 hours", "")
+	one("due in 2.5 days", "due_soon")
+	one("asked again", "")
+	set(f.finding, "-1 hour", "")
+	one("overdue", "overdue")
+	one("still overdue", "")
+	stop(f.finding)
+	f.exec(`UPDATE findings SET sla_started_at = now() - interval '1 hour', sla_deadline = now() + interval '2 days 12 hours' WHERE id = $1`, f.finding.String())
+	one("a new clock", "due_soon")
+	stop(f.finding)
+
+	for name, extra := range map[string]string{
+		"closed": "status = 'false_positive'", "held": "verification_state = 'held'", "fix claimed": "status = 'fix_applied'",
+		"on a branch only": "branch_only = true", "nobody's": "assigned_to = NULL",
+	} {
+		set(f.finding2, "-1 hour", extra)
+		one(name, "")
+		f.exec(`UPDATE findings SET branch_only = false WHERE id = $1`, f.finding2.String())
+	}
+	set(f.finding2, "-2 days", "")
+	one("overdue before it was turned on", "")
+	stop(f.finding2)
+	set(f.finding2, "-1 hour", "")
+	f.exec(`UPDATE work_email_settings SET enabled_at = NULL WHERE tenant_id = $1`, f.org.String())
+	one("turned off", "")
+
+	// A team's finding is every member's.
+	f.exec(`UPDATE work_email_settings SET enabled_at = now() - interval '1 day' WHERE tenant_id = $1`, f.org.String())
+	set(f.finding2, "-1 hour", "assigned_to = NULL")
+	f.exec(`INSERT INTO finding_group_assignments (tenant_id, finding_id, group_id) VALUES ($1, $2, $3)`, f.org.String(), f.finding2.String(), f.team.String())
+	one("assigned to the team", "overdue")
+}

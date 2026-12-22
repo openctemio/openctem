@@ -184,7 +184,7 @@ var Features = []Feature{
 			"registerEvidenceSettingsRoutes", "registerCredentialSettingsRoutes", "registerRetestSettingsRoutes", "registerClosureSettingsRoutes", "registerVulnMatchingSettingsRoutes", "registerEmergingThreatSettingsRoutes", "registerAISettingsRoutes", "registerLicensePolicySettingsRoutes", "registerBranchStateSettingsRoutes",
 			"registerAssetReconciliationSettingsRoutes", "registerCycleSettingsRoutes", "registerFindingCorrelationSettingsRoutes",
 			"registerFindingViewSettingsRoutes", "registerRuleSuggestionRoutes",
-			"registerSharedSensorsSettingsRoutes", "registerOwnerConfirmationSettingsRoutes",
+			"registerSharedSensorsSettingsRoutes", "registerOwnerConfirmationSettingsRoutes", "registerWorkEmailSettingsRoutes",
 		},
 	},
 	{

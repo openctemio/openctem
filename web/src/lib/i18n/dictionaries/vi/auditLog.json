@@ -769,6 +769,7 @@
   "auditLog.action.tenant.unsuspended": "Đã bỏ tạm ngưng tổ chức",
   "auditLog.action.tenant.updated": "Đã cập nhật tổ chức",
   "auditLog.action.tenant.vuln_matching_updated": "Đã cập nhật cách khớp lỗ hổng của tổ chức",
+  "auditLog.action.tenant.work_email_updated": "Đã cập nhật cài đặt email cá nhân",
   "auditLog.action.ticket.created_below_threshold": "Đã tạo phiếu dưới ngưỡng",
   "auditLog.action.ticket.status_no_rule": "Trạng thái Jira chưa có quy tắc ánh xạ",
   "auditLog.action.ticket_create_policy.updated": "Đã cập nhật quy tắc tạo phiếu",

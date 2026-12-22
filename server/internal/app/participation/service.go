@@ -145,6 +145,13 @@ func (s *Service) canHear(ctx context.Context, a ItemAccess, tenantID shared.ID,
 	return ok
 }
 
+// CanOpen reports whether the person can open the item now, for a message
+// that leaves the product (*workmail.Service).
+func (s *Service) CanOpen(ctx context.Context, tenantID shared.ID, item participation.Item, userID shared.ID) bool {
+	a, err := s.access(item.Kind)
+	return err == nil && s.canHear(ctx, a, tenantID, item, userID)
+}
+
 // hearing is canHear with what the person sees of the item.
 func (s *Service) hearing(ctx context.Context, a ItemAccess, tenantID shared.ID, item participation.Item, userID shared.ID) (Access, bool) {
 	if s.members == nil {

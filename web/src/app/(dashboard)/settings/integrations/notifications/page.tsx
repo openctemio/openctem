@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { Main } from '@/components/layout'
 import { RefreshButton } from '@/components/list-page-parts'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { WorkEmailSection } from '@/features/work-email'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import {
   DataTable,
@@ -552,6 +553,8 @@ export default function NotificationIntegrationsPage() {
               </Button>
             </Can>
           </NotificationSectionHeader>
+
+          <WorkEmailSection />
 
           <IntegrationList
             rows={integrations}

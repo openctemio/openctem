@@ -740,6 +740,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewApprovalDigestController(svc.Vulnerability,
 			log.With("controller", "approval-digest")))
 	}
+	// E-mail about people's own work, batched and limited per person.
+	if svc.WorkMail != nil {
+		w.ControllerManager.Register(controller.NewWorkEmailController(svc.WorkMail, log.With("controller", "work-email")))
+	}
 	// Approver notices for requests VEX statements made, drained from the
 	// requests table (the outbox) off the ingest path.
 	if svc.Vulnerability != nil {

@@ -114,6 +114,7 @@ var sqlProfiles = map[string]SQLProfile{
 
 	// light.
 	"ApprovalDigestController":         SQLLight,
+	"WorkEmailController":              SQLLight,
 	"ApprovalExpirationController":     SQLLight,
 	"ApprovalMaterialChangeController": SQLLight,
 	"AttachmentScanController":         SQLLight,
