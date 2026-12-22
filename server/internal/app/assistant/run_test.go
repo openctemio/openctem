@@ -374,6 +374,18 @@ func TestAsk_SessionEndedStopsTheRun(t *testing.T) {
 	}
 }
 
+// The session ends while the model thinks: the tool it names must not run.
+func TestAsk_SessionEndedBeforeTheToolRuns(t *testing.T) {
+	r := newRig(t)
+	r.model.turns = []func(string) string{func(string) string {
+		r.who.ended = true
+		return `{"tool":"list_findings","args":{}}`
+	}}
+	if _, reason := r.ask(t, context.Background(), "q"); reason != EndSession || len(r.who.calls) != 0 {
+		t.Fatalf("reason %q, calls %v", reason, r.who.calls)
+	}
+}
+
 func TestAsk_TurnedOffDuringTheRunStopsIt(t *testing.T) {
 	r := newRig(t, tool("list_findings", `{}`), answer("x"))
 	r.who.onCall = func(*person) { r.org.set.Enabled = false }
@@ -426,7 +438,7 @@ func TestAsk_HelpNeedsNoDataAccess(t *testing.T) {
 func TestAsk_StopsAtTheToolLimitAndSaysWhatItRead(t *testing.T) {
 	r := newRig(t, tool("list_findings", `{}`))
 	msg, reason := r.ask(t, context.Background(), "q")
-	if len(r.who.calls) != maxToolCalls || reason != EndTooManySteps || msg.Status != assistantdom.StatusPartial {
+	if len(r.who.calls) != 6 || reason != EndTooManySteps || msg.Status != assistantdom.StatusPartial {
 		t.Fatalf("%d calls, reason %q, status %s", len(r.who.calls), reason, msg.Status)
 	}
 	if len(msg.Citations) == 0 {
@@ -436,7 +448,7 @@ func TestAsk_StopsAtTheToolLimitAndSaysWhatItRead(t *testing.T) {
 
 func TestAsk_UnreadableRepliesEnd(t *testing.T) {
 	r := newRig(t, say("I cannot do that"))
-	if msg, reason := r.ask(t, context.Background(), "q"); reason != EndUnreadable || msg.Status != assistantdom.StatusFailed || len(r.model.sent) != maxBadTurns {
+	if msg, reason := r.ask(t, context.Background(), "q"); reason != EndUnreadable || msg.Status != assistantdom.StatusFailed || len(r.model.sent) != 2 {
 		t.Fatalf("reason %q status %s calls %d", reason, msg.Status, len(r.model.sent))
 	}
 }
