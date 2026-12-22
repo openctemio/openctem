@@ -217,7 +217,10 @@ function ConfigureTicketingDialog({
   // meaningful while the dialog is open and the integration is connected;
   // failure (e.g. non-Cloud, bad creds) degrades to manual key entry.
   const canList = open && integration.status === 'connected'
-  const { data: projectsData, isLoading: projectsLoading } = useJiraProjectsApi(canList)
+  const { data: projectsData, isLoading: projectsLoading } = useJiraProjectsApi(
+    canList,
+    integration.id
+  )
   const projects = projectsData?.projects ?? []
 
   async function handleSave() {

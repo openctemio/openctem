@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
@@ -83,7 +84,7 @@ func TestOAuthFindOrCreate_AllowsClaimableLocal(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	if invited.PasswordHash() != nil {
-		t.Skip("userdom.New unexpectedly set a password; claimable-local precondition not met")
+		testneed.Skipf(t, "userdom.New unexpectedly set a password; claimable-local precondition not met")
 	}
 	s, _ := newOAuthSvcWithUser(invited)
 	// Not yet in any organization: nothing to land in.
