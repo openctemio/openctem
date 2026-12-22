@@ -6,10 +6,11 @@ package assetselection
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	selection "github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -88,14 +89,88 @@ func NewService(store Store, scope *datascope.Enforcer) *Service {
 	return &Service{store: store, scope: scope}
 }
 
-var errNotImplemented = errors.New("asset selection: not implemented")
+// refusals of a resolution. They name no asset and no record.
+var (
+	errTooLarge = shared.NewDomainError(CodeTooLarge,
+		fmt.Sprintf("The selection matches more than %d assets. Narrow it.", MaxMatches), shared.ErrValidation)
+	errInvalid = shared.NewDomainError(CodeInvalid,
+		"The selection names a business unit or an owner that no longer exists. Edit it.", shared.ErrValidation)
+)
 
-// Preview answers what raw matches now for the caller.
-func (s *Service) Preview(_ context.Context, _ datascope.ListCaller, _ []byte, _ selection.Purpose) (*Preview, error) {
-	return nil, errNotImplemented
+// Preview answers what raw matches now for the caller, inside their data
+// scope. It stores nothing. A bad rule, and one that names a record the
+// organization does not have, is a *filterspec.Error.
+func (s *Service) Preview(ctx context.Context, c datascope.ListCaller, raw []byte, purpose selection.Purpose) (*Preview, error) {
+	sel, err := selection.Parse(raw, purpose)
+	if err != nil {
+		return nil, err
+	}
+	actor, tenantID, err := datascope.ListActor(ctx, s.scope, c)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.referencesExist(ctx, tenantID, sel)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, &filterspec.Error{Details: []filterspec.Detail{{Path: "filter", Reason: "names a business unit or an owner that does not exist"}}}
+	}
+	w, err := compile(sel, actor)
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.store.SelectionCounts(ctx, tenantID, w, MaxMatches, SampleSize)
+	if err != nil {
+		return nil, err
+	}
+	p := &Preview{Matched: min(n.Matched, MaxMatches), MatchedCapped: n.Matched > MaxMatches,
+		OutOfScope: n.OutOfScope, NotCovered: n.NotCovered, Limit: MaxTargets, Sample: n.Sample}
+	p.OverLimit = p.MatchedCapped || p.Matched-p.OutOfScope > MaxTargets
+	if p.Sample == nil {
+		p.Sample = []SampleAsset{}
+	}
+	return p, nil
 }
 
-// ResolveAs returns the members of sel inside the data scope userID holds now.
-func (s *Service) ResolveAs(_ context.Context, _, _ shared.ID, _ *selection.Selection) (Members, error) {
-	return Members{}, errNotImplemented
+// ResolveAs returns the members of sel inside the data scope userID holds now,
+// whoever makes the request. Every one still has to pass the caller's gates.
+// It returns all of them or none: CodeTooLarge over MaxMatches, CodeInvalid
+// when a record the rule names is gone.
+func (s *Service) ResolveAs(ctx context.Context, tenantID, userID shared.ID, sel *selection.Selection) (Members, error) {
+	actor, err := datascope.StoredListActor(ctx, s.scope, tenantID, userID)
+	if err != nil {
+		return Members{}, err
+	}
+	ok, err := s.referencesExist(ctx, tenantID, sel)
+	if err != nil {
+		return Members{}, err
+	}
+	if !ok {
+		return Members{}, errInvalid
+	}
+	w, err := compile(sel, actor)
+	if err != nil {
+		return Members{}, err
+	}
+	m, err := s.store.SelectionMembers(ctx, w, MaxMatches+1)
+	if err != nil {
+		return Members{}, err
+	}
+	if len(m.Assets) > MaxMatches {
+		return Members{}, errTooLarge
+	}
+	return m, nil
+}
+
+func (s *Service) referencesExist(ctx context.Context, tenantID shared.ID, sel *selection.Selection) (bool, error) {
+	refs := sel.References()
+	if refs.Empty() {
+		return true, nil
+	}
+	return s.store.SelectionReferencesExist(ctx, tenantID, refs)
+}
+
+func compile(sel *selection.Selection, actor filterspec.Actor) (*filterspec.Where, error) {
+	return filterspec.Compile(sel.Spec(), assetlist.Fields, actor)
 }

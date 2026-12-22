@@ -68,3 +68,28 @@ func ListActor(ctx context.Context, e *Enforcer, c ListCaller) (filterspec.Actor
 	a, err := filterspec.UserActor(filterspec.UserActorInput{TenantID: tenantID, UserID: userID, IsAdmin: c.IsAdmin, Scope: scope})
 	return a, tenantID, err
 }
+
+// StoredListActor is ListActor for background work done as a stored person (a
+// scan's owner): the tenant, and the data scope and roles the person holds
+// now. The request's caller, if there is one, plays no part. It fails closed:
+// no person, no enforcer, or a scope that does not resolve is an error.
+func StoredListActor(ctx context.Context, e *Enforcer, tenantID, userID shared.ID) (filterspec.Actor, error) {
+	if userID.IsZero() {
+		return filterspec.Actor{}, ErrScopeUnresolved
+	}
+	if e == nil || e.repo == nil {
+		return filterspec.Actor{}, ErrNotConfigured
+	}
+	c, err := e.storedCaller(ctx, tenantID, userID)
+	if err != nil {
+		return filterspec.Actor{}, err
+	}
+	scope, kind, err := e.ResolveForKind(ctx, tenantID, c)
+	if err != nil {
+		return filterspec.Actor{}, fmt.Errorf("resolve data scope: %w", err)
+	}
+	if kind == ResolutionNone {
+		return filterspec.Actor{}, ErrScopeUnresolved
+	}
+	return filterspec.UserActor(filterspec.UserActorInput{TenantID: tenantID, UserID: userID, IsAdmin: c.IsAdmin, Scope: scope})
+}

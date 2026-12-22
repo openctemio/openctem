@@ -367,37 +367,3 @@ func wantSelectionCode(t *testing.T, err error, code string) {
 		t.Fatalf("error %v, want code %s", err, code)
 	}
 }
-
-// R9: with more matches than one resolution holds, nothing is returned, and
-// the preview says there are more.
-func TestSelection_TooMany(t *testing.T) {
-	h := newSelHarness(t)
-	fill := func(from, to int) {
-		h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, tags)
-			SELECT gen_random_uuid(), $1, 'h' || g || '.example.com', 'subdomain', ARRAY['many'] FROM generate_series($2::int, $3::int) g`,
-			h.tenant.String(), from, to)
-	}
-	rule := scanRule(`{"field":"tag","op":"in","value":["many"]}`)
-
-	fill(1, selectionapp.MaxTargets)
-	if p := h.preview(h.owner, true, rule); p.Matched != selectionapp.MaxTargets || p.OverLimit || p.MatchedCapped || len(p.Sample) != selectionapp.SampleSize {
-		t.Fatalf("at the run limit: %+v", p)
-	}
-	fill(selectionapp.MaxTargets+1, selectionapp.MaxTargets+1)
-	if p := h.preview(h.owner, true, rule); p.Matched != selectionapp.MaxTargets+1 || !p.OverLimit || p.MatchedCapped {
-		t.Fatalf("one over the run limit: %+v", p)
-	}
-	fill(selectionapp.MaxTargets+2, selectionapp.MaxMatches)
-	if got := h.resolve(h.tenant, h.owner, rule); len(got) != selectionapp.MaxMatches {
-		t.Fatalf("at the match limit: %d", len(got))
-	}
-	fill(selectionapp.MaxMatches+1, selectionapp.MaxMatches+1)
-	if p := h.preview(h.owner, true, rule); p.Matched != selectionapp.MaxMatches || !p.OverLimit || !p.MatchedCapped {
-		t.Fatalf("one over the match limit: %+v", p)
-	}
-	m, err := h.svc.ResolveAs(context.Background(), h.tenant, h.owner, h.sel(rule))
-	wantSelectionCode(t, err, selectionapp.CodeTooLarge)
-	if len(m.Assets) != 0 {
-		t.Fatalf("a part was returned: %d", len(m.Assets))
-	}
-}

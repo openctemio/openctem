@@ -171,8 +171,10 @@ is solved when a person writes the rule in the form, sees how many assets match,
   rule. No backfill; `scans` is small.
 - Existing data: unchanged. Rolling back drops the rules: a scan that had only a rule stays and its runs are refused for having
   no target.
-- Size: to be measured before the first pull request leaves draft, with 500,000 assets in two organizations. Goals: preview
-  under 500 ms, resolving 10,000 targets under 2 s.
+- Size: measured with 500,000 assets in two organizations, 250 scope entries and 200 exclusions (median of 5). Resolving a
+  rule: at most 0.4 s for any rule tried, up to 20,000 assets. Preview: 0.2 to 0.4 s for 1,000 matches, 0.7 to 0.8 s for 10,000
+  and 1.5 s for 20,000. The goal of 0.5 s is met by small and middle rules only; the form waits for a pause in typing
+  and keeps the last number until the next one arrives.
 
 ## Interface
 
@@ -186,8 +188,8 @@ is solved when a person writes the rule in the form, sees how many assets match,
 - API: `asset_selection` on `POST /scans` and `PUT /scans/{id}` (omitted: unchanged, `null`: removed), on `GET /scans/{id}`,
   export and import, `POST /scans/workflow-preview` and `POST /scans/approval-preview`; `selection` on `GET /scan-runs/{id}`;
   `asset_selection_matched` in the answer of create and update, `asset_selection_empty_since` on the list and the detail.
-- `POST /assets/selection/preview` with `{"purpose": "scan", "selection": {...}}` answers `matched`, `out_of_scope`,
-  `not_covered`, `limit`, `over_limit` and `sample` (20). The counts are advice; the gate decides at the run.
+- `POST /assets/selection/preview` with `{"purpose": "scan", "selection": {...}}` answers `matched` (at most 20,000, then
+  `matched_capped`), `out_of_scope`, `not_covered`, `limit`, `over_limit` and `sample` (20, none out of scope). The counts are advice; the gate decides at the run.
 - No new setting.
 
 ## Out of scope
@@ -212,10 +214,14 @@ is solved when a person writes the rule in the form, sees how many assets match,
 
 | Requirement | Test |
 |---|---|
-| R1, R2, R16 | to write: `assetselection` parser, `routes` preview (400, 403, other organization) |
-| R3 to R9, R11 | to write: `scan` resolver and trigger tests, `postgres` database tests with two organizations |
-| R10, R12 | to write: `scan` owner and edit tests |
-| R13 | to write: `scan` governance and `scangov` digest tests |
-| R14 | to write: `taggov` source, `ingest` tag tests |
-| R15, R18 | to write: `scan` audit, export and import tests |
-| R17 | to write: web component tests and an end-to-end test at 390 px |
+| R1, R2 | `assetselection` (domain): `TestParse_AllowedFields`, `TestParse_Refused`; `routes`: `TestSelectionPreview_BadRules` |
+| R2, R16 (other organization) | `routes`: `TestSelectionPreview_OtherOrganization` |
+| R3 | `routes`: `TestSelectionResolve_FollowsTheInventory`; stored on a scan: to write |
+| R5 | `routes`: `TestSelectionResolve_AsTheOwner`; the person who starts the run: to write |
+| R7 | `routes`: `TestSelectionResolve_ArchivedAndExcluded`; at the gate: to write |
+| R9 | `assetselection` (app): `TestPreview_Limits`, `TestResolveAs_AllOrNone`; `postgres`: `TestSelectionReads_StopAtTheLimit`; the run: to write |
+| R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; pause and take ownership: to write |
+| R11 | `routes`: `TestSelectionResolve_MissingReference`; the run: to write |
+| R14 | `assetselection` (domain): `TestSelection_TagsRead`; `taggov` source and `ingest`: to write |
+| R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
+| R4, R6, R8, R12, R13, R15, R17, R18 | to write, each with its pull request |
