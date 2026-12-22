@@ -23,7 +23,7 @@ function files(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir)) {
     const f = join(dir, e)
     if (statSync(f).isDirectory()) {
-      if (e !== 'node_modules' && e !== '__tests__') files(f, out)
+      if (e !== 'node_modules' && e !== '__tests__' && e !== 'generated') files(f, out)
     } else if (/\.(ts|tsx)$/.test(e) && !/\.test\./.test(e)) out.push(f)
   }
   return out
