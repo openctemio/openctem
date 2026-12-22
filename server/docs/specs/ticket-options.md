@@ -20,13 +20,17 @@ what is sent, and creates in one press.
   route table, field mappings), never the site's full list.
 - **R3.** A project with a published field mapping offers only the types that have one.
   A project without any offers the connection's finding type, and says that the full
-  text goes there.
+  text goes there. A mapping that only logs counts as none: the create sends the
+  built-in ticket with the full text, so the dialog says Full text as well.
 - **R4.** A finding that may not leave gets the reason at once and no Create button. The
   create request still refuses by itself.
 - **R5.** A finding below the create policy is created in one press; the dialog says so in
   one line, and the audit entry stays.
 - **R6.** A ticket that exists already is shown first, with Create another.
 - **R7.** After a refusal by Jira the dialog stays open with its values.
+- **R8.** Nothing is created that was not shown. Create stays off until what is sent is
+  shown for the chosen project and issue type. When it cannot be read, the dialog says so
+  and offers to try again.
 
 ## Acceptance scenarios
 
@@ -41,7 +45,11 @@ what is sent, and creates in one press.
 9. **Ticket exists** (R6): then its key is a link and Create another is beside Close.
 10. **No permission to read integrations** (R1): given `findings:write` only, then the dialog works.
 11. **Out of scope or another organization**: 404, without a hint that the finding exists.
-12. **Tracker down** (R7): the read asks no tracker, so the dialog still opens.
+   - Given a published mapping that only logs, then its type is not offered as mapped and the dialog says Full text.
+12. **Another choice is still loading** (R8): given another project or issue type was just chosen, then Create is off
+    and the earlier preview is gone.
+13. **Preview cannot be read** (R8): then the dialog says so, Create is off, and Try again reads it once more.
+14. **Tracker down** (R7): the read asks no tracker, so the dialog still opens.
 
 ## Permissions and isolation
 
@@ -78,4 +86,4 @@ destination the rules choose it. `POST /api/v1/findings/{id}/create-ticket` also
 | R2, R3 | `internal/app/jira` `TestTicketOptions_OnlyTicketProjects`, `TestTicketOptions_RouteRules` |
 | R4 | `internal/app/jira` `TestTicketOptions_OutboundRefusal` |
 | R5, R6 | `internal/app/jira` `TestTicketOptions_BelowPolicyAndExistingTickets` |
-| R3 to R7 | `web/src/features/findings/components/__tests__/create-ticket-dialog.test.tsx` |
+| R3 to R8 | `web/src/features/findings/components/__tests__/create-ticket-dialog.test.tsx` |
