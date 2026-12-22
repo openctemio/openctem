@@ -387,6 +387,18 @@ jobs:
           python3 .github/scripts/quarantine_test.py
           python3 .github/scripts/quarantine.py check
 
+      # Tests that may skip in CI: every line has a reason, and the list only
+      # gets shorter (server/docs/specs/skipped-tests.md).
+      - name: Skipped tests
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 .github/scripts/check_test_skips_test.py
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            python3 .github/scripts/check_test_skips.py --shorter FETCH_HEAD
+          fi
+
       - name: Security gate unit tests
         run: python3 .github/scripts/security_gate_test.py
 
