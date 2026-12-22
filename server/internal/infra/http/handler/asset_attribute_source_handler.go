@@ -27,8 +27,10 @@ type AttributeSourceResponse struct {
 	IngestedAt time.Time `json:"ingested_at"`
 	Confidence int       `json:"confidence" example:"100"`
 	// Status: winner, outranked (trusted and fresh, lost on precedence or
-	// recency), stale (not reported within its kind's TTL) or untrusted
-	// (the organization does not trust this kind for the attribute).
+	// recency), stale (not reported within its kind's TTL), untrusted
+	// (the organization does not trust this kind for the attribute) or
+	// cannot_lower (it states a lower exposure; only a person or an
+	// inventory source may lower it).
 	Status string `json:"status" example:"winner"`
 }
 

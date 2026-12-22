@@ -443,6 +443,11 @@ func recordAttributeObservations(ctx context.Context, tx *sql.Tx, tenantID share
 		case !seen:
 			order = append(order, k)
 			latest[k] = o
+		case asset.WeakerExposureClaim(prev, o):
+			verdicts[asset.ObservationCannotLower]++
+		case asset.WeakerExposureClaim(o, prev):
+			verdicts[asset.ObservationCannotLower]++
+			latest[k] = o
 		case o.ObservedAt.After(prev.ObservedAt):
 			verdicts[asset.ObservationOutOfOrder]++
 			latest[k] = o

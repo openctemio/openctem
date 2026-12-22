@@ -1,0 +1,2 @@
+ALTER TABLE ci_runs DROP COLUMN IF EXISTS repost_until;
+ALTER TABLE ci_runs DROP COLUMN IF EXISTS visibility;
