@@ -23,6 +23,7 @@ import (
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // personRead sends one GET as the person of a request.
@@ -168,7 +169,7 @@ func restListTool(read personRead, path, key string, params map[string]string, f
 		for _, r := range append(res.Data, res.Items...) {
 			rows = append(rows, pick(r, fields))
 		}
-		return untrustedResult(map[string]any{key: rows}, map[string]any{"total": res.Total, mcpParamPage: page, neighborhoodLimitParam: limit}), nil
+		return untrustedResult(map[string]any{key: rows}, pageMeta(pagination.Pagination{Page: page, PerPage: limit}, res.Total)), nil
 	}
 }
 
