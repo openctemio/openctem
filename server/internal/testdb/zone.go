@@ -1,6 +1,7 @@
 package testdb
 
 import (
+	"context"
 	"database/sql"
 	"net/url"
 	"testing"
@@ -31,7 +32,7 @@ func InZone(t testing.TB, zone string) *sql.DB {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	var got string
-	if err := db.QueryRow(`SHOW TimeZone`).Scan(&got); err != nil {
+	if err := db.QueryRowContext(context.Background(), `SHOW TimeZone`).Scan(&got); err != nil {
 		Skipf(t, "cannot reach DATABASE_URL: %v", err)
 	}
 	if got != zone {

@@ -46,7 +46,7 @@ func TestScoringTrend_SnapshotsStampedAndChangesMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rv, pv sql.NullInt64
-	if err := fx.db.QueryRow(`SELECT risk_version, priority_version FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = (now() AT TIME ZONE 'UTC')::date`,
+	if err := fx.db.QueryRowContext(ctx, `SELECT risk_version, priority_version FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = (now() AT TIME ZONE 'UTC')::date`,
 		tid.String()).Scan(&rv, &pv); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestScoringTrend_SnapshotsStampedAndChangesMarked(t *testing.T) {
 	// Yesterday's row is history: untouched.
 	var avg float64
 	var p2 int
-	if err := fx.db.QueryRow(`SELECT risk_score_avg, p2_open, priority_version FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = (now() AT TIME ZONE 'UTC')::date - 1`,
+	if err := fx.db.QueryRowContext(ctx, `SELECT risk_score_avg, p2_open, priority_version FROM risk_snapshots WHERE tenant_id = $1 AND snapshot_date = (now() AT TIME ZONE 'UTC')::date - 1`,
 		tid.String()).Scan(&avg, &p2, &pv); err != nil {
 		t.Fatal(err)
 	}
