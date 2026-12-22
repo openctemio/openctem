@@ -5,3 +5,4 @@
   UTC, part of each day was stored under the wrong day or counted the wrong findings. Both now
   use one UTC day. Nothing changes for an installation that runs in UTC. Stored snapshots of
   earlier days are left as they are.
+- Docs: none (figures are corrected; nothing to configure)
