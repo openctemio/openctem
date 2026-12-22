@@ -227,6 +227,7 @@
   "exposures.filter.sheetTitle": "Exposure filters",
   "exposures.filter.state": "State",
   "exposures.history.changedState": "changed state {from} → {to}",
+  "exposures.history.noted": "added a note",
   "exposures.history.someone": "Someone",
   "exposures.history.system": "System",
   "exposures.list.empty": "No exposures",

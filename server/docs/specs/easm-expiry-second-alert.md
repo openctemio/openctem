@@ -1,6 +1,6 @@
 # A second alert a week before a domain or a certificate expires
 
-- Status: Draft
+- Status: Building
 - Design: [EASM alerts](../architecture/easm.md), [domain expiry](easm-domain-expiry.md)
 
 ## Problem
@@ -14,8 +14,9 @@ the time it was seen, not its severity.
 
 - **R1.** When an open `domain_expiring` or `certificate_expiring` exposure becomes high,
   it is announced once more, as "7 days or less left".
-- **R2.** Once per exposure. An exposure that was announced as high from the start, or that
-  goes back to medium and becomes high again, is not announced again.
+- **R2.** Once per expiry date. An exposure that was found as high, or that goes back to medium
+  and becomes high again, is not announced again within 35 days. A host keeps one
+  certificate exposure for all its certificates, so next year's is announced again.
 - **R3.** A certificate exposure from a scan takes the severity of the latest scan, as one
   from certificate logs already does. A severity a person set stays.
 - **R4.** Nothing is sent for an exposure that is accepted, a false positive or resolved, or
@@ -43,14 +44,16 @@ raise the severity of its own organization's exposure only, which it already can
 
 ## Data
 
-- Migration: none. The highest severity an exposure ever had is already stored
-  (`peak_severity`); a step above it is what triggers R1.
+- Migration: none. The announcement writes an entry in the exposure's history, which also
+  remembers it. The highest severity an exposure ever had (`peak_severity`) cannot be the
+  memory: it stays high after the first year of a host's certificates.
 - Existing data: exposures that are medium today and inside 7 days are announced once after
   the upgrade, within the hourly limit.
 
 ## Interface
 
-- Alert reason `due_soon`; text "example.com expires on 2027-03-08. 7 days or less left."
+- Alert reason `due_soon`; title "7 days or less left: example.com expires on 2027-03-08".
+- The exposure's activity shows the entry "7 days or less left: the severity is now high."
 - No new setting. The weekly digest is unchanged: it lists new exposures.
 
 ## Out of scope
@@ -61,10 +64,11 @@ raise the severity of its own organization's exposure only, which it already can
 
 | Question | Answer |
 |---|---|
-| Also when someone set the exposure to "in progress"? | Proposed: yes. Work that was started is what gets forgotten; accepting it is how to silence it. |
+| Also when someone set the exposure to "in progress"? | Yes. Work that was started is what gets forgotten; accepting it is how to silence it. |
 
 ## Tests
 
 | Requirement | Test |
 |---|---|
-| R1 to R5 | |
+| R1, R2, R4, R5, isolation | `internal/infra/postgres`: `TestEASMAlerts_DueSoon` (database); `pkg/domain/easmalert`: `TestDueSoon` |
+| R3 | `internal/app/exposurebridge`: `TestCertificateExpiry_SeverityFollowsTheScan` |

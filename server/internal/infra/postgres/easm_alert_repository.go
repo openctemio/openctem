@@ -223,6 +223,12 @@ func (a *EASMAlerter) enqueueImmediate(ctx context.Context, tx *sql.Tx, tenantID
 		verb = "Reopened"
 	case easmalert.ReasonReappeared:
 		verb = "Reappeared"
+	case easmalert.ReasonDueSoon:
+		verb = "Still open"
+	}
+	title := fmt.Sprintf("%s %s exposure: %s", verb, r.severity, r.title)
+	if reason == easmalert.ReasonDueSoon {
+		title = "7 days or less left: " + r.title
 	}
 	body := fmt.Sprintf("%s external exposure (%s) from %s.", verb, exposure.EventType(r.eventType).String(), sourceLabel(r.source))
 	if r.assetName != "" {
@@ -233,7 +239,7 @@ func (a *EASMAlerter) enqueueImmediate(ctx context.Context, tx *sql.Tx, tenantID
 		EventType:     easmAlertEventType,
 		AggregateType: easmExposureAggregate,
 		AggregateID:   &id,
-		Title:         truncateRunes(fmt.Sprintf("%s %s exposure: %s", verb, r.severity, r.title), 500),
+		Title:         truncateRunes(title, 500),
 		Body:          body,
 		Severity:      outbox.Severity(r.severity),
 		URL:           "/exposures/" + r.id,
@@ -264,6 +270,34 @@ func alertMetadata(r easmAlertRow, reason easmalert.Reason, throttled bool) map[
 		m["throttled"] = true
 	}
 	return m
+}
+
+// dueSoonQuiet is how long after an announcement at high a second one of the
+// same exposure is not sent. It is longer than the 30 days an expiry is open
+// before its date, and shorter than the time between two expiry dates of one
+// host, whose certificate exposure is the same one every time.
+const dueSoonQuiet = 35 * 24 * time.Hour
+
+// AnnounceDueSoonInTx announces the tenant's exposures with the given ids a
+// second time (easmalert.DueSoon), unless one went out within dueSoonQuiet.
+// The history entry it writes tells people, and remembers it. The caller
+// holds the exposure rows locked.
+func (a *EASMAlerter) AnnounceDueSoonInTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, ids []string) error {
+	if a == nil || len(ids) == 0 {
+		return nil
+	}
+	due, err := queryIDs(ctx, tx, `
+		INSERT INTO exposure_state_history (id, exposure_event_id, previous_state, new_state, changed_by, reason, created_at)
+		SELECT gen_random_uuid(), e.id, e.state, e.state, NULL, $3, now()
+		FROM exposure_events e
+		WHERE e.tenant_id = $1 AND e.id = ANY($2::uuid[]) AND e.state IN `+exposure.OpenStatesSQL+`
+		  AND NOT EXISTS (SELECT 1 FROM exposure_state_history h
+		        WHERE h.exposure_event_id = e.id AND h.reason = $3 AND h.created_at > $4)
+		RETURNING exposure_event_id`, tenantID.String(), pq.Array(ids), dueSoonNote, a.now().Add(-dueSoonQuiet))
+	if err != nil {
+		return fmt.Errorf("record due expiries: %w", err)
+	}
+	return a.EnqueueInTx(ctx, tx, tenantID, due, easmalert.ReasonDueSoon)
 }
 
 type easmDigest struct {
@@ -334,7 +368,7 @@ func (a *EASMAlerter) mergeDigest(ctx context.Context, tx *sql.Tx, tenantID shar
 	if err != nil {
 		return fmt.Errorf("encode easm digest: %w", err)
 	}
-	title := fmt.Sprintf("EASM daily digest: %d new, reopened or reappeared external exposures", d.Count)
+	title := fmt.Sprintf("EASM daily digest: %d new, reopened, reappeared or soon due external exposures", d.Count)
 	body := digestBody(d)
 	if rowID != "" {
 		if _, err := tx.ExecContext(ctx, `
@@ -362,7 +396,7 @@ func digestBody(d easmDigest) string {
 			parts = append(parts, fmt.Sprintf("%s %d", sev, n))
 		}
 	}
-	b := fmt.Sprintf("%d external exposures were found or reopened (%s).", d.Count, strings.Join(parts, ", "))
+	b := fmt.Sprintf("%d external exposures were found, reopened or are due soon (%s).", d.Count, strings.Join(parts, ", "))
 	if n := d.ByLabel[easmalert.LabelUnverified]; n > 0 {
 		b += fmt.Sprintf(" %d are on assets whose ownership is not confirmed yet.", n)
 	}

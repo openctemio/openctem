@@ -227,6 +227,7 @@
   "exposures.filter.sheetTitle": "Bộ lọc phơi nhiễm",
   "exposures.filter.state": "Trạng thái",
   "exposures.history.changedState": "đã đổi trạng thái {from} → {to}",
+  "exposures.history.noted": "đã thêm ghi chú",
   "exposures.history.someone": "Một người dùng",
   "exposures.history.system": "Hệ thống",
   "exposures.list.empty": "Chưa có phơi nhiễm",

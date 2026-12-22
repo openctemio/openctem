@@ -1173,10 +1173,14 @@ function exposureHistoryItems(
         }
       : { name: t('exposures.history.system', 'System'), kind: 'system' },
     icon: ArrowRightLeft,
-    summary: t('exposures.history.changedState', 'changed state {from} → {to}', {
-      from: stateWords(h.previous_state, t),
-      to: stateWords(h.new_state, t),
-    }),
+    // An entry that keeps the state records something else: its reason says what.
+    summary:
+      h.previous_state === h.new_state
+        ? t('exposures.history.noted', 'added a note')
+        : t('exposures.history.changedState', 'changed state {from} → {to}', {
+            from: stateWords(h.previous_state, t),
+            to: stateWords(h.new_state, t),
+          }),
     detail: h.reason ? `“${h.reason}”` : undefined,
   }))
 }
