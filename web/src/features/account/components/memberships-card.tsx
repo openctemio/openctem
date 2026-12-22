@@ -179,14 +179,15 @@ export function MembershipsCard({
                         {t('account.orgs.signInSso', 'Sign in with single sign-on')}
                       </Button>
                     )}
-                    <Button
-                      variant={refusal ? 'outline' : 'default'}
-                      onClick={() => open(m)}
-                      disabled={busyId !== null}
-                    >
-                      {busyId === m.id && <Loader2 className="size-4 animate-spin" aria-hidden />}
-                      {t('account.orgs.open', 'Open')}
-                    </Button>
+                    {/* "Open now" already says so: no button for the open one. */}
+                    {m.id !== currentId && (
+                      <Button variant="outline" onClick={() => open(m)} disabled={busyId !== null}>
+                        {busyId === m.id && (
+                          <Loader2 className="size-4 animate-spin" aria-hidden />
+                        )}
+                        {t('account.orgs.open', 'Open')}
+                      </Button>
+                    )}
                   </>
                 )}
                 <Button

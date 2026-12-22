@@ -36,7 +36,7 @@ export function FactorEnrollmentGate({
           <AlertDescription>
             {t(
               'admin.enroll.description',
-              'This console now requires security keys. {email} needs at least two keys and recovery codes before the rest of the console opens.',
+              'This console now requires security keys. {email} needs at least two keys and backup codes before the rest of the console opens.',
               { email: admin.email }
             )}
           </AlertDescription>

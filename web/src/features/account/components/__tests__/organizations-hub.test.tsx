@@ -5,6 +5,8 @@
  * the guidance for a self-hosted installation where only the administrator
  * creates organizations.
  */
+import { env } from '@/lib/env'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -332,6 +334,16 @@ describe('OrganizationsHub memberships', () => {
     expect(screen.getAllByRole('button', { name: 'Open' })).toHaveLength(1)
   })
 
+  it('opens other organizations with an outlined button, and none for the one open now', async () => {
+    document.cookie = `${env.cookies.tenant}=${encodeURIComponent(JSON.stringify({ id: 't-1' }))}; path=/`
+    mocks.tenants.mockReturnValue([MEMBERSHIP, { ...MEMBERSHIP, id: 't-2', name: 'Other Org' }])
+    await renderHub(options())
+    const open = screen.getAllByRole('button', { name: 'Open' })
+    expect(open).toHaveLength(1)
+    expect(open[0]).toHaveAttribute('data-variant', 'outline')
+    document.cookie = `${env.cookies.tenant}=; path=/; max-age=0`
+  })
+
   it('an organization that requires two-factor offers only setting it up, then opening again', async () => {
     mocks.tenants.mockReturnValue([MEMBERSHIP])
     mocks.select.mockResolvedValue({ success: false, code: 'MFA_ENROLLMENT_REQUIRED' })
@@ -434,12 +446,13 @@ describe('OrganizationsHub redesign (R8)', () => {
   it('says why when the last owner cannot leave, and keeps the row', async () => {
     mocks.tenants.mockReturnValue([{ ...MEMBERSHIP, role: 'owner' as const }])
     post.mockRejectedValue(
-      new Error('You are the only owner. Transfer ownership or delete the organization first.')
+      new ApiClientError('You are the only owner.', 'SOLE_OWNER_CANNOT_LEAVE', 409)
     )
     await renderHub(options())
     await userEvent.click(screen.getByRole('button', { name: 'Leave Example Org' }))
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
-    expect(await screen.findByText(/only owner/)).toBeInTheDocument()
+    // The words come from the code, with what to do.
+    expect(await screen.findByText(/Make somebody else an owner first/)).toBeInTheDocument()
     expect(screen.getByTestId('account-memberships')).toHaveTextContent('Example Org')
   })
 })

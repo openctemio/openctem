@@ -190,7 +190,7 @@ describe('My security keys', () => {
     await waitFor(() => expect(screen.queryByText('Spare')).not.toBeInTheDocument())
   })
 
-  it('shows new recovery codes once and closes only after the acknowledgement', async () => {
+  it('shows new backup codes once and closes only after the acknowledgement', async () => {
     const user = userEvent.setup()
     const codes = ['aaaa-bbbb-cccc', 'dddd-eeee-ffff']
     answers['POST /auth/recovery-codes'] = () => {
@@ -198,7 +198,7 @@ describe('My security keys', () => {
       return json({ codes })
     }
     wrap(<SecurityKeysPanel />)
-    await user.click(await screen.findByRole('button', { name: 'Generate recovery codes' }))
+    await user.click(await screen.findByRole('button', { name: 'Generate backup codes' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('aaaa-bbbb-cccc')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeInTheDocument()
@@ -292,7 +292,7 @@ describe('Require security keys (policy)', () => {
     await user.click(await screen.findByRole('switch'))
     await user.click(await screen.findByRole('button', { name: 'Require security keys' }))
     expect(
-      await screen.findByText(/Register at least two security keys and generate recovery codes/)
+      await screen.findByText(/Register at least two security keys and generate backup codes/)
     ).toBeInTheDocument()
     const put = calls.find((c) => c.method === 'PUT')
     expect(put?.body).toBe(JSON.stringify({ require_webauthn: true, version: 4 }))
