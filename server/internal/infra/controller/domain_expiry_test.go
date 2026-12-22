@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/domainexpiry"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -29,7 +30,8 @@ func (f *fakeExpiryChecker) CheckTenant(_ context.Context, id shared.ID) (domain
 func TestDomainExpiryController_Reconcile(t *testing.T) {
 	ids := mkTenantIDs(3)
 	f := &fakeExpiryChecker{failFor: ids[0]}
-	c := NewDomainExpiryController(f, &tenantListerMock{ids: ids}, disabledFor{tenant: ids[1].String()}, logger.NewNop())
+	guard := &fakeModuleGuard{disabledByTenant: map[string]map[string]bool{ids[1].String(): {moduledom.ModuleAttackSurface: true}}}
+	c := NewDomainExpiryController(f, &tenantListerMock{ids: ids}, guard, logger.NewNop())
 	if n, err := c.Reconcile(context.Background()); err != nil || n != 1 {
 		t.Fatalf("reconcile = %d %v", n, err)
 	}

@@ -85,6 +85,9 @@ func (b *expiryBench) states(tenant shared.ID) map[string]string {
 		}
 		out[d+" "+typ] = st + " " + sev
 	}
+	if err := rows.Err(); err != nil {
+		b.t.Fatal(err)
+	}
 	return out
 }
 
