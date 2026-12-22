@@ -985,18 +985,18 @@ function useColumns(statusOf: Map<string, ConnectionStatus>): ColumnDef<Integrat
               isSupported(row.original)
                 ? (connectionCause(statusOf.get(row.original.id), t) ??
                   (row.original.status === 'error'
-                  ? connectionProblem(
-                      row.original,
-                      t,
-                      t(
-                        'ticketingIntegration.actions.couldNotConnect',
-                        '{name} could not connect',
-                        {
-                          name: row.original.name,
-                        }
-                      )
-                    ).message
-                  : row.original.description))
+                    ? connectionProblem(
+                        row.original,
+                        t,
+                        t(
+                          'ticketingIntegration.actions.couldNotConnect',
+                          '{name} could not connect',
+                          {
+                            name: row.original.name,
+                          }
+                        )
+                      ).message
+                    : row.original.description))
                 : t(
                     'ticketingIntegration.unsupportedNote',
                     'This provider has no client yet, so this connection does nothing.'

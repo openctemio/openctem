@@ -5,16 +5,14 @@ import type { HealthState } from '@/lib/health-colors'
 import type { ConnectionStatus, StatusLine } from '../api/use-ticketing-status'
 import { connectionProblem } from './connection-status'
 
-export const CONNECTION_STATE_HEALTH: Record<
-  ConnectionStatus['state'] | 'unchecked',
-  HealthState
-> = {
-  working: 'ok',
-  needs_attention: 'warn',
-  not_working: 'down',
-  disconnected: 'off',
-  unchecked: 'unknown',
-}
+export const CONNECTION_STATE_HEALTH: Record<ConnectionStatus['state'] | 'unchecked', HealthState> =
+  {
+    working: 'ok',
+    needs_attention: 'warn',
+    not_working: 'down',
+    disconnected: 'off',
+    unchecked: 'unknown',
+  }
 
 /** How the list shows a connection: an old proof alone is no alarm there. */
 export function listState(s: ConnectionStatus): ConnectionStatus['state'] | 'unchecked' {
