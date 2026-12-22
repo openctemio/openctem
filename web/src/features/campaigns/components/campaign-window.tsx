@@ -68,7 +68,9 @@ export function CampaignWindow({
       data-late={late || undefined}
       data-reversed={reversed || undefined}
       title={
-        reversed ? t('campaigns.window.reversedTitle', 'The end date is before the start date') : undefined
+        reversed
+          ? t('campaigns.window.reversedTitle', 'The end date is before the start date')
+          : undefined
       }
       className={cn('whitespace-nowrap', late && 'font-medium text-destructive', className)}
     >
