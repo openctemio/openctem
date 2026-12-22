@@ -328,18 +328,18 @@ func registrationSummary(t EventType, a summaryArgs) (Summary, bool) {
 		switch {
 		case date == "":
 			return Summary{}, false
-		case reason == "passed":
-			return mkSummary("passed", fmt.Sprintf("The registration of %s passed its expiry date on %s", domain, date), args), true
+		case reason == "date passed":
+			return mkSummary("passed", fmt.Sprintf("%s passed its expiry date on %s", domain, date), args), true
 		}
-		return mkSummary("", fmt.Sprintf("The registration of %s expires on %s", domain, date), args), true
+		return mkSummary("", fmt.Sprintf("%s expires on %s", domain, date), args), true
 	case EventTypeDomainExpired:
 		switch {
-		case reason == "releasing":
-			return mkSummary("releasing", fmt.Sprintf("The registry is about to release %s", domain), map[string]string{"domain": domain}), true
-		case reason == "unregistered":
+		case reason == "being released":
+			return mkSummary("releasing", fmt.Sprintf("%s is about to be released by its registry", domain), map[string]string{"domain": domain}), true
+		case reason == "not registered":
 			return mkSummary("unregistered", fmt.Sprintf("%s is no longer registered", domain), map[string]string{"domain": domain}), true
 		case date != "":
-			return mkSummary("", fmt.Sprintf("The registration of %s expired on %s", domain, date), args), true
+			return mkSummary("", fmt.Sprintf("%s expired on %s", domain, date), args), true
 		}
 	}
 	return Summary{}, false

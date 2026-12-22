@@ -28,7 +28,7 @@ const latest = {
   asset_name: 'example.com',
   asset_id: '0198f0e2-0000-7000-8000-0000000000d1',
   severity: 'high',
-  new: 'Domain registration expiring: example.com',
+  new: 'Domain expiring: example.com',
   exposure_id: 'd1',
 }
 

@@ -176,13 +176,13 @@ func judgeDomains(regs []Registration, now time.Time) map[string]domainVerdict {
 // date: next year's expiry is another exposure, so a decision about this
 // year's does not hide it.
 func event(tenantID shared.ID, domain string, d domainVerdict) (*exposuredom.ExposureEvent, error) {
-	typ, title := exposuredom.EventTypeDomainExpiring, "Domain registration expiring: "+domain
+	typ, title := exposuredom.EventTypeDomainExpiring, "Domain expiring: "+domain
 	desc := "Renew " + domain + " at its registrar. When the registration ends, the domain stops working and anyone can register it later."
 	if d.Reason == ReasonPassed {
 		desc = "The expiry date of " + domain + " has passed. Renew it at its registrar now: most registries still allow it for some weeks."
 	}
 	if d.Outcome == OutcomeExpired {
-		typ, title = exposuredom.EventTypeDomainExpired, "Domain registration expired: "+domain
+		typ, title = exposuredom.EventTypeDomainExpired, "Domain expired: "+domain
 		desc = "Ask the registrar to restore " + domain + " now. Once the registry releases it, anyone can register it and receive its mail and visitors."
 	}
 	details := map[string]any{"domain": domain}

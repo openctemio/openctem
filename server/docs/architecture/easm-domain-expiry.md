@@ -29,10 +29,10 @@ registry itself repeated after the day proves that the registration ended.
 | more than 30 days left | none; an open one is resolved | |
 | 30 days or less | `domain_expiring` | medium |
 | 7 days or less | `domain_expiring` | high |
-| date passed, not proven | `domain_expiring`, reason `passed` | high |
+| date passed, not proven | `domain_expiring`, reason `date passed` | high |
 | date passed, and a lookup at least 24 hours later still shows it | `domain_expired` | critical |
-| date passed, and a later lookup finds no registration | `domain_expired`, reason `unregistered` | critical |
-| status `redemption period` or `pending delete`, any date | `domain_expired`, reason `releasing` | critical |
+| date passed, and a later lookup finds no registration | `domain_expired`, reason `not registered` | critical |
+| status `redemption period` or `pending delete`, any date | `domain_expired`, reason `being released` | critical |
 | no readable date and none of these statuses | nothing raised, nothing resolved | |
 
 A registry that renews automatically moves the date a year ahead on the expiry

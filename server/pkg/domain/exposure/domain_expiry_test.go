@@ -17,11 +17,11 @@ func TestDomainExpirySummaries(t *testing.T) {
 		reason        string
 		text, variant string
 	}{
-		{EventTypeDomainExpiring, "", "The registration of example.com expires on 2027-03-01", ""},
-		{EventTypeDomainExpiring, "passed", "The registration of example.com passed its expiry date on 2027-03-01", "passed"},
-		{EventTypeDomainExpired, "", "The registration of example.com expired on 2027-03-01", ""},
-		{EventTypeDomainExpired, "releasing", "The registry is about to release example.com", "releasing"},
-		{EventTypeDomainExpired, "unregistered", "example.com is no longer registered", "unregistered"},
+		{EventTypeDomainExpiring, "", "example.com expires on 2027-03-01", ""},
+		{EventTypeDomainExpiring, "date passed", "example.com passed its expiry date on 2027-03-01", "passed"},
+		{EventTypeDomainExpired, "", "example.com expired on 2027-03-01", ""},
+		{EventTypeDomainExpired, "being released", "example.com is about to be released by its registry", "releasing"},
+		{EventTypeDomainExpired, "not registered", "example.com is no longer registered", "unregistered"},
 	} {
 		s := SummaryOf(c.typ, "title", map[string]any{"domain": domain, "expires_on": date, "reason": c.reason})
 		if s.Text != c.text || s.Variant != c.variant {

@@ -137,12 +137,11 @@ the renewal.
 
 ## Interface
 
-- Source `domain_registration`, shown as "Domain registration". On the Exposures page the group
+- Source `domain_registration`, shown as "Registry data". On the Exposures page the group
   "DNS changes" becomes "DNS and domains" and holds both types.
-- "The registration of example.com expires on 2027-03-01", "The registration of
-  example.com passed its expiry date on 2027-03-01", "The registration of
-  example.com expired on 2027-03-01", "The registry is about to release
-  example.com", "example.com is no longer registered".
+- "example.com expires on 2027-03-01", "example.com passed its expiry date on
+  2027-03-01", "example.com expired on 2027-03-01", "example.com is about to be
+  released by its registry", "example.com is no longer registered".
 - Runs every hour for each organization with the attack surface module. No new
   setting.
 

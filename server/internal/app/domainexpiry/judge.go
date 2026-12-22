@@ -29,18 +29,19 @@ const (
 	OutcomeExpired  Outcome = "expired"
 )
 
-// Reason refines an outcome; it selects the exposure's sentence.
+// Reason refines an outcome. It selects the exposure's sentence
+// (exposure.SummaryOf) and is shown among its details, so it is plain words.
 type Reason string
 
 // Reasons.
 const (
 	// ReasonPassed: the date has passed, without proof that the
 	// registration ended.
-	ReasonPassed Reason = "passed"
+	ReasonPassed Reason = "date passed"
 	// ReasonReleasing: the registry is deleting the domain.
-	ReasonReleasing Reason = "releasing"
+	ReasonReleasing Reason = "being released"
 	// ReasonUnregistered: the registry has no such domain any more.
-	ReasonUnregistered Reason = "unregistered"
+	ReasonUnregistered Reason = "not registered"
 )
 
 // Registration is the stored registration data of one domain asset.
