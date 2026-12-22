@@ -148,14 +148,14 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   {
     source: '/pentest/findings',
     has: [{ type: 'query', key: 'campaign' }],
-    destination: '/pentest/campaigns/:campaign?view=findings',
+    destination: '/campaigns/:campaign?view=findings',
     permanent: true,
   },
   { source: '/pentest/findings', destination: '/findings?source=pentest', permanent: true },
   {
     source: '/pentest/reports',
     has: [{ type: 'query', key: 'campaign' }],
-    destination: '/pentest/campaigns/:campaign?view=report',
+    destination: '/campaigns/:campaign?view=report',
     permanent: true,
   },
   { source: '/pentest/reports', destination: '/reports?tab=pentest', permanent: true },
@@ -167,11 +167,14 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   {
     source: '/pentest/campaigns',
     has: [{ type: 'query', key: 'id' }],
-    destination: '/pentest/campaigns/:id',
+    destination: '/campaigns/:id',
     permanent: true,
   },
   // One Campaigns page lists every kind: the old list pages land on it,
-  // filtered to their kind (the campaign pages keep their URLs).
+  // filtered to their kind. One address per campaign, /campaigns/<id>: the old
+  // detail addresses of each kind land on it, keeping the tab and the query.
+  { source: '/pentest/campaigns/:id', destination: '/campaigns/:id', permanent: true },
+  { source: '/remediation/campaigns/:id', destination: '/campaigns/:id', permanent: true },
   { source: '/pentest/campaigns', destination: '/campaigns?kind=test', permanent: true },
   { source: '/remediation/campaigns', destination: '/campaigns?kind=fix', permanent: true },
   {

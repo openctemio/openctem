@@ -37,6 +37,8 @@
   "campaigns.new.title": "Chiến dịch mới",
   "campaigns.new.type": "Kiểu",
   "campaigns.noun": "chiến dịch",
+  "campaigns.page.back": "Về danh sách chiến dịch",
+  "campaigns.page.title": "chiến dịch",
   "campaigns.progress.hidden": "Không hiển thị với bạn",
   "campaigns.progress.label": "Hoàn thành {percent}",
   "campaigns.progress.openTasks": "{percent}, {count} việc đang mở",

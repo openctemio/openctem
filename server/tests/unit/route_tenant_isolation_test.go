@@ -97,6 +97,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 	"/api/v1/audit-logs":              {isoSQL, nil, sqlHow},
 	"/api/v1/business-services":       {isoSQL, nil, sqlHow},
 	"/api/v1/business-units":          {isoSQL, nil, sqlHow},
+	"/api/v1/campaigns":               {isoSQL, nil, sqlHow + "; the kind read: each kind's service reads by tenant and id, and one 404 answers every refusal (TestResolveCampaign_EveryRefusalIsTheSame404)"},
 	"/api/v1/capabilities":            {isoSQL, nil, sqlHow + "; platform capabilities are shared"},
 	"/api/v1/ci":                      {isoSQL, nil, sqlHow + "; run tokens carry the tenant of the run"},
 	"/api/v1/commands":                {isoSQL, nil, sqlHow},
