@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	_ "github.com/lib/pq"
 
@@ -34,6 +35,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -43,8 +45,14 @@ type routeHarness struct {
 	routes *postgres.TicketRouteRepository
 }
 
-func newRouteHarness(t *testing.T) *routeHarness {
+// newRouteHarness serves a caller who signed in a moment ago; recent replaces
+// that (nil: keep it) and the organization then asks for a recent sign-in.
+func newRouteHarness(t *testing.T, recent ...middleware.RecentAuthChecker) *routeHarness {
 	t.Helper()
+	withStepUpChecker(t, alwaysSteppedUp{})
+	if len(recent) > 0 {
+		stepUpChecker, stepUpPolicies = recent[0], askSensitive{}
+	}
 	url := testdb.URL()
 	if url == "" {
 		t.Skip("DATABASE_URL not set to a test database; skipping ticket route DB test")
@@ -90,6 +98,16 @@ func newRouteHarness(t *testing.T) *routeHarness {
 	h.srv = httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
 	t.Cleanup(h.srv.Close)
 	return h
+}
+
+// askSensitive is an organization that asks for a recent sign-in on
+// sensitive actions.
+type askSensitive struct{}
+
+func (askSensitive) StepUpPolicy(context.Context, string) (stepup.Policy, error) {
+	p := stepup.DefaultPolicy()
+	p.Sensitive = stepup.Rule{Mode: stepup.ModeWindow, Window: stepup.Window10m}
+	return p, nil
 }
 
 func routeBody(revision int64, routes string) string {
@@ -142,6 +160,24 @@ func TestTicketRoutes_TableAuthzTenantAndRevision(t *testing.T) {
 	set, err := h.routes.Get(context.Background(), h.tenantB)
 	if err != nil || set.Saved() || len(set.Routes) != 0 {
 		t.Fatalf("tenant B sees %+v (%v)", set, err)
+	}
+}
+
+// The table decides where tickets and their content go, like the routing of a
+// connection: the same recent sign-in is asked, and nothing is stored without.
+func TestTicketRoutes_SaveNeedsRecentSignIn(t *testing.T) {
+	h := newRouteHarness(t, steppedUpAt(time.Now().Add(-24*time.Hour)))
+	const path = "/api/v1/integrations/ticket-routes"
+	status, body := h.do(http.MethodPut, trManage, path, routeBody(0, routeJSON("dast", h.intA, "SEC", "")))
+	if status != http.StatusForbidden || !strings.Contains(body, middleware.CodeStepUpRequired) {
+		t.Fatalf("PUT without a recent sign-in = %d %s, want 403 %s", status, body, middleware.CodeStepUpRequired)
+	}
+	set, err := h.routes.Get(context.Background(), h.tenantA)
+	if err != nil || set.Saved() {
+		t.Fatalf("a refused table was stored: %+v (%v)", set, err)
+	}
+	if status, _ := h.do(http.MethodGet, trRead, path, ""); status != http.StatusOK {
+		t.Fatalf("GET = %d, want 200: reading asks no sign-in", status)
 	}
 }
 
