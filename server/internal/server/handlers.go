@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
+	"github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
@@ -891,7 +892,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		ThreatActor: handler.NewThreatActorHandler(svc.ThreatActor, v, log),
 
 		// Remediation Campaigns
-		RemediationCampaign: handler.NewRemediationCampaignHandler(svc.RemediationCampaign, log),
+		RemediationCampaign: newRemediationCampaignHandler(svc.RemediationCampaign, deps.DB, log),
 		RemediationTask:     handler.NewRemediationTaskHandler(svc.RemediationTask, log),
 		Participation:       handler.NewParticipationHandler(svc.Participation, log),
 		RemediationSuggest:  handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
@@ -2662,4 +2663,12 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 		modules = svc.ModuleGate
 	}
 	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+}
+
+// newRemediationCampaignHandler wires the owner-name lookup the Campaigns list
+// uses (current members of the caller's organization only).
+func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db *postgres.DB, log *logger.Logger) *handler.RemediationCampaignHandler {
+	h := handler.NewRemediationCampaignHandler(svc, log)
+	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
+	return h
 }
