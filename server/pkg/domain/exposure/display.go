@@ -316,31 +316,21 @@ func nameSummary(t EventType, a summaryArgs) (Summary, bool) {
 	return Summary{}, false
 }
 
-// registrationSummary covers the registration of a domain.
+// registrationSummary covers the registration of a domain. The title already
+// says which domain and what happened to it, so the summary says what to do.
 func registrationSummary(t EventType, a summaryArgs) (Summary, bool) {
-	domain, date, reason := a.arg("domain"), a.arg("expires_on"), a.arg("reason")
-	if domain == "" {
-		return Summary{}, false
-	}
-	args := map[string]string{"domain": domain, "date": date}
+	reason := a.arg("reason")
 	switch t {
 	case EventTypeDomainExpiring:
-		switch {
-		case date == "":
-			return Summary{}, false
-		case reason == "date passed":
-			return mkSummary("passed", fmt.Sprintf("%s passed its expiry date on %s", domain, date), args), true
+		if reason == "date passed" {
+			return mkSummary("passed", "Renew it at the registrar now", nil), true
 		}
-		return mkSummary("", fmt.Sprintf("%s expires on %s", domain, date), args), true
+		return mkSummary("", "Renew it at the registrar", nil), true
 	case EventTypeDomainExpired:
-		switch {
-		case reason == "being released":
-			return mkSummary("releasing", fmt.Sprintf("%s is about to be released by its registry", domain), map[string]string{"domain": domain}), true
-		case reason == "not registered":
-			return mkSummary("unregistered", fmt.Sprintf("%s is no longer registered", domain), map[string]string{"domain": domain}), true
-		case date != "":
-			return mkSummary("", fmt.Sprintf("%s expired on %s", domain, date), args), true
+		if reason == "not registered" {
+			return mkSummary("unregistered", "Register it again before someone else does", nil), true
 		}
+		return mkSummary("", "Ask the registrar to restore it now", nil), true
 	}
 	return Summary{}, false
 }

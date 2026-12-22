@@ -176,20 +176,33 @@ func judgeDomains(regs []Registration, now time.Time) map[string]domainVerdict {
 // date: next year's expiry is another exposure, so a decision about this
 // year's does not hide it.
 func event(tenantID shared.ID, domain string, d domainVerdict) (*exposuredom.ExposureEvent, error) {
-	typ, title := exposuredom.EventTypeDomainExpiring, "Domain expiring: "+domain
-	desc := "Renew " + domain + " at its registrar. When the registration ends, the domain stops working and anyone can register it later."
-	if d.Reason == ReasonPassed {
-		desc = "The expiry date of " + domain + " has passed. Renew it at its registrar now: most registries still allow it for some weeks."
-	}
-	if d.Outcome == OutcomeExpired {
-		typ, title = exposuredom.EventTypeDomainExpired, "Domain expired: "+domain
-		desc = "Ask the registrar to restore " + domain + " now. Once the registry releases it, anyone can register it and receive its mail and visitors."
-	}
-	details := map[string]any{"domain": domain}
 	day := ""
 	if !d.EndsAt.IsZero() {
 		day = d.EndsAt.Format(time.DateOnly)
-		details["expires_on"] = day
+	}
+	typ, dateKey := exposuredom.EventTypeDomainExpiring, "expires_on"
+	title := domain + " expires on " + day
+	desc := "Renew " + domain + " at its registrar. When the registration ends, the domain stops working and anyone can register it later."
+	if d.Reason == ReasonPassed {
+		title = domain + " passed its expiry date on " + day
+		desc = "The expiry date of " + domain + " has passed. Renew it at its registrar now: most registries still allow it for some weeks."
+	}
+	if d.Outcome == OutcomeExpired {
+		typ, title = exposuredom.EventTypeDomainExpired, domain+" expired"
+		desc = "Ask the registrar to restore " + domain + " now. Once the registry releases it, anyone can register it and receive its mail and visitors."
+		switch d.Reason {
+		case ReasonReleasing:
+			// A registry that had already renewed the domain shows a date
+			// far ahead: it is not when this registration ends.
+			title, dateKey = domain+" is being released", "registry_date"
+		case ReasonUnregistered:
+			title = domain + " is no longer registered"
+			desc = "The registry has no registration for " + domain + " any more, so anyone can register it and receive its mail and visitors. Register it again, or ask the registrar whether it can still be restored."
+		}
+	}
+	details := map[string]any{"domain": domain}
+	if day != "" {
+		details[dateKey] = day
 	}
 	if d.Reason != "" {
 		details["reason"] = string(d.Reason)

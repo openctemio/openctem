@@ -217,3 +217,29 @@ func TestCheckTenant_LockedOrNoTenant(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// The title leads with the domain and says what happened; a date the
+// registry shows for a domain it is releasing is never called an expiry date.
+func TestEventWording(t *testing.T) {
+	at := time.Date(2027, 3, 11, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		v               Verdict
+		title, key, not string
+	}{
+		{Verdict{Outcome: OutcomeExpiring}, "example.com expires on 2027-03-11", "expires_on", "registry_date"},
+		{Verdict{Outcome: OutcomeExpiring, Reason: ReasonPassed}, "example.com passed its expiry date on 2027-03-11", "expires_on", "registry_date"},
+		{Verdict{Outcome: OutcomeExpired}, "example.com expired", "expires_on", "registry_date"},
+		{Verdict{Outcome: OutcomeExpired, Reason: ReasonReleasing}, "example.com is being released", "registry_date", "expires_on"},
+		{Verdict{Outcome: OutcomeExpired, Reason: ReasonUnregistered}, "example.com is no longer registered", "expires_on", "registry_date"},
+	} {
+		c.v.Severity, c.v.EndsAt = exposuredom.SeverityHigh, at
+		ev, err := event(shared.NewID(), "example.com", domainVerdict{Verdict: c.v, assetID: shared.NewID()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := ev.Details()
+		if ev.Title() != c.title || d[c.key] != "2027-03-11" || d[c.not] != nil {
+			t.Errorf("%s %q: title %q, details %v", c.v.Outcome, c.v.Reason, ev.Title(), d)
+		}
+	}
+}

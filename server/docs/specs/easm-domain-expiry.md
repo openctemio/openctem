@@ -139,9 +139,12 @@ the renewal.
 
 - Source `domain_registration`, shown as "Registry data". On the Exposures page the group
   "DNS changes" becomes "DNS and domains" and holds both types.
-- "example.com expires on 2027-03-01", "example.com passed its expiry date on
-  2027-03-01", "example.com expired on 2027-03-01", "example.com is about to be
-  released by its registry", "example.com is no longer registered".
+- The title leads with the domain and says what happened: "example.com expires on
+  2027-03-01", "example.com passed its expiry date on 2027-03-01", "example.com
+  expired", "example.com is being released", "example.com is no longer registered".
+- The summary says what to do: "Renew it at the registrar", "Ask the registrar to
+  restore it now", "Register it again before someone else does".
+- For a domain being released, the date is shown as "Date the registry shows".
 - Runs every hour for each organization with the attack surface module. No new
   setting.
 
@@ -149,21 +152,21 @@ the renewal.
 
 - Transfer locks as a posture fact: they belong with the posture facts of the DNS
   series and its asset tab.
-- A second alert when the severity steps from medium to high. Certificates behave
-  the same way.
+- A second alert when the severity steps from medium to high: the next change,
+  together with certificates.
 - A ready-made automation for this exposure.
 
 ## Open questions
 
 | Question | Answer |
 |---|---|
-| Some registries move the date a year ahead on the expiry day, before the owner has paid. The exposure then closes, and returns as critical only when the registry starts to delete the domain. Keep a low exposure during `auto renew period`? | Proposed: no. Every renewed domain carries that status for up to 45 days, so it would be a false alarm nearly every time. |
+| Some registries move the date a year ahead on the expiry day, before the owner has paid. The exposure then closes, and returns as critical only when the registry starts to delete the domain. Keep a low exposure during `auto renew period`? | No. Every renewed domain carries that status for up to 45 days, so it would be a false alarm nearly every time. |
 
 ## Tests
 
 | Requirement | Test |
 |---|---|
-| R1 to R5 | `internal/app/domainexpiry`: `TestJudge`, `TestCheckTenant_*` |
+| R1 to R5 | `internal/app/domainexpiry`: `TestJudge`, `TestCheckTenant_*`, `TestEventWording` |
 | R5, R6, R7, R9, isolation | `internal/infra/postgres`: `TestDomainExpiry*` (database) |
 | R2, R6 (stored answer) | `internal/app/ingest`: `TestRegistrationAnswer*` |
 | R8 | `pkg/domain/exposure`, `pkg/domain/posture`, `internal/app/easm`: `TestDomainExpiry*`; `internal/infra/postgres`: `TestDomainExpiryIsATypedChange` (database); web: `domain-expiry.test.tsx` |

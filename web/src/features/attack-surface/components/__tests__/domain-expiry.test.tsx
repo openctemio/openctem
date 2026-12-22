@@ -13,6 +13,7 @@ vi.mock('@/lib/permissions', async (orig) => {
   return { ...actual, usePermissions: () => ({ can: () => true }) }
 })
 
+import { detailLabel } from '@/features/exposures/lib/detail-labels'
 import { exposureSummaryText } from '@/features/exposures/lib/summary'
 import type { ExposureEvent } from '@/lib/api/exposure-types'
 import en from '@/lib/i18n/dictionaries/en/exposures.json'
@@ -28,7 +29,7 @@ const latest = {
   asset_name: 'example.com',
   asset_id: '0198f0e2-0000-7000-8000-0000000000d1',
   severity: 'high',
-  new: 'Domain expiring: example.com',
+  new: 'example.com expires on 2026-10-13',
   exposure_id: 'd1',
 }
 
@@ -68,24 +69,27 @@ describe('domain expiry on the attack surface pages', () => {
     expect(exposureTypeLabel('domain_expired')).toBe('Domain expired')
   })
 
+  it('does not call the date of a domain being released an expiry date', () => {
+    expect(detailLabel('registry_date')).toBe('Date the registry shows')
+  })
+
   it.each([
     ['domain_expiring', undefined],
     ['domain_expiring', 'passed'],
     ['domain_expired', undefined],
-    ['domain_expired', 'releasing'],
     ['domain_expired', 'unregistered'],
-  ] as const)('has a sentence in both languages for %s %s', (event_type, variant) => {
+  ] as const)('says what to do in both languages for %s %s', (event_type, variant) => {
     const e = {
       event_type,
-      summary: { text: 'fallback', variant, args: { domain: 'example.com', date: '2027-03-01' } },
+      summary: { text: 'fallback', variant, args: {} },
     } as Pick<ExposureEvent, 'event_type' | 'summary'>
     const say = (dict: Record<string, string>) =>
       exposureSummaryText(e, (key, fallback, vars) =>
         (dict[key] ?? fallback).replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k]))
       )
     for (const text of [say(en), say(viTexts)]) {
-      expect(text).toContain('example.com')
-      expect(text).not.toContain('undefined')
+      expect(text).not.toBe('fallback')
+      expect(text).not.toMatch(/[{}]/)
     }
     expect(say(viTexts)).not.toBe(say(en))
   })

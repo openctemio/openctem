@@ -10,20 +10,20 @@ func TestDomainExpiryTypes(t *testing.T) {
 	}
 }
 
+// The title says what happened to which domain, so the summary says what to do.
 func TestDomainExpirySummaries(t *testing.T) {
-	const domain, date = "example.com", "2027-03-01"
 	for _, c := range []struct {
 		typ           EventType
 		reason        string
 		text, variant string
 	}{
-		{EventTypeDomainExpiring, "", "example.com expires on 2027-03-01", ""},
-		{EventTypeDomainExpiring, "date passed", "example.com passed its expiry date on 2027-03-01", "passed"},
-		{EventTypeDomainExpired, "", "example.com expired on 2027-03-01", ""},
-		{EventTypeDomainExpired, "being released", "example.com is about to be released by its registry", "releasing"},
-		{EventTypeDomainExpired, "not registered", "example.com is no longer registered", "unregistered"},
+		{EventTypeDomainExpiring, "", "Renew it at the registrar", ""},
+		{EventTypeDomainExpiring, "date passed", "Renew it at the registrar now", "passed"},
+		{EventTypeDomainExpired, "", "Ask the registrar to restore it now", ""},
+		{EventTypeDomainExpired, "being released", "Ask the registrar to restore it now", ""},
+		{EventTypeDomainExpired, "not registered", "Register it again before someone else does", "unregistered"},
 	} {
-		s := SummaryOf(c.typ, "title", map[string]any{"domain": domain, "expires_on": date, "reason": c.reason})
+		s := SummaryOf(c.typ, "title", map[string]any{"domain": "example.com", "reason": c.reason})
 		if s.Text != c.text || s.Variant != c.variant {
 			t.Errorf("%s %q: %q (%q)", c.typ, c.reason, s.Text, s.Variant)
 		}
