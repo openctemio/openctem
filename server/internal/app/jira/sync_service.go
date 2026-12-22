@@ -843,13 +843,13 @@ func (s *SyncService) resolveDestination(ctx context.Context, tenantID shared.ID
 		return dst, fmt.Errorf("%w: project_key is required (no routing match and no default project configured)", shared.ErrValidation)
 	}
 
-	// Issue type: explicit request wins, else the matched route's override,
+	// Issue type: explicit request (a name or an id alone) wins, else the matched route's override,
 	// else the integration's finding type (by id in its default project).
 	issueType := IssueTypeRef{Name: strings.TrimSpace(input.IssueType), ID: input.IssueTypeID}
-	if issueType.Name == "" {
+	if issueType == (IssueTypeRef{}) {
 		issueType.Name = routeIssueType
 	}
-	if issueType.Name == "" {
+	if issueType == (IssueTypeRef{}) {
 		issueType = mapping.IssueTypeFor(IssueKindFinding, projectKey)
 	}
 

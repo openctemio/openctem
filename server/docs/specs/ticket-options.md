@@ -50,6 +50,8 @@ what is sent, and creates in one press.
     and the earlier preview is gone.
 13. **Preview cannot be read** (R8): then the dialog says so, Create is off, and Try again reads it once more.
 14. **Tracker down** (R7): the read asks no tracker, so the dialog still opens.
+15. **Type by id alone** (R8): given a create that names only `issue_type_id`, then the ticket has that type; no route,
+    rule or default type replaces it.
 
 ## Permissions and isolation
 
@@ -86,4 +88,5 @@ destination the rules choose it. `POST /api/v1/findings/{id}/create-ticket` also
 | R2, R3 | `internal/app/jira` `TestTicketOptions_OnlyTicketProjects`, `TestTicketOptions_RouteRules` |
 | R4 | `internal/app/jira` `TestTicketOptions_OutboundRefusal` |
 | R5, R6 | `internal/app/jira` `TestTicketOptions_BelowPolicyAndExistingTickets` |
+| R8 | `internal/app/jira` `TestCreateTicket_IssueTypeIDAloneIsKept` |
 | R3 to R8 | `web/src/features/findings/components/__tests__/create-ticket-dialog.test.tsx` |
