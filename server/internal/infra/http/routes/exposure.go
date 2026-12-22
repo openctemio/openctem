@@ -443,6 +443,12 @@ func registerVulnerabilityRoutes(
 		// Jira: open a ticket for a finding.
 		if jiraHandler != nil {
 			r.POST("/{id}/create-ticket", jiraHandler.CreateTicket, middleware.Require(permission.FindingsWrite))
+			// Where that ticket goes and what is sent, before it is created.
+			// The permission of the create: it names only projects tickets of
+			// this finding can go to, and no integration setting.
+			if jiraHandler.HasTicketOptions() {
+				r.GET("/{id}/ticket-options", jiraHandler.GetTicketOptions, middleware.Require(permission.FindingsWrite))
+			}
 			// Ticket links: the finding's linked issues; link an existing
 			// issue of the organization's Jira site; unlink. Linking also
 			// needs findings:fix_apply: moving a linked issue to Done is a

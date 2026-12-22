@@ -105,7 +105,7 @@ func (s *SyncService) applyRoute(ctx context.Context, tenantID shared.ID, f *vul
 		return nil
 	}
 	if strings.TrimSpace(in.IssueType) == "" {
-		in.IssueType, in.issueTypeID = r.Destination.IssueType, r.Destination.IssueTypeID
+		in.IssueType, in.IssueTypeID = r.Destination.IssueType, r.Destination.IssueTypeID
 	}
 	return nil
 }
