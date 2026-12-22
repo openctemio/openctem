@@ -1176,6 +1176,7 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, s.userID); err != nil {
 			t.Fatalf("DELETE FROM users: %v", err)
 		}
+		checkDeferredConstraints(t, tx)
 		checked := 0
 		for _, f := range userFKs {
 			if f.target != "users" || f.delType != "n" {
@@ -1224,6 +1225,7 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tenants WHERE id = $1`, s.tenantID); err != nil {
 			t.Fatalf("DELETE FROM tenants: %v", err)
 		}
+		checkDeferredConstraints(t, tx)
 		names := make([]string, 0, len(s.tables))
 		for name := range s.tables {
 			names = append(names, name)
@@ -1245,6 +1247,15 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 			}
 		}
 	})
+}
+
+// checkDeferredConstraints runs the checks a commit would run: the test rolls
+// back, so a deferred foreign key would otherwise never be checked.
+func checkDeferredConstraints(t *testing.T, tx *sql.Tx) {
+	t.Helper()
+	if _, err := tx.ExecContext(context.Background(), `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+		t.Fatalf("a constraint checked at commit fails: %v", err)
+	}
 }
 
 func hasUserCascade(fks []refFK, table string) bool {

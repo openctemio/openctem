@@ -41,6 +41,10 @@ flowchart LR
    Only that trigger writes the key. A value a writer put there itself is kept beside it as `via_label_given`, also on an
    entry without a label, so nothing recorded is lost and a person's entry never looks labeled.
 
+The first transaction that uses a new label (a new agent, key, person or name) holds it until it ends: another request with
+the same label waits for it, because both would create the same row. Every later use only reads the row. Imports commit
+per batch, so the wait is short.
+
 It fails closed: if the label cannot be stored, the transaction fails and nothing changes. A query on the pool cannot carry
 the label. When it would write a labeled row, for a person it runs as before and for an agent or key it is refused. That
 covers statements that write such a table, tables whose triggers lead to one, and calls of a database function that writes one,
@@ -60,6 +64,9 @@ schema by a test. No code runs such a query; a statement that writes and returns
 - A row in `via_labels` never changes. A new name makes a new row, so history keeps the name of that time. One
   exception: deleting a person's account clears the person.
 - Disconnecting an application or deleting an AI agent or a key does not touch the label.
+- Deleting an organization removes its labels and its labeled rows, in whichever order the database runs the cascades. The
+  order differs between databases. It does not matter as long as every labeled table has its own key to `tenants` with
+  `ON DELETE CASCADE`: then all of them go before any key to a label is checked.
 
 These rules protect against mistakes and against the application's own code paths. They do not protect against somebody
 who administers the database.
@@ -77,7 +84,7 @@ Rows written before the upgrade have no label.
 ## Adding to it
 
 - **A new table that records who did something:** add `via_id` and the two triggers as the `via_finding_activities` migration
-  does, and add the table to `labelGuarded`.
+  does, and add the table to `labelGuarded`, and give it its own cascading key to `tenants` (`TestViaLabel_LabeledTablesGoWithTheOrganization`).
 - **New code that writes:** use `postgres.DB` as above. `TestViaLabel_NoWriteGoesAroundTheLabel` fails when a repository uses
   the inner `*sql.DB`, and `TestViaLabel_NoQueryWritesOutsideATransaction` when a query on the pool writes a labeled row.
 
