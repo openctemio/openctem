@@ -7,6 +7,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	selection "github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -84,7 +85,7 @@ func TestPreview_Limits(t *testing.T) {
 
 // Spec R9: all of the matches or none, never a part.
 func TestResolveAs_AllOrNone(t *testing.T) {
-	sel, err := selection.Parse(rule, selection.PurposeScan)
+	sel, err := assetlist.ParseSelection(rule, selection.PurposeScan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +103,7 @@ func TestResolveAs_AllOrNone(t *testing.T) {
 // Spec R10: a suspended person's lookup refuses, and so does the resolution;
 // nobody, and a service without a data scope, never mean "everything".
 func TestResolveAs_FailsClosed(t *testing.T) {
-	sel, err := selection.Parse(rule, selection.PurposeScan)
+	sel, err := assetlist.ParseSelection(rule, selection.PurposeScan)
 	if err != nil {
 		t.Fatal(err)
 	}

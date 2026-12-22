@@ -215,7 +215,7 @@ is solved when a person writes the rule in the form, sees how many assets match,
 
 | Requirement | Test |
 |---|---|
-| R1, R2 | `assetselection` (domain): `TestParse_AllowedFields`, `TestParse_Refused`; `routes`: `TestSelectionPreview_BadRules` |
+| R1, R2 | `assetlist`: `TestParseSelection_AllowedFields`, `TestParseSelection_Refused`; `routes`: `TestSelectionPreview_BadRules` |
 | R2, R16 (other organization) | `routes`: `TestSelectionPreview_OtherOrganization` |
 | R3 | `routes`: `TestSelectionResolve_FollowsTheInventory`; stored on a scan: to write |
 | R5 | `routes`: `TestSelectionResolve_AsTheOwner`; the person who starts the run: to write |
@@ -223,6 +223,6 @@ is solved when a person writes the rule in the form, sees how many assets match,
 | R9 | `assetselection` (app): `TestPreview_Limits`, `TestResolveAs_AllOrNone`; `postgres`: `TestSelectionReads_StopAtTheLimit`; the run: to write |
 | R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; `routes`: `TestSelectionResolve_PersonWithoutAccess`; pause and take ownership: to write |
 | R11 | `routes`: `TestSelectionResolve_MissingReference`; the run: to write |
-| R14 | `assetselection` (domain): `TestSelection_TagsRead`; `taggov` source and `ingest`: to write |
+| R14 | `assetlist`: `TestSelection_TagsRead`; `taggov` source and `ingest`: to write |
 | R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`, `TestSelectionPreview_SharesHeavyReadCap`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
 | R4, R6, R8, R12, R13, R15, R17, R18 | to write, each with its pull request |

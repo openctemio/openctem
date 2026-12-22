@@ -19,6 +19,7 @@ import (
 	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	selection "github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -85,7 +86,7 @@ func (h *selHarness) preview(user shared.ID, admin bool, rule string) selectiona
 
 func (h *selHarness) sel(rule string) *selection.Selection {
 	h.t.Helper()
-	s, err := selection.Parse([]byte(rule), selection.PurposeScan)
+	s, err := assetlist.ParseSelection([]byte(rule), selection.PurposeScan)
 	if err != nil {
 		h.t.Fatalf("parse %s: %v", rule, err)
 	}
@@ -384,6 +385,7 @@ func TestSelectionResolve_PersonWithoutAccess(t *testing.T) {
 		"lost every role":       {removeRoles},
 		"role without assets": {removeRoles,
 			`INSERT INTO roles (id, tenant_id, slug, name, hierarchy_level) VALUES ($2, $1, 'na-' || gen_random_uuid(), 'na ' || gen_random_uuid(), 10)`,
+			`INSERT INTO role_permissions (role_id, permission_id) SELECT $2, 'findings:read' WHERE $1::uuid IS NOT NULL`,
 			`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($2, $1, $2)`},
 	}
 	for change, statements := range changes {

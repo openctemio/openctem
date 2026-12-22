@@ -1,10 +1,11 @@
-package assetselection
+package assetlist
 
 import (
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
@@ -13,9 +14,9 @@ const (
 	ownerID = "0190f0a0-0000-7000-8000-000000000002"
 )
 
-func mustParse(t *testing.T, raw string) *Selection {
+func mustParse(t *testing.T, raw string) *assetselection.Selection {
 	t.Helper()
-	s, err := Parse([]byte(raw), PurposeScan)
+	s, err := ParseSelection([]byte(raw), assetselection.PurposeScan)
 	if err != nil {
 		t.Fatalf("parse %s: %v", raw, err)
 	}
@@ -23,7 +24,7 @@ func mustParse(t *testing.T, raw string) *Selection {
 }
 
 // Spec R2: every field the form or the API may use is accepted.
-func TestParse_AllowedFields(t *testing.T) {
+func TestParseSelection_AllowedFields(t *testing.T) {
 	for field, leaf := range map[string]string{
 		"tag":             `{"field":"tag","op":"in","value":["env:prod"]}`,
 		"tag_all":         `{"field":"tag_all","op":"in","value":["env:prod","web"]}`,
@@ -51,38 +52,38 @@ func TestParse_AllowedFields(t *testing.T) {
 
 // Spec R1, R2, scenario "Bad rules": refused as a filter error (400), and the
 // answer never repeats a value.
-func TestParse_Refused(t *testing.T) {
+func TestParseSelection_Refused(t *testing.T) {
 	const secret = "zz-secret-zz"
 	for name, c := range map[string]struct {
 		raw     string
-		purpose Purpose
+		purpose assetselection.Purpose
 		names   string // what the refusal must name
 	}{
-		"empty body":        {``, PurposeScan, ""},
-		"not an object":     {`["` + secret + `"]`, PurposeScan, ""},
-		"null":              {`null`, PurposeScan, ""},
-		"no version":        {`{"filter":{"tag":["x"]}}`, PurposeScan, "v"},
-		"other version":     {`{"v":2,"filter":{"tag":["x"]}}`, PurposeScan, "v"},
-		"no filter":         {`{"v":1}`, PurposeScan, "filter"},
-		"null filter":       {`{"v":1,"filter":null}`, PurposeScan, "filter"},
-		"empty filter":      {`{"v":1,"filter":{}}`, PurposeScan, "filter"},
-		"empty group":       {`{"v":1,"filter":{"all":[]}}`, PurposeScan, "filter"},
-		"empty value list":  {`{"v":1,"filter":{"field":"tag","op":"in","value":[]}}`, PurposeScan, "filter"},
-		"search text":       {`{"v":1,"filter":{"tag":["x"]},"q":"` + secret + `"}`, PurposeScan, "q"},
-		"sort":              {`{"v":1,"filter":{"tag":["x"]},"sort":["name"]}`, PurposeScan, "sort"},
-		"page":              {`{"v":1,"filter":{"tag":["x"]},"page":{"page":1}}`, PurposeScan, "page"},
-		"unknown key":       {`{"v":1,"filter":{"tag":["x"]},"mode":"` + secret + `"}`, PurposeScan, "mode"},
-		"unknown field":     {`{"v":1,"filter":{"field":"nonsense","op":"in","value":["` + secret + `"]}}`, PurposeScan, "field"},
-		"tenant":            {`{"v":1,"filter":{"field":"tenant_id","op":"in","value":["` + secret + `"]}}`, PurposeScan, "field"},
-		"a group":           {`{"v":1,"filter":{"field":"asset_group","op":"in","value":["` + unitID + `"]}}`, PurposeScan, "asset_group"},
-		"a scan changes it": {`{"v":1,"filter":{"field":"last_seen","op":"gte","value":"2026-01-01"}}`, PurposeScan, "last_seen"},
-		"not allowed, deep": {`{"v":1,"filter":{"all":[{"field":"tag","op":"in","value":["x"]},{"not":{"field":"coverage","op":"eq","value":"covered"}}]}}`, PurposeScan, "coverage"},
-		"unknown purpose":   {`{"v":1,"filter":{"tag":["x"]}}`, Purpose(secret), "purpose"},
-		"trailing data":     {`{"v":1,"filter":{"tag":["x"]}} {}`, PurposeScan, ""},
-		"too large":         {`{"v":1,"filter":{"tag":["` + strings.Repeat("x", MaxBytes) + `"]}}`, PurposeScan, ""},
+		"empty body":        {``, assetselection.PurposeScan, ""},
+		"not an object":     {`["` + secret + `"]`, assetselection.PurposeScan, ""},
+		"null":              {`null`, assetselection.PurposeScan, ""},
+		"no version":        {`{"filter":{"tag":["x"]}}`, assetselection.PurposeScan, "v"},
+		"other version":     {`{"v":2,"filter":{"tag":["x"]}}`, assetselection.PurposeScan, "v"},
+		"no filter":         {`{"v":1}`, assetselection.PurposeScan, "filter"},
+		"null filter":       {`{"v":1,"filter":null}`, assetselection.PurposeScan, "filter"},
+		"empty filter":      {`{"v":1,"filter":{}}`, assetselection.PurposeScan, "filter"},
+		"empty group":       {`{"v":1,"filter":{"all":[]}}`, assetselection.PurposeScan, "filter"},
+		"empty value list":  {`{"v":1,"filter":{"field":"tag","op":"in","value":[]}}`, assetselection.PurposeScan, "filter"},
+		"search text":       {`{"v":1,"filter":{"tag":["x"]},"q":"` + secret + `"}`, assetselection.PurposeScan, "q"},
+		"sort":              {`{"v":1,"filter":{"tag":["x"]},"sort":["name"]}`, assetselection.PurposeScan, "sort"},
+		"page":              {`{"v":1,"filter":{"tag":["x"]},"page":{"page":1}}`, assetselection.PurposeScan, "page"},
+		"unknown key":       {`{"v":1,"filter":{"tag":["x"]},"mode":"` + secret + `"}`, assetselection.PurposeScan, "mode"},
+		"unknown field":     {`{"v":1,"filter":{"field":"nonsense","op":"in","value":["` + secret + `"]}}`, assetselection.PurposeScan, "field"},
+		"tenant":            {`{"v":1,"filter":{"field":"tenant_id","op":"in","value":["` + secret + `"]}}`, assetselection.PurposeScan, "field"},
+		"a group":           {`{"v":1,"filter":{"field":"asset_group","op":"in","value":["` + unitID + `"]}}`, assetselection.PurposeScan, "asset_group"},
+		"a scan changes it": {`{"v":1,"filter":{"field":"last_seen","op":"gte","value":"2026-01-01"}}`, assetselection.PurposeScan, "last_seen"},
+		"not allowed, deep": {`{"v":1,"filter":{"all":[{"field":"tag","op":"in","value":["x"]},{"not":{"field":"coverage","op":"eq","value":"covered"}}]}}`, assetselection.PurposeScan, "coverage"},
+		"unknown purpose":   {`{"v":1,"filter":{"tag":["x"]}}`, assetselection.Purpose(secret), "purpose"},
+		"trailing data":     {`{"v":1,"filter":{"tag":["x"]}} {}`, assetselection.PurposeScan, ""},
+		"too large":         {`{"v":1,"filter":{"tag":["` + strings.Repeat("x", assetselection.MaxBytes) + `"]}}`, assetselection.PurposeScan, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Parse([]byte(c.raw), c.purpose)
+			_, err := ParseSelection([]byte(c.raw), c.purpose)
 			fe, ok := filterspec.AsError(err)
 			if !ok {
 				t.Fatalf("want a filter error, got %v", err)
@@ -125,7 +126,7 @@ func TestSelection_StoredForm(t *testing.T) {
 
 // A rule accepted when sent must also be readable once stored: the stored form
 // is longer than the shorthand a caller may send.
-func TestParse_StoredFormFitsToo(t *testing.T) {
+func TestParseSelection_StoredFormFitsToo(t *testing.T) {
 	var b strings.Builder
 	b.WriteString(`{"v":1,"filter":{"any":[`)
 	for i := range 40 {
@@ -135,7 +136,7 @@ func TestParse_StoredFormFitsToo(t *testing.T) {
 		b.WriteString(`{"field":"name","op":"in","value":["` + strings.Repeat("a", 190) + `","` + strings.Repeat("b", 190) + `"]}`)
 	}
 	b.WriteString(`]}}`)
-	s, err := Parse([]byte(b.String()), PurposeScan)
+	s, err := ParseSelection([]byte(b.String()), assetselection.PurposeScan)
 	if err != nil {
 		return // refused up front is fine
 	}
@@ -143,7 +144,7 @@ func TestParse_StoredFormFitsToo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Parse(raw, PurposeScan); err != nil {
+	if _, err := ParseSelection(raw, assetselection.PurposeScan); err != nil {
 		t.Fatalf("accepted but not readable from storage: %v", err)
 	}
 }

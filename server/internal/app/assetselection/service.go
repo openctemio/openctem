@@ -106,7 +106,7 @@ var (
 // scope. It stores nothing. A bad rule, and one that names a record the
 // organization does not have, is a *filterspec.Error.
 func (s *Service) Preview(ctx context.Context, c datascope.ListCaller, raw []byte, purpose selection.Purpose) (*Preview, error) {
-	sel, err := selection.Parse(raw, purpose)
+	sel, err := assetlist.ParseSelection(raw, purpose)
 	if err != nil {
 		return nil, err
 	}

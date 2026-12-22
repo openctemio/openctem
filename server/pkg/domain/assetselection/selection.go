@@ -19,7 +19,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -61,11 +60,14 @@ func refuse(path, reason string) error {
 	return &filterspec.Error{Details: []filterspec.Detail{{Path: path, Reason: reason}}}
 }
 
-// Parse reads and checks a rule for a purpose: {"v":1,"filter":{...}}, the
+// Parse reads and checks a rule for a purpose with the inventory's field
+// registry; use assetlist.ParseSelection, which names it. (This package does
+// not import it: the scan entity holds a Selection, and the registry's package
+// depends on scans.) A rule is {"v":1,"filter":{...}}, the
 // filter of POST /assets/search with the fields the purpose allows and at
 // least one condition. Every refusal is a *filterspec.Error, which names the
 // place and never repeats a value.
-func Parse(raw []byte, purpose Purpose) (*Selection, error) {
+func Parse(raw []byte, purpose Purpose, inventory *filterspec.Registry) (*Selection, error) {
 	allowed, ok := purposeFields[purpose]
 	if !ok {
 		return nil, refuse("purpose", "unknown purpose")
@@ -73,7 +75,7 @@ func Parse(raw []byte, purpose Purpose) (*Selection, error) {
 	if err := checkEnvelope(raw); err != nil {
 		return nil, err
 	}
-	spec, err := filterspec.ParseDocument(raw, assetlist.Fields, filterspec.Options{})
+	spec, err := filterspec.ParseDocument(raw, inventory, filterspec.Options{})
 	if err != nil {
 		return nil, withoutValues(err)
 	}

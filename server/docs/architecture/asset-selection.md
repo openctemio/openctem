@@ -47,7 +47,7 @@ once instead of once per asset (`buildSelectionCountsSQL`); a test compares the 
 
 | Area | Files |
 |---|---|
-| Rule | `pkg/domain/assetselection/selection.go` |
+| Rule | `pkg/domain/assetselection/selection.go`, read with `assetlist.ParseSelection` |
 | Service | `internal/app/assetselection/service.go`; `datascope.StoredListActor` |
 | Reads | `internal/infra/postgres/asset_selection.go` |
 | API | `internal/infra/http/handler/asset_selection_handler.go` |
