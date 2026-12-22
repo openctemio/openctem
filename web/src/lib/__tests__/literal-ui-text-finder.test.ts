@@ -75,7 +75,7 @@ describe('literal UI text finder, wider coverage', () => {
 
 describe('literal UI text finder, what it leaves alone', () => {
   it('skips class names and kebab-case ids returned by helpers', () => {
-    const src = `export function textColor(x: number) { return x ? 'text-muted-foreground' : 'bg-red-500' }`
+    const src = `export function textColor(x: number) { return x ? 'text-muted-foreground' : 'truncate' }`
     expect(texts('c.ts', src)).toEqual([])
   })
 })
