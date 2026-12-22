@@ -94,6 +94,10 @@ var recordRoutes = map[string]recordRoute{
 	assistantapp.RefSensor:   {one: "/api/v1/sensors/", href: "/sensors?sensor=", names: []string{assetNameField}},
 }
 
+// maxSingleReads is how many records one check asks for by themselves. The
+// others count as closed to the person, which hides the answers that use them.
+const maxSingleReads = 100
+
 // recordBatch is how many ids one list read asks for.
 const recordBatch = 50
 
@@ -146,10 +150,14 @@ func (s *personSession) Records(ctx context.Context, refs []assistantapp.Ref) (m
 			}
 		}
 	}
+	single := 0
 	for _, ref := range refs {
 		route, ok := recordRoutes[ref.Type]
 		if _, have := out[ref]; have || !ok {
 			continue
+		}
+		if single++; single > maxSingleReads {
+			break
 		}
 		body, err := s.read(ctx, route.one+url.PathEscape(ref.ID))
 		if refused(err) {
