@@ -246,7 +246,11 @@ Known gaps (code, 2026-11-05):
 - `PentestStatusTransitions`: a pentest finding's lifecycle over the same
   statuses plus `draft` and `in_review` (`confirmed -> in_progress ->
   fix_applied -> resolved`, regression `resolved -> in_progress`); campaign roles
-  gate each move (`pentest.PentestStatusTransitionRoles`).
+  gate each move (`pentest.PentestStatusTransitionRoles`). Its `accepted` is
+  an exception request like any finding's (a reason, an end, the risk
+  acceptance level), asked by a lead or reviewer on a published open finding
+  and decided by a lead, reviewer or admin
+  (`pentest-remediation.md`, "Risk acceptance").
 - **Proof basis at confirm.** A move of a pentest finding to `confirmed` needs
   its proof basis: `executed_live`, `executed_lab` or `static_unexecuted`
   (inferred from code or configuration). It comes with the move

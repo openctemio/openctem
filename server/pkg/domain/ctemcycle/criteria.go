@@ -100,7 +100,18 @@ type CharterEvaluation struct {
 	// CompletionRate is met / (met + unmet) × 100, rounded to 2 decimals.
 	// Nil when no criterion was measurable.
 	CompletionRate *float64 `json:"completion_rate,omitempty"`
+	// MeasuredOn says what the metrics counted: MeasuredOnCycleScope (the
+	// assets of the cycle's scope snapshot) or MeasuredOnOrganization.
+	// Empty on evaluations stored before it existed, which were measured on
+	// the whole organization.
+	MeasuredOn string `json:"measured_on,omitempty"`
 }
+
+// What a charter evaluation was measured on.
+const (
+	MeasuredOnCycleScope   = "cycle_scope"
+	MeasuredOnOrganization = "organization"
+)
 
 // metricSpec describes a metric criteria can refer to.
 type metricSpec struct {
@@ -402,6 +413,10 @@ func EvaluateCharter(criteria []CharterSuccessCriterion, metrics CycleMetricSet,
 	if measurable := ev.Met + ev.Unmet; measurable > 0 {
 		rate := round2(100 * float64(ev.Met) / float64(measurable))
 		ev.CompletionRate = &rate
+	}
+	ev.MeasuredOn = MeasuredOnOrganization
+	if metrics[MetricScopeAssets] > 0 {
+		ev.MeasuredOn = MeasuredOnCycleScope
 	}
 	return ev
 }

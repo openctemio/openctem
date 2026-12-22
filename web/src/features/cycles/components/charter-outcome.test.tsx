@@ -74,7 +74,19 @@ describe('CharterOutcome', () => {
     expect(screen.queryByText('0%')).not.toBeInTheDocument()
   })
 
-  it('always says the criteria were measured on the whole organization', () => {
+  it('says the criteria were measured on the assets of the cycle', () => {
+    render(
+      <CharterOutcome evaluation={{ ...evaluation, measured_on: 'cycle_scope' }} scopeNarrower />
+    )
+
+    expect(screen.getByTestId('outcome-measured-on')).toHaveTextContent(
+      'Measured on the assets of this cycle'
+    )
+    // Measured on the cycle itself: nothing outside it counted.
+    expect(screen.queryByTestId('outcome-scope-warning')).not.toBeInTheDocument()
+  })
+
+  it('says an older evaluation was measured on the whole organization', () => {
     render(<CharterOutcome evaluation={evaluation} />)
 
     expect(screen.getByTestId('outcome-measured-on')).toHaveTextContent(
@@ -84,7 +96,7 @@ describe('CharterOutcome', () => {
     expect(screen.queryByTestId('outcome-scope-warning')).not.toBeInTheDocument()
   })
 
-  it('warns when the scope of the cycle is smaller than the organization', () => {
+  it('warns on an older evaluation when the scope of the cycle is smaller than the organization', () => {
     render(<CharterOutcome evaluation={evaluation} scopeNarrower />)
 
     expect(screen.getByTestId('outcome-measured-on')).toBeInTheDocument()

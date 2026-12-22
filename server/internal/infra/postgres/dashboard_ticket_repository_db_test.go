@@ -109,3 +109,80 @@ func TestTicketNoise_CountsTheTenantsLinks(t *testing.T) {
 		t.Errorf("after the window %+v", c)
 	}
 }
+
+// Findings per ticket counts only the findings the reader may see: a task
+// issue its visible current members, a finding issue its visible links. A
+// finding on a program-only asset, or a pentest finding of a campaign the
+// reader is not on, adds nothing; an issue left with none is not counted.
+func TestTicketNoise_SizeCountsVisibleFindingsOnly(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	repo := NewDashboardWidgetRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	ji := shared.NewID()
+	exec(`INSERT INTO integrations (id, tenant_id, name, category, provider, status, base_url) VALUES ($1, $2, 'j', 'ticketing', 'jira', 'connected', 'https://example.atlassian.net')`, ji.String(), tenant.String())
+	asset := seedOwnedAsset(ctx, t, db, tenant, nil)
+	programOnly := seedOwnedAsset(ctx, t, db, tenant, nil)
+	exec(`UPDATE assets SET program_only = true WHERE id = $1`, programOnly.String())
+	camp := shared.NewID()
+	exec(`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'noise')`, camp.String(), tenant.String())
+	// A reader on no campaign (the rule needs no user row).
+	outsider := shared.NewID()
+
+	finding := func(a shared.ID) shared.ID {
+		return seedGroupFinding(ctx, t, db, tenant, a, "CVE-2099-3002", "high", nil)
+	}
+	pentest := func() shared.ID {
+		id := finding(asset)
+		exec(`UPDATE findings SET source = 'pentest', pentest_campaign_id = $2 WHERE id = $1`, id.String(), camp.String())
+		return id
+	}
+	task := func(key string, members ...shared.ID) {
+		id := shared.NewID()
+		exec(`INSERT INTO remediation_actions (id, tenant_id, action_key, kind, title, origin) VALUES ($1, $2, $3, 'manual', 'noise', 'manual')`, id.String(), tenant.String(), "manual:"+key)
+		exec(`INSERT INTO remediation_tasks (id, tenant_id, action_id, title) VALUES ($1, $2, $1, 'noise')`, id.String(), tenant.String())
+		for _, f := range members {
+			exec(`INSERT INTO remediation_task_members (tenant_id, task_id, finding_id, role, join_source) VALUES ($1, $2, $3, 'primary', 'manual')`, tenant.String(), id.String(), f.String())
+		}
+		exec(`INSERT INTO ticket_links (tenant_id, integration_id, task_id, external_key, url, source) VALUES ($1, $2, $3, $4::text, 'https://example.atlassian.net/browse/'||$4::text, 'platform')`,
+			tenant.String(), ji.String(), id.String(), key)
+	}
+	link := func(key string, f shared.ID) {
+		exec(`INSERT INTO ticket_links (tenant_id, integration_id, finding_id, external_key, url, source) VALUES ($1, $2, $3, $4::text, 'https://example.atlassian.net/browse/'||$4::text, 'platform')`,
+			tenant.String(), ji.String(), f.String(), key)
+	}
+	task("T-1", finding(asset), finding(programOnly)) // one visible member
+	task("T-2", finding(asset), pentest())            // two, or one without the campaign
+	task("T-3", finding(programOnly))                 // nothing visible: no issue
+	link("F-1", finding(asset))
+	link("F-1", finding(programOnly)) // one visible link
+
+	from := time.Now().Add(-time.Hour)
+	c, err := repo.TicketNoise(ctx, dashboard.ReadScope{TenantID: tenant}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Tickets != 3 || c.Findings1 != 2 || c.Findings2to4 != 1 || c.Findings5Plus != 0 {
+		t.Errorf("organization sizes %+v, want 3 issues: T-1 and F-1 of 1, T-2 of 2", c)
+	}
+	teams, err := repo.TicketsByTeam(ctx, dashboard.ReadScope{TenantID: tenant}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(teams) != 1 || teams[0].Tickets != 3 {
+		t.Errorf("tickets by team %+v, want the same 3 issues", teams)
+	}
+	c, err = repo.TicketNoise(ctx, dashboard.ReadScope{TenantID: tenant, CampaignViewer: &outsider}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Tickets != 3 || c.Findings1 != 3 || c.Findings2to4 != 0 {
+		t.Errorf("sizes for a reader outside the campaign %+v, want every issue of 1", c)
+	}
+}

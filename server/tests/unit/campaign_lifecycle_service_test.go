@@ -115,7 +115,7 @@ func TestRemoveCampaignMember_NonReviewerNoWarning(t *testing.T) {
 	}
 }
 
-// Note: ValidateFindingScope tests are in campaign_rbac_test.go.
+// Note: OutsideCampaignScope tests are in campaign_rbac_test.go.
 
 // =============================================================================
 // 6.19: Cannot assign finding to observer
