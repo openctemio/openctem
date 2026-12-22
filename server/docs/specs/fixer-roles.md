@@ -29,6 +29,9 @@ developer as Fixer and that person can do their work and nothing else.
   includes it. It never decides anything.
 - **R6.** `findings:fix_apply` alone allows two status moves on one's own
   finding: confirmed to in progress, and in progress to fix applied with a note.
+  The same holds for a custom role that has it without `findings:status`,
+  whatever else the role carries. Bulk status changes need `findings:status`,
+  and no AI tool changes a status.
 - **R7.** A Fixer sees what the platform's data scope gives them: findings
   assigned to them, every finding on an asset they or their team own (also one
   assigned to someone else), and the findings of a task they or their team own.
@@ -75,6 +78,9 @@ developer as Fixer and that person can do their work and nothing else.
    - Given an organization with members on every role
    - When the migration runs
    - Then every member keeps their role
+   - And a custom role the organization already calls `fixer` or `fix_lead`
+     keeps its permissions and holders, stays editable, and is listed next to
+     the built-in one (`is_system` tells them apart)
 
 9. **Assigned to a team** (R11)
    - Given a finding assigned to a team that does not hold its asset
@@ -131,10 +137,11 @@ developer as Fixer and that person can do their work and nothing else.
 |---|---|
 | R2, R3, R4 | `pkg/domain/permission` `TestFixerRoles_AreBounded`; `tests/authzmatrix` (fixer, fix-lead) |
 | R3, R6, R7 | `internal/infra/http/routes` `TestFixerRole_DB` |
+| R6 (custom roles, bulk, AI tools) | `internal/infra/http/routes` `TestFixApplyWithoutStatus_StartsAndClaimsOnly_DB`; `internal/server` `TestMCP_FixApplyAloneMovesNoFinding` |
 | R5 | `internal/infra/http/routes` `TestFixerRole_RequestsNeverDecides_DB` |
 | R6 | `pkg/domain/vulnerability` `TestTransition_StartFixWithFixApplyOnly` |
 | R1 | `internal/infra/postgres` `TestCreateMembership_FixerHoldsOnlyFixer_DB`; `internal/app/accesscontrol` `TestMembershipRoleForRoleIDs` (invitation); `internal/app/scim` `TestGroupMapping_FixerAndFixLead` |
 | R8 | `internal/app/auth` `TestJITMembershipRole_LeastPrivilegeDefault`, `TestSAMLDefaultRole`; `tests/unit` `TestSSOService_CreateProvider_ValidDefaultRoles`, `..._InvalidDefaultRole`; `pkg/domain/verifieddomain` `TestDomainRoles_FixerYesFixLeadNo` |
-| R9 | `tests/integration` `TestMigrationFixerRoles_ChangesNobody` |
+| R9 | `tests/integration` `TestMigrationFixerRoles_ChangesNobody`, `TestMigrationFixerRoles_KeepsCustomRolesOfTheSameName` |
 | R10 | `web/src/components/__tests__/route-guard.test.tsx` |
 | R11 | with its pull request |
