@@ -503,6 +503,7 @@
   "auditLog.action.remediation_action.auto_join_changed": "Đã đổi cách tự gom phát hiện vào việc khắc phục",
   "auditLog.action.remediation_campaign.created": "Đã tạo chiến dịch khắc phục",
   "auditLog.action.remediation_campaign.deleted": "Đã xóa chiến dịch khắc phục",
+  "auditLog.action.remediation_campaign.epic_done": "Epic của chiến dịch được đánh dấu hoàn tất",
   "auditLog.action.remediation_campaign.migrated": "Đã di chuyển chiến dịch khắc phục",
   "auditLog.action.remediation_campaign.status_changed": "Đã đổi trạng thái chiến dịch khắc phục",
   "auditLog.action.remediation_campaign.updated": "Đã cập nhật chiến dịch khắc phục",
