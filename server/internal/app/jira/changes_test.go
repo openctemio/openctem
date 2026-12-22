@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
@@ -645,6 +646,14 @@ func TestChanges_OneProjectCannotBeSeen(t *testing.T) {
 	}
 }
 
+// refusingResolver cannot build a client.
+type refusingResolver struct{ err error }
+
+func (r refusingResolver) Resolve(context.Context, shared.ID) (Client, error) { return nil, r.err }
+func (r refusingResolver) ResolveByID(context.Context, shared.ID, shared.ID) (Client, error) {
+	return nil, r.err
+}
+
 func TestChanges_ProblemsAreNamed(t *testing.T) {
 	up := func(st int) error { return &httpsec.UpstreamStatusError{Provider: "jira", Status: st} }
 	for name, c := range map[string]struct {
@@ -674,6 +683,23 @@ func TestChanges_ProblemsAreNamed(t *testing.T) {
 			t.Fatalf("problem = %q", r.Problem)
 		}
 	})
+	// Nothing was read: these never say that a change could not be stored.
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"no token":         {integration.ErrNoCredentials, ReadProblemNoToken},
+		"unreadable token": {fmt.Errorf("resolve: %w", integration.ErrCredentialsUnreadable), ReadProblemNoToken},
+		"unknown host":     {errors.New("invalid Jira URL: lookup jira.example.com: no such host"), ReadProblemConnection},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newChangesFixture(t)
+			f.s.jiraClient, f.s.clientResolver = nil, refusingResolver{err: c.err}
+			if r := f.round(); r.Read || r.Problem != c.want {
+				t.Fatalf("read %v, problem = %q, want %q", r.Read, r.Problem, c.want)
+			}
+		})
+	}
 	t.Run("no project", func(t *testing.T) {
 		f := newChangesFixture(t)
 		f.s.SetMappingResolver(fixedMapping(DefaultMappingConfig()))
