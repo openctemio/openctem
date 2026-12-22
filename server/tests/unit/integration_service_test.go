@@ -15,6 +15,7 @@ import (
 	"time"
 
 	integrationapp "github.com/openctemio/openctem/server/internal/app/integration"
+	appjira "github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/internal/app/tenablesc"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/crypto"
@@ -2754,10 +2755,10 @@ type fakeTicketingTester struct {
 	seen  *integration.Integration
 }
 
-func (f *fakeTicketingTester) TestTicketingConnection(_ context.Context, intg *integration.Integration) error {
+func (f *fakeTicketingTester) TestTicketingConnection(_ context.Context, intg *integration.Integration) (appjira.ConnectionTestResult, error) {
 	f.calls++
 	f.seen = intg
-	return f.err
+	return appjira.ConnectionTestResult{}, f.err
 }
 
 func jiraCreateInput(tenantID string) integrationapp.CreateIntegrationInput {

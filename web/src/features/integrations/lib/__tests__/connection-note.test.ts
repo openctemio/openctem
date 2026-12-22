@@ -71,4 +71,29 @@ describe('connectionNote', () => {
     )
     expect(note?.text).toBe(en['errors.INTEGRATION_TEST_FAILED'])
   })
+
+  it('warns, in the reader language, which rights a connected account lacks', () => {
+    const row = {
+      status: 'connected',
+      status_code: 'INTEGRATION_MISSING_RIGHTS',
+      status_message: 'create_issues,move_issues',
+    }
+    const note = connectionNote(row, translator('en'), 'en')
+    expect(note?.tone).toBe('warning')
+    expect(note?.text).toBe(
+      'Connected, but the account cannot create issues, move issues in the default project.'
+    )
+    const vn = connectionNote(row, translator('vi'), 'vi')
+    expect(vn?.tone).toBe('warning')
+    expect(vn?.text).not.toMatch(/create_issues|move_issues|Connected/)
+  })
+
+  it('ignores an unknown right and shows no warning when none is known', () => {
+    const row = {
+      status: 'connected',
+      status_code: 'INTEGRATION_MISSING_RIGHTS',
+      status_message: 'nonsense,<b>x</b>',
+    }
+    expect(connectionNote(row, translator('en'), 'en')).toBeNull()
+  })
 })

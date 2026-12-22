@@ -171,7 +171,7 @@ func (s *IntegrationService) SetNotificationExtensionRepository(repo integration
 // The integration passed in is always one the caller loaded tenant-scoped, and
 // the tester builds its client from that integration's own credentials only.
 type TicketingConnectionTester interface {
-	TestTicketingConnection(ctx context.Context, intg *integrationdom.Integration) error
+	TestTicketingConnection(ctx context.Context, intg *integrationdom.Integration) (jira.ConnectionTestResult, error)
 }
 
 // TicketingIssueTypeChecker checks the issue types chosen in a ticketing
@@ -737,6 +737,15 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	}
 
 	s.logger.Info("integration updated", "id", intg.ID().String())
+
+	// A ticketing connection whose address, credentials or settings changed is
+	// tested again now, so its status is the true one, not the one the old
+	// settings earned. A connection turned off stays off.
+	if intg.Category() == integrationdom.CategoryTicketing && s.ticketingTester != nil &&
+		intg.Provider().HasClient() && intg.Status() != integrationdom.StatusDisabled &&
+		(input.BaseURL != nil || input.Credentials != nil || input.Config != nil) {
+		return s.testTicketingIntegration(ctx, intg)
+	}
 
 	return integrationdom.NewIntegrationWithSCM(intg, scmExt), nil
 }
@@ -1915,9 +1924,13 @@ func (s *IntegrationService) recordFailure(intg *integrationdom.Integration, err
 // testTicketingIntegration checks a ticketing integration's credentials and
 // records the outcome as connected or error, with the reason.
 func (s *IntegrationService) testTicketingIntegration(ctx context.Context, intg *integrationdom.Integration) (*integrationdom.IntegrationWithSCM, error) {
-	if err := s.ticketingTester.TestTicketingConnection(ctx, intg); err != nil {
+	res, err := s.ticketingTester.TestTicketingConnection(ctx, intg)
+	switch {
+	case err != nil:
 		s.recordFailure(intg, err)
-	} else {
+	case len(res.MissingRights) > 0:
+		intg.SetConnectedWithWarning(integrationdom.StatusCodeMissingRights, strings.Join(res.MissingRights, ","))
+	default:
 		intg.SetConnected()
 	}
 	if err := s.repo.Update(ctx, intg); err != nil {

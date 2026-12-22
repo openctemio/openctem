@@ -454,6 +454,15 @@ func (i *Integration) SetConnected() {
 	i.updatedAt = now
 }
 
+// SetConnectedWithWarning records a successful connection that carries a
+// warning (a code and its details): the status is connected, as after
+// SetConnected, and the next clean test clears the warning.
+func (i *Integration) SetConnectedWithWarning(code, message string) {
+	i.SetConnected()
+	i.statusCode = code
+	i.statusMessage = message
+}
+
 // SetFailure records a failed connection with its code and a safe
 // sentence (never the upstream error's text; that goes to the log). A
 // disabled integration stays disabled; the reason is still recorded.
@@ -575,3 +584,9 @@ func (i *Integration) UpdateLastSync() {
 	i.lastSyncAt = &now
 	i.updatedAt = now
 }
+
+// StatusCodeMissingRights is the status code of a connected tracker whose
+// account lacks a right in the default project. The connection stays
+// connected; the message lists the missing rights as comma-separated tokens
+// (see_project, create_issues, add_comments, move_issues).
+const StatusCodeMissingRights = "INTEGRATION_MISSING_RIGHTS"

@@ -103,6 +103,10 @@
   "ticketingIntegration.page.searchPlaceholder": "Search connections…",
   "ticketingIntegration.page.title": "Ticketing",
   "ticketingIntegration.provider.custom": "Custom",
+  "ticketingIntegration.right.add_comments": "add comments",
+  "ticketingIntegration.right.create_issues": "create issues",
+  "ticketingIntegration.right.move_issues": "move issues",
+  "ticketingIntegration.right.see_project": "see the project",
   "ticketingIntegration.routing.add": "Add rule",
   "ticketingIntegration.routing.assetGroups": "Asset groups",
   "ticketingIntegration.routing.assetGroupsPlaceholder": "payments, web shop",
@@ -140,5 +144,6 @@
   "ticketingIntegration.token.save": "Save and test",
   "ticketingIntegration.token.saving": "Saving and testing…",
   "ticketingIntegration.token.title": "API token for {name}",
-  "ticketingIntegration.unsupportedNote": "This provider has no client yet, so this connection does nothing."
+  "ticketingIntegration.unsupportedNote": "This provider has no client yet, so this connection does nothing.",
+  "ticketingIntegration.warning.missingRights": "Connected, but the account cannot {rights} in the default project."
 }

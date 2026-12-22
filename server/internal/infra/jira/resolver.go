@@ -257,15 +257,32 @@ func (r *IntegrationClientResolver) ResolveMapping(ctx context.Context, tenantID
 // The client is built solely from intg (its base URL and decrypted
 // credentials); the caller loads intg tenant-scoped, so no other tenant's
 // credentials are involved.
-func (r *IntegrationClientResolver) TestTicketingConnection(ctx context.Context, intg *integration.Integration) error {
+func (r *IntegrationClientResolver) TestTicketingConnection(ctx context.Context, intg *integration.Integration) (appjira.ConnectionTestResult, error) {
 	if intg.Provider() != integration.ProviderJira {
-		return fmt.Errorf("%w: %s", integration.ErrProviderNotSupported, intg.Provider())
+		return appjira.ConnectionTestResult{}, fmt.Errorf("%w: %s", integration.ErrProviderNotSupported, intg.Provider())
 	}
-	client, err := r.buildClient(intg)
+	client, err := r.buildRawClient(intg)
 	if err != nil {
-		return err
+		return appjira.ConnectionTestResult{}, err
 	}
-	return client.TestConnection(ctx)
+	if err := client.TestConnection(ctx); err != nil {
+		return appjira.ConnectionTestResult{}, err
+	}
+	// Logged in. With a default project, check the rights the tickets need
+	// there. A missing right is a warning, never a failure; a check that
+	// cannot be made leaves no verdict either way.
+	project := appjira.ParseMappingConfig(intg.Config()).DefaultProjectKey
+	if project == "" {
+		return appjira.ConnectionTestResult{}, nil
+	}
+	missing, cerr := client.CheckProjectRights(ctx, project)
+	if cerr != nil {
+		r.logger.Warn("jira project rights could not be checked",
+			"integration_id", intg.ID().String(), "tenant_id", intg.TenantID().String(),
+			"error", logger.SanitizeValue(cerr.Error()))
+		return appjira.ConnectionTestResult{}, nil
+	}
+	return appjira.ConnectionTestResult{MissingRights: missing}, nil
 }
 
 // buildClient assembles a Jira client from an integration's base URL and
