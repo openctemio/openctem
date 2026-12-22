@@ -24,7 +24,7 @@ branch is
 
 The scopes CI records requests, fork events and tags on (`pull/<n>`,
 `merge-requests/<n>`, `merge-requests/source/<branch>`, `fork/...`,
-`tag/<name>`) never count, known default or not: none of them can be the
+`tag:<name>`) never count, known default or not: none of them can be the
 default branch. A finding only they show counts once a branch of the
 repository shows it.
 
