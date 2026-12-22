@@ -4,3 +4,4 @@
 - A create whose answer is lost is looked for by its marker for a few seconds before it is reported as failed, because the new search is not instantly consistent; the next attempt looks again before it creates anything.
 - The issue picker searches only the projects used for tickets.
 - When Jira refuses the look-up or the create, the person sees a plain sentence with what to do instead of "internal server error".
+- Docs: server/docs/architecture/ticketing-integration.md
