@@ -33,6 +33,22 @@ async function openPanel(page: Page): Promise<Locator> {
   return page.locator('main#content')
 }
 
+/**
+ * The install answer without the one-line command: what the console gets while
+ * the organization turned that command off, or the platform installs a sensor
+ * older than it. `change` edits the rest of the answer.
+ */
+async function withoutTheShortCommand(
+  page: Page,
+  change: (body: Record<string, unknown>) => Record<string, unknown> = (body) => body
+) {
+  await page.route('**/api/v1/sensors/install-templates', async (route) => {
+    const response = await route.fetch()
+    const { join: _join, command: _command, ...body } = await response.json()
+    await route.fulfill({ response, json: change(body) })
+  })
+}
+
 async function seriousAxeIn(page: Page, selector: string) {
   await page.addScriptTag({ path: AXE })
   const result = await page.evaluate(async (sel) => {
@@ -59,10 +75,11 @@ async function seriousAxeIn(page: Page, selector: string) {
 
 for (const width of [1440, 390]) {
   test(
-    `one path: the dialog opens on one command with its code, at ${width}px`,
+    `without the short command: the dialog opens on one command with its code, at ${width}px`,
     { tag: ['@sensors'] },
     async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
+      await withoutTheShortCommand(page)
       const panel = await openPanel(page)
       await expect(panel.getByTestId('sensor-onboarding')).toBeVisible()
       // The inline empty state waits for a click; the dialog shows the
@@ -149,38 +166,31 @@ for (const width of [1440, 390]) {
       // The e2e stack has a public certificate; give the real answer the
       // platform_ca an API with PLATFORM_CA_CERT_FILE sends.
       const root = 'ab'.repeat(32)
-      await page.route('**/api/v1/sensors/install-templates', async (route) => {
-        const response = await route.fetch()
-        const body = await response.json()
-        await route.fulfill({
-          response,
-          json: {
-            ...body,
-            docker: `${body.docker}\n# SENSOR_CA_SHA256=${root}`,
-            multi: `./sensors.sh add 'openctem-sensor' --api-url 'https://ctem.example.test' --ca-sha256 ${root}`,
-            platform_ca: {
-              pin: root,
-              download_path: '/api/v1/sensors/platform-ca',
-              certificates: [
-                {
-                  common_name: 'OpenCTEM Internal CA - ECC Intermediate',
-                  sha256: 'CD:'.repeat(31) + 'CD',
-                  sha256_hex: 'cd'.repeat(32),
-                  root: false,
-                  not_after: '2036-08-09T14:58:23Z',
-                },
-                {
-                  common_name: 'OpenCTEM Internal CA - 2026 ECC Root',
-                  sha256: 'AB:'.repeat(31) + 'AB',
-                  sha256_hex: root,
-                  root: true,
-                  not_after: '2036-08-09T14:58:23Z',
-                },
-              ],
+      await withoutTheShortCommand(page, (body) => ({
+        ...body,
+        docker: `${body.docker}\n# SENSOR_CA_SHA256=${root}`,
+        multi: `./sensors.sh add 'openctem-sensor' --api-url 'https://ctem.example.test' --ca-sha256 ${root}`,
+        platform_ca: {
+          pin: root,
+          download_path: '/api/v1/sensors/platform-ca',
+          certificates: [
+            {
+              common_name: 'OpenCTEM Internal CA - ECC Intermediate',
+              sha256: 'CD:'.repeat(31) + 'CD',
+              sha256_hex: 'cd'.repeat(32),
+              root: false,
+              not_after: '2036-08-09T14:58:23Z',
             },
-          },
-        })
-      })
+            {
+              common_name: 'OpenCTEM Internal CA - 2026 ECC Root',
+              sha256: 'AB:'.repeat(31) + 'AB',
+              sha256_hex: root,
+              root: true,
+              not_after: '2036-08-09T14:58:23Z',
+            },
+          ],
+        },
+      }))
       const panel = await openPanel(page)
       const show = panel.getByRole('button', { name: 'Show the command' })
       if (await show.isVisible()) await show.click()
