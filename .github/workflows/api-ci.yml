@@ -1063,7 +1063,7 @@ jobs:
         run: |
           set +e
           go test -count=1 -json -timeout 10m \
-            -run '^(TestTenantTablesMatchSchema|TestNullableColumnsMatchSchema|TestDeleteTenantAndUser_EverySchemaTable|TestDeleteFKPolicy|TestNoDuplicateIndexes_DB|TestFindingMergeCoversEveryFindingReference|TestAssetMergeCoversEveryAssetReference)$' \
+            -run '^(TestTenantTablesMatchSchema|TestNullableColumnsMatchSchema|TestDeleteTenantAndUser_EverySchemaTable|TestDeleteFKPolicy|TestNoDuplicateIndexes_DB|TestBatchTriggersDoNotJoinTheirRows_DB|TestFindingMergeCoversEveryFindingReference|TestAssetMergeCoversEveryAssetReference)$' \
             ./tools/lint/tenantsql/ ./tools/lint/nullscan/ ./internal/infra/postgres/ ./tests/integration/ > schema.json
           rc=$?
           set -e
