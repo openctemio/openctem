@@ -18,16 +18,11 @@ vi.mock('../../api/campaigns-api', async (orig) => ({
 const checklists = vi.hoisted(() => ({
   defaults: { data: { template_ids: ['t-web', 't-api'] } } as { data?: unknown; error?: unknown },
   seen: [] as string[][],
+  /** The organization's checklists; undefined while they are not loaded or cannot be read. */
+  templates: undefined as undefined | { data: { id: string; name: string }[] },
 }))
 vi.mock('@/features/pentest/api/use-checklists', () => ({
-  useChecklistTemplates: () => ({
-    data: {
-      data: [
-        { id: 't-web', name: 'Web application checklist' },
-        { id: 't-api', name: 'API checklist' },
-      ],
-    },
-  }),
+  useChecklistTemplates: () => ({ data: checklists.templates }),
   useDefaultChecklistTemplates: (targets: string[]) => {
     checklists.seen.push(targets)
     return targets.length || checklists.defaults.error
@@ -52,6 +47,12 @@ beforeEach(() => {
   create.mockReset()
   checklists.seen = []
   checklists.defaults = { data: { template_ids: ['t-web', 't-api'] } }
+  checklists.templates = {
+    data: [
+      { id: 't-web', name: 'Web application checklist' },
+      { id: 't-api', name: 'API checklist' },
+    ],
+  }
 })
 
 async function chooseType(name: RegExp | string) {
@@ -211,6 +212,28 @@ describe('NewCampaignDialog', () => {
     const line = screen.getByTestId('new-campaign-starts-with')
     expect(line).toHaveTextContent('Web application checklist, API checklist')
     expect(line).toHaveTextContent('TLP:AMBER')
+  })
+
+  it('never says "no checklists" when some start but their names cannot be read', async () => {
+    open(['test'])
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Web application' }))
+    const line = screen.getByTestId('new-campaign-starts-with')
+    for (const templates of [undefined, { data: [{ id: 'other', name: 'Other' }] }]) {
+      checklists.templates = templates
+      await userEvent.click(screen.getByRole('checkbox', { name: 'API testing' }))
+      await userEvent.click(screen.getByRole('checkbox', { name: 'API testing' }))
+      expect(line).not.toHaveTextContent(/no checklists/i)
+      expect(line).toHaveTextContent('Starts with sharing level TLP:AMBER.')
+    }
+  })
+
+  it('says "no checklists" only when the defaults really are empty', async () => {
+    checklists.defaults = { data: { template_ids: [] } }
+    open(['test'])
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Web application' }))
+    expect(screen.getByTestId('new-campaign-starts-with')).toHaveTextContent(
+      'Starts with no checklists. Sharing level TLP:AMBER.'
+    )
   })
 
   it('leaves the checklists out of the line when they cannot be read, and Create still works', async () => {
