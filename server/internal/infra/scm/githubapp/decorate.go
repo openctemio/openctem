@@ -45,6 +45,10 @@ type PullRequest struct {
 	Locked bool `json:"locked"`
 	Base   struct {
 		Ref string `json:"ref"`
+		// Repo is the repository the pull request merges into.
+		Repo struct {
+			Visibility string `json:"visibility"` // public, private, internal
+		} `json:"repo"`
 	} `json:"base"`
 	MergeCommitSHA string `json:"merge_commit_sha"`
 	Head           struct {

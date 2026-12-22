@@ -226,6 +226,8 @@ type Project struct {
 	// DefaultBranch is the project's default branch as GitLab stores it
 	// (empty for a project without a repository).
 	DefaultBranch string `json:"default_branch"`
+	// Visibility is public, internal or private.
+	Visibility string `json:"visibility"`
 }
 
 // GetProject reads a project by its full path.

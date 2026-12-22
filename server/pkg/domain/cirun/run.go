@@ -85,7 +85,10 @@ type Run struct {
 	// job reported (its provider signs none) never matches a break-glass.
 	CommitVerified bool
 	// BaseRef is the pull request's base branch (Claims.BaseRef).
-	BaseRef         string
+	BaseRef string
+	// Visibility is the repository's visibility when the job ran
+	// (Claims.Visibility), "" when unknown.
+	Visibility      string
 	PullRequest     string
 	DefaultBranch   string
 	IsDefaultBranch bool

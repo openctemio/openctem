@@ -398,6 +398,10 @@ type GateReason struct {
 	// Mode is "comment" for a reason the policy lists without failing the
 	// gate (FindingModeComment); empty for a blocking reason.
 	Mode string `json:"mode,omitempty"`
+	// PreExisting: the finding was already on the branch the run is compared
+	// with. SecretType is the kind of a secret.
+	PreExisting bool   `json:"pre_existing,omitempty"`
+	SecretType  string `json:"secret_type,omitempty"`
 }
 
 // GateSummary counts the run's findings.

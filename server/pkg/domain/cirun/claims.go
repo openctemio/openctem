@@ -44,6 +44,10 @@ type Claims struct {
 	Ref          string
 	RefType      string // branch | tag
 	RefProtected bool
+	// Visibility is who may read the repository, from the signed token
+	// (GitHub repository_visibility, GitLab project_visibility): public,
+	// internal or private, "" when the provider signs none.
+	Visibility string
 	// Branch is the branch the results belong to: the pushed branch, or the
 	// source branch of a pull request. Empty for a tag.
 	Branch string

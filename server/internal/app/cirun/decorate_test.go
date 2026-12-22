@@ -195,6 +195,9 @@ type fakeGitLabAPI struct {
 	target   string
 	statuses []string
 	notes    []string
+	// bodies are the notes' texts; visibility is the project's.
+	bodies     []string
+	visibility string
 	// GetProject: the default branch, an error, a delay, and the calls.
 	defaultBranch string
 	projectErr    error
@@ -214,7 +217,7 @@ func (f *fakeGitLabAPI) GetProject(ctx context.Context, _ string) (*gitlabapi.Pr
 	if f.projectErr != nil {
 		return nil, f.projectErr
 	}
-	return &gitlabapi.Project{ID: 1, DefaultBranch: f.defaultBranch}, nil
+	return &gitlabapi.Project{ID: 1, DefaultBranch: f.defaultBranch, Visibility: f.visibility}, nil
 }
 
 func (f *fakeGitLabAPI) GetPipeline(_ context.Context, _ string, id int64) (*gitlabapi.Pipeline, error) {
@@ -242,6 +245,7 @@ func (f *fakeGitLabAPI) SetCommitStatus(_ context.Context, project, sha, state, 
 }
 func (f *fakeGitLabAPI) UpsertMergeRequestNote(_ context.Context, _ string, _ int, authorID int64, marker, body string) error {
 	f.notes = append(f.notes, marker)
+	f.bodies = append(f.bodies, body)
 	return nil
 }
 
