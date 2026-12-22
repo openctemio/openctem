@@ -461,6 +461,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Vulnerability handler with user and asset services for enrichment
 	vulnHandler := handler.NewVulnerabilityHandler(svc.Vulnerability, v, log)
 	vulnHandler.SetUserService(svc.User)
+	vulnHandler.SetViaLabels(repos.ViaLabel)
 	vulnHandler.SetAssetService(svc.Asset)
 	vulnHandler.SetAuditService(svc.Audit)
 	if svc.Tenant != nil {
@@ -751,8 +752,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Vulnerabilities & Exposures
 		Vulnerability:    vulnHandler,
 		RemediationGroup: handler.NewRemediationGroupHandler(svc.RemediationGroup),
-		FindingActivity:  handler.NewFindingActivityHandler(svc.FindingActivity, svc.Vulnerability, log),
-		FindingActions:   findingActionsHandler,
+		FindingActivity: func() *handler.FindingActivityHandler {
+			h := handler.NewFindingActivityHandler(svc.FindingActivity, svc.Vulnerability, log)
+			h.SetViaLabels(repos.ViaLabel)
+			return h
+		}(),
+		FindingActions: findingActionsHandler,
 		FindingRetest: func() *handler.FindingRetestHandler {
 			h := handler.NewFindingRetestHandler(svc.Retest, log)
 			if svc.Pentest != nil {

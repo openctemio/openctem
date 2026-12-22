@@ -1,0 +1,125 @@
+package handler
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// ViaResponse is the label of a record an AI agent or an API key wrote:
+// which one, and for whom (docs/architecture/via-label.md). The server sets
+// it; no request field does.
+type ViaResponse struct {
+	// ID of the stored label; empty on a record older than labels.
+	ID string `json:"id,omitempty"`
+	// Kind: connected (an application a person connected), ai_agent or api_key.
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Publisher string `json:"publisher,omitempty"`
+	// Verified: somebody other than the application vouches for who it is.
+	// Absent when unknown (a record older than labels).
+	Verified *bool `json:"verified,omitempty"`
+	// Suggested: a person applied what the agent suggested.
+	Suggested bool `json:"suggested,omitempty"`
+	// Person the agent acted for.
+	Person *ViaPerson `json:"person,omitempty"`
+	// FormerMember: that person's account no longer exists.
+	FormerMember bool `json:"former_member,omitempty"`
+}
+
+// ViaPerson is the person an agent acted for.
+type ViaPerson struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+func toVia(v vialabel.View) *ViaResponse {
+	out := &ViaResponse{ID: v.ID.String(), Kind: string(v.Kind), Name: v.Name, Publisher: v.Publisher,
+		Verified: &v.Verified, Suggested: v.Suggested, FormerMember: v.FormerMember}
+	if v.Person != nil {
+		out.Person = &ViaPerson{ID: v.Person.ID.String(), Name: v.Person.Name}
+	}
+	return out
+}
+
+// viasOf reads the labels of a page of records. An error must fail the
+// request: a record shown without its label would pass for a person's.
+func viasOf(ctx context.Context, r vialabel.Reader, tenantID string, record vialabel.Record, ids []shared.ID) (map[shared.ID]*ViaResponse, error) {
+	if r == nil || len(ids) == 0 {
+		return map[shared.ID]*ViaResponse{}, nil
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	labels, err := r.LabelsOf(ctx, tid, record, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[shared.ID]*ViaResponse, len(labels))
+	for id, v := range labels {
+		out[id] = toVia(v)
+	}
+	return out, nil
+}
+
+// attachVias puts the label on each response of a page. On a failure it
+// writes the refusal and returns false.
+func attachVias[T any](w http.ResponseWriter, r *http.Request, log *logger.Logger, labels vialabel.Reader, tenantID string,
+	record vialabel.Record, page []T, field func(*T) (id string, via **ViaResponse)) bool {
+	ids := make([]shared.ID, 0, len(page))
+	for i := range page {
+		raw, _ := field(&page[i])
+		id, err := shared.IDFromString(raw)
+		if err != nil {
+			writeLabelsUnavailable(w, log, err)
+			return false
+		}
+		ids = append(ids, id)
+	}
+	vias, err := viasOf(r.Context(), labels, tenantID, record, ids)
+	if err != nil {
+		writeLabelsUnavailable(w, log, err)
+		return false
+	}
+	for i := range page {
+		_, via := field(&page[i])
+		*via = vias[ids[i]]
+	}
+	return true
+}
+
+// writeLabelsUnavailable answers a read whose labels cannot be loaded with an
+// error that says so; the records are not shown without them.
+func writeLabelsUnavailable(w http.ResponseWriter, log *logger.Logger, err error) {
+	log.Error("failed to read agent labels", "error", logger.SanitizeError(err))
+	apierror.FromCode(apierror.CodeViaLabelsUnavailable).WriteJSON(w)
+}
+
+// legacyActivityVia is the label of a timeline entry written before labels
+// existed, from what the entry recorded then; nil when it names no agent.
+func legacyActivityVia(a *vulnerability.FindingActivity) *ViaResponse {
+	meta := a.SourceMetadata()
+	if ai, ok := meta["ai"].(map[string]any); ok {
+		if name, _ := ai["ai_agent_name"].(string); name != "" {
+			return &ViaResponse{Kind: string(vialabel.KindAIAgent), Name: name}
+		}
+	}
+	if a.Source() != vulnerability.SourceMCP {
+		return nil
+	}
+	name, _ := meta["client_name"].(string)
+	if name == "" {
+		name = "AI application"
+	}
+	via := &ViaResponse{Kind: string(vialabel.KindConnected), Name: name}
+	if id := a.ActorID(); id != nil {
+		via.Person = &ViaPerson{ID: id.String(), Name: a.ActorName()}
+	}
+	return via
+}
