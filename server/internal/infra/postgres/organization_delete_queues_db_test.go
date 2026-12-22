@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboardfact"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -206,7 +207,8 @@ func TestOrganizationDelete_TriesAgainAfterADeadlock_DB(t *testing.T) {
 	ctx := context.Background()
 	tid := seedQueuedOrganization(ctx, t, db, 1)
 
-	other, err := db.BeginTx(ctx, nil)
+	// An administrator: only one may set deadlock_timeout.
+	other, err := testdb.OpenAdmin(t).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
