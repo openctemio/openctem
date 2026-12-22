@@ -79,6 +79,10 @@ const (
 	// CodeOutOfScope: the upload's actor may not change the asset (their
 	// data scope); it was not applied.
 	CodeOutOfScope = "out_of_scope"
+	// CodeOverLimit: the asset is new and over the organization's asset
+	// limit, or the finding is on such an asset; it was not added. Known
+	// assets of the same report were updated.
+	CodeOverLimit = "over_limit"
 )
 
 // Fixed item error details. Details never quote sensor bytes.
@@ -92,6 +96,7 @@ const (
 	DetailHeldNotKept           = "the command's tool does not produce this type and the results quarantine could not keep it: not applied"
 	DetailOutsideTargetsOverCap = "the report already recorded as many assets outside its command's targets as one report may: not added"
 	DetailOutOfScope            = "outside the data scope of the upload's actor: not applied"
+	DetailOverLimit             = "over the organization's asset limit: a new asset was not added"
 	DetailFindingNotStored      = "the finding could not be stored"
 	DetailRequired              = "a required field is missing"
 	DetailInvalidValue          = "the value is not allowed here"
