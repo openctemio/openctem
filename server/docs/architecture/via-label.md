@@ -107,6 +107,10 @@ goes to the client and names nobody.
 The findings filter collects the finding ids first (`= ANY(ARRAY(...))`). As `IN (subquery)` the planner may walk every
 finding in list order and probe its timeline, which takes seconds for an agent that touched few of them.
 
+Measured with 400,000 findings and 2.5 million timeline entries of one organization, first page: no match 2 ms, one agent
+0.07 s, 10,000 matches 0.2 s, 300,000 matches 3.3 s (with `IN`: 7.4 s for no match, 1 ms for 300,000). The time grows with the
+matches, so an API key that worked on many more findings can reach the list's 5 s limit; then another filter narrows it.
+
 ## Adding to it
 
 - **A new table that records who did something:** add `via_id` and the two triggers as the `via_finding_activities` migration
