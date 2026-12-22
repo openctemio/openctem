@@ -112,7 +112,7 @@ developer as Fixer and that person can do their work and nothing else.
 
 ## Interface
 
-- Names: "Fixer" / "Người xử lý", "Fix lead" / "Trưởng nhóm xử lý".
+- Names: "Fixer" and "Fix lead"; the console shows both in English and Vietnamese.
 - Pickers: member role, invitation, directory groups, join requests, verified
   domain, SSO providers in the console.
 - When someone's directory groups give several roles, the order is
