@@ -3,6 +3,7 @@ package cirun
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -328,4 +329,73 @@ func TestJobUploadOfAPublicRepository(t *testing.T) {
 	if JobUpload(&cirun.Run{}, nil) != nil {
 		t.Fatal("an upload without a result got one")
 	}
+}
+
+// newerRepo says how posting a newer run of the pull request went.
+type newerRepo struct {
+	fakeDecorationRepo
+	state string
+	err   error
+}
+
+func (r newerRepo) NewerCommentState(context.Context, *cirun.Run) (string, error) {
+	return r.state, r.err
+}
+
+// A comment queued for rewriting is left alone when a newer run of the pull
+// request wrote it meanwhile, and waits while one is writing it.
+func TestRepostNeverOverwritesANewerVerdict(t *testing.T) {
+	tenant := shared.NewID()
+	for _, provider := range []cirun.Provider{cirun.ProviderGitHub, cirun.ProviderGitLab} {
+		for _, tc := range []struct {
+			name, newer string
+			err         error
+			repost      bool
+			want        string
+			comments    int
+		}{
+			{"no newer comment", "", nil, true, cirun.DecorationPosted, 1},
+			{"a newer run was posted", cirun.DecorationPosted, nil, true, cirun.DecorationPosted, 0},
+			{"a newer run is being posted", cirun.DecorationPosting, nil, true, cirun.DecorationRetry, 0},
+			{"the database does not answer", "", errors.New("down"), true, cirun.DecorationRetry, 0},
+			{"a run posted for the first time", cirun.DecorationPosted, nil, false, cirun.DecorationPosted, 1},
+		} {
+			t.Run(string(provider)+"/"+tc.name, func(t *testing.T) {
+				run := publicTextRun(t, tenant, publicTextVerdict(t, true, false, nil), "7")
+				run.Visibility, run.Repost = "public", tc.repost
+				p := &fakePoster{}
+				p.pr.MergeCommitSHA, p.pr.Head.SHA, p.pr.State, p.pr.Base.Repo.Visibility = "merge1", "head1", "open", "public"
+				api := &fakeGitLabAPI{mrSHA: "merge1", mrState: "opened", visibility: "public"}
+				j := NewDecorationJob(newerRepo{state: tc.newer, err: tc.err}, fakeInstalls{tenant: tenant}, p, "https://console.example", nil)
+				j.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
+				if provider == cirun.ProviderGitLab {
+					run.Provider, run.Issuer, run.Repository = provider, "https://gitlab.example.com", "gitlab.example.com/acme/api"
+				}
+				st, detail := j.decorate(context.Background(), &run)
+				if n := len(p.comments) + len(api.notes); st != tc.want || n != tc.comments {
+					t.Fatalf("%s (%s), %d comments, want %s and %d", st, detail, n, tc.want, tc.comments)
+				}
+			})
+		}
+	}
+}
+
+// The reader is told the truth: a repository nobody named public or private
+// is not called public.
+func TestWithheldTextWhenTheVisibilityIsUnknown(t *testing.T) {
+	tenant := shared.NewID()
+	run := publicTextRun(t, tenant, publicTextVerdict(t, true, false, nil), "7")
+	for token, want := range map[string]string{"": "not known", "public": "is public"} {
+		run.Visibility = token
+		v := publicTextVerdict(t, true, false, nil)
+		b, _ := json.Marshal(JobVerdict(&run, v))
+		wantAll(t, "job verdict "+token, string(b), want)
+		wantAll(t, "comment "+token, postGitHub(t, run, ""), want)
+		if token == "" {
+			wantNone(t, "job verdict", string(b), "is public")
+			wantNone(t, "comment", postGitHub(t, run, ""), "is public")
+		}
+	}
+	run.Visibility = ""
+	wantAll(t, "the code host says public", postGitHub(t, run, "public"), "is public")
 }

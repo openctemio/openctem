@@ -349,6 +349,9 @@ func (f fakeDecorationRepo) CommitVerdicts(_ context.Context, _, _ shared.ID, sh
 func (f fakeDecorationRepo) RepostAsPublic(context.Context, shared.ID, shared.ID, shared.ID) (int, error) {
 	return 0, nil
 }
+func (f fakeDecorationRepo) NewerCommentState(context.Context, *cirun.Run) (string, error) {
+	return "", nil
+}
 func (f fakeDecorationRepo) ClaimDecorations(context.Context, int) ([]cirun.Run, error) {
 	return nil, nil
 }

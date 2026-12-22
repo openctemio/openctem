@@ -254,6 +254,7 @@ func (f RunFinding) IsVulnerability() bool {
 // Decoration states: posting a run's verdict to the code host (RFC-077).
 const (
 	DecorationPending = "pending"
+	DecorationPosting = "posting"
 	DecorationPosted  = "posted"
 	DecorationSkipped = "skipped"
 	DecorationFailed  = "failed"

@@ -83,6 +83,10 @@ type DecorationRepository interface {
 	// latest posted run of each pull request and pipeline, except the given
 	// one, to be posted again (cirun.Run.Repost). It returns how many.
 	RepostAsPublic(ctx context.Context, tenantID, assetID, except shared.ID) (int, error)
+	// NewerCommentState reports whether a newer run of the run's pull request
+	// and pipeline wrote their comment (cirun.DecorationPosted), is writing it
+	// (cirun.DecorationPosting) or neither ("").
+	NewerCommentState(ctx context.Context, run *cirun.Run) (string, error)
 }
 
 // GitLabClients opens the tenant's GitLab connection for a project

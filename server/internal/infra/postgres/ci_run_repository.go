@@ -1504,6 +1504,11 @@ func (r *CIRunRepository) RepostAsPublic(ctx context.Context, tenantID, assetID,
 	return n, nil
 }
 
+// NewerCommentState (see cirunapp.DecorationRepository).
+func (r *CIRunRepository) NewerCommentState(context.Context, *cirun.Run) (string, error) {
+	return "", nil
+}
+
 // FinishDecoration records how posting a run went (tenant-scoped). The state
 // cirun.DecorationRetry queues the run again, up to cirun.MaxDecorationAttempts
 // attempts, then marks it failed. revision is the verdict revision that was
