@@ -4,6 +4,7 @@
   "campaigns.columns.lead": "Phụ trách",
   "campaigns.columns.progress": "Tiến độ",
   "campaigns.columns.stage": "Giai đoạn",
+  "campaigns.columns.type": "Kiểu",
   "campaigns.columns.window": "Thời gian",
   "campaigns.description": "Công việc có mục tiêu và ngày kết thúc: kiểm thử hoặc khắc phục một phần hệ thống của bạn.",
   "campaigns.empty.active": "Không có chiến dịch nào đang chạy",
@@ -81,5 +82,6 @@
   "campaigns.window.late": "(trễ)",
   "campaigns.window.none": "Chưa đặt ngày",
   "campaigns.window.range": "{start} đến {end}",
+  "campaigns.window.reversed": "(kết thúc trước ngày bắt đầu)",
   "campaigns.window.starts": "Bắt đầu {date}"
 }

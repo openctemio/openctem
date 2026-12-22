@@ -18,6 +18,7 @@ import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Flag, Plus } from 'lucide-react'
 import Link from '@/components/link'
+import { Tag } from '@/components/ui/tag'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -30,6 +31,7 @@ import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { ProgressCell } from '@/features/shared/components/progress-cell'
+import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatPercent } from '@/lib/format-metric'
@@ -140,22 +142,25 @@ export function CampaignList() {
         meta: { kind: 'name', pin: 'start', label: t('campaigns.columns.campaign', 'Campaign') },
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="min-w-0">
-            <Link
-              href={safeInternalHref(campaignDetailHref(row.original.kind, row.original.id)) ?? '#'}
-              prefetch={false}
-              onClick={(e) => e.stopPropagation()}
-              className="block truncate font-medium hover:underline"
-              title={row.original.name}
-              data-slot="campaign-name"
-            >
-              {row.original.name}
-            </Link>
-            <div className="truncate text-xs text-muted-foreground">
-              {typeLabel(row.original.type)}
-            </div>
-          </div>
+          <RowNameLink
+            href={campaignDetailHref(row.original.kind, row.original.id)}
+            onOpen={() => router.push(campaignDetailHref(row.original.kind, row.original.id))}
+            slot="campaign-name"
+          >
+            {row.original.name}
+          </RowNameLink>
         ),
+      },
+      {
+        accessorKey: 'type',
+        header: t('campaigns.columns.type', 'Type'),
+        enableSorting: false,
+        meta: {
+          kind: 'status',
+          dropOrder: 3,
+          label: t('campaigns.columns.type', 'Type'),
+        },
+        cell: ({ row }) => <Tag variant="plain" label={typeLabel(row.original.type)} />,
       },
       {
         accessorKey: 'kind',
@@ -178,11 +183,7 @@ export function CampaignList() {
         header: t('campaigns.columns.window', 'Window'),
         enableSorting: false,
         meta: { kind: 'text', label: t('campaigns.columns.window', 'Window') },
-        cell: ({ row }) => (
-          <span className="text-sm">
-            <CampaignWindow campaign={row.original} />
-          </span>
-        ),
+        cell: ({ row }) => <CampaignWindow campaign={row.original} />,
       },
       {
         id: 'progress',
@@ -198,7 +199,7 @@ export function CampaignList() {
         meta: { kind: 'owner', dropOrder: 2, label: t('campaigns.columns.lead', 'Lead') },
         cell: ({ row }) =>
           row.original.lead_name ? (
-            <span className="block truncate text-sm" title={row.original.lead_name}>
+            <span className="block truncate" title={row.original.lead_name}>
               {row.original.lead_name}
             </span>
           ) : (
@@ -206,7 +207,7 @@ export function CampaignList() {
           ),
       },
     ],
-    [t, typeLabel]
+    [t, typeLabel, router]
   )
 
   const filtered = !!kind || !!type || search.trim() !== ''

@@ -123,6 +123,50 @@ describe('Campaigns page', () => {
     expect(hrefs).toEqual(['/pentest/campaigns/c1', '/remediation/campaigns/f1'])
   })
 
+  // Owner report 2026-12-22: the list did not look like the others.
+  it('names a row with the shared name link: one line, a cut-text tooltip, a plain click opens', () => {
+    render(<CampaignList />)
+    const link = document.querySelector('a[data-slot="campaign-name"]') as HTMLAnchorElement
+    // RowNameLink: its own title is the cut-text tooltip, never a bare browser title.
+    expect(link).toHaveAttribute('data-cut-tooltip')
+    expect(link).toHaveAttribute('data-row-open')
+    // One line: the type is its own column, not a second line under the name.
+    const cell = link.closest('td')!
+    expect(cell.textContent).toBe('Payments web app, Q1 pentest')
+    fireEvent.click(link)
+    expect(state.push).toHaveBeenCalledWith('/pentest/campaigns/c1')
+    state.push.mockReset()
+    fireEvent.click(link, { ctrlKey: true })
+    expect(state.push).not.toHaveBeenCalled()
+  })
+
+  it('shows Kind and Type as the shared classification tag, in their own columns', () => {
+    render(<CampaignList />)
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers).toEqual(
+      expect.arrayContaining(['Campaign', 'Type', 'Kind', 'Stage', 'Window', 'Progress', 'Lead'])
+    )
+    const row = document.querySelector('tbody tr') as HTMLElement
+    const tags = Array.from(row.querySelectorAll('[data-slot="tag"]')).map((t) => t.textContent)
+    expect(tags).toEqual(['Pentest', 'Test'])
+    // No dot of its own for the kind.
+    expect(row.querySelector('[data-slot="campaign-kind"] .rounded-full')).toBeNull()
+  })
+
+  it('sets no text size of its own in a cell: the table gives it', () => {
+    render(<CampaignList />)
+    const own = Array.from(document.querySelectorAll('tbody [class]')).filter((el) =>
+      /(^|\s)text-(sm|xs|base)(\s|$)/.test(el.getAttribute('class') ?? '')
+    )
+    // Chips and the shared progress cell carry their own role size (12 px).
+    const strays = own.filter(
+      (el) =>
+        !el.closest('[data-slot="tag"],[data-slot="status-chip"],[data-slot="progress-cell"]') &&
+        !el.matches('[data-slot="tag"],[data-slot="status-chip"],[data-slot="progress-cell"]')
+    )
+    expect(strays.map((e) => e.outerHTML.slice(0, 80))).toEqual([])
+  })
+
   it('has one tab row, Active, Planned and Closed, with their counts', () => {
     render(<CampaignList />)
     expect(screen.getAllByRole('tablist')).toHaveLength(1)

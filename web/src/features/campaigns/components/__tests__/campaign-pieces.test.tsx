@@ -40,11 +40,12 @@ describe('CampaignStageBar', () => {
 })
 
 describe('CampaignKindBadge', () => {
-  it('is a dot and a word, never colour alone', () => {
+  it('is the shared classification tag: the word, no dot of its own', () => {
     render(<CampaignKindBadge kind="fix" />)
     const badge = document.querySelector('[data-slot="campaign-kind"]')!
     expect(badge.textContent).toBe('Fix')
-    expect(badge.querySelector('[aria-hidden="true"]')).not.toBeNull()
+    expect(badge.querySelector('[data-slot="tag"]')).not.toBeNull()
+    expect(badge.querySelector('.rounded-full')).toBeNull()
   })
 })
 
@@ -75,6 +76,40 @@ describe('CampaignWindow', () => {
     expect(el.textContent).toMatch(/ to /)
     expect(el.textContent).not.toMatch(/[·•]/)
     expect(el).not.toHaveAttribute('data-late')
+  })
+
+  it('shows both years when the window crosses a year', () => {
+    render(
+      <CampaignWindow
+        campaign={{
+          kind: 'test',
+          stage: 'plan',
+          start_date: '2030-12-20T00:00:00Z',
+          end_date: '2031-01-10T00:00:00Z',
+        }}
+      />
+    )
+    const text = document.querySelector('[data-slot="campaign-window"]')!.textContent!
+    expect(text).toMatch(/2030/)
+    expect(text).toMatch(/2031/)
+  })
+
+  it('says plainly when the end is before the start, with the years shown', () => {
+    const year = new Date().getFullYear()
+    render(
+      <CampaignWindow
+        campaign={{
+          kind: 'fix',
+          stage: 'plan',
+          start_date: `${year}-07-14T00:00:00Z`,
+          end_date: `${year}-06-14T00:00:00Z`,
+        }}
+      />
+    )
+    const el = document.querySelector('[data-slot="campaign-window"]')!
+    expect(el).toHaveAttribute('data-reversed')
+    expect(el.textContent).toMatch(/end before start/i)
+    expect(el.textContent).toContain(String(year))
   })
 
   it('reads a Fix due date as "Due" and a Test end as "Ends"', () => {
