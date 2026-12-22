@@ -126,7 +126,7 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		has(name+" changed back", get(), false, false)
 	}
 	var ended int
-	if err := h.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'ai_settings.updated'
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'ai_settings.updated'
 		AND metadata->>'real_data_ended' = 'true'`, org).Scan(&ended); err != nil {
 		t.Fatal(err)
 	}

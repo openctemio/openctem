@@ -537,7 +537,7 @@ func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
 		t.Fatal("real data is on, but the prompt is masked")
 	}
 	var comment string
-	if err := h.db.QueryRow(`SELECT content FROM finding_comments WHERE finding_id = $1`, f).Scan(&comment); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT content FROM finding_comments WHERE finding_id = $1`, f).Scan(&comment); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(comment, secret) || !strings.Contains(comment, "REDACTED") || !strings.Contains(comment, aiExecHost) {
@@ -545,7 +545,7 @@ func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
 	}
 	// Nothing of the run holds the secret.
 	var row string
-	if err := h.db.QueryRow(`SELECT row_to_json(r)::text FROM ai_runs r WHERE subject_id = $1`, f).Scan(&row); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT row_to_json(r)::text FROM ai_runs r WHERE subject_id = $1`, f).Scan(&row); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(row, secret) {
