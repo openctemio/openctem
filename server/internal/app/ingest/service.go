@@ -633,6 +633,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		sourceRun = opts.SourceRun
 	}
 	scope.untrusted = untrustedAttributes(reconcilePolicy, sourceKind, sourceName)
+	scope.lowersExposure = sourceKind.MayLowerExposure()
 	// A trusted collector's report: its source's sightings, and for a
 	// complete report the existing assets the source owns.
 	collector := s.collectorScopeFor(ctx, trustedCollector, agt.ID, tenantID, report)
