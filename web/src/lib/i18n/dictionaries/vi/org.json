@@ -34,7 +34,7 @@
   "org.acceptInvite.nextIdpMfaBody": "Bạn đã tham gia {org}. Tổ chức này cần nhà cung cấp danh tính của nó xác nhận bước xác thực thứ hai: hãy đăng xuất ở đây và đăng nhập lại tại đó với xác thực đa yếu tố.",
   "org.acceptInvite.nextIdpTitle": "{org} đăng nhập qua nhà cung cấp danh tính của mình",
   "org.acceptInvite.nextOtherAction": "Đăng nhập bằng {email}",
-  "org.acceptInvite.nextOtherBody": "Bạn đang đăng nhập bằng một tài khoản khác. Hãy đăng nhập bằng {email} để chấp nhận lời mời vào {org}.",
+  "org.acceptInvite.nextOtherBody": "Bạn đang đăng nhập bằng một tài khoản khác. Hãy đăng nhập bằng {email} để chấp nhận lời mời vào {org}, hoặc nhờ {org} mời địa chỉ bạn đang dùng.",
   "org.acceptInvite.nextOtherTitle": "Lời mời này dành cho {email}",
   "org.acceptInvite.nextOwnAction": "Đăng nhập bằng tài khoản của bạn",
   "org.acceptInvite.nextOwnBody": "Bạn đã đăng nhập qua nhà cung cấp danh tính của một tổ chức khác, vốn không áp dụng cho {org}. Hãy đăng nhập bằng tài khoản của chính bạn ({email}) để tiếp tục.",
