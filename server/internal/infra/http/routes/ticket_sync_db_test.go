@@ -207,7 +207,7 @@ func TestTicketSync_OutboundSwitches_DB(t *testing.T) {
 		t.Fatalf("another organization's connection = %d, want 404", st)
 	}
 	var n int
-	if err := h.db.QueryRow(`SELECT count(*) FROM ticketing_sync_settings WHERE integration_id = $1`, h.intB.String()).Scan(&n); err != nil || n != 0 {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM ticketing_sync_settings WHERE integration_id = $1`, h.intB.String()).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("a refused request stored %d rows (%v)", n, err)
 	}
 }

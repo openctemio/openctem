@@ -147,7 +147,7 @@ func seedSyncWorld(t *testing.T, db *sql.DB, w syncWorld) syncSeeded {
 	t.Helper()
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := db.ExecContext(context.Background(), q, args...); err != nil {
 			t.Fatalf("seed %s: %v", w, err)
 		}
 	}
@@ -254,7 +254,7 @@ func TestTicketSyncSwitches_UpgradeChangesNothing(t *testing.T) {
 		s := seedSyncWorld(t, db, w)
 		seeded = append(seeded, s)
 		if i%2 == 0 { // a connection that takes changes from Jira already has a row
-			if _, err := db.Exec(`INSERT INTO ticketing_sync_settings (tenant_id, integration_id, finding_follows_ticket) VALUES ($1, $2, true)`,
+			if _, err := db.ExecContext(context.Background(), `INSERT INTO ticketing_sync_settings (tenant_id, integration_id, finding_follows_ticket) VALUES ($1, $2, true)`,
 				s.tenant.String(), s.intg.String()); err != nil {
 				t.Fatal(err)
 			}
@@ -262,7 +262,7 @@ func TestTicketSyncSwitches_UpgradeChangesNothing(t *testing.T) {
 	}
 	untouched := func() (sum string) {
 		t.Helper()
-		if err := db.QueryRow(`SELECT md5(
+		if err := db.QueryRowContext(context.Background(), `SELECT md5(
 			(SELECT string_agg(i::text, ',' ORDER BY id) FROM integrations i) ||
 			(SELECT string_agg(p::text, ',' ORDER BY id) FROM ticket_mapping_profiles p) ||
 			(SELECT string_agg(m::text, ',' ORDER BY profile_id, version) FROM ticket_mapping_versions m))`).Scan(&sum); err != nil {
@@ -280,7 +280,7 @@ func TestTicketSyncSwitches_UpgradeChangesNothing(t *testing.T) {
 		t.Run(s.world.String(), func(t *testing.T) {
 			on, mapped := s.world.oldSwitch == "on", s.world.mapping == "published" || s.world.mapping == "logonly"
 			var follows, unmapped, comments, fromJira bool
-			err := db.QueryRow(`SELECT ticket_follows_finding, ticket_follows_unmapped, check_result_comments, finding_follows_ticket
+			err := db.QueryRowContext(context.Background(), `SELECT ticket_follows_finding, ticket_follows_unmapped, check_result_comments, finding_follows_ticket
 				FROM ticketing_sync_settings WHERE tenant_id = $1 AND integration_id = $2`, s.tenant.String(), s.intg.String()).
 				Scan(&follows, &unmapped, &comments, &fromJira)
 			if errors.Is(err, sql.ErrNoRows) {

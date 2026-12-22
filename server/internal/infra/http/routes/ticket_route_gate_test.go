@@ -68,7 +68,7 @@ func TestTicketRoutes_SaveGate(t *testing.T) {
 			registerIntegrationRoutes(router, handler.NewIntegrationHandler(nil, validator.New(), log), nil, nil, auth, nil,
 				func(next http.Handler) http.Handler { return next }, nil, nil, tm, nil)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPut, "/api/v1/integrations/ticket-routes", strings.NewReader(`{"revision":0,"routes":[]}`))
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/integrations/ticket-routes", strings.NewReader(`{"revision":0,"routes":[]}`))
 			router.(interface{ Handler() http.Handler }).Handler().ServeHTTP(rec, req)
 			var got struct{ Code, Message string }
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
