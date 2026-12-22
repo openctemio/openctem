@@ -41,13 +41,16 @@ export function SettingsGroup({
   label,
   children,
   className,
+  id,
 }: {
   label: string
+  id?: string
   children: ReactNode
   className?: string
 }) {
   return (
     <section
+      id={id}
       data-slot="settings-group"
       aria-label={label}
       className={cn(SETTINGS_CARD_FRAME, className)}

@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { SignalChip } from '@/components/ui/signal-chip'
 import { Button } from '@/components/ui/button'
-import { SettingsRow, SettingsSection } from '@/features/shared'
+import { SettingsGroup, SettingsRow, SettingsSection } from '@/features/shared'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -242,12 +242,10 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
             count: status.recovery_codes_remaining,
           })
     return (
-      <SettingsSection
-        framed
-        card
+      <SettingsGroup
         id="two-factor"
         className="scroll-mt-4"
-        title={t('settings.twoFactor.title', 'Two-factor authentication')}
+        label={t('settings.twoFactor.title', 'Two-factor authentication')}
       >
         <SettingsRow
           icon={<ShieldCheck />}
@@ -301,7 +299,7 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
             )}
           </div>
         )}
-      </SettingsSection>
+      </SettingsGroup>
     )
   })()
   return (

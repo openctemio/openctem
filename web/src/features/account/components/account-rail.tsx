@@ -41,7 +41,7 @@ export function AccountRail({
           {initials(name || email)}
         </span>
         <div className="min-w-0">
-          {name && <div className="truncate text-body font-medium">{name}</div>}
+          {name && name !== email && <div className="truncate text-body font-medium">{name}</div>}
           {email && <div className="truncate text-cap text-muted-foreground">{email}</div>}
         </div>
       </div>

@@ -58,7 +58,7 @@ export function DeleteAccountCard({ email }: { email?: string }) {
   }
 
   return (
-    <DangerZone id="delete-account">
+    <DangerZone id="delete-account" card>
       <DangerZoneItem
         title={t('settings.accountDelete.title')}
         description={
