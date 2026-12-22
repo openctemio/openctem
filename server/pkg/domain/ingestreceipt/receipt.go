@@ -126,6 +126,7 @@ const (
 	PolicyBinding         = "binding"
 	PolicyValidation      = "validation"
 	PolicyQuarantine      = "quarantine"
+	PolicyAssetLimit      = "asset_limit"
 )
 
 // Reason codes of item dispositions (fixed values).
@@ -141,6 +142,9 @@ const (
 	// targets and the report had already recorded as many such assets as
 	// one report may (research 436).
 	ReasonOverCap = "over_cap"
+	// ReasonOverLimit: the item's asset is new and over the organization's
+	// asset limit; the known assets of the report were updated.
+	ReasonOverLimit = "over_limit"
 	// ReasonHeldForReview: the output-type binding held the item (its type,
 	// or its asset's, is not one the command's tool produces); it waits in
 	// the results quarantine.
