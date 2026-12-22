@@ -4,8 +4,8 @@ import "strings"
 
 // Rules a tenant's custom role must follow.
 //
-// A user's team role (owner/admin/member/viewer: the token's role and admin
-// flag, RequireTeamAdmin/Owner, IsOwner) is derived only from the four system
+// A user's team role (owner/admin/member/fix_lead/fixer/viewer: the token's role and admin
+// flag, RequireTeamAdmin/Owner, IsOwner) is derived only from the system
 // role IDs, never from a custom role. These rules keep custom roles from even
 // looking like a system role: they cannot take a system slug and cannot rank at
 // or above the system admin role. Migration 000245 adds the same rules as
@@ -20,10 +20,12 @@ const MaxCustomHierarchyLevel = AdminHierarchyLevel - 1
 
 // reservedSlugs are the system role slugs. No custom role may use one.
 var reservedSlugs = map[string]bool{
-	"owner":  true,
-	"admin":  true,
-	"member": true,
-	"viewer": true,
+	"owner":    true,
+	"admin":    true,
+	"member":   true,
+	"viewer":   true,
+	"fixer":    true,
+	"fix_lead": true,
 }
 
 // IsReservedSlug reports whether slug is a system role slug (case-insensitive).
@@ -33,7 +35,8 @@ func IsReservedSlug(slug string) bool {
 
 // IsSystemRoleID reports whether id is one of the system roles.
 func IsSystemRoleID(id ID) bool {
-	return id == OwnerRoleID || id == AdminRoleID || id == MemberRoleID || id == ViewerRoleID
+	return id == OwnerRoleID || id == AdminRoleID || id == MemberRoleID || id == ViewerRoleID ||
+		id == FixerRoleID || id == FixLeadRoleID
 }
 
 // ValidCustomHierarchyLevel reports whether level is allowed for a custom role.

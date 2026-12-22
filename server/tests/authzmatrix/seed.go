@@ -223,6 +223,8 @@ func (w *world) seedPrincipals(t testing.TB, ten *tenant, full bool) {
 	sys("admin", "admin", roleAdmin)
 	member := sys("member", "member", roleMember)
 	sys("viewer", "viewer", roleViewer)
+	sys("fixer", "fixer", roleFixer)
+	sys("fix-lead", "fix_lead", roleFixLead)
 	// The plain member is in no group: it sees no asset data at all.
 	member.scoped = true
 	// Victim account the matrix may suspend, offboard, demote or erase.

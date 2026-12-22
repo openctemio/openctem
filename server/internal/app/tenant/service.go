@@ -808,7 +808,7 @@ func (s *TenantService) ListUserTenants(ctx context.Context, userID shared.ID) (
 // AddMemberInput represents the input for adding a member.
 type AddMemberInput struct {
 	UserID shared.ID `json:"user_id" validate:"required"`
-	Role   string    `json:"role" validate:"required,oneof=admin member viewer"`
+	Role   string    `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
 }
 
 // AddMember adds a user to a tenant.
@@ -939,7 +939,7 @@ func (s *TenantService) addMember(ctx context.Context, tenantID string, input Ad
 
 // UpdateMemberRoleInput represents the input for updating a member's role.
 type UpdateMemberRoleInput struct {
-	Role string `json:"role" validate:"required,oneof=admin member viewer"`
+	Role string `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
 }
 
 // UpdateMemberRole updates a member's role.
@@ -1352,7 +1352,8 @@ func (s *TenantService) SearchMembersWithUserInfo(ctx context.Context, tenantID 
 		return nil, fmt.Errorf("%w: unknown member status filter", shared.ErrValidation)
 	}
 	switch filters.Role {
-	case "", tenantdom.RoleOwner.String(), tenantdom.RoleAdmin.String(), tenantdom.RoleMember.String(), tenantdom.RoleViewer.String():
+	case "", tenantdom.RoleOwner.String(), tenantdom.RoleAdmin.String(), tenantdom.RoleMember.String(), tenantdom.RoleViewer.String(),
+		tenantdom.RoleFixer.String(), tenantdom.RoleFixLead.String():
 	default:
 		return nil, fmt.Errorf("%w: unknown member role filter", shared.ErrValidation)
 	}

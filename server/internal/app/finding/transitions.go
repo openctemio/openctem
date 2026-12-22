@@ -25,7 +25,7 @@ type TransitionPermissions struct {
 	Verify   bool // findings:verify
 	FixApply bool // findings:fix_apply
 	Triage   bool // findings:triage
-	Write    bool // findings:write
+	Write    bool // findings:write or findings:request
 	Approve  bool // findings:approve
 }
 
@@ -65,7 +65,8 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 	// without one) every finding counts as the person's, as before the
 	// engine; the composition root always wires it.
 	var claimable map[shared.ID]bool
-	if (target == "" || target == vulnerability.FindingStatusFixApplied) && a.IsPerson() && s.fixAppliers != nil && len(findings) > 0 {
+	starting := target == vulnerability.FindingStatusInProgress && !a.CanStatus
+	if (target == "" || target == vulnerability.FindingStatusFixApplied || starting) && a.IsPerson() && s.fixAppliers != nil && len(findings) > 0 {
 		claimable = s.fixAppliers(ctx, tenantID, a.UserID, findings)
 	}
 	taskOnly := s.taskOwnerOnly(ctx, tenantID, a, findings)
