@@ -72,6 +72,28 @@ keep the package they name, and the upload's result lists the packages
 report says about the repository itself (technologies, services) is left out
 too: it is software inventory by another name.
 
+Until somebody names the default branch (nothing is stored on the repository;
+the connection's own `default_branch` is only a guess), a run of any other
+branch adds and refreshes packages and removes none, so the list of a
+repository whose default is not `main` does not stand still. Pull and merge
+requests, fork events and tags still write nothing.
+
+A sensor's report follows the same rule for a repository asset
+(`ingest/inventory_branch.go`). The branch it names is compared with the
+default branch stored for the repository:
+
+| The report's branch | Package list |
+|---|---|
+| is the stored default | written and replaced |
+| is another branch | unchanged; the result counts the packages (`packages_not_recorded`) and says why (`packages_note`) |
+| any, no default is stored, and the report marks it as the default | stored as the default (source `inferred`, set only if none), then written |
+| any, no default is stored, and the report does not mark it | packages are added and refreshed, none is removed |
+| is not named | written and replaced; the result says that no branch was named |
+
+A default a code-host connection or an administrator set is never changed by a
+report. To let another branch describe the repository, make it the default.
+No platform scan command names a branch, so there is none to fall back on.
+
 So a CI run never deletes the rest of a lock file that an SBOM upload or a
 code-host connector stored, and an SBOM that later confirms a package CI
 listed first takes it over. A scanner finding that names a package only

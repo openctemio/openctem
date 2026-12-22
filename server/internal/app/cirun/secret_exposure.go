@@ -8,7 +8,9 @@ package cirun
 //
 // Which secrets (cirun.RunFinding.SecretPages): not validated false, and not
 // matched by a generic or heuristic rule. A hard-coded password hit does not
-// page. A fork never gets here (its run records nothing as exposure).
+// page. A fork never gets here (its run records nothing as exposure), nor
+// does a request whose changes are not known to be the repository's own
+// (request_origin.go).
 //
 // One task per secret identity: the task's action key is
 // "rotate:secret:<fingerprint>" (the remediation group key of the secret), so
