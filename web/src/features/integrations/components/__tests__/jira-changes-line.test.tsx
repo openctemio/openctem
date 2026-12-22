@@ -26,6 +26,9 @@ const integration = { id: 'int-1', name: 'Jira Cloud', provider: 'jira' } as unk
 function show(on: boolean, c: Partial<ChangesFromJira>) {
   m.data = {
     finding_follows_ticket: on,
+    ticket_follows_finding: false,
+    ticket_follows_unmapped: false,
+    check_result_comments: false,
     changes_from_jira: {
       state: 'on',
       last_read_at: null,
