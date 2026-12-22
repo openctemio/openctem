@@ -412,6 +412,7 @@
   "auditLog.action.integration.disabled": "Đã tắt tích hợp",
   "auditLog.action.integration.disconnected": "Đã ngắt tích hợp, giữ lịch sử",
   "auditLog.action.integration.enabled": "Đã bật tích hợp",
+  "auditLog.action.integration.scope_pulled": "Đã đọc phạm vi của tích hợp",
   "auditLog.action.integration.sync_requested": "Đã yêu cầu đồng bộ tích hợp",
   "auditLog.action.integration.updated": "Đã cập nhật tích hợp",
   "auditLog.action.integration.webhook_secret_read": "Đã xem secret webhook",
