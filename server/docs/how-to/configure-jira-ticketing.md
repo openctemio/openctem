@@ -59,7 +59,8 @@ Open **Configure** on the connected card:
   from Jira: they need a person's decision in OpenCTEM.
 
 Optionally set **Routing rules** from the row menu (severity / asset scope /
-asset criticality / finding tags → project, first match wins)
+asset criticality / finding tags / asset groups, by name or id → project, first
+match wins; a finding must meet every condition of a rule)
 to fan tickets across projects. Ticket creation is idempotent — a finding already
 ticketed in the target project is not re-created.
 
