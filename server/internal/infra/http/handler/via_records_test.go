@@ -71,7 +71,7 @@ func (l recordLabels) LabelsOf(_ context.Context, _ shared.ID, r vialabel.Record
 
 // A finding's retests name the agent that asked, for the team; a campaign's
 // client does not see it, and an unreadable access refuses.
-func TestFindingRetests_NameTheAgentToTheTeam(t *testing.T) {
+func TestFindingRetests_NameWhoAskedToTheTeam(t *testing.T) {
 	auto, manual := shared.NewID(), shared.NewID()
 	labels := recordLabels{views: map[vialabel.Record]map[shared.ID]vialabel.View{
 		vialabel.RecordFindingRetest: {auto: {ID: shared.NewID(), Name: "Desk Assistant"}},
@@ -110,7 +110,7 @@ func memberRequest() *http.Request {
 }
 
 // A pending severity change names the agent that asked, for the team only.
-func TestSeverityRequest_NamesTheAgentToTheTeam(t *testing.T) {
+func TestSeverityRequest_NamesWhoAskedToTheTeam(t *testing.T) {
 	id := shared.NewID()
 	labels := recordLabels{views: map[vialabel.Record]map[shared.ID]vialabel.View{
 		vialabel.RecordSeverityRequest: {id: {ID: shared.NewID(), Name: "Desk Assistant"}},
@@ -135,19 +135,19 @@ func TestSeverityRequest_NamesTheAgentToTheTeam(t *testing.T) {
 
 // A scan approval request names the agent that asked. When that cannot be
 // read, neither the list nor a decision goes on.
-func TestScanApproval_NamesTheAgent(t *testing.T) {
-	agent, person := shared.NewID(), shared.NewID()
+func TestScanApproval_NamesWhoAsked(t *testing.T) {
+	asked, person := shared.NewID(), shared.NewID()
 	h := &ScanApprovalHandler{logger: logger.NewNop()}
 	h.SetViaLabels(recordLabels{views: map[vialabel.Record]map[shared.ID]vialabel.View{
-		vialabel.RecordScanApprovalRequest: {agent: {ID: shared.NewID(), Name: "Desk Assistant"}},
+		vialabel.RecordScanApprovalRequest: {asked: {ID: shared.NewID(), Name: "Desk Assistant"}},
 	}})
-	page := []*ScanApprovalRequestResponse{{ID: agent.String()}, {ID: person.String()}}
+	page := []*ScanApprovalRequestResponse{{ID: asked.String()}, {ID: person.String()}}
 	if !h.attachVias(httptest.NewRecorder(), memberRequest(), page) || page[0].Via == nil || page[0].Via.Name != "Desk Assistant" || page[1].Via != nil {
 		t.Errorf("list: %+v, %+v", page[0].Via, page[1].Via)
 	}
 	h.SetViaLabels(failingLabels{})
 	w := httptest.NewRecorder()
-	if _, ok := h.labelOf(w, memberRequest(), agent); ok || w.Code != http.StatusServiceUnavailable {
+	if _, ok := h.labelOf(w, memberRequest(), asked); ok || w.Code != http.StatusServiceUnavailable {
 		t.Errorf("unreadable label: %v, %d", ok, w.Code)
 	}
 }

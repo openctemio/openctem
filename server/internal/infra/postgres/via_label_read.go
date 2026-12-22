@@ -27,7 +27,7 @@ func NewViaLabelRepository(db *DB) *ViaLabelRepository {
 
 var _ vialabel.Reader = (*ViaLabelRepository)(nil)
 
-// labelColumns are the columns scanLabel reads, from via_labels l and the
+// labelColumns are the columns a labelScan holds, in its order, from via_labels l and the
 // person u. A connected agent always acted for a person, so one without a
 // person belonged to an account that was deleted.
 const labelColumns = `l.id, l.kind, l.name, l.publisher, l.verified, l.suggested, l.person_id,
@@ -38,10 +38,6 @@ type labelScan struct {
 	person sql.NullString
 	name   string
 	v      vialabel.View
-}
-
-func (s *labelScan) dest() []any {
-	return []any{&s.id, &s.v.Kind, &s.v.Name, &s.v.Publisher, &s.v.Verified, &s.v.Suggested, &s.person, &s.name, &s.v.FormerMember}
 }
 
 func (s *labelScan) view() (vialabel.View, error) {
@@ -88,7 +84,7 @@ func (r *ViaLabelRepository) LabelsOf(ctx context.Context, tenantID shared.ID, r
 	for rows.Next() {
 		var row string
 		var s labelScan
-		if err := rows.Scan(append([]any{&row}, s.dest()...)...); err != nil {
+		if err := rows.Scan(&row, &s.id, &s.v.Kind, &s.v.Name, &s.v.Publisher, &s.v.Verified, &s.v.Suggested, &s.person, &s.name, &s.v.FormerMember); err != nil {
 			return nil, fmt.Errorf("scan agent label: %w", err)
 		}
 		rid, err := shared.IDFromString(row)
@@ -122,7 +118,7 @@ func (r *ViaLabelRepository) ContributorsOfFinding(ctx context.Context, tenantID
 	for rows.Next() {
 		var c vialabel.Contributor
 		var s labelScan
-		if err := rows.Scan(append([]any{&c.FirstAt, &c.LastAt, &c.Actions}, s.dest()...)...); err != nil {
+		if err := rows.Scan(&c.FirstAt, &c.LastAt, &c.Actions, &s.id, &s.v.Kind, &s.v.Name, &s.v.Publisher, &s.v.Verified, &s.v.Suggested, &s.person, &s.name, &s.v.FormerMember); err != nil {
 			return nil, fmt.Errorf("scan agent contributor: %w", err)
 		}
 		if c.View, err = s.view(); err != nil {

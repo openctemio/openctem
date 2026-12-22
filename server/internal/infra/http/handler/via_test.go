@@ -36,7 +36,7 @@ func (f fakeLabels) LabelsOf(context.Context, shared.ID, vialabel.Record, []shar
 
 // The timeline names the agent on its entries, old ones included, and on
 // nobody else's; without the labels it is refused.
-func TestListActivities_NamesTheAgent(t *testing.T) {
+func TestListActivities_ShowsTheLabel(t *testing.T) {
 	tenant, person := shared.NewID(), shared.NewID()
 	f, err := vulnerability.NewFinding(tenant, shared.NewID(), vulnerability.FindingSourceSAST, "tool", vulnerability.SeverityLow, "x")
 	if err != nil {
@@ -97,7 +97,7 @@ func TestListActivities_NamesTheAgent(t *testing.T) {
 }
 
 // A campaign client does not learn which agents the team uses.
-func TestClientSafeActivity_HidesTheAgent(t *testing.T) {
+func TestClientSafeActivity_HidesTheLabel(t *testing.T) {
 	if got := clientSafeActivity(FindingActivityResponse{ActivityType: "comment_added", Via: &ViaResponse{Name: "Desk Assistant"}}); got.Via != nil {
 		t.Errorf("client sees %+v", got.Via)
 	}
