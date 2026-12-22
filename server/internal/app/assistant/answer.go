@@ -47,9 +47,10 @@ var (
 	// htmlTagRE is any HTML tag or comment.
 	htmlTagRE = regexp.MustCompile(`(?s)<!--.*?-->|</?[a-zA-Z][^<>]*>`)
 	// urlRE is an address with a scheme; wwwRE is the form renderers link
-	// without one. tagStart begins an HTML tag or an autolink.
+	// without one; it takes a whole run of w, so nothing before it joins what
+	// follows. tagStart begins an HTML tag or an autolink.
 	urlRE    = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s<>\[\]()]*`)
-	wwwRE    = regexp.MustCompile(`(?i)(?:www\.)+`)
+	wwwRE    = regexp.MustCompile(`(?i)(?:w{3,}\.)+`)
 	tagStart = regexp.MustCompile(`<([A-Za-z/!?])`)
 	// bangs is what makes an image of the bracket after it.
 	bangs = regexp.MustCompile(`!+\[`)

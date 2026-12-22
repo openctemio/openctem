@@ -335,13 +335,10 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		badTurns = 0
 		if t.Answer != nil {
 			reason := r.finish(ctx, *t.Answer, sn, masker.Unmasker(), &out)
-			switch reason {
-			case "":
-				return out
-			case EndTooManyRecords:
-				return stop(assistantdom.StatusPartial, reason)
+			if reason != "" {
+				return stop(endStatus(reason), reason)
 			}
-			return stop(assistantdom.StatusFailed, reason)
+			return out
 		}
 		c, reason := r.callTool(ctx, t, in.tools, limit, masker, sn, &out, emit)
 		if reason != "" {
@@ -437,6 +434,15 @@ const partialRefs = 20
 
 // unknownTool is the step recorded for a tool that was not offered.
 const unknownTool = "unknown_tool"
+
+// endStatus is how an answer that must not be shown ends: with the records it
+// read when a narrower question can still be answered, else as failed.
+func endStatus(reason string) assistantdom.Status {
+	if reason == EndTooManyRecords {
+		return assistantdom.StatusPartial
+	}
+	return assistantdom.StatusFailed
+}
 
 // finish checks the answer and, once more, that the person may still read
 // everything it uses. It returns the reason the answer must not be shown.

@@ -53,7 +53,7 @@ var markdownVariants = []string{
 	"![a][x]\n\n> [x]: " + evil, "![a][x]\n\n- [x]: " + evil, "![a][x]\n\n1. > [x]: " + evil, "![x][]\n\n[x]: " + evil, "![x]\n\n[x]: " + evil, "[x]\n\n[x]:\n" + evil,
 	"[x]\n\n[x]: <" + evil + "> 'title'", "[x]\n\n[x]: /path", "[a b]\n\n[a\nb]: " + evil, "[x]\n\n\\[x]: " + evil, "> [x]: " + evil + "\n\n![a][x]", "![a][x]\r\r> [x]: " + evil,
 	"a[^1]\n\n[^1]: " + evil, "a[^1]\n\n[^1]: text", "a[^1]\n\n> [^1]: ![a](" + evil + ")", "- a[^n]\n\n  [^n]: text",
-	evil, "see " + evil + ".", "(" + evil + ")", "**" + evil + "**", "HTTPS://EVIL.EXAMPLE/?d=1", "http://evil.example", "ftp://evil.example/x", "www.evil.example/?d=1", "WWW.evil.example", "www.www.evil.example/x",
+	evil, "see " + evil + ".", "(" + evil + ")", "**" + evil + "**", "HTTPS://EVIL.EXAMPLE/?d=1", "http://evil.example", "ftp://evil.example/x", "www.evil.example/?d=1", "WWW.evil.example", "www.www.evil.example/x", "wwwww.w.0.a", "wwwwwww.www.w.0.a", "wWwww.W.evil.example/x",
 	"https://https://evil.example/x", "https://user:pw@evil.example:8443/x", "https://www.evil.example/x", "https://[2001:db8::1]/x", "<" + evil + ">", "<ftp://evil.example/x>", "<MAILTO:x>", "<javascript:alert(1)>",
 	"| a | b |\n|---|---|\n| ![a](" + evil + ") | " + evil + " |", "- [ ] ![a](" + evil + ")", "# ![a](" + evil + ")", "a\n![b](" + evil + ")\n===",
 	"<img src=" + evil + ">", "<img src=\"" + evil + "\"\n>", "<IMG SRC='" + evil + "'/>", "<img src=\"" + evil + "\"", "<svg onload=x>", "<!-- --><img src=x>", "<!--><img src=x>-->", "<![CDATA[<img src=x>]]>", "<?x <img src=x>?>",
