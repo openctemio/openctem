@@ -296,7 +296,7 @@ func (s *Service) exposureFlow(ctx context.Context, v *WidgetValue, win Window, 
 		return err
 	}
 	out.InProgress = FlowFigure{Value: oc.InProgress, Drill: drillStatus("in_progress", nil)}
-	out.Fixed = FlowFigure{Value: oc.Fixed, Drill: drillStatus("resolved", &since)}
+	out.Fixed = FlowFigure{Value: oc.Fixed, Drill: drillFixed(since)}
 	out.Accepted = FlowFigure{Value: oc.Accepted, Drill: drillStatus("accepted", &since)}
 	out.FalsePositive = FlowFigure{Value: oc.FalsePositive, Drill: drillStatus("false_positive", &since)}
 
@@ -475,6 +475,12 @@ func drillStatus(status string, since *time.Time) string {
 	if since != nil {
 		q.Set("resolved_at_gte", since.UTC().Format(time.RFC3339))
 	}
+	return "/findings?" + q.Encode()
+}
+
+// drillFixed is the findings list of the fixes made since a time.
+func drillFixed(since time.Time) string {
+	q := url.Values{"state": {"fixed"}, "resolved_at_gte": {since.UTC().Format(time.RFC3339)}}
 	return "/findings?" + q.Encode()
 }
 

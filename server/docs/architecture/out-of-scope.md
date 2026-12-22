@@ -11,7 +11,8 @@ state behind that. The decisions are in [RFC-054 §23](../rfcs/RFC-054-scope-mod
 |---|---|
 | Flag on assets, findings and exposures; reconciler; audit | Shipped |
 | Findings list, stats, groups, quick views, CVE views, export and query language; console switch, badge and notes | Shipped |
-| Asset inventory, dashboards, SLA clocks, notifications, work queues, gate, related objects | Planned |
+| Findings figures of dashboards, the executive summary, program and cycle metrics, risk snapshots | Shipped |
+| Asset inventory, SLA clocks, notifications, work queues, gate, related objects | Planned |
 
 Until SLA clocks honour the flag, the deadlines of findings on hidden assets keep running.
 
@@ -94,6 +95,7 @@ everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 | Query language, `findings` | a default filter: it applies unless the query names `out_of_scope` |
 | Findings page | "Out of scope hidden (N)" with Show; shown rows are dimmed and carry an "Out of scope" badge; a row of a do-not-scan asset is not dimmed and carries "Do not scan" |
 | Finding page and drawer, opened by link | shown, with a note that it is kept but not counted |
+| Dashboards and the executive summary | not in any findings figure; one line says how many are open and out of scope, with the list ([dashboards.md](dashboards.md)) |
 | An asset's findings tab | always lists the asset's findings, with a note when the asset is out of scope |
 
 While a change is still being applied, the findings list and the Scope page say "Applying your scope change", or that it

@@ -95,7 +95,7 @@ func assetWhere(scope dashboard.ReadScope) *whereBuilder {
 func findingWhere(scope dashboard.ReadScope) *whereBuilder {
 	b := &whereBuilder{args: []any{scope.TenantID.String()}}
 	b.add("f.tenant_id = $1")
-	b.add("NOT f.branch_only")
+	b.add("NOT f.branch_only AND NOT f.asset_out_of_scope")
 	b.add(`(f.asset_id IS NULL OR EXISTS (SELECT 1 FROM assets wa
 		WHERE wa.tenant_id = $1 AND wa.id = f.asset_id AND wa.deleted_at IS NULL AND NOT wa.program_only))`)
 	if scope.Assets != nil {

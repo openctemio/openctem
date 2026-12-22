@@ -51,6 +51,7 @@ import {
   type Period,
 } from '@/features/dashboard/lib/format'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { OutOfScopeLine } from '@/features/shared/components/out-of-scope-line'
 
 type TopRiskRow = ExecTopRisk & { rowId: string }
 
@@ -492,6 +493,10 @@ export default function ExecutiveSummaryPage() {
             />
           )}
         </section>
+        <OutOfScopeLine
+          open={summary?.out_of_scope_open}
+          critical={summary?.out_of_scope_critical}
+        />
       </PageStack>
     </Main>
   )

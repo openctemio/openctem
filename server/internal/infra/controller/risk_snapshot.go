@@ -77,7 +77,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 						* 100.0 / NULLIF(COUNT(*) FILTER(WHERE sla_deadline IS NOT NULL AND ` + openSQL + `), 0)
 				END AS sla_pct,
 				MIN(priority_version) FILTER(WHERE ` + openSQL + `) AS priority_version
-			FROM findings WHERE NOT branch_only GROUP BY tenant_id
+			FROM findings WHERE NOT branch_only AND NOT asset_out_of_scope GROUP BY tenant_id
 		),
 		mttr_metrics AS (
 			SELECT tenant_id,
@@ -86,7 +86,7 @@ func (c *RiskSnapshotController) Reconcile(ctx context.Context) (int, error) {
 				AVG(EXTRACT(epoch FROM resolved_at - first_detected_at)/3600) FILTER(WHERE severity = 'medium') AS mttr_m,
 				AVG(EXTRACT(epoch FROM resolved_at - first_detected_at)/3600) FILTER(WHERE severity = 'low') AS mttr_l
 			FROM findings
-			WHERE ` + fixedSQL + ` AND resolved_at >= ` + utcMidnight(-30) + ` AND NOT branch_only
+			WHERE ` + fixedSQL + ` AND resolved_at >= ` + utcMidnight(-30) + ` AND NOT branch_only AND NOT asset_out_of_scope
 			GROUP BY tenant_id
 		),
 		exposure_metrics AS (

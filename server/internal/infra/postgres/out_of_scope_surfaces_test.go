@@ -27,7 +27,7 @@ const surfacesFile = "testdata/out_of_scope_surfaces.txt"
 
 var (
 	findingReadRE  = regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+(?:findings|exposure_events)\b`)
-	usesFlagRE     = regexp.MustCompile(`asset_out_of_scope|WithFindingDefaults|InScopeFindingSQL|out_of_scope_kind`)
+	usesFlagRE     = regexp.MustCompile(`asset_out_of_scope|WithFindingDefaults|out_of_scope_kind|\bfindingWhere\(`) // findingWhere: the dashboards' shared predicate, which has the flag
 	compilesReadRE = regexp.MustCompile(`filterspec\.Compile\w*\((?:[^()]|\([^()]*\))*vulnerability\.FindingFieldsF?\b`)
 )
 

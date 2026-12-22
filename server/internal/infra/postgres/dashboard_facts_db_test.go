@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -446,6 +447,99 @@ func TestDashboardFactLens_MatchesGo_DB(t *testing.T) {
 			t.Errorf("status %s: SQL lens %q, Go lens %q", st, got.String, want)
 		}
 	}
+}
+
+// Why a finding was resolved decides whether it was fixed: the SQL list of
+// obsolete reasons is vulnerability.ClosureReason.IsObsolete.
+func TestDashboardFactLens_ObsoleteMatchesGo_DB(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	for _, r := range vulnerability.AllClosureReasons() {
+		want := vulnerability.FindingLensFixed
+		if r.IsObsolete() {
+			want = "obsolete"
+		}
+		var resolved, open string
+		if err := db.QueryRowContext(ctx, `SELECT dash_finding_lens('resolved', $1), dash_finding_lens('new', $1)`, string(r)).Scan(&resolved, &open); err != nil {
+			t.Fatal(err)
+		}
+		if resolved != want || open != vulnerability.FindingLensOpen {
+			t.Errorf("reason %s: resolved is %q (want %q), new is %q", r, resolved, want, open)
+		}
+	}
+}
+
+// A finding on an out-of-scope asset is in no figure but its own state, one
+// closed without a fix is never a fix, and both follow the asset's flag
+// through the change marks.
+func TestDashboardFacts_OutOfScope_DB(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	reader := NewDashboardWidgetRepository(&DB{DB: db})
+	effects := NewScopeEffectsRepository(&DB{DB: db})
+	tenant, other := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
+	asset, keep := seedOwnedAsset(ctx, t, db, tenant, nil), seedOwnedAsset(ctx, t, db, tenant, nil)
+	theirs := seedOwnedAsset(ctx, t, db, other, nil)
+	add := func(tid, a shared.ID, severity, status, resolvedAgo string) shared.ID {
+		return seedFactFinding(ctx, t, db, tid, factFinding{asset: &a, severity: severity, priority: "P1", status: status,
+			slaStatus: "on_track", source: "dast", detectedAgo: "5 days", resolvedAgo: resolvedAgo})
+	}
+	add(tenant, asset, "critical", "new", "")
+	add(tenant, asset, "low", "confirmed", "")
+	add(tenant, asset, "high", "resolved", "1 day")
+	add(tenant, keep, "high", "new", "")
+	obsolete := add(tenant, keep, "high", "resolved", "1 day")
+	add(tenant, keep, "high", "resolved", "1 day")
+	add(other, theirs, "critical", "new", "")
+	mustExec(t, db, `UPDATE findings SET closure_reason = 'obsolete_asset', verification = 'none' WHERE id = $1`, obsolete.String())
+
+	refresh := func() {
+		t.Helper()
+		for _, tid := range []shared.ID{tenant, other} {
+			if _, _, err := effects.SyncFlagCopies(ctx, tid, 100, 1); err != nil {
+				t.Fatal(err)
+			}
+			mustExec(t, db, `SELECT * FROM dash_process_dirty($1, 100)`, tid.String())
+		}
+	}
+	check := func(name string, open, hidden, critical, fixed int64) {
+		t.Helper()
+		scope := dashboard.ReadScope{TenantID: tenant}
+		rows, err := reader.CountOpen(ctx, scope, dashboard.WidgetFilter{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		oos, err := reader.OutOfScopeOpen(ctx, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var days int64
+		if err := db.QueryRowContext(ctx, `SELECT COALESCE(sum(fixed), 0) FROM dash_asset_day WHERE tenant_id = $1`, tenant.String()).Scan(&days); err != nil {
+			t.Fatal(err)
+		}
+		if rows[0].Count != open || oos.Open != hidden || oos.Critical != critical || days != fixed {
+			t.Errorf("%s: open %d, out of scope %d (%d critical), fixed %d; want %d, %d (%d), %d",
+				name, rows[0].Count, oos.Open, oos.Critical, days, open, hidden, critical, fixed)
+		}
+	}
+	refresh()
+	check("in scope", 3, 0, 0, 2)
+	mustExec(t, db, `UPDATE assets SET out_of_scope_kind = 'do_not_scan', out_of_scope_since = now() WHERE id = $1`, asset.String())
+	refresh()
+	check("out of scope", 1, 2, 1, 1)
+	var netOpen int64
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(sum(net_open_delta), 0) FROM dash_asset_day WHERE tenant_id = $1`, tenant.String()).Scan(&netOpen); err != nil || netOpen != 1 {
+		t.Errorf("open trend ends at %d (%v), want 1: an obsolete finding leaves it, a hidden one is not in it", netOpen, err)
+	}
+	// A member who may see neither asset is told nothing is hidden.
+	member := shared.NewID()
+	scoped := dashboard.ReadScope{TenantID: tenant, Assets: &shared.DataScope{TenantID: tenant, UserID: member}}
+	if n, err := reader.OutOfScopeOpen(ctx, scoped); err != nil || n.Open != 0 {
+		t.Errorf("a member outside the asset's data scope sees %d hidden findings (%v)", n.Open, err)
+	}
+	mustExec(t, db, `UPDATE assets SET out_of_scope_kind = NULL, out_of_scope_since = NULL WHERE id = $1`, asset.String())
+	refresh()
+	check("back in scope", 3, 0, 0, 2)
 }
 
 func containsFindingStatus(sts []vulnerability.FindingStatus, s vulnerability.FindingStatus) bool {
