@@ -552,7 +552,10 @@ ours. Only the workflow's own aggregator (`API CI OK`, `Web CI OK`, `E2E OK`)
 has to have passed on it, and its record is `openctem-tested-area <workflow> <id>`.
 Records are written only by a **full-tier** run, so a pull request run (the
 fast tier, which no longer runs the Postgres suite) is never reusable; a
-`ci:full` PR is. So a PR that adds only a `web/` change queued behind an `server/`
+`ci:full` PR is. The jobs a pull request never runs are named in `TREE_RAN`
+(API CI: `Release Binaries`; Web CI: `Build`; All-in-one CI: the image build,
+whose required check on a pull request is only a stub): a commit counts as
+verified only when they really ran and passed there. So a PR that adds only a `web/` change queued behind an `server/`
 change skips API CI, and the reverse. Workflows with no area (`CodeQL OK`,
 `All-in-one OK`, secret scanning) keep the whole-tree rule below. Self-tests:
 `bash .github/scripts/tree-verified.test.sh` and
