@@ -105,6 +105,7 @@ type recheckRepo struct {
 	*cmdMockRepo
 	fails, narrows int
 	loseRace       bool // the conditional writes lose to a concurrent claim
+	notes          []commanddom.ChangeNote
 }
 
 func newRecheckRepo() *recheckRepo { return &recheckRepo{cmdMockRepo: newCmdMockRepo()} }
@@ -128,13 +129,14 @@ func (r *recheckRepo) CountHeldScans(context.Context, shared.ID, shared.ID) (int
 	return 0, nil
 }
 
-func (r *recheckRepo) NarrowPendingPayload(_ context.Context, cmd *commanddom.Command, payload json.RawMessage) (bool, error) {
+func (r *recheckRepo) NarrowPendingPayload(_ context.Context, cmd *commanddom.Command, payload json.RawMessage, note commanddom.ChangeNote) (bool, error) {
 	c := r.commands[cmd.ID.String()]
 	if r.loseRace || c == nil || c.TenantID != cmd.TenantID || c.Status != commanddom.CommandStatusPending || string(c.Payload) != string(cmd.Payload) {
 		return false, nil
 	}
 	c.Payload = payload
 	r.narrows++
+	r.notes = append(r.notes, note)
 	return true, nil
 }
 
@@ -253,6 +255,13 @@ func TestScopeRecheck_TrimsTargetsRefusedSinceDispatch(t *testing.T) {
 				}
 				if f.steps.count() != 0 {
 					t.Fatal("a narrowed job failed its step")
+				}
+				// The narrowing is recorded for the run timeline: what was
+				// left out, of how many, and why.
+				if len(f.repo.notes) != 1 || f.repo.notes[0].Code != commanddom.NarrowedScopeCode ||
+					!strings.HasPrefix(f.repo.notes[0].Message, "1 of 3 targets left out:") ||
+					!strings.HasSuffix(f.repo.notes[0].Message, ": 1)") {
+					t.Fatalf("narrowing note %+v", f.repo.notes)
 				}
 			})
 		}

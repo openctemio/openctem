@@ -466,6 +466,11 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 	// The per-branch occurrence sweep of a bound run, whatever the coverage
 	// mode: only a run that ended by itself sweeps (branch_sweep.go).
 	s.sweepRunBranchOccurrences(ctx, tenantID, commandID, cov)
+	// A connector scan of a network scanner closes only by per-host
+	// evidence (va_evidence.go), never by the run-wide rule below.
+	if tool, ok := isVAEvidenceRun(cov); ok {
+		return s.evaluateVARescan(ctx, tenantID, commandID, cov, tool)
+	}
 	d := decideCoverage(cov)
 	if d.reason == coverageRepositoryScan {
 		return s.evaluateRepoCoverage(ctx, tenantID, commandID, cov, s.coverageGuard)

@@ -22,12 +22,17 @@ const MaxDailyCap = 10000
 
 // Policy is one integration's "create issues automatically when" rule:
 // severity >= MinSeverity OR priority class >= MinPriorityClass OR (KEV and
-// AlwaysKEV). A finding must also be open.
+// AlwaysKEV). A finding must also be open and have reached CreateFromStatus.
 type Policy struct {
 	MinSeverity      vulnerability.Severity `json:"min_severity"`
 	MinPriorityClass string                 `json:"min_priority_class"` // "" = not used
 	AlwaysKEV        bool                   `json:"always_kev"`
 	DailyCap         int                    `json:"daily_cap"` // 0 = no cap
+	// CreateFromStatus is the first workflow status at which the automatic
+	// path files the issue (one of CreateFromStatuses). "new", the default,
+	// files it as soon as the finding is found; a later status makes the
+	// finding wait (ReasonWaitingStatus) until it gets there.
+	CreateFromStatus vulnerability.FindingStatus `json:"create_from_status"`
 	// UpdatedAt is zero when the integration has no stored policy (defaults).
 	UpdatedAt time.Time  `json:"updated_at,omitzero"`
 	UpdatedBy *shared.ID `json:"-"`
@@ -35,7 +40,57 @@ type Policy struct {
 
 // Default is the policy of an integration that has none stored.
 func Default() Policy {
-	return Policy{MinSeverity: vulnerability.SeverityMedium, MinPriorityClass: "P2", AlwaysKEV: true, DailyCap: 200}
+	return Policy{
+		MinSeverity: vulnerability.SeverityMedium, MinPriorityClass: "P2", AlwaysKEV: true, DailyCap: 200,
+		CreateFromStatus: vulnerability.FindingStatusNew,
+	}
+}
+
+// CreateFromStatuses are the statuses a policy may create from, in workflow
+// order. fix_applied is not offered: a fix is claimed by then.
+func CreateFromStatuses() []vulnerability.FindingStatus {
+	return []vulnerability.FindingStatus{
+		vulnerability.FindingStatusNew, vulnerability.FindingStatusConfirmed, vulnerability.FindingStatusInProgress,
+	}
+}
+
+// fromStatus is CreateFromStatus with "" read as new (a policy stored before
+// the field existed, or a request that leaves it out).
+func (p Policy) fromStatus() vulnerability.FindingStatus {
+	if p.CreateFromStatus == "" {
+		return vulnerability.FindingStatusNew
+	}
+	return p.CreateFromStatus
+}
+
+// AllowedStatuses lists the stored statuses that have reached the policy's
+// CreateFromStatus, in workflow order; nil when every open status does
+// (create from new). Pentest drafts and findings in review come before new.
+func (p Policy) AllowedStatuses() []string {
+	from := p.fromStatus()
+	if from == vulnerability.FindingStatusNew {
+		return nil
+	}
+	order := vulnerability.ActiveFindingStatuses() // new, confirmed, in_progress, fix_applied
+	i := slices.Index(order, from)
+	if i < 0 {
+		return nil
+	}
+	out := make([]string, 0, len(order)-i)
+	for _, s := range order[i:] {
+		out = append(out, string(s))
+	}
+	return out
+}
+
+// StatusReached reports whether a finding in status has reached the
+// policy's CreateFromStatus.
+func (p Policy) StatusReached(status string) bool {
+	allowed := p.AllowedStatuses()
+	if allowed == nil {
+		return true
+	}
+	return slices.Contains(allowed, strings.ToLower(strings.TrimSpace(status)))
 }
 
 // severities is the policy scale, most severe first.
@@ -50,6 +105,10 @@ var classes = []string{"P0", "P1", "P2", "P3"}
 func (p Policy) Normalize() Policy {
 	p.MinSeverity = vulnerability.Severity(strings.ToLower(strings.TrimSpace(string(p.MinSeverity))))
 	p.MinPriorityClass = strings.ToUpper(strings.TrimSpace(p.MinPriorityClass))
+	p.CreateFromStatus = vulnerability.FindingStatus(strings.ToLower(strings.TrimSpace(string(p.CreateFromStatus))))
+	if p.CreateFromStatus == "" {
+		p.CreateFromStatus = vulnerability.FindingStatusNew
+	}
 	return p
 }
 
@@ -63,6 +122,9 @@ func (p Policy) Validate() error {
 	}
 	if p.DailyCap < 0 || p.DailyCap > MaxDailyCap {
 		return fmt.Errorf("%w: daily_cap must be between 0 and %d", shared.ErrValidation, MaxDailyCap)
+	}
+	if !slices.Contains(CreateFromStatuses(), p.fromStatus()) {
+		return fmt.Errorf("%w: create_from_status must be one of new, confirmed, in_progress", shared.ErrValidation)
 	}
 	return nil
 }
@@ -102,6 +164,8 @@ type Signals struct {
 	PriorityClass string
 	InKEV         bool
 	Open          bool
+	// Status is the finding's workflow status (for CreateFromStatus).
+	Status string
 	// Held: the finding is held until it is checked
 	// (docs/architecture/held-findings.md); no ticket is created for it.
 	Held bool
@@ -109,7 +173,7 @@ type Signals struct {
 
 // SignalsOf reads the signals of a finding.
 func SignalsOf(f *vulnerability.Finding) Signals {
-	s := Signals{Severity: string(f.Severity()), InKEV: f.IsInKEV(), Open: f.Status().IsOpen(), Held: f.IsHeld()}
+	s := Signals{Severity: string(f.Severity()), InKEV: f.IsInKEV(), Open: f.Status().IsOpen(), Held: f.IsHeld(), Status: string(f.Status())}
 	if c := f.PriorityClass(); c != nil {
 		s.PriorityClass = string(*c)
 	}
@@ -120,12 +184,23 @@ func SignalsOf(f *vulnerability.Finding) Signals {
 type Verdict struct {
 	Pass bool `json:"pass"`
 	// Reason is why the finding passes ("severity", "priority_class", "kev")
-	// or why it is held ("not_open", "below_threshold").
+	// or why it is held ("not_open", "held", "below_threshold",
+	// "waiting_status").
 	Reason string `json:"reason"`
 }
 
-// Evaluate applies the policy to one finding's signals.
+// Evaluate applies the policy to one finding's signals. A finding that would
+// pass but has not reached CreateFromStatus yet waits (ReasonWaitingStatus);
+// one below the thresholds is below_threshold whatever its status.
 func (p Policy) Evaluate(s Signals) Verdict {
+	v := p.evaluateThresholds(s)
+	if v.Pass && !p.StatusReached(s.Status) {
+		return Verdict{Reason: ReasonWaitingStatus}
+	}
+	return v
+}
+
+func (p Policy) evaluateThresholds(s Signals) Verdict {
 	if !s.Open {
 		return Verdict{Reason: "not_open"}
 	}
@@ -156,7 +231,19 @@ const (
 	ReasonBelowThreshold = "below_threshold"
 	ReasonDailyCap       = "daily_cap"
 	ReasonCreateFailed   = "create_failed"
+	// ReasonWaitingStatus: the finding passes the thresholds but has not
+	// reached the policy's CreateFromStatus; its detail is that status.
+	ReasonWaitingStatus = "waiting_status"
 )
+
+// HoldFor is the stored hold reason and detail of a verdict that did not
+// pass (not for not_open, which is never stored).
+func (p Policy) HoldFor(v Verdict) (reason, detail string) {
+	if v.Reason == ReasonWaitingStatus {
+		return ReasonWaitingStatus, string(p.fromStatus())
+	}
+	return ReasonBelowThreshold, v.Reason
+}
 
 // Hold is a finding the automatic path held back on one integration.
 type Hold struct {
@@ -209,6 +296,9 @@ type Repository interface {
 	// since the last check, a capped hold on a new UTC day, or a failed
 	// create older than retryAfter. Highest severity first.
 	DueHolds(ctx context.Context, limit int, retryAfter time.Duration) ([]Candidate, error)
+	// WaitingHolds lists the tenant's waiting_status holds of these findings
+	// (a status change re-checks them at once).
+	WaitingHolds(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) ([]Candidate, error)
 
 	// LockFinding serializes everything that files an issue for one finding on
 	// one integration: the workflow path, a person's create and the hold

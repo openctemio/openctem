@@ -30,6 +30,14 @@ import (
 //   - validation_coverage  % of findings resolved in window with ≥1 validation_evidence row
 //   - scope_drift_size     COUNT(external-surface assets: domain, subdomain, ip_address,
 //     certificate) first seen in window, not deleted, not rejected (RFC-036 §6.9)
+//
+// A cycle measures its own scope (scope_assets = the snapshot's size): once
+// it has a scope snapshot (taken when it is activated), the finding metrics (mttr_hours, findings_opened,
+// findings_resolved, p_class_churn, validation_coverage, p0/p1_resolved) count
+// only findings on the snapshot's assets. A cycle without a snapshot keeps
+// counting the whole organization. scope_drift_size is new surface outside
+// any snapshot by definition, and the risk snapshot metrics are daily
+// organization totals; both stay organization-wide.
 type CTEMCycleMetricsRepository struct {
 	db *DB
 }
@@ -78,6 +86,15 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	tid := tenantID.String()
 	out := ctemcycle.CycleMetricSet{}
 
+	// scope narrows the finding metrics to the cycle's snapshot ($4 is the
+	// cycle id in each of those queries).
+	scope, err := r.scopeOf(ctx, cycleID)
+	if err != nil {
+		return nil, err
+	}
+	cid := cycleID.String()
+	out[ctemcycle.MetricScopeAssets] = float64(scope.assets)
+
 	// mttr_hours — mean hours from first detection (the earlier of
 	// first_detected_at and created_at) to resolution, for
 	// findings REMEDIATED within the window (vulnerability.RemediatedSQL: a
@@ -92,8 +109,8 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		 WHERE tenant_id = $1 AND NOT branch_only
 		   AND `+remediatedSQL+`
 		   AND resolved_at IS NOT NULL
-		   AND resolved_at >= $2 AND resolved_at < $3
-	`, tid, start, end).Scan(&mttr); err != nil {
+		   AND resolved_at >= $2 AND resolved_at < $3`+scope.asset("asset_id")+`
+	`, tid, start, end, cid).Scan(&mttr); err != nil {
 		return nil, fmt.Errorf("compute mttr_hours: %w", err)
 	}
 	if mttr.Valid {
@@ -104,8 +121,8 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	var opened int64
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM findings
-		 WHERE tenant_id = $1 AND NOT branch_only AND created_at >= $2 AND created_at < $3
-	`, tid, start, end).Scan(&opened); err != nil {
+		 WHERE tenant_id = $1 AND NOT branch_only AND created_at >= $2 AND created_at < $3`+scope.asset("asset_id")+`
+	`, tid, start, end, cid).Scan(&opened); err != nil {
 		return nil, fmt.Errorf("compute findings_opened: %w", err)
 	}
 	out[ctemcycle.MetricFindingsOpened] = float64(opened)
@@ -117,8 +134,8 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		 WHERE tenant_id = $1 AND NOT branch_only
 		   AND `+remediatedSQL+`
 		   AND resolved_at IS NOT NULL
-		   AND resolved_at >= $2 AND resolved_at < $3
-	`, tid, start, end).Scan(&resolved); err != nil {
+		   AND resolved_at >= $2 AND resolved_at < $3`+scope.asset("asset_id")+`
+	`, tid, start, end, cid).Scan(&resolved); err != nil {
 		return nil, fmt.Errorf("compute findings_resolved: %w", err)
 	}
 	out[ctemcycle.MetricFindingsResolved] = float64(resolved)
@@ -126,9 +143,9 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	// p_class_churn — count of priority-class transitions in the window.
 	var churn int64
 	if err := r.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM priority_class_audit_log
-		 WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3
-	`, tid, start, end).Scan(&churn); err != nil {
+		SELECT COUNT(*) FROM priority_class_audit_log pl
+		 WHERE pl.tenant_id = $1 AND pl.created_at >= $2 AND pl.created_at < $3`+scope.finding("pl.finding_id")+`
+	`, tid, start, end, cid).Scan(&churn); err != nil {
 		return nil, fmt.Errorf("compute p_class_churn: %w", err)
 	}
 	out[ctemcycle.MetricPClassChurn] = float64(churn)
@@ -150,8 +167,8 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		WHERE f.tenant_id = $1 AND NOT f.branch_only
 		  AND `+vulnerability.RemediatedSQL("f")+`
 		  AND f.resolved_at IS NOT NULL
-		  AND f.resolved_at >= $2 AND f.resolved_at < $3
-	`, tid, start, end).Scan(&totalClosed, &withEvidence); err != nil {
+		  AND f.resolved_at >= $2 AND f.resolved_at < $3`+scope.asset("f.asset_id")+`
+	`, tid, start, end, cid).Scan(&totalClosed, &withEvidence); err != nil {
 		return nil, fmt.Errorf("compute validation_coverage: %w", err)
 	}
 	if totalClosed > 0 {
@@ -187,8 +204,8 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		 WHERE tenant_id = $1 AND NOT branch_only
 		   AND `+remediatedSQL+`
 		   AND resolved_at IS NOT NULL
-		   AND resolved_at >= $2 AND resolved_at < $3
-	`, tid, start, end).Scan(&p0Resolved, &p1Resolved); err != nil {
+		   AND resolved_at >= $2 AND resolved_at < $3`+scope.asset("asset_id")+`
+	`, tid, start, end, cid).Scan(&p0Resolved, &p1Resolved); err != nil {
 		return nil, fmt.Errorf("compute p0/p1_resolved: %w", err)
 	}
 	out[ctemcycle.MetricP0Resolved] = float64(p0Resolved)
@@ -199,6 +216,47 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	}
 
 	return out, nil
+}
+
+// cycleScope is the "row is in the cycle's snapshot" predicate of the finding
+// metrics. Every query passes the cycle id as $4; without a snapshot the
+// predicate only references it, so the whole organization is counted.
+type cycleScope struct {
+	snapshot bool
+	assets   int64
+}
+
+// noSnapshotPred keeps $4 referenced (its type known) when nothing narrows.
+const noSnapshotPred = " AND $4::uuid IS NOT NULL"
+
+// asset narrows on an asset id column. col is a code constant, never input.
+func (c cycleScope) asset(col string) string {
+	if !c.snapshot {
+		return noSnapshotPred
+	}
+	return " AND " + col + " IN (SELECT s.asset_id FROM ctem_cycle_scope_snapshots s WHERE s.cycle_id = $4::uuid)"
+}
+
+// finding narrows through a finding id column, for rows that carry no asset
+// of their own (priority changes). The finding must be the tenant's ($1).
+func (c cycleScope) finding(col string) string {
+	if !c.snapshot {
+		return noSnapshotPred
+	}
+	return " AND EXISTS (SELECT 1 FROM findings sf WHERE sf.id = " + col +
+		" AND sf.tenant_id = $1" + c.asset("sf.asset_id") + ")"
+}
+
+// scopeOf counts the cycle's scope snapshot (the cycle is already known to
+// be the tenant's: window checked it).
+func (r *CTEMCycleMetricsRepository) scopeOf(ctx context.Context, cycleID shared.ID) (cycleScope, error) {
+	var n int64
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM ctem_cycle_scope_snapshots WHERE cycle_id = $1`,
+		cycleID.String()).Scan(&n); err != nil {
+		return cycleScope{}, fmt.Errorf("cycle snapshot count: %w", err)
+	}
+	return cycleScope{snapshot: n > 0, assets: n}, nil
 }
 
 // computeRiskSnapshotMetrics reads the tenant's daily risk_snapshots to

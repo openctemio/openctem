@@ -632,7 +632,7 @@
   "serverText.team.role.owner": "owner",
   "serverText.team.role_changed.body": "Your role has been changed from {old_role} to {new_role} in team \"{team}\".",
   "serverText.team.role_changed.title": "Your role in team \"{team}\" has been updated",
-  "serverText.threat.digest.body": "Since the last digest: {urgent} urgent, {review} to review, {listed} listed only, {resolved} resolved. {kev} are in the CISA KEV catalog.",
+  "serverText.threat.digest.body": "Since the last digest: {urgent} urgent, {review} to review, {listed} listed only, {resolved} closed ({fixed} fixed). {kev} are in the CISA KEV catalog.",
   "serverText.threat.digest.title": "Emerging threats: {urgent} urgent, {review} new to review",
   "serverText.threat.digest_baseline.body": "{count} actively exploited vulnerabilities affect your hosts today. From now on you are told only about new ones. Open the list to see them.",
   "serverText.threat.digest_baseline.title": "Emerging threats: {count} actively exploited vulnerabilities affect your hosts today",

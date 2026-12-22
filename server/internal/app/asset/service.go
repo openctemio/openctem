@@ -2582,32 +2582,6 @@ func (s *AssetService) UpdateRepositoryExtension(ctx context.Context, tenantID, 
 	return repoExt, nil
 }
 
-// RecordRepositoryScan records a scan completion for a repository.
-func (s *AssetService) RecordRepositoryScan(ctx context.Context, assetID string) error {
-	if s.repoExtRepo == nil {
-		return fmt.Errorf("%w: repository extension repository not configured", shared.ErrInternal)
-	}
-
-	parsedID, err := shared.IDFromString(assetID)
-	if err != nil {
-		return fmt.Errorf("%w: invalid id format", shared.ErrValidation)
-	}
-
-	repoExt, err := s.repoExtRepo.GetByAssetID(ctx, parsedID)
-	if err != nil {
-		return err
-	}
-
-	repoExt.RecordScan()
-
-	if err := s.repoExtRepo.Update(ctx, repoExt); err != nil {
-		return fmt.Errorf("failed to record repository scan: %w", err)
-	}
-
-	s.logger.Info("repository scan recorded", "assetID", assetID)
-	return nil
-}
-
 // findMatchingRepositoryAsset tries to find an existing asset that matches the repository.
 // This handles cases where a sensor created an asset before SCM sync.
 func (s *AssetService) findMatchingRepositoryAsset(ctx context.Context, tenantID shared.ID, input CreateRepositoryAssetInput) *assetdom.Asset {

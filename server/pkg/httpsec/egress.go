@@ -479,6 +479,9 @@ func (r *Routes) addProxy(p RouteProxy) error {
 		return fmt.Errorf("proxy name %q is used twice", p.ID)
 	}
 	u, err := ParseProxyURL(p.URL)
+	if errors.Is(err, ErrBlockedDestination) {
+		return fmt.Errorf("proxy %q: the address belongs to this server, or is a loopback, link-local or metadata address; use the proxy's address on your network", p.ID)
+	}
 	if err != nil {
 		return fmt.Errorf("proxy %q: %w", p.ID, err)
 	}
@@ -594,6 +597,17 @@ func (r *Routes) Views() []RouteView {
 		out = append(out, v)
 	}
 	return out
+}
+
+// ProxySendsPassword reports whether proxy id signs in with a non-empty
+// password (never the password itself).
+func (r *Routes) ProxySendsPassword(id string) bool {
+	p := r.proxies[id]
+	if p == nil || p.url.User == nil {
+		return false
+	}
+	pw, _ := p.url.User.Password()
+	return pw != ""
 }
 
 // ProxyAddresses lists the proxies as scheme://host:port (no credentials).

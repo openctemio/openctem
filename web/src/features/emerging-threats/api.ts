@@ -10,12 +10,13 @@ import type {
   EmergingThreatsSettings,
   ListFilters,
   NotAffectedReason,
+  ResponsePlan,
+  ResponseResult,
   TargetState,
 } from './types'
 
 export const EMERGING_THREATS_ENDPOINT = '/api/v1/emerging-threats'
 export const EMERGING_SETTINGS_ENDPOINT = '/api/v1/organization/settings/emerging-threats'
-const TASKS_ENDPOINT = '/api/v1/remediation/tasks'
 
 export const DEFAULT_PER_PAGE = 25
 
@@ -86,12 +87,24 @@ export function setAlertState(
   return post<EmergingThreatDetail>(`${detailUrl(id)}/state`, body)
 }
 
-/** A remediation task over the given findings (the API refuses findings already in a task). */
-export function createRemediationTask(
-  title: string,
-  findingIds: string[]
-): Promise<{ id: string }> {
-  return post<{ id: string }>(TASKS_ENDPOINT, { title, finding_ids: findingIds })
+export function responseUrl(id: string): string {
+  return `${detailUrl(id)}/response`
+}
+
+/** The plan of "Start response", read while the dialog is open. */
+export function useResponsePlan(id: string, open: boolean) {
+  return useSWR<ResponsePlan>(open ? responseUrl(id) : null, (url: string) => get(url), {
+    ...quietConfig,
+    revalidateIfStale: true,
+  })
+}
+
+/**
+ * Starts the response: a campaign with one task per owner, or one task.
+ * A second start answers the existing response (already_existed).
+ */
+export function startResponse(id: string, dueDate: string): Promise<ResponseResult> {
+  return post<ResponseResult>(responseUrl(id), dueDate ? { due_date: dueDate } : {})
 }
 
 /** The organization's emerging-threat policy (owners and admins). */

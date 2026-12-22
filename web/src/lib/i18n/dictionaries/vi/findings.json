@@ -1784,6 +1784,9 @@
   "findings.priorityReason.kevReachable": "Đã bị khai thác thực tế (CISA KEV) và tiếp cận được từ {count} điểm vào",
   "findings.priorityReason.lowLikelihood": "Khả năng xảy ra và tác động thấp",
   "findings.priorityReason.notReachable": "Kẻ tấn công không tiếp cận được",
+  "findings.priorityReason.raisedByControlPlane": "Mức quan trọng được nâng lên {criticality}: nó điều khiển {name}",
+  "findings.priorityReason.raisedByService": "Mức quan trọng được nâng lên {criticality} bởi dịch vụ {name}",
+  "findings.priorityReason.raisedByUnit": "Mức quan trọng được nâng lên {criticality} bởi bộ phận {name}",
   "findings.priorityReason.severityInternalOnly": "Mức {severity}; chỉ tiếp cận được từ mạng nội bộ, không từ Internet",
   "findings.priorityReason.severityNotReachable": "Mức {severity}, nhưng kẻ tấn công không tiếp cận được",
   "findings.priorityReason.severityOpportunistic": "Mức {severity}; khắc phục khi thuận tiện",
@@ -2574,6 +2577,7 @@
   "findings.ticketHolds.createAnyway": "Vẫn tạo",
   "findings.ticketHolds.createFailed": "Chưa gửi sang Jira. Lần thử gần nhất thất bại",
   "findings.ticketHolds.dailyCap": "Chưa gửi sang Jira. Đã đạt giới hạn hôm nay",
+  "findings.ticketHolds.waitingStatus": "Chưa gửi sang Jira. Sẽ gửi khi phát hiện ở trạng thái {status}",
   "findings.ticketLinks.cancel": "Hủy",
   "findings.ticketLinks.createNew": "Tạo phiếu mới",
   "findings.ticketLinks.deletedInJira": "{key} đã bị xóa trong Jira",
@@ -2949,5 +2953,9 @@
   "findings.whyItMatters.riskSignals": "Tín hiệu rủi ro",
   "findings.whyItMatters.setByRule": "Được đặt bởi quy tắc: {rule}",
   "findings.whyItMatters.setManually": "Đặt thủ công",
+  "findings.whyItMatters.source.crownJewel": "Tài sản trọng yếu",
+  "findings.whyItMatters.source.label": "Nâng bởi",
+  "findings.whyItMatters.source.service": "Dịch vụ {name}",
+  "findings.whyItMatters.source.unit": "Bộ phận {name}",
   "findings.whyItMatters.verifyOwnership": "Xác minh quyền sở hữu"
 }

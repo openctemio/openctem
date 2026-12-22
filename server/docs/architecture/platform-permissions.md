@@ -242,6 +242,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `PUT /api/v1/admin/settings/legal/` | `platform.settings.legal.write` |
 | `GET /api/v1/admin/settings/limits/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/limits/` | `platform.settings.limits.write` |
+| `GET /api/v1/admin/settings/outbound-connections/` | `platform.settings.read` |
+| `PUT /api/v1/admin/settings/outbound-connections/` | `platform.settings.network` |
+| `POST /api/v1/admin/settings/outbound-connections/test` | `platform.settings.network` |
 | `GET /api/v1/admin/settings/platform-sensor-proof/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/platform-sensor-proof/` | `platform.sensors.manage` |
 | `GET /api/v1/admin/settings/private-destinations/` | `platform.settings.read` |

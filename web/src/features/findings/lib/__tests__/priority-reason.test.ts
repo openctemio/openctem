@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { translate, type TranslateVars } from '@/lib/i18n'
 import { vi as viDict } from '@/lib/i18n/dictionaries/vi'
-import { priorityReasonText } from '../priority-reason'
+import { priorityReasonText, prioritySources } from '../priority-reason'
 
 const tVi = (key: string, fallback?: string, vars?: TranslateVars) =>
   translate(viDict, key, fallback, vars, 'vi')
@@ -26,6 +26,13 @@ const SERVER_REASONS = [
   'Reachable on internal networks only, not from the internet',
   'Not reachable from attacker perspective',
   'low severity — track and fix opportunistically',
+]
+
+// The notes EffectiveCriticality adds (server/pkg/domain/asset/business_criticality.go).
+const CRITICALITY_NOTES = [
+  "criticality raised to critical by business unit 'Payments'",
+  "criticality raised to high by business service 'Checkout'",
+  "criticality raised to critical: control plane of 'billing-db'",
 ]
 
 describe('priorityReasonText', () => {
@@ -60,5 +67,29 @@ describe('priorityReasonText', () => {
   it('is empty without a reason', () => {
     expect(priorityReasonText(undefined)).toBe('')
     expect(priorityReasonText('  ')).toBe('')
+  })
+
+  it('words the raised-criticality notes and keeps the names', () => {
+    for (const note of CRITICALITY_NOTES) {
+      expect(priorityReasonText(note, tVi), note).not.toMatch(/raised|findings\.priorityReason/)
+    }
+    expect(priorityReasonText(`high severity, reachable · ${CRITICALITY_NOTES[0]}`)).toBe(
+      'High severity, reachable. Criticality raised to Critical by the business unit Payments.'
+    )
+  })
+})
+
+describe('prioritySources', () => {
+  it('names the business unit or service that raised the criticality', () => {
+    expect(prioritySources(`high severity, reachable · ${CRITICALITY_NOTES[0]}`)).toEqual([
+      { kind: 'unit', name: 'Payments' },
+    ])
+    expect(prioritySources(CRITICALITY_NOTES[1])).toEqual([{ kind: 'service', name: 'Checkout' }])
+  })
+
+  it('names nothing for a control plane or a plain reason', () => {
+    expect(prioritySources(CRITICALITY_NOTES[2])).toEqual([])
+    expect(prioritySources('high severity, reachable')).toEqual([])
+    expect(prioritySources(undefined)).toEqual([])
   })
 })

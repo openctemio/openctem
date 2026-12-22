@@ -184,6 +184,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/findings/{id}/ticket-route":               "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	"POST /api/v1/findings/{id}/ticket-route/test":         "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	"GET /api/v1/pentest/groups/{group_id}/campaign-roles": "test: TestPentestCampaignGroupGrants_TenantIsolationAndLead",
+	"GET /api/v1/scan-runs/{id}/log":                       "test: TestCrossOrg_Matrix_RunsApprovalsWebhooks",
 	// Public SAML addresses: the path key selects one connection, its tenant
 	// comes from the stored row, and the organization's slug never resolves.
 	"GET /api/v1/integrations/edge-links/{id}":                           "test: TestEdgeLink_OtherTenantGetsNotFound",
@@ -211,6 +212,8 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/approvals/batches/{id}/self-approve":                   "test: TestGroupException_SoleOwnerSelfApprove_DB",
 	"POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject":      "test: TestGroupException_LeaveOutMember_DB",
 	"GET /api/v1/assets/{id}/web-paths/":                                 "test: TestWebPaths_TenantAndDataScope_DB",
+	"GET /api/v1/emerging-threats/{id}/response":                         "test: TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB",
+	"POST /api/v1/emerging-threats/{id}/response":                        "test: TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB",
 	"POST /api/v1/assets/{id}/owner-confirmation":                        "test: TestOwnerConfirmation_Answers",
 	"POST /api/v1/me/memberships/{id}/leave":                             "scope: the id only selects the caller's own membership (GetMembership with the token's user and that organization); any organization the caller is not a member of answers 404 and nothing is read or changed",
 }

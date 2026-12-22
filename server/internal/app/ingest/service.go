@@ -62,6 +62,8 @@ func normalizeDiscoverySource(s string) string {
 // This is the unified service that uses CTIS as the internal format.
 // Supported input formats: CTIS (native), SARIF (via SDK converter), Recon (via SDK converter).
 type Service struct {
+	// vaStore: network scanner evidence (va_evidence.go).
+	vaStore            VAEvidenceStore
 	assetProcessor     *AssetProcessor
 	findingProcessor   *FindingProcessor
 	componentProcessor *ComponentProcessor
@@ -525,7 +527,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	if binding.Kind == BindingEdge && !agt.ID.IsZero() {
 		return nil, shared.NewDomainError("FORBIDDEN", "an edge report is ingested by the platform, never by a sensor", shared.ErrForbidden)
 	}
-	if binding.Kind == BindingCommand && binding.Tool != "" &&
+	if (binding.Kind == BindingCommand || binding.Kind == BindingLate) && binding.Tool != "" &&
 		(report.Tool == nil || !tooldom.SameTool(binding.Tool, report.Tool.Name)) {
 		return nil, ErrToolNotPermitted
 	}
@@ -547,7 +549,9 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// An unsolicited report never auto-resolves when its mode is quarantine
 	// (owner decision Q6 (a)); in warn mode (saved, or the default for the
 	// tenant's own trusted sensors) it keeps the previous behavior.
-	unsolicitedMayResolve := binding.Kind != BindingEdge && (binding.Kind != BindingUnsolicited ||
+	// A late report (observations of a run that lost its lease) never
+	// resolves anything either.
+	unsolicitedMayResolve := binding.Kind != BindingEdge && binding.Kind != BindingLate && (binding.Kind != BindingUnsolicited ||
 		s.unsolicitedMode(ctx, agt, tenantID) == sensorresult.ModeWarn)
 	// Output-type binding (research/27 G12): a command-bound report may
 	// carry only the asset types its tool produces or takes.

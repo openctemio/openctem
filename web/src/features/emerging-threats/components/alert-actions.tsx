@@ -1,39 +1,26 @@
 'use client'
 
-/** Triage actions and "create remediation task" of one alert. */
+/** Triage actions and "Start response" of one alert. */
 
 import { useMemo, useState } from 'react'
-import { ListChecks, Loader2, MoreHorizontal, Radar, type LucideIcon } from 'lucide-react'
+import { ListChecks, MoreHorizontal, Radar, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
-import Link from '@/components/link'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Can, Permission, useHasPermission } from '@/lib/permissions'
 import { LazyScanAssetsDialog } from '@/features/scans/components/lazy-dialogs'
 import type { ScanCandidate } from '@/features/scans/components/scan-assets-dialog'
-import { createRemediationTask, setAlertState, useRevalidateEmergingThreats } from '../api'
+import { setAlertState, useRevalidateEmergingThreats } from '../api'
 import {
-  MAX_TASK_TITLE_LENGTH,
   splitTaskable,
-  taskTitle,
   type EmergingThreatDetail,
   type NotAffectedReason,
   type TargetState,
 } from '../types'
 import { NotAffectedDialog } from './not-affected-dialog'
+import { ResponseDialog } from './response-dialog'
 
 /** One action on an alert, drawn as a button or a menu entry. */
 export interface AlertAction {
@@ -47,8 +34,7 @@ export interface AlertAction {
 
 /**
  * The one main action: the next step for the alert's state and what it
- * recommends. An open alert with findings to plan gets "Create remediation
- * task", or "Scan affected assets" first when the version is not certain
+ * recommends. An open alert with findings to plan gets "Start response", or "Scan affected assets" first when the version is not certain
  * (the recommendation is to confirm); a new alert with nothing to plan is
  * acknowledged, an acknowledged one marked remediating, and a remediating
  * one scanned again to check the fix. A closed alert has none: Reopen is in
@@ -86,7 +72,7 @@ export function useAlertActions(alert: EmergingThreatDetail) {
   const [busy, setBusy] = useState(false)
   const [naOpen, setNaOpen] = useState(false)
   const [taskOpen, setTaskOpen] = useState(false)
-  // A new key per opening: the dialog starts again from the alert's title.
+  // A new key per opening: the dialog starts again from the plan.
   const [taskKey, setTaskKey] = useState(0)
   const [scanOpen, setScanOpen] = useState(false)
   const { eligible } = useMemo(() => splitTaskable(alert.assets), [alert.assets])
@@ -150,7 +136,7 @@ export function useAlertActions(alert: EmergingThreatDetail) {
   if (canTask)
     all.push({
       id: 'task',
-      label: t('emergingThreats.task.create'),
+      label: t('emergingThreats.response.start'),
       icon: ListChecks,
       run: () => {
         setTaskKey((k) => k + 1)
@@ -173,7 +159,7 @@ export function useAlertActions(alert: EmergingThreatDetail) {
   const dialogs = (
     <>
       {canTask && (
-        <CreateTaskDialog key={taskKey} alert={alert} open={taskOpen} onOpenChange={setTaskOpen} />
+        <ResponseDialog key={taskKey} alert={alert} open={taskOpen} onOpenChange={setTaskOpen} />
       )}
       {canScan && (
         <LazyScanAssetsDialog
@@ -268,105 +254,6 @@ export function OutOfScopeHint({ alert }: { alert: EmergingThreatDetail }) {
     <Can permission={Permission.FindingsTriage}>
       <p className="text-xs text-muted-foreground">{t('emergingThreats.actions.outOfScopeHint')}</p>
     </Can>
-  )
-}
-
-function CreateTaskDialog({
-  alert,
-  open,
-  onOpenChange: setOpen,
-}: {
-  alert: EmergingThreatDetail
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const { t } = useTranslation()
-  const revalidate = useRevalidateEmergingThreats()
-  const { eligible, alreadyInTask } = useMemo(() => splitTaskable(alert.assets), [alert.assets])
-  const [title, setTitle] = useState(() => taskTitle(alert.vuln_id, alert.title))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [createdId, setCreatedId] = useState<string | null>(null)
-
-  const submit = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const task = await createRemediationTask(
-        title.trim(),
-        eligible.map((a) => a.finding_id)
-      )
-      setCreatedId(task.id)
-      await revalidate()
-    } catch (err) {
-      // 409: a finding joined another task since the page loaded.
-      setError(getErrorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="md">
-          <DialogHeader>
-            <DialogTitle>{t('emergingThreats.task.title')}</DialogTitle>
-            <DialogDescription>
-              {t('emergingThreats.task.description', undefined, { n: eligible.length })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-3">
-            {createdId ? (
-              <p className="text-sm">
-                {t('emergingThreats.task.created')}{' '}
-                <Link href={`/remediation/tasks/${createdId}`} className="underline">
-                  {t('emergingThreats.task.open')}
-                </Link>
-              </p>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <Label htmlFor="et-task-title">{t('emergingThreats.task.titleLabel')}</Label>
-                  <Input
-                    id="et-task-title"
-                    value={title}
-                    maxLength={MAX_TASK_TITLE_LENGTH}
-                    onChange={(e) => setTitle(e.target.value)}
-                  />
-                </div>
-                {alreadyInTask.length > 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    {t('emergingThreats.task.alreadyInTask', undefined, {
-                      n: alreadyInTask.length,
-                    })}
-                  </p>
-                )}
-                {error && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {error}
-                  </p>
-                )}
-              </>
-            )}
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              {createdId ? t('emergingThreats.actions.close') : t('emergingThreats.actions.cancel')}
-            </Button>
-            {!createdId && (
-              <Button
-                disabled={busy || !title.trim() || eligible.length === 0}
-                onClick={() => void submit()}
-              >
-                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                {t('emergingThreats.task.confirm', undefined, { n: eligible.length })}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
   )
 }
 

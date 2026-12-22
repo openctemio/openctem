@@ -1,6 +1,6 @@
 {
   "businessContext.keyNumbers": "Số liệu chính",
-  "businessContext.lower.help": "Hạ mức có thể hạ ưu tiên các phát hiện trên tài sản của nó. Lý do được ghi vào nhật ký kiểm toán.",
+  "businessContext.lower.help": "Hạ mức có thể hạ ưu tiên các phát hiện của nó; hãy nêu lý do.",
   "businessContext.lower.locked": "Chỉ chủ sở hữu, quản trị viên hoặc trưởng chương trình được đổi mức quan trọng, đơn vị cha hoặc tài sản.",
   "businessContext.lower.reason": "Vì sao hạ mức? *",
   "businessContext.lower.reasonRequired": "Hãy nêu lý do hạ mức.",
@@ -54,6 +54,7 @@
   "businessContext.services.metric.total": "Dịch vụ",
   "businessContext.services.new": "Thêm dịch vụ",
   "businessContext.services.noAvailabilityTitle": "Chưa đặt mục tiêu khả dụng",
+  "businessContext.services.search.aria": "Tìm dịch vụ kinh doanh",
   "businessContext.services.search.placeholder": "Tìm dịch vụ…",
   "businessContext.services.sheet.meta": "Các tài sản mà dịch vụ này chạy trên đó. Chu kỳ có phạm vi là dịch vụ sẽ bao gồm chúng.",
   "businessContext.services.title": "Dịch vụ kinh doanh",

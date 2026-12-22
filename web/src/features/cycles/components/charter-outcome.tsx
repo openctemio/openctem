@@ -9,17 +9,23 @@ import { MetricStrip } from '@/features/shared'
 import { cn } from '@/lib/utils'
 
 import type { CharterEvaluation } from '../types'
-import { OUTCOME_HEALTH, describeCriterion, outcomeLabel } from '../charter-outcome'
+import {
+  OUTCOME_HEALTH,
+  describeCriterion,
+  measuredOnCycleScope,
+  outcomeLabel,
+} from '../charter-outcome'
 
 /**
  * CharterOutcome shows how a closed cycle did against its charter: the
  * completion rate and counts as one MetricStrip, then each success criterion
  * with its verdict and the measured value (or why it could not be measured).
  *
- * The criteria are measured on the whole organization, whatever the cycle froze
- * into its scope. The outcome always says so, and warns when the cycle's scope
- * is narrower (`scopeNarrower`), because the figures then count assets the
- * cycle never covered.
+ * The outcome says what the criteria were measured on: the assets of the
+ * cycle's scope, or, for an evaluation stored before cycles measured their own
+ * scope, the whole organization. Only then does it warn when the cycle's scope
+ * is narrower (`scopeNarrower`), because those figures count assets the cycle
+ * never covered.
  */
 export function CharterOutcome({
   evaluation,
@@ -34,6 +40,7 @@ export function CharterOutcome({
   const unmet = evaluation.unmet ?? 0
   const notMeasurable = evaluation.not_measurable ?? 0
   const rate = evaluation.completion_rate
+  const onCycle = measuredOnCycleScope(evaluation)
 
   return (
     // A plain section, not a Card: MetricStrip draws its own frame and the
@@ -50,10 +57,12 @@ export function CharterOutcome({
           )}
         </p>
         <p className="text-sm font-medium" data-testid="outcome-measured-on">
-          {t('scoping.outcome.measuredOn', 'Measured on the whole organization')}
+          {onCycle
+            ? t('scoping.outcome.measuredOnCycle', 'Measured on the assets of this cycle')
+            : t('scoping.outcome.measuredOn', 'Measured on the whole organization')}
         </p>
       </div>
-      {scopeNarrower && (
+      {scopeNarrower && !onCycle && (
         <Alert data-testid="outcome-scope-warning">
           <TriangleAlert aria-hidden />
           <AlertTitle>
