@@ -103,7 +103,7 @@ type BaselineReader interface {
 
 // ReportIngester applies a run's report (internal/app/ingest).
 type ReportIngester interface {
-	IngestForCIRun(ctx context.Context, tenantID, runID shared.ID, repository string, report *ctis.Report) (*ingest.Output, error)
+	IngestForCIRun(ctx context.Context, tenantID, runID shared.ID, repository string, report *ctis.Report, addPackagesOnly bool) (*ingest.Output, error)
 }
 
 // BusinessUnits checks that a business unit belongs to the tenant.
@@ -1227,13 +1227,13 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	if err := ScopeReport(report, run); err != nil {
 		return nil, err
 	}
-	kept := withholdInventory(report, run)
+	kept, addOnly := withholdInventory(report, run, s.defaultBranchUnconfirmed(ctx, run))
 	if claimedFull && s.protectedPushRun(ctx, run) {
 		// A whole-repository scan of a protected branch is trusted for
 		// that branch only: it may mark that branch's occurrences fixed.
 		report.Metadata.CoverageType = ctis.CoverageFull
 	}
-	out, err := s.ingester.IngestForCIRun(ctx, run.TenantID, run.ID, run.Repository, report)
+	out, err := s.ingester.IngestForCIRun(ctx, run.TenantID, run.ID, run.Repository, report, addOnly)
 	if err != nil {
 		return nil, err
 	}

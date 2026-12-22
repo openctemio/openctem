@@ -72,6 +72,12 @@ keep the package they name, and the upload's result lists the packages
 report says about the repository itself (technologies, services) is left out
 too: it is software inventory by another name.
 
+Until somebody names the default branch (nothing is stored on the repository;
+the connection's own `default_branch` is only a guess), a run of any other
+branch adds and refreshes packages and removes none, so the list of a
+repository whose default is not `main` does not stand still. Pull and merge
+requests, fork events and tags still write nothing.
+
 A sensor's report follows the same rule for a repository asset
 (`ingest/inventory_branch.go`). The branch it names is compared with the
 default branch stored for the repository:

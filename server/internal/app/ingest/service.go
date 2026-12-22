@@ -740,7 +740,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// Step 2: Process dependencies/components (SBOM)
 	if s.compRepo != nil && s.componentProcessor != nil && len(report.Dependencies) > 0 {
 		if err := s.componentProcessor.ProcessBatch(ctx, tenantID, report, assetMap,
-			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), inventory, output); err != nil {
+			PackageChannel(!agt.ID.IsZero() && binding.Kind != BindingCIRun, string(report.Metadata.Channel)), packageRules{modes: inventory, addOnly: opts.AddPackagesOnly}, output); err != nil {
 			s.logger.Error("failed to process components batch", "error", err)
 			// Continue with partial results
 		}

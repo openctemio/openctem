@@ -162,7 +162,7 @@ func (p *ComponentProcessor) ProcessBatch(
 	report *ctis.Report,
 	assetMap map[string]shared.ID,
 	channel string,
-	inventory map[shared.ID]inventoryMode,
+	rules packageRules,
 	output *Output,
 ) error {
 	if len(report.Dependencies) == 0 || p.writer == nil {
@@ -188,7 +188,7 @@ func (p *ComponentProcessor) ProcessBatch(
 	replace, partial := software.SnapshotMode(channel)
 	var changed []shared.ID
 	for _, assetID := range order {
-		mode := inventory[assetID]
+		mode := rules.mode(assetID)
 		if mode == inventoryKeep {
 			output.PackagesNotRecorded += len(byAsset[assetID])
 			continue

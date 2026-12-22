@@ -32,6 +32,21 @@ const (
 	inventoryKeep
 )
 
+// packageRules is what a report may do to the package lists of its assets.
+type packageRules struct {
+	// modes are per repository asset; an asset without one is replaced.
+	modes map[shared.ID]inventoryMode
+	// addOnly: no list loses a package (Options.AddPackagesOnly).
+	addOnly bool
+}
+
+func (r packageRules) mode(assetID shared.ID) inventoryMode {
+	if m := r.modes[assetID]; m != inventoryReplace || !r.addOnly {
+		return m
+	}
+	return inventoryAdd
+}
+
 const (
 	packagesOtherBranchNote    = "Packages were not recorded: the repository's package list follows its default branch, and this report is of another branch."
 	packagesUnknownDefaultNote = "No package was removed from the repository's list: its default branch is not known."

@@ -121,6 +121,9 @@ type Options struct {
 	// report counts once, as one scan, when it completes (it may arrive in
 	// many segments).
 	DeferSensorStats bool
+	// AddPackagesOnly: the report's packages are added to the package lists
+	// of its assets and refreshed; none is removed.
+	AddPackagesOnly bool
 	// Binding is the authority behind the report (RFC-040 §5.3). The zero
 	// value is an unsolicited sensor report: it never changes an existing
 	// asset and never reopens a finding a person resolved.
