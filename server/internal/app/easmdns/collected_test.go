@@ -122,10 +122,13 @@ func TestCollectedAnswersJudgeTheSame(t *testing.T) {
 	})
 	// The zones the contract records for every implementation.
 	for _, z := range zones.All() {
+		// Not in this table: a zone whose resolver stops answering. Its
+		// collection is cut, and concludes less than a live check on purpose
+		// (TestCutCollectionConcludesNothing).
+		if len(z.Incomplete) > 0 {
+			continue
+		}
 		t.Run("recorded "+z.Name, func(t *testing.T) {
-			if len(z.Incomplete) > 0 {
-				t.Skip("a cut collection concludes less than a live check: TestCutCollectionConcludesNothing")
-			}
 			read, live := collectOver(t, &zones.Asker{Zone: z}, z.Input), liveZone{&zones.Asker{Zone: z}}
 			if slices.Contains(z.Input.Sets, dnsposture.SetDelegation) {
 				for _, n := range z.Input.Names {
