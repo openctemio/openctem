@@ -1,6 +1,6 @@
 ### Added: a scan can choose its targets by tag or filter
 
-- A scan takes a rule, `asset_selection` on `POST /api/v1/scans` and `PUT /api/v1/scans/{id}`: for example every asset tagged `env:prod` except `decommissioned`. The rule is stored, not today's matches, so each run scans what matches then. No asset group is needed. The API has it now; the scan form follows.
+- A scan takes a rule, `asset_selection` on `POST /api/v1/scans` and `PUT /api/v1/scans/{id}`: for example every asset tagged `env:prod` except `decommissioned`. The rule is stored, not today's matches, so each run scans what matches then. No asset group is needed. In the scan form it is "By tag or filter" on the Targets step: it shows how many assets match while you write the rule.
 - A run sees what the scan's owner can see. Someone who starts it with less access sends fewer assets and learns only how many were left out. Exclusions, scope, ownership and scan zones apply to every match as before.
 - A run without a match is refused with `SELECTION_NO_MATCH` when the scan has no other target; the scan says since when it matches nothing. More than 20,000 matches are never scanned in part.
 - Only the scan's owner, or someone who sees the whole organization, edits a scan with a rule. A scan approval covers the rule and its owner.
