@@ -156,9 +156,7 @@ describe('/exposure-chains', () => {
   it('limits "no chain" to what the reader may see and the relationships known', () => {
     read({ hasRelationshipData: true }, [])
     render(<ExposureChainsPage />)
-    expect(
-      screen.getByText(/Among the assets you can see and the relationships known so far/)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/No known path to .* among assets you can see/)).toBeInTheDocument()
   })
 
   it('shows entry points and targets once, without a second figure for the chains', () => {

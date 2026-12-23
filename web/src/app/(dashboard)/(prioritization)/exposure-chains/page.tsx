@@ -431,7 +431,7 @@ export default function ExposureChainsPage() {
                       title={t('prioritization.exposureChains.emptyTitle', 'No exposure chains')}
                       description={t(
                         'prioritization.exposureChains.emptyDescription',
-                        'Among the assets you can see and the relationships known so far, no internet-facing asset leads to one with a critical or known exploited finding.'
+                        'No known path to a critical or known exploited finding among assets you can see.'
                       )}
                     />
                   )
