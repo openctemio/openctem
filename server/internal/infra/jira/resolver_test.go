@@ -218,3 +218,28 @@ func TestTestTicketingConnection_ChecksLoginThenProjectRights(t *testing.T) {
 		t.Fatalf("no project: %+v err=%v", res, err)
 	}
 }
+
+// A connection that waits for Jira is told apart from one that does not work,
+// and a working one is used before it.
+func TestResolve_WaitingConnection(t *testing.T) {
+	creds := `{"email":"a@b.com","api_token":"tok"}`
+	next := time.Now().Add(time.Minute)
+	waits := newJiraIntegration(t, integration.StatusPending, "https://a.atlassian.net", creds, nil)
+	waits.SetNextSyncAt(&next)
+	refused := newJiraIntegration(t, integration.StatusError, "https://b.atlassian.net", creds, nil)
+	works := newJiraIntegration(t, integration.StatusConnected, "https://c.atlassian.net", creds, nil)
+	resolve := func(list ...*integration.Integration) error {
+		_, err := newResolver(&stubIntegrationRepo{byProvider: list}).Resolve(context.Background(), shared.NewID())
+		return err
+	}
+	var w *appjira.ConnectionWaitingError
+	if err := resolve(refused, waits); !errors.As(err, &w) || w.IntegrationID != waits.ID() {
+		t.Fatalf("waiting: %v", err)
+	}
+	if err := resolve(waits, works); err != nil {
+		t.Fatalf("a working connection was not used: %v", err)
+	}
+	if err := resolve(refused); errors.As(err, &w) || !errors.Is(err, appjira.ErrNoTicketingIntegration) {
+		t.Fatalf("refused: %v", err)
+	}
+}

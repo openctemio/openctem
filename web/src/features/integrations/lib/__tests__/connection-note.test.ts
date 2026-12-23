@@ -96,6 +96,25 @@ describe('connectionNote', () => {
     })
   })
 
+  it('says that Jira did not answer yet, and that a refused token stopped', () => {
+    for (const code of [
+      'INTEGRATION_UNREACHABLE',
+      'INTEGRATION_UPSTREAM_ERROR',
+      'INTEGRATION_RATE_LIMITED',
+    ]) {
+      const row = { status: 'pending', status_code: code }
+      expect(connectionNote(row, translator('en'), 'en')).toEqual({
+        text: 'Not checked yet, Jira did not answer. It is tried again.',
+        tone: 'warning',
+      })
+    }
+    const refused = { status: 'error', status_code: 'INTEGRATION_AUTH_FAILED' }
+    expect(connectionNote(refused, translator('en'), 'en')?.text).toBe(
+      en['errors.INTEGRATION_AUTH_FAILED']
+    )
+    expect(connectionNote({ status: 'pending' }, translator('en'), 'en')).toBeNull()
+  })
+
   it('ignores an unknown right and shows no warning when none is known', () => {
     const row = {
       status: 'connected',
