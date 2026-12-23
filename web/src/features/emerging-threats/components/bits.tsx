@@ -189,7 +189,7 @@ export function explainedParts(
  * version is confirmed) or only a share of them (the match is not certain),
  * and how the points become the score.
  */
-function etsSentence(t: ReturnType<typeof useTranslation>['t'], b: EtsBreakdown): string {
+function etsSentence(t: ReturnType<typeof useTranslation>['t'], b: EtsBreakdown): string | null {
   const sum = etsPoints(b)
   if (b.confidence < 1) {
     return t('emergingThreats.breakdown.scaled', undefined, {
@@ -199,16 +199,14 @@ function etsSentence(t: ReturnType<typeof useTranslation>['t'], b: EtsBreakdown)
       total: b.total,
     })
   }
-  return sum > 100
-    ? t('emergingThreats.breakdown.capped', undefined, { sum })
-    : t('emergingThreats.breakdown.full', undefined, { sum, total: b.total })
+  return sum > 100 ? t('emergingThreats.breakdown.capped') : null
 }
 
 /**
  * Why the score is what it is, using the width it has: one row per part
  * (label, a bar of its points against the most it can give, the points),
- * then the confidence multiplier and the total on one closing line, and a
- * sentence saying how the points become the score. Parts that do not give
+ * then the total on a closing line. The confidence multiplier and the sentence
+ * that explains it show only when it lowers the score. Parts that do not give
  * the score (never recorded) are not shown: a note says so instead.
  */
 export function EtsBreakdownBars({
@@ -227,6 +225,7 @@ export function EtsBreakdownBars({
       </p>
     )
   }
+  const sentence = etsSentence(t, breakdown)
   return (
     <div className="space-y-2" data-slot="ets-breakdown">
       {/* A bar chart, not a key-value list: each row is a labelled meter
@@ -257,22 +256,28 @@ export function EtsBreakdownBars({
         })}
       </ul>
       <p className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t pt-2 text-sm">
-        <span className="flex items-baseline gap-2">
-          <span className="text-muted-foreground">{t('emergingThreats.breakdown.confidence')}</span>
-          <span className="tabular-nums">
-            {t('emergingThreats.breakdown.multiplier', undefined, {
-              value: Number(breakdown.confidence.toFixed(2)),
-            })}
+        {breakdown.confidence < 1 && (
+          <span className="flex items-baseline gap-2">
+            <span className="text-muted-foreground">
+              {t('emergingThreats.breakdown.confidence')}
+            </span>
+            <span className="tabular-nums">
+              {t('emergingThreats.breakdown.multiplier', undefined, {
+                value: Number(breakdown.confidence.toFixed(2)),
+              })}
+            </span>
           </span>
-        </span>
-        <span className="flex items-baseline gap-2">
+        )}
+        <span className="ms-auto flex items-baseline gap-2">
           <span className="font-medium">{t('emergingThreats.breakdown.total')}</span>
           <span className="font-semibold tabular-nums">{breakdown.total}</span>
         </span>
       </p>
-      <p className="text-meta text-muted-foreground" data-slot="ets-sentence">
-        {etsSentence(t, breakdown)}
-      </p>
+      {sentence && (
+        <p className="text-meta text-muted-foreground" data-slot="ets-sentence">
+          {sentence}
+        </p>
+      )}
     </div>
   )
 }
@@ -355,10 +360,15 @@ export function ScoreCell({
   )
 }
 
+/** An EPSS score as a whole percent; under one percent says so, never "0%". */
+export function epssPercent(epss: number): string {
+  return epss < 0.01 ? '<1%' : formatEpssScore(epss, 0)
+}
+
 /**
  * KEV, ransomware and EPSS of a vulnerability (research/463 D5). Known
  * exploited outranks a probability: with KEV the EPSS figure moves to the
- * tooltip; without it the figure shows as "Exploit chance N%".
+ * tooltip; without it the figure shows as "EPSS N%" and the tooltip explains it.
  */
 export function ExploitBadges({
   inKev,
@@ -370,7 +380,7 @@ export function ExploitBadges({
   epss: number | null
 }) {
   const { t } = useTranslation()
-  const epssText = epss != null ? formatEpssScore(epss, 1) : null
+  const epssText = epss == null ? null : epssPercent(epss)
   const hint = [
     inKev ? t('emergingThreats.exploit.kevHint') : null,
     epssText ? t('emergingThreats.exploit.epssHint', undefined, { value: epssText }) : null,
@@ -452,9 +462,11 @@ export function AffectedCell({
     internet,
     critical,
   })
-  // The strongest tier in words; two weaker ones share one short figure, so the
-  // cell stays on one line in a full table.
-  const [first, ...weaker] = hostTierParts(t, { confirmed, likely, possible })
+  // The surest hosts in words and the others as one figure: the cell stays on
+  // one line in a full table.
+  const tiers = HOST_TIERS.filter((k) => ({ confirmed, likely, possible })[k] > 0)
+  const first = tiers[0]
+  const rest = { confirmed: likely + possible, likely: possible, possible: 0 }[first ?? 'possible']
   return (
     <span
       className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm tabular-nums"
@@ -465,37 +477,27 @@ export function AffectedCell({
       {first && (
         <span
           aria-hidden
-          data-tier={first.tier}
+          data-tier={first}
           className={
-            first.tier === 'confirmed'
+            first === 'confirmed'
               ? 'whitespace-nowrap font-medium'
               : 'whitespace-nowrap text-muted-foreground'
           }
         >
-          {first.text}
+          {t(`emergingThreats.affected.short.${first}`, undefined, {
+            n: { confirmed, likely, possible }[first],
+          })}
         </span>
       )}
-      {weaker.length > 0 && (
-        <span
-          aria-hidden
-          data-tier={weaker.length === 1 ? weaker[0].tier : undefined}
-          className="whitespace-nowrap text-muted-foreground"
-        >
-          {weaker.length === 1
-            ? weaker[0].text
-            : t('emergingThreats.affected.more.unsure', undefined, { n: likely + possible })}
+      {rest > 0 && (
+        <span aria-hidden data-tier="rest" className="whitespace-nowrap text-muted-foreground">
+          {t('emergingThreats.affected.more.unsure', undefined, { n: rest })}
         </span>
       )}
-      {internet > 0 && (
-        <span aria-hidden className="inline-flex items-center gap-1">
-          <Globe className="size-3.5 text-muted-foreground" />
-          {internet}
-        </span>
-      )}
-      {critical > 0 && (
-        <span aria-hidden className="inline-flex items-center gap-1">
-          <Crown className="size-3.5 text-muted-foreground" />
-          {critical}
+      {(internet > 0 || critical > 0) && (
+        <span aria-hidden className="inline-flex items-center gap-1.5 text-muted-foreground">
+          {internet > 0 && <Globe className="size-3.5" />}
+          {critical > 0 && <Crown className="size-3.5" />}
         </span>
       )}
     </span>

@@ -17,7 +17,7 @@ const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900 },
 ] as const
 
-const widget = (id: string, metric: string, time: Record<string, string> = {}) => ({
+const widget = (id: string, metric: string, type: string) => ({
   widget_type: 'metric',
   x: 0,
   y: 0,
@@ -26,17 +26,18 @@ const widget = (id: string, metric: string, time: Record<string, string> = {}) =
   config: {
     v: 2,
     id,
-    data: { kind: 'metric', metric, filter: {}, time },
-    viz: { type: 'bar', options: {} },
+    data: { kind: 'metric', metric, filter: {}, time: {} },
+    viz: { type, options: {} },
   },
 })
 
 async function api(page: Page, method: 'GET' | 'POST' | 'DELETE', url: string, data?: unknown) {
   return page.evaluate(
     async ({ method, url, data }) => {
+      const csrf = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/)?.[1] ?? ''
       const r = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(csrf) },
         body: data === undefined ? undefined : JSON.stringify(data),
       })
       return { status: r.status, body: await r.text() }
@@ -59,9 +60,12 @@ for (const vp of VIEWPORTS) {
         const created = await api(page, 'POST', '/api/v1/me/dashboards', {
           name: `e2e-intel-${Math.random().toString(36).slice(2, 8)}`,
           columns: 2,
-          layout: [widget('w_i1', 'intel.emerging_threats'), widget('w_i2', 'intel.kev_open')],
+          layout: [
+            widget('w_i1', 'intel.emerging_threats', 'bar'),
+            widget('w_i2', 'intel.kev_open', 'stat'),
+          ],
         })
-        test.skip(created.status >= 300, 'dashboard could not be created')
+        expect(created.status, created.body).toBeLessThan(300)
         const id = (JSON.parse(created.body) as { id: string }).id
         try {
           await page.evaluate((ref) => {

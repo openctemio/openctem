@@ -18,7 +18,6 @@ import { PageHeader } from '@/features/shared/components/page-header'
 import { FeedDataAsOf } from '@/features/threat-intel/components/feed-freshness-banner'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { Main, useBreadcrumbTitle } from '@/components/layout'
-import { formatEpssScore } from '@/lib/epss'
 import { useEmergingThreat } from '../api'
 import type { EmergingThreatDetail } from '../types'
 import { AffectedAssets } from './affected-assets'
@@ -26,6 +25,7 @@ import { AlertActions, OutOfScopeHint, TaskCoverageNote } from './alert-actions'
 import {
   EtsBreakdownBars,
   EtsCell,
+  epssPercent,
   KnownSince,
   LevelBadge,
   StateBadge,
@@ -77,7 +77,7 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
         description={
           <span className="flex flex-col gap-2">
             <span className="flex flex-wrap items-center gap-2">
-              {alert.title && <span>{alert.title}</span>}
+              <ThreatSubject alert={alert} />
               <FeedDataAsOf className="text-muted-foreground" />
             </span>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -121,6 +121,9 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
       <OutOfScopeHint alert={alert} />
       <TaskCoverageNote alert={alert} />
 
+      {/* Which hosts and what to do comes first; why it is urgent, after. */}
+      <AffectedAssets groups={alert.asset_groups ?? []} vulnId={alert.vuln_id} />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <ScoreCard alert={alert} />
         <ExploitCard alert={alert} />
@@ -139,8 +142,21 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
 
       {/* No events: no card that only says so. */}
       {alert.timeline.length > 0 && <Timeline alert={alert} />}
-      <AffectedAssets groups={alert.asset_groups ?? []} />
     </>
+  )
+}
+
+/** What the threat is about: the product, or an advisory's own title. */
+function ThreatSubject({ alert }: { alert: EmergingThreatDetail }) {
+  const { t } = useTranslation()
+  if (!alert.title.startsWith(alert.vuln_id)) return alert.title ? <span>{alert.title}</span> : null
+  if (!alert.product) return null
+  const more = alert.product_count - 1
+  return (
+    <span>
+      {alert.product}
+      {more > 0 && ` ${t('emergingThreats.threat.moreProducts', undefined, { n: more })}`}
+    </span>
   )
 }
 
@@ -180,7 +196,7 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
     ],
     [
       t('emergingThreats.detail.epss'),
-      alert.epss != null ? formatEpssScore(alert.epss, 1) : t('emergingThreats.detail.unknown'),
+      alert.epss != null ? epssPercent(alert.epss) : t('emergingThreats.detail.unknown'),
     ],
     [
       t('emergingThreats.detail.severity'),

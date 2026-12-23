@@ -151,12 +151,12 @@ describe('EmergingThreatsList', () => {
     expect(screen.getByRole('columnheader', { name: 'Priority' })).toBeInTheDocument()
   })
 
-  it('exploit: KEV hides the EPSS figure; without KEV it reads "Exploit chance"', async () => {
+  it('exploit: KEV hides the EPSS figure; without KEV it reads "EPSS" in whole percent', async () => {
     renderList()
     await screen.findByText('CVE-2026-1000')
     expect(screen.getAllByText('Exploited').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Exploit chance 50.0%')).not.toBeInTheDocument()
-    expect(screen.getByText('Exploit chance 0.6%')).toBeInTheDocument()
+    expect(screen.queryByText('EPSS 50%')).not.toBeInTheDocument()
+    expect(screen.getByText('EPSS <1%')).toBeInTheDocument()
   })
 
   it('the affected column says the surest hosts in words and the rest as one figure', async () => {
@@ -165,9 +165,9 @@ describe('EmergingThreatsList', () => {
     const cells = document.querySelectorAll('[data-slot="affected-cell"]')
     expect(cells).toHaveLength(2)
     // 3 confirmed, 1 likely, 2 possible, 1 internet-facing, 1 crown jewel.
-    expect(cells[0].textContent).toBe('3 hosts confirmed+3 not certain11')
+    expect(cells[0].textContent).toBe('3 confirmed+3 not certain')
     // The second row: 0 confirmed, 4 possible, nothing else.
-    expect(cells[1].textContent).toBe('4 hosts possibly affected')
+    expect(cells[1].textContent).toBe('4 version unknown')
     const label = cells[1].getAttribute('aria-label') ?? ''
     expect(label).toContain('Affected hosts: 0 confirmed, 0 likely, 4 possibly affected')
     expect(label).not.toMatch(/assets/i)
@@ -267,6 +267,24 @@ describe('EmergingThreatsList', () => {
     renderList()
     expect(await screen.findByText('No threats match these filters')).toBeInTheDocument()
     expect(screen.queryByText('No open threat affects you')).toBeNull()
+  })
+
+  it('every tab has the same columns, whatever its rows hold', async () => {
+    renderList()
+    await screen.findByText('CVE-2026-1000')
+    const heads = () =>
+      screen
+        .getAllByRole('columnheader')
+        .map((el) => el.textContent)
+        .filter(Boolean)
+    const affected = heads()
+    expect(affected).toEqual(
+      expect.arrayContaining(['Priority', 'Exploit', 'Hosts', 'State', 'Known since'])
+    )
+    expect(affected).not.toContain('Score')
+    await userEvent.click(screen.getByRole('tab', { name: /Can't tell/ }))
+    await waitFor(() => expect(window.location.search).toBe('?view=unsure'))
+    expect(heads()).toEqual(affected)
   })
 
   it('writes a filter to the URL and back to page 1', async () => {

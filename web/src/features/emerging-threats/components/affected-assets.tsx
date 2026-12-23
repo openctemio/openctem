@@ -8,14 +8,22 @@
  * finding and task links. Server text is rendered as plain text.
  */
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { DataTable, KeyValueList, type KeyValueItem } from '@/features/shared'
+import {
+  AddFindingsToTaskDialog,
+  type FindingRef,
+} from '@/features/remediation-hub/components/add-findings-to-task-dialog'
+import { Permission, useHasPermission } from '@/lib/permissions'
+import { useRevalidateEmergingThreats } from '../api'
+import { TASKABLE_FINDING_STATUSES } from '../types'
 import type {
   AssetTier,
   EmergingThreatAssetGroup,
@@ -108,16 +116,22 @@ function ServiceLinks({
 
 export function AffectedAssets({
   groups,
+  vulnId,
   error,
   onRetry,
 }: {
   groups: EmergingThreatAssetGroup[]
+  /** The threat, to name a finding added to a task. */
+  vulnId: string
   /** The read that brings the groups failed (the alert's detail). */
   error?: unknown
   onRetry?: () => void
 }) {
   const { t } = useTranslation()
   const isPhone = useIsMobile()
+  const canTask = useHasPermission(Permission.RemediationWrite)
+  const revalidate = useRevalidateEmergingThreats()
+  const [toTask, setToTask] = useState<FindingRef[] | null>(null)
 
   const rows = useMemo<HostRow[]>(
     () =>
@@ -145,7 +159,39 @@ export function AffectedAssets({
         }
       />
     )
-    const task = (row: HostRow) => (
+    // The findings of the host a task can still take.
+    const open = (row: HostRow): FindingRef[] =>
+      canTask
+        ? row.services
+            .filter(
+              (s) =>
+                s.finding_id && !s.task_id && TASKABLE_FINDING_STATUSES.includes(s.finding_status)
+            )
+            .map((s) => ({
+              id: s.finding_id,
+              title: t('emergingThreats.assets.findingTitle', undefined, {
+                vulnId,
+                host: s.asset_name,
+              }),
+            }))
+        : []
+    const task = (row: HostRow) => {
+      const findings = open(row)
+      const linked = row.services.some((s) => s.task_id)
+      const add = findings.length > 0 && (
+        <Button size="sm" variant="outline" onClick={() => setToTask(findings)}>
+          {t('emergingThreats.assets.addToTask')}
+        </Button>
+      )
+      if (add && !linked) return add
+      return (
+        <span className="flex flex-col items-start gap-1">
+          {taskLinks(row)}
+          {add}
+        </span>
+      )
+    }
+    const taskLinks = (row: HostRow) => (
       <ServiceLinks
         row={row}
         empty={t('emergingThreats.assets.noTask', 'No remediation task yet')}
@@ -160,14 +206,15 @@ export function AffectedAssets({
     )
     const criticality = (row: HostRow) =>
       row.criticality ? t(`criticality.${row.criticality}`, row.criticality) : ''
-    return { finding, task, criticality }
-  }, [t])
+    return { finding, task, criticality, open }
+  }, [t, canTask, vulnId])
 
   const columns = useMemo<ColumnDef<HostRow>[]>(
     () => [
       {
         id: 'asset',
-        meta: { kind: 'asset' },
+        // The host takes the width the other columns leave.
+        meta: { kind: 'name' },
         header: t('emergingThreats.assets.asset'),
         enableSorting: false,
         enableHiding: false,
@@ -317,7 +364,7 @@ export function AffectedAssets({
         label: t('emergingThreats.assets.finding'),
         value: cells.finding(row),
       })
-    if (row.services.some((s) => s.task_id))
+    if (row.services.some((s) => s.task_id) || cells.open(row).length > 0)
       facts.push({ key: 'task', label: t('emergingThreats.assets.task'), value: cells.task(row) })
     return (
       <div className="flex flex-col gap-2 px-3 py-3">
@@ -361,6 +408,16 @@ export function AffectedAssets({
           // its cards): the cards keep the tier order and each says its match.
           rowGroups={isPhone ? undefined : rowGroups}
           mobileRow={mobileRow}
+        />
+      )}
+      {toTask && (
+        <AddFindingsToTaskDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setToTask(null)
+          }}
+          findings={toTask}
+          onDone={() => void revalidate()}
         />
       )}
     </section>

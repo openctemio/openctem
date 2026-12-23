@@ -312,7 +312,7 @@ export function EmergingThreatsList() {
         header: t('emergingThreats.col.exploit'),
         // The widths below are measured in Vietnamese, the longer headers:
         // a column that would be cut by the table's edge leaves instead.
-        meta: { dropOrder: 4 },
+        meta: { dropOrder: 3 },
         cell: ({ row }) => (
           <ExploitBadges
             inKev={row.original.in_kev}
@@ -346,7 +346,7 @@ export function EmergingThreatsList() {
         header: t('emergingThreats.col.state'),
         // A 768 screen (frame about 650) keeps the threat, level, exploit
         // and hosts; the state is in the row menu and on the threat's page.
-        meta: { kind: 'status', dropOrder: 3 },
+        meta: { kind: 'status', dropOrder: 4 },
         cell: ({ row }) => <StateBadge state={row.original.state} />,
       },
       {
@@ -494,6 +494,8 @@ export function EmergingThreatsList() {
                   ) : undefined
                 }
                 pinActions
+                // The same columns in every tab, whatever the rows hold.
+                initialColumnVisibility={HIDDEN_COLUMNS}
                 isLoading={isLoading && !data}
                 errorState={
                   error ? (
@@ -548,8 +550,17 @@ export function EmergingThreatsList() {
 /** The columns only an open or only a closed threat has. */
 const OPEN_COLUMNS = ['level', 'ets', 'state', 'event']
 const CLOSED_COLUMNS = ['reason', 'closed']
+/** Shown under Display: with them the others would come and go with the rows. */
+const HIDDEN_COLUMNS = { ets: false, event: false }
 
 function DateCell({ at }: { at: string | null }) {
   if (!at) return <EmptyCell />
-  return <span className="whitespace-nowrap text-sm tabular-nums">{formatDate(new Date(at))}</span>
+  const day = new Date(at)
+  // The year only when it is another one.
+  const year = day.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+  return (
+    <span className="whitespace-nowrap text-sm tabular-nums" title={formatDate(day)}>
+      {formatDate(day, { day: 'numeric', month: 'short', year })}
+    </span>
+  )
 }
