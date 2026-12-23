@@ -154,8 +154,8 @@ func (m *Masker) MaskText(text string) string {
 	}
 	// 2. Private key blocks are large; claim them before a URL inside one.
 	for _, sp := range secrets {
-		if sp.Kind == "private_key" {
-			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, sp.End-sp.Start) })
+		if sp.Kind == kindPrivateKey {
+			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, text[sp.Start:sp.End]) })
 		}
 	}
 	// 3. URLs: the host, id-like path segments and query values, with
@@ -171,8 +171,8 @@ func (m *Masker) MaskText(text string) string {
 	// 4. The other secrets.
 	sort.SliceStable(secrets, func(i, j int) bool { return secrets[i].Start < secrets[j].Start })
 	for _, sp := range secrets {
-		if sp.Kind != "private_key" && s.free(sp.Start, sp.End) {
-			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, sp.End-sp.Start) })
+		if sp.Kind != kindPrivateKey && s.free(sp.Start, sp.End) {
+			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, text[sp.Start:sp.End]) })
 		}
 	}
 	// 5. Seeded values, longest first, exact (case-insensitive, word bounded).
@@ -239,7 +239,13 @@ func (m *Masker) addTickets(text string, s *spanSet) {
 // MaskStrict masks text with every class on, whatever the organization's
 // policy: for restricted data, where no class may be turned off. Tokens are
 // shared with MaskText (same run, same value, same token).
+//
+// A policy that sends real data (Real) sends restricted data too: only
+// secrets are masked then.
 func (m *Masker) MaskStrict(text string) string {
+	if m.policy.Real {
+		return m.MaskText(text)
+	}
 	saved := m.policy
 	full := FullPolicy()
 	full.MaskSubdomainLabels = saved.MaskSubdomainLabels
@@ -526,7 +532,7 @@ func (m *Masker) maskURL(raw string) (string, bool) {
 		}
 		if pw, ok := u.User.Password(); ok {
 			b.WriteString(":")
-			b.WriteString(m.secretToken("url_password", len(pw)))
+			b.WriteString(m.secretToken("url_password", rawPassword(u.User, pw)))
 		}
 		b.WriteString("@")
 	}
@@ -580,7 +586,7 @@ func (m *Masker) maskQuery(q string) string {
 			continue
 		}
 		if secretQueryKeys[strings.ToLower(k)] {
-			parts[i] = k + "=" + m.secretToken("url_"+strings.ToLower(k), len(v))
+			parts[i] = k + "=" + m.secretToken("url_"+strings.ToLower(k), v)
 			continue
 		}
 		if m.enabled(ClassParam) {

@@ -25,6 +25,8 @@ type UnknownToken struct {
 type Unmasker struct {
 	tokens      map[string]string
 	secretCount int
+	// sent are the secret values the model was given; none leaves Unmask.
+	sent []string
 }
 
 // NewUnmasker builds an unmasker from a stored snapshot.
@@ -37,12 +39,20 @@ func NewUnmasker(s Snapshot) *Unmasker {
 }
 
 // Unmasker returns the unmasker of this masker's run.
-func (m *Masker) Unmasker() *Unmasker { return NewUnmasker(m.Snapshot()) }
+//
+// When the policy sends secrets, only this unmasker knows them: they are
+// never in a snapshot, so output of such a run must go through it.
+func (m *Masker) Unmasker() *Unmasker {
+	u := NewUnmasker(m.Snapshot())
+	u.sent = append([]string(nil), m.sent...)
+	return u
+}
 
 // Unmask replaces every issued token in text with its value. SECRET_n stays
 // as it is (secrets are never resolved). A token the run never issued stays
 // visible as text and is reported, so the caller can mark the result for a
-// person's review and never act on it.
+// person's review and never act on it. A secret value the model was given is
+// replaced by safetext.RedactionPlaceholder.
 func (u *Unmasker) Unmask(text string) (string, []UnknownToken) {
 	var unknown []UnknownToken
 	seen := map[string]bool{}
@@ -62,7 +72,7 @@ func (u *Unmasker) Unmask(text string) (string, []UnknownToken) {
 		}
 		return tok
 	})
-	return out, unknown
+	return removeSecrets(out, u.sent), unknown
 }
 
 // UnmaskStrict is Unmask for a typed field that must hold real values: any

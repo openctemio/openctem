@@ -143,8 +143,8 @@ export function SlaPolicyDialog({ open, onOpenChange, policy, onSuccess }: SlaPo
         getErrorMessage(
           err,
           isEdit
-            ? t('settings.slaPolicies.dialog.updateFailed', 'Failed to update SLA policy')
-            : t('settings.slaPolicies.dialog.createFailed', 'Failed to create SLA policy')
+            ? t('settings.slaPolicies.dialog.updateFailed', 'Could not update SLA policy')
+            : t('settings.slaPolicies.dialog.createFailed', 'Could not create SLA policy')
         )
       )
     }

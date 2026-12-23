@@ -127,7 +127,7 @@ export function ScopeRulesTab({ groupId }: ScopeRulesTabProps) {
         mutate()
       } catch (error) {
         toast.error(
-          getErrorMessage(error, t('org.scopeRules.createFailed', 'Failed to create scope rule'))
+          getErrorMessage(error, t('org.scopeRules.createFailed', 'Could not create scope rule'))
         )
       }
     },
@@ -143,7 +143,7 @@ export function ScopeRulesTab({ groupId }: ScopeRulesTabProps) {
         mutate()
       } catch (error) {
         toast.error(
-          getErrorMessage(error, t('org.scopeRules.updateFailed', 'Failed to update scope rule'))
+          getErrorMessage(error, t('org.scopeRules.updateFailed', 'Could not update scope rule'))
         )
       }
     },
@@ -159,7 +159,7 @@ export function ScopeRulesTab({ groupId }: ScopeRulesTabProps) {
       mutate()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('org.scopeRules.deleteFailed', 'Failed to delete scope rule'))
+        getErrorMessage(error, t('org.scopeRules.deleteFailed', 'Could not delete scope rule'))
       )
     }
   }, [deleteConfirm, deleteScopeRule, mutate, t])
@@ -201,7 +201,7 @@ export function ScopeRulesTab({ groupId }: ScopeRulesTabProps) {
       mutate()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('org.scopeRules.reconcileFailed', 'Failed to reconcile'))
+        getErrorMessage(error, t('org.scopeRules.reconcileFailed', 'Could not reconcile'))
       )
     }
   }, [reconcileGroup, mutate, t])
@@ -256,7 +256,7 @@ export function ScopeRulesTab({ groupId }: ScopeRulesTabProps) {
         <div className="text-center py-8 text-muted-foreground">
           <AlertCircle className="h-8 w-8 mx-auto mb-2 text-destructive opacity-70" />
           <p className="text-sm text-destructive">
-            {t('org.scopeRules.loadFailed', 'Failed to load scope rules')}
+            {t('org.scopeRules.loadFailed', 'Could not load scope rules')}
           </p>
           <p className="text-xs mt-1">
             {error?.message || t('org.scopeRules.unexpectedError', 'An unexpected error occurred')}

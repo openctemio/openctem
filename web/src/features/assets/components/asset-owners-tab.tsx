@@ -436,7 +436,7 @@ export function AssetOwnersTab({ assetId }: AssetOwnersTabProps) {
 
   const handleAdd = async () => {
     if (!selectedOption) {
-      toast.error(t('assets.ownersTab.selectFirst', 'Please select a user or group'))
+      toast.error(t('assets.ownersTab.selectFirst', 'Select a user or group'))
       return
     }
     setIsSubmitting(true)
@@ -462,7 +462,7 @@ export function AssetOwnersTab({ assetId }: AssetOwnersTabProps) {
       // 400 Bad Request for invalid IDs, 403 for permission, etc.
       // Special-case the duplicate to give the user an actionable hint
       // (suggest editing the existing owner instead).
-      const message = getErrorMessage(error, t('assets.ownersTab.addFailed', 'Failed to add owner'))
+      const message = getErrorMessage(error, t('assets.ownersTab.addFailed', 'Could not add owner'))
       const isDuplicate =
         message.toLowerCase().includes('already') ||
         message.toLowerCase().includes('duplicate') ||
@@ -499,7 +499,7 @@ export function AssetOwnersTab({ assetId }: AssetOwnersTabProps) {
       mutate()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('assets.ownersTab.updateFailed', 'Failed to update owner'))
+        getErrorMessage(error, t('assets.ownersTab.updateFailed', 'Could not update owner'))
       )
     } finally {
       setIsSubmitting(false)
@@ -516,7 +516,7 @@ export function AssetOwnersTab({ assetId }: AssetOwnersTabProps) {
       mutate()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('assets.ownersTab.removeFailed', 'Failed to remove owner'))
+        getErrorMessage(error, t('assets.ownersTab.removeFailed', 'Could not remove owner'))
       )
     } finally {
       setIsSubmitting(false)
