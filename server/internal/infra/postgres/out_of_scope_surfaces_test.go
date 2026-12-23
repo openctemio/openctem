@@ -108,7 +108,7 @@ func TestFindingReadsDeclareOutOfScope(t *testing.T) {
 func TestAssetReadsDeclareOutOfScope(t *testing.T) {
 	checkSurfaces(t, assetSurfacesFile, readsAssetsSQL, assetFlagRE,
 		"counts or lists assets and does not say what it does with those out of scope: "+
-			"leave them out (AND a.out_of_scope_kind IS NULL, or assetlist.WithAssetDefaults for a filter)")
+			"leave them out (AND NOT out_of_scope_hides(a.out_of_scope_kind), or assetlist.WithAssetDefaults for a filter)")
 }
 
 func checkSurfaces(t *testing.T, surfacesFile string, reads func(string) bool, flag *regexp.Regexp, advice string) {
@@ -199,7 +199,7 @@ func TestSurfaceScan(t *testing.T) {
 func TestAssetSurfaceScan(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.go")
 	if err := os.WriteFile(path, []byte("package x\n"+
-		"func hides() { q(`SELECT count(*) FROM assets a WHERE a.out_of_scope_kind IS NULL`) }\n"+
+		"func hides() { q(`SELECT count(*) FROM assets a WHERE NOT out_of_scope_hides(a.out_of_scope_kind)`) }\n"+
 		"func counts() { q(`SELECT count(*)\n  FROM assets a`) }\n"+
 		"func one() { q(`SELECT name FROM assets WHERE id = $1`) }\n"+
 		"func compiles() { filterspec.Compile(spec, assetlist.FieldsFor(assetlist.MonitoringScanned(scanned)), actor) }\n"+

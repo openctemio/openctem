@@ -1270,7 +1270,7 @@ func (r *AssetRepository) buildWhereClause(filter asset.Filter) (string, []any) 
 	}
 
 	if filter.InScope {
-		conditions = append(conditions, "a.out_of_scope_kind IS NULL")
+		conditions = append(conditions, "NOT out_of_scope_hides(a.out_of_scope_kind)")
 	}
 
 	// Name filter (partial match)
@@ -2651,7 +2651,7 @@ func attributionCond(af *attribution.StateFilter, argIndex int) (string, []any) 
 // population, so the aggregates count the same assets as the stat tiles.
 func scopeAndAttributionSQL(tenantID shared.ID, scope *shared.DataScope, af *attribution.StateFilter) (string, []any) {
 	args := []any{tenantID.String()}
-	sqlText := " AND a.out_of_scope_kind IS NULL"
+	sqlText := " AND NOT out_of_scope_hides(a.out_of_scope_kind)"
 	if scope != nil {
 		cond, scopeArgs := dataScopeCondAt("a.id", scope, 2)
 		sqlText += " AND " + cond
@@ -2721,7 +2721,7 @@ func outOfScopeAssetsSQL(value string) (string, error) {
 	if value == "" {
 		value = scopedom.OutOfScopeExclude
 	}
-	cond, ok := scopedom.OutOfScopeFilterSQL("(a.out_of_scope_kind IS NOT NULL)")[value]
+	cond, ok := scopedom.OutOfScopeFilterSQL("out_of_scope_hides(a.out_of_scope_kind)")[value]
 	if !ok {
 		return "", fmt.Errorf("%w: unknown out_of_scope filter", shared.ErrValidation)
 	}
@@ -3024,7 +3024,7 @@ const (
 // the names in the attribution review queue. The output has one row per
 // stored (type, sub_type) pair, never one per asset.
 func (r *AssetRepository) GetInventoryOverview(ctx context.Context, tenantID shared.ID, access asset.AccessScope) ([]asset.InventoryOverviewRow, error) {
-	where := "a.deleted_at IS NULL AND a.tenant_id = $1 AND a.out_of_scope_kind IS NULL"
+	where := "a.deleted_at IS NULL AND a.tenant_id = $1 AND NOT out_of_scope_hides(a.out_of_scope_kind)"
 	args := []any{tenantID.String()}
 	if cond, scopeArgs := dataScopeCondition(access, tenantID.String(), 2); cond != "" {
 		where += " AND " + cond
@@ -3103,7 +3103,7 @@ func (r *AssetRepository) GetPropertyFacets(ctx context.Context, tenantID shared
 			SELECT a.properties
 			FROM assets a
 			WHERE a.deleted_at IS NULL AND a.tenant_id = $1
-			  AND a.out_of_scope_kind IS NULL
+			  AND NOT out_of_scope_hides(a.out_of_scope_kind)
 			  AND a.properties IS NOT NULL
 			  AND a.properties != '{}'::jsonb
 			  %[1]s
@@ -3298,7 +3298,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 			a.risk_score,
 			a.is_crown_jewel,
 			COALESCE(fc.finding_count, 0),
-			a.out_of_scope_kind IS NOT NULL
+			out_of_scope_hides(a.out_of_scope_kind)
 		FROM assets a
 		-- Every asset of the tenant is read, so the counts come from ONE pass
 		-- over the tenant's findings (hash aggregate) joined by asset id. The
@@ -3316,7 +3316,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
 			-- What is not ours, retired or archived is gone: a path ends there.
 			-- An asset excluded from scanning still exists and stays a step.
-			AND (a.out_of_scope_kind IS NULL OR a.out_of_scope_kind = 'do_not_scan')
+			AND (NOT out_of_scope_hides(a.out_of_scope_kind) OR a.out_of_scope_kind = 'do_not_scan')
 		ORDER BY a.created_at
 	`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String())

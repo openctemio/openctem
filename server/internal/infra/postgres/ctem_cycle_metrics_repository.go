@@ -186,7 +186,7 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		SELECT COUNT(*)
 		  FROM assets a
 		 WHERE a.tenant_id = $1
-		   AND a.deleted_at IS NULL AND a.out_of_scope_kind IS NULL
+		   AND a.deleted_at IS NULL AND NOT out_of_scope_hides(a.out_of_scope_kind)
 		   AND a.asset_type = ANY($4)
 		   AND a.first_seen >= $2 AND a.first_seen < $3
 		   AND NOT EXISTS (SELECT 1 FROM asset_attributions rj

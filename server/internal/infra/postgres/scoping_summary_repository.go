@@ -47,7 +47,7 @@ const scopingSummaryQuery = `
 WITH live_assets AS (
 	SELECT a.id, a.is_crown_jewel
 	  FROM assets a
-	 WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.status <> 'archived' AND a.out_of_scope_kind IS NULL/*SCOPE*/
+	 WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.status <> 'archived' AND NOT out_of_scope_hides(a.out_of_scope_kind)/*SCOPE*/
 ),
 crown AS (
 	SELECT la.id FROM live_assets la WHERE la.is_crown_jewel
@@ -72,7 +72,7 @@ SELECT
 	(SELECT COUNT(*) FROM business_services bs
 	  WHERE bs.tenant_id = $1
 	    AND EXISTS (SELECT 1 FROM business_service_assets bsa
-	                  JOIN assets a ON a.id = bsa.asset_id AND a.tenant_id = $1 AND a.out_of_scope_kind IS NULL/*SCOPE*/
+	                  JOIN assets a ON a.id = bsa.asset_id AND a.tenant_id = $1 AND NOT out_of_scope_hides(a.out_of_scope_kind)/*SCOPE*/
 	                 WHERE bsa.service_id = bs.id)),
 	(SELECT COUNT(*) FROM business_units bu WHERE bu.tenant_id = $1/*BUVIS*/),
 	(SELECT COUNT(*) FROM live_assets),

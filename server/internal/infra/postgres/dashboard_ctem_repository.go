@@ -81,7 +81,7 @@ func assetWhere(scope dashboard.ReadScope) *whereBuilder {
 	b.add("a.tenant_id = $1")
 	b.add("a.deleted_at IS NULL")
 	b.add("NOT a.program_only")
-	b.add("a.out_of_scope_kind IS NULL")
+	b.add("NOT out_of_scope_hides(a.out_of_scope_kind)")
 	if scope.Assets != nil {
 		cond, args := filterspec.ScopeSQL("a.id", scope.Assets, len(b.args)+1)
 		b.args = append(b.args, args...)

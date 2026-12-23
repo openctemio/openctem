@@ -435,7 +435,7 @@ func build(scanned bool) *filterspec.Registry {
 			Ops: onlyIn, SQL: ScopeStatusSQL("a"), Expensive: true},
 		filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: onlyEq, SQL: colID,
 			Doc:           "assets out of scope (exclude by default)",
-			EnumTemplates: scope.OutOfScopeFilterSQL("(a.out_of_scope_kind IS NOT NULL)")},
+			EnumTemplates: scope.OutOfScopeFilterSQL("out_of_scope_hides(a.out_of_scope_kind)")},
 		filterspec.Field{Name: "monitoring_state", Type: filterspec.TypeEnum, Enum: monitoringStateNames(), Ops: onlyIn,
 			SQL: MonitoringStateSQL("a", fmt.Sprint(scanned)), Expensive: true},
 		filterspec.Field{Name: "liveness", Type: filterspec.TypeEnum, Enum: livenessNames(), Ops: onlyIn,

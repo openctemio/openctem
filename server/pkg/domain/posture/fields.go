@@ -7,7 +7,7 @@ import "github.com/openctemio/openctem/server/pkg/filterspec"
 // a schedule, so an asset deleted or taken out of scope since then stops
 // counting at once.
 const LiveSQL = `(p.asset_id = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (SELECT 1 FROM assets pa
-	WHERE pa.tenant_id = p.tenant_id AND pa.id = p.asset_id AND pa.deleted_at IS NULL AND NOT pa.program_only AND pa.out_of_scope_kind IS NULL))`
+	WHERE pa.tenant_id = p.tenant_id AND pa.id = p.asset_id AND pa.deleted_at IS NULL AND NOT pa.program_only AND NOT out_of_scope_hides(pa.out_of_scope_kind)))`
 
 // Fields is the list query contract registry of GET
 // /attack-surface/posture over easm_posture_assets (alias p). The data scope

@@ -12,7 +12,7 @@ import (
 // The inventory leaves out-of-scope assets out unless the filter asks for
 // them by name.
 func TestWithAssetDefaults(t *testing.T) {
-	const exclude = "NOT (a.out_of_scope_kind IS NOT NULL)"
+	const exclude = "NOT out_of_scope_hides(a.out_of_scope_kind)"
 	actor := filterspec.SystemActor(shared.NewID(), "test")
 	for _, c := range []struct {
 		query   string
