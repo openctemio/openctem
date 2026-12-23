@@ -56,9 +56,7 @@ describe('OutOfScopeChip', () => {
       />
     )
     const { rerender } = render(chip({ archived: 104, retired: 15 }))
-    expect(
-      screen.getByText('Out of scope hidden: 104 archived, 15 retired')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Out of scope hidden: 104 archived, 15 retired')).toBeInTheDocument()
     rerender(chip({ retired: 1204, not_ours: 2 }, 1206))
     expect(screen.getByText('Out of scope hidden: 1,204 retired, 2 not ours')).toBeInTheDocument()
     // Fewer than the count (a change being applied, or a reason this console
