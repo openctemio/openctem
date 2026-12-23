@@ -83,11 +83,11 @@ export function PlatformAIInternal({
         settings.organizations === undefined
           ? t(
               'admin.ai.internal.description',
-              'Organizations can then choose to send this model real data. Each decides for itself; until then it gets masked data.'
+              'Each organization can then choose to send it real data; until then the data stays masked.'
             )
           : t(
               'admin.ai.internal.descriptionCount',
-              '{count, plural, one {# organization} other {# organizations}} can then choose to send this model real data. Each decides for itself; until then it gets masked data.',
+              '{count, plural, one {# organization} other {# organizations}} can then choose to send it real data; until then the data stays masked.',
               { count: settings.organizations }
             )
       }
@@ -119,7 +119,7 @@ export function PlatformAIInternal({
                 ? t('admin.ai.internal.saveFirst', 'Save the provider first.')
                 : t(
                     'admin.ai.internal.runByHint',
-                    'Organizations read this name. They never see the address.'
+                    'Organizations see this name, never the address.'
                   )
             }
           >
@@ -172,11 +172,11 @@ export function PlatformAIInternal({
           mark
             ? t(
                 'admin.ai.internal.removeDesc',
-                'Every organization sends masked data again at once. Marking it again does not bring a choice back.'
+                'Every organization sends masked data again; marking it again does not restore a choice.'
               )
             : t(
                 'admin.ai.internal.markDesc',
-                'Organizations can then choose to send real data to {address}. Recorded in the admin audit log and sent to every administrator.',
+                'Organizations can then choose to send real data to {address}.',
                 { address: settings.base_url }
               )
         }

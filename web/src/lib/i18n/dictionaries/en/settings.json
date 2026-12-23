@@ -279,7 +279,7 @@
   "settings.ai.masking.real.platformOverrides": "Real data is on for the platform's model. The switches below do not apply to it.",
   "settings.ai.masking.real.platformTitle": "The platform's AI model",
   "settings.ai.masking.real.secrets": "Secret values too",
-  "settings.ai.masking.real.secretsDesc": "Passwords, keys and tokens found in findings are sent as well. The platform removes them from every answer.",
+  "settings.ai.masking.real.secretsDesc": "Passwords, keys and tokens go out too; the platform removes them from every answer.",
   "settings.ai.masking.real.secretsOn": "Secret values on",
   "settings.ai.masking.real.title": "Your own AI model",
   "settings.ai.masking.removeTerm": "Remove {term}",

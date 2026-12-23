@@ -137,7 +137,7 @@ export function AIRealData({
             t('settings.ai.masking.real.secrets', 'Secret values too'),
             t(
               'settings.ai.masking.real.secretsDesc',
-              'Passwords, keys and tokens found in findings are sent as well. The platform removes them from every answer.'
+              'Passwords, keys and tokens go out too; the platform removes them from every answer.'
             )
           )}
       </div>
