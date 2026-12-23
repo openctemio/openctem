@@ -4,11 +4,10 @@ import (
 	"context"
 	"strings"
 
-	"golang.org/x/net/publicsuffix"
-
 	"github.com/openctemio/contract/dnsposture"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/regdomain"
 )
 
 // Collector gathers the DNS answers the checks read, for one domain and
@@ -48,7 +47,7 @@ func jobsOf(targets []Target, set dnsposture.Set) []job {
 	var jobs []job
 	open := map[string]int{}
 	for _, t := range targets {
-		d := askedDomain(t.Name)
+		d := regdomain.Of(t.Name)
 		if _, err := dnsposture.CheckInput((job{domain: d, targets: []Target{t}}).input(set)); err != nil ||
 			(set == dnsposture.SetEmail && d != t.Name) { // the check skips a name below a registered domain
 			d = ""
@@ -73,23 +72,4 @@ func askedName(name string) string {
 		return wildcardLabel + "." + rest
 	}
 	return name
-}
-
-// askedDomain is the registered domain name belongs to, "" for a public
-// suffix. Only the suffixes of registries count: one of a hosting provider
-// is a domain that provider registered. A last label no registry has
-// ("corp.internal") counts as one, so internal names are checked too.
-func askedDomain(name string) string {
-	name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
-	for rest := name; ; {
-		suffix, icann := publicsuffix.PublicSuffix(rest)
-		if icann || !strings.Contains(suffix, ".") {
-			below, ok := strings.CutSuffix(name, "."+suffix)
-			if !ok {
-				return ""
-			}
-			return below[strings.LastIndex(below, ".")+1:] + "." + suffix
-		}
-		_, rest, _ = strings.Cut(suffix, ".") // the suffix of the private suffix
-	}
 }

@@ -28,7 +28,8 @@ Collecting:
   organizations. Without this, slow zones of one organization could make another's jobs expire.
 - **S5.** The job signer signs a DNS posture lookup for one domain only: a canonical name
   that is registered at a registry. It refuses a public suffix (`co.uk`), a name below a registered domain,
-  an address and a single label. A hosting provider's suffix (`github.io`) is a registered domain. The
+  an address, a single label and an internal zone such as `corp.lan`: a shared sensor asks the resolver of
+  the installation's operator. Internal names are not checked through a sensor and say so. A hosting provider's suffix (`github.io`) is a registered domain. The
   sensor also takes a name below one, which the platform does not use.
 - **S6.** The e-mail check, DNSSEC, CAA and DKIM are for registrable domains, as the e-mail check is today.
   A wildcard record (`*.example.com`) is checked through a name it answers for, since a job names hosts only.
@@ -204,7 +205,8 @@ Filled in by each pull request.
 |---|---|
 | S1, S2 | `internal/app/easmdns`: `TestCollectedAnswersJudgeTheSame`, `TestMissingAnswerIsNotNoRecord`, `TestManyNameServers`, `TestPrivateNameServerKeepsTheExposure`; `pkg/dnsprobe`: `TestAsk_RecordedZones`, `TestAsk_ServerPolicy` |
 | S3, S6 | `internal/app/easmdns`: `TestNamesAreAskedPerDomain`, `TestCutCollectionConcludesNothing`, `TestNothingAskedNothingDecided`, `TestWildcardRecordIsStillChecked`, `TestEmailAsksRegisteredDomainsOnly` |
-| S4, S5 | |
+| S4 | `internal/app/lookupjob`: `TestAskTakesTurns`, `TestAskGivesUpItsTurn`; `internal/infra/postgres`: `TestLookupJobRepository_CreateBelow_DB` |
+| S5 | `internal/signer`: `TestSign_LookupRules`; `internal/infra/http/routes`: `TestDNSPosture_HeartbeatToJob_DB`; `internal/app/easmdns`: `TestThroughSensorIsTheSameAsDirect`, `TestThroughSensorChecksTheAnswer`, `TestInternalNamesNeverReachASharedSensor`; `tests/integration`: `TestMigrationLookupJobsDNSPosture` |
 | S7 to S9 | |
 | S10, S13 | |
 | S11 | |
