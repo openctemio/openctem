@@ -96,7 +96,7 @@
   "emergingThreats.detail.published": "Published",
   "emergingThreats.detail.ransomware": "Used by ransomware",
   "emergingThreats.detail.score": "Score",
-  "emergingThreats.detail.scoreHint": "Out of 100. Each part adds to it.",
+  "emergingThreats.detail.scoreHint": "Each part below adds to this score out of 100.",
   "emergingThreats.detail.severity": "Severity",
   "emergingThreats.detail.timeline": "What changed",
   "emergingThreats.detail.unknown": "Unknown",

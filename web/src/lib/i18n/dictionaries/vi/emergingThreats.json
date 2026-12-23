@@ -96,7 +96,7 @@
   "emergingThreats.detail.published": "Ngày công bố",
   "emergingThreats.detail.ransomware": "Được ransomware sử dụng",
   "emergingThreats.detail.score": "Điểm",
-  "emergingThreats.detail.scoreHint": "Trên thang 100. Mỗi phần cộng vào điểm.",
+  "emergingThreats.detail.scoreHint": "Mỗi phần bên dưới cộng vào điểm này, tối đa 100.",
   "emergingThreats.detail.severity": "Mức độ nghiêm trọng",
   "emergingThreats.detail.timeline": "Những thay đổi",
   "emergingThreats.detail.unknown": "Chưa rõ",
