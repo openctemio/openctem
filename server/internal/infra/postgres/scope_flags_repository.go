@@ -279,7 +279,7 @@ func auditScopeFlagMoves(ctx context.Context, tx *sql.Tx, tenantID shared.ID, mo
 // written while its asset was moving is put right by the next pass.
 func (r *ScopeEffectsRepository) SyncFlagCopies(ctx context.Context, tenantID shared.ID, batch, maxBatches int) (int, bool, error) {
 	total, more := 0, false
-	for _, table := range []string{"findings", "exposure_events"} {
+	for _, table := range []string{"findings", "exposure_events"} { //nolint:goconst // the table to copy to; readFindings names a kind of read
 		for _, q := range []string{scopeFlagSetSQL(table), scopeFlagClearSQL(table)} {
 			n, left, err := r.moveFlagCopies(ctx, tenantID, batch, maxBatches, q)
 			total += n
