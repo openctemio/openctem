@@ -47,7 +47,7 @@ Two reports from trusted sources, no machine id, different names, within 7 days,
 | S4 (R2) | both report `100.64.0.5` | two assets |
 | S5 (R5) | a host with only `127.0.0.1`, the same report again | one asset |
 | S6 (R4) | S2, then the asset's addresses are read | both addresses are there |
-| S7 (R3) | both report `10.0.0.5`, or `172.17.0.1`, or `203.0.113.9` | one asset, as before |
+| S7 (R3) | both report `10.0.0.5`, or the address of a container bridge, or `203.0.113.9` | one asset, as before |
 | S8 (R3) | the second report comes 8 days later | two assets, as before |
 | S9 (R3) | the machine ids differ | two assets, as before |
 | S10 (R3) | two known hosts take over a floating address | two assets, as before |
