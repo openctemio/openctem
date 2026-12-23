@@ -91,12 +91,15 @@ describe('State of a ticketing connection in the list', () => {
     expect(attention()).toHaveTextContent('1')
   })
 
-  it('says that Jira did not answer yet', () => {
-    const row = show('needs_attention', { id: 'login', result: 'neutral', code: 'no_answer' })
-    expect(row.getByText('Not checked lately')).toBeInTheDocument()
-    expect(
-      row.getByText('Not checked yet, Jira did not answer. It is tried again.')
-    ).toBeInTheDocument()
+  it.each([
+    ['no_answer', 'Not checked yet, Jira did not answer. It is tried again.'],
+    ['never', 'Not checked yet. Check it now.'],
+  ])('says that a login was never checked: %s', (code, text) => {
+    const row = show('needs_attention', { id: 'login', result: 'neutral', code })
+    expect(row.getByText('Not checked yet')).toBeInTheDocument()
+    expect(row.queryByText('Not checked lately')).not.toBeInTheDocument()
+    expect(row.getByText(text)).toBeInTheDocument()
+    expect(attention()).toHaveTextContent('0')
   })
 
   it('words a failed test from its code', () => {
