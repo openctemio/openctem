@@ -391,6 +391,30 @@ status).
 - **Model allow-list** (console): when set, the platform model must be one
   of the listed models.
 
+### Extra headers
+
+A server at your own address can get up to 10 extra headers with every request,
+for a gateway that wants a key of its own beside the provider's, or that chooses
+the model's owner by a header.
+
+- `headers` in a PUT is an object of name and value. Left out, the stored ones
+  stay; any other value replaces them all, and `{}` removes them. A GET returns
+  `header_names` only.
+- The values are encrypted like the key and never returned, logged or audited;
+  the audit row names the headers before and after.
+- The names of headers that belong to the connection itself or to a proxy
+  (`host`, `content-type`, `cookie`, `authorization`, `x-forwarded-*` and the like)
+  are refused, and so is the header that holds the key.
+- They belong to the destination, like the key: another provider, address or
+  sign-in needs them again, and other headers need the key again. Changing them
+  ends the choice to send real data and the mark as an internal model, and in the
+  console it needs the approval of a second super admin.
+- Headers that cannot be decrypted stop the call; it is never made without them.
+- Nothing about a finding, a person or an organization is put in a header.
+
+A server version from before this setting calls the same address without the extra
+headers. Before going back to one, remove them or turn the connection off.
+
 ## Own provider (bring your own)
 
 Settings > AI has a **Source**: Platform AI, Own provider or Off. Off and
@@ -409,10 +433,10 @@ it).
   updated_by}`; the key is never returned. Needs owner or administrator and
   `settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
-  omit to keep, `""` to remove; `sign_in`; `max_parallel`,
+  omit to keep, `""` to remove; `sign_in`; `headers`, see Extra headers; `max_parallel`,
   `calls_per_minute` and `answer_seconds`, 0 for the default). Needs owner or administrator,
   `settings:write` and re-verification when the organization requires it; audited as critical
-  `ai_settings.updated` with before and after of everything except the key.
+  `ai_settings.updated` with before and after of everything except the key and the values of extra headers.
 - `GET/PUT .../auto-triage` is the automatic triage policy: `{enabled,
   severities, delay_seconds}` (severities `critical` to `info`, delay 0 to
   3600 seconds). New findings of those severities are queued for triage
@@ -443,10 +467,10 @@ Rules that keep it safe:
 - The key is encrypted with `APP_ENCRYPTION_KEY` (`tenant_ai_settings.key_enc`,
   in the rekey registry), write-only, and never in the audit log.
 - A stored key is sent only to the endpoint it was entered for: changing the
-  provider, the base URL or the sign-in needs it entered again, to save and to
+  provider, the base URL, the sign-in or the extra headers needs it entered again, to save and to
   test. The console does the same, there also for the private-network switch and
   the certificate authority.
-- Another provider, address, sign-in or model ends the choice to send real data,
+- Another provider, address, sign-in, set of extra headers or model ends the choice to send real data,
   and in the console the mark as internal model: behind one address a gateway can
   send each model somewhere else.
 - The base URL is public https only (see Providers); the platform's private-address
@@ -465,8 +489,8 @@ Rules that keep it safe:
 ## Keys
 
 The console's platform provider key (`platform_settings` key `ai.platform`,
-`key_encrypted`) and an organization's own key (`tenant_ai_settings.key_enc`)
-are in the rekey registry, so rotating `APP_ENCRYPTION_KEY` with `rekey`
+`key_encrypted`), an organization's own key (`tenant_ai_settings.key_enc`) and
+their extra headers (`headers_encrypted`, `headers_enc`) are in the rekey registry, so rotating `APP_ENCRYPTION_KEY` with `rekey`
 carries them over.
 
 ## Threat model

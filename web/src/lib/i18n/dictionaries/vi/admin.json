@@ -139,7 +139,7 @@
   "admin.ai.internal.title": "Mô hình nội bộ",
   "admin.ai.key": "Khóa API",
   "admin.ai.keyHelp": "Chỉ ghi: được mã hóa trên máy chủ và không bao giờ hiển thị lại.",
-  "admin.ai.keyNewProvider": "Khóa đã lưu thuộc về nhà cung cấp, địa chỉ hoặc cách gửi khóa trước đó. Hãy nhập lại khóa.",
+  "admin.ai.keyNewProvider": "Khóa đã lưu thuộc về nhà cung cấp, địa chỉ, cách gửi khóa hoặc header bổ sung trước đó. Hãy nhập lại khóa.",
   "admin.ai.keyOptional": "Không bắt buộc với nhà cung cấp này: máy chủ trong mạng của bạn có thể không cần khóa.",
   "admin.ai.model": "Mô hình",
   "admin.ai.pageDescription": "Nhà cung cấp AI mà các tổ chức dùng khi không tự mang khóa của mình.",

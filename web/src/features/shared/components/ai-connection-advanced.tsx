@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Plus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -17,15 +17,18 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   AI_SIGN_INS,
+  MAX_AI_HEADERS,
   MAX_AI_ANSWER_SECONDS,
   MAX_AI_CALLS_PER_MINUTE,
   MIN_AI_ANSWER_SECONDS,
   isOwnAddress,
   validAnswerSeconds,
+  validHeaders,
   validPerMinute,
   validSignIn,
   validTenantPerMinute,
   type AIConnectionDraft,
+  type ExtraHeader,
 } from '@/lib/ai-connection'
 import { MAX_AI_PARALLEL, validParallel } from '@/lib/ai-parallel'
 import { cn } from '@/lib/utils'
@@ -51,6 +54,8 @@ export interface AIConnectionAdvancedProps {
   disabled?: boolean
   /** The console's connection: a share for each organization, and its own authority. */
   platform?: boolean
+  /** The names of the saved extra headers. */
+  savedHeaders?: string[]
   className?: string
 }
 
@@ -65,6 +70,7 @@ export function AIConnectionAdvanced({
   onChange,
   disabled,
   platform,
+  savedHeaders,
   className,
 }: AIConnectionAdvancedProps) {
   const { t } = useTranslation()
@@ -221,6 +227,15 @@ export function AIConnectionAdvanced({
             String(own ? 120 : 60)
           )}
         </SettingsFieldGrid>
+        {own && (
+          <ExtraHeaders
+            id={`${id}-headers`}
+            saved={savedHeaders ?? []}
+            value={value.headers}
+            onChange={(headers) => set({ headers })}
+            disabled={disabled}
+          />
+        )}
         {platform && own && (
           <SettingsField
             id={`${id}-ca`}
@@ -246,5 +261,134 @@ export function AIConnectionAdvanced({
         )}
       </CollapsibleContent>
     </Collapsible>
+  )
+}
+
+interface ExtraHeadersProps {
+  id: string
+  saved: string[]
+  value: ExtraHeader[] | null
+  onChange: (next: ExtraHeader[] | null) => void
+  disabled?: boolean
+}
+
+/** Headers beside the key, for a gateway with a key of its own. Saved values are never shown. */
+function ExtraHeaders({ id, saved, value, onChange, disabled }: ExtraHeadersProps) {
+  const { t } = useTranslation()
+  const rows = value ?? []
+  const keeps = value === null && saved.length > 0
+  const nameLabel = t('settings.aiConnection.header', 'Header name')
+  const valueLabel = t('settings.aiConnection.headerValue', 'Value')
+  const change = (at: number, patch: Partial<ExtraHeader>) =>
+    onChange(rows.map((r, i) => (i === at ? { ...r, ...patch } : r)))
+  const remove = (at: number) => {
+    const next = rows.filter((_, i) => i !== at)
+    onChange(next.length === 0 && saved.length === 0 ? null : next)
+  }
+
+  return (
+    <div role="group" aria-labelledby={id} aria-describedby={`${id}-hint`} className="space-y-2">
+      <p id={id} className="text-sm font-medium">
+        {t('settings.aiConnection.headers', 'Extra headers')}
+      </p>
+      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+        {t(
+          'settings.aiConnection.headersHint',
+          'For a gateway that wants a key of its own. Values are encrypted and never shown again.'
+        )}
+      </p>
+      {keeps && (
+        <p className="text-sm [overflow-wrap:anywhere]">
+          {t('settings.aiConnection.headersSaved', 'Saved: {names}', { names: saved.join(', ') })}
+        </p>
+      )}
+      {rows.map((row, i) => (
+        <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            aria-label={`${nameLabel} ${i + 1}`}
+            value={row.name}
+            onChange={(e) => change(i, { name: e.target.value })}
+            disabled={disabled}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={nameLabel}
+          />
+          <div className="flex flex-1 items-center gap-2">
+            <Input
+              aria-label={`${valueLabel} ${i + 1}`}
+              type="password"
+              value={row.value}
+              onChange={(e) => change(i, { value: e.target.value })}
+              disabled={disabled}
+              autoComplete="new-password"
+              spellCheck={false}
+              placeholder={valueLabel}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => remove(i)}
+              disabled={disabled}
+              aria-label={t('settings.aiConnection.headerRemove', 'Remove header {n}', {
+                n: i + 1,
+              })}
+            >
+              <X className="size-4" aria-hidden />
+            </Button>
+          </div>
+        </div>
+      ))}
+      {!validHeaders(value) && (
+        <p className="text-sm text-destructive">
+          {t(
+            'settings.aiConnection.headersError',
+            'Each header needs its own name (letters, digits, - and _) and a value.'
+          )}
+        </p>
+      )}
+      {value !== null && rows.length === 0 && saved.length > 0 && (
+        <p className="text-sm text-destructive">
+          {t('settings.aiConnection.headersRemoved', 'Removed when you save.')}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {keeps ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onChange(saved.map((name) => ({ name, value: '' })))}
+            disabled={disabled}
+          >
+            {t('settings.aiConnection.headersChange', 'Change')}
+          </Button>
+        ) : (
+          rows.length < MAX_AI_HEADERS && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onChange([...rows, { name: '', value: '' }])}
+              disabled={disabled}
+            >
+              <Plus className="size-4" aria-hidden />
+              {t('settings.aiConnection.headerAdd', 'Add a header')}
+            </Button>
+          )
+        )}
+        {value !== null && saved.length > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onChange(null)}
+            disabled={disabled}
+          >
+            {t('settings.aiConnection.headersKeep', 'Keep the saved ones')}
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }

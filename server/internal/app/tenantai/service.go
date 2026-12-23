@@ -23,8 +23,10 @@ package tenantai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"sync"
@@ -58,8 +60,10 @@ var (
 	ErrInvalid               = fmt.Errorf("%w: invalid AI settings", shared.ErrValidation)
 	ErrOwnProviderNotAllowed = aitriage.ErrOwnProviderNotAllowed
 	ErrTooManyTests          = errors.New("too many connection tests; wait a moment")
-	ErrKeyAgain              = fmt.Errorf("%w: enter the key again: it was entered for another address or sign-in", ErrInvalid)
-	ErrNoActor               = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
+	ErrKeyAgain              = fmt.Errorf("%w: enter the key again: it was entered for another address, sign-in or set of extra headers", ErrInvalid)
+	// ErrHeadersAgain: like the key, extra headers belong to one destination.
+	ErrHeadersAgain = fmt.Errorf("%w: enter the extra headers again: they were entered for another address or sign-in", ErrInvalid)
+	ErrNoActor      = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
 )
 
 var (
@@ -124,6 +128,8 @@ type View struct {
 	// SignIn, PerMinute and AnswerSeconds: see tenant.AISettings.
 	SignIn                   string
 	PerMinute, AnswerSeconds int
+	// HeaderNames are the names of the extra headers, never their values.
+	HeaderNames []string
 	// KeyUpdatedAt / KeyUpdatedBy: when and by whom the key was set.
 	KeyUpdatedAt *time.Time
 	KeyUpdatedBy string
@@ -149,6 +155,61 @@ type Update struct {
 	SignIn        *string
 	PerMinute     *int
 	AnswerSeconds *int
+	// Headers are the extra headers of an own address: nil keeps the stored
+	// ones, any other value replaces them all (an empty one removes them).
+	Headers *map[string]string
+}
+
+// headers settles the extra headers of next. SECURITY: their values are secrets
+// like the key, so stored ones go only where they were entered for; dropped
+// reports that they were left out because of that.
+func (s *Service) headers(in Update, cur tenant.AISettings, next *tenant.AISettings) (dropped bool, err error) {
+	next.HeadersEnc, next.HeaderNames = "", nil
+	if !next.Provider.OwnAddress() {
+		return false, nil
+	}
+	if in.Headers == nil {
+		if cur.HeadersEnc == "" {
+			return false, nil
+		}
+		if cur.Provider != next.Provider || cur.BaseURL != next.BaseURL || cur.SignIn != next.SignIn {
+			return true, nil
+		}
+		next.HeadersEnc, next.HeaderNames = cur.HeadersEnc, cur.HeaderNames
+		return false, nil
+	}
+	h, err := llm.ValidateHeaders(string(next.Provider), next.SignIn, *in.Headers)
+	if err != nil {
+		return false, fmt.Errorf("%w: %s", ErrInvalid, urlReason(err))
+	}
+	if len(h) == 0 {
+		return false, nil
+	}
+	next.HeaderNames = llm.HeaderNames(h)
+	// The same ones again are no change: their ciphertext stays.
+	if old, err := s.openHeaders(cur); err == nil && maps.Equal(old, h) {
+		next.HeadersEnc = cur.HeadersEnc
+		return false, nil
+	}
+	raw, err := json.Marshal(h)
+	if err != nil {
+		return false, fmt.Errorf("encode AI headers: %w", err)
+	}
+	if next.HeadersEnc, err = s.encryptor.EncryptString(string(raw)); err != nil {
+		return false, fmt.Errorf("encrypt AI headers: %w", err)
+	}
+	return false, nil
+}
+
+func (s *Service) openHeaders(a tenant.AISettings) (map[string]string, error) {
+	if a.HeadersEnc == "" {
+		return nil, nil
+	}
+	plain, err := s.encryptor.DecryptString(a.HeadersEnc)
+	if err != nil {
+		return nil, err
+	}
+	return llm.ParseHeaders(plain)
 }
 
 // Limits of a connection's numbers.
@@ -187,7 +248,7 @@ func (in Update) connection(a *tenant.AISettings) error {
 
 // sameDestination reports whether a key entered for a may be used by b.
 func sameDestination(a, b tenant.AISettings) bool {
-	return a.Provider == b.Provider && a.BaseURL == b.BaseURL && a.SignIn == b.SignIn
+	return a.Provider == b.Provider && a.BaseURL == b.BaseURL && a.SignIn == b.SignIn && a.HeadersEnc == b.HeadersEnc
 }
 
 // stamp is the current time at the precision the database keeps.
@@ -215,7 +276,7 @@ func (s *Service) view(ctx context.Context, a tenant.AISettings) View {
 		KeySet: a.APIKey != "", KeyLast4: a.KeyLast4, KeyUpdatedAt: a.KeyUpdatedAt, KeyUpdatedBy: a.KeyUpdatedBy,
 		UpdatedAt: a.UpdatedAt, UpdatedBy: a.UpdatedBy, OwnProviderAllowed: s.ownAllowed(ctx),
 		MaxParallel: a.MaxParallel, Parallel: llm.PlacesFor(a.MaxParallel, string(a.Provider)),
-		SignIn: a.SignIn, PerMinute: a.PerMinute, AnswerSeconds: a.AnswerSeconds,
+		SignIn: a.SignIn, PerMinute: a.PerMinute, AnswerSeconds: a.AnswerSeconds, HeaderNames: a.HeaderNames,
 	}
 }
 
@@ -302,6 +363,10 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	if next.BaseURL != "" && next.BaseURL != cur.BaseURL {
 		next.BaseURL = strings.TrimRight(next.BaseURL, "/")
 	}
+	headersDropped, err := s.headers(in, cur, &next)
+	if err != nil {
+		return View{}, err
+	}
 
 	// SECURITY: a stored key is sent only to the endpoint it was entered for.
 	keyChanged := false
@@ -332,6 +397,9 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	} else if next.Mode == tenant.AIModeBYOK && keyChanged && in.APIKey == nil {
 		// It would go on without a key; the administrator should know why.
 		return View{}, ErrKeyAgain
+	}
+	if next.Mode == tenant.AIModeBYOK && headersDropped {
+		return View{}, ErrHeadersAgain
 	}
 
 	// An own provider that is selected must be complete and its URL safe.
@@ -371,17 +439,21 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 
 	if changed := cur.OptedIn() != next.OptedIn() || cur.Mode != next.Mode || cur.Provider != next.Provider ||
 		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel ||
-		cur.SignIn != next.SignIn || cur.PerMinute != next.PerMinute || cur.AnswerSeconds != next.AnswerSeconds || keyChanged; changed {
+		cur.SignIn != next.SignIn || cur.PerMinute != next.PerMinute || cur.AnswerSeconds != next.AnswerSeconds ||
+		cur.HeadersEnc != next.HeadersEnc || keyChanged; changed {
 		actx.TenantID = tenantID
 		event := auditapp.NewSuccessEvent(audit.ActionAISettingsUpdated, audit.ResourceTypeTenant, tenantID).
 			WithChanges(auditapp.DiffChanges(
 				map[string]any{"enabled": cur.OptedIn(), "source": source(cur.Mode), "provider": string(cur.Provider),
 					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel,
-					"sign_in": cur.SignIn, "calls_per_minute": cur.PerMinute, "answer_seconds": cur.AnswerSeconds},
+					"sign_in": cur.SignIn, "calls_per_minute": cur.PerMinute, "answer_seconds": cur.AnswerSeconds,
+					"header_names": strings.Join(cur.HeaderNames, ", ")},
 				map[string]any{"enabled": next.OptedIn(), "source": source(next.Mode), "provider": string(next.Provider),
 					"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel,
-										"sign_in": next.SignIn, "calls_per_minute": next.PerMinute, "answer_seconds": next.AnswerSeconds})).
-			WithMetadata("key_changed", keyChanged). // never the key
+					"sign_in": next.SignIn, "calls_per_minute": next.PerMinute, "answer_seconds": next.AnswerSeconds,
+													"header_names": strings.Join(next.HeaderNames, ", ")})).
+			WithMetadata("headers_changed", cur.HeadersEnc != next.HeadersEnc). // names above, never a value
+			WithMetadata("key_changed", keyChanged).                            // never the key
 			WithMetadata("real_data_ended", realDataEnded).
 			WithMessage(auditMessage(cur, next, keyChanged)).
 			WithSeverity(audit.SeverityCritical)
@@ -479,7 +551,7 @@ const testPrompt = `Reply with this JSON and nothing else: {"ok":true}`
 
 // Test calls the provider with one tiny prompt. The values to test are the
 // ones in "in" (what is on the form) over the stored ones; the stored key is
-// used only when the provider, base URL and sign-in are the stored ones. The call is
+// used only when the provider, base URL, sign-in and extra headers are the stored ones. The call is
 // server-side, SSRF-guarded and rate limited per organization.
 func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx auditapp.AuditContext) (TestResult, error) {
 	tid, err := shared.IDFromString(tenantID)
@@ -512,7 +584,14 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 	if err := in.connection(&next); err != nil {
 		return TestResult{}, err
 	}
-	res := s.runTest(ctx, cur, next, in)
+	dropped, err := s.headers(in, cur, &next)
+	if err != nil {
+		return TestResult{}, err
+	}
+	res := TestResult{Code: TestKeyRequired}
+	if !dropped {
+		res = s.runTest(ctx, cur, next, in)
+	}
 
 	actx.TenantID = tenantID
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAISettingsTested, audit.ResourceTypeTenant, tenantID).
@@ -559,9 +638,14 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	} else if key == "" {
 		return TestResult{Code: TestKeyRequired}
 	}
+	headers, err := s.openHeaders(next)
+	if err != nil {
+		s.log.Error("the extra headers of an organization's AI connection do not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?)")
+		return TestResult{Code: TestNotConfigured}
+	}
 	// SECURITY: AllowPrivate is never set for an organization.
 	p, err := s.builder.BuildPlatformProvider(llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
-		SignIn: next.SignIn, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second})
+		SignIn: next.SignIn, Headers: headers, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second})
 	if err != nil {
 		return TestResult{Code: TestNotConfigured}
 	}

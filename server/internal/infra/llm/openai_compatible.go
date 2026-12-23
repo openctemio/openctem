@@ -62,6 +62,8 @@ type OpenAICompatibleConfig struct {
 	AllowPrivate bool
 	// SignIn is where the key goes (ValidateSignIn).
 	SignIn string
+	// Headers are sent beside the key (ValidateHeaders).
+	Headers map[string]string
 	// Roots, when set, are the only certificate authorities trusted.
 	Roots      *x509.CertPool
 	Timeout    time.Duration
@@ -106,12 +108,12 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 // not resolved here.
 func NewOpenAICompatibleProvider(cfg OpenAICompatibleConfig) (*OpenAIProvider, error) {
 	cfg.setDefaults()
-	own, err := newOwnAddress(cfg, func(base string) string {
+	own, err := newOwnAddress(ProviderOpenAICompatible, cfg, func(base string) string {
 		return strings.TrimSuffix(base, "/chat/completions") + "/chat/completions"
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &OpenAIProvider{name: ProviderOpenAICompatible, endpoint: own.endpoint, signIn: own.signIn, apiKey: cfg.APIKey,
+	return &OpenAIProvider{name: ProviderOpenAICompatible, endpoint: own.endpoint, signIn: own.signIn, extra: own.extra, apiKey: cfg.APIKey,
 		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }

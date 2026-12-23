@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,6 +49,7 @@ func TestTenantAISettingsRepository(t *testing.T) {
 		Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: "https://llm.example.com/v1", ModelOverride: "llama3",
 		APIKey: "Y2lwaGVydGV4dA==", KeyLast4: "wxyz", KeyUpdatedAt: &now, KeyUpdatedBy: userID,
 		EnabledAt: &now, EnabledBy: userID, UpdatedBy: userID, SignIn: "api-key", PerMinute: 120, AnswerSeconds: 360,
+		HeadersEnc: "aGVhZGVycw==", HeaderNames: []string{"x-gateway-key", "x-route"},
 	}
 	if err := r.Save(ctx, a, in, nil); err != nil {
 		t.Fatal(err)
@@ -67,6 +69,9 @@ func TestTenantAISettingsRepository(t *testing.T) {
 	}
 	if got.SignIn != "api-key" || got.PerMinute != 120 || got.AnswerSeconds != 360 {
 		t.Fatalf("sign-in and limits: %+v", got)
+	}
+	if got.HeadersEnc != in.HeadersEnc || !slices.Equal(got.HeaderNames, in.HeaderNames) {
+		t.Fatalf("extra headers: %q %v, want %q %v", got.HeadersEnc, got.HeaderNames, in.HeadersEnc, in.HeaderNames)
 	}
 	if !got.AutoTriageEnabled || got.AutoTriageDelaySeconds != 60 {
 		t.Fatalf("an unset policy keeps the platform defaults: %+v", got)
@@ -101,6 +106,15 @@ func TestTenantAISettingsRepository(t *testing.T) {
 
 	if got.Provider != tenant.LLMProviderAnthropicCompatible || got.SignIn != "" || got.PerMinute != 0 || got.AnswerSeconds != 0 {
 		t.Fatalf("back to the defaults: %+v", got)
+	}
+
+	// Extra headers are removed as a whole.
+	in.HeadersEnc, in.HeaderNames = "", nil
+	if err := r.Save(ctx, a, in, got.UpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = r.Get(ctx, a, defaults); err != nil || got.HeadersEnc != "" || got.HeaderNames != nil {
+		t.Fatalf("removed headers: %+v %v", got, err)
 	}
 
 	// Every provider the product knows can be stored.

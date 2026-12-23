@@ -44,6 +44,8 @@ export interface AISettings {
   max_parallel?: number
   /** Where the key goes at an own address: '' (usual), bearer, none or a header name. */
   sign_in?: string
+  /** Names of the extra headers; the values are never sent back. */
+  header_names?: string[]
   /** Requests a minute from each API server; 0: not chosen. */
   calls_per_minute?: number
   /** How long an answer may take; 0: the default. */
@@ -68,6 +70,8 @@ export interface AISettingsPatch {
   sign_in?: string
   calls_per_minute?: number
   answer_seconds?: number
+  /** Replaces every extra header; {} removes them, left out they stay. */
+  headers?: Record<string, string>
   api_key?: string
 }
 

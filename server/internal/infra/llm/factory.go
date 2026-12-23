@@ -69,6 +69,9 @@ type Spec struct {
 	// SignIn is how those kinds sign in: SignInDefault, SignInBearer, SignInNone
 	// or the name of the header that holds the key.
 	SignIn string
+	// Headers are sent with every request to those kinds, beside the key
+	// (ValidateHeaders). SECURITY: their values are secrets.
+	Headers map[string]string
 	// AnswerTime is how long an answer may take (0: the default).
 	AnswerTime time.Duration
 	// Roots are the certificate authorities trusted for this connection only
@@ -135,6 +138,20 @@ func (f *Factory) decryptAPIKey(key string) (string, error) {
 		return "", fmt.Errorf("failed to decrypt API key: %w", err)
 	}
 	return plaintext, nil
+}
+
+// openHeaders decrypts the extra headers of an organization's connection.
+// SECURITY: without them the request could reach another receiver behind the same
+// address, so headers that do not read stop the call.
+func (f *Factory) openHeaders(s tenant.AISettings) (map[string]string, error) {
+	if !s.Provider.OwnAddress() || (s.HeadersEnc == "" && len(s.HeaderNames) == 0) {
+		return nil, nil
+	}
+	plain, err := f.encryptor.DecryptString(s.HeadersEnc)
+	if err != nil {
+		return nil, fmt.Errorf("%w: the extra headers do not decrypt", ErrProviderNotConfigured)
+	}
+	return ParseHeaders(plain)
 }
 
 // CreateProvider creates an LLM provider based on tenant settings.
@@ -326,7 +343,7 @@ func (f *Factory) build(spec Spec) (Provider, error) {
 		timeout = answers
 	}
 	own := OpenAICompatibleConfig{BaseURL: spec.BaseURL, APIKey: spec.APIKey, Model: spec.Model, AllowPrivate: spec.AllowPrivate,
-		SignIn: spec.SignIn, Roots: spec.Roots, Timeout: timeout, MaxRetries: maxRetries}
+		SignIn: spec.SignIn, Headers: spec.Headers, Roots: spec.Roots, Timeout: timeout, MaxRetries: maxRetries}
 	switch spec.Provider {
 	case "claude", "":
 		p, err := NewClaudeProvider(ClaudeConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
@@ -414,8 +431,12 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (
 			return nil, err
 		}
 	}
+	headers, err := f.openHeaders(settings)
+	if err != nil {
+		return nil, err
+	}
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL,
-		SignIn: settings.SignIn, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
+		SignIn: settings.SignIn, Headers: headers, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
 	p, err = f.rateLimited(p, err, scope, settings.PerMinute)
 	return f.placed(p, err, scope, PlacesFor(settings.MaxParallel, provider))
 }

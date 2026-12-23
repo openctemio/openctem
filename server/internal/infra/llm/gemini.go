@@ -26,6 +26,7 @@ type GeminiProvider struct {
 	name       string // "": gemini
 	base       string // "": Google's; else an address of one's own
 	signIn     string
+	extra      extraHeaders
 	apiKey     string
 	model      string
 	answers    time.Duration
@@ -44,7 +45,7 @@ var (
 // Gemini API at an address of one's own.
 func NewGeminiCompatibleProvider(cfg OpenAICompatibleConfig) (*GeminiProvider, error) {
 	cfg.setDefaults()
-	own, err := newOwnAddress(cfg, func(base string) string {
+	own, err := newOwnAddress(ProviderGeminiCompatible, cfg, func(base string) string {
 		base = geminiModelPath.ReplaceAllString(base, "")
 		if !geminiVersion.MatchString(base) {
 			base += "/v1beta"
@@ -54,7 +55,7 @@ func NewGeminiCompatibleProvider(cfg OpenAICompatibleConfig) (*GeminiProvider, e
 	if err != nil {
 		return nil, err
 	}
-	return &GeminiProvider{name: ProviderGeminiCompatible, base: own.endpoint, signIn: own.signIn, apiKey: cfg.APIKey,
+	return &GeminiProvider{name: ProviderGeminiCompatible, base: own.endpoint, signIn: own.signIn, extra: own.extra, apiKey: cfg.APIKey,
 		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }
 
@@ -156,7 +157,7 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		body.GenerationConfig.ResponseMimeType = "application/json"
 	}
 
-	return p.shapes.fit(p.url(), req.JSONMode, false, func(s requestShape) (*CompletionResponse, error) {
+	return p.shapes.fit(p.extra.shapeKey(p.url(), p.model), req.JSONMode, false, func(s requestShape) (*CompletionResponse, error) {
 		if s.noTemperature {
 			body.GenerationConfig.Temperature = 0
 		}
@@ -180,8 +181,8 @@ func (p *GeminiProvider) send(ctx context.Context, body geminiRequest, req Compl
 
 	// The API key goes in a header, never in the query string (URLs are logged by
 	// proxies/trace tooling).
-	header := http.Header{}
-	keyHeader(header, p.signIn, "x-goog-api-key", p.apiKey)
+	header := p.extra.header()
+	keyHeader(header, p.signIn, usualSignIn(ProviderGeminiCompatible), p.apiKey)
 	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.base != ""}
 	respBody, err := c.post(ctx, p.url(), header, jsonBody)
 	if err != nil {

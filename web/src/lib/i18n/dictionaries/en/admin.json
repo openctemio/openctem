@@ -139,7 +139,7 @@
   "admin.ai.internal.title": "Internal model",
   "admin.ai.key": "API key",
   "admin.ai.keyHelp": "Write-only: encrypted on the server and never shown again.",
-  "admin.ai.keyNewProvider": "The saved key belongs to the previous provider, address or sign-in. Enter the key again.",
+  "admin.ai.keyNewProvider": "The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.",
   "admin.ai.keyOptional": "Optional for this provider: a server inside your network may not need a key.",
   "admin.ai.model": "Model",
   "admin.ai.pageDescription": "The AI provider organizations use when they do not bring their own key.",

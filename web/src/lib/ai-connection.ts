@@ -35,7 +35,17 @@ export interface AIConnectionDraft {
   tenantPerMinute: string
   answerSeconds: string
   caPem: string
+  /** null: the saved ones stay (none when there are none). */
+  headers: ExtraHeader[] | null
 }
+
+/** An extra header while somebody types; a saved value is never read back. */
+export interface ExtraHeader {
+  name: string
+  value: string
+}
+
+export const MAX_AI_HEADERS = 10
 
 export const connectionDraft = (s: AIConnectionOptions): AIConnectionDraft => ({
   signIn: s.sign_in ?? '',
@@ -44,6 +54,7 @@ export const connectionDraft = (s: AIConnectionOptions): AIConnectionDraft => ({
   tenantPerMinute: parallelText(s.tenant_calls_per_minute),
   answerSeconds: parallelText(s.answer_seconds),
   caPem: s.ca_pem ?? '',
+  headers: null,
 })
 
 /** Sign-in and authority count only where the address is one's own. */
@@ -59,6 +70,19 @@ export function connectionOptions(
     tenant_calls_per_minute: Number(d.tenantPerMinute.trim()),
     answer_seconds: Number(d.answerSeconds.trim()),
     ca_pem: own ? d.caPem.trim() : '',
+  }
+}
+
+/** The extra headers to send along when they were edited; {} removes the saved ones. */
+export function headersPatch(
+  d: AIConnectionDraft,
+  provider: string
+): { headers?: Record<string, string> } {
+  if (d.headers === null || !isOwnAddress(provider)) return {}
+  return {
+    headers: Object.fromEntries(
+      d.headers.map((h) => [h.name.trim().toLowerCase(), h.value.trim()])
+    ),
   }
 }
 
@@ -88,12 +112,22 @@ export const validTenantPerMinute = (share: string, whole: string) =>
   validPerMinute(share) && (!whole.trim() || Number(share.trim()) <= Number(whole.trim()))
 export const validSignIn = (v: string) => /^[A-Za-z0-9_-]{0,64}$/.test(v.trim())
 
+/** Every header has a name of its own and a value. */
+export const validHeaders = (headers: ExtraHeader[] | null) =>
+  headers === null ||
+  (headers.length <= MAX_AI_HEADERS &&
+    headers.every((h) => validHeaderName(h.name) && validHeaderValue(h.value)) &&
+    new Set(headers.map((h) => h.name.trim().toLowerCase())).size === headers.length)
+export const validHeaderName = (v: string) => v.trim() !== '' && validSignIn(v)
+export const validHeaderValue = (v: string) => /^[\x20-\x7e]{1,2048}$/.test(v.trim())
+
 export const validDraft = (d: AIConnectionDraft) =>
   validParallel(d.parallel) &&
   validPerMinute(d.perMinute) &&
   validTenantPerMinute(d.tenantPerMinute, d.perMinute) &&
   validAnswerSeconds(d.answerSeconds) &&
-  validSignIn(d.signIn)
+  validSignIn(d.signIn) &&
+  validHeaders(d.headers)
 
 /** The address the server calls for what was entered, or '' when it is none. */
 export function requestAddress(provider: string, baseUrl: string, model = ''): string {

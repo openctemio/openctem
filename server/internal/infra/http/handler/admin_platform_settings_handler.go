@@ -888,6 +888,8 @@ type PlatformAIResponse struct {
 	// CAPEM are certificate authorities (PEM) trusted for this connection only,
 	// beside the system's.
 	CAPEM string `json:"ca_pem"`
+	// HeaderNames are the extra headers sent to an own address, by name only.
+	HeaderNames []string `json:"header_names"`
 	// AllowOrgProvider is the platform policy: organizations may use their
 	// own AI provider and key.
 	AllowOrgProvider bool `json:"allow_org_provider"`
@@ -971,6 +973,10 @@ type UpdatePlatformAIRequest struct {
 	// CAPEM are certificate authorities (PEM) trusted for this connection only,
 	// beside the system's.
 	CAPEM string `json:"ca_pem"`
+	// Headers are up to 10 extra headers for an own address, name and value, for
+	// a gateway with a key of its own. Write-only: omit to keep the stored ones;
+	// any other value replaces them all, {} removes them.
+	Headers *map[string]string `json:"headers,omitempty"`
 	// APIKey: omit to keep the stored key, "" to remove it.
 	APIKey  *string `json:"api_key,omitempty"`
 	Reason  string  `json:"reason"`
@@ -986,6 +992,10 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 	if models == nil {
 		models = []string{}
 	}
+	headerNames := s.HeaderNames
+	if headerNames == nil {
+		headerNames = []string{}
+	}
 	var internal *PlatformAIInternal
 	if m := s.Internal; m != nil {
 		internal = &PlatformAIInternal{RunBy: m.RunBy, SettingChange: h.change(ctx, m.MarkedAt, m.MarkedBy)}
@@ -999,7 +1009,7 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 	return PlatformAIResponse{MayBeInternal: s.MayBeInternal, Internal: internal, Organizations: organizations,
 		Enabled: s.Enabled, Provider: s.Provider, Model: s.Model, BaseURL: s.BaseURL,
 		AllowPrivate: s.AllowPrivate, AllowedModels: models, MaxParallel: s.MaxParallel, Parallel: s.Parallel,
-		SignIn: s.SignIn, CallsPerMinute: s.PerMinute, TenantCallsPerMinute: s.TenantPerMinute, AnswerSeconds: s.AnswerSeconds, CAPEM: s.CAPEM,
+		SignIn: s.SignIn, CallsPerMinute: s.PerMinute, TenantCallsPerMinute: s.TenantPerMinute, AnswerSeconds: s.AnswerSeconds, CAPEM: s.CAPEM, HeaderNames: headerNames,
 		AllowOrgProvider: allow, OrgPolicyVersion: policyVersion, KeySet: s.KeySet,
 		LockedByEnvironment: s.LockedByEnvironment, Providers: platformai.Providers, Version: s.Version,
 		SettingChange: h.change(ctx, s.UpdatedAt, s.UpdatedBy)}
@@ -1024,7 +1034,7 @@ func (h *AdminPlatformSettingsHandler) GetPlatformAI(w http.ResponseWriter, r *h
 
 // UpdatePlatformAI changes the platform AI provider.
 // @Summary      Change the platform AI provider
-// @Description  Super admin with a fresh confirmation and a reason. Off by default; turning it on needs a provider, a model and a key (a server at an own address: its base URL, the key optional). allow_private lets that server sit on a private network; it is audited with the rest. The key is encrypted at rest and never returned. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while an AI key is set on the server. Turning it on with another destination (provider, base_url, allow_private, sign_in, ca_pem or API key) than the last one applied needs another super admin first (428 SECOND_APPROVAL_REQUIRED); model changes and turning it off do not; removing the key while it stays on does. A key is kept only for the destination it was entered for: after another provider, base_url, allow_private, sign_in or ca_pem it is needed again. Audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. Off by default; turning it on needs a provider, a model and a key (a server at an own address: its base URL, the key optional). allow_private lets that server sit on a private network; it is audited with the rest. The key is encrypted at rest and never returned. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while an AI key is set on the server. Turning it on with another destination (provider, base_url, allow_private, sign_in, ca_pem, headers or API key) than the last one applied needs another super admin first (428 SECOND_APPROVAL_REQUIRED); model changes and turning it off do not; removing the key while it stays on does. A key is kept only for the destination it was entered for: after another provider, base_url, allow_private, sign_in, ca_pem or headers it is needed again, and so are the extra headers. Audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -1046,7 +1056,7 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 	}
 	in := platformai.Input{Enabled: req.Enabled, Provider: req.Provider, Model: req.Model,
 		APIKey: req.APIKey, Reason: req.Reason, BaseURL: req.BaseURL, AllowPrivate: req.AllowPrivate, AllowedModels: req.AllowedModels, MaxParallel: req.MaxParallel,
-		SignIn: req.SignIn, PerMinute: req.CallsPerMinute, TenantPerMinute: req.TenantCallsPerMinute, AnswerSeconds: req.AnswerSeconds, CAPEM: req.CAPEM}
+		SignIn: req.SignIn, PerMinute: req.CallsPerMinute, TenantPerMinute: req.TenantCallsPerMinute, AnswerSeconds: req.AnswerSeconds, CAPEM: req.CAPEM, Headers: req.Headers}
 	// SECURITY: a destination that receives every organization's findings
 	// (provider, server address, private-network switch or API key) is set by
 	// one administrator and approved by another. Turning off, removing the

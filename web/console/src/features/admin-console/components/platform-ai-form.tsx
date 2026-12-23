@@ -27,6 +27,7 @@ import {
   changedOptions,
   connectionDraft,
   connectionOptions,
+  headersPatch,
   isOwnAddress,
   requestAddress,
   validDraft,
@@ -53,6 +54,8 @@ const PROVIDER_LABEL: Record<string, [key: string, fallback: string]> = {
     'admin.ai.providerName.anthropic_compatible',
     'Anthropic-compatible server',
   ],
+  openai_responses: ['admin.ai.providerName.openai_responses', 'OpenAI Responses server'],
+  gemini_compatible: ['admin.ai.providerName.gemini_compatible', 'Gemini-compatible server'],
 }
 
 export interface PlatformAIFormProps {
@@ -107,7 +110,9 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const compat = isOwnAddress(provider)
   const options = changedOptions(advanced, settings, provider)
   // A stored key goes only where it was entered for.
-  const targetChanged =
+  const headers = headersPatch(advanced, provider)
+  const savedHeaders = settings.header_names ?? []
+  const elsewhere =
     settings.provider !== '' &&
     (provider !== settings.provider ||
       (compat &&
@@ -115,6 +120,10 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           allowPrivate !== settings.allow_private ||
           options.sign_in !== undefined ||
           options.ca_pem !== undefined)))
+  const targetChanged =
+    elsewhere || (settings.provider !== '' && compat && headers.headers !== undefined)
+  // Extra headers belong to one destination too.
+  const headersAgain = compat && elsewhere && savedHeaders.length > 0 && !headers.headers
   const willHaveKey = (settings.key_set && !clearKey && !targetChanged) || key.trim() !== ''
   const noKey = connectionOptions(advanced, provider).sign_in === 'none'
   const keyAgain = settings.key_set && targetChanged && !willHaveKey && !noKey
@@ -129,13 +138,14 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     (compat && (baseUrl.trim() !== settings.base_url || allowPrivate !== settings.allow_private)) ||
     models.join(',') !== settings.allowed_models.join(',') ||
     Object.keys(options).length > 0 ||
+    headers.headers !== undefined ||
     key !== '' ||
     clearKey
   const incomplete =
     enabled &&
     (!provider ||
       model.trim() === '' ||
-      (compat ? baseUrl.trim() === '' || keyAgain : !willHaveKey))
+      (compat ? baseUrl.trim() === '' || keyAgain || headersAgain : !willHaveKey))
 
   const test = async () => {
     setTesting(true)
@@ -161,6 +171,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
         allow_private: compat && allowPrivate,
         allowed_models: models,
         ...connectionOptions(advanced, provider),
+        ...headers,
         api_key: secretPatch(key, clearKey),
         reason,
         version: settings.version,
@@ -278,7 +289,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                 settings.key_set && targetChanged
                   ? t(
                       'admin.ai.keyNewProvider',
-                      'The saved key belongs to the previous provider, address or sign-in. Enter the key again.'
+                      'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
                     )
                   : compat
                     ? t(
@@ -345,20 +356,26 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             value={advanced}
             onChange={setAdvanced}
             disabled={!editable}
+            savedHeaders={savedHeaders}
           />
           {incomplete && (
             <p className="text-dense text-destructive" role="alert">
               {keyAgain
                 ? t('settings.ai.source.keyAgain', 'Enter the key again.')
-                : compat
+                : headersAgain
                   ? t(
-                      'admin.ai.incompleteCompat',
-                      'Choose a model and a base URL to turn platform AI on with a server at your own address.'
+                      'settings.aiConnection.headersAgain',
+                      'Enter the extra headers again, or remove them, under Advanced.'
                     )
-                  : t(
-                      'admin.ai.incomplete',
-                      'Choose a provider and a model and set its key to turn platform AI on.'
-                    )}
+                  : compat
+                    ? t(
+                        'admin.ai.incompleteCompat',
+                        'Choose a model and a base URL to turn platform AI on with a server at your own address.'
+                      )
+                    : t(
+                        'admin.ai.incomplete',
+                        'Choose a provider and a model and set its key to turn platform AI on.'
+                      )}
             </p>
           )}
         </SettingsBlock>

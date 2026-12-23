@@ -19,6 +19,7 @@ import {
 import {
   changedOptions,
   connectionDraft,
+  headersPatch,
   isOwnAddress,
   requestAddress,
   validDraft,
@@ -128,9 +129,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const own = source === 'own'
   const compat = isOwnAddress(provider)
   const options = changedOptions(advanced, settings, provider)
-  const targetChanged =
+  const headers = headersPatch(advanced, provider)
+  const savedHeaders = settings.header_names ?? []
+  const elsewhere =
     provider !== settings.provider ||
     (compat && (baseUrl.trim() !== settings.base_url || options.sign_in !== undefined))
+  const targetChanged = elsewhere || headers.headers !== undefined
+  // Extra headers belong to one endpoint too.
+  const headersAgain = compat && elsewhere && savedHeaders.length > 0 && !headers.headers
   const noKey = compat && (options.sign_in ?? settings.sign_in) === 'none'
   // Real data was allowed for one address and model; another one is masked again.
   const otherModel =
@@ -147,13 +153,16 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       (provider !== settings.provider ||
         model.trim() !== settings.model ||
         Object.keys(options).length > 0 ||
+        headers.headers !== undefined ||
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||
         removeKey))
   const incomplete =
     own &&
     (provider === '' ||
-      (compat ? baseUrl.trim() === '' || model.trim() === '' || keyAgain : !hasKey) ||
+      (compat
+        ? baseUrl.trim() === '' || model.trim() === '' || keyAgain || headersAgain
+        : !hasKey) ||
       !validDraft(advanced))
 
   const values = (): AISettingsPatch => {
@@ -162,7 +171,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     v.provider = provider
     v.base_url = compat ? baseUrl.trim() : ''
     v.model = model.trim()
-    Object.assign(v, options)
+    Object.assign(v, options, headers)
     if (key.trim() !== '') v.api_key = key.trim()
     else if (removeKey) v.api_key = ''
     return v
@@ -190,6 +199,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         base_url: compat ? baseUrl.trim() : '',
         model: model.trim(),
         ...options,
+        ...headers,
       }
       if (key.trim() !== '') body.api_key = key.trim()
       const res = await testAIProvider(body)
@@ -398,7 +408,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                   : settings.key.set
                     ? t(
                         'settings.ai.source.keyNewTarget',
-                        'The saved key belongs to the previous provider, address or sign-in. Enter the key again.'
+                        'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
                       )
                     : t(
                         'settings.ai.source.keyHelp',
@@ -426,6 +436,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
               value={advanced}
               onChange={setAdvanced}
               disabled={!canEdit || saving}
+              savedHeaders={savedHeaders}
               className="sm:col-span-2"
             />
           </div>
@@ -436,10 +447,15 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
             {compat
               ? keyAgain
                 ? t('settings.ai.source.keyAgain', 'Enter the key again.')
-                : t(
-                    'settings.ai.source.incompleteCompat',
-                    'A server at your own address needs a base URL and a model.'
-                  )
+                : headersAgain
+                  ? t(
+                      'settings.aiConnection.headersAgain',
+                      'Enter the extra headers again, or remove them, under Advanced.'
+                    )
+                  : t(
+                      'settings.ai.source.incompleteCompat',
+                      'A server at your own address needs a base URL and a model.'
+                    )
               : t(
                   'settings.ai.source.incomplete',
                   'Choose a provider and enter its API key to use your own.'

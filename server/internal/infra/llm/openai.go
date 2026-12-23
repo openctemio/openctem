@@ -23,6 +23,7 @@ type OpenAIProvider struct {
 	apiKey     string
 	model      string
 	signIn     string
+	extra      extraHeaders
 	answers    time.Duration
 	httpClient *http.Client
 	maxRetries int
@@ -136,7 +137,7 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 	// A server that does not take one of three parameters says so: once each, the
 	// request is sent again in the form it takes, and the next ones start with it.
-	return p.shapes.fit(p.endpoint+"\x00"+p.model, req.JSONMode, true, func(s requestShape) (*CompletionResponse, error) {
+	return p.shapes.fit(p.extra.shapeKey(p.endpoint, p.model), req.JSONMode, true, func(s requestShape) (*CompletionResponse, error) {
 		s.apply(&body)
 		return p.send(ctx, body, req)
 	})
@@ -161,7 +162,7 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
-	header := http.Header{}
+	header := p.extra.header()
 	keyHeader(header, p.signIn, SignInBearer, p.apiKey)
 	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.name == ProviderOpenAICompatible}
 	respBody, err := c.post(ctx, p.endpoint, header, jsonBody)

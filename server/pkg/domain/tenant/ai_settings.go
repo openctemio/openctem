@@ -98,6 +98,10 @@ type AISettings struct {
 	// SignIn is where the key goes at an own address: empty for the way of the
 	// format, "bearer", "none", or the name of a header.
 	SignIn string
+	// HeadersEnc are extra headers for an own address, ENCRYPTED like the key (a
+	// JSON object of name and value); HeaderNames is all that is shown of them.
+	HeadersEnc  string
+	HeaderNames []string
 	// PerMinute is how many requests a minute the own provider gets from each
 	// API process (0: the platform's limit). AnswerSeconds is how long an answer
 	// may take (0: the default).

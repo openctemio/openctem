@@ -224,6 +224,30 @@ describe('Platform AI provider', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
 
+  it('asks for the key again for other extra headers, and for them at another address', async () => {
+    const saved = {
+      ...ai,
+      enabled: true,
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: true,
+      header_names: ['x-gateway-key'],
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    await userEvent.type(screen.getByLabelText('Value 1'), 'pk-fake')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep the saved ones' }))
+    expect(screen.queryByText('Enter the key again.')).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Base URL'), '/other')
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(screen.getByText(/Enter the extra headers again/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  })
+
   it("saves the policy on organizations' own providers with a reason", async () => {
     vi.mocked(saveOrgAIPolicy).mockResolvedValue({ allow_org_provider: false, version: 1 })
     render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)

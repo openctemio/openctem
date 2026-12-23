@@ -1241,6 +1241,8 @@ export interface PlatformAISettings extends SettingChange {
   parallel: number
   /** Where the key goes at an own address (absent on an older server). */
   sign_in?: string
+  /** Names of the extra headers; the values are never sent back. */
+  header_names?: string[]
   /** Requests a minute from each API server, and one organization's share; 0: not chosen. */
   calls_per_minute?: number
   tenant_calls_per_minute?: number

@@ -22,8 +22,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -67,9 +69,11 @@ var EnvKeys = []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"}
 var (
 	ErrLockedByEnvironment = errors.New("the platform AI provider is set by the server configuration (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY)")
 	ErrInvalid             = fmt.Errorf("%w: invalid AI provider settings", shared.ErrValidation)
-	ErrKeyAgain            = fmt.Errorf("%w: enter the key again: it was entered for another address or sign-in", ErrInvalid)
-	ErrNoActor             = errors.New("an AI provider change needs an administrator")
-	ErrNotConfigured       = errors.New("the platform AI provider is not configured")
+	ErrKeyAgain            = fmt.Errorf("%w: enter the key again: it was entered for another destination", ErrInvalid)
+	// ErrHeadersAgain: like the key, extra headers belong to one destination.
+	ErrHeadersAgain  = fmt.Errorf("%w: enter the extra headers again: they were entered for another destination", ErrInvalid)
+	ErrNoActor       = errors.New("an AI provider change needs an administrator")
+	ErrNotConfigured = errors.New("the platform AI provider is not configured")
 )
 
 var (
@@ -115,6 +119,12 @@ type stored struct {
 	// CAPEM are certificate authorities trusted for this connection only,
 	// beside the system's.
 	CAPEM string `json:"ca_pem,omitempty"`
+	// HeadersEncrypted are the extra headers of an own address (a JSON object of
+	// name and value, encrypted like the key), HeaderNames all that is shown of
+	// them, HeadersFP their keyed fingerprint, kept like KeyFP.
+	HeadersEncrypted string   `json:"headers_encrypted,omitempty"`
+	HeaderNames      []string `json:"header_names,omitempty"`
+	HeadersFP        string   `json:"headers_fp,omitempty"`
 	// KeyFP is the keyed fingerprint of the stored key (see destination), kept
 	// so an unchanged key keeps its fingerprint across an encryption rekey.
 	KeyFP string `json:"key_fp,omitempty"`
@@ -144,7 +154,84 @@ func (st stored) usable() bool {
 // Platform is the configuration the AI client uses.
 type Platform = llm.Spec
 
-// spec is the stored configuration with its key.
+// open is the stored configuration with its key and its extra headers.
+// SECURITY: an error is never "go on without them": the request could then reach
+// another receiver behind the same address.
+func (s *Service) open(st stored) (Platform, error) {
+	key := ""
+	if st.KeyEncrypted != "" {
+		var err error
+		if key, err = s.encryptor.DecryptString(st.KeyEncrypted); err != nil {
+			return Platform{}, errors.New("the key does not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?)")
+		}
+	}
+	p, err := st.spec(key)
+	if err != nil {
+		return Platform{}, fmt.Errorf("the certificate authority does not read: %w", err)
+	}
+	if p.Headers, err = s.openHeaders(st); err != nil {
+		return Platform{}, errors.New("the extra headers do not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?)")
+	}
+	return p, nil
+}
+
+func (s *Service) openHeaders(st stored) (map[string]string, error) {
+	if st.HeadersEncrypted == "" {
+		return nil, nil
+	}
+	plain, err := s.encryptor.DecryptString(st.HeadersEncrypted)
+	if err != nil {
+		return nil, err
+	}
+	return llm.ParseHeaders(plain)
+}
+
+// headers settles the extra headers of next. SECURITY: their values are secrets
+// like the key, so stored ones go only where they were entered for; dropped
+// reports that they were left out because of that.
+func (s *Service) headers(in Input, prev stored, next *stored) (dropped bool, err error) {
+	if !llm.OwnAddress(next.Provider) {
+		return false, nil
+	}
+	if in.Headers == nil {
+		if prev.HeadersEncrypted == "" {
+			return false, nil
+		}
+		same := *next
+		same.HeadersFP = prev.HeadersFP
+		if !prev.sameDestination(same) {
+			return true, nil
+		}
+		next.HeadersEncrypted, next.HeaderNames, next.HeadersFP = prev.HeadersEncrypted, prev.HeaderNames, prev.HeadersFP
+		return false, nil
+	}
+	h, err := llm.ValidateHeaders(next.Provider, next.SignIn, *in.Headers)
+	if err != nil {
+		return false, fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "))
+	}
+	if len(h) == 0 {
+		return false, nil
+	}
+	next.HeaderNames = llm.HeaderNames(h)
+	// The same ones again are no change: ciphertext and fingerprint stay.
+	if old, err := s.openHeaders(prev); err == nil && maps.Equal(old, h) {
+		next.HeadersEncrypted, next.HeadersFP = prev.HeadersEncrypted, prev.HeadersFP
+		return false, nil
+	}
+	raw, err := json.Marshal(h) // sorted by name
+	if err != nil {
+		return false, fmt.Errorf("encode AI headers: %w", err)
+	}
+	if next.HeadersFP, err = s.fingerprint("platform-ai-headers", string(raw)); err != nil {
+		return false, err
+	}
+	if next.HeadersEncrypted, err = s.encryptor.EncryptString(string(raw)); err != nil {
+		return false, fmt.Errorf("encrypt AI headers: %w", err)
+	}
+	return false, nil
+}
+
+// spec is the stored configuration with its key, without the extra headers.
 func (st stored) spec(key string) (Platform, error) {
 	p := Platform{Provider: st.Provider, Model: st.Model, APIKey: key, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate,
 		SignIn: st.SignIn, AnswerTime: time.Duration(st.AnswerSeconds) * time.Second}
@@ -172,12 +259,13 @@ func (st stored) caFP() string {
 // sameDestination reports whether a key entered for st may be used by next.
 func (st stored) sameDestination(next stored) bool {
 	return st.Provider == next.Provider && st.BaseURL == next.BaseURL && st.AllowPrivate == next.AllowPrivate &&
-		st.SignIn == next.SignIn && st.CAPEM == next.CAPEM
+		st.SignIn == next.SignIn && st.CAPEM == next.CAPEM && st.HeadersFP == next.HeadersFP
 }
 
 // target is the approval target of the destination.
 func (st stored) target(keyFP string) string {
-	return admin.PlatformAIDestinationTargetVia(st.Provider, st.BaseURL, st.AllowPrivate, keyFP, st.SignIn, st.caFP())
+	return admin.PlatformAIDestinationTargetVia(st.Provider, st.BaseURL, st.AllowPrivate, keyFP,
+		admin.PlatformAIVia{SignIn: st.SignIn, CAFP: st.caFP(), HeadersFP: st.HeadersFP, HeaderNames: st.HeaderNames})
 }
 
 // Settings is what an administrator sees: never the key.
@@ -196,6 +284,7 @@ type Settings struct {
 	TenantPerMinute     int
 	AnswerSeconds       int
 	CAPEM               string
+	HeaderNames         []string
 	KeySet              bool
 	LockedByEnvironment bool
 	// Internal is the mark in force (nil: not marked); MayBeInternal reports
@@ -226,6 +315,9 @@ type Input struct {
 	TenantPerMinute int
 	AnswerSeconds   int
 	CAPEM           string
+	// Headers are the extra headers of an own address: nil keeps the stored
+	// ones, any other value replaces them all (an empty one removes them).
+	Headers *map[string]string
 }
 
 // Tester sends one minimal request with a configuration (the AI client
@@ -280,17 +372,9 @@ func (s *Service) Platform(ctx context.Context) (Platform, bool) {
 	if !st.Enabled || !st.usable() {
 		return Platform{}, false
 	}
-	var key string
-	if st.KeyEncrypted != "" {
-		key, err = s.encryptor.DecryptString(st.KeyEncrypted)
-		if err != nil {
-			s.log.Error("platform AI key does not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?); platform AI off")
-			return Platform{}, false
-		}
-	}
-	p, err := st.spec(key)
+	p, err := s.open(st)
 	if err != nil {
-		s.log.Error("the certificate authority of the platform AI provider does not read; platform AI off", "error", err)
+		s.log.Error("the platform AI provider cannot be used; platform AI off", "error", err)
 		return Platform{}, false
 	}
 	return p, true
@@ -358,7 +442,7 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 		AllowPrivate: st.AllowPrivate, AllowedModels: st.AllowedModels, KeySet: st.KeyEncrypted != "",
 		Internal: st.Internal.view(), MayBeInternal: st.mayBeInternal(),
 		MaxParallel: st.MaxParallel, Parallel: llm.PlacesFor(st.MaxParallel, st.Provider),
-		SignIn: st.SignIn, PerMinute: st.PerMinute, TenantPerMinute: st.TenantPerMinute, AnswerSeconds: st.AnswerSeconds, CAPEM: st.CAPEM,
+		SignIn: st.SignIn, PerMinute: st.PerMinute, TenantPerMinute: st.TenantPerMinute, AnswerSeconds: st.AnswerSeconds, CAPEM: st.CAPEM, HeaderNames: st.HeaderNames,
 		Version: m.Version, UpdatedAt: m.UpdatedAt, UpdatedBy: m.UpdatedBy}, nil
 }
 
@@ -404,6 +488,8 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 			"previous_tenant_calls_per_minute": prev.TenantPerMinute, "tenant_calls_per_minute": next.TenantPerMinute,
 			"previous_answer_seconds": prev.AnswerSeconds, "answer_seconds": next.AnswerSeconds,
 			"previous_ca_sha256": prev.caFP(), "ca_sha256": next.caFP(),
+			"previous_header_names": strings.Join(prev.HeaderNames, ", "), "header_names": strings.Join(next.HeaderNames, ", "),
+			"headers_changed":     prev.HeadersFP != next.HeadersFP, // never a value
 			"internal_mark_ended": prev.Internal != nil && next.Internal == nil,
 			// Never the value: only that it changed.
 			"key_changed": keyChanged || (prev.KeyEncrypted != "" && next.KeyEncrypted == ""),
@@ -464,6 +550,10 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 		BaseURL: in.BaseURL, AllowPrivate: in.AllowPrivate, AllowedModels: models, MaxParallel: in.MaxParallel,
 		SignIn: in.SignIn, PerMinute: in.PerMinute, TenantPerMinute: in.TenantPerMinute, AnswerSeconds: in.AnswerSeconds, CAPEM: in.CAPEM,
 		KeyFP: prev.KeyFP, AppliedDestination: prev.AppliedDestination}
+	headersDropped, err := s.headers(in, prev, &next)
+	if err != nil {
+		return plan{}, err
+	}
 	keyChanged := false
 	if in.APIKey != nil {
 		keyChanged = true
@@ -488,6 +578,9 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 		// It would go on without a key; the administrator should know why.
 		return plan{}, ErrKeyAgain
 	}
+	if next.Enabled && headersDropped {
+		return plan{}, ErrHeadersAgain
+	}
 	if next.Enabled && !next.usable() {
 		return plan{}, fmt.Errorf("%w: choose a provider and a model and set its key (a server at an own address: its base URL) to turn platform AI on", ErrInvalid)
 	}
@@ -495,7 +588,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	case next.KeyEncrypted == "":
 		next.KeyFP = ""
 	case keyChanged:
-		fp, ferr := s.fingerprint(*in.APIKey)
+		fp, ferr := s.fingerprint(keyLabel, *in.APIKey)
 		if ferr != nil {
 			return plan{}, ferr
 		}
@@ -503,7 +596,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	case next.KeyFP == "":
 		// Settings saved before fingerprints were kept: derive it once.
 		if plain, derr := s.encryptor.DecryptString(next.KeyEncrypted); derr == nil {
-			fp, ferr := s.fingerprint(plain)
+			fp, ferr := s.fingerprint(keyLabel, plain)
 			if ferr != nil {
 				return plan{}, ferr
 			}
@@ -520,14 +613,17 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 // save is refused rather than approved against a constant.
 var ErrNoFingerprint = errors.New("platformai: the encryption backend cannot fingerprint the API key")
 
-// fingerprint is the keyed fingerprint of an API key (a plain hash of a key
-// is never stored or shown).
-func (s *Service) fingerprint(key string) (string, error) {
+// keyLabel separates the fingerprints of API keys from others.
+const keyLabel = "platform-ai-key"
+
+// fingerprint is the keyed fingerprint of a secret (a plain hash of one is never
+// stored or shown).
+func (s *Service) fingerprint(label, secret string) (string, error) {
 	f, ok := s.encryptor.(crypto.Fingerprinter)
 	if !ok {
 		return "", ErrNoFingerprint
 	}
-	return f.SecretFingerprint("platform-ai-key", strings.TrimSpace(key)), nil
+	return f.SecretFingerprint(label, strings.TrimSpace(secret)), nil
 }
 
 // appliedTarget is the destination last applied while turned on. Settings
@@ -549,7 +645,7 @@ func (s *Service) prevFP(prev stored) string {
 	// A key that cannot be fingerprinted counts as no fingerprint: the applied
 	// destination then matches nothing and the next turn-on asks for approval.
 	if plain, err := s.encryptor.DecryptString(prev.KeyEncrypted); err == nil {
-		if fp, ferr := s.fingerprint(plain); ferr == nil {
+		if fp, ferr := s.fingerprint(keyLabel, plain); ferr == nil {
 			return fp
 		}
 	}
@@ -559,7 +655,7 @@ func (s *Service) prevFP(prev stored) string {
 // ApprovalNeeded reports whether saving in needs a second super admin, and
 // the approval target. It does when the result is turned on and its
 // destination (provider, base URL, private-network switch, API key, sign-in,
-// own certificate authority) differs
+// own certificate authority, extra headers) differs
 // from the last one applied while on. Model, allowed models, turning off and
 // any change while staying off need none; removing the key of a platform that
 // stays on changes its destination and asks. An invalid
@@ -584,7 +680,6 @@ func (s *Service) Test(ctx context.Context) error {
 	if s.tester == nil {
 		return ErrNotConfigured
 	}
-	var p Platform
 	if s.envLocked {
 		return ErrLockedByEnvironment
 	}
@@ -595,14 +690,9 @@ func (s *Service) Test(ctx context.Context) error {
 	if !st.usable() {
 		return ErrNotConfigured
 	}
-	var key string
-	if st.KeyEncrypted != "" {
-		key, err = s.encryptor.DecryptString(st.KeyEncrypted)
-		if err != nil {
-			return ErrNotConfigured
-		}
-	}
-	if p, err = st.spec(key); err != nil {
+	p, err := s.open(st)
+	if err != nil {
+		s.log.Error("the platform AI provider cannot be tested", "error", err)
 		return ErrNotConfigured
 	}
 	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, p.AnswerTime), maxTestTime))

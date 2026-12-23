@@ -2150,6 +2150,7 @@ tenant_ai_settings.answer_seconds
 tenant_ai_settings.autonomy
 tenant_ai_settings.calls_per_minute
 tenant_ai_settings.enabled_at
+tenant_ai_settings.headers_enc
 tenant_ai_settings.key_enc
 tenant_ai_settings.key_updated_at
 tenant_ai_settings.key_updated_by

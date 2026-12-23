@@ -119,6 +119,7 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		"provider": {`{"provider":"claude","api_key":"sk-` + strings.ReplaceAll(uuid.NewString(), "-", "") + `"}`, `{"provider":"openai_compatible","base_url":"` + url + `","api_key":""}`},
 		"sign-in":  {`{"sign_in":"api-key"}`, `{"sign_in":""}`},
 		"model":    {`{"model":"local-2"}`, `{"model":"local"}`},
+		"headers":  {`{"headers":{"X-Route":"value-never-shown"}}`, `{"headers":{}}`},
 	} {
 		allowBoth()
 		h.exec(`UPDATE tenant_ai_settings SET model = 'local' WHERE tenant_id = $1`, org)
@@ -132,8 +133,13 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		AND metadata->>'real_data_ended' = 'true'`, org).Scan(&ended); err != nil {
 		t.Fatal(err)
 	}
-	if ended != 5 {
-		t.Errorf("%d changes say that they ended the permission, want 5", ended)
+	if ended != 6 {
+		t.Errorf("%d changes say that they ended the permission, want 6", ended)
+	}
+	var shown int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs a WHERE tenant_id = $1 AND a::text LIKE '%value-never-shown%'`,
+		org).Scan(&shown); err != nil || shown != 0 {
+		t.Errorf("the value of a header is in %d audit rows (%v)", shown, err)
 	}
 	// Speed, time and the key do not end it.
 	allowBoth()

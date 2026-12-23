@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { changedOptions, connectionDraft, requestAddress, validDraft } from '../ai-connection'
+import {
+  changedOptions,
+  connectionDraft,
+  headersPatch,
+  requestAddress,
+  validDraft,
+} from '../ai-connection'
 
 describe('AI connection', () => {
   it('shows the one address the server calls, whatever form was pasted', () => {
@@ -47,6 +53,27 @@ describe('AI connection', () => {
     expect(changedOptions({ ...draft, signIn: 'Api-Key' }, saved, 'openai_compatible')).toEqual({
       sign_in: 'api-key',
     })
+  })
+
+  it('sends extra headers only when they were edited', () => {
+    const draft = connectionDraft({})
+    expect(headersPatch(draft, 'openai_compatible')).toEqual({})
+    const edited = { ...draft, headers: [{ name: ' X-Route ', value: ' a b ' }] }
+    expect(headersPatch(edited, 'openai_compatible')).toEqual({ headers: { 'x-route': 'a b' } })
+    expect(headersPatch(edited, 'openai')).toEqual({})
+    expect(headersPatch({ ...draft, headers: [] }, 'openai_compatible')).toEqual({ headers: {} })
+    const row = { name: 'x-a', value: 'b' }
+    expect(validDraft({ ...draft, headers: [row] })).toBe(true)
+    for (const bad of [
+      [{ name: '', value: 'b' }],
+      [{ name: 'x a', value: 'b' }],
+      [{ name: 'x-a', value: ' ' }],
+      [{ name: 'x-a', value: 'é' }],
+      [row, { name: 'X-A', value: 'c' }],
+      Array.from({ length: 11 }, (_, i) => ({ name: `x-${i}`, value: 'b' })),
+    ]) {
+      expect(validDraft({ ...draft, headers: bad }), JSON.stringify(bad)).toBe(false)
+    }
   })
 
   it('checks the limits', () => {

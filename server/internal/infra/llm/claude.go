@@ -24,6 +24,7 @@ type ClaudeProvider struct {
 	name       string // "": claude
 	endpoint   string // "": Anthropic's; else an address of one's own
 	signIn     string
+	extra      extraHeaders
 	answers    time.Duration
 	apiKey     string
 	model      string
@@ -117,8 +118,9 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	header := http.Header{"Anthropic-Version": {claudeAPIVersion}}
-	keyHeader(header, p.signIn, "x-api-key", p.apiKey)
+	header := p.extra.header()
+	header.Set("Anthropic-Version", claudeAPIVersion)
+	keyHeader(header, p.signIn, usualSignIn(ProviderAnthropicCompatible), p.apiKey)
 	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.endpoint != ""}
 	respBody, err := c.post(ctx, cmp.Or(p.endpoint, claudeAPIURL), header, jsonBody)
 	if err != nil {

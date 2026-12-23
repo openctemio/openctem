@@ -238,6 +238,8 @@ export function savePlatformAI(input: {
   allowed_models: string[]
   max_parallel: number
   sign_in: string
+  /** Replaces every extra header; {} removes them, left out they stay. */
+  headers?: Record<string, string>
   calls_per_minute: number
   tenant_calls_per_minute: number
   answer_seconds: number

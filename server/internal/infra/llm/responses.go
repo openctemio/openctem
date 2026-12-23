@@ -14,6 +14,7 @@ import (
 type ResponsesProvider struct {
 	endpoint   string
 	signIn     string
+	extra      extraHeaders
 	apiKey     string
 	model      string
 	answers    time.Duration
@@ -27,13 +28,13 @@ type ResponsesProvider struct {
 // API at the address in cfg.
 func NewResponsesProvider(cfg OpenAICompatibleConfig) (*ResponsesProvider, error) {
 	cfg.setDefaults()
-	own, err := newOwnAddress(cfg, func(base string) string {
+	own, err := newOwnAddress(ProviderOpenAIResponses, cfg, func(base string) string {
 		return strings.TrimSuffix(base, "/responses") + "/responses"
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &ResponsesProvider{endpoint: own.endpoint, signIn: own.signIn, apiKey: cfg.APIKey,
+	return &ResponsesProvider{endpoint: own.endpoint, signIn: own.signIn, extra: own.extra, apiKey: cfg.APIKey,
 		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }
 
@@ -59,7 +60,7 @@ func (p *ResponsesProvider) Complete(ctx context.Context, req CompletionRequest)
 	}
 	body.Input = append(body.Input, responsesInput{Role: "user", Content: req.UserPrompt})
 
-	return p.shapes.fit(p.endpoint+"\x00"+p.model, req.JSONMode, false, func(s requestShape) (*CompletionResponse, error) {
+	return p.shapes.fit(p.extra.shapeKey(p.endpoint, p.model), req.JSONMode, false, func(s requestShape) (*CompletionResponse, error) {
 		body.Temperature, body.Text = 0, nil
 		if !s.noTemperature {
 			body.Temperature = cmp.Or(req.Temperature, 0.3)
@@ -76,7 +77,7 @@ func (p *ResponsesProvider) send(ctx context.Context, body responsesRequest, req
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
-	header := http.Header{}
+	header := p.extra.header()
 	keyHeader(header, p.signIn, SignInBearer, p.apiKey)
 	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: true}
 	respBody, err := c.post(ctx, p.endpoint, header, jsonBody)

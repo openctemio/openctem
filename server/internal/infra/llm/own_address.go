@@ -1,8 +1,11 @@
 package llm
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -31,6 +34,91 @@ var (
 	refusedHeaderPrefixes = []string{"accept", "content-", "proxy-", "sec-", "x-forwarded", "metadata", "x-aws-ec2-metadata",
 		"x-google-metadata", "anthropic-"}
 )
+
+// Limits of extra headers.
+const (
+	MaxExtraHeaders = 10
+	maxHeaderValue  = 2048
+)
+
+// ValidateHeaders checks the extra headers of a connection and returns them as they
+// are stored, names in lower case. SECURITY: the names that hold no key hold no
+// extra value either, nor does the header of the key itself; an error never
+// repeats a value.
+func ValidateHeaders(provider, signIn string, in map[string]string) (map[string]string, error) {
+	if len(in) > MaxExtraHeaders {
+		return nil, fmt.Errorf("%w: at most %d extra headers", ErrInvalidProvider, MaxExtraHeaders)
+	}
+	if signIn == SignInDefault {
+		signIn = usualSignIn(provider)
+	}
+	out := make(map[string]string, len(in))
+	for name, value := range in {
+		n, err := ValidateSignIn(name)
+		if err != nil || n == SignInDefault || n == SignInBearer || n == SignInNone {
+			return nil, fmt.Errorf("%w: an extra header has a name that cannot be used", ErrInvalidProvider)
+		}
+		if n == signIn {
+			return nil, fmt.Errorf("%w: the header %s already holds the key", ErrInvalidProvider, n)
+		}
+		if _, twice := out[n]; twice {
+			return nil, fmt.Errorf("%w: the header %s is there twice", ErrInvalidProvider, n)
+		}
+		// Only blanks at the ends are ours to drop: a line break is refused.
+		v := strings.Trim(value, " ")
+		if v == "" || len(v) > maxHeaderValue || strings.ContainsFunc(v, func(r rune) bool { return r < 0x20 || r > 0x7e }) {
+			return nil, fmt.Errorf("%w: the header %s needs a value of 1 to %d plain characters in one line", ErrInvalidProvider, n, maxHeaderValue)
+		}
+		out[n] = v
+	}
+	return out, nil
+}
+
+// usualSignIn is where the key goes in a format when nothing else is chosen.
+func usualSignIn(provider string) string {
+	switch provider {
+	case ProviderAnthropicCompatible:
+		return "x-api-key"
+	case ProviderGeminiCompatible:
+		return "x-goog-api-key"
+	}
+	return SignInBearer
+}
+
+// ParseHeaders reads stored headers after decryption.
+func ParseHeaders(plain string) (map[string]string, error) {
+	var out map[string]string
+	if err := json.Unmarshal([]byte(plain), &out); err != nil {
+		return nil, fmt.Errorf("%w: the extra headers do not read", ErrProviderNotConfigured)
+	}
+	return out, nil
+}
+
+// HeaderNames are the names of h, sorted: all that is shown of extra headers.
+func HeaderNames(h map[string]string) []string { return slices.Sorted(maps.Keys(h)) }
+
+// extraHeaders are the headers every request of a connection starts with.
+type extraHeaders map[string]string
+
+func (e extraHeaders) header() http.Header {
+	h := http.Header{}
+	for name, value := range e {
+		h.Set(name, value)
+	}
+	return h
+}
+
+// shapeKey names a receiver in the memory of shapes: a header can choose one, and
+// its value is a secret.
+func (e extraHeaders) shapeKey(endpoint, model string) string {
+	key := endpoint + "\x00" + model
+	if len(e) == 0 {
+		return key
+	}
+	raw, _ := json.Marshal(map[string]string(e)) // text always marshals, sorted by name
+	sum := sha256.Sum256(raw)
+	return key + "\x00" + string(sum[:])
+}
 
 // ValidateSignIn checks a way to sign in and returns it as it is stored.
 func ValidateSignIn(signIn string) (string, error) {
@@ -70,13 +158,14 @@ func keyHeader(h http.Header, signIn, byDefault, key string) {
 // ownAddress is what the kinds with an address of one's own are built from.
 type ownAddress struct {
 	signIn   string
+	extra    extraHeaders
 	endpoint string
 	client   *http.Client
 }
 
 // newOwnAddress checks the configuration once more, whatever stored it. tail is
 // the path of the format; a pasted address may hold it already.
-func newOwnAddress(cfg OpenAICompatibleConfig, tail func(path string) string) (*ownAddress, error) {
+func newOwnAddress(provider string, cfg OpenAICompatibleConfig, tail func(path string) string) (*ownAddress, error) {
 	if cfg.Model == "" {
 		return nil, fmt.Errorf("%w: model is required", ErrProviderNotConfigured)
 	}
@@ -88,6 +177,10 @@ func newOwnAddress(cfg OpenAICompatibleConfig, tail func(path string) string) (*
 		return nil, fmt.Errorf("%w: base URL is required (https)", ErrProviderNotConfigured)
 	}
 	signIn, err := ValidateSignIn(cfg.SignIn)
+	if err != nil {
+		return nil, err
+	}
+	extra, err := ValidateHeaders(provider, signIn, cfg.Headers)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +199,7 @@ func newOwnAddress(cfg OpenAICompatibleConfig, tail func(path string) string) (*
 	// Only the path is looked at: a host may be called like the end of a format.
 	root := u.Scheme + "://" + u.Host
 	path := strings.TrimRight(strings.TrimPrefix(u.String(), root), "/")
-	return &ownAddress{signIn: signIn, endpoint: root + tail(path), client: client}, nil
+	return &ownAddress{signIn: signIn, extra: extra, endpoint: root + tail(path), client: client}, nil
 }
 
 // ModelStaysInPath reports a model name with no part that climbs in a path. Some
@@ -119,14 +212,14 @@ func ModelStaysInPath(model string) bool {
 // Anthropic Messages API at an address of one's own.
 func NewAnthropicCompatibleProvider(cfg OpenAICompatibleConfig) (*ClaudeProvider, error) {
 	cfg.setDefaults()
-	own, err := newOwnAddress(cfg, func(base string) string {
+	own, err := newOwnAddress(ProviderAnthropicCompatible, cfg, func(base string) string {
 		base = strings.TrimSuffix(strings.TrimSuffix(base, "/messages"), "/v1")
 		return base + "/v1/messages"
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &ClaudeProvider{name: ProviderAnthropicCompatible, endpoint: own.endpoint, signIn: own.signIn, apiKey: cfg.APIKey,
+	return &ClaudeProvider{name: ProviderAnthropicCompatible, endpoint: own.endpoint, signIn: own.signIn, extra: own.extra, apiKey: cfg.APIKey,
 		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }
 

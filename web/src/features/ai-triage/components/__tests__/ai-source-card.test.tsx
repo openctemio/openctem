@@ -265,6 +265,29 @@ describe('AI source', () => {
     expect(screen.getByText(/turns off sending it real data/)).toBeInTheDocument()
   })
 
+  it('shows saved extra headers by name, and asks for them again for another address', async () => {
+    const saved = { ...gateway, header_names: ['x-gateway-key'] }
+    update.mockResolvedValue(saved)
+    render(<AISourceCard settings={saved} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    expect(screen.getByText('Saved: x-gateway-key')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Base URL'), '/other')
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(screen.getByText(/Enter the extra headers again/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getByLabelText('Header name 1')).toHaveValue('x-gateway-key')
+    expect(screen.getByLabelText('Value 1')).toHaveValue('')
+    await userEvent.type(screen.getByLabelText('Value 1'), 'pk-fake')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ headers: { 'x-gateway-key': 'pk-fake' } })
+      )
+    )
+  })
+
   it('a passed test still says what the server does not do', async () => {
     testProvider.mockResolvedValue({
       ok: true,
