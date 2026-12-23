@@ -19,6 +19,17 @@ describe('out-of-scope view', () => {
   })
 })
 
+describe('OutOfScopeBadge', () => {
+  it('says why, and stays plain for a reason it does not know', () => {
+    const { rerender } = render(<OutOfScopeBadge reason="archived" />)
+    expect(screen.getByLabelText('Out of scope, archived')).toBeInTheDocument()
+    rerender(<OutOfScopeBadge reason="do_not_scan" compact />)
+    expect(screen.getByLabelText('Out of scope, not scanned')).toHaveTextContent(/^Not scanned$/)
+    rerender(<OutOfScopeBadge reason="something_new" compact />)
+    expect(screen.getByText('Out of scope')).toBeInTheDocument()
+  })
+})
+
 describe('OutOfScopeChip', () => {
   it('says nothing while nothing is hidden or the count is unknown', () => {
     const { container, rerender } = render(<OutOfScopeChip view="exclude" onChange={() => {}} />)
@@ -33,6 +44,29 @@ describe('OutOfScopeChip', () => {
     expect(screen.getByText('Out of scope hidden (1,204)')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(onChange).toHaveBeenCalledWith('include')
+  })
+
+  it('says for which reasons, once they account for every hidden row', () => {
+    const chip = (reasons: Record<string, number>, hiddenCount = 119) => (
+      <OutOfScopeChip
+        view="exclude"
+        hiddenCount={hiddenCount}
+        reasons={reasons}
+        onChange={() => {}}
+      />
+    )
+    const { rerender } = render(chip({ archived: 15, do_not_scan: 104 }))
+    expect(
+      screen.getByText('Out of scope hidden: 104 not scanned, 15 archived')
+    ).toBeInTheDocument()
+    rerender(chip({ retired: 1204, not_ours: 2 }, 1206))
+    expect(screen.getByText('Out of scope hidden: 1,204 retired, 2 not ours')).toBeInTheDocument()
+    // Fewer than the count (a change being applied, or a reason this console
+    // does not know): the count alone, never a split that hides some.
+    rerender(chip({ do_not_scan: 104 }))
+    expect(screen.getByText('Out of scope hidden (119)')).toBeInTheDocument()
+    rerender(chip({ do_not_scan: 104, something_new: 15 }))
+    expect(screen.getByText('Out of scope hidden (119)')).toBeInTheDocument()
   })
 
   it('says how many matches of a search are out of scope', () => {

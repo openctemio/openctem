@@ -391,7 +391,11 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     }),
     [runFilters, scopeView]
   )
-  const { total: outOfScopeCount, hasLoaded: outOfScopeLoaded } = useAssets(outOfScopeOnly)
+  const {
+    total: outOfScopeCount,
+    hasLoaded: outOfScopeLoaded,
+    outOfScopeReasons,
+  } = useAssets(outOfScopeOnly)
   // The counts follow the list's attribution (approved unless a filter is set), so
   // the default request is the one the sidebar's quick views already sent.
   const statsAttribution = attributionQuery(runFilters)
@@ -990,6 +994,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
       <OutOfScopeChip
         view={scopeView}
         hiddenCount={outOfScopeHidden}
+        reasons={outOfScopeReasons}
         searching={Boolean(filters.search)}
         onChange={(view) =>
           setFilters({ ...filters, outOfScope: view === 'exclude' ? undefined : view, page: 1 })

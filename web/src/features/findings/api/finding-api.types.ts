@@ -646,6 +646,8 @@ export interface ApiFindingListResponse {
   links?: PaginationLinks
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
+  /** With out_of_scope=only: how many findings each reason hides. */
+  out_of_scope_reasons?: Record<string, number>
 }
 
 /** practice_counts of GET /findings: the list's filter without its practice condition, per practice. */

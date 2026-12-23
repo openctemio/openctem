@@ -3,6 +3,7 @@
 import { CircleSlash, ScanLine } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { SignalChip } from '@/components/ui/signal-chip'
+import { outOfScopeReasonLabel } from '@/features/shared/lib/out-of-scope'
 
 /**
  * Says how a row's asset stands to the scope: hidden (kept, not counted), or

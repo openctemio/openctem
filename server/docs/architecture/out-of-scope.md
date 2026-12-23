@@ -52,6 +52,19 @@ Never write these columns. The reconciler and two triggers are the only writers:
 for new rows (once per statement: it looks up the assets of all new rows together and writes only rows of a hidden
 one) and `copy_asset_out_of_scope` for a row that moves to another asset.
 
+## Which reasons hide
+
+All four. The SQL function `out_of_scope_hides(kind)` decides it, and nothing else does: queries, the reconciler and the
+triggers ask it, never `out_of_scope_kind IS NULL` (`TestOutOfScopeRuleHasOnePlace`). PostgreSQL puts its body into the
+query, so it costs nothing and an index on the column still serves.
+
+To let one reason stop hiding, replace the function in a new migration
+(`SELECT kind IS NOT NULL AND kind <> 'do_not_scan'`). The next pass of the reconciler, at most 5 minutes later, corrects
+the flag of findings and exposures; the stored reason stays. An attack path then treats such an asset as an ordinary step.
+
+The function must never be part of an index, a constraint or a generated column: those keep the old answer when its body
+changes (`TestOutOfScopeRuleIsLive_DB`).
+
 ## The reconciler
 
 `scope.Effects` (`internal/app/scope/effects.go`) runs for one organization after every exclusion change, ownership
@@ -100,7 +113,7 @@ everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 | Asset figures of dashboards, the executive summary, program and cycle metrics, new daily risk snapshots, the attack surface overview, its score and attack paths | assets in scope only. A stored day is never recomputed, so a trend may step on the day of the upgrade |
 | `GET /assets/overview`, `/facets`, `/technologies` | assets in scope only |
 | Query language, `assets` | a default filter, as for `findings` |
-| Inventory page | "Out of scope hidden (N)" with Show; with a search on, "1 match is out of scope" |
+| Inventory page | the same, and a shown asset says its reason beside its name; with a search on, "1 match is out of scope" |
 | Finding page and drawer, opened by link | shown, with a note that it is kept but not counted |
 | Dashboards and the executive summary | not in any findings figure; one line says how many are open and out of scope, with the list ([dashboards.md](dashboards.md)) |
 | An asset's findings tab | always lists the asset's findings, with a note when the asset is out of scope |
@@ -110,7 +123,9 @@ could not be applied yet, and the list is read again when it is done. They ask `
 (`applying`, `failing`; `findings:read` or `assets:read`), every 3 seconds only while a change is being applied.
 
 N is the list's own request with `out_of_scope=only`, so it is counted inside the caller's tenant, data scope and
-campaign membership: hiding never tells a member about a finding they may not see.
+campaign membership: hiding never tells a member about a finding they may not see. The same response carries the split,
+`out_of_scope_reasons` (`{"do_not_scan": 104, "archived": 15}`), from the same WHERE. The page shows it only when it
+accounts for every hidden row; otherwise it shows N alone.
 
 **Polling clients** must send `out_of_scope=include`: a default poll by `updated_at` misses a finding that arrived while
 its asset was hidden ([MCP server](mcp-server.md#polling-for-changes)).

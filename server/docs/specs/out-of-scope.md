@@ -213,6 +213,9 @@ organization's own and its findings are real work, so they stay, with a label.
   3.3 s and 21,923 rows in 7.5 s, longest transaction 0.9 s. A pass with nothing to do: 0.4 s. Default count: 71 ms with
   the filter and new index, 61 to 100 ms without the filter.
 
+- One place decides which reasons hide: the database function `out_of_scope_hides`. A different answer for one reason is
+  one migration that replaces it (`TestOutOfScopeRule_OtherAnswerIsOneMigration_DB`).
+
 ## Interface
 
 - Findings page: "Out of scope hidden (N)" with Show; shown rows are dimmed and
@@ -250,11 +253,11 @@ organization's own and its findings are real work, so they stay, with a label.
 | R3 | `TestScopeFlags`; assignee, comments and import: to write |
 | R4 | `scope`: `TestEffectsFlagFailureKeepsClosing`, `TestEffectsReconcileAll`; scan gate with a stale flag: to write |
 | R5 | `TestScopeFlagsAudit` |
-| R6, R7 | `routes`: `TestFindingsListLeavesOutOfScopeOut` |
+| R6, R7 | `routes`: `TestFindingsListLeavesOutOfScopeOut` (the split by reason included); web: `out-of-scope-chip.test.tsx` |
 | R7, R9 | `TestDashboardFacts_OutOfScope_DB`, `widgets`: `TestOutOfScopeLine` |
 | R8 | to write |
 | R10 | `TestFindingsFixedLeavesObsoleteOut`, `TestDashboardFactLens_ObsoleteMatchesGo_DB` |
 | R11 to R17 | to write, each with its pull request |
 | R19 | `TestScopeFlagsSwitchOff` |
-| R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx` |
+| R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx`, `asset-name-cell.test.tsx` |
 | R18 | `TestFindingReadsDeclareOutOfScope`, `TestAssetReadsDeclareOutOfScope` |

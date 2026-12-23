@@ -46,6 +46,7 @@ import {
   type FilterPanelToggleProps,
   CellText,
 } from '@/features/shared'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { AssetRowMenu } from './asset-row-menu'
 import { CrownJewelToggleDialogs } from '@/features/crown-jewels/components/crown-jewel-dialogs'
 import { AssetLivenessBadge, AssetStatusBadge } from '@/features/asset-lifecycle'
@@ -877,6 +878,7 @@ export function InventoryTable({
                     </span>
                   )}
                   <OpenFindingsLink assetId={a.id} count={a.findingCount} />
+                  {a.outOfScopeKind && <OutOfScopeBadge reason={a.outOfScopeKind} compact />}
                   {/* Scope standing only when a scan may not reach it. */}
                   {a.triage && !a.triage.scanAllowed && <ScopeTriageBadge triage={a.triage} />}
                   {/* Most assets are active; say so only when one is not. */}

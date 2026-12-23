@@ -52,6 +52,8 @@ interface BackendListResponse<T> {
   }
   /** More than 10,000 match: `total` is then 10,000. */
   total_capped?: boolean
+  /** With out_of_scope=only: how many assets each reason hides. */
+  out_of_scope_reasons?: Record<string, number>
 }
 
 /**
@@ -255,6 +257,7 @@ interface BackendAsset {
     last_alive_at?: string
   }
   manual_status_override?: boolean
+  out_of_scope_kind?: string
   created_at: string
   updated_at: string
   repository?: BackendRepositoryExtension
@@ -385,6 +388,7 @@ function transformAsset(backend: BackendAsset): Asset {
     updatedAt: backend.updated_at,
     lifecyclePausedUntil: backend.lifecycle_paused_until ?? null,
     liveness: transformLiveness(backend.liveness),
+    outOfScopeKind: backend.out_of_scope_kind || undefined,
     manualStatusOverride: backend.manual_status_override ?? false,
     repository: backend.repository ? transformRepositoryExtension(backend.repository) : undefined,
     pendingRiskRequest: backend.pending_risk_request,
@@ -741,6 +745,7 @@ export function useAssets(filters?: AssetSearchFilters) {
       total: data?.total || 0,
       /** More than 10,000 match: `total` is then 10,000 (shown as "10,000+"). */
       totalCapped: data?.total_capped === true,
+      outOfScopeReasons: data?.out_of_scope_reasons,
       page: data?.page || 1,
       pageSize: data?.per_page || 20,
       totalPages: data?.total_pages || 1,

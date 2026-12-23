@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -53,6 +54,24 @@ func (s *AssetService) ListAssetsWhere(ctx context.Context, c ListCaller, q List
 	return lister.ListWhere(ctx, assetdom.WhereQuery{
 		Where: w, Properties: q.Properties, Page: q.Spec.Page, PerPage: q.Spec.PerPage, Keyset: q.Keyset, After: q.After,
 	})
+}
+
+type reasonCounter interface {
+	CountOutOfScopeReasons(ctx context.Context, q assetdom.WhereQuery) (map[scope.OutOfScopeKind]int64, error)
+}
+
+// CountOutOfScopeReasons says how many of the assets a list query selects
+// each out-of-scope reason hides, as the caller: the WHERE of the list.
+func (s *AssetService) CountOutOfScopeReasons(ctx context.Context, c ListCaller, q ListQuery) (map[scope.OutOfScopeKind]int64, error) {
+	repo, ok := s.repo.(reasonCounter)
+	if !ok {
+		return nil, ErrListUnavailable
+	}
+	w, err := s.CompileList(ctx, c, q.Spec, q.UnclassifiedScanned)
+	if err != nil {
+		return nil, err
+	}
+	return repo.CountOutOfScopeReasons(ctx, assetdom.WhereQuery{Where: w, Properties: q.Properties})
 }
 
 // CompileList compiles an asset filter as the caller (for lists, counts

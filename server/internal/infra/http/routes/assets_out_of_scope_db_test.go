@@ -7,6 +7,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -78,6 +79,42 @@ func TestInventoryLeavesOutOfScopeOut(t *testing.T) {
 		}
 		if n := total(c.user, c.admin, params); n != int64(len(c.want)) {
 			t.Errorf("%s: total %d, want %d", c.name, n, len(c.want))
+		}
+	}
+	// What is hidden is split by reason, inside the caller's data scope, and
+	// each row says its own.
+	for _, c := range []struct {
+		name  string
+		user  shared.ID
+		admin bool
+		query string
+		want  string
+	}{
+		{"member", h.memberA, false, "&out_of_scope=only", `map[do_not_scan:1]`},
+		{"owner", h.owner, true, "&out_of_scope=only", `map[archived:1 do_not_scan:2]`},
+		{"owner, a search", h.owner, true, "fragile&out_of_scope=only", `map[do_not_scan:1]`},
+		{"owner, all", h.owner, true, "&out_of_scope=include", `map[]`},
+		{"owner, default", h.owner, true, "", `map[]`},
+	} {
+		status, body := h.do(c.user, c.admin, http.MethodGet, "/api/v1/assets?search=oosinv-"+c.query, nil)
+		var out struct {
+			Data []struct {
+				ID   string `json:"id"`
+				Kind string `json:"out_of_scope_kind"`
+			} `json:"data"`
+			Reasons map[string]int64 `json:"out_of_scope_reasons"`
+		}
+		if err := json.Unmarshal([]byte(body), &out); err != nil || status != http.StatusOK {
+			t.Fatalf("%s: %d (%v)", c.name, status, err)
+		}
+		if got := fmt.Sprint(out.Reasons); got != c.want {
+			t.Errorf("%s: hidden by reason %s, want %s", c.name, got, c.want)
+		}
+		kinds := map[string]string{mine: "do_not_scan", theirs: "do_not_scan", archived: "archived"}
+		for _, row := range out.Data {
+			if row.Kind != kinds[row.ID] {
+				t.Errorf("%s: %s says %q, want %q", c.name, row.ID, row.Kind, kinds[row.ID])
+			}
 		}
 	}
 	for _, path := range []string{"/api/v1/assets?out_of_scope=maybe", "/api/v1/assets/stats?out_of_scope=maybe"} {

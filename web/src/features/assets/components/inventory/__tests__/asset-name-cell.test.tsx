@@ -38,6 +38,11 @@ function cell(a: Asset, onOpen = vi.fn()) {
 }
 
 describe('AssetNameCell', () => {
+  it('says why an asset is out of scope', () => {
+    cell(asset({ name: 'shop.example.com', outOfScopeKind: 'archived' }))
+    expect(screen.getByLabelText('Out of scope, archived')).toHaveTextContent('Archived')
+  })
+
   it('cuts a long name in the middle, keeping both ends, with the full name as its label', () => {
     const name = 'sha256:9f2c4e1a7b3d8e0f5a6c2b9d4e7f1a3c8b5d0e2f6a9c4b7d1e3f8a5c0b2d6e9f'
     cell(asset({ name, type: 'service' }))

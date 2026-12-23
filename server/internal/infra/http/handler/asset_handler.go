@@ -358,6 +358,9 @@ type AssetResponse struct {
 	// not_monitored, pending_decision, unvalidated, irrelevant, inactive,
 	// out_of_scope); only with ?with_triage=true on the list.
 	MonitoringState string `json:"monitoring_state,omitempty" enums:"monitored,not_monitored,pending_decision,unvalidated,irrelevant,inactive,out_of_scope"`
+	// OutOfScopeKind is why the asset is out of scope; only on a list that
+	// includes such assets (out_of_scope=only or include), absent otherwise.
+	OutOfScopeKind string `json:"out_of_scope_kind,omitempty" enums:"not_ours,retired,do_not_scan,archived"`
 	// Edge: the asset is a CDN, edge, SaaS-hosting or cloud-shared address,
 	// or a name or service served through one (pkg/domain/edgeaddr). The
 	// platform labels it and never refuses to scan it by itself; the
@@ -1089,7 +1092,8 @@ type AssetListResponse struct {
 	// TotalCapped: more than total (10,000) assets match.
 	TotalCapped bool `json:"total_capped,omitempty"`
 	// NextCursor starts the next keyset page.
-	NextCursor string `json:"next_cursor,omitempty"`
+	NextCursor        string            `json:"next_cursor,omitempty"`
+	OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 }
 
 // Deprecation dates of the params GET /assets took before the list query
@@ -1213,6 +1217,13 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	h.addMonitoringStates(r, tenantID, ptrs)
 	h.addTechnologies(r, tenantID, listTechnologiesPerAsset, ptrs)
 	h.addIPContexts(r, caller, ptrs, result.Data)
+	h.addOutOfScopeKinds(ctx, tenantID, lq.Spec, ptrs)
+	var reasons OutOfScopeReasons
+	if scope.AsksForOutOfScopeOnly(lq.Spec) {
+		reasons = outOfScopeReasons(ctx, h.logger, func(ctx context.Context) (map[scope.OutOfScopeKind]int64, error) {
+			return h.service.CountOutOfScopeReasons(ctx, caller, lq)
+		})
+	}
 	meta := ListResponse[AssetResponse]{Total: result.Total, Page: result.Page, PerPage: result.PerPage,
 		TotalPages: result.TotalPages, Links: NewPaginationLinks(r, result.Page, result.PerPage, result.TotalPages)}
 
@@ -1236,14 +1247,15 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 		}
 		writeJSON(w, http.StatusOK, struct {
 			ListResponse[AssetWithRepositoryResponse]
-			TotalCapped bool   `json:"total_capped,omitempty"`
-			NextCursor  string `json:"next_cursor,omitempty"`
+			TotalCapped       bool              `json:"total_capped,omitempty"`
+			NextCursor        string            `json:"next_cursor,omitempty"`
+			OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 		}{ListResponse[AssetWithRepositoryResponse]{Data: repos, Total: meta.Total, Page: meta.Page, PerPage: meta.PerPage,
-			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor})
+			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor, reasons})
 		return
 	}
 	meta.Data = data
-	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor})
+	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor, OutOfScopeReasons: reasons})
 }
 
 // Create handles POST /api/v1/assets

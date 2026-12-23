@@ -1,5 +1,11 @@
 package scope
 
+import (
+	"slices"
+
+	"github.com/openctemio/openctem/server/pkg/filterspec"
+)
+
 // Out of scope as a stored state (RFC-054 §23). An asset is out of scope
 // when an exclusion in effect matches it (any kind, temporary included), the
 // organization marked it not its own, or it is archived. Which reasons hide
@@ -18,6 +24,11 @@ const (
 	OutOfScopeArchived  OutOfScopeKind = "archived"
 	OutOfScopeDoNotScan OutOfScopeKind = "do_not_scan"
 )
+
+// OutOfScopeKinds lists the kinds in that order.
+func OutOfScopeKinds() []OutOfScopeKind {
+	return []OutOfScopeKind{OutOfScopeNotOurs, OutOfScopeRetired, OutOfScopeDoNotScan, OutOfScopeArchived}
+}
 
 // EffectState is how far an organization's out-of-scope changes are applied.
 type EffectState struct {
@@ -61,6 +72,17 @@ const (
 // OutOfScopeFilterValues lists the values, the default first.
 func OutOfScopeFilterValues() []string {
 	return []string{OutOfScopeExclude, OutOfScopeOnly, OutOfScopeInclude}
+}
+
+// AsksForOutOfScopeOnly says whether a filter lists what is out of scope and
+// nothing else: such a list also says how many rows each reason hides.
+func AsksForOutOfScopeOnly(spec *filterspec.Spec) bool {
+	if spec == nil {
+		return false
+	}
+	return slices.ContainsFunc(spec.Leaves(), func(l *filterspec.Leaf) bool {
+		return l.Field == OutOfScopeFilter && l.Op == filterspec.OpEq && slices.Contains(l.Values, any(OutOfScopeOnly))
+	})
 }
 
 // OutOfScopeFilterSQL is the predicate of each value over flag, a constant
