@@ -35,6 +35,14 @@ flowchart LR
   returned as `ca_set` + `ca_fingerprint`, part of the relay approval target
   (second super administrator), audited by fingerprint. A stored bundle that
   does not parse turns e-mail off (fail closed).
+- Sign-in uses the methods the server offers after TLS: PLAIN, else LOGIN
+  (Microsoft 365 and many internal Exchange servers offer only LOGIN). Neither
+  is used without TLS, except to a relay on the same machine, and refused
+  credentials are not tried again with the other method (`pkg/email/sign_in.go`).
+- Microsoft 365: sign-in with a password must be allowed for the mailbox
+  (Authenticated SMTP). Microsoft turns it off by default for existing tenants
+  at the end of December 2026; an administrator there can turn it on again
+  ([timeline](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)).
 - The test e-mail goes to the acting administrator only and returns
   `EMAIL_TEST_FAILED` with `details.reason` from `email.ClassifySendError`.
 
@@ -47,6 +55,9 @@ flowchart LR
 | `certificate_invalid` | Expired or not yet valid | Renew; check clocks |
 | `tls_failed` | Handshake or STARTTLS failed | Port 587 with STARTTLS; TLS 1.2+ |
 | `auth_failed` | 535 or similar | Check the login |
+| `auth_method_unsupported` | The server offers sign-in, but neither PLAIN nor LOGIN; `details.methods` lists what it offers | Allow sign-in with a user name and password for this mailbox, or use another server |
+| `auth_not_offered` | The server offers no sign-in on this port | Port 587 with STARTTLS, or clear the login if the server accepts mail without it |
+| `auth_needs_tls` | The login was not sent, because the connection is not encrypted | Turn on STARTTLS |
 | `auth_required` | 530 at MAIL FROM | Add a login, or allow the API's address on the server |
 | `relay_denied` | Recipient refused at RCPT TO | Relay rules on the server; authenticate |
 | `sender_rejected` | Sender address refused | Send-as right; change the sender |

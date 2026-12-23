@@ -327,9 +327,6 @@
   "src/features/ticket-mapping/components/field-mapper.tsx": {
     "sparkles": 4
   },
-  "src/features/ticket-mapping/components/mapping-list-view.tsx": {
-    "rounded": 1
-  },
   "src/features/ticket-mapping/components/workflow-mapper.tsx": {
     "uppercase": 1
   },

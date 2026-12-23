@@ -698,6 +698,7 @@
   "scans.ci.metric.withinCadence": "đã chạy đúng nhịp",
   "scans.ci.mode.ciPipeline": "Pipeline CI",
   "scans.ci.newRepos.acceptedDescription": "Dự án xuất hiện lần đầu được tự động chấp nhận, gắn với project id của chúng, và liệt kê ở đây. Hãy chặn dự án bạn không tin cậy. Để duyệt từng dự án mới trước, hãy bật \"Siết: giữ dự án mới cho đến khi quản trị viên duyệt\" trong quy tắc của kết nối.",
+  "scans.ci.newRepos.acceptedFull": "Chờ bạn duyệt: đã tự động chấp nhận đủ số dự án cho phép",
   "scans.ci.newRepos.acceptedTitle": "Đã tự động chấp nhận",
   "scans.ci.newRepos.approve": "Duyệt",
   "scans.ci.newRepos.approveGroup": "Duyệt cả nhóm",

@@ -74,8 +74,8 @@ OpenCTEM links findings to external tickets and keeps status in sync **both ways
   not planned a pending risk-acceptance request, as duplicate nothing; reopened
   is in progress. See `github-issue-ticketing.md`.
 - **Outbound** (RFC-006 Phase 3): a finding status change in OpenCTEM transitions
-  the linked Jira issue to match. **Opt-in per integration** (`sync_enabled`,
-  default off).
+  the linked Jira issue to match. **Opt-in per connection**
+  ([switches](#what-is-written-to-existing-tickets), default off).
 
 A finding ↔ ticket link is a `ticket_links` row (integration, issue id and
 key, state) and, for display and the inbound lookup, the issue's browse URL in
@@ -288,8 +288,8 @@ token with the email from `config`/`metadata["email"]`; or a legacy packed
    (fail-closed without a valid signature).
    Without a webhook, turn on **Changes from Jira** on the connection: OpenCTEM
    then asks Jira every 2 minutes. Nothing has to be published.
-5. (Outbound) **Configure** on the connected integration → toggle **Bidirectional
-   status sync** and, for a custom Jira workflow, map your status names.
+5. (Outbound) **Changes to Jira** on the connection → **Finding moves, ticket follows**;
+   for a custom Jira workflow, map your status names or publish a field mapping.
 
 ## Outbound status sync (RFC-006 Phase 3)
 
@@ -304,7 +304,7 @@ VulnerabilityService.UpdateFindingStatus / BulkUpdateFindingsStatus
 durable_jobs row  kind = jira_status_sync (and github_status_sync)
         ▼  durable-jobs controller (FOR UPDATE SKIP LOCKED, 30 s doubling to 1 h, 8 attempts)
 SyncService.SyncFindingStatus(tenantID, findingID)
-   ├─ MappingResolver.ResolveMapping(tenantID)   → per-tenant status maps + sync_enabled
+   ├─ MappingResolver.ResolveMapping(tenantID)   → per-tenant status maps + the connection's switches
    │      (no Jira integration → no-op)
    └─ SyncFindingStatusToTicket(…, mapping)
         ├─ mapping.SyncEnabled == false           → no-op (opt-in gate)
@@ -454,8 +454,29 @@ alike:
   `[~user]` mentions, `!image!` tracking pixels or `{html}` macros to a ticket.
   The Mobilization brief is operator-written guidance: it keeps its formatting
   and is only cleaned.
-- **Outbound opt-in** (#171): `sync_enabled` defaults to false — connecting an
-  integration never silently writes to Jira.
+- **Outbound opt-in**: every switch defaults to off, so connecting an integration never
+  silently writes to existing Jira issues.
+
+### What is written to existing tickets
+
+Stored per connection in `ticketing_sync_settings` ([spec](../specs/ticket-sync-switches.md)),
+read and changed with `GET`/`PUT /api/v1/integrations/{id}/ticket-sync`. No row means off.
+
+| Switch | Off | On |
+|---|---|---|
+| `ticket_follows_finding` | no move of a finding's ticket and no comment about one | the published field mapping of the project and issue type decides |
+| `ticket_follows_unmapped` | tickets of projects without a published finding mapping stay | they move by `status_outbound`; counts only with the switch above |
+| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope needs both |
+
+A request that names only `ticket_follows_finding` and changes it takes
+`ticket_follows_unmapped` with it. Switches that cannot be read stop the write and the job
+retries. Issues of remediation tasks and campaign epics do not depend on them.
+
+The migration `ticketing_sync_outbound_switches` stored what each connection did before: a
+published finding mapping moved its tickets whatever `ticketing.sync_enabled` said, and
+other projects and all comments followed `sync_enabled`. That key is no longer read; a
+request that would change it is refused with 400. `comments_out` in a field mapping never
+had an effect: imported files may carry it, and it is ignored.
 
 ## Mappings (configurable per integration)
 
@@ -486,7 +507,6 @@ own names via `config.ticketing`.
     "default_priority": "P3",
     "severity_to_priority": { "critical": "P1", "high": "P2" },
     "status_inbound":  { "Shipped": "fix_applied", "QA": "in_progress" },
-    "sync_enabled":    true,
     "status_outbound": { "resolved": "Done", "false_positive": "Won't Do", "in_progress": "In Dev" },
     "routing": [
       { "match": { "scope": ["external"], "severity": ["critical","high"] }, "project_key": "EXT", "issue_type": "Security Bug" },
@@ -499,7 +519,6 @@ own names via `config.ticketing`.
 |-----|-----------|---------|
 | `project_key` | create | **Default destination project** when the request omits one and no routing rule matches. Empty = the request must pass `project_key`. |
 | `routing` | create | Ordered rules selecting the destination project (+ optional `issue_type`) by finding/asset attributes — **first match wins**, falls through to `project_key`. See below. |
-| `sync_enabled` | outbound | Master switch for OpenCTEM→Jira status push. **Default `false`.** |
 | `status_outbound` | outbound | finding status → Jira status NAME. Unset finding status = no push; unreachable target = comment. Defaults cover stock Jira (To Do/In Progress/Done). |
 | `status_inbound` | inbound | Jira status name → finding status (overlays defaults; case-insensitive). |
 | `severity_to_priority` | create | finding severity → Jira priority. |
@@ -838,8 +857,10 @@ Deleting a ticketing integration would delete its issue links with it (the
 status and tracker assignee. So `DELETE /api/v1/integrations/{id}` answers
 **409 `INTEGRATION_HAS_TICKET_LINKS`** while the integration owns any link, in
 any state (an unlinked or deleted link is history too); `details.ticket_links`
-holds the count. The check and the delete are one statement
-(`IntegrationRepository.Delete`), so a link made meanwhile cannot slip past.
+holds the count. `IntegrationRepository.Delete` locks the integration row
+(`FOR UPDATE`), counts the links and deletes in one transaction; a link being
+written takes a key-share lock on that row through its foreign key, so it
+waits and is counted, never removed by the cascade.
 An integration with no links is deleted as before.
 
 The way out is **"Disconnect and keep history"**:
@@ -902,7 +923,7 @@ Jira *site* is the thing that can be modeled as a `web_application` asset.
 ```
 internal/app/jira/sync_service.go             SyncService: create, inbound webhook,
                                               SyncFindingStatus(ToTicket) (outbound), resolvers, redaction
-internal/app/jira/mapping.go                   MappingConfig (severity/status maps, status_outbound, sync_enabled)
+internal/app/jira/mapping.go                   MappingConfig (severity/status maps, status_outbound) and the connection's switches
 internal/infra/jira/client.go                 Jira REST client (CreateIssue/GetIssueStatus/
                                               GetTransitions/DoTransition/AddComment/TransitionToStatus/ListProjects)
 internal/infra/jira/resolver.go               IntegrationClientResolver: ClientResolver + MappingResolver + adapter

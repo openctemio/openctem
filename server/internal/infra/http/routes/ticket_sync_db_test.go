@@ -168,3 +168,46 @@ func TestTicketSync_WebhookSecretAndIgnoredMessage_DB(t *testing.T) {
 		t.Fatalf("handled = %+v", handled)
 	}
 }
+
+// The switches for what goes to Jira sit beside the one for what comes back:
+// each request changes only what it names.
+func TestTicketSync_OutboundSwitches_DB(t *testing.T) {
+	h := newTicketSyncServer(t)
+	path := "/api/v1/integrations/" + h.intA.String() + "/ticket-sync"
+	put := func(body string) (out handler.TicketSyncResponse) {
+		t.Helper()
+		st, raw := h.do(http.MethodPut, tcpManage, path, body)
+		if st != http.StatusOK {
+			t.Fatalf("PUT %s = %d (%s)", body, st, raw)
+		}
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if r := put(`{}`); r.TicketFollowsFinding || r.TicketFollowsUnmapped || r.CheckResultComments {
+		t.Fatalf("a new connection = %+v, want all off", r)
+	}
+	put(`{"finding_follows_ticket":true}`)
+	if r := put(`{"ticket_follows_finding":true}`); !r.TicketFollowsFinding || !r.TicketFollowsUnmapped || r.CheckResultComments || !r.FindingFollowsTicket {
+		t.Fatalf("turned on = %+v", r)
+	}
+	if r := put(`{"check_result_comments":true,"finding_follows_ticket":false}`); !r.TicketFollowsFinding || !r.CheckResultComments || r.FindingFollowsTicket {
+		t.Fatalf("two at once = %+v", r)
+	}
+	if r := put(`{"ticket_follows_finding":false}`); r.TicketFollowsFinding || !r.CheckResultComments {
+		t.Fatalf("turned off = %+v", r)
+	}
+	read := []permission.Permission{permission.IntegrationsRead}
+	if st, _ := h.do(http.MethodPut, read, path, `{"ticket_follows_finding":true}`); st != http.StatusForbidden {
+		t.Fatalf("without integrations:manage = %d, want 403", st)
+	}
+	other := "/api/v1/integrations/" + h.intB.String() + "/ticket-sync"
+	if st, _ := h.do(http.MethodPut, tcpManage, other, `{"ticket_follows_finding":true}`); st != http.StatusNotFound {
+		t.Fatalf("another organization's connection = %d, want 404", st)
+	}
+	var n int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM ticketing_sync_settings WHERE integration_id = $1`, h.intB.String()).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("a refused request stored %d rows (%v)", n, err)
+	}
+}

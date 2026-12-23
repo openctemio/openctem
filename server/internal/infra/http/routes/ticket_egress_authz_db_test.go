@@ -103,6 +103,7 @@ func (h *egressHarness) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		ctx = context.WithValue(ctx, middleware.UserIDKey, r.Header.Get("X-Test-User"))
+		ctx = context.WithValue(ctx, middleware.SessionIDKey, "s1")
 		ctx = context.WithValue(ctx, middleware.TenantIDKey, h.tenantA.String())
 		ctx = context.WithValue(ctx, middleware.IsAdminKey, false)
 		ctx = context.WithValue(ctx, middleware.PermissionsKey, strings.Split(r.Header.Get("X-Test-Perms"), ","))

@@ -5,7 +5,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-import { presetFromParams } from '../components/mapping-list-view'
+import { presetFromParams } from '../lib/mapping-preset'
 
 const ok = 'new=1&integration=0193e7a2-1111-7222-8333-944455556666&kind=task&project=sec&type=10043'
 

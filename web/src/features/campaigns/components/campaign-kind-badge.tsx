@@ -1,29 +1,21 @@
 'use client'
 
 /**
- * A campaign's kind as a dot and a word ("Test", "Fix"): never a coloured
- * card edge, and the word always there, so colour is never the only cue.
+ * A campaign's kind ("Test", "Fix") as the shared classification tag: the
+ * word only, so colour is never a cue and the kind looks like the asset type
+ * and the tool tags of the other lists.
  */
 
+import { Tag } from '@/components/ui/tag'
 import { cn } from '@/lib/utils'
 import type { CampaignKind } from '../api/campaigns-api'
 import { useKindLabel } from '../lib/labels'
 
-const DOT: Record<CampaignKind, string> = {
-  test: 'bg-info',
-  fix: 'bg-warning',
-}
-
 export function CampaignKindBadge({ kind, className }: { kind: CampaignKind; className?: string }) {
   const kindLabel = useKindLabel()
   return (
-    <span
-      data-slot="campaign-kind"
-      data-kind={kind}
-      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap text-sm', className)}
-    >
-      <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', DOT[kind])} />
-      {kindLabel(kind)}
+    <span data-slot="campaign-kind" data-kind={kind} className={cn('inline-flex', className)}>
+      <Tag variant="plain" label={kindLabel(kind)} />
     </span>
   )
 }

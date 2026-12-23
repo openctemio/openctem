@@ -222,18 +222,11 @@ func TestBranchFindingCounts_OneRecountPerStatement(t *testing.T) {
 // the row triggers and the statement triggers: both keep counters equal to
 // the recount, step by step.
 func TestMigrationBranchCountsPerStatement(t *testing.T) {
-	if testdb.MigratorURL() == "" {
-		t.Skip("DATABASE_URL not set")
-	}
-	db, err := sql.Open("postgres", testdb.MigratorURL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	// A database of its own: rolling the migrations back takes strong locks on
+	// findings and the branch tables one after another, which deadlocks with
+	// tests of other packages that write to them in the shared database.
+	db := testdb.PrivateDatabase(t, "branch_counts", "../../migrations")
 	ctx := context.Background()
-	if err := db.PingContext(ctx); err != nil {
-		t.Skipf("database not available: %v", err)
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)

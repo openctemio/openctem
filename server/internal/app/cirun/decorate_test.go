@@ -205,6 +205,13 @@ type fakeGitLabAPI struct {
 	projectErr    error
 	projectDelay  time.Duration
 	projectCalls  int
+	// commitRequests are the merge requests of any commit, or commitErr.
+	commitRequests []gitlabapi.MergeRequest
+	commitErr      error
+}
+
+func (f *fakeGitLabAPI) MergeRequestsForCommit(context.Context, string, string) ([]gitlabapi.MergeRequest, error) {
+	return f.commitRequests, f.commitErr
 }
 
 func (f *fakeGitLabAPI) GetProject(ctx context.Context, _ string) (*gitlabapi.Project, error) {
@@ -234,7 +241,12 @@ func (f *fakeGitLabAPI) Token(context.Context) (*gitlabapi.TokenInfo, error)    
 func (f *fakeGitLabAPI) CurrentUser(context.Context) (*gitlabapi.User, error)    { return nil, nil }
 func (f *fakeGitLabAPI) Group(context.Context, string) (*gitlabapi.Group, error) { return nil, nil }
 func (f *fakeGitLabAPI) GroupMember(context.Context, int64, int64) (bool, error) { return true, nil }
-func (f *fakeGitLabAPI) MergeRequest(context.Context, string, int) (*gitlabapi.MergeRequest, error) {
+func (f *fakeGitLabAPI) MergeRequest(_ context.Context, _ string, iid int) (*gitlabapi.MergeRequest, error) {
+	for _, mr := range f.commitRequests {
+		if mr.IID == iid && mr.SHA != f.mrSHA {
+			return &mr, nil
+		}
+	}
 	return &gitlabapi.MergeRequest{SHA: f.mrSHA, State: f.mrState, HeadPipeline: f.head, TargetBranch: f.target,
 		SourceProjectID: f.sourceProject, TargetProjectID: f.targetProject}, nil
 }
@@ -337,13 +349,19 @@ type fakeDecorationRepo struct {
 	passed   map[string]bool
 	verdicts []cirun.CommitVerdict
 	shas     *[]string
+	// bySHA are the verdicts of single commits.
+	bySHA map[string][]cirun.CommitVerdict
 }
 
 func (f fakeDecorationRepo) CommitVerdicts(_ context.Context, _, _ shared.ID, shas []string) ([]cirun.CommitVerdict, error) {
 	if f.shas != nil {
 		*f.shas = append(*f.shas, shas...)
 	}
-	return f.verdicts, nil
+	out := f.verdicts
+	for _, sha := range shas {
+		out = append(out, f.bySHA[sha]...)
+	}
+	return out, nil
 }
 
 func (f fakeDecorationRepo) RepostAsPublic(context.Context, shared.ID, shared.ID, shared.ID) (int, error) {
@@ -400,6 +418,60 @@ func TestUngatedMergeAlert(t *testing.T) {
 	_, _ = job.decorate(context.Background(), &prRun)
 	if len(n.titles) != 0 {
 		t.Fatalf("pull request run alerted: %v", n.titles)
+	}
+}
+
+// A commit on the default branch of a GitLab project that came with a merge
+// request whose last verdict was not a pass alerts. A merge request pipeline
+// may know only its commit, not the request's number, so both are looked at.
+func TestUngatedMergeAlertGitLab(t *testing.T) {
+	tenant := shared.NewID()
+	run := cirun.Run{ID: shared.NewID(), TenantID: tenant, Provider: cirun.ProviderGitLab, Repository: "gitlab.example.com/acme/api",
+		Branch: "main", IsDefaultBranch: true, CommitSHA: "m1", CommitVerified: true, VerdictDetail: failingVerdict(t)}
+	mr := func(iid int, sha, state, target string, head *gitlabapi.Pipeline) gitlabapi.MergeRequest {
+		return gitlabapi.MergeRequest{IID: iid, SHA: sha, State: state, TargetBranch: target, HeadPipeline: head}
+	}
+	pass, fail := cirun.CommitVerdict{Verdict: cirun.VerdictPass}, cirun.CommitVerdict{Verdict: cirun.VerdictFail}
+	for name, c := range map[string]struct {
+		mrs      []gitlabapi.MergeRequest
+		passed   map[string]bool
+		verdicts map[string][]cirun.CommitVerdict
+		err      error
+		change   func(*cirun.Run)
+		want     string
+	}{
+		"never judged":            {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "merged", "main", nil)}, want: "!3"},
+		"passed by number":        {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "merged", "main", nil)}, passed: map[string]bool{"3": true}},
+		"passed by commit":        {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "merged", "main", nil)}, verdicts: map[string][]cirun.CommitVerdict{"h3": {pass}}},
+		"one pipeline failed":     {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "merged", "main", nil)}, verdicts: map[string][]cirun.CommitVerdict{"h3": {pass, fail}}, want: "!3"},
+		"merged results pipeline": {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "merged", "main", &gitlabapi.Pipeline{ID: 9, SHA: "result"})}, verdicts: map[string][]cirun.CommitVerdict{"result": {pass}}},
+		"still open":              {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "opened", "main", nil)}},
+		"into another branch":     {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "merged", "release", nil)}},
+		"a direct push":           {},
+		"GitLab cannot say":       {err: &gitlabapi.StatusError{Status: 502}},
+		"a merge request's run": {mrs: []gitlabapi.MergeRequest{mr(3, "m1", "merged", "main", nil)},
+			change: func(r *cirun.Run) { r.PullRequest, r.IsDefaultBranch = "3", false }},
+		"a fork's run": {mrs: []gitlabapi.MergeRequest{mr(3, "h3", "merged", "main", nil)}, change: func(r *cirun.Run) { r.Fork = true }},
+	} {
+		api := &fakeGitLabAPI{mrSHA: "m1", commitRequests: c.mrs, commitErr: c.err}
+		n := &fakeNotifier{}
+		job := NewDecorationJob(fakeDecorationRepo{passed: c.passed, bySHA: c.verdicts}, fakeInstalls{}, nil, "https://c", nil)
+		job.SetNotifier(n)
+		job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
+		r := run
+		if c.change != nil {
+			c.change(&r)
+		}
+		// The alert never changes what is posted.
+		if st, d := job.decorate(context.Background(), &r); st != cirun.DecorationPosted {
+			t.Fatalf("%s: %s %s", name, st, d)
+		}
+		if c.want == "" && len(n.titles) != 0 {
+			t.Errorf("%s: alerted %v", name, n.titles)
+		}
+		if c.want != "" && (len(n.titles) != 1 || !strings.HasPrefix(n.titles[0], "ci.ungated_merge|") || !strings.Contains(n.titles[0], c.want)) {
+			t.Errorf("%s: alerts %v", name, n.titles)
+		}
 	}
 }
 

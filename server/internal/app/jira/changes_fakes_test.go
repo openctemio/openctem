@@ -475,7 +475,7 @@ func (f *changesFixture) service() *SyncService {
 	m := DefaultMappingConfig()
 	m.SiteURL, m.DefaultProjectKey = "https://jira.example.com", "SEC"
 	m.StatusInbound["ready for retest"] = vulnerability.FindingStatusFixApplied
-	m.SyncEnabled = true
+	m.Switches.TicketFollowsFinding, m.Switches.TicketFollowsUnmapped, m.Switches.CheckResultComments = true, true, true
 	s.SetMappingResolver(fixedMapping(m))
 	return s
 }

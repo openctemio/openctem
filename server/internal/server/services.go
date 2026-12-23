@@ -1249,13 +1249,13 @@ func (a scimMembershipAdapter) OffboardMember(ctx context.Context, tenantID, mem
 // person, so the owner-only rule for changing an administrator applies and
 // the audit entry names them. Without one (an identity-provider push) it runs
 // as SCIM provisioning and the audit entry carries the SCIM token from the
-// request context.
-func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID) error {
+// request context. leftGroup, when set, is named in that one entry.
+func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID, leftGroup string) error {
 	actx := scimAuditContext(tenantID)
 	if actorID != nil {
 		actx = audit.AuditContext{TenantID: tenantID.String(), ActorID: actorID.String()}
 	}
-	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role}, actx)
+	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role, LeftGroup: leftGroup}, actx)
 	return err
 }
 
@@ -2380,6 +2380,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetClientResolver(jiraResolver)
 	// Same resolver also surfaces the per-tenant status maps for outbound sync.
 	s.JiraSync.SetMappingResolver(jiraResolver)
+	if repos.TicketingSyncSettings != nil {
+		jiraResolver.SetSwitches(repos.TicketingSyncSettings)
+	}
 	// Routing rules can match on a finding's asset scope/criticality — resolve
 	// that context from the asset repository.
 	// Asset groups too, so an asset_group rule matches the asset's groups by
@@ -2683,6 +2686,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform packs: their own storage namespace (not a tenant id, so an
 	// organization's erasure never reaches it) and the platform content key.
 	s.PlatformContentPacks = contentpackapp.NewPlatformService(repos.PlatformContentPack, fileStorage, contentSigner, log)
+	s.PlatformContentPacks.SetRelayMode(s.feedsOverRelay)
 	if contentSigner != nil && s.SensorPairing != nil {
 		// A sensor pins the content keys at pairing (RFC-061 §3.7).
 		s.SensorPairing.SetContentKeys(contentSigner)

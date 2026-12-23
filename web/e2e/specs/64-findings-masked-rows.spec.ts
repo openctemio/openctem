@@ -80,11 +80,10 @@ test.describe('Findings masked rows', { tag: ['@findings'] }, () => {
     await expect(page.locator('[data-slot="finding-row-id"]').first()).toHaveText(
       'secrets.AKIA••••••••MPLE'
     )
-    await expect(
-      page.locator('[data-slot="finding-asset-cell"] [data-slot="truncated-text"]').first()
-    ).toHaveAttribute(
-      'aria-label',
-      /mailbox of \*\*\*@example\.com.*https:\/\/••••••••@git\.example\.com/
+    // Location is not a default column: the place is the line under the title.
+    await expect(page.locator('[data-slot="finding-target"]').first()).toHaveAttribute(
+      'title',
+      /https:\/\/••••••••@git\.example\.com/
     )
     await expectNothingInClear(page)
 

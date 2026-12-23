@@ -164,7 +164,6 @@ var pages = []Page{
 	page("/settings/integrations/scm", permission.IntegrationsRead),
 	page("/settings/integrations/siem", permission.IntegrationsRead),
 	page("/settings/integrations/ticketing", permission.IntegrationsRead),
-	page("/settings/integrations/ticketing/mappings", permission.IntegrationsRead),
 	page("/settings/pentest/templates", permission.PentestRead),
 	page("/settings/pentest/checklists", permission.PentestRead),
 	page("/settings/scanning/capabilities", permission.ToolsRead),
