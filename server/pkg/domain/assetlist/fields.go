@@ -42,6 +42,7 @@ const (
 
 // Field names and columns used more than once.
 const (
+	fieldStatus   = "status"
 	fieldTag      = "tag"
 	fieldProvider = "provider"
 	colID         = "a.id"

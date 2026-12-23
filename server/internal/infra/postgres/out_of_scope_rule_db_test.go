@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -206,6 +207,13 @@ func TestOutOfScopeRule_StoredFlagsAreCorrected_DB(t *testing.T) {
 		}
 	}
 	applying(true) // the page must not say the lists are right before the pass
+	// An installation whose earlier version recorded no pass has no state row at
+	// all. The page and the pass must not depend on one.
+	mustExec(t, db, `DELETE FROM scope_effect_state WHERE tenant_id = $1`, tenant.String())
+	applying(true)
+	if due, err := NewScopeEffectsRepository(&DB{DB: db}).TenantsWithScopeEffects(ctx); err != nil || !slices.Contains(due, tenant) {
+		t.Errorf("without a state row the scheduled pass leaves the organization out: %v (%v)", due, err)
+	}
 	if late := x.finding(tenant, assets["do_not_scan"], "low"); x.hidden("findings", late) {
 		t.Error("a new finding follows the old rule")
 	} else {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // Intake reasons and health states.
@@ -480,7 +481,7 @@ func drillStatus(status string, since *time.Time) string {
 
 // drillFixed is the findings list of the fixes made since a time.
 func drillFixed(since time.Time) string {
-	q := url.Values{"state": {"fixed"}, "resolved_at_gte": {since.UTC().Format(time.RFC3339)}}
+	q := url.Values{"state": {vulnerability.FindingLensFixed}, "resolved_at_gte": {since.UTC().Format(time.RFC3339)}}
 	return "/findings?" + q.Encode()
 }
 

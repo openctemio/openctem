@@ -6,4 +6,5 @@
 - API: `asset.out_of_scope_kind` on a finding says why its asset is out of scope (`not_ours`, `retired`, `archived`, `do_not_scan`); `asset_out_of_scope` is true only when the finding is hidden. The audit entry `asset.out_of_scope` has `hidden`.
 - Fixed: the state of scope changes (`scope_effect_state`, `GET /api/v1/scope/effects`) recorded only passes that somebody had asked for. Every pass is recorded now, and after an upgrade the pages say "being applied" until the first pass has finished.
 - **Upgrade note:** migration `out_of_scope_hides` adds one function, asks it in two trigger functions and one trigger, and marks the state of every organization as not yet applied; it changes no finding, exposure or asset. The first passes after the upgrade bring back what "do not scan" had hidden, in small batches.
+- **Known limit of this version:** approval requests for hidden findings stay in their queue and can expire, and deadlines of hidden findings keep running and can send notices. The next version changes both.
 - Docs: server/docs/architecture/out-of-scope.md

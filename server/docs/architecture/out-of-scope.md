@@ -16,7 +16,8 @@ state behind that. The decisions are in [RFC-054 §23](../rfcs/RFC-054-scope-mod
 | Asset figures of dashboards and the attack surface; exposures | Shipped |
 | SLA clocks, notifications, work queues, gate, related objects | Planned |
 
-Until SLA clocks honour the flag, the deadlines of findings on hidden assets keep running.
+Until then, deadlines of findings on hidden assets keep running and can send notices, and approval requests for them
+stay in their queue and can expire. Both change in the next version.
 
 ## When an asset is out of scope
 

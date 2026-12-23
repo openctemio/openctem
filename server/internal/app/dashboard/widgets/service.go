@@ -419,7 +419,7 @@ func (s *Service) outOfScope(ctx context.Context, scope dashboard.ReadScope) (*O
 	if err != nil || n.Open == 0 {
 		return nil, err
 	}
-	q := url.Values{scopedom.OutOfScopeFilter: {scopedom.OutOfScopeOnly}, "state": {"open"}, "informational": {"true"}}
+	q := url.Values{scopedom.OutOfScopeFilter: {scopedom.OutOfScopeOnly}, "state": {"open"}, "informational": {strconv.FormatBool(true)}}
 	return &OutOfScopeValue{Open: n.Open, Critical: n.Critical, Drill: "/findings?" + q.Encode()}, nil
 }
 

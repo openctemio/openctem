@@ -66,9 +66,9 @@ func asksForOutOfScope(l *filterspec.Leaf) (lifts bool, also *filterspec.Leaf) {
 			return true, nil
 		}
 		if has(string(asset.MonitoringInactive)) { // inactive or archived
-			return false, &filterspec.Leaf{Field: "status", Op: filterspec.OpIn, Values: []any{string(asset.StatusArchived)}}
+			return false, &filterspec.Leaf{Field: fieldStatus, Op: filterspec.OpIn, Values: []any{string(asset.StatusArchived)}}
 		}
-	case "status":
+	case fieldStatus:
 		if has(string(asset.StatusArchived)) {
 			return false, only(string(asset.StatusArchived))
 		}
