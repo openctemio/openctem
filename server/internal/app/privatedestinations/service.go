@@ -19,7 +19,10 @@ package privatedestinations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
+	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -176,8 +179,112 @@ func cidrs(entries []Entry) []string {
 	return out
 }
 
+// CheckUpdate is every refusal Update answers before it writes, and the
+// ranges of the new list that open something closed now: a range counts when
+// part of it is outside the ranges open now (the server's own and the stored
+// console list), taken together, so two halves cover their whole. An
+// unreadable stored list counts as empty, so every range is asked about.
+func (s *Service) CheckUpdate(ctx context.Context, entries []Entry, reason string) (opens []string, err error) {
+	if _, err := consolesetting.CheckReason(reason); err != nil {
+		return nil, err
+	}
+	next, err := Canonical(entries)
+	if err != nil {
+		return nil, err
+	}
+	if s.signupOpen && len(next) > 0 {
+		return nil, ErrOpenSignup
+	}
+	open := s.openNow(ctx)
+	for _, r := range cidrs(next) {
+		p, err := netip.ParsePrefix(r)
+		if err != nil {
+			return nil, fmt.Errorf("parse range: %w", err)
+		}
+		if !covered(p, open) {
+			opens = append(opens, r)
+		}
+	}
+	return opens, nil
+}
+
+// openNow is the ranges open now: the server's own and the stored list.
+func (s *Service) openNow(ctx context.Context) []netip.Prefix {
+	list := httpsec.AllowedPrivateCIDRs()
+	if st, _, err := s.store.Fresh(ctx); err == nil {
+		list = append(slices.Clone(list), cidrs(st.Ranges)...)
+	}
+	out := make([]netip.Prefix, 0, len(list))
+	for _, c := range list {
+		if p, err := netip.ParsePrefix(c); err == nil {
+			out = append(out, p.Masked())
+		}
+	}
+	return out
+}
+
+// covered reports whether every address of p lies inside the union of open,
+// without listing addresses: p is covered when one range holds it whole, or
+// both of its halves are covered; a half that touches no open range ends the
+// search.
+func covered(p netip.Prefix, open []netip.Prefix) bool {
+	p = p.Masked()
+	touching := open[:0:0]
+	for _, o := range open {
+		if o.Addr().BitLen() != p.Addr().BitLen() || !o.Overlaps(p) {
+			continue
+		}
+		if o.Bits() <= p.Bits() {
+			return true
+		}
+		touching = append(touching, o)
+	}
+	if len(touching) == 0 || p.Bits() >= p.Addr().BitLen() {
+		return false
+	}
+	lo, hi := halves(p)
+	return covered(lo, touching) && covered(hi, touching)
+}
+
+// halves splits p in two.
+func halves(p netip.Prefix) (netip.Prefix, netip.Prefix) {
+	bits := p.Bits() + 1
+	lo := netip.PrefixFrom(p.Addr(), bits)
+	b := p.Addr().AsSlice()
+	b[p.Bits()/8] |= 0x80 >> (p.Bits() % 8)
+	addr, _ := netip.AddrFromSlice(b)
+	return lo, netip.PrefixFrom(addr, bits)
+}
+
+// DescribeOpening is the ranges a change opens, each with the open ranges
+// inside it, for the approver: "10.9.0.0/16 (open already: 10.9.4.0/24)".
+func (s *Service) DescribeOpening(ctx context.Context, opened []string) string {
+	open := s.openNow(ctx)
+	parts := make([]string, 0, len(opened))
+	for _, r := range opened {
+		p, err := netip.ParsePrefix(r)
+		if err != nil {
+			parts = append(parts, r)
+			continue
+		}
+		var inside []string
+		for _, o := range open {
+			if o.Addr().BitLen() == p.Addr().BitLen() && o.Bits() > p.Bits() && p.Contains(o.Addr()) {
+				inside = append(inside, o.String())
+			}
+		}
+		if len(inside) > 0 {
+			slices.Sort(inside)
+			r += " (open already: " + strings.Join(slices.Compact(inside), ", ") + ")"
+		}
+		parts = append(parts, r)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // Update stores and applies the console list. The caller checked the
-// administrator's permission and the fresh step-up. expectedVersion is the
+// administrator's permission, the fresh step-up and, for a list that opens a
+// range (CheckUpdate), the second approval. expectedVersion is the
 // version read (0: nothing stored).
 func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, entries []Entry, reason string, expectedVersion int, ip, userAgent string) (View, error) {
 	if actor == nil {
@@ -214,6 +321,7 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, entries []
 	s.recorder.Record(ctx, actor, consolesetting.Change{
 		Action: ActionChanged, Key: SettingKey, Title: "Private network destinations",
 		Method: "PUT", Path: Path, Reason: reason, Critical: true, Notify: true,
+		NoticeLines: changeLines(prev.Ranges, next),
 		Details: map[string]any{"previous_ranges": entryDetails(prev.Ranges), "ranges": entryDetails(next),
 			"server_ranges": httpsec.AllowedPrivateCIDRs()},
 	}, ip, userAgent)
@@ -290,4 +398,26 @@ func (s *Service) refreshOnce(ctx context.Context) {
 // never connects.
 func (s *Service) Inspect(ctx context.Context, host string) (*httpsec.DestinationReport, error) {
 	return httpsec.InspectDestination(ctx, host)
+}
+
+// changeLines names the ranges a save added and removed, for the notice to the
+// other administrators.
+func changeLines(prev, next []Entry) []string {
+	diff := func(a, b []Entry) string {
+		var out []string
+		for _, e := range a {
+			if !slices.ContainsFunc(b, func(o Entry) bool { return o.CIDR == e.CIDR }) {
+				out = append(out, e.CIDR)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	var lines []string
+	if v := diff(next, prev); v != "" {
+		lines = append(lines, "Added: "+v)
+	}
+	if v := diff(prev, next); v != "" {
+		lines = append(lines, "Removed: "+v)
+	}
+	return lines
 }

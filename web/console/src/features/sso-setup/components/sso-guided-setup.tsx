@@ -83,21 +83,26 @@ export function SSOGuidedSetup({ org, canManage, onChanged }: SSOGuidedSetupProp
   const inUseTag = <Badge variant="secondary">{t('admin.ssoSetup.inUse', 'In use')}</Badge>
   // Picking a SAML provider reserves the sign-in address when there is none:
   // one audited write, on the click only (never when the page is viewed).
-  const pick = (next: SSOMethod) => {
+  const pick = async (next: SSOMethod) => {
     setMethod(next)
-    if (!canManage || !isSamlMethod(next) || !sp || sp.has_address || addressPending) return
+    if (!canManage || !isSamlMethod(next) || addressPending) return
+    if (sp === null || sp?.has_address) return
     setAddressPending(true)
-    createSamlAddress(org.id)
-      .then((created) => mutateSp(created, { revalidate: false }))
-      .catch((e) =>
-        toast.error(
-          getErrorMessage(
-            e,
-            t('admin.samlConfigForm.createAddressFailed', 'Could not create the SAML address')
-          )
+    try {
+      // Picked before the page knew whether there is an address: ask first.
+      const known = sp ?? (await mutateSp())
+      if (!known || known.has_address) return
+      await mutateSp(await createSamlAddress(org.id), { revalidate: false })
+    } catch (e) {
+      toast.error(
+        getErrorMessage(
+          e,
+          t('admin.samlConfigForm.createAddressFailed', 'Could not create the SAML address')
         )
       )
-      .finally(() => setAddressPending(false))
+    } finally {
+      setAddressPending(false)
+    }
   }
   const options: OptionCard<SSOMethod>[] = SSO_METHODS.map((m) => ({
     key: m,
@@ -360,7 +365,7 @@ function SharedSteps({
           as="li"
           n={first + 1}
           id={ids.test}
-          title={t('admin.ssoSetup.test.title', 'Test sign-in')}
+          title={t('admin.ssoSetup.firstSignIn.title', 'Sign in once')}
           state={testState}
           stateLabel={stateLabel(testState)}
         >

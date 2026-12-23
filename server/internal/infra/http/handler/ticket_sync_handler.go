@@ -1,10 +1,11 @@
 package handler
 
 // The switches of a ticketing connection
-// (docs/specs/jira-changes-without-webhook.md).
+// (docs/specs/jira-changes-without-webhook.md, docs/specs/ticket-sync-switches.md).
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"time"
 
@@ -40,12 +41,22 @@ func (h *TicketMappingHandler) HasTicketSync() bool {
 type TicketSyncRequest struct {
 	// FindingFollowsTicket: a move of a linked ticket reaches its findings.
 	FindingFollowsTicket *bool `json:"finding_follows_ticket,omitempty"`
+	// TicketFollowsFinding: a move of a finding moves its ticket.
+	TicketFollowsFinding *bool `json:"ticket_follows_finding,omitempty"`
+	// TicketFollowsUnmapped: also in projects without a published field
+	// mapping. Left out, it goes on or off with ticket_follows_finding.
+	TicketFollowsUnmapped *bool `json:"ticket_follows_unmapped,omitempty"`
+	// CheckResultComments: retest and scan results are posted on the ticket.
+	CheckResultComments *bool `json:"check_result_comments,omitempty"`
 }
 
 // TicketSyncResponse is a connection's switches and how changes arrive.
 type TicketSyncResponse struct {
-	FindingFollowsTicket bool                 `json:"finding_follows_ticket"`
-	ChangesFromJira      jira.ChangesFromJira `json:"changes_from_jira"`
+	FindingFollowsTicket  bool                 `json:"finding_follows_ticket"`
+	TicketFollowsFinding  bool                 `json:"ticket_follows_finding"`
+	TicketFollowsUnmapped bool                 `json:"ticket_follows_unmapped"`
+	CheckResultComments   bool                 `json:"check_result_comments"`
+	ChangesFromJira       jira.ChangesFromJira `json:"changes_from_jira"`
 }
 
 func (h *TicketMappingHandler) ticketSyncState(w http.ResponseWriter, r *http.Request, tid, iid shared.ID) (*jira.ReadState, bool) {
@@ -57,8 +68,23 @@ func (h *TicketMappingHandler) ticketSyncState(w http.ResponseWriter, r *http.Re
 	return st, true
 }
 
-func ticketSyncResponse(st *jira.ReadState) TicketSyncResponse {
-	return TicketSyncResponse{FindingFollowsTicket: st.FollowsTicket, ChangesFromJira: jira.DescribeChanges(*st, time.Now())}
+// answerTicketSync writes the connection's switches; the caller has checked
+// that the connection is the organization's.
+func (h *TicketMappingHandler) answerTicketSync(w http.ResponseWriter, r *http.Request, tid, iid shared.ID, st *jira.ReadState) {
+	sw, err := h.sync.Get(r.Context(), tid, iid)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "integration")
+		return
+	}
+	writeJSON(w, http.StatusOK, TicketSyncResponse{FindingFollowsTicket: st.FollowsTicket,
+		TicketFollowsFinding: sw.TicketFollowsFinding, TicketFollowsUnmapped: sw.TicketFollowsUnmapped,
+		CheckResultComments: sw.CheckResultComments, ChangesFromJira: jira.DescribeChanges(*st, time.Now())})
+}
+
+// outboundSwitches is what the audit log records of a change.
+func outboundSwitches(sw ticketsync.Settings) map[string]any {
+	return map[string]any{"ticket_follows_finding": sw.TicketFollowsFinding,
+		"ticket_follows_unmapped": sw.TicketFollowsUnmapped, "check_result_comments": sw.CheckResultComments}
 }
 
 // GetTicketSync handles GET /api/v1/integrations/{id}/ticket-sync.
@@ -78,14 +104,14 @@ func (h *TicketMappingHandler) GetTicketSync(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if st, ok := h.ticketSyncState(w, r, tid, iid); ok {
-		writeJSON(w, http.StatusOK, ticketSyncResponse(st))
+		h.answerTicketSync(w, r, tid, iid, st)
 	}
 }
 
 // PutTicketSync handles PUT /api/v1/integrations/{id}/ticket-sync.
 //
 //	@Summary		Change how a Jira connection keeps tickets and findings together
-//	@Description	A missing field stays as it is. With finding_follows_ticket on, OpenCTEM asks Jira for changes, also without a webhook. Changes made in Jira before are not taken over. Requires a recent sign-in. Audited.
+//	@Description	A missing field stays as it is. With finding_follows_ticket on, OpenCTEM asks Jira for changes, also without a webhook. Changes made in Jira before are not taken over. ticket_follows_finding moves tickets with their findings; ticket_follows_unmapped does so in projects without a published field mapping, and left out it goes on or off with ticket_follows_finding; check_result_comments posts retest and scan results. Requires a recent sign-in. Audited.
 //	@Tags			Integrations
 //	@Accept			json
 //	@Produce		json
@@ -121,7 +147,39 @@ func (h *TicketMappingHandler) PutTicketSync(w http.ResponseWriter, r *http.Requ
 			WithMetadata("integration_id", iid.String())
 		recordConfigAudit(r.Context(), h.audit, h.logger, configAuditContext(r), ev)
 	}
-	if st, ok := h.ticketSyncState(w, r, tid, iid); ok {
-		writeJSON(w, http.StatusOK, ticketSyncResponse(st))
+	change := ticketsync.OutboundChange{TicketFollowsFinding: req.TicketFollowsFinding,
+		TicketFollowsUnmapped: req.TicketFollowsUnmapped, CheckResultComments: req.CheckResultComments}
+	if !change.Empty() && !h.saveOutbound(w, r, tid, iid, change) {
+		return
 	}
+	if st, ok := h.ticketSyncState(w, r, tid, iid); ok {
+		h.answerTicketSync(w, r, tid, iid, st)
+	}
+}
+
+// saveOutbound stores and audits what a connection writes to its tickets;
+// false when it has answered with an error.
+func (h *TicketMappingHandler) saveOutbound(w http.ResponseWriter, r *http.Request, tid, iid shared.ID, change ticketsync.OutboundChange) bool {
+	before, err := h.sync.Get(r.Context(), tid, iid)
+	if err == nil {
+		err = h.sync.SetOutbound(r.Context(), tid, iid, change, mappingActor(r))
+	}
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "integration")
+		return false
+	}
+	after, err := h.sync.Get(r.Context(), tid, iid)
+	if err != nil {
+		apierror.WriteServiceError(w, h.logger, err, "integration")
+		return false
+	}
+	was, is := outboundSwitches(before), outboundSwitches(after)
+	if !maps.Equal(was, is) {
+		recordConfigAudit(r.Context(), h.audit, h.logger, configAuditContext(r),
+			auditapp.NewChangeEvent(auditdom.ActionIntegrationUpdated, auditdom.ResourceTypeIntegration, iid.String(), was, is).
+				WithSeverity(auditdom.SeverityMedium).
+				WithMessage("What the connection writes to its tickets changed").
+				WithMetadata("integration_id", iid.String()))
+	}
+	return true
 }

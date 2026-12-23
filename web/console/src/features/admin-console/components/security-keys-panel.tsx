@@ -56,10 +56,10 @@ const NAME_MAX = 64
 
 /**
  * Security > My security keys: the signed-in administrator's own keys and
- * passkeys, and their recovery codes (RFC-078 §7). Adding a key, removing one
- * and new recovery codes each take a step-up (the console's step-up dialog).
+ * passkeys, and their backup codes (RFC-078 §7). Adding a key, removing one
+ * and new backup codes each take a step-up (the console's step-up dialog).
  * `enrollment` is the shell's enrollment gate: only registering keys and
- * recovery codes is allowed there, so rename and remove are hidden.
+ * backup codes is allowed there, so rename and remove are hidden.
  */
 export function SecurityKeysPanel({
   enrollment = false,
@@ -230,7 +230,7 @@ export function SecurityKeysPanel({
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1.5">
-            <CardTitle>{t('admin.keys.recoveryTitle', 'Recovery codes')}</CardTitle>
+            <CardTitle>{t('admin.keys.recoveryTitle', 'Backup codes')}</CardTitle>
             <CardDescription>
               {t(
                 'admin.keys.recoveryDescription',
@@ -253,7 +253,7 @@ export function SecurityKeysPanel({
             )}
             {data.recovery_codes_left > 0
               ? t('admin.keys.regenerate', 'Generate new codes')
-              : t('admin.keys.generate', 'Generate recovery codes')}
+              : t('admin.keys.generate', 'Generate backup codes')}
           </Button>
         </CardHeader>
         <CardContent>
@@ -262,7 +262,7 @@ export function SecurityKeysPanel({
               ? t('admin.keys.codesLeft', '{count} unused codes left.', {
                   count: data.recovery_codes_left,
                 })
-              : t('admin.keys.noCodes', 'You have no unused recovery codes.')}
+              : t('admin.keys.noCodes', 'You have no unused backup codes.')}
           </p>
         </CardContent>
       </Card>
@@ -296,10 +296,10 @@ export function SecurityKeysPanel({
       <ConfirmDialog
         open={confirmRegenerate}
         onOpenChange={(open) => !generating && setConfirmRegenerate(open)}
-        title={t('admin.keys.regenerateTitle', 'Replace your recovery codes?')}
+        title={t('admin.keys.regenerateTitle', 'Replace your backup codes?')}
         desc={t(
           'admin.keys.regenerateDesc',
-          'Your current recovery codes stop working. Save the new ones before you close the next window.'
+          'Your current backup codes stop working. Save the new ones before you close the next window.'
         )}
         confirmText={t('admin.keys.regenerateConfirm', 'Generate new codes')}
         isLoading={generating}
@@ -343,7 +343,7 @@ function PolicyState({ factors }: { factors: ConsoleFactors }) {
         <p>
           {t(
             'admin.keys.guidance',
-            'Register at least {min} keys (one is a spare) and keep unused recovery codes, so a lost key never locks you out.',
+            'Register at least {min} keys (one is a spare) and keep unused backup codes, so a lost key never locks you out.',
             { min: factors.min_authenticators }
           )}
         </p>
@@ -357,7 +357,7 @@ function PolicyState({ factors }: { factors: ConsoleFactors }) {
           </li>
           <li className="flex items-center gap-2">
             <StatusDot ok={factors.recovery_codes_left > 0} />
-            {t('admin.keys.codesStatus', 'Unused recovery codes: {count}', {
+            {t('admin.keys.codesStatus', 'Unused backup codes: {count}', {
               count: factors.recovery_codes_left,
             })}
           </li>
@@ -375,7 +375,7 @@ function PolicyState({ factors }: { factors: ConsoleFactors }) {
           <p>
             {t(
               'admin.keys.totpRefused',
-              'The authenticator app is no longer accepted for your account: sign in and confirm with a key, or with a recovery code at sign-in.'
+              'The authenticator app is no longer accepted for your account: sign in and confirm with a key, or with a backup code at sign-in.'
             )}
           </p>
         )}
@@ -611,7 +611,7 @@ function RemoveKeyDialog({
 }
 
 /**
- * New recovery codes, shown once: copy or download them, and acknowledge
+ * New backup codes, shown once: copy or download them, and acknowledge
  * before the dialog closes. They are not kept anywhere in the browser.
  */
 function RecoveryCodesDialog({ codes, onDone }: { codes: string[] | null; onDone: () => void }) {
@@ -624,7 +624,7 @@ function RecoveryCodesDialog({ codes, onDone }: { codes: string[] | null; onDone
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success(t('admin.keys.copied', 'Recovery codes copied'))
+      toast.success(t('admin.keys.copied', 'Backup codes copied'))
     } catch {
       toast.error(t('admin.keys.copyFailed', 'Could not copy; select the codes and copy them.'))
     }
@@ -651,7 +651,7 @@ function RecoveryCodesDialog({ codes, onDone }: { codes: string[] | null; onDone
     <Dialog open={!!codes} onOpenChange={(next) => !next && acked && done()}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{t('admin.keys.codesTitle', 'Save your recovery codes')}</DialogTitle>
+          <DialogTitle>{t('admin.keys.codesTitle', 'Save your backup codes')}</DialogTitle>
           <DialogDescription>
             {t(
               'admin.keys.codesDescription',
@@ -662,7 +662,7 @@ function RecoveryCodesDialog({ codes, onDone }: { codes: string[] | null; onDone
         <DialogBody className="space-y-4">
           <ul
             className="grid grid-cols-1 gap-2 rounded-md border bg-muted p-3 font-mono text-sm sm:grid-cols-2"
-            aria-label={t('admin.keys.recoveryTitle', 'Recovery codes')}
+            aria-label={t('admin.keys.recoveryTitle', 'Backup codes')}
           >
             {(codes ?? []).map((c) => (
               <li key={c} className="break-words select-all">

@@ -68,6 +68,7 @@ import type {
 import { FieldMapper, MappingSettingsBar } from './field-mapper'
 import { NeedsYouChecklist } from './needs-you-checklist'
 import { mappingStatusText } from '../lib/mapping-status'
+import { TicketsDoNotFollowNote } from '@/features/integrations/components/ticket-changes-dialog'
 import { WorkflowMapper } from './workflow-mapper'
 import { MappingPreview } from './mapping-preview'
 import { MappingHistory } from './mapping-history'
@@ -598,11 +599,11 @@ export function MappingEditor({ id }: { id: string }) {
     <Main>
       <PageStack width="wide">
         <Link
-          href="/settings/integrations/ticketing/mappings"
+          href="/settings/integrations/ticketing"
           className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          {t('ticketMapping.list.title', 'Ticket field mapping')}
+          {t('ticketingIntegration.page.title', 'Ticketing')}
         </Link>
         <PageHeader
           title={profile.name}
@@ -749,7 +750,10 @@ export function MappingEditor({ id }: { id: string }) {
                 />
               )}
             </TabsContent>
-            <TabsContent value="status" className="min-w-0">
+            <TabsContent value="status" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+              {canManage && profile.object_kind === 'finding' && (
+                <TicketsDoNotFollowNote integrationId={profile.integration_id} />
+              )}
               <WorkflowMapper
                 profileId={id}
                 kind={profile.object_kind}
@@ -894,7 +898,7 @@ export function MappingEditor({ id }: { id: string }) {
             try {
               await mappingApi.remove(id)
               await invalidateMappings()
-              router.push('/settings/integrations/ticketing/mappings')
+              router.push('/settings/integrations/ticketing')
             } catch (err) {
               toast.error(
                 getErrorMessage(

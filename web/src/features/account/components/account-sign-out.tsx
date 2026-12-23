@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { LogOut } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
@@ -57,13 +58,28 @@ export function AccountSignOutConfirm({
 }
 
 /** Sign out of the account space: the header button and its confirmation. */
-export function AccountSignOut({ className }: { className?: string }) {
+export function AccountSignOut({
+  className,
+  asItem = false,
+}: {
+  className?: string
+  /** Drawn as an item of the account rail, not as a framed button. */
+  asItem?: boolean
+}) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
 
   return (
     <>
-      <Button variant="outline" className={className} onClick={() => setOpen(true)}>
+      <Button
+        variant={asItem ? 'ghost' : 'outline'}
+        className={cn(
+          asItem &&
+            'h-auto w-full justify-start gap-2.5 px-2.5 py-1.5 text-sm font-normal text-muted-foreground hover:text-foreground',
+          className
+        )}
+        onClick={() => setOpen(true)}
+      >
         <LogOut aria-hidden />
         {t('auth.welcome.signOut', 'Sign out')}
       </Button>

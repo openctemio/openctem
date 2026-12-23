@@ -347,10 +347,12 @@ func registerIntegrationRoutes(
 
 		// The organization's ticket route table across every Jira
 		// integration (static path; must be before /{id} routes). Reading is
-		// integrations:read; replacing it is integrations:manage, audited.
+		// integrations:read; replacing it is integrations:manage, audited, and
+		// behind the same step-up as a connection's own routing: it decides
+		// where ticket content goes.
 		if ticketMapping.HasTicketRoutes() {
 			r.GET("/ticket-routes", ticketMapping.GetTicketRoutes, middleware.Require(permission.IntegrationsRead))
-			r.PUT("/ticket-routes", ticketMapping.PutTicketRoutes, middleware.Require(permission.IntegrationsManage))
+			r.PUT("/ticket-routes", ticketMapping.PutTicketRoutes, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		}
 
 		// Ticket field and status mapping profiles (static paths; must be

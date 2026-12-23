@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { KeyRound, Loader2 } from 'lucide-react'
@@ -44,7 +45,7 @@ function errorCode(err: unknown): string | undefined {
 }
 
 /**
- * Account > Security, "Connected sign-in methods": link or unlink Google,
+ * Account > Security, "Sign-in methods": link or unlink Google,
  * GitHub and Microsoft sign-in. Each link and unlink asks, in its confirm
  * dialog, for the authenticator code (or the password when two-factor
  * authentication is off); a recent sign-in does not count. An account with
@@ -53,7 +54,7 @@ function errorCode(err: unknown): string | undefined {
  * social sign-in. An organization's single sign-on is listed by
  * OrganizationSignInCard.
  */
-export function SignInMethodsCard() {
+export function SignInMethodsCard({ leading }: { leading?: ReactNode } = {}) {
   const { t } = useTranslation()
   const router = useRouter()
   const pathname = usePathname()
@@ -93,12 +94,12 @@ export function SignInMethodsCard() {
     router.replace(pathname)
   }, [result, mutate, router, pathname, t])
 
-  if (isError || (!isLoading && !methods)) return null
+  if (!leading && (isError || (!isLoading && !methods))) return null
   const social = methods?.identities.filter((m) => m.provider !== 'organization') ?? []
   const shown = LINK_PROVIDERS.filter(
     (p) => methods?.available.includes(p) || social.some((m) => m.provider === p)
   )
-  if (!isLoading && shown.length === 0) return null
+  if (!leading && !isLoading && shown.length === 0) return null
 
   const proofKind = methods?.proof ?? ''
   const proofHint =
@@ -154,14 +155,11 @@ export function SignInMethodsCard() {
   return (
     <SettingsSection
       framed
+      card
       id="sign-in-methods"
       testId="sign-in-methods-card"
       className="scroll-mt-4"
-      title={t('account.signInMethods.title', 'Connected sign-in methods')}
-      description={t(
-        'account.signInMethods.description',
-        'Sign in with Google, GitHub or Microsoft as well as your password. Your two-factor authentication still applies. Linking or unlinking asks you to confirm it is you.'
-      )}
+      title={t('account.signInMethods.title', 'Sign-in methods')}
     >
       {isLoading ? (
         <div className="space-y-3">
@@ -170,23 +168,28 @@ export function SignInMethodsCard() {
         </div>
       ) : (
         <ul>
-          {methods?.password && (
-            <SignInMethodRow
-              icon={<KeyRound className="text-muted-foreground" />}
-              title={t('account.signInMethods.password', 'Password')}
-              action={
-                <Badge variant="secondary">{t('account.signInMethods.inUse', 'In use')}</Badge>
-              }
-            />
-          )}
+          {leading ??
+            (methods?.password && (
+              <SignInMethodRow
+                icon={<KeyRound className="text-muted-foreground" />}
+                title={t('account.signInMethods.password', 'Password')}
+                action={
+                  <Badge variant="secondary">{t('account.signInMethods.inUse', 'In use')}</Badge>
+                }
+              />
+            ))}
           {shown.map((provider) => {
             const Icon = PROVIDER_ICON[provider]
             const linked = social.find((m) => m.provider === provider)
             const lines = [
               linked
-                ? t('account.signInMethods.linkedOn', 'Linked {date}', {
-                    date: formatDateSafe(linked.created_at),
-                  })
+                ? linked.last_used_at
+                  ? t('account.signInMethods.lastUsed', 'Last used {date}', {
+                      date: formatDateSafe(linked.last_used_at),
+                    })
+                  : t('account.signInMethods.linkedOn', 'Linked {date}', {
+                      date: formatDateSafe(linked.created_at),
+                    })
                 : t('account.signInMethods.notLinked', 'Not linked'),
             ]
             if (linked && !linked.unlinkable) {

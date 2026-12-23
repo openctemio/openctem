@@ -8,9 +8,11 @@ package scan
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +36,8 @@ type ApprovalGate interface {
 // (*postgres.ScanApprovalRepository). Tenant-scoped.
 type GovernanceAssets interface {
 	TargetAssetFacts(ctx context.Context, tenantID shared.ID, names []string, groupIDs []shared.ID, wildcardRoots []string) (scangov.AssetFacts, error)
+	// SelectedAssetFacts reads the same facts of the assets a rule matched.
+	SelectedAssetFacts(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (scangov.AssetFacts, error)
 	// GroupRuleDigests returns, for each of the tenant's listed groups that
 	// has a rule, the digest of the rule and its editor.
 	GroupRuleDigests(ctx context.Context, tenantID shared.ID, groupIDs []shared.ID) (map[shared.ID]string, error)
@@ -129,6 +133,10 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 			def.AssetGroupRules[g.String()] = d
 		}
 	}
+	selected, err := s.governanceSelection(ctx, sc, &def)
+	if err != nil {
+		return scangov.Definition{}, scangov.Facts{}, err
+	}
 	if sc.ScanWorkflowID != nil {
 		def.WorkflowID = sc.ScanWorkflowID.String()
 	}
@@ -182,7 +190,74 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 		facts.TargetCount += af.Expanded
 		facts.AssetTags, facts.MaxCriticality, facts.CrownJewel = af.Tags, af.MaxCriticality, af.CrownJewel
 	}
+	if err := s.addSelectionFacts(ctx, sc.TenantID, selected, names, &facts); err != nil {
+		return scangov.Definition{}, scangov.Facts{}, err
+	}
 	return def, facts, nil
+}
+
+// addSelectionFacts adds the assets a rule matched to the facts, without the
+// ones the scan also names (lower case): those are counted and read already.
+func (s *Service) addSelectionFacts(ctx context.Context, tenantID shared.ID, selected []groupScanMember, names []string, facts *scangov.Facts) error {
+	named := make(map[string]bool, len(names))
+	for _, n := range names {
+		named[n] = true
+	}
+	ids := make([]shared.ID, 0, len(selected))
+	for _, m := range selected {
+		if !named[strings.ToLower(m.Name)] {
+			ids = append(ids, m.ID)
+		}
+	}
+	if s.governanceAssets == nil || len(ids) == 0 {
+		return nil
+	}
+	af, err := s.governanceAssets.SelectedAssetFacts(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	facts.TargetCount += af.Expanded
+	for _, t := range af.Tags {
+		if !slices.Contains(facts.AssetTags, t) {
+			facts.AssetTags = append(facts.AssetTags, t)
+		}
+	}
+	if scangov.CriticalityRank(af.MaxCriticality) > scangov.CriticalityRank(facts.MaxCriticality) {
+		facts.MaxCriticality = af.MaxCriticality
+	}
+	facts.CrownJewel = facts.CrownJewel || af.CrownJewel
+	return nil
+}
+
+// governanceSelection adds the scan's rule and the person it is resolved as to
+// the definition, and returns the assets it matches: for a run the same ones
+// the run sends (withSelection), otherwise a resolution now. A rule no run
+// could be resolved for (its owner left, too many matches) has no assets here:
+// every run of it is refused before the approval is read.
+func (s *Service) governanceSelection(ctx context.Context, sc *scan.Scan, def *scangov.Definition) ([]groupScanMember, error) {
+	if sc.AssetSelection == nil {
+		return nil, nil
+	}
+	raw, err := sc.AssetSelection.JSON()
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &def.AssetSelection); err != nil {
+		return nil, fmt.Errorf("read the scan's selection: %w", err)
+	}
+	if sc.CreatedBy != nil {
+		def.AssetSelectionOwner = sc.CreatedBy.String()
+	}
+	r := selectionOfRun(ctx, sc)
+	if r == nil {
+		if r, err = s.resolveSelection(ctx, sc); err != nil {
+			if _, _, refused := refusal(err); refused {
+				return nil, nil
+			}
+			return nil, err
+		}
+	}
+	return r.members, nil
 }
 
 func scanGroupIDs(sc *scan.Scan) []shared.ID {

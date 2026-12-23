@@ -2,7 +2,7 @@
 
 /**
  * The one field for a verification code: an authenticator (TOTP) code, a
- * recovery code, or any other short code a person types to prove who they
+ * backup code, or any other short code a person types to prove who they
  * are. Every sign-in, set-up, step-up and self-approval screen in the web app
  * and the console uses it, so they look and behave the same.
  *
@@ -91,7 +91,7 @@ export interface VerificationCodeInputProps {
   onComplete?: (code: string) => void
   /** Characters in a complete code (default 6). */
   length?: number
-  /** `numeric` (cells, numeric keypad) or `alphanumeric` (recovery codes). */
+  /** `numeric` (cells, numeric keypad) or `alphanumeric` (backup codes). */
   mode?: VerificationCodeMode
   /** Alphanumeric only: the printed groups, e.g. [5, 5] for "abcde-fghjk". */
   groups?: number[]
@@ -306,5 +306,5 @@ export function VerificationCodeInput({
   )
 }
 
-/** Printed format of an account's recovery code ("abcde-fghjk"). */
+/** Printed format of an account's backup code ("abcde-fghjk"). */
 export const ACCOUNT_RECOVERY_CODE = { length: 10, groups: [5, 5] } as const

@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
+	"github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
@@ -276,6 +277,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// request and decision e-mails the administrators like a roster change.
 	adminApprovals := adminapproval.NewService(postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB)), repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
+	if svc.PrivateDestinations != nil {
+		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
+	}
 	adminApprovals.SetTenantNamer(adminapproval.TenantNamerFunc(func(ctx context.Context, id shared.ID) (string, error) {
 		o, err := repos.AdminOrg.GetOrganization(ctx, id)
 		if err != nil {
@@ -656,7 +660,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
-		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth, log)
+		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth,
+			middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		mcpHandler.SetResourceMetadataURL(mcpDiscovery.Endpoints.ResourceMetadata)
 		// Write tools run only after the person confirms the action in the
 		// web UI (RFC-062 §10).
@@ -897,7 +902,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		ThreatActor: handler.NewThreatActorHandler(svc.ThreatActor, v, log),
 
 		// Remediation Campaigns
-		RemediationCampaign: handler.NewRemediationCampaignHandler(svc.RemediationCampaign, log),
+		RemediationCampaign: newRemediationCampaignHandler(svc.RemediationCampaign, deps.DB, log),
 		RemediationTask:     handler.NewRemediationTaskHandler(svc.RemediationTask, log),
 		Participation:       handler.NewParticipationHandler(svc.Participation, log),
 		RemediationSuggest:  handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
@@ -979,7 +984,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
 		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
 			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
-			platformRoleRoster{adminConsoleSvc}, log), log),
+			platformRoleRoster{adminConsoleSvc}, log), log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
 		AdminAuditChain: handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
 		AdminAuthMiddleware: middleware.NewAdminAuthMiddleware(adminConsoleSvc, log).WithElevation(cfg.AdminElevationRequired).
 			WithPlatformRoles(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB))),
@@ -2671,4 +2676,12 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 		modules = svc.ModuleGate
 	}
 	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+}
+
+// newRemediationCampaignHandler wires the owner-name lookup the Campaigns list
+// uses (current members of the caller's organization only).
+func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db *postgres.DB, log *logger.Logger) *handler.RemediationCampaignHandler {
+	h := handler.NewRemediationCampaignHandler(svc, log)
+	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
+	return h
 }

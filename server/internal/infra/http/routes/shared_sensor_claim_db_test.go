@@ -461,3 +461,44 @@ func TestSharedClaim_V2AccessRevokedAfterQueueingWaits(t *testing.T) {
 		}
 	}
 }
+
+// The organizations of a shared claim are listed by the jobs they have in
+// flight, fewest first, and not in turns: an organization whose jobs are short
+// is first in every claim while another keeps three running. That is why the
+// signing of a shared claim gives each organization a turn instead of going by
+// the order of the claim.
+func TestSharedClaim_V2TheOrganizationWithFewestJobsInFlightIsFirstEveryTime(t *testing.T) {
+	limits := testSharedLimits{}
+	h := sharedHarness(t, limits)
+	tenantX, tenantY := h.tenantID, h.newTenant()
+	limits[tenantX], limits[tenantY] = -1, -1
+	tool := uniqueTool()
+	a := h.newSharedSensor("shared-a")
+	other := h.newSharedSensor("shared-other")
+	h.isolate(a, tool)
+	h.isolate(other, tool)
+	for i := range 3 {
+		h.sharedJob(tenantY, other.id, i+1)
+	}
+
+	for round := range 6 {
+		owner := map[string]string{}
+		for range 2 {
+			owner[h.pendingSharedJob(tenantX, tool)] = tenantX
+			owner[h.pendingSharedJob(tenantY, tool)] = tenantY
+		}
+		list := h.sharedClaim(a.key)
+		if len(list.Commands) == 0 {
+			t.Fatalf("round %d: nothing claimed", round)
+		}
+		first := owner[list.Commands[0].ID]
+		if first != tenantX {
+			t.Fatalf("round %d: the first job is of the organization with 3 jobs in flight, want the one with none", round)
+		}
+		for _, c := range list.Commands {
+			if _, err := h.db.ExecContext(context.Background(), `UPDATE commands SET status = 'completed', completed_at = NOW() WHERE id = $1`, c.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
