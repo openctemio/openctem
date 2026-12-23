@@ -504,6 +504,8 @@
   "admin.auditAction.sensor.enable": "Đã bật sensor",
   "admin.auditAction.sensor.instance_enrollment_token.create": "Đã tạo mã đăng ký sensor",
   "admin.auditAction.sensor.instance_enrollment_token.redeem": "Đã dùng mã đăng ký sensor",
+  "admin.auditAction.sensor.instance_enrollment_token.refused": "Đã từ chối mã đăng ký sensor",
+  "admin.auditAction.sensor.instance_enrollment_token.repeat": "Cùng sensor đã dùng lại mã đăng ký",
   "admin.auditAction.sensor.shared_enrolled": "Đã đăng ký sensor dùng chung",
   "admin.auditAction.sensor.shared_pairing_completed": "Đã hoàn tất ghép cặp sensor dùng chung",
   "admin.auditAction.sensor.update": "Đã cập nhật sensor",

@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -149,26 +150,36 @@ func wellFormedInstanceToken(token string) bool {
 	return true
 }
 
-// startInstance spends the token and records the request bound to it.
+// startInstance spends the token and records the request bound to it, or
+// lets the sensor that spent it repeat its start.
 func (s *Service) startInstance(ctx context.Context, token string, p *sensordom.Pairing) error {
 	if !wellFormedInstanceToken(token) {
 		s.log.Warn("shared sensor enrollment refused: malformed token", "source_ip", p.SourceIP)
 		return ErrEnrollmentRefused
 	}
 	hash := s.instanceTokenHash(token)
-	t, ok, err := s.repo.StartWithInstanceTokenUnscoped(ctx, hash, p, s.now())
+	t, refusal, err := s.repo.StartWithInstanceTokenUnscoped(ctx, hash, p, s.now())
 	if err != nil {
 		return err
 	}
 	// The row was found by its hash; compare again in constant time.
-	if !ok || !hmac.Equal([]byte(t.TokenHash), []byte(hash)) {
-		s.log.Warn("shared sensor enrollment refused: unknown, expired or used token", "source_ip", p.SourceIP)
+	if t == nil || !hmac.Equal([]byte(t.TokenHash), []byte(hash)) {
+		s.log.Warn("shared sensor enrollment refused: unknown token", "source_ip", p.SourceIP)
 		return ErrEnrollmentRefused
 	}
-	s.writeAdminAudit(ctx, nil, actorSensor, admin.AuditActionInstanceTokenRedeem,
-		admin.ResourceTypeInstanceEnrollmentToken, &t.ID, t.Name, ipString(p), "",
-		map[string]any{"pairing_id": p.ID.String(), "key_fingerprint": pairing.KeyFingerprint(p.Thumbprint),
-			"host_facts": auditHostFacts(p.HostFacts)})
+	if refusal != sensordom.EnrollmentOK {
+		s.log.Warn("shared sensor enrollment refused", "reason", string(refusal), "source_ip", p.SourceIP)
+		s.auditRefusedStart(ctx, refusedStart{tokenID: t.ID, tokenName: t.Name}, refusal, p)
+		return ErrEnrollmentRefused
+	}
+	body := map[string]any{"pairing_id": p.ID.String(), "key_fingerprint": pairing.KeyFingerprint(p.Thumbprint),
+		"host_facts": auditHostFacts(p.HostFacts)}
+	action := admin.AuditActionInstanceTokenRedeem
+	if p.Replaces != nil {
+		action, body["replaced_pairing_id"], body["repeat"] = admin.AuditActionInstanceTokenRepeat, p.Replaces.String(), p.Repeats
+	}
+	s.writeAdminAudit(ctx, nil, actorSensor, action,
+		admin.ResourceTypeInstanceEnrollmentToken, &t.ID, t.Name, ipString(p), "", body)
 	return nil
 }
 
@@ -225,12 +236,17 @@ func ipString(p *sensordom.Pairing) string {
 // from the request so a client that disconnects cannot drop it.
 func (s *Service) writeAdminAudit(ctx context.Context, actor *admin.AdminUser, email, action, resourceType string,
 	id *shared.ID, name, ip, ua string, body map[string]any) {
+	s.writeAdminAuditStatus(ctx, actor, email, action, resourceType, id, name, ip, ua, body, http.StatusOK)
+}
+
+func (s *Service) writeAdminAuditStatus(ctx context.Context, actor *admin.AdminUser, email, action, resourceType string,
+	id *shared.ID, name, ip, ua string, body map[string]any, status int) {
 	if s.adminAudit == nil {
 		s.log.Warn("shared sensor enrollment: no console audit log", "action", action)
 		return
 	}
 	b := admin.NewAuditLogBuilder(actor, action).Resource(resourceType, id, name).Context(ip, ua).
-		Request("", "", body).Response(200).High()
+		Request("", "", body).Response(status).High()
 	entry := b.Build()
 	if actor == nil {
 		entry.AdminEmail = email
