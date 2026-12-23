@@ -6,6 +6,12 @@ import { detail, host, service } from './fixtures'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
+vi.mock('@/lib/permissions', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions')>()),
+  Can: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  usePermissions: () => ({ can: () => true, permissions: [], isLoading: false }),
+  useHasPermission: () => true,
+}))
 vi.mock('@/features/threat-intel/components/feed-freshness-banner', () => ({
   FeedDataAsOf: () => null,
 }))
@@ -48,6 +54,13 @@ describe('the page of a threat', () => {
     await screen.findByRole('heading', { name: 'CVE-2026-1000' })
     expect(container.textContent).not.toContain('CVE-2026-1000 Widget')
     expect(screen.getAllByText('Widget').length).toBeGreaterThan(0)
+  })
+
+  it('says "Likely", not "Confirmed", when no host is confirmed', async () => {
+    show({ confirmed_hosts: 0, likely_hosts: 2 })
+    await screen.findByRole('heading', { name: 'CVE-2026-1000' })
+    expect(screen.getByText('Likely')).toBeInTheDocument()
+    expect(screen.queryByText('Confirmed')).toBeNull()
   })
 
   it("keeps an advisory's own title", async () => {

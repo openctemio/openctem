@@ -283,6 +283,7 @@
   "emergingThreats.threat.moreProducts": "+{n}",
   "emergingThreats.threat.moreProductsHint": "Thêm {n} sản phẩm khớp",
   "emergingThreats.tier.confirmed": "Đã xác nhận",
+  "emergingThreats.tier.likely": "Nhiều khả năng",
   "emergingThreats.tier.possible": "Có thể",
   "emergingThreats.title": "Mối đe dọa mới nổi",
   "emergingThreats.toast.acknowledged": "Đã ghi nhận cảnh báo",

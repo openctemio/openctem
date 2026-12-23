@@ -283,6 +283,7 @@
   "emergingThreats.threat.moreProducts": "+{n}",
   "emergingThreats.threat.moreProductsHint": "{n} more matching products",
   "emergingThreats.tier.confirmed": "Confirmed",
+  "emergingThreats.tier.likely": "Likely",
   "emergingThreats.tier.possible": "Possible",
   "emergingThreats.title": "Emerging threats",
   "emergingThreats.toast.acknowledged": "Alert acknowledged",

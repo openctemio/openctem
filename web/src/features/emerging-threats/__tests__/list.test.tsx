@@ -229,7 +229,8 @@ describe('EmergingThreatsList', () => {
     renderList()
     const row = (await screen.findByText('CVE-2026-1000')).closest('tr') as HTMLElement
     expect(screen.getByRole('columnheader', { name: 'Known since' })).toBeInTheDocument()
-    expect(row.textContent).toMatch(/Oct 17, 2026|17 Oct 2026|10\/17\/2026/)
+    expect(row.textContent).toContain('Oct 17')
+    expect(within(row).getByTitle(/Oct 17, 2026/)).toBeInTheDocument()
   })
 
   it('a closed threat says why and when it closed, without an urgency', async () => {

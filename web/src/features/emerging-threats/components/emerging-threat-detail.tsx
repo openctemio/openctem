@@ -83,7 +83,7 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <LevelBadge level={alert.level} />
               <StateBadge state={alert.state} />
-              <span>{t(`emergingThreats.tier.${alert.tier}`)}</span>
+              <span>{t(`emergingThreats.tier.${surest(alert)}`)}</span>
               <KnownSince alert={alert} />
               {alert.state === 'resolved' && alert.state_reason && (
                 <span>
@@ -144,6 +144,12 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
       {alert.timeline.length > 0 && <Timeline alert={alert} />}
     </>
   )
+}
+
+/** The surest match among the hosts in view. */
+function surest(alert: EmergingThreatDetail): 'confirmed' | 'likely' | 'possible' {
+  if (alert.confirmed_hosts > 0) return 'confirmed'
+  return alert.likely_hosts > 0 ? 'likely' : 'possible'
 }
 
 /** What the threat is about: the product, or an advisory's own title. */
