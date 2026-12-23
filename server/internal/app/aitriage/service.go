@@ -683,6 +683,9 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	if err != nil {
 		// SECURITY: Log detailed error internally, store a fixed code
 		s.logger.Error("failed to create LLM provider", "error", err, "result_id", resultID.String())
+		if errors.Is(err, llm.ErrConnectionChanged) {
+			return fail(categorizeError(err)) // tried again with the settings as they are then
+		}
 		return s.failTriage(ctx, result, FailNotConfigured)
 	}
 

@@ -124,6 +124,9 @@ var (
 	ErrTokenLimitExceeded    = fmt.Errorf("token limit exceeded")
 	// ErrRefused: the provider declined the content. Asking again does not help.
 	ErrRefused = fmt.Errorf("llm provider refused the request")
+	// ErrConnectionChanged: the platform's model is not the one the request was
+	// prepared for (its address or its mark as internal changed). Nothing was sent.
+	ErrConnectionChanged = fmt.Errorf("llm connection changed")
 	// ErrModelNotAvailable: the provider does not have the model (it was retired
 	// or never existed) or the key may not use it.
 	ErrModelNotAvailable = fmt.Errorf("llm model not available")

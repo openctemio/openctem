@@ -82,6 +82,23 @@ type AISettings struct {
 	// that used AI triage before consent existed). nil EnabledAt: off.
 	EnabledAt *time.Time
 	EnabledBy string
+
+	// Internal is the platform's model as its administrator marked it. It is
+	// not the organization's: the store never holds it, the reader adds it
+	// (docs/specs/ai-internal-platform-model.md).
+	Internal AIInternalModel
+}
+
+// AIInternalModel says whether the platform's model runs inside the network of
+// whoever runs the platform.
+type AIInternalModel struct {
+	// Mark identifies one marking of one address; empty: not marked. A new
+	// marking has a new one, so a choice made for an old one never counts.
+	Mark string
+	// RunBy is who runs the model, as organizations read it.
+	RunBy string
+	// EndedAt is when the last mark ended.
+	EndedAt *time.Time
 }
 
 // AIEnabledByUpgrade marks the consent of an organization that already used

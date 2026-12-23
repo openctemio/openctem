@@ -29,6 +29,9 @@ type AIConnection struct {
 	ID       AIConnectionID
 	Provider LLMProvider
 	BaseURL  string
+	// Mark is the platform's mark of its model as internal
+	// (AIInternalModel.Mark); only on the platform's connection.
+	Mark string
 }
 
 // AIWorkerConnection is the connection of a run on an AI worker.
@@ -40,23 +43,32 @@ func (s AISettings) Connection() AIConnection {
 	case AIModeBYOK:
 		return AIConnection{ID: AIConnectionOwn, Provider: s.Provider, BaseURL: s.BaseURL}
 	case AIModePlatform:
-		return AIConnection{ID: AIConnectionPlatform}
+		return AIConnection{ID: AIConnectionPlatform, Mark: s.Internal.Mark}
 	}
 	return AIConnection{}
 }
 
 // MayHaveRealData reports whether the connection can be allowed to get real
-// data: only an address the organization entered itself. The platform's model
-// and the named hosted providers never can.
+// data: an address the organization entered itself, or the platform's model
+// while the platform administrator's mark as internal is in force. The named
+// hosted providers never can.
 func (c AIConnection) MayHaveRealData() bool {
-	return c.ID == AIConnectionOwn && c.Provider == LLMProviderOpenAICompatible && c.BaseURL != ""
+	switch c.ID {
+	case AIConnectionOwn:
+		return c.Provider == LLMProviderOpenAICompatible && c.BaseURL != ""
+	case AIConnectionPlatform:
+		return c.Mark != ""
+	}
+	return false
 }
 
 // AIRealDataGrant is the permission to send one connection real data. It
-// counts for exactly this provider and address.
+// counts for exactly this provider and address, or for the platform's model for
+// exactly this mark; the organization never holds the platform's address.
 type AIRealDataGrant struct {
-	Provider LLMProvider `json:"provider"`
-	BaseURL  string      `json:"base_url"`
+	Provider LLMProvider `json:"provider,omitempty"`
+	BaseURL  string      `json:"base_url,omitempty"`
+	Mark     string      `json:"mark,omitempty"`
 	// Secrets: secret values may be sent too.
 	Secrets   bool       `json:"secrets,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
@@ -70,10 +82,10 @@ type AIRealData struct {
 }
 
 // RealData is what the policy allows the connection. The permission counts
-// only for the provider and address it was given for.
+// only for the provider and address, or the mark, it was given for.
 func (p AIMaskingPolicy) RealData(c AIConnection) AIRealData {
 	g, ok := p.Connections[c.ID]
-	if !ok || !c.MayHaveRealData() || g.Provider != c.Provider || g.BaseURL != c.BaseURL {
+	if !ok || !c.MayHaveRealData() || g.Provider != c.Provider || g.BaseURL != c.BaseURL || g.Mark != c.Mark {
 		return AIRealData{}
 	}
 	return AIRealData{Allowed: true, Secrets: g.Secrets}

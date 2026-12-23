@@ -100,6 +100,10 @@ type stored struct {
 	// second super admin. Turning off keeps it, so turning back on with the
 	// same destination needs none.
 	AppliedDestination string `json:"applied_destination,omitempty"`
+	// Internal is the mark of this address as an internal model;
+	// InternalEndedAt is when the last mark ended (internal.go).
+	Internal        *internalMark `json:"internal,omitempty"`
+	InternalEndedAt *time.Time    `json:"internal_ended_at,omitempty"`
 }
 
 // usable reports whether the stored configuration can make a call: an
@@ -133,9 +137,13 @@ type Settings struct {
 	AllowedModels       []string
 	KeySet              bool
 	LockedByEnvironment bool
-	Version             int
-	UpdatedAt           time.Time
-	UpdatedBy           *shared.ID
+	// Internal is the mark in force (nil: not marked); MayBeInternal reports
+	// whether this provider can be marked.
+	Internal      *InternalMark
+	MayBeInternal bool
+	Version       int
+	UpdatedAt     time.Time
+	UpdatedBy     *shared.ID
 }
 
 // Input is a change. APIKey: nil keeps the stored key, "" removes it, any
@@ -167,6 +175,7 @@ type Service struct {
 	envModel    string
 	tester      Tester
 	log         *logger.Logger
+	now         func() time.Time
 }
 
 // NewService creates the service. envLocked reports that an environment key
@@ -178,7 +187,7 @@ func NewService(repo platformsetting.Repository, encryptor crypto.Encryptor, rec
 	}
 	return &Service{store: consolesetting.NewStore[stored](repo, SettingKey),
 		policy: consolesetting.NewStore[orgPolicy](repo, OrgPolicyKey), encryptor: encryptor, recorder: recorder,
-		envLocked: envLocked, envProvider: envProvider, envModel: envModel, log: log.With("service", "platform_ai")}
+		envLocked: envLocked, envProvider: envProvider, envModel: envModel, log: log.With("service", "platform_ai"), now: time.Now}
 }
 
 // SetTester wires the key test.
@@ -253,6 +262,7 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 	}
 	return Settings{Enabled: st.Enabled, Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL,
 		AllowPrivate: st.AllowPrivate, AllowedModels: st.AllowedModels, KeySet: st.KeyEncrypted != "",
+		Internal: st.Internal.view(), MayBeInternal: st.mayBeInternal(),
 		Version: m.Version, UpdatedAt: m.UpdatedAt, UpdatedBy: m.UpdatedBy}, nil
 }
 
@@ -275,6 +285,7 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 		return Settings{}, err
 	}
 	prev, next, keyChanged := pl.prev, pl.next, pl.keyChanged
+	next.keepMark(prev, s.now())
 	if next.Enabled {
 		next.AppliedDestination = pl.target
 	}
@@ -290,7 +301,8 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 			"previous_model": prev.Model, "model": next.Model,
 			"previous_base_url": prev.BaseURL, "base_url": next.BaseURL,
 			"previous_allow_private": prev.AllowPrivate, "allow_private": next.AllowPrivate,
-			"allowed_models": next.AllowedModels,
+			"allowed_models":      next.AllowedModels,
+			"internal_mark_ended": prev.Internal != nil && next.Internal == nil,
 			// Never the value: only that it changed.
 			"key_changed": keyChanged || (prev.KeyEncrypted != "" && next.KeyEncrypted == ""),
 		},
