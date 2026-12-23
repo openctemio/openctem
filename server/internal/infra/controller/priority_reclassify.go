@@ -63,7 +63,7 @@ var (
 
 // FindingPriorityProcessor is the worker's view of the reclassifier.
 type FindingPriorityProcessor interface {
-	ProcessQueue(ctx context.Context, limit, perTenant int) (scoring.QueueResult, error)
+	ProcessQueue(ctx context.Context, limit, perTenant int, startUntil time.Time) (scoring.QueueResult, error)
 	QueueStats(ctx context.Context) (scoring.QueueStats, error)
 	EnqueueReconcile(ctx context.Context, delay time.Duration) (int64, error)
 }
@@ -104,7 +104,7 @@ func (c *FindingPriorityController) Reconcile(ctx context.Context) (int, error) 
 	total := 0
 	var lastErr error
 	for {
-		res, err := c.svc.ProcessQueue(ctx, c.batch, c.perTenant)
+		res, err := c.svc.ProcessQueue(ctx, c.batch, c.perTenant, deadline)
 		total += res.Checked
 		findingPriorityChecked.Add(float64(res.Checked))
 		findingPriorityChanged.Add(float64(res.Changed))

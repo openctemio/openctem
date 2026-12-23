@@ -148,7 +148,7 @@ func (r *Reclassifier) saveAll(ctx context.Context, tenantID shared.ID, changed 
 // ProcessQueue claims up to limit queued assets (tenant-fair) and
 // recomputes their open findings, tenant by tenant. A tenant whose pass
 // fails is queued again.
-func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int) (scoring.QueueResult, error) {
+func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int, startUntil time.Time) (scoring.QueueResult, error) {
 	var res scoring.QueueResult
 	if r.queue == nil || r.findings == nil || r.assets == nil || r.classifier == nil {
 		return res, nil

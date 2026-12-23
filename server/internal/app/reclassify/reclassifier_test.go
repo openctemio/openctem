@@ -79,6 +79,7 @@ type fakeQueue struct {
 	items    []scoring.QueueItem
 	stamped  map[shared.ID]int64
 	requeued []shared.ID
+	returned []scoring.QueueItem
 	impacts  []scoring.ChangeSummary
 }
 
@@ -103,13 +104,30 @@ func (q *fakeQueue) EnqueueAssets(_ context.Context, _ shared.ID, ids []shared.I
 	return nil
 }
 
+func (q *fakeQueue) Requeue(ctx context.Context, tenantID shared.ID, items []scoring.QueueItem) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	for _, it := range items {
+		if it.TenantID != tenantID {
+			return errors.New("item of another tenant")
+		}
+		q.requeued = append(q.requeued, it.AssetID)
+	}
+	q.returned = append(q.returned, items...)
+	return nil
+}
+
 func (q *fakeQueue) Stats(context.Context) (scoring.QueueStats, error) {
 	return scoring.QueueStats{}, nil
 }
 
 func (q *fakeQueue) EnqueueReconcile(context.Context, time.Duration) (int64, error) { return 0, nil }
 
-func (q *fakeQueue) RecordImpact(_ context.Context, tid shared.ID, change int64, im scoring.ChangeImpact) error {
+func (q *fakeQueue) RecordImpact(ctx context.Context, tid shared.ID, change int64, im scoring.ChangeImpact) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	q.impacts = append(q.impacts, scoring.ChangeSummary{TenantID: tid, ChangeID: change, ChangeImpact: im})
 	return nil
 }
@@ -267,7 +285,7 @@ func TestProcessQueue_FailedPassIsRequeuedAndNotStamped(t *testing.T) {
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
 	r.SetQueue(q, fakeVersions{v: 5})
 
-	res, err := r.ProcessQueue(context.Background(), 10, 5)
+	res, err := r.ProcessQueue(context.Background(), 10, 5, time.Time{})
 	if err == nil {
 		t.Fatal("want the persist error")
 	}
@@ -317,7 +335,7 @@ func TestProcessQueue_ScoringChangeSendsOneSummary(t *testing.T) {
 	r.SetQueue(q, fakeVersions{v: 9})
 	r.SetSummaryPublisher(sum)
 
-	if _, err := r.ProcessQueue(context.Background(), 10, 10); err != nil {
+	if _, err := r.ProcessQueue(context.Background(), 10, 10, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(sum.got) != 1 {
