@@ -14,19 +14,18 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// DecidedSASTKeys returns, for each of the current keys that is a decided code
-// finding of the tenant, whether that finding is keyed on its code; otherwise
-// it is keyed on its line. Served by the (tenant_id, fingerprint) unique
-// index. A stored identity that lists no fields counts as not keyed on its
-// code.
-func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]bool, error) {
-	out := map[string]bool{}
+// DecidedCode returns, for each of the current keys that is a decided code
+// finding of the tenant, the hash of the code that finding is keyed on, "" for
+// one keyed on its line. Served by the (tenant_id, fingerprint) unique index. A
+// stored identity that lists no fields counts as not keyed on its code.
+func (r *FindingRepository) DecidedCode(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]string, error) {
+	out := map[string]string{}
 	if len(fingerprints) == 0 || tenantID.IsZero() {
 		return out, nil
 	}
 	//nolint:gosec // G202: fixed SQL from code constants; values are placeholders
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.fingerprint, COALESCE(f.identity_key->'fields' @> '[{"n":"snippet"}]'::jsonb, false)
+		SELECT f.fingerprint, COALESCE(jsonb_path_query_first(f.identity_key, '$.fields[*] ? (@.n == "snippet").v') #>> '{}', '')
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])
 		  AND f.identity_key->>'kind' = '`+vulnerability.IdentityKindSAST+`'
@@ -37,14 +36,11 @@ func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var (
-			fp     string
-			onCode bool
-		)
-		if err := rows.Scan(&fp, &onCode); err != nil {
+		var fp, code string
+		if err := rows.Scan(&fp, &code); err != nil {
 			return nil, fmt.Errorf("scan decided code finding: %w", err)
 		}
-		out[fp] = onCode
+		out[fp] = code
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read decided code findings: %w", err)

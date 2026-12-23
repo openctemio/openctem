@@ -462,17 +462,43 @@ func TestLineDecision_VersionOneKeyDoesNotTakeADecisionForCode(t *testing.T) {
 	s.linked(1)
 }
 
+// The oldest keys name the line and not the code: one of them leads a result
+// with other code on that line to the decided finding.
+func TestLineDecision_OldestKeyDoesNotMoveADecisionToOtherCode(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "eval(x)")))
+	s.decide()
+	other := evalLine(10, "eval(request.args)")
+	id, err := shared.IDFromString(s.text(`SELECT asset_id::text FROM findings WHERE tenant_id = $1`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
+		SELECT tenant_id, $2, id, 1 FROM findings WHERE tenant_id = $1`,
+		s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &other, &ctis.Tool{Name: "semgrep"})); err != nil {
+		t.Fatal(err)
+	}
+	s.ingest(s.whole(other))
+	s.want("other code on the line", 2, "10")
+	if got := s.status(10); got != "false_positive,new" {
+		t.Fatalf("line 10 holds %s, want the decided finding and an open one", got)
+	}
+	s.linked(1)
+	s.ingest(s.whole(evalLine(10, "eval(x)"), other))
+	s.want("both in one report", 2, "10")
+}
+
 // flakyDecisions fails the lookup of decided findings while fails is above zero.
 type flakyDecisions struct {
 	*postgres.FindingRepository
 	fails atomic.Int32
 }
 
-func (f *flakyDecisions) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fps []string) (map[string]bool, error) {
+func (f *flakyDecisions) DecidedCode(ctx context.Context, tenantID shared.ID, fps []string) (map[string]string, error) {
 	if f.fails.Add(-1) >= 0 {
 		return nil, errors.New("connection failure")
 	}
-	return f.FindingRepository.DecidedSASTKeys(ctx, tenantID, fps)
+	return f.FindingRepository.DecidedCode(ctx, tenantID, fps)
 }
 
 func TestLineDecision_FailedLookupStoresNothingAndRunsAgain(t *testing.T) {

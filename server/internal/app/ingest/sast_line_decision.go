@@ -23,9 +23,10 @@ import (
 // postgres finding repository). Optional, like fingerprintAliasResolver.
 type decidedKeyReader interface {
 	fingerprintAliasResolver
-	// DecidedSASTKeys returns, for each fingerprint that is the current key of
-	// a decided code finding, whether that key is on its code (else its line).
-	DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]bool, error)
+	// DecidedCode returns, for each fingerprint that is the current key of a
+	// decided code finding, the hash of the code the finding is keyed on, ""
+	// for one keyed on its line.
+	DecidedCode(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]string, error)
 }
 
 // separateFindingLinker writes the timeline entries of a separate finding.
@@ -38,6 +39,9 @@ type lineCandidate struct {
 	identity *vulnerability.IdentityKey
 }
 
+// code is the hash of the code the result is keyed on, "" when it has none.
+func (c lineCandidate) code() string { return c.identity.Field("snippet") }
+
 func (c lineCandidate) sast() bool {
 	return c.identity != nil && c.identity.Kind == vulnerability.IdentityKindSAST
 }
@@ -45,7 +49,7 @@ func (c lineCandidate) sast() bool {
 // lineKeyed reports whether the result is keyed on its line: a code result
 // sent without its code.
 func (c lineCandidate) lineKeyed() bool {
-	return c.sast() && c.identity.Field("snippet") == "" && c.identity.Field("line") != ""
+	return c.sast() && c.code() == "" && c.identity.Field("line") != ""
 }
 
 // lineRule decides, for one batch, which results must become (or stay)
@@ -53,9 +57,11 @@ func (c lineCandidate) lineKeyed() bool {
 // finding:
 //   - a result without code whose line is a former key of a decided finding
 //     that is keyed on its code: the code may have moved, and something else
-//     may stand on the line now; and
+//     may stand on the line now;
 //   - a result with code on the line of a decided finding stored without code:
-//     nobody can tell whether the decision was made on this code.
+//     nobody can tell whether the decision was made on this code; and
+//   - a result with other code than the decided finding: the oldest keys name
+//     the line and not the code, so one can lead to it.
 //
 // It reads the database only for results one of whose former keys a stored
 // finding holds: an upload without such results costs nothing.
@@ -109,14 +115,14 @@ func (r *lineRule) refuse(ctx context.Context, held []heldKey) map[heldKey]bool 
 	for i, h := range held {
 		keys[i] = h.current
 	}
-	decided, err := r.reader.DecidedSASTKeys(ctx, r.tenantID, keys)
+	decided, err := r.reader.DecidedCode(ctx, r.tenantID, keys)
 	if err != nil {
 		r.err = err
 		return nil
 	}
 	out := map[heldKey]bool{}
 	for _, h := range held {
-		if onCode, ok := decided[h.current]; !ok || r.items[h.item].lineKeyed() != onCode {
+		if code, ok := decided[h.current]; !ok || r.items[h.item].code() == code {
 			continue
 		}
 		out[h] = true
@@ -185,12 +191,12 @@ func (p *FindingProcessor) withoutDecidedLineKeys(ctx context.Context, tenantID 
 	for _, fp := range aliases {
 		current = append(current, fp)
 	}
-	decided, err := reader.DecidedSASTKeys(ctx, tenantID, current)
+	decided, err := reader.DecidedCode(ctx, tenantID, current)
 	if err != nil {
 		return fmt.Errorf("check decided findings: %w", err)
 	}
 	for alias, fp := range aliases {
-		if decided[fp] {
+		if decided[fp] != "" {
 			delete(aliases, alias)
 		}
 	}

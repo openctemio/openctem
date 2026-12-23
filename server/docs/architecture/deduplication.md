@@ -327,6 +327,8 @@ positive, accepted, duplicate) never moves to code it was not made on
   own, open. That finding then holds the line key, so the next such result
   lands on it: a scanner that leaves the code out now and then costs one
   extra finding, once.
+- **A result with other code** that an old key of a decided finding leads to
+  (the oldest keys name the line, not the code) is a new, open finding, too.
 - **The fingerprint check** a sensor asks before sending does not report a
   former key of a decided, code-keyed finding as known, so the result is sent.
 
