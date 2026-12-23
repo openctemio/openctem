@@ -425,6 +425,49 @@ func TestAIQueue_Marks(t *testing.T) {
 	require.Equal(t, 2, fig.Marked)
 }
 
+// Nobody sees the findings of an asset that is out of scope, so automatic
+// triage does not ask about them. Their marks stay, leave the room to the
+// others, and count again when the asset is back.
+func TestAIQueue_MarksOfHiddenFindingsWait(t *testing.T) {
+	g := newQueueRig(t)
+	scopes := postgres.NewScopeEffectsRepository(&postgres.DB{DB: g.db})
+	setStatus := func(status string) {
+		g.exec(`UPDATE assets SET status = $3 WHERE tenant_id = $1 AND id = $2`, g.tenant.String(), g.assetB.String(), status)
+		_, err := scopes.SyncAssetFlags(g.ctx, g.tenant, 1000, true)
+		require.NoError(t, err)
+		_, more, err := scopes.SyncFlagCopies(g.ctx, g.tenant, 1000, 10)
+		require.NoError(t, err)
+		require.False(t, more)
+	}
+	// The hidden ones are worse, and there is room for two.
+	hidden := []shared.ID{g.findingIn(g.tenant, g.assetB, "new", "critical", nil), g.findingIn(g.tenant, g.assetB, "new", "critical", nil)}
+	shown := g.finding(g.assetA, "new", nil)
+	for _, f := range append([]shared.ID{shown}, hidden...) {
+		g.exec(`INSERT INTO ai_triage_marks (tenant_id, finding_id) VALUES ($1, $2)`, g.tenant.String(), f.String())
+	}
+	g.exec(`INSERT INTO ai_triage_results (id, tenant_id, finding_id, triage_type, status, lane, connection, due_at)
+		SELECT gen_random_uuid(), $1, $2, 'auto', 'pending', 3, $3, now() + interval '1 hour' FROM generate_series(1, $4)`,
+		g.tenant.String(), g.findings(1)[0].String(), g.conn, aitriagedom.MaxWaitingOrg-2)
+	mine := func() (out []shared.ID) {
+		all, err := g.q.Marked(g.ctx, 100000)
+		require.NoError(t, err)
+		for _, m := range all {
+			if m.Tenant == g.tenant {
+				out = append(out, m.Finding)
+			}
+		}
+		return out
+	}
+	require.ElementsMatch(t, hidden, mine(), "in scope: the worst first")
+
+	setStatus("archived")
+	require.Equal(t, []shared.ID{shown}, mine())
+	require.Equal(t, "3", g.one(`SELECT count(*)::text FROM ai_triage_marks WHERE tenant_id = $1`, g.tenant.String()), "no mark is lost")
+
+	setStatus("active")
+	require.ElementsMatch(t, hidden, mine())
+}
+
 // Everything of one person at once: what others wait for goes on for them, and
 // what has started is left.
 func TestAIQueue_WithdrawAllAndCancel(t *testing.T) {
