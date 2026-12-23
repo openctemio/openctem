@@ -113,7 +113,7 @@ describe('State of a ticketing connection in the list', () => {
         rights: ['create_issues', 'move_issues'],
         more_rights: 1,
       },
-      'The Jira account may not create tickets, move tickets and one more right.',
+      'The Jira account may not create issues, move issues and one more right.',
     ],
     [
       'an unknown right only',

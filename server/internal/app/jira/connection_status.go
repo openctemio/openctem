@@ -11,13 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 )
-
-// StatusCodeMissingRights: the login is good, but the account lacks rights in
-// the default project; the status message lists their names.
-const StatusCodeMissingRights = "INTEGRATION_MISSING_RIGHTS"
 
 // ProofLasts is how long a good answer of the tracker counts as a proof of
 // the login. Older, it is not a good sign any more.
@@ -59,7 +56,7 @@ const (
 )
 
 // knownRights are the rights the console has a sentence for.
-var knownRights = []string{"see_project", "create_issues", "add_comments", "move_issues"}
+var knownRights = []string{RightSeeProject, RightCreateIssues, RightAddComments, RightMoveIssues}
 
 // LastTicket is the newest ticket the platform created on a connection.
 type LastTicket struct {
@@ -284,8 +281,12 @@ func (f ConnectionFacts) goodTestAt() *time.Time {
 
 // provenAt is the newest moment the tracker accepted the login: a good test,
 // a ticket created, or an answer to reading changes. A webhook message is the
-// tracker calling us and proves nothing about our login.
+// tracker calling us and proves nothing about our login. A connection that is
+// not tested has a new address, account or token: what is older proves nothing.
 func (f ConnectionFacts) provenAt() *time.Time {
+	if f.Status == "pending" {
+		return nil
+	}
 	newest := f.goodTestAt()
 	take := func(t *time.Time) {
 		if t != nil && (newest == nil || t.After(*newest)) {
@@ -329,7 +330,7 @@ func rightsLine(f ConnectionFacts, now time.Time) (StatusLine, []string) {
 	tested := f.goodTestAt()
 	l := StatusLine{ID: LineRights, At: tested}
 	switch {
-	case f.StatusCode == StatusCodeMissingRights:
+	case f.StatusCode == integration.StatusCodeMissingRights:
 		l.Result, l.Code = ResultProblem, "missing"
 		var unknown []string
 		for _, name := range strings.Split(f.StatusMessage, ",") {
@@ -347,6 +348,8 @@ func rightsLine(f ConnectionFacts, now time.Time) (StatusLine, []string) {
 		return l, unknown
 	case !f.HasDefaultProject:
 		l.Result, l.Code = ResultNeutral, "no_project"
+	case f.StatusCode == integration.StatusCodeRightsNotChecked:
+		l.Result, l.Code = ResultNeutral, "unchecked"
 	case tested == nil || now.Sub(*tested) > ProofLasts:
 		// Only the test reads the rights; a ticket created proves one of them.
 		l.Result, l.Code = ResultNeutral, "old"

@@ -23,7 +23,8 @@ something that was not checked.
 - **R9.** A login is proven by the newest of: a good connection test, a ticket the platform
   created, an answer to reading changes. A refused login or an unusable token while
   reading counts against it, whatever the test said before. A test that failed or did
-  not end is no proof, and a webhook message proves nothing about the login.
+  not end is no proof, and a webhook message proves nothing about the login. A new
+  address, account or token ends every earlier proof: the connection is not tested.
 - **R10.** An old proof is not a good sign. When the newest one is older than 24 hours, the
   Login line says when it was last proven, with a neutral sign, and the state is Needs
   attention with Check now. When a person who may manage opens the page then, it checks
@@ -113,7 +114,7 @@ Where each line comes from:
 | Line | Source |
 |---|---|
 | Login | the stored result of the connection test: connected, or its failure code (login refused, not reached, and the others) |
-| Rights | the same result: connected with `INTEGRATION_MISSING_RIGHTS` and the names of the rights |
+| Rights | the same result: connected with `INTEGRATION_MISSING_RIGHTS` and the names of the rights, or with `INTEGRATION_RIGHTS_NOT_CHECKED` when Jira did not answer about them (neutral) |
 | Finding moves, ticket follows | the connection's stored switches |
 | Ticket moves, finding follows | the stored switch and the reading state |
 | Last ticket | the newest link the platform created on the connection |

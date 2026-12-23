@@ -40,7 +40,7 @@ export function statusLineProblem(line: StatusLine, t: Translate): string {
     case 'rights': {
       const known = (line.rights ?? []).filter((r) => RIGHTS.has(r))
       if (known.length === 0) return t('ticketingIntegration.state.rights.unnamed')
-      const rights = known.map((r) => t(`ticketingIntegration.state.right.${r}`)).join(', ')
+      const rights = known.map((r) => t(`ticketingIntegration.right.${r}`)).join(', ')
       return t(
         line.more_rights
           ? 'ticketingIntegration.state.rights.missingMore'
