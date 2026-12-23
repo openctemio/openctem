@@ -1499,7 +1499,7 @@ export default function TicketingIntegrationPage() {
           {connectButton}
         </PageHeader>
 
-        <div id="field-mapping" className="scroll-mt-20">
+        <PageStack id="field-mapping" className="scroll-mt-20">
           <IntegrationList
             rows={connections}
             isLoading={isLoading}
@@ -1530,7 +1530,7 @@ export default function TicketingIntegrationPage() {
               />
             )}
           </IntegrationList>
-        </div>
+        </PageStack>
 
         {preset && createOpen && (
           <CreateMappingDialog open onOpenChange={setCreateOpen} initial={preset} />
