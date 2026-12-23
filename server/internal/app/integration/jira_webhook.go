@@ -49,6 +49,29 @@ func (s *IntegrationService) secretFromIntegration(intg *integrationdom.Integrat
 	return plain
 }
 
+// JiraWebhookSwitch stores that a connection's findings follow its tickets.
+type JiraWebhookSwitch interface {
+	// WebhookSecretSaved turns the switch on and forgets the messages
+	// signed with the secret before.
+	WebhookSecretSaved(ctx context.Context, tenantID, integrationID shared.ID) error
+}
+
+// SetJiraWebhookSwitch wires the switch.
+func (s *IntegrationService) SetJiraWebhookSwitch(sw JiraWebhookSwitch) { s.jiraSwitch = sw }
+
+// turnOnChanges makes a connection take changes from Jira: whoever saves a
+// webhook secret wants its messages to count, and a message that is ignored
+// without a word is worse than one switch too many.
+func (s *IntegrationService) turnOnChanges(ctx context.Context, tenantID, integrationID shared.ID) error {
+	if s.jiraSwitch == nil {
+		return nil
+	}
+	if err := s.jiraSwitch.WebhookSecretSaved(ctx, tenantID, integrationID); err != nil {
+		return fmt.Errorf("turn on changes from Jira: %w", err)
+	}
+	return nil
+}
+
 // storeSecretOnIntegration encrypts secret and persists it onto the
 // integration's metadata.
 func (s *IntegrationService) storeSecretOnIntegration(ctx context.Context, intg *integrationdom.Integration, secret string) error {
@@ -121,6 +144,9 @@ func (s *IntegrationService) RotateJiraWebhookSecret(ctx context.Context, tenant
 	if err != nil {
 		return "", err
 	}
+	if err := s.turnOnChanges(ctx, tenantID, integrationID); err != nil {
+		return "", err
+	}
 	if err := s.storeSecretOnIntegration(ctx, intg, secret); err != nil {
 		return "", err
 	}
@@ -137,6 +163,9 @@ func (s *IntegrationService) ReplaceJiraWebhookSecret(ctx context.Context, tenan
 	}
 	intg, err := s.jiraIntegrationOf(ctx, tenantID, integrationID)
 	if err != nil {
+		return err
+	}
+	if err := s.turnOnChanges(ctx, tenantID, integrationID); err != nil {
 		return err
 	}
 	if err := s.storeSecretOnIntegration(ctx, intg, secret); err != nil {

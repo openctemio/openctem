@@ -357,14 +357,35 @@ func firstGitHubIssue(uris []string) (owner, repo string, number int, url string
 	return "", "", 0, "", false
 }
 
+// IntegrationID is the GitHub integration CreateTicketFromFinding files
+// through (the same choice as resolveCredential): its create policy and
+// daily cap apply to automatic creates.
+func (s *GitHubTicketService) IntegrationID(ctx context.Context, tenantID shared.ID) (shared.ID, error) {
+	intg, _, err := s.usableIntegration(ctx, tenantID)
+	if err != nil {
+		return shared.ID{}, err
+	}
+	return intg.ID(), nil
+}
+
 // resolveCredential lists the tenant's GitHub integrations, picks the first
 // connected one, and decrypts its stored credential. This mirrors how the SCM
 // layer resolves the access token (IntegrationService.decryptCredentials):
 // intg.CredentialsEncrypted() → decrypt; an undecryptable value is skipped.
 func (s *GitHubTicketService) resolveCredential(ctx context.Context, tenantID shared.ID) (token, baseURL string, err error) {
+	intg, token, err := s.usableIntegration(ctx, tenantID)
+	if err != nil {
+		return "", "", err
+	}
+	return token, intg.BaseURL(), nil
+}
+
+// usableIntegration is the tenant's first connected GitHub integration whose
+// credential decrypts, with that credential.
+func (s *GitHubTicketService) usableIntegration(ctx context.Context, tenantID shared.ID) (*integration.Integration, string, error) {
 	intgs, err := s.integrationRepo.ListByProvider(ctx, tenantID, integration.ProviderGitHub)
 	if err != nil {
-		return "", "", fmt.Errorf("list github integrations: %w", err)
+		return nil, "", fmt.Errorf("list github integrations: %w", err)
 	}
 
 	for _, intg := range intgs {
@@ -385,10 +406,10 @@ func (s *GitHubTicketService) resolveCredential(ctx context.Context, tenantID sh
 		if strings.TrimSpace(decrypted) == "" {
 			continue
 		}
-		return decrypted, intg.BaseURL(), nil
+		return intg, decrypted, nil
 	}
 
-	return "", "", ErrNoGitHubIntegration
+	return nil, "", ErrNoGitHubIntegration
 }
 
 // issueTitle is the GitHub issue title (plain text, at most 256 characters):
