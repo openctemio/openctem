@@ -58,6 +58,7 @@
   "assetCoverage.reason.origin_scope_entry": "no scope entry names this host",
   "assetCoverage.reason.path_ran_recently": "path discovery already ran on this origin in the last 30 days",
   "assetCoverage.reason.policy_disabled": "an organization policy holds it (tool switched off, approval or scan window)",
+  "assetCoverage.reason.private_name_server": "a name server of this name has a private address, which is never asked, so its delegation was not judged",
   "assetCoverage.reason.program_forbids_enumeration": "a bug bounty program forbids brute force or automated scanning here",
   "assetCoverage.reason.quota_exhausted": "today's shared scanning quota is used up",
   "assetCoverage.reason.refused": "refused by the scope check",
