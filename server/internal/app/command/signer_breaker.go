@@ -110,13 +110,25 @@ var ErrSignerDown = errors.New("job signer down")
 var ErrSignerUnavailable = errors.New("the job signer is unavailable; try again later")
 
 // SignerUnavailableError is ErrSignerUnavailable with when to come back.
-type SignerUnavailableError struct{ RetryAfter time.Duration }
+// RateLimited: the signer is up and its rate ceiling for this organization or
+// sensor was reached (signer_rate.go).
+type SignerUnavailableError struct {
+	RetryAfter  time.Duration
+	RateLimited bool
+}
 
 func (e *SignerUnavailableError) Error() string {
+	if e.RateLimited {
+		return fmt.Sprintf("%s (retry after %s)", ErrSignerRateLimited, e.RetryAfter.Round(time.Second))
+	}
 	return fmt.Sprintf("%s (retry after %s)", ErrSignerUnavailable, e.RetryAfter.Round(time.Second))
 }
 
 func (e *SignerUnavailableError) Unwrap() error { return ErrSignerUnavailable }
+
+// ErrSignerRateLimited: the signer's rate ceiling for this organization or
+// sensor was reached, so its claims wait a moment (signer_rate.go).
+var ErrSignerRateLimited = errors.New("the job signer's rate limit was reached; try again shortly")
 
 // signerHeld returns a *SignerUnavailableError while the breaker is open
 // and jobs are signed; nil otherwise.

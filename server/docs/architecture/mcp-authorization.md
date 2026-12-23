@@ -225,7 +225,7 @@ case `middleware.ReadsOnOwnScope` is false and the data-scope enforcer
 resolves the person's full-data view (private program assets stay hidden as
 in the console); `IsDelegatedCredential` stays true, so a connection never
 decides an approval alone. Such a grant lives shorter (7 days, refresh 24 h,
-access 5 min). Each grant has a budget of 3600 requests per hour. Last use (time,
+access 5 min). Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
 IP) is recorded at most once a minute.
 
 A call the user could make with a scope the token lacks answers `403` with

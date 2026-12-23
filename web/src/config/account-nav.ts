@@ -6,7 +6,7 @@
  * an organization.
  */
 
-import { Building2, KeyRound, Settings2, UserRound, type LucideIcon } from 'lucide-react'
+import { Building2, Settings2, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
 
 export interface AccountNavItem {
   id: 'profile' | 'security' | 'preferences' | 'organizations'
@@ -31,7 +31,7 @@ export const ACCOUNT_NAV: readonly AccountNavItem[] = [
     url: '/account/security',
     title: 'Security',
     description: 'Password, two-factor authentication, sign-in methods and signed-in devices.',
-    icon: KeyRound,
+    icon: ShieldCheck,
   },
   {
     id: 'preferences',

@@ -42,7 +42,7 @@ interface ReplaceAuthenticatorDialogProps {
 
 /**
  * Moves two-factor authentication to a new authenticator app without turning
- * it off: the password and a current code (or a recovery code, for a lost
+ * it off: the password and a current code (or a backup code, for a lost
  * phone) start it, a code from the new app finishes it. The old app works
  * until then.
  */
@@ -90,7 +90,7 @@ export function ReplaceAuthenticatorDialog({
     }
   }
 
-  // Step 1: prove the account (password + current or recovery code).
+  // Step 1: prove the account (password + current or backup code).
   if (!setup) {
     return (
       <StepUpDialog
@@ -99,7 +99,7 @@ export function ReplaceAuthenticatorDialog({
         title={t('settings.twoFactor.replaceTitle', 'Replace authenticator')}
         description={t(
           'settings.twoFactor.replaceBody',
-          'Lost your phone? Use a recovery code. The current app works until the new one is set up.'
+          'Lost your phone? Use a backup code. The current app works until the new one is set up.'
         )}
         recovery={{
           length: ACCOUNT_RECOVERY_CODE.length,
@@ -148,12 +148,12 @@ export function ReplaceAuthenticatorDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                {t('settings.twoFactor.saveCodesTitle', 'Save your recovery codes')}
+                {t('settings.twoFactor.saveCodesTitle', 'Save your backup codes')}
               </DialogTitle>
               <DialogDescription>
                 {t(
                   'settings.twoFactor.replacedCodesBody',
-                  'Your old app and old recovery codes no longer work. Other sessions were signed out.'
+                  'Your old app and old backup codes no longer work. Other sessions were signed out.'
                 )}
               </DialogDescription>
             </DialogHeader>
@@ -166,7 +166,7 @@ export function ReplaceAuthenticatorDialog({
                   onCheckedChange={(v) => setSaved(v === true)}
                 />
                 <Label htmlFor={savedId} className="font-normal">
-                  {t('settings.twoFactor.codesSaved', 'I have saved my recovery codes')}
+                  {t('settings.twoFactor.codesSaved', 'I have saved my backup codes')}
                 </Label>
               </div>
             </DialogBody>

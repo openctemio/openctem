@@ -1,7 +1,6 @@
 'use client'
 
 import {
-  DeleteAccountCard,
   OrganizationSignInCard,
   PasswordCard,
   SessionsCard,
@@ -23,13 +22,16 @@ export default function SecurityPage() {
 
   return (
     <PageStack>
-      <PasswordCard
-        isLocalAccount={profile ? profile.auth_provider === 'local' : true}
-        onChanged={() => mutateSessions()}
-        activeApiKeys={activeApiKeys}
-      />
       <TwoFactorCard email={profile?.email} onOtherSessionsSignedOut={() => mutateSessions()} />
-      <SignInMethodsCard />
+      <SignInMethodsCard
+        leading={
+          <PasswordCard
+            isLocalAccount={profile ? profile.auth_provider === 'local' : true}
+            onChanged={() => mutateSessions()}
+            activeApiKeys={activeApiKeys}
+          />
+        }
+      />
       <OrganizationSignInCard />
       <SessionsCard
         sessions={sessions}
@@ -37,7 +39,6 @@ export default function SecurityPage() {
         onChanged={() => mutateSessions()}
         activeApiKeys={activeApiKeys}
       />
-      <DeleteAccountCard email={profile?.email} />
     </PageStack>
   )
 }

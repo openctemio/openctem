@@ -5,8 +5,10 @@
  * the guidance for a self-hosted installation where only the administrator
  * creates organizations.
  */
+import { env } from '@/lib/env'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import type { OnboardingOptions } from '@/features/auth/actions/local-auth-actions'
@@ -258,6 +260,16 @@ describe('OrganizationsHub', () => {
     expect(screen.queryByText('Create an organization')).not.toBeInTheDocument()
   })
 
+  it('says "try again in a minute" when the load was rate limited, not that the server failed', async () => {
+    mocks.options.mockResolvedValue({
+      success: false,
+      error: 'slow down',
+      code: 'RATE_LIMIT_EXCEEDED',
+    })
+    render(<OrganizationsHub needsSession={false} />)
+    expect(await screen.findByText('Too many requests. Try again in a minute.')).toBeInTheDocument()
+  })
+
   it('without an account session, lets /auth/continue decide from the memberships', async () => {
     const replace = vi.fn()
     vi.stubGlobal('location', { ...window.location, search: '', replace })
@@ -294,6 +306,9 @@ describe('welcome hub text', () => {
   })
 })
 
+const post = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api/client', async (orig) => ({ ...(await orig<object>()), post }))
+
 const MEMBERSHIP = {
   id: 't-1',
   name: 'Example Org',
@@ -327,6 +342,16 @@ describe('OrganizationsHub memberships', () => {
     expect(list).toHaveTextContent('Your access is disabled')
     // A blocked organization offers no way in.
     expect(screen.getAllByRole('button', { name: 'Open' })).toHaveLength(1)
+  })
+
+  it('opens other organizations with an outlined button, and none for the one open now', async () => {
+    document.cookie = `${env.cookies.tenant}=${encodeURIComponent(JSON.stringify({ id: 't-1' }))}; path=/`
+    mocks.tenants.mockReturnValue([MEMBERSHIP, { ...MEMBERSHIP, id: 't-2', name: 'Other Org' }])
+    await renderHub(options())
+    const open = screen.getAllByRole('button', { name: 'Open' })
+    expect(open).toHaveLength(1)
+    expect(open[0]).toHaveAttribute('data-variant', 'outline')
+    document.cookie = `${env.cookies.tenant}=; path=/; max-age=0`
   })
 
   it('an organization that requires two-factor offers only setting it up, then opening again', async () => {
@@ -388,5 +413,76 @@ describe('refusal notice organization', () => {
     await renderHub(options(), { notice: 'sso_required', org: 'acme' })
     expect(screen.getByTestId('welcome-notice')).not.toHaveTextContent('acme')
     expect(screen.queryByRole('button', { name: /identity provider/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('OrganizationsHub redesign (R8)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.profile.mockReturnValue({ name: 'Alice', email: 'alice@acme.io' })
+    mocks.ownership.mockReturnValue([])
+  })
+
+  it('puts a pending invitation above the memberships', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    await renderHub(options({ invitations: INVITATIONS }))
+    const inv = screen.getByText('Acme Security')
+    const list = screen.getByTestId('account-memberships')
+    expect(inv.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has no invitations block when there is none', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    await renderHub(options())
+    expect(screen.queryByText('Your invitations')).toBeNull()
+    expect(screen.queryByText('Invitations')).toBeNull()
+  })
+
+  it('shows the access end date of an external membership', async () => {
+    mocks.tenants.mockReturnValue([
+      { ...MEMBERSHIP, kind: 'external', access_expires_at: '2026-12-31T00:00:00Z' },
+    ])
+    await renderHub(options())
+    expect(screen.getByTestId('account-memberships')).toHaveTextContent(/Dec 31, 2026/)
+  })
+
+  it('leaves from the account route after a confirmation', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    post.mockResolvedValue(undefined)
+    await renderHub(options())
+    await userEvent.click(screen.getByRole('button', { name: 'Leave Example Org' }))
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' })
+    )
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/me/memberships/t-1/leave'))
+  })
+
+  it('gives focus back to the Leave button when the dialog is closed with Escape', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    await renderHub(options())
+    const leave = screen.getByRole('button', { name: 'Leave Example Org' })
+    await userEvent.click(leave)
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(leave).toHaveFocus())
+  })
+
+  it('says why when the last owner cannot leave, and keeps the row', async () => {
+    mocks.tenants.mockReturnValue([{ ...MEMBERSHIP, role: 'owner' as const }])
+    post.mockRejectedValue(
+      new ApiClientError('You are the only owner.', 'SOLE_OWNER_CANNOT_LEAVE', 409)
+    )
+    await renderHub(options())
+    await userEvent.click(screen.getByRole('button', { name: 'Leave Example Org' }))
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' })
+    )
+    // The words come from the code, with what to do.
+    expect(await screen.findByText(/Make somebody else an owner first/)).toBeInTheDocument()
+    expect(screen.getByTestId('account-memberships')).toHaveTextContent('Example Org')
+    // The same click would be refused again: Leave is off, Close is what is left.
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByRole('button', { name: 'Leave' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeEnabled()
   })
 })

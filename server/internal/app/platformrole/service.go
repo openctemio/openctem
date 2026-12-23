@@ -130,6 +130,35 @@ func (s *Service) List(ctx context.Context) ([]Assignment, error) {
 	return s.store.ListAssignments(ctx)
 }
 
+// CheckAssign is every refusal Assign would answer before it writes, so a
+// request that cannot succeed never asks another administrator to approve it.
+// needsApproval is false only when the role allows strictly less than the
+// administrator's roles allow now (their tier's base role included): it is a
+// subset of what they hold and not equal to it. Anything that cannot be
+// decided counts as needing approval.
+func (s *Service) CheckAssign(ctx context.Context, actor *admin.AdminUser, targetID shared.ID, role platformauthz.RoleKey, reason string) (needsApproval bool, err error) {
+	target, _, err := s.check(ctx, actor, targetID, role, reason)
+	if err != nil {
+		return false, err
+	}
+	if target.IsBreakGlass() {
+		return false, admin.ErrBreakGlassHasRoles
+	}
+	held := []platformauthz.RoleKey{platformauthz.BaseRoleFor(platformauthz.Tier(target.Role()))}
+	list, lerr := s.store.ListAssignments(ctx)
+	if lerr != nil {
+		s.log.Warn("list platform roles to compare a grant", "error", lerr)
+		return true, nil
+	}
+	for _, a := range list {
+		if a.AdminID == target.ID() {
+			held = append(held, a.Roles...)
+		}
+	}
+	have, give := platformauthz.Held(held), platformauthz.RolePermissions(role)
+	return !give.SubsetOf(have) || len(give) >= len(have), nil
+}
+
 // Assign gives target an additional role.
 func (s *Service) Assign(ctx context.Context, actor *admin.AdminUser, targetID shared.ID, role platformauthz.RoleKey, reason string, c Client) error {
 	target, reason, err := s.check(ctx, actor, targetID, role, reason)

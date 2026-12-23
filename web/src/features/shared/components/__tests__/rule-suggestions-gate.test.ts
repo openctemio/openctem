@@ -56,7 +56,7 @@ const WIRED: Record<string, string> = {
     'src/features/content-rules/components/content-rule-dialog.tsx',
   'src/features/content-rules/components/content-rule-dialog.tsx':
     'src/features/content-rules/components/content-rule-dialog.tsx',
-  'src/features/ticket-mapping/components/mapping-list-view.tsx':
+  'src/features/ticket-mapping/components/field-mapping-button.tsx':
     'src/features/ticket-mapping/components/create-mapping-dialog.tsx',
 }
 

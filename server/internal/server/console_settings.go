@@ -106,6 +106,7 @@ func newAdminPlatformSettingsHandler(repos *Repositories, svc *Services, approva
 	}
 	h.EmailRelay = svc.OrgRelay
 	h.LeakedSecretStorage = svc.LeakedSecretPolicy
+	h.SecondApproval = svc.SecondApproval
 	h.ScopeNames = svc.ScopeNames
 	h.PrivateDestinations = svc.PrivateDestinations
 	h.OutboundProxy = svc.OutboundProxy

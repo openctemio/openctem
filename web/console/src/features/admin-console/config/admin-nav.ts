@@ -269,7 +269,7 @@ const coreAdminNav: AdminNavSection[] = [
         url: '/security/keys',
         icon: Fingerprint,
         hideInSidebar: true,
-        keywords: ['passkey', 'webauthn', 'fido2', 'two-factor', 'recovery codes', 'mfa'],
+        keywords: ['passkey', 'webauthn', 'fido2', 'two-factor', 'backup codes', 'mfa'],
       },
     ],
   },

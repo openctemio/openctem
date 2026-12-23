@@ -28,8 +28,7 @@ export async function iconContrast(page: Page, selector: string): Promise<IconCo
     type C = [number, number, number, number]
     const rgba = (css: string): C => {
       ctx.clearRect(0, 0, 1, 1)
-      ctx.fillStyle = '#000'
-      ctx.fillStyle = css
+      ctx.fillStyle = CSS.supports('color', css) ? css : '#000'
       ctx.fillRect(0, 0, 1, 1)
       const d = ctx.getImageData(0, 0, 1, 1).data
       return [d[0], d[1], d[2], d[3] / 255]

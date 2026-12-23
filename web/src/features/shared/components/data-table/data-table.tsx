@@ -525,12 +525,15 @@ const SELECT_COL_WIDTH = PIN_SELECT_WIDTH
 
 /**
  * Pinned cells must be opaque (content scrolls underneath), so they repeat the
- * row's state colours as solid equivalents over the surface the table sits on
- * (`--dt-surface`, the page by default): hover
- * (and a focused control in the row) 4% ink, selected 7% ink.
+ * row's state colours over the surface the table sits on (`--dt-surface`, the
+ * page by default). The colours are the row's own tokens, `--hov` (hover and a
+ * focused control in the row) and `--sel` (selected), laid as a wash on the
+ * opaque surface: one source for the row and its pinned cell, light and dark.
+ * Never a second hover colour on the row: it takes
+ * `TableRow`'s `hover:bg-hov`.
  */
-const PINNED_CELL_CLASS =
-  'sticky z-[1] bg-[var(--dt-surface,var(--background))] group-hover/row:bg-[color-mix(in_srgb,var(--foreground)_4%,var(--dt-surface,var(--background)))] group-focus-within/row:bg-[color-mix(in_srgb,var(--foreground)_4%,var(--dt-surface,var(--background)))] group-data-[state=selected]/row:bg-[color-mix(in_srgb,var(--foreground)_7%,var(--dt-surface,var(--background)))]'
+export const PINNED_CELL_CLASS =
+  'sticky z-[1] bg-[var(--dt-surface,var(--background))] group-hover/row:bg-[linear-gradient(var(--hov),var(--hov))] group-focus-within/row:bg-[linear-gradient(var(--hov),var(--hov))] group-data-[state=selected]/row:bg-[linear-gradient(var(--sel),var(--sel))]'
 
 /**
  * The header row sticks: at the top of the page's scroller (under the app
@@ -1123,8 +1126,8 @@ function AutoMobileCard<TData>({
       data-state={row.getIsSelected() ? 'selected' : undefined}
       className={cn(
         PHONE_CARD_FOCUS_CLASS,
-        'px-3 py-3 data-[state=selected]:bg-muted',
-        onRowClick && 'cursor-pointer hover:bg-muted/50'
+        'px-3 py-3 data-[state=selected]:bg-sel',
+        onRowClick && 'cursor-pointer hover:bg-hov'
       )}
       onClick={(e) => {
         const target = e.target as HTMLElement
@@ -2767,7 +2770,7 @@ export function DataTable<TData, TValue>({
                         data-tone={rowTone?.(row.original)}
                         className={cn(
                           'group/row',
-                          onRowClick && cn('cursor-pointer hover:bg-muted/50', ROW_FOCUS_CLASS)
+                          onRowClick && cn('cursor-pointer', ROW_FOCUS_CLASS)
                         )}
                         // Keyboard: a row that opens on click is a tab stop
                         // (unless its name is a link), Enter or Space opens it.

@@ -215,3 +215,32 @@ func TestUpstreamPayloadsAreT2(t *testing.T) {
 		t.Fatalf("upstream: %+v %v", rep, excl)
 	}
 }
+
+// In relay mode the platform makes no outbound request: an import by URL is
+// refused before anything is fetched, an upload still works, and the mode is
+// read at each import.
+func TestPlatformImportRefusedInRelayMode(t *testing.T) {
+	svc, _, _ := newPlatformService(t)
+	archive := tarBytes(t, map[string]string{"http/banner.yaml": passiveTemplate})
+	sum := sha256.Sum256(archive)
+	digest := "sha256:" + hex.EncodeToString(sum[:])
+	fetched := 0
+	svc.fetch = func(context.Context, string) (io.ReadCloser, error) {
+		fetched++
+		return io.NopCloser(bytes.NewReader(archive)), nil
+	}
+	relay := true
+	svc.SetRelayMode(func(context.Context) bool { return relay })
+	in := PlatformInput{Name: "nuclei-templates", Version: "1", Kind: dom.KindNucleiTemplates}
+	if _, err := svc.Import(context.Background(), in, "https://example.org/r.tar.gz", digest); !errors.Is(err, ErrImportOverRelay) || fetched != 0 {
+		t.Fatalf("relay mode: err = %v, fetched %d times", err, fetched)
+	}
+	if _, err := svc.Upload(context.Background(), in, bytes.NewReader(archive)); err != nil {
+		t.Fatalf("upload in relay mode: %v", err)
+	}
+	relay = false
+	in.Version = "2"
+	if _, err := svc.Import(context.Background(), in, "https://example.org/r.tar.gz", digest); err != nil || fetched != 1 {
+		t.Fatalf("direct mode: err = %v, fetched %d times", err, fetched)
+	}
+}
