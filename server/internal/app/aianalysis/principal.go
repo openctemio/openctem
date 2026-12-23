@@ -63,7 +63,7 @@ func (p *Principal) AssertFinding(ctx context.Context, findingID shared.ID) erro
 // Provenance is what the AI agent's changes in run carry.
 func (p *Principal) Provenance(run *aidom.Run) aidom.Provenance {
 	return aidom.Provenance{
-		AIAgentID: p.AIAgent.ID, AIAgentName: p.AIAgent.Name, RunID: run.ID, Executor: run.Executor,
+		TenantID: p.AIAgent.TenantID, AIAgentID: p.AIAgent.ID, AIAgentName: p.AIAgent.Name, RunID: run.ID, Executor: run.Executor,
 		Provider: run.Provider, Model: run.Model, PromptTemplateID: run.PromptTemplateID,
 		PromptTemplateDigest: run.PromptTemplateDigest, Accountable: p.AIAgent.Owners, TriggeredBy: run.TriggeredBy,
 	}

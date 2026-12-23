@@ -1027,14 +1027,6 @@ export function MappingSettingsBar({
       </label>
       <label className="flex items-center gap-2">
         <Switch
-          checked={spec.comments_out}
-          disabled={readOnly}
-          onCheckedChange={(v) => onChange({ ...spec, comments_out: v })}
-        />
-        {t('ticketMapping.settings.commentsOut', 'Post verification results as comments')}
-      </label>
-      <label className="flex items-center gap-2">
-        <Switch
           checked={spec.comments_in}
           disabled={readOnly}
           onCheckedChange={(v) => onChange({ ...spec, comments_in: v })}

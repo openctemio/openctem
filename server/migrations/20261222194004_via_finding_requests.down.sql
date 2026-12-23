@@ -1,0 +1,10 @@
+SET LOCAL lock_timeout = '2s';
+DROP TRIGGER IF EXISTS zz_stamp_via_label ON finding_severity_requests;
+DROP TRIGGER IF EXISTS zz_refuse_via_change ON finding_severity_requests;
+ALTER TABLE finding_severity_requests DROP COLUMN IF EXISTS via_id;
+DROP TRIGGER IF EXISTS zz_stamp_via_label ON finding_status_approvals;
+DROP TRIGGER IF EXISTS zz_refuse_via_change ON finding_status_approvals;
+ALTER TABLE finding_status_approvals DROP COLUMN IF EXISTS via_id;
+DROP TRIGGER IF EXISTS zz_stamp_via_label ON finding_comments;
+DROP TRIGGER IF EXISTS zz_refuse_via_change ON finding_comments;
+ALTER TABLE finding_comments DROP COLUMN IF EXISTS via_id;

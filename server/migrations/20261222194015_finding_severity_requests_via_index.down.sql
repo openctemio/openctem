@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_finding_severity_requests_via;

@@ -170,6 +170,7 @@ export function OrganizationSignInCard() {
   return (
     <SettingsSection
       framed
+      card
       id="organization-sign-in"
       testId="organization-sign-in-card"
       className="scroll-mt-4"

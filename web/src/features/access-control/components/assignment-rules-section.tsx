@@ -320,7 +320,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
                 }
               } catch (error) {
                 toast.error(
-                  getErrorMessage(error, t('org.assignmentRules.testFailed', 'Failed to test rule'))
+                  getErrorMessage(error, t('org.assignmentRules.testFailed', 'Could not test rule'))
                 )
               }
             },
@@ -378,7 +378,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
       toast.error(
         getErrorMessage(
           error,
-          t('org.assignmentRules.createFailed', 'Failed to create assignment rule')
+          t('org.assignmentRules.createFailed', 'Could not create assignment rule')
         )
       )
     }
@@ -401,7 +401,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
       toast.error(
         getErrorMessage(
           error,
-          t('org.assignmentRules.deleteFailed', 'Failed to delete assignment rule')
+          t('org.assignmentRules.deleteFailed', 'Could not delete assignment rule')
         )
       )
     }
@@ -631,7 +631,10 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
                   }
                 />
                 <p className="text-xs text-muted-foreground">
-                  {t('org.assignmentRules.priorityHint', 'Lower numbers have higher priority')}
+                  {t(
+                    'org.assignmentRules.priorityHint',
+                    'Rules with a higher number are checked first'
+                  )}
                 </p>
               </div>
 

@@ -274,15 +274,15 @@ describe('LoginForm two-factor step', () => {
     expect(href).not.toHaveBeenCalled()
   })
 
-  it('accepts a recovery code', async () => {
+  it('accepts a backup code', async () => {
     loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
     verifyMfaAction.mockResolvedValueOnce({
       success: true,
       user: { id: 'u1', name: 'QA', email: 'qa@acme.io' },
     })
     const user = await signIn()
-    await user.click(await screen.findByRole('button', { name: /use a recovery code/i }))
-    await user.type(screen.getByLabelText('Recovery code'), 'abcde-fghjk')
+    await user.click(await screen.findByRole('button', { name: /use a backup code/i }))
+    await user.type(screen.getByLabelText('Backup code'), 'abcde-fghjk')
     await waitFor(() =>
       expect(verifyMfaAction).toHaveBeenCalledWith({ recoveryCode: 'abcdefghjk' })
     )
@@ -367,7 +367,7 @@ describe('LoginForm two-factor step', () => {
     loginAction.mockReset()
   })
 
-  it('forced enrollment: QR, code, recovery codes, then continue', async () => {
+  it('forced enrollment: QR, code, backup codes, then continue', async () => {
     loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'enroll' })
     startMfaEnrollmentAction.mockResolvedValueOnce({
       success: true,
@@ -393,7 +393,7 @@ describe('LoginForm two-factor step', () => {
     expect(await screen.findByText('aaaaa-bbbbb')).toBeInTheDocument()
     const cont = screen.getByRole('button', { name: /^continue$/i })
     expect(cont).toBeDisabled()
-    await user.click(screen.getByLabelText('I have saved my recovery codes'))
+    await user.click(screen.getByLabelText('I have saved my backup codes'))
     expect(finishMfaEnrollmentAction).not.toHaveBeenCalled()
     await user.click(cont)
     await waitFor(() => expect(href).toHaveBeenCalledWith('/findings'))

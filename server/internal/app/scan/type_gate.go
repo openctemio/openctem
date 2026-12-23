@@ -275,6 +275,7 @@ func StepRunContext(runContext map[string]any, st *StepTargets) map[string]any {
 	delete(out, RunContextKeyWindowWaits)
 	delete(out, RunContextKeyTargetExpansion)
 	delete(out, RunContextKeySelectorRoots)
+	delete(out, RunContextKeySelection)
 	delete(out, RunContextKeySkippedTargets)
 	delete(out, RunContextKeyExcludedTargets)
 	// Routing facts the platform alone uses: a sensor, a shared one included,

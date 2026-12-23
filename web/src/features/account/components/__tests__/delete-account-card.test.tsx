@@ -33,7 +33,7 @@ describe('DeleteAccountCard', () => {
     fetcherWithOptions.mockResolvedValue({ scheduled: true, erase_after: '2026-11-01T00:00:00Z' })
     const user = userEvent.setup()
     render(<DeleteAccountCard email="bob@acme.example" />)
-    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+    await user.click(screen.getByRole('button', { name: 'Delete account' }))
     const buttons = screen.getAllByRole('button', { name: 'Delete my account' })
     const confirm = buttons[buttons.length - 1]
     expect(confirm).toBeDisabled()
@@ -48,6 +48,14 @@ describe('DeleteAccountCard', () => {
   it('shows a pending deletion and that signing in cancels it', () => {
     status = { scheduled: true, erase_after: '2026-11-01T00:00:00Z' }
     render(<DeleteAccountCard email="bob@acme.example" />)
-    expect(screen.getByText(/signing in cancels it/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/signing in cancels it/i).length).toBeGreaterThan(0)
+  })
+
+  it('is one row with an outlined red Delete button, and no second heading', () => {
+    render(<DeleteAccountCard email="bob@acme.example" />)
+    expect(screen.queryByRole('heading')).toBeNull()
+    const btn = screen.getByRole('button', { name: 'Delete account' })
+    expect(btn).toHaveTextContent('Delete')
+    expect(btn).toHaveAttribute('data-variant', 'destructive-outline')
   })
 })

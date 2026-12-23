@@ -124,7 +124,7 @@ export function useSetupTwoFactor() {
 
 /**
  * Confirm the pending secret with the current password and a code. Returns
- * the recovery codes (shown once). The server signs out every other session.
+ * the backup codes (shown once). The server signs out every other session.
  * The password is required so a stolen session alone cannot bind an
  * authenticator and lock the real user out.
  */
@@ -133,13 +133,13 @@ export function useEnableTwoFactor() {
   return { enableTwoFactor: mutate, isEnabling: isPending }
 }
 
-/** Turn 2FA off (current password + authenticator or recovery code). */
+/** Turn 2FA off (current password + authenticator or backup code). */
 export function useDisableTwoFactor() {
   const { mutate, isPending } = useTwoFactorMutation(disable)
   return { disableTwoFactor: mutate, isDisabling: isPending }
 }
 
-/** Replace all recovery codes (needs an authenticator code). */
+/** Replace all backup codes (needs an authenticator code). */
 export function useRegenerateRecoveryCodes() {
   const { mutate, isPending } = useTwoFactorMutation(regenerate)
   return { regenerateRecoveryCodes: mutate, isRegenerating: isPending }
@@ -148,7 +148,7 @@ export function useRegenerateRecoveryCodes() {
 /**
  * Move 2FA to a new authenticator: start with the password and a current (or
  * recovery) code, then confirm with a code from the new app. The old app keeps
- * working until the confirm; the confirm returns new recovery codes and signs
+ * working until the confirm; the confirm returns new backup codes and signs
  * out every other session.
  */
 export function useReplaceTwoFactor() {

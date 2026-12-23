@@ -79,6 +79,7 @@ The limit is 5 seats; 7 are in use. Remove some, or ask your administrator for m
 | `ci_trusts` | CI trust configurations |
 | `sso_connections` | the organization's single sign-on connections: its SAML configuration (at most one) plus its OIDC identity providers. Only creating another one is refused (console create, a pending change's submission and its approval). Changing or deleting a connection, signing in through one and requiring SSO are never limited, so lowering the limit below the count locks nobody out; without a limit source (self-managed Community) it is unlimited |
 | `invites_per_day` | invitations created in the last 24 hours |
+| `open_invitations` | invitations waiting for an answer (not accepted, revoked or expired). Without a limit the default of 500 applies, so set a value to raise or lower it |
 | `platform_scans_per_day` | scans started on shared sensors since 00:00 UTC (one per run, however many chunks); enforced when a scan is triggered: an explicit shared-sensor scan over it is refused, `auto` stays on the organization's own sensors, an unreadable limit refuses (RFC-100 §10) |
 | `platform_scans_concurrent` | shared-sensor jobs queued or running at once; enforced by the shared claim path (RFC-100 S5, not built yet) |
 | `findings` | the organization's findings (a new fingerprint; a re-sighting counts nothing) |
@@ -202,7 +203,7 @@ so every path that adds a row passes it, whatever the caller:
 | Insert | Key | Paths it covers |
 |--------|-----|-----------------|
 | `TenantRepository.CreateMembership`, `AcceptInvitationTx` | `seats` | invitation accept (both endpoints), SSO and federated JIT, SCIM create, administrator-created users, direct adds |
-| `TenantRepository.CreateInvitation` | `invites_per_day` | invitation create |
+| `TenantRepository.CreateInvitation` | `invites_per_day`, `open_invitations` | invitation create |
 | `AssetRepository.Create` | `assets` | asset create, discovery that creates one asset |
 | `AssetRepository.UpsertBatch` | `assets` (only the batch's assets that do not exist yet) | ingest: the existing assets of a batch are always updated; new ones are stored in report order up to the room left, the rest is refused with its findings (`over_limit`). Such a report never counts as complete, so it closes nothing and marks nothing as gone. A limit that cannot be read stops the batch and the report is retried |
 | `SensorRepository.Create` | `sensors` (not platform sensors) | sensor create, bootstrap registration |

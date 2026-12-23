@@ -279,3 +279,16 @@ func TestEmailSend_UsesSharedSender(t *testing.T) {
 		t.Errorf("text part lost the fields or link: %q", parts[0])
 	}
 }
+
+// A failed send carries its error, so the caller can say why without reading
+// the text: here the login stays unsent on an unencrypted connection.
+func TestEmailTestConnection_CarriesTheCause(t *testing.T) {
+	addr, _ := fakeRelay(t)
+	routeSMTP(t, addr)
+	c := tenantEmailClient(587)
+	c.config.Username, c.config.Password = "u", "p"
+	res, err := c.TestConnection(context.Background())
+	if err != nil || res.Success || !errors.Is(res.Cause, emailpkg.ErrSignInNeedsTLS) {
+		t.Fatalf("result = %+v, err = %v; want a failure caused by ErrSignInNeedsTLS", res, err)
+	}
+}

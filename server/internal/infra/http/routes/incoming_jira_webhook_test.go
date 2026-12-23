@@ -81,6 +81,8 @@ func (f *flakyFindings) GetByWorkItemURI(context.Context, shared.ID, string) (*v
 }
 
 type jiraInbound struct {
+	db      *postgres.DB
+	sync    *jira.SyncService
 	mux     http.Handler
 	svc     *integrationapp.IntegrationService
 	guard   *memDeliveries
@@ -112,7 +114,7 @@ func newJiraInbound(t *testing.T) *jiraInbound {
 	repo := postgres.NewIntegrationRepository(db)
 	svc := integrationapp.NewIntegrationService(repo, nil, cipher, logger.NewNop())
 
-	j := &jiraInbound{svc: svc, tenantA: shared.NewID(), tenantB: shared.NewID()}
+	j := &jiraInbound{db: db, svc: svc, tenantA: shared.NewID(), tenantB: shared.NewID()}
 	for _, tid := range []shared.ID{j.tenantA, j.tenantB} {
 		if _, err := sqldb.ExecContext(ctx, `INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`,
 			tid.String(), "jira-inbound-"+tid.String()); err != nil {
@@ -139,6 +141,7 @@ func newJiraInbound(t *testing.T) *jiraInbound {
 	// An inbound delivery resolves its integration's site and projects first;
 	// without them it is ignored before any lookup.
 	syncSvc.SetMappingResolver(siteMapping{site: "https://x.atlassian.net", project: "OPS"})
+	j.sync = syncSvc
 	h := handler.NewJiraWebhookHandler(syncSvc, nil, logger.NewNop())
 	j.handler = h
 	h.SetDeliveryVerifier(svc)
