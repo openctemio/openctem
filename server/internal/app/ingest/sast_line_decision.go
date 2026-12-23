@@ -241,7 +241,7 @@ type reportOrigin struct {
 	ciRun bool
 }
 
-func originOf(opts Options, kind BindingKind) reportOrigin {
+func reportOriginOf(opts Options, kind BindingKind) reportOrigin {
 	return reportOrigin{
 		part:       (opts.DeferAutoResolve && !opts.WholeReport) || kind == BindingLate,
 		sensor:     opts.WholeReport || opts.Route == sensorRouteV1,

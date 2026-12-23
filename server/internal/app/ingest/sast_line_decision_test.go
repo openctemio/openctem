@@ -7,10 +7,10 @@ import (
 )
 
 func TestShowsWholeFiles(t *testing.T) {
-	sensor, ci, file := originOf(Options{DeferAutoResolve: true, WholeReport: true}, BindingCommand), originOf(Options{}, BindingCIRun),
-		originOf(Options{}, BindingTrusted)
-	late, edge := originOf(Options{DeferAutoResolve: true, WholeReport: true}, BindingLate), originOf(Options{DeferAutoResolve: true}, BindingEdge)
-	segment, queued := originOf(Options{DeferAutoResolve: true}, BindingCommand), originOf(Options{Route: sensorRouteV1}, BindingUnsolicited)
+	sensor, ci, file := reportOriginOf(Options{DeferAutoResolve: true, WholeReport: true}, BindingCommand), reportOriginOf(Options{}, BindingCIRun),
+		reportOriginOf(Options{}, BindingTrusted)
+	late, edge := reportOriginOf(Options{DeferAutoResolve: true, WholeReport: true}, BindingLate), reportOriginOf(Options{DeferAutoResolve: true}, BindingEdge)
+	segment, queued := reportOriginOf(Options{DeferAutoResolve: true}, BindingCommand), reportOriginOf(Options{Route: sensorRouteV1}, BindingUnsolicited)
 	for _, c := range []struct {
 		name     string
 		coverage ctis.CoverageType
