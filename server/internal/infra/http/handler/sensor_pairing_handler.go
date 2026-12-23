@@ -347,7 +347,7 @@ func (h *SensorPairingHandler) writeUserError(w http.ResponseWriter, err error) 
 	case errors.Is(err, sensorpairing.ErrNotFound):
 		apierror.NotFound("Pairing request").WriteJSON(w)
 	case errors.Is(err, sensorpairing.ErrReplaced):
-		apierror.New(http.StatusConflict, "PAIRING_REPLACED", sensorpairing.ErrReplaced.Error()).WriteJSON(w)
+		apierror.New(http.StatusConflict, "PAIRING_REPLACED", "The sensor asked again. Check the new code.").WriteJSON(w)
 	case errors.Is(err, sensorpairing.ErrFingerprintRequired):
 		apierror.New(http.StatusBadRequest, "FINGERPRINT_NOT_CONFIRMED", "Pick the fingerprint the sensor shows before approving").WriteJSON(w)
 	case errors.Is(err, sensorpairing.ErrFingerprintMismatch):

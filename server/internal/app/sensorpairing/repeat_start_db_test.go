@@ -23,7 +23,6 @@ import (
 )
 
 const (
-	replacedSays        = "The sensor asked again. Check the new code."
 	actionRefused       = "sensor.enrollment_refused"
 	actionSuperseded    = "sensor.pairing_superseded"
 	actionTokenRepeated = "sensor.instance_enrollment_token.repeat"
@@ -294,8 +293,8 @@ func TestRepeatedStart_ApprovingTheReplacedRequest_DB(t *testing.T) {
 			f.reveal(second)
 		}
 		_, err := f.svc.Approve(ctx, a, mustID(t, first.resp.PairingID), in)
-		if err == nil || errors.Is(err, sensorpairing.ErrNotFound) || !strings.Contains(err.Error(), replacedSays) {
-			t.Fatalf("approving the replaced request (new one revealed: %v): %v, want %q", revealed, err, replacedSays)
+		if !errors.Is(err, sensorpairing.ErrReplaced) {
+			t.Fatalf("approving the replaced request (new one revealed: %v): %v, want ErrReplaced", revealed, err)
 		}
 	}
 	pend, err := f.svc.ListPending(ctx, a)

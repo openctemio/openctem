@@ -81,9 +81,7 @@ var (
 	ErrFingerprintMismatch = errors.New("the picked fingerprint is not the sensor's")
 	// ErrReplaced: the sensor repeated its start, so the request the
 	// approver looks at was closed and a newer one waits.
-	//
-	//nolint:staticcheck // ST1005: the sentence is shown to the approver as is
-	ErrReplaced     = errors.New("The sensor asked again. Check the new code.")
+	ErrReplaced     = errors.New("the sensor started again; a newer request replaced this one")
 	ErrLookupLocked = errors.New("too many failed lookups")
 	// ErrOrganizationMismatch: the approval names another organization than
 	// the session's (the approver switched organization after the review).
