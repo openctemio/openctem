@@ -496,7 +496,8 @@ func (p *FindingProcessor) processBatch(
 	// key of theirs leads to (sast_line_decision.go).
 	lineCandidates := make([]lineCandidate, len(candidates))
 	for i := range candidates {
-		lineCandidates[i] = lineCandidate{finding: &candidates[i].finding, identity: candidates[i].identity}
+		lineCandidates[i] = lineCandidate{finding: &candidates[i].finding, identity: candidates[i].identity,
+			assetID: candidates[i].assetID, branchID: candidates[i].branchID}
 	}
 	rule := newLineRule(p, tenantID, report, output, lineCandidates)
 

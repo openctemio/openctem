@@ -324,14 +324,18 @@ doubt (`internal/app/ingest/sast_line_decision.go`):
   lands on it: a scanner that leaves the code out now and then costs one
   extra finding, once.
 - **The first result with code** takes over a decided finding stored under
-  its line only when the report shows every result of the file, the rule has
-  one result in the file, and one unfixed finding of the rule and file is
-  stored under a line key. Otherwise the result is a new, open finding and the
-  decision stays where it is. A report shows every result unless it says it
-  is partial or lists a change only, is of another branch than the default,
-  has an unfinished target or a refused finding, or is sent in segments. One
-  that does not state its coverage counts, so a change of the engine keeps
-  the decisions.
+  its line only when the rule has one result in the file, one unfixed finding
+  of the rule and file is stored under a line key, and the report shows whole
+  files of the same branch. Otherwise the result is a new, open finding and
+  the decision stays where it is. A report does not show whole files when it
+  lists a change only (`incremental`), is one part of several, or has an
+  unfinished target or a refused finding. A `partial` one shows them only when
+  it is a sensor's own scan sent in one piece: a sensor calls every repository
+  scan partial, because it cannot tell that the checkout was the whole
+  repository. An imported file is always partial, and a CI run has to say
+  `full`. The same branch is the repository's stored default; while none is
+  stored, it is the branch the report calls the default or the one the decided
+  finding is on.
 - **The fingerprint check** a sensor asks before sending does not report a
   former key of a decided, code-keyed finding as known, so the result is sent.
 

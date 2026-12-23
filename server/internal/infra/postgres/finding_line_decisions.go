@@ -36,7 +36,7 @@ func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared
 	groupOf := map[string]lineGroup{}
 	//nolint:gosec // G202: fixed SQL from code constants; values are placeholders
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.fingerprint, f.asset_id::text, COALESCE(f.rule_id, ''), COALESCE(f.file_path, ''), `+sastKeyHasSQL("f", "snippet")+`
+		SELECT f.fingerprint, f.asset_id::text, COALESCE(f.rule_id, ''), COALESCE(f.file_path, ''), COALESCE(f.branch_id::text, ''), `+sastKeyHasSQL("f", "snippet")+`
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])
 		  AND f.identity_key->>'kind' = '`+vulnerability.IdentityKindSAST+`'
@@ -52,13 +52,15 @@ func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared
 			g  lineGroup
 			k  vulnerability.DecidedSASTKey
 		)
-		if err := rows.Scan(&fp, &g.asset, &g.rule, &g.path, &k.CodeKeyed); err != nil {
+		if err := rows.Scan(&fp, &g.asset, &g.rule, &g.path, &k.BranchID, &k.CodeKeyed); err != nil {
 			return nil, fmt.Errorf("scan decided code finding: %w", err)
 		}
-		out[fp] = k
-		if !k.CodeKeyed {
+		if k.CodeKeyed {
+			k.BranchID = ""
+		} else {
 			groupOf[fp] = g
 		}
+		out[fp] = k
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read decided code findings: %w", err)
@@ -71,7 +73,7 @@ func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared
 		return nil, err
 	}
 	for fp, g := range groupOf {
-		out[fp] = vulnerability.DecidedSASTKey{LineSiblings: counts[g]}
+		out[fp] = vulnerability.DecidedSASTKey{LineSiblings: counts[g], BranchID: out[fp].BranchID}
 	}
 	return out, nil
 }

@@ -117,6 +117,9 @@ type Options struct {
 	// DeferAutoResolve: no auto-resolve during ingest. A v2 report resolves
 	// stale findings once, when it is committed (Service.CommitV2Report).
 	DeferAutoResolve bool
+	// WholeReport: a v2 segment that is the whole report (sent and committed
+	// in one request).
+	WholeReport bool
 	// DeferSensorStats: the sensor's totals are not updated per ingest. A v2
 	// report counts once, as one scan, when it completes (it may arrive in
 	// many segments).
@@ -512,9 +515,8 @@ type Output struct {
 
 	// policy is the snapshot this ingest applies.
 	policy *PolicySnapshot
-	// partOfReport: the document may be one part of a larger report (a
-	// protocol v2 segment), so it does not show every result.
-	partOfReport bool
+	// origin is how the report was made (sast_line_decision.go).
+	origin reportOrigin
 }
 
 // FailedFinding contains details about a finding that failed during ingestion.

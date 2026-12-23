@@ -12,11 +12,13 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/openctemio/ctis/v2"
 
+	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -37,6 +39,8 @@ type separateFindingLinker interface {
 type lineCandidate struct {
 	finding  *ctis.Finding
 	identity *vulnerability.IdentityKey
+	assetID  shared.ID
+	branchID *shared.ID
 }
 
 func (c lineCandidate) sast() bool {
@@ -56,20 +60,25 @@ func (c lineCandidate) lineKeyed() bool {
 //     that is keyed on its code: the code may have moved, and something else
 //     may stand on the line now; and
 //   - a result with code on the line of a decided finding stored without code,
-//     unless it is certain which is which: the report is complete and the rule
-//     has exactly one result in the file and exactly one stored finding there.
+//     unless nothing speaks against them being one: the rule has exactly one
+//     result in the file and exactly one stored finding there, and the report
+//     shows whole files (showsWholeFiles) of the same branch (sameBranch).
 //
 // It reads the database only for results one of whose former keys a stored
 // finding holds: an upload without such results costs nothing.
 type lineRule struct {
 	reader   decidedKeyReader
+	branches defaultBranchReader
 	tenantID shared.ID
-	complete bool
+	whole    bool
+	branch   *ctis.BranchInfo
 	items    []lineCandidate
 	results  map[[2]string]int
 	// decided is, by item index, the current key of the decided finding the
 	// result must not take over.
 	decided map[int]string
+	// defaults is, by asset, the stored default branch ("" for none).
+	defaults map[shared.ID]string
 	// err is a failed lookup. Following the key could hide a new problem, so
 	// the caller stores nothing and the report runs again.
 	err error
@@ -89,8 +98,56 @@ func newLineRule(p *FindingProcessor, tenantID shared.ID, report *ctis.Report, o
 	if !ok || !slices.ContainsFunc(items, lineCandidate.sast) {
 		return nil
 	}
-	return &lineRule{reader: reader, tenantID: tenantID, complete: completeCodeReport(report, output), items: items,
-		results: resultsPerRuleAndFile(report), decided: map[int]string{}}
+	r := &lineRule{reader: reader, tenantID: tenantID, whole: output.FindingsSkipped+output.FindingsLost == 0 && showsWholeFiles(report, output.origin),
+		branch: report.Metadata.Branch, items: items, results: resultsPerRuleAndFile(report), decided: map[int]string{}, defaults: map[shared.ID]string{}}
+	if p.branchRepo != nil {
+		r.branches = p.branchRepo
+	}
+	return r
+}
+
+// defaultBranchReader reads a repository's stored default branch.
+type defaultBranchReader interface {
+	GetDefaultBranch(ctx context.Context, repositoryID shared.ID) (*branch.Branch, error)
+}
+
+// sameBranch reports whether a finding on that branch may be judged by this
+// report: one of the repository's stored default branch, or, while none is
+// stored, one that says it is of the default branch or is of the branch the
+// finding was found on (a sensor that runs a command does not say which branch
+// is the default).
+func (r *lineRule) sameBranch(ctx context.Context, it lineCandidate, decidedOn string) (bool, error) {
+	if r.branch == nil {
+		return true, nil
+	}
+	def, ok := r.defaults[it.assetID]
+	if !ok && r.branches != nil {
+		b, err := r.branches.GetDefaultBranch(ctx, it.assetID)
+		if err != nil && !errors.Is(err, shared.ErrNotFound) {
+			return false, fmt.Errorf("read the default branch: %w", err)
+		}
+		if err == nil && b != nil {
+			def = b.ID().String()
+		}
+		r.defaults[it.assetID] = def
+	}
+	on := ""
+	if it.branchID != nil {
+		on = it.branchID.String()
+	}
+	if def != "" {
+		return on == def, nil
+	}
+	return r.branch.IsDefaultBranch || (on != "" && on == decidedOn), nil
+}
+
+// certain reports whether a result with code is the finding d stored without
+// it, as far as the report shows.
+func (r *lineRule) certain(ctx context.Context, it lineCandidate, d vulnerability.DecidedSASTKey) (bool, error) {
+	if !r.whole || d.LineSiblings != 1 || r.results[ruleAndFile(it.finding)] != 1 {
+		return false, nil
+	}
+	return r.sameBranch(ctx, it, d.BranchID)
 }
 
 // failed is the lookup error of the batch, if any.
@@ -123,15 +180,18 @@ func (r *lineRule) refuse(ctx context.Context, held []heldKey) map[heldKey]bool 
 	for _, h := range held {
 		d, ok := decided[h.current]
 		it := r.items[h.item]
-		switch {
-		case !ok:
+		if !ok || it.lineKeyed() != d.CodeKeyed {
 			continue
-		case it.lineKeyed():
-			if !d.CodeKeyed {
+		}
+		if !d.CodeKeyed {
+			same, err := r.certain(ctx, it, d)
+			if err != nil {
+				r.err = err
+				return nil
+			}
+			if same {
 				continue
 			}
-		case d.CodeKeyed || (r.complete && d.LineSiblings == 1 && r.results[ruleAndFile(it.finding)] == 1):
-			continue
 		}
 		out[h] = true
 		r.decided[h.item] = h.current
@@ -168,22 +228,38 @@ func (r *lineRule) decidedByKey(keyOf func(item int) string) map[string]string {
 	return out
 }
 
-// completeCodeReport reports whether the results in hand are all the results
-// the scan has for a file. A report that says it is partial or lists a change
-// only, one of another branch than the default, one with an unfinished target
-// or a refused finding is not; neither is one that arrives in parts (segments,
-// protocol v2), which is processed part by part. A report that does not state
-// its coverage counts: only a change scan leaves results of a file out, and it
-// says so.
-func completeCodeReport(report *ctis.Report, output *Output) bool {
+// reportOrigin is what ingest knows about how a report was made.
+type reportOrigin struct {
+	// part: it may be one part of a larger report (a protocol v2 segment).
+	part bool
+	// sensorScan: a sensor's own scan, sent in one piece.
+	sensorScan bool
+	// ciRun: uploaded by a CI run.
+	ciRun bool
+}
+
+// showsWholeFiles reports whether the report shows every result of a file it
+// has results for. It does not when it lists only what a change added, is one
+// part of several or has a target that was not finished. A partial one does
+// only when it is a sensor's own scan: a sensor calls every scan of a
+// repository partial, because it cannot tell that the checkout was the whole
+// repository, but it scans whole files. A file somebody imports may be a scan
+// of a change. A CI job knows what it scanned, so it has to say full: partial
+// is also what an older runner calls a scan of a change.
+func showsWholeFiles(report *ctis.Report, from reportOrigin) bool {
 	md := report.Metadata
-	if output.partOfReport || (md.Segment != nil && md.Segment.Count > 1) {
+	if from.part || (md.Segment != nil && md.Segment.Count > 1) || !reportTargetsDone(md) {
 		return false
 	}
-	if md.Branch != nil && !md.Branch.IsDefaultBranch {
-		return false
+	switch md.CoverageType {
+	case ctis.CoverageFull:
+		return true
+	case ctis.CoveragePartial:
+		return from.sensorScan
+	case "":
+		return !from.ciRun
 	}
-	return output.FindingsSkipped == 0 && (md.CoverageType == ctis.CoverageFull || md.CoverageType == "") && reportTargetsDone(md)
+	return false
 }
 
 func ruleAndFile(f *ctis.Finding) [2]string {

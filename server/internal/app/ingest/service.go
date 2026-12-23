@@ -587,10 +587,11 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		Binding:           binding.String(),
 		UnsolicitedWarned: unsolicitedWarned,
 		policy:            policy,
-		partOfReport:      opts.DeferAutoResolve,
-		FindingsHeld:      findingsHeld,
-		FindingsLost:      findingsLost,
-		fileObserved:      opts.Receipt != nil && opts.Receipt.Kind == ingestreceipt.SourceUpload,
+		origin: reportOrigin{part: opts.DeferAutoResolve && !opts.WholeReport, ciRun: binding.Kind == BindingCIRun,
+			sensorScan: opts.WholeReport && (binding.Kind == BindingCommand || binding.Kind == BindingUnsolicited)},
+		FindingsHeld: findingsHeld,
+		FindingsLost: findingsLost,
+		fileObserved: opts.Receipt != nil && opts.Receipt.Kind == ingestreceipt.SourceUpload,
 	}
 	output.addOutcome(ingestreceipt.OutcomeUnresolvedRef, opts.FindingsRefusedBeforeIngest)
 	output.addOutcome(ingestreceipt.OutcomeOutOfContract, outOfContract)

@@ -247,11 +247,17 @@ func TestLineDecision_FirstCodeMovesTheDecisionOnlyWhenCertain(t *testing.T) {
 		"two results of the rule in the file": {report: func(s *lineScans) *ctis.Report { return s.whole(other, code) }, all: 3},
 		"two stored findings of the rule in the file": {stored: []ctis.Finding{evalLine(20, "")},
 			report: func(s *lineScans) *ctis.Report { return s.whole(code) }, all: 3},
-		"a partial scan":     {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoveragePartial }), all: 2},
-		"a scan of a change": {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoverageIncremental }), all: 2, once: true},
+		"a partial report that is not a sensor's": {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoveragePartial }), all: 2},
+		"a scan of a change":                      {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoverageIncremental }), all: 2, once: true},
 		"a whole scan of another branch": {report: edit(func(m *ctis.ReportMetadata) {
 			m.Branch.Name, m.Branch.IsDefaultBranch = "feature/x", false
 		}), all: 2},
+		"another branch, no default known": {report: func(s *lineScans) *ctis.Report {
+			s.noDefaultBranch()
+			r := s.whole(code)
+			r.Metadata.Branch.Name, r.Metadata.Branch.IsDefaultBranch = "feature/x", false
+			return r
+		}, all: 2},
 		"a whole scan with an unfinished target": {report: edit(func(m *ctis.ReportMetadata) {
 			m.Targets = []ctis.TargetOutcome{{Target: "repo", Kind: ctis.AssetTypeRepository, State: ctis.TargetUnfinished}}
 		}), all: 2},
@@ -293,6 +299,53 @@ func TestLineDecision_FirstCodeTakesTheDecisionWhenCertain(t *testing.T) {
 			s.ingest(r)
 			s.want("the code arrived", 1, "10")
 			s.linked(0)
+		})
+	}
+}
+
+func (s *lineScans) noDefaultBranch() {
+	s.t.Helper()
+	if _, err := s.db.Exec(`UPDATE repository_branches SET is_default = false, default_source = NULL
+		WHERE repository_id IN (SELECT id FROM assets WHERE tenant_id = $1)`, s.tn.tenant.String()); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// A sensor calls each scan of a repository partial and does not say which
+// branch is the default. Sent in one piece, its report moves the decision.
+func TestLineDecision_SensorScanInOnePieceMovesTheDecision(t *testing.T) {
+	for name, c := range map[string]struct {
+		branch    string
+		noDefault bool
+		all       int
+	}{
+		"the default branch":                     {branch: "main", all: 1},
+		"the finding's branch, no default known": {branch: "main", noDefault: true, all: 1},
+		"another branch":                         {branch: "feature/x", all: 2},
+		"another branch, no default known":       {branch: "feature/x", noDefault: true, all: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, _ := newBindingV2Rig(t)
+			s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep"), opts: ingest.Options{Binding: ingest.TrustedBinding(), Admitted: true}}
+			first := s.whole(evalLine(10, ""))
+			first.Metadata.Branch = &ctis.BranchInfo{Name: "main", IsDefaultBranch: true}
+			s.ingest(first)
+			s.decide()
+			if c.noDefault {
+				s.noDefaultBranch()
+			}
+			cmd := s.runCommand(s.tn, "semgrep", "", "completed", 0)
+			seg := s.whole(evalLine(10, "eval(x)"))
+			seg.Metadata.CoverageType, seg.Metadata.Branch = ctis.CoveragePartial, &ctis.BranchInfo{Name: c.branch}
+			rep := s.openAs(s.tn, shared.NewID().String(), "worker", &cmd, seg)
+			rep.ImplicitCommit = true
+			if _, err := s.db.Exec(`UPDATE ingest_reports SET implicit_commit = true WHERE id = $1`, rep.ID.String()); err != nil {
+				t.Fatal(err)
+			}
+			s.put(s.tn, rep, 0, seg)
+			s.process(rep, 0)
+			s.want("one piece", c.all, "10")
+			s.linked(c.all - 1)
 		})
 	}
 }
