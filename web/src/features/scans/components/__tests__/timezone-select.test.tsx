@@ -11,11 +11,7 @@ describe('TimezoneSelect', () => {
     // the kit select (the outline button had its own border and icon).
     expect(trigger).toHaveAttribute('data-slot', 'select-trigger')
     expect(trigger).toHaveAttribute('data-size', 'default')
-    for (const cls of [
-      'border-input',
-      'text-body',
-      'data-[size=default]:min-h-control-field',
-    ]) {
+    for (const cls of ['border-input', 'text-body', 'data-[size=default]:min-h-control-field']) {
       expect(SELECT_TRIGGER_CLASS).toContain(cls)
       expect(trigger.className).toContain(cls)
     }
