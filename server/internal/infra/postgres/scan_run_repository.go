@@ -67,7 +67,7 @@ func (r *ScanRunRepository) Create(ctx context.Context, run *scanrun.Run) error 
 	// The deadline the database fixed goes back on the run: its commands
 	// carry it to the sensor (scan.WithRunDeadline).
 	var deadline sql.NullTime
-	err = r.db.QueryRowContext(ctx, query,
+	err = r.db.WriteRow(ctx, query,
 		run.ID.String(),
 		nullIfZeroID(run.ScanWorkflowID),
 		run.TenantID.String(),
@@ -204,7 +204,7 @@ func (r *ScanRunRepository) Update(ctx context.Context, run *scanrun.Run) error 
 	`
 
 	var deadline sql.NullTime
-	err = r.db.QueryRowContext(ctx, query,
+	err = r.db.WriteRow(ctx, query,
 		run.ID.String(),
 		string(run.Status),
 		context,
@@ -419,7 +419,7 @@ func (r *ScanRunRepository) UpdateStatus(ctx context.Context, tenantID, id share
 		SELECT (SELECT COUNT(*) FROM moved), (SELECT COUNT(*) FROM unclaimed)
 	`
 	var moved, canceled int64
-	if err := r.db.QueryRowContext(ctx, query, id.String(), string(status), errorMessage, tenantID.String()).Scan(&moved, &canceled); err != nil {
+	if err := r.db.WriteRow(ctx, query, id.String(), string(status), errorMessage, tenantID.String()).Scan(&moved, &canceled); err != nil {
 		return fmt.Errorf("failed to update pipeline run status: %w", err)
 	}
 	if moved == 0 {
@@ -807,7 +807,7 @@ func (r *ScanRunRepository) MarkTimedOutRunsReporting(ctx context.Context) ([]sc
 		runs, commands, steps int64
 		scanIDs, reapedKeys   []string
 	)
-	if err := r.db.QueryRowContext(ctx, query, MaxUnfinishedTargets).Scan(&runs, &commands, &steps, pq.Array(&scanIDs), pq.Array(&reapedKeys)); err != nil {
+	if err := r.db.WriteRow(ctx, query, MaxUnfinishedTargets).Scan(&runs, &commands, &steps, pq.Array(&scanIDs), pq.Array(&reapedKeys)); err != nil {
 		return nil, fmt.Errorf("failed to mark timed out runs: %w", err)
 	}
 	reaped := parseReapedRuns(reapedKeys)
@@ -1145,7 +1145,7 @@ func (r *ScanRunRepository) AbortUnclaimedRunsReporting(ctx context.Context, sch
 		runs, commands, steps int64
 		scanIDs, reapedKeys   []string
 	)
-	if err := r.db.QueryRowContext(ctx, query,
+	if err := r.db.WriteRow(ctx, query,
 		int64(scheduledAfter.Seconds()), int64(interactiveAfter.Seconds()), AbsoluteRunTimeoutSeconds,
 	).Scan(&runs, &commands, &steps, pq.Array(&scanIDs), pq.Array(&reapedKeys)); err != nil {
 		return nil, fmt.Errorf("failed to abort unclaimed runs: %w", err)
@@ -1226,7 +1226,7 @@ func (r *ScanRunRepository) ListPendingRetries(ctx context.Context, limit int) (
 		FROM claimed
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, limit, pq.Array(scanrun.PermanentFailureCodes))
+	rows, err := r.db.WriteRows(ctx, query, limit, pq.Array(scanrun.PermanentFailureCodes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list pending retries: %w", err)
 	}

@@ -228,7 +228,7 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
       onSuccess?.()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('scans.credentials.add.createFailed', 'Failed to create credential'))
+        getErrorMessage(err, t('scans.credentials.add.createFailed', 'Could not create credential'))
       )
     }
   }

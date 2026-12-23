@@ -55,6 +55,9 @@ func withStatementTimeout(ctx context.Context, db *sql.DB, d time.Duration, fn f
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := labelTx(ctx, tx); err != nil {
+		return err
+	}
 	if err := setLocalStatementTimeout(ctx, tx, d); err != nil {
 		return err
 	}
