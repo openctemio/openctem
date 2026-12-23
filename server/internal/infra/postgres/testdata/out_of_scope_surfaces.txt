@@ -409,10 +409,7 @@ internal/infra/postgres/web_endpoint_finding_backfill.go:WebEndpointRepository.F
 internal/infra/postgres/web_endpoint_finding_backfill.go:findingEndpointCandidatesSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/web_endpoint_path_repository.go:openAndGroups	pending: exposures and related objects
 internal/infra/postgres/work_item_subscription_repository.go:WorkItemSubscriptionRepository.AssetOwners	reads findings somebody already named by id
-internal/infra/postgres/work_mail_repository.go:WorkMailRepository.LeaveOut	pending: email about your own work
-internal/infra/postgres/work_mail_repository.go:dueSoonSQL	pending: email about your own work
 internal/infra/postgres/work_mail_repository.go:notTheirsSQL	reads findings somebody already named by id
-internal/infra/postgres/work_mail_repository.go:overdueSQL	pending: email about your own work
 internal/tools/compliancechecks/main.go:listTenants	keeps records: matches or changes findings by key, shows and counts none
 internal/tools/compliancechecks/main.go:pageSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/tools/compliancechecks/main.go:runTenant	keeps records: matches or changes findings by key, shows and counts none
