@@ -102,11 +102,10 @@ and when a person knows where their request stands.
   counts runs, never whose they are or of what. On the platform's connection
   the time comes in steps: 1, 2, 5, 10, 20, 30 and 60 minutes (or longer). With
   nobody of their own before them there is no number, never "0 before you": the
-  text is "The AI is busy. About 10 minutes." (Vietnamese: "AI đang bận. Còn
-  khoảng 10 phút."). The time is an estimate that is rather too long than too
-  short. What waits in an earlier lane counts, also when it is put off for a
-  while. Counting stops at about 100 runs; beyond that the estimate takes the
-  most that can wait.
+  text is "The AI is busy. About 10 minutes." The time is an estimate that is
+  rather too long than too short. What waits in an earlier lane counts, also
+  when it is put off for a while. Counting stops at about 100 runs; beyond that
+  the estimate takes the most that can wait.
 - **R21.** What several organizations do on the platform's connection (counts, places in
   use, times) is shown to the platform administrator only. A member and an
   administrator of an organization see their own organization's work, that the
