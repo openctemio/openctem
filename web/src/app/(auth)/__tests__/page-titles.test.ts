@@ -12,7 +12,7 @@ vi.mock('@/features/mcp-oauth/components/device-code-view', () => ({ DeviceCodeV
 
 const pages = [
   ['../oauth/consent/page', 'Kết nối ứng dụng', 'Connect an application'],
-  ['../oauth/device/page', 'Kết nối terminal', 'Connect a terminal'],
+  ['../oauth/device/page', 'Kết nối cửa sổ dòng lệnh', 'Connect a terminal'],
   ['../mcp/confirm/[id]/page', 'Xác nhận thay đổi', 'Confirm a change'],
 ] as const
 
