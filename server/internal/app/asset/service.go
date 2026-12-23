@@ -843,7 +843,7 @@ func (s *AssetService) correlateByIPOrHostname(ctx context.Context, tenantID sha
 	name := input.Name
 
 	// Try IP correlation: name is an IP → find host that has this IP
-	if looksLikeIP(name) {
+	if looksLikeIP(name) && assetdom.AddressIdentifiesMachine(name) {
 		found, err := s.repo.FindByIP(ctx, tenantID, name)
 		if err != nil {
 			s.logger.Warn("IP correlation lookup failed", "ip", name, "error", err)
