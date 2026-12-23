@@ -54,7 +54,7 @@
   "notifications.eventTypes.loadError": "Could not load the event-type list. Your current selection is shown below and will be kept as-is if you save.",
   "notifications.eventTypes.title": "Event types",
   "notifications.events.failed": "Failed",
-  "notifications.events.loadError": "Failed to load notifications",
+  "notifications.events.loadError": "Could not load notifications",
   "notifications.events.none": "No notifications sent yet",
   "notifications.events.recent": "Recent notifications",
   "notifications.events.sent": "Sent",

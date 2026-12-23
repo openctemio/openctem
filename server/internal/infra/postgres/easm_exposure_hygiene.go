@@ -11,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/app/domainexpiry"
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -20,8 +21,8 @@ import (
 const RejectedResolutionNote = "Resolved automatically: the name was marked not ours (rejected)."
 
 // easmExposureSources are the sources whose exposures follow the name's
-// ownership: the CT monitor and the DNS checks.
-var easmExposureSources = []string{"cert_transparency", "easm_dns"}
+// ownership: the CT monitor, the DNS checks and the domain expiry check.
+var easmExposureSources = []string{"cert_transparency", "easm_dns", domainexpiry.Source}
 
 // RelinkExposures moves the tenant's exposures of one source, by
 // fingerprint, onto the given asset when they point elsewhere (or nowhere).

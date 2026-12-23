@@ -12,6 +12,7 @@
 
 import { EmojiPicker as Picker } from 'frimousse'
 import { cn } from '@/lib/utils'
+import { useTranslation } from '@/context/i18n-provider'
 
 export interface EmojiPickerProps {
   onSelect: (emoji: string) => void
@@ -23,6 +24,7 @@ export interface EmojiPickerProps {
 export const EMOJIBASE_URL = '/emojibase'
 
 export default function EmojiPicker({ onSelect, frequent = [], className }: EmojiPickerProps) {
+  const { t } = useTranslation()
   return (
     <Picker.Root
       className={cn('isolate flex h-[22rem] w-[19rem] flex-col bg-popover', className)}
@@ -32,20 +34,26 @@ export default function EmojiPicker({ onSelect, frequent = [], className }: Emoj
     >
       <div className="flex items-center gap-1.5 p-2 pb-1">
         <Picker.Search
-          aria-label="Search emoji"
-          placeholder="Search emoji"
+          aria-label={t('activity.emoji.search', 'Search emoji')}
+          placeholder={t('activity.emoji.search', 'Search emoji')}
           className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
         <Picker.SkinToneSelector
-          aria-label="Change skin tone"
-          title="Skin tone"
+          aria-label={t('activity.emoji.skinToneChange', 'Change skin tone')}
+          title={t('activity.emoji.skinTone', 'Skin tone')}
           className="flex size-8 shrink-0 items-center justify-center rounded-md border text-base hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         />
       </div>
       {frequent.length > 0 && (
         <div className="px-2 pb-1">
-          <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">Frequently used</p>
-          <div role="group" aria-label="Frequently used" className="grid grid-cols-8">
+          <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">
+            {t('activity.emoji.frequent', 'Frequently used')}
+          </p>
+          <div
+            role="group"
+            aria-label={t('activity.emoji.frequent', 'Frequently used')}
+            className="grid grid-cols-8"
+          >
             {frequent.map((e) => (
               <button
                 key={e}
@@ -62,10 +70,10 @@ export default function EmojiPicker({ onSelect, frequent = [], className }: Emoj
       )}
       <Picker.Viewport className="relative flex-1 outline-hidden">
         <Picker.Loading className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-          Loading…
+          {t('activity.loading', 'Loading…')}
         </Picker.Loading>
         <Picker.Empty className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-          No emoji found.
+          {t('activity.emoji.none', 'No emoji found.')}
         </Picker.Empty>
         <Picker.List
           className="pb-1.5 select-none"
@@ -106,7 +114,7 @@ export default function EmojiPicker({ onSelect, frequent = [], className }: Emoj
                 <span className="truncate">{emoji.label}</span>
               </>
             ) : (
-              <span>Pick a reaction</span>
+              <span>{t('activity.emoji.pick', 'Pick a reaction')}</span>
             )
           }
         </Picker.ActiveEmoji>

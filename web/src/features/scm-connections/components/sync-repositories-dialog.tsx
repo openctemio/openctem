@@ -222,9 +222,7 @@ export function SyncRepositoriesDialog({
 
   const handleImport = useCallback(async () => {
     if (selectedRepos.size === 0) {
-      toast.error(
-        t('scmConnections.sync.selectOne', 'Please select at least one repository to import')
-      )
+      toast.error(t('scmConnections.sync.selectOne', 'Select at least one repository to import'))
       return
     }
 
@@ -357,7 +355,7 @@ export function SyncRepositoriesDialog({
         )
       )
     } else {
-      toast.error(t('scmConnections.sync.importFailed', 'Failed to import repositories'))
+      toast.error(t('scmConnections.sync.importFailed', 'Could not import repositories'))
     }
 
     // Invalidate all repositories caches to refresh the main list
@@ -530,7 +528,7 @@ export function SyncRepositoriesDialog({
                   <p className="text-sm text-destructive">
                     {error instanceof Error
                       ? error.message
-                      : t('scmConnections.sync.loadFailed', 'Failed to load repositories')}
+                      : t('scmConnections.sync.loadFailed', 'Could not load repositories')}
                   </p>
                   {retryable ? (
                     <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-4">

@@ -669,7 +669,7 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	has := func(p permission.Permission) bool { return middleware.HasPermission(ctx, string(p)) }
 	transitions, status, err := h.findings.ListFindingTransitions(ctx, tenantID, id, actingUser(ctx), finding.TransitionPermissions{
 		Status: has(permission.FindingsStatus), Verify: has(permission.FindingsVerify), FixApply: has(permission.FindingsFixApply),
-		Triage: has(permission.FindingsTriage), Write: has(permission.FindingsWrite), Approve: has(permission.FindingsApprove),
+		Triage: has(permission.FindingsTriage), Write: has(permission.FindingsWrite) || has(permission.FindingsRequest), Approve: has(permission.FindingsApprove),
 	})
 	if err != nil {
 		return nil, err
@@ -713,7 +713,7 @@ func (h *MCPHandler) toolExposureChains(ctx context.Context, tenantID string, _ 
 			"asset relationships and open findings, and no check has shown an attacker can follow it.",
 	}
 	if !chains.Summary.HasRelationshipData {
-		meta["relationship_note"] = "No relationships between assets are recorded, so no multi-hop path can be " +
+		meta["relationship_note"] = "No relationships between assets that a path can follow are recorded, so no multi-hop path can be " +
 			"built: every chain is a directly exposed asset."
 	} else if multi == 0 {
 		meta["relationship_note"] = "Asset relationships exist, but none links an entry point to another asset " +

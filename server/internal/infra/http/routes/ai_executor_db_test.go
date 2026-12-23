@@ -54,6 +54,8 @@ type aiScriptedModel struct {
 	reply  string
 	// during runs while the model "thinks" (a person's concurrent edit).
 	during func()
+	stop   string
+	err    error
 }
 
 func (m *aiScriptedModel) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
@@ -63,7 +65,7 @@ func (m *aiScriptedModel) Complete(_ context.Context, req llm.CompletionRequest)
 	if m.during != nil {
 		m.during()
 	}
-	return &llm.CompletionResponse{Content: m.reply, PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120}, nil
+	return &llm.CompletionResponse{Content: m.reply, StopReason: m.stop, PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120}, m.err
 }
 func (m *aiScriptedModel) Name() string    { return "scripted" }
 func (m *aiScriptedModel) Model() string   { return "scripted-1" }
@@ -75,10 +77,23 @@ func (f aiScriptedFactory) CreateProviderForTenant(string, tenant.AISettings) (l
 	return f.p, nil
 }
 
-type aiFixedInputs struct{ host string }
+type aiFixedInputs struct {
+	host string
+	// seen, when set, collects the connection each run was built for.
+	seen *[]tenant.AIConnection
+	// policy, when set, is the masker policy of a connection.
+	policy func(tenant.AIConnection) aimask.Policy
+}
 
-func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, key []byte) (aibundle.Input, error) {
-	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: aimask.FullPolicy(), RunKey: key,
+func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+	if i.seen != nil {
+		*i.seen = append(*i.seen, conn)
+	}
+	p := aimask.FullPolicy()
+	if i.policy != nil {
+		p = i.policy(conn)
+	}
+	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: p, RunKey: key,
 		Asset: &aibundle.Asset{Name: i.host, Type: "host", Identifiers: []string{i.host}}}, nil
 }
 
@@ -323,6 +338,40 @@ func TestAIExecutor_TriageAIAgentActsWithinItsPreset_DB(t *testing.T) {
 	}
 }
 
+// An answer that was cut off or refused does nothing, also when its text reads
+// as whole: the run says why and keeps what it cost.
+func TestAIExecutor_AnUnfinishedAnswerDoesNothing_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	h.model.reply = `{"suggestions":[{"kind":"severity","payload":{"severity":"high","reason":"Internet facing."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"}]}]}`
+	for code, set := range map[string]func(){
+		aianalysis.RunErrAnswerCut:     func() { h.model.stop, h.model.err = "max_tokens", nil },
+		aianalysis.RunErrRefused:       func() { h.model.stop, h.model.err = "refusal", llm.ErrRefused },
+		aianalysis.RunErrPlatformModel: func() { h.model.stop, h.model.err = "", llm.ErrModelNotAvailable },
+	} {
+		set()
+		f := h.findingFor(a, "medium")
+		_, _ = h.analyze(a, f, "triage.v1")
+		var status, got, model, sev string
+		var tokens int
+		if err := h.db.QueryRowContext(context.Background(), `SELECT r.status, r.error_code, r.model, COALESCE(r.tokens_out, 0), f.severity FROM ai_runs r JOIN findings f ON f.id = r.subject_id WHERE r.subject_id = $1`, f).
+			Scan(&status, &got, &model, &tokens, &sev); err != nil {
+			t.Fatal(err)
+		}
+		if status != string(aidom.RunFailed) || got != code || model != "scripted-1" || tokens != 20 || sev != "medium" {
+			t.Errorf("%s: run %s/%s model %s tokens %d, severity %s", code, status, got, model, tokens, sev)
+		}
+		var acted int
+		if err := h.db.QueryRowContext(context.Background(), `SELECT (SELECT count(*) FROM finding_status_approvals WHERE finding_id = $1) + (SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND actor_type = 'ai')`, f).Scan(&acted); err != nil {
+			t.Fatal(err)
+		}
+		if acted != 0 {
+			t.Errorf("%s: %d changes from an answer that is none", code, acted)
+		}
+	}
+}
+
 func TestAIExecutor_UnsafeOutputOnlyComments_DB(t *testing.T) {
 	h := newAIExecHarness(t)
 	h.autoApplyTriage()
@@ -458,5 +507,125 @@ func TestAIExecutor_OnDemandRunFilesNoRiskLoweringRequest_DB(t *testing.T) {
 	}
 	if len(d.Actions) != 1 || d.Actions[0].Outcome != aianalysis.ActionCommented || d.Actions[0].Reason != "severity_needs_person" {
 		t.Fatalf("on-demand severity raise: %+v, want a comment", d.Actions)
+	}
+}
+
+// aiOwnModelSettings is an organization on its own OpenAI-compatible model.
+type aiOwnModelSettings struct{ tenant.AISettingsRepository }
+
+const aiOwnModelURL = "https://llm.example.com/v1"
+
+func (aiOwnModelSettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
+	d.SetOptIn(true, "admin", time.Now())
+	d.Mode, d.Provider, d.BaseURL, d.ModelOverride = tenant.AIModeBYOK, tenant.LLMProviderOpenAICompatible, aiOwnModelURL, "local"
+	return d, nil
+}
+
+// realForOwn sends the organization's own model everything, others nothing.
+func realForOwn(c tenant.AIConnection) aimask.Policy {
+	if c.ID == tenant.AIConnectionOwn {
+		return aimask.RealPolicy(true)
+	}
+	return aimask.FullPolicy()
+}
+
+// executorOn is an executor of h with other settings and masking inputs.
+func (h *aiExecHarness) executorOn(settings tenant.AISettingsRepository, inputs aianalysis.BundleInputs) *aianalysis.BuiltinExecutor {
+	h.t.Helper()
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		h.t.Fatal(err)
+	}
+	cipher, err := crypto.NewCipher(key)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	db := &postgres.DB{DB: h.db}
+	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
+	e := aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: h.svc},
+		settings, aiScriptedFactory{p: h.model}, inputs, aibundle.NewBuilder(aipolicy.New(nil, nil)), maps,
+		aianalysis.ExecutorConfig{MaxTokens: 500}, logger.NewNop())
+	e.SetAIAgents(h.aiAgents)
+	return e
+}
+
+// docs/specs/ai-masking-per-connection.md, R5, R6, R10, R11: a built-in run
+// is masked for the connection it calls; with secret values sent, one the
+// model repeats is not in the AI agent's comment.
+func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
+	const secret = "Sup3rSecret!"
+	h := newAIExecHarness(t)
+	a := h.aiAgent("suggest")
+	f := h.findingFor(a, "medium")
+	h.exec(`UPDATE findings SET description = $2 WHERE id = $1`, f, "Login on "+aiExecHost+" with password="+secret+" works.")
+	h.model.reply = `{"suggestions":[{"kind":"summary","payload":{"text":"The password ` + secret + ` opens ` + aiExecHost +
+		`."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.description","quote":"password=` + secret + `"}]}]}`
+	var seen []tenant.AIConnection
+	h.executor = h.executorOn(aiOwnModelSettings{}, aiFixedInputs{host: aiExecHost, seen: &seen, policy: realForOwn})
+	if _, err := h.analyze(a, f, "summary.v1"); err != nil {
+		t.Fatal(err)
+	}
+	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	if len(seen) != 1 || seen[0] != want {
+		t.Fatalf("masked for %+v, want %+v", seen, want)
+	}
+	if !strings.Contains(h.model.prompt, aiExecHost) || !strings.Contains(h.model.prompt, secret) {
+		t.Fatal("real data is on, but the prompt is masked")
+	}
+	var comment string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT content FROM finding_comments WHERE finding_id = $1`, f).Scan(&comment); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(comment, secret) || !strings.Contains(comment, "REDACTED") || !strings.Contains(comment, aiExecHost) {
+		t.Fatalf("comment = %q, want the host and no secret", comment)
+	}
+	// Nothing of the run holds the secret.
+	var row string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT row_to_json(r)::text FROM ai_runs r WHERE subject_id = $1`, f).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(row, secret) {
+		t.Fatalf("the run row holds the secret: %s", row)
+	}
+}
+
+// docs/specs/ai-explain-finding.md, R4: a change the AI agent backs with text
+// the finding does not hold waits for a person; with the finding's own text it
+// applies.
+func TestAIExecutor_InventedQuoteHoldsTheChange_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	verdict := func(ref, quote string) (*aianalysis.RunDetail, string) {
+		t.Helper()
+		f := h.findingFor(a, "medium")
+		h.model.reply = `{"suggestions":[
+ {"kind":"verdict","payload":{"verdict":"true_positive","reason":"Old TLS is on."},"confidence":0.95,"evidence":[{"ref":"` + ref + `","quote":"` + quote + `"}]}
+]}`
+		d, err := h.analyze(a, f, "triage.v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Actions) != 1 {
+			t.Fatalf("actions = %+v, want one", d.Actions)
+		}
+		var status string
+		if err := h.db.QueryRowContext(context.Background(), `SELECT status FROM findings WHERE id = $1`, f).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return d, status
+	}
+
+	for _, c := range []struct{ name, ref, quote string }{
+		{"invented", "bundle:finding.description", "accepts SSLv3"},
+		{"from another field", "bundle:finding.title", "accepts TLS 1.0"},
+	} {
+		d, status := verdict(c.ref, c.quote)
+		if got := d.Actions[0]; got.Outcome != aianalysis.ActionCommented || got.Reason != aidom.ReviewQuoteNotFound || status != "new" {
+			t.Errorf("%s quote: action %+v, status %s; want a comment with quote_not_found and status new", c.name, got, status)
+		}
+	}
+	if d, status := verdict("bundle:finding.description", "accepts TLS 1.0"); d.Actions[0].Outcome != aianalysis.ActionApplied || status != "confirmed" {
+		t.Errorf("true quote: action %+v, status %s; want applied and confirmed", d.Actions[0], status)
 	}
 }

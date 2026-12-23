@@ -80,7 +80,7 @@ export function CreateMappingDialog({ open, onOpenChange, initial }: Props) {
     [integrations]
   )
   const site = integrationId || sites[0]?.id || ''
-  const { data: projectsData } = useJiraProjectsApi(open)
+  const { data: projectsData } = useJiraProjectsApi(open && site !== '', site)
   const projects = projectsData?.projects ?? []
   const { data: typesData, isLoading: typesLoading } = useIssueTypes(
     site || undefined,

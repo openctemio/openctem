@@ -272,6 +272,19 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		next.BaseURL = norm
 	}
 
+	// Saving another source, provider or address ends the permission to send
+	// real data (the store does it); the audit row says so.
+	realDataEnded := false
+	if next.Mode != cur.Mode || next.Provider != cur.Provider || next.BaseURL != cur.BaseURL {
+		if m, ok := s.repo.(tenant.AIMaskingRepository); ok {
+			p, err := m.GetMasking(ctx, tid)
+			if err != nil {
+				return View{}, err
+			}
+			realDataEnded = len(p.Connections) > 0
+		}
+	}
+
 	now := s.stamp()
 	next.UpdatedAt, next.UpdatedBy = &now, actx.ActorID
 	if err := s.repo.Save(ctx, tid, next, cur.UpdatedAt); err != nil {
@@ -288,6 +301,7 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 				map[string]any{"enabled": next.OptedIn(), "source": source(next.Mode), "provider": string(next.Provider),
 										"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != ""})).
 			WithMetadata("key_changed", keyChanged). // never the key
+			WithMetadata("real_data_ended", realDataEnded).
 			WithMessage(auditMessage(cur, next, keyChanged)).
 			WithSeverity(audit.SeverityCritical)
 		s.logAudit(ctx, actx, event)
@@ -358,6 +372,9 @@ const (
 	TestTimeout        = "timeout"
 	TestUnreachable    = "unreachable"
 	TestProviderError  = "provider_error"
+	// TestModelNotAvailable: the provider does not have the model, or the key
+	// may not use it.
+	TestModelNotAvailable = "model_not_available"
 )
 
 // testPrompt is the whole of what a test sends: no finding data.
@@ -470,6 +487,8 @@ func testCode(err error) string {
 		return TestAuthFailed
 	case aitriage.FailRateLimited:
 		return TestRateLimited
+	case aitriage.FailModelNotAvailable:
+		return TestModelNotAvailable
 	case aitriage.FailTimeout:
 		return TestTimeout
 	case aitriage.FailUnavailable:

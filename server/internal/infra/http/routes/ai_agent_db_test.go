@@ -506,7 +506,7 @@ func TestAIAgent_ActivityIsLabelledAndCarriesProvenance(t *testing.T) {
 	a := h.create(t, "suggest", h.owner, userOwner(h.triager))
 	f := h.finding(h.tenant, &a.ID)
 	runID := shared.NewID()
-	pctx := aidom.WithProvenance(ctx, aidom.Provenance{AIAgentID: a.ID, AIAgentName: a.Name, RunID: runID,
+	pctx := aidom.WithProvenance(ctx, aidom.Provenance{TenantID: h.tenant, AIAgentID: a.ID, AIAgentName: a.Name, RunID: runID,
 		Executor: aidom.ExecutorBuiltin, Model: "m", Accountable: a.Owners})
 	act, err := vulnerability.NewFindingActivity(h.tenant, f, vulnerability.ActivityCommentAdded, &a.ID,
 		vulnerability.ActorTypeUser, map[string]any{"content": "x"}, vulnerability.SourceAPI, nil)
@@ -523,6 +523,15 @@ func TestAIAgent_ActivityIsLabelledAndCarriesProvenance(t *testing.T) {
 	}
 	if actorType != "ai" || source != "ai_agent" || run != runID.String() {
 		t.Fatalf("activity actor_type=%s source=%s run=%s", actorType, source, run)
+	}
+	// The stored label names the AI agent (docs/architecture/via-label.md).
+	var kind, ref, name string
+	if err := h.db.QueryRowContext(ctx, `SELECT l.kind, l.ref, l.name FROM finding_activities x JOIN via_labels l ON l.id = x.via_id
+		WHERE x.id = $1`, act.ID().String()).Scan(&kind, &ref, &name); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "ai_agent" || ref != a.ID.String() || name != a.Name {
+		t.Fatalf("label kind=%s ref=%s name=%s", kind, ref, name)
 	}
 	// Any path that writes a row for the AI agent, without provenance, is
 	// still labeled AI by the database.

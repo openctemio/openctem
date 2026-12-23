@@ -13,9 +13,9 @@
     "auditline": 15,
     "clauses": 2,
     "failedTo": 6,
-    "length": 159,
+    "length": 154,
     "restates": 18,
-    "sentences": 161,
+    "sentences": 154,
     "threedots": 4,
     "verifyline": 2,
     "viLength": 1
@@ -37,9 +37,7 @@
     "sentences": 1
   },
   "assetGroups": {
-    "failedTo": 8,
     "length": 4,
-    "please": 3,
     "restates": 2,
     "sentences": 3,
     "threedots": 10
@@ -62,17 +60,14 @@
     "auditline": 1,
     "clauses": 1,
     "emdash": 4,
-    "failedTo": 36,
     "length": 32,
-    "please": 3,
     "restates": 3,
-    "sentences": 23,
+    "sentences": 22,
     "success": 3,
     "threedots": 10,
     "viLength": 7
   },
   "attackSurface": {
-    "failedTo": 4,
     "jargon": 4,
     "length": 33,
     "sentences": 24,
@@ -96,9 +91,7 @@
   },
   "automations": {
     "emdash": 1,
-    "failedTo": 9,
     "length": 7,
-    "please": 2,
     "restates": 1,
     "sentences": 8,
     "success": 3,
@@ -142,7 +135,6 @@
   },
   "credentials": {
     "auditline": 2,
-    "failedTo": 3,
     "length": 5,
     "restates": 1,
     "sentences": 5
@@ -179,7 +171,6 @@
   },
   "exceptions": {
     "emdash": 1,
-    "failedTo": 4,
     "length": 2,
     "sentences": 4,
     "threedots": 3
@@ -211,14 +202,14 @@
     "verifyline": 1
   },
   "findings": {
-    "auditline": 5,
+    "auditline": 3,
     "emdash": 7,
-    "failedTo": 26,
+    "failedTo": 25,
     "jargon": 1,
-    "length": 61,
+    "length": 60,
     "please": 4,
     "restates": 5,
-    "sentences": 49,
+    "sentences": 48,
     "threedots": 14,
     "viLength": 3
   },
@@ -271,9 +262,7 @@
     "sentences": 2
   },
   "notificationChannels": {
-    "failedTo": 5,
-    "length": 2,
-    "please": 1,
+    "length": 1,
     "sentences": 1
   },
   "notificationTypes": {
@@ -281,7 +270,6 @@
     "sentences": 6
   },
   "notifications": {
-    "failedTo": 1,
     "length": 1,
     "restates": 1,
     "sentences": 1,
@@ -289,9 +277,8 @@
   },
   "org": {
     "auditline": 2,
-    "failedTo": 32,
+    "failedTo": 7,
     "length": 43,
-    "please": 2,
     "restates": 7,
     "sentences": 50,
     "threedots": 16,
@@ -305,9 +292,7 @@
   },
   "pentest": {
     "auditline": 1,
-    "failedTo": 6,
     "length": 15,
-    "please": 1,
     "restates": 3,
     "sentences": 16,
     "success": 1,
@@ -375,12 +360,10 @@
     "sentences": 4
   },
   "reports": {
-    "failedTo": 4,
     "length": 1,
     "sentences": 1
   },
   "riskScore": {
-    "failedTo": 1,
     "length": 3,
     "restates": 2,
     "sentences": 9,
@@ -391,7 +374,6 @@
     "viLength": 1
   },
   "scanDetail": {
-    "failedTo": 2,
     "sentences": 1
   },
   "scanWindows": {
@@ -403,9 +385,7 @@
   "scans": {
     "auditline": 3,
     "clauses": 4,
-    "failedTo": 46,
     "length": 108,
-    "please": 6,
     "restates": 4,
     "sentences": 98,
     "success": 3,
@@ -414,19 +394,15 @@
     "viLength": 8
   },
   "scmConnections": {
-    "failedTo": 6,
-    "please": 1,
     "sentences": 1,
     "threedots": 5
   },
   "scmIntegration": {
-    "failedTo": 3,
     "threedots": 1
   },
   "scope": {
     "auditline": 6,
     "clauses": 1,
-    "failedTo": 1,
     "length": 42,
     "sentences": 42,
     "threedots": 1,
@@ -434,7 +410,6 @@
     "viLength": 3
   },
   "scoping": {
-    "failedTo": 4,
     "length": 11,
     "restates": 3,
     "sentences": 5,
@@ -451,7 +426,6 @@
   "sensors": {
     "auditline": 8,
     "clauses": 1,
-    "failedTo": 6,
     "jargon": 1,
     "length": 89,
     "sentences": 60,
@@ -468,9 +442,8 @@
     "auditline": 8,
     "clauses": 1,
     "emdash": 2,
-    "failedTo": 17,
+    "failedTo": 1,
     "length": 75,
-    "please": 1,
     "restates": 2,
     "sentences": 105,
     "success": 2,
@@ -493,9 +466,7 @@
   },
   "threatIntel": {
     "emdash": 2,
-    "failedTo": 6,
     "length": 8,
-    "please": 4,
     "sentences": 3
   },
   "threatModel": {
@@ -523,7 +494,6 @@
     "sentences": 3
   },
   "validation": {
-    "failedTo": 5,
     "length": 5,
     "restates": 1,
     "sentences": 4,
@@ -544,7 +514,6 @@
     "threedots": 1
   },
   "workflowStages": {
-    "failedTo": 5,
     "length": 3,
     "sentences": 3
   }

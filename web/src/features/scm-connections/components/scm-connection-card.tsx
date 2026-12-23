@@ -80,7 +80,7 @@ export function SCMConnectionCard({
       toast.error(
         getErrorMessage(
           error,
-          t('scmIntegration.toast.deleteFailed', 'Failed to delete connection')
+          t('scmIntegration.toast.deleteFailed', 'Could not delete connection')
         )
       )
     }

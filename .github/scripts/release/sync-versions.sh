@@ -72,6 +72,7 @@ EMBEDDED="server/internal/versions/versions.yaml"
 CONSUMERS=(
   'sensor.latest|server/deploy/docker-compose.sensor.yml|}|(SENSOR_VERSION:-)([^}]*)\}'
   'sensor.latest|server/deploy/docker-compose.relay-sensor.yml|}|(SENSOR_VERSION:-)([^}]*)\}'
+  'connector-tenable.latest|server/deploy/docker-compose.tenable-connector.yml|}|(TENABLE_CONNECTOR_VERSION:-)([^}]*)\}'
   'ci.latest|web/src/features/ci-runners/lib/ci.ts|'"'"'|^(export const CI_RELEASE_FALLBACK = '"'"')([^'"'"']*)'"'"''
 )
 
@@ -187,6 +188,24 @@ for row in "${CONSUMERS[@]}"; do
     fi
   fi
   rm -f "$tmp"
+done
+
+# Every compose file: a product's image with a fixed default version
+# (image:${VAR:-vX.Y.Z} or image:vX.Y.Z) names that product's "latest", also in a
+# file that is not in the consumer table above (then the row is missing).
+# Read after the consumers were written, so a file in the table is in sync.
+for file in "$ROOT"/server/deploy/docker-compose*.yml; do
+  [[ -f "$file" ]] || continue
+  for prod in "${PRODUCTS[@]}"; do
+    image="$(rel_yaml_get "$MANIFEST" "$prod.image" 2>/dev/null || true)"
+    want="${VALUE[$prod.latest]:-}"
+    [[ -n "$image" && -n "$want" ]] || continue
+    while IFS= read -r have; do
+      [[ -z "$have" || "$have" == "$want" ]] ||
+        problem "server/deploy/$(basename "$file"): $image default is '$have', versions.yaml says $prod.latest is '$want' (a fixed default needs a row in the consumer table of sync-versions.sh)"
+    done < <(grep -E '^[[:space:]]*image:' "$file" | grep -F "$image" |
+      sed -nE "s|.*${image//./\\.}\\}?:(\\$\\{[A-Z_]+:-)?(v[0-9]+\\.[0-9]+\\.[0-9]+).*|\\2|p")
+  done
 done
 
 # The API's embedded copy is the manifest, byte for byte.

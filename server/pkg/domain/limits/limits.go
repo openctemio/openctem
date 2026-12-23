@@ -35,8 +35,12 @@ const (
 	// SSOConnections caps the organization's single sign-on connections (SAML
 	// and OIDC). Only creating another one is refused; changing or deleting a
 	// connection, signing in through it and requiring SSO are never gated.
-	SSOConnections          Key = "sso_connections"
-	InvitesPerDay           Key = "invites_per_day"
+	SSOConnections Key = "sso_connections"
+	InvitesPerDay  Key = "invites_per_day"
+	// OpenInvitations caps the invitations waiting for an answer. Without it
+	// the installation default applies (tenant.MaxOpenInvitations), so a
+	// platform administrator sets it to raise or lower that default.
+	OpenInvitations         Key = "open_invitations"
 	PlatformScansPerDay     Key = "platform_scans_per_day"
 	PlatformScansConcurrent Key = "platform_scans_concurrent"
 	// Findings caps the findings an organization stores (new fingerprints;
@@ -79,7 +83,7 @@ const (
 )
 
 // Keys lists every limit key in display order.
-var Keys = []Key{Seats, Assets, Sensors, APIKeys, CITrusts, SSOConnections, InvitesPerDay, PlatformScansPerDay, PlatformScansConcurrent, Findings, LifecycleSubStatuses, LifecycleSchemes, StorageMB, OrgsPerUser, DashboardRefreshFloorMinutes, ContentSources, ContentStorageMB, ContentSyncFloorMinutes, ContentSnapshotMaxMB}
+var Keys = []Key{Seats, Assets, Sensors, APIKeys, CITrusts, SSOConnections, InvitesPerDay, OpenInvitations, PlatformScansPerDay, PlatformScansConcurrent, Findings, LifecycleSubStatuses, LifecycleSchemes, StorageMB, OrgsPerUser, DashboardRefreshFloorMinutes, ContentSources, ContentStorageMB, ContentSyncFloorMinutes, ContentSnapshotMaxMB}
 
 // IsValid reports whether k is a known key.
 func (k Key) IsValid() bool {

@@ -4,11 +4,13 @@ package llm
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 // Provider is the interface for LLM providers (Claude, OpenAI, etc.).
 type Provider interface {
-	// Complete sends a prompt and returns the completion.
+	// Complete sends a prompt and returns the completion. With ErrRefused the
+	// response is returned as well, for the tokens it cost.
 	Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error)
 
 	// Name returns the provider name for logging.
@@ -66,6 +68,23 @@ type CompletionResponse struct {
 	StopReason string
 }
 
+// thinkingTokens is room on top of the answer a caller asks for: current models
+// think first, and that counts toward the same limit.
+const thinkingTokens = 6000
+
+// Cut reports an answer that stopped at the token limit: its text is empty or
+// not whole, however well it reads.
+func (r *CompletionResponse) Cut() bool {
+	if r == nil {
+		return false
+	}
+	switch strings.ToLower(r.StopReason) {
+	case "max_tokens", "length", "model_context_window_exceeded":
+		return true
+	}
+	return false
+}
+
 // ProviderType represents supported LLM provider types.
 type ProviderType string
 
@@ -103,4 +122,9 @@ var (
 	ErrContextCanceled       = fmt.Errorf("context canceled")
 	ErrInvalidResponse       = fmt.Errorf("invalid llm response")
 	ErrTokenLimitExceeded    = fmt.Errorf("token limit exceeded")
+	// ErrRefused: the provider declined the content. Asking again does not help.
+	ErrRefused = fmt.Errorf("llm provider refused the request")
+	// ErrModelNotAvailable: the provider does not have the model (it was retired
+	// or never existed) or the key may not use it.
+	ErrModelNotAvailable = fmt.Errorf("llm model not available")
 )

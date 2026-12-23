@@ -41,6 +41,13 @@ const (
 	RunErrProvider        = "provider_error"
 	RunErrInvalidOutput   = "invalid_output"
 	RunErrInternal        = "internal_error"
+	// RunErrRefused: the model or its provider declined the content.
+	RunErrRefused = "model_refused"
+	// RunErrAnswerCut: the answer stopped at the token limit; nothing is applied.
+	RunErrAnswerCut = "answer_cut"
+	// The provider does not have the model: the organization's or the platform's.
+	RunErrModel         = "model_not_available"
+	RunErrPlatformModel = "platform_model_not_available"
 )
 
 // Errors of Analyze.
@@ -74,7 +81,7 @@ type FindingCommands interface {
 // BundleInputs assembles a bundle input under the organization's masking
 // policy (tenantai.MaskingService).
 type BundleInputs interface {
-	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, runKey []byte) (aibundle.Input, error)
+	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
 }
 
 // BundleBuilder builds the masked context bundle (aibundle.Builder); it runs
@@ -366,19 +373,14 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		SystemPrompt: tpl.Text, UserPrompt: bundle.Text, MaxTokens: e.cfg.MaxTokens,
 		Temperature: e.cfg.Temperature, JSONMode: true,
 	})
-	if err != nil {
-		e.logger.Warn("AI model call failed", "run_id", run.ID.String(), "provider", provider.Name(), "error", logger.SanitizeError(err))
-		return nil, failed(RunErrProvider)
-	}
-	run.TokensIn, run.TokensOut = resp.PromptTokens, resp.CompletionTokens
-	if e.budget != nil && resp.TotalTokens > 0 {
-		if berr := e.budget.Record(ctx, run.TenantID, resp.TotalTokens); berr != nil {
-			e.logger.Warn("failed to record AI token usage", "run_id", run.ID.String(), "error", logger.SanitizeError(berr))
-		}
+	e.spend(ctx, run, resp)
+	if code := noAnswer(resp, err, prep.settings.Mode); code != "" {
+		e.logger.Warn("AI model call gave no answer", "run_id", run.ID.String(), "provider", provider.Name(), "code", code, "error", logger.SanitizeError(err))
+		return nil, failed(code)
 	}
 
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret}
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote}
 	actions, cited, err := e.apply(ctx, p, run, finding, kind, in, prep.uc)
 	if err != nil {
 		return actions, err
@@ -388,6 +390,38 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 	e.finish(ctx, run, aidom.RunCompleted, nil)
 	return actions, nil
+}
+
+// spend records what a call cost, whether or not its answer can be used.
+func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.CompletionResponse) {
+	if resp == nil {
+		return
+	}
+	run.TokensIn, run.TokensOut = resp.PromptTokens, resp.CompletionTokens
+	if e.budget == nil || resp.TotalTokens <= 0 {
+		return
+	}
+	if err := e.budget.Record(ctx, run.TenantID, resp.TotalTokens); err != nil {
+		e.logger.Warn("failed to record AI token usage", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+	}
+}
+
+// noAnswer is why a call gave nothing to act on, "" when it did. SECURITY: an
+// answer cut at the token limit is none, also when what is there reads as whole.
+func noAnswer(resp *llm.CompletionResponse, err error, mode tenant.AIMode) string {
+	switch {
+	case errors.Is(err, llm.ErrModelNotAvailable) && mode == tenant.AIModeBYOK:
+		return RunErrModel
+	case errors.Is(err, llm.ErrModelNotAvailable):
+		return RunErrPlatformModel
+	case errors.Is(err, llm.ErrRefused):
+		return RunErrRefused
+	case err != nil:
+		return RunErrProvider
+	case resp.Cut():
+		return RunErrAnswerCut
+	}
+	return ""
 }
 
 // prepare runs every check and build step before the model sees anything,
@@ -437,7 +471,14 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, key)
+	// Masking is the setting of the connection the bundle goes to: the one of
+	// the settings read above, which the provider is built from, or the AI
+	// workers.
+	conn := settings.Connection()
+	if executor != aidom.ExecutorBuiltin {
+		conn = tenant.AIWorkerConnection()
+	}
+	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, conn, key)
 	if err != nil {
 		return nil, err
 	}
@@ -469,8 +510,8 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	for _, f := range bundle.FieldsWithheld {
 		run.FieldsWithheld = append(run.FieldsWithheld, string(f))
 	}
-	// The mapping stays on the platform; result handling reads it back
-	// through the store, the same path a worker's result takes.
+	// The mapping stays on the platform: a worker's result is read back
+	// through the store.
 	if err := e.maps.Save(ctx, run.TenantID, run.ID, key, bundle.Masker.Snapshot()); err != nil {
 		return nil, err
 	}
@@ -533,6 +574,13 @@ type applyInput struct {
 	knowledgeRefs []string
 	ret           *retrieval
 	seenVersion   *int64
+	// unmasker is the live masker's, for a run in this process: it also
+	// removes secret values the model was given, which the stored mapping
+	// never holds (nil: read the stored mapping; a worker gets no secrets).
+	unmasker *aimask.Unmasker
+	// findQuote looks for a quote in the field it names, as the model saw it
+	// (nil: the bundle is not known here, as for a worker's result).
+	findQuote func(ref, quote string) (string, bool)
 	// provenance adds what only the caller knows (the worker, the result).
 	provenance func(aidom.Provenance) aidom.Provenance
 }
@@ -551,7 +599,7 @@ type applyInput struct {
 //   - a likely-false-positive verdict becomes a false-positive approval
 //     request (findings:write), decided by a person.
 //
-// Output that cites nothing real, carries a placeholder the run did not
+// Output that cites nothing real, quotes text the finding does not hold, carries a placeholder the run did not
 // issue, comes from a bundle with injection markers or carries injection
 // markers itself is written as a comment only. Model text is written as
 // plain text (markdown and HTML are escaped). Before each change the
@@ -566,11 +614,14 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if err != nil {
 		return nil, nil, failed(RunErrInvalidOutput)
 	}
-	_, snap, err := e.maps.Load(ctx, run.TenantID, run.ID)
-	if err != nil {
-		return nil, nil, err
+	unm := in.unmasker
+	if unm == nil {
+		_, snap, err := e.maps.Load(ctx, run.TenantID, run.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		unm = aimask.NewUnmasker(snap)
 	}
-	unm := aimask.NewUnmasker(snap)
 	known := make(map[string]bool, len(run.FieldsSent))
 	for _, f := range run.FieldsSent {
 		known["bundle:"+f] = true
@@ -606,12 +657,21 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 			continue
 		}
 		ev := make([]aidom.Evidence, 0, len(sg.Evidence))
+		invented := false
 		for _, x := range sg.Evidence {
+			if in.findQuote != nil && known[x.Ref] && strings.TrimSpace(x.Quote) != "" {
+				if _, ok := in.findQuote(x.Ref, x.Quote); !ok {
+					invented = true
+				}
+			}
 			q, u := unm.Unmask(x.Quote)
 			unknown = unknown || len(u) > 0
 			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: q})
 		}
 		clean, reasons := aidom.CheckEvidence(ev, known)
+		if invented {
+			reasons = append(reasons, aidom.ReviewQuoteNotFound)
+		}
 		if knowledgeOnly(clean) {
 			reasons = append(reasons, ReviewKnowledgeOnly)
 		}

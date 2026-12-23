@@ -636,7 +636,7 @@ func (r *SuppressionRepository) RecordSuppression(ctx context.Context, findingID
 	`
 
 	var recorded, accepted int
-	err := r.db.QueryRowContext(ctx, query, findingID.String(), ruleID.String(), appliedBy,
+	err := r.db.WriteRow(ctx, query, findingID.String(), ruleID.String(), appliedBy,
 		ruleAcceptanceEnd(nil, time.Now())).Scan(&recorded, &accepted)
 	if err != nil {
 		return fmt.Errorf("failed to record finding suppression: %w", err)

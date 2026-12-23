@@ -73,7 +73,10 @@ export function FindingAIReviewSection({ findingId }: { findingId: string }) {
   const onWorker = run.executor === 'tenant_worker' || run.executor === 'platform_worker'
   const model = [run.provider, run.model].filter(Boolean).map((v) => toDisplayText(v ?? '', 128))
 
-  const reasonText = (code: string) => t(`findings.aiReview.reason.${code}`, codeWords(code))
+  const reasonText = (code: string) =>
+    t(`findings.aiReview.reason.${code}`, codeWords(code), {
+      model: toDisplayText(run.model ?? '', 128) || '?',
+    })
 
   return (
     <DetailSection
