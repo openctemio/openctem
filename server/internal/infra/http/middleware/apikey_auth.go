@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -290,6 +291,7 @@ func (m *APIKeyAuthMiddleware) authenticate(w http.ResponseWriter, r *http.Reque
 	ctx = context.WithValue(ctx, PermissionsKey, perms)
 	ctx = context.WithValue(ctx, IsAdminKey, false)
 	ctx = auditapp.WithAPIKeyActor(ctx, key.ID().String(), key.KeyPrefix())
+	ctx = vialabel.With(ctx, vialabel.APIKey(key.TenantID(), key.UserID(), key.ID().String(), key.Name()))
 	notePrincipal(ctx)
 
 	if ctxLogger := logger.FromContext(ctx); ctxLogger != nil {
