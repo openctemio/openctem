@@ -293,7 +293,17 @@ ceiling (default `internal`: no code snippet) reach the model. Only in
 `auto_apply`, at or above its minimum confidence, a confident false-positive
 verdict (likelihood at least 0.9, no validation warning) on a medium or low
 finding becomes a pending false-positive request that a person approves or
-rejects; in `suggest` (the default) the result card is the suggestion. The
+rejects; in `suggest` (the default) the result card is the suggestion.
+
+The person who asked is checked again right before that request is filed: an
+active member with `findings:write` and `ai_triage:trigger`, the finding in their
+data scope, its pentest campaign open to them. If that no longer holds, or cannot
+be read, nothing is filed: the result stays a suggestion and the card says why
+(`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
+gets such a request (`pentest`): it is decided in its campaign. An automatic run
+has no person to check.
+
+The
 verdict never changes the priority class. A result with validation warnings
 (coerced output, prompt-injection markers in the finding, a proposed
 severity change) is flagged `needs_review`, audited, and side-effect

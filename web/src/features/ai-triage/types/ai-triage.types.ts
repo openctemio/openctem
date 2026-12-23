@@ -61,6 +61,8 @@ export interface AITriageResult {
   completedAt?: string
   /** Failure code of a failed triage; the UI translates it. */
   errorCode?: string
+  /** Why no request was filed from the result; the UI translates it. */
+  notFiled?: string
 }
 
 /**
