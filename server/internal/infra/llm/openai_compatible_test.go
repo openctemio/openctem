@@ -195,7 +195,7 @@ func TestNewOpenAICompatibleProvider_Requires(t *testing.T) {
 
 // Factory: the organization's BYOK openai_compatible path refuses a private URL.
 func TestFactory_BYOKOpenAICompatible(t *testing.T) {
-	f := NewFactory(config.AITriageConfig{TimeoutSeconds: 5})
+	f := devFactory(config.AITriageConfig{TimeoutSeconds: 5})
 	_, err := f.CreateProviderForTenant("t1", tenant.AISettings{Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible,
 		APIKey: "sk-fake-0123456789", BaseURL: "https://10.0.0.5/v1", ModelOverride: "m"})
 	assert.ErrorIs(t, err, ErrInvalidProvider)
@@ -207,7 +207,7 @@ func TestFactory_BYOKOpenAICompatible(t *testing.T) {
 
 // A removed mode fails closed: it never falls back to the platform key.
 func TestFactory_RemovedModeFailsClosed(t *testing.T) {
-	f := NewFactory(config.AITriageConfig{AnthropicAPIKey: "sk-ant-fake-0123456789"})
+	f := devFactory(config.AITriageConfig{AnthropicAPIKey: "sk-ant-fake-0123456789"})
 	_, err := f.CreateProviderForTenant("t1", tenant.AISettings{Mode: tenant.AIMode("removed")})
 	assert.ErrorIs(t, err, ErrInvalidProvider)
 }
