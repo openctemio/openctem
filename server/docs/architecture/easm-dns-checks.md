@@ -55,6 +55,13 @@ The filter is one tenant-scoped query (`DueTargets` in
 A name that leaves the scope simply stops being due; its open exposures stay
 as they are until a person or a later in-scope check resolves them.
 
+**One way, no fallback.** Everything that asks DNS for these checks goes through one switch
+(`easmdns.Routed`, `internal/server/dns_way.go`): the checks, look-alikes, and the check of names a scan
+left out. Today it always says "directly". When the chosen way cannot answer, nothing is asked another
+way: the run ends, the names that are left stay due, and what was found before stays with its date. One
+domain without an answer in time goes to the end of the line; two in a row end the run. An undecided
+check counts as no failure of the asset, so no alert or pause follows from it.
+
 **Through a platform sensor (built, not used yet).** `ThroughSensor` collects the same answers with a
 lookup job (`check.dns_posture@1`, the mechanism of
 [certificate lookups](certificate-transparency-monitoring.md)):

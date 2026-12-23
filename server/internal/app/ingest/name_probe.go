@@ -148,5 +148,25 @@ func probeNames(ctx context.Context, p NameProber, names []string) map[string]Na
 	return out
 }
 
-// ProbeUnless is not written yet.
-func ProbeUnless(_ func(ctx context.Context) (bool, error), p NameProber) NameProber { return p }
+// ProbeUnless stops p while off says so: DNS is then asked through a platform
+// sensor and the platform sends no question of its own. The names stay
+// unknown, as after a resolver error, also when the choice cannot be read.
+func ProbeUnless(off func(ctx context.Context) (bool, error), p NameProber) NameProber {
+	if p == nil || off == nil {
+		return p
+	}
+	return gatedProber{off: off, next: p}
+}
+
+type gatedProber struct {
+	off  func(ctx context.Context) (bool, error)
+	next NameProber
+}
+
+// Probe implements NameProber.
+func (g gatedProber) Probe(ctx context.Context, name string) NameClass {
+	if off, err := g.off(ctx); err != nil || off {
+		return NameUnknown
+	}
+	return g.next.Probe(ctx, name)
+}

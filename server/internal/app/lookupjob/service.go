@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/openctemio/contract/dnsposture"
@@ -38,6 +39,10 @@ const (
 	DefaultPoll = 500 * time.Millisecond
 	// RetryIdle is the Retry-After for a sensor when no job is open.
 	RetryIdle = 5 * time.Second
+	// RetryBusy is the Retry-After while questions are likely to follow:
+	// somebody waits for a place, or a job was answered within busyFor.
+	RetryBusy = time.Second
+	busyFor   = 10 * time.Second
 	// MaxResultBytes bounds a stored answer.
 	MaxResultBytes = 9 << 20
 	// sensorFresh: a sensor seen within this window counts as available.
@@ -102,6 +107,8 @@ type Service struct {
 	repo   lookupjob.Repository
 	logger *logger.Logger
 	line   line
+	// answered is when a job was answered last (unix nanoseconds).
+	answered atomic.Int64
 }
 
 // NewService creates the service.
@@ -278,6 +285,9 @@ func (s *Service) Next(ctx context.Context, sn *sensor.Sensor) (*Next, time.Dura
 		return nil, 0, err
 	}
 	if j == nil {
+		if s.line.waits() || now.Sub(time.Unix(0, s.answered.Load())) < busyFor {
+			return nil, RetryBusy, nil
+		}
 		return nil, RetryIdle, nil
 	}
 	pb, err := json.Marshal(payload{Scanner: j.Tool, Targets: []string{j.Target}, Capability: j.Capability, Input: j.Input})
@@ -348,6 +358,7 @@ func (s *Service) Done(ctx context.Context, sn *sensor.Sensor, jobID string, res
 	if !ok {
 		return lookupjob.ErrClosed
 	}
+	s.answered.Store(s.cfg.Now().UnixNano())
 	return nil
 }
 
@@ -367,6 +378,3 @@ func clip(s string, n int) string {
 	}
 	return s
 }
-
-// RetryBusy is not used yet.
-const RetryBusy = time.Second

@@ -162,7 +162,9 @@ Each pull request ships alone and changes one thing.
 |---|---|---|
 | 1 | The platform's DNS client can ask what the collector asks (DNSSEC flags, DS, DNSKEY, CAA, signatures). Today's rules read collected answers. Still Direct only, no visible change but one: a name server in a private range is never asked, also when the operator opened that range; the asset then says "Not checked" and why, and open exposures stay open | S1, S2, S3, S6 |
 | 2 | Lookup jobs carry DNS posture; signer rule; limit on jobs in flight. The platform keeps the capability from a shared sensor's heartbeat (its manifest and config report are refused, so nothing may depend on them). Not used by anything yet | S4, S5 |
-| 3 | The setting, the waiting state, look-alikes and takeover | S7, S8, S9 |
+| 3a | One switch in front of the DNS checks, look-alikes and the name check after a scan; what happens while nothing can be asked. Always Direct, not used yet | S7, S8, first part |
+| 3b | A takeover match that waits for the next DNS check | S9 |
+| 3c | The setting and what the pages say while waiting. Last, when everything already obeys the switch | S7, S8 |
 | 4 | Facts table, DNSSEC facts and exposures | S10, S13 |
 | 5 | CAA facts | S11, first part |
 | 6 | DKIM facts, rules and selectors | S12 |
@@ -207,7 +209,8 @@ Filled in by each pull request.
 | S3, S6 | `internal/app/easmdns`: `TestNamesAreAskedPerDomain`, `TestCutCollectionConcludesNothing`, `TestNothingAskedNothingDecided`, `TestWildcardRecordIsStillChecked`, `TestEmailAsksRegisteredDomainsOnly` |
 | S4 | `internal/app/lookupjob`: `TestAskTakesTurns`, `TestAskGivesUpItsTurn`; `internal/infra/postgres`: `TestLookupJobRepository_CreateBelow_DB` |
 | S5 | `internal/signer`: `TestSign_LookupRules`; `internal/infra/http/routes`: `TestDNSPosture_HeartbeatToJob_DB`; `internal/app/easmdns`: `TestThroughSensorIsTheSameAsDirect`, `TestThroughSensorChecksTheAnswer`, `TestInternalNamesNeverReachASharedSensor`; `tests/integration`: `TestMigrationLookupJobsDNSPosture` |
-| S7 to S9 | |
+| S7, S8 (first part) | `internal/app/easmdns`: `TestRoutedAsksOnlyTheChosenWay`, `TestNoSensorLeavesNamesDue`, `TestSensorGoesAwayHalfWay`, `TestNoAnswerInTime`, `TestInternalNameHasItsOwnOutcome`; `internal/app/easm`: `TestLookalikesWaitForTheSensor`, `TestCutLookalikeCollectionDecidesNothing`; `internal/app/ingest`: `TestProbeUnless`; `internal/infra/postgres`: `TestEASMDNSRepository_UncheckedIsNoFailure_DB` |
+| S7 to S9 (rest) | |
 | S10, S13 | |
 | S11 | |
 | S12 | |

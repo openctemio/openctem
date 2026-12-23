@@ -39,7 +39,7 @@ func (s ThroughSensor) Collect(ctx context.Context, tenantID shared.ID, in dnspo
 	}
 	raw, err := s.Jobs.Ask(ctx, tenantID, dnsposture.Capability, in.Domain, in)
 	if err != nil {
-		return dnsposture.Output{}, err
+		return dnsposture.Output{}, waiting(err)
 	}
 	out, _, err := dnsposture.Decode(in, raw)
 	if err != nil {
