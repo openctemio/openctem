@@ -239,7 +239,9 @@ func (q *AIWorkQueue) Unmark(ctx context.Context, tenant, finding shared.ID) err
 }
 
 // Marked implements aitriage.Queue. It reads the marks of every organization on
-// purpose: the worker puts each into the queue of its own organization.
+// purpose: the worker puts each into the queue of its own organization. A finding
+// nobody sees, because its asset is out of scope, keeps its mark and takes no
+// room.
 func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.MarkedFinding, err error) {
 	rows, err := q.db.QueryContext(ctx, `
 		WITH room AS (
@@ -251,7 +253,7 @@ func (q *AIWorkQueue) Marked(ctx context.Context, limit int) (out []aitriage.Mar
 			           CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
 			           m.marked_at, m.finding_id) AS n
 			FROM room JOIN ai_triage_marks m ON m.tenant_id = room.tenant_id
-			JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id
+			JOIN findings f ON f.tenant_id = m.tenant_id AND f.id = m.finding_id AND NOT f.asset_out_of_scope
 			WHERE room.free > 0)
 		SELECT ranked.tenant_id::text, ranked.finding_id::text FROM ranked WHERE ranked.n <= ranked.free ORDER BY ranked.n, ranked.tenant_id LIMIT $1`, limit, aitriage.MaxWaitingOrg)
 	if err != nil {

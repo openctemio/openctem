@@ -47,7 +47,8 @@ and when a person knows where their request stands.
   automatic triage covers and that finds no room stays marked, and a later round
   queues it when there is room, highest severity first, then oldest. A mark ends
   only when the finding was analysed or automatic triage no longer covers it (the
-  policy, the finding's state). Administrators see how many are marked.
+  policy, the finding's state). While the finding's asset is out of scope, its mark waits and takes no room
+  from the others. Administrators see how many are marked.
 
 **One finding, one run**
 
@@ -295,5 +296,6 @@ Worker and requests: `internal/app/aitriage`. Store, on a real database:
 | R17, R18, R21 | `TestAIQueue_State`, `TestRequest_PlaceAndCancel`, `TestRequest_OthersOnTheConnection`, `TestAIQueueRoutes_OthersOnTheConnection_DB` |
 | R19 | `TestCollectorReportsTheSnapshot` |
 | R20 | `TestQueueWorker_RightsWhenTheResultIsUsed` |
+| R7 for assets out of scope | `TestAIQueue_MarksOfHiddenFindingsWait` |
 | R7 after a merge of findings | `TestFindingMerge_AITriageMarkFollowsSurvivor` |
 | What a claim, a place in line and the look for work read | `TestAIWorkQueue_NeverReadsTheWholeQueue`, `TestAIWorkQueue_WhatOthersHaveWaiting` |
