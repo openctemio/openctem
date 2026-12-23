@@ -163,7 +163,9 @@ describe('AssetSelectionEditor', () => {
         }}
       />
     )
-    expect(screen.getByText('Business unit: Payments, Unknown, except Owner: An')).toBeInTheDocument()
+    expect(
+      screen.getByText('Business unit: Payments, Unknown, except Owner: An')
+    ).toBeInTheDocument()
     expect(screen.getByTestId('selection-count')).toHaveTextContent('124 assets match')
   })
 

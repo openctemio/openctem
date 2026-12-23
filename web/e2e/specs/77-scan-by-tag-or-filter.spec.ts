@@ -64,7 +64,10 @@ for (const [width, locale] of [
       const scanner = wizard.getByRole('combobox').first()
       if (await scanner.isVisible()) {
         await scanner.click()
-        await page.getByRole('option', { name: /nuclei/i }).first().click()
+        await page
+          .getByRole('option', { name: /nuclei/i })
+          .first()
+          .click()
       }
       await wizard.getByTestId('wizard-next').click()
 

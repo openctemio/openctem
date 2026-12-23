@@ -73,7 +73,7 @@ import {
   saveNewScanDraft,
 } from '../../hooks/use-new-scan-draft'
 import { onlyAwaitingApproval } from '../../lib/scope-wait'
-import { formatDateTime, formatNumber } from '@/lib/app-locale'
+import { formatDateTime } from '@/lib/app-locale'
 
 /** Targets a link opened the form with (`?assets=` / `?group=`, lib/context-link.ts). */
 export interface NewScanContext {
@@ -322,7 +322,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScan
     formData.targets.customTargets.length +
       formData.targets.assetIds.length +
       formData.targets.assetGroupIds.length >
-    0
+      0
   const approvalJSON = useDebounce(
     open && hasTargets ? JSON.stringify(approvalRequestOf(formData)) : '',
     600
@@ -740,13 +740,13 @@ export function NewScanDialog({ open, onOpenChange, onSubmit, context }: NewScan
             open={askLarge !== null}
             onOpenChange={(o) => !o && setAskLarge(null)}
             title={t('scans.selection.large.title', undefined, {
-              count: formatNumber(matches?.matched ?? 0),
+              count: matches?.matched ?? 0,
             })}
             desc={t('scans.selection.large.text', undefined, {
-              count: formatNumber(matches?.matched ?? 0),
+              count: matches?.matched ?? 0,
             })}
             confirmText={t('scans.selection.large.confirm', undefined, {
-              count: formatNumber(matches?.matched ?? 0),
+              count: matches?.matched ?? 0,
             })}
             handleConfirm={() => {
               const opts = askLarge ?? {}

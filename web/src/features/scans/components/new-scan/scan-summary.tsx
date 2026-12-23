@@ -258,8 +258,8 @@ export function summaryLine(
     facts.data.targets.selection && facts.directCount === 0 && groups === 0
       ? t('scans.selection.label')
       : groups > 0
-      ? t('scans.summaryPanel.targetsAndGroups', undefined, { count: facts.directCount, groups })
-      : t('scans.summaryPanel.targetsCount', undefined, { count: facts.directCount })
+        ? t('scans.summaryPanel.targetsAndGroups', undefined, { count: facts.directCount, groups })
+        : t('scans.summaryPanel.targetsCount', undefined, { count: facts.directCount })
   return [
     targets,
     scheduleSummary(facts.data, t),

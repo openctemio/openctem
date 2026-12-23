@@ -100,7 +100,9 @@ export function selectionToDraft(
   if (!doc) return EMPTY_SELECTION_DRAFT
   const filter = doc.filter ?? {}
   const nodes =
-    Object.keys(filter).length === 1 && Array.isArray(filter.all) ? (filter.all as unknown[]) : [filter]
+    Object.keys(filter).length === 1 && Array.isArray(filter.all)
+      ? (filter.all as unknown[])
+      : [filter]
   const draft: SelectionDraft = { include: [], except: [] }
   for (const node of nodes) {
     const read = readLeaf(node)
@@ -139,7 +141,9 @@ export function selectionReadsTags(doc: AssetSelectionDocument | null | undefine
 
 /** Whether text is a domain name a rule takes (`*.` is implied: names below it match). */
 export function isSelectionDomain(value: string): boolean {
-  return /^(?!-)[^\s/@:?#*%\\.]{1,63}(\.[^\s/@:?#*%\\.]{1,63})+$/.test(value) && !/^[\d.]+$/.test(value)
+  return (
+    /^(?!-)[^\s/@:?#*%\\.]{1,63}(\.[^\s/@:?#*%\\.]{1,63})+$/.test(value) && !/^[\d.]+$/.test(value)
+  )
 }
 
 /** Whether text is an address or a range a rule takes. The API checks it again. */

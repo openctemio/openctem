@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatNumber } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
@@ -16,12 +17,10 @@ export function matchedText(
   p: SelectionPreview
 ): string {
   if (p.matched_capped) {
-    return t('assets.selection.matchesOver', undefined, { count: formatNumber(p.matched) })
+    return t('assets.selection.matchesOver', undefined, { count: p.matched })
   }
   if (p.matched === 0) return t('assets.selection.matchesNone')
-  return t(p.matched === 1 ? 'assets.selection.matchesOne' : 'assets.selection.matches', undefined, {
-    count: formatNumber(p.matched),
-  })
+  return t('assets.selection.matches', undefined, { count: p.matched })
 }
 
 /** What a rule matches now: the number, what is left out, and the first names. */
@@ -29,10 +28,14 @@ export function SelectionMatches({ selection }: { selection: AssetSelectionDocum
   const { t } = useTranslation()
   const { preview, pending, error } = useSelectionPreview(selection)
   const [open, setOpen] = useState(false)
+  const id = useId()
   if (!selection) return null
   return (
     <div className="space-y-1.5 rounded-lg border p-3 text-sm" data-testid="selection-matches">
-      <p className={cn('flex items-center gap-2 font-medium', pending && 'opacity-60')} role="status">
+      <p
+        className={cn('flex items-center gap-2 font-medium', pending && 'opacity-60')}
+        role="status"
+      >
         {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         {error
           ? t('assets.selection.previewFailed')
@@ -42,11 +45,14 @@ export function SelectionMatches({ selection }: { selection: AssetSelectionDocum
       </p>
       {preview && !error && (
         <>
-          {preview.over_limit && (
-            <p className="text-xs text-destructive" role="alert">
-              {t('assets.selection.overLimit', undefined, { max: formatNumber(preview.limit) })}
-            </p>
-          )}
+          <FieldError
+            id={`${id}-over-limit`}
+            error={
+              preview.over_limit
+                ? t('assets.selection.overLimit', undefined, { count: preview.limit })
+                : null
+            }
+          />
           {preview.out_of_scope > 0 && (
             <p className="text-xs text-muted-foreground">
               {t('assets.selection.outOfScope', undefined, {
@@ -58,8 +64,7 @@ export function SelectionMatches({ selection }: { selection: AssetSelectionDocum
             <Button
               type="button"
               variant="link"
-              size="sm"
-              className="h-auto p-0"
+              size="inline"
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
             >

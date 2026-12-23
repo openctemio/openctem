@@ -63,9 +63,7 @@ export function RunSelectionFacts({ run }: { run: ScanRun }) {
         <span className="block text-xs text-muted-foreground" data-testid="run-selection-counts">
           {matched === 0
             ? t('scans.selection.runNone')
-            : t(matched === 1 ? 'scans.selection.runOne' : 'scans.selection.runMany', undefined, {
-                count: formatNumber(matched),
-              })}
+            : t('scans.selection.matched', undefined, { count: matched })}
         </span>
         {(s.withheld ?? 0) > 0 && (
           <span className="block text-xs text-muted-foreground">

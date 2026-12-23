@@ -73,7 +73,11 @@ export function AssetSelectionEditor({ value, onChange }: AssetSelectionEditorPr
     setDraft(next)
     onChange(draftToSelection(next))
   }
-  const section = (list: keyof SelectionDraft, title: string, fields: readonly SelectionField[]) => {
+  const section = (
+    list: keyof SelectionDraft,
+    title: string,
+    fields: readonly SelectionField[]
+  ) => {
     const rows = draft[list]
     const left = fields.filter((f) => !rows.some((c) => c.field === f))
     return (
@@ -93,7 +97,7 @@ export function AssetSelectionEditor({ value, onChange }: AssetSelectionEditorPr
                 {t('assets.selection.add')}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent>
               {left.map((f) => (
                 <DropdownMenuItem
                   key={f}
@@ -109,7 +113,12 @@ export function AssetSelectionEditor({ value, onChange }: AssetSelectionEditorPr
           <p className="text-xs text-muted-foreground">{t(`assets.selection.none.${list}`)}</p>
         )}
         {rows.map((c) => (
-          <div key={c.field} className="space-y-1.5" role="group" aria-label={labels.field(c.field)}>
+          <div
+            key={c.field}
+            className="space-y-1.5"
+            role="group"
+            aria-label={labels.field(c.field)}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">{labels.field(c.field)}</span>
               <Button
@@ -193,7 +202,9 @@ function ConditionValues({
       customValue={typed[field]}
       loading={isTag ? tags.isLoading : field === 'technology' && tech.isLoading}
       placeholder={t(typedOnly ? `assets.selection.type.${field}` : 'assets.selection.choose')}
-      searchPlaceholder={t(typedOnly ? `assets.selection.type.${field}` : 'assets.selection.search')}
+      searchPlaceholder={t(
+        typedOnly ? `assets.selection.type.${field}` : 'assets.selection.search'
+      )}
       emptyText={t(typedOnly ? `assets.selection.type.${field}` : 'assets.selection.nothing')}
       unknownLabel={(v) => labels.value(field, v)}
       customLabel={(v) => t('assets.selection.addValue', undefined, { value: v })}

@@ -59,8 +59,8 @@ describe('a scan form with a rule', () => {
     }
     expect(edited(other).asset_selection).toEqual(other)
     const plain = config()
-    expect(
-      formDataToUpdateRequest(scanConfigToFormData(plain), plain, opts)
-    ).not.toHaveProperty('asset_selection')
+    expect(formDataToUpdateRequest(scanConfigToFormData(plain), plain, opts)).not.toHaveProperty(
+      'asset_selection'
+    )
   })
 })

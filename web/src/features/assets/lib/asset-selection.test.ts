@@ -45,7 +45,9 @@ describe('asset selection', () => {
   })
 
   it('keeps one condition flat and reads not_in as an exception', () => {
-    expect(draftToSelection({ include: [{ field: 'ip', values: ['10.0.0.0/8'] }], except: [] })).toEqual({
+    expect(
+      draftToSelection({ include: [{ field: 'ip', values: ['10.0.0.0/8'] }], except: [] })
+    ).toEqual({
       v: 1,
       filter: leaf('ip', ['10.0.0.0/8']),
     })
@@ -78,7 +80,8 @@ describe('asset selection', () => {
   })
 
   it('takes names and ranges, not text', () => {
-    for (const ok of ['example.com', 'a.example.co.uk']) expect(isSelectionDomain(ok), ok).toBe(true)
+    for (const ok of ['example.com', 'a.example.co.uk'])
+      expect(isSelectionDomain(ok), ok).toBe(true)
     for (const bad of ['example', '*.example.com', '10.0.0.1', 'https://a.com', 'a b.com', '']) {
       expect(isSelectionDomain(bad), bad).toBe(false)
     }
