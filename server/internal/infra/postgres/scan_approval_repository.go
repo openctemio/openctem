@@ -476,13 +476,13 @@ func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID 
 		return f, fmt.Errorf("read target asset facts: %w", err)
 	}
 	f.Tags = tags
-	f.MaxCriticality, err = r.maxEffectiveCriticality(ctx, tenantID, ids, crits)
+	err = r.setMaxCriticality(ctx, tenantID, ids, crits, &f)
 	return f, err
 }
 
-// maxEffectiveCriticality is the highest effective criticality of the assets
-// with these ids and own criticalities.
-func (r *ScanApprovalRepository) maxEffectiveCriticality(ctx context.Context, tenantID shared.ID, ids, crits []string) (string, error) {
+// setMaxCriticality sets the highest effective criticality of the assets with
+// these ids and own criticalities.
+func (r *ScanApprovalRepository) setMaxCriticality(ctx context.Context, tenantID shared.ID, ids, crits []string, f *scangov.AssetFacts) error {
 	own := make(map[shared.ID]asset.Criticality, len(ids))
 	for i, s := range ids {
 		id, perr := shared.IDFromString(s)
@@ -493,13 +493,14 @@ func (r *ScanApprovalRepository) maxEffectiveCriticality(ctx context.Context, te
 	}
 	eff, err := NewBusinessContextLookupRepo(r.db.DB).EffectiveCriticalities(ctx, tenantID, own)
 	if err != nil {
-		return "", fmt.Errorf("read target asset effective criticality: %w", err)
+		return fmt.Errorf("read target asset effective criticality: %w", err)
 	}
 	rank := 0
 	for _, c := range eff {
 		rank = max(rank, scangov.CriticalityRank(string(c)))
 	}
-	return [...]string{"none", "low", "medium", "high", "critical"}[min(max(rank, 0), 4)], nil
+	f.MaxCriticality = [...]string{"none", "low", "medium", "high", "critical"}[min(max(rank, 0), 4)]
+	return nil
 }
 
 // SelectedAssetFacts reads what the approval rules ask about the tenant's
@@ -528,7 +529,7 @@ func (r *ScanApprovalRepository) SelectedAssetFacts(ctx context.Context, tenantI
 		return f, fmt.Errorf("read selected asset facts: %w", err)
 	}
 	f.Tags = tags
-	f.MaxCriticality, err = r.maxEffectiveCriticality(ctx, tenantID, ids, crits)
+	err = r.setMaxCriticality(ctx, tenantID, ids, crits, &f)
 	return f, err
 }
 
