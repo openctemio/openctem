@@ -96,6 +96,10 @@ flowchart LR
 
 ## Job creation and chunking
 
+A scheduled run is triggered by any API replica, once per occurrence: replicas
+share the due scans, and an occurrence whose replica dies is taken over by
+another one ([scheduling an occurrence](scan-lifecycle.md#scheduling-an-occurrence)).
+
 Jobs are created when work is triggered, not when a sensor asks:
 
 - **Single-scanner scan** (continuous coverage runs included):
@@ -884,6 +888,7 @@ leave room for it.
 | `failed: the command returned to the queue too many times` | `requeue_count` | A command handed back, unclaimed or re-queued 50 times (a loop no sensor can finish) |
 | `Max dispatch attempts exceeded` | `command_events` attempts; `dispatch_attempts` | Three attempts spent by any mix of lease losses, stalls, overruns, refusals or stops with nothing finished (infrastructure failures name their causes instead) |
 | Sensor refuses jobs with a signature reason | Sensor log `Refusing command`; `refusals` | Key set not trusted, wrong root pinned, expired statement |
+| Scheduled scans start late | `scan_schedule_start_delay_seconds`; `scan_schedule_outcomes_total{outcome="retry"}`; log `failed to trigger scan` | More due scans than the replicas' workers (8 each) start in time, or a scan whose start keeps failing |
 | Slow claims | `command_claim_duration_seconds`, `command_claim_pages_total` | Many runs in progress at once (cost grows with runs, not with pending rows), or many commands waiting for busy hosts |
 
 Useful queries (read-only, tenant-scoped):

@@ -92,11 +92,10 @@ func (s *Service) SetOwnerActivity(o OwnerActivity) { s.ownerActivity = o }
 
 // refuseOwnerlessSchedule stops a scheduled run that would act for nobody:
 // a scan without an owner, or whose owner is no longer an active member, is
-// refused and paused, and the administrators are told once (owner.go). A
-// lookup error refuses (fail closed).
+// refused; triggerAndRecord then records the blocked run and pauses the scan
+// (pauseAfterOwnerRefusal). A lookup error refuses (fail closed).
 func (s *Service) refuseOwnerlessSchedule(ctx context.Context, sc *scan.Scan) error {
 	if sc.CreatedBy == nil || sc.CreatedBy.IsZero() {
-		s.pauseForOwner(ctx, sc, OwnerStateMissing)
 		s.logAudit(ctx, AuditContext{TenantID: sc.TenantID.String()},
 			NewFailureEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String(), ErrScanHasNoOwner).
 				WithResourceName(sc.Name).WithMessage("Scheduled run refused and scan paused: the scan has no owner"))
@@ -112,7 +111,6 @@ func (s *Service) refuseOwnerlessSchedule(ctx context.Context, sc *scan.Scan) er
 	if active {
 		return nil
 	}
-	s.pauseForOwner(ctx, sc, OwnerStateInactive)
 	s.logAudit(ctx, AuditContext{TenantID: sc.TenantID.String()},
 		NewFailureEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String(), ErrScanOwnerInactive).
 			WithResourceName(sc.Name).WithMessage("Scheduled run refused and scan paused: the owner is not an active member"))
@@ -159,6 +157,9 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 		case !input.NoBlockedRun:
 			s.recordBlockedRun(ctx, sc, input, input.TriggerType, err)
 		}
+		// After the blocked run: a pause clears the next run, so a crash
+		// between the two must not leave a paused scan with no record of why.
+		s.pauseAfterOwnerRefusal(ctx, sc, err)
 		s.refreshRunSummary(ctx, sc)
 		return nil, err
 	}

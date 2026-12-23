@@ -46,13 +46,14 @@ func TestScanScheduleOnce_StoredDueAndClaimed_DB(t *testing.T) {
 		t.Fatalf("read back type %s run_at %v next %v tz %s", got.ScheduleType, got.ScheduleRunAt, got.NextRunAt, got.ScheduleTimezone)
 	}
 
+	var claim scan.ScheduleClaim
 	due := func(at time.Time) bool {
 		t.Helper()
-		list, err := repo.ListDueForExecution(ctx, at)
-		if err != nil {
-			t.Fatal(err)
+		c := claimTenant(ctx, t, repo, tenantID, at)
+		if c != nil {
+			claim = *c
 		}
-		return slices.ContainsFunc(list, func(s *scan.Scan) bool { return s.ID == sc.ID })
+		return c != nil
 	}
 	if due(time.Now()) {
 		t.Fatal("due before its time")
@@ -62,9 +63,12 @@ func TestScanScheduleOnce_StoredDueAndClaimed_DB(t *testing.T) {
 	}
 
 	// The scheduler claims it at its time: the occurrence after it is none.
-	won, err := repo.ClaimScheduledRun(ctx, tenantID, sc.ID, runAt, got.OccurrenceAfter(runAt))
+	if !claim.Occurrence.Equal(runAt) {
+		t.Fatalf("claimed %v, want %v", claim.Occurrence, runAt)
+	}
+	won, err := repo.SkipOccurrence(ctx, claim, got.OccurrenceAfter(runAt))
 	if err != nil || !won {
-		t.Fatalf("claim: won %v err %v", won, err)
+		t.Fatalf("settle: won %v err %v", won, err)
 	}
 	if due(runAt.Add(24 * time.Hour)) {
 		t.Fatal("due again after its run")

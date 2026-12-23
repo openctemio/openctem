@@ -2337,6 +2337,7 @@
   "scans.refusal.RETEST_UNAVAILABLE": "Retest unavailable: the tool could not run this check",
   "scans.refusal.SCAN_NOT_TRIGGERABLE": "Scan paused or disabled",
   "scans.refusal.SCAN_WINDOW_NEVER_OPENS": "Scan window never opens",
+  "scans.refusal.SCHEDULED_START_FAILED": "Could not start: internal error",
   "scans.refusal.SENSOR_POLICY_REFUSED": "Refused by the sensors' local policy",
   "scans.refusal.TARGET_SELECTOR_UNAVAILABLE": "Dynamic targets could not be resolved",
   "scans.refusal.TOOL_DISABLED": "Scanner disabled",

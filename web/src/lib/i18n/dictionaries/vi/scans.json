@@ -2337,6 +2337,7 @@
   "scans.refusal.RETEST_UNAVAILABLE": "Không thể kiểm tra lại: công cụ không chạy được phép kiểm tra này",
   "scans.refusal.SCAN_NOT_TRIGGERABLE": "Quét đang tạm dừng hoặc đã tắt",
   "scans.refusal.SCAN_WINDOW_NEVER_OPENS": "Khung giờ quét không bao giờ mở",
+  "scans.refusal.SCHEDULED_START_FAILED": "Không khởi động được: lỗi nội bộ",
   "scans.refusal.SENSOR_POLICY_REFUSED": "Bị từ chối bởi chính sách cục bộ của sensor",
   "scans.refusal.TARGET_SELECTOR_UNAVAILABLE": "Không xác định được các đích động",
   "scans.refusal.TOOL_DISABLED": "Trình quét đã bị tắt",

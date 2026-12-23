@@ -96,10 +96,6 @@ func (m *mockScanRepository) CountScheduledWithoutNextRun(_ context.Context) (in
 	return 0, nil, nil
 }
 
-func (m *mockScanRepository) ListDueForExecution(_ context.Context, _ time.Time) ([]*scan.Scan, error) {
-	return nil, nil
-}
-
 func (m *mockScanRepository) UpdateNextRunAt(_ context.Context, _ shared.ID, _ shared.ID, _ *time.Time) error {
 	return nil
 }
@@ -126,10 +122,6 @@ func (m *mockScanRepository) ListByScanWorkflowID(_ context.Context, _ shared.ID
 
 func (m *mockScanRepository) UpdateStatusByAssetGroupID(_ context.Context, _ shared.ID, _ scan.Status) error {
 	return nil
-}
-
-func (m *mockScanRepository) ClaimScheduledRun(_ context.Context, _ shared.ID, _ shared.ID, _ time.Time, _ *time.Time) (bool, error) {
-	return true, nil
 }
 
 // addScan is a test helper to insert a scan into the mock repository.

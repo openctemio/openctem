@@ -309,7 +309,6 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		repos.Scan,
 		svc.Scan, scan.ScanSchedulerConfig{
 			CheckInterval: time.Minute,
-			BatchSize:     50,
 		}, log,
 	)
 
