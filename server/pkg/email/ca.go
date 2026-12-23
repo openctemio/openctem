@@ -82,6 +82,9 @@ const (
 	ReasonTLSFailed        = "tls_failed"
 	ReasonAuthFailed       = "auth_failed"
 	ReasonAuthRequired     = "auth_required"
+	ReasonAuthNeedsTLS     = "auth_needs_tls"
+	ReasonAuthNotOffered   = "auth_not_offered"
+	ReasonAuthMethod       = "auth_method_unsupported"
 	ReasonSenderRejected   = "sender_rejected"
 	ReasonRelayDenied      = "relay_denied"
 	ReasonHostRejected     = "host_rejected"
@@ -99,6 +102,16 @@ func ClassifySendError(err error) string {
 	}
 	if errors.Is(err, ErrNotConfigured) {
 		return ReasonNotConfigured
+	}
+	if errors.Is(err, ErrSignInNeedsTLS) {
+		return ReasonAuthNeedsTLS
+	}
+	var sm *SignInMethodError
+	if errors.As(err, &sm) {
+		if len(sm.Offered) == 0 {
+			return ReasonAuthNotOffered
+		}
+		return ReasonAuthMethod
 	}
 	var ua x509.UnknownAuthorityError
 	var he x509.HostnameError
