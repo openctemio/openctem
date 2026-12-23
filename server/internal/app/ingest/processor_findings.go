@@ -1473,6 +1473,9 @@ func (p *FindingProcessor) buildFinding(
 
 	// Set basic fields
 	p.setFindingBasicFields(f, ctisFinding)
+	if r := f.Remediation(); r != nil {
+		r.FromRule = adviceFromRule(report, ctisFinding)
+	}
 
 	// Set location and branch info
 	p.setFindingLocationFields(f, ctisFinding, report)

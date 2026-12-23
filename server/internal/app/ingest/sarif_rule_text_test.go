@@ -137,3 +137,24 @@ func TestFillFromRules_OwnTextStays(t *testing.T) {
 	assert.True(t, adviceFromRule(r, &r.Findings[1]))
 	assert.Empty(t, r.Findings[2].Message, "the message of a compliance check is its error")
 }
+
+// One long rule named by very many findings must not turn a small upload into
+// gigabytes of stored text.
+func TestFillFromRules_CopiedTextIsBounded(t *testing.T) {
+	help := strings.Repeat("h", ctis.MaxRuleTextLen)
+	r := &ctis.Report{Rules: []ctis.Rule{{ID: "r1", RuleID: "x", ShortDescription: "short", Help: help}}}
+	n := maxCopiedRuleText/len(help) + 50
+	for range n {
+		r.Findings = append(r.Findings, ctis.Finding{RuleRef: "r1", RuleID: "x", Description: "short"})
+	}
+	fillFromRules(r)
+	copied := 0
+	for i := range r.Findings {
+		if r.Findings[i].Remediation != nil {
+			copied += len(r.Findings[i].Remediation.Recommendation)
+		}
+		require.Equal(t, "short", r.Findings[i].Description)
+	}
+	assert.Positive(t, copied)
+	assert.LessOrEqual(t, copied, maxCopiedRuleText)
+}
