@@ -11,7 +11,7 @@ import { env } from './env'
 function forLog(address: string): string {
   return address
     .slice(0, 200)
-    .replace(/[\r\n]/g, ' ')
+    .replace(/\n|\r/g, '')
     .replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
 }
 
