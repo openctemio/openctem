@@ -82,7 +82,7 @@ export function AssetAccessGrantsSection({ assetId }: { assetId: string }) {
       setAdding(false)
       await mutate()
     } catch (err) {
-      toast.error(getErrorMessage(err, t('assets.grants.grantFailed', 'Failed to grant access')))
+      toast.error(getErrorMessage(err, t('assets.grants.grantFailed', 'Could not grant access')))
     } finally {
       setBusy(false)
     }
@@ -97,7 +97,7 @@ export function AssetAccessGrantsSection({ assetId }: { assetId: string }) {
       setRevokeTarget(null)
       await mutate()
     } catch (err) {
-      toast.error(getErrorMessage(err, t('assets.grants.revokeFailed', 'Failed to revoke access')))
+      toast.error(getErrorMessage(err, t('assets.grants.revokeFailed', 'Could not revoke access')))
     } finally {
       setBusy(false)
     }

@@ -49,8 +49,10 @@ var stepUpCoreRoutes = map[string]string{
 	"POST /api/v1/organization/members/{member_id}/erase":    "irreversibly anonymises a person",
 	"DELETE /api/v1/me/account/":                             "deletes one's own account",
 	// Revealing a stored secret.
-	"POST /api/v1/credentials/{id}/reveal":                       "returns a leaked credential in clear text",
-	"POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal": "returns a stored evidence secret in clear text",
+	"POST /api/v1/credentials/{id}/reveal":                            "returns a leaked credential in clear text",
+	"POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal":      "returns a stored evidence secret in clear text",
+	"POST /api/v1/organization/settings/ai/masking/real-data":         "lets unmasked finding data leave for the organization's AI model",
+	"POST /api/v1/organization/settings/ai/masking/real-data/secrets": "lets secret values leave for the organization's AI model",
 	// Long-lived credentials for the API.
 	"POST /api/v1/api-keys/":                      "mints a personal API key that outlives the session",
 	"POST /api/v1/service-accounts/{id}/api-keys": "mints a service-account API key that outlives the session",

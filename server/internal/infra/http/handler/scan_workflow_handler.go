@@ -337,6 +337,42 @@ type RunResponse struct {
 	// WindowWaits: the targets that had to wait for their scan windows when
 	// the run started, and until when.
 	WindowWaits *RunWindowWaitsResponse `json:"window_waits,omitempty"`
+	// Selection is the rule that chose assets for this run, as it was then.
+	Selection *RunSelectionResponse `json:"selection,omitempty"`
+}
+
+// RunSelectionResponse is what a run did with the scan's rule that chooses
+// assets: numbers only, no asset is named.
+type RunSelectionResponse struct {
+	// Rule is {"v":1,"filter":{...}}, resolved as OwnerID when the run started.
+	Rule    json.RawMessage `json:"rule" swaggertype:"object"`
+	OwnerID string          `json:"owner_id"`
+	// Matched assets were not archived; Archived ones were left out.
+	Matched  int `json:"matched"`
+	Archived int `json:"archived"`
+	// Withheld of the matched ones are outside the data scope of the person
+	// who started the run and were left out.
+	Withheld int `json:"withheld"`
+	// AssetsSHA256 is the SHA-256 of the matched asset ids, sorted, one a line.
+	AssetsSHA256 string `json:"assets_sha256"`
+}
+
+// toRunSelection reads what the trigger records in the run context.
+func toRunSelection(rc map[string]any) *RunSelectionResponse {
+	raw, ok := rc[scansvc.RunContextKeySelection]
+	if !ok || raw == nil {
+		return nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var in scansvc.RunSelection
+	if json.Unmarshal(b, &in) != nil || !json.Valid([]byte(in.Rule)) {
+		return nil
+	}
+	return &RunSelectionResponse{Rule: json.RawMessage(in.Rule), OwnerID: in.OwnerID, Matched: in.Matched,
+		Archived: in.Archived, Withheld: in.Withheld, AssetsSHA256: in.AssetsSHA}
 }
 
 // RunWindowWaitsResponse lists the targets of a run that wait for their
@@ -1780,6 +1816,7 @@ func toRunResponse(r *scanrundom.Run) *RunResponse {
 		}
 		resp.Dispatch = toRunDispatchResponse(r.Context)
 		resp.WindowWaits = toRunWindowWaits(r.Context)
+		resp.Selection = toRunSelection(r.Context)
 		// Names the sensors found no longer resolve: an informational skip
 		// group (a fact about the names, never a failure), next to the
 		// dispatch groups.

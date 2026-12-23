@@ -52,7 +52,7 @@ func (r *FindingRepository) PromoteBranchOnlyByFingerprints(ctx context.Context,
 	if len(fingerprints) == 0 {
 		return nil, nil
 	}
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.db.WriteRows(ctx, `
 		SELECT promote_branch_only_findings($1, ARRAY(
 			SELECT f.id FROM findings f
 			WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2) AND f.branch_only))`,

@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/openctemio/openctem/server/internal/app/adminapproval"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
@@ -167,8 +169,30 @@ func (h *AdminPlatformSettingsHandler) UpdatePrivateDestinations(w http.Response
 	for _, e := range req.Ranges {
 		entries = append(entries, privatedestinations.Entry{CIDR: e.CIDR, Note: e.Note})
 	}
+	// SECURITY: an opened range is reachable by every organization's
+	// connections. When the second approval is on (or cannot be read), one
+	// administrator asks and another approves exactly those ranges. Closing a
+	// range stays one-person. The other administrators are told of every
+	// change either way (the recorder's notice).
+	opens, err := h.PrivateDestinations.CheckUpdate(r.Context(), entries, req.Reason)
+	if err != nil {
+		if !writePrivateRangeError(w, err) {
+			h.writeSettingError(w, "private network destinations", err)
+		}
+		return
+	}
+	var grant *adminapproval.Grant
+	if len(opens) > 0 && h.secondApprovalAsked(r.Context()) {
+		g, ok := requireSecondApprovalWithReason(w, r, h.approvals, actor, admin.ApprovalPrivateNetworksOpen,
+			admin.PrivateNetworksTarget(opens), req.Reason, h.logger)
+		if !ok {
+			return
+		}
+		grant = g
+	}
 	v, err := h.PrivateDestinations.Update(r.Context(), actor, entries, req.Reason, req.Version, middleware.ClientIP(r), r.UserAgent())
 	if err != nil {
+		releaseSecondApproval(r, h.approvals, actor, grant)
 		if writePrivateRangeError(w, err) {
 			return
 		}

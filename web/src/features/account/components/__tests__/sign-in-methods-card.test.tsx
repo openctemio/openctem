@@ -51,7 +51,7 @@ describe('SignInMethodsCard', () => {
       isError: false,
     })
     render(<SignInMethodsCard />)
-    expect(screen.getByText('Connected sign-in methods')).toBeInTheDocument()
+    expect(screen.getByText('Sign-in methods')).toBeInTheDocument()
     expect(screen.getByText('Password')).toBeInTheDocument()
     const google = screen.getByTestId('sign-in-method-google')
     expect(within(google).getByRole('button', { name: 'Unlink Google' })).toBeEnabled()
@@ -73,8 +73,8 @@ describe('SignInMethodsCard', () => {
     await user.click(screen.getByRole('button', { name: 'Link Google' }))
     expect(link).not.toHaveBeenCalled()
     expect(screen.getByText(/Enter the code from your authenticator app/)).toBeInTheDocument()
-    // No recovery codes for a sign-in method change.
-    expect(screen.queryByRole('button', { name: /recovery code/i })).not.toBeInTheDocument()
+    // No backup codes for a sign-in method change.
+    expect(screen.queryByRole('button', { name: /backup code/i })).not.toBeInTheDocument()
     await user.type(screen.getByRole('textbox'), '123456')
     await waitFor(() => expect(link).toHaveBeenCalledWith('google', { totp: '123456' }))
   })

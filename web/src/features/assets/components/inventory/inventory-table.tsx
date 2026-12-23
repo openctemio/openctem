@@ -259,7 +259,7 @@ export function InventoryTable({
         toast.error(
           err instanceof Error
             ? err.message
-            : t('assets.inv.labelAddFailed', 'Failed to add the label')
+            : t('assets.inv.labelAddFailed', 'Could not add the label')
         )
         throw err
       }
@@ -940,7 +940,7 @@ export function InventoryTable({
                   toast.error(
                     err instanceof Error
                       ? err.message
-                      : t('assets.inv.tagsUpdateFailed', 'Failed to update tags')
+                      : t('assets.inv.tagsUpdateFailed', 'Could not update tags')
                   )
                   throw err
                 }

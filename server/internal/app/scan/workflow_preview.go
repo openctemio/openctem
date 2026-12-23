@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	tooldom "github.com/openctemio/openctem/server/internal/app/tool"
@@ -37,6 +38,7 @@ type WorkflowPreviewInput struct {
 	ScanWorkflowID string
 	Targets        []string
 	AssetGroupIDs  []string
+	AssetSelection json.RawMessage // a rule that chooses assets, as on a scan
 	ScanZoneID     string
 	// Depth is the scan's depth ("" = standard): the preview shows which
 	// steps it skips and the params each step runs with.
@@ -110,14 +112,19 @@ func (s *Service) PreviewWorkflow(ctx context.Context, in WorkflowPreviewInput) 
 		return nil, shared.ErrNotFound
 	}
 
+	selection, _, err := ParseAssetSelection(in.AssetSelection)
+	if err != nil {
+		return nil, err
+	}
 	targets, err := s.PreviewZoneRouting(ctx, ZoneRoutingPreviewInput{
-		TenantID:      in.TenantID,
-		UserID:        in.UserID,
-		Targets:       in.Targets,
-		AssetGroupIDs: in.AssetGroupIDs,
-		ScanType:      "workflow",
-		ScanZoneID:    in.ScanZoneID,
-		Tier:          new(workflowTier(tpl.Steps)),
+		TenantID:       in.TenantID,
+		UserID:         in.UserID,
+		Targets:        in.Targets,
+		AssetGroupIDs:  in.AssetGroupIDs,
+		AssetSelection: selection,
+		ScanType:       "workflow",
+		ScanZoneID:     in.ScanZoneID,
+		Tier:           new(workflowTier(tpl.Steps)),
 	})
 	if err != nil {
 		return nil, err

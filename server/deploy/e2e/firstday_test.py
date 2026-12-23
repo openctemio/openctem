@@ -122,6 +122,12 @@ class Run(unittest.TestCase):
         self.assertEqual(len(reasons), 5)
         self.assertEqual(unexpected, [])
 
+    def test_step_seconds(self):
+        self.assertEqual(firstday.step_seconds(
+            {"started_at": "2026-01-02T10:00:00.5Z", "completed_at": "2026-01-02T10:00:42.5Z"}), 42)
+        self.assertIsNone(firstday.step_seconds({"status": "skipped"}))
+        self.assertIsNone(firstday.step_seconds({"started_at": None, "completed_at": None}))
+
     def test_other_reasons_fail(self):
         import copy
         cases = {
