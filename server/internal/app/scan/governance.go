@@ -199,9 +199,13 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 // addSelectionFacts adds the assets a rule matched to the facts, without the
 // ones the scan also names (lower case): those are counted and read already.
 func (s *Service) addSelectionFacts(ctx context.Context, tenantID shared.ID, selected []groupScanMember, names []string, facts *scangov.Facts) error {
+	named := make(map[string]bool, len(names))
+	for _, n := range names {
+		named[n] = true
+	}
 	ids := make([]shared.ID, 0, len(selected))
 	for _, m := range selected {
-		if !slices.Contains(names, strings.ToLower(m.Name)) {
+		if !named[strings.ToLower(m.Name)] {
 			ids = append(ids, m.ID)
 		}
 	}

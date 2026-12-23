@@ -31,7 +31,8 @@ is solved when a person writes the rule in the form, sees how many assets match,
 - **R5.** It is resolved as the scan's owner, in the data scope the owner has at that moment, whoever starts the run. When a
   person starts it, their own data scope also applies: a match outside it is left out and counted, without its name.
 - **R6.** A match is dispatched by asset id through the existing target gate, like a group member: exclusions, ownership,
-  data scope, private ranges, intensity ceiling, zones and scanner type. The rule authorizes nothing.
+  data scope, private ranges, intensity ceiling, zones and scanner type. The rule authorizes nothing. Like the members
+  of a group, its matches never go to shared sensors.
 - **R7.** An asset that is archived, excluded or marked not the organization's own is never scanned. This is decided from the
   scope entries and exclusions themselves, not from a stored "out of scope" flag. The run says how many were left out and
   why.
