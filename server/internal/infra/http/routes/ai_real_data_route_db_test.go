@@ -5,10 +5,19 @@ package routes
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -22,6 +31,26 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
+
+// testAuthority is the certificate of an authority as a JSON string.
+func testAuthority(t *testing.T) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Example Root"}, NotBefore: time.Now().Add(-time.Hour),
+		NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := json.Marshal(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(text)
+}
 
 func newRealDataRouteHarness(t *testing.T) *authzPolicyHarness {
 	t.Helper()
@@ -115,12 +144,13 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		has("both on", h.expect(admin, http.MethodPost, secrets, confirm(url), http.StatusOK), true, true)
 	}
 	for name, steps := range map[string][2]string{
-		"address":  {`{"base_url":"` + other + `"}`, `{"base_url":"` + url + `"}`},
-		"source":   {`{"source":"platform"}`, `{"source":"own"}`},
-		"provider": {`{"provider":"claude","api_key":"sk-` + strings.ReplaceAll(uuid.NewString(), "-", "") + `"}`, `{"provider":"openai_compatible","base_url":"` + url + `","api_key":""}`},
-		"sign-in":  {`{"sign_in":"api-key"}`, `{"sign_in":""}`},
-		"model":    {`{"model":"local-2"}`, `{"model":"local"}`},
-		"headers":  {`{"headers":{"X-Route":"value-never-shown"}}`, `{"headers":{}}`},
+		"address":   {`{"base_url":"` + other + `"}`, `{"base_url":"` + url + `"}`},
+		"source":    {`{"source":"platform"}`, `{"source":"own"}`},
+		"provider":  {`{"provider":"claude","api_key":"sk-` + strings.ReplaceAll(uuid.NewString(), "-", "") + `"}`, `{"provider":"openai_compatible","base_url":"` + url + `","api_key":""}`},
+		"sign-in":   {`{"sign_in":"api-key"}`, `{"sign_in":""}`},
+		"model":     {`{"model":"local-2"}`, `{"model":"local"}`},
+		"authority": {`{"ca_pem":` + testAuthority(t) + `}`, `{"ca_pem":""}`},
+		"headers":   {`{"headers":{"X-Route":"value-never-shown"}}`, `{"headers":{}}`},
 	} {
 		allowBoth()
 		mover = h.member(org, "admin") // saves of an address are limited for each person
@@ -135,8 +165,8 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		AND metadata->>'real_data_ended' = 'true'`, org).Scan(&ended); err != nil {
 		t.Fatal(err)
 	}
-	if ended != 6 {
-		t.Errorf("%d changes say that they ended the permission, want 6", ended)
+	if ended != 7 {
+		t.Errorf("%d changes say that they ended the permission, want 7", ended)
 	}
 	var shown int
 	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs a WHERE tenant_id = $1 AND a::text LIKE '%value-never-shown%'`,

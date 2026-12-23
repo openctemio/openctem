@@ -253,6 +253,7 @@ describe('Platform AI provider', () => {
   it.each([
     ['missing_v1', /has no \/v1/],
     ['certificate', /Certificate authority, under Advanced/],
+    ['connection_refused', /Check the port/],
     ['blocked_address', /turn on Allow private addresses/],
     ['something_newer', /said by the server/],
   ])('a failed test says what to do: %s', async (problem, text) => {

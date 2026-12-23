@@ -288,6 +288,30 @@ describe('AI source', () => {
     )
   })
 
+  it('takes the authority of a private certificate, with the key again, and shows the saved one', async () => {
+    const saved = {
+      ...gateway,
+      key: { set: true, last4: '6789' },
+      ca_pem: 'OLD',
+      authorities: [
+        { name: 'CN=Example Root', expires_on: '2031-05-04', expired: false },
+        { name: 'CN=Old Root', expires_on: '2020-05-04', expired: true },
+      ],
+    }
+    update.mockResolvedValue(saved)
+    render(<AISourceCard settings={saved} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    expect(screen.getByText(/CN=Example Root, valid until/)).toBeInTheDocument()
+    expect(screen.getByText(/CN=Old Root, expired on/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Certificate authority'), 'NEW')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ ca_pem: 'OLDNEW' }))
+    )
+  })
+
   it('a passed test still says what the server does not do', async () => {
     testProvider.mockResolvedValue({
       ok: true,

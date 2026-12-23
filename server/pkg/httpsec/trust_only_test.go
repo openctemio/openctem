@@ -21,7 +21,7 @@ func TestTrustOnly(t *testing.T) {
 	t.Cleanup(srv.Close)
 	fp, _ := tunnelProxy(t, srv.Listener.Addr().String())
 	defaultDialer = guardedDialer{
-		resolver: &tableResolver{answers: map[string][]string{"example.com": {"203.0.113.70"}}},
+		resolver: &tableResolver{answers: map[string][]string{"example.com": {"203.0.113.70"}, "gw.example.net": {"203.0.113.70"}}},
 		dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			to := srv.Listener.Addr().String()
 			if addr == "10.1.2.3:3128" {
@@ -42,8 +42,14 @@ func TestTrustOnly(t *testing.T) {
 				"its own authority":  {[]ClientOption{ForClass(ClassAI), TrustOnly(own)}, true},
 				"another authority":  {[]ClientOption{ForClass(ClassAI), TrustOnly(other)}, false},
 				"another connection": {[]ClientOption{ForClass(ClassAI)}, false},
+				// The authority is trusted, the name is still checked.
+				"another name": {[]ClientOption{ForClass(ClassAI), TrustOnly(own)}, false},
 			} {
-				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://example.com/", nil)
+				host := "example.com"
+				if who == "another name" {
+					host = "gw.example.net"
+				}
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+host+"/", nil)
 				if err != nil {
 					t.Fatal(err)
 				}

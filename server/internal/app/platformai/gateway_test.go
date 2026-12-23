@@ -58,7 +58,8 @@ func TestGateway_StoredAndUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SignIn != "api-key" || got.PerMinute != 120 || got.TenantPerMinute != 30 || got.AnswerSeconds != 360 || got.CAPEM != strings.TrimSpace(ca) || !got.KeySet {
+	if got.SignIn != "api-key" || got.PerMinute != 120 || got.TenantPerMinute != 30 || got.AnswerSeconds != 360 || got.CAPEM != strings.TrimSpace(ca) || !got.KeySet ||
+		len(got.Authorities) != 1 || !strings.Contains(got.Authorities[0].Name, "Example CA") || got.Authorities[0].Expired {
 		t.Fatalf("got %+v", got)
 	}
 	c, ok := svc.PlatformConnection(ctx)
