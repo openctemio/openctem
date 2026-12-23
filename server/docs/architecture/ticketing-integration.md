@@ -857,8 +857,10 @@ Deleting a ticketing integration would delete its issue links with it (the
 status and tracker assignee. So `DELETE /api/v1/integrations/{id}` answers
 **409 `INTEGRATION_HAS_TICKET_LINKS`** while the integration owns any link, in
 any state (an unlinked or deleted link is history too); `details.ticket_links`
-holds the count. The check and the delete are one statement
-(`IntegrationRepository.Delete`), so a link made meanwhile cannot slip past.
+holds the count. `IntegrationRepository.Delete` locks the integration row
+(`FOR UPDATE`), counts the links and deletes in one transaction; a link being
+written takes a key-share lock on that row through its foreign key, so it
+waits and is counted, never removed by the cascade.
 An integration with no links is deleted as before.
 
 The way out is **"Disconnect and keep history"**:
