@@ -141,7 +141,7 @@ export function SecretStoreSection() {
       setSelectedCredential(null)
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('scans.credentials.deleteFailed', 'Failed to delete credential'))
+        getErrorMessage(err, t('scans.credentials.deleteFailed', 'Could not delete credential'))
       )
     }
   }, [selectedCredential, deleteCredential, t])

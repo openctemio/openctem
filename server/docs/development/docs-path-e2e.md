@@ -29,7 +29,10 @@ command, a first scan. A release whose documented first day fails is not publish
    reads the fingerprint the host prints, picks it among the three the console shows, and approves
    with the owner's authenticator code (step-up), the host's network as "Networks it scans", and
    trust at approval when the console offers it (otherwise Trust afterwards).
-5. **First scan**: the Web workflow against a one-page HTTP server on host B, run now.
+5. **First scan**: the Web workflow against a one-page HTTP server on host B, run now. Its
+   vulnerability templates are limited to one tag, so the scan takes minutes less; the
+   nightly run (`E2E_FULL_TEMPLATES=1`) scans with the whole library. The report has the seconds of
+   each step.
 6. **The recovery kit** (`server/deploy/e2e/recovery.sh`): the installer wrote it
    (`--recovery-kit-out`). The drill passes; then `.env`, `backup-secrets/` and every volume but
    the database are deleted on host A and restored from the kit as

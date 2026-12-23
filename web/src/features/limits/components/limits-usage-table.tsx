@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/table'
 import { useTranslation } from '@/context/i18n-provider'
 import {
-  formatLimit,
+  limitText,
   isLimitKey,
   LIMIT_KEY_LABEL,
   usagePercent,
@@ -59,7 +59,6 @@ export function LimitsUsageTable<R extends LimitUsageRow>({
 }: LimitsUsageTableProps<R>) {
   const { t } = useTranslation()
   const keyLabel = useLimitKeyLabel()
-  const unlimited = t('limits.unlimited', 'Unlimited')
   const notCounted = t('limits.notCounted', 'Counted while a limit is set')
 
   return (
@@ -76,7 +75,7 @@ export function LimitsUsageTable<R extends LimitUsageRow>({
         <TableBody>
           {rows.map((row) => {
             const used = row.used ?? 0
-            const pct = usagePercent(used, row.limit)
+            const pct = usagePercent(used, row.limit, row.key)
             return (
               <TableRow key={row.key} data-over-limit={row.over_limit ? 'true' : undefined}>
                 <TableCell className="font-medium">
@@ -101,14 +100,14 @@ export function LimitsUsageTable<R extends LimitUsageRow>({
                       <Progress
                         value={pct}
                         className="h-1.5 max-w-40"
-                        aria-label={`${keyLabel(row.key)}: ${used} / ${row.limit}`}
+                        aria-label={`${keyLabel(row.key)}: ${used} / ${limitText(row.key, row.limit, t)}`}
                       />
                     )}
                   </div>
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-col gap-0.5">
-                    <span className="tabular-nums">{formatLimit(row.limit, unlimited)}</span>
+                    <span className="tabular-nums">{limitText(row.key, row.limit, t)}</span>
                     {limitNote?.(row)}
                   </div>
                 </TableCell>

@@ -775,6 +775,7 @@ removed when the list changes.
 | Cancel and decline | the row is kept as revoked (`revoked_at`): the token, the pending list and resend stop working; purged after 30 days. Removing a member revokes their pending invitations the same way |
 | Daily invitation limit | counts every invitation created in the last 24 hours, revoked ones included |
 | Per inviter | at most 50 invitations an hour (429 `INVITATIONS_RATE_LIMITED`) |
+| Per organization | at most 500 open invitations, whoever sent them, or the organization's `open_invitations` limit set in the console (409 `INVITATIONS_TOO_MANY_OPEN` with the counts); accepted, expired and revoked ones do not count |
 | Seats | checked when the invitation is created (members plus pending invitations) and again at acceptance |
 | Pending list | shows `member_kind` (internal or external at creation), `privileged` (two-factor will be required), the end of access, the last send and the resend count |
 | Acceptance | re-classifies the invitee and re-authorizes the invitation as the inviter (RFC-095 §3.2); both acceptance paths run the same code |

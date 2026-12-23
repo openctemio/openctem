@@ -22,6 +22,17 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
   `attackPathRelationshipTypes` are walked, source to target.
 - Edges whose source or target is not a live node (deleted asset) are skipped.
 
+## Figures
+
+- `has_relationship_data` is true when at least one relationship that paths
+  follow joins two live assets. A protection link or a link to a deleted asset
+  does not count. Targets directly on the internet exist without it.
+- Exposure chains: `entry_points` is the number of different assets the reader's
+  chains start at, by the same rule for every reader. An internet-facing asset
+  that leads to no target is not counted.
+- Attack-path scores: the field of the same name counts every internet-facing
+  asset the reader may see, whether or not it leads anywhere.
+
 ## Security controls
 
 `protected_by` and `monitors` are not walked; they mark an asset as protected.
@@ -169,9 +180,11 @@ today.
 - The side cards sit beside the canvas from 1536 px; below that they go under
   it, so a three-step route is drawn at full size at 1440 px.
 - `/exposure-chains` lists the shortest chain per dangerous asset; each chain
-  links to the attack-path view of its target.
-- A failed read shows an error state with Retry; "No relationship data yet",
-  "No path reaches a dangerous asset" and "No path from the internet reaches
+  links to the attack-path view of its target. Without relationships it lists
+  the targets directly on the internet, with a note that longer paths cannot be
+  found yet.
+- A failed read shows an error state with Retry; "No relationship data yet"
+  (no relationship and no target directly on the internet), "No path reaches a dangerous asset" and "No path from the internet reaches
   this asset" appear only when the read succeeded.
 - A hidden step (see Data scope) renders as a dashed "Outside your access"
   node without a link or weight, and the route's likelihood reads "Withheld".

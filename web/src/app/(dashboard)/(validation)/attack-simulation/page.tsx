@@ -99,7 +99,7 @@ export default function AttackSimulationPage() {
         )
         mutate()
       } catch {
-        toast.error(t('validation.simulation.runFailed', 'Failed to run simulation'))
+        toast.error(t('validation.simulation.runFailed', 'Could not run simulation'))
       }
     },
     [runSimulation, mutate, t]
