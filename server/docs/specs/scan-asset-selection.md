@@ -185,7 +185,7 @@ is solved when a person writes the rule in the form, sees how many assets match,
   Environment, Owner, Business unit, Technology, Domain, Address range. It is a tab of the same sheet the other sources open in.
 - Text: "124 assets match", "6 out of scope, left out", "See list", "Checked again at every run", "No assets match now". When
   a rule reads a tag: "Imports can add assets to this selection". An empty rule: "Matched nothing since (date)". When
-  the editor is not the owner: "Runs use what (owner's name) can see".
+  the editor is not the owner: "Only assets that (owner's name) may see are scanned".
 - The target list shows the rule as one entry. The scan page shows the rule; the run page shows rule and numbers.
 - API: `asset_selection` on `POST /scans` and `PUT /scans/{id}` (omitted: unchanged, `null`: removed), on `GET /scans/{id}`,
   export and import, `POST /scans/workflow-preview` and `POST /scans/approval-preview`; `selection` on `GET /scan-runs/{id}`;

@@ -671,13 +671,7 @@ export function TargetsStep({
       <Sheet open={pickerOpen} onOpenChange={setPickerOpen}>
         <SheetContent side="right" className="sm:max-w-lg">
           <SheetHeader>
-            <SheetTitle>
-              {t(
-                canReadScope
-                  ? 'scans.targetsStep.pickerTitleScope'
-                  : 'scans.targetsStep.pickerTitle'
-              )}
-            </SheetTitle>
+            <SheetTitle>{t('scans.targetsStep.pickerTitle')}</SheetTitle>
             <SheetDescription>
               {t(
                 canReadScope

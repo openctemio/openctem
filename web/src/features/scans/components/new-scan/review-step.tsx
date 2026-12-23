@@ -185,6 +185,8 @@ export function ReviewStep({
   const results = review.scope.results ?? []
   const allowed = results.filter((r) => r.allowed).length
   const refused = review.refused
+  // The rule is the only target: its assets are known when the scan runs.
+  const ruleOnly = !!tgt.selection && review.targets.length === 0 && tgt.assetGroupIds.length === 0
 
   const removeTargets = (list: string[]) => {
     const bad = new Set(list.map((r) => r.toLowerCase()))
@@ -380,13 +382,14 @@ export function ReviewStep({
         </section>
       )}
 
-      {canReadZones && (
+      {canReadZones && (!ruleOnly || zones.length > 0) && (
         <div className="rounded-lg border">
           <ScanRoutingSection
             zones={zones}
             value={data.scanZoneId}
             onChange={(scanZoneId) => onChange({ scanZoneId })}
             request={zoneRequest}
+            foundAtRun={ruleOnly}
             removable={(target) => typedSet.has(target.toLowerCase())}
             refusalsListed={refused.length > 0}
             onRemove={(targets) => {

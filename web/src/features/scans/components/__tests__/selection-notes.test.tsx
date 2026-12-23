@@ -34,7 +34,9 @@ describe('scan selection notes', () => {
         config={{ asset_selection: rule, created_by_name: 'An' } as unknown as ScanConfig}
       />
     )
-    expect(screen.getByTestId('scan-selection')).toHaveTextContent('Runs use what An can see')
+    expect(screen.getByTestId('scan-selection')).toHaveTextContent(
+      'Only assets that An may see are scanned'
+    )
   })
 
   it('shows what a run did with the rule in numbers', () => {

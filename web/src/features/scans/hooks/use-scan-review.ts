@@ -150,8 +150,11 @@ export function useScanReview(
         )
       )
     }
-    if (form.targets.assetGroupIds.length > 0 || form.targets.selection) {
+    if (form.targets.assetGroupIds.length > 0) {
       warnings.push(t('scans.review.groupsResolved'))
+    }
+    if (form.targets.selection) {
+      warnings.push(t('scans.targetsStep.ruleAtRun'))
     }
     if (scope.error) {
       warnings.push(t('scans.scope.unavailable'))

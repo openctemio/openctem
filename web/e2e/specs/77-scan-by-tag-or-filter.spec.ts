@@ -18,6 +18,9 @@ const TEXT = {
     match: /\d+ assets? match/,
     everyRun: 'Checked again at every run',
     done: /^done$/i,
+    ruleAtRun: 'Each run checks the scope of the assets it finds.',
+    addTargets: 'Add targets to see',
+    groupMembers: 'Asset group members',
   },
   vi: {
     newScan: /lượt quét mới|quét mới|tạo lượt quét/i,
@@ -27,6 +30,9 @@ const TEXT = {
     match: /\d+ tài sản khớp/,
     everyRun: 'Kiểm tra lại ở mỗi lần chạy',
     done: /^(xong|đóng)$/i,
+    ruleAtRun: 'Mỗi lần chạy kiểm tra phạm vi của các tài sản tìm thấy.',
+    addTargets: 'Thêm mục tiêu để xem',
+    groupMembers: 'Thành viên của nhóm tài sản',
   },
 }
 
@@ -96,6 +102,10 @@ for (const [width, locale] of [
 
       for (let i = 0; i < 3; i++) await wizard.getByTestId('wizard-next').click()
       await expect(wizard.getByTestId('review-rule')).toContainText('e2e')
+      // A rule is a target: nothing here asks for targets or speaks of groups.
+      await expect(wizard).toContainText(t.ruleAtRun)
+      await expect(wizard).not.toContainText(t.addTargets)
+      await expect(wizard).not.toContainText(t.groupMembers)
       await noSidewaysScroll(page)
       await shot(page, info, `${locale}-4-review`)
 
