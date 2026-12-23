@@ -346,10 +346,10 @@ func TestEASMDNSRepository_PrivateNameServerReason_DB(t *testing.T) {
 		return state, reason, outcome, lastErr
 	}
 	now := time.Now().UTC()
-	if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, easmdns.OutcomePrivateServer, "ns1.example.com (10.0.0.2)", now); err != nil {
+	if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, easmdns.OutcomePrivateServer, "ns1.example.com", now); err != nil {
 		t.Fatal(err)
 	}
-	if state, reason, outcome, lastErr := read(); state != "failed" || reason != "private_name_server" || !coverage.IsPlatformSide(outcome) || lastErr != "ns1.example.com (10.0.0.2)" {
+	if state, reason, outcome, lastErr := read(); state != "failed" || reason != "private_name_server" || !coverage.IsPlatformSide(outcome) || lastErr != "ns1.example.com" {
 		t.Fatalf("%s %s %s %s", state, reason, outcome, lastErr)
 	}
 	if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, easmdns.OutcomeOK, "", now.Add(time.Hour)); err != nil {
