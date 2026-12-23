@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
@@ -33,6 +34,9 @@ type FindingRepository struct {
 	// afterEnrichLoad, when set (tests only), runs before each enrichment
 	// attempt locks and reads its rows, to stand in for a concurrent writer.
 	afterEnrichLoad func(attempt int)
+	// storedSinceStats counts new findings since the statistics were last
+	// looked at (growing_stats.go).
+	storedSinceStats atomic.Int64
 }
 
 // NewFindingRepository creates a new FindingRepository.
@@ -574,6 +578,9 @@ func (r *FindingRepository) CreateBatchWithResult(ctx context.Context, findings 
 		}
 	}
 
+	if r.dueForGrowingStats(result.Created) {
+		r.refreshGrowingStats(ctx)
+	}
 	return result, nil
 }
 

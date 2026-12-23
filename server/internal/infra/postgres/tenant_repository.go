@@ -1310,6 +1310,8 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 			COUNT(*) FILTER (WHERE effective_role = 'admin' AND status <> 'offboarded')  AS admins,
 			COUNT(*) FILTER (WHERE (effective_role = 'member' OR effective_role IS NULL) AND status <> 'offboarded') AS members_cnt,
 			COUNT(*) FILTER (WHERE effective_role = 'viewer' AND status <> 'offboarded') AS viewers,
+			COUNT(*) FILTER (WHERE effective_role = 'fixer' AND status <> 'offboarded') AS fixers,
+			COUNT(*) FILTER (WHERE effective_role = 'fix_lead' AND status <> 'offboarded') AS fix_leads,
 			(
 				SELECT COUNT(*)
 				FROM tenant_invitations
@@ -1321,11 +1323,12 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 	var (
 		total, active, suspended, offboarded  int
 		owners, admins, membersCount, viewers int
+		fixers, fixLeads                      int
 		pendingInvites                        int
 	)
 	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(
 		&total, &active, &suspended, &offboarded,
-		&owners, &admins, &membersCount, &viewers,
+		&owners, &admins, &membersCount, &viewers, &fixers, &fixLeads,
 		&pendingInvites,
 	)
 	if err != nil {
@@ -1339,10 +1342,12 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 		OffboardedMembers: offboarded,
 		PendingInvites:    pendingInvites,
 		RoleCounts: map[string]int{
-			"owner":  owners,
-			"admin":  admins,
-			"member": membersCount,
-			"viewer": viewers,
+			tenant.RoleOwner.String():   owners,
+			tenant.RoleAdmin.String():   admins,
+			tenant.RoleMember.String():  membersCount,
+			tenant.RoleViewer.String():  viewers,
+			tenant.RoleFixer.String():   fixers,
+			tenant.RoleFixLead.String(): fixLeads,
 		},
 	}, nil
 }

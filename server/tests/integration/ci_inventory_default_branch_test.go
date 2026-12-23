@@ -31,15 +31,11 @@ func TestCIInventoryFollowsDefaultBranch(t *testing.T) {
 		writes               bool
 		// adds: packages are added, none is removed.
 		adds bool
-		// refused: the upload is not applied at all (a tag run names no
-		// branch, which the report format needs); it must still change
-		// nothing.
-		refused bool
 	}{
 		{name: "pull request", claims: map[string]any{"ref": "refs/pull/5/merge", "head_ref": "x", "base_ref": "main", "event_name": "pull_request"}},
 		{name: "pull request from a branch called main", claims: map[string]any{"ref": "refs/pull/6/merge", "head_ref": "main", "base_ref": "main", "event_name": "pull_request"}},
 		{name: "fork event", claims: map[string]any{"ref": "refs/heads/main", "event_name": "pull_request_target"}},
-		{name: "tag", claims: map[string]any{"ref": "refs/tags/v2.1.0", "ref_type": "tag", "event_name": "push"}, refused: true},
+		{name: "tag", claims: map[string]any{"ref": "refs/tags/v2.1.0", "ref_type": "tag", "event_name": "push"}},
 		{name: "feature branch", claims: push("refs/heads/feature/x")},
 		{name: "protected release branch", claims: push("refs/heads/release/1.x"), protect: "release/1.x"},
 		{name: "nothing known, push to master", claims: push("refs/heads/master"), noDefault: true, adds: true},
@@ -47,7 +43,7 @@ func TestCIInventoryFollowsDefaultBranch(t *testing.T) {
 		{name: "only the connection's guess, scheduled run on master", claims: map[string]any{"ref": "refs/heads/master", "event_name": "schedule"}, guessOnly: true, adds: true},
 		{name: "only the connection's guess, pull request", claims: map[string]any{"ref": "refs/pull/7/merge", "head_ref": "master", "base_ref": "master", "event_name": "pull_request"}, guessOnly: true},
 		{name: "only the connection's guess, fork event", claims: map[string]any{"ref": "refs/heads/master", "event_name": "pull_request_target"}, guessOnly: true},
-		{name: "only the connection's guess, tag", claims: map[string]any{"ref": "refs/tags/v2", "ref_type": "tag", "event_name": "push"}, guessOnly: true, refused: true},
+		{name: "only the connection's guess, tag", claims: map[string]any{"ref": "refs/tags/v2", "ref_type": "tag", "event_name": "push"}, guessOnly: true},
 		{name: "push to main", claims: push("refs/heads/main"), writes: true},
 		{name: "scheduled run on main", claims: map[string]any{"ref": "refs/heads/main", "event_name": "schedule"}, writes: true},
 	}
@@ -156,13 +152,9 @@ func TestCIInventoryFollowsDefaultBranch(t *testing.T) {
 					require.Equal(t, "new", got[0].Status, "the finding closed; package list %v", versions(tn))
 					require.Zero(t, pending)
 					require.Equal(t, []string{affected}, versions(tn))
-					if sc.refused {
-						require.Equal(t, "failed", out["status"])
-					} else {
-						require.EqualValues(t, 1, out["packages_kept_on_run"], "%v", out)
-						require.Equal(t, []any{e.purl(fixed)}, out["kept_packages"])
-						require.NotEmpty(t, out["packages_note"])
-					}
+					require.EqualValues(t, 1, out["packages_kept_on_run"], "%v", out)
+					require.Equal(t, []any{e.purl(fixed)}, out["kept_packages"])
+					require.NotEmpty(t, out["packages_note"])
 				}
 				// The other organization's repository of the same name is untouched.
 				require.Equal(t, []string{affected}, versions(other))
