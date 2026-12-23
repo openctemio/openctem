@@ -203,7 +203,7 @@ is every exposure of the organization with the asset it is on, one table:
 All three need `findings:read` and `findings:exposures:read` (the gate of
 `GET /exposures`) and the attack surface module. The web console opens on the
 open exposures (active and in progress) of monitored assets and of assets that
-only must not be scanned; the filters can
+only must not be scanned ("Monitored or do not scan"); the filters can
 widen to every state and every asset. Writes are the typed exposure commands
 (`start-progress`, `resolve`, `accept`, `false-positive`, `reactivate`,
 `PATCH /severity`), so the four-eyes rule and the audit log apply unchanged; the

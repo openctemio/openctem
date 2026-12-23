@@ -49,6 +49,11 @@ export const DEFAULT_MONITORING_PARAM = 'watched'
 const WATCHED: readonly MonitoringState[] = ['monitored', 'out_of_scope']
 const HIDDEN: readonly MonitoringState[] = ['irrelevant', 'inactive']
 
+/** The filter asks for hidden assets by their state, so nothing is left out. */
+export function asksForHiddenAssets(f: ExposureItemFilters): boolean {
+  return f.monitoring === 'out_of_scope' || HIDDEN.some((s) => s === f.monitoring)
+}
+
 /** One row of GET /attack-surface/exposures. */
 export interface ExposureItemRow extends ExposureEvent {
   /** The asset the exposure is on (absent for an exposure without one). */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MONITORING_PARAM,
+  asksForHiddenAssets,
   exposureItemParams,
   exposureItemStatsUrl,
   filtersFromParams,
@@ -38,5 +39,24 @@ describe('exposures of assets out of scope', () => {
     const shown = exposureItemParams({ ...f, outOfScope: 'only' })
     expect(shown.get('asset_monitoring_state')).toBe('monitored,out_of_scope,irrelevant,inactive')
     expect(shown.get('out_of_scope')).toBe('only')
+  })
+
+  it('keeps the meaning of a saved link that names a monitoring state', () => {
+    for (const state of ['monitored', 'out_of_scope', 'irrelevant', 'inactive', 'not_monitored']) {
+      const f = filtersFromParams({
+        severity: '',
+        state: 'active',
+        category: '',
+        monitoring: state,
+        primary: '',
+        asset: '',
+      })
+      const p = exposureItemParams(f)
+      expect(p.get('asset_monitoring_state')).toBe(state)
+      expect(p.has('out_of_scope')).toBe(false)
+      expect(asksForHiddenAssets(f)).toBe(
+        ['out_of_scope', 'irrelevant', 'inactive'].includes(state)
+      )
+    }
   })
 })

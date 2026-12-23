@@ -188,8 +188,11 @@ func WithItemDefaults(spec *filterspec.Spec) *filterspec.Spec {
 				return spec
 			}
 		case "asset_monitoring_state":
-			if in && (slices.Contains(l.Values, any(string(asset.MonitoringIrrelevant))) ||
-				slices.Contains(l.Values, any(string(asset.MonitoringOutOfScope)))) {
+			// These states mean hidden assets too: not ours, retired, archived.
+			// A saved link that asks for one keeps its answer.
+			if in && slices.ContainsFunc(l.Values, func(v any) bool {
+				return v == string(asset.MonitoringIrrelevant) || v == string(asset.MonitoringOutOfScope) || v == string(asset.MonitoringInactive)
+			}) {
 				return spec
 			}
 		}

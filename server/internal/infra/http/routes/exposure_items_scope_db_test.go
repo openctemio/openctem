@@ -164,12 +164,15 @@ func TestExposureItemsLeaveHiddenOut_DB(t *testing.T) {
 	h := newDSHarness(t)
 	h.seedExposureItems()
 	const list = "/api/v1/attack-surface/exposures"
-	hide := func(asset shared.ID, kind string) {
+	hide := func(asset shared.ID, name, kind string) {
+		// The exclusion too: the monitoring state reads it.
+		h.exec(`INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, reason, status, approved_by, approved_at, created_by, kind)
+			VALUES ($1, 'domain', $2, 'test', 'active', 'a', now(), 'r', $3)`, h.tenant.String(), name, kind)
 		h.exec(`UPDATE assets SET out_of_scope_kind = $2, out_of_scope_since = now() WHERE id = $1`, asset.String(), kind)
 		h.exec(`UPDATE exposure_events x SET asset_out_of_scope = out_of_scope_hides(a.out_of_scope_kind) FROM assets a WHERE a.id = x.asset_id AND a.id = $1`, asset.String())
 	}
-	hide(h.assetA, "do_not_scan")
-	hide(h.assetB, "retired")
+	hide(h.assetA, dsMarkerAssetA, "do_not_scan")
+	hide(h.assetB, dsMarkerAssetB, "retired")
 	old := shared.NewID()
 	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, status, out_of_scope_kind, out_of_scope_since) VALUES ($1, $2, 'old.example.com', 'host', 'archived', 'archived', now())`,
 		old.String(), h.tenant.String())
@@ -192,6 +195,10 @@ func TestExposureItemsLeaveHiddenOut_DB(t *testing.T) {
 		{"owner, the page's default", "?out_of_scope=exclude&asset_monitoring_state=monitored,out_of_scope", `map[]`, h.owner, true, dsMarkerAssetA},
 		{"owner, the page's hidden ones", "?out_of_scope=only&asset_monitoring_state=monitored,out_of_scope,irrelevant,inactive",
 			`map[archived:1 retired:1]`, h.owner, true, dsMarkerAssetB + ",old.example.com"},
+		// Links made before the default was "monitored or do not scan".
+		{"old link, monitored", "?asset_monitoring_state=monitored", `map[]`, h.owner, true, ""},
+		{"old link, out of scope", "?asset_monitoring_state=out_of_scope", `map[retired:1]`, h.owner, true, dsMarkerAssetA + "," + dsMarkerAssetB},
+		{"old link, inactive or archived", "?asset_monitoring_state=inactive", `map[archived:1]`, h.owner, true, "old.example.com"},
 	} {
 		status, body := h.do(c.user, c.admin, http.MethodGet, list+c.query, nil)
 		var rows struct {
@@ -207,7 +214,7 @@ func TestExposureItemsLeaveHiddenOut_DB(t *testing.T) {
 		var got []string
 		for _, r := range rows.Data {
 			got = append(got, r.Asset)
-			if r.Kind != kinds[r.Asset] || r.Out != strings.Contains(c.query, "only") {
+			if r.Kind != kinds[r.Asset] || r.Out != (r.Kind != "" && r.Kind != "do_not_scan") {
 				t.Errorf("%s: the row on %q says %q, hidden %v", c.name, r.Asset, r.Kind, r.Out)
 			}
 		}
