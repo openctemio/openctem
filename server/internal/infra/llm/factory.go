@@ -24,6 +24,9 @@ type Factory struct {
 	// platformSource is the console's platform AI provider, used when no
 	// environment key is set (platformai.Service).
 	platformSource PlatformSource
+
+	// places bounds the calls a connection gets at the same time (places.go).
+	places PlaceStore
 }
 
 // PlatformSource answers the console's platform AI configuration.
@@ -33,6 +36,9 @@ type PlatformSource interface {
 	// PlatformAIEndpoint is the OpenAI-compatible base URL and whether an
 	// administrator allowed it on a private network.
 	PlatformAIEndpoint(ctx context.Context) (baseURL string, allowPrivate bool)
+	// PlatformAIParallel is how many calls it gets at the same time (0: the
+	// default of its provider).
+	PlatformAIParallel(ctx context.Context) int
 }
 
 // Spec is a provider configuration: the platform's (environment or console)
@@ -154,7 +160,8 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		}
 		baseURL, allowPrivate := f.platformSource.PlatformAIEndpoint(ctx)
 		p, err := f.BuildPlatformProvider(Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL, AllowPrivate: allowPrivate})
-		return f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+		p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+		return f.placed(p, err, scope, PlacesFor(f.platformSource.PlatformAIParallel(ctx), provider))
 	}
 	var key, envName string
 	switch f.platformConfig.PlatformProvider {
@@ -171,7 +178,8 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		return nil, fmt.Errorf("%w: %s not configured", ErrProviderNotConfigured, envName)
 	}
 	p, err := f.BuildPlatformProvider(Spec{Provider: f.platformConfig.PlatformProvider, Model: f.platformConfig.PlatformModel, APIKey: key})
-	return f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+	p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+	return f.placed(p, err, scope, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
 }
 
 // tenantShare puts the organization's share of the platform allowance
@@ -197,20 +205,30 @@ func (f *Factory) BuildPlatformProvider(spec Spec) (Provider, error) {
 	return f.build(spec)
 }
 
+const (
+	// maxRetries is how often a provider client asks again at once, after a
+	// provider that was away for a moment. Anything longer is the queue's
+	// business: a client that keeps asking adds to the load.
+	maxRetries = 1
+	// ownServerTimeout is the shortest time an OpenAI-compatible server gets for
+	// an answer: a model on one's own hardware is slower than a cloud provider.
+	ownServerTimeout = 120 * time.Second
+)
+
 // build is the one place a provider is constructed, for the platform's
 // configuration and an organization's own alike.
 func (f *Factory) build(spec Spec) (Provider, error) {
 	timeout := time.Duration(f.platformConfig.TimeoutSeconds) * time.Second
 	switch spec.Provider {
 	case "claude", "":
-		return NewClaudeProvider(ClaudeConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: 3})
+		return NewClaudeProvider(ClaudeConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
 	case "openai":
-		return NewOpenAIProvider(OpenAIConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: 3})
+		return NewOpenAIProvider(OpenAIConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
 	case "gemini":
-		return NewGeminiProvider(GeminiConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: 3})
+		return NewGeminiProvider(GeminiConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
 	case ProviderOpenAICompatible:
 		return NewOpenAICompatibleProvider(OpenAICompatibleConfig{BaseURL: spec.BaseURL, APIKey: spec.APIKey,
-			Model: spec.Model, AllowPrivate: spec.AllowPrivate, Timeout: timeout, MaxRetries: 3})
+			Model: spec.Model, AllowPrivate: spec.AllowPrivate, Timeout: max(timeout, ownServerTimeout), MaxRetries: maxRetries})
 	default:
 		return nil, fmt.Errorf("%w: unknown provider: %s", ErrInvalidProvider, spec.Provider)
 	}
@@ -249,7 +267,8 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (
 		}
 	}
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL})
-	return f.rateLimited(p, err, scope)
+	p, err = f.rateLimited(p, err, scope)
+	return f.placed(p, err, scope, PlacesFor(settings.MaxParallel, provider))
 }
 
 func defaultModel(provider string) string {

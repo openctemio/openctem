@@ -255,7 +255,6 @@ wrap-err internal/infra/http/handler/pentest_handler.go:PentestHandler.campaignC
 wrap-err internal/infra/jira/issue_types.go:IntegrationClientResolver.CheckTicketingIssueTypes 1
 wrap-err internal/infra/llm/factory.go:Factory.createBYOKProvider 1
 wrap-err internal/infra/llm/openai_compatible.go:ValidateBaseURL 1
-wrap-err internal/infra/llm/ratelimit.go:rateLimitedProvider.Complete 1
 wrap-err internal/infra/malware/clamd.go:Clamd.Scan 3
 wrap-err internal/infra/postgres/command_web_scope.go:CommandRepository.guardCreate 1
 wrap-err internal/infra/redis/sensor_liveness.go:unavailable 1
