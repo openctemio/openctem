@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { findTextSizes } from '../helpers/text-size'
 
 /**
- * Self-test of the text size detectors (helpers/text-size.ts), from the
- * owner's report that some text suddenly gets abnormally big: text with no
+ * Self-test of the text size detectors (helpers/text-size.ts), from a
+ * report that some text suddenly gets abnormally big: text with no
  * size class fell back to the browser's 16px beside 14px body text.
  */
 
@@ -15,7 +15,7 @@ async function at(p: Page, body: string, width = 1280) {
   return findTextSizes(p)
 }
 
-test.describe('text size detectors', () => {
+test.describe('text size detectors', { tag: ['@shell'] }, () => {
   test('oversizeText: a paragraph that fell back to 16px is flagged', async ({ page }) => {
     const found = await at(page, '<p style="font-size:16px">Nothing to show here yet</p>')
     expect(found.oversizeText.join('\n')).toMatch(/"Nothing to show here yet" at 16px/)

@@ -230,6 +230,7 @@ var dataSurfaceRegistry = map[string]dataSurface{
 	"/api/v1/vulnerabilities/cve/{cveId}/affected-assets":       {classScoped, "affected assets filtered"},
 	"/api/v1/vulnerability-exposures/":                          {classScoped, "the findings list's compiled filter; software and alert reads scoped by asset"},
 	"/api/v1/notifications":                                     {classScoped, "per-recipient scope on finding and asset notices"},
+	"/api/v1/assistant/status":                                  {classConfig, "whether the organization has the assistant on, and why not; no rows"},
 	"/api/v1/assistant/conversations":                           {classSeparate, "the caller's own assistant conversations (titles and dates), tenant+user from the session; no other person's rows, administrators included"},
 	"/api/v1/ws":                                                {classScoped, "finding and triage channels need the finding in scope"},
 	"/api/v1/mcp":                                               {classScoped, "each tool runs as the key's user (API keys never get full data)"},

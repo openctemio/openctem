@@ -22,6 +22,7 @@ import (
 
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
+	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -1171,6 +1172,9 @@ type Services struct {
 	AccessRequest *accessrequestapp.Service
 	// AssistantConversations is each person's assistant conversations.
 	AssistantConversations *assistantapp.ConversationService
+	// Assistant answers questions, reading only through the asking person's
+	// own session.
+	Assistant *assistantapp.Service
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
 	// Plans and limits.
@@ -2289,6 +2293,22 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 				MaxTokens: cfg.AITriage.MaxTokens, Temperature: cfg.AITriage.Temperature,
 			}, log)
 		s.AIExecutor.SetBudget(budgetSvc)
+
+		// The in-product assistant: the organization's provider, masking
+		// policy and token budget (docs/architecture/ai-assistant.md).
+		s.TenantAI.SetTenantProviders(llmFactory)
+		var assistantRuns assistantapp.RunStore = assistantapp.NewMemoryRuns()
+		if deps.RedisClient != nil {
+			assistantRuns = redis.NewAssistantRunStore(deps.RedisClient)
+		}
+		help, helpErr := assistantapp.LoadHelp()
+		if helpErr != nil {
+			log.Error("assistant: product help unavailable", "error", helpErr)
+		}
+		s.Assistant = assistantapp.NewService(assistantapp.Deps{
+			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Providers: s.TenantAI, Maskers: s.AIMasking,
+			Budget: budgetSvc, Runs: assistantRuns, Help: help, Product: brand.Name(), Audit: s.Audit, Log: log,
+		})
 		// Per-use-case settings: off refuses, suggest never applies, the data
 		// class ceiling and minimum confidence (docs/architecture/ai-use-cases.md).
 		s.AIExecutor.SetUseCases(s.TenantAI)

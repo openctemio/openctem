@@ -39,6 +39,7 @@ export const LOGIN_ERROR_CODES = [
   'email_unverified_at_idp',
   /** The single sign-on response was refused. */
   'saml_failed',
+  'saml_ask_admin',
   /** The identity provider sent no permanent user id (persistent NameID). */
   'saml_no_stable_id',
   'account_suspended',
@@ -87,6 +88,8 @@ const FALLBACKS: Record<LoginErrorCode | 'generic', string> = {
   use_console: 'This account signs in on the admin console.',
   email_unverified_at_idp:
     'Your identity provider has not verified your email address. Verify it there, then try again.',
+  saml_ask_admin:
+    'This sign-in could not be completed. Ask your administrator to help you sign in.',
   saml_failed: 'Single sign-on could not be completed. Try again, or contact your administrator.',
   saml_no_stable_id:
     'Your identity provider sent no permanent user ID. Ask your admin to set the SAML NameID format to Persistent.',

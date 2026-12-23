@@ -645,11 +645,30 @@ func registerAssistantRoutes(router Router, h *handler.AssistantHandler, authMid
 	if h == nil {
 		return
 	}
+	// An answer is streamed for up to two minutes: the whole tenant chain can
+	// be run again while it is written, so a signed-out session or a removed
+	// right stops it (middleware.RecheckSession).
+	chain := middleware.WithSessionRecheck(asHandlers(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware))...)
 	router.Group("/api/v1/assistant", func(r Router) {
 		r.GET("/conversations", h.ListConversations)
 		r.DELETE("/conversations", h.DeleteAllConversations)
 		r.DELETE("/conversations/{id}", h.DeleteConversation)
-	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+		if h.ServeAnswers(router.Handler) {
+			r.GET("/status", h.Status)
+			r.POST("/conversations", h.StartConversation)
+			r.GET("/conversations/{id}", h.GetConversation)
+			r.POST("/conversations/{id}/messages", h.Ask)
+			r.POST("/conversations/{id}/cancel", h.CancelAnswer)
+		}
+	}, chain)
+}
+
+func asHandlers(mws []Middleware) []func(http.Handler) http.Handler {
+	out := make([]func(http.Handler) http.Handler, len(mws))
+	for i, m := range mws {
+		out[i] = m
+	}
+	return out
 }
 
 // registerPlatformScanningRoutes registers platform scanning as a tenant sees
