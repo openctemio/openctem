@@ -207,7 +207,7 @@ export function AIConnectionAdvanced({
             t('settings.aiConnection.perMinute', 'Requests a minute'),
             t(
               'settings.aiConnection.perMinuteHint',
-              'For each API server. Empty: the server’s limit.'
+              'For each API server; empty takes the server’s limit.'
             ),
             [1, MAX_AI_CALLS_PER_MINUTE],
             validPerMinute(value.perMinute)
@@ -247,7 +247,7 @@ export function AIConnectionAdvanced({
             label={t('settings.aiConnection.ca', 'Certificate authority')}
             hint={t(
               'settings.aiConnection.caHint',
-              'PEM, only when the server’s certificate comes from a private authority. Never a private key. It is trusted for this connection only.'
+              'PEM of the private authority that issued the server’s certificate, never a private key.'
             )}
           >
             {(control) => (
@@ -259,6 +259,7 @@ export function AIConnectionAdvanced({
                 rows={4}
                 spellCheck={false}
                 className="font-mono text-xs"
+                // i18n-ok: the first line of a PEM text
                 placeholder="-----BEGIN CERTIFICATE-----"
               />
             )}
@@ -316,7 +317,7 @@ function ExtraHeaders({ id, saved, value, onChange, disabled }: ExtraHeadersProp
       <p id={`${id}-hint`} className="text-sm text-muted-foreground">
         {t(
           'settings.aiConnection.headersHint',
-          'For a gateway that wants a key of its own. Values are encrypted and never shown again.'
+          'For a gateway with a key of its own; values are never shown again.'
         )}
       </p>
       {keeps && (

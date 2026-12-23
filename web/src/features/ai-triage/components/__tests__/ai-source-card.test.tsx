@@ -182,9 +182,7 @@ describe('AI source', () => {
       />
     )
     await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
-    expect(
-      await screen.findByText(/not allowed: it must be a public https address/)
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/This address cannot be used/)).toBeInTheDocument()
     expect(testProvider).toHaveBeenCalledWith({
       provider: 'openai_compatible',
       base_url: 'https://x.example.com/v1',

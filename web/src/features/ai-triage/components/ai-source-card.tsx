@@ -383,7 +383,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 <p id={`${id}-base-url-help`} className="text-sm text-muted-foreground">
                   {t(
                     'settings.ai.source.baseUrlHelp',
-                    'A public https address of a gateway or model server. Private network addresses are not allowed.'
+                    'A public https address; private network addresses are not allowed.'
                   )}
                 </p>
                 {requestsGoTo && (

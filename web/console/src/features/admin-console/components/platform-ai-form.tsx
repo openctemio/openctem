@@ -447,7 +447,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                     )
                   : t(
                       'admin.ai.testHint',
-                      'Sends one short question with the values on this page. Nothing is saved.'
+                      'Sends one short question with these values and saves nothing.'
                     )
             }
           >

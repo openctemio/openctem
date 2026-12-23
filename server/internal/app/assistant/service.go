@@ -302,7 +302,7 @@ func (s *Service) Cancel(ctx context.Context, c Caller, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.d.Runs.Cancel(ctx, conv.ID.String(), runTTL)
+	return s.d.Runs.Cancel(ctx, conv.ID.String(), MaxRunTimeout+runGrace)
 }
 
 // conversation loads the caller's own conversation; anyone else's is not found.
