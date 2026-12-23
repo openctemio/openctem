@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Findings filters: every active filter is a chip, Add filter is built from the
@@ -86,7 +87,7 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     const listRequests: string[] = []
     page.on('request', (r) => {
       const u = new URL(r.url())
-      if (u.pathname === '/api/v1/findings') listRequests.push(u.search)
+      if (isFindingsList(u)) listRequests.push(u.search)
     })
     await page.goto('/findings')
     // Severity is Critical, through Add filter.
@@ -173,7 +174,7 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     const seen: string[] = []
     page.on('request', (r) => {
       const u = new URL(r.url())
-      if (u.pathname === '/api/v1/findings') seen.push(u.search)
+      if (isFindingsList(u)) seen.push(u.search)
     })
     await page.goto('/findings?epss_score_gte=0.5')
     await expect(page.getByTestId('filter-chip').filter({ hasText: 'EPSS score' })).toBeVisible({
