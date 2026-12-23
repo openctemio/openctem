@@ -2,7 +2,8 @@
 -- ai_triage_results in an order, and the people who wait for them. No stored
 -- row changes. The new columns are nullable or have a constant default, so the
 -- table is not rewritten; a waiting row without a lane is given one by the
--- server when it is taken up.
+-- server when it is taken up. The indexes of ai_triage_results follow in files
+-- of their own.
 ALTER TABLE ai_triage_results
     ADD COLUMN IF NOT EXISTS lane          smallint    NULL,
     ADD COLUMN IF NOT EXISTS connection    text        NULL,
@@ -17,20 +18,6 @@ COMMENT ON COLUMN ai_triage_results.connection IS 'The AI model connection whose
 COMMENT ON COLUMN ai_triage_results.claimed_until IS 'Until when the worker that runs it holds it without a sign of life.';
 COMMENT ON COLUMN ai_triage_results.claims IS 'How often it was taken up; the number of the current holder.';
 COMMENT ON COLUMN ai_triage_results.failed_claims IS 'How often its worker died.';
-
--- A claim goes from one organization of a lane to the next, then to the oldest
--- run of one; the included columns let it do so without the table. "IS TRUE" as
--- in the queries of the server, which then cannot use an index on status.
-CREATE INDEX IF NOT EXISTS idx_ai_triage_queue
-    ON ai_triage_results (connection, lane, tenant_id, requested_at, id) INCLUDE (requested_by, due_at)
-    WHERE (status = 'pending') IS TRUE AND connection IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_ai_triage_claimed
-    ON ai_triage_results (claimed_until)
-    WHERE status = 'processing' AND claimed_until IS NOT NULL;
--- How long answers of a connection take. Only runs of the queue have one.
-CREATE INDEX IF NOT EXISTS idx_ai_triage_answers
-    ON ai_triage_results (connection, completed_at DESC)
-    WHERE status = 'completed' AND connection IS NOT NULL;
 
 -- Who waits for a run. The run goes when its finding goes, and this with it.
 CREATE TABLE IF NOT EXISTS ai_triage_waiters (

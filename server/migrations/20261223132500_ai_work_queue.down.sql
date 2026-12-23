@@ -4,9 +4,6 @@ DROP TABLE IF EXISTS ai_queue_pauses;
 DROP TABLE IF EXISTS ai_queue_connections;
 DROP TABLE IF EXISTS ai_triage_marks;
 DROP TABLE IF EXISTS ai_triage_waiters;
-DROP INDEX IF EXISTS idx_ai_triage_answers;
-DROP INDEX IF EXISTS idx_ai_triage_claimed;
-DROP INDEX IF EXISTS idx_ai_triage_queue;
 ALTER TABLE ai_triage_results
     DROP COLUMN IF EXISTS wait_reason,
     DROP COLUMN IF EXISTS failed_claims,
