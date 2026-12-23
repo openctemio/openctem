@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import { FindingWhyCell } from '../finding-why-cell'
 
-const REASON = "high severity, reachable · criticality raised to critical by business unit 'Payments'"
+const REASON =
+  "high severity, reachable · criticality raised to critical by business unit 'Payments'"
 
 describe('FindingWhyCell', () => {
   it('shows the first part of the reason; the whole reason is its tooltip', () => {
@@ -29,7 +30,7 @@ describe('FindingWhyCell', () => {
     )
   })
 
-  it('is the table\'s empty cell without a reason', () => {
+  it("is the table's empty cell without a reason", () => {
     const { container } = render(<FindingWhyCell reason={undefined} />)
     expect(container.querySelector('[data-slot="empty-cell"]')).not.toBeNull()
     expect(container.querySelector('[data-slot="finding-why-cell"]')).toBeNull()

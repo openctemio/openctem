@@ -526,7 +526,6 @@ function FindingsTableSkeleton() {
   )
 }
 
-
 /**
  * Table columns the API can sort by (FindingAllowedSortFields), keyed by column
  * id. Title, location and SLA have no server sort field, so those headers are

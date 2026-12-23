@@ -93,7 +93,9 @@ describe('priorityReasonFirst', () => {
   })
 
   it('keeps a part this build does not know as written', () => {
-    expect(priorityReasonFirst('custom rule hit · high severity, reachable')).toBe('Custom rule hit')
+    expect(priorityReasonFirst('custom rule hit · high severity, reachable')).toBe(
+      'Custom rule hit'
+    )
   })
 
   it('is empty without a reason', () => {
