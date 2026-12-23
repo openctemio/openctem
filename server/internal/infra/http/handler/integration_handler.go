@@ -1854,6 +1854,9 @@ type JiraWebhookConfigResponse struct {
 	SignatureHeader string `json:"signature_header"`
 	HasSecret       bool   `json:"has_secret"`
 	WebhookSecret   string `json:"webhook_secret,omitempty"`
+	// FindingFollowsTicket is set when saving the secret turned on that
+	// ticket moves reach findings (also when somebody had turned it off).
+	FindingFollowsTicket bool `json:"finding_follows_ticket,omitempty"`
 }
 
 // JiraWebhookPath is the per-integration inbound webhook path.
@@ -1868,6 +1871,14 @@ func jiraWebhookConfig(integrationID string, hasSecret bool, secret string) Jira
 		HasSecret:       hasSecret,
 		WebhookSecret:   secret,
 	}
+}
+
+// jiraWebhookSaved is the answer after a secret was saved: ticket moves now
+// reach findings.
+func jiraWebhookSaved(integrationID, secret string) JiraWebhookConfigResponse {
+	out := jiraWebhookConfig(integrationID, true, secret)
+	out.FindingFollowsTicket = true
+	return out
 }
 
 // webhookIntegrationID parses the {id} of an inbound webhook route (Jira or
@@ -1919,7 +1930,7 @@ func (h *IntegrationHandler) GetJiraWebhook(w http.ResponseWriter, r *http.Reque
 // a new random secret, returned in this response only. The previous secret
 // stops verifying immediately.
 // @Summary      Generate a new inbound Jira webhook secret
-// @Description  Generates a new secret and returns it in this response only; the old one stops working at once. Requires step-up.
+// @Description  Generates a new secret and returns it in this response only; the old one stops working at once. Ticket moves reach findings from now on (finding_follows_ticket). Requires step-up.
 // @Tags         Integrations
 // @Accept       json
 // @Produce      json
@@ -1942,9 +1953,16 @@ func (h *IntegrationHandler) RotateJiraWebhookSecret(w http.ResponseWriter, r *h
 		return
 	}
 	h.auditIntegration(r, auditdom.ActionIntegrationWebhookSecretRotated, id.String(), "Jira inbound webhook", nil, nil,
-		auditdom.SeverityCritical, "Jira inbound webhook secret rotated", map[string]any{"provider": "jira"})
+		auditdom.SeverityCritical, "Jira inbound webhook secret rotated", map[string]any{"provider": "jira", auditFindingFollowsTicket: true})
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(jiraWebhookConfig(id.String(), true, secret))
+	_ = json.NewEncoder(w).Encode(jiraWebhookSaved(id.String(), secret))
+}
+
+// enteredSecretAudit is what the audit log keeps of a secret somebody typed.
+func enteredSecretAudit() map[string]any {
+	meta := map[string]any{"provider": "jira", auditFindingFollowsTicket: true}
+	meta["source"] = "entered"
+	return meta
 }
 
 // SetJiraWebhookSecretRequest carries a secret the administrator chose.
@@ -1955,7 +1973,7 @@ type SetJiraWebhookSecretRequest struct {
 // SetJiraWebhookSecret handles PUT /api/v1/integrations/{id}/jira-webhook/secret:
 // stores the secret entered in Jira's webhook form (encrypted; never returned).
 // @Summary      Set the inbound Jira webhook secret
-// @Description  Stores the secret entered in Jira's webhook form (16 to 256 printable characters, no spaces), encrypted; it is never returned. Requires step-up.
+// @Description  Stores the secret entered in Jira's webhook form (16 to 256 printable characters, no spaces), encrypted; it is never returned. Ticket moves reach findings from now on (finding_follows_ticket). Requires step-up.
 // @Tags         Integrations
 // @Accept       json
 // @Produce      json
@@ -1983,9 +2001,9 @@ func (h *IntegrationHandler) SetJiraWebhookSecret(w http.ResponseWriter, r *http
 		return
 	}
 	h.auditIntegration(r, auditdom.ActionIntegrationWebhookSecretRotated, id.String(), "Jira inbound webhook", nil, nil,
-		auditdom.SeverityCritical, "Jira inbound webhook secret set", map[string]any{"provider": "jira", "source": "entered"})
+		auditdom.SeverityCritical, "Jira inbound webhook secret set", enteredSecretAudit())
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(jiraWebhookConfig(id.String(), true, ""))
+	_ = json.NewEncoder(w).Encode(jiraWebhookSaved(id.String(), ""))
 }
 
 // GitHubWebhookConfigResponse tells an administrator how to configure the

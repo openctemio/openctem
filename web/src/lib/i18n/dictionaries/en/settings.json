@@ -791,6 +791,7 @@
   "settings.jiraWebhook.secretSet": "Set",
   "settings.jiraWebhook.shownOnce": "Copy it now and paste it into Jira. It is not shown again.",
   "settings.jiraWebhook.title": "Inbound webhook: {name}",
+  "settings.jiraWebhook.turnsOnHint": "Saving a secret also turns on Changes from Jira for this connection.",
   "settings.jiraWebhook.url": "Webhook URL",
   "settings.keys.actions": "Actions",
   "settings.keys.copy": "Copy",

@@ -294,6 +294,16 @@ func (s *SyncService) importStatus(ctx context.Context, in inboundRef, key strin
 		"tracker_user": actor,
 		"changed_at":   changedAt,
 	}
+	if o := payload.Outcome; o != nil {
+		changes["own_move"] = o.Own
+		if o.Later != nil {
+			changes["not_applied"] = "later_move"
+			changes["later_status"] = safetext.SingleLine(o.Later.To, 128)
+			changes["later_user"] = safetext.MaskEmails(ticketlink.SanitizeExternalName(o.Later.By))
+			changes["later_own_move"] = o.Later.Own
+			changes["later_at"] = o.Later.At.UTC().Format(time.RFC3339)
+		}
+	}
 	return s.writeHistory(ctx, in, key, findings, historyWrite{
 		kind: TrackerHistoryStatus, externalID: externalID, typ: vulnerability.ActivityTrackerStatusChanged,
 		changes: changes, source: source,
