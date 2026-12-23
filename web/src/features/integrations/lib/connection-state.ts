@@ -36,6 +36,7 @@ export function statusLineProblem(line: StatusLine, t: Translate): string {
       if (line.code === 'refused_reading')
         return t('ticketingIntegration.changes.problem.login_refused')
       if (line.code === 'no_token') return t('ticketingIntegration.changes.problem.no_token')
+      if (line.code === 'no_answer') return t('ticketingIntegration.warning.noAnswer')
       return t(`ticketingIntegration.state.login.${line.code === 'never' ? 'never' : 'old'}`)
     case 'rights': {
       const known = (line.rights ?? []).filter((r) => RIGHTS.has(r))

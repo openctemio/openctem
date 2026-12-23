@@ -52,7 +52,10 @@ const (
 // Codes used by more than one rule.
 const (
 	codeNever = "never"
-	codeNone  = "none"
+	// codeNoAnswer: never proven, because Jira did not answer the test. It is
+	// tested again by itself.
+	codeNoAnswer = "no_answer"
+	codeNone     = "none"
 )
 
 // knownRights are the rights the console has a sentence for.
@@ -243,7 +246,7 @@ func DescribeConnection(f ConnectionFacts, now time.Time) ConnectionStatus {
 	disconnected := login.Result == ResultOff
 	out.CheckDue = login.Result == ResultNeutral
 	// Without a login nothing behind it is known.
-	blind := disconnected || login.Result == ResultProblem || login.Code == codeNever
+	blind := disconnected || login.Result == ResultProblem || login.Code == codeNever || login.Code == codeNoAnswer
 
 	rights, unknown := rightsLine(f, now)
 	out.UnknownRights = unknown
@@ -316,6 +319,8 @@ func loginLine(f ConnectionFacts, changes ChangesFromJira, proven *time.Time, no
 		l.Result, l.Code = ResultProblem, "refused_reading"
 	case changes.State == ChangesProblem && changes.Problem == ReadProblemNoToken:
 		l.Result, l.Code = ResultProblem, ReadProblemNoToken
+	case f.Status == "pending" && f.StatusCode != "": // only a test without an answer leaves both
+		l.Result, l.Code, l.StatusCode = ResultNeutral, codeNoAnswer, f.StatusCode
 	case proven == nil:
 		l.Result, l.Code = ResultNeutral, codeNever
 	case now.Sub(*proven) > ProofLasts:

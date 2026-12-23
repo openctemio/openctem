@@ -24,7 +24,8 @@ something that was not checked.
   created, an answer to reading changes. A refused login or an unusable token while
   reading counts against it, whatever the test said before. A test that failed or did
   not end is no proof, and a webhook message proves nothing about the login. A new
-  address, account or token ends every earlier proof: the connection is not tested.
+  address, account or token ends every earlier proof: the connection is not tested. When
+  Jira does not answer the test, the Login line says so and that it is tried again.
 - **R10.** An old proof is not a good sign. When the newest one is older than 24 hours, the
   Login line says when it was last proven, with a neutral sign, and the state is Needs
   attention with Check now. When a person who may manage opens the page then, it checks
