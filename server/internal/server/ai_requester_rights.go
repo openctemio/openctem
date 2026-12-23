@@ -24,7 +24,8 @@ type aiRequesterRights struct {
 }
 
 // MayTriage implements aitriage.RequesterRights. An error means unknown, never
-// yes.
+// yes. A read that fails inside the scope or campaign check can also arrive as
+// "not found", which is a no here.
 func (r aiRequesterRights) MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error) {
 	// The scope check of a person who may see everything does not read the
 	// finding, so its organization is checked here.
@@ -47,5 +48,9 @@ func (r aiRequesterRights) MayTriage(ctx context.Context, tenantID, person, find
 			return false, err
 		}
 	}
-	return r.campaigns.AssertFindingCampaign(asPerson, tenantID, findingID) == nil, nil
+	err := r.campaigns.AssertFindingCampaign(asPerson, tenantID, findingID)
+	if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
