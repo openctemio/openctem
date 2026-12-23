@@ -45,20 +45,20 @@ func (s *lineScans) whole(fs ...ctis.Finding) *ctis.Report {
 	return r
 }
 
-func (s *lineScans) agent() *sensor.Sensor {
+func (s *lineScans) reporter() *sensor.Sensor {
 	return &sensor.Sensor{ID: s.tn.sensor, TenantID: &s.tn.tenant, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}
 }
 
 // collector may ask about every finding of the organization.
 func (s *lineScans) collector() *sensor.Sensor {
-	c := *s.agent()
+	c := *s.reporter()
 	c.Type = sensor.SensorTypeCollector
 	return &c
 }
 
 func (s *lineScans) ingest(r *ctis.Report) {
 	s.t.Helper()
-	out, err := s.svc.Ingest(context.Background(), s.agent(), ingest.Input{Report: r, Options: s.opts})
+	out, err := s.svc.Ingest(context.Background(), s.reporter(), ingest.Input{Report: r, Options: s.opts})
 	if err != nil || len(out.Errors) > 0 {
 		s.t.Fatalf("ingest: %v %v", err, out)
 	}
@@ -514,7 +514,7 @@ func TestLineDecision_FailedLookupStoresNothingAndRunsAgain(t *testing.T) {
 	s.decidedThenMoved()
 	ff.fails.Store(1)
 	rep := s.whole(evalLine(10, ""), evalLine(60, "eval(x)"))
-	if _, err := s.svc.Ingest(context.Background(), s.agent(), ingest.Input{Report: rep}); !errors.Is(err, ingest.ErrRetryLater) {
+	if _, err := s.svc.Ingest(context.Background(), s.reporter(), ingest.Input{Report: rep}); !errors.Is(err, ingest.ErrRetryLater) {
 		t.Fatalf("err = %v, want a retry", err)
 	}
 	s.want("the lookup failed", 1, "10")
