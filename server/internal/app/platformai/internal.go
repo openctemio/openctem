@@ -3,6 +3,7 @@ package platformai
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -35,6 +36,10 @@ const (
 	ActionInternalMarked  = "platform.ai_internal_marked"
 	ActionInternalRemoved = "platform.ai_internal_removed"
 )
+
+// detailBaseURL is the audit detail that holds the address (the audit log keeps
+// its scheme and host).
+const detailBaseURL = "base_url"
 
 // maxRunBy bounds the name organizations read.
 const maxRunBy = 120
@@ -117,8 +122,8 @@ func (s *Service) MarkInternal(ctx context.Context, actor *admin.AdminUser, in I
 			return consolesetting.Change{}, fmt.Errorf("%w: name who runs the model, in at most %d characters", ErrInvalid, maxRunBy)
 		}
 		st.Internal = &internalMark{ID: uuid.NewString(), RunBy: runBy, MarkedAt: s.now().UTC(), MarkedBy: actor.ID()}
-		return consolesetting.Change{Action: ActionInternalMarked, Title: "Internal AI model (on, " + origin(st.BaseURL) + ")", Method: "PUT",
-			Details: map[string]any{"base_url": st.BaseURL, "run_by": runBy}}, nil
+		return consolesetting.Change{Action: ActionInternalMarked, Title: "Internal AI model (on, " + origin(st.BaseURL) + ")", Method: http.MethodPut,
+			Details: map[string]any{detailBaseURL: st.BaseURL, "run_by": runBy}}, nil
 	})
 }
 
@@ -128,9 +133,9 @@ func (s *Service) UnmarkInternal(ctx context.Context, actor *admin.AdminUser, re
 		if st.Internal == nil {
 			return consolesetting.Change{}, nil
 		}
-		details := map[string]any{"base_url": st.BaseURL, "run_by": st.Internal.RunBy}
+		details := map[string]any{detailBaseURL: st.BaseURL, "run_by": st.Internal.RunBy}
 		st.endMark(s.now())
-		return consolesetting.Change{Action: ActionInternalRemoved, Title: "Internal AI model (off, " + origin(st.BaseURL) + ")", Method: "DELETE", Details: details}, nil
+		return consolesetting.Change{Action: ActionInternalRemoved, Title: "Internal AI model (off, " + origin(st.BaseURL) + ")", Method: http.MethodDelete, Details: details}, nil
 	})
 }
 

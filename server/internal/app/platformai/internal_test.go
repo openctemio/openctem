@@ -24,7 +24,7 @@ func ownServer() Input {
 	return Input{Enabled: true, Provider: llm.ProviderOpenAICompatible, Model: "llama3", BaseURL: internalURL, AllowPrivate: true, Reason: "own server"}
 }
 
-var markIt = InternalInput{RunBy: "Example IT", PassesNothingOn: true, Reason: "runs in our data centre"}
+var markIt = InternalInput{RunBy: "Example IT", PassesNothingOn: true, Reason: "runs in our data center"}
 
 // marked is a service whose model is marked; version is the setting's.
 func marked(t *testing.T) (svc *Service, repo *cst.Repo, audit *cst.Audit, n *cst.Notifier, version int) {
@@ -172,7 +172,7 @@ func TestMarkInternal_OffOnRemoveAndAudit(t *testing.T) {
 		t.Error("turning platform AI off and on ended the mark")
 	}
 	renamed := markIt
-	renamed.RunBy = "Example Data Centre"
+	renamed.RunBy = "Example Data Center"
 	if got, err = svc.MarkInternal(ctx, cst.SuperAdmin(t), renamed, got.Version, "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestMarkInternal_OffOnRemoveAndAudit(t *testing.T) {
 	if told := n.All(); !strings.Contains(told, internalOrigin) || strings.Contains(told, internalURL) || !strings.Contains(told, "moved to a provider") {
 		t.Errorf("notices = %s", told)
 	}
-	for _, want := range []string{ActionInternalMarked, ActionInternalRemoved, internalOrigin, "runs in our data centre", "moved to a provider", "Example IT"} {
+	for _, want := range []string{ActionInternalMarked, ActionInternalRemoved, internalOrigin, "runs in our data center", "moved to a provider", "Example IT"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the audit log does not hold %q", want)
 		}

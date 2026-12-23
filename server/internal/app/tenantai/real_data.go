@@ -56,6 +56,9 @@ type RealDataInput struct {
 	UnderOurControl bool
 }
 
+// metaBaseURL is the audit detail that holds the address of an own model.
+const metaBaseURL = "base_url"
+
 // Errors of the real data setting.
 var (
 	ErrRealDataNotOffered  = fmt.Errorf("%w: real data can only go to your own OpenAI-compatible model or to a platform model marked as internal", shared.ErrValidation)
@@ -176,7 +179,7 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	}
 
 	// Where it goes: the address, or who runs the platform's model.
-	to, field := conn.BaseURL, "base_url"
+	to, field := conn.BaseURL, metaBaseURL
 	if conn.ID == tenant.AIConnectionPlatform {
 		to, field = internal.RunBy, "run_by"
 	}
@@ -246,7 +249,7 @@ func (s *MaskingService) StopRealData(ctx context.Context, tenantID string, secr
 	}
 	actx.TenantID = tenantID
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAIRealDataStopped, audit.ResourceTypeTenant, tenantID).
-		WithMetadata("connection", string(id)).WithMetadata("base_url", had.BaseURL).WithMetadata("secrets_only", secretsOnly).
+		WithMetadata("connection", string(id)).WithMetadata(metaBaseURL, had.BaseURL).WithMetadata("secrets_only", secretsOnly).
 		WithMessage(msg).WithSeverity(audit.SeverityMedium))
 	return s.storedView(ctx, tid)
 }

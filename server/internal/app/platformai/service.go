@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -294,12 +295,12 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	}
 	s.recorder.Record(ctx, actor, consolesetting.Change{
 		Action: ActionChanged, Key: SettingKey, Title: "Platform AI provider",
-		Method: "PUT", Path: "/api/v1/admin/settings/ai", Reason: reason,
+		Method: http.MethodPut, Path: "/api/v1/admin/settings/ai", Reason: reason,
 		Details: map[string]any{
 			"previous_enabled": prev.Enabled, "enabled": next.Enabled,
 			"previous_provider": prev.Provider, "provider": next.Provider,
 			"previous_model": prev.Model, "model": next.Model,
-			"previous_base_url": prev.BaseURL, "base_url": next.BaseURL,
+			"previous_base_url": prev.BaseURL, detailBaseURL: next.BaseURL,
 			"previous_allow_private": prev.AllowPrivate, "allow_private": next.AllowPrivate,
 			"allowed_models":      next.AllowedModels,
 			"internal_mark_ended": prev.Internal != nil && next.Internal == nil,
@@ -563,7 +564,7 @@ func (s *Service) ChangeOrgPolicy(ctx context.Context, actor *admin.AdminUser, a
 	}
 	s.recorder.Record(ctx, actor, consolesetting.Change{
 		Action: ActionOrgPolicyChanged, Key: OrgPolicyKey, Title: "Organizations' own AI providers",
-		Method: "PUT", Path: "/api/v1/admin/settings/ai/org-policy", Reason: reason,
+		Method: http.MethodPut, Path: "/api/v1/admin/settings/ai/org-policy", Reason: reason,
 		Details:  map[string]any{"previous_allow_own_provider": was, "allow_own_provider": allow},
 		Critical: true, Notify: true,
 	}, ip, userAgent)
