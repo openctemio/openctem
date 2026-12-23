@@ -26,7 +26,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -535,9 +537,13 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	if llm.OwnAddress(in.Provider) {
 		// SECURITY: a private address is reachable only with the explicit
 		// toggle, never loopback, link-local or cloud metadata.
-		in.BaseURL, err = llm.ValidateBaseURL(ctx, in.BaseURL, in.AllowPrivate)
+		entered := in.BaseURL
+		in.BaseURL, err = llm.ValidateBaseURL(ctx, entered, in.AllowPrivate)
+		if errors.Is(err, httpsec.ErrUnresolvable) {
+			return plan{}, fmt.Errorf("%w: the name in the base URL was not found; check its spelling, and that this server can look it up", ErrInvalid)
+		}
 		if err != nil {
-			return plan{}, fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "))
+			return plan{}, fmt.Errorf("%w: %s%s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "), privateHint(entered, in.AllowPrivate))
 		}
 	} else {
 		in.BaseURL, in.AllowPrivate, in.SignIn, in.CAPEM = "", false, "", ""
@@ -674,6 +680,18 @@ func (s *Service) ApprovalNeeded(ctx context.Context, in Input) (string, bool) {
 	return pl.target, true
 }
 
+// privateHint names the switch that a server in one's own network needs.
+func privateHint(baseURL string, on bool) string {
+	u, err := url.Parse(baseURL)
+	if err != nil || on {
+		return ""
+	}
+	if ip := net.ParseIP(u.Hostname()); u.Scheme == "http" || (ip != nil && ip.IsPrivate()) {
+		return `; for a server in your own network, turn on "Allow private addresses"`
+	}
+	return ""
+}
+
 // Test sends one minimal request with the stored configuration (whether or
 // not it is turned on). The provider's answer is not returned.
 func (s *Service) Test(ctx context.Context) error {
@@ -697,8 +715,20 @@ func (s *Service) Test(ctx context.Context) error {
 	}
 	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, p.AnswerTime), maxTestTime))
 	defer cancel()
-	return s.tester(cctx, p)
+	if err := s.tester(cctx, p); err != nil {
+		return &TestError{Problem: llm.Problem(err, p.Provider, p.BaseURL), err: err}
+	}
+	return nil
 }
+
+// TestError is a connection that does not work. The error itself is for the log only.
+type TestError struct {
+	Problem string // a name of llm.Problem
+	err     error
+}
+
+func (e *TestError) Error() string { return e.err.Error() }
+func (e *TestError) Unwrap() error { return e.err }
 
 // How long a test waits: a person is watching, and the request ends too.
 const (

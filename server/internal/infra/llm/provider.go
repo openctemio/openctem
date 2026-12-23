@@ -150,7 +150,7 @@ func transportError(ctx context.Context, err error) error {
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, strings.Contains(err.Error(), "ssrf guard"):
 		return err
 	}
-	return errors.Join(ErrUnavailable, err)
+	return errors.Join(errNoConnection, err)
 }
 
 // Errors

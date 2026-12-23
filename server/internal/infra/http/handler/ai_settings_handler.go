@@ -40,6 +40,10 @@ func NewAISettingsHandler(store AISettingsStore, v *validator.Validator, log *lo
 
 const aiErrOwnProviderNotAllowedCode apierror.Code = "AI_OWN_PROVIDER_NOT_ALLOWED"
 
+// aiErrAddressRefusedCode: the platform does not connect to the address. The reason
+// is in the log only.
+const aiErrAddressRefusedCode apierror.Code = "AI_ADDRESS_REFUSED"
+
 // AIKeyInfo describes the own provider's key without revealing it.
 type AIKeyInfo struct {
 	// Set: a key is stored.
@@ -127,8 +131,9 @@ type TestAIConnectionResponse struct {
 	OK bool `json:"ok"`
 	// Code: ok, invalid_url, blocked_address, key_required, not_configured,
 	// auth_failed, access_denied, quota_exceeded, rate_limited, timeout,
-	// unreachable, wrong_address, not_an_ai_answer, certificate,
-	// model_not_available, request_not_supported or provider_error.
+	// not_working, wrong_address, missing_v1,
+	// not_an_ai_answer, invalid_answer, certificate, model_not_available,
+	// request_not_supported or provider_error.
 	Code string `json:"code"`
 	// JSONRefused: the server does not take the JSON option; it works without.
 	JSONRefused bool `json:"json_refused"`
@@ -170,7 +175,10 @@ func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, tenantai.ErrOwnProviderNotAllowed):
 		apierror.New(http.StatusForbidden, aiErrOwnProviderNotAllowedCode,
 			"The platform does not allow organizations to use their own AI provider.").WriteJSON(w)
-	case errors.Is(err, tenantai.ErrTooManyTests):
+	case errors.Is(err, tenantai.ErrAddressRefused):
+		apierror.New(http.StatusBadRequest, aiErrAddressRefusedCode,
+			"This address cannot be used. Check it, or ask the platform administrator to allow it.").WriteJSON(w)
+	case errors.Is(err, tenantai.ErrTooManyTests), errors.Is(err, tenantai.ErrTooManySaves):
 		apierror.TooManyRequests(err.Error()).WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("The AI settings changed while you were editing; reload and try again.").WriteJSON(w)

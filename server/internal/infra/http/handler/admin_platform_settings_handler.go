@@ -1139,7 +1139,7 @@ func (h *AdminPlatformSettingsHandler) UnmarkPlatformAIInternal(w http.ResponseW
 
 // TestPlatformAI sends one minimal request with the stored key.
 // @Summary      Test the platform AI key
-// @Description  Sends one minimal request (one token) to the stored provider with the stored key, whether or not platform AI is on. The provider's answer is not returned. Super admin.
+// @Description  Sends one minimal request (one token) to the stored provider with the stored key, whether or not platform AI is on. When it fails, details.problem names what is wrong; the provider's answer is not returned. Super admin.
 // @Tags         Admin System
 // @Success      204
 // @Failure      409  {object}  apierror.Error
@@ -1153,43 +1153,43 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "Choose a provider and a model and save a key first").WriteJSON(w)
 	case errors.Is(err, platformai.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
-	case err != nil && platformAITestMessage(err) != "":
-		h.logger.Warn("platform AI key test failed", "error", logger.SanitizeError(err))
-		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAITestMessage(err)).WriteJSON(w)
 	case err != nil:
-		// The provider's error can quote the request; log it, answer generically.
-		h.logger.Warn("platform AI key test failed", "error", logger.SanitizeError(err))
-		apierror.New(http.StatusBadGateway, CodeSettingTestFailed,
-			"The provider refused the request: check the key and the model (details are in the API log)").WriteJSON(w)
+		// The provider's error can quote the request; it goes to the log only.
+		h.logger.Warn("platform AI connection test failed", "error", logger.SanitizeError(err))
+		problem := llm.ProblemOther
+		if failed := (*platformai.TestError)(nil); errors.As(err, &failed) {
+			problem = failed.Problem
+		}
+		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[problem]).
+			WithDetails(map[string]string{"problem": problem}).WriteJSON(w)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-// platformAITestMessage says what is wrong with the connection in our own words
-// ("" when it is none of the known things). The provider's text is never returned.
-func platformAITestMessage(err error) string {
-	for _, m := range []struct {
-		is   error
-		text string
-	}{
-		{llm.ErrModelNotAvailable, "The provider does not have this model, or the key may not use it. Choose another model and save."},
-		{llm.ErrQuota, "The provider's quota is used up."},
-		{llm.ErrAuthFailed, "The provider refused the key."},
-		{llm.ErrAccessDenied, "The key may not use this model, or a rule of the gateway blocked the request."},
-		{llm.ErrWrongAddress, "Nothing answers at this address in the format chosen. Check the base URL."},
-		{llm.ErrNotAnAIAnswer, "Something answered that is not an AI model, for example a sign-in page. Check the base URL."},
-		{llm.ErrCertificate, "The certificate of this address is not trusted. Add the certificate authority of the server."},
-		{llm.ErrNotSupported, "The server does not take the request. Check the format and the model."},
-		{llm.ErrRateLimited, "The provider gets too many requests now. Try again in a moment."},
-		{llm.ErrTimeout, "The provider did not answer in time."},
-		{llm.ErrUnavailable, "The provider could not be reached or is not working now."},
-	} {
-		if errors.Is(err, m.is) {
-			return m.text
-		}
-	}
-	return ""
+// platformAIProblemText says what is wrong with the connection and what to do, in our
+// own words. The page translates it by the name of the problem.
+var platformAIProblemText = map[string]string{
+	llm.ProblemNameNotFound:      "The name in the base URL was not found. Check its spelling, and that this server can look it up.",
+	llm.ProblemBlockedAddress:    "This address is not allowed. For a server in your own network, turn on Allow private addresses and save.",
+	llm.ProblemProxy:             "The outbound proxy cannot be reached or did not let the request through. Check the proxy and its rules.",
+	llm.ProblemCertificate:       "The certificate of this address is not trusted, has expired or is for another name. If a private authority issued it, paste that authority's certificate into Certificate authority, under Advanced.",
+	llm.ProblemConnectionRefused: "The server refused the connection. Check the port in the base URL, and that the AI server is running.",
+	llm.ProblemUnreachable:       "The provider could not be reached. Check the base URL and the network between the two servers.",
+	llm.ProblemNoConnection:      "No connection in time. Check the address and the port, and that no firewall is in between.",
+	llm.ProblemTimeout:           "The provider did not answer in time. Try again, or check that the model is running.",
+	llm.ProblemAuthFailed:        "The provider refused the key. Check the key and, for a server at your own address, where the key goes (under Advanced).",
+	llm.ProblemAccessDenied:      "The key may not use this model, or a rule of the gateway blocked the request. Allow the model for this key, or choose another one.",
+	llm.ProblemQuota:             "The provider's quota is used up. Add credit or raise the limit there.",
+	llm.ProblemRateLimited:       "The provider gets too many requests now. Try again in a moment.",
+	llm.ProblemModelNotAvailable: "The provider does not have this model, or the key may not use it. Choose another model and save.",
+	llm.ProblemWrongAddress:      "Nothing answers at this address in the format chosen. Check the base URL and the provider.",
+	llm.ProblemMissingV1:         "Nothing answers at this address in the format chosen. The base URL has no /v1, which most servers need at its end. Add it, save and test again.",
+	llm.ProblemNotAnAIAnswer:     "Something answered that is not an AI model, for example a sign-in page. Check the base URL.",
+	llm.ProblemInvalidAnswer:     "The answer is not in the format chosen. Check that the provider matches what the server speaks.",
+	llm.ProblemNotSupported:      "The server does not take the request. Check the provider and the model.",
+	llm.ProblemNotWorking:        "The provider answered that it is not working now or has too much to do. Try again in a moment.",
+	llm.ProblemOther:             "The connection test failed for a reason we do not know. The API log has the details.",
 }
 
 // UpdateOrgAIPolicy changes whether organizations may use their own AI provider.

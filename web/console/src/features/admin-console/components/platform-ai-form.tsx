@@ -32,6 +32,7 @@ import {
   requestAddress,
   validDraft,
 } from '@/lib/ai-connection'
+import { AdminApiError } from '@console/lib/admin-api/client'
 import { saveOrgAIPolicy, savePlatformAI, testPlatformAI } from '../api/use-platform-settings'
 import type { PlatformAISettings } from '../types'
 import {
@@ -43,6 +44,31 @@ import {
   secretPatch,
 } from './console-setting-parts'
 import { PlatformAIInternal } from './platform-ai-internal'
+
+/** Problems the console words otherwise than an organization's page: here somebody can fix them. */
+const CONSOLE_PROBLEMS = [
+  'blocked_address',
+  'certificate',
+  'connection_refused',
+  'name_not_found',
+  'no_connection_in_time',
+  'proxy',
+  'provider_error',
+  'unreachable',
+]
+
+type Translate = ReturnType<typeof useTranslation>['t']
+
+/** What is wrong with the connection: the server names it, the sentence is ours. */
+function problemText(t: Translate, e: unknown): string {
+  const general = t('admin.ai.testFailed', 'The connection test failed')
+  const said = e instanceof Error ? e.message : general
+  const problem =
+    e instanceof AdminApiError && (e.details as { problem?: unknown } | undefined)?.problem
+  if (typeof problem !== 'string') return said
+  const at = CONSOLE_PROBLEMS.includes(problem) ? 'admin.ai.problem' : 'settings.ai.source.test'
+  return t(`${at}.${problem}`, said)
+}
 
 /** Provider names are product names; the catalog keeps them as they are. */
 const PROVIDER_LABEL: Record<string, [key: string, fallback: string]> = {
@@ -87,6 +113,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [allowOrg, setAllowOrg] = useState(settings.allow_org_provider)
   const [policyConfirmOpen, setPolicyConfirmOpen] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [testFailed, setTestFailed] = useState('')
 
   // The provider the form starts from: the saved one, or the first offered
   // when none is saved yet. Compared against it, a fresh form is not dirty.
@@ -104,6 +131,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setAllowOrg(settings.allow_org_provider)
     setKey('')
     setClearKey(false)
+    setTestFailed('')
   }, [settings])
   useEffect(reset, [reset])
 
@@ -149,13 +177,12 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
 
   const test = async () => {
     setTesting(true)
+    setTestFailed('')
     try {
       await testPlatformAI()
       toast.success(t('admin.ai.testOk', 'The provider answered'))
     } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : t('admin.ai.testFailed', 'The connection test failed')
-      )
+      setTestFailed(problemText(t, e))
     } finally {
       setTesting(false)
     }
@@ -406,6 +433,13 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               {t('admin.ai.testButton', 'Test')}
             </Button>
           </SettingsRow>
+        )}
+        {testFailed && (
+          <SettingsBlock>
+            <p className="text-dense text-destructive" role="alert">
+              {testFailed}
+            </p>
+          </SettingsBlock>
         )}
       </SettingsSection>
       {canEdit && !locked && (

@@ -22,6 +22,7 @@
 package tenantai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,7 +61,12 @@ var (
 	ErrInvalid               = fmt.Errorf("%w: invalid AI settings", shared.ErrValidation)
 	ErrOwnProviderNotAllowed = aitriage.ErrOwnProviderNotAllowed
 	ErrTooManyTests          = errors.New("too many connection tests; wait a moment")
-	ErrKeyAgain              = fmt.Errorf("%w: enter the key again: it was entered for another address, sign-in or set of extra headers", ErrInvalid)
+	// ErrTooManySaves: a save looks the address up, so it is limited like a test.
+	ErrTooManySaves = errors.New("too many changes of the address; wait a moment")
+	// ErrAddressRefused is the one answer for an address the platform does not
+	// connect to, whatever the reason.
+	ErrAddressRefused = fmt.Errorf("%w: this address cannot be used", ErrInvalid)
+	ErrKeyAgain       = fmt.Errorf("%w: enter the key again: it was entered for another address, sign-in or set of extra headers", ErrInvalid)
 	// ErrHeadersAgain: like the key, extra headers belong to one destination.
 	ErrHeadersAgain = fmt.Errorf("%w: enter the extra headers again: they were entered for another address or sign-in", ErrInvalid)
 	ErrNoActor      = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
@@ -411,8 +417,14 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	if next.BaseURL != "" && (next.BaseURL != cur.BaseURL || (next.Mode == tenant.AIModeBYOK && cur.Mode != tenant.AIModeBYOK)) {
 		// A new URL is vetted even while the source is not "own", so a stored
 		// URL is never an unsafe one.
+		if !s.allow("save", tenantID, actx.ActorID) {
+			return View{}, ErrTooManySaves
+		}
 		norm, err := llm.ValidateBaseURL(ctx, next.BaseURL, false)
 		if err != nil {
+			if s.addressRefused(err) {
+				return View{}, ErrAddressRefused
+			}
 			return View{}, fmt.Errorf("%w: %s", ErrInvalid, urlReason(err))
 		}
 		next.BaseURL = norm
@@ -517,27 +529,24 @@ type TestResult struct {
 	NoUsage bool
 }
 
-// Test codes.
+// Test codes: these, and the names of llm.Problem.
 const (
-	TestOK             = "ok"
-	TestBlockedAddress = "blocked_address"
-	TestInvalidURL     = "invalid_url"
-	TestKeyRequired    = "key_required"
-	TestNotConfigured  = "not_configured"
-	TestAuthFailed     = "auth_failed"
-	TestRateLimited    = "rate_limited"
-	TestTimeout        = "timeout"
-	TestUnreachable    = "unreachable"
-	TestProviderError  = "provider_error"
-	// TestModelNotAvailable: the provider does not have the model, or the key
-	// may not use it.
-	TestModelNotAvailable = "model_not_available"
-	TestAccessDenied      = "access_denied"
-	TestQuota             = "quota_exceeded"
-	TestWrongAddress      = "wrong_address"
-	TestNotAnAIAnswer     = "not_an_ai_answer"
-	TestCertificate       = "certificate"
-	TestNotSupported      = "request_not_supported"
+	TestOK                = "ok"
+	TestInvalidURL        = "invalid_url"
+	TestKeyRequired       = "key_required"
+	TestNotConfigured     = "not_configured"
+	TestBlockedAddress    = llm.ProblemBlockedAddress
+	TestAuthFailed        = llm.ProblemAuthFailed
+	TestRateLimited       = llm.ProblemRateLimited
+	TestTimeout           = llm.ProblemTimeout
+	TestProviderError     = llm.ProblemOther
+	TestModelNotAvailable = llm.ProblemModelNotAvailable
+	TestAccessDenied      = llm.ProblemAccessDenied
+	TestQuota             = llm.ProblemQuota
+	TestWrongAddress      = llm.ProblemWrongAddress
+	TestNotAnAIAnswer     = llm.ProblemNotAnAIAnswer
+	TestCertificate       = llm.ProblemCertificate
+	TestNotSupported      = llm.ProblemNotSupported
 )
 
 // How long a test waits: a person is watching, and the request ends too.
@@ -561,7 +570,7 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 	if !s.ownAllowed(ctx) {
 		return TestResult{}, ErrOwnProviderNotAllowed
 	}
-	if !s.allow(tenantID) {
+	if !s.allow("test", tenantID, actx.ActorID) {
 		return TestResult{}, ErrTooManyTests
 	}
 	cur, err := s.repo.Get(ctx, tid, tenant.AISettings{})
@@ -632,7 +641,10 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 		}
 		norm, err := llm.ValidateBaseURL(ctx, baseURL, false)
 		if err != nil {
-			return TestResult{Code: urlCode(err)}
+			if s.addressRefused(err) {
+				return TestResult{Code: TestBlockedAddress}
+			}
+			return TestResult{Code: TestInvalidURL}
 		}
 		baseURL = norm
 	} else if key == "" {
@@ -653,63 +665,55 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	defer cancel()
 	answer, err := p.Complete(cctx, llm.CompletionRequest{UserPrompt: testPrompt, MaxTokens: 20, JSONMode: true})
 	if err != nil {
-		return TestResult{Code: testCode(err)}
+		return TestResult{Code: s.testCode(err, provider, baseURL)}
 	}
 	return TestResult{OK: true, Code: TestOK, JSONRefused: answer.FormatRefused, NoUsage: answer.UsageEstimated}
 }
 
-func urlCode(err error) string {
-	if strings.Contains(err.Error(), "not allowed") || strings.Contains(err.Error(), "blocked") {
-		return TestBlockedAddress
+// addressRefused reports an address the platform does not connect to. SECURITY: the
+// reason goes to the log only, the organization reads the same for each.
+func (s *Service) addressRefused(err error) bool {
+	if !errors.Is(err, llm.ErrAddressNotAllowed) {
+		return false
 	}
-	return TestInvalidURL
+	s.log.Warn("the address of an organization's AI connection is refused", "error", logger.SanitizeError(err))
+	return true
 }
 
-// testCode maps a provider error to a fixed code.
-func testCode(err error) string {
-	if strings.Contains(strings.ToLower(err.Error()), "ssrf guard") {
+// testCode is the fixed code of a provider error. SECURITY: as long as nothing
+// answered, an organization reads one code (see addressRefused).
+func (s *Service) testCode(err error, provider, baseURL string) string {
+	p := llm.Problem(err, provider, baseURL)
+	switch p {
+	case llm.ProblemNameNotFound, llm.ProblemBlockedAddress, llm.ProblemProxy, llm.ProblemConnectionRefused,
+		llm.ProblemUnreachable, llm.ProblemNoConnection:
+		s.log.Warn("an organization's AI connection does not connect", "problem", p, "error", logger.SanitizeError(err))
 		return TestBlockedAddress
 	}
-	switch aitriage.FailureCode(err) {
-	case aitriage.FailAuth:
-		return TestAuthFailed
-	case aitriage.FailRateLimited:
-		return TestRateLimited
-	case aitriage.FailModelNotAvailable:
-		return TestModelNotAvailable
-	case aitriage.FailTimeout:
-		return TestTimeout
-	case aitriage.FailUnavailable:
-		return TestUnreachable
-	case aitriage.FailAccessDenied:
-		return TestAccessDenied
-	case aitriage.FailQuota:
-		return TestQuota
-	case aitriage.FailWrongAddress:
-		return TestWrongAddress
-	case aitriage.FailNotAnAIAnswer:
-		return TestNotAnAIAnswer
-	case aitriage.FailCertificate:
-		return TestCertificate
-	case aitriage.FailNotSupported:
-		return TestNotSupported
-	default:
-		return TestProviderError
-	}
+	return p
 }
 
-// allow spends one connection test of the organization: a burst of 3, then
-// one every 5 seconds.
-func (s *Service) allow(tenantID string) bool {
+// allow spends one try of the person and one of the organization: a burst of 3,
+// then one every 5 seconds. A save counts for the person only.
+func (s *Service) allow(what, tenantID, actorID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	l, ok := s.limiters[tenantID]
-	if !ok {
-		if len(s.limiters) > 10000 {
-			s.limiters = map[string]*rate.Limiter{}
-		}
-		l = rate.NewLimiter(rate.Every(5*time.Second), 3)
-		s.limiters[tenantID] = l
+	if len(s.limiters) > 10000 {
+		s.limiters = map[string]*rate.Limiter{}
 	}
-	return l.Allow()
+	keys := []string{what + ":person:" + cmp.Or(actorID, tenantID)}
+	if what == "test" {
+		keys = append(keys, what+":organization:"+tenantID)
+	}
+	for _, k := range keys {
+		l, ok := s.limiters[k]
+		if !ok {
+			l = rate.NewLimiter(rate.Every(5*time.Second), 3)
+			s.limiters[k] = l
+		}
+		if !l.Allow() {
+			return false
+		}
+	}
+	return true
 }

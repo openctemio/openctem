@@ -84,7 +84,6 @@ export type AITestCode =
   | 'auth_failed'
   | 'rate_limited'
   | 'timeout'
-  | 'unreachable'
   | 'provider_error'
   | 'model_not_available'
   | 'access_denied'
@@ -93,6 +92,9 @@ export type AITestCode =
   | 'not_an_ai_answer'
   | 'certificate'
   | 'request_not_supported'
+  | 'not_working'
+  | 'missing_v1'
+  | 'invalid_answer'
 
 export interface AITestResult {
   ok: boolean

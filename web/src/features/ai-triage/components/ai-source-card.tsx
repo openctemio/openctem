@@ -25,7 +25,7 @@ import {
   validDraft,
 } from '@/lib/ai-connection'
 import { useTranslation } from '@/context/i18n-provider'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe } from '@/lib/format-date'
 import { AIConnectionAdvanced } from '@/features/shared/components/ai-connection-advanced'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
@@ -65,24 +65,33 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
   ok: 'Connected: the provider answered.',
   invalid_url: 'The base URL is not valid. Use a full https address.',
   blocked_address:
-    'This address is not allowed: it must be a public https address (not a private, loopback or link-local one).',
+    'This address cannot be used. Check it, or ask the platform administrator to allow it.',
   key_required: 'Enter the API key to test with.',
   not_configured: 'Choose a provider and a model first.',
-  auth_failed: 'The provider refused the key.',
-  rate_limited: 'The provider is rate limiting this key. Try again in a moment.',
-  timeout: 'The provider did not answer in time.',
-  unreachable: 'The provider could not be reached.',
-  provider_error: 'The provider answered with an error. Check the model name.',
-  model_not_available:
-    'The provider does not have this model, or the key may not use it. Enter another model.',
-  access_denied: 'The key may not use this model, or a rule of the gateway blocked the request.',
-  quota_exceeded: 'The provider’s quota is used up.',
+  auth_failed:
+    'The provider refused the key. Check the key and, for a server at your own address, where the key goes (under Advanced).',
+  access_denied:
+    'The key may not use this model, or a rule of the gateway blocked the request. Allow the model for this key, or choose another one.',
+  quota_exceeded: 'The provider’s quota is used up. Add credit or raise the limit there.',
+  rate_limited: 'The provider gets too many requests now. Try again in a moment.',
+  timeout: 'The provider did not answer in time. Try again, or check that the model is running.',
+  not_working:
+    'The provider answered that it is not working now or has too much to do. Try again in a moment.',
   wrong_address:
     'Nothing answers at this address in the format chosen. Check the base URL and the provider.',
+  missing_v1:
+    'Nothing answers at this address in the format chosen. The base URL has no /v1, which most servers need at its end. Add it and test again.',
   not_an_ai_answer:
     'Something answered that is not an AI model, for example a sign-in page. Check the base URL.',
-  certificate: 'The certificate of this address is not trusted.',
+  invalid_answer:
+    'The answer is not in the format chosen. Check that the provider matches what the server speaks.',
+  certificate:
+    'The certificate of this address is not trusted, has expired or is for another name. It must come from a public authority.',
+  model_not_available:
+    'The provider does not have this model, or the key may not use it. Enter another model.',
   request_not_supported: 'The server does not take the request. Check the provider and the model.',
+  provider_error:
+    'The connection test failed for a reason we do not know. Check the provider, the base URL and the model.',
 }
 
 export interface AISourceCardProps {
@@ -184,7 +193,11 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       onSaved(next)
       toast.success(t('settings.ai.source.saved', 'AI source saved'))
     } catch (err) {
-      toast.error(getErrorMessage(err))
+      toast.error(
+        err instanceof ApiClientError && err.code === 'AI_ADDRESS_REFUSED'
+          ? t('settings.ai.source.test.blocked_address', TEST_MESSAGE.blocked_address)
+          : getErrorMessage(err)
+      )
     } finally {
       setSaving(false)
     }

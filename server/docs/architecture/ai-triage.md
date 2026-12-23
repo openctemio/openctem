@@ -456,11 +456,16 @@ it).
   text, no finding data), with the form's values over the stored ones, and
   answers `{ok, code, json_refused, usage_missing}` with a fixed code (`ok`, `invalid_url`,
   `blocked_address`, `key_required`, `not_configured`, `auth_failed`,
-  `access_denied`, `quota_exceeded`, `rate_limited`, `timeout`, `unreachable`,
-  `wrong_address`, `not_an_ai_answer`, `certificate`, `model_not_available`,
-  `request_not_supported`, `provider_error`), never the
-  provider's text. Three tests in a burst, then one every five seconds per
-  organization; audited as `ai_settings.tested` (low).
+  `access_denied`, `quota_exceeded`, `rate_limited`, `timeout`,
+  `not_working`, `wrong_address`, `missing_v1`, `not_an_ai_answer`,
+  `invalid_answer`, `certificate`, `model_not_available`,
+  `request_not_supported`, `provider_error`), never the provider's text. An
+  address the platform does not connect to reads the same whatever the reason:
+  `blocked_address` here, `AI_ADDRESS_REFUSED` on save; the reason is in the API log.
+  Three tests in a burst, then one every five seconds, for each person and each
+  organization; a save that looks an address up is limited the same way for each
+  person. Audited as `ai_settings.tested` (low). The console's test names the exact
+  problem in `details.problem`.
 
 Rules that keep it safe:
 

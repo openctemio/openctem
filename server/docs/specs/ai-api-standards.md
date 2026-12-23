@@ -45,6 +45,7 @@ sets how fast the connection may be used.
   the next request, without a restart.
 - **R12.** "Test connection" says whether an answer comes back, whether the JSON option is taken and whether
   tokens are reported, with one sentence for what is missing and what that means. It sends fixed text only.
+  A test that fails says in one plain sentence which of the problems below it is and what to do, in both languages.
 - **R13.** A key belongs to one destination. A changed address, format, private network switch or sign-in needs
   the key again, in the organization's settings and in the console, also while the connection is off. Without
   it nothing is saved as ready to use and nothing is sent, a test included. The mark as internal model and the choice
@@ -88,6 +89,39 @@ sets how fast the connection may be used.
 
 Where a code exists today under another name, the existing name stays.
 
+### What a failed test says
+
+A test tells some cases apart that are one code for a run. The sentence is ours; the server's text appears nowhere.
+
+| Problem | Name | What to do |
+|---|---|---|
+| Key refused | `auth_failed` | Check the key and where it goes. |
+| No permission | `access_denied` | Allow the model for this key, or choose another. |
+| No credit | `quota_exceeded` | Add credit or raise the limit there. |
+| Model not found | `model_not_available` | Choose another model. |
+| Address wrong | `wrong_address` | Check the base URL and the provider. |
+| Address wrong or a web page, and no version such as `/v1` in the base URL (the two OpenAI formats) | `missing_v1` | Add `/v1`. |
+| A web page answered | `not_an_ai_answer` | Check the base URL. |
+| Answer in an unknown form, or not whole | `invalid_answer` | Check that the provider matches what the server speaks. |
+| Request not taken | `request_not_supported` | Check the provider and the model. |
+| Name not found | `name_not_found` | Check the spelling, and that the server can look it up. |
+| Address not allowed | `blocked_address` | Turn the private network switch on. |
+| Connection refused | `connection_refused` | Check the port, and that the AI server runs. |
+| No connection in time | `no_connection_in_time` | Check the address, the port and the firewall between. |
+| Not reached otherwise | `unreachable` | Check the base URL and the network. |
+| Outbound proxy away or refusing | `proxy` | Check the proxy and its rules. |
+| Certificate not trusted, expired or for another name | `certificate` | In the console, paste the authority's certificate; for an organization, a certificate of a public authority. |
+| Asked, no answer in time | `timeout` | Try again, check that the model runs. |
+| Too many requests | `rate_limited` | Try again in a moment. |
+| Provider says it is away | `not_working` | Try again in a moment. |
+
+The rows from "name not found" to "outbound proxy" are about an address before anything answered. They are for the
+platform's administrators, in the console and the log. An organization reads one sentence for all of them, on save
+(`AI_ADDRESS_REFUSED`) and on test (`blocked_address`): "This address cannot be used. Check it, or ask the platform
+administrator to allow it." What a server answered is exact for both.
+
+Tests, and saves that look an address up, are limited for each person: three at once, then one every five seconds.
+
 ## Acceptance scenarios
 
 1. **Upgrade** (R2). Each of today's four kinds: address, headers and body are byte for byte the same.
@@ -127,6 +161,17 @@ Where a code exists today under another name, the existing name stays.
 22. **Another model answered** (R20). Asked `fast`, answered `vendor-x-mini`: the response says so.
 23. **Real gateway.** A gateway container with a fake model behind it: triage and an assistant answer, in both
     formats.
+
+24. **What a failed test says** (R12). Every row of the second table, in every format, with a marker in the server's
+    text: the right name, one sentence of our own for each name, the marker nowhere. A closed port and a certificate
+    nobody trusts also with real connections.
+25. **One sentence for an address** (R12). For an organization, an unknown name, an address that is not allowed, a
+    refused connection, no connection in time and a proxy that says no: the same status, code and sentence, on save
+    and on test, and the reason in the log.
+26. **The switch is named** (R12). A private or http address with the private network switch off is refused on save,
+    and the refusal names the switch. In the console a name that does not exist is refused as "not found".
+27. **Limits** (R12). The fourth test or save of an address in a row waits, for the same person also in another
+    organization. Other people and other settings do not wait.
 
 ## Permissions and isolation
 
