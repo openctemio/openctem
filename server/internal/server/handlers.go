@@ -6,6 +6,7 @@ import (
 
 	compliancecheckapp "github.com/openctemio/openctem/server/internal/app/compliancecheck"
 
+	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	inboxapp "github.com/openctemio/openctem/server/internal/app/inbox"
 	navpinapp "github.com/openctemio/openctem/server/internal/app/navpin"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
@@ -305,6 +306,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	assetHandler.SetAuditService(svc.Audit)
 	assetHandler.SetTagGovernor(svc.TagGovernor)
 	assetHandler.SetRiskGovernance(svc.AssetRiskGovernance)
+	assetHandler.SetSelections(selectionapp.NewService(repos.Asset, svc.DataScope)) // POST /assets/selection/preview
 
 	// Command handler with scan run service wired
 	commandHandler := handler.NewCommandHandler(svc.Command, v, log)
@@ -497,6 +499,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	jiraWebhookHandler.SetGitHubTicketService(svc.GitHubTicket)
 	jiraWebhookHandler.SetAuditService(svc.Audit)
 	jiraWebhookHandler.SetCreatePolicy(svc.TicketPolicy)
+	if svc.TicketOptions != nil {
+		jiraWebhookHandler.SetTicketOptions(svc.TicketOptions)
+	}
 	if svc.TicketRoutes != nil {
 		jiraWebhookHandler.SetTicketRoutes(svc.TicketRoutes)
 	}

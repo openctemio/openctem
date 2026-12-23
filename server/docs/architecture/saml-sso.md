@@ -113,7 +113,7 @@ default** — an operator enables SAML only after validating it against their Id
 | `idp_entity_id`, `idp_sso_url` | IdP issuer + SSO redirect endpoint |
 | `idp_certificate` | IdP signing certificates (one to five concatenated PEM blocks) — the trust anchors for assertion signatures; any one verifies |
 | `allowed_domains` | email-domain allow-list (empty = any) |
-| `default_role` | role for auto-provisioned users: `member` or `viewer` (anything else is refused on save) |
+| `default_role` | role for auto-provisioned users: `viewer`, `fixer` or `member` (anything else is refused on save) |
 | `auto_provision`, `enabled` | provision-on-login + master switch |
 
 Admin API (platform admin console, RFC-022):
@@ -423,7 +423,8 @@ test form and the ACS share the federated sign-in rate limits.
 ## Default role of just-in-time members
 
 An SSO provider (OIDC or SAML) may
-only provision **member** or **viewer** (decision B18). `admin` is
+only provision **viewer** (the default), **fixer** or **member**
+(`tenant.JITRoles`, decision B18). `fix_lead` and `admin` are
 refused when the provider is saved, and a provider stored before this rule
 with `admin` provisions viewers: an IdP misconfiguration must not mint
 administrators. Admins are promoted explicitly.

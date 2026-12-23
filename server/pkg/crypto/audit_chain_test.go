@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 // Lock the public contract of the audit hash-chain primitive so any
@@ -87,7 +89,7 @@ func TestComputeAuditChainHash_TimezoneNormalized(t *testing.T) {
 	utc := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	laTZ, err := time.LoadLocation("America/Los_Angeles")
 	if err != nil {
-		t.Skipf("tz data missing: %v", err)
+		testneed.Skipf(t, "tz data missing: %v", err)
 	}
 	la := utc.In(laTZ)
 	a := ComputeAuditChainHash("", "x", "y", utc)

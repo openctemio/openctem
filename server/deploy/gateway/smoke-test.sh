@@ -169,6 +169,8 @@ probe api POST /api/v1/webhooks/incoming/github
 probe api POST /hooks/github
 probe api POST /api/v1/auth/saml/acme/acs
 probe api GET /api/v1/auth/saml/acme/metadata
+probe api POST /api/v1/auth/sso-test/okta
+probe api GET /api/v1/auth/sso-test/okta/callback
 probe api POST /api/v1/auth/backchannel-logout
 probe api GET /api/v1/ws
 probe api POST /api/v1/ci/oidc/exchange

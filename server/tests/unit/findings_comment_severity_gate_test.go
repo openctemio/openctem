@@ -21,7 +21,6 @@ func TestFindingSeverityAndCommentGates(t *testing.T) {
 		"POST /api/v1/comments/{comment_id}/reactions":           {"findings:comment"},
 		"DELETE /api/v1/comments/{comment_id}/reactions/{emoji}": {"findings:comment"},
 		"POST /api/v1/findings/{id}/remediation/steps":           {"findings:write"},
-		"PATCH /api/v1/findings/{id}/status":                     {"findings:status"},
 		"POST /api/v1/findings/actions/fix-applied":              {"findings:fix_apply"},
 	}
 	for route, perms := range want {
@@ -33,5 +32,11 @@ func TestFindingSeverityAndCommentGates(t *testing.T) {
 		if !reflect.DeepEqual(got.Permissions, perms) {
 			t.Errorf("%s: gate %v, want %v", route, got.Permissions, perms)
 		}
+	}
+	// Starting and claiming one's own fix needs only findings:fix_apply; the
+	// transition engine refuses it every other move.
+	status := m["PATCH /api/v1/findings/{id}/status"]
+	if want := [][]string{{"findings:fix_apply", "findings:status"}}; len(status.Permissions) != 0 || !reflect.DeepEqual(status.AnyOf, want) {
+		t.Errorf("status route gate = %+v, want any of %v", status, want)
 	}
 }

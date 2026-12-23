@@ -22,7 +22,11 @@ type retireFixture struct {
 
 func newRetireFixture(t *testing.T) *retireFixture {
 	t.Helper()
-	f := newReceiptFixture(t)
+	return newRetireFixtureOn(t, newReceiptFixture(t))
+}
+
+func newRetireFixtureOn(t *testing.T, f *receiptFixture) *retireFixture {
+	t.Helper()
 	return &retireFixture{receiptFixture: f, repo: NewSourceRetirementRepository(&DB{DB: f.db}), sensor: f.sensor(f.tenant)}
 }
 

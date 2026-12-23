@@ -149,3 +149,37 @@ func TestMCP_CheckScopeFollowsTheScopeModule(t *testing.T) {
 		t.Errorf("module off: %.400s", out)
 	}
 }
+
+// findings:fix_apply without findings:status starts and claims a fix through
+// the REST status route only. No MCP tool moves a finding for it: the one
+// tool about a status files a request, and asks for findings:write.
+func TestMCP_FixApplyAloneMovesNoFinding(t *testing.T) {
+	h := newMCPPermRig(t)
+	h.exec(`UPDATE findings SET status = 'confirmed', assigned_to = $2 WHERE id = $1`, h.findingIn, h.member.String())
+	perms := []string{"findings:read", "findings:fix_apply", "findings:request"}
+	list := h.rpc("tools/list", map[string]any{}, perms...)
+	if !strings.Contains(list, `"get_finding"`) {
+		t.Fatalf("tools/list = %.300s, want the read tools", list)
+	}
+	for _, name := range []string{"propose_finding_status", "add_finding_comment"} {
+		if strings.Contains(list, `"`+name+`"`) {
+			t.Errorf("tools/list offers %s to findings:fix_apply", name)
+		}
+	}
+	for _, status := range []string{"in_progress", "fix_applied", "resolved", "false_positive"} {
+		out := h.tool("propose_finding_status", map[string]any{"finding_id": h.findingIn, "status": status,
+			"closure_reason": "detection_error", "justification": "a note"}, perms...)
+		if !strings.Contains(out, `"error"`) {
+			t.Errorf("propose %s = %.300s, want refused", status, out)
+		}
+	}
+	var status string
+	var requests int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT status, (SELECT count(*) FROM finding_status_approvals a WHERE a.finding_id = f.id)
+		FROM findings f WHERE id = $1`, h.findingIn).Scan(&status, &requests); err != nil {
+		t.Fatal(err)
+	}
+	if status != "confirmed" || requests != 0 {
+		t.Errorf("finding is %s with %d requests, want confirmed and none", status, requests)
+	}
+}

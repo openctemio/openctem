@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -16,7 +17,10 @@ import (
 // before its time (docs/architecture/asset-ports.md, "A batch that cannot
 // finish").
 func TestAssetQueues_StoppedBatchAndDeferredHead_DB(t *testing.T) {
-	db := openSensorDB(t)
+	// A database of its own: the test drains the whole queue, and in the shared
+	// one other tests leave more rows than it can drain (the full seed leaves
+	// thousands). It also locks tables that other tests use.
+	db := testdb.PrivateDatabase(t, "asset_queues", "../../../migrations")
 	ctx := context.Background()
 	ports := NewAssetPortRepository(&DB{DB: db})
 	domains := NewAssetDomainMembershipRepository(&DB{DB: db})

@@ -64,7 +64,7 @@ func TestLatestMigrationVersion_MissingDir(t *testing.T) {
 func TestLatestMigrationVersion_RealDir(t *testing.T) {
 	dir := filepath.Join("..", "..", "migrations")
 	if _, err := os.Stat(dir); err != nil {
-		t.Skipf("migrations dir not present: %v", err)
+		t.Fatalf("migrations dir not present: %v", err)
 	}
 	got, err := latestMigrationVersion(dir)
 	if err != nil {

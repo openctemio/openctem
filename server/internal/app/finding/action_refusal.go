@@ -82,7 +82,7 @@ func refusalCodeOf(d lc.Decision, note string, err error) string {
 	case errors.As(err, &approval):
 		return RefusalApprovalRequired
 	case errors.Is(err, ErrResolveRequiresVerify), errors.Is(err, ErrFixApplyRequiresPermission),
-		errors.Is(err, ErrRevokeRequiresApprove):
+		errors.Is(err, ErrRevokeRequiresApprove), errors.Is(err, ErrStatusRequiresPermission):
 		return RefusalMissingPermission
 	case errors.Is(err, ErrNoteRequired):
 		return RefusalNoteRequired
