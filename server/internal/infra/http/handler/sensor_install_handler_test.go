@@ -269,7 +269,7 @@ func joinInstallHandler(t *testing.T, version, image string) *SensorHandler {
 
 func readInstall(t *testing.T, h *SensorHandler, tenant string) SensorConfigTemplatesResponse {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/sensors/install-templates", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/sensors/install-templates", nil)
 	req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, tenant))
 	rec := httptest.NewRecorder()
 	h.InstallTemplatesRead(rec, req)

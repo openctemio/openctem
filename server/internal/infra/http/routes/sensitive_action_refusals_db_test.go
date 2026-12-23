@@ -438,7 +438,7 @@ func TestSensitiveActionRefusals_ShortInstallPolicy_DB(t *testing.T) {
 	o, other := h.org(), h.org()
 	allowed := func(tid string) bool {
 		var off bool
-		if err := h.db.QueryRow(`SELECT sensor_short_install_off FROM tenants WHERE id = $1`, tid).Scan(&off); err != nil {
+		if err := h.db.QueryRowContext(context.Background(), `SELECT sensor_short_install_off FROM tenants WHERE id = $1`, tid).Scan(&off); err != nil {
 			t.Fatal(err)
 		}
 		return !off
@@ -470,7 +470,7 @@ func TestSensitiveActionRefusals_ShortInstallPolicy_DB(t *testing.T) {
 		t.Fatalf("offer inside the window: %d %s", code, body)
 	}
 	var n int
-	if err := h.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND metadata ? 'short_install_allowed'`, o.tid).Scan(&n); err != nil || n != 2 {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND metadata ? 'short_install_allowed'`, o.tid).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("%d audit entries (%v), want 2: one per change", n, err)
 	}
 }

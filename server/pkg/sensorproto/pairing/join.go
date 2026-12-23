@@ -14,6 +14,7 @@ package pairing
 // organization still has to approve.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -123,7 +124,7 @@ func ParseJoin(s string) (*Join, error) {
 		return nil, ErrJoinDamaged
 	}
 	body, sum := raw[:len(raw)-joinSumSize], raw[len(raw)-joinSumSize:]
-	if string(sum) != string(joinSum(slug, body)) {
+	if !bytes.Equal(sum, joinSum(slug, body)) {
 		return nil, ErrJoinDamaged
 	}
 	if body[0] != joinVersion {
