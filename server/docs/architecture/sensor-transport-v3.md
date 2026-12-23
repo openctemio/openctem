@@ -57,7 +57,7 @@ sequenceDiagram
 
 - A shared sensor (no tenant) gets no certificate and is refused on every v3
   RPC (`issuer.go`, `server.go`, `handler/sensor_v3_bridge.go`); it stays on
-  v2.
+  v2, and `GET /hello` does not offer it v3 (`sensor_results_v2_handler.go`).
 - The sensor prefers gRPC, then the HTTPS binding, then v2; an identity
   refusal never falls back (sdk-go `transport_v3_manager.go`). A gRPC failure
   backs off from 30 minutes, doubling to 4 hours

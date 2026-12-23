@@ -419,8 +419,8 @@ removing either needs the other's approval. If the other super admin is
 unavailable, end their console sessions from the console and change the
 roster with `bootstrap-admin` on the server. Resetting an administrator's
 console second factor needs another super admin too: an administrator who lost
-their authenticator signs in with a recovery code, or the operator re-creates
-the account with `bootstrap-admin -force` on the server. Recovery codes
+their authenticator signs in with a recovery code, or the operator replaces
+the administrator with `bootstrap-admin -force` on the server (below). Recovery codes
 (Security > Keys, "Generate recovery codes") work on every console, also one
 without security keys (`ADMIN_PUBLIC_URL` and `APP_URL` empty); the second
 sign-in step offers "recovery code" once the administrator holds unused ones.
@@ -432,8 +432,20 @@ replaces (`-force`, `-force-backup`) or links (`-link`) is written in the same
 transaction as a high-severity entry in the administrators' audit log
 (`admin.created`, `admin.replaced`, `admin.relinked`; actor `bootstrap-admin`,
 with the OS user and host), and every other active administrator gets the
-roster-change e-mail. `-force` replaces only the named administrator, keeps
-its role unless `-role` is given, refuses to bring back an inactive one
+roster-change e-mail. `-force` replaces only the named administrator, never
+deletes an account, and says before it asks what it replaces and what it keeps:
+
+- **An administrator with an account only for the console:** the account stays,
+  with a new temporary password; its second factors, linked identities,
+  sessions and any waiting reset link end.
+- **An administrator who signs in with their own account** (it belongs or
+  belonged to an organization, or was promoted): only the administrator entry
+  and its console second factor are replaced. The account, its password, its
+  two-step sign-in, sessions, memberships and records stay, and no password is
+  shown, because it would also open that person's organizations. A lost
+  password is reset with "Forgot password".
+
+It keeps the role unless `-role` is given, refuses to bring back an inactive one
 without `-role`, refuses to leave no active super admin, and asks for the
 email to be typed back (or `-yes`).
 

@@ -36,12 +36,13 @@ export function PendingPromotions({ enabled }: { enabled: boolean }) {
 
   return (
     <section className="space-y-2">
-      <h2 className="text-card-title">
-        {t('admin.pendingPromotions.title', 'Waiting to accept')}
-      </h2>
+      <h2 className="text-card-title">{t('admin.pendingPromotions.title', 'Waiting to accept')}</h2>
       <ul className="divide-y rounded-md border">
         {rows.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-body">
+          <li
+            key={p.id}
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-body"
+          >
             <span className="min-w-0 flex-1 break-words">
               <BreakText>{p.email}</BreakText>
             </span>

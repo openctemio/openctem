@@ -99,6 +99,7 @@ var stepUpMovedToSensitive = []string{
 	"PUT /api/v1/integrations/{id}/notification",
 	"POST /api/v1/integrations/{id}/jira-webhook/secret/rotate",
 	"PUT /api/v1/integrations/{id}/jira-webhook/secret",
+	"PUT /api/v1/integrations/{id}/ticket-sync",
 	"POST /api/v1/integrations/{id}/github-webhook/secret/rotate",
 	"POST /api/v1/integrations/{id}/signing-secret/rotate",
 	"POST /api/v1/integrations/edge-links",

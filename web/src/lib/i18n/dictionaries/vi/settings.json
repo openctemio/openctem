@@ -814,6 +814,7 @@
   "settings.jiraWebhook.secretSet": "Đã đặt",
   "settings.jiraWebhook.shownOnce": "Hãy sao chép ngay và dán vào Jira. Khóa sẽ không được hiển thị lại.",
   "settings.jiraWebhook.title": "Webhook đến: {name}",
+  "settings.jiraWebhook.turnsOnHint": "Lưu khóa bí mật cũng bật Thay đổi từ Jira cho kết nối này.",
   "settings.jiraWebhook.url": "URL webhook",
   "settings.keys.actions": "Thao tác",
   "settings.keys.copy": "Sao chép",

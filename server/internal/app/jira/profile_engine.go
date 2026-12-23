@@ -213,7 +213,7 @@ func (s *SyncService) syncStatusFromProfile(ctx context.Context, c Client, tenan
 	if ps.Target.Comment {
 		comment = fmt.Sprintf("OpenCTEM: the finding is now %s.", strings.ReplaceAll(ps.State, "_", " "))
 	}
-	if err := runStatusPath(ctx, pc, issueKey, *ps.Target, ps.Workflow, comment); err != nil {
+	if err := s.runStatusPath(ctx, pc, OwnMove{TenantID: tenantID, IntegrationID: pc.IntegrationID(), IssueKey: issueKey}, *ps.Target, ps.Workflow, comment); err != nil {
 		if errors.Is(err, ErrNoPath) {
 			s.logger.Warn("ticket mapping: the issue cannot reach the mapped status",
 				"profile_id", ps.ProfileID.String(), "issue_key", logger.SanitizeValue(issueKey), "state", ps.State,
@@ -235,7 +235,8 @@ var ErrNoPath = errors.New("the issue cannot reach the mapped status from its cu
 // workflow it follows the shortest path, without one it only takes a direct
 // transition to the target. finalComment (when not empty) goes with the
 // last transition.
-func runStatusPath(ctx context.Context, pc ProfileClient, issueKey string, target ticketmap.StatusTarget, wf ticketmap.Workflow, finalComment string) error {
+func (s *SyncService) runStatusPath(ctx context.Context, pc ProfileClient, move OwnMove, target ticketmap.StatusTarget, wf ticketmap.Workflow, finalComment string) error {
+	issueKey := move.IssueKey
 	for step := 0; step < ticketmap.MaxPathSteps; step++ {
 		cur, err := pc.CurrentStatus(ctx, issueKey)
 		if err != nil {
@@ -285,7 +286,14 @@ func runStatusPath(ctx context.Context, pc ProfileClient, issueKey string, targe
 		if final {
 			comment = finalComment
 		}
-		if err := pc.Transition(ctx, issueKey, chosen.ID, fields, comment); err != nil {
+		move.From, move.To = cur, ticketmap.WorkflowStatus{ID: chosen.To}
+		if st, ok := wf.Status(chosen.To); ok {
+			move.To = st
+		}
+		answered := s.recordOwnMove(ctx, move)
+		err = pc.Transition(ctx, issueKey, chosen.ID, fields, comment)
+		answered(err)
+		if err != nil {
 			return fmt.Errorf("transition %q: %w", chosen.Name, err)
 		}
 	}

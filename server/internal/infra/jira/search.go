@@ -38,6 +38,9 @@ const (
 
 	maxSearchPages = 10
 	searchPageSize = 50
+	// searchLongPageSize is the page of a list longer than
+	// maxSearchPages*searchPageSize.
+	searchLongPageSize = 100
 )
 
 // searchHit is one issue of a search answer.
@@ -45,7 +48,8 @@ type searchHit struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`
 	Fields struct {
-		Summary   string `json:"summary"`
+		Summary   string   `json:"summary"`
+		Updated   jiraTime `json:"updated"`
 		IssueType struct {
 			Name string `json:"name"`
 		} `json:"issuetype"`
@@ -116,8 +120,15 @@ func searchQuery(jql string, fields, properties []string, size int) url.Values {
 func (c *Client) searchNew(ctx context.Context, jql string, fields, properties []string, max int) ([]searchHit, error) {
 	var all []searchHit
 	token := ""
-	for page := 0; page < maxSearchPages && len(all) < max; page++ {
-		q := searchQuery(jql, fields, properties, min(max-len(all), searchPageSize))
+	size, pages := searchPageSize, maxSearchPages
+	if max > searchPageSize*maxSearchPages {
+		// A long list of one field: larger pages, and as many as it takes. A
+		// page may hold fewer than asked, so a page limit would cut the list
+		// without a word; each page holds at least one issue.
+		size, pages = searchLongPageSize, max
+	}
+	for page := 0; page < pages && len(all) < max; page++ {
+		q := searchQuery(jql, fields, properties, min(max-len(all), size))
 		if token != "" {
 			q.Set("nextPageToken", token)
 		}
@@ -137,14 +148,26 @@ func (c *Client) searchNew(ctx context.Context, jql string, fields, properties [
 	return all, nil
 }
 
-// searchClassic reads one page of the classic search (Data Center).
+// searchClassic pages through the classic search (Data Center) by startAt.
 func (c *Client) searchClassic(ctx context.Context, jql string, fields, properties []string, max int) ([]searchHit, error) {
-	q := searchQuery(jql, fields, properties, max)
-	var out searchPage
-	if err := c.doJSON(ctx, http.MethodGet, "/rest/api/2/search?"+q.Encode(), nil, &out); err != nil {
-		return nil, err
+	var all []searchHit
+	for len(all) < max {
+		q := searchQuery(jql, fields, properties, max-len(all))
+		if len(all) > 0 {
+			q.Set("startAt", strconv.Itoa(len(all)))
+		}
+		var out searchPage
+		if err := c.doJSON(ctx, http.MethodGet, "/rest/api/2/search?"+q.Encode(), nil, &out); err != nil {
+			return nil, err
+		}
+		all = append(all, out.Issues...)
+		// The site may answer with fewer than asked; total says how many
+		// there are.
+		if len(out.Issues) == 0 || len(all) >= out.Total {
+			break
+		}
 	}
-	return out.Issues, nil
+	return all, nil
 }
 
 // defaultReconcileWait paces the look-ups after a create whose answer was
