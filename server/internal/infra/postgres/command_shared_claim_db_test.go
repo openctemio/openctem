@@ -463,3 +463,48 @@ func TestSharedClaim_DeepQueueDoesNotStarveOtherOrganizations(t *testing.T) {
 		t.Fatalf("claimed %v, want only the quiet organization's job %s", claimed, quietJob)
 	}
 }
+
+// The heartbeat doorbell of a shared sensor counts the shared jobs its next
+// poll would offer it, capped: none of another tool or an organization's
+// own, none for an organization sensor, and a count only.
+func TestSharedClaim_DoorbellCountsWhatThePollOffers(t *testing.T) {
+	db := openPlatformJobDB(t)
+	ctx := context.Background()
+	repo := NewCommandRepository(&DB{DB: db})
+	tool := uniqueTool()
+	tenant, other := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
+	sensor := seedSharedSensor(ctx, t, db, sharedSensorSeed{tools: []string{tool}})
+
+	count := func(id shared.ID, limit int) int {
+		t.Helper()
+		n, err := repo.SharedPendingWorkForSensor(ctx, id, nil, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(sensor, 10); n != 0 {
+		t.Fatalf("nothing queued for the tool, counted %d", n)
+	}
+	seedSharedJob(ctx, t, db, tenant, sharedJobSeed{tool: tool, platform: false})
+	seedSharedJob(ctx, t, db, tenant, sharedJobSeed{tool: uniqueTool(), platform: true})
+	if n := count(sensor, 10); n != 0 {
+		t.Fatalf("an organization's own job or another tool's counted: %d", n)
+	}
+	seedSharedJob(ctx, t, db, tenant, sharedJobSeed{tool: tool, platform: true})
+	seedSharedJob(ctx, t, db, other, sharedJobSeed{tool: tool, platform: true})
+	if n := count(sensor, 10); n != 2 {
+		t.Fatalf("two shared jobs of two organizations, counted %d", n)
+	}
+	if n := count(sensor, 1); n != 1 {
+		t.Fatalf("the count is not capped by the limit: %d", n)
+	}
+	org := seedJobSensor(ctx, t, db, tenant)
+	if _, err := db.ExecContext(ctx, `UPDATE sensors SET reported_tool_names = $2, reported_capabilities = $3 WHERE id = $1`,
+		org.String(), pq.Array([]string{tool}), pq.Array([]string{command.CapabilitySharedIsolation})); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(org, 10); n != 0 {
+		t.Fatalf("an organization sensor counted %d shared jobs", n)
+	}
+}
