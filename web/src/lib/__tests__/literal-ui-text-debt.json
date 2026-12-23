@@ -131,7 +131,7 @@
   "features/sensors/components/sensor-pairing-steps.tsx": 1,
   "features/sensors/lib/content.ts": 6,
   "features/sensors/lib/format.ts": 1,
-  "features/sensors/lib/grant.ts": 14,
+  "features/sensors/lib/grant.ts": 11,
   "features/sensors/schemas/sensor-schema.ts": 2,
   "features/shared/components/detail-checklist.tsx": 2,
   "features/shared/components/detail-sheet.tsx": 1,
