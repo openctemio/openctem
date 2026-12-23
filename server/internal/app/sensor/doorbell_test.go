@@ -190,6 +190,58 @@ func TestDoorbell_PlatformSensorSkipsTheQuery(t *testing.T) {
 	}
 }
 
+// fakeSharedWork is fakeWork that also counts shared jobs.
+type fakeSharedWork struct {
+	fakeWork
+	shared      int
+	sharedErr   error
+	sharedCalls int
+	sharedLimit int
+}
+
+func (f *fakeSharedWork) SharedPendingWorkForSensor(_ context.Context, _ shared.ID, _ []string, limit int) (int, error) {
+	f.sharedCalls++
+	f.sharedLimit = limit
+	return f.shared, f.sharedErr
+}
+
+// A shared sensor is told when a shared job waits that it could take: it used
+// to find one only on its 5-minute safety poll.
+// The tenant query never runs for it.
+func TestDoorbell_SharedSensorHearsSharedWork(t *testing.T) {
+	a := testSensor()
+	a.TenantID = nil
+	a.Scope = sensordom.ScopeInstance
+
+	src := &fakeSharedWork{shared: 2}
+	h := newTestDoorbell(src).Ring(context.Background(), DoorbellRequest{Identity: SensorIdentity{Sensor: a}, Aware: true})
+	if h.PendingJobs != 2 || h.NextHeartbeatSeconds != 5 {
+		t.Fatalf("got pending=%d next=%d, want 2 and the 5s busy interval", h.PendingJobs, h.NextHeartbeatSeconds)
+	}
+	if src.calls != 0 || src.sharedCalls != 1 || src.sharedLimit != sharedPendingCap {
+		t.Fatalf("tenant queries %d, shared %d (limit %d)", src.calls, src.sharedCalls, src.sharedLimit)
+	}
+
+	// No free slot: told about the work, not asked to ring sooner.
+	h = newTestDoorbell(src).Ring(context.Background(), DoorbellRequest{Identity: SensorIdentity{Sensor: a}, Aware: true, NoFreeSlots: true})
+	if h.PendingJobs != 2 || h.NextHeartbeatSeconds == 5 {
+		t.Fatalf("full sensor: pending=%d next=%d", h.PendingJobs, h.NextHeartbeatSeconds)
+	}
+
+	// A failed query answers without hints, never fails the heartbeat.
+	src = &fakeSharedWork{sharedErr: errors.New("db down")}
+	if h := newTestDoorbell(src).Ring(context.Background(), DoorbellRequest{Identity: SensorIdentity{Sensor: a}, Aware: true}); h.PendingJobs != 0 || h.ConfigVersion != "" {
+		t.Fatalf("query failure: %+v", h)
+	}
+
+	// An organization sensor never runs the shared count.
+	src = &fakeSharedWork{shared: 7}
+	newTestDoorbell(src).Ring(context.Background(), DoorbellRequest{Identity: SensorIdentity{Sensor: testSensor()}})
+	if src.sharedCalls != 0 || src.calls != 1 {
+		t.Fatalf("organization sensor: shared %d, tenant %d", src.sharedCalls, src.calls)
+	}
+}
+
 func TestConfigVersion_StableAndSensitive(t *testing.T) {
 	a := testSensor()
 	exp := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
