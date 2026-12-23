@@ -129,7 +129,7 @@ export function AddMemberToRoleDialog({
           toast.error(
             t(
               'org.roleAddMember.failedSome',
-              'Failed to add {count, plural, one {# member} other {# members}}',
+              'Could not add {count, plural, one {# member} other {# members}}',
               {
                 count: failed_count,
               }
@@ -147,7 +147,7 @@ export function AddMemberToRoleDialog({
     } catch (error) {
       console.error('Failed to bulk assign members:', error)
       toast.error(
-        getErrorMessage(error, t('org.roleAddMember.failed', 'Failed to add members to role'))
+        getErrorMessage(error, t('org.roleAddMember.failed', 'Could not add members to role'))
       )
     }
   }
@@ -224,7 +224,7 @@ export function AddMemberToRoleDialog({
                 <div className="flex flex-col items-center justify-center py-12 text-center px-4">
                   <Users className="h-8 w-8 text-destructive/50 mb-2" />
                   <p className="text-sm text-destructive">
-                    {t('org.roleAddMember.loadFailed', 'Failed to load members')}
+                    {t('org.roleAddMember.loadFailed', 'Could not load members')}
                   </p>
                 </div>
               ) : tenantMembers.length === 0 ? (

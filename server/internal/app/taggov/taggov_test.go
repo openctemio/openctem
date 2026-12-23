@@ -8,6 +8,8 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tag"
@@ -20,7 +22,7 @@ var (
 )
 
 func TestSetRequirements(t *testing.T) {
-	s := NewSet([]Ref{{"Production", reqApproval}, {"env:prod", reqScope}, {" ", reqScope}})
+	s := NewSet([]Ref{{Tag: "Production", Req: reqApproval}, {Tag: "env:prod", Req: reqScope}, {Tag: " ", Req: reqScope}})
 	if !s.Protected("production") || !s.Protected("PRODUCTION") {
 		t.Error("an exact governing tag is protected without case")
 	}
@@ -36,7 +38,7 @@ func TestSetRequirements(t *testing.T) {
 }
 
 func TestChangesAndAllowed(t *testing.T) {
-	s := NewSet([]Ref{{"production", reqApproval}, {"team:pay", reqScope}})
+	s := NewSet([]Ref{{Tag: "production", Req: reqApproval}, {Tag: "team:pay", Req: reqScope}})
 	added, removed := Diff([]string{"production", "x"}, []string{"x", "team:pay", "y"})
 	ch := s.Changes(added, removed)
 	if len(ch) != 2 {
@@ -71,7 +73,7 @@ func (s src) Refs(context.Context, shared.ID) ([]Ref, error) {
 
 func TestGovernorCachesPerTenantAndFailsClosed(t *testing.T) {
 	calls := 0
-	g := NewGovernor(time.Minute, src{refs: []Ref{{"a", reqScope}}, calls: &calls})
+	g := NewGovernor(time.Minute, src{refs: []Ref{{Tag: "a", Req: reqScope}}, calls: &calls})
 	t1, t2 := shared.NewID(), shared.NewID()
 	for i := 0; i < 3; i++ {
 		if s, err := g.For(context.Background(), t1); err != nil || !s.Protected("a") {
@@ -101,7 +103,7 @@ func TestGovernorCachesPerTenantAndFailsClosed(t *testing.T) {
 }
 
 func TestImportAllowDropsGoverningTags(t *testing.T) {
-	s := NewSet([]Ref{{"env:prod", reqScope}, {"production", reqApproval}})
+	s := NewSet([]Ref{{Tag: "env:prod", Req: reqScope}, {Tag: "production", Req: reqApproval}})
 	in := []string{"env:prod", "env:dev", "Production", "team:ok", "free"}
 	kept, dropped := tag.FilterImport(in, ImportAllow(s, nil))
 	if len(kept) != 2 || kept[0] != "team:ok" || kept[1] != "free" || dropped[tag.ReasonProtected] != 3 {
@@ -241,5 +243,52 @@ func TestAssetGroupRuleSource(t *testing.T) {
 	// A read error fails closed.
 	if _, err := NewGovernor(time.Minute, AssetGroupRuleSource(fakeGroupRules{err: errors.New("down")})).For(context.Background(), shared.NewID()); err == nil {
 		t.Error("a read error was ignored")
+	}
+}
+
+type fakeSelections []*assetselection.Selection
+
+func (f fakeSelections) ListSelections(context.Context, shared.ID) ([]*assetselection.Selection, error) {
+	return f, nil
+}
+
+// An import adds a tag that only the rules of scans include, never one they
+// exclude; another rule that reads the tag, or another value of its key, keeps
+// it closed. People need scans:write either way.
+func TestScanSelectionSource_Imports(t *testing.T) {
+	rule := func(raw string) *assetselection.Selection {
+		s, err := assetlist.ParseSelection([]byte(raw), assetselection.PurposeScan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	except := rule(`{"v":1,"filter":{"all":[{"field":"tag","op":"in","value":["env:prod"]},{"not":{"field":"tag","op":"in","value":["env:dev","retired"]}}]}}`)
+	access := FuncSource(func(context.Context, shared.ID) ([]Ref, error) {
+		return []Ref{{Tag: "env:prod", Req: Requirement{Rule: RuleAccessScope, Permission: "team:groups:write"}}}, nil
+	})
+	for name, c := range map[string]struct {
+		sources []Source
+		open    map[string]bool
+	}{
+		"scan rule":          {[]Source{ScanSelectionSource(fakeSelections{except})}, map[string]bool{"env:prod": true, "Env:Dev": false, "retired": false, "env:test": true, "free": true}},
+		"and a team rule":    {[]Source{access, ScanSelectionSource(fakeSelections{except})}, map[string]bool{"env:prod": false, "env:test": false, "free": true}},
+		"included elsewhere": {[]Source{ScanSelectionSource(fakeSelections{except, rule(`{"v":1,"filter":{"field":"tag","op":"in","value":["retired"]}}`)})}, map[string]bool{"retired": false}},
+	} {
+		set, err := NewGovernor(time.Minute, c.sources...).For(context.Background(), shared.NewID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for tg, open := range c.open {
+			if _, ok := ImportAllow(set, nil)(tg); ok != open {
+				t.Errorf("%s: an import may set %s = %v, want %v", name, tg, ok, open)
+			}
+		}
+		if reqs := set.Requirements("retired"); len(reqs) != 1 || reqs[0].Permission != "scans:write" {
+			t.Errorf("%s: a person needs %v", name, reqs)
+		}
+	}
+	if _, ok := ImportAllow(Set{}, context.Canceled)("free"); ok {
+		t.Error("an import sets tags although the rules could not be read")
 	}
 }

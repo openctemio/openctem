@@ -169,6 +169,8 @@ export interface UpdateScopeSettingsInput {
    * keeps the stored one (the default is on, except under Strict approval).
    */
   auto_coverage?: boolean
+  /** Path discovery of web services on or off (default on); omitted keeps the stored one. */
+  path_discovery?: boolean
   /** Info pass of continuous coverage on or off (default on); omitted keeps the stored one. */
   info_coverage?: boolean
   /** Interval of the info pass in days, 7 to 90 (default 30); omitted keeps the stored one. */

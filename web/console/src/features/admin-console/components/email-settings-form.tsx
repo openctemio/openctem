@@ -61,6 +61,9 @@ const TEST_REASONS = [
   'tls_failed',
   'auth_failed',
   'auth_required',
+  'auth_needs_tls',
+  'auth_not_offered',
+  'auth_method_unsupported',
   'sender_rejected',
   'relay_denied',
   'host_rejected',
@@ -165,13 +168,13 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
       await sendTestEmail()
       toast.success(t('admin.email.testSent', 'Test e-mail sent to your address'))
     } catch (e) {
-      const reason =
+      const { reason, methods = '' } =
         e instanceof AdminApiError && e.details && typeof e.details === 'object'
-          ? (e.details as { reason?: string }).reason
-          : undefined
+          ? (e.details as { reason?: string; methods?: string })
+          : {}
       toast.error(
         reason && TEST_REASONS.includes(reason)
-          ? t(`admin.email.testFailed.${reason}`, 'The test e-mail could not be sent')
+          ? t(`admin.email.testFailed.${reason}`, 'The test e-mail could not be sent', { methods })
           : t('admin.email.testFailed', 'The test e-mail could not be sent')
       )
     } finally {

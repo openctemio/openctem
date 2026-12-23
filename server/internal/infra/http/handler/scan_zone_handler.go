@@ -493,6 +493,13 @@ var scanZoneErrorCodes = map[string]bool{
 	"SCAN_OWNER_INACTIVE": true,
 	"SCAN_OWNER_REQUIRED": true,
 	"SCAN_OWNER_ACTIVE":   true,
+	// A scan that chooses its targets by tag or filter
+	// (docs/architecture/asset-selection.md).
+	"SELECTION_NO_MATCH":        true,
+	"SELECTION_TOO_LARGE":       true,
+	"SELECTION_INVALID":         true,
+	"SELECTION_OWNER_NO_ACCESS": true,
+	"SELECTION_EDIT_REFUSED":    true,
 	// Managed scans are read-only through the scan API.
 	"SCAN_MANAGED_BY_POLICY": true,
 	"SCAN_OWNER_CHANGED":     true,

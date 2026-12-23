@@ -13,6 +13,8 @@ import (
 // activity writer and the audit logger stamp it on their rows, so a command
 // needs no AI-specific code.
 type Provenance struct {
+	// TenantID is the organization the AI agent belongs to.
+	TenantID             shared.ID
 	AIAgentID            shared.ID
 	AIAgentName          string
 	RunID                shared.ID

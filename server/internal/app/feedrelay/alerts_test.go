@@ -255,3 +255,27 @@ func TestCandidateReason(t *testing.T) {
 		}
 	}
 }
+
+// A relay sensor that heartbeats while the platform refuses its work relays
+// nothing: it does not count as online.
+func TestAlertRelayRefused(t *testing.T) {
+	f := newFixture(t)
+	n := f.withNotifier()
+	f.relayOn(t)
+	f.at(t, 61*time.Minute)
+	if n.Count() != 1 {
+		t.Fatalf("offline alert: %v", n.Subjects)
+	}
+	seen := f.now
+	f.relay.LastSeenAt, f.relay.Health = &seen, sensor.SensorHealthError
+	f.relay.Protocol = &sensor.ProtocolInfo{FallbackReason: sensor.FallbackIdentityRefused}
+	f.at(t, 2*time.Minute)
+	if n.Count() != 1 {
+		t.Fatalf("a refused relay sensor closed the alert: %v", n.Subjects)
+	}
+	f.relay.Health, f.relay.Protocol = sensor.SensorHealthOnline, nil
+	f.at(t, 2*time.Minute)
+	if n.Count() != 2 {
+		t.Fatalf("not resolved once it works: %v", n.Subjects)
+	}
+}

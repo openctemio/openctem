@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/openctemio/openctem/server/internal/app/adminapproval"
 	"github.com/openctemio/openctem/server/internal/app/platformrole"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -24,7 +25,27 @@ import (
 // routes of an administrator.
 type AdminPlatformRoleHandler struct {
 	svc *platformrole.Service
-	log *logger.Logger
+	// approvals is the four-eyes gate: giving a role needs a second owner.
+	approvals approvalGate
+	// second says whether the gate applies; nil asks (fail closed).
+	second secondApprovalSwitch
+	log    *logger.Logger
+}
+
+// errAnswered: the change wrote its own refusal.
+var errAnswered = errors.New("already answered")
+
+// WithApprovals wires the four-eyes gate of giving a role.
+func (h *AdminPlatformRoleHandler) WithApprovals(g approvalGate) *AdminPlatformRoleHandler {
+	h.approvals = g
+	return h
+}
+
+// WithSecondApprovalSetting wires the setting that turns the gate of giving a
+// role on or off.
+func (h *AdminPlatformRoleHandler) WithSecondApprovalSetting(s secondApprovalSwitch) *AdminPlatformRoleHandler {
+	h.second = s
+	return h
 }
 
 // NewAdminPlatformRoleHandler creates the handler.
@@ -155,7 +176,30 @@ func (h *AdminPlatformRoleHandler) Assignments(w http.ResponseWriter, r *http.Re
 // @Router       /admin/users/{id}/platform-roles [post]
 func (h *AdminPlatformRoleHandler) Assign(w http.ResponseWriter, r *http.Request) {
 	h.change(w, r, func(actor *admin.AdminUser, id shared.ID, req PlatformRoleChangeRequest) error {
-		return h.svc.Assign(r.Context(), actor, id, platformauthz.RoleKey(req.Role), req.Reason, platformrole.Client{IP: middleware.ClientIP(r), UserAgent: r.UserAgent()})
+		needs, err := h.svc.CheckAssign(r.Context(), actor, id, platformauthz.RoleKey(req.Role), req.Reason)
+		if err != nil {
+			return err
+		}
+		// SECURITY: a role widens what an administrator can do. When the second
+		// approval is on (or cannot be read), one platform owner gives it and
+		// another approves that person and role. The other administrators are
+		// told of every grant either way (the roster notice).
+		var grant *adminapproval.Grant
+		// A role that allows strictly less than the person already holds adds
+		// nothing and never asks.
+		if needs && (h.second == nil || h.second.Required(r.Context())) {
+			g, ok := requireSecondApprovalWithReason(w, r, h.approvals, actor, admin.ApprovalPlatformRoleAssign,
+				admin.PlatformRoleTarget(id, req.Role), req.Reason, h.log)
+			if !ok {
+				return errAnswered
+			}
+			grant = g
+		}
+		err = h.svc.Assign(r.Context(), actor, id, platformauthz.RoleKey(req.Role), req.Reason, platformrole.Client{IP: middleware.ClientIP(r), UserAgent: r.UserAgent()})
+		if err != nil {
+			releaseSecondApproval(r, h.approvals, actor, grant)
+		}
+		return err
 	})
 }
 
@@ -196,6 +240,7 @@ func (h *AdminPlatformRoleHandler) change(w http.ResponseWriter, r *http.Request
 		return
 	}
 	switch err := do(actor, id, req); {
+	case errors.Is(err, errAnswered):
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, platformrole.ErrSelf):

@@ -27,8 +27,9 @@ import {
   type LimitUsageRow,
 } from '@/features/limits/components/limits-usage-table'
 import {
-  formatLimit,
+  defaultLimit,
   isLimitKey,
+  limitText,
   ORGANIZATION_LIMIT_KEYS,
   parseLimit,
   type LimitKey,
@@ -134,6 +135,8 @@ export function OrganizationLimitsPanel({ tenantId, canManage }: OrganizationLim
     )
   }
 
+  const removeDefault = defaultLimit(pendingRemove ?? undefined)
+
   return (
     <Card>
       <CardHeader>
@@ -146,7 +149,7 @@ export function OrganizationLimitsPanel({ tenantId, canManage }: OrganizationLim
         <CardDescription>
           {t(
             'limits.console.org.description',
-            'No limit applies unless one is set. A lower limit never removes anything: new additions over it are refused.'
+            'A lower limit never removes anything: only new additions over it are refused.'
           )}
         </CardDescription>
       </CardHeader>
@@ -216,10 +219,18 @@ export function OrganizationLimitsPanel({ tenantId, canManage }: OrganizationLim
         title={t('limits.console.org.removeTitle', 'Remove the {limit} limit?', {
           limit: pendingRemove ? keyLabel(pendingRemove) : '',
         })}
-        desc={t(
-          'limits.console.org.removeDesc',
-          'The organization is no longer limited by it, unless the service operator set one.'
-        )}
+        desc={
+          removeDefault === undefined
+            ? t(
+                'limits.console.org.removeDesc',
+                'The organization is no longer limited by it, unless the service operator set one.'
+              )
+            : t(
+                'limits.console.org.removeDescDefault',
+                'The default of {value} applies again, unless the service operator set one.',
+                { value: removeDefault }
+              )
+        }
         confirmText={t('limits.console.org.remove', 'Remove the limit')}
         handleConfirm={() => (pendingRemove ? remove(pendingRemove) : undefined)}
       />
@@ -244,6 +255,7 @@ function LimitDialog({
 }) {
   const { t } = useTranslation()
   const keyLabel = useLimitKeyLabel()
+  const standard = defaultLimit(limitKey)
   const id = useId()
   const [value, setValue] = useState(current === undefined || current < 0 ? '' : String(current))
   const [reason, setReason] = useState(currentReason ?? '')
@@ -298,7 +310,7 @@ function LimitDialog({
           </DialogTitle>
           <DialogDescription>
             {t('limits.console.org.dialogDesc', 'Now {current}. Recorded in the admin audit log.', {
-              current: formatLimit(current, t('limits.unlimited', 'Unlimited')),
+              current: limitText(limitKey, current, t),
             })}
           </DialogDescription>
         </DialogHeader>
@@ -310,12 +322,18 @@ function LimitDialog({
                 id={`${id}-v`}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                placeholder={t('limits.unlimited', 'Unlimited')}
+                placeholder={limitText(limitKey, undefined, t)}
                 inputMode="numeric"
                 aria-invalid={parsed === null}
               />
               <p className="text-xs text-muted-foreground">
-                {t('limits.console.org.emptyHint', 'Leave empty for no limit.')}
+                {standard === undefined
+                  ? t('limits.console.org.emptyHint', 'Leave empty for no limit.')
+                  : t(
+                      'limits.console.org.emptyHintDefault',
+                      'Leave empty for the default of {value}.',
+                      { value: standard }
+                    )}
               </p>
             </div>
             <div className="space-y-2">

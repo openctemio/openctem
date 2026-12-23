@@ -1035,7 +1035,8 @@ func (r *CIRunRepository) SaveVerdictRecord(ctx context.Context, rec cirun.Verdi
 // with a foreign key (migration 001144).
 const ciPolicyColumns = `id, tenant_id, scope_type, COALESCE(repository_asset_id, business_unit_id), enabled, mode,
 	fail_on_severity, new_findings_only, fail_on_kev, epss_threshold, created_by, updated_by, created_at, updated_at, modes, allow_repo_policy,
-	fixable_only, fields, locked_fields, reason, expires_at, baseline_on_first_run, baseline_grace_days, baseline_secrets_block`
+	fixable_only, fields, locked_fields, reason, expires_at, baseline_on_first_run, baseline_grace_days, baseline_secrets_block,
+	fail_on_outage`
 
 func scanCIPolicy(row ciScanner) (cirun.GatePolicy, error) {
 	var (
@@ -1050,7 +1051,8 @@ func scanCIPolicy(row ciScanner) (cirun.GatePolicy, error) {
 	)
 	if err := row.Scan(&id, &tid, &p.ScopeType, &scopeID, &p.Enabled, &p.Mode, &p.FailOnSeverity,
 		&p.NewFindingsOnly, &p.FailOnKEV, &epss, &cby, &uby, &createdAt, &updatedAt, &modes, &p.AllowRepoPolicy, &p.FixableOnly,
-		pq.Array(&p.Fields), pq.Array(&p.LockedFields), &p.Reason, &expires, &p.BaselineOnFirstRun, &grace, &p.BaselineSecretsBlock); err != nil {
+		pq.Array(&p.Fields), pq.Array(&p.LockedFields), &p.Reason, &expires, &p.BaselineOnFirstRun, &grace, &p.BaselineSecretsBlock,
+		&p.FailOnOutage); err != nil {
 		return p, err
 	}
 	if expires.Valid {
@@ -1178,13 +1180,13 @@ func (r *CIRunRepository) CreateGatePolicy(ctx context.Context, p *cirun.GatePol
 	_, err := r.db.ExecContext(ctx, `INSERT INTO ci_gate_policies (id, tenant_id, scope_type, repository_asset_id,
 		business_unit_id, enabled, mode, fail_on_severity, new_findings_only, fail_on_kev, epss_threshold, created_by,
 		updated_by, created_at, updated_at, modes, allow_repo_policy, fixable_only, fields, locked_fields, reason, expires_at,
-		baseline_on_first_run, baseline_grace_days, baseline_secrets_block)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
+		baseline_on_first_run, baseline_grace_days, baseline_secrets_block, fail_on_outage)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
 		p.ID.String(), p.TenantID.String(), p.ScopeType, nullID(repoID), nullID(unitID), p.Enabled, p.Mode,
 		p.FailOnSeverity, p.NewFindingsOnly, p.FailOnKEV, nullFloat(p.EPSSThreshold), nullID(p.CreatedBy), p.CreatedAt,
 		modesJSON(p.Modes), p.AllowRepoPolicy, p.FixableOnly, pq.Array(nonNilFields(p.Fields)),
 		pq.Array(nonNilFields(p.LockedFields)), p.Reason, policyExpiry(p.ExpiresAt), p.BaselineOnFirstRun,
-		nullGraceDays(p.BaselineGraceDays), p.BaselineSecretsBlock)
+		nullGraceDays(p.BaselineGraceDays), p.BaselineSecretsBlock, p.FailOnOutage)
 	if isUniqueViolation(err) {
 		return cirun.ErrPolicyExists
 	}
@@ -1196,12 +1198,13 @@ func (r *CIRunRepository) UpdateGatePolicy(ctx context.Context, p *cirun.GatePol
 	res, err := r.db.ExecContext(ctx, `UPDATE ci_gate_policies SET enabled = $3, mode = $4, fail_on_severity = $5,
 		new_findings_only = $6, fail_on_kev = $7, epss_threshold = $8, updated_by = $9, modes = $10,
 		allow_repo_policy = $11, fixable_only = $12, fields = $13, locked_fields = $14, reason = $15, expires_at = $16,
-		baseline_on_first_run = $17, baseline_grace_days = $18, baseline_secrets_block = $19, updated_at = NOW()
+		baseline_on_first_run = $17, baseline_grace_days = $18, baseline_secrets_block = $19, fail_on_outage = $20,
+		updated_at = NOW()
 		WHERE tenant_id = $1 AND id = $2`,
 		p.TenantID.String(), p.ID.String(), p.Enabled, p.Mode, p.FailOnSeverity, p.NewFindingsOnly, p.FailOnKEV,
 		nullFloat(p.EPSSThreshold), nullID(p.UpdatedBy), modesJSON(p.Modes), p.AllowRepoPolicy, p.FixableOnly,
 		pq.Array(nonNilFields(p.Fields)), pq.Array(nonNilFields(p.LockedFields)), p.Reason, policyExpiry(p.ExpiresAt),
-		p.BaselineOnFirstRun, nullGraceDays(p.BaselineGraceDays), p.BaselineSecretsBlock)
+		p.BaselineOnFirstRun, nullGraceDays(p.BaselineGraceDays), p.BaselineSecretsBlock, p.FailOnOutage)
 	if err != nil {
 		return err
 	}
@@ -1649,7 +1652,7 @@ func (r *CIRunRepository) PromoteSecretFindings(ctx context.Context, tenantID, a
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.db.WriteRows(ctx, `
 		UPDATE findings f
 		SET branch_only = FALSE,
 		    sla_deadline = f.sla_deadline + (NOW() - COALESCE(f.first_detected_at, f.created_at)),

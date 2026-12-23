@@ -13,6 +13,7 @@ import type {
   OutboundConnectionsSettings,
   OutboundTestResult,
   PrivateDestinationsSettings,
+  SecondApprovalSettings,
   DestinationTestResult,
   MFAFloor,
   MFAFloorSettings,
@@ -42,6 +43,7 @@ const SOCIAL = '/settings/social-login-providers'
 const MFA_FLOOR = '/settings/auth-mfa'
 const EMAIL_RELAY = '/settings/email-relay'
 const LEAKED_SECRETS = '/settings/leaked-secret-storage'
+const SECOND_APPROVAL = '/settings/second-approval'
 const PRIVATE_DESTINATIONS = '/settings/private-destinations'
 const OUTBOUND = '/settings/outbound-connections'
 const SCAN_IDENT = '/settings/scan-identification'
@@ -58,6 +60,9 @@ export const useMFAFloor = () => useSWR<MFAFloorSettings>(MFA_FLOOR, adminFetche
 export const useEmailRelay = () => useSWR<EmailRelaySettings>(EMAIL_RELAY, adminFetcher)
 export const useLeakedSecretStorage = () =>
   useSWR<LeakedSecretStorageSettings>(LEAKED_SECRETS, adminFetcher)
+/** Any administrator may read it; pass false to skip the request. */
+export const useSecondApproval = (enabled = true) =>
+  useSWR<SecondApprovalSettings>(enabled ? SECOND_APPROVAL : null, adminFetcher)
 export const usePrivateDestinations = () =>
   useSWR<PrivateDestinationsSettings>(PRIVATE_DESTINATIONS, adminFetcher)
 
@@ -104,6 +109,14 @@ export function saveLeakedSecretStorage(input: {
   version: number
 }) {
   return adminFetch<LeakedSecretStorageSettings>(LEAKED_SECRETS, { method: 'PUT', body: input })
+}
+
+/**
+ * Platform owner, fresh step-up and a reason; every administrator is notified.
+ * Turning it off needs another platform owner's approval (the console asks).
+ */
+export function saveSecondApproval(input: { enabled: boolean; reason: string; version: number }) {
+  return adminFetch<SecondApprovalSettings>(SECOND_APPROVAL, { method: 'PUT', body: input })
 }
 
 /** Platform owner, fresh step-up and a reason; every administrator is notified. */
@@ -223,6 +236,7 @@ export function savePlatformAI(input: {
   base_url: string
   allow_private: boolean
   allowed_models: string[]
+  max_parallel: number
   api_key?: string
   reason: string
   version: number

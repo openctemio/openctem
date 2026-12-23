@@ -3,7 +3,10 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"strings"
 )
 
@@ -114,17 +117,54 @@ type ProviderConfig struct {
 	MaxRetries int
 }
 
+// transportError classifies an error of the HTTP client. The cause is for the
+// log; what people read is a code made from the class. An address that is
+// refused or does not exist stays as it is: waiting does not change it.
+func transportError(ctx context.Context, err error) error {
+	var (
+		netErr net.Error
+		dnsErr *net.DNSError
+	)
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return ErrContextCanceled
+	case ctx.Err() != nil, errors.As(err, &netErr) && netErr.Timeout():
+		return errors.Join(ErrTimeout, err)
+	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, strings.Contains(err.Error(), "ssrf guard"):
+		return err
+	}
+	return errors.Join(ErrUnavailable, err)
+}
+
+// serverError is a 5xx answer. A 500 may be this one question's doing; the
+// others say that the provider is not there or has too much to do.
+func serverError(code int) error {
+	err := fmt.Errorf("server error: status %d", code)
+	if code == http.StatusInternalServerError || code == http.StatusNotImplemented {
+		return err
+	}
+	return errors.Join(ErrUnavailable, err)
+}
+
 // Errors
 var (
 	ErrProviderNotConfigured = fmt.Errorf("llm provider not configured")
 	ErrInvalidProvider       = fmt.Errorf("invalid llm provider")
 	ErrRateLimited           = fmt.Errorf("llm rate limited")
-	ErrContextCanceled       = fmt.Errorf("context canceled")
-	ErrInvalidResponse       = fmt.Errorf("invalid llm response")
-	ErrTokenLimitExceeded    = fmt.Errorf("token limit exceeded")
+	// errOwnLimit: this platform's own minute limit, not the provider's answer.
+	errOwnLimit           = fmt.Errorf("%w here", ErrRateLimited)
+	ErrContextCanceled    = fmt.Errorf("context canceled")
+	ErrInvalidResponse    = fmt.Errorf("invalid llm response")
+	ErrTokenLimitExceeded = fmt.Errorf("token limit exceeded")
 	// ErrRefused: the provider declined the content. Asking again does not help.
 	ErrRefused = fmt.Errorf("llm provider refused the request")
 	// ErrModelNotAvailable: the provider does not have the model (it was retired
 	// or never existed) or the key may not use it.
 	ErrModelNotAvailable = fmt.Errorf("llm model not available")
+	// ErrTimeout: no answer within the time limit. The question may still be
+	// worked on at the provider, so it is not sent again at once.
+	ErrTimeout = fmt.Errorf("llm provider timeout")
+	// ErrUnavailable: the provider cannot be reached or is overloaded. It says
+	// nothing about the question.
+	ErrUnavailable = fmt.Errorf("llm provider unavailable")
 )

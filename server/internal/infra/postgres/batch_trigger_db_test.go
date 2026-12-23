@@ -1,14 +1,19 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
-	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/testdb"
 )
@@ -78,47 +83,160 @@ func batchTriggerFunctions(t *testing.T, direction string) string {
 
 // Updating many rows costs the same on a connection that updated a single row
 // before as on a fresh one: the plan a connection keeps for a trigger's query
-// must not decide between one pass and comparing every pair of rows.
+// must not decide between one pass and comparing every pair of rows. Judged by
+// the rows the plans handle, not by the clock: a busy machine is slow with any
+// plan.
 func TestBatchTriggersCostAfterASmallUpdate_DB(t *testing.T) {
 	const rows = 5000
-	ctx := context.Background()
 	db := batchTriggerDB(t, "batch_trig", rows)
-	for _, c := range []struct{ name, update string }{
-		// Each writes one column nothing else reacts to, so the time is the triggers'.
-		{"findings", `UPDATE findings SET sla_status = CASE sla_status WHEN 'overdue' THEN 'on_track' ELSE 'overdue' END`},
-		{"finding_branch_occurrences", `UPDATE finding_branch_occurrences SET status = 'open'`},
-		{"finding_evidence", `UPDATE finding_evidence SET captured_at = now()`},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			table := strings.Fields(c.update)[1]
-			run := func(first bool) time.Duration {
-				t.Helper()
-				tx, err := db.BeginTx(ctx, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = tx.Rollback() }()
-				if first {
-					if _, err := tx.ExecContext(ctx, c.update+` WHERE id = (SELECT min(id::text)::uuid FROM `+table+`)`); err != nil {
-						t.Fatal(err)
-					}
-				}
-				start := time.Now()
-				if _, err := tx.ExecContext(ctx, c.update); err != nil {
-					t.Fatal(err)
-				}
-				return time.Since(start)
+	plans := watchPlans(t, db)
+	// Each writes one column nothing else reacts to, so the work is the triggers'.
+	updates := map[string]string{
+		"findings":                   `UPDATE findings SET sla_status = CASE sla_status WHEN 'overdue' THEN 'on_track' ELSE 'overdue' END`,
+		"finding_branch_occurrences": `UPDATE finding_branch_occurrences SET status = 'open'`,
+		"finding_evidence":           `UPDATE finding_evidence SET captured_at = now()`,
+	}
+	// most is the largest number of rows one step of a plan handled in the
+	// update of the whole table, after a one-row update in the same transaction.
+	most := func(t *testing.T, table, functions string) (int64, string) {
+		t.Helper()
+		ctx := context.Background()
+		mustExec(t, db, `DISCARD PLANS`)
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if functions != "" {
+			if _, err := tx.ExecContext(ctx, functions); err != nil {
+				t.Fatal(err)
 			}
-			mustExec(t, db, `DISCARD PLANS`)
-			fresh := run(false)
-			mustExec(t, db, `DISCARD PLANS`)
-			after := run(true)
-			t.Logf("fresh %v, after a one-row update %v", fresh, after)
-			if after > 2*fresh+500*time.Millisecond {
-				t.Errorf("the update took %v after a one-row update and %v on a fresh connection", after, fresh)
+		}
+		if _, err := tx.ExecContext(ctx, updates[table]+` WHERE id = (SELECT min(id::text)::uuid FROM `+table+`)`); err != nil {
+			t.Fatal(err)
+		}
+		plans.reset()
+		if _, err := tx.ExecContext(ctx, updates[table]); err != nil {
+			t.Fatal(err)
+		}
+		return plans.most(t)
+	}
+	// Every step handles each old and new row a few times at most. Comparing
+	// every pair is rows*rows, 5,000 times rows.
+	const limit = 20 * rows
+	for table := range updates {
+		t.Run(table, func(t *testing.T) {
+			n, step := most(t, table, "")
+			t.Logf("at most %d rows in one step: %s", n, step)
+			if n > limit {
+				t.Errorf("one step of a trigger's plan handled %d rows for an update of %d (limit %d): %s", n, rows, limit, step)
 			}
 		})
 	}
+	// The former functions joined old rows to new ones: the measure sees it.
+	t.Run("sees every pair compared", func(t *testing.T) {
+		n, step := most(t, "finding_branch_occurrences", batchTriggerFunctions(t, "down"))
+		t.Logf("at most %d rows in one step: %s", n, step)
+		if n <= limit {
+			t.Errorf("the former functions handled only %d rows in one step: the test no longer sees pairs being compared", n)
+		}
+	})
+}
+
+// planLog collects the plans of every statement a connection runs, those
+// inside triggers too.
+type planLog struct {
+	mu    sync.Mutex
+	plans []string
+}
+
+// watchPlans has db report its plans. db must keep one connection. Loading
+// auto_explain needs a superuser, which a private test database has in CI.
+func watchPlans(t *testing.T, db *sql.DB) *planLog {
+	t.Helper()
+	l := &planLog{}
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Raw(func(c any) error {
+		pq.SetNoticeHandler(c.(driver.Conn), func(n *pq.Error) {
+			if _, plan, ok := strings.Cut(n.Message, "plan:"); ok {
+				l.mu.Lock()
+				defer l.mu.Unlock()
+				l.plans = append(l.plans, plan)
+			}
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(); err != nil { // back to the pool, which keeps it
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(context.Background(), `LOAD 'auto_explain'`); err != nil {
+		testdb.Skipf(t, "cannot load auto_explain (needs a superuser): %v", err)
+	}
+	for _, q := range []string{
+		`SET auto_explain.log_level = 'notice'`, `SET auto_explain.log_format = 'json'`, `SET auto_explain.log_analyze = on`,
+		`SET auto_explain.log_timing = off`, `SET auto_explain.log_nested_statements = on`, `SET auto_explain.log_min_duration = 0`,
+	} {
+		mustExec(t, db, q)
+	}
+	return l
+}
+
+func (l *planLog) reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.plans = nil
+}
+
+type planNode struct {
+	Type     string     `json:"Node Type"`
+	Relation string     `json:"Relation Name"`
+	Rows     float64    `json:"Actual Rows"`
+	Loops    float64    `json:"Actual Loops"`
+	Filtered float64    `json:"Rows Removed by Filter"`
+	Unjoined float64    `json:"Rows Removed by Join Filter"`
+	Alias    string     `json:"Alias"`
+	Plans    []planNode `json:"Plans"`
+}
+
+// most returns the largest number of rows one step handled, and that step.
+func (l *planLog) most(t *testing.T) (int64, string) {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var worst float64
+	var step string
+	stores := 0
+	var walk func(query string, n planNode)
+	walk = func(query string, n planNode) {
+		if n.Type == "Named Tuplestore Scan" { // old or new rows of a statement
+			stores++
+		}
+		if handled := (n.Rows + n.Filtered + n.Unjoined) * n.Loops; handled > worst {
+			worst, step = handled, fmt.Sprintf("%s %s in %.80s", n.Type, cmp.Or(n.Relation, n.Alias), strings.Join(strings.Fields(query), " "))
+		}
+		for _, c := range n.Plans {
+			walk(query, c)
+		}
+	}
+	for _, raw := range l.plans {
+		var p struct {
+			Query string `json:"Query Text"`
+			Plan  planNode
+		}
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			t.Fatalf("read a plan: %v\n%.300s", err, raw)
+		}
+		walk(p.Query, p.Plan)
+	}
+	if stores == 0 {
+		t.Fatalf("%d plans, none reads the old or new rows of a statement: the triggers were not seen", len(l.plans))
+	}
+	return int64(worst), step
 }
 
 // The rewritten triggers record exactly what the former ones did: the same

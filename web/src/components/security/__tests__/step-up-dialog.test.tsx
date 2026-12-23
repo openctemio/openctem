@@ -115,11 +115,11 @@ describe('StepUpDialog', () => {
     )
   })
 
-  it('offers a recovery code and sends it as recovery', async () => {
+  it('offers a backup code and sends it as recovery', async () => {
     const user = userEvent.setup()
     const { onSubmit } = renderDialog({ recovery: { length: 10, groups: [5, 5] } })
-    await user.click(screen.getByRole('button', { name: 'Use a recovery code instead' }))
-    const input = screen.getByRole('textbox', { name: 'Recovery code' })
+    await user.click(screen.getByRole('button', { name: 'Use a backup code instead' }))
+    const input = screen.getByRole('textbox', { name: 'Backup code' })
     await user.type(input, 'abcde-fghjk')
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith({ kind: 'recovery', code: 'abcdefghjk' })

@@ -430,6 +430,9 @@ func TestSSOTest_EveryVerifierErrorHasADetail(t *testing.T) {
 		"incomplete expectations":                                    true,
 		"incomplete token policy":                                    true,
 		"id_token: the provider did not authenticate the user again": true,
+		// The lookup of an Entra ID directory by its domain, not a token check.
+		"no single directory for the domain": true,
+		"discovery: invalid document":        true,
 	}
 	src := ""
 	for _, f := range []string{"verify.go", "issuers.go"} {

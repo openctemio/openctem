@@ -22,7 +22,7 @@ import (
 // removed or renamed without updating this list and the architecture doc.
 func TestLimitKeysAreListed(t *testing.T) {
 	want := []string{
-		"seats", "assets", "sensors", "api_keys", "ci_trusts", "sso_connections", "invites_per_day",
+		"seats", "assets", "sensors", "api_keys", "ci_trusts", "sso_connections", "invites_per_day", "open_invitations",
 		"platform_scans_per_day", "platform_scans_concurrent", "findings", "lifecycle_sub_statuses", "lifecycle_schemes",
 		"storage_mb", "orgs_per_user", "dashboard_refresh_floor_minutes",
 		"content_sources", "content_storage_mb", "content_sync_floor_minutes", "content_snapshot_max_mb",

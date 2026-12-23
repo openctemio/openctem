@@ -1,7 +1,8 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
-import { useState, type FormEvent } from 'react'
+import Link from '@/components/link'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Check, Copy, Loader2, Plus, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui/select'
 import { copyToClipboard } from '@/lib/clipboard'
 import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
+import { useEmailSettings } from '../api/use-email-settings'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import type { AdminRole } from '../types'
 import { roleName } from '../lib/role-name'
@@ -90,6 +92,18 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState<string | null>(null)
   const [promoted, setPromoted] = useState<string | null>(null)
+  // A promotion link goes to the account's inbox and is never shown to the
+  // requester, so without platform email there is nothing to press. Unknown
+  // (still loading, or unreadable) does not block: the API decides.
+  const { data: emailSettings } = useEmailSettings()
+  const cannotEmail = emailSettings?.enabled === false
+  const [focusEmail, setFocusEmail] = useState(false)
+  useEffect(() => {
+    if (focusEmail && !offerPromotion) {
+      document.getElementById('adm-email')?.focus()
+      setFocusEmail(false)
+    }
+  }, [focusEmail, offerPromotion])
 
   const close = () => {
     setOpen(false)
@@ -213,6 +227,41 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
             </DialogHeader>
             <DialogBody>
               <div className="space-y-4 py-4">
+                {cannotEmail && (
+                  <div role="alert" className="space-y-3 rounded-md border border-warning/40 p-3">
+                    <p className="font-medium">
+                      {t(
+                        'admin.createAdminDialog.emailOffTitle',
+                        'This platform cannot send email.'
+                      )}
+                    </p>
+                    <p className="text-body">
+                      {t(
+                        'admin.createAdminDialog.emailOffText',
+                        'The link is sent to their inbox and is never shown here. Without email, a different address is needed.'
+                      )}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button asChild size="sm">
+                        <Link href="/system/email">
+                          {t('admin.createAdminDialog.setUpEmail', 'Set up email')}
+                        </Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setOfferPromotion(false)
+                          setError(null)
+                          setFocusEmail(true)
+                        }}
+                      >
+                        {t('admin.createAdminDialog.useAnotherAddress', 'Use another address')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-body">
                   <dt className="text-muted-foreground">
                     {t('admin.createAdminDialog.email', 'Email')}
@@ -223,7 +272,20 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                   <dt className="text-muted-foreground">
                     {t('admin.createAdminDialog.role', 'Role')}
                   </dt>
-                  <dd>{roleName(t, role)}</dd>
+                  <dd>
+                    {roleName(t, role)}
+                    <span className="block text-cap text-muted-foreground">
+                      {t(ADMIN_ROLE_OPTIONS.find((o) => o.value === role)?.hintKey ?? '')}
+                    </span>
+                    {role === 'readonly' && (
+                      <span className="block text-cap text-muted-foreground">
+                        {t(
+                          'admin.createAdminDialog.readOnlyNoSso',
+                          'Read-only cannot set up SSO; that needs Platform owner.'
+                        )}
+                      </span>
+                    )}
+                  </dd>
                 </dl>
                 <p className="text-cap text-muted-foreground">
                   {t(
@@ -262,7 +324,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
               >
                 {t('admin.createAdminDialog.back', 'Back')}
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || cannotEmail}>
                 {busy && <Loader2 className="me-2 size-4 animate-spin" />}
                 {t('admin.createAdminDialog.promoteAction', 'Promote existing account')}
               </Button>

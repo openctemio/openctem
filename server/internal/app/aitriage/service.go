@@ -129,7 +129,7 @@ type AITriageService struct {
 // organization's masking policy (*tenantai.MaskingService), the same input an
 // AI agent's run uses (docs/architecture/ai-context-masking.md).
 type MaskingInputs interface {
-	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, runKey []byte) (aibundle.Input, error)
+	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
 }
 
 // SetMaskingInputs wires the organization's AI masking policy.
@@ -139,7 +139,7 @@ func (s *AITriageService) SetMaskingInputs(m MaskingInputs) { s.masking = m }
 // key, the organization's policy and the asset's and organization's names
 // seeded. The mapping lives in memory for this request only; it is never
 // stored, logged or sent.
-func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class) (*aimask.Masker, error) {
+func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection) (*aimask.Masker, error) {
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.I
 	if s.masking == nil {
 		return aimask.New(key, aimask.FullPolicy())
 	}
-	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, key)
+	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, conn, key)
 	if err != nil {
 		return nil, err
 	}
@@ -569,6 +569,14 @@ func (s *AITriageService) enqueueTriageJob(ctx context.Context, resultID, tenant
 func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID, findingID shared.ID) error {
 	s.logger.Debug("processing triage", "result_id", resultID.String())
 
+	// A place at the model first, before the row starts and before anything is
+	// read for it. Without one the row goes on waiting as it is.
+	ctx, leave, err := s.takePlace(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	defer leave()
+
 	// SECURITY: Atomically acquire processing slot with token limit check.
 	// Uses SELECT FOR UPDATE to prevent race conditions where multiple workers
 	// could exceed the token limit by processing jobs simultaneously.
@@ -600,7 +608,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// attempts left releases the row for the queue's retry, anything else
 	// fails the triage.
 	fail := func(code string) error {
-		if transientFailures[code] && aitriagedom.RetriesLeft(ctx) {
+		if transientFailures[code] && aitriagedom.RetriesLeft(ctx) && (code != FailTimeout || aitriagedom.Retried(ctx) < maxTimeoutRetries) {
 			return s.releaseForRetry(ctx, result, code)
 		}
 		return s.failTriage(ctx, result, code)
@@ -693,7 +701,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// organization's names are pseudonymised under its masking policy before
 	// anything leaves for the provider. A failed policy or name lookup stops
 	// the request (fail closed) and the queue retries it.
-	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling)
+	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection())
 	if err != nil {
 		s.logger.Error("AI triage: masking unavailable", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)
@@ -752,6 +760,11 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			"provider", provider.Name(),
 			"model", provider.Model(),
 		)
+		// The model was away, overloaded or without a free place: the row waits.
+		var wait *llm.WaitError
+		if errors.As(err, &wait) && aitriagedom.Queued(ctx) {
+			return s.releaseToWait(ctx, result, wait.After)
+		}
 		code := categorizeError(err)
 		if code == FailModelNotAvailable && aiSettings.Mode != tenant.AIModeBYOK {
 			code = FailPlatformModelNotAvailable
@@ -790,18 +803,23 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	analysis, err := s.outputValidator.ValidateAndSanitize(content)
 	if err != nil {
 		// SECURITY: Log detailed error internally, store a fixed code.
-		// Log first 500 chars of content for debugging (truncate for safety)
-		contentPreview := llmResp.Content
-		if len(contentPreview) > 500 {
-			contentPreview = contentPreview[:500] + "...[truncated]"
-		}
-		s.logger.Error("failed to validate LLM response",
+		fields := []any{
 			"error", err,
 			"result_id", resultID.String(),
 			"finish_reason", llmResp.FinishReason,
 			"content_length", len(llmResp.Content),
-			"content_preview", contentPreview,
-		)
+		}
+		// The first 500 chars of the answer help to debug it. They are the
+		// model's own text, placeholders included, so a masked run shows no
+		// real values. With real data on the answer holds them: no preview.
+		if !masker.Policy().Real {
+			contentPreview := llmResp.Content
+			if len(contentPreview) > 500 {
+				contentPreview = contentPreview[:500] + "...[truncated]"
+			}
+			fields = append(fields, "content_preview", contentPreview)
+		}
+		s.logger.Error("failed to validate LLM response", fields...)
 		return s.failTriage(ctx, result, FailInvalidResponse)
 	}
 
@@ -975,6 +993,55 @@ func (s *AITriageService) recordTokens(ctx context.Context, tenantID shared.ID, 
 	}
 }
 
+// maxTimeoutRetries is how often a question that got no answer in time is sent
+// again, later: a model that was too slow is not helped by asking more often.
+const maxTimeoutRetries = 1
+
+// MaxWait is how long a run waits for a free place at the model.
+const MaxWait = 24 * time.Hour
+
+// takePlace reserves a place at the organization's model for a run the job queue
+// started. The context it returns makes the call from that place; leave gives it
+// back. A setting that cannot be used needs no place: the checks of the run say
+// what is wrong with it.
+func (s *AITriageService) takePlace(ctx context.Context, tenantID shared.ID) (_ context.Context, leave func(), err error) {
+	none := func() {}
+	ctx = llm.Background(ctx, 0)
+	settings, err := s.loadAISettings(ctx, tenantID)
+	if err != nil {
+		return ctx, none, nil //nolint:nilerr // read again, and reported, by the run
+	}
+	settings.Mode = settings.EffectiveMode()
+	if settings.Mode == tenant.AIModeDisabled {
+		return ctx, none, nil
+	}
+	provider, err := s.llmFactory.CreateProviderForTenant(tenantID.String(), settings)
+	if err != nil {
+		return ctx, none, nil //nolint:nilerr // reported by the run
+	}
+	placed, leave, err := llm.Reserve(ctx, provider)
+	var wait *llm.WaitError
+	switch {
+	case err == nil:
+		return placed, leave, nil
+	case errors.As(err, &wait) && aitriagedom.Queued(ctx):
+		return ctx, none, &aitriagedom.WaitsError{After: wait.After}
+	}
+	return ctx, none, nil // the call itself reports it
+}
+
+// releaseToWait puts a started row back among the waiting ones.
+func (s *AITriageService) releaseToWait(ctx context.Context, result *aitriagedom.TriageResult, after time.Duration) error {
+	if err := result.ReleaseForRetry(); err != nil {
+		return s.failTriage(ctx, result, FailInternal)
+	}
+	if err := s.triageRepo.Update(ctx, result); err != nil {
+		s.logger.Error("AI triage: failed to put the row back", "error", err, "result_id", result.ID().String())
+		return s.failTriage(ctx, result, FailInternal)
+	}
+	return &aitriagedom.WaitsError{After: after}
+}
+
 // releaseForRetry puts a row the worker holds back to pending after a
 // transient failure, so the queue's next attempt can acquire it again, and
 // returns the error that makes the queue retry. Nothing is audited or
@@ -990,6 +1057,32 @@ func (s *AITriageService) releaseForRetry(ctx context.Context, result *aitriaged
 		return s.failTriage(ctx, result, code)
 	}
 	return fmt.Errorf("%w: %s", aitriagedom.ErrTriageRetry, code)
+}
+
+// GiveUp ends a row that still waits and whose job will not run again.
+func (s *AITriageService) GiveUp(ctx context.Context, resultID, tenantID shared.ID) error {
+	waits := func() (*aitriagedom.TriageResult, error) {
+		t, err := s.triageRepo.GetTriageContext(ctx, tenantID, resultID)
+		if errors.Is(err, shared.ErrNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read the triage: %w", err)
+		}
+		if t.Result.Status() != aitriagedom.TriageStatusPending {
+			return nil, nil
+		}
+		return t.Result, nil
+	}
+	result, err := waits()
+	if err != nil || result == nil {
+		return err
+	}
+	_ = s.failTriage(ctx, result, FailInternal)
+	if result, err = waits(); err == nil && result != nil {
+		err = errors.New("the triage still waits")
+	}
+	return err
 }
 
 // failTriage marks a triage job as failed with a failure code (never raw
@@ -1571,7 +1664,7 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		// A secret finding's description can quote the credential; mask it
 		// before it leaves for the model provider.
 		desc := f.Description()
-		if carriesSecret(f) {
+		if carriesSecret(f) && !m.Policy().RealSecrets {
 			desc = safetext.RedactSecrets(desc)
 		}
 		fmt.Fprintf(&b, "- **Description**: %s\n", masked(desc))
@@ -1857,7 +1950,7 @@ type RecoverStuckJobsOutput struct {
 }
 
 // RecoverStuckJobs finds and marks stuck triage jobs as failed.
-// Jobs are considered stuck if they've been in pending/processing state for longer than stuckDuration.
+// Only a run that started can be stuck; one that waits ends after MaxWait.
 // This should be called periodically by a background job.
 func (s *AITriageService) RecoverStuckJobs(ctx context.Context, input RecoverStuckJobsInput) (*RecoverStuckJobsOutput, error) {
 	// Set defaults
@@ -1873,11 +1966,16 @@ func (s *AITriageService) RecoverStuckJobs(ctx context.Context, input RecoverStu
 		"limit", input.Limit,
 	)
 
-	// Find stuck jobs
+	// Runs that started and did not end, and runs that waited for a day.
 	stuckJobs, err := s.triageRepo.FindStuckJobs(ctx, input.StuckDuration, input.Limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find stuck jobs: %w", err)
 	}
+	expired, err := s.triageRepo.FindExpiredWaiting(ctx, MaxWait, input.Limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to find expired waiting jobs: %w", err)
+	}
+	stuckJobs = append(stuckJobs, expired...)
 
 	output := &RecoverStuckJobsOutput{
 		Total: len(stuckJobs),
@@ -1891,9 +1989,11 @@ func (s *AITriageService) RecoverStuckJobs(ctx context.Context, input RecoverStu
 	s.logger.Info("found stuck jobs", "count", len(stuckJobs))
 
 	// Mark each stuck job as failed
-	errorMsg := FailStuck
-
 	for _, job := range stuckJobs {
+		errorMsg := FailStuck
+		if job.Status() == aitriagedom.TriageStatusPending {
+			errorMsg = FailWaitedTooLong
+		}
 		updated, err := s.triageRepo.MarkStuckAsFailed(ctx, job.TenantID(), job.ID(), errorMsg)
 		if err != nil {
 			s.logger.Error("failed to mark stuck job as failed",

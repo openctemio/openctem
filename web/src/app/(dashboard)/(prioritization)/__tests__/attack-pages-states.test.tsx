@@ -101,4 +101,72 @@ describe('/exposure-chains', () => {
       '/attack-paths?target=t1'
     )
   })
+
+  const directTarget = {
+    entryPointId: 'w1',
+    entryPointName: 'legacy.example.com',
+    targetId: 'w1',
+    targetName: 'legacy.example.com',
+    targetCriticality: 'high',
+    isCrownJewel: false,
+    hops: [
+      {
+        hidden: false,
+        assetId: 'w1',
+        name: 'legacy.example.com',
+        assetType: 'website',
+        exposure: 'public',
+      },
+    ],
+    length: 0,
+    kevCount: 1,
+    criticalCount: 1,
+    score: 39,
+  }
+  const read = (summary: object, list: object[]) =>
+    chains.mockReturnValue({
+      chains: {
+        summary: { entryPoints: 0, targetsAtRisk: 0, totalChains: 0, ...summary },
+        chains: list,
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
+
+  it('lists a target directly on the internet when there are no relationships', () => {
+    read({ entryPoints: 1, targetsAtRisk: 1, totalChains: 1, hasRelationshipData: false }, [
+      directTarget,
+    ])
+    render(<ExposureChainsPage />)
+    expect(screen.getByText('legacy.example.com')).toBeInTheDocument()
+    expect(screen.queryByText('No relationship data yet')).not.toBeInTheDocument()
+    expect(screen.getByTestId('direct-targets-only')).toHaveTextContent(
+      /Only targets directly on the internet can be shown/
+    )
+  })
+
+  it('says how to get relationships when there is nothing to show without them', () => {
+    read({ hasRelationshipData: false }, [])
+    render(<ExposureChainsPage />)
+    expect(screen.getByText('No relationship data yet')).toBeInTheDocument()
+    expect(screen.getByText(/A discovery scan or an import adds them/)).toBeInTheDocument()
+  })
+
+  it('limits "no chain" to what the reader may see and the relationships known', () => {
+    read({ hasRelationshipData: true }, [])
+    render(<ExposureChainsPage />)
+    expect(screen.getByText(/No known path to .* among assets you can see/)).toBeInTheDocument()
+  })
+
+  it('shows entry points and targets once, without a second figure for the chains', () => {
+    read({ entryPoints: 1, targetsAtRisk: 1, totalChains: 1, hasRelationshipData: true }, [
+      directTarget,
+    ])
+    render(<ExposureChainsPage />)
+    expect(screen.getByText('Entry points')).toBeInTheDocument()
+    expect(screen.getByText('Targets at risk')).toBeInTheDocument()
+    expect(screen.queryByText('Entry-point to dangerous asset')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('direct-targets-only')).not.toBeInTheDocument()
+  })
 })

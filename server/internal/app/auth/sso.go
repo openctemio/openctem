@@ -52,6 +52,9 @@ var (
 	ErrSSOProviderUnsupported = errors.New("unsupported SSO provider type")
 	ErrSSOInvalidRedirectURI  = errors.New("invalid redirect URI")
 	ErrSSOInvalidDefaultRole  = errors.New("invalid default role")
+	// ErrSSOSecretNeededForMove: a provider pointed at another issuer or
+	// directory keeps no client secret; it is entered again.
+	ErrSSOSecretNeededForMove = fmt.Errorf("%w: changing the issuer requires entering the client secret again", shared.ErrValidation)
 	ErrSSONoEmail             = errors.New("SSO provider did not return an email address")
 	ErrSSOInvalidIDToken      = errors.New("SSO id_token failed validation")
 	// ErrSSOProviderMisconfigured: an organization's Entra ID provider names
@@ -2193,11 +2196,14 @@ type CreateProviderInput struct {
 	ClientSecret     string // Plaintext - will be encrypted
 	IssuerURL        string
 	TenantIdentifier string
-	Scopes           []string
-	AllowedDomains   []string
-	AutoProvision    bool
-	DefaultRole      string
-	CreatedBy        string
+	// DirectoryDomain is the domain the Entra directory was found by,
+	// already checked (CheckDirectoryDomain). Empty: the GUID was entered.
+	DirectoryDomain string
+	Scopes          []string
+	AllowedDomains  []string
+	AutoProvision   bool
+	DefaultRole     string
+	CreatedBy       string
 }
 
 // validateDefaultRole checks that the default role is one just-in-time
@@ -2407,6 +2413,9 @@ func (s *SSOService) BuildProvider(input CreateProviderInput) (*identityprovider
 	if input.TenantIdentifier != "" {
 		ip.SetTenantIdentifier(input.TenantIdentifier)
 	}
+	if input.DirectoryDomain != "" {
+		ip.SetMetadata(withDirectoryDomain(ip.Metadata(), input.DirectoryDomain))
+	}
 	if len(input.Scopes) > 0 {
 		ip.SetScopes(input.Scopes)
 	}
@@ -2432,11 +2441,14 @@ type UpdateProviderInput struct {
 	ClientSecret     *string // Plaintext - will be encrypted if provided
 	IssuerURL        *string
 	TenantIdentifier *string
-	Scopes           []string
-	AllowedDomains   []string
-	AutoProvision    *bool
-	DefaultRole      *string
-	IsActive         *bool
+	// DirectoryDomain: see CreateProviderInput. Nil with another
+	// TenantIdentifier clears it.
+	DirectoryDomain *string
+	Scopes          []string
+	AllowedDomains  []string
+	AutoProvision   *bool
+	DefaultRole     *string
+	IsActive        *bool
 }
 
 // UpdateProvider updates an identity provider configuration.
@@ -2505,7 +2517,7 @@ func (s *SSOService) BuildProviderUpdate(ctx context.Context, input UpdateProvid
 			moved = true
 		}
 		if moved {
-			return nil, fmt.Errorf("%w: changing the issuer requires entering the client secret again", shared.ErrValidation)
+			return nil, ErrSSOSecretNeededForMove
 		}
 	}
 
@@ -2524,6 +2536,11 @@ func (s *SSOService) BuildProviderUpdate(ctx context.Context, input UpdateProvid
 	}
 	if input.IssuerURL != nil {
 		ip.SetIssuerURL(*input.IssuerURL)
+	}
+	if input.DirectoryDomain != nil {
+		ip.SetMetadata(withDirectoryDomain(ip.Metadata(), *input.DirectoryDomain))
+	} else if input.TenantIdentifier != nil && !strings.EqualFold(*input.TenantIdentifier, ip.TenantIdentifier()) {
+		ip.SetMetadata(withDirectoryDomain(ip.Metadata(), ""))
 	}
 	if input.TenantIdentifier != nil {
 		ip.SetTenantIdentifier(*input.TenantIdentifier)

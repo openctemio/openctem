@@ -42,6 +42,7 @@ func upsertExposureEvent(
 		return nil
 	}
 
+	refreshExpirySeverity(existing, event)
 	return reconcileExistingEvent(ctx, repo, historyRepo, log, existing, reactivateNote)
 }
 
@@ -91,5 +92,14 @@ func reconcileExistingEvent(
 			return fmt.Errorf("failed to update exposure: %w", err)
 		}
 		return nil
+	}
+}
+
+// refreshExpirySeverity gives a stored certificate expiry the severity of the
+// latest scan: the same certificate is medium at 30 days and high at 7. A
+// severity a person set stays.
+func refreshExpirySeverity(existing, seen *exposure.ExposureEvent) {
+	if existing.EventType() == exposure.EventTypeCertificateExpiring && !existing.HasSeverityOverride() {
+		_ = existing.UpdateSeverity(seen.Severity()) // the severity of a built event is valid
 	}
 }

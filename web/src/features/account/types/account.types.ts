@@ -94,7 +94,7 @@ export interface TwoFactorSetupResponse {
   otpauth_uri: string
 }
 
-/** Recovery codes, returned once by enable and regenerate */
+/** Backup codes, returned once by enable and regenerate */
 export interface RecoveryCodesResponse {
   recovery_codes: string[]
 }
@@ -105,7 +105,7 @@ export interface TwoFactorEnableInput {
   code: string
 }
 
-/** Start replacing the authenticator: password + current code or recovery code. */
+/** Start replacing the authenticator: password + current code or backup code. */
 export interface TwoFactorReplaceInput {
   password: string
   code: string
@@ -113,7 +113,7 @@ export interface TwoFactorReplaceInput {
 
 export interface TwoFactorDisableInput {
   password: string
-  /** authenticator code or an unused recovery code */
+  /** authenticator code or an unused backup code */
   code: string
 }
 

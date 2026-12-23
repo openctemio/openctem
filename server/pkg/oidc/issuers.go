@@ -1,6 +1,8 @@
 package oidc
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -35,6 +37,39 @@ func EntraIssuer(configuredTenant string) func(*Claims) error {
 		}
 		return nil
 	}
+}
+
+// ErrNoEntraDirectory is a domain that names no single Entra directory.
+var ErrNoEntraDirectory = errors.New("no single directory for the domain")
+
+// EntraDirectoryID returns the directory id a domain belongs to, from
+// Microsoft's discovery document of that domain. domain must already be a
+// checked DNS name: it goes into the address path.
+func (c *Client) EntraDirectoryID(ctx context.Context, domain string) (string, error) {
+	const host = "https://login.microsoftonline.com/"
+	body, err := c.get(ctx, host+domain+"/v2.0/.well-known/openid-configuration")
+	// 400 and 404 are its answers for a domain it does not know; anything
+	// else is a failed lookup, not a missing directory.
+	if errors.Is(err, ErrHTTPStatus) && (strings.HasSuffix(err.Error(), " 400") || strings.HasSuffix(err.Error(), " 404")) {
+		return "", ErrNoEntraDirectory
+	}
+	if err != nil {
+		return "", err
+	}
+	var doc struct {
+		Issuer string `json:"issuer"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return "", errors.New("discovery: invalid document")
+	}
+	id, ok := strings.CutPrefix(doc.Issuer, host)
+	if ok {
+		id, ok = strings.CutSuffix(id, "/v2.0")
+	}
+	if !ok || id == "" || strings.ContainsAny(id, "/{}") {
+		return "", ErrNoEntraDirectory
+	}
+	return id, nil
 }
 
 // IsMultiTenantEntraAuthority reports whether an Entra tenant setting names

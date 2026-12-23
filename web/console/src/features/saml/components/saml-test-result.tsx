@@ -8,6 +8,7 @@
 
 import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
+import { SignInTestPassed } from './sign-in-test-passed'
 import type { SamlTestResult } from '@console/features/saml/lib/saml-metadata'
 
 type Translate = ReturnType<typeof useTranslation>['t']
@@ -101,24 +102,7 @@ export function SamlTestResultView({
 }) {
   const { t } = useTranslation()
   if (result.status === 'passed') {
-    return (
-      <div role="status" className="space-y-1" data-testid="saml-test-passed">
-        <p className="text-body font-medium">
-          {t('admin.samlTest.passed', 'Signed in as {email}', { email: result.email ?? '' })}
-        </p>
-        {result.domain && (
-          <p className="text-body text-muted-foreground">
-            {result.domain_verified
-              ? t('admin.samlTest.domainVerified', 'The domain {domain} is verified.', {
-                  domain: result.domain,
-                })
-              : t('admin.samlTest.domainNotVerified', 'The domain {domain} is not verified yet.', {
-                  domain: result.domain,
-                })}
-          </p>
-        )}
-      </div>
-    )
+    return <SignInTestPassed result={result} data-testid="saml-test-passed" />
   }
   return (
     <FieldError

@@ -107,6 +107,17 @@ run false "the earlier develop commit failed a check"
 clear; set_runs $dev success github-actions "$tree"
 run false "develop commit with the same tree but the queue ref names no known PR head" HEAD_REF=refs/heads/gh-readonly-queue/develop/pr-77-$q TREE_WINDOW=0
 
+# TREE_RAN: a job a pull request does not run must really have run.
+job() { echo "{\"id\":900,\"name\":\"Build images\",\"status\":\"completed\",\"conclusion\":\"$1\",\"html_url\":\"https://x/900\",\"app\":{\"slug\":\"$2\"},\"output\":{\"annotations_count\":0}},"; }
+clear; set_runs $pr success github-actions "$tree"
+run false "the job did not run on the candidate" TREE_RAN="Build images"
+clear; set_runs $pr success github-actions "$tree" "$(job skipped github-actions)"
+run false "the job was skipped on the candidate" TREE_RAN="Build images"
+clear; set_runs $pr success github-actions "$tree" "$(job success other-app)"
+run false "the job is reported by another integration" TREE_RAN="Build images"
+clear; set_runs $pr success github-actions "$tree" "$(job success github-actions)"
+run true "the job ran and passed on the candidate" TREE_RAN="Build images"
+
 # The record is printed on every event.
 rec="$(cd "$d/repo" && env PATH="$d/bin:$PATH" FIX="$fix" EVENT=pull_request SHA=$q REPO=o/r bash "$script" 2>/dev/null | grep -c "^::notice title=tested-tree::openctem-tested-tree $tree\$" || true)"
 if [ "$rec" = 1 ]; then echo "ok:   the tested tree is recorded"; pass=$((pass + 1)); else echo "FAIL: record"; failed=$((failed + 1)); fi

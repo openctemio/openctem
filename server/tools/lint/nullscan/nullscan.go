@@ -50,6 +50,9 @@ import (
 // spreadColumn is the Column of a Scan whose destinations are one slice.
 const spreadColumn = "(destinations passed as a slice)"
 
+// scanMethod is the method that reads a row into its destinations.
+const scanMethod = "Scan"
+
 // Finding is one nullable column scanned into a type that cannot hold NULL.
 type Finding struct {
 	File   string // base name of the file holding the Scan call
@@ -207,6 +210,9 @@ func indexFunc(fd *ast.FuncDecl, file string, globals, helpers map[string]ast.Ex
 			fi.zero = append(fi.zero, ce)
 		}
 		if isScanCall(ce, info) {
+			if forwardsScan(fd, ce) {
+				return true // judged where that method is called
+			}
 			if ce.Ellipsis.IsValid() {
 				fi.spread = append(fi.spread, ce)
 			} else {
@@ -219,6 +225,19 @@ func indexFunc(fd *ast.FuncDecl, file string, globals, helpers map[string]ast.Ex
 		return true
 	})
 	return fi
+}
+
+// forwardsScan: a method Scan(dest ...any) that passes its own destinations on
+// (a row wrapper) is the scan itself: its callers name the destinations, and
+// each of those calls is judged.
+func forwardsScan(fd *ast.FuncDecl, ce *ast.CallExpr) bool {
+	if fd.Name.Name != scanMethod || !ce.Ellipsis.IsValid() || len(ce.Args) != 1 || len(fd.Type.Params.List) != 1 {
+		return false
+	}
+	p := fd.Type.Params.List[0]
+	arg, ok := ce.Args[0].(*ast.Ident)
+	_, variadic := p.Type.(*ast.Ellipsis)
+	return ok && variadic && len(p.Names) == 1 && p.Names[0].Name == arg.Name
 }
 
 // scansOf returns the Scan calls of fi and of its scan helpers: functions
@@ -259,7 +278,7 @@ func scansOf(fi *funcInfo, funcs map[string]*funcInfo) []scanCall {
 // zeroAsScan presents helper(row, dest...) as row.Scan(dest...) so the
 // statement pairing applies to it.
 func zeroAsScan(zc *ast.CallExpr) *ast.CallExpr {
-	return &ast.CallExpr{Fun: &ast.SelectorExpr{X: zc.Args[0], Sel: ast.NewIdent("Scan")},
+	return &ast.CallExpr{Fun: &ast.SelectorExpr{X: zc.Args[0], Sel: ast.NewIdent(scanMethod)},
 		Lparen: zc.Lparen, Args: zc.Args[1:], Rparen: zc.Rparen}
 }
 
@@ -382,7 +401,7 @@ func isScanCall(ce *ast.CallExpr, info *types.Info) bool {
 	}
 	switch f := ce.Fun.(type) {
 	case *ast.SelectorExpr:
-		return f.Sel.Name == "Scan"
+		return f.Sel.Name == scanMethod
 	case *ast.Ident:
 		v, ok := info.Uses[f].(*types.Var)
 		if !ok {
@@ -474,7 +493,7 @@ func cannotHoldNull(arg ast.Expr, info *types.Info) (string, bool) {
 func implementsScanner(t types.Type) bool {
 	ms := types.NewMethodSet(types.NewPointer(t))
 	for i := 0; i < ms.Len(); i++ {
-		if ms.At(i).Obj().Name() == "Scan" {
+		if ms.At(i).Obj().Name() == scanMethod {
 			return true
 		}
 	}

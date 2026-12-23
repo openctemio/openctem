@@ -86,6 +86,16 @@ func samlRequestCookieName(key string) string { return "saml_authn_" + key }
 // the session may run sensitive actions depends on the signed AuthnInstant.
 const samlForcedSuffix = ".force"
 
+// samlInvitationSuffix ends the request-tracking cookie of a sign-in that was
+// started from an invitation (?return=invitation): it then ends on the
+// invitation page instead of the start page. Only this fact is kept, never an
+// address, so a crafted link cannot choose where the browser goes.
+const samlInvitationSuffix = ".invitation"
+
+// samlInvitationPath is the web's invitation page; the invitation itself stays
+// in the browser tab.
+const samlInvitationPath = "/invitations"
+
 func samlRequestCookieValue(requestID string, forced bool) string {
 	if forced {
 		return requestID + samlForcedSuffix
@@ -109,11 +119,19 @@ func samlRequestIDsFromCookie(r *http.Request, key string) ([]string, bool) {
 	if err != nil || c.Value == "" {
 		return nil, false
 	}
-	id, forced := parseSAMLRequestCookie(c.Value)
+	id, forced := parseSAMLRequestCookie(strings.TrimSuffix(c.Value, samlInvitationSuffix))
 	if id == "" {
 		return nil, false
 	}
 	return []string{id}, forced
+}
+
+// landingURL is where the browser goes after a sign-in with the connection.
+func (h *SAMLHandler) landingURL(r *http.Request, key string) string {
+	if c, err := r.Cookie(samlRequestCookieName(key)); err == nil && strings.HasSuffix(c.Value, samlInvitationSuffix) {
+		return strings.TrimSuffix(h.frontendURL, "/") + samlInvitationPath
+	}
+	return h.frontendURL
 }
 
 // isTrueParam reads a boolean query parameter ("true" or "1").
@@ -135,9 +153,13 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 		h.redirectWithError(w, r, err)
 		return
 	}
+	tracking := samlRequestCookieValue(requestID, forceAuthn)
+	if r.URL.Query().Get("return") == "invitation" {
+		tracking += samlInvitationSuffix
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     samlRequestCookieName(key),
-		Value:    samlRequestCookieValue(requestID, forceAuthn),
+		Value:    tracking,
 		Path:     "/",
 		MaxAge:   300,
 		HttpOnly: true,
@@ -217,7 +239,7 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	SetAccessTokenCookie(w, result.AccessToken, time.Now().Add(time.Duration(result.ExpiresIn)*time.Second), h.cookieCfg)
 	SetTenantCookie(w, result.TenantID, result.TenantSlug, "", h.cookieCfg)
 
-	http.Redirect(w, r, h.frontendURL, http.StatusFound)
+	http.Redirect(w, r, h.landingURL(r, key), http.StatusFound)
 }
 
 // redirectWithError sends the browser back to the frontend login page with a

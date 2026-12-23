@@ -169,7 +169,7 @@ export async function deleteAssetSafely(
       return 'refused'
     }
     toast.error(
-      getErrorMessage(err, t('assets.safeDelete.deleteFailed', 'Failed to delete {name}', { name }))
+      getErrorMessage(err, t('assets.safeDelete.deleteFailed', 'Could not delete {name}', { name }))
     )
     return 'failed'
   }
@@ -215,7 +215,7 @@ export function reportBulkDelete(
   if (failed > 0) {
     toast.error(
       failed === 1
-        ? t('assets.safeDelete.bulkFailedOne', 'Failed to delete 1 asset')
+        ? t('assets.safeDelete.bulkFailedOne', 'Could not delete 1 asset')
         : t('assets.safeDelete.bulkFailed', 'Failed to delete {count} assets', { count: failed })
     )
   }

@@ -22,6 +22,7 @@ import (
 
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
+	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -44,6 +45,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/app/asset"
+	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/automation"
@@ -57,6 +59,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
 	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
+	"github.com/openctemio/openctem/server/internal/app/secondapprovalpolicy"
 	"github.com/openctemio/openctem/server/internal/app/sensorgrant"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
 	"github.com/openctemio/openctem/server/internal/app/ticketbridge"
@@ -1146,6 +1149,9 @@ type Services struct {
 	// LeakedSecretPolicy is the platform default of whether imported leaked
 	// secret values are kept (organizations may override it).
 	LeakedSecretPolicy *leakedsecretpolicy.Service
+	// SecondApproval is the optional second approval of private network
+	// ranges and platform roles (off until a platform owner turns it on).
+	SecondApproval *secondapprovalpolicy.Service
 	// PrivateDestinations: the console's private ranges for outbound requests.
 	PrivateDestinations *privatedestinations.Service
 	// OutboundProxy: the console's outbound routes (direct or through a
@@ -1171,6 +1177,9 @@ type Services struct {
 	AccessRequest *accessrequestapp.Service
 	// AssistantConversations is each person's assistant conversations.
 	AssistantConversations *assistantapp.ConversationService
+	// Assistant answers questions, reading only through the asking person's
+	// own session.
+	Assistant *assistantapp.Service
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
 	// Plans and limits.
@@ -1240,13 +1249,13 @@ func (a scimMembershipAdapter) OffboardMember(ctx context.Context, tenantID, mem
 // person, so the owner-only rule for changing an administrator applies and
 // the audit entry names them. Without one (an identity-provider push) it runs
 // as SCIM provisioning and the audit entry carries the SCIM token from the
-// request context.
-func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID) error {
+// request context. leftGroup, when set, is named in that one entry.
+func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID, leftGroup string) error {
 	actx := scimAuditContext(tenantID)
 	if actorID != nil {
 		actx = audit.AuditContext{TenantID: tenantID.String(), ActorID: actorID.String()}
 	}
-	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role}, actx)
+	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role, LeftGroup: leftGroup}, actx)
 	return err
 }
 
@@ -1319,6 +1328,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.PlatformMFA = platformmfa.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, cfg.Auth.MFAFloor)
 		s.OrgRelay = orgrelay.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, cfg.App.OrgEmailRelayMode, log)
 		s.LeakedSecretPolicy = leakedsecretpolicy.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, log)
+		s.SecondApproval = secondapprovalpolicy.NewService(repos.PlatformSetting, s.SettingRecorder, log)
 		s.PrivateDestinations = privatedestinations.NewService(repos.PlatformSetting, s.SettingRecorder, log)
 		s.PrivateDestinations.SetSignupOpen(cfg.Auth.SignupMode == config.SignupModeOpen)
 		// Every replica applies the console ranges now and keeps them current.
@@ -2215,6 +2225,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		// How many calls each model connection gets at the same time, over every
+		// API replica.
+		places := llm.NewMemoryPlaces()
+		if deps.RedisClient != nil {
+			places = redis.NewAIPlaces(deps.RedisClient)
+		}
+		llmFactory.SetPlaces(places)
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -2255,6 +2272,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-context-masking.md).
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
+		s.AIMasking.SetConnections(repos.TenantAISettings, repos.TenantAISettings)
+		if s.Tenant != nil {
+			s.AIMasking.SetLooseningNotifier(s.Tenant)
+		}
 		// AI triage masks its prompt under the same policy and seeded names.
 		s.AITriage.SetMaskingInputs(s.AIMasking)
 		s.AIMaskMaps = aimaskmap.NewStore(repos.AIMaskMaps, s.Encryptor, cfg.AITriage.MaskMapTTL)
@@ -2285,6 +2306,22 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 				MaxTokens: cfg.AITriage.MaxTokens, Temperature: cfg.AITriage.Temperature,
 			}, log)
 		s.AIExecutor.SetBudget(budgetSvc)
+
+		// The in-product assistant: the organization's provider, masking
+		// policy and token budget (docs/architecture/ai-assistant.md).
+		s.TenantAI.SetTenantProviders(llmFactory)
+		var assistantRuns assistantapp.RunStore = assistantapp.NewMemoryRuns()
+		if deps.RedisClient != nil {
+			assistantRuns = redis.NewAssistantRunStore(deps.RedisClient)
+		}
+		help, helpErr := assistantapp.LoadHelp()
+		if helpErr != nil {
+			log.Error("assistant: product help unavailable", "error", helpErr)
+		}
+		s.Assistant = assistantapp.NewService(assistantapp.Deps{
+			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Providers: s.TenantAI, Maskers: s.AIMasking,
+			Budget: budgetSvc, Runs: assistantRuns, Help: help, Product: brand.Name(), Audit: s.Audit, Log: log,
+		})
 		// Per-use-case settings: off refuses, suggest never applies, the data
 		// class ceiling and minimum confidence (docs/architecture/ai-use-cases.md).
 		s.AIExecutor.SetUseCases(s.TenantAI)
@@ -2350,6 +2387,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetClientResolver(jiraResolver)
 	// Same resolver also surfaces the per-tenant status maps for outbound sync.
 	s.JiraSync.SetMappingResolver(jiraResolver)
+	if repos.TicketingSyncSettings != nil {
+		jiraResolver.SetSwitches(repos.TicketingSyncSettings)
+	}
 	// Routing rules can match on a finding's asset scope/criticality — resolve
 	// that context from the asset repository.
 	// Asset groups too, so an asset_group rule matches the asset's groups by
@@ -2570,6 +2610,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A codeless request is for the organization its join hint names,
 		// or the installation's only one: only that organization finds it.
 		s.SensorPairing.SetOrganizations(repos.Tenant)
+		// The review says when a host runs a release below the minimum.
+		s.SensorPairing.SetMinSensorVersion(minSensorVersion)
 		// A sensor prints <APP_URL>/activate?code=… under its code.
 		s.SensorPairing.SetVerificationURL(cfg.App.URL)
 		// A re-pair revokes the keys the sensor's leased commands were
@@ -2653,6 +2695,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform packs: their own storage namespace (not a tenant id, so an
 	// organization's erasure never reaches it) and the platform content key.
 	s.PlatformContentPacks = contentpackapp.NewPlatformService(repos.PlatformContentPack, fileStorage, contentSigner, log)
+	s.PlatformContentPacks.SetRelayMode(s.feedsOverRelay)
 	if contentSigner != nil && s.SensorPairing != nil {
 		// A sensor pins the content keys at pairing (RFC-061 §3.7).
 		s.SensorPairing.SetContentKeys(contentSigner)
@@ -2854,6 +2897,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		taggov.ScanWindowSource(repos.ScanWindowPolicy),
 		taggov.ApprovalRuleSource(s.Tenant),
 		taggov.AssetGroupRuleSource(repos.AssetGroup),
+		taggov.ScanSelectionSource(repos.Scan),
 	)
 	s.Ingest = ingest.NewService(ingAsset, ingFinding, ingVuln, ingComp, repos.Sensor, ingBranch, repos.Tenant, repos.Audit, log)
 	s.Ingest.SetTagGovernor(s.TagGovernor)
@@ -3224,6 +3268,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// A scheduled run acts as the scan owner: refused without one, paused
 	// when the owner is no longer an active member (RFC-050 W2).
 	s.Scan.SetOwnerActivity(repos.AccessControl)
+	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
+	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
+	s.Scan.SetOrganizationAccess(s.DataScope)
+	s.Scan.SetTagRulesInvalidator(s.TagGovernor)
 	// A skipped (missed) scheduled occurrence is announced as scan.schedule_missed.
 	s.Scan.SetScheduleMissEvents(s.Outbox)
 	// Wildcard domains and inventory-mode CIDRs are expanded from the
@@ -4550,6 +4598,7 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 		RedisDB:       cfg.Redis.DB,
 		RedisTLS:      redisTLS,
 		Concurrency:   5,
+		AIConcurrency: 20,
 	}
 
 	// Build worker options
@@ -4787,4 +4836,15 @@ func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, 
 
 func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
 	return s.c.GetDel(ctx, key)
+}
+
+// minSensorVersion is the oldest supported release of a sensor product; ""
+// for a product the platform has no release line for.
+func minSensorVersion(product string) string {
+	for _, p := range versions.Products() {
+		if p.ID == product {
+			return p.Min
+		}
+	}
+	return ""
 }

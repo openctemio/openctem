@@ -91,8 +91,10 @@ export function BarViz({ result, unit = 'count', stacked = false, drill }: BarVi
           {/* The link is named by its visible label and value (no aria-label,
                 so the accessible name always contains the visible text). */}
           <DrillLink to={drill?.({ key: r.key })} className="block">
-            <div className="grid grid-cols-[minmax(5rem,9rem)_1fr_auto] items-center gap-2 text-sm hover:bg-accent/40">
-              <span className="truncate text-muted-foreground">{label(r)}</span>{' '}
+            <div className="grid grid-cols-[minmax(5rem,13rem)_1fr_auto] items-center gap-2 text-sm hover:bg-accent/40">
+              <span className="line-clamp-2 break-words text-muted-foreground" title={label(r)}>
+                {label(r)}
+              </span>{' '}
               <span className="h-3 rounded-e-sm bg-muted/60">
                 <span
                   className="block h-full rounded-e-sm"

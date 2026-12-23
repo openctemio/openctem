@@ -1,0 +1,10 @@
+SET LOCAL lock_timeout = '2s';
+DROP TRIGGER IF EXISTS zz_stamp_via_label ON scan_approval_requests;
+DROP TRIGGER IF EXISTS zz_refuse_via_change ON scan_approval_requests;
+ALTER TABLE scan_approval_requests DROP COLUMN IF EXISTS via_id;
+DROP TRIGGER IF EXISTS zz_stamp_via_label ON remediation_task_events;
+DROP TRIGGER IF EXISTS zz_refuse_via_change ON remediation_task_events;
+ALTER TABLE remediation_task_events DROP COLUMN IF EXISTS via_id;
+DROP TRIGGER IF EXISTS zz_stamp_via_label ON remediation_tasks;
+DROP TRIGGER IF EXISTS zz_refuse_via_change ON remediation_tasks;
+ALTER TABLE remediation_tasks DROP COLUMN IF EXISTS via_id;
