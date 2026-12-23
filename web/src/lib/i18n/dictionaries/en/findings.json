@@ -1,5 +1,6 @@
 {
   "findings.activity.actor.integration": "Integration",
+  "findings.activity.actor.platform": "{product}",
   "findings.activity.actor.scanner": "Scanner",
   "findings.activity.actor.someone": "Someone",
   "findings.activity.actor.system": "System",
@@ -33,6 +34,10 @@
   "findings.activity.event.statusChanged": "changed status {from} → {to}",
   "findings.activity.event.statusChangedBare": "changed the status",
   "findings.activity.event.statusSet": "set status to {to}",
+  "findings.activity.event.trackerLaterMove": "It does not count: {name} moved the ticket to {status} later, on {time}.",
+  "findings.activity.event.trackerLaterMoveAt": "It does not count: a later move on {time} counts instead.",
+  "findings.activity.event.trackerLaterMoveBy": "It does not count: {name} moved the ticket later, on {time}.",
+  "findings.activity.event.trackerMovedAt": "Moved in the tracker on {time}.",
   "findings.activity.event.trackerStatusFromTo": "moved {tracker} {key} from {from} to {to}",
   "findings.activity.event.trackerStatusTo": "moved {tracker} {key} to {to}",
   "findings.activity.event.unassigned": "removed the assignee",

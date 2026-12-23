@@ -112,6 +112,38 @@ describe('AutomationRunDetail', () => {
     expect(trace).toHaveTextContent('47 condition false')
   })
 
+  it('shows a ticket step the create policy held as held, with its reason', () => {
+    const base = run().node_runs![0]
+    render(
+      <AutomationRunDetail
+        run={run({
+          mode: 'live',
+          node_runs: [
+            { ...base, in_count: 1, out_count: 0, skipped: { 'held:below_threshold': 1 } },
+          ],
+          deliveries: [
+            {
+              ...run().deliveries![0],
+              channel: 'github',
+              mode: 'live',
+              status: 'held',
+              payload: { held_reason: 'daily_cap' },
+            },
+          ],
+        })}
+        nodeName={() => 'File an issue'}
+      />
+    )
+    const trace = screen.getByTestId('step-trace')
+    expect(trace).toHaveTextContent('Held')
+    expect(trace).toHaveTextContent('1 below the create policy')
+    expect(trace).not.toHaveTextContent('Completed')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sent 0' }))
+    const list = screen.getByTestId('deliveries-list')
+    expect(list).toHaveTextContent('Held')
+    expect(list).toHaveTextContent('over the daily issue limit')
+  })
+
   it('lists simulate deliveries as never sent', () => {
     render(<AutomationRunDetail run={run()} nodeName={() => undefined} />)
     expect(screen.getByRole('tab', { name: 'Would send 1' })).toBeInTheDocument()

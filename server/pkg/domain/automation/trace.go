@@ -39,6 +39,12 @@ const (
 	SkipStatusNotAllowed = "refused:status_not_allowed"
 )
 
+// SkipHeld is the reason of a ticket step that filed nothing because the
+// finding is held: "held:below_threshold" and "held:daily_cap" (the
+// integration's create policy), "held:finding_held" (the finding waits for
+// verification).
+func SkipHeld(reason string) string { return "held:" + reason }
+
 // DeliveryStatus is the state of a delivery.
 type DeliveryStatus string
 

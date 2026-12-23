@@ -5,6 +5,7 @@ deviation needs a reason written next to it in code. The Findings page
 (`src/app/(dashboard)/findings/page.tsx`) is the reference implementation of a
 list page.
 
+Decision D17 sets the words and decoration rules (section 10).
 Decisions D14–D16 cover density, default sort, saved views, "Scroll all", the
 batch-bar rule, server facets, honest dashboard tiles and the three empty-state
 kinds.
@@ -2085,3 +2086,117 @@ never names the internal route group. A boundary passes only the route for the
 error report, and a `back` target when the browser's history is the wrong way
 back. A tool id shown to people goes through `toolDisplayLabel`
 (`lib/tool-display-name.ts`, catalog `toolNames.*`), never raw.
+
+## 10. Words and decoration (UI rules v2)
+
+Few words, plain words, nothing decorative. These rules add to sections 1-9;
+where a rule here is stricter, it wins. `scripts/check-copy.mjs` and
+`scripts/decoration.mjs` enforce the rules marked (gate).
+
+**R1. Plain words.** Write as a colleague would say it: no jargon where a
+common word exists (a glossary of allowed product terms lives in
+`docs/ui/copy.md`). No marketing words, no "successfully", no "!", no
+"please", no em dash, no " · ", no emoji, "…" not "...". Every visible string
+comes from the catalog, in en and vi. (gate)
+
+**R2. Word budgets (en; vi is checked in characters, at most 1.4x the en
+length).** (gate on new and changed strings; a ratchet file for the rest)
+
+| Text                                                           | Budget                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------- |
+| Button, menu item, tab                                         | 3 words, 24 characters                                  |
+| Field label, column header, nav row, page title, section title | 4 words                                                 |
+| Page description                                               | 1 sentence, 12 words, optional                          |
+| Hint under a control                                           | 1 sentence, 15 words, optional                          |
+| Dialog description                                             | 1 sentence, 20 words                                    |
+| Destructive dialog                                             | the description + up to 3 consequences of 8 words each  |
+| Empty state                                                    | title 6 words, one line of 15 words, at most one action |
+| Toast                                                          | 6 words; error toast 12 words (what failed, what to do) |
+| Tooltip (`HintText`)                                           | 40 words                                                |
+
+Anything longer goes to the documentation, reached through `LearnMoreLink`
+(targets from `src/lib/docs-links.ts` only).
+
+**R3. One screen, one job.** A page answers one question. Its header holds
+one main action (contract 1.3). A dialog asks for one decision. A block that
+answers another question moves to its own page, tab or overlay.
+
+**R4. No repeated words.** A description never repeats its title. A hint
+never repeats its label. An empty state never repeats the page description.
+A fact said by a control (its default, its unit, its required mark) is not
+said again in text. (gate: `restates`)
+
+**R5. Hints only when needed.** A visible hint is for a control whose effect
+is not obvious from its label. The explanation of how it works goes in
+`HintText` or the docs. No "by default", "e.g." or "Note:" in hints.
+
+**R6. Defaults instead of questions.** Every setting starts at the
+recommended value (blocking policies off, security floor on). A field the
+platform can fill (detect, look up, derive) is filled, and the person may
+change it. Advanced options sit behind one "Advanced" disclosure per form.
+
+**R7. One vocabulary.** States: On / Off for settings; Active / Paused /
+Removed for things that run; Online / Offline for connected things; never
+"Enabled", "Live" or "Inactive" as a state. Verbs: Add (to a list), Delete
+(gone for good), Remove (out of a list or group, the thing stays), Revoke
+(credentials only), Pause / Resume. Errors start with "Could not". The table
+in `docs/ui/copy.md` is the source; `StatusChip` takes its keys.
+
+**R8. Feedback that is not noise.** No success toast when the screen already
+shows the change (a row appears, a switch moves, a save bar closes). A toast
+is for what happens off screen, or an undo. Past tense, no adverb ("Saved",
+"Invitation sent"). Errors that block a form stay next to the form, not in a
+toast.
+
+**R9. Audit and re-verification are marks, not sentences.** A dialog for an
+audited action shows the `Audited` mark (icon and one word, the details in
+its tooltip), set with `ConfirmDialog audited`. The re-verification step
+explains itself when it opens: no "you will be asked to verify" text before
+it.
+
+**R10. Learn more, once.** At most one `LearnMoreLink` per section or dialog,
+at the end of its description or hint, with the words "Learn more". Facts a
+person must read before agreeing (what data leaves, what an app may see) stay
+on the screen in a disclosure; docs only add to them.
+
+**R11. AI is marked, and only AI.** Anything an AI produced or proposed shows
+`AIBadge` (existing gate). `Sparkles` is the AI icon and is used for nothing
+else; no violet or gradient "AI" styling. (gate)
+
+**R12. No decoration.** No gradients on surfaces, text or buttons (allowed:
+scroll-edge fades, mask fades, image caption overlays, hatched chart fills).
+No coloured left stripes. No icon in a tinted circle or tile as a heading. No
+`rounded-xl` or more on page content; radii are 4 / 6 / 8. No shadow on page
+content; shadows belong to overlays from the kit. No uppercase
+labels. No motion that does not report progress (`animate-ping`,
+`animate-bounce`). A loading skeleton and a live indicator may pulse. (gate)
+
+**R13. Badges carry a state or a count.** A badge never repeats its column
+header or a nearby label, and a cell holds one status chip at most (contract
+3).
+
+**R14. Cards only where things are compared.** Settings use
+`SettingsSection`, facts use `KeyValueList`, lists use `DataTable`. A card is
+for items that sit side by side and are compared (dashboard widgets, a card
+grid). Never a card in a card, and never a row of equal number tiles that
+do not change what the person does next (one `MetricStrip`, 4 figures at
+most).
+
+**R15. One detail overlay.** A record opens in one overlay (sheet on a
+desktop, full screen on a phone), 4 tabs at most. The first tab starts with
+one sentence on the record's state and the one thing to do next.
+
+**R16. Phone first for words.** Every budget above is checked at 390 px in
+both languages. A text that wraps to more than three lines on a phone breaks
+its budget, whatever its word count.
+
+**Old code.** Strings that break a rule today are counted in
+`scripts/copy-debt.json`, decoration in `scripts/decoration-debt.json`. Both may
+only go down: a pull request fails for the rise it makes itself, and a
+clean-up lowers the file in the same pull request. A real exception in code
+says why on its line with `decoration-ok: <reason>`.
+
+Owner rules this section keeps: plain words, no " · ", no card stripes, one
+shared component per pattern, one tab level, phone tabs in one swipeable row,
+one screen one job, power with simplicity and security, brand ink `#0A1628`,
+AI actions always marked.
