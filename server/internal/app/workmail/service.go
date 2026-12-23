@@ -62,7 +62,7 @@ const (
 	// in one run (connection, sign-in, sender) before the run goes on without
 	// it. A refused mailbox is no failure of the server.
 	maxFailures = 3
-	// undoTimeout bounds giving entries back, also after the run was cancelled.
+	// undoTimeout bounds giving entries back, also after the run was canceled.
 	undoTimeout = 5 * time.Second
 	// keepDone is how long a handled row stays.
 	keepDone = 7 * 24 * time.Hour
@@ -344,7 +344,7 @@ func (s *Service) sendTo(ctx context.Context, p Person) (bool, error) {
 }
 
 // undoContext is for giving back what Take reserved. It outlives the run: when
-// the server stops in the middle of an e-mail, the run is cancelled, and the
+// the server stops in the middle of an e-mail, the run is canceled, and the
 // entries must wait again all the same.
 func undoContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)

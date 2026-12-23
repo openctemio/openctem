@@ -341,7 +341,7 @@ type stopping struct {
 func (m *stopping) SendWorkMail(ctx context.Context, _ Mail) error { m.stop(); return ctx.Err() }
 
 // The server stops (every deploy) in the middle of an e-mail: the entries
-// wait again and the reservation is gone, though the run is cancelled.
+// wait again and the reservation is gone, though the run is canceled.
 func TestRun_AStopInTheMiddleLosesNothing(t *testing.T) {
 	for name, c := range map[string]struct {
 		change             func(ctx context.Context, s *Service, stop func())
