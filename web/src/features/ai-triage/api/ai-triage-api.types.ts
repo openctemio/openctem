@@ -29,6 +29,8 @@ export interface ApiTriageResult {
   completed_at?: string
   /** Failure code of a failed triage (never raw error text). */
   error_code?: string
+  /** Why no request was filed from the result. */
+  not_filed?: string
 }
 
 /**

@@ -50,6 +50,50 @@ type FalsePositiveProposer interface {
 	ProposeFalsePositiveFromAI(ctx context.Context, tenantID, findingID shared.ID, likelihood float64, rationale string) (bool, error)
 }
 
+// FalsePositiveProposalThreshold is the likelihood from which a verdict may
+// become a false-positive request.
+const FalsePositiveProposalThreshold = 0.9
+
+// RequesterRights answers for a person who is not here now: are they an active
+// member who may ask for a triage of this finding, and may they still see it?
+type RequesterRights interface {
+	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
+}
+
+// SetRequesterRights wires the check of the person who asked. Without it no
+// request is filed for a person.
+func (s *AITriageService) SetRequesterRights(r RequesterRights) { s.requesterRights = r }
+
+// whyNotFiled decides, right before the result is used, whether a verdict that
+// would file a request stays a suggestion, and says why ("" = it may file). The
+// person who asked needs their rights now, not only when they pressed. An
+// automatic run has no person.
+func (s *AITriageService) whyNotFiled(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, person *shared.ID, analysis *aitriagedom.TriageAnalysis, useCase aidom.UseCaseSetting) string {
+	if len(analysis.ValidationWarnings) > 0 || !useCase.MayApply(analysis.FalsePositiveLikelihood) ||
+		analysis.FalsePositiveLikelihood < FalsePositiveProposalThreshold ||
+		(f.Severity() != vulnerability.SeverityMedium && f.Severity() != vulnerability.SeverityLow) {
+		return "" // it files nothing anyway
+	}
+	if f.Source() == vulnerability.FindingSourcePentest {
+		return aitriagedom.NotFiledPentest
+	}
+	if person == nil {
+		return ""
+	}
+	if s.requesterRights == nil {
+		return aitriagedom.NotFiledUnchecked
+	}
+	may, err := s.requesterRights.MayTriage(ctx, tenantID, *person, f.ID())
+	switch {
+	case err != nil:
+		s.logger.Error("AI triage: rights of the person who asked not read", "finding_id", f.ID().String(), "error", err)
+		return aitriagedom.NotFiledUnchecked
+	case !may:
+		return aitriagedom.NotFiledRights
+	}
+	return ""
+}
+
 // SetFalsePositiveProposer wires AI false-positive proposals. nil = none.
 func (s *AITriageService) SetFalsePositiveProposer(p FalsePositiveProposer) { s.fpProposer = p }
 
@@ -98,6 +142,7 @@ type AITriageService struct {
 	jobEnqueuer        AITriageJobEnqueuer
 	workflowDispatcher WorkflowEventDispatcherInterface
 	triageBroadcaster  TriageBroadcaster     // For real-time WebSocket updates
+	requesterRights    RequesterRights       // rights of the person who asked, now
 	fpProposer         FalsePositiveProposer // records confident false-positive verdicts as pending approvals
 	platformCfg        config.AITriageConfig
 	logger             *logger.Logger
@@ -388,6 +433,8 @@ type TriageResultResponse struct {
 	ErrorCode string `json:"error_code,omitempty"`
 	// LLMModel is the model that was asked.
 	LLMModel string `json:"llm_model,omitempty"`
+	// NotFiled says why no request was filed from the result.
+	NotFiled string `json:"not_filed,omitempty"`
 }
 
 // =============================================================================
@@ -856,6 +903,15 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		}
 	}
 
+	followUps := !personRequestOnly(finding)
+	notFiled := ""
+	if followUps {
+		notFiled = s.whyNotFiled(ctx, tenantID, finding, result.RequestedBy(), analysis, useCase)
+	}
+	if notFiled != "" {
+		result.KeepAsSuggestion(notFiled)
+	}
+
 	// Mark completed. A save failure after the call is final: the tokens are
 	// spent, and a retry would pay for the same analysis again.
 	if err := result.MarkCompleted(*analysis); err != nil {
@@ -923,8 +979,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// changes the finding's priority on its own.
 	// A bug-bounty report's verdict starts nothing on its own: no proposal,
 	// no workflow event (RFC-121 D13); a person reads the result.
-	followUps := !personRequestOnly(finding)
-	if followUps {
+	if followUps && notFiled == "" {
 		s.proposeFalsePositive(ctx, tenantID, findingID, analysis, useCase)
 	}
 
@@ -1526,6 +1581,7 @@ func (s *AITriageService) toTriageResultResponse(r *aitriagedom.TriageResult) *T
 		CompletedAt:             r.CompletedAt(),
 		ErrorCode:               PublicFailureCode(r.ErrorMessage()),
 		LLMModel:                r.LLMModel(),
+		NotFiled:                r.NotFiled(),
 	}
 }
 
