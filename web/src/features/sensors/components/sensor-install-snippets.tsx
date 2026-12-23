@@ -167,7 +167,7 @@ export function Snippet({ text, label, file }: { text: string; label: string; fi
         {text}
       </CodeBlock>
       {/* Beside the text, below it on a phone. */}
-      <div className="flex shrink-0 gap-1.5 p-2 pt-0 sm:pt-2">
+      <div className="flex shrink-0 gap-1.5 px-4 pb-3 sm:p-2">
         {file && (
           <Button
             type="button"
