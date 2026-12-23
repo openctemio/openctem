@@ -20,7 +20,17 @@ type memStore struct {
 	auditDown bool
 }
 
-func (m *memStore) ListAssignments(context.Context) ([]Assignment, error) { return nil, nil }
+func (m *memStore) ListAssignments(context.Context) ([]Assignment, error) {
+	var out []Assignment
+	for id, roles := range m.held {
+		sid, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Assignment{AdminID: sid, Active: true, Roles: roles})
+	}
+	return out, nil
+}
 func (m *memStore) audit(e *admin.AuditLog) error {
 	if e == nil || m.auditDown {
 		return ErrAuditUnavailable
