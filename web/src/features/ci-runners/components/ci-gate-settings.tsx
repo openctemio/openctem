@@ -567,7 +567,7 @@ export function PolicyDialog({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'scans.ci.gatePolicy.failOnOutageHelp',
-                    'An outage of {product} then stops merges. Off: the job passes with a warning.',
+                    'An outage of {product} stops merges instead of only warning.',
                     { product: brand.name }
                   )}{' '}
                   <LearnMoreLink topic="ci.gatePolicySettings" />

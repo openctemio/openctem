@@ -1198,7 +1198,7 @@ describe('CIGateSettings (Gate tab)', () => {
     const toggle = document.getElementById('gp-fail-on-outage')!
     expect(toggle).not.toBeChecked()
     expect(
-      within(dialog).getByText(/then stops merges\. Off: the job passes with a warning\./)
+      within(dialog).getByText(/stops merges instead of only warning\./)
     ).toBeInTheDocument()
     await userEvent.click(toggle)
     await userEvent.click(within(dialog).getByRole('button', { name: /^save/i }))

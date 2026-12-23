@@ -620,7 +620,7 @@
   "scans.ci.gatePolicy.epssAtLeast": "EPSS at least {value}",
   "scans.ci.gatePolicy.epssInvalid": "EPSS must be between 0 and 1",
   "scans.ci.gatePolicy.every": "Every finding",
-  "scans.ci.gatePolicy.failOnOutageHelp": "An outage of {product} then stops merges. Off: the job passes with a warning.",
+  "scans.ci.gatePolicy.failOnOutageHelp": "An outage of {product} stops merges instead of only warning.",
   "scans.ci.gatePolicy.failOnSeverity": "Fail on severity",
   "scans.ci.gatePolicy.failsOn": "Fails on: {severity} and above",
   "scans.ci.gatePolicy.failsOnNone": "Fails on: no severity",

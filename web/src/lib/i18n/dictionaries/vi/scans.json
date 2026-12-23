@@ -620,7 +620,7 @@
   "scans.ci.gatePolicy.epssAtLeast": "EPSS từ {value}",
   "scans.ci.gatePolicy.epssInvalid": "EPSS phải nằm trong khoảng 0 đến 1",
   "scans.ci.gatePolicy.every": "Mọi phát hiện",
-  "scans.ci.gatePolicy.failOnOutageHelp": "Khi {product} ngừng hoạt động thì không thể merge. Tắt: job vẫn qua, kèm cảnh báo.",
+  "scans.ci.gatePolicy.failOnOutageHelp": "Khi {product} ngừng hoạt động, merge bị chặn thay vì chỉ cảnh báo.",
   "scans.ci.gatePolicy.failOnSeverity": "Thất bại theo mức độ",
   "scans.ci.gatePolicy.failsOn": "Thất bại khi: {severity} trở lên",
   "scans.ci.gatePolicy.failsOnNone": "Thất bại khi: không theo mức độ",
