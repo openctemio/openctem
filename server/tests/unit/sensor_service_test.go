@@ -372,7 +372,7 @@ func (m *sensorSvcMockRepo) ListLivenessCandidates(_ context.Context) (time.Time
 	}
 	var out []sensor.LivenessCandidate
 	for _, a := range m.sensors {
-		if a.Health.IsLive() {
+		if a.Health.IsLive() || a.Health == sensor.SensorHealthError {
 			out = append(out, sensor.LivenessCandidate{ID: a.ID, TenantID: a.TenantID, Health: a.Health, Deadline: a.HeartbeatDeadline()})
 		}
 	}
@@ -387,7 +387,8 @@ func (m *sensorSvcMockRepo) ApplyLiveness(_ context.Context, h sensor.SensorHeal
 	var moved []shared.ID
 	for _, c := range cands {
 		a, ok := m.sensors[c.ID.String()]
-		if !ok || !a.Health.IsLive() || a.Health == h {
+		watched := ok && (a.Health.IsLive() || a.Health == sensor.SensorHealthError)
+		if !watched || a.Health == h {
 			continue
 		}
 		if (a.LastSeenAt == nil) != (c.Deadline.LastSeenAt == nil) ||

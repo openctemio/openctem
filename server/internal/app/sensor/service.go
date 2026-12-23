@@ -794,6 +794,48 @@ func (s *SensorService) sanitizeReport(ctx context.Context, a *sensordom.Sensor,
 	return &report
 }
 
+// statusChange is what a heartbeat changed about the sensor's status,
+// compared with the row read before it.
+type statusChange int
+
+const (
+	changeNone    statusChange = iota
+	changeOnline               // it was offline, unknown, in error or refused
+	changeRefused              // the platform began to refuse its work
+	changeStill                // still refused: nothing new
+)
+
+// heartbeatChange compares hb with the row a read before it was written, so
+// a status is recorded when it changes, not at every heartbeat.
+func (s *SensorService) heartbeatChange(a *sensordom.Sensor, hb sensordom.HeartbeatUpdate, prev sensordom.SensorHealth) statusChange {
+	switch refused := hb.HeartbeatHealth() == sensordom.SensorHealthError; {
+	case refused && a.WorkRefused():
+		return changeStill
+	case refused:
+		s.logger.Warn("sensor refused: it heartbeats, but the platform refuses its other requests, so it takes no work",
+			"sensor_id", a.ID.String(), "reason", hb.FallbackReason)
+		return changeRefused
+	case !prev.IsLive():
+		return changeOnline
+	}
+	return changeNone
+}
+
+// event is the timeline entry of the change; false when there is none.
+func (c statusChange) event(a *sensordom.Sensor, now time.Time) (sensordom.Event, bool) {
+	switch c {
+	case changeOnline:
+		return sensordom.OnlineEvent(a, now)
+	case changeRefused:
+		return sensordom.WorkRefusedEvent(a, now)
+	case changeStill:
+		return sensordom.Event{}, false
+	}
+	// The heartbeat may have come after its deadline had made the sensor
+	// late, stale or offline: one entry per recovery.
+	return sensordom.RecoveredEvent(a, now)
+}
+
 // UpdateHeartbeat updates sensor metrics from heartbeat.
 //
 // The sensor row is read only to (a) detect an offline -> online transition for
@@ -939,7 +981,8 @@ func (s *SensorService) UpdateHeartbeat(ctx context.Context, sensorID shared.ID,
 	// heartbeat only came after its deadline (RFC-035 §5.6). Tenant sensors
 	// only: platform sensors (TenantID == nil) are shared infrastructure with
 	// no owning tenant to scope the audit log to.
-	reconnected := !prevHealth.IsLive()
+	change := s.heartbeatChange(a, hbu, prevHealth)
+	reconnected := change == changeOnline
 	if s.auditService != nil && reconnected && a.TenantID != nil {
 		ip := "an unknown address"
 		switch {
@@ -967,13 +1010,7 @@ func (s *SensorService) UpdateHeartbeat(ctx context.Context, sensorID shared.ID,
 			startedAt = &t
 		}
 		var events []sensordom.Event
-		if reconnected {
-			if e, ok := sensordom.OnlineEvent(a, now); ok {
-				events = append(events, e)
-			}
-		} else if e, ok := sensordom.RecoveredEvent(a, now); ok {
-			// The heartbeat came after its deadline had made the sensor
-			// late, stale or offline: one entry per recovery.
+		if e, ok := change.event(a, now); ok {
 			events = append(events, e)
 		}
 		for _, e := range sensordom.DiffHeartbeat(a, sensordom.HeartbeatObservation{

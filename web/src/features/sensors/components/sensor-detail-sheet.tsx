@@ -714,6 +714,7 @@ const TRANSPORT_REASONS = new Set([
   'identity_refused',
   'platform_certificate_refused',
   'platform_unreachable',
+  'shared_sensor',
 ])
 
 /**

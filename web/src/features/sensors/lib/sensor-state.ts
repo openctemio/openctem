@@ -25,6 +25,7 @@ type StateInput = Pick<
   | 'type'
   | 'execution_mode'
   | 'state'
+  | 'work_refused'
   | 'health_reasons'
   | 'outbox_warning'
   | 'local_store'
@@ -49,6 +50,8 @@ export function sensorState(
   now: number = Date.now(),
   thresholds: FleetThresholds = DEFAULT_FLEET_THRESHOLDS
 ): SensorState {
+  // The API answers a refused sensor as stale, for clients that know no more.
+  if (sensor.work_refused && sensor.state === 'stale') return 'refused'
   if (sensor.state) return sensor.state
   if (sensor.status === 'revoked') return 'revoked'
   if (sensor.status === 'disabled') return 'disabled'
@@ -78,7 +81,7 @@ export function stateTakesJobs(state: SensorState): boolean {
 
 /** States of a sensor that is still heartbeating (late and stale included). */
 export function stateIsHeartbeating(state: SensorState): boolean {
-  return stateTakesJobs(state) || state === 'stale'
+  return stateTakesJobs(state) || state === 'stale' || state === 'refused'
 }
 
 /** Enabled, long-running and heartbeating: the platform can dispatch to it. */
@@ -117,6 +120,11 @@ export const SENSOR_STATE_META: Record<
     label: 'Degraded',
     tone: 'warning',
     description: 'Heartbeating, but something needs attention.',
+  },
+  refused: {
+    label: 'Refused',
+    tone: 'destructive',
+    description: "The platform refuses this sensor's work. Update the sensor.",
   },
   late: {
     label: 'Late',
@@ -158,6 +166,7 @@ export function stateDescription(state: SensorState, tr?: Tr): string {
 export const SENSOR_STATES: SensorState[] = [
   'online',
   'degraded',
+  'refused',
   'late',
   'stale',
   'offline',

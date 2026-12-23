@@ -295,6 +295,9 @@ type SensorResponse struct {
 	// the health checker convicts it; degraded is online with at least one
 	// health reason.
 	State string `json:"state" enums:"online,degraded,late,stale,offline,idle,never_connected,disabled,revoked"`
+	// WorkRefused: the sensor heartbeats, but the platform refuses everything
+	// else it sends (state is then stale: it takes no new work).
+	WorkRefused bool `json:"work_refused,omitempty"`
 	// HealthReasons lists the problems found (never null): an outbox backlog
 	// or lost results, an expired or expiring key, a version below the
 	// minimum, no scan tools, an error the sensor reported.
@@ -953,7 +956,7 @@ func fleetStateCounts(sensors []*sensor.Sensor, p sensor.HealthPolicy, now time.
 		out[string(st)] = 0
 	}
 	for _, a := range sensors {
-		out[string(a.AssessHealth(now, p).State)]++
+		out[string(a.AssessHealth(now, p).State.Published())]++
 	}
 	return out
 }
@@ -1285,7 +1288,8 @@ func sensorResponseAt(a *sensor.Sensor, policy sensor.HealthPolicy, now time.Tim
 		CreatedAt:     a.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		UpdatedAt:     a.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		// Computed fleet health
-		State:                string(health.State),
+		State:                string(health.State.Published()),
+		WorkRefused:          health.State == sensor.StateRefused,
 		HealthReasons:        make([]SensorHealthReasonResponse, 0, len(health.Reasons)),
 		VersionStatus:        string(health.VersionStatus),
 		Product:              health.Product,

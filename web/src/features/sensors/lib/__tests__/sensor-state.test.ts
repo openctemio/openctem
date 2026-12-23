@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Sensor } from '@/lib/api/sensor-types'
+import en from '@/lib/i18n/dictionaries/en/sensors.json'
+import vi from '@/lib/i18n/dictionaries/vi/sensors.json'
 
 import {
   canTakeJobs,
@@ -104,6 +106,7 @@ describe('sensorState', () => {
     expect(SENSOR_STATES).toEqual([
       'online',
       'degraded',
+      'refused',
       'late',
       'stale',
       'offline',
@@ -149,5 +152,33 @@ describe('isOneShotSensor / canTakeJobs', () => {
         NOW
       )
     ).toBe(false)
+  })
+})
+
+describe('a sensor whose work the platform refuses', () => {
+  const refused = {
+    status: 'active',
+    health: 'error',
+    state: 'stale',
+    work_refused: true,
+    type: 'worker',
+    execution_mode: 'daemon',
+    last_seen_at: new Date(1_000_000).toISOString(),
+    health_reasons: [{ code: 'work_refused', severity: 'critical', message: '' }],
+  } as unknown as Parameters<typeof sensorState>[0]
+
+  it('heartbeats but takes no jobs, and says what to do in both languages', () => {
+    expect(sensorState(refused, 1_005_000)).toBe('refused')
+    expect(stateTakesJobs('refused')).toBe(false)
+    expect(stateIsHeartbeating('refused')).toBe(true)
+    expect(canTakeJobs(refused, 1_005_000)).toBe(false)
+    expect(SENSOR_STATES).toContain('refused')
+    expect(SENSOR_STATE_META.refused.description).toBe(
+      "The platform refuses this sensor's work. Update the sensor."
+    )
+    for (const d of [en, vi] as Record<string, string>[]) {
+      expect(d['sensors.state.refused.description']).toBeTruthy()
+      expect(d['sensors.transport.reason.shared_sensor']).toBeTruthy()
+    }
   })
 })

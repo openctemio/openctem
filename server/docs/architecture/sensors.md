@@ -418,6 +418,7 @@ computed on read (`pkg/domain/sensor/fleet_health.go`, `AssessHealth`).
 | `degraded` | online and at least one health reason |
 | `idle` | a one-shot (CI, `standalone`/`runner`) sensor between runs: it connects only while it runs, so no heartbeat is normal |
 | `offline` | convicted by the health controller (`health = 'offline'`), or past the offline step and silent longer than `WORKER_HEARTBEAT_TIMEOUT` |
+| `stale` with `work_refused: true` (shown as Refused) | it heartbeats, but the platform refuses its other requests (its heartbeat says `fallback_reason: identity_refused`; stored as `health = 'error'`): takes no work. Every heartbeat decides it again, so the first one that no longer says so makes it online |
 | `late` | past its deadline + grace; still takes work |
 | `stale` | well past its deadline; takes no new work. Also a sensor past the offline step that the controller has not convicted yet (it holds convictions while the platform is slow) |
 
