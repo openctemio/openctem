@@ -28,6 +28,12 @@ const (
 	OutcomePrivateServer = "private_name_server"
 )
 
+// Undecided reports whether an outcome decides nothing: no exposure is raised
+// or resolved.
+func Undecided(outcome string) bool {
+	return outcome == OutcomeUnknown || outcome == OutcomePrivateServer
+}
+
 // Dangling is what the check found for one name. Zero value: nothing wrong.
 type Dangling struct {
 	Outcome string

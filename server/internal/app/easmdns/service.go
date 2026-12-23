@@ -26,6 +26,7 @@ package easmdns
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -243,11 +244,11 @@ func (s *Service) runJob(ctx context.Context, tenantID shared.ID, kind string, s
 				err = errNotCollected
 			}
 		}
-		if failed != nil && outcome == OutcomeUnknown {
+		if failed != nil && Undecided(outcome) {
 			err = failed
 		}
 		res.Checked++
-		if outcome == OutcomeUnknown {
+		if Undecided(outcome) {
 			// Nothing concluded: neither raise nor resolve.
 			res.Unknown++
 		} else {
@@ -282,6 +283,9 @@ func (s *Service) checkDanglingTarget(ctx context.Context, q Querier, tenantID s
 	d, err := checkDangling(ctx, q, askedName(t.Name))
 	if err != nil || d.Outcome == OutcomeUnknown {
 		return OutcomeUnknown, nil, nil, err
+	}
+	if d.Outcome == OutcomePrivateServer {
+		return d.Outcome, nil, nil, errors.New(d.Reason)
 	}
 	if d.Outcome == OutcomeDanglingCNAME {
 		d.ResponseClass = ClassNXDomainTarget

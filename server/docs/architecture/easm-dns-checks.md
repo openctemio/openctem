@@ -209,6 +209,10 @@ client checks the address again under the platform's SSRF policy
 (`httpsec.IsIPBlocked`) before anything is sent, always to port 53, through the
 same rate limiter and time bound. A delegated server reachable only at a refused
 address is not judged at all, so a private name server is never called lame.
+When that leaves nothing to judge (also when the parent zone's own servers are
+private, as in a split zone), the outcome is `private_name_server`: the asset's
+Coverage says "Not checked", names the server and its address, and an open
+exposure stays open.
 
 ## Scale and politeness
 

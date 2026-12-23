@@ -159,7 +159,7 @@ Each pull request ships alone and changes one thing.
 
 | # | Content | Delivers |
 |---|---|---|
-| 1 | The platform's DNS client can ask what the collector asks (DNSSEC flags, DS, DNSKEY, CAA, signatures). Today's rules read collected answers. Still Direct only, no visible change but one: a name server in a private range is never asked, also when the operator opened that range | S1, S2, S3, S6 |
+| 1 | The platform's DNS client can ask what the collector asks (DNSSEC flags, DS, DNSKEY, CAA, signatures). Today's rules read collected answers. Still Direct only, no visible change but one: a name server in a private range is never asked, also when the operator opened that range; the asset then says "Not checked" and why, and open exposures stay open | S1, S2, S3, S6 |
 | 2 | Lookup jobs carry DNS posture; signer rule; limit on jobs in flight. The platform keeps the capability from a shared sensor's heartbeat (its manifest and config report are refused, so nothing may depend on them). Not used by anything yet | S4, S5 |
 | 3 | The setting, the waiting state, look-alikes and takeover | S7, S8, S9 |
 | 4 | Facts table, DNSSEC facts and exposures | S10, S13 |
@@ -202,7 +202,7 @@ Filled in by each pull request.
 
 | Requirement | Test |
 |---|---|
-| S1, S2 | `internal/app/easmdns`: `TestCollectedAnswersJudgeTheSame`, `TestMissingAnswerIsNotNoRecord`, `TestManyNameServers`; `pkg/dnsprobe`: `TestAsk_RecordedZones`, `TestAsk_ServerPolicy` |
+| S1, S2 | `internal/app/easmdns`: `TestCollectedAnswersJudgeTheSame`, `TestMissingAnswerIsNotNoRecord`, `TestManyNameServers`, `TestPrivateNameServerKeepsTheExposure`; `pkg/dnsprobe`: `TestAsk_RecordedZones`, `TestAsk_ServerPolicy` |
 | S3, S6 | `internal/app/easmdns`: `TestNamesAreAskedPerDomain`, `TestCutCollectionConcludesNothing`, `TestNothingAskedNothingDecided`, `TestWildcardRecordIsStillChecked`, `TestEmailAsksRegisteredDomainsOnly` |
 | S4, S5 | |
 | S7 to S9 | |
