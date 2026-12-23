@@ -165,6 +165,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       (provider !== settings.provider ||
         model.trim() !== settings.model ||
         Object.keys(options).length > 0 ||
+        !validDraft(advanced) || // a typed 0 is refused, not ignored
         headers.headers !== undefined ||
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||

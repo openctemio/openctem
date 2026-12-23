@@ -167,6 +167,8 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     (compat && (baseUrl.trim() !== settings.base_url || allowPrivate !== settings.allow_private)) ||
     models.join(',') !== settings.allowed_models.join(',') ||
     Object.keys(options).length > 0 ||
+    // A 0 reads like "not chosen", but somebody typed it and must see why it is refused.
+    !validDraft(advanced) ||
     headers.headers !== undefined ||
     key !== '' ||
     clearKey
@@ -438,9 +440,10 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           <SettingsRow
             label={t('admin.ai.test', 'Test the connection')}
             hint={
-              keyAgain
+              // Said above already while platform AI is on.
+              keyAgain && !incomplete
                 ? t('settings.ai.source.keyAgain', 'Enter the key again.')
-                : headersAgain
+                : headersAgain && !incomplete
                   ? t(
                       'settings.aiConnection.headersAgain',
                       'Enter the extra headers again, or remove them, under Advanced.'

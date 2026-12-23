@@ -86,7 +86,7 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 	raw = strings.TrimSpace(raw)
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("%w: base URL is not a valid URL", ErrInvalidProvider)
+		return "", fmt.Errorf("%w: base URL must be a full address, for example https://llm.example.com/v1", ErrInvalidProvider)
 	}
 	switch {
 	case u.Scheme == "https":

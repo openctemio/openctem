@@ -135,6 +135,14 @@ describe('AI source', () => {
     )
   })
 
+  it('a typed 0 is an unsaved change that can be discarded, not ignored', async () => {
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    await userEvent.type(screen.getByLabelText('Requests at the same time'), '0')
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Discard/ })).toBeEnabled()
+  })
+
   it('sends a typed key once and does not keep it in the form after saving', async () => {
     update.mockResolvedValue({
       ...base,
