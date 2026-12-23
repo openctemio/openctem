@@ -137,6 +137,8 @@ export interface CheckGroup {
   tool: string
   check_name: string
   verdict: Verdict
+  /** The weak parameter of web findings ("query:b"); '' when there is none. */
+  parameter: string
   findings: number
   answers: number
   severities: Record<string, number>

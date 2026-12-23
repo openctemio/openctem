@@ -1,4 +1,5 @@
 {
+  "aiWork.group.parameter": "Tham số {name}",
   "aiWork.notice.answers_fail.text": "Chúng không được tính là kết quả. Kiểm tra kết nối AI rồi chạy tiếp để hỏi lại.",
   "aiWork.notice.answers_fail.title": "Đã dừng: quá nhiều câu trả lời không dùng được",
   "aiWork.notice.budget.text": "AI tự chạy tiếp vào tháng sau, hoặc sớm hơn khi quản trị viên nền tảng tăng hạn mức.",

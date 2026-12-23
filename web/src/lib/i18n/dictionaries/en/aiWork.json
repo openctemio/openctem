@@ -1,4 +1,5 @@
 {
+  "aiWork.group.parameter": "Parameter {name}",
   "aiWork.notice.answers_fail.text": "They do not count as results. Test the AI connection, then continue to ask them again.",
   "aiWork.notice.answers_fail.title": "Stopped: too many answers could not be used",
   "aiWork.notice.budget.text": "It continues by itself next month, or sooner when the platform administrator raises the limit.",

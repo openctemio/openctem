@@ -8,6 +8,7 @@ const group = (over: Partial<CheckGroup> = {}): CheckGroup => ({
   tool: 'semgrep',
   check_name: 'SQL query built from a string',
   verdict: 'likely_false_positive',
+  parameter: '',
   findings: 40,
   answers: 4,
   severities: { medium: 40 },
