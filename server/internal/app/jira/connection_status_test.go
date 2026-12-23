@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 )
 
@@ -60,7 +61,7 @@ func TestDescribeConnection(t *testing.T) {
 		}, StateNotWorking, false, []wantLine{{LineLogin, ResultProblem, "no_token"}, {LineRights, ResultWaiting, "after_login"},
 			{LineToJira, ResultWaiting, "after_login"}, {LineFromJira, ResultWaiting, "after_login"}}},
 		{"a right is missing", func(f *ConnectionFacts) {
-			f.StatusCode, f.StatusMessage = StatusCodeMissingRights, "create_issues"
+			f.StatusCode, f.StatusMessage = integration.StatusCodeMissingRights, "create_issues"
 		}, StateNeedsAttention, false, []wantLine{{LineLogin, ResultGood, "proven"}, {LineRights, ResultProblem, "missing"}}},
 		{"no default project", func(f *ConnectionFacts) { f.HasDefaultProject = false },
 			StateWorking, false, []wantLine{{LineRights, ResultNeutral, "no_project"}}},
@@ -87,9 +88,12 @@ func TestDescribeConnection(t *testing.T) {
 		{"turned on again, the last test failed", func(f *ConnectionFacts) {
 			f.Status, f.TestedAt, f.LastTicket, f.Reads = "pending", ago(time.Minute), nil, ReadState{}
 		}, StateNeedsAttention, true, []wantLine{{LineLogin, ResultNeutral, "never"}, {LineRights, ResultWaiting, "after_login"}}},
-		{"turned on again, not tested, but a ticket was created", func(f *ConnectionFacts) {
-			f.Status, f.TestedAt = "pending", ago(time.Minute)
-		}, StateWorking, false, []wantLine{{LineLogin, ResultGood, "proven"}, {LineRights, ResultNeutral, "old"}}},
+		{"a new token, not tested yet: the last ticket was the old token's", func(f *ConnectionFacts) {
+			f.Status, f.TestedAt = "pending", nil
+		}, StateNeedsAttention, true, []wantLine{{LineLogin, ResultNeutral, "never"}, {LineRights, ResultWaiting, "after_login"}}},
+		{"the tracker did not answer about the rights", func(f *ConnectionFacts) {
+			f.StatusCode = integration.StatusCodeRightsNotChecked
+		}, StateWorking, false, []wantLine{{LineLogin, ResultGood, "proven"}, {LineRights, ResultNeutral, "unchecked"}}},
 
 		// Changes from Jira.
 		{"changes by webhook", func(f *ConnectionFacts) { f.Reads.WebhookWorks = true },
@@ -185,7 +189,7 @@ func TestDescribeConnection_UnknownRights(t *testing.T) {
 		{"", nil, 1, nil},
 	} {
 		f := goodFacts()
-		f.StatusCode, f.StatusMessage = StatusCodeMissingRights, c.message
+		f.StatusCode, f.StatusMessage = integration.StatusCodeMissingRights, c.message
 		s := DescribeConnection(f, statusNow)
 		l := lineOf(t, s, LineRights)
 		if l.Result != ResultProblem || !slices.Equal(l.Rights, c.known) || l.MoreRights != c.more || !slices.Equal(s.UnknownRights, c.unknown) {
