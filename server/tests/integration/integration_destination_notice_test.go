@@ -142,6 +142,9 @@ func (f *destFixture) notices(recipient, actor shared.ID) []storedDestNotice {
 		}
 		out = append(out, n)
 	}
+	if err := rows.Err(); err != nil {
+		f.t.Fatal(err)
+	}
 	return out
 }
 
