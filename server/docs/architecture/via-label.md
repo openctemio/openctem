@@ -85,6 +85,9 @@ Rows written before the upgrade have no label.
 
 - **A new table that records who did something:** add `via_id` and the two triggers as the `via_finding_activities` migration
   does, and add the table to `labelGuarded`, and give it its own cascading key to `tenants` (`TestViaLabel_LabeledTablesGoWithTheOrganization`).
+- **A new database function that builds SQL at run time (`EXECUTE`):** no test can read what it writes. Check that it writes no
+  labeled row and add it to `checkedDynamicSQL` with the reason. `TestViaLabel_NewDynamicSQLIsChecked` reads the migration
+  files, needs no database and names the migration, so it fails in the pull request that brings the function.
 - **New code that writes:** use `postgres.DB` as above. `TestViaLabel_NoWriteGoesAroundTheLabel` fails when a repository uses
   the inner `*sql.DB`, and `TestViaLabel_NoQueryWritesOutsideATransaction` when a query on the pool writes a labeled row.
 

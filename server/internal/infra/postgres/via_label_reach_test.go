@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -103,12 +104,11 @@ func writeReach(ctx context.Context, t *testing.T, db *sql.DB) (tables, funcs ma
 		}
 	}
 	funcs = map[string]bool{}
-	dynRe := regexp.MustCompile(`\bexecute\s+(format\s*\(|'|[a-z_])`)
 	for _, f := range fns {
 		if reached[f.name] && !f.trigger {
 			funcs[f.name] = true
 		}
-		if dynRe.MatchString(f.src) {
+		if dynamicSQLRe.MatchString(f.src) {
 			dynamic = append(dynamic, f.name)
 		}
 	}
@@ -120,7 +120,7 @@ func diffSets(t *testing.T, what string, want, got map[string]bool) {
 	t.Helper()
 	for n := range want {
 		if !got[n] {
-			t.Errorf("%s leads to a labeled row but is not in %s", n, what)
+			t.Errorf("%s (%s) leads to a labeled row but is not in %s (via_label.go): add it, so an AI agent's query on the pool that reaches it is refused", n, definedIn(t, n), what)
 		}
 	}
 	for n := range got {
@@ -146,14 +146,122 @@ func TestViaLabel_GuardFollowsTheSchema(t *testing.T) {
 	tables, funcs, dynamic := writeReach(context.Background(), t, db)
 	diffSets(t, "labelGuarded", tables, labelGuarded)
 	diffSets(t, "labelGuardedFuncs", funcs, labelGuardedFuncs)
-	// SQL built at run time cannot be read here: each such function was
-	// checked by hand (they maintain date partitions and write no labeled row).
-	known := map[string]bool{"asset_change_events_ensure_partitions": true, "dash_asset_day_ensure_partitions": true, "dash_asset_day_maintain": true}
 	for _, f := range dynamic {
-		if !known[f] {
-			t.Errorf("%s runs SQL built at run time: check that it writes no labeled row, then list it here", f)
+		if checkedDynamicSQL[f] == "" {
+			t.Errorf(uncheckedDynamicSQL, f, definedIn(t, f))
 		}
 	}
+}
+
+// checkedDynamicSQL lists the functions that build SQL at run time, which no
+// test can read. Each was checked by hand; the value is why it writes no
+// labeled row.
+var checkedDynamicSQL = map[string]string{
+	"asset_change_events_ensure_partitions": "creates date partitions",
+	"dash_asset_day_ensure_partitions":      "creates date partitions",
+	"dash_asset_day_maintain":               "creates and drops date partitions",
+	"refresh_growing_table_stats":           "runs ANALYZE on a fixed table; ANALYZE writes no row and fires no trigger",
+}
+
+const uncheckedDynamicSQL = "%s (%s) runs SQL built at run time, which this test cannot read. Check that it writes no labeled row " +
+	"(docs/architecture/via-label.md, \"Tables\"), then add it to checkedDynamicSQL with the reason"
+
+var dynamicSQLRe = regexp.MustCompile(`\bexecute\s+(format\s*\(|'|[a-z_])`)
+
+// The same question asked of the migration files, without a database: a pull
+// request that brings such a function sees it in its own fast run, not in the
+// merge queue.
+func TestViaLabel_NewDynamicSQLIsChecked(t *testing.T) {
+	fns := migrationFunctions(t)
+	for name, f := range fns {
+		if dynamicSQLRe.MatchString(f.src) && checkedDynamicSQL[name] == "" {
+			t.Errorf(uncheckedDynamicSQL, name, f.file)
+		}
+	}
+	for name := range checkedDynamicSQL {
+		if f, ok := fns[name]; !ok || !dynamicSQLRe.MatchString(f.src) {
+			t.Errorf("checkedDynamicSQL lists %s, which no migration defines with SQL built at run time", name)
+		}
+	}
+}
+
+type migrationFunction struct{ file, src string }
+
+var (
+	createFunctionRe = regexp.MustCompile(`(?is)\bcreate\s+(?:or\s+replace\s+)?(?:function|procedure)\s+(?:public\.)?"?([a-z_][a-z0-9_]*)"?\s*\(`)
+	functionBodyRe   = regexp.MustCompile(`(?is)\bas\s+(\$[a-z0-9_]*\$)`)
+	dropFunctionRe   = regexp.MustCompile(`(?i)\bdrop\s+(?:function|procedure)\s+(?:if\s+exists\s+)?(?:public\.)?"?([a-z_][a-z0-9_]*)"?`)
+	renameFunctionRe = regexp.MustCompile(`(?i)\balter\s+(?:function|procedure)\s+(?:public\.)?"?([a-z_][a-z0-9_]*)"?\s*(?:\([^)]*\))?\s+rename\s+to\s+"?([a-z_][a-z0-9_]*)"?`)
+)
+
+// migrationFunctions reads the functions the migrations leave behind, each
+// with the file that defined it last.
+func migrationFunctions(t *testing.T) map[string]migrationFunction {
+	t.Helper()
+	files, err := filepath.Glob("../../../migrations/*.up.sql")
+	if err != nil || len(files) < 100 {
+		t.Fatalf("%d migrations, %v", len(files), err)
+	}
+	version := func(p string) int {
+		v, _, _ := strings.Cut(filepath.Base(p), "_")
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			t.Fatalf("version of %s: %v", p, err)
+		}
+		return n
+	}
+	sort.Slice(files, func(i, j int) bool { return version(files[i]) < version(files[j]) })
+	out := map[string]migrationFunction{}
+	for _, p := range files {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(b)
+		type change struct {
+			at    int
+			apply func()
+		}
+		var changes []change
+		for _, m := range createFunctionRe.FindAllStringSubmatchIndex(text, -1) {
+			name := strings.ToLower(text[m[2]:m[3]])
+			tag := functionBodyRe.FindStringSubmatchIndex(text[m[1]:])
+			if tag == nil {
+				continue
+			}
+			start := m[1] + tag[1]
+			body, _, _ := strings.Cut(text[start:], text[m[1]+tag[2]:m[1]+tag[3]])
+			f := migrationFunction{file: "migrations/" + filepath.Base(p), src: strings.ToLower(sqlCommentRe.ReplaceAllString(body, " "))}
+			changes = append(changes, change{m[0], func() { out[name] = f }})
+		}
+		for _, m := range dropFunctionRe.FindAllStringSubmatchIndex(text, -1) {
+			name := strings.ToLower(text[m[2]:m[3]])
+			changes = append(changes, change{m[0], func() { delete(out, name) }})
+		}
+		for _, m := range renameFunctionRe.FindAllStringSubmatchIndex(text, -1) {
+			from, to := strings.ToLower(text[m[2]:m[3]]), strings.ToLower(text[m[4]:m[5]])
+			changes = append(changes, change{m[0], func() {
+				if f, ok := out[from]; ok {
+					out[to] = f
+					delete(out, from)
+				}
+			}})
+		}
+		sort.Slice(changes, func(i, j int) bool { return changes[i].at < changes[j].at })
+		for _, c := range changes {
+			c.apply()
+		}
+	}
+	return out
+}
+
+// definedIn names the migration that defines a function, for the messages.
+func definedIn(t *testing.T, name string) string {
+	t.Helper()
+	if f, ok := migrationFunctions(t)[name]; ok {
+		return f.file
+	}
+	return "table, or a function no migration file names"
 }
 
 // guardedQuery is a query in the code that writes a guarded table, or calls a
