@@ -170,6 +170,31 @@ describe('CreateAdminDialog', () => {
       expect(screen.getByRole('button', { name: 'Promote existing account' })).toBeEnabled()
     })
 
+    it('keeps the button on once a reason is typed, and sends the promotion', async () => {
+      mail.data = { enabled: true }
+      hasAccount()
+      vi.mocked(requestAdminPromotion).mockResolvedValue({
+        id: 'p1',
+        email: 'bob@corp.example',
+        role: 'readonly',
+        reason: 'on-call',
+        created_at: '',
+        expires_at: '',
+      })
+      await submitInvitation()
+      await screen.findByText('This email already has an account. Promote it instead?')
+      const user = userEvent.setup()
+      await user.type(screen.getByLabelText('Reason'), 'on-call')
+      const submit = screen.getByRole('button', { name: 'Promote existing account' })
+      expect(submit).toBeEnabled()
+      await user.click(submit)
+      expect(requestAdminPromotion).toHaveBeenCalledWith({
+        email: 'bob@corp.example',
+        role: 'readonly',
+        reason: 'on-call',
+      })
+    })
+
     it('shows what the chosen role can do, and that Read-only cannot configure SSO', async () => {
       mail.data = { enabled: true }
       hasAccount()
