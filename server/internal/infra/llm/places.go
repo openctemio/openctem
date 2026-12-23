@@ -185,7 +185,7 @@ func (p *placedProvider) Complete(ctx context.Context, req CompletionRequest) (*
 // answered reports a call the provider dealt with, whatever it said.
 func answered(err error) bool {
 	var wait *WaitError
-	return err == nil || !(errors.Is(err, ErrTimeout) || errors.Is(err, ErrContextCanceled) || errors.As(err, &wait))
+	return !errors.Is(err, ErrTimeout) && !errors.Is(err, ErrContextCanceled) && !errors.As(err, &wait)
 }
 
 // downError is a WaitError that also says what the provider answered: the call
