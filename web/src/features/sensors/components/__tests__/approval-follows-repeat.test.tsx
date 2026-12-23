@@ -36,8 +36,8 @@ vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 'org-1', slug: 'acme', name: 'Acme', role: 'owner' } }),
 }))
 vi.mock('@/lib/permissions', () => ({
-  Permission: { SensorsRead: 'sensors:read', SensorsApprove: 'sensors:approve' },
-  useHasPermission: (p: string) => ['sensors:read', 'sensors:approve'].includes(p),
+  Permission: { SensorsPair: 'sensors:pair', SensorsApprove: 'sensors:approve' },
+  useHasPermission: (p?: string) => p === 'sensors:pair' || p === 'sensors:approve',
 }))
 vi.mock('@/lib/api/scan-zone-hooks', () => ({ useScanZones: () => ({ data: { data: [] } }) }))
 vi.mock('@/lib/api/sensor-hooks', () => ({ invalidateSensorsCache: vi.fn(async () => undefined) }))

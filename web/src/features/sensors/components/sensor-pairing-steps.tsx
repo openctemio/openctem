@@ -421,8 +421,8 @@ export function PairingReview({
   // the one thing every approver must do; the facts below it are the check.
   // It belongs to the request it was made for: when `view` becomes a newer
   // request of the sensor, nothing is picked.
-  const [picked, setPicked] = useState({ request: '', sas: '' })
-  const pick = picked.request === view.id ? picked.sas : ''
+  const [picked, setPicked] = useState<{ request?: string; text: string } | null>(null)
+  const pick = picked && picked.request === view.id ? picked.text : ''
   // A wrong pick closed the request on the server: only what happened and the
   // way on are left, nothing to submit.
   const [closed, setClosed] = useState<string | null>(null)
@@ -477,7 +477,7 @@ export function PairingReview({
         <FingerprintPicker
           choices={choices}
           value={pick}
-          onChange={(sas) => setPicked({ request: view.id, sas })}
+          onChange={(sas) => setPicked({ request: view.id, text: sas })}
         />
       )}
       <ReviewNotes view={view} />
@@ -762,8 +762,8 @@ function ApprovalForm({
   const [trustChoice, setTrustChoice] = useState(true)
   const [secret, setSecret] = useState('')
   // An answer belongs to the request it was given for, like the pick.
-  const [answer, setAnswer] = useState<{ request: string; text: string } | null>(null)
-  const error = answer?.request === view.id ? answer.text : null
+  const [answer, setAnswer] = useState<{ request?: string; text: string } | null>(null)
+  const error = answer && answer.request === view.id ? answer.text : null
   const setError = (text: string | null) => setAnswer(text ? { request: view.id, text } : null)
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null)
   const secretRef = useRef<HTMLInputElement>(null)
