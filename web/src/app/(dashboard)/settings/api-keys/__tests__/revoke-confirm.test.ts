@@ -30,7 +30,7 @@ describe('API key revoke', () => {
 
   it('error toasts carry the server reason', () => {
     expect(src).toMatch(
-      /getErrorMessage\(error, t\('settings.apiKeys.revokeFailed', 'Failed to revoke the key'\)\)/
+      /getErrorMessage\(error, t\('settings.apiKeys.revokeFailed', 'Could not revoke the key'\)\)/
     )
   })
 })

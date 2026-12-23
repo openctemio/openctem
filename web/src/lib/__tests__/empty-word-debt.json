@@ -20,7 +20,6 @@
   "features/dashboards/editor/widget-config-panel.tsx": 2,
   "features/exposures/components/exposure-state-actions.tsx": 1,
   "features/findings/components/approval-policy-form.tsx": 1,
-  "features/findings/components/detail/data-flow-tab.tsx": 1,
   "features/findings/components/detail/finding-fix-card.tsx": 2,
   "features/findings/components/detail/finding-properties.tsx": 1,
   "features/findings/components/finding-approvals-form.tsx": 1,

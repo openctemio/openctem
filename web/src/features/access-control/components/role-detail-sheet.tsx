@@ -78,14 +78,16 @@ interface RoleDetailSheetProps {
 
 type RoleTab = 'permissions' | 'features' | 'members'
 
-// The four team roles are the member's role: they change on the Members page
+// The team roles are the member's role: they change on the Members page
 // (PATCH /tenants/{tenant}/members/{id}) and by ownership transfer, never
 // through /users/{id}/roles. Taking a person out of the admin role means
-// making them a member; out of the member role, a viewer.
-const TEAM_ROLE_SLUGS = ['owner', 'admin', 'member', 'viewer']
+// making them a member; out of any other, a viewer.
+const TEAM_ROLE_SLUGS = ['owner', 'admin', 'member', 'fix_lead', 'fixer', 'viewer']
 const TEAM_ROLE_DEMOTION: Record<string, 'member' | 'viewer' | undefined> = {
   admin: 'member',
   member: 'viewer',
+  fix_lead: 'viewer',
+  fixer: 'viewer',
 }
 
 // Permission types: a category, told apart by icon and label as well as colour.
@@ -227,7 +229,7 @@ export function RoleDetailSheet({
         mutateMembers()
       } catch (error) {
         toast.error(
-          t('org.roleDetail.removeFailed', 'Failed to remove member: {error}', {
+          t('org.roleDetail.removeFailed', 'Could not remove member: {error}', {
             error:
               error instanceof Error
                 ? error.message

@@ -57,9 +57,18 @@ const KNOWN_CODES = new Set([
   'TEAM_NOT_GRANTABLE',
   'ADMIN_NEEDS_OWNER',
   'INVITATIONS_RATE_LIMITED',
+  'INVITATIONS_TOO_MANY_OPEN',
   'LIMIT_REACHED',
   'STEP_UP_FAILED',
 ])
+
+/** The counts an INVITATIONS_TOO_MANY_OPEN refusal carries, for its message. */
+function openInvitationCounts(details: unknown): { open: number; limit: number } | undefined {
+  const d = details as { open?: unknown; limit?: unknown } | null | undefined
+  return typeof d?.open === 'number' && typeof d?.limit === 'number'
+    ? { open: d.open, limit: d.limit }
+    : undefined
+}
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -158,8 +167,10 @@ export function InviteUserDialog({
     return () => clearTimeout(timer)
   }, [open, trimmed, emailLooksValid, roleIds, groupIds])
 
-  const codeMessage = (code: string | undefined) =>
-    code && KNOWN_CODES.has(code) ? t(`org.invite.code.${code}`) : t('org.invite.code.generic')
+  const codeMessage = (code: string | undefined, details?: unknown) =>
+    code && KNOWN_CODES.has(code)
+      ? t(`org.invite.code.${code}`, undefined, openInvitationCounts(details))
+      : t('org.invite.code.generic')
 
   const close = () => {
     onOpenChange(false)
@@ -206,7 +217,9 @@ export function InviteUserDialog({
       toast.success(t('org.invite.created', undefined, { email: who }))
       onInvited?.()
     } catch (err) {
-      setError(codeMessage(err instanceof ApiClientError ? err.code : undefined))
+      setError(
+        err instanceof ApiClientError ? codeMessage(err.code, err.details) : codeMessage(undefined)
+      )
     } finally {
       setBusy(false)
     }

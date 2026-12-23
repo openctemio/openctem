@@ -247,7 +247,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
       handleOpenChange(false)
       onSuccess?.()
     } catch (error) {
-      toast.error(getErrorMessage(error, t('org.roleSheet.createFailed', 'Failed to create role')))
+      toast.error(getErrorMessage(error, t('org.roleSheet.createFailed', 'Could not create role')))
     }
   }
 

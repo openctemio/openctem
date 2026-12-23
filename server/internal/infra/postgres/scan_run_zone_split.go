@@ -74,7 +74,7 @@ const splitOutcomeSQL = `
 // finished.
 func (r *ScanRunRepository) SettleSplitParent(ctx context.Context, tenantID, parentID shared.ID) (scanrun.RunStatus, bool, error) {
 	var id, status, scanID string
-	err := r.db.QueryRowContext(ctx, fmt.Sprintf(splitOutcomeSQL, `p.tenant_id = $1 AND p.id = $2`),
+	err := r.db.WriteRow(ctx, fmt.Sprintf(splitOutcomeSQL, `p.tenant_id = $1 AND p.id = $2`),
 		tenantID.String(), parentID.String()).Scan(&id, &status, &scanID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
@@ -92,7 +92,7 @@ func (r *ScanRunRepository) SettleSplitParent(ctx context.Context, tenantID, par
 
 // SettleSplitParents settles every open parent whose children all finished.
 func (r *ScanRunRepository) SettleSplitParents(ctx context.Context) (int64, error) {
-	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(splitOutcomeSQL, `p.parent_run_id IS NULL AND EXISTS (
+	rows, err := r.db.WriteRows(ctx, fmt.Sprintf(splitOutcomeSQL, `p.parent_run_id IS NULL AND EXISTS (
 		SELECT 1 FROM scan_runs x WHERE x.tenant_id = p.tenant_id AND x.parent_run_id = p.id)`))
 	if err != nil {
 		return 0, fmt.Errorf("failed to settle split runs: %w", err)

@@ -151,7 +151,7 @@ export function AssignmentRuleDetailSheet({
       mutate()
       onUpdate?.()
     } catch (error) {
-      toast.error(getErrorMessage(error, t('org.ruleDetail.updateFailed', 'Failed to update rule')))
+      toast.error(getErrorMessage(error, t('org.ruleDetail.updateFailed', 'Could not update rule')))
     }
   }
 
@@ -168,7 +168,7 @@ export function AssignmentRuleDetailSheet({
       mutate()
       onUpdate?.()
     } catch (error) {
-      toast.error(getErrorMessage(error, t('org.ruleDetail.updateFailed', 'Failed to update rule')))
+      toast.error(getErrorMessage(error, t('org.ruleDetail.updateFailed', 'Could not update rule')))
     }
   }
 
@@ -180,7 +180,7 @@ export function AssignmentRuleDetailSheet({
       onOpenChange(false)
       onDelete?.()
     } catch (error) {
-      toast.error(getErrorMessage(error, t('org.ruleDetail.deleteFailed', 'Failed to delete rule')))
+      toast.error(getErrorMessage(error, t('org.ruleDetail.deleteFailed', 'Could not delete rule')))
     }
   }
 
@@ -206,7 +206,7 @@ export function AssignmentRuleDetailSheet({
       }
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('org.assignmentRules.testFailed', 'Failed to test rule'))
+        getErrorMessage(error, t('org.assignmentRules.testFailed', 'Could not test rule'))
       )
     } finally {
       setIsTesting(false)
@@ -350,7 +350,7 @@ export function AssignmentRuleDetailSheet({
           <DetailCallout
             tone="destructive"
             icon={AlertCircle}
-            title={t('org.ruleDetail.loadFailed', 'Failed to load assignment rule')}
+            title={t('org.ruleDetail.loadFailed', 'Could not load assignment rule')}
             actions={
               <Button variant="outline" size="sm" onClick={() => mutate()}>
                 {t('org.ruleDetail.tryAgain', 'Try again')}

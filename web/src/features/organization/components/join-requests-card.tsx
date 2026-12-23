@@ -100,6 +100,7 @@ export function JoinRequestsCard({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="viewer">{t('settings.domains.role.viewer')}</SelectItem>
+                  <SelectItem value="fixer">{t('settings.domains.role.fixer')}</SelectItem>
                   <SelectItem value="member">{t('settings.domains.role.member')}</SelectItem>
                 </SelectContent>
               </Select>

@@ -357,6 +357,13 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"ai_mask_maps": func(*schemaSeeder) map[string]any {
 		return map[string]any{"created_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-02T00:00:00Z"}
 	},
+	// Only a transaction that carries a label may write one (the via_labels
+	// migration): the rows seeded after this one are labeled with it.
+	"via_labels": func(s *schemaSeeder) map[string]any {
+		id := shared.NewID().String()
+		mustExecTx(s.t, s.tx, `SELECT set_config('openctem.via_label', $1, true)`, id)
+		return map[string]any{"id": id, "kind": "connected", "name": "FK Delete assistant", "person_id": s.userID}
+	},
 	"ai_agent_owners": func(s *schemaSeeder) map[string]any {
 		return map[string]any{"user_id": s.userID, "group_id": nil}
 	},
@@ -1170,9 +1177,16 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 	t.Run("delete user keeps authored rows", func(t *testing.T) {
 		mustExecTx(t, tx, "SAVEPOINT del_user")
 		defer mustExecTx(t, tx, "ROLLBACK TO SAVEPOINT del_user")
+		// The person's dashboards go, and their audience with them. Postgres
+		// checks every key of a row again when the row was written in the same
+		// transaction, as here, so clearing the audience's author after the
+		// dashboard went would fail; whether it comes after depends on object
+		// numbers. Rows written earlier, as in the product, are not checked.
+		mustExecTx(t, tx, `DELETE FROM dashboard_audience WHERE created_by = $1`, s.userID)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, s.userID); err != nil {
 			t.Fatalf("DELETE FROM users: %v", err)
 		}
+		checkDeferredConstraints(t, tx)
 		checked := 0
 		for _, f := range userFKs {
 			if f.target != "users" || f.delType != "n" {
@@ -1218,9 +1232,15 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 	t.Run("delete tenant leaves no orphans", func(t *testing.T) {
 		mustExecTx(t, tx, "SAVEPOINT del_tenant")
 		defer mustExecTx(t, tx, "ROLLBACK TO SAVEPOINT del_tenant")
+		// As TenantRepository.Delete does: without it the result depends on
+		// object numbers (organization_delete_lock.go).
+		if err := releaseOrganizationReferrers(ctx, tx, s.tenantID); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tenants WHERE id = $1`, s.tenantID); err != nil {
 			t.Fatalf("DELETE FROM tenants: %v", err)
 		}
+		checkDeferredConstraints(t, tx)
 		names := make([]string, 0, len(s.tables))
 		for name := range s.tables {
 			names = append(names, name)
@@ -1242,6 +1262,15 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 			}
 		}
 	})
+}
+
+// checkDeferredConstraints runs the checks a commit would run: the test rolls
+// back, so a deferred foreign key would otherwise never be checked.
+func checkDeferredConstraints(t *testing.T, tx *sql.Tx) {
+	t.Helper()
+	if _, err := tx.ExecContext(context.Background(), `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+		t.Fatalf("a constraint checked at commit fails: %v", err)
+	}
 }
 
 func hasUserCascade(fks []refFK, table string) bool {

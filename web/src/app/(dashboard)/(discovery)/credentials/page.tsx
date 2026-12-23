@@ -545,7 +545,7 @@ export default function CredentialsPage() {
       toast.error(
         getErrorMessage(
           error,
-          t('credentials.drawer.resolveFailed', 'Failed to resolve the credential')
+          t('credentials.drawer.resolveFailed', 'Could not resolve the credential')
         )
       )
     }

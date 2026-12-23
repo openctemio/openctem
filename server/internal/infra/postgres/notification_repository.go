@@ -93,7 +93,7 @@ func (r *NotificationRepository) CreateCoalesced(ctx context.Context, n *notific
 		return false, err
 	}
 	var mergedID string
-	err = r.db.QueryRowContext(ctx, `
+	err = r.db.WriteRow(ctx, `
 		UPDATE notifications SET title = $5, body = $6, severity = $7, actor_id = $8, url = $9,
 		       message_code = NULLIF($14, ''), message_params = $15::jsonb,
 		       reason = COALESCE(NULLIF($10, ''), reason), created_at = LEAST($11::timestamptz, NOW()), coalesced_count = coalesced_count + 1
