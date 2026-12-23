@@ -392,7 +392,8 @@ alike:
   kind and integration, and the issue is in a configured project (the target
   project, or, when the caller named none, any project still used for tickets,
   so a change of the default project does not open a second ticket for a
-  finding that has one; a project named by the caller counts alone). A create whose response was lost (Jira created
+  finding that has one; a project named by the caller counts alone). An issue
+  in the target project is taken first, otherwise the oldest of the others. A create whose response was lost (Jira created
   the issue, the call timed out) or whose link was not recorded is recovered by
   the next attempt instead of opening a second issue. A copied label, or a
   marker of another object, kind, integration or tenant, is never adopted; if
