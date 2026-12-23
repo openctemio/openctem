@@ -87,11 +87,11 @@ export function PlatformAIInternal({
         settings.organizations === undefined
           ? t(
               'admin.ai.internal.description',
-              'Each organization can then choose to send it real data; until then the data stays masked.'
+              'Each organization can choose to send real data to a marked model; without that choice it stays masked.'
             )
           : t(
               'admin.ai.internal.descriptionCount',
-              '{count, plural, one {# organization} other {# organizations}} can then choose to send it real data; until then the data stays masked.',
+              '{count, plural, one {# organization} other {# organizations}} can choose to send real data to a marked model; without that choice it stays masked.',
               { count: settings.organizations }
             )
       }
