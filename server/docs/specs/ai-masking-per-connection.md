@@ -1,6 +1,6 @@
 # Masking is a setting of each model connection
 
-- Status: Draft
+- Status: Agreed
 - Design: [ai-context-masking.md](../architecture/ai-context-masking.md)
 
 ## Problem
