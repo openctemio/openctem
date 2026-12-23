@@ -99,8 +99,8 @@ Judging:
    - **Given up**: no sensor for 14 days: the finding says that the takeover could not be confirmed and why,
      the match is counted once, and a later check that can judge it still confirms it.
    - **Internal name**: `db.corp.lan` says so at once and never waits.
-   - **Judged and not a takeover**: the alias stays in the organization, or ends at a provider nobody can
-     claim a name at: the finding says neither text.
+   - **Judged and not a takeover**: the alias stays in the organization, or ends at a host that is not on
+     the provider list: the finding says neither text, as today.
 11. **Broken chain** (S10): DS without a matching key: nothing after the first check, high after the
     second, resolved after the first good one. The zone is down: nothing. The resolver does not
     validate: `not checked`. A resolver with an exception for the domain: `not checked`.
