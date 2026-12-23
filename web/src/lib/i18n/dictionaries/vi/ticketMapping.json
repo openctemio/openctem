@@ -190,7 +190,7 @@
   "ticketMapping.list.dryRun": "Chạy thử",
   "ticketMapping.list.dryRunHint": "Phiếu dùng các trường mặc định, ánh xạ này chỉ được ghi log",
   "ticketMapping.list.edit": "Sửa",
-  "ticketMapping.list.emptyDescription": "Khi chưa có ánh xạ, phiếu dùng các trường mặc định: tiêu đề, mô tả, độ ưu tiên (P0 đến P3) và nhãn.",
+  "ticketMapping.list.emptyDescription": "Khi chưa có ánh xạ, phiếu dùng trường có sẵn: tiêu đề, mô tả, độ ưu tiên (P0 đến P3), nhãn.",
   "ticketMapping.list.emptyTitle": "Chưa có ánh xạ trường",
   "ticketMapping.list.issueType": "Loại phiếu {type}",
   "ticketMapping.list.new": "Ánh xạ mới",
