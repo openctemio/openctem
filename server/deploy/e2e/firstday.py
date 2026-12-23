@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime
 import hashlib
 import hmac
 import http.cookiejar
@@ -579,6 +580,21 @@ def classify_run(r: dict) -> tuple[list[str], list[str]]:
     return reasons, unexpected
 
 
+# The template step runs the templates of one tag instead of the whole library,
+# which took 8 min 40 s against one page. The workflow, the tool and the way of
+# the results are the same; how well templates cover a target is not this test.
+FIRST_SCAN_PARAMS = {"*:vuln.templates": {"tags": ["springboot"]}}
+
+
+def step_seconds(st: dict) -> int | None:
+    """How long a step of a run took, or None when it did not run."""
+    try:
+        a, z = (datetime.datetime.fromisoformat(st[k].replace("Z", "+00:00")) for k in ("started_at", "completed_at"))
+    except (KeyError, AttributeError, ValueError):
+        return None
+    return round((z - a).total_seconds())
+
+
 def first_scan(j: Journey, b: Browser):
     wfs = b.call("GET", "/api/v1/scan-workflows?per_page=100&is_active=true")
     items = wfs.get("data") or wfs.get("items") or []
@@ -589,6 +605,7 @@ def first_scan(j: Journey, b: Browser):
     scan = b.call("POST", "/api/v1/scans", {
         "name": "First scan", "intensity": "active", "scan_type": "workflow", "scan_workflow_id": web["id"],
         "schedule_type": "manual", "targets": [j.a.target], "targets_per_job": 10,
+        "step_params": FIRST_SCAN_PARAMS,
     })
     sid = scan.get("id") or field(scan, "scan", "id")
     run = b.call("POST", "/api/v1/scans/%s/trigger" % sid, {})
@@ -607,7 +624,8 @@ def first_scan(j: Journey, b: Browser):
     if r.get("id"):
         r = b.call("GET", "/api/v1/scan-runs/%s" % r["id"])
     status = r.get("status")
-    j.scan_steps = [{"step": st.get("step_key"), "tool": st.get("tool"), "status": st.get("status")}
+    j.scan_steps = [{"step": st.get("step_key"), "tool": st.get("tool"), "status": st.get("status"),
+                     "seconds": step_seconds(st)}
                     for st in r.get("scan_run_steps") or []]
     reasons, unexpected = classify_run(r)
     j.scan = {"workflow": web.get("name"), "status": status, "reasons": reasons, "steps": j.scan_steps}
