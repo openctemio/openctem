@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { AdminApiError } from '@console/lib/admin-api/client'
 import {
   saveAlertWebhook,
   saveCaptcha,
   saveOrgAIPolicy,
   savePlatformAI,
   setRegion,
+  testPlatformAI,
   useRegionSettings,
 } from '../api/use-platform-settings'
 import { CaptchaSettingsForm } from '../components/captcha-settings-form'
@@ -246,6 +248,26 @@ describe('Platform AI provider', () => {
     await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
     expect(screen.getByText(/Enter the extra headers again/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  })
+
+  it.each([
+    ['missing_v1', /has no \/v1/],
+    ['certificate', /Certificate authority, under Advanced/],
+    ['blocked_address', /turn on Allow private addresses/],
+    ['something_newer', /said by the server/],
+  ])('a failed test says what to do: %s', async (problem, text) => {
+    vi.mocked(testPlatformAI).mockRejectedValue(
+      new AdminApiError('said by the server', 502, 'SETTING_TEST_FAILED', { problem })
+    )
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com',
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
   })
 
   it("saves the policy on organizations' own providers with a reason", async () => {

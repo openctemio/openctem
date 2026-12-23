@@ -71,6 +71,7 @@ func TestHeaders_BelongToOneDestination(t *testing.T) {
 		"a header that is not one": {Update{Headers: hp("Host", "x"), APIKey: sp(secret)}, ErrInvalid},
 		"the header of the key":    {Update{SignIn: sp("x-k"), Headers: hp("X-K", "x"), APIKey: sp(secret)}, ErrInvalid},
 	} {
+		h.restLimits()
 		_, err := h.svc.Save(ctx, h.tid, c.in, actx)
 		require.ErrorIs(t, err, c.want, name)
 		assert.NotContains(t, err.Error(), gatewayKey, name)
@@ -102,7 +103,7 @@ func TestHeaders_Test(t *testing.T) {
 		{BaseURL: sp("https://1.0.0.1/v1"), APIKey: sp("")},
 		{Headers: hp("x-gateway-key", "another-value")},
 	} {
-		h.svc.limiters = newHarness(t, true).svc.limiters
+		h.restLimits()
 		res, err = h.svc.Test(ctx, h.tid, in, actx)
 		require.NoError(t, err)
 		assert.Equal(t, TestKeyRequired, res.Code)

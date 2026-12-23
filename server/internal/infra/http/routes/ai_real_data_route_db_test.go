@@ -107,7 +107,8 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 
 	// Another address ends both, and the old address does not bring them back.
 	settings := "/api/v1/organization/settings/ai"
-	move := func(set string) { t.Helper(); h.expect(admin, http.MethodPut, settings, set, http.StatusOK) }
+	mover := admin
+	move := func(set string) { t.Helper(); h.expect(mover, http.MethodPut, settings, set, http.StatusOK) }
 	allowBoth := func() {
 		t.Helper()
 		h.expect(admin, http.MethodPost, real, confirm(url), http.StatusOK)
@@ -122,6 +123,7 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		"headers":  {`{"headers":{"X-Route":"value-never-shown"}}`, `{"headers":{}}`},
 	} {
 		allowBoth()
+		mover = h.member(org, "admin") // saves of an address are limited for each person
 		h.exec(`UPDATE tenant_ai_settings SET model = 'local' WHERE tenant_id = $1`, org)
 		move(steps[0])
 		has(name+" changed", get(), false, false)
