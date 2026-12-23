@@ -43,9 +43,36 @@ func (r *LookupJobRepository) Create(ctx context.Context, j *lookupjob.Job) erro
 	return nil
 }
 
-// CreateBelow is not written yet.
-func (r *LookupJobRepository) CreateBelow(context.Context, *lookupjob.Job, int) (bool, error) {
-	return false, errors.New("not written yet")
+// CreateBelow inserts an open job unless limit unexpired jobs of its
+// capability already wait or run. The count is over every tenant and every
+// replica: it protects the platform's sensors, and says nothing about whose
+// jobs they are.
+func (r *LookupJobRepository) CreateBelow(ctx context.Context, j *lookupjob.Job, limit int) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("create lookup job: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('sensor_lookup_jobs:' || $1, 0))`, j.Capability); err != nil {
+		return false, fmt.Errorf("create lookup job: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO sensor_lookup_jobs (id, tenant_id, capability, tool, target, input, status, created_at, expires_at)
+		SELECT $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::jsonb, 'open', $7::timestamptz, $8::timestamptz
+		WHERE (SELECT count(*) FROM sensor_lookup_jobs
+		       WHERE capability = $3::text AND status IN ('open', 'claimed') AND expires_at > $7::timestamptz) < $9::bigint`,
+		j.ID.String(), j.TenantID.String(), j.Capability, j.Tool, j.Target, []byte(j.Input), j.CreatedAt, j.ExpiresAt, limit)
+	if err != nil {
+		return false, fmt.Errorf("create lookup job: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("create lookup job: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("create lookup job: %w", err)
+	}
+	return n == 1, nil
 }
 
 // Claim takes the oldest open, unexpired job of one of capabilities.

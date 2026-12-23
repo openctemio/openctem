@@ -204,7 +204,8 @@ Filled in by each pull request.
 |---|---|
 | S1, S2 | `internal/app/easmdns`: `TestCollectedAnswersJudgeTheSame`, `TestMissingAnswerIsNotNoRecord`, `TestManyNameServers`, `TestPrivateNameServerKeepsTheExposure`; `pkg/dnsprobe`: `TestAsk_RecordedZones`, `TestAsk_ServerPolicy` |
 | S3, S6 | `internal/app/easmdns`: `TestNamesAreAskedPerDomain`, `TestCutCollectionConcludesNothing`, `TestNothingAskedNothingDecided`, `TestWildcardRecordIsStillChecked`, `TestEmailAsksRegisteredDomainsOnly` |
-| S4, S5 | |
+| S4 | `internal/app/lookupjob`: `TestAskTakesTurns`, `TestAskGivesUpItsTurn`; `internal/infra/postgres`: `TestLookupJobRepository_CreateBelow_DB` |
+| S5 | `internal/signer`: `TestSign_LookupRules`; `internal/infra/http/routes`: `TestDNSPosture_HeartbeatToJob_DB`; `internal/app/easmdns`: `TestThroughSensorIsTheSameAsDirect`, `TestThroughSensorChecksTheAnswer`; `tests/integration`: `TestMigrationLookupJobsDNSPosture` |
 | S7 to S9 | |
 | S10, S13 | |
 | S11 | |
