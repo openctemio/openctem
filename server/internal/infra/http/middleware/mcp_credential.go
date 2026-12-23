@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -24,6 +25,50 @@ const MCPPrincipalKey logger.ContextKey = "mcp_principal"
 // MCPGrantRateLimitPerHour is the request budget of one grant (one person,
 // one client, one organization) on the MCP endpoint.
 const MCPGrantRateLimitPerHour = 3600
+
+// MCPPersonRateLimitPerHour is the request budget of one person on the MCP
+// endpoint, shared by all their connections in every organization and, with a
+// shared store, by every API replica.
+const MCPPersonRateLimitPerHour = 3600
+
+// mcpPersonBudget is the person's budget: the shared counter, or this
+// replica's own when there is none or it cannot be read (the endpoint stays
+// up and stays limited).
+type mcpPersonBudget struct {
+	shared AuthRateCounter
+	local  *apiKeyRateLimiter
+	log    *logger.Logger
+}
+
+func newMCPPersonBudget(backend AuthRateLimitBackend, log *logger.Logger) *mcpPersonBudget {
+	b := &mcpPersonBudget{local: newAPIKeyRateLimiter(), log: log}
+	if backend == nil {
+		return b
+	}
+	c, err := backend.Counter("mcp:person", MCPPersonRateLimitPerHour, time.Hour)
+	if err != nil {
+		log.Error("mcp rate limit: shared budget unavailable, using this replica's own", "error", err)
+		return b
+	}
+	b.shared = c
+	return b
+}
+
+func (b *mcpPersonBudget) decide(ctx context.Context, userID string) rateDecision {
+	if b.shared != nil {
+		res, err := b.shared.Allow(ctx, userID)
+		if err == nil {
+			d := rateDecision{allowed: res.Allowed, limit: MCPPersonRateLimitPerHour, remaining: res.Remaining,
+				resetAfter: max(0, time.Until(res.ResetAt))}
+			if !res.Allowed {
+				d.retryAfter = max(0, time.Until(res.RetryAt))
+			}
+			return d
+		}
+		b.log.Warn("mcp rate limit: shared budget failed, using this replica's own", "error", err)
+	}
+	return b.local.decide("person:"+userID, MCPPersonRateLimitPerHour)
+}
 
 // MCPTokenAuthenticator checks an MCP OAuth access token
 // (*mcpoauthapp.Service).
@@ -48,8 +93,12 @@ func GetMCPPrincipal(ctx context.Context) *mcpoauthapp.Principal {
 // effective permissions (granted scopes intersected with what the user holds
 // now), never the owner/admin bypass, and the principal for the audit trail
 // and scope challenges.
-func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTokenAuthenticator, log *logger.Logger) func(http.Handler) http.Handler {
+//
+// Each connection has its own budget (burst included) and each person one for
+// all of them, kept in backend so replicas share it (nil: per replica).
+func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTokenAuthenticator, backend AuthRateLimitBackend, log *logger.Logger) func(http.Handler) http.Handler {
 	limiter := newAPIKeyRateLimiter()
+	person := newMCPPersonBudget(backend, log)
 	return func(next http.Handler) http.Handler {
 		keyChain := apiKeyAuth(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +130,10 @@ func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTok
 				writeRateLimited(w, d, "Rate limit exceeded for this connection")
 				return
 			}
+			if d := person.decide(r.Context(), p.UserID); !d.allowed {
+				writeRateLimited(w, d, "Rate limit exceeded: all of your connected applications share one hourly budget")
+				return
+			}
 			perms := p.Permissions
 			if perms == nil {
 				perms = []string{}
@@ -93,6 +146,7 @@ func MCPCredentialAuth(apiKeyAuth func(http.Handler) http.Handler, tokens MCPTok
 			ctx = context.WithValue(ctx, AuthProviderKey, AuthProviderMCPOAuth)
 			ctx = scangov.WithOrigin(ctx, scangov.OriginMCP)
 			ctx = context.WithValue(ctx, MCPPrincipalKey, p)
+			ctx = withConnectionLabel(ctx, p)
 			notePrincipal(ctx)
 			if ctxLogger := logger.FromContext(ctx); ctxLogger != nil {
 				ctx = logger.ToContext(ctx, ctxLogger.WithContext(ctx))

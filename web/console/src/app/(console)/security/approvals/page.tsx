@@ -30,9 +30,12 @@ import { useAdmin } from '@console/features/admin-console/components/admin-conso
 import { AdminConfirmDialog } from '@console/features/admin-console/components/admin-confirm-dialog'
 import {
   APPROVAL_ACTIONS,
+  OPTIONAL_APPROVAL_ACTIONS,
   approvalActionLabel,
   approvalTargetLabel,
 } from '@console/features/admin-console/lib/approvals'
+import { useSecondApproval } from '@console/features/admin-console/api/use-platform-settings'
+import { SecondApprovalSwitch } from '@console/features/admin-console/components/second-approval-switch'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 import { adminErrorMessage } from '@console/features/admin-console/components/totp-step-form'
 import {
@@ -71,6 +74,10 @@ export default function AdminApprovalsPage() {
   const { data, error, isLoading, mutate } = useAdminApprovals(isSuper)
   const [deciding, setDeciding] = useState<Decision | null>(null)
   const canApprove = !!data?.four_eyes.can_approve
+  const second = useSecondApproval(isSuper)
+  const covered = second.data?.enabled
+    ? [...APPROVAL_ACTIONS, ...OPTIONAL_APPROVAL_ACTIONS]
+    : APPROVAL_ACTIONS
 
   const columns = useMemo<ColumnDef<AdminApproval>[]>(
     () => [
@@ -237,11 +244,12 @@ export default function AdminApprovalsPage() {
             className="grid list-disc gap-x-8 gap-y-1 ps-5 text-sm text-muted-foreground md:grid-cols-2"
             data-testid="approval-acts"
           >
-            {APPROVAL_ACTIONS.map((a) => (
+            {covered.map((a) => (
               <li key={a}>{approvalActionLabel(a, t)}</li>
             ))}
           </ul>
         </section>
+        {isSuper && <SecondApprovalSwitch />}
         {!isSuper ? (
           // An owner who has not elevated is offered the elevation here, not
           // told that it takes a role they already hold.

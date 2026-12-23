@@ -167,3 +167,28 @@ func TestScanApprovals_TargetFactsUseEffectiveCriticality_DB(t *testing.T) {
 		t.Fatalf("unit-raised asset: %v %+v", err, f)
 	}
 }
+
+// What the approval rules read about the assets a rule matched.
+func TestScanApprovals_SelectedAssetFacts_DB(t *testing.T) {
+	db := openScanDB(t)
+	ctx := context.Background()
+	repo := NewScanApprovalRepository(&DB{DB: db})
+	tenant, other := seedScanTriggerTenant(ctx, t, db), seedScanTriggerTenant(ctx, t, db)
+	asset := func(tn shared.ID, name, crit string) shared.ID {
+		t.Helper()
+		id := shared.NewID()
+		if _, err := db.ExecContext(ctx, `INSERT INTO assets (id, tenant_id, name, asset_type, criticality, status, tags)
+			VALUES ($1, $2, $3, 'domain', $4, 'active', ARRAY[$5])`, id.String(), tn.String(), name, crit, "of:"+name); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a, b, foreign := asset(tenant, "a.example.com", "low"), asset(tenant, "b.example.com", "high"), asset(other, "c.example.org", "critical")
+	f, err := repo.SelectedAssetFacts(ctx, tenant, []shared.ID{a, b, foreign})
+	if err != nil || f.Expanded != 2 || len(f.Tags) != 2 || f.MaxCriticality != "high" || f.CrownJewel {
+		t.Fatalf("two assets and one of another organization: %+v (%v)", f, err)
+	}
+	if f, err := repo.SelectedAssetFacts(ctx, tenant, []shared.ID{foreign}); err != nil || f.Expanded != 0 || f.MaxCriticality != "none" {
+		t.Fatalf("only another organization's: %+v (%v)", f, err)
+	}
+}

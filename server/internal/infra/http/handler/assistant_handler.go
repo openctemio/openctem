@@ -31,7 +31,12 @@ type AssistantConversations interface {
 // AssistantHandler serves the person's own assistant conversations.
 type AssistantHandler struct {
 	conversations AssistantConversations
-	logger        *logger.Logger
+	// answers, mcp and router serve questions (SetAnswers); nil: only the
+	// stored conversations are served.
+	answers AssistantAnswers
+	mcp     *MCPHandler
+	router  func() http.Handler
+	logger  *logger.Logger
 }
 
 // NewAssistantHandler creates the handler.

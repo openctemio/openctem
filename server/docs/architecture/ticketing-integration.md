@@ -74,8 +74,8 @@ OpenCTEM links findings to external tickets and keeps status in sync **both ways
   not planned a pending risk-acceptance request, as duplicate nothing; reopened
   is in progress. See `github-issue-ticketing.md`.
 - **Outbound** (RFC-006 Phase 3): a finding status change in OpenCTEM transitions
-  the linked Jira issue to match. **Opt-in per integration** (`sync_enabled`,
-  default off).
+  the linked Jira issue to match. **Opt-in per connection**
+  ([switches](#what-is-written-to-existing-tickets), default off).
 
 A finding ↔ ticket link is a `ticket_links` row (integration, issue id and
 key, state) and, for display and the inbound lookup, the issue's browse URL in
@@ -157,8 +157,10 @@ sequenceDiagram
   H->>H: payload timestamp at most 1 h old, 5 min skew
   H->>D: FirstDelivery body-sha256 and X-Atlassian-Webhook-Identifier, 24 h
   D-->>H: seen: 200 and ignored. Store down: 503
-  H->>S: RecordExternalChange (assignee, status category)
-  H->>S: HandleJiraWebhook(tenant, integration, payload)
+  H->>S: HandleDelivery(tenant, integration, payload)
+  S->>S: switch off: remember the time only, 200
+  S->>S: lock the ticket, entry handled or older than a handled one? our own move?
+  S->>S: RecordExternalChange, RecordTrackerHistory, then HandleJiraWebhook
   S->>S: campaign epic? HandleEpicStatusChange and stop
   S->>S: inboundProjectAllowed, profile intent or StatusInbound map
   S->>V: linked finding ids (ticket_links by issue id then key, work_item_uris, task members, max 500)
@@ -284,8 +286,10 @@ token with the email from `config`/`metadata["email"]`; or a legacy packed
 4. (Inbound) On the integration, open **Inbound webhook**, copy the URL and
    generate (or enter) the secret, then create the Jira webhook with both
    (fail-closed without a valid signature).
-5. (Outbound) **Configure** on the connected integration → toggle **Bidirectional
-   status sync** and, for a custom Jira workflow, map your status names.
+   Without a webhook, turn on **Changes from Jira** on the connection: OpenCTEM
+   then asks Jira every 2 minutes. Nothing has to be published.
+5. (Outbound) **Changes to Jira** on the connection → **Finding moves, ticket follows**;
+   for a custom Jira workflow, map your status names or publish a field mapping.
 
 ## Outbound status sync (RFC-006 Phase 3)
 
@@ -300,7 +304,7 @@ VulnerabilityService.UpdateFindingStatus / BulkUpdateFindingsStatus
 durable_jobs row  kind = jira_status_sync (and github_status_sync)
         ▼  durable-jobs controller (FOR UPDATE SKIP LOCKED, 30 s doubling to 1 h, 8 attempts)
 SyncService.SyncFindingStatus(tenantID, findingID)
-   ├─ MappingResolver.ResolveMapping(tenantID)   → per-tenant status maps + sync_enabled
+   ├─ MappingResolver.ResolveMapping(tenantID)   → per-tenant status maps + the connection's switches
    │      (no Jira integration → no-op)
    └─ SyncFindingStatusToTicket(…, mapping)
         ├─ mapping.SyncEnabled == false           → no-op (opt-in gate)
@@ -317,13 +321,11 @@ marked `vulnerability.WithTicketInbound`, and `ticketSyncCtx`
 that mark, so a Jira-driven change never re-triggers an outbound push. A
 `GetIssueStatus`-equals-target check is the secondary guard.
 
-An outbound push does come back as an inbound delivery when Jira sends it.
-With the default maps a `confirmed`, `in_progress` or `fix_applied` finding
-maps back to its own status (no-op); a `new` finding pushed to To Do comes
-back as `confirmed` and moves one step. For a closed finding pushed to Done (default `resolved → Done`) the delivery
-maps to `fix_applied`, `ApplyTicketStatus` refuses the closed finding, and the
-refusal comment is posted on the issue (once per hour per issue, status and
-body).
+An outbound push does come back, by webhook or by reading. It is recognised as
+our own move and recorded in the timeline only
+([Our own moves](#our-own-moves)). If it is ever not recognised, applying it is
+harmless: the finding is already in the state the push came from, or it is
+closed and `ApplyTicketStatus` refuses it with one comment on the issue.
 
 **Why a durable job, not the notification outbox:** the notification outbox fans
 events out to Slack/email by subscription; performing a Jira *transition* is an
@@ -452,8 +454,29 @@ alike:
   `[~user]` mentions, `!image!` tracking pixels or `{html}` macros to a ticket.
   The Mobilization brief is operator-written guidance: it keeps its formatting
   and is only cleaned.
-- **Outbound opt-in** (#171): `sync_enabled` defaults to false — connecting an
-  integration never silently writes to Jira.
+- **Outbound opt-in**: every switch defaults to off, so connecting an integration never
+  silently writes to existing Jira issues.
+
+### What is written to existing tickets
+
+Stored per connection in `ticketing_sync_settings` ([spec](../specs/ticket-sync-switches.md)),
+read and changed with `GET`/`PUT /api/v1/integrations/{id}/ticket-sync`. No row means off.
+
+| Switch | Off | On |
+|---|---|---|
+| `ticket_follows_finding` | no move of a finding's ticket and no comment about one | the published field mapping of the project and issue type decides |
+| `ticket_follows_unmapped` | tickets of projects without a published finding mapping stay | they move by `status_outbound`; counts only with the switch above |
+| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope needs both |
+
+A request that names only `ticket_follows_finding` and changes it takes
+`ticket_follows_unmapped` with it. Switches that cannot be read stop the write and the job
+retries. Issues of remediation tasks and campaign epics do not depend on them.
+
+The migration `ticketing_sync_outbound_switches` stored what each connection did before: a
+published finding mapping moved its tickets whatever `ticketing.sync_enabled` said, and
+other projects and all comments followed `sync_enabled`. That key is no longer read; a
+request that would change it is refused with 400. `comments_out` in a field mapping never
+had an effect: imported files may carry it, and it is ignored.
 
 ## Mappings (configurable per integration)
 
@@ -484,7 +507,6 @@ own names via `config.ticketing`.
     "default_priority": "P3",
     "severity_to_priority": { "critical": "P1", "high": "P2" },
     "status_inbound":  { "Shipped": "fix_applied", "QA": "in_progress" },
-    "sync_enabled":    true,
     "status_outbound": { "resolved": "Done", "false_positive": "Won't Do", "in_progress": "In Dev" },
     "routing": [
       { "match": { "scope": ["external"], "severity": ["critical","high"] }, "project_key": "EXT", "issue_type": "Security Bug" },
@@ -497,7 +519,6 @@ own names via `config.ticketing`.
 |-----|-----------|---------|
 | `project_key` | create | **Default destination project** when the request omits one and no routing rule matches. Empty = the request must pass `project_key`. |
 | `routing` | create | Ordered rules selecting the destination project (+ optional `issue_type`) by finding/asset attributes — **first match wins**, falls through to `project_key`. See below. |
-| `sync_enabled` | outbound | Master switch for OpenCTEM→Jira status push. **Default `false`.** |
 | `status_outbound` | outbound | finding status → Jira status NAME. Unset finding status = no push; unreachable target = comment. Defaults cover stock Jira (To Do/In Progress/Done). |
 | `status_inbound` | inbound | Jira status name → finding status (overlays defaults; case-insensitive). |
 | `severity_to_priority` | create | finding severity → Jira priority. |
@@ -590,6 +611,81 @@ types included: findings as "Security Finding", remediation tasks as
   naming the fields.
 - **Migration** `ticketing_issue_types` moved the single `issue_type` name of
   before into `issue_types.finding` and `.task` and removed the key.
+
+### Changes from Jira
+
+One switch per connection, "Changes from Jira"
+(`ticketing_sync_settings.finding_follows_ticket`, no row means off;
+`GET`/`PUT /api/v1/integrations/{id}/ticket-sync`, `integrations:manage`, saving
+needs a recent sign-in, audited). On means that changes arrive, with or without
+a webhook. Specification:
+[changes from Jira without a webhook](../specs/jira-changes-without-webhook.md).
+
+- **Reading.** `JiraChangeReadController` runs on every API replica. Every 10
+  seconds it leases connections that are due (`JiraChangeRepository.ClaimDue`:
+  switch on, not disabled, at least one linked ticket or campaign epic; `FOR
+  UPDATE SKIP LOCKED` and a three-minute lease). At most 8 rounds run at the same
+  time per replica, beside the tick, so a slow site delays nobody.
+- **How often.** Every 2 minutes. While a signed message was received within a
+  day: every 15 minutes, as a safety net. A new or removed secret, or a day
+  without a message, brings back 2 minutes. This is not a setting. Each connection
+  has its own fixed moment within the interval, so many connections never ask at the
+  same second, also after a restart.
+- **One round** (`SyncService.ReadChanges`): who are we (`/myself`; a refused login
+  must not look like an empty list), what time is it there (`/serverInfo`), which
+  tickets changed (search: id, key and update time only, in the projects used for
+  tickets). Only tickets this connection links are read further: their fields
+  (`/issue/bulkfetch`) and their status, resolution and assignee history
+  (`/changelog/bulkfetch`), 100 at a time. Data Center has no bulk addresses and
+  is read ticket by ticket. Public comments are read when the mapping imports
+  them.
+- **Place.** `jira_change_reads.read_from` keeps the place per project on Jira's
+  clock. It moves only when everything before it is stored, and stays 15 minutes
+  behind because the search can lag. The query uses relative minutes: a date would
+  be read in the time zone of the Jira account. A project Jira refuses keeps its
+  own place while the others go on.
+- **One path.** An entry becomes the message the webhook would have sent, with the
+  ticket's fields as they were at that moment, and goes through `applyChange` like
+  every webhook message. There is no second set of rules.
+- **Once, in order.** A ticket is locked while its changes are handled
+  (`LockIssue`). `jira_change_entries` keeps the handled entry ids for 30 days.
+  An entry older than a handled one is recorded in the timeline, not applied; its
+  assignee is still stored. If the process stops between applying and storing, the
+  entry is applied again, which finds the finding already there.
+- **What is not taken over.** Changes made before the switch was turned on, and
+  before a person linked the ticket. An outage longer than 29 days loses the
+  changes older than that.
+- **Failures.** 429 waits at least as long as Jira says (up to 24 hours), and
+  saving the connection does not shorten it. Everything else backs off from 2
+  minutes to an hour. A failing connection that was changed (a new token) is asked
+  again after 2 minutes. No write to a healthy connection starts a round early,
+  whoever writes. The place stays.
+- **What the connection shows** (`changes_from_jira`, `DescribeChanges`): off,
+  paused, waiting (no linked ticket), starting, on, or a problem with a sentence.
+  Three missed rounds are a problem too. With the switch off, a signed message
+  gets 200, changes nothing, and its time is shown
+  (`last_ignored_message_at`). Saving or replacing a webhook secret turns the
+  switch on.
+- **Load.** A quiet round is 3 requests, however many tickets are linked: 90 an
+  hour per connection, 12 while a webhook works. 100 connections with 1,000 linked
+  tickets each: 9,000 an hour together. Changed tickets add at most one request per
+  100 found and two per 100 linked ones per round, and stay in view for about 15
+  minutes.
+
+#### Our own moves
+
+Before OpenCTEM moves a ticket it stores the move in `jira_own_moves` (ticket,
+status before and after); a path of several steps stores each step. The answer
+confirms the record, a clear refusal removes it, a lost answer leaves it open.
+A history entry is ours when the connection's account made it and it fits a
+stored move that is not used yet, oldest first. An open record can be used for one
+hour, a confirmed one for a day. Everything else by that account is a person's
+move and counts, so a connection made with a person's own token works. A person's
+move that ours replaced before it was read is recorded only: the finding has
+decided since. The finding's history shows it with the person, the time in Jira and
+the later move (`not_applied`, `later_*` on the entry); our own moves are shown as
+OpenCTEM's (`own_move`). Use a separate Jira account anyway: the ticket's history is easier
+to read.
 
 ### How an inbound status change is applied
 
@@ -761,8 +857,10 @@ Deleting a ticketing integration would delete its issue links with it (the
 status and tracker assignee. So `DELETE /api/v1/integrations/{id}` answers
 **409 `INTEGRATION_HAS_TICKET_LINKS`** while the integration owns any link, in
 any state (an unlinked or deleted link is history too); `details.ticket_links`
-holds the count. The check and the delete are one statement
-(`IntegrationRepository.Delete`), so a link made meanwhile cannot slip past.
+holds the count. `IntegrationRepository.Delete` locks the integration row
+(`FOR UPDATE`), counts the links and deletes in one transaction; a link being
+written takes a key-share lock on that row through its foreign key, so it
+waits and is counted, never removed by the cascade.
 An integration with no links is deleted as before.
 
 The way out is **"Disconnect and keep history"**:
@@ -825,10 +923,14 @@ Jira *site* is the thing that can be modeled as a `web_application` asset.
 ```
 internal/app/jira/sync_service.go             SyncService: create, inbound webhook,
                                               SyncFindingStatus(ToTicket) (outbound), resolvers, redaction
-internal/app/jira/mapping.go                   MappingConfig (severity/status maps, status_outbound, sync_enabled)
+internal/app/jira/mapping.go                   MappingConfig (severity/status maps, status_outbound) and the connection's switches
 internal/infra/jira/client.go                 Jira REST client (CreateIssue/GetIssueStatus/
                                               GetTransitions/DoTransition/AddComment/TransitionToStatus/ListProjects)
 internal/infra/jira/resolver.go               IntegrationClientResolver: ClientResolver + MappingResolver + adapter
+internal/app/jira/changes.go                   one path for webhook messages and reading; our own moves
+internal/app/jira/change_reader.go            one round of asking Jira for changes
+internal/infra/controller/jira_change_reader.go   JiraChangeReadController: lease, workers
+internal/infra/postgres/jira_change_repository.go   place, lease, handled entries, own moves
 internal/infra/jira/asset_route_resolver.go   AssetRouteResolver: asset scope/criticality for routing rules
 internal/infra/jobs/durable_jobs.go           durable-job handlers (status sync, invitation e-mail)
 internal/infra/controller/durable_jobs.go     DurableJobsController: lease, timeout, backoff, bury

@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'
+import { Bell, Check } from 'lucide-react'
 import { useTheme } from 'next-themes'
-import { toast } from 'sonner'
 
-import { useTranslation } from '@/context/i18n-provider'
+import Link from '@/components/link'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -14,21 +16,25 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LOCALE_LABELS, selectLocale } from '@/components/language-switcher'
+import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { supportedLocales } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { usePreferences, useUpdatePreferences } from '@/features/account'
 import type { FindingsInformationalPreference, UpdatePreferencesInput } from '@/features/account'
-import { ErrorState, SettingsRow, SettingsSaveBar, SettingsSection } from '@/features/shared'
+import { FieldError } from '@/features/shared/components/forms/field-error'
+import { ErrorState, SettingsGroup, SettingsRow } from '@/features/shared'
 
 type Theme = 'light' | 'dark' | 'system'
-type PreferencesForm = Required<
-  Pick<UpdatePreferencesInput, 'theme' | 'language' | 'findings_informational'>
->
 
-const THEMES: ReadonlyArray<{ value: Theme; fallback: string }> = [
-  { value: 'light', fallback: 'Light' },
-  { value: 'dark', fallback: 'Dark' },
-  { value: 'system', fallback: 'System' },
+const THEMES: ReadonlyArray<{ value: Theme; fallback: string; swatch: string }> = [
+  { value: 'light', fallback: 'Light', swatch: 'bg-white' },
+  { value: 'dark', fallback: 'Dark', swatch: 'bg-slate-900' }, // palette-ok: a preview of the dark theme, so it must not follow the current theme
+  {
+    value: 'system',
+    fallback: 'System',
+    swatch: 'bg-[linear-gradient(135deg,#fff_50%,#0f172a_50%)]',
+  },
 ]
 
 const INFORMATIONAL_CHOICES: ReadonlyArray<{
@@ -41,90 +47,79 @@ const INFORMATIONAL_CHOICES: ReadonlyArray<{
 ]
 
 /**
- * Account > Preferences: theme, language and how findings views open. A new
- * theme shows at once (Discard puts the saved one back); every change is kept
- * through the save bar, shown only while there are unsaved changes. Saving a
- * new language reloads the page in it.
+ * Account > Preferences (docs/specs/account-area.md, R7): a choice applies at
+ * once and says Saved; when the save fails the old value comes back with the
+ * reason. Saving a new language opens the page again in it.
  */
 export default function PreferencesPage() {
   const { t, locale } = useTranslation()
   const { setTheme } = useTheme()
   const { preferences, isLoading, isError, error, mutate } = usePreferences()
-  const { updatePreferences, isUpdating } = useUpdatePreferences()
+  const { updatePreferences } = useUpdatePreferences()
 
-  // A personal time zone and date or time format come back when one date
-  // formatter honours them (research 273 D9); until then the browser's own
-  // zone and locale apply.
-  const saved = useMemo<PreferencesForm>(
-    () => ({
-      theme: preferences?.theme || 'system',
-      language: preferences?.language || locale,
-      findings_informational: preferences?.findings_informational || 'default',
-    }),
-    [preferences?.theme, preferences?.language, preferences?.findings_informational, locale]
-  )
-  const [form, setForm] = useState<PreferencesForm>(saved)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [theme, setThemeValue] = useState<Theme>('system')
+  const [language, setLanguage] = useState(locale)
+  const [informational, setInformational] = useState<FindingsInformationalPreference>('default')
+  const [saved, setSaved] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
-    setForm(saved)
-  }, [saved])
+    if (!preferences) return
+    setThemeValue((preferences.theme as Theme) || 'system')
+    setLanguage(preferences.language || locale)
+    setInformational(preferences.findings_informational || 'default')
+  }, [preferences, locale])
+  useEffect(() => () => clearTimeout(savedTimer.current), [])
 
-  const changes = [
-    form.theme !== saved.theme && t('account.preferences.theme', 'Theme'),
-    form.language !== saved.language && t('common.language', 'Language'),
-    form.findings_informational !== saved.findings_informational &&
-      t('account.preferences.findingsInformational', 'Informational findings'),
-  ].filter((c): c is string => !!c)
-
-  const change = <K extends keyof PreferencesForm>(field: K, value: PreferencesForm[K]) => {
-    setForm((prev) => ({ ...prev, [field]: value }))
-    // The theme shows at once, so the choice can be judged before saving.
-    if (field === 'theme') setTheme(value as Theme)
-  }
-
-  const handleSave = async () => {
-    setSaveError(null)
+  const apply = async (patch: UpdatePreferencesInput, revert: () => void) => {
+    setFailure(null)
     try {
-      await updatePreferences(form)
-      // Re-read the preferences from the server rather than caching the PUT
-      // response: an older API returned the whole user object there, which
-      // reset this form to its defaults (23a B4).
+      await updatePreferences(patch)
+      // Read again rather than trusting the PUT response (an older API
+      // returned the whole user object there).
       await mutate()
-      if (form.language !== locale) {
-        // The page is drawn again in the new language.
-        selectLocale(form.language)
-        return
-      }
-      toast.success(t('account.preferences.saved', 'Preferences saved'))
-    } catch (error) {
-      setSaveError(
-        getErrorMessage(error, t('account.preferences.saveFailed', 'Could not save preferences'))
+      setSaved(true)
+      clearTimeout(savedTimer.current)
+      savedTimer.current = setTimeout(() => setSaved(false), 3000)
+    } catch (err) {
+      revert()
+      setSaved(false)
+      setFailure(
+        getErrorMessage(err, t('account.preferences.saveFailed', 'Could not save preferences'))
       )
+      return false
     }
+    return true
   }
 
-  const discard = () => {
-    setForm(saved)
-    setTheme(saved.theme)
-    setSaveError(null)
+  const chooseTheme = (next: Theme) => {
+    const old = theme
+    setThemeValue(next)
+    // The theme shows at once.
+    setTheme(next)
+    void apply({ theme: next }, () => {
+      setThemeValue(old)
+      setTheme(old)
+    })
+  }
+  const chooseLanguage = async (next: string) => {
+    const old = language
+    setLanguage(next)
+    const ok = await apply({ language: next }, () => setLanguage(old))
+    if (ok && next !== locale) selectLocale(next)
+  }
+  const chooseInformational = (next: FindingsInformationalPreference) => {
+    const old = informational
+    setInformational(next)
+    void apply({ findings_informational: next }, () => setInformational(old))
   }
 
   if (isLoading) {
     return (
-      <div aria-busy="true" className="flex flex-col">
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="flex items-center justify-between gap-8 border-t border-border-subtle py-3.5 first:border-t-0"
-          >
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-48 max-w-full" />
-              <Skeleton className="h-3 w-80 max-w-full" />
-            </div>
-            <Skeleton className="h-8 w-32" />
-          </div>
-        ))}
+      <div aria-busy="true" className="flex flex-col gap-3">
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-24 w-full" />
       </div>
     )
   }
@@ -142,43 +137,45 @@ export default function PreferencesPage() {
 
   return (
     <>
-      <SettingsSection
-        framed
-        id="appearance"
-        title={t('account.preferences.appearance', 'Appearance')}
-      >
-        <SettingsRow
-          wide
-          labelId="theme-label"
-          label={t('account.preferences.theme', 'Theme')}
-          hint={t(
-            'account.preferences.theme.systemHint',
-            'System follows the light or dark setting of your device.'
-          )}
-        >
-          <Select value={form.theme} onValueChange={(v) => change('theme', v as Theme)}>
-            <SelectTrigger aria-labelledby="theme-label" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {THEMES.map((mode) => (
-                <SelectItem key={mode.value} value={mode.value}>
-                  {t(`account.preferences.theme.${mode.value}`, mode.fallback)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <div className="text-cap empty:hidden" aria-live="polite">
+        {saved && (
+          <p role="status" className="flex items-center gap-1.5 text-muted-foreground">
+            <Check aria-hidden className="size-3.5" />
+            {t('account.preferences.savedShort', 'Saved')}
+          </p>
+        )}
+        <FieldError id="preferences-error" error={failure} />
+      </div>
+
+      <SettingsGroup id="appearance" title={t('account.preferences.appearance', 'Appearance')}>
+        <SettingsRow labelId="theme-label" label={t('account.preferences.theme', 'Theme')} wide>
+          <RadioGroupPrimitive.Root
+            aria-labelledby="theme-label"
+            value={theme}
+            onValueChange={(v) => chooseTheme(v as Theme)}
+            className="grid w-full grid-cols-3 gap-2"
+          >
+            {THEMES.map((mode) => (
+              <RadioGroupPrimitive.Item
+                key={mode.value}
+                value={mode.value}
+                className={cn(
+                  'flex flex-col items-center gap-1.5 rounded-md border border-border p-2 text-sm outline-none',
+                  'focus-visible:ring-2 focus-visible:ring-ring',
+                  'data-[state=checked]:border-primary data-[state=checked]:ring-1 data-[state=checked]:ring-primary'
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn('block h-8 w-full rounded border border-border', mode.swatch)}
+                />
+                {t(`account.preferences.theme.${mode.value}`, mode.fallback)}
+              </RadioGroupPrimitive.Item>
+            ))}
+          </RadioGroupPrimitive.Root>
         </SettingsRow>
-        <SettingsRow
-          wide
-          labelId="language-label"
-          label={t('common.language', 'Language')}
-          hint={t(
-            'account.preferences.languageHint',
-            'The page opens again in the new language when you save.'
-          )}
-        >
-          <Select value={form.language} onValueChange={(v) => change('language', v)}>
+        <SettingsRow wide labelId="language-label" label={t('common.language', 'Language')}>
+          <Select value={language} onValueChange={(v) => void chooseLanguage(v)}>
             <SelectTrigger aria-labelledby="language-label" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -191,32 +188,17 @@ export default function PreferencesPage() {
             </SelectContent>
           </Select>
         </SettingsRow>
-      </SettingsSection>
+      </SettingsGroup>
 
-      {/* Findings: the default every organization's findings views open with. */}
-      <SettingsSection
-        framed
-        id="findings"
-        title={t('account.preferences.findings', 'Findings')}
-        description={t(
-          'account.preferences.findingsDescription',
-          'How your findings work views (Active, My queue, SLA breached) open'
-        )}
-      >
+      <SettingsGroup id="findings" title={t('account.preferences.findings', 'Findings')}>
         <SettingsRow
           wide
           labelId="findings-informational-label"
           label={t('account.preferences.findingsInformational', 'Informational findings')}
-          hint={t(
-            'account.preferences.findingsInformationalHint',
-            'Needs triage never lists them. All findings and an Informational severity filter always do.'
-          )}
         >
           <Select
-            value={form.findings_informational}
-            onValueChange={(value) =>
-              change('findings_informational', value as FindingsInformationalPreference)
-            }
+            value={informational}
+            onValueChange={(v) => chooseInformational(v as FindingsInformationalPreference)}
           >
             <SelectTrigger
               id="findings-informational"
@@ -234,16 +216,22 @@ export default function PreferencesPage() {
             </SelectContent>
           </Select>
         </SettingsRow>
-      </SettingsSection>
+      </SettingsGroup>
 
-      <SettingsSaveBar
-        dirty={changes.length > 0}
-        saving={isUpdating}
-        onSave={handleSave}
-        onDiscard={discard}
-        changes={changes}
-        error={saveError}
-      />
+      <SettingsGroup
+        id="notifications"
+        label={t('account.preferences.notifications', 'Notifications')}
+      >
+        <SettingsRow
+          icon={<Bell />}
+          label={t('account.preferences.notifications', 'Notifications')}
+          hint={t('account.preferences.notificationsHint', 'Set in each organization.')}
+        >
+          <Button asChild variant="outline">
+            <Link href="/settings/me">{t('account.preferences.notificationsOpen', 'Open')}</Link>
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
     </>
   )
 }

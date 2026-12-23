@@ -142,7 +142,8 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 		input.TriggerType = scanworkflow.TriggerTypeManual
 	}
 
-	run, err := s.triggerLoadedScan(ctx, sc, input)
+	trace := &selectionTrace{}
+	run, err := s.triggerLoadedScan(context.WithValue(ctx, selectionTraceKey{}, trace), sc, input)
 	if err != nil {
 		err = s.explainMissingReference(sc, err)
 		// A refusal of an automatic trigger (schedule, retry, automation)
@@ -153,9 +154,10 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 		// its runs (a run that failed while starting is one of them).
 		switch {
 		case input.Interactive:
-			s.auditInteractiveRefusal(ctx, sc, input, err)
+			s.auditInteractiveRefusal(ctx, sc, input, trace, err)
 		case !input.NoBlockedRun:
 			s.recordBlockedRun(ctx, sc, input, input.TriggerType, err)
+			s.auditSelectionRefusal(ctx, sc, input, trace, err)
 		}
 		// After the blocked run: a pause clears the next run, so a crash
 		// between the two must not leave a paused scan with no record of why.
@@ -167,11 +169,11 @@ func (s *Service) triggerAndRecord(ctx context.Context, sc *scan.Scan, input Tri
 
 	// Audit log: scan triggered
 	s.logAudit(ctx, AuditContext{TenantID: input.TenantID, ActorID: input.TriggeredBy},
-		NewSuccessEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String()).
+		trace.auditSelectionRun(NewSuccessEvent(audit.ActionScanConfigTriggered, audit.ResourceTypeScanConfig, sc.ID.String()).
 			WithResourceName(sc.Name).
 			WithMessage(fmt.Sprintf("Scan config '%s' triggered", sc.Name)).
 			WithMetadata("run_id", run.ID.String()).
-			WithMetadata("scan_type", string(sc.ScanType)))
+			WithMetadata("scan_type", string(sc.ScanType)), sc, sentTargets(run)))
 
 	s.logger.Info("scan triggered", "scan_id", sc.ID.String(), "run_id", run.ID.String())
 	return run, nil
@@ -217,6 +219,9 @@ func (s *Service) triggerLoadedScan(ctx context.Context, sc *scan.Scan, input Tr
 	// The tenant's excluded addresses are read once for the whole trigger
 	// (exclusion_memo.go), not once per job.
 	ctx = WithExclusionMemo(ctx, sc.TenantID)
+	if sc.SettingUnreadable("asset_selection") {
+		return nil, errSelectionUnreadable
+	}
 	if sc.SettingsUnreadable != "" {
 		// Never run with guessed settings: the stored ones did not decode.
 		return nil, fmt.Errorf("%w: this scan's saved step settings could not be read; open it, check its steps and save it again",
@@ -275,6 +280,12 @@ func (s *Service) triggerLoadedScan(ctx context.Context, sc *scan.Scan, input Tr
 		if err := s.refuseOwnerlessSchedule(ctx, sc); err != nil {
 			return nil, err
 		}
+	}
+	// The scan's rule, once for this run: the approval rules below and the
+	// dispatch read the same assets (asset_selection.go).
+	ctx, err := s.withSelection(ctx, sc)
+	if err != nil {
+		return nil, err
 	}
 
 	// Passive only: no run above passive without active scanning.
@@ -1292,7 +1303,7 @@ func (s *Service) decideWorkflowRouting(ctx context.Context, sc *scan.Scan, targ
 	if s.sensorSelector == nil {
 		return sensorRouting{Routing: sensorRoutingTenant}, nil
 	}
-	refusal, err := s.platformTargetRefusal(ctx, sc.TenantID, targets, sc.HasAssetGroup())
+	refusal, err := s.platformTargetRefusal(ctx, sc.TenantID, targets, sc.TargetsInventory())
 	if err != nil {
 		s.logger.Warn("shared sensor target check failed; run kept on tenant sensors",
 			"error", err, "scan_id", sc.ID.String())
@@ -1339,7 +1350,7 @@ func (s *Service) platformTargetRefusal(ctx context.Context, tenantID shared.ID,
 func (s *Service) sharedTargetRefusal(ctx context.Context, tenantID shared.ID, targets []string, assetGroup, allowZone bool) (refusal, err error) {
 	if assetGroup || (hasInternalTarget(targets) && !allowZone) {
 		return shared.NewDomainError(codePlatformRefused,
-			"shared platform sensors never scan asset groups or internal targets; scan them on your own sensors, or scan only public targets",
+			"shared platform sensors never scan asset groups, assets chosen by tag or filter, or internal targets; scan them on your own sensors, or scan only public targets",
 			shared.ErrValidation), nil
 	}
 	if hasInternalTarget(targets) {
@@ -1404,7 +1415,7 @@ func (s *Service) shouldUsePlatformSensor(ctx context.Context, sc *scan.Scan, ta
 	if sc.RunOnTenantRunner || sc.SensorPreference == scan.SensorPreferenceTenant {
 		return false, nil
 	}
-	refusal, err := s.sharedTargetRefusal(ctx, sc.TenantID, targets, sc.HasAssetGroup(), true)
+	refusal, err := s.sharedTargetRefusal(ctx, sc.TenantID, targets, sc.TargetsInventory(), true)
 	if err != nil {
 		return false, err
 	}
@@ -1617,6 +1628,9 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	if len(r.Expansion) > 0 {
 		runContext[RunContextKeyTargetExpansion] = r.Expansion
 	}
+	if r.Selection != nil {
+		runContext[RunContextKeySelection] = *r.Selection
+	}
 	if len(r.SelectorRoots) > 0 {
 		runContext[RunContextKeySelectorRoots] = r.SelectorRoots
 	}
@@ -1647,6 +1661,11 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 	}
 	if len(r.Targets) == 0 {
 		msg := "This scan has no targets: it has no direct targets and its asset group(s) have no assets. Add assets to the group or targets to the scan."
+		if len(sc.Targets) == 0 && !sc.HasAssetGroup() && sc.AssetSelection == nil {
+			// Only a scan that lost its rule gets here: every save asks for a
+			// target. The rule itself is kept in the description.
+			msg = "This scan has no targets. If they were chosen by tag or filter, the rule was removed when an older version was installed; the scan's description keeps it. Edit the scan and choose its targets again."
+		}
 		if len(r.Warnings) > 0 {
 			msg += " (" + strings.Join(r.Warnings, "; ") + ")"
 		}

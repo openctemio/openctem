@@ -179,7 +179,7 @@ export function ScannerTemplatesSection() {
       setSelectedTemplate(null)
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('scans.templates.deleteFailed', 'Failed to delete template'))
+        getErrorMessage(err, t('scans.templates.deleteFailed', 'Could not delete template'))
       )
     }
   }, [selectedTemplate, deleteTemplate, t])
@@ -203,7 +203,7 @@ export function ScannerTemplatesSection() {
       setSelectedTemplate(null)
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('scans.templates.deprecateFailed', 'Failed to deprecate template'))
+        getErrorMessage(err, t('scans.templates.deprecateFailed', 'Could not deprecate template'))
       )
     }
   }, [selectedTemplate, deprecateTemplate, t])
@@ -252,7 +252,7 @@ export function ScannerTemplatesSection() {
         )
       } catch (err) {
         toast.error(
-          getErrorMessage(err, t('scans.templates.downloadFailed', 'Failed to download template'))
+          getErrorMessage(err, t('scans.templates.downloadFailed', 'Could not download template'))
         )
       }
     },

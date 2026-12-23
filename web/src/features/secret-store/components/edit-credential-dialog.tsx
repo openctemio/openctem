@@ -251,7 +251,7 @@ export function EditCredentialDialog({
       toast.error(
         getErrorMessage(
           err,
-          t('scans.credentials.edit.updateFailed', 'Failed to update credential')
+          t('scans.credentials.edit.updateFailed', 'Could not update credential')
         )
       )
     }

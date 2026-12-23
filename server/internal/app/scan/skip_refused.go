@@ -75,7 +75,7 @@ func (s *Service) partitionRefused(ctx context.Context, tenantID shared.ID, inpu
 		}
 		kept = append(kept, t)
 	}
-	if len(kept) == 0 && input.AssetGroupID == "" && len(input.AssetGroupIDs) == 0 {
+	if len(kept) == 0 && input.AssetGroupID == "" && len(input.AssetGroupIDs) == 0 && !NamesSelection(input.AssetSelection) {
 		return nil, nil, shared.NewDomainError(codeNothingAllowed,
 			"none of the targets may be scanned now, so there is nothing to start; fix the scope or remove the targets", shared.ErrValidation)
 	}

@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_scan_runs_via;

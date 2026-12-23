@@ -55,6 +55,7 @@ export function needsAttention(groups: SkipGroup[]): boolean {
 }
 
 /** Names that do not resolve: the old run record has a reason text only. */
+// i18n-ok: matched against the reason text the API sends, never shown
 const UNRESOLVED_TEXT = 'does not resolve in DNS'
 
 /**

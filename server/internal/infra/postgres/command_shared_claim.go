@@ -125,6 +125,33 @@ func (r *CommandRepository) GetSharedPendingForSensor(ctx context.Context, senso
 	return r.GetSharedPendingForSensorExcluding(ctx, sensorID, capabilities, limit, nil)
 }
 
+// SharedPendingWorkForSensor is how many shared jobs the shared sensor
+// could claim now, at most limit: the shared poll's own query
+// (sharedPendingQuery over sharedClaimWhere) reading only the ids, so the
+// heartbeat doorbell costs one poll and agrees with what the next poll
+// offers. Only the count leaves this function.
+func (r *CommandRepository) SharedPendingWorkForSensor(ctx context.Context, sensorID shared.ID, capabilities []string, limit int) (int, error) {
+	if limit <= 0 {
+		limit = 1
+	}
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, fmt.Errorf("failed to count shared jobs: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
+		return 0, fmt.Errorf("failed to count shared jobs: %w", err)
+	}
+	var n int
+	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM (`+
+		sharedPendingQuery(`SELECT commands.id FROM commands`, sharedClaimWhere)+`) shared_pending`,
+		sensorID.String(), pq.Array(capabilities), limit).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count shared jobs: %w", err)
+	}
+	return n, nil
+}
+
 // sharedTenantWindow bounds the organizations one shared poll ranks: the
 // first this many, in the order of sharedOrgOrder, that have a job the sensor
 // may claim now. With sharedTenantBurst jobs per organization per round it

@@ -344,7 +344,7 @@ func (b *AssetBridge) buildCertificateEvents(a *asset.Asset) []*exposure.Exposur
 			fmt.Sprintf("Certificate expired: %s", label), baseDetails(),
 			"TLS certificate has expired (discovered by recon scan)"))
 	case hasNotAfter && notAfter.Before(now.Add(certificateExpiryWindow)):
-		events = append(events, b.newEvent(a, exposure.EventTypeCertificateExpiring, exposure.SeverityMedium,
+		events = append(events, b.newEvent(a, exposure.EventTypeCertificateExpiring, expirySeverity(notAfter, now),
 			fmt.Sprintf("Certificate expiring soon: %s", label), baseDetails(),
 			"TLS certificate expires within 30 days (discovered by recon scan)"))
 	}

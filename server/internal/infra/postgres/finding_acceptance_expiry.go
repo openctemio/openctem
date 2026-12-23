@@ -226,7 +226,7 @@ func (r *FindingAcceptanceExpiryRepository) endAcceptance(ctx context.Context, d
 // an end is left alone. Returns how many requests it marked.
 func (r *FindingAcceptanceExpiryRepository) ExpireStaleRequests(ctx context.Context) (int64, error) {
 	var n int64
-	err := r.db.QueryRowContext(ctx, `
+	err := r.db.WriteRow(ctx, `
 		WITH ended AS (
 			UPDATE finding_status_approvals a SET status = 'expired', version = a.version + 1
 			WHERE a.status = 'approved' AND a.requested_status = 'accepted'

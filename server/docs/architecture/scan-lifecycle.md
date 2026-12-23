@@ -23,6 +23,29 @@ scheduler ([a claimed occurrence](#scheduling-an-occurrence)), continuous covera
 controller, an approved request (`RunApproved`) and a scope approval
 (`StartScansAwaitingScope`).
 
+**Idempotency-Key.** `POST /scans/{id}/trigger` and `POST /scans/quick`
+accept an `Idempotency-Key` header (1 to 128 printable ASCII characters).
+The first request with a key starts the run; a repeat with the same key and
+body within 24 hours gets the first answer back (`Idempotent-Replayed:
+true`) and starts nothing. The key is scoped to the organization, the caller
+(user or API key), the route and, for a trigger, the scan: it never replays
+another member's or another scan's run. The same key with another body is
+`422 IDEMPOTENCY_KEY_REUSED`, a key whose first request still runs is `409
+IDEMPOTENCY_KEY_IN_FLIGHT`, and a key store that cannot be read is `503`
+with nothing started (fail closed); a request without the header is never
+affected by the key store. A refused trigger releases its key, so a retry
+after fixing the cause runs (`handler/idempotent_start.go`, the durable key
+store of the finding import).
+
+A repeat is answered only while the caller may still start the run. The
+route's permission gate (`scans:write` and `scans:execute`) runs before the
+handler, so a caller who has lost either gets the 403, not the stored answer.
+Before the stored answer is sent, the scan's targets and asset-group members
+are checked against the caller's current data scope, as the trigger checks
+them (`Service.CheckStartInDataScope`): a scan with nothing left in that scope
+is refused with the answer a trigger gives (`NO_TARGETS`), which does not say
+that a run exists. Both routes limit the request body to 1 MiB.
+
 ```mermaid
 flowchart TD
   T["TriggerScan: scan loaded by tenant"] --> M{"Managed scan and a<br/>member, automation<br/>or approval trigger?"}

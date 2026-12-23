@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -21,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/idempotency"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -43,7 +46,25 @@ type ScanHandler struct {
 	dataScope *datascope.Enforcer
 	// capabilities answers GET /scans/capabilities; nil reads the service.
 	capabilities scanCapabilityReader
+	// idem holds the Idempotency-Key of "Run now" and quick scan
+	// (idempotent_start.go); nil refuses a request that sends a key.
+	idem idempotency.Store
 }
+
+// SetIdempotencyStore wires the key store of "Run now" and quick scan.
+func (h *ScanHandler) SetIdempotencyStore(s idempotency.Store) *ScanHandler {
+	h.idem = s
+	return h
+}
+
+// maxStartBody bounds the body of a request that starts a run.
+const maxStartBody = 1 << 20
+
+// Routes an Idempotency-Key of a run start is scoped to.
+const (
+	triggerScanRoute = "POST /scans/{id}/trigger"
+	quickScanRoute   = "POST /scans/quick"
+)
 
 // SetDataScope wires the enforcer that narrows the rolling coverage figures
 // to the caller's data scope.
@@ -62,6 +83,20 @@ func (h *ScanHandler) Approvals() *ScanApprovalHandler {
 		return nil
 	}
 	return h.approvals
+}
+
+// mayUseSelection refuses a request whose rule chooses assets when the caller
+// may not read assets: what it matches is counted in the answer and scanned.
+func mayUseSelection(w http.ResponseWriter, r *http.Request, raw json.RawMessage) bool {
+	return !scansvc.NamesSelection(raw) || requireAssetsRead(w, r)
+}
+
+func requireAssetsRead(w http.ResponseWriter, r *http.Request) bool {
+	if middleware.HasPermission(r.Context(), permission.AssetsRead.String()) {
+		return true
+	}
+	apierror.Forbidden("Choosing targets by tag or filter needs the permission to read assets").WriteJSON(w)
+	return false
 }
 
 // auditCtx is the request context carrying the caller as the actor of the
@@ -84,7 +119,7 @@ func NewScanHandler(service *scansvc.Service, userRepo user.Repository, coverage
 // --- Request/Response Types ---
 
 // CreateScanRequest represents the request body for creating a scan.
-// Either asset_group_id OR asset_group_ids OR targets must be provided (can have all).
+// At least one of asset_group_id, asset_group_ids, targets, asset_ids and asset_selection must be provided.
 type CreateScanRequest struct {
 	Name          string   `json:"name" validate:"required,min=1,max=200"`
 	Description   string   `json:"description" validate:"max=1000"`
@@ -96,6 +131,11 @@ type CreateScanRequest struct {
 	// not the organization's or outside the caller's scope refuses the whole
 	// request, without saying which.
 	AssetIDs []string `json:"asset_ids" validate:"omitempty,max=1000,dive,uuid"`
+	// AssetSelection is a rule that chooses assets, {"v":1,"filter":{...}}
+	// with the filter of POST /assets/search. Every run resolves it again,
+	// with what the scan's owner can see then. Needs assets:read; a rule that
+	// matches more than 20,000 assets is refused (SELECTION_TOO_LARGE).
+	AssetSelection json.RawMessage `json:"asset_selection" swaggertype:"object"`
 	// TargetOptions tunes how each run resolves the dynamic selectors among
 	// the targets (*.example.com, CIDRs) from the inventory.
 	TargetOptions *scan.TargetOptions `json:"target_options"`
@@ -210,6 +250,11 @@ type UpdateScanRequest struct {
 	// AssetGroupIDs: omitted = unchanged; given = the scan's asset groups
 	// ([] = none; the scan must keep a target or a group).
 	AssetGroupIDs *[]string `json:"asset_group_ids" validate:"omitempty,max=100,dive,uuid"`
+	// AssetSelection: omitted = unchanged, null = removed, given = the rule
+	// that chooses assets at every run. A scan that has one is edited only by
+	// its owner or by someone who sees the whole organization
+	// (SELECTION_EDIT_REFUSED).
+	AssetSelection json.RawMessage `json:"asset_selection" swaggertype:"object"`
 	// ConfirmLargeRange confirms new targets that name a range wider than a
 	// /16; required for such an edit (LARGE_RANGE_UNCONFIRMED without it).
 	ConfirmLargeRange bool `json:"confirm_large_range"`
@@ -318,6 +363,16 @@ type ScanDetailResponse struct {
 	// SkippedTargets: targets left out when the scan was saved, with the
 	// scope refusal code of each.
 	SkippedTargets []scan.SkippedTarget `json:"skipped_targets,omitempty"`
+	// AssetSelection is the rule that chooses assets at every run; absent
+	// when the scan has none.
+	AssetSelection json.RawMessage `json:"asset_selection,omitempty" swaggertype:"object"`
+	// AssetSelectionMatched is how many assets the rule matches now, archived
+	// ones included. Only in the answer of a create, an update, a clone and
+	// an import.
+	AssetSelectionMatched *int `json:"asset_selection_matched,omitempty"`
+	// AssetSelectionEmptySince is the start of the first run since which every
+	// run found no asset for the rule; absent when the last run found some.
+	AssetSelectionEmptySince *string `json:"asset_selection_empty_since,omitempty"`
 	// TargetOptions: how each run resolves the dynamic selectors among
 	// Targets from the inventory.
 	TargetOptions scan.TargetOptions `json:"target_options"`
@@ -473,10 +528,13 @@ func (h *ScanHandler) CreateScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Validate: must have asset groups, targets or assets (asset_ids alone is
-	// a scan of picked inventory assets; the service names them).
-	if len(assetGroupIDs) == 0 && len(req.Targets) == 0 && len(req.AssetIDs) == 0 {
-		apierror.BadRequest("Either asset_group_id/asset_group_ids, targets or asset_ids must be provided").WriteJSON(w)
+	// Validate: must have asset groups, targets, assets (asset_ids alone is a
+	// scan of picked inventory assets; the service names them) or a rule.
+	if len(assetGroupIDs) == 0 && len(req.Targets) == 0 && len(req.AssetIDs) == 0 && !scansvc.NamesSelection(req.AssetSelection) {
+		apierror.BadRequest("asset_group_id/asset_group_ids, targets, asset_ids or asset_selection must be provided").WriteJSON(w)
+		return
+	}
+	if !mayUseSelection(w, r, req.AssetSelection) {
 		return
 	}
 
@@ -495,6 +553,7 @@ func (h *ScanHandler) CreateScan(w http.ResponseWriter, r *http.Request) {
 		AssetGroupIDs:       assetGroupIDs,       // Full list for new scans
 		Targets:             req.Targets,
 		AssetIDs:            req.AssetIDs,
+		AssetSelection:      req.AssetSelection,
 		TargetOptions:       req.TargetOptions,
 		Intensity:           req.Intensity,
 		Depth:               req.Depth,
@@ -832,6 +891,10 @@ func (h *ScanHandler) UpdateScan(w http.ResponseWriter, r *http.Request) {
 		scheduleTime = &t
 	}
 
+	if !mayUseSelection(w, r, req.AssetSelection) {
+		return
+	}
+
 	input := scansvc.UpdateScanInput{
 		TenantID:            tenantID,
 		ScanID:              scanID,
@@ -864,6 +927,7 @@ func (h *ScanHandler) UpdateScan(w http.ResponseWriter, r *http.Request) {
 		Targets:             req.Targets,
 		AssetIDs:            req.AssetIDs,
 		AssetGroupIDs:       req.AssetGroupIDs,
+		AssetSelection:      req.AssetSelection,
 		ActorID:             middleware.GetUserID(r.Context()),
 		ConfirmLargeRange:   req.ConfirmLargeRange,
 	}
@@ -1121,6 +1185,7 @@ func formatBulkMessage(action string, successful, failed int) string {
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                  true   "Scan ID"
+// @Param        Idempotency-Key  header  string  false  "One key per click: a repeat with the same key and body returns the first answer (Idempotent-Replayed: true) and starts nothing"
 // @Param        request  body      TriggerScanExecRequest  false  "Trigger context: only the key reason (text, at most 500 characters); any other key is refused with TRIGGER_CONTEXT_REFUSED"
 // @Success      201  {object}  RunResponse
 // @Failure      400  {object}  apierror.Error  "TRIGGER_CONTEXT_REFUSED: the context sets a key a caller may not set"
@@ -1135,10 +1200,17 @@ func (h *ScanHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.GetTenantID(r.Context())
 	userID := middleware.GetUserID(r.Context())
 
-	var req TriggerScanExecRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err.Error() != "EOF" {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxStartBody))
+	if err != nil {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
+	}
+	var req TriggerScanExecRequest
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := json.Unmarshal(body, &req); err != nil {
+			apierror.BadRequest("Invalid request body").WriteJSON(w)
+			return
+		}
 	}
 	// The run context reaches the run's sensor jobs and decides its outcome:
 	// a caller may only set the allow-listed keys.
@@ -1156,15 +1228,20 @@ func (h *ScanHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
 		Interactive: true,
 	}
 
-	run, err := h.service.TriggerScan(r.Context(), input)
-	if err != nil {
-		h.handleServiceError(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(toRunResponse(run))
+	// The key is scoped to the scan too: one key never replays another
+	// scan's run.
+	idemBody := append([]byte(scanID+"\n"), body...)
+	idempotentStart(w, r, h.idem, h.logger, triggerScanRoute, idemBody, func() (int, any, error) {
+		run, err := h.service.TriggerScan(r.Context(), input)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusCreated, toRunResponse(run), nil
+	}, func([]byte) error {
+		// The run of a repeat belongs to this scan (it is part of the
+		// key's body): the caller must still reach its targets.
+		return h.service.CheckStartInDataScope(r.Context(), tenantID, scanID)
+	}, func(err error) { h.handleServiceError(w, err) })
 }
 
 // --- Stats Handlers ---
@@ -1295,6 +1372,9 @@ func (h *ScanHandler) CloneScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if src, err := h.service.GetScan(r.Context(), tenantID, scanID); err == nil && src.AssetSelection != nil && !requireAssetsRead(w, r) {
+		return
+	}
 	s, err := h.service.CloneScan(r.Context(), tenantID, scanID, req.Name, middleware.GetUserID(r.Context()))
 	if err != nil {
 		h.handleServiceError(w, err)
@@ -1738,6 +1818,17 @@ func buildScanResponse(s *scan.Scan, createdByName *string, revealSecrets bool) 
 		resp.ScanWorkflowID = &pid
 	}
 
+	if s.AssetSelection != nil {
+		if rule, err := s.AssetSelection.JSON(); err == nil {
+			resp.AssetSelection = rule
+		}
+		resp.AssetSelectionMatched = s.AssetSelectionMatched
+		if s.AssetSelectionEmptySince != nil {
+			since := s.AssetSelectionEmptySince.UTC().Format(time.RFC3339)
+			resp.AssetSelectionEmptySince = &since
+		}
+	}
+
 	if s.ScanZoneID != nil {
 		zid := s.ScanZoneID.String()
 		resp.ScanZoneID = &zid
@@ -1824,6 +1915,11 @@ func (h *ScanHandler) handleValidationError(w http.ResponseWriter, err error) {
 
 // handleServiceError converts service errors to API errors.
 func (h *ScanHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if _, isFilter := filterspec.AsError(err); isFilter {
+		// A bad rule: 400 that names the field, never the value.
+		filterquery.WriteError(w, err)
+		return
+	}
 	switch {
 	case errors.Is(err, scanworkflow.ErrScanWorkflowRetired):
 		// The workflow of the scan was deleted (kept for its run history).
@@ -1938,10 +2034,16 @@ func cleanErrorMessage(err error, fallback string) string {
 }
 
 // QuickScan performs an immediate scan on provided targets.
-// POST /api/v1/quick-scan
+// POST /api/v1/scans/quick. An Idempotency-Key header makes a repeat of the
+// same request return the first answer and start nothing (idempotent_start.go).
 func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxStartBody))
+	if err != nil {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return
+	}
 	var req QuickScanRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.Unmarshal(body, &req); err != nil {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
@@ -1961,6 +2063,21 @@ func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
 	// Get user ID from context
 	userID := middleware.GetUserID(r.Context())
 
+	idempotentStart(w, r, h.idem, h.logger, quickScanRoute, body, func() (int, any, error) {
+		return h.quickScan(r, tenantID, userID, req)
+	}, func(stored []byte) error {
+		// The quick scan the first request created: the caller must
+		// still reach its targets.
+		var first QuickScanResponse
+		if err := json.Unmarshal(stored, &first); err != nil || first.ScanID == "" {
+			return shared.ErrNotFound
+		}
+		return h.service.CheckStartInDataScope(r.Context(), tenantID, first.ScanID)
+	}, func(err error) { h.handleServiceError(w, err) })
+}
+
+// quickScan starts the quick scan of req.
+func (h *ScanHandler) quickScan(r *http.Request, tenantID, userID string, req QuickScanRequest) (int, any, error) {
 	result, err := h.service.QuickScan(r.Context(), scansvc.QuickScanInput{
 		TenantID:         tenantID,
 		Targets:          req.Targets,
@@ -1976,19 +2093,15 @@ func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
 		CreatedBy:        userID,
 	})
 	if err != nil {
-		h.handleServiceError(w, err)
-		return
+		return 0, nil, err
 	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(QuickScanResponse{
+	return http.StatusCreated, QuickScanResponse{
 		ScanRunID:    result.ScanRunID,
 		ScanID:       result.ScanID,
 		AssetGroupID: result.AssetGroupID,
 		Status:       result.Status,
 		TargetCount:  result.TargetCount,
-	})
+	}, nil
 }
 
 // OverviewStatsResponse represents the response for scan management overview stats.
@@ -2134,6 +2247,9 @@ func (h *ScanHandler) ImportConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if file, err := scansvc.DecodeScanConfig(data); err == nil && !mayUseSelection(w, r, file.AssetSelection) {
+		return
+	}
 	sc, err := h.service.ImportConfigConfirmed(h.auditCtx(r), tid, data, middleware.GetUserID(r.Context()),
 		r.URL.Query().Get("confirm_large_range") == queryParamTrue)
 	if err != nil {

@@ -14,6 +14,7 @@ import {
   apiFieldMessage,
   describeApiError,
   describeCode,
+  errorReason,
   fieldReasonText,
   isSafeMessage,
   shortReference,
@@ -281,5 +282,19 @@ describe('fieldReasonText', () => {
     expect(describeApiError(err, vi_).message).toBe('name phải có ít nhất 2 ký tự')
     expect(apiFieldMessage(err, 'name', vi_)).toBe('phải có ít nhất 2 ký tự')
     expect(apiFieldMessage(err, 'name')).toBe('must be at least 2 characters')
+  })
+})
+
+describe('errorReason', () => {
+  it('gives a safe server sentence', () => {
+    expect(errorReason(new ApiClientError('Name is already in use', 'BAD_REQUEST', 400), tEn)).toBe(
+      'Name is already in use'
+    )
+  })
+
+  it('gives nothing when all there is would be the generic sentence', () => {
+    expect(errorReason(new ApiClientError('boom', 'INTERNAL_ERROR', 500), tEn)).toBeUndefined()
+    expect(errorReason(new TypeError('Failed to fetch'), tEn)).toBeUndefined()
+    expect(errorReason(undefined, tEn)).toBeUndefined()
   })
 })

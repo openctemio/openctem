@@ -27,6 +27,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
+// contextKeyTrigger is the run context field naming what started the run.
+const contextKeyTrigger = "trigger"
+
 // Fields of the zone_split run context value.
 const (
 	splitKeyGroups   = "groups"

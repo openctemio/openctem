@@ -311,9 +311,11 @@ audited and reversible:
     configuration stays small). A row already pending from a time the
     configuration held new projects is accepted on the project's next run,
     bound to the ids of its first sighting. At most 500 accepted projects per
-    top-level group and 2000 per configuration are recorded; past either a
-    new project is still admitted but not recorded (so not bound, not listed,
-    not in scope), and the server logs it.
+    top-level group and 2000 per configuration; past either a new project
+    waits for an administrator as under `hold`, and the list says why
+    (`accepted_full`). A project whose pipeline already ran under the
+    configuration, with the same project id, goes on. A waiting project is
+    accepted on its next run once there is room again.
   - `hold` (the opt-in, "Hold new projects until an administrator approves
     them"): the project is recorded as pending with the same verified ids and
     refused with `CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until an

@@ -310,6 +310,11 @@ migrate-down:
 migration-new:
 	@bash scripts/migration-number.sh new "$(name)"
 
+## help-index: Rebuild the assistant's product help (usage: make help-index DOCS=<checkout of the docs repository>)
+.PHONY: help-index
+help-index:
+	@python3 scripts/help_index.py "$(DOCS)"
+
 ## migration-renumber: Give this branch's clashing or sequential migrations new timestamp versions, staged
 migration-renumber:
 	@bash scripts/migration-number.sh renumber

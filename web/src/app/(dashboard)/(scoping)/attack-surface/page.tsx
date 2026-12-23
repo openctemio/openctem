@@ -196,7 +196,7 @@ export default function AttackSurfacePage() {
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>
-                {t('attackSurface.overview.errorTitle', 'Failed to load attack surface data')}
+                {t('attackSurface.overview.errorTitle', 'Could not load attack surface data')}
               </AlertTitle>
               <AlertDescription>
                 {t('attackSurface.overview.errorDescription', 'Reload the page to try again.')}

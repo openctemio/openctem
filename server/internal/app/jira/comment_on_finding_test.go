@@ -113,3 +113,22 @@ func TestCommentOnFinding_GateUsesTheFindingRead(t *testing.T) {
 		t.Fatalf("TLP:RED comment sent: %v", c.comments)
 	}
 }
+
+// Switches that cannot be read stop the write and are retried: never taken
+// as on, and never taken as off without a word.
+func TestOutbound_UnreadableSwitchesSendNothingAndRetry(t *testing.T) {
+	c := &recordingClient{curStatus: "To Do"}
+	s := newSync(&stubFindingRepo{finding: findingInProgress(t, "https://x.atlassian.net/browse/SEC-7")}, c)
+	m := enabledMapping()
+	m.SwitchesErr = errors.New("db down")
+	s.SetMappingResolver(stubMappingResolver{mapping: m})
+	if err := s.CommentOnFinding(context.Background(), shared.NewID(), shared.NewID(), "x"); err == nil {
+		t.Error("comment: want an error")
+	}
+	if err := s.SyncFindingStatus(context.Background(), shared.NewID(), shared.NewID()); err == nil {
+		t.Error("status: want an error")
+	}
+	if len(c.comments) != 0 || len(c.transitions) != 0 {
+		t.Fatalf("wrote %v / %v", c.comments, c.transitions)
+	}
+}
