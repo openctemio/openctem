@@ -698,6 +698,7 @@
   "scans.ci.metric.withinCadence": "ran within their cadence",
   "scans.ci.mode.ciPipeline": "CI pipeline",
   "scans.ci.newRepos.acceptedDescription": "Projects seen for the first time are accepted automatically, bound to their project id, and listed here. Block any you do not trust. To approve each new project first, turn on \"Tighten: hold new projects until an administrator approves them\" in the connection's rules.",
+  "scans.ci.newRepos.acceptedFull": "Waits for you: as many projects as allowed were accepted automatically",
   "scans.ci.newRepos.acceptedTitle": "Accepted automatically",
   "scans.ci.newRepos.approve": "Approve",
   "scans.ci.newRepos.approveGroup": "Approve group",

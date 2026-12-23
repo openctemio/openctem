@@ -192,7 +192,8 @@ func (r *CIRunRepository) ApplyNewRepositoryDecision(ctx context.Context, tenant
 // already has (pending from an earlier sighting, or approved) keeps the ids
 // it was first seen with, so the caller's binding check compares the token
 // with them; a new row takes the sighting's ids, within
-// cirun.MaxAcceptedPerGroup and cirun.MaxAcceptedRepositories.
+// cirun.MaxAcceptedPerGroup and cirun.MaxAcceptedRepositories. A pending row
+// is accepted within the same bounds.
 func (r *CIRunRepository) AcceptRepository(ctx context.Context, tenantID, configID shared.ID, sg cirun.Sighting, at time.Time) (cirun.Acceptance, error) {
 	var out cirun.Acceptance
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -215,17 +216,9 @@ func (r *CIRunRepository) AcceptRepository(ctx context.Context, tenantID, config
 		tid, cid, sg.Project).Scan(&state, &decidedBy, &projectID)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		var inGroup, total int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE group_name = $3), count(*)
-			FROM ci_trust_new_repositories WHERE tenant_id = $1 AND config_id = $2 AND state = 'approved' AND decided_by = $4`,
-			tid, cid, sg.Group, cirun.DecidedAutomatic).Scan(&inGroup, &total); err != nil {
-			return out, err
-		}
-		if inGroup >= cirun.MaxAcceptedPerGroup {
-			return cirun.Acceptance{Outcome: cirun.SightingGroupFull}, nil
-		}
-		if total >= cirun.MaxAcceptedRepositories {
-			return cirun.Acceptance{Outcome: cirun.SightingListFull}, nil
+		full, err := acceptedFull(ctx, tx, tid, cid, sg)
+		if err != nil || full.Outcome != "" {
+			return full, err
 		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO ci_trust_new_repositories (tenant_id, config_id, kind, name, group_name, state, first_seen, last_seen, count,
@@ -249,8 +242,15 @@ func (r *CIRunRepository) AcceptRepository(ctx context.Context, tenantID, config
 		// to the id it was first seen with.
 		return cirun.Acceptance{Outcome: cirun.SightingIDMismatch, ProjectID: projectID}, nil
 	default:
-		// A pending row (seen while new projects were held) or a row an
-		// administrator approved: accepted now, bound to the ids it has.
+		// A pending row (seen while new projects were held, or past the
+		// bounds) or a row an administrator approved: accepted now, bound to
+		// the ids it has.
+		if state == cirun.NewRepoPending {
+			full, err := acceptedFull(ctx, tx, tid, cid, sg)
+			if err != nil || full.Outcome != "" {
+				return full, err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE ci_trust_new_repositories
 			SET state = 'approved', last_seen = GREATEST(last_seen, $4), count = count + 1,
@@ -274,6 +274,34 @@ func (r *CIRunRepository) AcceptRepository(ctx context.Context, tenantID, config
 	out.FirstOfGroup = !groupSeen
 	if err := tx.Commit(); err != nil {
 		return cirun.Acceptance{}, err
+	}
+	return out, nil
+}
+
+// acceptedFull says whether the configuration accepted as many projects as it
+// may ("" when there is room), and whether the project ran before.
+func acceptedFull(ctx context.Context, tx *sql.Tx, tenantID, configID string, sg cirun.Sighting) (cirun.Acceptance, error) {
+	var out cirun.Acceptance
+	var inGroup, total int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE group_name = $3), count(*)
+		FROM ci_trust_new_repositories WHERE tenant_id = $1 AND config_id = $2 AND state = 'approved' AND decided_by = $4`,
+		tenantID, configID, sg.Group, cirun.DecidedAutomatic).Scan(&inGroup, &total); err != nil {
+		return out, fmt.Errorf("count accepted ci repositories: %w", err)
+	}
+	switch {
+	case inGroup >= cirun.MaxAcceptedPerGroup:
+		out.Outcome = cirun.SightingGroupFull
+	case total >= cirun.MaxAcceptedRepositories:
+		out.Outcome = cirun.SightingListFull
+	default:
+		return out, nil
+	}
+	if sg.ProjectID == "" {
+		return out, nil
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_pipelines
+		WHERE trust_config_id = $2 AND tenant_id = $1 AND external_repo_id = $3)`, tenantID, configID, sg.ProjectID).Scan(&out.RanBefore); err != nil {
+		return cirun.Acceptance{}, fmt.Errorf("check pipelines of ci repository: %w", err)
 	}
 	return out, nil
 }
