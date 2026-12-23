@@ -173,6 +173,11 @@ func TestExposureItemsLeaveHiddenOut_DB(t *testing.T) {
 	}
 	hide(h.assetA, dsMarkerAssetA, "do_not_scan")
 	hide(h.assetB, dsMarkerAssetB, "retired")
+	partner := shared.NewID()
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, status) VALUES ($1, $2, 'partner.example.com', 'host', 'active')`, partner.String(), h.tenant.String())
+	h.exec(`INSERT INTO exposure_events (tenant_id, asset_id, event_type, title, fingerprint, source, severity, state)
+		VALUES ($1, $2::uuid, 'port_open', 'partner port', 'partner-' || $2::text, 'ds', 'low', 'active')`, h.tenant.String(), partner.String())
+	hide(partner, "partner.example.com", "not_ours")
 	old := shared.NewID()
 	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, status, out_of_scope_kind, out_of_scope_since) VALUES ($1, $2, 'old.example.com', 'host', 'archived', 'archived', now())`,
 		old.String(), h.tenant.String())
@@ -181,7 +186,7 @@ func TestExposureItemsLeaveHiddenOut_DB(t *testing.T) {
 	h.exec(`INSERT INTO exposure_events (tenant_id, asset_id, event_type, title, fingerprint, source, severity, state)
 		VALUES ($1, $2::uuid, 'port_open', 'old port', 'old-' || $2::text, 'ds', 'low', 'active')`, h.tenant.String(), old.String())
 
-	kinds := map[string]string{dsMarkerAssetA: "do_not_scan", dsMarkerAssetB: "retired", "old.example.com": "archived", "": ""}
+	kinds := map[string]string{dsMarkerAssetA: "do_not_scan", dsMarkerAssetB: "retired", "old.example.com": "archived", "partner.example.com": "not_ours", "": ""}
 	for _, c := range []struct {
 		name, query, reasons string
 		user                 shared.ID
@@ -190,14 +195,15 @@ func TestExposureItemsLeaveHiddenOut_DB(t *testing.T) {
 	}{
 		{"member, hidden ones", "?out_of_scope=only", `map[archived:1]`, h.memberA, false, "old.example.com"},
 		{"member, default", "", `map[]`, h.memberA, false, dsMarkerAssetA},
-		{"owner, hidden ones", "?out_of_scope=only", `map[archived:1 retired:1]`, h.owner, true, dsMarkerAssetB + ",old.example.com"},
+		{"owner, hidden ones", "?out_of_scope=only", `map[archived:1 not_ours:1 retired:1]`, h.owner, true, dsMarkerAssetB + ",old.example.com,partner.example.com"},
 		{"owner, default", "", `map[]`, h.owner, true, "," + dsMarkerAssetA},
 		{"owner, the page's default", "?out_of_scope=exclude&asset_monitoring_state=monitored,out_of_scope", `map[]`, h.owner, true, dsMarkerAssetA},
 		{"owner, the page's hidden ones", "?out_of_scope=only&asset_monitoring_state=monitored,out_of_scope,irrelevant,inactive",
-			`map[archived:1 retired:1]`, h.owner, true, dsMarkerAssetB + ",old.example.com"},
+			`map[archived:1 not_ours:1 retired:1]`, h.owner, true, dsMarkerAssetB + ",old.example.com,partner.example.com"},
 		// Links made before the default was "monitored or do not scan".
 		{"old link, monitored", "?asset_monitoring_state=monitored", `map[]`, h.owner, true, ""},
 		{"old link, out of scope", "?asset_monitoring_state=out_of_scope", `map[retired:1]`, h.owner, true, dsMarkerAssetA + "," + dsMarkerAssetB},
+		{"old link, not ours", "?asset_monitoring_state=irrelevant", `map[not_ours:1]`, h.owner, true, "partner.example.com"},
 		{"old link, inactive or archived", "?asset_monitoring_state=inactive", `map[archived:1]`, h.owner, true, "old.example.com"},
 	} {
 		status, body := h.do(c.user, c.admin, http.MethodGet, list+c.query, nil)
