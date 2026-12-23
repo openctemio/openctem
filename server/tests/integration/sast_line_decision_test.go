@@ -1,7 +1,7 @@
 package integration
 
 // A decision on a code finding and the line it was made on
-// (docs/architecture/deduplication.md, "Decisions and results without code"):
+// (docs/architecture/deduplication.md, "What a decision was made on"):
 // a result that may be another problem never takes the decision over.
 
 import (
@@ -491,17 +491,17 @@ func TestLineDecision_OldestKeyDoesNotMoveADecisionToOtherCode(t *testing.T) {
 	s.want("both in one report", 2, "10")
 }
 
-// flakyDecisions fails the lookup of decided findings while fails is above zero.
+// flakyDecisions fails the lookup of stored findings while fails is above zero.
 type flakyDecisions struct {
 	*postgres.FindingRepository
 	fails atomic.Int32
 }
 
-func (f *flakyDecisions) DecidedEvidence(ctx context.Context, tenantID shared.ID, fps []string) (map[string]string, error) {
+func (f *flakyDecisions) StoredEvidence(ctx context.Context, tenantID shared.ID, fps []string) (map[string]vulnerability.StoredEvidence, error) {
 	if f.fails.Add(-1) >= 0 {
 		return nil, errors.New("connection failure")
 	}
-	return f.FindingRepository.DecidedEvidence(ctx, tenantID, fps)
+	return f.FindingRepository.StoredEvidence(ctx, tenantID, fps)
 }
 
 func TestLineDecision_FailedLookupStoresNothingAndRunsAgain(t *testing.T) {

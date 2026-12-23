@@ -21,15 +21,15 @@ func TestLineDecision_StaysInsideTheOrganization(t *testing.T) {
 	}
 	other := s.newTenant("semgrep")
 	repo := postgres.NewFindingRepository(&postgres.DB{DB: s.db})
-	own, err := repo.DecidedEvidence(context.Background(), s.tn.tenant, []string{fp})
-	if code, ok := own[fp]; err != nil || !ok || code != "" {
+	own, err := repo.StoredEvidence(context.Background(), s.tn.tenant, []string{fp})
+	if e, ok := own[fp]; err != nil || !ok || !e.Decided || !e.Keyed || e.On != "" {
 		t.Fatalf("own = %+v, %v", own, err)
 	}
-	got, err := repo.DecidedEvidence(context.Background(), other.tenant, []string{fp})
+	got, err := repo.StoredEvidence(context.Background(), other.tenant, []string{fp})
 	if err != nil || len(got) != 0 {
 		t.Fatalf("another organization reads %+v, %v", got, err)
 	}
-	if err := repo.LinkSeparateFindings(context.Background(), other.tenant, []vulnerability.SeparateFinding{{FindingID: id, DecidedFingerprint: fp}}); err != nil {
+	if err := repo.LinkSeparateFindings(context.Background(), other.tenant, []vulnerability.SeparateFinding{{FindingID: id, StoredFingerprint: fp}}); err != nil {
 		t.Fatal(err)
 	}
 	var n int

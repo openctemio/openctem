@@ -136,8 +136,8 @@ type adoptKeys struct {
 	froms    []string
 	identity *vulnerability.IdentityKey
 	guard    vulnerability.AdoptGuard
-	// rule, when set, keeps decisions of code findings from moving to a
-	// result that may be another problem; item is the result's position in it.
+	// rule, when set, keeps decisions from moving to a result that may be
+	// another problem; item is the result's position in it.
 	rule *lineRule
 	item int
 }
@@ -349,6 +349,7 @@ type clientKeyAdopter interface {
 // that finding's triage onto a different issue. Aliases are not followed.
 func adoptLegacyClientKeysOf[T any](ctx context.Context, p *FindingProcessor, tenantID shared.ID, items []T,
 	keys func(T) (legacy, v1 string, identity *vulnerability.IdentityKey, guard vulnerability.AdoptGuard),
+	rule *lineRule, itemOf func(T) int,
 ) {
 	adopter, ok := p.repo.(clientKeyAdopter)
 	if !ok {
@@ -357,7 +358,7 @@ func adoptLegacyClientKeysOf[T any](ctx context.Context, p *FindingProcessor, te
 	strict := func(it T) adoptKeys {
 		legacy, _, identity, g := keys(it)
 		g.Strict = true
-		return adoptKeys{from: legacy, identity: identity, guard: g}
+		return adoptKeys{from: legacy, identity: identity, guard: g, rule: rule, item: itemOf(it)}
 	}
 	// Items with a version-2 identity: the same path as a version-1 key.
 	adoptKeysOf(ctx, p, tenantID, items, strict, adopter, adopter.AdoptFingerprint, false)

@@ -1,7 +1,7 @@
 package integration
 
 // A decision on a secret known by its mask only
-// (docs/architecture/deduplication.md, "Decisions and results without code"):
+// (docs/architecture/deduplication.md, "What a decision was made on"):
 // two secrets can have one mask, so the decision never moves to a result with
 // the keyed hash.
 

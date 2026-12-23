@@ -88,7 +88,7 @@ aliases to the survivor (`finding_fingerprints` is in `findingMergeRefs`).
 Ingest resolves incoming keys through `FindingRepository.ResolveFingerprintAliases`
 before the existence check, so a former key lands on the finding that carries it
 now; the sensor fingerprint check reports a former key as known (except of a
-decided code finding, "Decisions and results without code"). The alias
+decided finding, "What a decision was made on"). The alias
 references `findings (id, tenant_id)`, so it cannot name another tenant's
 finding, and every lookup is tenant-scoped. `findings.fingerprint_version` and
 `findings.identity_key` exist.
@@ -106,7 +106,7 @@ boundary can be moved to forge a collision. Recipes:
 | SAST | asset, rule, repo-relative path, then `hash(normalized snippet)` (the snippet, else the producer's `snippetHash/v1` hash of the flagged lines) + logical location + occurrence index of that snippet in the file; without the code, the start line (re-keyed to the code key when a report carries the code) | tool name, engine fingerprints (`primaryLocationLineHash`, `matchBasedId/v1`: hints only), message; line numbers once the code is known |
 | SCA | asset, canonical PURL without version (`distro` qualifier only for deb/rpm/apk, D13), canonical vuln id | installed version, manifest path |
 | Secret | asset, per-tenant keyed HMAC of the reported (masked) value, repo-relative path | line, the value or its mask |
-| DAST | asset, rule (the CVE for a CVE template), method (from a `method` property, the CTIS web location or the recorded request; **GET when the producer does not say**), URL template (lower-case IDNA host, default port dropped, numeric/UUID segments `{id}`, D4), sorted parameter names (query names, a `parameter` property, the web location's parameter). A fixed-path detection result (the matched URL is not the scan target in `source_extra.target`, and no parameter was fuzzed) is keyed on the **target**, so a template matching several of its own paths is one finding; a finding keyed on its matched URL before is re-keyed on its next sighting | query values; the matched path of a fixed-path template |
+| DAST | asset, rule (the CVE for a CVE template), method (from a `method` property, the CTIS web location or the recorded request; **GET when the producer does not say**), URL template (lower-case IDNA host, default port dropped, numeric/UUID segments `{id}`, D4), sorted parameter names (query names, the web location's parameter), and the weak parameter (place and name) when the producer names it ("What a decision was made on"). A fixed-path detection result (the matched URL is not the scan target in `source_extra.target`, and no parameter was fuzzed) is keyed on the **target**, so a template matching several of its own paths is one finding; a finding keyed on its matched URL before is re-keyed on its next sighting | query values; the matched path of a fixed-path template |
 | Network VA | asset, canonical CVE (one finding per CVE, D3; else `rule:<id>`), `port/proto` or `host` | plugin title |
 | Misconfig | asset, policy id, resource type/name, path | message |
 
@@ -133,7 +133,7 @@ computed in two steps (`pkg/domain/vulnerability/identity_ctis.go`):
 | Secret | `secret`: path, rule (empty for a keyed raw secret), per-tenant keyed HMAC | `anchor=mask`, type, line for a mask key |
 | SCA, container image package | `sca`: canonical versionless PURL, vuln id | none |
 | Misconfig | `misconfig`: resource type, resource name, policy, path | none |
-| DAST | `dast`: rule, origin, path of the URL template, parameter names | method when not GET |
+| DAST | `dast`: rule, origin, path of the URL template, parameter names | method when not GET; the weak parameter when named |
 | Network VA | `va`: empty host (the asset scopes it), port (`0` = host), transport, vuln id | none |
 | Compliance (new) | `compliance`: framework, control id, path or resource | none |
 | Web3 (new) | `web3`: chain id, lower-case address, SWC id or rule, function signature | none |
@@ -310,7 +310,7 @@ snippets split across report chunks can swap; the secret HMAC is over the
 masked value the sensor sends (CTIS carries no raw value), so two secrets that
 mask alike in one file are one finding.
 
-### Decisions and results without code
+### What a decision was made on
 
 A code result sent without its code is keyed on its line. Once a report
 carries the code, the finding is re-keyed on it and the line key stays an
@@ -338,15 +338,35 @@ never moves to a result with the keyed hash of the value, and a result with the
 mask only does not reach a decided finding keyed on a hash. Each opens a linked
 finding, once. The timeline and the log never show the mask or the hash.
 
+**Web findings** name their weak parameter in the key when the producer does
+(`parameter`, place and name: `query:id`; a header name in lower case). Two weak
+parameters of one address are two findings. A finding stored before that is
+keyed on the names of all parameters of the address:
+
+- Decided, and the address has one parameter: the only result of the report for
+  that address takes the finding over when the same place and name are stored
+  with it. The decision stays.
+- Decided otherwise: each result that names a parameter is a new, open finding,
+  linked to the decided one. With two names nothing says which was judged; the
+  stored name may come from a later report.
+- Not decided: the result with the stored place and name takes the finding,
+  with its ticket and owner. When no name is stored, the first result does. A
+  result for another parameter opens on its own and the finding waits.
+- A result that names no parameter does not reach a finding decided on one: it
+  opens a finding of its own, once. So two tools of which only one names the
+  parameter can give one open finding more, linked to the decided one. It lands
+  on an open finding as before.
+
 An undecided finding is re-keyed and found through its aliases as before. The
 new and the decided finding each get a `linked` timeline entry naming the
-other. No stored key changes. The decisions are read only when a stored
+other. No stored key changes. The stored findings are read only when a stored
 finding holds one of the former keys of a result, so an ordinary upload runs no
 extra statement. When that read fails, nothing of the findings is stored and
 the report runs again.
 
 A result with code on another line than the decided one has no key in common
-with it: it is a new finding and gets no link.
+with it: it is a new finding and gets no link. The same goes for two web
+findings that both name their parameter.
 
 Known limit: a decision on a finding that never had code is a decision on its
 line. A different problem reported there without code still lands on it.

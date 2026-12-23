@@ -1350,6 +1350,7 @@
   "findings.identity.field.message": "thông điệp",
   "findings.identity.field.method": "phương thức HTTP",
   "findings.identity.field.occurrence": "lần xuất hiện của cùng đoạn mã",
+  "findings.identity.field.parameter": "tham số bị lỗi",
   "findings.identity.field.params": "tên tham số",
   "findings.identity.field.path": "đường dẫn tệp",
   "findings.identity.field.policy": "chính sách",

@@ -117,7 +117,11 @@ func identityV2(assetID shared.ID, f *ctis.Finding, secretHMAC string, occurrenc
 		}
 		return vulnerability.NetworkIdentity(asset, cve, f.RuleID, port, proto)
 	case vulnerability.IdentityKindDAST:
-		return vulnerability.DASTIdentity(asset, dastRule(f), dastMethod(f), dastKeyURL(f), dastParams(f))
+		k, ok := vulnerability.DASTIdentity(asset, dastRule(f), dastMethod(f), dastKeyURL(f), dastParams(f))
+		if ok && f.Web != nil && f.Web.Parameter != nil {
+			k = k.WithWeakParameter(string(f.Web.Parameter.Location), f.Web.Parameter.Name)
+		}
+		return k, ok
 	case vulnerability.IdentityKindSAST:
 		return vulnerability.SASTIdentity(sastInput(asset, f, occurrence))
 	case vulnerability.IdentityKindCompliance:
@@ -178,6 +182,10 @@ func formerKeys(assetID shared.ID, f *ctis.Finding, identity vulnerability.Ident
 	case vulnerability.IdentityKindSAST:
 		return sastFormerLineKey(assetID, f, identity)
 	case vulnerability.IdentityKindDAST:
+		if identity.Field(vulnerability.IdentityFieldWeakParameter) != "" {
+			// The key before the weak parameter was part of it.
+			return identity.WithoutField(vulnerability.IdentityFieldWeakParameter).KeyForms()
+		}
 		return dastFormerURLKey(assetID, f)
 	}
 	return nil

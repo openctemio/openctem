@@ -492,7 +492,7 @@ func (p *FindingProcessor) processBatch(
 		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
 	}
 
-	// Which results may be another problem than the decided finding a former
+	// Which results may be another problem than the stored finding a former
 	// key of theirs leads to (sast_line_decision.go).
 	lineCandidates := make([]lineCandidate, len(candidates))
 	for i := range candidates {
@@ -521,7 +521,7 @@ func (p *FindingProcessor) processBatch(
 	adoptLegacyClientKeysOf(ctx, p, tenantID, candidates,
 		func(fm findingMeta) (string, string, *vulnerability.IdentityKey, vulnerability.AdoptGuard) {
 			return fm.legacy, fm.fingerprint, fm.identity, adoptGuardOf(fm.assetID, &fm.finding, report)
-		})
+		}, rule, func(fm findingMeta) int { return fm.pos })
 	// A SAST finding stored under its line-anchored key takes its
 	// code-anchored key once a report carries the code (a producer that
 	// started sending the snippet or its hash), keeping its triage.
@@ -541,9 +541,9 @@ func (p *FindingProcessor) processBatch(
 		if output.retryErr == nil {
 			output.retryErr = err
 		}
-		return fmt.Errorf("check decided findings: %w", err)
+		return fmt.Errorf("check stored findings: %w", err)
 	}
-	decidedOf := rule.decidedByKey(keyOf)
+	apartFrom := rule.apartByKey(keyOf)
 
 	var mitigations []vulnerability.SourceMitigation
 	repoOf := sourceRepositoryLookup(report)
@@ -864,7 +864,7 @@ func (p *FindingProcessor) processBatch(
 			}
 
 			recordChecks()
-			p.linkSeparateFindings(ctx, tenantID, createdFindings, decidedOf)
+			p.linkSeparateFindings(ctx, tenantID, createdFindings, apartFrom)
 			if len(createdFindings) > 0 {
 				p.afterCreate(ctx, tenantID, output, newFindings, createdFindings, createdIndex, suppressionDecisions)
 			}
