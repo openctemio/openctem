@@ -63,7 +63,7 @@ var (
 
 // FindingPriorityProcessor is the worker's view of the reclassifier.
 type FindingPriorityProcessor interface {
-	ProcessQueue(ctx context.Context, limit, perTenant int) (scoring.QueueResult, error)
+	ProcessQueue(ctx context.Context, limit, perTenant int, startUntil time.Time) (scoring.QueueResult, error)
 	QueueStats(ctx context.Context) (scoring.QueueStats, error)
 	EnqueueReconcile(ctx context.Context, delay time.Duration) (int64, error)
 }
@@ -98,13 +98,23 @@ func (c *FindingPriorityController) Name() string { return "finding-priority" }
 // Interval returns how often the queue is drained.
 func (c *FindingPriorityController) Interval() time.Duration { return c.interval }
 
+// findingPriorityRunLimit bounds one run. Assets are started only within the
+// budget (7.5 s of a 10 s tick); the rest is for the asset started last.
+const findingPriorityRunLimit = time.Minute
+
+// ReconcileTimeout is longer than the interval: with the interval as the
+// limit, an asset that takes longer than one tick was cut off on every run.
+func (c *FindingPriorityController) ReconcileTimeout() time.Duration {
+	return max(findingPriorityRunLimit, c.interval)
+}
+
 // Reconcile drains due rows until the queue is empty or the budget is spent.
 func (c *FindingPriorityController) Reconcile(ctx context.Context) (int, error) {
 	deadline := time.Now().Add(c.budget)
 	total := 0
 	var lastErr error
 	for {
-		res, err := c.svc.ProcessQueue(ctx, c.batch, c.perTenant)
+		res, err := c.svc.ProcessQueue(ctx, c.batch, c.perTenant, deadline)
 		total += res.Checked
 		findingPriorityChecked.Add(float64(res.Checked))
 		findingPriorityChanged.Add(float64(res.Changed))

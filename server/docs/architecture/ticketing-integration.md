@@ -524,7 +524,7 @@ own names via `config.ticketing`.
 | `routing` | create | Ordered rules selecting the destination project (+ optional `issue_type`) by finding/asset attributes — **first match wins**, falls through to `project_key`. See below. |
 | `status_outbound` | outbound | finding status → Jira status NAME. Unset finding status = no push; unreachable target = comment. Defaults cover stock Jira (To Do/In Progress/Done). |
 | `status_inbound` | inbound | Jira status name → finding status (overlays defaults; case-insensitive). |
-| `severity_to_priority` | create | finding severity → Jira priority. |
+| `severity_to_priority` | create | finding severity → Jira priority. A new ticket without a field mapping sends the finding's priority class instead (P0 Highest, P1 High, P2 Medium, P3 Low) while this table and `default_priority` are the defaults; an organization that edited either keeps its values, and a finding without a class uses this table. Written when the ticket is created. |
 | `issue_types` | create | The issue type of each kind of issue (`finding`, `task`, `epic`), by id and name. See "Issue types" below. |
 | `default_priority` | create | priority when a severity has no mapping. |
 

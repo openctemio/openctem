@@ -374,6 +374,8 @@ export interface ScanRun {
   tasks_next_cursor?: string
   /** The targets that waited for their scan windows when the run started (RFC-067). */
   window_waits?: Schemas['internal_infra_http_handler.RunWindowWaitsResponse']
+  /** The rule that chose assets for this run, as it was then (numbers only). */
+  selection?: Schemas['internal_infra_http_handler.RunSelectionResponse']
   /** The split run this run is a zone run of (targets in several scan zones). */
   parent_run_id?: string
   /** A run split over scan zones: on the parent one group per zone, on a zone run its zone. */

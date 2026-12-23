@@ -712,6 +712,7 @@
   "serverText.ticketmap.note_no_account_unassigned": "The user has no tracker account: left unassigned.",
   "serverText.ticketmap.note_no_assignee_fallback": "No assignee: the fallback account is used.",
   "serverText.ticketmap.note_value_not_allowed": "Value \"{value}\" is not allowed: field left out.",
+  "serverText.ticketmap.priority_classes_share_option": "\"{name}\" sends several priority classes as one option: {values}.",
   "serverText.ticketmap.required_minimized": "Required field \"{name}\" gets no data: {attr} is above the data level \"{level}\".",
   "serverText.ticketmap.required_unmapped": "Required field \"{name}\" has no mapping.",
   "serverText.ticketmap.resolution_never_set": "No transition into a done status sets a resolution: closed issues stay unresolved in Jira.",

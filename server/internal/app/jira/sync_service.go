@@ -159,6 +159,21 @@ type MappingResolver interface {
 // ErrValidation so the HTTP layer maps it to a 400 rather than a 500.
 var ErrNoTicketingIntegration = fmt.Errorf("%w: no connected Jira integration configured for this tenant", shared.ErrValidation)
 
+// ConnectionWaitingError: the connection cannot be used now, because Jira did
+// not answer its last test. It is tested again by itself, so work for it waits
+// instead of being dropped. It is an ErrNoTicketingIntegration too.
+type ConnectionWaitingError struct{ IntegrationID shared.ID }
+
+func (e *ConnectionWaitingError) Error() string {
+	return "Jira did not answer when the connection was tested; it is tested again by itself"
+}
+
+// Unwrap makes it an ErrNoTicketingIntegration.
+func (e *ConnectionWaitingError) Unwrap() error { return ErrNoTicketingIntegration }
+
+// Waiting tells a job that the work is not lost and not to be given up.
+func (e *ConnectionWaitingError) Waiting() bool { return true }
+
 // CreateIssueInput contains fields for creating a Jira issue.
 type CreateIssueInput struct {
 	ProjectKey  string
@@ -448,6 +463,9 @@ func (s *SyncService) SyncFindingStatus(ctx context.Context, tenantID, findingID
 	}
 	mapping, err := s.mappingFor(ctx, tenantID, integrationID)
 	if err != nil {
+		if waiting := (*ConnectionWaitingError)(nil); errors.As(err, &waiting) {
+			return err // the job tries again
+		}
 		if errors.Is(err, ErrNoTicketingIntegration) {
 			return nil // tenant has no Jira integration — nothing to sync
 		}
@@ -935,9 +953,10 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		}
 	}
 
-	// Map finding severity to Jira priority via the tenant's mapping (defaults
-	// reproduce the original critical→Highest … low→Low table).
-	priority := mapping.PriorityForSeverity(string(finding.Severity()))
+	// Priority of the new ticket: the finding's priority class on the default
+	// table, else the tenant's severity table (its defaults are the original
+	// critical→Highest … low→Low).
+	priority := mapping.PriorityForFinding(string(finding.Severity()), findingClass(finding))
 
 	// A previous attempt may have created the issue and lost the response
 	// or failed to record it: adopt that issue instead of creating another.

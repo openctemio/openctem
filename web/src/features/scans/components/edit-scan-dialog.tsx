@@ -86,10 +86,17 @@ export function EditScanDialog({ scanConfig, open, onOpenChange, onSuccess }: Ed
       scan_workflow_id: formData.workflowId ?? '',
       targets: previewRequest.targets,
       asset_group_ids: previewRequest.asset_group_ids,
+      asset_selection: formData.targets.selection ?? undefined,
       scan_zone_id: formData.scanZoneId ?? undefined,
       depth: formData.depth,
     }),
-    [formData.workflowId, formData.scanZoneId, formData.depth, previewRequest]
+    [
+      formData.workflowId,
+      formData.targets.selection,
+      formData.scanZoneId,
+      formData.depth,
+      previewRequest,
+    ]
   )
 
   const { trigger: updateScanConfig, isMutating: isUpdating } = useUpdateScanConfig(
