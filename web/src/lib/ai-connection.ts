@@ -1,0 +1,101 @@
+/** An AI model connection as its two forms edit it (Settings > AI, console). */
+import { parallelText, validParallel } from './ai-parallel'
+
+/** A provider whose address the administrator enters. */
+export const isOwnAddress = (provider: string) =>
+  provider === 'openai_compatible' || provider === 'anthropic_compatible'
+
+/** Where the key goes at an own address; anything else is the name of a header. */
+export const AI_SIGN_INS = ['', 'bearer', 'x-api-key', 'api-key', 'none'] as const
+
+export const MAX_AI_CALLS_PER_MINUTE = 6000
+export const MIN_AI_ANSWER_SECONDS = 10
+export const MAX_AI_ANSWER_SECONDS = 600
+
+/** What the API holds; 0 and '' are "not chosen". */
+export interface AIConnectionOptions {
+  sign_in?: string
+  max_parallel?: number
+  calls_per_minute?: number
+  tenant_calls_per_minute?: number
+  answer_seconds?: number
+  ca_pem?: string
+}
+
+/** The same while somebody types. */
+export interface AIConnectionDraft {
+  signIn: string
+  parallel: string
+  perMinute: string
+  tenantPerMinute: string
+  answerSeconds: string
+  caPem: string
+}
+
+export const connectionDraft = (s: AIConnectionOptions): AIConnectionDraft => ({
+  signIn: s.sign_in ?? '',
+  parallel: parallelText(s.max_parallel),
+  perMinute: parallelText(s.calls_per_minute),
+  tenantPerMinute: parallelText(s.tenant_calls_per_minute),
+  answerSeconds: parallelText(s.answer_seconds),
+  caPem: s.ca_pem ?? '',
+})
+
+/** Sign-in and authority count only where the address is one's own. */
+export function connectionOptions(
+  d: AIConnectionDraft,
+  provider: string
+): Required<AIConnectionOptions> {
+  const own = isOwnAddress(provider)
+  return {
+    sign_in: own ? d.signIn.trim().toLowerCase() : '',
+    max_parallel: Number(d.parallel.trim()),
+    calls_per_minute: Number(d.perMinute.trim()),
+    tenant_calls_per_minute: Number(d.tenantPerMinute.trim()),
+    answer_seconds: Number(d.answerSeconds.trim()),
+    ca_pem: own ? d.caPem.trim() : '',
+  }
+}
+
+/** The fields that differ from the saved ones. */
+export function changedOptions(
+  d: AIConnectionDraft,
+  saved: AIConnectionOptions,
+  provider: string
+): AIConnectionOptions {
+  const next = connectionOptions(d, provider)
+  const before = connectionOptions(connectionDraft(saved), provider)
+  return Object.fromEntries(
+    Object.entries(next).filter(([k, v]) => v !== before[k as keyof AIConnectionOptions])
+  )
+}
+
+const inRange = (v: string, min: number, max: number) => {
+  const n = Number(v.trim())
+  return v.trim() === '' || (Number.isInteger(n) && n >= min && n <= max)
+}
+
+export const validPerMinute = (v: string) => inRange(v, 1, MAX_AI_CALLS_PER_MINUTE)
+export const validAnswerSeconds = (v: string) =>
+  inRange(v, MIN_AI_ANSWER_SECONDS, MAX_AI_ANSWER_SECONDS)
+/** One organization's share is never above the whole. */
+export const validTenantPerMinute = (share: string, whole: string) =>
+  validPerMinute(share) && (!whole.trim() || Number(share.trim()) <= Number(whole.trim()))
+export const validSignIn = (v: string) => /^[A-Za-z0-9_-]{0,64}$/.test(v.trim())
+
+export const validDraft = (d: AIConnectionDraft) =>
+  validParallel(d.parallel) &&
+  validPerMinute(d.perMinute) &&
+  validTenantPerMinute(d.tenantPerMinute, d.perMinute) &&
+  validAnswerSeconds(d.answerSeconds) &&
+  validSignIn(d.signIn)
+
+/** The address the server calls for what was entered, or '' when it is none. */
+export function requestAddress(provider: string, baseUrl: string): string {
+  const base = baseUrl.trim().replace(/\/+$/, '')
+  if (!isOwnAddress(provider) || !/^https?:\/\/[^/\s]+/i.test(base)) return ''
+  if (provider === 'anthropic_compatible') {
+    return `${base.replace(/\/messages$/, '').replace(/\/v1$/, '')}/v1/messages`
+  }
+  return `${base.replace(/\/chat\/completions$/, '')}/chat/completions`
+}

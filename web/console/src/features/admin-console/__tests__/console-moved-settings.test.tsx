@@ -173,6 +173,7 @@ describe('Platform AI provider', () => {
 
   it('takes a whole number from 1 to 100 as requests at the same time, or none', async () => {
     render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
     const field = screen.getByLabelText('Requests at the same time')
     const save = () => screen.getByRole('button', { name: 'Save changes' })
     for (const [value, valid] of [
@@ -199,6 +200,28 @@ describe('Platform AI provider', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     await userEvent.type(screen.getByLabelText('Base URL'), 'http://10.0.0.5:11434/v1')
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+  })
+
+  it('asks for the key again when the address, the sign-in or the authority changes', async () => {
+    const saved = {
+      ...ai,
+      enabled: true,
+      provider: 'anthropic_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: true,
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    await userEvent.type(screen.getByLabelText('Requests a minute'), '10')
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    const share = screen.getByLabelText('Requests a minute for each organization')
+    await userEvent.type(share, '11')
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    await userEvent.clear(share)
+    await userEvent.type(screen.getByLabelText('Certificate authority'), 'PEM')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
 
   it("saves the policy on organizations' own providers with a reason", async () => {

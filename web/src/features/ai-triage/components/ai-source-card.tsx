@@ -16,10 +16,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { MAX_AI_PARALLEL, parallelText, validParallel } from '@/lib/ai-parallel'
+import {
+  changedOptions,
+  connectionDraft,
+  isOwnAddress,
+  requestAddress,
+  validDraft,
+} from '@/lib/ai-connection'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe } from '@/lib/format-date'
+import { AIConnectionAdvanced } from '@/features/shared/components/ai-connection-advanced'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 
 import {
@@ -30,6 +37,7 @@ import {
   type AISettingsPatch,
   type AISource,
   type AITestCode,
+  type AITestResult,
 } from '../api/use-ai-settings'
 
 /** Provider names are product names; the catalog keeps them as they are. */
@@ -40,6 +48,10 @@ const PROVIDER_LABEL: Record<AIProviderKind, [key: string, fallback: string]> = 
   openai_compatible: [
     'settings.ai.source.providerName.openai_compatible',
     'OpenAI-compatible server',
+  ],
+  anthropic_compatible: [
+    'settings.ai.source.providerName.anthropic_compatible',
+    'Anthropic-compatible server',
   ],
 }
 
@@ -57,6 +69,14 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
   provider_error: 'The provider answered with an error. Check the model name.',
   model_not_available:
     'The provider does not have this model, or the key may not use it. Enter another model.',
+  access_denied: 'The key may not use this model, or a rule of the gateway blocked the request.',
+  quota_exceeded: 'The provider’s quota is used up.',
+  wrong_address:
+    'Nothing answers at this address in the format chosen. Check the base URL and the provider.',
+  not_an_ai_answer:
+    'Something answered that is not an AI model, for example a sign-in page. Check the base URL.',
+  certificate: 'The certificate of this address is not trusted.',
+  request_not_supported: 'The server does not take the request. Check the provider and the model.',
 }
 
 export interface AISourceCardProps {
@@ -80,12 +100,12 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const [provider, setProvider] = useState<AIProviderKind | ''>(settings.provider)
   const [baseUrl, setBaseUrl] = useState(settings.base_url)
   const [model, setModel] = useState(settings.model)
-  const [parallel, setParallel] = useState(parallelText(settings.max_parallel))
+  const [advanced, setAdvanced] = useState(connectionDraft(settings))
   const [key, setKey] = useState('')
   const [removeKey, setRemoveKey] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [testCode, setTestCode] = useState<AITestCode | undefined>()
+  const [tested, setTested] = useState<AITestResult | undefined>()
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -93,34 +113,43 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setProvider(settings.provider)
     setBaseUrl(settings.base_url)
     setModel(settings.model)
-    setParallel(parallelText(settings.max_parallel))
+    setAdvanced(connectionDraft(settings))
     setKey('')
     setRemoveKey(false)
-    setTestCode(undefined)
+    setTested(undefined)
   }, [settings])
   useEffect(reset, [reset])
 
   const own = source === 'own'
-  const compat = provider === 'openai_compatible'
+  const compat = isOwnAddress(provider)
+  const options = changedOptions(advanced, settings, provider)
   const targetChanged =
-    provider !== settings.provider || (compat && baseUrl.trim() !== settings.base_url)
-  // A stored key belongs to one endpoint: a new provider or base URL needs a new key.
+    provider !== settings.provider ||
+    (compat && (baseUrl.trim() !== settings.base_url || options.sign_in !== undefined))
+  const noKey = compat && (options.sign_in ?? settings.sign_in) === 'none'
+  // Real data was allowed for one address and model; another one is masked again.
+  const otherModel =
+    isOwnAddress(settings.provider) &&
+    settings.source === 'own' &&
+    (targetChanged || model.trim() !== settings.model)
+  // A stored key belongs to one endpoint: another provider, base URL or sign-in needs it again.
   const keySet = settings.key.set && !removeKey && !targetChanged
   const hasKey = keySet || key.trim() !== ''
+  const keyAgain = settings.key.set && targetChanged && !hasKey && !noKey
   const dirty =
     source !== settings.source ||
     (own &&
       (provider !== settings.provider ||
         model.trim() !== settings.model ||
-        parallel.trim() !== parallelText(settings.max_parallel) ||
+        Object.keys(options).length > 0 ||
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||
         removeKey))
   const incomplete =
     own &&
     (provider === '' ||
-      (compat ? baseUrl.trim() === '' || model.trim() === '' : !hasKey) ||
-      !validParallel(parallel))
+      (compat ? baseUrl.trim() === '' || model.trim() === '' || keyAgain : !hasKey) ||
+      !validDraft(advanced))
 
   const values = (): AISettingsPatch => {
     const v: AISettingsPatch = { source }
@@ -128,9 +157,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     v.provider = provider
     v.base_url = compat ? baseUrl.trim() : ''
     v.model = model.trim()
-    if (parallel.trim() !== parallelText(settings.max_parallel)) {
-      v.max_parallel = Number(parallel.trim())
-    }
+    Object.assign(v, options)
     if (key.trim() !== '') v.api_key = key.trim()
     else if (removeKey) v.api_key = ''
     return v
@@ -151,16 +178,17 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
 
   const test = async () => {
     setTesting(true)
-    setTestCode(undefined)
+    setTested(undefined)
     try {
       const body: AISettingsPatch = {
         provider,
         base_url: compat ? baseUrl.trim() : '',
         model: model.trim(),
+        ...options,
       }
       if (key.trim() !== '') body.api_key = key.trim()
       const res = await testAIProvider(body)
-      setTestCode(res.code)
+      setTested(res)
     } catch (err) {
       toast.error(getErrorMessage(err))
     } finally {
@@ -202,9 +230,13 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   ]
 
   const keyDate = formatDateSafe(settings.key.updated_at)
-  const testMessage = testCode
-    ? t(`settings.ai.source.test.${testCode}`, TEST_MESSAGE[testCode])
+  const testMessage = tested
+    ? t(
+        `settings.ai.source.test.${tested.code}`,
+        TEST_MESSAGE[tested.code] ?? TEST_MESSAGE.provider_error
+      )
     : ''
+  const requestsGoTo = requestAddress(provider, baseUrl)
 
   return (
     <Card id="ai-source">
@@ -292,30 +324,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                     : t('settings.ai.source.modelDefault', 'Leave empty for the default')
                 }
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-parallel`}>
-                {t('settings.ai.source.parallel', 'Requests at the same time')}
-              </Label>
-              <Input
-                id={`${id}-parallel`}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={MAX_AI_PARALLEL}
-                value={parallel}
-                onChange={(e) => setParallel(e.target.value)}
-                disabled={!canEdit || saving}
-                placeholder={String(compat ? 2 : 5)}
-                aria-invalid={!validParallel(parallel)}
-                aria-describedby={`${id}-parallel-help`}
-              />
-              <p id={`${id}-parallel-help`} className="text-sm text-muted-foreground">
-                {t(
-                  'settings.ai.source.parallelHelp',
-                  'Questions the model gets at the same time, 1 to 100.'
-                )}
-              </p>
+              {otherModel && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {t(
+                    'settings.ai.source.endsRealData',
+                    'Saving another model or address turns off sending it real data.'
+                  )}
+                </p>
+              )}
             </div>
             {compat && (
               <div className="grid gap-1.5 sm:col-span-2">
@@ -336,9 +352,16 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 <p id={`${id}-base-url-help`} className="text-sm text-muted-foreground">
                   {t(
                     'settings.ai.source.baseUrlHelp',
-                    'A public https address of a server that speaks the OpenAI chat API (Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter, a gateway). Private network addresses are not allowed.'
+                    'A public https address of a gateway or model server. Private network addresses are not allowed.'
                   )}
                 </p>
+                {requestsGoTo && (
+                  <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                    {t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
+                      address: requestsGoTo,
+                    })}
+                  </p>
+                )}
               </div>
             )}
             <div className="grid gap-1.5 sm:col-span-2">
@@ -348,7 +371,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 type="password"
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
-                disabled={!canEdit || saving || removeKey}
+                disabled={!canEdit || saving || removeKey || noKey}
                 autoComplete="new-password"
                 spellCheck={false}
                 placeholder={
@@ -370,7 +393,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                   : settings.key.set
                     ? t(
                         'settings.ai.source.keyNewTarget',
-                        'The saved key belongs to the previous provider or address, so it will be removed. Enter the key for this one.'
+                        'The saved key belongs to the previous provider, address or sign-in. Enter the key again.'
                       )
                     : t(
                         'settings.ai.source.keyHelp',
@@ -393,16 +416,25 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 </div>
               )}
             </div>
+            <AIConnectionAdvanced
+              provider={provider}
+              value={advanced}
+              onChange={setAdvanced}
+              disabled={!canEdit || saving}
+              className="sm:col-span-2"
+            />
           </div>
         )}
 
-        {own && incomplete && (
+        {own && incomplete && validDraft(advanced) && (
           <p className="text-sm text-destructive">
             {compat
-              ? t(
-                  'settings.ai.source.incompleteCompat',
-                  'An OpenAI-compatible server needs a base URL and a model.'
-                )
+              ? keyAgain
+                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                : t(
+                    'settings.ai.source.incompleteCompat',
+                    'A server at your own address needs a base URL and a model.'
+                  )
               : t(
                   'settings.ai.source.incomplete',
                   'Choose a provider and enter its API key to use your own.'
@@ -411,8 +443,24 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         )}
 
         <div aria-live="polite" className="min-h-5 text-sm">
-          {testCode && (
-            <p className={testCode === 'ok' ? 'text-success' : 'text-destructive'}>{testMessage}</p>
+          {tested && (
+            <p className={tested.ok ? 'text-success' : 'text-destructive'}>{testMessage}</p>
+          )}
+          {tested?.json_refused && (
+            <p className="text-muted-foreground">
+              {t(
+                'settings.ai.source.test.jsonRefused',
+                'This server does not take the JSON option. It works without it; an answer that cannot be read is asked again.'
+              )}
+            </p>
+          )}
+          {tested?.usage_missing && (
+            <p className="text-muted-foreground">
+              {t(
+                'settings.ai.source.test.usageMissing',
+                'This server does not report tokens, so the monthly allowance is counted from an estimate.'
+              )}
+            </p>
           )}
         </div>
 

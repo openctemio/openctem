@@ -22,7 +22,15 @@ import {
   SettingsSection,
   SettingsSwitchRow,
 } from '@/features/shared'
-import { MAX_AI_PARALLEL, parallelText, validParallel } from '@/lib/ai-parallel'
+import { AIConnectionAdvanced } from '@/features/shared/components/ai-connection-advanced'
+import {
+  changedOptions,
+  connectionDraft,
+  connectionOptions,
+  isOwnAddress,
+  requestAddress,
+  validDraft,
+} from '@/lib/ai-connection'
 import { saveOrgAIPolicy, savePlatformAI, testPlatformAI } from '../api/use-platform-settings'
 import type { PlatformAISettings } from '../types'
 import {
@@ -41,6 +49,10 @@ const PROVIDER_LABEL: Record<string, [key: string, fallback: string]> = {
   openai: ['admin.ai.providerName.openai', 'OpenAI'],
   gemini: ['admin.ai.providerName.gemini', 'Google Gemini'],
   openai_compatible: ['admin.ai.providerName.openai_compatible', 'OpenAI-compatible server'],
+  anthropic_compatible: [
+    'admin.ai.providerName.anthropic_compatible',
+    'Anthropic-compatible server',
+  ],
 }
 
 export interface PlatformAIFormProps {
@@ -64,7 +76,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [model, setModel] = useState(settings.model)
   const [baseUrl, setBaseUrl] = useState(settings.base_url)
   const [allowPrivate, setAllowPrivate] = useState(settings.allow_private)
-  const [parallel, setParallel] = useState(parallelText(settings.max_parallel))
+  const [advanced, setAdvanced] = useState(connectionDraft(settings))
   const [allowedModels, setAllowedModels] = useState(settings.allowed_models.join(', '))
   const [key, setKey] = useState('')
   const [clearKey, setClearKey] = useState(false)
@@ -85,16 +97,27 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setBaseUrl(settings.base_url)
     setAllowPrivate(settings.allow_private)
     setAllowedModels(settings.allowed_models.join(', '))
-    setParallel(parallelText(settings.max_parallel))
+    setAdvanced(connectionDraft(settings))
     setAllowOrg(settings.allow_org_provider)
     setKey('')
     setClearKey(false)
   }, [settings])
   useEffect(reset, [reset])
 
-  const providerChanged = settings.provider !== '' && provider !== settings.provider
-  const compat = provider === 'openai_compatible'
-  const willHaveKey = (settings.key_set && !clearKey && !providerChanged) || key.trim() !== ''
+  const compat = isOwnAddress(provider)
+  const options = changedOptions(advanced, settings, provider)
+  // A stored key goes only where it was entered for.
+  const targetChanged =
+    settings.provider !== '' &&
+    (provider !== settings.provider ||
+      (compat &&
+        (baseUrl.trim() !== settings.base_url ||
+          allowPrivate !== settings.allow_private ||
+          options.sign_in !== undefined ||
+          options.ca_pem !== undefined)))
+  const willHaveKey = (settings.key_set && !clearKey && !targetChanged) || key.trim() !== ''
+  const noKey = connectionOptions(advanced, provider).sign_in === 'none'
+  const keyAgain = settings.key_set && targetChanged && !willHaveKey && !noKey
   const models = allowedModels
     .split(',')
     .map((m) => m.trim())
@@ -105,19 +128,24 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     model.trim() !== settings.model ||
     (compat && (baseUrl.trim() !== settings.base_url || allowPrivate !== settings.allow_private)) ||
     models.join(',') !== settings.allowed_models.join(',') ||
-    parallel.trim() !== parallelText(settings.max_parallel) ||
+    Object.keys(options).length > 0 ||
     key !== '' ||
     clearKey
   const incomplete =
-    enabled && (!provider || model.trim() === '' || (compat ? baseUrl.trim() === '' : !willHaveKey))
+    enabled &&
+    (!provider ||
+      model.trim() === '' ||
+      (compat ? baseUrl.trim() === '' || keyAgain : !willHaveKey))
 
   const test = async () => {
     setTesting(true)
     try {
       await testPlatformAI()
-      toast.success(t('admin.ai.testOk', 'The provider accepted the key'))
+      toast.success(t('admin.ai.testOk', 'The provider answered'))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t('admin.ai.testFailed', 'The key test failed'))
+      toast.error(
+        e instanceof Error ? e.message : t('admin.ai.testFailed', 'The connection test failed')
+      )
     } finally {
       setTesting(false)
     }
@@ -132,7 +160,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
         base_url: compat ? baseUrl.trim() : '',
         allow_private: compat && allowPrivate,
         allowed_models: models,
-        max_parallel: Number(parallel.trim()),
+        ...connectionOptions(advanced, provider),
         api_key: secretPatch(key, clearKey),
         reason,
         version: settings.version,
@@ -240,22 +268,22 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             </SettingsField>
             <SecretField
               label={t('admin.ai.key', 'API key')}
-              isSet={settings.key_set && !providerChanged}
+              isSet={settings.key_set && !targetChanged}
               value={key}
               onChange={setKey}
               clear={clearKey}
               onClear={setClearKey}
-              disabled={!editable}
+              disabled={!editable || noKey}
               help={
-                compat
+                settings.key_set && targetChanged
                   ? t(
-                      'admin.ai.keyOptional',
-                      'Optional for this provider: a server inside your network may not need a key.'
+                      'admin.ai.keyNewProvider',
+                      'The saved key belongs to the previous provider, address or sign-in. Enter the key again.'
                     )
-                  : providerChanged
+                  : compat
                     ? t(
-                        'admin.ai.keyNewProvider',
-                        "A key belongs to one provider: enter the new provider's key."
+                        'admin.ai.keyOptional',
+                        'Optional for this provider: a server inside your network may not need a key.'
                       )
                     : t(
                         'admin.ai.keyHelp',
@@ -267,10 +295,16 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               <SettingsField
                 id={`${id}-base-url`}
                 label={t('admin.ai.baseUrl', 'Base URL')}
-                hint={t(
-                  'admin.ai.baseUrlHelp',
-                  "The server's API root, for example https://llm.example.com/v1. Works with Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter and gateways."
-                )}
+                hint={
+                  requestAddress(provider, baseUrl)
+                    ? t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
+                        address: requestAddress(provider, baseUrl),
+                      })
+                    : t(
+                        'admin.ai.baseUrlHelp',
+                        "The server's API root, for example https://llm.example.com/v1. Works with Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter and gateways."
+                      )
+                }
               >
                 {(control) => (
                   <Input
@@ -285,29 +319,6 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                 )}
               </SettingsField>
             )}
-            <SettingsField
-              id={`${id}-parallel`}
-              label={t('admin.ai.parallel', 'Requests at the same time')}
-              hint={t(
-                'admin.ai.parallelHelp',
-                'Questions the model gets at the same time for all organizations, 1 to 100.'
-              )}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={MAX_AI_PARALLEL}
-                  aria-invalid={!validParallel(parallel)}
-                  value={parallel}
-                  onChange={(e) => setParallel(e.target.value)}
-                  disabled={!editable}
-                  placeholder={String(compat ? 2 : 5)}
-                />
-              )}
-            </SettingsField>
             <SettingsField
               id={`${id}-allowed-models`}
               label={t('admin.ai.allowedModels', 'Allowed models')}
@@ -328,17 +339,26 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               )}
             </SettingsField>
           </SettingsFieldGrid>
+          <AIConnectionAdvanced
+            platform
+            provider={provider}
+            value={advanced}
+            onChange={setAdvanced}
+            disabled={!editable}
+          />
           {incomplete && (
             <p className="text-dense text-destructive" role="alert">
-              {compat
-                ? t(
-                    'admin.ai.incompleteCompat',
-                    'Choose a model and a base URL to turn platform AI on with an OpenAI-compatible server.'
-                  )
-                : t(
-                    'admin.ai.incomplete',
-                    'Choose a provider and a model and set its key to turn platform AI on.'
-                  )}
+              {keyAgain
+                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                : compat
+                  ? t(
+                      'admin.ai.incompleteCompat',
+                      'Choose a model and a base URL to turn platform AI on with a server at your own address.'
+                    )
+                  : t(
+                      'admin.ai.incomplete',
+                      'Choose a provider and a model and set its key to turn platform AI on.'
+                    )}
             </p>
           )}
         </SettingsBlock>
@@ -356,28 +376,25 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           />
         )}
         {/* Shown only when there is a saved key to test and nothing unsaved. */}
-        {canEdit &&
-          !locked &&
-          !dirty &&
-          (settings.key_set || settings.provider === 'openai_compatible') && (
-            <SettingsRow
-              label={t('admin.ai.test', 'Test the key')}
-              hint={t(
-                'admin.ai.testHint',
-                'Asks the provider whether it accepts the saved key. Save your changes first.'
-              )}
-            >
-              <Button variant="outline" onClick={() => void test()} disabled={testing}>
-                {testing && <Loader2 className="animate-spin" aria-hidden />}
-                {t('admin.ai.testButton', 'Test')}
-              </Button>
-            </SettingsRow>
-          )}
+        {canEdit && !locked && !dirty && (settings.key_set || isOwnAddress(settings.provider)) && (
+          <SettingsRow
+            label={t('admin.ai.test', 'Test the connection')}
+            hint={t(
+              'admin.ai.testHint',
+              'Sends one short question with the saved settings. Save your changes first.'
+            )}
+          >
+            <Button variant="outline" onClick={() => void test()} disabled={testing}>
+              {testing && <Loader2 className="animate-spin" aria-hidden />}
+              {t('admin.ai.testButton', 'Test')}
+            </Button>
+          </SettingsRow>
+        )}
       </SettingsSection>
       {canEdit && !locked && (
         <SettingsSaveBar
           dirty={dirty}
-          saveDisabled={incomplete || !validParallel(parallel)}
+          saveDisabled={incomplete || !validDraft(advanced)}
           onSave={() => setConfirmOpen(true)}
           onDiscard={reset}
         />

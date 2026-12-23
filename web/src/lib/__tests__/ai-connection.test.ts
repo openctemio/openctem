@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+
+import { changedOptions, connectionDraft, requestAddress, validDraft } from '../ai-connection'
+
+describe('AI connection', () => {
+  it('shows the one address the server calls, whatever form was pasted', () => {
+    for (const base of ['', '/v1', '/v1/', '/v1/messages']) {
+      expect(requestAddress('anthropic_compatible', `https://gw.example.com${base}`)).toBe(
+        'https://gw.example.com/v1/messages'
+      )
+    }
+    for (const base of ['/v1', '/v1/', '/v1/chat/completions']) {
+      expect(requestAddress('openai_compatible', `https://gw.example.com${base}`)).toBe(
+        'https://gw.example.com/v1/chat/completions'
+      )
+    }
+    expect(requestAddress('openai_compatible', 'gw')).toBe('')
+    expect(requestAddress('claude', 'https://gw.example.com')).toBe('')
+  })
+
+  it('finds what changed; an older server without the fields counts as not chosen', () => {
+    const saved = { max_parallel: 4 }
+    const draft = connectionDraft(saved)
+    expect(changedOptions(draft, saved, 'openai_compatible')).toEqual({})
+    expect(changedOptions({ ...draft, parallel: '', signIn: 'Api-Key' }, saved, 'openai')).toEqual({
+      max_parallel: 0,
+    })
+    expect(changedOptions({ ...draft, signIn: 'Api-Key' }, saved, 'openai_compatible')).toEqual({
+      sign_in: 'api-key',
+    })
+  })
+
+  it('checks the limits', () => {
+    const empty = connectionDraft({})
+    expect(validDraft(empty)).toBe(true)
+    for (const bad of [
+      { perMinute: '6001' },
+      { perMinute: '1.5' },
+      { answerSeconds: '9' },
+      { answerSeconds: '601' },
+      { signIn: 'api key' },
+      { perMinute: '10', tenantPerMinute: '11' },
+    ]) {
+      expect(validDraft({ ...empty, ...bad }), JSON.stringify(bad)).toBe(false)
+    }
+  })
+})

@@ -43,7 +43,9 @@ export interface AIMaskingConnection {
   id: string
   provider?: string
   base_url?: string
-  /** Real data can be allowed: the organization's own OpenAI-compatible model, or the platform's internal one. */
+  /** The model at an own address; real data is allowed for this one. */
+  model?: string
+  /** Real data can be allowed: the organization's own model, or the platform's internal one. */
   may_have_real_data: boolean
   real_data: boolean
   real_secrets: boolean
@@ -128,6 +130,7 @@ export const allowRealData = (choice: AIRealChoice, c: AIMaskingConnection) =>
   post<AIMaskingPolicy>(realDataUrl(choice), {
     provider: c.provider,
     base_url: c.base_url,
+    model: c.model,
     mark: c.mark,
     under_our_control: true,
   })

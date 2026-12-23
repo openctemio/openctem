@@ -13,7 +13,8 @@ import useSWR from 'swr'
 import { get, post, put } from '@/lib/api/client'
 
 export type AISource = 'platform' | 'own' | 'off'
-export type AIProviderKind = 'claude' | 'openai' | 'gemini' | 'openai_compatible'
+export type AIProviderKind =
+  'claude' | 'openai' | 'gemini' | 'openai_compatible' | 'anthropic_compatible'
 
 export interface AIKeyInfo {
   set: boolean
@@ -35,6 +36,12 @@ export interface AISettings {
   model: string
   /** Requests the own provider gets at the same time; 0: not chosen. */
   max_parallel?: number
+  /** Where the key goes at an own address: '' (usual), bearer, none or a header name. */
+  sign_in?: string
+  /** Requests a minute from each API server; 0: not chosen. */
+  calls_per_minute?: number
+  /** How long an answer may take; 0: the default. */
+  answer_seconds?: number
   key: AIKeyInfo
   /** The platform policy: organizations may use their own provider. */
   own_provider_allowed: boolean
@@ -52,6 +59,9 @@ export interface AISettingsPatch {
   model?: string
   /** 0: the default of the provider. */
   max_parallel?: number
+  sign_in?: string
+  calls_per_minute?: number
+  answer_seconds?: number
   api_key?: string
 }
 
@@ -67,10 +77,20 @@ export type AITestCode =
   | 'unreachable'
   | 'provider_error'
   | 'model_not_available'
+  | 'access_denied'
+  | 'quota_exceeded'
+  | 'wrong_address'
+  | 'not_an_ai_answer'
+  | 'certificate'
+  | 'request_not_supported'
 
 export interface AITestResult {
   ok: boolean
   code: AITestCode
+  /** It works, but without the JSON option. */
+  json_refused?: boolean
+  /** It does not report tokens; they are estimated. */
+  usage_missing?: boolean
 }
 
 export const AI_SETTINGS_URL = '/api/v1/organization/settings/ai'

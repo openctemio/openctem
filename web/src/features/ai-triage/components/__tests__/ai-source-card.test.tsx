@@ -36,8 +36,18 @@ const base: AISettings = {
   model: '',
   key: { set: false },
   own_provider_allowed: true,
-  providers: ['claude', 'openai', 'gemini', 'openai_compatible'],
+  providers: ['claude', 'openai', 'gemini', 'openai_compatible', 'anthropic_compatible'],
 }
+
+const gateway: AISettings = {
+  ...base,
+  source: 'own',
+  provider: 'openai_compatible',
+  base_url: 'https://llm.example.com/v1',
+  model: 'llama3',
+  key: { set: true, last4: '6789' },
+}
+const openAdvanced = () => userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
 
 describe('AI source', () => {
   beforeEach(() => {
@@ -111,6 +121,7 @@ describe('AI source', () => {
       max_parallel: 4,
     }
     render(<AISourceCard settings={own} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
     const field = screen.getByLabelText('Requests at the same time')
     expect(field).toHaveValue(4)
     expect(field).toHaveAttribute('placeholder', '2')
@@ -193,6 +204,79 @@ describe('AI source', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Google Gemini' }))
     expect(screen.getByText(/saved key belongs to the previous provider/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+  })
+
+  it('keeps the limits and the sign-in under Advanced, and sends only what changed', async () => {
+    update.mockResolvedValue(gateway)
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    expect(screen.queryByLabelText('Requests a minute')).not.toBeInTheDocument()
+    await openAdvanced()
+    await userEvent.type(screen.getByLabelText('Requests a minute'), '120')
+    const time = screen.getByLabelText('Time for an answer, in seconds')
+    await userEvent.type(time, '9')
+    expect(screen.getByText('A whole number from 10 to 600.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await userEvent.clear(time)
+    await userEvent.type(time, '300')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        source: 'own',
+        provider: 'openai_compatible',
+        base_url: 'https://llm.example.com/v1',
+        model: 'llama3',
+        calls_per_minute: 120,
+        answer_seconds: 300,
+      })
+    )
+  })
+
+  it('asks for the key again for another address or sign-in, unless no key is used', async () => {
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    const save = () => screen.getByRole('button', { name: /Save changes/ })
+    const address = screen.getByLabelText('Base URL')
+    await userEvent.clear(address)
+    await userEvent.type(address, 'https://other.example.com/v1')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    expect(save()).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(save()).toBeEnabled()
+    await userEvent.clear(screen.getByLabelText('API key'))
+    await openAdvanced()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sign-in' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'No key' }))
+    expect(save()).toBeEnabled()
+    expect(screen.getByLabelText('API key')).toBeDisabled()
+  })
+
+  it('says where requests go and that another model ends real data', async () => {
+    render(
+      <AISourceCard
+        settings={{ ...gateway, provider: 'anthropic_compatible' }}
+        canEdit
+        onSaved={vi.fn()}
+      />
+    )
+    expect(
+      screen.getByText('Requests go to https://llm.example.com/v1/messages')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/turns off sending it real data/)).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Model'), '-2')
+    expect(screen.getByText(/turns off sending it real data/)).toBeInTheDocument()
+  })
+
+  it('a passed test still says what the server does not do', async () => {
+    testProvider.mockResolvedValue({
+      ok: true,
+      code: 'ok',
+      json_refused: true,
+      usage_missing: true,
+    })
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/Connected/)).toBeInTheDocument()
+    expect(screen.getByText(/does not take the JSON option/)).toBeInTheDocument()
+    expect(screen.getByText(/does not report tokens/)).toBeInTheDocument()
   })
 
   it('disables Own provider when the platform forbids it, and warns when it was in use', () => {

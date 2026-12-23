@@ -237,6 +237,11 @@ export function savePlatformAI(input: {
   allow_private: boolean
   allowed_models: string[]
   max_parallel: number
+  sign_in: string
+  calls_per_minute: number
+  tenant_calls_per_minute: number
+  answer_seconds: number
+  ca_pem: string
   api_key?: string
   reason: string
   version: number
