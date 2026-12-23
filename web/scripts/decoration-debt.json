@@ -1,0 +1,339 @@
+{
+  "src/app/(dashboard)/(discovery)/assets/groups/[id]/page.tsx": {
+    "circle": 1,
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(discovery)/exposures/page.tsx": {
+    "rounded": 2
+  },
+  "src/app/(dashboard)/(mobilization)/automations/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(prioritization)/priority-rules/dry-run-dialog.tsx": {
+    "uppercase": 1
+  },
+  "src/app/(dashboard)/(scoping)/attacker-profiles/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(scoping)/business-services/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(scoping)/compliance/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(scoping)/cycles/[id]/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(scoping)/cycles/page.tsx": {
+    "rounded": 2
+  },
+  "src/app/(dashboard)/(scoping)/programs/[id]/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(scoping)/programs/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(scoping)/threat-model/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/(validation)/attack-simulation/page.tsx": {
+    "rounded": 2
+  },
+  "src/app/(dashboard)/(validation)/control-testing/page.tsx": {
+    "rounded": 2
+  },
+  "src/app/(dashboard)/(validation)/validation/attack-coverage/page.tsx": {
+    "rounded": 2
+  },
+  "src/app/(dashboard)/settings/asset-sources/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/settings/branch-status/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/settings/license-policy/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/settings/members/page.tsx": {
+    "rounded": 1
+  },
+  "src/app/(dashboard)/settings/scim/page.tsx": {
+    "rounded": 2
+  },
+  "src/components/dashboard-kit/loop-viz.tsx": {
+    "rounded": 1
+  },
+  "src/components/layout/tenant-gate.tsx": {
+    "shadow": 1
+  },
+  "src/config/settings-nav.ts": {
+    "sparkles": 1
+  },
+  "src/context/bootstrap-provider.tsx": {
+    "circle": 1
+  },
+  "src/features/access-control/components/create-role-sheet.tsx": {
+    "uppercase": 1
+  },
+  "src/features/access-control/components/edit-role-sheet.tsx": {
+    "uppercase": 1
+  },
+  "src/features/activity/components/activity-trigger.tsx": {
+    "circle": 1
+  },
+  "src/features/ai-triage/components/ai-consent-card.tsx": {
+    "sparkles": 1
+  },
+  "src/features/ai-triage/components/ai-triage-button.tsx": {
+    "gradient": 2,
+    "sparkles": 1
+  },
+  "src/features/asset-groups/components/create-group/create-group-dialog.tsx": {
+    "gradient": 1
+  },
+  "src/features/asset-groups/components/edit-group/add-assets-dialog.tsx": {
+    "gradient": 1,
+    "uppercase": 2
+  },
+  "src/features/asset-groups/components/edit-group/edit-group-dialog.tsx": {
+    "gradient": 1
+  },
+  "src/features/assets/components/asset-owners-tab.tsx": {
+    "circle": 1
+  },
+  "src/features/assets/components/asset-timeline.tsx": {
+    "uppercase": 1
+  },
+  "src/features/assets/components/attention/relationship-suggestions-queue.tsx": {
+    "sparkles": 1
+  },
+  "src/features/assets/components/inventory/inventory-views-menu.tsx": {
+    "sparkles": 1
+  },
+  "src/features/assets/components/overview/asset-categories-view.tsx": {
+    "rounded": 1
+  },
+  "src/features/assets/components/service-cells/more-chip.tsx": {
+    "uppercase": 1
+  },
+  "src/features/assets/components/sheet-sections.tsx": {
+    "rounded": 2
+  },
+  "src/features/attack-surface/components/easm-changes.tsx": {
+    "uppercase": 1
+  },
+  "src/features/attack-surface/components/easm-decide-panel.tsx": {
+    "rounded": 1
+  },
+  "src/features/attack-surface/components/easm-discovery.tsx": {
+    "circle": 1
+  },
+  "src/features/attack-surface/components/path-graph.tsx": {
+    "circle": 1
+  },
+  "src/features/auth/lib/password-policy.ts": {
+    "uppercase": 2
+  },
+  "src/features/capabilities/components/capability-card.tsx": {
+    "sparkles": 1
+  },
+  "src/features/capabilities/components/capability-detail-panel.tsx": {
+    "sparkles": 1
+  },
+  "src/features/capabilities/components/capability-table.tsx": {
+    "sparkles": 1
+  },
+  "src/features/closure-settings/components/closing-mode-section.tsx": {
+    "rounded": 1
+  },
+  "src/features/closure-settings/components/retest-settings-section.tsx": {
+    "rounded": 1
+  },
+  "src/features/credentials/components/leaked-secret-field.tsx": {
+    "rounded": 2
+  },
+  "src/features/cycles/components/charter-outcome.tsx": {
+    "rounded": 1
+  },
+  "src/features/dashboard/components/activity-item.tsx": {
+    "circle": 1
+  },
+  "src/features/emerging-threats/components/emerging-threat-detail.tsx": {
+    "rounded": 1
+  },
+  "src/features/findings/components/detail/evidence-tab.tsx": {
+    "gradient": 1
+  },
+  "src/features/findings/components/detail/related-tab.tsx": {
+    "circle": 3
+  },
+  "src/features/findings/components/detail/remediation-tab.tsx": {
+    "circle": 1,
+    "sparkles": 1
+  },
+  "src/features/findings/components/lifecycle/finding-lifecycle-settings.tsx": {
+    "rounded": 1
+  },
+  "src/features/findings/components/lifecycle/lifecycle-schemes.tsx": {
+    "rounded": 1
+  },
+  "src/features/findings/components/triage/triage-ai-card.tsx": {
+    "sparkles": 1
+  },
+  "src/features/findings/components/triage/triage-receipt-dialog.tsx": {
+    "uppercase": 1
+  },
+  "src/features/findings/components/verify-no-cve-list.tsx": {
+    "rounded": 1
+  },
+  "src/features/integrations/components/issue-type-mapping.tsx": {
+    "sparkles": 1
+  },
+  "src/features/mcp-oauth/components/connect-panel.tsx": {
+    "sparkles": 1
+  },
+  "src/features/organization/components/settings-load-state.tsx": {
+    "rounded": 2
+  },
+  "src/features/organization/lib/preset-icons.ts": {
+    "sparkles": 1
+  },
+  "src/features/pentest/components/campaign-detail-sheet.tsx": {
+    "shadow": 1
+  },
+  "src/features/pentest/components/campaign-team-groups.tsx": {
+    "circle": 2
+  },
+  "src/features/pentest/components/finding-detail-sheet.tsx": {
+    "circle": 2,
+    "gradient": 1
+  },
+  "src/features/pentest/components/finding-editor/finding-editor.tsx": {
+    "sparkles": 2
+  },
+  "src/features/pentest/components/finding-editor/finding-summary-card.tsx": {
+    "sparkles": 1
+  },
+  "src/features/pentest/components/list-filters.tsx": {
+    "rounded": 1
+  },
+  "src/features/pentest/components/steps-editor.tsx": {
+    "shadow": 1
+  },
+  "src/features/programs/components/program-choice.tsx": {
+    "rounded": 1
+  },
+  "src/features/remediation-hub/components/query-preview-panel.tsx": {
+    "uppercase": 1
+  },
+  "src/features/remediation-hub/components/suggestion-card.tsx": {
+    "sparkles": 1
+  },
+  "src/features/remediation-hub/components/suggestion-panel.tsx": {
+    "sparkles": 1
+  },
+  "src/features/repositories/components/repository-workspace.tsx": {
+    "gradient": 1,
+    "rounded": 3,
+    "uppercase": 1
+  },
+  "src/features/scan-profiles/components/scan-profiles-section.tsx": {
+    "sparkles": 1
+  },
+  "src/features/scan-workflows/components/node-inspector.tsx": {
+    "uppercase": 4
+  },
+  "src/features/scan-workflows/components/scanner-node.tsx": {
+    "rounded": 1,
+    "shadow": 1
+  },
+  "src/features/scan-workflows/components/template-update-card.tsx": {
+    "sparkles": 1
+  },
+  "src/features/scan-workflows/components/tool-selection-field.tsx": {
+    "uppercase": 1
+  },
+  "src/features/scan-workflows/components/workflow-form.tsx": {
+    "shadow": 1
+  },
+  "src/features/scan-zones/components/sensor-zones-section.tsx": {
+    "rounded": 1
+  },
+  "src/features/scans/components/liveness-hint.tsx": {
+    "sparkles": 1
+  },
+  "src/features/scans/components/new-scan/dynamic-target-controls.tsx": {
+    "sparkles": 1
+  },
+  "src/features/scans/components/new-scan/target-chips-field.tsx": {
+    "circle": 1
+  },
+  "src/features/scans/components/target-picker/paste-source.tsx": {
+    "sparkles": 1
+  },
+  "src/features/scope/components/scope-entries-table.tsx": {
+    "rounded": 1
+  },
+  "src/features/scope/components/scope-exclusions-table.tsx": {
+    "rounded": 1
+  },
+  "src/features/scope/components/scope-onboarding.tsx": {
+    "circle": 1
+  },
+  "src/features/sensors/components/sensor-detail-sheet.tsx": {
+    "uppercase": 1
+  },
+  "src/features/sensors/components/sensor-grant-suggestion-card.tsx": {
+    "sparkles": 2
+  },
+  "src/features/sensors/components/sensor-install-flow.tsx": {
+    "rounded": 1
+  },
+  "src/features/sensors/components/sensors-section.tsx": {
+    "motion": 1
+  },
+  "src/features/shared/components/ai-badge.tsx": {
+    "sparkles": 1
+  },
+  "src/features/shared/components/bulk-action-bar.tsx": {
+    "gradient": 1,
+    "rounded": 1,
+    "shadow": 1
+  },
+  "src/features/shared/components/data-table/data-table.tsx": {
+    "gradient": 2
+  },
+  "src/features/shared/components/kev-indicator-badge.tsx": {
+    "uppercase": 1
+  },
+  "src/features/shared/components/link-card.tsx": {
+    "rounded": 1
+  },
+  "src/features/shared/components/risk-score-badge.tsx": {
+    "uppercase": 1
+  },
+  "src/features/shared/components/route-error-card.tsx": {
+    "circle": 1
+  },
+  "src/features/shared/components/stats-card.tsx": {
+    "rounded": 1
+  },
+  "src/features/tenant/components/onboarding-bundle-picker.tsx": {
+    "sparkles": 1
+  },
+  "src/features/threat-model/components/scope-picker.tsx": {
+    "sparkles": 1
+  },
+  "src/features/ticket-mapping/components/field-mapper.tsx": {
+    "sparkles": 4
+  },
+  "src/features/ticket-mapping/components/mapping-list-view.tsx": {
+    "rounded": 1
+  },
+  "src/features/ticket-mapping/components/workflow-mapper.tsx": {
+    "uppercase": 1
+  },
+  "src/features/vulnerabilities/components/vulnerability-detail-sheet.tsx": {
+    "uppercase": 1
+  }
+}

@@ -1324,6 +1324,15 @@ ioc_matches.finding_id
 ioc_matches.telemetry_event_id
 iocs.source
 iocs.source_finding_id
+jira_change_reads.last_ignored_message_at
+jira_change_reads.last_message_at
+jira_change_reads.last_run_at
+jira_change_reads.last_success_at
+jira_change_reads.lease_token
+jira_change_reads.lease_until
+jira_change_reads.wait_until
+jira_own_moves.confirmed_at
+jira_own_moves.entry_id
 kev_catalog.cwes
 kev_catalog.due_date
 kev_catalog.known_ransomware_campaign_use
@@ -1792,6 +1801,8 @@ scanner_templates.version
 scans.archived_at
 scans.asset_group_id
 scans.asset_group_ids
+scans.asset_selection
+scans.asset_selection_empty_since
 scans.created_by
 scans.description
 scans.failed_runs
@@ -2274,6 +2285,7 @@ ticket_mapping_versions.published_by
 ticket_mapping_versions.snapshot
 ticket_route_sets.updated_by
 ticket_routes.integration_id
+ticketing_sync_settings.updated_by
 tool_categories.color
 tool_categories.created_by
 tool_categories.description
