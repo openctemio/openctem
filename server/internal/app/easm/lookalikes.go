@@ -310,7 +310,7 @@ func (s *LookalikeService) checkWatch(ctx context.Context, tenantID shared.ID, w
 		if err := ctx.Err(); err != nil {
 			break
 		}
-		o, err := s.observe(ctx, tenantID, c.Domain)
+		o, err := s.observe(ctx, tenantID, c)
 		if easmdns.IsWaiting(err) {
 			s.log.Warn("lookalike checks wait; the candidates that are left stay due", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 			break
@@ -358,7 +358,8 @@ func (s *LookalikeService) checkWatch(ctx context.Context, tenantID shared.ID, w
 // observe reads what DNS says about the candidate: NS (exists?), then A and
 // MX. A collection that failed or was cut decides nothing. The error is an
 // easmdns.WaitingError when nothing can be collected now.
-func (s *LookalikeService) observe(ctx context.Context, tenantID shared.ID, domain string) (lookalike.Observation, error) {
+func (s *LookalikeService) observe(ctx context.Context, tenantID shared.ID, c lookalike.CandidateRecord) (lookalike.Observation, error) {
+	domain := c.Domain
 	unknown := lookalike.Observation{Unknown: true}
 	out, err := s.dns.Collect(ctx, tenantID, dnsposture.Input{Domain: domain, Sets: []dnsposture.Set{dnsposture.SetPresence}})
 	if err != nil {
@@ -385,12 +386,25 @@ func (s *LookalikeService) observe(ctx context.Context, tenantID shared.ID, doma
 			o.NS = append(o.NS, r.Value)
 		}
 	}
-	has := func(t dnsprobe.Type) bool {
-		a, err := dns.Query(ctx, domain, t)
-		return err == nil && a.RCode == dnsprobe.RCodeSuccess && a.Has(t)
+	// has reports whether there is a record of one of the types. A question
+	// that failed is not "no record": what was known before stays. It does not
+	// make the whole candidate unknown, or a zone that fails for one type
+	// would never be reported.
+	has := func(before bool, types ...dnsprobe.Type) bool {
+		failed := false
+		for _, t := range types {
+			a, err := dns.Query(ctx, domain, t)
+			switch {
+			case err != nil || (a.RCode != dnsprobe.RCodeSuccess && a.RCode != dnsprobe.RCodeNXDomain):
+				failed = true
+			case a.Has(t):
+				return true
+			}
+		}
+		return failed && before
 	}
-	o.HasA = has(dnsprobe.TypeA) || has(dnsprobe.TypeAAAA)
-	o.HasMX = has(dnsprobe.TypeMX)
+	o.HasA = has(c.HasA, dnsprobe.TypeA, dnsprobe.TypeAAAA)
+	o.HasMX = has(c.HasMX, dnsprobe.TypeMX)
 	return o, nil
 }
 
