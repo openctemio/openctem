@@ -154,7 +154,7 @@ func (m *Masker) MaskText(text string) string {
 	}
 	// 2. Private key blocks are large; claim them before a URL inside one.
 	for _, sp := range secrets {
-		if sp.Kind == "private_key" {
+		if sp.Kind == kindPrivateKey {
 			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, text[sp.Start:sp.End]) })
 		}
 	}
@@ -171,7 +171,7 @@ func (m *Masker) MaskText(text string) string {
 	// 4. The other secrets.
 	sort.SliceStable(secrets, func(i, j int) bool { return secrets[i].Start < secrets[j].Start })
 	for _, sp := range secrets {
-		if sp.Kind != "private_key" && s.free(sp.Start, sp.End) {
+		if sp.Kind != kindPrivateKey && s.free(sp.Start, sp.End) {
 			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, text[sp.Start:sp.End]) })
 		}
 	}

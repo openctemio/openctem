@@ -13,6 +13,9 @@ import (
 // Secrets sent to a model under the organization's control (RealSecrets) and
 // taken out of its answer again (docs/specs/ai-masking-per-connection.md).
 
+// kindPrivateKey is the redactor's name for a private key block.
+const kindPrivateKey = "private_key"
+
 // minLooseSecret is the length from which a secret is removed wherever it
 // stands; a shorter one only as a word of its own.
 const minLooseSecret = 6
@@ -22,7 +25,7 @@ const minLooseSecret = 6
 func secretParts(kind, value string) []string {
 	parts := []string{value}
 	switch {
-	case kind == "private_key":
+	case kind == kindPrivateKey:
 		for _, line := range strings.Split(value, "\n") {
 			if line = strings.TrimSpace(line); len(line) >= 16 && !strings.HasPrefix(line, "-----") {
 				parts = append(parts, line)
@@ -52,7 +55,7 @@ func secretParts(kind, value string) []string {
 }
 
 // removeSecrets replaces every sent secret in text, longest first, and what
-// the shared redactor recognises on top. Without sent secrets text is
+// the shared redactor recognizes on top. Without sent secrets text is
 // returned as it is.
 func removeSecrets(text string, sent []string) string {
 	if len(sent) == 0 || text == "" {
