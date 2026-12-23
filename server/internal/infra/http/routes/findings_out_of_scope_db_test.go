@@ -13,11 +13,15 @@ import (
 	"strings"
 	"testing"
 
+	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 func TestFindingsListLeavesOutOfScopeOut(t *testing.T) {
 	h := newGroupScopeHarness(t)
+	h.findings.SetAssetService(assetapp.NewAssetService(postgres.NewAssetRepository(&postgres.DB{DB: h.db}), logger.NewNop()))
 	tid := h.tenant.String()
 	ins := func(tenant, asset string) string {
 		id := shared.NewID().String()
@@ -147,6 +151,44 @@ func TestFindingsListLeavesOutOfScopeOut(t *testing.T) {
 	if got, _, _ := h.listIDs(t, member, "tool_name=oos-tool"); len(got) != 2 {
 		t.Errorf("back in scope: %v, want both", got)
 	}
+}
+
+// The count per reason is a second read of the list's findings. It counts what
+// the reader may open and nothing else: not a finding of an asset outside their
+// data scope, and not one of a pentest campaign they are not on.
+func TestOutOfScopeReasonsCountOnlyWhatTheReaderMaySee(t *testing.T) {
+	h := newGroupScopeHarness(t)
+	tid := h.tenant.String()
+	archived, retired := shared.NewID().String(), shared.NewID().String()
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, out_of_scope_kind, out_of_scope_since) VALUES
+		($1, $3, 'reasons-a.example.com', 'host', 'archived', now()), ($2, $3, 'reasons-b.example.com', 'host', 'retired', now())`, archived, retired, tid)
+	h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id) VALUES ($1, $2, $3)`, h.memberA.String(), tid, archived)
+	ins := func(asset, source string, campaign any) {
+		h.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, pentest_campaign_id)
+			VALUES ($1::uuid, $2, $3, $4, 'oos-reasons', 'm', 'high', $1::text, 'confirmed', $5)`, shared.NewID().String(), tid, asset, source, campaign)
+	}
+	ins(archived, "va", nil)
+	ins(archived, "pentest", h.camp.String())
+	ins(retired, "va", nil)
+
+	member, owner := flCaller{"memberA", h.memberA, false}, flCaller{"owner", h.owner, true}
+	check := func(when string, who flCaller, total int64, want string) {
+		t.Helper()
+		_, got, body := h.listIDs(t, who, "tool_name=oos-reasons&out_of_scope=only")
+		var out struct {
+			Reasons map[string]int64 `json:"out_of_scope_reasons"`
+		}
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatal(err)
+		}
+		if reasons := fmt.Sprint(out.Reasons); got != total || reasons != want {
+			t.Errorf("%s, %s: list %d, by reason %s; want %d, %s", who.name, when, got, reasons, total, want)
+		}
+	}
+	check("limited data scope, not on the campaign", member, 1, `map[archived:1]`)
+	check("sees everything", owner, 3, `map[archived:2 retired:1]`)
+	h.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, tid, h.camp.String(), h.memberA.String())
+	check("limited data scope, on the campaign", member, 2, `map[archived:2]`)
 }
 
 // Fixed counts fixes: a finding closed because its asset left the scope is in

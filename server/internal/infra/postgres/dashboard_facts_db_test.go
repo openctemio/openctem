@@ -524,9 +524,15 @@ func TestDashboardFacts_OutOfScope_DB(t *testing.T) {
 	}
 	refresh()
 	check("in scope", 3, 0, 0, 2)
-	mustExec(t, db, `UPDATE assets SET out_of_scope_kind = 'do_not_scan', out_of_scope_since = now() WHERE id = $1`, asset.String())
-	refresh()
-	check("out of scope", 1, 2, 1, 1)
+	hide := func(kind string) {
+		t.Helper()
+		mustExec(t, db, `UPDATE assets SET out_of_scope_kind = $2, out_of_scope_since = now() WHERE id = $1`, asset.String(), kind)
+		refresh()
+	}
+	hide("do_not_scan")
+	check("only not scanned", 3, 0, 0, 2)
+	hide("retired")
+	check("retired", 1, 2, 1, 1)
 	var netOpen int64
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(sum(net_open_delta), 0) FROM dash_asset_day WHERE tenant_id = $1`, tenant.String()).Scan(&netOpen); err != nil || netOpen != 1 {
 		t.Errorf("open trend ends at %d (%v), want 1: an obsolete finding leaves it, a hidden one is not in it", netOpen, err)

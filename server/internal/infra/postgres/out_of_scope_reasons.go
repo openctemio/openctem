@@ -43,7 +43,7 @@ func (r *AssetRepository) CountOutOfScopeReasons(ctx context.Context, q asset.Wh
 	}
 	defer func() { _ = tx.Rollback() }()
 	out, err := scanOutOfScopeReasons(ctx, tx,
-		"SELECT a.out_of_scope_kind, COUNT(*) FROM assets a WHERE "+where+" AND out_of_scope_hides(a.out_of_scope_kind) GROUP BY 1", args)
+		"SELECT COALESCE(a.out_of_scope_kind, ''), COUNT(*) FROM assets a WHERE "+where+" AND out_of_scope_hides(a.out_of_scope_kind) GROUP BY 1", args)
 	if err != nil {
 		return nil, assetTimeout(ctx, err)
 	}
@@ -54,7 +54,7 @@ func (r *AssetRepository) CountOutOfScopeReasons(ctx context.Context, q asset.Wh
 // asset_id of each item, with the tenant as $1. They are counted per asset
 // first, so each asset is read once.
 func itemReasonsSQL(items string) string {
-	return "SELECT a.out_of_scope_kind, SUM(i.n) FROM (SELECT asset_id, COUNT(*) AS n FROM (" + items + ") x GROUP BY asset_id) i " +
+	return "SELECT COALESCE(a.out_of_scope_kind, ''), SUM(i.n) FROM (SELECT asset_id, COUNT(*) AS n FROM (" + items + ") x GROUP BY asset_id) i " +
 		"JOIN assets a ON a.id = i.asset_id AND a.tenant_id = $1 WHERE out_of_scope_hides(a.out_of_scope_kind) GROUP BY 1"
 }
 

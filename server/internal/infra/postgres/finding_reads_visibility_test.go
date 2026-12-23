@@ -376,6 +376,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.CountDuplicatesOfWhere":                 "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountFacetsWhere":                       "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountOpenByAssetID":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.CountOutOfScopeReasons":                 "rule: compiled findings registry (data scope and MemberVisibility); the service compiles the list's own filter for the caller",
 	"FindingRepository.CountWhere":                             "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountWindow":                            "follow-up: scheduled report count, scope applied, pentest rule not",
 	"FindingRepository.CoverageCandidateAssets":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
