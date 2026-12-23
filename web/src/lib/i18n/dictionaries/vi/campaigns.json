@@ -83,6 +83,6 @@
   "campaigns.window.none": "Chưa đặt ngày",
   "campaigns.window.range": "{start} đến {end}",
   "campaigns.window.reversed": "(kiểm tra ngày)",
-  "campaigns.window.reversedTitle": "Ngày kết thúc trước ngày bắt đầu",
+  "campaigns.window.reversedTitle": "Kết thúc trước khi bắt đầu",
   "campaigns.window.starts": "Bắt đầu {date}"
 }

@@ -83,6 +83,6 @@
   "campaigns.window.none": "No dates set",
   "campaigns.window.range": "{start} to {end}",
   "campaigns.window.reversed": "(check dates)",
-  "campaigns.window.reversedTitle": "The end date is before the start date",
+  "campaigns.window.reversedTitle": "Ends before it starts",
   "campaigns.window.starts": "Starts {date}"
 }

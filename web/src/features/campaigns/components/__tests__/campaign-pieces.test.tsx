@@ -110,7 +110,7 @@ describe('CampaignWindow', () => {
     expect(el).toHaveAttribute('data-reversed')
     expect(el.textContent).toMatch(/\(check dates\)/)
     expect(el.textContent!.length).toBeLessThan(40)
-    expect(el).toHaveAttribute('title', 'The end date is before the start date')
+    expect(el).toHaveAttribute('title', 'Ends before it starts')
   })
 
   it('reads a Fix due date as "Due" and a Test end as "Ends"', () => {
