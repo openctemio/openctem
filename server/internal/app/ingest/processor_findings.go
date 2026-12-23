@@ -472,10 +472,20 @@ func (p *FindingProcessor) processBatch(
 	// occurrence among twin snippets cannot be trusted takes a key of its
 	// own, so it never lands on (and is never hidden by) a stored copy's
 	// decision (sast_twin_guard.go).
-	if n := guardSASTTwinsOf(ctx, p, tenantID, twinGuardCoverage(report), candidates,
+	n, err := guardSASTTwinsOf(ctx, p, tenantID, twinGuardCoverage(report), candidates,
 		func(fm *findingMeta) (shared.ID, *ctis.Finding, *vulnerability.IdentityKey) {
 			return fm.assetID, &fm.finding, fm.identity
-		}, setIdentity); n > 0 {
+		}, setIdentity)
+	if err != nil {
+		// With the keys as they are a new copy could take a decided one's.
+		// Nothing of the findings is stored and the report runs again,
+		// whatever the error is: after the last attempt it has failed.
+		if output.retryErr == nil {
+			output.retryErr = err
+		}
+		return fmt.Errorf("tell copies of the same code apart: %w", err)
+	}
+	if n > 0 {
 		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
 	}
 
