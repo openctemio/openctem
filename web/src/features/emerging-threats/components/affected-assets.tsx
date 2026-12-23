@@ -402,6 +402,8 @@ export function AffectedAssets({
           // Nothing to search, filter or arrange: no toolbar row with a lone
           // Display button above the hosts.
           showToolbar={false}
+          // Two lines in most cells: the row height other two-line tables use.
+          density="comfortable"
           pageSize={50}
           pageSizeOptions={PAGE_SIZES}
           // A phone shows no group rows (each was a row of its own above
