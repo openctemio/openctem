@@ -491,6 +491,13 @@ func registerIntegrationRoutes(
 			r.PUT("/{id}/ticket-create-policy", ticketMapping.PutCreatePolicy, manage)
 			r.POST("/{id}/ticket-create-policy/preview", ticketMapping.PreviewCreatePolicy, manage)
 		}
+		// Whether findings follow their tickets on this connection, and how
+		// changes arrive from Jira. Turning it on lets ticket moves change
+		// findings, so saving needs a recent sign-in.
+		if ticketMapping.HasTicketSync() {
+			r.GET("/{id}/ticket-sync", ticketMapping.GetTicketSync, middleware.Require(permission.IntegrationsManage))
+			r.PUT("/{id}/ticket-sync", ticketMapping.PutTicketSync, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+		}
 	}, tenantMiddlewares...)
 }
 
