@@ -67,13 +67,13 @@ func seedClaimHistory(ctx context.Context, t testing.TB, db *sql.DB, tenant, sen
 // TestBoundedClaimScale measures the organization claim, the shared claim and
 // the doorbell at each number of pending commands in CLAIM_SCALE_BENCH (a
 // rising comma list), with four other organizations as deep as the first. A
-// measurement, skipped unless the variable is set. With auto_explain in the
+// measurement; without the variable it runs once at a small size. With auto_explain in the
 // server's libraries, CLAIM_SCALE_EXPLAIN=1 also logs every plan to the server
 // log.
 func TestBoundedClaimScale(t *testing.T) {
 	sizes := os.Getenv("CLAIM_SCALE_BENCH")
 	if sizes == "" {
-		t.Skip("set CLAIM_SCALE_BENCH=1000,10000,100000 to measure the claim queries")
+		sizes = "1000" // a small run that checks the measurement itself; the variable sets the real sizes
 	}
 	db := testdb.PrivateDatabase(t, "claim_scale", "../../../migrations")
 	db.SetMaxOpenConns(1)
@@ -185,12 +185,12 @@ func TestBoundedClaimScale(t *testing.T) {
 // TestBoundedClaimReach measures how many doorbell checks it takes, and how
 // long they run, until a runnable command behind CLAIM_REACH_BENCH blocked
 // ones is reported, with those spread over 1, 20 and 200 streams, for
-// commands with 25 targets and for each reason they wait. A measurement,
-// skipped unless the variable is set.
+// commands with 25 targets and for each reason they wait. A measurement;
+// without the variable it runs once at a small size.
 func TestBoundedClaimReach(t *testing.T) {
 	depth, _ := strconv.Atoi(os.Getenv("CLAIM_REACH_BENCH"))
 	if depth <= 0 {
-		t.Skip("set CLAIM_REACH_BENCH=100000 to measure the reach of the sweep")
+		depth = 2000 // a small run that checks the measurement itself; the variable sets the real depth
 	}
 	db := testdb.PrivateDatabase(t, "claim_reach", "../../../migrations")
 	ctx := context.Background()
@@ -272,7 +272,7 @@ func TestBoundedClaimReach(t *testing.T) {
 func TestSharedClaimReach(t *testing.T) {
 	depth, _ := strconv.Atoi(os.Getenv("CLAIM_REACH_BENCH"))
 	if depth <= 0 {
-		t.Skip("set CLAIM_REACH_BENCH=100000 to measure the reach of the sweep")
+		depth = 2000 // a small run that checks the measurement itself; the variable sets the real depth
 	}
 	db := testdb.PrivateDatabase(t, "shared_reach", "../../../migrations")
 	ctx := context.Background()
