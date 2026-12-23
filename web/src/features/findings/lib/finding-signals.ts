@@ -193,9 +193,13 @@ export function riskSignals(f: SignalInput, t: TFn = defaultT): RiskSignal[] {
       label:
         reach === 1
           ? t('findings.signals.reachableFromOne', 'Reachable from 1 way in')
-          : t('findings.signals.reachableFromMany', 'Reachable from {count} ways in', {
-              count: reach,
-            }),
+          : t(
+              'findings.signals.reachableFromMany',
+              'Reachable from {count, plural, one {# way in} other {# ways in}}',
+              {
+                count: reach,
+              }
+            ),
       effect: 'raises',
     })
   } else if (f.isReachable) {

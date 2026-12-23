@@ -2405,7 +2405,7 @@
   "findings.signals.reachabilityUnknown": "Reachability unknown",
   "findings.signals.reachabilityUnknownDetail": "No exposure, attack-path or call-path data for this asset yet",
   "findings.signals.reachable": "Reachable",
-  "findings.signals.reachableFromMany": "Reachable from {count} ways in",
+  "findings.signals.reachableFromMany": "Reachable from {count, plural, one {# way in} other {# ways in}}",
   "findings.signals.reachableFromOne": "Reachable from 1 way in",
   "findings.signals.restrictedAsset": "Restricted asset",
   "findings.signals.weaponized": "Weaponized exploit",
