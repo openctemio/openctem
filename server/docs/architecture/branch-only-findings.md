@@ -69,7 +69,7 @@ present again without a regression flag.
 
 | Surface | How |
 |---|---|
-| Findings list, stats, groups, export, related CVEs (`GET /findings…`) | `vulnerability.WithBranchOnlyDefault` adds `branch_only = false` unless the request filters on `branch_only`, a branch (`branch_id`, `open_on_branch_id`, `fixed_on_branch_id`), a scan (`scan_id`) or ids (`id`). `branch_only=true` lists them. |
+| Findings list, stats, groups, export, related CVEs (`GET /findings…`) | `vulnerability.WithFindingDefaults` adds `branch_only = false` unless the request filters on `branch_only`, a branch (`branch_id`, `open_on_branch_id`, `fixed_on_branch_id`), a scan (`scan_id`) or ids (`id`). `branch_only=true` lists them. |
 | SLA warning and breach escalation | `AND NOT f.branch_only` in both controller queries |
 | Notifications and ticket rules on new findings | the created callback skips them (`FindingProcessor.withoutBranchOnly`); a promoted finding runs it then |
 | Regression follow-up (fresh SLA, ticket comment, notification) | skipped for branch-only findings |

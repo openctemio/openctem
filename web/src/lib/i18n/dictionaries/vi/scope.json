@@ -90,6 +90,8 @@
   "scope.bulk.unsent": "{count} chưa gửi",
   "scope.businessServices.loadError": "các dịch vụ nghiệp vụ",
   "scope.businessUnits.loadError": "các đơn vị kinh doanh",
+  "scope.change.applying": "Đang áp dụng thay đổi phạm vi",
+  "scope.change.failing": "Chưa áp dụng được thay đổi phạm vi, đang thử lại",
   "scope.check.allowed": "Được phép",
   "scope.check.checking": "Đang kiểm tra…",
   "scope.check.column": "Phạm vi",

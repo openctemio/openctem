@@ -1,6 +1,7 @@
 import path from 'path'
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Asset vocabulary and the phone card (research/271).
@@ -142,7 +143,7 @@ test.describe('phone card @phone', { tag: ['@assets'] }, () => {
     expect(hits).toEqual([true, true])
 
     const listed = page.waitForResponse(
-      (r) => /\/api\/v1\/findings\?/.test(r.url()) && r.url().includes(assetId!) && r.ok(),
+      (r) => isFindingsList(r.url()) && r.url().includes(assetId!) && r.ok(),
       { timeout: 45_000 }
     )
     await link.click()

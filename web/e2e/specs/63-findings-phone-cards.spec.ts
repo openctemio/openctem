@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { openFindingsPhoneSelect } from '../helpers/table'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * The findings list on a phone: each card reads priority and row menu, title,
@@ -17,39 +18,36 @@ import { openFindingsPhoneSelect } from '../helpers/table'
 const TOTAL = 60
 
 async function sixtyFindings(page: Page) {
-  await page.route(
-    (url) => url.pathname === '/api/v1/findings',
-    async (route) => {
-      if (route.request().method() !== 'GET') return route.continue()
-      const perPage = Number(new URL(route.request().url()).searchParams.get('per_page')) || 25
-      const response = await route.fetch()
-      const json = (await response.json()) as Record<string, unknown>
-      const real = (json.data ?? []) as Record<string, unknown>[]
-      if (real.length === 0) return route.fulfill({ response, json })
-      const deadline = new Date(Date.now() + 5 * 86_400_000).toISOString()
-      const size = Math.min(perPage, TOTAL)
-      const data = Array.from({ length: size }, (_, i) => ({
-        ...real[i % real.length],
-        id: `${String(real[i % real.length].id)}-card-${i}`,
-        title: `Card finding ${String(i + 1).padStart(2, '0')}`,
-        rule_id: `e2e-card-${i + 1}`,
-        cve_id: undefined,
-        sla_status: 'warning',
-        sla_deadline: deadline,
-      }))
-      await route.fulfill({
-        response,
-        json: {
-          ...json,
-          data,
-          total: TOTAL,
-          per_page: perPage,
-          page: 1,
-          total_pages: Math.ceil(TOTAL / perPage),
-        },
-      })
-    }
-  )
+  await page.route(isFindingsList, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const perPage = Number(new URL(route.request().url()).searchParams.get('per_page')) || 25
+    const response = await route.fetch()
+    const json = (await response.json()) as Record<string, unknown>
+    const real = (json.data ?? []) as Record<string, unknown>[]
+    if (real.length === 0) return route.fulfill({ response, json })
+    const deadline = new Date(Date.now() + 5 * 86_400_000).toISOString()
+    const size = Math.min(perPage, TOTAL)
+    const data = Array.from({ length: size }, (_, i) => ({
+      ...real[i % real.length],
+      id: `${String(real[i % real.length].id)}-card-${i}`,
+      title: `Card finding ${String(i + 1).padStart(2, '0')}`,
+      rule_id: `e2e-card-${i + 1}`,
+      cve_id: undefined,
+      sla_status: 'warning',
+      sla_deadline: deadline,
+    }))
+    await route.fulfill({
+      response,
+      json: {
+        ...json,
+        data,
+        total: TOTAL,
+        per_page: perPage,
+        page: 1,
+        total_pages: Math.ceil(TOTAL / perPage),
+      },
+    })
+  })
 }
 
 const sideways = (page: Page) =>
