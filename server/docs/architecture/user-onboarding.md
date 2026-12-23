@@ -293,7 +293,7 @@ and applies only while the claim is verified and unambiguous: a lapsed claim
 | Setting | Effect |
 |---------|--------|
 | `join_policy` `off` / `approval` / `auto` | Whether a verified holder of an address on the domain may ask to join (`approval`) or joins at once (`auto`); with `accounts: domain` this is what admits a public sign-up (`domain_account`) |
-| `join_role` `viewer` / `member` | Role of people who join by domain; never an administrator |
+| `join_role` `viewer` / `fixer` / `member` | Role of people who join by domain; never an administrator |
 | `discoverable` | Show the organization to verified holders of the domain during onboarding |
 | `sso_required` | Refuse password and social sign-up for addresses on the domain (403 `SSO_REQUIRED`, nothing written); they come in through the organization's SSO. Needs a working SSO connection |
 | `block_new_workspaces` | Accounts on the domain cannot create organizations (create-first-team, `POST /tenants`) |

@@ -18,6 +18,7 @@
     - get_exposure_chains
   jobs:
     - CertMonitorController
+    - DomainExpiryController
     - EASMDNSController
     - EASMLookalikeController
     - PageMonitorController

@@ -528,7 +528,7 @@ label, up to 25 named items, the highest severity. It goes out as
 their severity filter applies.
 
 Payload metadata: `channel` `easm`, `exposure_id`, `event_type`, `severity`,
-`source` (`cert_transparency`, `easm_dns`), `attribution` (state or label),
+`source` (`cert_transparency`, `easm_dns`, `domain_registration`), `attribution` (state or label),
 `reason` (`new`/`reopened`/`reappeared`), `asset_id`/`asset_name`, `fingerprint`.
 
 **Tenant isolation.** The alerter loads exposures with the tenant id in the
@@ -1051,13 +1051,19 @@ organization's switch is off the capability is paused with readiness reason
 `feature_off` and nothing is dispatched; see
 [asset-coverage.md](asset-coverage.md).
 
+## 4p2. Domain registration expiry (built)
+
+An hourly check raises `domain_expiring` and `domain_expired` from the registration
+data that `lookup.rdap` jobs stored on the domain assets:
+[easm-domain-expiry.md](easm-domain-expiry.md).
+
 ## 4i. Typed changes and the weekly digest (built)
 
 Design: [RFC-080](../rfcs/RFC-080-attack-surface-changes-and-digest.md).
 `GET /api/v1/easm/changes` (`assets:read`, data-scoped) reads asset state
 history, the change timeline and exposure events and gives each change one of
-thirteen kinds: `host_added`, `host_removed`, `port_opened`, `port_closed`,
-`cert_changed`, `cert_expiring`, `dns_changed`, `dns_dangling`,
+fourteen kinds: `host_added`, `host_removed`, `port_opened`, `port_closed`,
+`cert_changed`, `cert_expiring`, `domain_expiring`, `dns_changed`, `dns_dangling`,
 `tech_changed`, `exposure_new`, and the web kinds `web_sensitive_new`,
 `web_auth_lost`, `web_param_added_sensitive` (`pkg/domain/easmchange/change.go`). Window at most 31 days (default 7), counts
 per kind, keyset pages. Only inventory assets on the surface (surface type or

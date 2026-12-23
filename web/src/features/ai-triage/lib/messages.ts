@@ -5,6 +5,8 @@
  * (`error_code`), a refused request an error code (`AI_DISABLED`, ...), and
  * a reason in the config. Each maps to one translated message here.
  */
+import { toDisplayText } from '@/lib/untrusted-text'
+
 type T = (key: string, fallback: string, vars?: Record<string, string | number>) => string
 
 /** Failure codes of a failed triage and their English text. */
@@ -32,12 +34,23 @@ const FAILURES: Record<string, string> = {
   ai_use_case_off: 'The triage use case was turned off for this organization.',
   nothing_to_send:
     'Nothing in this finding may be sent to AI under the triage use case’s data setting.',
+  answer_cut:
+    'The AI’s answer was cut off before it was complete, so nothing was kept. Try again, or use another model.',
+  model_not_available:
+    'The AI provider does not have the model {model}, or the key may not use it. An owner or administrator chooses another one in Settings > AI.',
+  platform_model_not_available:
+    'The AI provider does not have the model {model}, or the key may not use it. A platform administrator chooses another one in the console.',
 }
 
-/** The translated message of a failure code (unknown codes read as generic). */
-export function triageFailureMessage(t: T, code: string | undefined): string {
+/**
+ * The translated message of a failure code (unknown codes read as generic);
+ * `model` is the model that was asked.
+ */
+export function triageFailureMessage(t: T, code: string | undefined, model?: string): string {
   const key = code && code in FAILURES ? code : 'internal_error'
-  return t(`findings.aiTriage.failure.${key}`, FAILURES[key])
+  return t(`findings.aiTriage.failure.${key}`, FAILURES[key], {
+    model: toDisplayText(model ?? '', 128) || '?',
+  })
 }
 
 /** Request error codes the API answers when AI triage cannot start. */

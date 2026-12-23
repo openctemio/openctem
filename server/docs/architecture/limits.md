@@ -205,7 +205,7 @@ so every path that adds a row passes it, whatever the caller:
 | `TenantRepository.CreateMembership`, `AcceptInvitationTx` | `seats` | invitation accept (both endpoints), SSO and federated JIT, SCIM create, administrator-created users, direct adds |
 | `TenantRepository.CreateInvitation` | `invites_per_day`, `open_invitations` | invitation create |
 | `AssetRepository.Create` | `assets` | asset create, discovery that creates one asset |
-| `AssetRepository.UpsertBatch` | `assets` (only the batch's assets that do not exist yet) | ingest: a batch over the limit is refused **whole** with the limit error, never dropped silently; re-ingesting existing assets is never refused |
+| `AssetRepository.UpsertBatch` | `assets` (only the batch's assets that do not exist yet) | ingest: the existing assets of a batch are always updated; new ones are stored in report order up to the room left, the rest is refused with its findings (`over_limit`). Such a report never counts as complete, so it closes nothing and marks nothing as gone. A limit that cannot be read stops the batch and the report is retried |
 | `SensorRepository.Create` | `sensors` (not platform sensors) | sensor create, bootstrap registration |
 | `SensorPairingRepository.Approve` (new sensor, not a re-pair) | `sensors` | sensor pairing |
 | `APIKeyRepository.Create` | `api_keys` | API key create |

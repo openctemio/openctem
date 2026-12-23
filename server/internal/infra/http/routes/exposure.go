@@ -358,7 +358,9 @@ func registerVulnerabilityRoutes(
 
 		// Write operations
 		r.POST("/", h.CreateFinding, middleware.Require(permission.FindingsWrite))
-		r.PATCH("/{id}/status", h.UpdateFindingStatus, middleware.Require(permission.FindingsStatus), requireStepUpWhenClosingOne(), handler.FindingIfMatch)
+		// findings:fix_apply alone starts and claims the caller's own fixes;
+		// the transition engine refuses every other move.
+		r.PATCH("/{id}/status", h.UpdateFindingStatus, middleware.RequireAny(permission.FindingsStatus, permission.FindingsFixApply), requireStepUpWhenClosingOne(), handler.FindingIfMatch)
 		r.POST("/{id}/reopen", h.ReopenAutoClosedNotFixed, middleware.Require(permission.FindingsStatus))
 		// The transition engine: the caller's allowed moves of one finding,
 		// and a bulk dry run. Reading them needs only findings:read; each
@@ -510,7 +512,7 @@ func registerVulnerabilityRoutes(
 	// Finding approval routes - tenant from JWT token
 	router.Group("/api/v1/findings/{id}/approvals", func(r Router) {
 		r.GET("/", h.ListFindingApprovals, middleware.Require(permission.FindingsRead))
-		r.POST("/", h.RequestApproval, middleware.Require(permission.FindingsWrite))
+		r.POST("/", h.RequestApproval, middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
 		// How a false positive on this finding is decided now (the request
 		// dialog says when no second person is needed).
 		r.GET("/policy", h.GetFalsePositivePolicy, middleware.Require(permission.FindingsRead))
@@ -530,8 +532,8 @@ func registerVulnerabilityRoutes(
 		r.GET("/", h.ListApprovals, middleware.Require(permission.FindingsRead))
 		r.POST("/{id}/approve", h.ApproveApproval, middleware.Require(permission.FindingsApprove), requireStepUpSensitive())
 		r.POST("/{id}/reject", h.RejectApproval, middleware.Require(permission.FindingsApprove))
-		r.POST("/{id}/cancel", h.CancelApproval, middleware.Require(permission.FindingsWrite))
-		r.POST("/{id}/remind", h.RemindApprovals, middleware.Require(permission.FindingsWrite))
+		r.POST("/{id}/cancel", h.CancelApproval, middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
+		r.POST("/{id}/remind", h.RemindApprovals, middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
 		// The sole member's own approval: findings:approve, and the service
 		// checks owner, sole active person, fresh authenticator code, reason.
 		r.POST("/{id}/self-approve", h.SelfApproveApproval, middleware.Require(permission.FindingsApprove))

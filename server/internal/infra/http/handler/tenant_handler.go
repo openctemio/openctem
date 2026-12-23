@@ -417,7 +417,7 @@ type UpdateTenantRequest struct {
 
 // UpdateMemberRoleRequest represents the request to update a member's role.
 type UpdateMemberRoleRequest struct {
-	Role string `json:"role" validate:"required,oneof=admin member viewer"`
+	Role string `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
 }
 
 // CreateInvitationRequest represents the request to create an invitation.

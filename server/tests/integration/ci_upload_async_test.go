@@ -20,6 +20,7 @@ import (
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -261,7 +262,7 @@ func ctisImporterFixtures(t *testing.T, module string) string {
 	t.Helper()
 	out, err := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Dir}}", module).Output()
 	if err != nil {
-		t.Skipf("ctis module dir: %v", err)
+		testneed.Skipf(t, "ctis module dir: %v", err)
 	}
 	return filepath.Join(strings.TrimSpace(string(out)), "testdata", "importers")
 }

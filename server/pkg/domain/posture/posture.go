@@ -134,14 +134,14 @@ func EffectiveCriticality(criticality string, crownJewel bool) string {
 // not part of the external surface).
 func ExposureCategory(eventType string) (Category, bool) {
 	switch eventType {
-	case "dangling_cname", "dangling_ns", "subdomain_takeover":
+	case "dangling_cname", "dangling_ns", "subdomain_takeover", "domain_expired":
 		return CatHijackable, true
 	case "port_open", "service_detected", "risky_service_exposed", "api_exposed", "web_interface_exposed", "mcp_server_exposed":
 		return CatExposedServices, true
 	case "bucket_public":
 		return CatCloudStorage, true
 	case "ssl_issue", "certificate_expiring", "certificate_expired", "email_security_weak",
-		"header_missing", "misconfiguration", "repo_public":
+		"header_missing", "misconfiguration", "repo_public", "domain_expiring":
 		return CatMisconfiguration, true
 	case "credential_leaked", "lookalike_domain", "sensitive_data_exposed", "mail_server_blocklisted":
 		return CatSuspicious, true
@@ -154,10 +154,10 @@ func ExposureCategory(eventType string) (Category, bool) {
 func ExposureTypes() map[Category][]string {
 	out := map[Category][]string{}
 	for _, t := range []string{
-		"dangling_cname", "dangling_ns", "subdomain_takeover",
+		"dangling_cname", "dangling_ns", "subdomain_takeover", "domain_expired",
 		"port_open", "service_detected", "risky_service_exposed", "api_exposed", "web_interface_exposed", "mcp_server_exposed",
 		"bucket_public",
-		"ssl_issue", "certificate_expiring", "certificate_expired", "email_security_weak", "header_missing", "misconfiguration", "repo_public",
+		"ssl_issue", "certificate_expiring", "certificate_expired", "email_security_weak", "header_missing", "misconfiguration", "repo_public", "domain_expiring",
 		"credential_leaked", "lookalike_domain", "sensitive_data_exposed", "mail_server_blocklisted",
 	} {
 		c, _ := ExposureCategory(t)

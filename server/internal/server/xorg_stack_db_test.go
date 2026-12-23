@@ -153,7 +153,7 @@ func xoUnavailable(t *testing.T, what string, err error) {
 	if testdb.Required() {
 		t.Fatalf("%s: %v", what, err)
 	}
-	t.Skipf("%s: %v", what, err)
+	testdb.Skipf(t, "%s: %v", what, err)
 }
 
 func (h *xoStack) exec(q string, args ...any) {

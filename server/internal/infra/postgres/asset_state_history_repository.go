@@ -12,6 +12,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/sqlday"
 )
 
 // AssetStateHistoryRepository implements asset.StateHistoryRepository using PostgreSQL.
@@ -542,7 +543,7 @@ func (r *AssetStateHistoryRepository) GetActivityTimeline(ctx context.Context, t
 	//nolint:gosec // G202: scopeCond is built from fixed SQL and numbered placeholders
 	query := `
 		SELECT
-			DATE(changed_at) as date,
+			` + sqlday.Of("changed_at") + ` as date,
 			COUNT(*) FILTER (WHERE change_type = 'appeared') as appeared,
 			COUNT(*) FILTER (WHERE change_type = 'disappeared') as disappeared,
 			COUNT(*) FILTER (WHERE change_type = 'recovered') as recovered,
@@ -551,7 +552,7 @@ func (r *AssetStateHistoryRepository) GetActivityTimeline(ctx context.Context, t
 			COUNT(*) as total
 		FROM asset_state_history
 		WHERE tenant_id = $1 AND changed_at >= $2 AND changed_at <= $3 AND ` + scopeCond + `
-		GROUP BY DATE(changed_at)
+		GROUP BY ` + sqlday.Of("changed_at") + `
 		ORDER BY date ASC
 	`
 

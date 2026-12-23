@@ -5,6 +5,7 @@ vi.mock('@/lib/api/client', () => ({ get: vi.fn(), post }))
 
 import {
   CAMPAIGN_TYPES,
+  OFFERED_TYPES,
   TAB_STAGES,
   campaignDetailHref,
   campaignListUrl,
@@ -57,6 +58,20 @@ describe('campaign types', () => {
   })
 })
 
+describe('offered types', () => {
+  it('offers only the types that change something, the default first', () => {
+    expect(OFFERED_TYPES.test).toEqual(['pentest', 'red_team', 'vuln_assessment', 'cloud_review'])
+    expect(OFFERED_TYPES.fix).toEqual(['fix', 'emergency'])
+  })
+
+  it('keeps every other key known, for labels and for the list filter', () => {
+    for (const k of ['test', 'fix'] as const)
+      for (const type of OFFERED_TYPES[k]) expect(CAMPAIGN_TYPES[k]).toContain(type)
+    for (const hidden of ['automated', 'third_party', 'due_diligence', 'bug_bounty'])
+      expect(CAMPAIGN_TYPES.test).toContain(hidden)
+  })
+})
+
 describe('campaign links', () => {
   it('opens each kind on its own page, with the id encoded', () => {
     expect(campaignDetailHref('test', 'c1')).toBe('/pentest/campaigns/c1')
@@ -80,6 +95,35 @@ describe('createCampaign', () => {
       name: 'Edge apps',
       start_date: '2027-01-06',
       end_date: '2027-01-24',
+    })
+  })
+
+  it('sends the targets of a Test campaign so its checklists start', async () => {
+    post.mockResolvedValue({ id: 'new-3' })
+    await createCampaign({
+      kind: 'test',
+      type: 'pentest',
+      name: 'Shop',
+      targets: ['web_app', 'api'],
+    })
+    expect(post).toHaveBeenCalledWith('/api/v1/pentest/campaigns', {
+      type: 'pentest',
+      name: 'Shop',
+      targets: ['web_app', 'api'],
+    })
+  })
+
+  it('sends no targets when none are picked, and never to a Fix campaign', async () => {
+    post.mockResolvedValue({ id: 'new-4' })
+    await createCampaign({ kind: 'test', type: 'pentest', name: 'A', targets: [] })
+    expect(post).toHaveBeenLastCalledWith('/api/v1/pentest/campaigns', {
+      type: 'pentest',
+      name: 'A',
+    })
+    await createCampaign({ kind: 'fix', type: 'fix', name: 'B', targets: ['web_app'] })
+    expect(post).toHaveBeenLastCalledWith('/api/v1/remediation/campaigns/', {
+      type: 'fix',
+      name: 'B',
     })
   })
 

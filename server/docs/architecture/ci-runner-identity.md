@@ -816,6 +816,8 @@ choice afterwards).
   `pull/<n>` (GitHub, Azure Pipelines, Bitbucket, CircleCI, Jenkins) or
   `merge-requests/<n>` (GitLab), never on its head branch's name, which the
   author picks and may equal a real branch (a fork's `main`, `release/1.x`).
+  A tag records on `tag:<name>` (`Run.ReportBranch`), compared with the
+  default branch; it closes nothing and never writes the package list.
   A fork event records on `fork/pr-<n>`. A GitLab merge request pipeline
   (`pipeline_source` `merge_request_event`: detached, merged results or a
   merge train) whose token names only its source branch as `ref` records on

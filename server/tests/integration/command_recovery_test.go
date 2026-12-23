@@ -162,11 +162,11 @@ func setupCommandTestDB(t *testing.T) *sql.DB {
 
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
-		t.Skipf("Skipping command recovery test: %v", err)
+		testdb.Skipf(t, "Skipping command recovery test: %v", err)
 	}
 
 	if err := db.Ping(); err != nil {
-		t.Skipf("Skipping command recovery test: database not available: %v", err)
+		testdb.Skipf(t, "Skipping command recovery test: database not available: %v", err)
 	}
 
 	// Verify functions exist
