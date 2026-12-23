@@ -84,6 +84,7 @@
   "emergingThreats.col.state": "Trạng thái",
   "emergingThreats.col.threat": "Mối đe dọa",
   "emergingThreats.col.tier": "Khớp",
+  "emergingThreats.count": "{count} mối đe dọa",
   "emergingThreats.description": "Các lỗ hổng mới công bố hoặc mới bị khai thác khớp với phần mềm tài sản của bạn đang chạy, xếp theo khả năng gây hại ngay lúc này.",
   "emergingThreats.detail.cvss": "Điểm CVSS",
   "emergingThreats.detail.description": "Mô tả",

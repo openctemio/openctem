@@ -38,6 +38,7 @@ import {
 } from '@/features/shared/components/filter-panel-layout'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { FilterSheet } from '@/features/shared/components/filter-sheet'
+import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { MetricStrip, type MetricStripItem } from '@/features/shared/components/metric-strip'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { setAlertState, useEmergingThreats, useRevalidateEmergingThreats } from '../api'
@@ -156,6 +157,10 @@ export function EmergingThreatsList() {
       onClick: () => update({ internetOnly: !internetOnly }),
     },
   ]
+
+  // The tiles count the whole tab, whatever filters apply: when they count
+  // nothing the strip stays away, so a filter never pushes the toolbar down.
+  const nothingToCount = strip.every((item) => item.value === 0)
 
   const levelLabel = (l: AlertLevel) => t(`emergingThreats.level.${l}`)
   const activeCount = [level, internetOnly, kevOnly].filter(Boolean).length
@@ -446,8 +451,20 @@ export function EmergingThreatsList() {
                 error && !data ? t('common.table.countUnavailable', 'Could not count') : undefined
               }
               listFirst
+              listEmpty={nothingToCount}
             />
           )}
+          <ListTitleRow
+            title={t(`emergingThreats.tabs.${view}`)}
+            count={
+              <ListCount
+                total={data?.total ?? 0}
+                loading={!data && !error}
+                failed={!data && Boolean(error)}
+                label={t('emergingThreats.count', undefined, { count: data?.total ?? 0 })}
+              />
+            }
+          />
           <div className="flex items-start">
             <FilterPanelSlot
               open={panelOpen}

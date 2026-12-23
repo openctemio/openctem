@@ -270,6 +270,47 @@ describe('EmergingThreatsList', () => {
     expect(screen.queryByText('No open threat affects you')).toBeNull()
   })
 
+  it('says once how many threats the open list has, with its filters', async () => {
+    api.get.mockResolvedValue({ ...page, total: 1, data: [page.data[0]] })
+    window.history.replaceState(null, '', '/emerging-threats?level=immediate')
+    renderList()
+    await screen.findByText('CVE-2026-1000')
+    const counts = document.querySelectorAll('[data-slot="list-count"]')
+    expect(counts).toHaveLength(1)
+    expect(counts[0]).toHaveTextContent('1 threat')
+  })
+
+  it('a list that could not be read has no count, never a zero', async () => {
+    api.get.mockRejectedValue(new Error('down'))
+    renderList()
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="list-count"]')).toHaveAttribute(
+        'data-state',
+        'failed'
+      )
+    )
+  })
+
+  it('a filter never adds the strip above the toolbar when the tab counts nothing', async () => {
+    const none = { new: 0, immediate: 0, digest: 0, listed: 0, kev: 0, internet_facing: 0 }
+    api.get.mockResolvedValue({
+      ...page,
+      data: [],
+      total: 0,
+      summary: { ...page.summary, ...none, affected: 0, open: 0 },
+    })
+    const { unmount } = renderList()
+    expect(await screen.findByText('No open threat affects you')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
+    unmount()
+    window.history.replaceState(null, '', '/emerging-threats?level=immediate')
+    renderList()
+    expect(await screen.findByText('No threats match these filters')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
+    // The chip is the way back.
+    expect(screen.getByText('Priority is Act now')).toBeInTheDocument()
+  })
+
   it('every tab has the same columns, whatever its rows hold', async () => {
     renderList()
     await screen.findByText('CVE-2026-1000')

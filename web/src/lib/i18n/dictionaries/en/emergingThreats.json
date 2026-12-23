@@ -84,6 +84,7 @@
   "emergingThreats.col.state": "State",
   "emergingThreats.col.threat": "Threat",
   "emergingThreats.col.tier": "Match",
+  "emergingThreats.count": "{count, plural, one {# threat} other {# threats}}",
   "emergingThreats.description": "New or newly exploited vulnerabilities that match software your assets run, ranked by how likely they are to hurt you now.",
   "emergingThreats.detail.cvss": "CVSS score",
   "emergingThreats.detail.description": "Description",
