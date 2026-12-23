@@ -325,6 +325,10 @@ func TestTicketMapping_PreviewRespectsScopeAndRedacts(t *testing.T) {
 		return fd
 	}
 	visible := mk(f.tenantA, "Hard-coded key AKIAABCDEFGHIJKLMNOP in config")
+	// A finding that went through triage carries its priority class; the
+	// preset's Priority row reads the class, not the severity.
+	visible.SetPriorityClassification(vulnerability.PriorityP1, "reachable")
+	unclassified := mk(f.tenantA, "No class yet")
 	hidden := mk(f.tenantA, "Hidden")
 	f.scope.hidden[hidden.ID()] = true
 	other := mk(f.tenantB, "Other tenant")
@@ -339,6 +343,15 @@ func TestTicketMapping_PreviewRespectsScopeAndRedacts(t *testing.T) {
 	}
 	if pr, _ := p.Fields["priority"].(map[string]string); pr["id"] != "2" {
 		t.Fatalf("priority: %v", p.Fields["priority"])
+	}
+	// A finding without a class is sent without Priority (severity High does
+	// not stand in for it): Jira applies its own default.
+	pu, err := f.svc.PreviewOutbound(ctx, f.tenantA, a.Profile.ID, 0, unclassified.ID(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, has := pu.Fields["priority"]; has {
+		t.Fatalf("a finding without a class sent priority: %v", pu.Fields["priority"])
 	}
 	if _, err := f.svc.PreviewOutbound(ctx, f.tenantA, a.Profile.ID, 0, hidden.ID(), true); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("out-of-scope finding: %v", err)
