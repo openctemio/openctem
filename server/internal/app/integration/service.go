@@ -110,6 +110,9 @@ type IntegrationService struct {
 	relayInApp  RelayInAppNotifier
 	relayMailer RelayMailer
 
+	// destNotifier tells the other administrators of a changed destination.
+	destNotifier DestinationNotifier
+
 	// Rate limiting for test notifications
 	testRateLimitMu  sync.RWMutex
 	testRateLimitMap map[string]time.Time // integration ID -> last test time
@@ -291,6 +294,10 @@ type CreateIntegrationInput struct {
 
 	// SCM-specific fields
 	SCMOrganization string
+
+	// ActorID is the person creating the integration (left out of the
+	// destination notice).
+	ActorID string
 }
 
 // tenableConnectorSyncMinutes is a new Tenable.sc connector's sync interval
@@ -467,6 +474,9 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 	if err := s.createIntegrationWithSCM(ctx, intg, scmExt); err != nil {
 		return nil, err
 	}
+	if category == integrationdom.CategoryTicketing {
+		s.announceDestination(ctx, intg, input.ActorID, DestinationAdded, nil)
+	}
 
 	s.logger.Info("integration created",
 		"id", intg.ID().String(),
@@ -610,6 +620,10 @@ type UpdateIntegrationInput struct {
 
 	// SCM-specific fields
 	SCMOrganization *string
+
+	// ActorID is the person saving the change (left out of the destination
+	// notice).
+	ActorID string
 }
 
 // UpdateIntegration updates an existing integration.
@@ -636,6 +650,11 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		return nil, err
 	}
 	configBefore, addressBefore := intg.Config(), intg.BaseURL()
+	var destBefore *destination
+	if intg.Category() == integrationdom.CategoryTicketing {
+		d := ticketingDestination(intg)
+		destBefore = &d
+	}
 
 	// Apply updates to integration
 	if input.Name != nil {
@@ -746,6 +765,9 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	// Save integration
 	if err := s.repo.Update(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
+	}
+	if destBefore != nil {
+		s.announceDestination(ctx, intg, input.ActorID, DestinationChanged, destBefore)
 	}
 
 	// Update SCM extension if this is an SCM integration
@@ -2300,6 +2322,10 @@ type CreateNotificationIntegrationInput struct {
 	// CanEnableOrgMail is set by the caller's layer when the actor is an
 	// owner or administrator of the organization.
 	CanEnableOrgMail bool
+
+	// ActorID is the person creating the channel (left out of the notice
+	// to the organization's other administrators).
+	ActorID string
 }
 
 // CreateNotificationIntegration creates a new notification integration.
@@ -2454,6 +2480,7 @@ func (s *IntegrationService) CreateNotificationIntegration(ctx context.Context, 
 	if err := s.createIntegrationWithNotification(ctx, intg, notifExt); err != nil {
 		return nil, err
 	}
+	s.announceDestination(ctx, intg, input.ActorID, DestinationAdded, nil)
 
 	s.logger.Info("notification integration created",
 		"id", intg.ID().String(),
@@ -2498,6 +2525,10 @@ type UpdateNotificationIntegrationInput struct {
 	// CanEnableOrgMail is set by the caller's layer when the actor is an
 	// owner or administrator of the organization.
 	CanEnableOrgMail bool
+
+	// ActorID is the person saving the change (left out of the notice to the
+	// organization's other administrators).
+	ActorID string
 }
 
 // validateMessageSettings refuses a message template outside the closed
@@ -2600,6 +2631,10 @@ func (s *IntegrationService) UpdateNotificationIntegration(ctx context.Context, 
 		return nil, fmt.Errorf("%w: not a notification integration", shared.ErrValidation)
 	}
 
+	// Where it sends now, read before anything changes (the old value stays
+	// in this function and leaves it only as a digest).
+	destBefore := s.notificationDestination(intg)
+
 	// Apply updates to base integration (name, description)
 	if input.Name != nil {
 		intg.SetName(*input.Name)
@@ -2696,6 +2731,7 @@ func (s *IntegrationService) UpdateNotificationIntegration(ctx context.Context, 
 	if err := s.repo.Update(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
 	}
+	s.announceDestination(ctx, intg, input.ActorID, DestinationChanged, &destBefore)
 
 	// Update notification extension
 	notifExt, err := s.updateNotificationExtension(ctx, intgID, input)

@@ -153,7 +153,9 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 900 })
       // Every column turned on, so the table is wider than its frame.
-      await page.goto('/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt')
+      await page.goto(
+        '/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt'
+      )
       await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible({
         timeout: 20_000,
       })
@@ -203,7 +205,9 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
     baseURL,
   }) => {
     // Long values the seed may not have: a long title and location, KEV marks,
-    // a 109-day and a 1500-day overdue SLA (the chip reads "999+" above 999).
+    // a 109-day and a 1500-day overdue SLA (the chip reads "999+" above 999),
+    // and a Why reason far longer than its column (cut with an ellipsis; its
+    // whole text, kept for screen readers, must not reach past the frame).
     const day = 86_400_000
     await page.route(/\/api\/v1\/findings\?/, async (route) => {
       const response = await route.fetch()
@@ -213,6 +217,8 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
           ...f,
           title: `Remote code execution in the request parser of a long component name ${i}`,
           cve_id: 'CVE-2024-123456',
+          priority_class_reason:
+            'critical severity; reachability unknown (no exposure or attack-path data for this asset)',
           is_in_kev: true,
           sla_kev_capped: true,
           sla_status: 'overdue',
@@ -278,7 +284,9 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
   test('there is no page-level horizontal scroll at 1024, 1280 and 1440', async ({ page }) => {
     for (const width of [1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      await page.goto('/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt')
+      await page.goto(
+        '/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt'
+      )
       await expect(page.getByTestId('findings-view-title')).toBeVisible({ timeout: 20_000 })
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth
