@@ -63,8 +63,7 @@ the same words, and an AI review is visible in the list and can be filtered.
   stays as it is.
 - **R13.** The words: "Fix applied" becomes "Fixed, waiting for check"; KEV
   becomes "Known exploited" (the Vietnamese wording is agreed in the
-  dictionary), with the list and
-  the date in the tooltip; EPSS becomes "Exploit forecast" with the value as a
+  dictionary), with the list and the date in the tooltip; EPSS becomes "Exploit forecast" with the value as a
   percentage; SLA becomes "Due" and an overdue date "N days late"; remediation
   task becomes "Fix task"; Triage becomes "Review new"; Reveal becomes "Show".
   "False positive" and "Resolved" stay.
