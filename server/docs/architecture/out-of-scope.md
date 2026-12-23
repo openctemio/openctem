@@ -12,6 +12,8 @@ figures. This page describes the state behind that. The decisions are in
 | Flag on assets, findings and exposures; reconciler; audit | Shipped |
 | Lists, figures, SLA clocks, notifications and exports that honour the flag | Planned |
 
+Until SLA clocks honour the flag, the deadlines of findings on out-of-scope assets keep running.
+
 ## When an asset is out of scope
 
 | Reason | `out_of_scope_kind` |
@@ -47,7 +49,9 @@ decision and archive or unarchive, and every 5 minutes for every organization th
 3. closes and reopens findings as in RFC-054 §20.
 
 Steps 1 and 2 run at most 50 transactions each; the next pass goes on. Rows are taken with `SKIP LOCKED`, so nobody's
-edit waits, and the flag does not raise a finding's `row_version`, so an open editor still saves. The first passes
+edit waits, and the flag does not raise a finding's `row_version`, so an open editor still saves.
+It does not move `updated_at` either: the two writers set `app.out_of_scope_flag_only` in their transaction, and the
+`updated_at` triggers of the three tables skip an update that changes the flag under it. Any other update still counts. The first passes
 after an upgrade flag what is already out of scope: there is no separate backfill.
 
 A change made by a person goes on pass after pass until nothing is left; an end date that passes is seen by the next
@@ -59,7 +63,7 @@ whether the last pass failed (`Effects.State`). A failed pass leaves every flag 
 `scope-effects` controller run counts as failed in the controller metrics.
 
 **Switch.** `SCOPE_HIDE_OUT_OF_SCOPE=false` (operator, whole installation, read at start) makes every pass clear flags
-instead: everything hidden comes back within the first scheduled run. Closing for good (step 3) and scanning do not
+instead, within the first scheduled run. Closing for good (step 3) and scanning do not
 depend on it.
 
 The flag marks the asset for a dashboard recompute (`dash_dirty_assets`).

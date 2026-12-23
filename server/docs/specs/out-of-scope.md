@@ -1,6 +1,7 @@
 # Out of scope means out of sight, never lost
 
 - Status: Agreed
+- Delivered so far: the stored state (R1, R2, R4, R5, R19). Lists, figures and deadlines follow.
 - Design: [RFC-054 §23](../rfcs/RFC-054-scope-model.md)
 
 ## Problem
@@ -172,7 +173,8 @@ figure, every page says how much is hidden, and one click or the asset's return 
   pause columns on findings, and two more states in the dashboard facts.
 - Existing data: **the upgrade changes what every organization sees, so the owner approves it before production.** No
   migration backfills, but the first background passes after the upgrade set the flag on what is already out of scope, at
-  most 1,000 assets or 2,000 rows per transaction, skipping rows somebody is editing. Only the flag, the pause and `updated_at` change; no status does. From
+  most 1,000 assets or 2,000 rows per transaction, skipping rows somebody is editing. Only the flag and the pause change: no status, and
+  `updated_at` keeps its value, so nothing looks edited that day. From
   then on those findings, archived assets' included, are hidden. A read-only query gives the totals beforehand. Dashboard facts are recomputed; stored daily snapshots are kept, so a trend may step on that day.
 - Switch off: `SCOPE_HIDE_OUT_OF_SCOPE=false` (R19) before the upgrade keeps the first pass from hiding anything; set
   later, it brings everything back.

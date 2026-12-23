@@ -1,3 +1,14 @@
+-- updated_at is set by every update again.
+CREATE OR REPLACE TRIGGER trigger_exposure_events_updated_at
+    BEFORE UPDATE ON exposure_events
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE OR REPLACE TRIGGER trigger_findings_updated_at
+    BEFORE UPDATE ON findings
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE OR REPLACE TRIGGER trigger_assets_updated_at
+    BEFORE UPDATE ON assets
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
 DROP TRIGGER IF EXISTS trg_assets_dash_out_of_scope ON assets;
 CREATE OR REPLACE FUNCTION public.dash_mark_from_finding_update()
 RETURNS trigger

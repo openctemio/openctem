@@ -208,6 +208,118 @@ func TestScopeFlags(t *testing.T) {
 	}
 }
 
+// Hiding an asset, or bringing it back, is not an edit: "recently updated"
+// lists and periods read from updated_at must not show it as one. An update
+// that also changes something else, and any ordinary one, still counts.
+// Requires DATABASE_URL.
+func TestScopeFlagsKeepUpdatedAt(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewScopeEffectsRepository(&DB{DB: db})
+	x := scopeFlagFixture{t, db}
+	tenant := seedTestTenant(ctx, t, db)
+	const old = "2020-01-02"
+	type row struct{ table, id string }
+	// moved reports whether the row's updated_at left its old value.
+	moved := func(r row) bool {
+		t.Helper()
+		var m bool
+		if err := db.QueryRowContext(ctx, `SELECT updated_at <> $2::timestamptz FROM `+r.table+` WHERE id = $1`, r.id, old).Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	add := func(name string) []row {
+		a, f, e := shared.NewID().String(), shared.NewID().String(), shared.NewID().String()
+		mustExec(t, db, `INSERT INTO assets (id, tenant_id, name, asset_type, status, updated_at) VALUES ($1, $2, $3, 'subdomain', 'active', $4)`,
+			a, tenant.String(), name, old)
+		mustExec(t, db, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint, updated_at)
+			VALUES ($1, $2, $3, 'dast', 'tool', 'msg', 'high', 'new', $4, $5)`, f, tenant.String(), a, "fp-upd-"+f, old)
+		mustExec(t, db, `INSERT INTO exposure_events (id, tenant_id, asset_id, event_type, title, fingerprint, source, updated_at)
+			VALUES ($1, $2, $3, 'port_open', 't', $4, 'test', $5)`, e, tenant.String(), a, "fp-upd-"+e, old)
+		return []row{{"assets", a}, {"findings", f}, {"exposure_events", e}}
+	}
+	unmoved := func(step string, rows []row) {
+		t.Helper()
+		for _, r := range rows {
+			if moved(r) {
+				t.Errorf("%s moved updated_at of %s", step, r.table)
+			}
+		}
+	}
+
+	rows := add("quiet.example.com")
+	unmoved("an insert", rows)
+	excl := x.exclusion(tenant, "domain", "quiet.example.com", "do_not_scan")
+	x.sync(repo, tenant)
+	if x.kind(rows[0].id) == "" || !x.hidden("findings", rows[1].id) || !x.hidden("exposure_events", rows[2].id) {
+		t.Fatal("the asset is not hidden")
+	}
+	unmoved("hiding", rows)
+
+	// New rows of a hidden asset: the insert trigger writes them a second time.
+	late, lateExp := shared.NewID().String(), shared.NewID().String()
+	mustExec(t, db, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint, updated_at)
+		VALUES ($1, $2, $3, 'dast', 'tool', 'msg', 'high', 'new', $4, $5)`, late, tenant.String(), rows[0].id, "fp-upd-"+late, old)
+	mustExec(t, db, `INSERT INTO exposure_events (id, tenant_id, asset_id, event_type, title, fingerprint, source, updated_at)
+		VALUES ($1, $2, $3, 'port_open', 't', $4, 'test', $5)`, lateExp, tenant.String(), rows[0].id, "fp-upd-"+lateExp, old)
+	rows = append(rows, row{"findings", late}, row{"exposure_events", lateExp})
+	if !x.hidden("findings", late) || !x.hidden("exposure_events", lateExp) {
+		t.Fatal("a new row of a hidden asset is visible")
+	}
+	unmoved("an insert on a hidden asset", rows)
+
+	mustExec(t, db, `UPDATE scope_exclusions SET status = 'inactive' WHERE id = $1`, excl)
+	x.sync(repo, tenant)
+	if x.kind(rows[0].id) != "" || x.hidden("findings", late) || x.hidden("exposure_events", lateExp) {
+		t.Fatal("the asset did not come back")
+	}
+	unmoved("bringing back", rows)
+
+	// Everything else still counts, also after flags changed in the same transaction.
+	other := map[string]string{"assets": "name = name || 'x'", "findings": "message = 'edited'", "exposure_events": "title = 'edited'"}
+	flag := map[string]string{"assets": "out_of_scope_kind = 'retired', out_of_scope_since = now()",
+		"findings": "asset_out_of_scope = true", "exposure_events": "asset_out_of_scope = true"}
+	for i, r := range add("both.example.com") {
+		mustExec(t, db, `UPDATE `+r.table+` SET `+flag[r.table]+`, `+other[r.table]+` WHERE id = $1`, r.id)
+		if !moved(r) {
+			t.Errorf("an update of the flag and another column of %s kept updated_at", r.table)
+		}
+		plain := add("plain" + string(rune('a'+i)) + ".example.com")[i]
+		mustExec(t, db, `UPDATE `+r.table+` SET `+other[r.table]+` WHERE id = $1`, plain.id)
+		if !moved(plain) {
+			t.Errorf("an ordinary update of %s kept updated_at", r.table)
+		}
+	}
+	hiddenAsset := add("hidden.example.com")
+	mustExec(t, db, `UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, hiddenAsset[0].id)
+	target := add("moves.example.com")
+	mustExec(t, db, `UPDATE findings SET asset_id = $2 WHERE id = $1`, target[1].id, hiddenAsset[0].id)
+	if !x.hidden("findings", target[1].id) || !moved(target[1]) {
+		t.Error("a finding moved to a hidden asset must take its flag and count as updated")
+	}
+
+	// The insert trigger's marker ends with its own update.
+	if err := (&DB{DB: db}).Transaction(ctx, func(tx *sql.Tx) error {
+		id := shared.NewID().String()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint, updated_at)
+			VALUES ($1, $2, $3, 'dast', 'tool', 'msg', 'high', 'new', $4, $5)`, id, tenant.String(), hiddenAsset[0].id, "fp-upd-"+id, old); err != nil {
+			return err
+		}
+		var m bool
+		if err := tx.QueryRowContext(ctx, `UPDATE findings SET message = 'edited', asset_out_of_scope = false WHERE id = $1
+			RETURNING updated_at <> $2::timestamptz`, id, old).Scan(&m); err != nil {
+			return err
+		}
+		if !m {
+			t.Error("an edit after an insert on a hidden asset, in one transaction, kept updated_at")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Every move writes one audit row naming its cause and what it hides;
 // hiding a critical finding is high. "Since" survives a change of reason.
 // Requires DATABASE_URL.

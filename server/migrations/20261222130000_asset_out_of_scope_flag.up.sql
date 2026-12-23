@@ -44,6 +44,7 @@ AS $$
 DECLARE
     v_assets uuid[];
     v_keep   text;
+    v_only   text;
 BEGIN
     SELECT array_agg(a.id) INTO v_assets
     FROM (SELECT DISTINCT n.tenant_id, n.asset_id FROM new_rows n) c
@@ -52,12 +53,15 @@ BEGIN
     IF v_assets IS NULL THEN
         RETURN NULL;
     END IF;
-    -- The flag is not an edit of the finding.
+    -- The flag is not an edit of the row.
     v_keep := COALESCE(current_setting('app.findings_keep_row_version', true), '');
+    v_only := COALESCE(current_setting('app.out_of_scope_flag_only', true), '');
     PERFORM set_config('app.findings_keep_row_version', 'on', true);
+    PERFORM set_config('app.out_of_scope_flag_only', 'on', true);
     EXECUTE format('UPDATE %I SET asset_out_of_scope = true WHERE id = ANY($1) AND NOT asset_out_of_scope', TG_TABLE_NAME)
         USING ARRAY(SELECT n.id FROM new_rows n WHERE n.asset_id = ANY(v_assets));
     PERFORM set_config('app.findings_keep_row_version', v_keep, true);
+    PERFORM set_config('app.out_of_scope_flag_only', v_only, true);
     RETURN NULL;
 END;
 $$;
@@ -92,6 +96,27 @@ DROP TRIGGER IF EXISTS trg_exposure_events_asset_out_of_scope ON exposure_events
 CREATE TRIGGER trg_exposure_events_asset_out_of_scope
     BEFORE UPDATE OF asset_id ON exposure_events
     FOR EACH ROW WHEN (OLD.asset_id IS DISTINCT FROM NEW.asset_id) EXECUTE FUNCTION copy_asset_out_of_scope();
+
+-- Going out of scope or coming back is not an edit: updated_at keeps its
+-- value when the flag is all that changes, or a mass change would look like
+-- every row was edited today. The two writers of the flag (the reconciler and
+-- the insert trigger above) say so with app.out_of_scope_flag_only; any other
+-- update sets updated_at as before, whether or not it changes the flag.
+CREATE OR REPLACE TRIGGER trigger_assets_updated_at
+    BEFORE UPDATE ON assets
+    FOR EACH ROW WHEN (OLD.out_of_scope_kind IS NOT DISTINCT FROM NEW.out_of_scope_kind
+        OR current_setting('app.out_of_scope_flag_only', true) IS DISTINCT FROM 'on')
+    EXECUTE FUNCTION update_updated_at_column();
+CREATE OR REPLACE TRIGGER trigger_findings_updated_at
+    BEFORE UPDATE ON findings
+    FOR EACH ROW WHEN (OLD.asset_out_of_scope = NEW.asset_out_of_scope
+        OR current_setting('app.out_of_scope_flag_only', true) IS DISTINCT FROM 'on')
+    EXECUTE FUNCTION update_updated_at_column();
+CREATE OR REPLACE TRIGGER trigger_exposure_events_updated_at
+    BEFORE UPDATE ON exposure_events
+    FOR EACH ROW WHEN (OLD.asset_out_of_scope = NEW.asset_out_of_scope
+        OR current_setting('app.out_of_scope_flag_only', true) IS DISTINCT FROM 'on')
+    EXECUTE FUNCTION update_updated_at_column();
 
 -- The dashboard facts of an asset are recomputed when it, or one of its
 -- findings, goes out of scope or comes back.

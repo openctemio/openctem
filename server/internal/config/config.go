@@ -177,7 +177,7 @@ type ScopeConfig struct {
 	// addition to the built-in list (SCOPE_PUBLIC_CODE_HOSTS_EXTRA): a
 	// repository scope entry there must name a namespace, never the host.
 	PublicCodeHostsExtra []string
-	// HideOutOfScope is the safety switch of out-of-scope hiding
+	// HideOutOfScope is the safety switch of the stored out-of-scope state
 	// (SCOPE_HIDE_OUT_OF_SCOPE, default true).
 	HideOutOfScope bool
 	// ZoneResolver is the DNS resolver scan-zone routing resolves hostnames

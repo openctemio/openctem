@@ -124,6 +124,9 @@ func (r *ScopeEffectsRepository) SyncAssetFlags(ctx context.Context, tenantID sh
 		if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
 			return err
 		}
+		if err := scopeFlagOnly(ctx, tx); err != nil {
+			return err
+		}
 		//nolint:gosec // G202: fixed SQL with numbered placeholders
 		rows, err := tx.QueryContext(ctx, `
 			WITH excl AS MATERIALIZED (`+scopeFlagExclusionsSQL+`),`+scopeFlagWantSQL+`,
@@ -301,6 +304,9 @@ func (r *ScopeEffectsRepository) moveFlagCopies(ctx context.Context, tenantID sh
 			last sql.NullString
 		)
 		err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+			if err := scopeFlagOnly(ctx, tx); err != nil {
+				return err
+			}
 			// The flag is not an edit of the finding: a person who has it
 			// open can still save.
 			if _, err := tx.ExecContext(ctx, `SELECT set_config('app.findings_keep_row_version', 'on', true)`); err != nil {
@@ -318,6 +324,14 @@ func (r *ScopeEffectsRepository) moveFlagCopies(ctx context.Context, tenantID sh
 		from = last.String
 	}
 	return total, true, nil
+}
+
+// scopeFlagOnly says that the transaction's updates of the out-of-scope flag
+// change nothing else, so the rows keep their updated_at (migration
+// asset_out_of_scope_flag). Such a transaction must not edit the rows otherwise.
+func scopeFlagOnly(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `SELECT set_config('app.out_of_scope_flag_only', 'on', true)`)
+	return err
 }
 
 // scopeFlagSetSQL flags rows of table whose asset is out of scope, by asset

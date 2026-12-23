@@ -650,7 +650,7 @@ vars:
     group: "Organizations and scope guardrails"
     type: bool
     default: "true"
-    description: "Safety switch for the whole installation. true: findings and exposures of out-of-scope assets are left out of default views and figures. false, after a restart: background passes clear the state, so everything hidden is back; nothing was deleted. Scanning is not affected either way."
+    description: "Safety switch for the whole installation. true: the platform stores which assets are out of scope, with their findings and exposures. Lists and figures do not use this yet. false, after a restart: background passes clear it; nothing was deleted. Scanning is not affected either way."
   - name: SCOPE_MAX_PUBLIC_CIDR_V4
     component: api
     group: "Organizations and scope guardrails"
