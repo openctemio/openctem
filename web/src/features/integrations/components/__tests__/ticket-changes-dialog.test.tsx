@@ -34,7 +34,7 @@ function sync(over: Partial<TicketSync>) {
 const show = () =>
   render(<TicketChangesDialog integration={integration} open onOpenChange={() => {}} />)
 const moves = () => screen.getByRole('switch', { name: 'Finding moves, ticket follows' })
-const comments = () => screen.getByRole('switch', { name: 'Post check results as comments' })
+const comments = () => screen.getByRole('switch', { name: 'Check results as comments' })
 
 beforeEach(() => {
   m.error = undefined

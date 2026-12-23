@@ -22,7 +22,7 @@ upgrade itself starts and stops nothing.
   the two differ shows one line, "Projects without a mapping: tickets stay where they
   are", with one press to make it the same everywhere. A person who turns the first
   switch on or off sets both.
-- **R3.** "Post check results as comments" is one stored switch per connection. Off:
+- **R3.** "Check results as comments" is one stored switch per connection. Off:
   no comment about a retest, a scan result or a finding closed because its asset left
   the scope. On: they are sent. The note about a finding that left the scope also
   needs the first switch.

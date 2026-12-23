@@ -122,7 +122,7 @@
   "ticketingIntegration.issueTypes.useSuggestion": "Use {name}",
   "ticketingIntegration.metrics.needsAttention": "Needs attention",
   "ticketingIntegration.outbound.commentsHint": "When a retest or a scan finds it fixed, or sees it again.",
-  "ticketingIntegration.outbound.commentsLabel": "Post check results as comments",
+  "ticketingIntegration.outbound.commentsLabel": "Check results as comments",
   "ticketingIntegration.outbound.description": "What {product} writes to the tickets of {name}.",
   "ticketingIntegration.outbound.followHint": "Off: no ticket is moved and no comment about a move is written.",
   "ticketingIntegration.outbound.followLabel": "Finding moves, ticket follows",
