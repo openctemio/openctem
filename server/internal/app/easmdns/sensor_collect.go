@@ -3,6 +3,7 @@ package easmdns
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/openctemio/contract/dnsposture"
@@ -14,6 +15,9 @@ import (
 type LookupJobs interface {
 	Ask(ctx context.Context, tenantID shared.ID, capability, target string, input any) (json.RawMessage, error)
 }
+
+// ErrInternalDomain is not used yet.
+var ErrInternalDomain = errors.New("not written yet")
 
 // ThroughSensor collects through a platform-owned sensor: one lookup job for
 // one organization and one domain. The sensor is not trusted: its answer is

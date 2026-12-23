@@ -27,3 +27,6 @@ func Of(name string) string {
 		_, rest, _ = strings.Cut(suffix, ".") // the suffix of the private suffix
 	}
 }
+
+// AtRegistry is not written yet.
+func AtRegistry(name string) bool { return Of(name) == name && name != "" }

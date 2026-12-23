@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/contract/dnsposture/zones"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type fakeJobs struct {
@@ -82,5 +83,29 @@ func TestThroughSensorChecksTheAnswer(t *testing.T) {
 	gone := errors.New("no sensor")
 	if _, err := (ThroughSensor{Jobs: &fakeJobs{answer: func(dnsposture.Input) (json.RawMessage, error) { return nil, gone }}}).Collect(ctx, shared.NewID(), in); !errors.Is(err, gone) {
 		t.Errorf("err %v", err)
+	}
+}
+
+// SECURITY: a name of an internal zone never becomes a job for a shared
+// sensor. Its resolver belongs to the operator of the installation, and its
+// answers would tell an organization about somebody else's network. The check
+// says why it was not made and keeps what it knew.
+func TestInternalNamesNeverReachASharedSensor(t *testing.T) {
+	jobs := &fakeJobs{answer: func(dnsposture.Input) (json.RawMessage, error) { return nil, errors.New("asked") }}
+	for _, d := range []string{"corp.lan", "corp.internal", "ad.corp", "printer.home", "co.uk"} {
+		in := dnsposture.Input{Domain: d, Sets: []dnsposture.Set{dnsposture.SetDelegation}}
+		if _, err := (ThroughSensor{Jobs: jobs}).Collect(context.Background(), shared.NewID(), in); !errors.Is(err, ErrInternalDomain) {
+			t.Errorf("%s: %v", d, err)
+		}
+	}
+	name := Target{AssetID: shared.NewID(), Name: "db.corp.lan"}
+	store := newMemStore(name)
+	res, err := NewService(ThroughSensor{Jobs: jobs}, store, store, logger.NewNop()).MonitorTenant(context.Background(), shared.NewID())
+	k := name.AssetID.String() + "|dangling"
+	if err != nil || res.Unknown != 1 || store.states[k] != OutcomeUnknown || store.errs[k] != ErrInternalDomain.Error() {
+		t.Fatalf("%+v %v state %q error %q", res, err, store.states[k], store.errs[k])
+	}
+	if jobs.target != "" {
+		t.Fatalf("a job was made for %s", jobs.target)
 	}
 }
