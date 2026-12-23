@@ -326,7 +326,7 @@ func (o *OptionsService) preview(ctx context.Context, tenantID, integrationID sh
 	return &TicketPreview{Level: "full", Fields: []TicketField{
 		{Name: "Summary", Value: ticketSummary(f, o.sync.findingAssetName(ctx, tenantID, f))},
 		{Name: "Description", Value: PreviewText(plain)},
-		{Name: "Priority", Value: mapping.PriorityForSeverity(string(f.Severity()))},
+		{Name: "Priority", Value: mapping.PriorityForFinding(string(f.Severity()), findingClass(f))},
 		{Name: "Labels", Value: strings.Join(findingLabels(f), ", ")},
 	}}, nil
 }

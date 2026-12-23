@@ -93,7 +93,7 @@ var hints = []hint{
 	{[]string{"cve"}, []targetShape{shapeLabels, shapeText}, "finding.cve_ids"},
 	{[]string{"cwe"}, []targetShape{shapeLabels, shapeText}, "finding.cwe_ids"},
 	{[]string{"severity", "muc do", "muc do nghiem trong"}, []targetShape{shapeOption, shapeText}, "finding.severity"},
-	{[]string{"priority", "uu tien", "muc uu tien", "do uu tien"}, []targetShape{shapeOption}, "finding.severity"},
+	{[]string{"priority", "uu tien", "muc uu tien", "do uu tien"}, []targetShape{shapeOption}, attrPriorityClass},
 	{[]string{"location", "location finding", "path", "url", "endpoint", "vi tri", "duong dan"}, []targetShape{shapeText}, "finding.location"},
 	{[]string{"source", "nguon", "tool", "scanner", "cong cu"}, []targetShape{shapeOption}, "finding.source"},
 	{[]string{"source", "nguon"}, []targetShape{shapeText}, "finding.source"},
@@ -217,6 +217,9 @@ func enumWords(a Attribute) map[string][]string {
 // to the row's default: the option of the nearest level, or an "Other"
 // option; Validate warns about them (value_map_default).
 func buildValueMap(a Attribute, options []AllowedValue) (Transform, bool) {
+	if a.Path == attrPriorityClass {
+		return classValueMap(options)
+	}
 	words := enumWords(a)
 	inEnum := map[string]bool{"_other": true}
 	for _, e := range a.Enum {
@@ -258,6 +261,111 @@ func buildValueMap(a Attribute, options []AllowedValue) (Transform, bool) {
 		}
 	}
 	return tr, true
+}
+
+// attrPriorityClass is the attribute Jira's Priority reads: how soon to act
+// (P0 to P3), not how bad the weakness is (severity).
+const attrPriorityClass = "finding.priority_class"
+
+// classWords are the words people use for the four priority classes, most
+// urgent class first. Inside a class the word that comes first wins, whatever
+// order the tracker lists its options in.
+//
+//nolint:gochecknoglobals // static table
+var classWords = []struct {
+	class string
+	words []string
+}{
+	{"P0", []string{"highest", "blocker", sevCritical, "urgent", "emergency", "very high", "khan cap", "rat cao", "cuc ky nghiem trong"}},
+	{"P1", []string{sevHigh, "major", "cao"}},
+	{"P2", []string{sevMedium, "moderate", "normal", "trung binh", "vua"}},
+	{"P3", []string{sevLow, "lowest", "minor", "trivial", "very low", "thap", "rat thap"}},
+}
+
+// classPick is an option offered for a priority class.
+type classPick struct {
+	name string
+	rank int // 0 = named for its class, else 1 + the word's place in its list
+	long int // length of the option's name, the shorter one wins a tie
+}
+
+func (p classPick) beats(o classPick) bool {
+	if p.rank != o.rank {
+		return p.rank < o.rank
+	}
+	if p.long != o.long {
+		return p.long < o.long
+	}
+	return p.name < o.name
+}
+
+// optionClass is the class an option belongs to and how well: an option named
+// P0 to P3 is that class (rank 0); otherwise the longest matching word of the
+// lists decides, and inside a class the word that comes first.
+func optionClass(name string) (string, int) {
+	for _, w := range strings.Fields(name) {
+		if len(w) == 2 && w[0] == 'p' && w[1] >= '0' && w[1] <= '3' {
+			return strings.ToUpper(w), 0
+		}
+	}
+	class, rank, bestLen := "", 0, 0
+	for _, c := range classWords {
+		for i, w := range c.words {
+			if !matchesPhrase(name, w) {
+				continue
+			}
+			if len(w) > bestLen || (len(w) == bestLen && c.class == class && 1+i < rank) {
+				class, rank, bestLen = c.class, 1+i, len(w)
+			}
+		}
+	}
+	return class, rank
+}
+
+// fillClassGaps gives a class with no option of its own the option of the next
+// more urgent class, or of the next less urgent one when none is above it.
+func fillClassGaps(m map[string]string) {
+	order := []string{"P0", "P1", "P2", "P3"}
+	for i, c := range order {
+		for j := i - 1; j >= 0 && m[c] == ""; j-- {
+			m[c] = m[order[j]]
+		}
+	}
+	for i := len(order) - 1; i >= 0; i-- {
+		for j := i + 1; j < len(order) && m[order[i]] == ""; j++ {
+			m[order[i]] = m[order[j]]
+		}
+	}
+}
+
+// classValueMap matches a project's options to the four priority classes. An
+// option named P0 to P3 is that class and wins over the word lists. A class
+// with no option of its own takes a neighbour's (fillClassGaps); the row
+// carries no Otherwise value, so a finding with no class is sent without the
+// field and the tracker applies its own default. The result does not depend on
+// the order of the options.
+func classValueMap(options []AllowedValue) (Transform, bool) {
+	best := map[string]classPick{}
+	for _, o := range options {
+		name := normalizeWords(o.Name)
+		class, rank := optionClass(name)
+		if class == "" {
+			continue
+		}
+		p := classPick{o.Name, rank, len(name)}
+		if cur, ok := best[class]; !ok || p.beats(cur) {
+			best[class] = p
+		}
+	}
+	if len(best) == 0 {
+		return Transform{}, false
+	}
+	m := map[string]string{}
+	for c, p := range best {
+		m[c] = p.name
+	}
+	fillClassGaps(m)
+	return Transform{Kind: TransformValueMap, Map: m}, true
 }
 
 // bestValue returns the enum value whose words match the option name best
