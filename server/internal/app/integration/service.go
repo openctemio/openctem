@@ -89,6 +89,9 @@ type IntegrationService struct {
 	// leave "pending", and the per-tenant client resolver only uses connected
 	// integrations — so it would be stored but never used.
 	ticketingTester TicketingConnectionTester
+
+	// connRetries tests a ticketing connection again when it did not answer.
+	connRetries ConnectionRetryStore
 	// issueTypeChecker verifies the issue types chosen for a ticketing
 	// integration against the tracker before they are saved.
 	issueTypeChecker TicketingIssueTypeChecker
@@ -721,6 +724,11 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	if intg.Category() == integrationdom.CategoryTicketing &&
 		(input.Credentials != nil || intg.BaseURL() != addressBefore || accountOf(intg.Config()) != accountOf(configBefore)) {
 		intg.EndProof()
+		if s.connRetries != nil && intg.Status() != integrationdom.StatusDisabled {
+			// If the process stops during the test below, the retry job ends it.
+			next := time.Now().Add(connectionRetryClaim)
+			intg.SetNextSyncAt(&next)
+		}
 	}
 
 	// Chosen issue types are checked against the tracker as they will be
@@ -1944,10 +1952,24 @@ func (s *IntegrationService) recordFailure(intg *integrationdom.Integration, err
 // testTicketingIntegration checks a ticketing integration's credentials and
 // records the outcome as connected or error, with the reason.
 func (s *IntegrationService) testTicketingIntegration(ctx context.Context, intg *integrationdom.Integration) (*integrationdom.IntegrationWithSCM, error) {
+	s.recordTicketingTest(ctx, intg, 0, time.Now())
+	setConnectionRetries(intg, 0)
+	if err := s.repo.Update(ctx, intg); err != nil {
+		return nil, fmt.Errorf("update integration: %w", err)
+	}
+	return integrationdom.NewIntegrationWithSCM(intg, nil), nil
+}
+
+// recordTicketingTest tests the connection and sets the outcome on it.
+// retries is how often it was tested again without an answer.
+func (s *IntegrationService) recordTicketingTest(ctx context.Context, intg *integrationdom.Integration, retries int, now time.Time) {
 	res, err := s.ticketingTester.TestTicketingConnection(ctx, intg)
+	intg.SetNextSyncAt(nil)
 	switch {
 	case err != nil:
-		s.recordFailure(intg, err)
+		if !s.recordNoAnswer(intg, err, retries, now) {
+			s.recordFailure(intg, err)
+		}
 	case len(res.MissingRights) > 0:
 		intg.SetConnectedWithWarning(integrationdom.StatusCodeMissingRights, strings.Join(res.MissingRights, ","))
 	case res.RightsNotChecked:
@@ -1955,10 +1977,6 @@ func (s *IntegrationService) testTicketingIntegration(ctx context.Context, intg 
 	default:
 		intg.SetConnected()
 	}
-	if err := s.repo.Update(ctx, intg); err != nil {
-		return nil, fmt.Errorf("update integration: %w", err)
-	}
-	return integrationdom.NewIntegrationWithSCM(intg, nil), nil
 }
 
 // SyncIntegration triggers a sync for an integration (updates stats, repo count, etc.)

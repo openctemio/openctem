@@ -156,8 +156,12 @@ func (r *IntegrationClientResolver) pick(ctx context.Context, tenantID shared.ID
 	if err != nil {
 		return nil, nil, fmt.Errorf("list jira integrations: %w", err)
 	}
+	var waiting *appjira.ConnectionWaitingError
 	for _, intg := range integrations {
 		if intg.Status() != integration.StatusConnected {
+			if waiting == nil && intg.AwaitsAnswer() {
+				waiting = &appjira.ConnectionWaitingError{IntegrationID: intg.ID()}
+			}
 			continue
 		}
 		client, err := r.buildClient(intg)
@@ -172,6 +176,9 @@ func (r *IntegrationClientResolver) pick(ctx context.Context, tenantID shared.ID
 			continue
 		}
 		return intg, client, nil
+	}
+	if waiting != nil {
+		return nil, nil, waiting
 	}
 	return nil, nil, appjira.ErrNoTicketingIntegration
 }
@@ -201,6 +208,9 @@ func (r *IntegrationClientResolver) ResolveByID(ctx context.Context, tenantID, i
 	intg, err := r.byID(ctx, tenantID, integrationID)
 	if err != nil {
 		return nil, err
+	}
+	if intg.AwaitsAnswer() {
+		return nil, &appjira.ConnectionWaitingError{IntegrationID: intg.ID()}
 	}
 	if intg.Status() != integration.StatusConnected {
 		return nil, appjira.ErrNoTicketingIntegration
