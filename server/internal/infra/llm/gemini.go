@@ -9,13 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 const (
 	// Gemini API endpoint format: https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
 	geminiAPIURLBase   = "https://generativelanguage.googleapis.com/v1beta/models/"
-	defaultGeminiModel = "gemini-1.5-pro"
+	defaultGeminiModel = config.DefaultGeminiModel
 )
 
 // GeminiProvider implements the Provider interface for Google's Gemini.
@@ -103,7 +104,7 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 			},
 		},
 		GenerationConfig: geminiGenerationConfig{
-			MaxOutputTokens: maxTokens,
+			MaxOutputTokens: maxTokens + thinkingTokens,
 			Temperature:     temperature,
 		},
 	}
@@ -197,6 +198,9 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	if resp.StatusCode != http.StatusOK {
 		var errResp geminiErrorResponse
 		if err := json.Unmarshal(respBody, &errResp); err == nil && errResp.Error.Message != "" {
+			if resp.StatusCode == http.StatusNotFound {
+				return nil, fmt.Errorf("%w: gemini: %s", ErrModelNotAvailable, errResp.Error.Message)
+			}
 			return nil, fmt.Errorf("gemini API error: %s (code: %d)", errResp.Error.Message, errResp.Error.Code)
 		}
 		return nil, fmt.Errorf("gemini API error: status %d", resp.StatusCode)
@@ -208,9 +212,18 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
+	// The tokens of a blocked question or answer are spent too. The total holds
+	// the model's thinking, which no other field of the answer does.
+	res := &CompletionResponse{Model: p.model}
+	if u := geminiResp.UsageMetadata; u != nil {
+		res.PromptTokens = u.PromptTokenCount
+		res.CompletionTokens = max(u.TotalTokenCount-u.PromptTokenCount, u.CandidatesTokenCount)
+		res.TotalTokens = res.PromptTokens + res.CompletionTokens
+	}
+
 	// Check for blocked content
 	if geminiResp.PromptFeedback != nil && geminiResp.PromptFeedback.BlockReason != "" {
-		return nil, fmt.Errorf("prompt blocked: %s", geminiResp.PromptFeedback.BlockReason)
+		return res, fmt.Errorf("%w: gemini: prompt blocked: %s", ErrRefused, geminiResp.PromptFeedback.BlockReason)
 	}
 
 	// Extract content from candidates
@@ -221,8 +234,10 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	candidate := geminiResp.Candidates[0]
 
 	// Check finish reason
-	if candidate.FinishReason == "SAFETY" {
-		return nil, fmt.Errorf("response blocked due to safety filters")
+	res.FinishReason, res.StopReason = candidate.FinishReason, candidate.FinishReason
+	switch candidate.FinishReason {
+	case "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII":
+		return res, fmt.Errorf("%w: gemini: %s", ErrRefused, candidate.FinishReason)
 	}
 
 	// Extract text from content parts
@@ -232,24 +247,8 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 			contentBuilder.WriteString(part.Text)
 		}
 	}
-	content := contentBuilder.String()
-
-	// Calculate token counts from usage metadata
-	var promptTokens, completionTokens int
-	if geminiResp.UsageMetadata != nil {
-		promptTokens = geminiResp.UsageMetadata.PromptTokenCount
-		completionTokens = geminiResp.UsageMetadata.CandidatesTokenCount
-	}
-
-	return &CompletionResponse{
-		Content:          content,
-		PromptTokens:     promptTokens,
-		CompletionTokens: completionTokens,
-		TotalTokens:      promptTokens + completionTokens,
-		Model:            p.model,
-		FinishReason:     candidate.FinishReason,
-		StopReason:       candidate.FinishReason,
-	}, nil
+	res.Content = contentBuilder.String()
+	return res, nil
 }
 
 // Gemini API request/response structures

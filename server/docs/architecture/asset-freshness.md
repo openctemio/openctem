@@ -29,7 +29,8 @@ data):
 | `ports` | `scan.ports` | ip_address, host | 7 d | no |
 
 TTL = base × 0.5 when the asset is critical or high or internet-facing
-(floor 6 h). State per class: `live` (within TTL), `stale` (past TTL),
+(floor 6 h). A domain whose registration ends soon is looked up again after one
+day ([easm-domain-expiry.md](easm-domain-expiry.md)). State per class: `live` (within TTL), `stale` (past TTL),
 `dead` (past 3 × TTL), `never` (a passive class that applies to the type and
 nobody observed). The asset's state is its worst class.
 

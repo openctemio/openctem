@@ -124,11 +124,12 @@ export interface ActivityPanelProps {
   customBody?: ReactNode
 }
 
-const FILTER_LABEL: Record<ActivityFilter, string> = {
-  all: 'All',
-  comments: 'Comments',
-  changes: 'Changes',
-}
+const filterLabel = (t: ReturnType<typeof useTranslation>['t'], f: ActivityFilter) =>
+  f === 'all'
+    ? t('activity.filter.all', 'All')
+    : f === 'comments'
+      ? t('activity.filter.comments', 'Comments')
+      : t('activity.filter.changes', 'Changes')
 
 interface PendingComment extends ActivityCommentItem {
   internal: boolean
@@ -157,7 +158,7 @@ export function ActivityPanel({
   onOpenChange,
   entityKey,
   subject,
-  title = 'Activity',
+  title,
   items,
   total,
   loading,
@@ -176,7 +177,7 @@ export function ActivityPanel({
   onSeen,
   focusComposer,
   returnFocusRef,
-  emptyTitle = 'No activity yet',
+  emptyTitle,
   emptyDescription,
   customBody,
 }: ActivityPanelProps) {
@@ -402,10 +403,10 @@ export function ActivityPanel({
         setPending((list) =>
           list.map((x) => (x.id === p.id ? { ...x, pending: 'failed' as const } : x))
         )
-        toast.error(getErrorMessage(e, 'Comment not sent'))
+        toast.error(getErrorMessage(e, t('activity.item.sendFailed', 'Comment not sent')))
       }
     },
-    [composer]
+    [composer, t]
   )
 
   const onComposerSend = (body: string, opts: CommentSendOptions) => {
@@ -448,10 +449,10 @@ export function ActivityPanel({
         if (next) setReactionOverrides((m) => new Map(m).set(key, next))
       } catch (e) {
         setReactionOverrides((m) => new Map(m).set(key, before))
-        toast.error(getErrorMessage(e, 'Reaction not saved'))
+        toast.error(getErrorMessage(e, t('activity.item.reactionFailed', 'Reaction not saved')))
       }
     },
-    [onToggleReaction, viewer]
+    [onToggleReaction, viewer, t]
   )
 
   // Server data caught up (its reactions changed): drop the local overrides.
@@ -467,13 +468,18 @@ export function ActivityPanel({
   }, [serverReactions])
 
   // ---- render -----------------------------------------------------------------
-  const liveLabel = live === 'connected' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Offline'
+  const liveLabel =
+    live === 'connected'
+      ? t('activity.live.on', 'Live')
+      : live === 'connecting'
+        ? t('activity.live.connecting', 'Connecting')
+        : t('activity.live.offline', 'Offline')
 
   const header = (
     <DetailHeader
       title={
         <span className="inline-flex items-baseline gap-1.5">
-          {title}
+          {title ?? t('activity.listLabel', 'Activity')}
           {!customBody && (
             <span className="text-sm font-normal text-muted-foreground tabular-nums">
               {total ?? merged.filter((i) => !(i.kind === 'comment' && i.pending)).length}
@@ -485,7 +491,11 @@ export function ActivityPanel({
         live ? (
           <span
             className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-            title={live === 'connected' ? 'Live updates on' : 'Live updates off'}
+            title={
+              live === 'connected'
+                ? t('activity.live.onTitle', 'Live updates on')
+                : t('activity.live.offTitle', 'Live updates off')
+            }
           >
             {live === 'connected' ? (
               <Wifi className="h-3.5 w-3.5 text-success" aria-hidden />
@@ -498,7 +508,9 @@ export function ActivityPanel({
       }
       meta={[
         subject,
-        customBody ? undefined : `${commentCount} comment${commentCount === 1 ? '' : 's'}`,
+        customBody
+          ? undefined
+          : t('activity.trigger.commentsMany', '{count} comments', { count: commentCount }),
       ]}
       onClose={() => onOpenChange(false)}
     />
@@ -508,7 +520,7 @@ export function ActivityPanel({
     <div
       ref={filterRef}
       role="radiogroup"
-      aria-label="Show"
+      aria-label={t('activity.filter.show', 'Show')}
       className="mt-3 mb-3 inline-flex items-center gap-0.5 rounded-md border bg-muted/40 p-0.5 text-xs"
       onKeyDown={(e) => {
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
@@ -543,7 +555,7 @@ export function ActivityPanel({
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            {FILTER_LABEL[f]}
+            {filterLabel(t, f)}
           </button>
         )
       })}
@@ -562,16 +574,23 @@ export function ActivityPanel({
       merged.length > 0 ? (
         <EmptyState
           icon={History}
-          title={effectiveFilter === 'comments' ? 'No comments yet' : 'No changes yet'}
-          description="Try another view."
+          title={
+            effectiveFilter === 'comments'
+              ? t('activity.empty.comments', 'No comments yet')
+              : t('activity.empty.changes', 'No changes yet')
+          }
+          description={t('activity.empty.otherView', 'Try another view.')}
           card={false}
           className="py-10"
         />
       ) : (
         <EmptyState
           icon={History}
-          title={emptyTitle}
-          description={emptyDescription ?? (composer ? 'Start the discussion below.' : undefined)}
+          title={emptyTitle ?? t('activity.empty.title', 'No activity yet')}
+          description={
+            emptyDescription ??
+            (composer ? t('activity.empty.startBelow', 'Start the discussion below.') : undefined)
+          }
           card={false}
           className="py-10"
         />
@@ -583,11 +602,11 @@ export function ActivityPanel({
           <div className="mb-4 flex justify-center">
             <Button variant="outline" size="sm" onClick={onLoadOlder} disabled={loadingOlder}>
               {loadingOlder && <Loader2 className="h-4 w-4 animate-spin" />}
-              Load older
+              {t('activity.loadOlder', 'Load older')}
             </Button>
           </div>
         )}
-        <ol aria-label="Activity" className="space-y-3">
+        <ol aria-label={t('activity.listLabel', 'Activity')} className="space-y-3">
           {rows.map((row) => {
             const style = virtualize
               ? ({ contentVisibility: 'auto', containIntrinsicSize: 'auto 72px' } as const)
@@ -710,7 +729,7 @@ export function ActivityPanel({
             className="pointer-events-auto h-7 rounded-full shadow-md"
             onClick={() => scrollToBottom(true)}
           >
-            {newCount} new
+            {t('activity.trigger.new', '{count} new', { count: newCount })}
             <ArrowDown className="h-3.5 w-3.5" />
           </Button>
         </div>

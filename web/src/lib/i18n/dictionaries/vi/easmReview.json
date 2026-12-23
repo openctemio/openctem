@@ -3,6 +3,8 @@
   "easmReview.exposure.certificateExpiring": "Chứng chỉ sắp hết hạn",
   "easmReview.exposure.danglingCname": "CNAME treo",
   "easmReview.exposure.danglingNs": "Ủy quyền treo",
+  "easmReview.exposure.domainExpired": "Tên miền đã hết hạn",
+  "easmReview.exposure.domainExpiring": "Tên miền sắp hết hạn",
   "easmReview.exposure.emailSecurityWeak": "Bảo mật email yếu",
   "easmReview.exposure.lookalikeDomain": "Tên miền giả mạo tương tự",
   "easmReview.exposure.portOpen": "Cổng mở",

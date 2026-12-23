@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -30,11 +31,11 @@ func livenessRedis(t testing.TB) redislib.UniversalClient {
 	t.Helper()
 	host, port := os.Getenv("REDIS_HOST"), os.Getenv("REDIS_PORT")
 	if host == "" || port == "" {
-		t.Skip("REDIS_HOST/REDIS_PORT not set; skipping liveness store DB test")
+		testdb.Skipf(t, "REDIS_HOST/REDIS_PORT not set; skipping liveness store DB test")
 	}
 	rc := redislib.NewClient(&redislib.Options{Addr: net.JoinHostPort(host, port), Password: os.Getenv("REDIS_PASSWORD"), DB: 13})
 	if err := rc.Ping(context.Background()).Err(); err != nil {
-		t.Skipf("redis: %v", err)
+		testdb.Skipf(t, "redis: %v", err)
 	}
 	t.Cleanup(func() { _ = rc.Close() })
 	return rc

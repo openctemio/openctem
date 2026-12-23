@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // Status of a request.
@@ -45,7 +46,7 @@ var (
 )
 
 // ValidRole reports whether role may be granted by a join request.
-func ValidRole(role string) bool { return role == "viewer" || role == "member" }
+func ValidRole(role string) bool { return tenant.IsJITRole(role) }
 
 // Request is one request to join.
 type Request struct {

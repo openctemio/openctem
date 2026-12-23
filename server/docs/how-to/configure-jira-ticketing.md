@@ -37,7 +37,8 @@ and test**) to enter a new token.
 
 Open **Configure** on the connected card:
 
-- **Default project:** picked from a live list (`GET /integrations/jira/projects`);
+- **Default project:** picked from a live list of this connection's
+  projects (`GET /integrations/{id}/jira/projects`);
   falls back to a manual text field if listing fails (bad creds / non-Cloud).
 - **Issue types:** one per kind, **Findings**, **Remediation tasks** and
   **Campaigns (epic)**, chosen from the default project's types. Saving checks
@@ -68,7 +69,8 @@ ticketed in the target project is not re-created.
 severity at least (default Medium) **or** priority class at least (default P2),
 always for KEV findings, and a daily limit (default 200). Findings held back show
 "Not sent to Jira" on the finding, are created later if they rise above the
-policy, and can always be created by hand after a confirmation (audited).
+policy, and a person can always create one with **Create ticket**, in one press; the
+dialog says that automations would not, and it is audited.
 **Create the issue** picks the finding status at which the issue is filed:
 **As soon as found (New)** (the default), **After triage (Confirmed)** or
 **When a fix is under way (In progress)**. With a later status, a finding that

@@ -125,6 +125,9 @@ type SSOService struct {
 	// samlLookup finds an organization's usable SAML connection so it is
 	// listed on the sign-in page (optional; nil: OIDC providers only).
 	samlLookup SAMLConnectionLookup
+	// tests holds the short-lived records of sign-in tests
+	// (sso_test_signin.go).
+	tests SAMLTestStore
 
 	// For tenant membership creation
 	tenantMemberRepo TenantMemberCreator
@@ -241,6 +244,7 @@ func NewSSOService(
 		logger:           log.With("service", "sso"),
 		httpClient:       httpClient,
 		oidcVerifier:     newOIDCClient(httpClient),
+		tests:            newMemorySAMLTestStore(),
 	}
 }
 
@@ -543,16 +547,24 @@ func (s *SSOService) GenerateAuthorizeURL(ctx context.Context, input SSOAuthoriz
 		return nil, fmt.Errorf("generate state: %w", err)
 	}
 
-	// Get provider-specific auth endpoint
+	authURL, err := providerAuthorizationURL(rp, input.RedirectURI, state, nonce, codeChallenge, input.ForceReauth)
+	if err != nil {
+		return nil, err
+	}
+	return &SSOAuthorizeResult{AuthorizationURL: authURL, State: state, BrowserBinding: binding}, nil
+}
+
+// providerAuthorizationURL is the provider's authorization request, the same
+// for a sign-in and for a sign-in test (sso_test_signin.go).
+func providerAuthorizationURL(rp *resolvedProvider, redirectURI, state, nonce, codeChallenge string, forceReauth bool) (string, error) {
 	authURL, _, _ := rp.provider.AuthEndpoints(rp.tenantIdentifier)
 	if authURL == "" {
-		return nil, ErrSSOProviderUnsupported
+		return "", ErrSSOProviderUnsupported
 	}
 
-	// Build authorization URL
 	params := url.Values{}
 	params.Set("client_id", rp.clientID)
-	params.Set("redirect_uri", input.RedirectURI)
+	params.Set("redirect_uri", redirectURI)
 	params.Set("state", state)
 	params.Set("response_type", "code")
 	params.Set("nonce", nonce) // ID token replay prevention
@@ -580,7 +592,7 @@ func (s *SSOService) GenerateAuthorizeURL(ctx context.Context, input SSOAuthoriz
 			params.Set("hd", rp.allowedDomains[0])
 		}
 	}
-	if input.ForceReauth {
+	if forceReauth {
 		// OIDC Core 3.1.2.1: max_age=0 makes the provider authenticate the
 		// user again and return auth_time. Google keeps its own prompt
 		// (it does not accept "login"); the others get prompt=login too.
@@ -590,11 +602,7 @@ func (s *SSOService) GenerateAuthorizeURL(ctx context.Context, input SSOAuthoriz
 		}
 	}
 
-	return &SSOAuthorizeResult{
-		AuthorizationURL: authURL + "?" + params.Encode(),
-		State:            state,
-		BrowserBinding:   binding,
-	}, nil
+	return authURL + "?" + params.Encode(), nil
 }
 
 // SSOCallbackInput is the input for handling an SSO callback.
@@ -749,13 +757,28 @@ func (s *SSOService) redeemFederatedIdentity(ctx context.Context, st ssoState, p
 	if err != nil {
 		return nil, err
 	}
+	return s.redeemWithProvider(ctx, t, rp, st, code, redirectURI)
+}
+
+// federatedRefusal is a refused redemption. Its text is only the sentinel's, so
+// an answer can never carry what the provider or a lower layer said; the cause
+// stays reachable for the test result.
+type federatedRefusal struct{ is, cause error }
+
+func (e *federatedRefusal) Error() string   { return e.is.Error() }
+func (e *federatedRefusal) Unwrap() []error { return []error{e.is, e.cause} }
+
+// redeemWithProvider is redeemFederatedIdentity for a resolved provider: the
+// saved one, or the values under test (sso_test_signin.go).
+func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant, rp *resolvedProvider, st ssoState, code, redirectURI string) (*redeemedIdentity, error) {
+	providerName := string(rp.provider)
 
 	// Exchange code for tokens (includes the PKCE code_verifier, RFC 7636)
 	_, tokenURL, _ := rp.provider.AuthEndpoints(rp.tenantIdentifier)
 	tokens, err := s.exchangeCode(ctx, rp.clientID, rp.clientSecret, code, redirectURI, tokenURL, st.codeVerifier)
 	if err != nil {
 		s.logger.Error("SSO code exchange failed", "provider", providerName, "error", err)
-		return nil, ErrSSOExchangeFailed
+		return nil, &federatedRefusal{is: ErrSSOExchangeFailed, cause: err}
 	}
 
 	// Every provider must return an id_token, and it is verified (signature,
@@ -771,7 +794,7 @@ func (s *SSOService) redeemFederatedIdentity(ctx context.Context, st ssoState, p
 	if err != nil {
 		s.logger.Warn("SSO id_token validation failed",
 			"provider", providerName, "source", rp.source, "error", err)
-		return nil, ErrSSOInvalidIDToken
+		return nil, &federatedRefusal{is: ErrSSOInvalidIDToken, cause: err}
 	}
 
 	// SECURITY: a Google Workspace login must come from an account of the
@@ -802,7 +825,7 @@ func (s *SSOService) redeemFederatedIdentity(ctx context.Context, st ssoState, p
 			if errors.Is(cerr, ErrEmailUnverifiedAtIDP) {
 				return nil, ErrEmailUnverifiedAtIDP
 			}
-			return nil, ErrSSOInvalidIDToken
+			return nil, &federatedRefusal{is: ErrSSOInvalidIDToken, cause: cerr}
 		}
 		userInfo = info
 	} else {
@@ -930,19 +953,17 @@ func (s *SSOService) googleWorkspaceDomainRefusal(ctx context.Context, t *tenant
 
 // jitMembershipRole is the membership role of a user admitted by SSO
 // just-in-time provisioning: the organization's configured default when it is
-// member or viewer, otherwise viewer (least privilege). Owner is never
+// one of tenant.JITRoles, otherwise viewer (least privilege). Owner is never
 // granted by SSO.
 //
 // Admin is never granted this way (owner decision B18), including for
 // providers stored before the rule or SSO_ENTRA_DEFAULT_ROLE=admin: such a
 // configuration provisions viewers.
 func jitMembershipRole(configured string) tenantdom.Role {
-	switch r := tenantdom.Role(strings.ToLower(strings.TrimSpace(configured))); r {
-	case tenantdom.RoleMember, tenantdom.RoleViewer:
-		return r
-	default:
-		return tenantdom.RoleViewer
+	if r := strings.ToLower(strings.TrimSpace(configured)); tenantdom.IsJITRole(r) {
+		return tenantdom.Role(r)
 	}
+	return tenantdom.RoleViewer
 }
 
 // jitProvisioningAllowed decides whether SSO may admit someone who is not yet a
@@ -1076,7 +1097,7 @@ func entraUserInfoFromClaims(claims *oidc.Claims) (*SSOUserInfo, error) {
 		return nil, fmt.Errorf("entra id_token email not domain-owner-verified (xms_edov absent or false): %w", ErrEmailUnverifiedAtIDP)
 	}
 	if strings.TrimSpace(claims.Email) == "" {
-		return nil, errors.New("entra id_token has no email claim")
+		return nil, fmt.Errorf("entra id_token has no email claim: %w", ErrSSONoEmail)
 	}
 	subject, legacy := entraSubject(claims)
 	return &SSOUserInfo{
@@ -1299,7 +1320,8 @@ func (s *SSOService) exchangeCode(ctx context.Context, clientID, clientSecret, c
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("token exchange failed: %w", httpsec.NewUpstreamStatusError(ctx, "identity provider", resp.StatusCode, body))
+		return nil, &tokenEndpointError{code: oauthErrorCode(body),
+			cause: httpsec.NewUpstreamStatusError(ctx, "identity provider", resp.StatusCode, body)}
 	}
 
 	var tokens ssoTokens
@@ -2178,21 +2200,16 @@ type CreateProviderInput struct {
 	CreatedBy        string
 }
 
-// validSSODefaultRoles are the roles allowed for auto-provisioned SSO users.
-// Owner and admin are excluded (owner decision B18): an IdP misconfiguration
-// must not provision administrators; admins are promoted explicitly.
-var validSSODefaultRoles = map[string]bool{
-	"member": true,
-	"viewer": true,
-}
-
-// validateDefaultRole checks that the default role is a valid non-owner role.
+// validateDefaultRole checks that the default role is one just-in-time
+// provisioning may give (tenant.JITRoles). Owner and admin are excluded (owner
+// decision B18): an IdP misconfiguration must not provision administrators;
+// admins are promoted explicitly.
 func validateDefaultRole(role string) error {
 	if role == "" {
 		return nil // Will use entity default ("viewer")
 	}
-	if !validSSODefaultRoles[role] {
-		return fmt.Errorf("%w: must be member or viewer", ErrSSOInvalidDefaultRole)
+	if !tenantdom.IsJITRole(role) {
+		return fmt.Errorf("%w: must be viewer, fixer or member", ErrSSOInvalidDefaultRole)
 	}
 	return nil
 }
