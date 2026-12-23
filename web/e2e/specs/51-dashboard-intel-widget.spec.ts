@@ -117,11 +117,10 @@ test(
     // The level reads as a priority ("This week"), shown as an active filter chip.
     await expect(page.getByText('Priority is This week')).toBeVisible({ timeout: 45_000 })
     await expect(page.getByRole('button', { name: 'State: New' })).toBeVisible()
-    // A filter change (the Internet-facing tile) is written back to the address.
-    await page
-      .locator('[data-slot="metric-strip"]')
-      .getByRole('button', { name: /Internet-facing/ })
-      .click()
+    // A filter change is written back to the address. From the filter panel:
+    // the strip of counts is not drawn while the tab counts nothing (the seed).
+    await page.getByRole('button', { name: /^Filters/ }).click()
+    await page.getByRole('switch', { name: /Internet-facing only/ }).click()
     await expect(page).toHaveURL(/exposure=internet/)
     await expect(page).toHaveURL(/level=digest/)
   }
