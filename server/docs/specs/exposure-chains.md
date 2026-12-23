@@ -30,9 +30,11 @@ Server
   whole graph, not only over the routes shown.
 - **R2** Each visible step carries its lead finding (id, title, CVE, severity, known exploited), its open finding count
   and its primary owner (type and name, no e-mail address).
-- **R3** The response lists the places to fix. A place is a visible, scanned asset with a lead finding that is either
-  (a) not a target and the only known way to at least two targets, or at least one when there are three targets or fewer; or
-  (b) a known exploited target directly on the Internet. Each target counts for one place only.
+- **R3** The response lists the places to fix. A place is a visible, scanned asset with a lead finding. It counts the
+  targets that are lost without it: those it is the only known way to, and itself when it is a target. An asset is a place
+  when it counts at least two targets, or one when there are three targets or fewer in all, or when it is a known exploited
+  target directly on the Internet. Each target counts for one place only, the one worth most. At most 50 places are
+  returned.
 - **R4** Places are ordered by the sum of the scores of the targets they count, then by name.
 - **R5** Counts and places cover every target the reader may see, also when the list of chains is cut at 100.
 - **R6** Counts, targets and lead findings use only findings the reader may open.
@@ -84,6 +86,7 @@ Page
    - Given a gateway with a finding, and three targets behind it, one of which is also reached from another entry point
    - When the chains are read
    - Then the gateway is a place that counts two targets, and it is not marked on the third
+   - And when the gateway itself is a target, it counts three
 2. **Same answer as removing the asset** (R1)
    - Given random graphs
    - When each asset is removed in turn and the search is repeated
@@ -232,7 +235,8 @@ view as a table with headings.
 ## Interface
 
 - `GET /api/v1/attack-surface/exposure-chains`, only new fields: `hops[].required`, `steps` (by asset id), `places`
-  (`asset_id`, `targets`, `score`), `summary.internet_facing_assets`, `summary.assets_with_serious_findings`; with slice 6
+  (`asset_id`, `name`, `asset_type`, `is_target`, `targets` with itself included, `score`). When there is no chain, also
+  `summary.internet_facing_assets` and `summary.assets_with_serious_findings`; with slice 6
   `steps[].handled`.
   `hops[].not_scanned` and `summary.entry_points_not_scanned` come with the change that keeps such assets on a path.
 - `GET /api/v1/attack-surface/attack-paths/{id}` stays and feeds `?target=`.
