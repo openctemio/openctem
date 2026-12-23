@@ -265,3 +265,42 @@ func TestCreateTicketFromFinding_RoutedProjectIsNotANamedOne(t *testing.T) {
 		t.Fatalf("creates %d, ticket %+v, %v: a project the caller names counts alone", c.creates, named, err)
 	}
 }
+
+// A finding that already has two tickets: the one in the project in use is
+// returned, whatever order the tracker answers in. With none there, the oldest
+// of the others is.
+func TestCreateTicketFromFinding_TicketInTheTargetProjectWins(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		issues []string // key by id, in the order of the answer
+		ids    []string
+		want   string
+	}{
+		{"the other ticket first in the answer", []string{"SEC-1", "OPS-2"}, []string{"10001", "10002"}, "OPS-2"},
+		{"two in the target, the newer first", []string{"SEC-1", "OPS-9", "OPS-2"}, []string{"9", "10009", "10002"}, "OPS-2"},
+		{"none in the target, the newer first", []string{"DEV-3", "SEC-1"}, []string{"10003", "9999"}, "SEC-1"},
+		{"one no longer configured is older", []string{"OLD-1", "SEC-4"}, []string{"10001", "10004"}, "SEC-4"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := buildFinding(t)
+			c := &markTracker{linkClient: linkClient{intg: shared.NewID()}}
+			for i, key := range tc.issues {
+				c.issues = append(c.issues, trackerIssue{id: tc.ids[i], key: key,
+					marker: IssueMarker{Object: f.ID().String(), Kind: MarkerKindFinding, Integration: c.intg.String()}})
+			}
+			s := newSync(&stubFindingRepo{finding: f}, c)
+			s.SetLinkStore(&memLinks{})
+			m := DefaultMappingConfig()
+			m.DefaultProjectKey = "OPS"
+			s.SetMappingResolver(fixedMapping(m))
+			s.SetProfileSource(&stubProfiles{projects: []string{"SEC", "DEV"}})
+			got, err := s.CreateTicketFromFinding(context.Background(), CreateTicketInput{TenantID: f.TenantID().String(), FindingID: f.ID().String()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.creates != 0 || got.TicketKey != tc.want {
+				t.Fatalf("creates %d, ticket %s, want %s and nothing created", c.creates, got.TicketKey, tc.want)
+			}
+		})
+	}
+}
