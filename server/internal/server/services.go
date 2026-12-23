@@ -1463,7 +1463,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Out of scope for good closes the findings, back in scope reopens
 	// them (research/320); every exclusion change kicks a pass.
 	s.ScopeEffects = scope.NewEffects(postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	s.ScopeEffects.SetHiding(cfg.Scope.HideOutOfScope)
 	s.Scope.SetEffects(s.ScopeEffects)
+	s.Asset.SetScopeKick(s.ScopeEffects.Kick) // archiving hides, unarchiving shows
 	s.AssetLiveness = livenessapp.NewService(postgres.NewAssetLivenessRepository(&postgres.DB{DB: deps.DB}), s.Tenant, s.Audit, log)
 	if s.AssetCoverage != nil {
 		s.AssetCoverage.WithLiveness(s.AssetLiveness)

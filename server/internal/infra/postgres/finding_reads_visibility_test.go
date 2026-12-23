@@ -227,6 +227,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",
 	"FindingRepository.CIRunCoverageStaleFindings":             "system: CI run coverage at ingest",
 	"FindingRepository.CountingBranchFixedFingerprints":        "system: protected branch fingerprint lookup at ingest",
+	"countScopeFlagFindings":                                   "system: the scope effects pass counts the findings of the assets it hides or shows for the audit entry; tenant-scoped, no viewer",
 	"FindingRepository.MarkEdgeSourceGone":                     "system: edge sync marks the link's own source records stale, tenant-scoped; the findings are only matched, never returned",
 	"WebEndpointRepository.FindingEndpointCandidates":          "system: refingerprint backfill command",
 	"WebEndpointRepository.FindingEndpointTenants":             "system: refingerprint backfill command (tenant ids only)",
