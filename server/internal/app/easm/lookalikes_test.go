@@ -104,6 +104,7 @@ type fakeZone struct {
 	registered map[string]bool
 	mx         map[string]bool
 	fail       map[string]bool
+	failType   map[dnsprobe.Type]bool // the resolver fails for these questions
 	asked      []string
 	jobs       int
 	err        error // no collection at all
@@ -146,6 +147,9 @@ func (z *fakeZone) Ask(ctx context.Context, q dnsposture.Question) (dnsposture.R
 func (z *fakeZone) Query(_ context.Context, name string, t dnsprobe.Type) (dnsprobe.Answer, error) {
 	z.asked = append(z.asked, name)
 	if z.fail[name] {
+		return dnsprobe.Answer{}, dnsprobe.ErrTimeout
+	}
+	if z.registered[name] && z.failType[t] {
 		return dnsprobe.Answer{}, dnsprobe.ErrTimeout
 	}
 	if !z.registered[name] {
@@ -372,5 +376,48 @@ func TestCutLookalikeCollectionDecidesNothing(t *testing.T) {
 	}
 	if n, err := svc.RunTenant(ctx, tid); err != nil || n != 0 || len(ex.events) != 0 {
 		t.Fatalf("checked %d, %v, %d exposures", n, err, len(ex.events))
+	}
+}
+
+// The collection is whole, but one of its questions got no answer. That is not
+// "no mail server": the last known answer stays, so the severity does not
+// drop. A look-alike seen for the first time is still reported, or its owner
+// could hide it with a zone that fails for one type.
+func TestFailedLookalikeQuestionKeepsTheLastAnswer(t *testing.T) {
+	ctx, tid := context.Background(), shared.NewID()
+	for name, fail := range map[string][]dnsprobe.Type{"mail": {dnsprobe.TypeMX}, "address": {dnsprobe.TypeA, dnsprobe.TypeAAAA}} {
+		t.Run(name, func(t *testing.T) {
+			store := newFakeLookalikeStore()
+			zone := &fakeZone{registered: map[string]bool{"example.net": true}, mx: map[string]bool{"example.net": true}, failType: map[dnsprobe.Type]bool{}}
+			ex := &fakeLookalikeExposures{}
+			svc := NewLookalikeService(store, zone, nil, ex, nil, nil)
+			if _, err := svc.CreateWatch(ctx, tid, nil, "example.com", []string{"tld"}, 30); err != nil {
+				t.Fatal(err)
+			}
+			run := func() *lookalike.CandidateRecord {
+				t.Helper()
+				if _, err := svc.RunTenant(ctx, tid); err != nil {
+					t.Fatal(err)
+				}
+				return store.cands["example.net"]
+			}
+			for _, typ := range fail {
+				zone.failType[typ] = true
+			}
+			if c := run(); c.State != "registered" || len(ex.events) != 1 {
+				t.Fatalf("first seen with a failed question: %+v, %d exposures", c, len(ex.events))
+			}
+			clear(zone.failType)
+			if c := run(); !c.HasA || !c.HasMX {
+				t.Fatalf("all answered: %+v", c)
+			}
+			for _, typ := range fail {
+				zone.failType[typ] = true
+			}
+			c := run()
+			if last := ex.events[len(ex.events)-1]; !c.HasA || !c.HasMX || last.Severity() != exposuredom.SeverityMedium {
+				t.Fatalf("after a failed question: %+v, severity %s", c, last.Severity())
+			}
+		})
 	}
 }

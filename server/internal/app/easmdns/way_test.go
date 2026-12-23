@@ -126,3 +126,14 @@ func TestInternalNameHasItsOwnOutcome(t *testing.T) {
 		t.Fatal("an unchecked name is taken for decided")
 	}
 }
+
+// An installation without a job signer has no lookup service at all. That is
+// "no sensor", not a crash.
+func TestNoSignerIsNoSensor(t *testing.T) {
+	var none *lookupjob.Service
+	_, err := ThroughSensor{Jobs: none}.Collect(context.Background(), shared.NewID(),
+		dnsposture.Input{Domain: "example.com", Sets: []dnsposture.Set{dnsposture.SetEmail}})
+	if !waitsFor(err, WaitNoSensor) {
+		t.Fatalf("got %v", err)
+	}
+}
