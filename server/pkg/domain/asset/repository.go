@@ -40,6 +40,9 @@ type DisplayInfo struct {
 	// shows beside the asset name.
 	CrownJewel     bool
 	InternetFacing bool
+	// OutOfScopeKind is why the asset is out of scope (a
+	// scope.OutOfScopeKind, hiding or not); empty while it is in scope.
+	OutOfScopeKind string
 }
 
 // Repository defines the interface for asset persistence.

@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
+	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type scopeFlagFixture struct {
@@ -80,8 +83,9 @@ func (x scopeFlagFixture) sync(repo *ScopeEffectsRepository, tid shared.ID) {
 	}
 }
 
-// Every kind of out of scope flags the asset, its findings and its
-// exposures; partial, pending, ended and other tenants' exclusions do not;
+// Every kind of out of scope is stored on the asset; not ours, retired and
+// archived hide its findings and exposures, do not scan does not. Partial,
+// pending, ended and other tenants' exclusions do nothing;
 // taking the reason away brings everything back unchanged.
 // Requires DATABASE_URL.
 func TestScopeFlags(t *testing.T) {
@@ -97,20 +101,28 @@ func TestScopeFlags(t *testing.T) {
 		want[id] = kind
 		return id
 	}
-	dns := add("fragile.example.com", "subdomain", "active", "do_not_scan")
+	dns := add("closed.example.com", "subdomain", "active", "retired")
+	fragile := add("fragile.example.com", "subdomain", "active", "do_not_scan")
 	add("a.sold.example.com", "subdomain", "active", "not_ours")
 	add("203.0.113.7", "ip_address", "active", "retired")
 	add("maint.example.com", "subdomain", "active", "do_not_scan") // temporary
 	add("typo.example.net", "domain", "active", "not_ours")        // decision
 	archived := add("old.example.org", "domain", "archived", "archived")
 	add("both.example.org", "domain", "archived", "retired") // the exclusion says more
+	// Of several reasons one that hides wins, whatever its order in time.
+	add("archived-fragile.example.org", "domain", "archived", "archived")
+	add("both.fragile.example.com", "subdomain", "active", "not_ours")
 	for _, n := range []string{"app.example.com", "pending.example.com", "ended.example.com", "partial.example.com", "off.example.com"} {
 		add(n, "subdomain", "active", "")
 	}
 	theirs := x.asset(other, "fragile.example.com", "subdomain", "active")
 	theirFinding := x.finding(other, theirs, "critical")
 
-	fragile := x.exclusion(tenant, "domain", "fragile.example.com", "do_not_scan")
+	closed := x.exclusion(tenant, "domain", "closed.example.com", "retired")
+	x.exclusion(tenant, "domain", "fragile.example.com", "do_not_scan")
+	x.exclusion(tenant, "domain", "archived-fragile.example.org", "do_not_scan")
+	x.exclusion(tenant, "domain", "both.fragile.example.com", "do_not_scan")
+	x.exclusion(tenant, "domain", "both.fragile.example.com", "not_ours")
 	x.exclusion(tenant, "domain", "*.sold.example.com", "not_ours")
 	x.exclusion(tenant, "cidr", "203.0.113.0/28", "retired")
 	x.exclusion(tenant, "domain", "both.example.org", "retired")
@@ -145,8 +157,9 @@ func TestScopeFlags(t *testing.T) {
 		if got := x.kind(id); got != kind {
 			t.Errorf("asset %s: kind %q, want %q", id, got, kind)
 		}
-		if x.hidden("findings", findings[id]) != (kind != "") || x.hidden("exposure_events", exposures[id]) != (kind != "") {
-			t.Errorf("asset %s (%q): finding or exposure flag differs from the asset", id, kind)
+		hides := kind != "" && kind != "do_not_scan"
+		if x.hidden("findings", findings[id]) != hides || x.hidden("exposure_events", exposures[id]) != hides {
+			t.Errorf("asset %s (%q): finding or exposure hidden is not %v", id, kind, hides)
 		}
 	}
 	if x.kind(theirs) != "" || x.hidden("findings", theirFinding) {
@@ -173,8 +186,11 @@ func TestScopeFlags(t *testing.T) {
 		t.Errorf("status %s, row_version %d: hiding changed the finding", status, version)
 	}
 
-	// New rows on an out-of-scope asset are hidden from the start; moving a
-	// finding to an asset in scope shows it.
+	// New rows on a hidden asset are hidden from the start, those of one that
+	// must not be scanned are not; moving a finding to an asset in scope shows it.
+	if x.hidden("findings", x.finding(tenant, fragile, "critical")) || x.hidden("exposure_events", x.exposure(tenant, fragile)) {
+		t.Error("a row created on a do-not-scan asset is hidden")
+	}
 	late := x.finding(tenant, dns, "low")
 	if !x.hidden("findings", late) || !x.hidden("exposure_events", x.exposure(tenant, dns)) {
 		t.Error("a row created on an out-of-scope asset is visible")
@@ -198,7 +214,7 @@ func TestScopeFlags(t *testing.T) {
 	}
 
 	// The reasons go away: everything comes back.
-	mustExec(t, db, `UPDATE scope_exclusions SET status = 'inactive' WHERE id = $1`, fragile)
+	mustExec(t, db, `UPDATE scope_exclusions SET status = 'inactive' WHERE id = $1`, closed)
 	mustExec(t, db, `UPDATE assets SET status = 'active' WHERE id = $1`, archived)
 	x.sync(repo, tenant)
 	for _, id := range []string{dns, archived} {
@@ -250,7 +266,7 @@ func TestScopeFlagsKeepUpdatedAt(t *testing.T) {
 
 	rows := add("quiet.example.com")
 	unmoved("an insert", rows)
-	excl := x.exclusion(tenant, "domain", "quiet.example.com", "do_not_scan")
+	excl := x.exclusion(tenant, "domain", "quiet.example.com", "retired")
 	x.sync(repo, tenant)
 	if x.kind(rows[0].id) == "" || !x.hidden("findings", rows[1].id) || !x.hidden("exposure_events", rows[2].id) {
 		t.Fatal("the asset is not hidden")
@@ -333,14 +349,15 @@ func TestScopeFlagsAudit(t *testing.T) {
 	x.finding(tenant, crit, "critical")
 	x.finding(tenant, crit, "low")
 	x.finding(tenant, low, "low")
-	exCrit := x.exclusion(tenant, "domain", "crit.example.com", "do_not_scan")
-	x.exclusion(tenant, "domain", "low.example.com", "do_not_scan")
+	exCrit := x.exclusion(tenant, "domain", "crit.example.com", "not_ours")
+	x.exclusion(tenant, "domain", "low.example.com", "not_ours")
 	x.sync(repo, tenant)
 
 	type row struct {
 		action, severity string
 		meta             struct {
 			From, To   string
+			Hidden     bool
 			Exclusions []struct{ ID, Kind string }
 			Open       int `json:"open_findings"`
 			Critical   int `json:"critical_findings"`
@@ -371,7 +388,7 @@ func TestScopeFlagsAudit(t *testing.T) {
 		return r, n
 	}
 	r, n := last(crit)
-	if n != 1 || r.action != "asset.out_of_scope" || r.severity != "high" || r.meta.To != "do_not_scan" ||
+	if n != 1 || r.action != "asset.out_of_scope" || r.severity != "high" || r.meta.To != "not_ours" || !r.meta.Hidden ||
 		r.meta.Open != 2 || r.meta.Critical != 1 || len(r.meta.Exclusions) != 1 || r.meta.Exclusions[0].ID != exCrit {
 		t.Fatalf("critical asset: %d rows, last %+v", n, r)
 	}
@@ -389,12 +406,18 @@ func TestScopeFlagsAudit(t *testing.T) {
 	mustExec(t, db, `UPDATE scope_exclusions SET kind = 'retired' WHERE id = $1`, exCrit)
 	x.sync(repo, tenant)
 	get(&after)
-	if r, n = last(crit); n != 2 || r.meta.From != "do_not_scan" || r.meta.To != "retired" || since != after {
+	if r, n = last(crit); n != 2 || r.meta.From != "not_ours" || r.meta.To != "retired" || since != after {
 		t.Fatalf("change of reason: %d rows, last %+v, since %s then %s", n, r, since, after)
+	}
+	// Still out of scope, but nothing is hidden any more: no alarm.
+	mustExec(t, db, `UPDATE scope_exclusions SET kind = 'do_not_scan' WHERE id = $1`, exCrit)
+	x.sync(repo, tenant)
+	if r, n = last(crit); n != 3 || r.meta.To != "do_not_scan" || r.meta.Hidden || r.severity != "medium" || r.meta.Critical != 1 {
+		t.Fatalf("do not scan: %d rows, last %+v", n, r)
 	}
 	mustExec(t, db, `DELETE FROM scope_exclusions WHERE id = $1`, exCrit)
 	x.sync(repo, tenant)
-	if r, n = last(crit); n != 3 || r.action != "asset.back_in_scope" || r.meta.From != "retired" {
+	if r, n = last(crit); n != 4 || r.action != "asset.back_in_scope" || r.meta.From != "do_not_scan" {
 		t.Fatalf("back in scope: %d rows, last %+v", n, r)
 	}
 }
@@ -412,7 +435,7 @@ func TestScopeFlagsBatches(t *testing.T) {
 		assets = append(assets, x.asset(tenant, n+".example.com", "subdomain", "active"))
 		x.finding(tenant, assets[len(assets)-1], "low")
 	}
-	x.exclusion(tenant, "domain", "*.example.com", "do_not_scan")
+	x.exclusion(tenant, "domain", "*.example.com", "retired")
 	for i, want := range []int{2, 1, 0} {
 		if m, err := repo.SyncAssetFlags(ctx, tenant, 2, true); err != nil || m.Out != want {
 			t.Fatalf("asset batch %d: %+v (%v), want %d", i, m, err, want)
@@ -442,7 +465,7 @@ func TestScopeFlagsBatches(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("a tenant with only a do_not_scan exclusion is not reconciled")
+	t.Fatal("a tenant with only an exclusion is not reconciled")
 }
 
 // New rows take their asset's flag, many in one statement: only those of a
@@ -455,7 +478,7 @@ func TestScopeFlagOnNewRows(t *testing.T) {
 	x := scopeFlagFixture{t, db}
 	tenant := seedTestTenant(ctx, t, db)
 	hidden, shown := x.asset(tenant, "hidden.example.com", "subdomain", "active"), x.asset(tenant, "shown.example.com", "subdomain", "active")
-	mustExec(t, db, `UPDATE assets SET out_of_scope_kind = 'do_not_scan', out_of_scope_since = now() WHERE id = $1`, hidden)
+	mustExec(t, db, `UPDATE assets SET out_of_scope_kind = 'archived', out_of_scope_since = now() WHERE id = $1`, hidden)
 	mustExec(t, db, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, status, fingerprint)
 		SELECT gen_random_uuid(), $1::uuid, CASE WHEN g % 2 = 0 THEN $2::uuid ELSE $3::uuid END, 'dast', 'tool', 'msg', 'low', 'new',
 			'fp-new-' || $2::text || g FROM generate_series(1, 10) g`, tenant.String(), hidden, shown)
@@ -504,7 +527,7 @@ func TestScopeFlagCopiesAfterASmallBatch(t *testing.T) {
 		large.String(), x.asset(large, "many.example.com", "subdomain", "active"))
 	move := func(tenant shared.ID, hide bool, want int) time.Duration {
 		t.Helper()
-		mustExec(t, db, `UPDATE assets SET out_of_scope_kind = CASE WHEN $2 THEN 'do_not_scan' END,
+		mustExec(t, db, `UPDATE assets SET out_of_scope_kind = CASE WHEN $2 THEN 'archived' END,
 			out_of_scope_since = CASE WHEN $2 THEN now() END WHERE tenant_id = $1`, tenant.String(), hide)
 		start := time.Now()
 		if n, _, err := repo.SyncFlagCopies(ctx, tenant, 3000, 9); err != nil || n != want {
@@ -579,7 +602,8 @@ func TestScopeFlagMatchesInventory(t *testing.T) {
 }
 
 // The installation's switch brings everything back, whatever the exclusions
-// say, and turning it on again hides it again. Requires DATABASE_URL.
+// say, and turning it on again hides it again. What hides nothing stays: the
+// label of an asset that must not be scanned. Requires DATABASE_URL.
 func TestScopeFlagsSwitchOff(t *testing.T) {
 	db := openSensorDB(t)
 	ctx := context.Background()
@@ -588,7 +612,9 @@ func TestScopeFlagsSwitchOff(t *testing.T) {
 	tenant := seedTestTenant(ctx, t, db)
 	excluded, archived := x.asset(tenant, "a.example.com", "subdomain", "active"), x.asset(tenant, "b.example.org", "domain", "archived")
 	f1, f2 := x.finding(tenant, excluded, "critical"), x.finding(tenant, archived, "low")
-	x.exclusion(tenant, "domain", "a.example.com", "do_not_scan")
+	x.exclusion(tenant, "domain", "a.example.com", "retired")
+	fragile := x.asset(tenant, "fragile.example.net", "domain", "active")
+	x.exclusion(tenant, "domain", "fragile.example.net", "do_not_scan")
 	for _, hide := range []bool{true, false, true} {
 		if _, err := repo.SyncAssetFlags(ctx, tenant, 100, hide); err != nil {
 			t.Fatal(err)
@@ -598,6 +624,9 @@ func TestScopeFlagsSwitchOff(t *testing.T) {
 		}
 		if x.hidden("findings", f1) != hide || x.hidden("findings", f2) != hide || (x.kind(excluded) != "") != hide {
 			t.Errorf("switch %v: findings hidden %v, %v", hide, x.hidden("findings", f1), x.hidden("findings", f2))
+		}
+		if x.kind(fragile) != "do_not_scan" {
+			t.Errorf("switch %v: the do-not-scan asset carries %q", hide, x.kind(fragile))
 		}
 	}
 }
@@ -645,5 +674,69 @@ func TestScopeEffectState(t *testing.T) {
 	want("applied", false, false)
 	if st, err := repo.ScopeEffectState(ctx, other); err != nil || st.Applying || st.Failing {
 		t.Fatalf("other tenant: %+v (%v)", st, err)
+	}
+}
+
+// A scheduled pass that nobody asked for is recorded too, whether it moved
+// something, found nothing to do or left work: an administrator who reads the
+// state sees that it ran. Requires DATABASE_URL.
+func TestScopeEffectState_ScheduledPassIsRecorded(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewScopeEffectsRepository(&DB{DB: db})
+	x := scopeFlagFixture{t, db}
+	tenant := seedTestTenant(ctx, t, db)
+	excluded := x.asset(tenant, "a.example.com", "subdomain", "active")
+	x.exclusion(tenant, "domain", "a.example.com", "do_not_scan") // stored with nobody asking for a pass
+	effects := scopeapp.NewEffects(repo, nil, logger.NewNop())
+	applying := func(tid shared.ID, step string, want bool) {
+		t.Helper()
+		if st, err := repo.ScopeEffectState(ctx, tid); err != nil || st.Applying != want || st.Failing {
+			t.Errorf("%s: %+v (%v), want applying %v", step, st, err, want)
+		}
+	}
+	applying(tenant, "before the first pass", true)
+	applying(seedTestTenant(ctx, t, db), "an organization with nothing to apply", false)
+	var before time.Time
+	for _, pass := range []string{"the first pass", "a pass with nothing to do"} {
+		if _, err := effects.ReconcileTenant(ctx, tenant); err != nil {
+			t.Fatal(err)
+		}
+		var applied sql.NullTime
+		if err := db.QueryRowContext(ctx, `SELECT max(applied_at) FROM scope_effect_state WHERE tenant_id = $1`, tenant.String()).Scan(&applied); err != nil {
+			t.Fatal(err)
+		}
+		if x.kind(excluded) == "" || !applied.Valid || !applied.Time.After(before) {
+			t.Errorf("%s: finished at %v, want a time after %v", pass, applied, before)
+		}
+		before = applied.Time
+		applying(tenant, pass, false)
+	}
+
+	// After an upgrade with more to do than one pass takes: being applied until
+	// the pass that finishes it.
+	large := seedTestTenant(ctx, t, db)
+	for _, n := range []string{"a", "b", "c"} {
+		x.finding(large, x.asset(large, n+".example.com", "subdomain", "archived"), "low")
+	}
+	for i, step := range []struct {
+		assets int
+		done   bool
+	}{{2, false}, {1, true}} {
+		at, err := repo.ScopePassStart(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := repo.SyncAssetFlags(ctx, large, 2, true)
+		if err != nil || m.Out != step.assets {
+			t.Fatalf("pass %d: %+v (%v), want %d assets", i, m, err, step.assets)
+		}
+		if _, _, err := repo.SyncFlagCopies(ctx, large, 100, 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.FinishScopePass(ctx, large, at, m.Total() < 2, false); err != nil {
+			t.Fatal(err)
+		}
+		applying(large, fmt.Sprintf("pass %d", i), !step.done)
 	}
 }

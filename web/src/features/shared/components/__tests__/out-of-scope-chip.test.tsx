@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { outOfScopeView, withOutOfScope } from '@/features/shared/lib/out-of-scope'
+import { OutOfScopeBadge } from '../out-of-scope-badge'
 import { OutOfScopeChip } from '../out-of-scope-chip'
 
 describe('out-of-scope view', () => {
@@ -40,5 +41,17 @@ describe('OutOfScopeChip', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
     expect(onChange.mock.calls).toEqual([['include'], ['exclude']])
+  })
+})
+
+describe('OutOfScopeBadge', () => {
+  it('marks a hidden row, labels one that only must not be scanned, and is silent in scope', () => {
+    const { container, rerender } = render(<OutOfScopeBadge hidden kind="archived" />)
+    expect(screen.getByText('Out of scope')).toBeInTheDocument()
+    rerender(<OutOfScopeBadge kind="do_not_scan" />)
+    expect(screen.getByText('Do not scan')).toBeInTheDocument()
+    expect(screen.queryByText('Out of scope')).toBeNull()
+    rerender(<OutOfScopeBadge />)
+    expect(container).toBeEmptyDOMElement()
   })
 })

@@ -2,25 +2,27 @@ package scope
 
 // Out of scope as a stored state (RFC-054 §23). An asset is out of scope
 // when an exclusion in effect matches it (any kind, temporary included), the
-// organization marked it not its own, or it is archived. The state hides the
-// asset and its findings from the default views and figures; it never
-// authorizes a scan and never widens what a member may read.
+// organization marked it not its own, or it is archived. Which reasons hide
+// the asset and its findings from the default views and figures is decided by
+// the SQL function out_of_scope_hides: every one but do_not_scan. The state
+// never authorizes a scan and never widens what a member may read.
 
 // OutOfScopeKind is why an asset is out of scope (assets.out_of_scope_kind).
 type OutOfScopeKind string
 
-// Out-of-scope kinds, the most final reason first: an asset with several
-// reasons takes the first.
+// Out-of-scope kinds. An asset with several reasons takes one that hides over
+// one that does not, then the first in this order, the most final first.
 const (
 	OutOfScopeNotOurs   OutOfScopeKind = "not_ours"
 	OutOfScopeRetired   OutOfScopeKind = "retired"
-	OutOfScopeDoNotScan OutOfScopeKind = "do_not_scan"
 	OutOfScopeArchived  OutOfScopeKind = "archived"
+	OutOfScopeDoNotScan OutOfScopeKind = "do_not_scan"
 )
 
 // EffectState is how far an organization's out-of-scope changes are applied.
 type EffectState struct {
-	// Applying: the last change is not fully applied yet.
+	// Applying: the last change is not fully applied yet, or no pass has
+	// finished yet and there is something to apply.
 	Applying bool
 	// Failing: the last pass failed; the flags keep their last values and the
 	// next pass tries again.
@@ -45,7 +47,8 @@ func (m *FlagMoves) Add(o FlagMoves) {
 }
 
 // OutOfScopeFilter is the filter of every list whose rows hang off an asset:
-// what to do with rows of out-of-scope assets. Without it they are left out.
+// what to do with rows of assets hidden as out of scope. Without it they are
+// left out.
 const OutOfScopeFilter = "out_of_scope"
 
 // Values of OutOfScopeFilter.

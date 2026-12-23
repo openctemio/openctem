@@ -25,7 +25,7 @@ func TestFindingsListLeavesOutOfScopeOut(t *testing.T) {
 		return id
 	}
 	flag := func(asset string) {
-		h.exec(`UPDATE assets SET out_of_scope_kind = 'do_not_scan', out_of_scope_since = now() WHERE id = $1`, asset)
+		h.exec(`UPDATE assets SET out_of_scope_kind = 'archived', out_of_scope_since = now() WHERE id = $1`, asset)
 	}
 	newAsset := func(tenant, name string) string {
 		id := shared.NewID().String()

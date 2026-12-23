@@ -191,12 +191,13 @@ does not refuse them by itself.
 ## 7. For operators: switch hiding off
 
 The platform stores whether an asset is out of scope, with its findings and exposures
-([how it works](../architecture/out-of-scope.md)). The findings list, its counts, groups, exports
-and bulk actions leave such findings out. The inventory, dashboards, exposures, approval queues and deadlines do not
-use this yet. `SCOPE_HIDE_OUT_OF_SCOPE` turns it off for the whole installation:
+([how it works](../architecture/out-of-scope.md)). The findings list, its counts, groups, exports and bulk actions leave
+the findings of an asset that is not yours, retired or archived out. Findings of an asset that only must not be scanned
+stay in the list, labeled "Do not scan". The inventory, dashboards, exposures, approval queues and deadlines do not use
+this yet. `SCOPE_HIDE_OUT_OF_SCOPE` turns it off for the whole installation:
 
 1. Set `SCOPE_HIDE_OUT_OF_SCOPE=false` for the API and restart it.
-2. The next background runs clear the state, so hidden findings are back. Nothing was deleted.
+2. The next background runs clear the state, so hidden findings are back. Nothing was deleted. The "Do not scan" label stays.
 3. Remove the variable and restart to hide them again.
 
 Scanning does not change either way, and findings closed as out of scope stay closed. A background run that fails

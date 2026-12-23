@@ -1,8 +1,8 @@
 # Out of scope: the stored state
 
-An asset that is out of scope, and everything attached to it, is meant to stay out of the default views and
-figures. This page describes the state behind that. The decisions are in
-[RFC-054 §23](../rfcs/RFC-054-scope-model.md), the requirements in the
+An asset that is not the organization's, retired or archived, and everything attached to it, is meant to stay out of the
+default views and figures. An asset that only must not be scanned stays in them, with a label. This page describes the
+state behind that. The decisions are in [RFC-054 §23](../rfcs/RFC-054-scope-model.md), the requirements in the
 [spec](../specs/out-of-scope.md); closing findings for good is RFC-054 §20.
 
 ## Status
@@ -13,27 +13,38 @@ figures. This page describes the state behind that. The decisions are in
 | Findings list, stats, groups, quick views, CVE views, export and query language; console switch, badge and notes | Shipped |
 | Asset inventory, dashboards, SLA clocks, notifications, work queues, gate, related objects | Planned |
 
-Until SLA clocks honour the flag, the deadlines of findings on out-of-scope assets keep running.
+Until SLA clocks honour the flag, the deadlines of findings on hidden assets keep running.
 
 ## When an asset is out of scope
 
-| Reason | `out_of_scope_kind` |
-|---|---|
-| A `not_ours` exclusion in effect, or the organization marked the asset not its own | `not_ours` |
-| A `retired` exclusion in effect | `retired` |
-| A `do_not_scan` exclusion in effect | `do_not_scan` |
-| The asset is archived | `archived` |
+| Reason | `out_of_scope_kind` | Hides |
+|---|---|---|
+| A `not_ours` exclusion in effect, or the organization marked the asset not its own | `not_ours` | yes |
+| A `retired` exclusion in effect | `retired` | yes |
+| The asset is archived | `archived` | yes |
+| A `do_not_scan` exclusion in effect | `do_not_scan` | no |
 
-The first that applies is stored. "In effect" is active, approved and not past its end date, so a temporary
+Of several reasons one that hides is stored before one that does not, then the first of the table. "In effect" is active, approved and not past its end date, so a temporary
 exclusion counts until it ends. Path, finding type and scanner exclusions never put an asset out of scope. The match
 gives the same answer as the inventory's scope status (`TestScopeFlagMatchesInventory`).
+
+**Which reasons hide** is decided in one place, the SQL function `out_of_scope_hides(kind)`. The triggers, the
+reconciler and every query of assets ask it; the copies on findings and exposures store its answer. To change the rule,
+write a migration that replaces its body and clears `scope_effect_state.applied_at`: the next pass corrects the copies,
+and pages say "being applied" until then. `TestOutOfScopeRuleHasOnePlace` refuses a query that tests the reason column
+for NULL instead, and `TestOutOfScopeRuleIsLive_DB` refuses the function in an index, a constraint or a generated
+column, which would keep the old answer.
+
+**Do not scan is normal work.** The rows stay in every list and figure, labeled "Do not scan" (`asset.out_of_scope_kind`),
+deadlines run, and findings are assigned, announced, reported and ticketed. Nothing scans the asset, so a run never closes
+its findings for not seeing them, even when the run mentions the asset (a scan of its parent domain).
 
 ## Columns
 
 | Column | Meaning |
 |---|---|
 | `assets.out_of_scope_kind`, `assets.out_of_scope_since` | Why, and since when without a break. Both NULL when in scope. |
-| `findings.asset_out_of_scope`, `exposure_events.asset_out_of_scope` | The asset's state, copied, so a list or a count needs one boolean |
+| `findings.asset_out_of_scope`, `exposure_events.asset_out_of_scope` | Whether the asset's reason hides, copied, so a list or a count needs one boolean |
 
 Never write these columns. The reconciler and two triggers are the only writers: `flag_new_out_of_scope_rows`
 for new rows (once per statement: it looks up the assets of all new rows together and writes only rows of a hidden
@@ -52,33 +63,36 @@ decision and archive or unarchive, and every 5 minutes for every organization th
 Steps 1 and 2 run at most 50 transactions each; the next pass goes on. Rows are taken with `SKIP LOCKED`, so nobody's
 edit waits, and the flag does not raise a finding's `row_version`, so an open editor still saves.
 It does not move `updated_at` either: the two writers set `app.out_of_scope_flag_only` in their transaction, and the
-`updated_at` triggers of the three tables skip an update that changes the flag under it. Any other update still counts. The first passes
-after an upgrade flag what is already out of scope: there is no separate backfill.
+`updated_at` triggers of the three tables skip an update that changes the flag under it. Any other update still counts.
+The first passes after an upgrade flag what is already out of scope: there is no separate backfill.
 
 A change made by a person goes on pass after pass until nothing is left; an end date that passes is seen by the next
 scheduled run. The target is two minutes for 10,000 assets with 110,000 findings. Measured on a busy machine: 67 to 86
 seconds to hide and 63 to 68 seconds to bring back; right after a database restart, 108 and 124 seconds.
 
-`scope_effect_state` holds, per organization, when the last change was asked for, when a pass that saw it finished, and
-whether the last pass failed (`Effects.State`). A failed pass leaves every flag at its last value, and the
+`scope_effect_state` holds, per organization, when the last change was asked for, when the last pass that left nothing
+to do started (scheduled ones included), and whether the last pass failed (`Effects.State`). A pass that leaves work
+counts as a change still being applied, and so does everything until a first pass has finished: a page opened right
+after an upgrade says that the change is being applied. An organization with no exclusion, ownership decision, archived
+asset or mark is not visited by a pass and has no row. A failed pass leaves every flag at its last value, and the
 `scope-effects` controller run counts as failed in the controller metrics.
 
-**Switch.** `SCOPE_HIDE_OUT_OF_SCOPE=false` (operator, whole installation, read at start) makes every pass clear flags
-instead, within the first scheduled run. Closing for good (step 3) and scanning do not
-depend on it.
+**Switch.** `SCOPE_HIDE_OUT_OF_SCOPE=false` (operator, whole installation, read at start) makes every pass clear the
+reasons that hide instead (the "Do not scan" label stays), within the first scheduled run. Closing for good (step 3) and
+scanning do not depend on it.
 
 The flag marks the asset for a dashboard recompute (`dash_dirty_assets`).
 
 ## What honours it
 
-Rows of out-of-scope assets are left out by default and reachable on request. The request parameter is the same
+Rows of hidden assets are left out by default and reachable on request. The request parameter is the same
 everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 
 | Surface | How |
 |---|---|
 | `GET /findings`, `/stats`, `/groups`, `/quick-views`, `/export`, CVE views, bulk actions by filter, MCP `list_findings` | `vulnerability.WithFindingDefaults` adds `out_of_scope=exclude` unless the filter names `out_of_scope`, explicit ids (`id`) or a notification group |
 | Query language, `findings` | a default filter: it applies unless the query names `out_of_scope` |
-| Findings page | "Out of scope hidden (N)" with Show; shown rows are dimmed and carry an "Out of scope" badge |
+| Findings page | "Out of scope hidden (N)" with Show; shown rows are dimmed and carry an "Out of scope" badge; a row of a do-not-scan asset is not dimmed and carries "Do not scan" |
 | Finding page and drawer, opened by link | shown, with a note that it is kept but not counted |
 | An asset's findings tab | always lists the asset's findings, with a note when the asset is out of scope |
 
@@ -103,8 +117,8 @@ with the reason it does neither. The lines marked `pending` are the figures and 
 
 `asset.out_of_scope` and `asset.back_in_scope`, one row per asset, name the reason before and after, the exclusions
 that matched, whether an ownership decision caused it, and how many open and critical-tier findings the asset has.
-Hiding an asset with an open critical-tier finding (critical, P0 or known exploited) is high severity, any other move
-medium.
+`hidden` says whether the reason hides. Hiding an asset with an open critical-tier finding (critical, P0 or known
+exploited) is high severity, any other move medium.
 
 ## Key files
 
@@ -112,4 +126,5 @@ medium.
 - `pkg/domain/scope/out_of_scope.go`: the kinds and the `out_of_scope` filter
 - `internal/app/scope/effects.go`, `internal/infra/controller/scope_effects.go`: the pass and its schedule
 - migration `asset_out_of_scope_flag`: columns, copy trigger, dashboard marks
+- migration `out_of_scope_hides`: the rule, and the triggers that ask it
 - migration `findings_rollup_index_scope`: the findings roll-up index carries the flag, so default counts stay index-only

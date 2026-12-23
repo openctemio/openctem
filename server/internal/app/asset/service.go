@@ -2370,6 +2370,8 @@ type AssetDisplay struct {
 	// CrownJewel and InternetFacing: the asset facts a findings row shows.
 	CrownJewel     bool
 	InternetFacing bool
+	// OutOfScopeKind is why the asset is out of scope; empty in scope.
+	OutOfScopeKind string
 }
 
 // GetAssetDisplayInfo resolves the display label of many assets with two
@@ -2415,7 +2417,7 @@ func (s *AssetService) GetAssetDisplayInfo(ctx context.Context, tenantID string,
 	for id, info := range infos {
 		result[id.String()] = AssetDisplay{
 			ID: id.String(), Name: info.Name, Type: info.Type.String(),
-			CrownJewel: info.CrownJewel, InternetFacing: info.InternetFacing,
+			CrownJewel: info.CrownJewel, InternetFacing: info.InternetFacing, OutOfScopeKind: info.OutOfScopeKind,
 		}
 		if info.Type == assetdom.AssetTypeRepository {
 			repoIDs = append(repoIDs, id)

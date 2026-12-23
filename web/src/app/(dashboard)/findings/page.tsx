@@ -454,6 +454,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
     assetOutOfScope: api.asset_out_of_scope || false,
+    assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
   }
 }
@@ -1796,7 +1797,10 @@ function FindingsContent() {
                     />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
-                    {row.original.assetOutOfScope && <OutOfScopeBadge />}
+                    <OutOfScopeBadge
+                      hidden={row.original.assetOutOfScope}
+                      kind={row.original.assetOutOfScopeKind}
+                    />
                     {hasDataFlow && (
                       <Tooltip>
                         <TooltipTrigger asChild>

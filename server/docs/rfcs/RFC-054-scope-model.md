@@ -1944,19 +1944,22 @@ Design study: research/436 (local).
 ## 23. Amendment 2026-12-22: out of scope is a stored state
 
 People read "out of scope" as "do not show me this". Until now only a permanent `not_ours` or `retired` exclusion
-hid anything, by closing findings (§20); a `do_not_scan`, a temporary exclusion and an archived asset hid nothing.
+hid anything, by closing findings (§20); a temporary exclusion and an archived asset hid nothing.
 
 **Rule.** An asset is out of scope while any of these holds: an active, approved exclusion of any kind matches it
 (temporary ones included; path, finding type and scanner exclusions shape scans and never count), the organization
-marked it not its own, or it is archived. Out-of-scope work is left out of default views and figures. Nothing is
+marked it not its own, or it is archived. `not_ours`, `retired` and `archived` hide: that work is left out of default
+views and figures. `do_not_scan` does not hide (amended 2026-12-23): the asset is the organization's own and its
+findings are work, so they stay in view with a label, and a scan that did not see them never closes them. Nothing is
 deleted, no status changes, and everything comes back when the reason goes away. Closing stays as in §20.
 
 | Question | Decision |
 |---|---|
-| Close or hide | Hide with a flag. `do_not_scan` means "ours, not tested": closing its findings would be false. |
+| Close or hide | Hide with a flag. `do_not_scan` means "ours, not tested": closing or hiding its findings would be false. |
+| Where the rule lives | One SQL function, `out_of_scope_hides(kind)`, asked by the triggers, the reconciler and every query of assets; never in an index, constraint or generated column. |
 | Where the state lives | `assets.out_of_scope_kind` / `out_of_scope_since`, copied to `findings.asset_out_of_scope` and `exposure_events.asset_out_of_scope`. Matching the exclusions per row at read time cost about 30 times more on a large organization. |
 | Who writes it | The scope effects reconciler (§20.2) only, plus an insert trigger that copies the asset's flag onto new rows. |
-| Several reasons | The most final one is stored: `not_ours`, `retired`, `do_not_scan`, `archived`. `out_of_scope_since` survives a change of reason. |
+| Several reasons | One that hides is stored before `do_not_scan`; among those, the first of `not_ours`, `retired`, `archived`. `out_of_scope_since` survives a change of reason. |
 
 How it works, and which views honour the flag so far: [out-of-scope.md](../architecture/out-of-scope.md).
 

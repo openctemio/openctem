@@ -650,7 +650,7 @@ vars:
     group: "Organizations and scope guardrails"
     type: bool
     default: "true"
-    description: "Safety switch for the whole installation. true: findings of out-of-scope assets are left out of the findings list, its counts, groups, exports and bulk actions. The inventory, dashboards, exposures, approval queues and deadlines do not use this yet. false, after a restart: background passes clear the state, so these findings are back; nothing was deleted. Scanning is not affected either way."
+    description: "Safety switch for the whole installation. true: findings of assets that are not yours, retired or archived are left out of the findings list, its counts, groups, exports and bulk actions. The inventory, dashboards, exposures, approval queues and deadlines do not use this yet. false, after a restart: background passes clear the state, so these findings are back; nothing was deleted. Scanning is not affected either way."
   - name: SCOPE_MAX_PUBLIC_CIDR_V4
     component: api
     group: "Organizations and scope guardrails"
