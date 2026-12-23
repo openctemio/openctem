@@ -150,6 +150,7 @@ func TestPlaced_OnlyAnOutageHolds(t *testing.T) {
 		"declined":   {llm.ErrRefused, false},
 		"too slow":   {llm.ErrTimeout, false},
 		"gone":       {llm.ErrContextCanceled, false},
+		"changed":    {llm.ErrConnectionChanged, false},
 	} {
 		model := &busyModel{err: tc.err}
 		p := llm.WithPlaces(model, llm.NewMemoryPlaces(), "c", 5)

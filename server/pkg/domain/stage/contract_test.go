@@ -183,9 +183,9 @@ func TestTaxonomy_PlannedAreNeverRouted(t *testing.T) {
 	// (RFC-071), discover.hosts (RFC-088), enumerate.subdomains (RFC-036),
 	// monitor.web_content (RFC-138), enumerate.web_paths (routed) and
 	// enumerate.web_params (later) (RFC-150), lookup.ct (cross-cutting,
-	// certificate monitoring).
-	if len(all) != 32 {
-		t.Fatalf("taxonomy v1: %d capabilities, want 32", len(all))
+	// certificate monitoring), check.dns_posture (cross-cutting, DNS checks).
+	if len(all) != 33 {
+		t.Fatalf("taxonomy v1: %d capabilities, want 33", len(all))
 	}
 	ids := map[string]bool{}
 	for _, s := range all {
@@ -193,7 +193,7 @@ func TestTaxonomy_PlannedAreNeverRouted(t *testing.T) {
 			t.Fatalf("duplicate capability id %s", s.ID())
 		}
 		ids[s.ID()] = true
-		if s.CrossCutting != (s.Key == "verify.finding" || s.Key == "import.file" || s.Key == LookupCT) {
+		if s.CrossCutting != (s.Key == "verify.finding" || s.Key == "import.file" || s.Key == LookupCT || s.ID() == "check.dns_posture@1") {
 			t.Fatalf("%s: cross-cutting flag", s.Key)
 		}
 	}

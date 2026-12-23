@@ -74,7 +74,8 @@ type AIMaskingResponse struct {
 
 // AIMaskingConnection is the AI connection in use and what it may get beyond
 // masked data. Real data can only be allowed for the organization's own
-// OpenAI-compatible model.
+// OpenAI-compatible model, or for the platform's model while its administrator
+// has marked it as internal.
 type AIMaskingConnection struct {
 	// ID: platform, own, or empty while AI is off.
 	ID       string `json:"id"`
@@ -88,12 +89,22 @@ type AIMaskingConnection struct {
 	RealSecrets bool       `json:"real_secrets"`
 	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
 	UpdatedBy   string     `json:"updated_by,omitempty"`
+	// RunBy is who runs the platform's internal model. Its address is the
+	// platform's and is not shown.
+	RunBy string `json:"run_by,omitempty"`
+	// Mark identifies the platform's mark; turning real data on names it.
+	Mark string `json:"mark,omitempty"`
+	// EndedAt: real data was on for the platform's model and ended then,
+	// because that model changed.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
 }
 
-// AllowAIRealDataRequest names the connection the person confirmed.
+// AllowAIRealDataRequest names the connection the person confirmed: provider
+// and address of the organization's own model, or the mark of the platform's.
 type AllowAIRealDataRequest struct {
-	Provider string `json:"provider" validate:"required,max=64"`
-	BaseURL  string `json:"base_url" validate:"required,max=512"`
+	Provider string `json:"provider" validate:"required_without=Mark,max=64"`
+	BaseURL  string `json:"base_url" validate:"required_without=Mark,max=512"`
+	Mark     string `json:"mark" validate:"max=64"`
 	// UnderOurControl confirms that the model runs under the organization's
 	// control and passes nothing on.
 	UnderOurControl bool `json:"under_our_control"`
@@ -142,7 +153,7 @@ func toAIMaskingResponse(v tenantai.MaskingView) AIMaskingResponse {
 	}
 	c := v.Connection
 	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, MayHaveRealData: c.MayHaveRealData,
-		RealData: c.Allowed, RealSecrets: c.Secrets}
+		RealData: c.Allowed, RealSecrets: c.Secrets, RunBy: c.RunBy, Mark: c.Mark, EndedAt: c.EndedAt}
 	if c.Grant != nil {
 		out.Connection.UpdatedAt, out.Connection.UpdatedBy = c.Grant.UpdatedAt, c.Grant.UpdatedBy
 	}
@@ -294,7 +305,7 @@ func (h *AIMaskingHandler) Preview(w http.ResponseWriter, r *http.Request) {
 
 // AllowRealData handles POST /api/v1/organization/settings/ai/masking/real-data
 // @Summary      Send real data to the organization's own AI model
-// @Description  Lets the organization's own OpenAI-compatible model get names, addresses, people and code from findings as they are; secret values stay masked. The body names the provider and address the person confirmed: when the saved ones differ, 409. Never offered for the platform's model, a named hosted provider or AI workers. Changing the source, provider or address ends it. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
+// @Description  Lets the organization's own OpenAI-compatible model get names, addresses, people and code from findings as they are; secret values stay masked. The body names the provider and address the person confirmed: when the saved ones differ, 409. The platform's model can get real data only while the platform administrator has marked it as internal; the body then names that mark instead. Never offered for a named hosted provider or AI workers. Changing the source, provider or address, or the end of the mark, ends it. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -336,7 +347,7 @@ func (h *AIMaskingHandler) allowReal(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	v, err := allow(r.Context(), tenantID,
-		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, UnderOurControl: req.UnderOurControl}, h.actx(r))
+		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, Mark: req.Mark, UnderOurControl: req.UnderOurControl}, h.actx(r))
 	if err != nil {
 		h.fail(w, err)
 		return

@@ -62,6 +62,7 @@ export default function NotificationsSettingsPage() {
   const [mutedTypes, setMutedTypes] = useState<string[]>([])
   const [minSeverity, setMinSeverity] = useState('info')
   const [autoWatch, setAutoWatch] = useState(true)
+  const [workEmail, setWorkEmail] = useState(true)
   const [dirty, setDirty] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
@@ -76,6 +77,7 @@ export default function NotificationsSettingsPage() {
         : 'info'
     )
     setAutoWatch(preferences.auto_watch ?? true)
+    setWorkEmail(preferences.work_email ?? true)
     setDirty(false)
   }, [preferences])
   useEffect(reset, [reset])
@@ -102,6 +104,7 @@ export default function NotificationsSettingsPage() {
         muted_types: mutedTypes,
         min_severity: minSeverity,
         auto_watch: autoWatch,
+        work_email: workEmail,
       }
       await updateNotificationPreferences(update)
       await invalidatePreferencesCache()
@@ -185,6 +188,19 @@ export default function NotificationsSettingsPage() {
           )}
           checked={autoWatch}
           onCheckedChange={edit(setAutoWatch)}
+        />
+      </SettingsSection>
+
+      <SettingsSection framed id="email" title={t('account.notifications.email', 'Email')}>
+        <SettingsSwitchRow
+          id="work-email"
+          label={t('account.notifications.workEmail', 'Email me about my work')}
+          hint={t(
+            'account.notifications.workEmailHint',
+            'Assignments, answers and deadlines, when your organization sends them.'
+          )}
+          checked={workEmail}
+          onCheckedChange={edit(setWorkEmail)}
         />
       </SettingsSection>
 

@@ -48,6 +48,7 @@ var stageNetworks = map[Key]Network{
 	LookupRDAP:         NetworkEgressProxy,
 	LookupASN:          NetworkEgressProxy,
 	LookupCT:           NetworkVendor,
+	CheckDNSPosture:    NetworkResolver,
 	SecretsCode:        NetworkVendor,
 	SASTCode:           NetworkVendor,
 	SCADeps:            NetworkVendor,
