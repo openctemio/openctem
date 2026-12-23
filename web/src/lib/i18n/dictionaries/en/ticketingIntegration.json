@@ -176,6 +176,7 @@
   "ticketingIntegration.state.rights.missingMore": "The Jira account may not {rights} and one more right.",
   "ticketingIntegration.state.rights.unnamed": "The Jira account misses a right in the project.",
   "ticketingIntegration.state.unchecked": "Not checked lately",
+  "ticketingIntegration.state.untested": "Not checked yet",
   "ticketingIntegration.state.waiting": "Tickets could not be created. They are tried again.",
   "ticketingIntegration.state.working": "Working",
   "ticketingIntegration.status.connected": "Connected",

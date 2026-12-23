@@ -38,7 +38,7 @@ something that was not checked.
 - **R5.** Check now runs the connection's own test and updates the lines in place.
 - **R6.** The list shows the same state, and the cause under a connection that does not
   work or needs attention. An old proof alone is no alarm in the list: it shows "Not checked lately",
-  neutral and not counted.
+  neutral and not counted. A login never proven shows "Not checked yet" the same way.
 - **R7.** A person who may only read sees every line, no button that changes something, and
   one sentence saying who can.
 - **R8.** Below the lines: one row per project tickets go to, with what Jira receives

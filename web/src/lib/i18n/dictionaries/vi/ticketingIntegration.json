@@ -31,7 +31,7 @@
   "ticketingIntegration.changes.problem.login_refused": "Jira từ chối đăng nhập. Hãy cập nhật API token.",
   "ticketingIntegration.changes.problem.no_access": "Tài khoản Jira không được đọc phiếu. Hãy cấp quyền Browse Projects.",
   "ticketingIntegration.changes.problem.no_project": "Chưa đặt dự án cho phiếu. Hãy chọn dự án mặc định.",
-  "ticketingIntegration.changes.problem.no_token": "API token chưa có hoặc không đọc được. Hãy nhập lại.",
+  "ticketingIntegration.changes.problem.no_token": "API token thiếu hoặc lỗi. Hãy nhập lại.",
   "ticketingIntegration.changes.problem.not_applied": "Một số thay đổi chưa lưu được. Hệ thống sẽ thử lại.",
   "ticketingIntegration.changes.problem.not_connected": "Jira chưa kết nối. Hãy kiểm tra kết nối.",
   "ticketingIntegration.changes.problem.not_supported": "Trang Jira này không cho đọc thay đổi. Hãy đặt webhook.",
@@ -167,7 +167,7 @@
   "ticketingIntegration.routing.title": "Quy tắc định tuyến cho {name}",
   "ticketingIntegration.state.disconnected": "Đã ngắt kết nối",
   "ticketingIntegration.state.login.never": "Chưa kiểm tra. Hãy kiểm tra ngay.",
-  "ticketingIntegration.state.login.old": "Đăng nhập chưa được xác nhận trong một ngày qua. Hãy kiểm tra ngay.",
+  "ticketingIntegration.state.login.old": "Đăng nhập lâu chưa xác nhận. Hãy kiểm tra.",
   "ticketingIntegration.state.needs_attention": "Cần chú ý",
   "ticketingIntegration.state.not_working": "Không hoạt động",
   "ticketingIntegration.state.refused": "Jira từ chối một phiếu vì {fields}.",
@@ -176,6 +176,7 @@
   "ticketingIntegration.state.rights.missingMore": "Tài khoản Jira không được phép {rights} và thiếu một quyền khác.",
   "ticketingIntegration.state.rights.unnamed": "Tài khoản Jira thiếu một quyền trong dự án.",
   "ticketingIntegration.state.unchecked": "Lâu chưa kiểm tra",
+  "ticketingIntegration.state.untested": "Chưa kiểm tra",
   "ticketingIntegration.state.waiting": "Không tạo được phiếu. Hệ thống sẽ thử lại.",
   "ticketingIntegration.state.working": "Hoạt động",
   "ticketingIntegration.status.connected": "Đã kết nối",
@@ -193,6 +194,6 @@
   "ticketingIntegration.token.title": "API token cho {name}",
   "ticketingIntegration.unsupportedNote": "Nhà cung cấp này chưa được hỗ trợ, nên kết nối này không làm gì.",
   "ticketingIntegration.warning.missingRights": "Đã kết nối, nhưng tài khoản không có quyền {rights} trong dự án mặc định.",
-  "ticketingIntegration.warning.noAnswer": "Chưa kiểm tra được, Jira chưa trả lời. Hệ thống sẽ thử lại.",
+  "ticketingIntegration.warning.noAnswer": "Chưa kiểm tra, Jira chưa trả lời. Sẽ thử lại.",
   "ticketingIntegration.warning.rightsNotChecked": "Chưa kiểm tra được quyền trong dự án mặc định. Hãy kiểm tra lại."
 }

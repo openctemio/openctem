@@ -5,19 +5,22 @@ import type { HealthState } from '@/lib/health-colors'
 import type { ConnectionStatus, StatusLine } from '../api/use-ticketing-status'
 import { connectionProblem } from './connection-status'
 
-export const CONNECTION_STATE_HEALTH: Record<ConnectionStatus['state'] | 'unchecked', HealthState> =
-  {
-    working: 'ok',
-    needs_attention: 'warn',
-    not_working: 'down',
-    disconnected: 'off',
-    unchecked: 'unknown',
-  }
+type ListState = ConnectionStatus['state'] | 'unchecked' | 'untested'
 
-/** How the list shows a connection: an old proof alone is no alarm there. */
-export function listState(s: ConnectionStatus): ConnectionStatus['state'] | 'unchecked' {
-  const onlyOld = s.state === 'needs_attention' && !s.lines.some((l) => l.result === 'problem')
-  return onlyOld ? 'unchecked' : s.state
+export const CONNECTION_STATE_HEALTH: Record<ListState, HealthState> = {
+  working: 'ok',
+  needs_attention: 'warn',
+  not_working: 'down',
+  disconnected: 'off',
+  unchecked: 'unknown',
+  untested: 'unknown',
+}
+
+/** How the list shows a connection: an old proof, or none yet, is no alarm there. */
+export function listState(s: ConnectionStatus): ListState {
+  if (s.state !== 'needs_attention' || s.lines.some((l) => l.result === 'problem')) return s.state
+  const login = s.lines.find((l) => l.id === 'login')
+  return login?.code === 'never' || login?.code === 'no_answer' ? 'untested' : 'unchecked'
 }
 
 /** Counted as needing attention in the list. */
