@@ -153,7 +153,9 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 900 })
       // Every column turned on, so the table is wider than its frame.
-      await page.goto('/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt')
+      await page.goto(
+        '/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt'
+      )
       await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible({
         timeout: 20_000,
       })
@@ -282,7 +284,9 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
   test('there is no page-level horizontal scroll at 1024, 1280 and 1440', async ({ page }) => {
     for (const width of [1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      await page.goto('/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt')
+      await page.goto(
+        '/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt'
+      )
       await expect(page.getByTestId('findings-view-title')).toBeVisible({ timeout: 20_000 })
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth
