@@ -104,7 +104,7 @@ describe('an open approval follows a sensor that asked again', () => {
     expect(within(dialog).queryByText(NOTE)).toBeNull()
     act(() => api.answer([repeated()]))
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(NOTE)
+    expect(await within(dialog).findByText(NOTE)).toBeInTheDocument()
     expect(within(dialog).queryByRole('radio', { name: '512, tiger, violet, anchor' })).toBeNull()
     for (const r of within(dialog).getAllByRole('radio')) expect(r).not.toBeChecked()
     expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeDisabled()
@@ -152,6 +152,16 @@ describe('an open approval follows a sensor that asked again', () => {
     const { dialog } = await openAndPick()
     act(() => api.answer([repeated()].map((r) => ({ ...r, key_fingerprint: 'SHA256:other' }))))
     expect(within(dialog).queryByRole('radio', { name: '640, maple, cobalt, harbor' })).toBeNull()
+    expect(within(dialog).queryByText(NOTE)).toBeNull()
+  })
+
+  it('stays closed after a wrong pick, also when the sensor starts over', async () => {
+    api.approve.mockRejectedValue(new ApiClientError('closed', 'FINGERPRINT_MISMATCH', 409))
+    const { user, dialog } = await openAndPick()
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    expect(await within(dialog).findByTestId('pairing-closed')).toBeInTheDocument()
+    act(() => api.answer([repeated()]))
+    expect(within(dialog).queryByRole('radio')).toBeNull()
     expect(within(dialog).queryByText(NOTE)).toBeNull()
   })
 })

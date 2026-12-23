@@ -75,6 +75,7 @@ import {
   grantProfileValue,
   normalizePairingCode,
   isRangesError,
+  isReplacedError,
   pairingErrorMessage,
   secondsUntil,
   splitSas,
@@ -392,12 +393,18 @@ export function PairingReview({
   onDone,
   onRefresh,
   onNewCode,
+  onReplaced,
+  askedAgain,
   defaultRanges,
 }: {
   view: SensorPairingView
   code?: string
   onApproved: (v: SensorPairingView) => void
   onDone: () => void
+  /** The sensor asked again, so this request is over: load the newer one. */
+  onReplaced?: () => void
+  /** `view` took the place of the request the person was reviewing. */
+  askedAgain?: boolean
   /** Back to the code field, after this request was closed. */
   onNewCode?: () => void
   onRefresh?: () => Promise<void>
@@ -412,7 +419,10 @@ export function PairingReview({
   const ready = !!view.sas && view.status === 'pending' && left > 0 && !org.mismatch
   // The pick sits first, under the warnings: "the host shows X, pick X" is
   // the one thing every approver must do; the facts below it are the check.
-  const [pick, setPick] = useState('')
+  // It belongs to the request it was made for: when `view` becomes a newer
+  // request of the sensor, nothing is picked.
+  const [picked, setPicked] = useState({ request: '', sas: '' })
+  const pick = picked.request === view.id ? picked.sas : ''
   // A wrong pick closed the request on the server: only what happened and the
   // way on are left, nothing to submit.
   const [closed, setClosed] = useState<string | null>(null)
@@ -438,6 +448,7 @@ export function PairingReview({
 
   return (
     <div className="space-y-4">
+      {askedAgain && <AskedAgain key={view.id} />}
       <OrganizationMismatch view={view} />
       {view.min_sensor_version && (
         <Alert variant="destructive" data-testid="pairing-old-version">
@@ -463,7 +474,11 @@ export function PairingReview({
       {view.repair_sensor_id && <RepairComparison view={view} />}
 
       {ready && choices.length > 0 && (
-        <FingerprintPicker choices={choices} value={pick} onChange={setPick} />
+        <FingerprintPicker
+          choices={choices}
+          value={pick}
+          onChange={(sas) => setPicked({ request: view.id, sas })}
+        />
       )}
       <ReviewNotes view={view} />
 
@@ -538,6 +553,7 @@ export function PairingReview({
           code={code}
           pick={pick}
           onClosed={setClosed}
+          onReplaced={onReplaced}
           onApproved={onApproved}
           onRejected={onDone}
           defaultRanges={defaultRanges}
@@ -550,6 +566,19 @@ export function PairingReview({
         )
       )}
     </div>
+  )
+}
+
+/** Why the fingerprints changed; brought into view when it appears. */
+function AskedAgain() {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  return (
+    <Alert ref={ref}>
+      <AlertTriangle className="h-4 w-4" />
+      <AlertDescription>{t('sensors.pair.err.replaced')}</AlertDescription>
+    </Alert>
   )
 }
 
@@ -671,6 +700,7 @@ function ApprovalForm({
   code,
   pick,
   onClosed,
+  onReplaced,
   onApproved,
   onRejected,
   defaultRanges,
@@ -681,6 +711,7 @@ function ApprovalForm({
   pick: string
   /** A wrong pick closed the request; the message says so. */
   onClosed: (message: string) => void
+  onReplaced?: () => void
   onApproved: (v: SensorPairingView) => void
   onRejected: () => void
   defaultRanges?: string[]
@@ -730,7 +761,10 @@ function ApprovalForm({
   // default (untick to keep it New: passive work only).
   const [trustChoice, setTrustChoice] = useState(true)
   const [secret, setSecret] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  // An answer belongs to the request it was given for, like the pick.
+  const [answer, setAnswer] = useState<{ request: string; text: string } | null>(null)
+  const error = answer?.request === view.id ? answer.text : null
+  const setError = (text: string | null) => setAnswer(text ? { request: view.id, text } : null)
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null)
   const secretRef = useRef<HTMLInputElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
@@ -817,6 +851,10 @@ function ApprovalForm({
         return
       }
       setError(message)
+      if (isReplacedError(err)) {
+        onReplaced?.()
+        return
+      }
       secretRef.current?.focus()
     } finally {
       setBusy(null)
@@ -849,6 +887,7 @@ function ApprovalForm({
       onRejected()
     } catch (err) {
       setError(pairingErrorMessage(err, t('sensors.pair.err.reject'), t))
+      if (isReplacedError(err)) onReplaced?.()
     } finally {
       setBusy(null)
     }

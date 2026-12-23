@@ -543,6 +543,14 @@ function PendingApprovals() {
   const { data } = usePendingPairings()
   const [reviewing, setReviewing] = useState<SensorPairingView | null>(null)
   const items = data?.items ?? []
+  // A sensor whose answer was lost asks again with the same key, and its new
+  // request replaces the one under review: the review moves to it. Another
+  // sensor has another key, so it never takes the place of this one.
+  const newer =
+    reviewing?.key_fingerprint && !items.some((p) => p.id === reviewing.id)
+      ? items.find((p) => p.key_fingerprint === reviewing.key_fingerprint)
+      : undefined
+  const shown = newer ?? reviewing
   if (items.length === 0) return null
   return (
     <Card data-testid="pending-approvals">
@@ -580,9 +588,11 @@ function PendingApprovals() {
             <DialogDescription>{t('sensors.tokens.pending.reviewBody')}</DialogDescription>
           </DialogHeader>
           <SensorDialogBody className="py-4">
-            {reviewing && (
+            {shown && (
               <PairingReview
-                view={reviewing}
+                view={shown}
+                askedAgain={!!newer}
+                onReplaced={() => void refreshPendingPairings()}
                 onApproved={() => {
                   setReviewing(null)
                   void refreshPendingPairings()
