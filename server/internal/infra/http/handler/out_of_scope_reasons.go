@@ -26,23 +26,3 @@ func outOfScopeReasons(ctx context.Context, log *logger.Logger, count func(conte
 	}
 	return out
 }
-
-// addOutOfScopeKinds says on each row why its asset is out of scope, and
-// whether that hides it.
-func (h *AssetHandler) addOutOfScopeKinds(ctx context.Context, tenantID string, out []*AssetResponse) {
-	if len(out) == 0 {
-		return
-	}
-	ids := make([]string, len(out))
-	for i, a := range out {
-		ids[i] = a.ID
-	}
-	infos, err := h.service.GetAssetDisplayInfo(ctx, tenantID, ids)
-	if err != nil {
-		h.logger.Warn("out-of-scope reasons not read", "error", logger.SanitizeError(err))
-		return
-	}
-	for _, a := range out {
-		a.OutOfScopeKind, a.OutOfScope = infos[a.ID].OutOfScopeKind, infos[a.ID].OutOfScope
-	}
-}

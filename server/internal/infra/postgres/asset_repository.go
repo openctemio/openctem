@@ -527,7 +527,8 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 			   a.impact_confidentiality, a.impact_integrity, a.impact_availability,
 			   a.is_crown_jewel,
 			   a.risk_scored_at,
-			   EXISTS (SELECT 1 FROM asset_risk_queue q WHERE q.asset_id = a.id AND q.tenant_id = a.tenant_id AND q.enqueued_at <= now()) AS risk_score_pending
+			   EXISTS (SELECT 1 FROM asset_risk_queue q WHERE q.asset_id = a.id AND q.tenant_id = a.tenant_id AND q.enqueued_at <= now()) AS risk_score_pending,
+			   COALESCE(a.out_of_scope_kind, '') AS out_of_scope_kind, out_of_scope_hides(a.out_of_scope_kind) AS out_of_scope
 		FROM assets a
 		-- LATERAL correlates the finding aggregate to each selected asset (and its
 		-- tenant), so it runs indexed per-row via idx_findings_tenant_asset_status
@@ -1010,6 +1011,8 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		isCrownJewel          bool
 		riskScoredAt          sql.NullTime
 		riskScorePending      bool
+		outOfScopeKind        string
+		outOfScope            bool
 	)
 
 	err := scan(
@@ -1027,6 +1030,7 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		&impactConfidentiality, &impactIntegrity, &impactAvailability,
 		&isCrownJewel,
 		&riskScoredAt, &riskScorePending,
+		&outOfScopeKind, &outOfScope,
 	)
 	if err != nil {
 		return nil, err
@@ -1055,6 +1059,7 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		scoredAt = &t
 	}
 	a.SetRiskFreshness(scoredAt, riskScorePending)
+	a.SetOutOfScope(outOfScopeKind, outOfScope)
 	a.SetFindingSeverityCounts(&asset.FindingSeverityCounts{
 		Critical: findingCritical,
 		High:     findingHigh,

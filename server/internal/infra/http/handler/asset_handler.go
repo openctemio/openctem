@@ -1207,6 +1207,7 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	for i, a := range result.Data {
 		resp := toAssetResponse(a)
 		resp.PrimaryOwner = toOwnerBriefResponse(owners[a.ID().String()])
+		resp.OutOfScopeKind, resp.OutOfScope = a.OutOfScope()
 		data[i] = resp
 	}
 	ptrs := make([]*AssetResponse, len(data))
@@ -1219,7 +1220,6 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	h.addMonitoringStates(r, tenantID, ptrs)
 	h.addTechnologies(r, tenantID, listTechnologiesPerAsset, ptrs)
 	h.addIPContexts(r, caller, ptrs, result.Data)
-	h.addOutOfScopeKinds(ctx, tenantID, ptrs)
 	var reasons OutOfScopeReasons
 	if scope.AsksForOutOfScopeOnly(lq.Spec) {
 		reasons = outOfScopeReasons(ctx, h.logger, func(ctx context.Context) (map[scope.OutOfScopeKind]int64, error) {
