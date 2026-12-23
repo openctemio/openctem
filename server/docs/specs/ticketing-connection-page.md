@@ -137,12 +137,18 @@ the list opens the page. Below: the lines (R1), then the projects (R8). The butt
 | Last ticket | none; the ticket itself is a link | |
 | Last problem | Open mapping | a field was refused and one mapping made the ticket |
 
-- A line without a button says what to do in its sentence: a missing right is given in Jira.
+- A line without a button says what to do and who can do it. A missing right is named, then: "Ask a Jira
+  administrator to give this account the right."
 - Check now is in the header only, so that it is always at the same place. It is not shown for a connection
   that is disconnected.
-- The check by itself (R10) runs once per opened page, for a login that is old or was never checked. When Jira
-  did not answer the last test, the platform already tries again by itself and the page does not.
-- An issue type that is stored as a number is left out: it is Jira's id, not its name.
+- The check by itself (R10) is for a login that is old or was never checked, and only for a person who may press
+  Check now. A reader's page starts nothing and shows no error.
+- The stored result decides, not the opened page: every finished test ends the reason for another one, whoever
+  started it. The page reads the stored state before it decides. A test that ends without a stored result (the
+  request failed), or that still runs when the person comes back, is not started again within 24 hours.
+- When Jira did not answer the last test, the platform already tries again by itself and the page does not.
+- An issue type that is stored as a number is Jira's id, not its name. The row stays, without the number, and
+  says that the name of the issue type is not known.
 
 ## Out of scope
 

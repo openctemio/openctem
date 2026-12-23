@@ -19,7 +19,10 @@ const m = vi.hoisted(() => ({
   test: vi.fn(),
   reload: vi.fn(),
   setFollows: vi.fn(),
+  validating: false,
+  toastError: vi.fn(),
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: m.toastError } }))
 const idle = () => ({ trigger: vi.fn(), isMutating: false })
 
 vi.mock('@/features/integrations/api/use-integrations-api', () => ({
@@ -54,6 +57,7 @@ vi.mock('@/features/integrations/api/use-ticketing-status', () => ({
     data: m.error ? undefined : m.status,
     error: m.error,
     isLoading: false,
+    isValidating: m.validating,
     mutate: m.reload,
   }),
 }))
@@ -124,9 +128,9 @@ function status(over: Partial<ConnectionStatus> = {}, ...lines: StatusLine[]): C
     ...over,
   }
 }
-function show(s: ConnectionStatus) {
+function show(s: ConnectionStatus, id = 'i1') {
   m.status = s
-  return render(<TicketingConnectionPage id="i1" />)
+  return render(<TicketingConnectionPage id={id} />)
 }
 const line = (name: string) => within(screen.getByRole('listitem', { name }))
 const buttons = (name: string) => line(name).queryAllByRole('button')
@@ -135,6 +139,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   m.manage = true
   m.error = undefined
+  m.validating = false
   m.test.mockResolvedValue({ status: 'connected' })
   m.reload.mockResolvedValue(undefined)
 })
@@ -199,8 +204,28 @@ describe('the lines (R1)', () => {
     expect(
       line('Rights in the default project').getByText(/move issues and one more right/)
     ).toBeInTheDocument()
+    expect(
+      line('Rights in the default project').getByText(
+        'Ask a Jira administrator to give this account the rights.'
+      )
+    ).toBeInTheDocument()
+    expect(buttons('Rights in the default project')).toEqual([])
     expect(line('Rights in the default project').getByRole('img')).toHaveAccessibleName('Problem')
     expect(screen.getByText('Needs attention')).toBeInTheDocument()
+  })
+
+  it('says who can give one missing right', () => {
+    show(
+      status(
+        { state: 'needs_attention' },
+        { id: 'rights', result: 'problem', code: 'missing', rights: ['create_issues'] }
+      )
+    )
+    const l = line('Rights in the default project')
+    expect(l.getByText('The Jira account may not create issues.')).toBeInTheDocument()
+    expect(
+      l.getByText('Ask a Jira administrator to give this account the right.')
+    ).toBeInTheDocument()
   })
 
   it.each([
@@ -262,7 +287,7 @@ describe('the lines (R1)', () => {
     )
   })
 
-  it('counts a solved problem no more, and never shows a type by its id', () => {
+  it('counts a solved problem no more, and says when the type has no known name', () => {
     show(
       status(
         {},
@@ -280,6 +305,7 @@ describe('the lines (R1)', () => {
     const l = line('Last problem')
     expect(l.getByText(/Solved/)).toBeInTheDocument()
     expect(l.queryByText(/10043/)).toBeNull()
+    expect(l.getByText('The name of the issue type is not known.')).toBeInTheDocument()
     expect(l.queryByRole('link')).toBeNull()
   })
 
@@ -311,12 +337,39 @@ describe('Check now (R5, R10)', () => {
 
   it('checks once by itself when the proof is old, and not again when it fails', async () => {
     m.test.mockResolvedValue({ status: 'error', status_code: 'INTEGRATION_AUTH_FAILED' })
-    const { rerender } = show(status({ state: 'needs_attention', check_due: true }, old))
+    const { rerender } = show(status({ state: 'needs_attention', check_due: true }, old), 'fails')
     await waitFor(() => expect(m.test).toHaveBeenCalledTimes(1))
     m.status = status({ state: 'needs_attention', check_due: true }, old)
-    rerender(<TicketingConnectionPage id="i1" />)
+    rerender(<TicketingConnectionPage id="fails" />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled())
     expect(m.test).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not start again on going away and back, although nothing was stored', async () => {
+    m.test.mockRejectedValue(new Error('network'))
+    const due = status({ state: 'needs_attention', check_due: true }, old)
+    const first = show(due, 'back')
+    await waitFor(() => expect(m.toastError).toHaveBeenCalledTimes(1))
+    first.unmount()
+    const second = show(due, 'back')
+    expect(await screen.findByRole('button', { name: 'Check now' })).toBeEnabled()
+    second.unmount()
+    show(due, 'back')
+    expect(m.test).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the stored state before it decides: somebody else may have checked', async () => {
+    m.validating = true
+    const { rerender } = show(
+      status({ state: 'needs_attention', check_due: true }, old),
+      'elsewhere'
+    )
+    expect(m.test).not.toHaveBeenCalled()
+    m.validating = false
+    m.status = status()
+    rerender(<TicketingConnectionPage id="elsewhere" />)
+    expect(await screen.findByText('Working')).toBeInTheDocument()
+    expect(m.test).not.toHaveBeenCalled()
   })
 
   it('leaves a login that Jira did not answer to the platform', () => {
@@ -337,8 +390,10 @@ describe('Check now (R5, R10)', () => {
 
   it('never checks for a reader, who sees when the login was last proven', () => {
     m.manage = false
-    show(status({ state: 'needs_attention', check_due: true }, old))
+    show(status({ state: 'needs_attention', check_due: true }, old), 'reader')
     expect(m.test).not.toHaveBeenCalled()
+    expect(m.toastError).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(line('Login').getByText(/Last proven/)).toBeInTheDocument()
   })
 })
@@ -399,6 +454,8 @@ describe('projects (R8)', () => {
     expect(sec.getByText(/Title only/)).toBeInTheDocument()
     expect(sec.getByText(/Findings, version 3 in use/)).toBeInTheDocument()
     expect(sec.queryByText(/10043/)).toBeNull()
+    expect(sec.getByText('The name of the issue type is not known.')).toBeInTheDocument()
+    expect(app.queryByText(/issue type/)).toBeNull()
     expect(sec.getByRole('link', { name: 'Open mapping' })).toHaveAttribute(
       'href',
       '/settings/integrations/ticketing/mappings/m1'
