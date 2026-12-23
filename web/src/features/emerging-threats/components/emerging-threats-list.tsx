@@ -39,7 +39,6 @@ import {
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { FilterSheet } from '@/features/shared/components/filter-sheet'
 import { MetricStrip, type MetricStripItem } from '@/features/shared/components/metric-strip'
-import { PageStack } from '@/features/shared/components/page-stack'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { setAlertState, useEmergingThreats, useRevalidateEmergingThreats } from '../api'
 import {
@@ -412,8 +411,9 @@ export function EmergingThreatsList() {
     closed: summary?.closed,
   }
 
+  // No stack of its own: the page's stack sets the gap from the header to the tabs.
   return (
-    <PageStack>
+    <>
       <Tabs
         value={view}
         // Another tab keeps no filter: its count says how many it lists.
@@ -543,7 +543,7 @@ export function EmergingThreatsList() {
       </FilterSheet>
 
       <EmergingThreatSheet alertId={openId} onClose={() => setOpenId(null)} />
-    </PageStack>
+    </>
   )
 }
 
