@@ -59,6 +59,14 @@ const (
 	// CodeForbidden so the UI can explain the approval workflow instead of
 	// showing a generic permission error.
 	CodeApprovalRequired Code = "APPROVAL_REQUIRED"
+	// CodeSoleOwnerCannotLeave is a 409 when the only owner of an
+	// organization tries to leave it: somebody else must become an owner
+	// first, or the organization must be deleted.
+	CodeSoleOwnerCannotLeave Code = "SOLE_OWNER_CANNOT_LEAVE"
+	// CodeLeaveNeedsReassignment is a 409 when a person who still owns work
+	// in an organization tries to leave it: an administrator offboards them
+	// and reassigns that work.
+	CodeLeaveNeedsReassignment Code = "LEAVE_NEEDS_REASSIGNMENT"
 	// CodeInvalidFilter is a 400 for a list, stats, search or export filter
 	// that does not parse against the resource's field registry (RFC-048).
 	// Details name each bad param or JSON path.
