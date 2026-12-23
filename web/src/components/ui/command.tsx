@@ -208,16 +208,15 @@ function CommandInput({
       <CommandPrimitive.Input
         ref={inputRef}
         data-slot="command-input"
-        // A search box: the phone keyboard shows "Search", and 16px text
-        // below `md` keeps iOS from zooming the page on focus.
+        // A search box: the phone keyboard shows "Search". Text is 14px;
+        // iOS alone gets 16px below `md` from globals.css, so it does not zoom.
         inputMode="search"
         enterKeyHint="search"
         autoFocus={focusOnMount}
         value={current}
         onValueChange={change}
         className={cn(
-          'placeholder:text-muted-foreground flex h-10 w-full min-w-0 rounded-md bg-transparent py-3 text-base outline-hidden disabled:cursor-not-allowed disabled:opacity-50', // design-ok: text-base (16px) keeps phones from zooming into the field on focus, and is the palette's search size
-          !inDialog && 'md:text-body',
+          'placeholder:text-muted-foreground flex h-10 w-full min-w-0 rounded-md bg-transparent py-3 text-body outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
           className
         )}
         {...props}

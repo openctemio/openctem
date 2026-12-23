@@ -214,3 +214,26 @@ describe('legacy route redirects', () => {
     expect(redirectOnce('/simulation/scenarios')).toBe('/attack-simulation')
   })
 })
+
+describe('the Ticket field mapping list moved into Ticketing', () => {
+  it('redirects the old list to Ticketing and keeps the query', () => {
+    expect(redirectOnce('/settings/integrations/ticketing/mappings')).toBe(
+      '/settings/integrations/ticketing'
+    )
+    expect(
+      redirectOnce(
+        '/settings/integrations/ticketing/mappings?new=1&integration=A&kind=task&project=SEC&type=10043'
+      )
+    ).toBe('/settings/integrations/ticketing?new=1&integration=A&kind=task&project=SEC&type=10043')
+  })
+
+  it('leaves one mapping and the Ticketing page alone', () => {
+    expect(redirectOnce('/settings/integrations/ticketing/mappings/abc')).toBeNull()
+    expect(redirectOnce('/settings/integrations/ticketing')).toBeNull()
+  })
+
+  it('the old list is no page and no chain', () => {
+    expect(pageExists('/settings/integrations/ticketing/mappings')).toBe(false)
+    expect(pageExists('/settings/integrations/ticketing')).toBe(true)
+  })
+})

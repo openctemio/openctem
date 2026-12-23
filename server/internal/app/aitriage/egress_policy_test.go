@@ -145,6 +145,16 @@ func (f *fakeTriageRepo) HasPendingOrProcessing(context.Context, shared.ID, shar
 	return false, nil
 }
 
+func (f *fakeTriageRepo) GetTriageContext(_ context.Context, tenantID, id shared.ID) (*aitriagedom.TriageContext, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[id]
+	if !ok || r.TenantID() != tenantID {
+		return nil, shared.ErrNotFound
+	}
+	return &aitriagedom.TriageContext{Result: r}, nil
+}
+
 func (f *fakeTriageRepo) AcquireTriageSlot(_ context.Context, tenantID, id shared.ID) (*aitriagedom.TriageContext, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

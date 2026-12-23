@@ -11,8 +11,10 @@ import type { VisibilityState } from '@tanstack/react-table'
 export const OPTIONAL_COLUMNS = [
   'asset',
   'severity',
+  'signals',
   'status',
   'slaStatus',
+  'why',
   'source',
   'createdAt',
 ] as const
@@ -23,21 +25,55 @@ export type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number]
 export const LOCKED_COLUMNS = ['title', 'priorityClass'] as const
 
 /**
- * What the list shows with no choice made: the asset, severity, status and
- * due date beside the always-shown priority, title and signals. The scanner
- * and first-seen date stay in the detail. On a narrow frame the table drops
- * Severity, then Signals, then Due (column priority), so the title keeps its
- * room; `activeView` no longer changes the set (the width decides).
+ * What the list shows with no choice made: severity, status, due date and the
+ * reason beside the always-shown priority and title. The asset is named on the
+ * line under the title (`titleTarget`); signals, the scanner and the first-seen
+ * date are a choice. The set is the same in every view (the width decides).
  */
-const BASE_VISIBLE: readonly OptionalColumn[] = ['asset', 'severity', 'status', 'slaStatus']
+const BASE_VISIBLE: readonly OptionalColumn[] = ['severity', 'status', 'slaStatus', 'why']
+
+/**
+ * The order a narrow frame drops columns in (column priority): the title
+ * keeps its room, and severity, which people and their rules speak in, goes last.
+ */
+export const FINDINGS_DROP_ORDER = { signals: 1, why: 2, slaStatus: 3, severity: 4 } as const
+
+/**
+ * Signals were always shown before they could be hidden, so a column choice
+ * saved before then names neither `signals` nor this word and still shows them.
+ * A choice saved since says which (`columnsToSave`, `serializeColumns`).
+ */
+export const HIDE_SIGNALS = 'hideSignals'
+
+/** The optional columns of a saved or linked choice, reading an old one as it was shown. */
+export function readSavedColumns(ids: readonly string[]): OptionalColumn[] {
+  const named = ids.includes('signals') || ids.includes(HIDE_SIGNALS)
+  return normalizeColumns(named ? ids : [...ids, 'signals'])
+}
+
+/** The columns as a choice to store: the visible ones, and whether signals are hidden. */
+function withSignalsWord(cols: readonly string[]): string[] {
+  const visible = normalizeColumns(cols)
+  return visible.includes('signals') ? visible : [...visible, HIDE_SIGNALS]
+}
+
+/**
+ * The line under a finding's title: the asset, then the place in it, when the
+ * Asset column is hidden (a file path alone does not say which repository);
+ * nothing when the Asset column already shows it.
+ */
+export function titleTarget(
+  location: { full?: string } | null | undefined,
+  visible: readonly string[]
+): string {
+  if (visible.includes('asset')) return ''
+  return location?.full?.trim() ?? ''
+}
 
 /** The default columns (the same for every view). */
 export function defaultColumns(): OptionalColumn[] {
   return [...BASE_VISIBLE]
 }
-
-const isOptional = (id: string): id is OptionalColumn =>
-  (OPTIONAL_COLUMNS as readonly string[]).includes(id)
 
 /** The optional columns named in `ids`, in table order, ignoring anything else. */
 export function normalizeColumns(ids: readonly string[] | undefined | null): OptionalColumn[] {
@@ -48,11 +84,12 @@ export function normalizeColumns(ids: readonly string[] | undefined | null): Opt
 /** The `columns` URL param as a list, or undefined when it is absent. */
 export function parseColumnsParam(raw: string | null | undefined): OptionalColumn[] | undefined {
   if (raw === null || raw === undefined) return undefined
-  // An explicit empty value means "no optional column at all".
-  return normalizeColumns(raw.split(',').filter(isOptional))
+  // An explicit empty value means "no optional column at all" (signals
+  // included only when the link says so; an old link still shows them).
+  return readSavedColumns(raw.split(',').filter(Boolean))
 }
 
-export const serializeColumns = (cols: readonly OptionalColumn[]) => cols.join(',')
+export const serializeColumns = (cols: readonly string[]) => withSignalsWord(cols).join(',')
 
 export function sameColumns(a: readonly string[], b: readonly string[]): boolean {
   const x = normalizeColumns(a)
@@ -76,5 +113,5 @@ export function visibleFrom(state: VisibilityState): OptionalColumn[] {
  * what is stored says everything the list showed.
  */
 export function columnsToSave(visible: readonly string[]): string[] {
-  return ['title', 'priorityClass', ...normalizeColumns(visible)]
+  return ['title', 'priorityClass', ...withSignalsWord(visible)]
 }

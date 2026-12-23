@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
+	"github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
@@ -90,6 +91,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/notices"
 	"github.com/openctemio/openctem/server/pkg/oidc"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
+	"github.com/openctemio/openctem/server/pkg/sensorsig"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -338,6 +340,24 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		sensor.ScopeByStatus{Repo: repos.ScopeTarget}))
 	if svc.JobSigner != nil {
 		sensorHandler.SetJobSigningRoot(svc.JobSigner.RootKeyID)
+	}
+	if svc.SensorPairing != nil {
+		// The join value of the install commands: the session's organization
+		// and this platform's pairing key.
+		sensorHandler.SetJoinSource(handler.JoinSource{
+			PlatformKey: sensorsig.Thumbprint(svc.SensorPairing.PlatformPublicKey()),
+			Slug: func(ctx context.Context, tenantID string) (string, error) {
+				id, err := shared.IDFromString(tenantID)
+				if err != nil {
+					return "", err
+				}
+				t, err := repos.Tenant.GetByID(ctx, id)
+				if err != nil {
+					return "", err
+				}
+				return t.Slug(), nil
+			},
+		})
 	}
 	commandHandler.SetScanRunService(svc.ScanRun)
 	commandHandler.SetAuditService(svc.Audit)
@@ -659,7 +679,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
-		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth, log)
+		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth,
+			middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		mcpHandler.SetResourceMetadataURL(mcpDiscovery.Endpoints.ResourceMetadata)
 		// Write tools run only after the person confirms the action in the
 		// web UI (RFC-062 §10).
@@ -900,7 +921,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		ThreatActor: handler.NewThreatActorHandler(svc.ThreatActor, v, log),
 
 		// Remediation Campaigns
-		RemediationCampaign: handler.NewRemediationCampaignHandler(svc.RemediationCampaign, log),
+		RemediationCampaign: newRemediationCampaignHandler(svc.RemediationCampaign, deps.DB, log),
 		RemediationTask:     handler.NewRemediationTaskHandler(svc.RemediationTask, log),
 		Participation:       handler.NewParticipationHandler(svc.Participation, log),
 		RemediationSuggest:  handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
@@ -2674,4 +2695,12 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 		modules = svc.ModuleGate
 	}
 	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+}
+
+// newRemediationCampaignHandler wires the owner-name lookup the Campaigns list
+// uses (current members of the caller's organization only).
+func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db *postgres.DB, log *logger.Logger) *handler.RemediationCampaignHandler {
+	h := handler.NewRemediationCampaignHandler(svc, log)
+	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
+	return h
 }

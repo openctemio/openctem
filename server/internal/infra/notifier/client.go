@@ -62,6 +62,9 @@ type SendResult struct {
 	Success   bool
 	MessageID string // Provider-specific message ID
 	Error     string
+	// Cause is the error behind Error, when the client has one. It can quote
+	// the remote server: classify it, never show it.
+	Cause error
 }
 
 // Client defines the interface for notification providers.

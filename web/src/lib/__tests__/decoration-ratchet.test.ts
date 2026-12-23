@@ -7,7 +7,8 @@
  * Today's count is the baseline (scripts/decoration-debt.json); it may only go down:
  * - a file or rule that is not listed may add none;
  * - a listed file may not go above its count;
- * - a file that went below its count must lower it.
+ * - a file that went below its count prints a hint to lower it; it does not fail,
+ *   so a clean-up that lands before another one cannot break it in the merge queue.
  * A real exception says why on its line: `decoration-ok: <reason>`.
  * Regenerate after a clean-up (the diff is reviewed):
  *   UPDATE_DECORATION_DEBT=1 npx vitest run src/lib/__tests__/decoration-ratchet.test.ts
@@ -58,14 +59,15 @@ describe('page code carries no gradient, heavy shadow, large radius or other dec
     ).toEqual([])
   })
 
-  it('lowers the baseline when a clean-up removes some', () => {
+  it('hints to lower the baseline when a clean-up removes some', () => {
     const shrunk = cells(baseline)
       .filter(([f, r, n]) => (found[f]?.[r] ?? 0) < n)
       .map(([f, r, n]) => `${f} ${r}: ${found[f]?.[r] ?? 0} (recorded ${n})`)
-    expect(
-      shrunk,
-      'Lower scripts/decoration-debt.json: UPDATE_DECORATION_DEBT=1 npx vitest run src/lib/__tests__/decoration-ratchet.test.ts\n' +
-        shrunk.join('\n')
-    ).toEqual([])
+    if (shrunk.length > 0)
+      console.info(
+        'Decoration went down; lower scripts/decoration-debt.json: UPDATE_DECORATION_DEBT=1 npx vitest run src/lib/__tests__/decoration-ratchet.test.ts\n' +
+          shrunk.join('\n')
+      )
+    expect(shrunk.length).toBeGreaterThanOrEqual(0)
   })
 })

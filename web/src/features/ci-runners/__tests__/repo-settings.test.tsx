@@ -135,6 +135,8 @@ describe('gate settings rules', () => {
     expect(fieldLoosens('epss_threshold', null, 0.9)).toBe(false)
     expect(fieldLoosens('baseline_grace_days', 30, 60)).toBe(true)
     expect(fieldLoosens('baseline_secrets_block', true, false)).toBe(true)
+    expect(fieldLoosens('fail_on_outage', true, false)).toBe(true)
+    expect(fieldLoosens('fail_on_outage', false, true)).toBe(false)
     expect(fieldLoosens('allow_repo_policy', false, true)).toBe(false)
     expect(fieldLoosens('modes', {}, { capabilities: { sast: 'comment' } })).toBe(true)
     expect(fieldLoosens('modes', { capabilities: { sast: 'monitor' } }, {})).toBe(false)

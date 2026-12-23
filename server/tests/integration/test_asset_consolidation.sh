@@ -4,10 +4,13 @@
 # =============================================================================
 # Tests: type consolidation, sub_type, properties filter, facets, promote
 # Usage: bash tests/integration/test_asset_consolidation.sh
-# Requires: API running on localhost:8080, admin@openctem.io account
+# Requires: API running on localhost:8080; the sign-in of a test account in
+#           TEST_ADMIN_EMAIL (default admin@openctem.io) and TEST_ADMIN_PASSWORD
 # =============================================================================
 
 set -e
+: "${TEST_ADMIN_PASSWORD:?set TEST_ADMIN_PASSWORD to the password of the test account}"
+TEST_ADMIN_EMAIL="${TEST_ADMIN_EMAIL:-admin@openctem.io}"
 PASS=0
 FAIL=0
 API="http://localhost:8080/api/v1"
@@ -42,7 +45,7 @@ assert_gt() {
 # === AUTH ===
 echo "=== Authenticating ==="
 LOGIN_RESP=$(curl -s "$API/auth/login" -H 'Content-Type: application/json' \
-  -d '{"email":"admin@openctem.io","password":"Admin@123"}')
+  -d "$(E="$TEST_ADMIN_EMAIL" P="$TEST_ADMIN_PASSWORD" python3 -c 'import json,os; print(json.dumps({"email": os.environ["E"], "password": os.environ["P"]}))')")
 
 REFRESH=$(echo "$LOGIN_RESP" | python3 -c "import sys,json; print(json.load(sys.stdin).get('refresh_token',''))" 2>/dev/null)
 TENANT_ID=$(echo "$LOGIN_RESP" | python3 -c "import sys,json; ts=json.load(sys.stdin).get('tenants',[]); print(ts[0]['id'] if ts else '')" 2>/dev/null)

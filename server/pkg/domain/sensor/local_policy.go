@@ -83,6 +83,12 @@ type LocalPolicyReport struct {
 	// report it (an SDK before it). Routing only narrows on it: a sensor
 	// that reports false gets no job with a private target.
 	AllowPrivate *bool `json:"allow_private,omitempty"`
+	// AllowPrivateFile: the sensor sees the host's
+	// /etc/openctem/allow-private, so the host's owner allows private
+	// targets by creating it. False for an older sensor and where the host's
+	// directory is not mounted (Compose, Kubernetes): the environment
+	// setting is the way there. Display only.
+	AllowPrivateFile bool `json:"allow_private_file,omitempty"`
 	// Summary is the shape of an enforced policy (never the ranges).
 	Summary *LocalPolicySummary `json:"summary,omitempty"`
 	// Warnings are the sensor's operator warnings.
@@ -140,7 +146,7 @@ func SanitizeLocalPolicyReport(r *LocalPolicyReport) *LocalPolicyReport {
 	if state != LocalPolicyEnforced && state != LocalPolicyAbsent {
 		return nil
 	}
-	out := &LocalPolicyReport{State: state, Required: r.Required, KillSwitch: r.KillSwitch}
+	out := &LocalPolicyReport{State: state, Required: r.Required, KillSwitch: r.KillSwitch, AllowPrivateFile: r.AllowPrivateFile}
 	if r.AllowPrivate != nil {
 		v := *r.AllowPrivate
 		out.AllowPrivate = &v
@@ -303,25 +309,34 @@ func (r *LocalPolicyReport) Enforced() bool {
 	return r != nil && r.State == LocalPolicyEnforced
 }
 
+// PrivateAllowed reports whether the sensor said its host admits private
+// targets now.
+func (r *LocalPolicyReport) PrivateAllowed() bool {
+	return r != nil && r.AllowPrivate != nil && *r.AllowPrivate
+}
+
 // MergeLocalPolicyReport combines a new report with the stored one: a slim
 // heartbeat carries the state, digest and kill switch only, so the stored
-// summary and warnings of the same policy (same state and digest) are kept.
+// summary and warnings of the same policy (same state and digest) are kept,
+// and so is what it said about private networks when next does not say.
 func MergeLocalPolicyReport(stored, next *LocalPolicyReport) *LocalPolicyReport {
 	if next == nil {
 		return stored
 	}
-	if stored == nil || next.Summary != nil || next.State != stored.State || next.Digest != stored.Digest {
+	if stored == nil || next.State != stored.State || next.Digest != stored.Digest {
 		return next
 	}
 	merged := *next
 	if merged.Summary == nil {
 		merged.Summary = stored.Summary
-	}
-	if merged.Warnings == nil {
-		merged.Warnings = stored.Warnings
+		if merged.Warnings == nil {
+			merged.Warnings = stored.Warnings
+		}
 	}
 	if merged.AllowPrivate == nil {
-		merged.AllowPrivate = stored.AllowPrivate
+		// Says nothing about private networks, so nothing about the host's
+		// file either.
+		merged.AllowPrivate, merged.AllowPrivateFile = stored.AllowPrivate, stored.AllowPrivateFile
 	}
 	return &merged
 }

@@ -1235,6 +1235,10 @@ export interface PlatformAISettings extends SettingChange {
   base_url: string
   allow_private: boolean
   allowed_models: string[]
+  /** Requests the provider gets at the same time; 0: not chosen. */
+  max_parallel: number
+  /** The number that applies. */
+  parallel: number
   allow_org_provider: boolean
   org_policy_version: number
   key_set: boolean
