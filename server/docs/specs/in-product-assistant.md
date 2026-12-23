@@ -185,7 +185,7 @@ links to its sources, and never learns anything they could not open themselves.
 
 - API: `/api/v1/assistant` (status, conversations, messages as server-sent
   events, cancel) and `/api/v1/organization/settings/ai/assistant`.
-- Pages: the Ask panel (en "Ask", vi "Hỏi"); Organization settings > AI >
+- Pages: the Ask panel; Organization settings > AI >
   Assistant.
 - Defaults: off, `internal`, prompts not kept, 30 days, 30 questions an hour and
   200 a day.
