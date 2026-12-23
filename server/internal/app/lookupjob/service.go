@@ -44,6 +44,9 @@ const (
 	purgeAfter = 24 * time.Hour
 )
 
+// DefaultLimits is not written yet.
+var DefaultLimits = map[string]int{}
+
 // Errors of Ask.
 var (
 	// ErrUnavailable: no platform sensor serves the capability (or no job

@@ -43,6 +43,11 @@ func (r *LookupJobRepository) Create(ctx context.Context, j *lookupjob.Job) erro
 	return nil
 }
 
+// CreateBelow is not written yet.
+func (r *LookupJobRepository) CreateBelow(context.Context, *lookupjob.Job, int) (bool, error) {
+	return false, errors.New("not written yet")
+}
+
 // Claim takes the oldest open, unexpired job of one of capabilities.
 func (r *LookupJobRepository) Claim(ctx context.Context, sensorID shared.ID, capabilities []string, now time.Time) (*lookupjob.Job, error) {
 	row := r.db.QueryRowContext(ctx, `
