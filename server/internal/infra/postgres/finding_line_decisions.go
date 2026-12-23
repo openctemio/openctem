@@ -28,6 +28,7 @@ type lineGroup struct{ asset, rule, path string }
 // finding of the tenant, what that finding is keyed on. Served by the
 // (tenant_id, fingerprint) unique index; a second statement counts the other
 // findings of the same rule and file, and only when one is keyed on its line.
+// A stored identity that lists no fields counts as not keyed on its code.
 func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]vulnerability.DecidedSASTKey, error) {
 	out := map[string]vulnerability.DecidedSASTKey{}
 	if len(fingerprints) == 0 || tenantID.IsZero() {
@@ -36,7 +37,8 @@ func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared
 	groupOf := map[string]lineGroup{}
 	//nolint:gosec // G202: fixed SQL from code constants; values are placeholders
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.fingerprint, f.asset_id::text, COALESCE(f.rule_id, ''), COALESCE(f.file_path, ''), COALESCE(f.branch_id::text, ''), `+sastKeyHasSQL("f", "snippet")+`
+		SELECT f.fingerprint, f.asset_id::text, COALESCE(f.rule_id, ''), COALESCE(f.file_path, ''), COALESCE(f.branch_id::text, ''),
+			COALESCE(`+sastKeyHasSQL("f", "snippet")+`, false)
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])
 		  AND f.identity_key->>'kind' = '`+vulnerability.IdentityKindSAST+`'

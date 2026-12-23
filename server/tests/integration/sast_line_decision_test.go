@@ -303,6 +303,26 @@ func TestLineDecision_FirstCodeTakesTheDecisionWhenCertain(t *testing.T) {
 	}
 }
 
+// A stored identity without its fields does not stop the report: nobody can
+// tell what the finding is keyed on, so the result opens on its own.
+func TestLineDecision_StoredIdentityWithoutFieldsDoesNotStopTheReport(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	s.decide()
+	if got := s.text(`WITH u AS (UPDATE findings SET identity_key = identity_key - 'fields' WHERE tenant_id = $1 RETURNING identity_key)
+		SELECT string_agg((identity_key->>'kind') || ' ' || (identity_key ? 'fields')::text, ',') FROM u`); got != "sast false" {
+		t.Fatalf("stored identity: %s", got)
+	}
+	for _, when := range []string{"first report", "second report"} {
+		s.ingest(s.whole(evalLine(10, "eval(x)")))
+		s.want(when, 2, "10")
+		if got := s.status(10); got != "false_positive,new" {
+			t.Fatalf("%s: line 10 holds %s", when, got)
+		}
+		s.linked(1)
+	}
+}
+
 func (s *lineScans) noDefaultBranch() {
 	s.t.Helper()
 	if _, err := s.db.Exec(`UPDATE repository_branches SET is_default = false, default_source = NULL
