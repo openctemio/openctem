@@ -20,7 +20,7 @@ var oldFinding = map[string]string{
 
 func (ih *importHarness) makeOld(t *testing.T, how, rule string) {
 	t.Helper()
-	res, err := ih.db.Exec(oldFinding[how], ih.tenantID, rule)
+	res, err := ih.db.ExecContext(t.Context(), oldFinding[how], ih.tenantID, rule)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestImportOldFinding_DeclaredCoverageStillClosesTheRest_DB(t *testing.T) {
 			}
 			ih.makeOld(t, how, "1003")
 			var assetID, got string
-			if err := ih.db.QueryRow(`SELECT asset_id::text FROM findings WHERE tenant_id = $1 LIMIT 1`, ih.tenantID).Scan(&assetID); err != nil {
+			if err := ih.db.QueryRowContext(t.Context(), `SELECT asset_id::text FROM findings WHERE tenant_id = $1 LIMIT 1`, ih.tenantID).Scan(&assetID); err != nil {
 				t.Fatal(err)
 			}
 			rec, resp := ih.uploadAs(t, "?coverage=full&asset_id="+assetID, perms, receiptDeclaredSubset)
@@ -90,7 +90,7 @@ func TestImportOldFinding_DeclaredCoverageStillClosesTheRest_DB(t *testing.T) {
 			if r := resp.Receipt; r.Coverage.Note != "resolved" || r.Counts.Closed != 1 || r.Counts.Untouched == nil || *r.Counts.Untouched != 1 {
 				t.Errorf("receipt: coverage %+v, counts %+v", r.Coverage, r.Counts)
 			}
-			if err := ih.db.QueryRow(`SELECT string_agg(rule_id || ' ' || status, ', ' ORDER BY rule_id) FROM findings WHERE tenant_id = $1`, ih.tenantID).Scan(&got); err != nil {
+			if err := ih.db.QueryRowContext(t.Context(), `SELECT string_agg(rule_id || ' ' || status, ', ' ORDER BY rule_id) FROM findings WHERE tenant_id = $1`, ih.tenantID).Scan(&got); err != nil {
 				t.Fatal(err)
 			}
 			if got != "1001 new, 1002 resolved, 1003 new" {
