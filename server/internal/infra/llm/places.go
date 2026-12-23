@@ -169,9 +169,10 @@ func (p *placedProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	switch {
-	case errors.Is(err, errOwnLimit):
-		// Nothing was sent. One organization past its own limit must not hold the
-		// connection it shares with others.
+	case errors.Is(err, errOwnLimit), errors.Is(err, errNotSent):
+		// Nothing was sent, so nothing was learned about the provider. One
+		// organization past its own limit must not hold the connection it shares
+		// with others.
 	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrRateLimited):
 		hold, derr := p.store.Down(nctx, p.conn, time.Since(began))
 		if derr != nil || hold <= 0 {
