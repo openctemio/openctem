@@ -145,7 +145,7 @@ export function SCMConnectionCard({
                 <ProviderIcon provider={connection.provider} className="h-5 w-5" />
               </div>
               <div>
-                <CardTitle className="text-base">{connection.name}</CardTitle>
+                <CardTitle>{connection.name}</CardTitle>
                 <CardDescription className="text-xs">
                   {providerLabel(connection.provider)}
                   {connection.scm_extension?.scm_organization &&

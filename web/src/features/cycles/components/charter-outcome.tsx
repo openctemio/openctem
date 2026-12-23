@@ -47,7 +47,7 @@ export function CharterOutcome({
     // style contract forbids card-in-card.
     <section aria-labelledby="charter-outcome-heading" className="space-y-3">
       <div>
-        <h3 id="charter-outcome-heading" className="text-base font-semibold">
+        <h3 id="charter-outcome-heading" className="text-section">
           {t('scoping.outcome.title', 'Success criteria outcome')}
         </h3>
         <p className="text-sm text-muted-foreground">

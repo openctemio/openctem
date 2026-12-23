@@ -151,7 +151,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -475,7 +475,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t('admin.ops.queues', 'Work queues')}</CardTitle>
+            <CardTitle>{t('admin.ops.queues', 'Work queues')}</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="divide-y">
@@ -523,7 +523,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t('admin.ops.fleet', 'Sensor fleet')}</CardTitle>
+            <CardTitle>{t('admin.ops.fleet', 'Sensor fleet')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <dl className="divide-y">

@@ -48,7 +48,7 @@ export const CapabilityCard = memo(function CapabilityCard({
               <DynamicIcon name={capability.icon} className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <CardTitle className="flex items-center gap-1.5 text-base leading-tight">
+              <CardTitle className="flex items-center gap-1.5">
                 <span
                   aria-hidden
                   className={`size-2 shrink-0 rounded-full ${TAG_SWATCH_CLASS[capabilitySwatch(capability.color)]}`}

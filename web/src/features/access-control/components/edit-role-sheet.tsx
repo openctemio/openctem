@@ -367,7 +367,7 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
                 {/* Permissions Section */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <Label className="text-base font-semibold">
+                    <Label className="font-semibold text-body">
                       {t('org.roleSheet.permissions', 'Permissions')}
                     </Label>
                     <Badge variant="secondary" className="font-mono">

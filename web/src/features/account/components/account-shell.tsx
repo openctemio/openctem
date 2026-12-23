@@ -100,7 +100,7 @@ export function AccountShell({
               ) : (
                 <>
                   <BrandMark size={28} className="size-7 shrink-0" />
-                  <span className="text-lg leading-none font-semibold tracking-tight">
+                  <span className="leading-none font-semibold tracking-tight text-body">
                     {brand.shortName}
                   </span>
                 </>

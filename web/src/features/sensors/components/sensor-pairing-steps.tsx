@@ -284,7 +284,7 @@ function FingerprintText({ sas }: { sas: string }) {
   const parts = splitSas(sas)
   if (!parts) return <span className="font-mono">{sas}</span>
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2 font-mono text-lg font-semibold tabular-nums">
+    <span className="flex flex-wrap items-baseline gap-x-2 font-mono tabular-nums text-section">
       <span>{parts.number}</span>
       {parts.words.map((w) => (
         <span key={w}>{w}</span>

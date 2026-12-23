@@ -127,7 +127,7 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
       {alert.description && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t('emergingThreats.detail.description')}</CardTitle>
+            <CardTitle>{t('emergingThreats.detail.description')}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="whitespace-pre-wrap text-sm text-muted-foreground">{alert.description}</p>
@@ -147,7 +147,7 @@ function ScoreCard({ alert }: { alert: EmergingThreatDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{t('emergingThreats.detail.score')}</CardTitle>
+        <CardTitle>{t('emergingThreats.detail.score')}</CardTitle>
         <CardDescription>{t('emergingThreats.detail.scoreHint')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -198,7 +198,7 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{t('emergingThreats.detail.exploitStatus')}</CardTitle>
+        <CardTitle>{t('emergingThreats.detail.exploitStatus')}</CardTitle>
       </CardHeader>
       <CardContent>
         {/* Each value right after its label: no width cap on the card's
@@ -223,7 +223,7 @@ function Timeline({ alert }: { alert: EmergingThreatDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{t('emergingThreats.detail.timeline')}</CardTitle>
+        <CardTitle>{t('emergingThreats.detail.timeline')}</CardTitle>
       </CardHeader>
       <CardContent>
         {alert.timeline.length === 0 ? (

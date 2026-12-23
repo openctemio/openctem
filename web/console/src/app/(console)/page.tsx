@@ -100,13 +100,13 @@ export default function AdminOverviewPage() {
         ) : (
           <>
             <section className="space-y-3" aria-labelledby="health-heading">
-              <h2 id="health-heading" className="text-base font-semibold">
+              <h2 id="health-heading" className="text-section">
                 {t('admin.health.heading', 'Installation')}
               </h2>
               <InstallationHealthStrip tiles={health} loading={!o || !sys} />
             </section>
             <section className="space-y-3" aria-labelledby="attention-heading">
-              <h2 id="attention-heading" className="text-base font-semibold">
+              <h2 id="attention-heading" className="text-section">
                 {t('admin.attention.heading', 'Needs attention')}
                 {attention.length > 0 && (
                   <span className="ms-2 text-sm font-normal text-muted-foreground tabular-nums">
@@ -117,7 +117,7 @@ export default function AdminOverviewPage() {
               <AttentionQueue items={attention} isLoading={overview.isLoading && !o} />
             </section>
             <section className="space-y-3" aria-labelledby="customers-heading">
-              <h2 id="customers-heading" className="text-base font-semibold">
+              <h2 id="customers-heading" className="text-section">
                 {t('admin.overview.customersHeading', 'Customers and administrators')}
               </h2>
               <MetricStrip items={metrics} loading={overview.isLoading && !o} />
@@ -126,7 +126,7 @@ export default function AdminOverviewPage() {
         )}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">
+            <h2 className="text-section">
               {t('admin.overview.recentActivity', 'Recent administrator activity')}
             </h2>
             <Button asChild variant="link" size="sm" className="h-auto p-0">

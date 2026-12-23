@@ -77,7 +77,7 @@ export function PoolCard({
       <CardHeader className="space-y-1">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-[1_1_16rem] space-y-1">
-            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            <CardTitle className="flex flex-wrap items-center gap-2">
               <span className="break-words">{pool.name}</span>
               {stateBadge && (
                 <Badge variant="secondary" className="font-normal">

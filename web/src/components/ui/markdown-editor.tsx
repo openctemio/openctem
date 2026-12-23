@@ -443,7 +443,7 @@ export function MarkdownEditor({
             autoFocus={autoFocus}
             spellCheck
             style={{ minHeight: height }}
-            className="block w-full resize-none bg-transparent px-3 py-2 text-base leading-relaxed outline-none sm:text-sm placeholder:text-muted-foreground"
+            className="block w-full resize-none bg-transparent px-3 py-2 text-body leading-relaxed outline-none placeholder:text-muted-foreground"
           />
         ) : (
           <div className="overflow-y-auto px-3 py-2" style={{ minHeight: height, maxHeight }}>

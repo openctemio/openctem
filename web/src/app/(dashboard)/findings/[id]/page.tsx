@@ -261,7 +261,7 @@ export default function FindingDetailPage() {
           data-testid="finding-load-failed"
         >
           <div className="text-center">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-page">
               {t('findings.detail.loadFailed.title', 'Could not load this finding')}
             </h1>
             <p className="mt-2 text-muted-foreground">
@@ -287,7 +287,7 @@ export default function FindingDetailPage() {
       <Main>
         <div className="flex h-[50vh] items-center justify-center">
           <div className="text-center">
-            <h1 className="text-2xl font-semibold">
+            <h1 className="text-page">
               {t('findings.detail.notFound.title', 'Finding not found')}
             </h1>
             <p className="mt-2 text-muted-foreground">

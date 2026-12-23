@@ -257,7 +257,7 @@ export default function BusinessImpactPage() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
+              <CardTitle>
                 {t('prioritization.businessImpact.criticality.title', 'Asset criticality')}
               </CardTitle>
               <CardDescription>
@@ -310,7 +310,7 @@ export default function BusinessImpactPage() {
 
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle className="text-base">
+              <CardTitle>
                 {t('prioritization.businessImpact.crown.title', 'Crown jewels')}
               </CardTitle>
               <CardDescription>
@@ -382,7 +382,7 @@ export default function BusinessImpactPage() {
 
         <section className="space-y-3">
           <div>
-            <h2 className="text-base font-semibold">
+            <h2 className="text-section">
               {t('prioritization.businessImpact.units.title', 'Business units')}
             </h2>
             <p className="text-sm text-muted-foreground">

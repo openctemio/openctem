@@ -44,7 +44,7 @@ export function ErrorDisplay({ error: errorDetails, onClose, onRetry }: ErrorDis
         <Shield className="h-8 w-8 text-destructive" />
       </div>
       <div className="space-y-2">
-        <h3 className="font-semibold text-lg">{getErrorTitle()}</h3>
+        <h3 className="text-section">{getErrorTitle()}</h3>
         <p className="text-sm text-muted-foreground max-w-sm">{getErrorDescription()}</p>
       </div>
       <div className="flex gap-2">

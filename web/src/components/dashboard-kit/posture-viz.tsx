@@ -53,7 +53,7 @@ export function PostureGrade({ grade, score, size = 'lg', className }: PostureGr
       data-grade={grade ?? ''}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-md border-2 font-semibold tabular-nums',
-        size === 'lg' ? 'size-14 text-3xl' : 'size-8 text-base',
+        size === 'lg' ? 'size-14 text-figure-lead' : 'size-8 text-section',
         toneOf(grade),
         className
       )}
@@ -158,7 +158,7 @@ export function PostureHeadline({ grade, score, caption }: PostureHeadlineProps)
     <div className="flex items-center gap-3">
       <PostureGrade grade={grade} score={score} />
       <div className="flex min-w-0 flex-col">
-        <span className="text-2xl font-semibold tabular-nums" data-testid="posture-score">
+        <span className="tabular-nums text-figure" data-testid="posture-score">
           {score}
           <span className="text-sm font-normal text-muted-foreground">/100</span>
         </span>

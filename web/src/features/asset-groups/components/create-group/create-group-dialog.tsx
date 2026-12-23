@@ -234,9 +234,7 @@ export function CreateGroupDialog({
                 <Layers className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <DialogTitle className="text-lg">
-                  {t('assetGroups.create.title', 'Create asset group')}
-                </DialogTitle>
+                <DialogTitle>{t('assetGroups.create.title', 'Create asset group')}</DialogTitle>
                 <DialogDescription className="text-sm">
                   {t(
                     'assetGroups.create.description',
