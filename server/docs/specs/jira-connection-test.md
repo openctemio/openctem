@@ -26,8 +26,9 @@ Jira accepted this login, and an outage heals by itself.
 - **R6.** Nothing is lost meanwhile: a finding due for an automatic ticket is held and gets
   it when the connection works; a status move waits. When another connection works, a ticket
   that names no connection goes there, as before.
-- **R7.** A result never overwrites an address or a token saved while the test ran, and one
-  replica tests a connection at a time. A suspended organization's connections wait.
+- **R7.** A result never overwrites an address, an account or a token saved while the test
+  ran, and one replica tests a connection at a time: a result is stored only while its test
+  still holds the claim. A suspended organization's connections wait.
 
 ## Out of scope
 

@@ -609,17 +609,19 @@ func (r *IntegrationRepository) ListConnectionRetries(ctx context.Context, now t
 
 // RecordConnectionCheck stores the outcome of a connection test that ran in
 // the background, and nothing else of the row. It stores nothing (false) when
-// the address, the credentials or the state it tested changed meanwhile.
-func (r *IntegrationRepository) RecordConnectionCheck(ctx context.Context, i *integration.Integration, retries int) (bool, error) {
+// the row no longer holds the claim of this test: a new login was saved (the
+// account may be in the config alone) or another replica took the test over.
+func (r *IntegrationRepository) RecordConnectionCheck(ctx context.Context, i *integration.Integration, claimed time.Time, retries int) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE integrations SET status = $3, status_code = $4, status_message = $5, sync_error = $6,
 			last_sync_at = $7, next_sync_at = $8, updated_at = now(),
 			metadata = CASE WHEN $9::int = 0 THEN metadata - 'connection_retries'
 				ELSE COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('connection_retries', $9::int) END
 		WHERE tenant_id = $1 AND id = $2 AND status IN ('pending', 'error')
+		  AND next_sync_at = $12::timestamptz
 		  AND COALESCE(credentials_encrypted, '') = $10 AND COALESCE(base_url, '') = $11`,
 		i.TenantID().String(), i.ID().String(), i.Status().String(), i.StatusCode(), i.StatusMessage(), i.SyncError(),
-		i.LastSyncAt(), i.NextSyncAt(), retries, i.CredentialsEncrypted(), i.BaseURL())
+		i.LastSyncAt(), i.NextSyncAt(), retries, i.CredentialsEncrypted(), i.BaseURL(), claimed.UTC())
 	if err != nil {
 		return false, fmt.Errorf("record connection check: %w", err)
 	}
