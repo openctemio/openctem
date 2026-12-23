@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck, ShieldOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -111,7 +111,8 @@ export function AdminElevationBar({
           </span>
           {/* The role and the time from 1536 px; below, the time only (the
               role is in the sidebar's header), so the breadcrumb beside the
-              search keeps its names. */}
+              search keeps its names. In the phone bar the end time alone and
+              an icon button, so the page title keeps its room. */}
           <TonePill
             tone="warning"
             title={activeText}
@@ -124,11 +125,26 @@ export function AdminElevationBar({
           <TonePill
             tone="warning"
             title={activeText}
-            className="2xl:hidden"
+            className="hidden md:inline-flex 2xl:hidden"
             label={t('admin.elevation.chipShort', 'Until {until}', { until })}
           />
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void end()}>
-            {t('admin.elevation.end', 'End elevation')}
+          <span className="md:hidden" data-testid="elevation-until-phone">
+            <TonePill tone="warning" title={activeText} label={until} />
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            iconOnlyBelow="md"
+            // The icon is hidden from 768 px: the padding of a text button there.
+            className="md:has-[>svg]:px-2.5"
+            title={t('admin.elevation.end', 'End elevation')}
+            disabled={busy}
+            onClick={() => void end()}
+          >
+            <ShieldOff className="size-4 md:hidden" aria-hidden />
+            <span className="sr-only md:not-sr-only">
+              {t('admin.elevation.end', 'End elevation')}
+            </span>
           </Button>
         </>
       ) : (

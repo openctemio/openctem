@@ -118,6 +118,29 @@ describe('AdminElevationBar', () => {
     )
   })
 
+  // At 390 px the header has no room for the words: the page title went down to
+  // half a letter, and in Vietnamese the button was cut off.
+  it('takes little room on a phone and keeps the name of the button', () => {
+    render(
+      <AdminElevationBar
+        admin={{
+          ...base,
+          role: 'ops_admin',
+          max_role: 'super_admin',
+          elevated_until: new Date(Date.now() + 600000).toISOString(),
+        }}
+        onChanged={vi.fn()}
+      />
+    )
+    const button = screen.getByRole('button', { name: 'End elevation' })
+    expect(button).toHaveAttribute('title', 'End elevation')
+    expect(button.querySelector('svg')).toHaveClass('md:hidden')
+    expect(screen.getByText('End elevation')).toHaveClass('sr-only', 'md:not-sr-only')
+    // The end time alone; "Until" comes back from 768 px.
+    expect(screen.getByTestId('elevation-until-phone')).toHaveClass('md:hidden')
+    expect(screen.getByTestId('elevation-until-phone')).toHaveTextContent(/^\d{1,2}:\d{2}/)
+  })
+
   it('stays out of the way for a read-only administrator, and when elevation is not required', () => {
     const { container, rerender } = render(
       <AdminElevationBar admin={{ ...base, max_role: 'readonly' }} onChanged={vi.fn()} />
