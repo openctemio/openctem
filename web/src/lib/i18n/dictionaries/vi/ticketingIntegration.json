@@ -137,6 +137,10 @@
   "ticketingIntegration.page.searchPlaceholder": "Tìm kiếm kết nối…",
   "ticketingIntegration.page.title": "Quản lý phiếu",
   "ticketingIntegration.provider.custom": "Tùy chỉnh",
+  "ticketingIntegration.right.add_comments": "thêm bình luận",
+  "ticketingIntegration.right.create_issues": "tạo phiếu",
+  "ticketingIntegration.right.move_issues": "chuyển trạng thái phiếu",
+  "ticketingIntegration.right.see_project": "xem dự án",
   "ticketingIntegration.routing.add": "Thêm quy tắc",
   "ticketingIntegration.routing.assetGroups": "Nhóm tài sản",
   "ticketingIntegration.routing.assetGroupsPlaceholder": "payments, web shop",
@@ -174,5 +178,8 @@
   "ticketingIntegration.token.save": "Lưu và kiểm tra",
   "ticketingIntegration.token.saving": "Đang lưu và kiểm tra…",
   "ticketingIntegration.token.title": "API token cho {name}",
-  "ticketingIntegration.unsupportedNote": "Nhà cung cấp này chưa được hỗ trợ, nên kết nối này không làm gì."
+  "ticketingIntegration.unsupportedNote": "Nhà cung cấp này chưa được hỗ trợ, nên kết nối này không làm gì.",
+  "ticketingIntegration.warning.missingRights": "Đã kết nối, nhưng tài khoản không có quyền {rights} trong dự án mặc định.",
+  "ticketingIntegration.warning.noAnswer": "Chưa kiểm tra được, Jira chưa trả lời. Hệ thống sẽ thử lại.",
+  "ticketingIntegration.warning.rightsNotChecked": "Chưa kiểm tra được quyền trong dự án mặc định. Hãy kiểm tra lại."
 }
