@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { translate } from '@/lib/i18n'
 
 import { agoShort, formatBytes, formatDurationShort, keyExpiry, sensorName } from '../format'
+
+const english = (key: string, fallback?: string, vars?: Record<string, string | number>) =>
+  translate({}, key, fallback ?? key, vars)
 
 const NOW = new Date('2026-10-02T12:00:00Z').getTime()
 
@@ -53,6 +57,6 @@ describe('sensorName', () => {
   })
 
   it('reads an impossible time as unknown, not as 56 years', () => {
-    expect(agoShort('1970-01-01T00:00:00Z', Date.now())).toBe('—')
+    expect(agoShort('1970-01-01T00:00:00Z', Date.now(), english)).toBe('—')
   })
 })
