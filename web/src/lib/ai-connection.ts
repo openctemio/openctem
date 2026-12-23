@@ -39,6 +39,13 @@ export interface AIConnectionDraft {
   headers: ExtraHeader[] | null
 }
 
+/** A saved certificate authority; expires_on is a day (YYYY-MM-DD). */
+export interface AIAuthority {
+  name: string
+  expires_on: string
+  expired: boolean
+}
+
 /** An extra header while somebody types; a saved value is never read back. */
 export interface ExtraHeader {
   name: string

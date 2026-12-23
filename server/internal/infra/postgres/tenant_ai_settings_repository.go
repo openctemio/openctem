@@ -63,7 +63,7 @@ func modeToSource(m tenant.AIMode) string {
 func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID, defaults tenant.AISettings) (tenant.AISettings, error) {
 	const q = `
 		SELECT source, provider, base_url, model, key_enc, key_last4, key_updated_at, key_updated_by::text,
-		       enabled_at, enabled_by, policy, max_parallel, sign_in, headers_enc, header_names, calls_per_minute, answer_seconds, updated_at, updated_by::text
+		       enabled_at, enabled_by, policy, max_parallel, sign_in, headers_enc, header_names, ca_pem, calls_per_minute, answer_seconds, updated_at, updated_by::text
 		  FROM tenant_ai_settings WHERE tenant_id = $1`
 	var (
 		source, provider, baseURL, model, last4, enabledBy string
@@ -72,12 +72,12 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		updAt                                              time.Time
 		policyRaw                                          []byte
 		parallel, perMinute, answerSeconds                 sql.NullInt64
-		signIn                                             string
+		signIn, caPEM                                      string
 		headersEnc                                         sql.NullString
 		headerNames                                        []string
 	)
 	err := r.db.QueryRowContext(ctx, q, tenantID.String()).Scan(&source, &provider, &baseURL, &model, &keyEnc, &last4,
-		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &signIn, &headersEnc, pq.Array(&headerNames), &perMinute, &answerSeconds, &updAt, &updBy)
+		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &signIn, &headersEnc, pq.Array(&headerNames), &caPEM, &perMinute, &answerSeconds, &updAt, &updBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return defaults, nil
 	}
@@ -99,7 +99,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 	}
 	out.EnabledBy = enabledBy
 	out.MaxParallel, out.PerMinute, out.AnswerSeconds = int(parallel.Int64), int(perMinute.Int64), int(answerSeconds.Int64)
-	out.SignIn, out.HeadersEnc = signIn, headersEnc.String
+	out.SignIn, out.HeadersEnc, out.CAPEM = signIn, headersEnc.String, caPEM
 	if len(headerNames) > 0 {
 		out.HeaderNames = headerNames
 	}
@@ -123,7 +123,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 
 // Save writes the source, own provider, key and consent. The policy column
 // is left as it is; a permission to send real data ends when the source, the
-// provider, the address, the sign-in, the extra headers or the model changes. expected is the updated_at the caller read (nil: it read
+// provider, the address, the sign-in, the authority, the extra headers or the model changes. expected is the updated_at the caller read (nil: it read
 // no row); a row changed since then is not overwritten (shared.ErrConflict).
 func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.ID, s tenant.AISettings, expected *time.Time) error {
 	var key sql.NullString
@@ -143,13 +143,13 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 		const ins = `
 		INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, key_enc, key_last4,
 		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by, max_parallel,
-		                                sign_in, calls_per_minute, answer_seconds, headers_enc, header_names)
+		                                sign_in, calls_per_minute, answer_seconds, headers_enc, header_names, ca_pem)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, 0),
-		        $14, NULLIF($15, 0), NULLIF($16, 0), $17, $18)
+		        $14, NULLIF($15, 0), NULLIF($16, 0), $17, $18, $19)
 		ON CONFLICT (tenant_id) DO NOTHING`
 		res, err = r.db.ExecContext(ctx, ins, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
 			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, s.MaxParallel,
-			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names))
+			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names), s.CAPEM)
 	} else {
 		const upd = `
 		UPDATE tenant_ai_settings SET
@@ -157,15 +157,15 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 		       key_updated_at = $8, key_updated_by = NULLIF($9, '')::uuid, enabled_at = $10, enabled_by = $11,
 		       updated_by = NULLIF($12, '')::uuid, updated_at = now(), max_parallel = NULLIF($14, 0),
 		       sign_in = $15, calls_per_minute = NULLIF($16, 0), answer_seconds = NULLIF($17, 0),
-		       headers_enc = $18, header_names = $19,
-		       -- Real data was allowed for one source, provider, address, sign-in, set of
-		       -- extra headers and model. A kept set keeps its ciphertext.
-		       masking = CASE WHEN (source, provider, base_url, model, sign_in, headers_enc) IS DISTINCT FROM ($2, $3, $4, $5, $15, $18)
+		       headers_enc = $18, header_names = $19, ca_pem = $20,
+		       -- Real data was allowed for one source, provider, address, sign-in,
+		       -- authority, set of extra headers and model. A kept set keeps its ciphertext.
+		       masking = CASE WHEN (source, provider, base_url, model, sign_in, headers_enc, ca_pem) IS DISTINCT FROM ($2, $3, $4, $5, $15, $18, $20)
 		                      THEN masking - 'connections' ELSE masking END
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
 			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel,
-			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names))
+			s.SignIn, s.PerMinute, s.AnswerSeconds, headers, pq.Array(names), s.CAPEM)
 	}
 	if err != nil {
 		return fmt.Errorf("save AI settings: %w", err)

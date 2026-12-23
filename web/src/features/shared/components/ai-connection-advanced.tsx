@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatDateOnly } from '@/lib/date-only'
 import {
   AI_SIGN_INS,
   MAX_AI_HEADERS,
@@ -27,6 +28,7 @@ import {
   validPerMinute,
   validSignIn,
   validTenantPerMinute,
+  type AIAuthority,
   type AIConnectionDraft,
   type ExtraHeader,
 } from '@/lib/ai-connection'
@@ -52,16 +54,18 @@ export interface AIConnectionAdvancedProps {
   value: AIConnectionDraft
   onChange: (next: AIConnectionDraft) => void
   disabled?: boolean
-  /** The console's connection: a share for each organization, and its own authority. */
+  /** The console's connection: a share for each organization. */
   platform?: boolean
   /** The names of the saved extra headers. */
   savedHeaders?: string[]
+  /** The saved certificate authorities. */
+  authorities?: AIAuthority[]
   className?: string
 }
 
 /**
  * "Advanced" of an AI connection, closed at first: where the key goes, the
- * limits, and in the console the certificate authority. The same in
+ * limits, the certificate authority of a private one. The same in
  * Settings > AI and in the console. Empty fields keep the default.
  */
 export function AIConnectionAdvanced({
@@ -71,6 +75,7 @@ export function AIConnectionAdvanced({
   disabled,
   platform,
   savedHeaders,
+  authorities = [],
   className,
 }: AIConnectionAdvancedProps) {
   const { t } = useTranslation()
@@ -236,13 +241,13 @@ export function AIConnectionAdvanced({
             disabled={disabled}
           />
         )}
-        {platform && own && (
+        {own && (
           <SettingsField
             id={`${id}-ca`}
             label={t('settings.aiConnection.ca', 'Certificate authority')}
             hint={t(
               'settings.aiConnection.caHint',
-              'PEM, only when the server uses a private one. It is trusted for this connection only.'
+              'PEM, only when the server’s certificate comes from a private authority. Never a private key. It is trusted for this connection only.'
             )}
           >
             {(control) => (
@@ -258,6 +263,23 @@ export function AIConnectionAdvanced({
               />
             )}
           </SettingsField>
+        )}
+        {own && authorities.length > 0 && (
+          <ul className="space-y-1 text-xs text-muted-foreground">
+            {authorities.map((a, i) => (
+              <li key={i} className={cn('break-words', a.expired && 'text-destructive')}>
+                {a.expired
+                  ? t('settings.aiConnection.caExpired', '{name}, expired on {date}', {
+                      name: a.name,
+                      date: formatDateOnly(a.expires_on),
+                    })
+                  : t('settings.aiConnection.caExpires', '{name}, valid until {date}', {
+                      name: a.name,
+                      date: formatDateOnly(a.expires_on),
+                    })}
+              </li>
+            ))}
+          </ul>
         )}
       </CollapsibleContent>
     </Collapsible>

@@ -435,8 +435,16 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (
 	if err != nil {
 		return nil, err
 	}
+	var roots *x509.CertPool
+	if OwnAddress(provider) {
+		// SECURITY: authorities that do not read stop the call, the system's are not
+		// used instead.
+		if roots, _, err = ParseAuthorities(settings.CAPEM); err != nil {
+			return nil, fmt.Errorf("%w: the certificate authority does not read", ErrProviderNotConfigured)
+		}
+	}
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL,
-		SignIn: settings.SignIn, Headers: headers, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
+		SignIn: settings.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
 	p, err = f.rateLimited(p, err, scope, settings.PerMinute)
 	return f.placed(p, err, scope, PlacesFor(settings.MaxParallel, provider))
 }

@@ -48,7 +48,6 @@ import { PlatformAIInternal } from './platform-ai-internal'
 /** Problems the console words otherwise than an organization's page: here somebody can fix them. */
 const CONSOLE_PROBLEMS = [
   'blocked_address',
-  'certificate',
   'connection_refused',
   'name_not_found',
   'no_connection_in_time',
@@ -384,6 +383,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             onChange={setAdvanced}
             disabled={!editable}
             savedHeaders={savedHeaders}
+            authorities={settings.authorities}
           />
           {incomplete && (
             <p className="text-dense text-destructive" role="alert">

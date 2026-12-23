@@ -365,9 +365,12 @@ keeps it otherwise; a server that refuses that gets no question.
   monthly limit still holds.
 - **An answer counts only whole.** An error inside a 200, a finish reason we do not
   know and a body that breaks off are not answers.
-- **Certificate authority** (`ca_pem`, console only): PEM certificates of
-  authorities, trusted for this connection only, beside the system's. The
-  certificate check cannot be turned off.
+- **Certificate authority** (`ca_pem`, in both settings pages): PEM certificates
+  of authorities, at most 20 and 64 KB, trusted for this connection only,
+  beside the system's. The name, dates and chain of the server's certificate
+  are checked as always, the check cannot be turned off, and it opens no
+  address. A private key is refused. The pages show each authority's name and
+  the day it expires (`authorities`). Text that no longer reads stops the call.
 
 The former `azure_openai` and `agent` modes are removed.
 
@@ -472,10 +475,10 @@ Rules that keep it safe:
 - The key is encrypted with `APP_ENCRYPTION_KEY` (`tenant_ai_settings.key_enc`,
   in the rekey registry), write-only, and never in the audit log.
 - A stored key is sent only to the endpoint it was entered for: changing the
-  provider, the base URL, the sign-in or the extra headers needs it entered again, to save and to
-  test. The console does the same, there also for the private-network switch and
-  the certificate authority.
-- Another provider, address, sign-in, set of extra headers or model ends the choice to send real data,
+  provider, the base URL, the sign-in, the certificate authority or the extra headers needs it entered
+  again, to save and to test. The console does the same, there also for the
+  private-network switch.
+- Another provider, address, sign-in, certificate authority, set of extra headers or model ends the choice to send real data,
   and in the console the mark as internal model: behind one address a gateway can
   send each model somewhere else.
 - The base URL is public https only (see Providers); the platform's private-address

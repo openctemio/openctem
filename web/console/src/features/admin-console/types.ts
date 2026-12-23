@@ -4,6 +4,7 @@
  */
 
 import type { SetupLinkOutcome } from '@/features/shared/components/one-time-setup-link'
+import type { AIAuthority } from '@/lib/ai-connection'
 import { roleNameParts } from './lib/role-name'
 
 export type AdminRole = 'super_admin' | 'ops_admin' | 'readonly'
@@ -1250,6 +1251,7 @@ export interface PlatformAISettings extends SettingChange {
   answer_seconds?: number
   /** Certificate authorities trusted for this connection only. */
   ca_pem?: string
+  authorities?: AIAuthority[]
   allow_org_provider: boolean
   org_policy_version: number
   key_set: boolean

@@ -138,7 +138,11 @@ func (h *AdminPlatformSettingsHandler) change(ctx context.Context, at time.Time,
 
 // decodeSetting reads a small JSON body, refusing unknown fields.
 func decodeSetting(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	return decodeSettingUpTo(w, r, v, 8192)
+}
+
+func decodeSettingUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
@@ -888,6 +892,8 @@ type PlatformAIResponse struct {
 	// CAPEM are certificate authorities (PEM) trusted for this connection only,
 	// beside the system's.
 	CAPEM string `json:"ca_pem"`
+	// Authorities are their names and the days they expire.
+	Authorities []llm.Authority `json:"authorities"`
 	// HeaderNames are the extra headers sent to an own address, by name only.
 	HeaderNames []string `json:"header_names"`
 	// AllowOrgProvider is the platform policy: organizations may use their
@@ -992,6 +998,10 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 	if models == nil {
 		models = []string{}
 	}
+	authorities := s.Authorities
+	if authorities == nil {
+		authorities = []llm.Authority{}
+	}
 	headerNames := s.HeaderNames
 	if headerNames == nil {
 		headerNames = []string{}
@@ -1009,7 +1019,7 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 	return PlatformAIResponse{MayBeInternal: s.MayBeInternal, Internal: internal, Organizations: organizations,
 		Enabled: s.Enabled, Provider: s.Provider, Model: s.Model, BaseURL: s.BaseURL,
 		AllowPrivate: s.AllowPrivate, AllowedModels: models, MaxParallel: s.MaxParallel, Parallel: s.Parallel,
-		SignIn: s.SignIn, CallsPerMinute: s.PerMinute, TenantCallsPerMinute: s.TenantPerMinute, AnswerSeconds: s.AnswerSeconds, CAPEM: s.CAPEM, HeaderNames: headerNames,
+		SignIn: s.SignIn, CallsPerMinute: s.PerMinute, TenantCallsPerMinute: s.TenantPerMinute, AnswerSeconds: s.AnswerSeconds, CAPEM: s.CAPEM, Authorities: authorities, HeaderNames: headerNames,
 		AllowOrgProvider: allow, OrgPolicyVersion: policyVersion, KeySet: s.KeySet,
 		LockedByEnvironment: s.LockedByEnvironment, Providers: platformai.Providers, Version: s.Version,
 		SettingChange: h.change(ctx, s.UpdatedAt, s.UpdatedBy)}
@@ -1051,7 +1061,7 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 		return
 	}
 	var req UpdatePlatformAIRequest
-	if !decodeSetting(w, r, &req) {
+	if !decodeSettingUpTo(w, r, &req, maxAISettingsBody) {
 		return
 	}
 	in := platformai.Input{Enabled: req.Enabled, Provider: req.Provider, Model: req.Model,

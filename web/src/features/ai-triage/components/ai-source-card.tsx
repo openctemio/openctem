@@ -86,7 +86,7 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
   invalid_answer:
     'The answer is not in the format chosen. Check that the provider matches what the server speaks.',
   certificate:
-    'The certificate of this address is not trusted, has expired or is for another name. It must come from a public authority.',
+    'The certificate of this address is not trusted, has expired or is for another name. If a private authority issued it, paste that authority’s certificate into Certificate authority, under Advanced.',
   model_not_available:
     'The provider does not have this model, or the key may not use it. Enter another model.',
   request_not_supported: 'The server does not take the request. Check the provider and the model.',
@@ -142,7 +142,10 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const savedHeaders = settings.header_names ?? []
   const elsewhere =
     provider !== settings.provider ||
-    (compat && (baseUrl.trim() !== settings.base_url || options.sign_in !== undefined))
+    (compat &&
+      (baseUrl.trim() !== settings.base_url ||
+        options.sign_in !== undefined ||
+        options.ca_pem !== undefined))
   const targetChanged = elsewhere || headers.headers !== undefined
   // Extra headers belong to one endpoint too.
   const headersAgain = compat && elsewhere && savedHeaders.length > 0 && !headers.headers
@@ -450,6 +453,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
               onChange={setAdvanced}
               disabled={!canEdit || saving}
               savedHeaders={savedHeaders}
+              authorities={settings.authorities}
               className="sm:col-span-2"
             />
           </div>

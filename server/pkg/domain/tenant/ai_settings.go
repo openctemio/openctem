@@ -102,6 +102,9 @@ type AISettings struct {
 	// JSON object of name and value); HeaderNames is all that is shown of them.
 	HeadersEnc  string
 	HeaderNames []string
+	// CAPEM are certificate authorities (PEM) trusted for an own address only,
+	// beside the system's.
+	CAPEM string
 	// PerMinute is how many requests a minute the own provider gets from each
 	// API process (0: the platform's limit). AnswerSeconds is how long an answer
 	// may take (0: the default).

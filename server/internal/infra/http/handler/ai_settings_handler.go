@@ -12,6 +12,7 @@ import (
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -43,6 +44,9 @@ const aiErrOwnProviderNotAllowedCode apierror.Code = "AI_OWN_PROVIDER_NOT_ALLOWE
 // aiErrAddressRefusedCode: the platform does not connect to the address. The reason
 // is in the log only.
 const aiErrAddressRefusedCode apierror.Code = "AI_ADDRESS_REFUSED"
+
+// maxAISettingsBody leaves room for a full bundle of certificate authorities.
+const maxAISettingsBody = 100 << 10
 
 // AIKeyInfo describes the own provider's key without revealing it.
 type AIKeyInfo struct {
@@ -85,6 +89,10 @@ type AISettingsResponse struct {
 	AnswerSeconds  int `json:"answer_seconds"`
 	// HeaderNames are the extra headers sent to an own address, by name only.
 	HeaderNames []string `json:"header_names"`
+	// CAPEM are certificate authorities (PEM) trusted for this connection only,
+	// beside the system's; Authorities are their names and the days they expire.
+	CAPEM       string          `json:"ca_pem"`
+	Authorities []llm.Authority `json:"authorities"`
 	// OwnProviderAllowed is the platform policy on own providers.
 	OwnProviderAllowed bool       `json:"own_provider_allowed"`
 	Providers          []string   `json:"providers"`
@@ -124,6 +132,10 @@ type UpdateAISettingsRequest struct {
 	// a gateway with a key of its own. Write-only: omit to keep the stored ones;
 	// any other value replaces them all, {} removes them.
 	Headers *map[string]string `json:"headers"`
+	// CAPEM are certificate authorities (PEM) for an own address with a certificate
+	// of a private authority: at most 20 and 64 KB, never a private key. "" removes
+	// them. The name and the dates of the server's certificate are checked as always.
+	CAPEM *string `json:"ca_pem"`
 }
 
 // TestAIConnectionResponse is the result of a connection test.
@@ -145,18 +157,21 @@ func toAISettingsResponse(v tenantai.View) AISettingsResponse {
 	if v.HeaderNames == nil {
 		v.HeaderNames = []string{}
 	}
+	if v.Authorities == nil {
+		v.Authorities = []llm.Authority{}
+	}
 	return AISettingsResponse{
 		Enabled: v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
 		Provider: v.Provider, BaseURL: v.BaseURL, Model: v.Model,
 		Key:         AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
-		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, HeaderNames: v.HeaderNames,
+		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, HeaderNames: v.HeaderNames, CAPEM: v.CAPEM, Authorities: v.Authorities,
 		OwnProviderAllowed: v.OwnProviderAllowed, Providers: tenantai.Providers, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
 	}
 }
 
 func (r UpdateAISettingsRequest) update() tenantai.Update {
 	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel,
-		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds, Headers: r.Headers}
+		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds, Headers: r.Headers, CAPEM: r.CAPEM}
 }
 
 func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {
@@ -192,7 +207,7 @@ func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 
 func (h *AISettingsHandler) decode(w http.ResponseWriter, r *http.Request) (UpdateAISettingsRequest, bool) {
 	var req UpdateAISettingsRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAISettingsBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return req, false
 	}

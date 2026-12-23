@@ -240,7 +240,7 @@ func (st stored) spec(key string) (Platform, error) {
 	if st.CAPEM != "" {
 		// SECURITY: authorities that do not read are an error, never "trust the
 		// system's instead".
-		roots, _, err := httpsec.ParseCABundle([]byte(st.CAPEM))
+		roots, _, err := llm.ParseAuthorities(st.CAPEM)
 		if err != nil {
 			return Platform{}, err
 		}
@@ -286,6 +286,7 @@ type Settings struct {
 	TenantPerMinute     int
 	AnswerSeconds       int
 	CAPEM               string
+	Authorities         []llm.Authority
 	HeaderNames         []string
 	KeySet              bool
 	LockedByEnvironment bool
@@ -444,7 +445,7 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 		AllowPrivate: st.AllowPrivate, AllowedModels: st.AllowedModels, KeySet: st.KeyEncrypted != "",
 		Internal: st.Internal.view(), MayBeInternal: st.mayBeInternal(),
 		MaxParallel: st.MaxParallel, Parallel: llm.PlacesFor(st.MaxParallel, st.Provider),
-		SignIn: st.SignIn, PerMinute: st.PerMinute, TenantPerMinute: st.TenantPerMinute, AnswerSeconds: st.AnswerSeconds, CAPEM: st.CAPEM, HeaderNames: st.HeaderNames,
+		SignIn: st.SignIn, PerMinute: st.PerMinute, TenantPerMinute: st.TenantPerMinute, AnswerSeconds: st.AnswerSeconds, CAPEM: st.CAPEM, Authorities: llm.Authorities(st.CAPEM), HeaderNames: st.HeaderNames,
 		Version: m.Version, UpdatedAt: m.UpdatedAt, UpdatedBy: m.UpdatedBy}, nil
 }
 
@@ -759,8 +760,8 @@ func checkConnection(in *Input) error {
 		return fmt.Errorf("%w: the time for an answer must be from %d to %d seconds", ErrInvalid, int(llm.MinAnswerTime.Seconds()), int(llm.MaxAnswerTime.Seconds()))
 	}
 	if in.CAPEM != "" {
-		if _, infos, err := httpsec.ParseCABundle([]byte(in.CAPEM)); err != nil || len(infos) == 0 {
-			return fmt.Errorf("%w: the certificate authority must be PEM text with certificates of authorities only", ErrInvalid)
+		if _, _, err := llm.ParseAuthorities(in.CAPEM); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "))
 		}
 	}
 	return nil

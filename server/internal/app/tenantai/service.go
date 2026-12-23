@@ -24,6 +24,8 @@ package tenantai
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -136,6 +138,10 @@ type View struct {
 	PerMinute, AnswerSeconds int
 	// HeaderNames are the names of the extra headers, never their values.
 	HeaderNames []string
+	// CAPEM are the connection's own certificate authorities, Authorities how they
+	// are shown.
+	CAPEM       string
+	Authorities []llm.Authority
 	// KeyUpdatedAt / KeyUpdatedBy: when and by whom the key was set.
 	KeyUpdatedAt *time.Time
 	KeyUpdatedBy string
@@ -164,6 +170,8 @@ type Update struct {
 	// Headers are the extra headers of an own address: nil keeps the stored
 	// ones, any other value replaces them all (an empty one removes them).
 	Headers *map[string]string
+	// CAPEM: see tenant.AISettings.
+	CAPEM *string
 }
 
 // headers settles the extra headers of next. SECURITY: their values are secrets
@@ -178,7 +186,7 @@ func (s *Service) headers(in Update, cur tenant.AISettings, next *tenant.AISetti
 		if cur.HeadersEnc == "" {
 			return false, nil
 		}
-		if cur.Provider != next.Provider || cur.BaseURL != next.BaseURL || cur.SignIn != next.SignIn {
+		if cur.Provider != next.Provider || cur.BaseURL != next.BaseURL || cur.SignIn != next.SignIn || cur.CAPEM != next.CAPEM {
 			return true, nil
 		}
 		next.HeadersEnc, next.HeaderNames = cur.HeadersEnc, cur.HeaderNames
@@ -234,8 +242,14 @@ func (in Update) connection(a *tenant.AISettings) error {
 		}
 		a.SignIn = s
 	}
+	if in.CAPEM != nil {
+		if _, _, err := llm.ParseAuthorities(*in.CAPEM); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalid, urlReason(err))
+		}
+		a.CAPEM = strings.TrimSpace(*in.CAPEM)
+	}
 	if !a.Provider.OwnAddress() {
-		a.SignIn = ""
+		a.SignIn, a.CAPEM = "", ""
 	}
 	if in.PerMinute != nil {
 		if *in.PerMinute < 0 || *in.PerMinute > maxPerMinute {
@@ -254,7 +268,7 @@ func (in Update) connection(a *tenant.AISettings) error {
 
 // sameDestination reports whether a key entered for a may be used by b.
 func sameDestination(a, b tenant.AISettings) bool {
-	return a.Provider == b.Provider && a.BaseURL == b.BaseURL && a.SignIn == b.SignIn && a.HeadersEnc == b.HeadersEnc
+	return a.Provider == b.Provider && a.BaseURL == b.BaseURL && a.SignIn == b.SignIn && a.HeadersEnc == b.HeadersEnc && a.CAPEM == b.CAPEM
 }
 
 // stamp is the current time at the precision the database keeps.
@@ -283,6 +297,7 @@ func (s *Service) view(ctx context.Context, a tenant.AISettings) View {
 		UpdatedAt: a.UpdatedAt, UpdatedBy: a.UpdatedBy, OwnProviderAllowed: s.ownAllowed(ctx),
 		MaxParallel: a.MaxParallel, Parallel: llm.PlacesFor(a.MaxParallel, string(a.Provider)),
 		SignIn: a.SignIn, PerMinute: a.PerMinute, AnswerSeconds: a.AnswerSeconds, HeaderNames: a.HeaderNames,
+		CAPEM: a.CAPEM, Authorities: llm.Authorities(a.CAPEM),
 	}
 }
 
@@ -452,18 +467,18 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	if changed := cur.OptedIn() != next.OptedIn() || cur.Mode != next.Mode || cur.Provider != next.Provider ||
 		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel ||
 		cur.SignIn != next.SignIn || cur.PerMinute != next.PerMinute || cur.AnswerSeconds != next.AnswerSeconds ||
-		cur.HeadersEnc != next.HeadersEnc || keyChanged; changed {
+		cur.HeadersEnc != next.HeadersEnc || cur.CAPEM != next.CAPEM || keyChanged; changed {
 		actx.TenantID = tenantID
 		event := auditapp.NewSuccessEvent(audit.ActionAISettingsUpdated, audit.ResourceTypeTenant, tenantID).
 			WithChanges(auditapp.DiffChanges(
 				map[string]any{"enabled": cur.OptedIn(), "source": source(cur.Mode), "provider": string(cur.Provider),
 					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel,
 					"sign_in": cur.SignIn, "calls_per_minute": cur.PerMinute, "answer_seconds": cur.AnswerSeconds,
-					"header_names": strings.Join(cur.HeaderNames, ", ")},
+					"header_names": strings.Join(cur.HeaderNames, ", "), "ca_sha256": caFP(cur.CAPEM)},
 				map[string]any{"enabled": next.OptedIn(), "source": source(next.Mode), "provider": string(next.Provider),
 					"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel,
 					"sign_in": next.SignIn, "calls_per_minute": next.PerMinute, "answer_seconds": next.AnswerSeconds,
-													"header_names": strings.Join(next.HeaderNames, ", ")})).
+													"header_names": strings.Join(next.HeaderNames, ", "), "ca_sha256": caFP(next.CAPEM)})).
 			WithMetadata("headers_changed", cur.HeadersEnc != next.HeadersEnc). // names above, never a value
 			WithMetadata("key_changed", keyChanged).                            // never the key
 			WithMetadata("real_data_ended", realDataEnded).
@@ -472,6 +487,15 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		s.logAudit(ctx, actx, event)
 	}
 	return s.view(ctx, next), nil
+}
+
+// caFP is the fingerprint of the connection's own certificate authorities.
+func caFP(text string) string {
+	if text == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }
 
 func auditMessage(cur, next tenant.AISettings, keyChanged bool) string {
@@ -655,9 +679,14 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 		s.log.Error("the extra headers of an organization's AI connection do not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?)")
 		return TestResult{Code: TestNotConfigured}
 	}
+	roots, _, err := llm.ParseAuthorities(next.CAPEM)
+	if err != nil {
+		s.log.Error("the certificate authority of an organization's AI connection does not read")
+		return TestResult{Code: TestNotConfigured}
+	}
 	// SECURITY: AllowPrivate is never set for an organization.
 	p, err := s.builder.BuildPlatformProvider(llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
-		SignIn: next.SignIn, Headers: headers, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second})
+		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second})
 	if err != nil {
 		return TestResult{Code: TestNotConfigured}
 	}

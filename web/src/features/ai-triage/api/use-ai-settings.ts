@@ -10,6 +10,7 @@
  */
 import useSWR from 'swr'
 
+import type { AIAuthority } from '@/lib/ai-connection'
 import { get, post, put } from '@/lib/api/client'
 
 export type AISource = 'platform' | 'own' | 'off'
@@ -50,6 +51,9 @@ export interface AISettings {
   calls_per_minute?: number
   /** How long an answer may take; 0: the default. */
   answer_seconds?: number
+  /** Certificate authorities (PEM) trusted for this connection only, and how to show them. */
+  ca_pem?: string
+  authorities?: AIAuthority[]
   key: AIKeyInfo
   /** The platform policy: organizations may use their own provider. */
   own_provider_allowed: boolean
@@ -70,6 +74,7 @@ export interface AISettingsPatch {
   sign_in?: string
   calls_per_minute?: number
   answer_seconds?: number
+  ca_pem?: string
   /** Replaces every extra header; {} removes them, left out they stay. */
   headers?: Record<string, string>
   api_key?: string
