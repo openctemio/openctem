@@ -3,6 +3,7 @@ package attack
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -234,5 +235,18 @@ func TestNotScanned_EntryPointGoesFirst(t *testing.T) {
 		edge("a", "t", asset.RelTypeExposes), edge("b", "t", asset.RelTypeExposes)}, map[string]int{"t": 1}, nil)
 	if len(res.Chains) != 1 || res.Chains[0].EntryPointID != "b" || res.Summary.EntryPoints != 1 || res.Summary.EntryPointsNotScanned != 0 {
 		t.Errorf("%+v", res)
+	}
+}
+
+// A way in from the internet that is not scanned is still another way: the
+// scanned entry point is not a step every route needs.
+func TestNotScanned_StartIsAnotherRoute(t *testing.T) {
+	skipped := node("skipped", "public", "medium", false)
+	skipped.NotScanned = true
+	nodes := []asset.AssetNode{node("gate", "public", "medium", false), skipped, node("app", "private", "medium", false), node("t1", "private", "high", false)}
+	res := buildExposureChains(nodes, []asset.RelationshipEdge{
+		edge("gate", "app", asset.RelTypeExposes), edge("skipped", "app", asset.RelTypeExposes), edge("app", "t1", asset.RelTypeExposes)}, nil, map[string]int{"t1": 1})
+	if got := requiredOn(t, res, "t1"); !slices.Equal(got, []string{"app"}) {
+		t.Errorf("t1 needs %v, want only app", got)
 	}
 }
