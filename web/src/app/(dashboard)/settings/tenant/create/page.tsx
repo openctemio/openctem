@@ -30,7 +30,7 @@ export default function CreateTeamPage() {
             {isLoading ? (
               <Loader2
                 className="h-6 w-6 animate-spin text-muted-foreground"
-                aria-label="Loading"
+                aria-label={t('common.loading', 'Loading…')}
               />
             ) : canCreate ? (
               <CreateTeamForm />

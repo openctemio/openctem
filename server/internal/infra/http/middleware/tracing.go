@@ -71,6 +71,9 @@ type tracingResponseWriter struct {
 	statusCode int
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (tw *tracingResponseWriter) Unwrap() http.ResponseWriter { return tw.ResponseWriter }
+
 func (tw *tracingResponseWriter) WriteHeader(code int) {
 	tw.statusCode = code
 	tw.ResponseWriter.WriteHeader(code)

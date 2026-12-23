@@ -12,6 +12,7 @@ import { SmilePlus } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useTranslation } from '@/context/i18n-provider'
 import type { ActivityReaction } from '../types'
 import {
   reactionAriaLabel,
@@ -23,12 +24,17 @@ import {
 
 const LazyEmojiPicker = dynamic(() => import('./emoji-picker'), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-[22rem] w-[19rem] items-center justify-center text-sm text-muted-foreground">
-      Loading…
-    </div>
-  ),
+  loading: () => <PickerLoading />,
 })
+
+function PickerLoading() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex h-[22rem] w-[19rem] items-center justify-center text-sm text-muted-foreground">
+      {t('activity.loading', 'Loading…')}
+    </div>
+  )
+}
 
 // ---------------------------------------------------------------------------
 // ReactionPicker — the "+ add reaction" popover
@@ -108,6 +114,7 @@ export function ReactionPills({
   popped,
   className,
 }: ReactionPillsProps) {
+  const { t } = useTranslation()
   if (reactions.length === 0) return null
 
   return (
@@ -115,10 +122,10 @@ export function ReactionPills({
       <div
         className={cn('flex flex-wrap items-center gap-1.5', className)}
         role="group"
-        aria-label="Reactions"
+        aria-label={t('activity.reaction.group', 'Reactions')}
       >
         {reactions.map((r) => {
-          const label = reactionTooltip(r, viewer)
+          const label = reactionTooltip(r, viewer, t)
           const names = r.sampleUsers.map((u) => u.name)
           return (
             <Tooltip key={r.emoji}>
@@ -126,7 +133,7 @@ export function ReactionPills({
                 <button
                   type="button"
                   aria-pressed={r.reactedByMe}
-                  aria-label={reactionAriaLabel(r)}
+                  aria-label={reactionAriaLabel(r, t)}
                   disabled={!onToggle}
                   onClick={() => onToggle?.(r.emoji)}
                   className={cn(
@@ -148,9 +155,19 @@ export function ReactionPills({
               <TooltipContent side="top" className="max-w-60">
                 {names.length > 3 ? (
                   <div className="space-y-0.5">
-                    <p className="font-medium">Reacted with {r.emoji}</p>
+                    <p className="font-medium">
+                      {t('activity.reaction.reactedEmoji', 'Reacted with {emoji}', {
+                        emoji: r.emoji,
+                      })}
+                    </p>
                     <ul className="text-xs">
-                      {(r.reactedByMe ? ['You', ...names.filter((n) => n !== viewer?.name)] : names)
+                      {(r.reactedByMe
+                        ? [
+                            t('activity.reaction.you', 'You'),
+                            ...names.filter((n) => n !== viewer?.name),
+                          ]
+                        : names
+                      )
                         .slice(0, 5)
                         .map((n, i) => (
                           <li key={`${n}-${i}`}>{n}</li>
@@ -158,7 +175,11 @@ export function ReactionPills({
                     </ul>
                     {r.count > 5 && (
                       <p className="text-xs">
-                        and {r.count - 5} other{r.count - 5 === 1 ? '' : 's'}
+                        {t(
+                          'activity.reaction.moreOthers',
+                          '{count, plural, one {and # other} other {and # others}}',
+                          { count: r.count - 5 }
+                        )}
                       </p>
                     )}
                   </div>
@@ -173,8 +194,8 @@ export function ReactionPills({
           <ReactionPicker onSelect={(e) => (onAdd ?? onToggle)(e)} viewerId={viewer?.id}>
             <button
               type="button"
-              aria-label="Add reaction"
-              title="Add reaction"
+              aria-label={t('activity.item.addReaction', 'Add reaction')}
+              title={t('activity.item.addReaction', 'Add reaction')}
               className="inline-flex h-6 items-center rounded-full border border-dashed px-1.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <SmilePlus className="h-3.5 w-3.5" aria-hidden />

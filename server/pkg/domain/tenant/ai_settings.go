@@ -68,8 +68,11 @@ type AISettings struct {
 	KeyLast4     string
 	KeyUpdatedAt *time.Time
 	KeyUpdatedBy string
-	UpdatedAt    *time.Time
-	UpdatedBy    string
+	// MaxParallel is how many calls the own provider gets at the same time;
+	// 0: the default of its kind.
+	MaxParallel int
+	UpdatedAt   *time.Time
+	UpdatedBy   string
 
 	// Auto-triage policy.
 	AutoTriageEnabled      bool     // auto-triage new findings

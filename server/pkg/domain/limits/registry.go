@@ -16,6 +16,7 @@ var KeyDescriptions = map[Key]string{
 	CITrusts:                     "CI trust configurations",
 	SSOConnections:               "SAML and OIDC single sign-on connections",
 	InvitesPerDay:                "invitations created in the last 24 hours",
+	OpenInvitations:              "invitations waiting for an answer (500 without a limit)",
 	PlatformScansPerDay:          "scans started on shared sensors since 00:00 UTC",
 	PlatformScansConcurrent:      "shared-sensor jobs queued or running at once",
 	Findings:                     "the organization's findings (new fingerprints)",

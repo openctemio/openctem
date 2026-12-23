@@ -34,6 +34,7 @@ const FAILURES: Record<string, string> = {
   ai_use_case_off: 'The triage use case was turned off for this organization.',
   nothing_to_send:
     'Nothing in this finding may be sent to AI under the triage use case’s data setting.',
+  waited_too_long: 'The AI model had no free place for a day. Try again.',
   answer_cut:
     'The AI’s answer was cut off before it was complete, so nothing was kept. Try again, or use another model.',
   model_not_available:

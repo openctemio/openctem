@@ -1,6 +1,6 @@
 /**
  * The add dialog says how many known assets one new entry brings into scans,
- * asked once typing pauses; a pasted list asks nothing here.
+ * asked once typing pauses; an empty field and a pasted list ask nothing here.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -106,10 +106,19 @@ describe('ScopeEntryDialog impact', () => {
     )
   })
 
+  it('asks nothing while the field is empty', async () => {
+    wrap(<ScopeEntryDialog open onOpenChange={vi.fn()} />)
+    await screen.findByLabelText('What')
+    await new Promise((r) => setTimeout(r, 900))
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
   it('asks nothing for a pasted list', async () => {
     const user = userEvent.setup()
     wrap(<ScopeEntryDialog open onOpenChange={vi.fn()} />)
-    await user.type(await screen.findByLabelText('What'), 'a.example.com b.example.com')
+    // Pasted in one change: the first name alone never stands in the field.
+    await user.click(await screen.findByLabelText('What'))
+    await user.paste('a.example.com b.example.com')
     await new Promise((r) => setTimeout(r, 900))
     expect(api.post).not.toHaveBeenCalledWith('/api/v1/scope/targets/preview', expect.anything())
   })
