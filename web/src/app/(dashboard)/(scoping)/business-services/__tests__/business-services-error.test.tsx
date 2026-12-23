@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 
@@ -29,7 +29,10 @@ globalThis.ResizeObserver ??= class {
 
 const renderPage = () =>
   render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+    // No retry of its own: only the button loads again.
+    <SWRConfig
+      value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}
+    >
       <Page />
     </SWRConfig>
   )
@@ -44,9 +47,10 @@ describe('business-services page load failure', () => {
     expect(
       screen.queryByText(/No business services yet|Create a service to get started/i)
     ).toBeNull()
-    const calls = getMock.mock.calls.length
     getMock.mockResolvedValue({ data: [], total: 0 })
     await userEvent.setup().click(retry)
-    await waitFor(() => expect(getMock.mock.calls.length).toBeGreaterThan(calls))
+    expect(
+      await screen.findByText(/No business services yet/i, {}, { timeout: 10_000 })
+    ).toBeInTheDocument()
   })
 })
