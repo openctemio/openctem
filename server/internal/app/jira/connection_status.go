@@ -13,6 +13,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 )
 
@@ -159,7 +160,7 @@ func connectionProjects(mappings []ConnectionMapping, others []string) []Connect
 	mapped := map[string]bool{}
 	for _, m := range mappings {
 		if m.Version == 0 || m.LogOnly || m.Level == "" {
-			m.Level = "full"
+			m.Level = string(ticketmap.MinFull)
 		}
 		if m.Kind == IssueKindFinding {
 			mapped[strings.ToUpper(m.ProjectKey)] = true
@@ -169,7 +170,7 @@ func connectionProjects(mappings []ConnectionMapping, others []string) []Connect
 	for _, p := range others {
 		if p = strings.ToUpper(strings.TrimSpace(p)); p != "" && !mapped[p] {
 			mapped[p] = true
-			out = append(out, ConnectionMapping{ProjectKey: p, Level: "full"})
+			out = append(out, ConnectionMapping{ProjectKey: p, Level: string(ticketmap.MinFull)})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b ConnectionMapping) int { return strings.Compare(a.ProjectKey, b.ProjectKey) })
