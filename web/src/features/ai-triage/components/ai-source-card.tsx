@@ -313,7 +313,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
               <p id={`${id}-parallel-help`} className="text-sm text-muted-foreground">
                 {t(
                   'settings.ai.source.parallelHelp',
-                  'How many questions the model can answer at once, 1 to 100. Others wait.'
+                  'Questions the model gets at the same time, 1 to 100.'
                 )}
               </p>
             </div>

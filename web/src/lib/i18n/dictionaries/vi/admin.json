@@ -125,7 +125,7 @@
   "admin.ai.model": "Mô hình",
   "admin.ai.pageDescription": "Nhà cung cấp AI mà các tổ chức dùng khi không tự mang khóa của mình.",
   "admin.ai.parallel": "Số yêu cầu cùng lúc",
-  "admin.ai.parallelHelp": "Mô hình trả lời được bao nhiêu câu cùng lúc, tính chung mọi tổ chức. Từ 1 đến 100. Yêu cầu khác sẽ chờ.",
+  "admin.ai.parallelHelp": "Số câu hỏi mô hình nhận cùng lúc cho mọi tổ chức, từ 1 đến 100.",
   "admin.ai.policyAllow": "Cho phép tổ chức dùng nhà cung cấp riêng",
   "admin.ai.policyAllowHelp": "Tắt: mọi tổ chức đang dùng nhà cung cấp riêng sẽ dừng ở lần gọi tiếp theo. Không bao giờ chuyển sang khóa của nền tảng.",
   "admin.ai.policyConfirmButton": "Đổi chính sách",
