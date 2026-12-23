@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -21,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/idempotency"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -43,7 +46,25 @@ type ScanHandler struct {
 	dataScope *datascope.Enforcer
 	// capabilities answers GET /scans/capabilities; nil reads the service.
 	capabilities scanCapabilityReader
+	// idem holds the Idempotency-Key of "Run now" and quick scan
+	// (idempotent_start.go); nil refuses a request that sends a key.
+	idem idempotency.Store
 }
+
+// SetIdempotencyStore wires the key store of "Run now" and quick scan.
+func (h *ScanHandler) SetIdempotencyStore(s idempotency.Store) *ScanHandler {
+	h.idem = s
+	return h
+}
+
+// maxStartBody bounds the body of a request that starts a run.
+const maxStartBody = 1 << 20
+
+// Routes an Idempotency-Key of a run start is scoped to.
+const (
+	triggerScanRoute = "POST /scans/{id}/trigger"
+	quickScanRoute   = "POST /scans/quick"
+)
 
 // SetDataScope wires the enforcer that narrows the rolling coverage figures
 // to the caller's data scope.
@@ -1121,6 +1142,7 @@ func formatBulkMessage(action string, successful, failed int) string {
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                  true   "Scan ID"
+// @Param        Idempotency-Key  header  string  false  "One key per click: a repeat with the same key and body returns the first answer (Idempotent-Replayed: true) and starts nothing"
 // @Param        request  body      TriggerScanExecRequest  false  "Trigger context: only the key reason (text, at most 500 characters); any other key is refused with TRIGGER_CONTEXT_REFUSED"
 // @Success      201  {object}  RunResponse
 // @Failure      400  {object}  apierror.Error  "TRIGGER_CONTEXT_REFUSED: the context sets a key a caller may not set"
@@ -1135,10 +1157,17 @@ func (h *ScanHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.GetTenantID(r.Context())
 	userID := middleware.GetUserID(r.Context())
 
-	var req TriggerScanExecRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err.Error() != "EOF" {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxStartBody))
+	if err != nil {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
+	}
+	var req TriggerScanExecRequest
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := json.Unmarshal(body, &req); err != nil {
+			apierror.BadRequest("Invalid request body").WriteJSON(w)
+			return
+		}
 	}
 	// The run context reaches the run's sensor jobs and decides its outcome:
 	// a caller may only set the allow-listed keys.
@@ -1156,15 +1185,20 @@ func (h *ScanHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
 		Interactive: true,
 	}
 
-	run, err := h.service.TriggerScan(r.Context(), input)
-	if err != nil {
-		h.handleServiceError(w, err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(toRunResponse(run))
+	// The key is scoped to the scan too: one key never replays another
+	// scan's run.
+	idemBody := append([]byte(scanID+"\n"), body...)
+	idempotentStart(w, r, h.idem, h.logger, triggerScanRoute, idemBody, func() (int, any, error) {
+		run, err := h.service.TriggerScan(r.Context(), input)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusCreated, toRunResponse(run), nil
+	}, func([]byte) error {
+		// The run of a repeat belongs to this scan (it is part of the
+		// key's body): the caller must still reach its targets.
+		return h.service.CheckStartInDataScope(r.Context(), tenantID, scanID)
+	}, func(err error) { h.handleServiceError(w, err) })
 }
 
 // --- Stats Handlers ---
@@ -1938,10 +1972,16 @@ func cleanErrorMessage(err error, fallback string) string {
 }
 
 // QuickScan performs an immediate scan on provided targets.
-// POST /api/v1/quick-scan
+// POST /api/v1/scans/quick. An Idempotency-Key header makes a repeat of the
+// same request return the first answer and start nothing (idempotent_start.go).
 func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxStartBody))
+	if err != nil {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return
+	}
 	var req QuickScanRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.Unmarshal(body, &req); err != nil {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
@@ -1961,6 +2001,21 @@ func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
 	// Get user ID from context
 	userID := middleware.GetUserID(r.Context())
 
+	idempotentStart(w, r, h.idem, h.logger, quickScanRoute, body, func() (int, any, error) {
+		return h.quickScan(r, tenantID, userID, req)
+	}, func(stored []byte) error {
+		// The quick scan the first request created: the caller must
+		// still reach its targets.
+		var first QuickScanResponse
+		if err := json.Unmarshal(stored, &first); err != nil || first.ScanID == "" {
+			return shared.ErrNotFound
+		}
+		return h.service.CheckStartInDataScope(r.Context(), tenantID, first.ScanID)
+	}, func(err error) { h.handleServiceError(w, err) })
+}
+
+// quickScan starts the quick scan of req.
+func (h *ScanHandler) quickScan(r *http.Request, tenantID, userID string, req QuickScanRequest) (int, any, error) {
 	result, err := h.service.QuickScan(r.Context(), scansvc.QuickScanInput{
 		TenantID:         tenantID,
 		Targets:          req.Targets,
@@ -1976,19 +2031,15 @@ func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
 		CreatedBy:        userID,
 	})
 	if err != nil {
-		h.handleServiceError(w, err)
-		return
+		return 0, nil, err
 	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(QuickScanResponse{
+	return http.StatusCreated, QuickScanResponse{
 		ScanRunID:    result.ScanRunID,
 		ScanID:       result.ScanID,
 		AssetGroupID: result.AssetGroupID,
 		Status:       result.Status,
 		TargetCount:  result.TargetCount,
-	})
+	}, nil
 }
 
 // OverviewStatsResponse represents the response for scan management overview stats.
