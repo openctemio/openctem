@@ -4,8 +4,9 @@ Spec: [personal-email](../specs/personal-email.md). This page describes what is 
 
 People get an email when work is assigned to them, their request is decided, a fix of theirs is
 verified or needs more work, a finding they fixed comes back, or something of theirs is due within
-3 days or overdue. A task given to a team reaches its members; a finding a rule gives to a team is
-mailed only for its deadlines.
+3 days or overdue. A task given to a team reaches its members. Findings given out by an assignment
+rule or by "assign to owners" are mailed only for their deadlines, and an assignment in a pentest
+campaign shows in the bell only.
 
 ## What an email contains
 

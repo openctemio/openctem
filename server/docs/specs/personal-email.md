@@ -11,8 +11,8 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 
 ## Requirements
 
-- **R1.** These events e-mail the person they concern: a finding is assigned to
-  them; a task is assigned to them or their team; their request is approved or
+- **R1.** These events e-mail the person they concern: someone or a
+  workflow assigns a finding to them; a task is assigned to them or their team; their request is approved or
   rejected; their fix is verified or rejected; a finding of theirs
   regressed; a finding of theirs is due in 3 days; it became overdue.
 - **R2.** An e-mail says what happened, how many items, the organization, and a
@@ -137,8 +137,10 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 
 - A daily or weekly digest, chat messages, and actions by e-mail or reply.
 - Mentions: the product has none yet. They bring their own e-mail with them.
-- Findings a rule assigns to a team: nobody is told about them in the bell
-  either. Their deadlines are e-mailed to the team's members.
+- Findings given out in bulk by an assignment rule or by "assign to owners",
+  to a person or a team: nobody is told about them in the bell either. A
+  bundled notice comes separately. Their deadlines are e-mailed.
+- Findings of a pentest campaign assigned to a member: the bell only.
 - Approvers' request e-mails, which stay as they are.
 
 ## Open questions
