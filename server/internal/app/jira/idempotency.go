@@ -3,6 +3,7 @@ package jira
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
@@ -70,8 +71,11 @@ func markerFor(c Client, kind string, objectID shared.ID) *IssueMarker {
 // object, or nil. An issue is adopted only when its marker property names
 // exactly this object, kind and integration (a label copied onto another
 // issue, or a marker of another object, tenant or integration, is never
-// adopted) and accept allows its key (its project).
-func (s *SyncService) findMarked(ctx context.Context, c Client, m *IssueMarker, accept func(key string) bool) (*CreateIssueResult, error) {
+// adopted) and it is in a project the caller accepts. An issue in the target
+// project wins. Only when there is none are the other projects read, and one of
+// theirs is taken (others nil: the target counts alone). Of several the oldest
+// is taken, whatever order the tracker answers in, so a repeat gives the same.
+func (s *SyncService) findMarked(ctx context.Context, c Client, m *IssueMarker, target string, others func() (map[string]bool, error)) (*CreateIssueResult, error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -85,15 +89,42 @@ func (s *SyncService) findMarked(ctx context.Context, c Client, m *IssueMarker, 
 		// rather than guess (the create would reach the same site anyway).
 		return nil, trackerRefusal(fmt.Errorf("look up an issue already created for this %s: %w", m.Kind, err))
 	}
+	mine := make([]MarkedIssue, 0, len(hits))
 	for _, h := range hits {
-		if h.Marker != *m || !ticketlink.ValidKey(h.Key) || (accept != nil && !accept(h.Key)) {
-			if h.Marker.Object != "" && h.Marker != *m {
-				s.logger.Warn("jira: an issue carries another object's marker; not adopted", "issue_key", logger.SanitizeValue(h.Key))
-			}
+		if h.Marker == *m && ticketlink.ValidKey(h.Key) {
+			mine = append(mine, h)
+		} else if h.Marker.Object != "" && h.Marker != *m {
+			s.logger.Warn("jira: an issue carries another object's marker; not adopted", "issue_key", logger.SanitizeValue(h.Key))
+		}
+	}
+	found := oldestIn(mine, map[string]bool{strings.ToUpper(target): true})
+	if found == nil && len(mine) > 0 && others != nil {
+		projects, err := others()
+		if err != nil {
+			// Not knowing is no reason to create a second issue.
+			return nil, fmt.Errorf("read the projects used for tickets: %w", err)
+		}
+		found = oldestIn(mine, projects)
+	}
+	if found == nil {
+		return nil, nil
+	}
+	s.logger.Info("jira: adopted the issue already created for the object", "kind", m.Kind, "issue_key", logger.SanitizeValue(found.Key))
+	return &CreateIssueResult{ID: found.ID, Key: found.Key, BrowseURL: found.BrowseURL}, nil
+}
+
+// oldestIn is the first created issue in one of the projects (keys in upper
+// case), or nil. A tracker numbers issue ids in the order of creation.
+func oldestIn(issues []MarkedIssue, projects map[string]bool) *MarkedIssue {
+	var best *MarkedIssue
+	for i := range issues {
+		h := &issues[i]
+		if !projects[strings.ToUpper(ticketlink.ProjectOf(h.Key))] {
 			continue
 		}
-		s.logger.Info("jira: adopted the issue already created for the object", "kind", m.Kind, "issue_key", logger.SanitizeValue(h.Key))
-		return &CreateIssueResult{ID: h.ID, Key: h.Key, BrowseURL: h.BrowseURL}, nil
+		if best == nil || len(h.ID) < len(best.ID) || (len(h.ID) == len(best.ID) && h.ID < best.ID) {
+			best = h
+		}
 	}
-	return nil, nil
+	return best
 }

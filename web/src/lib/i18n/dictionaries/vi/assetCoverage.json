@@ -58,6 +58,7 @@
   "assetCoverage.reason.origin_scope_entry": "không có mục phạm vi nào nêu tên máy chủ này",
   "assetCoverage.reason.path_ran_recently": "dò tìm đường dẫn đã chạy trên trang web này trong 30 ngày qua",
   "assetCoverage.reason.policy_disabled": "một chính sách của tổ chức đang giữ lại (công cụ bị tắt, cần phê duyệt hoặc ngoài khung giờ quét)",
+  "assetCoverage.reason.private_name_server": "một máy chủ tên của tên miền này có địa chỉ nội bộ và không bao giờ được hỏi, nên ủy quyền chưa được đánh giá",
   "assetCoverage.reason.program_forbids_enumeration": "một chương trình săn lỗi cấm brute force hoặc quét tự động ở đây",
   "assetCoverage.reason.quota_exhausted": "đã dùng hết hạn mức quét dùng chung hôm nay",
   "assetCoverage.reason.refused": "bị kiểm tra phạm vi từ chối",

@@ -183,6 +183,8 @@ export type AuditAction =
   | 'scope_exclusion.approved'
   | 'scope_exclusion.rejected'
   | 'scope_exclusion.effects_applied'
+  | 'asset.out_of_scope'
+  | 'asset.back_in_scope'
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
   | 'exposure.disposition_requested'

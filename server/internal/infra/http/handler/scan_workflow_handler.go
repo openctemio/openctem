@@ -25,6 +25,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanwindow"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -32,6 +33,7 @@ import (
 
 // ScanWorkflowHandler handles HTTP requests for scan workflows.
 type ScanWorkflowHandler struct {
+	labels vialabel.Reader
 	// scopeSnapshots reads a run's scope snapshot (RFC-065 §9).
 	scopeSnapshots RunScopeSnapshots
 	service        *scanrun.Service
@@ -243,11 +245,22 @@ type StepConditionResponse struct {
 
 // --- Run Request/Response Types ---
 
+// SetViaLabels wires the labels of runs AI agents and API keys started.
+func (h *ScanWorkflowHandler) SetViaLabels(r vialabel.Reader) { h.labels = r }
+
+// attachRunVias puts the label of the AI agent or API key that started each run.
+func attachRunVias(w http.ResponseWriter, r *http.Request, log *logger.Logger, labels vialabel.Reader, page []*RunResponse) bool {
+	return attachVias(w, r, log, labels, middleware.GetTenantID(r.Context()), vialabel.RecordScanRun, page,
+		func(x **RunResponse) (string, **ViaResponse) { return (*x).ID, &(*x).Via })
+}
+
 // RunResponse represents the response for a scan run.
 type RunResponse struct {
 	ID             string `json:"id"`
 	TenantID       string `json:"tenant_id"`
 	ScanWorkflowID string `json:"scan_workflow_id"`
+	// Via is the AI agent or API key that started the run; absent for a person or a schedule.
+	Via *ViaResponse `json:"via,omitempty"`
 	// Intensity is the probe ceiling the run started with:
 	// passive, active or intrusive; absent for a run without one.
 	Intensity string  `json:"intensity,omitempty" enums:"passive,active,intrusive"`
@@ -1341,6 +1354,9 @@ func (h *ScanWorkflowHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := withRunTriggerLabel(toRunResponse(run), runTriggerNames(r.Context(), h.users, h.logger, run))
+	if !attachRunVias(w, r, h.logger, h.labels, []*RunResponse{resp}) {
+		return
+	}
 	if resp.ZoneSplit != nil && len(resp.ZoneSplit.Groups) > 0 {
 		// The zone runs, read in the run's tenant.
 		children, err := h.service.ZoneRuns(r.Context(), run)
@@ -1415,6 +1431,7 @@ func (h *ScanWorkflowHandler) scanRunsListRoute() filterquery.Route {
 // @Param  sensor_id  query  []string  false  "sensor that took a task of the run: any of (comma list)"  collectionFormat(csv)
 // @Param  sensor_id_not  query  []string  false  "sensor that took a task of the run: none of (comma list)"  collectionFormat(csv)
 // @Param  origin  query  string  false  "origin equals"  Enums(user, system)
+// @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  created_at_gte  query  string  false  "created at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  created_at_lte  query  string  false  "created at at most (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  created_at_gt  query  string  false  "created at greater than (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -1498,6 +1515,9 @@ func (h *ScanWorkflowHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 			items[i].ScanName = scanNames[*run.ScanID]
 			items[i].ManagedBy = managers[*run.ScanID]
 		}
+	}
+	if !attachRunVias(w, r, h.logger, h.labels, items) {
+		return
 	}
 
 	resp := pagination.Result[*RunResponse]{

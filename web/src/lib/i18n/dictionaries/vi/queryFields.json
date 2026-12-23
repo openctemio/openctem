@@ -129,6 +129,7 @@
   "queryFields.findings.updated_at": "Thời điểm bản ghi thay đổi gần nhất",
   "queryFields.findings.validation": "Có tái hiện được khi kiểm tra thủ công hay không",
   "queryFields.findings.verification_state": "Kết quả kiểm tra lại: verified, not_reproduced, held…",
+  "queryFields.findings.via": "Việc của một AI agent (any), hoặc của một AI agent hay API key cụ thể (mã nhãn)",
   "queryFields.findings.vulnerability_id": "Mã định danh của bản ghi lỗ hổng",
   "queryFields.scans.asset_group_id": "Mã định danh của nhóm tài sản được quét",
   "queryFields.scans.created_at": "Thời điểm tạo",

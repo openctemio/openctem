@@ -19,6 +19,10 @@ const (
 	// health reasons): results piling up, an expiring key, an unsupported
 	// version, no scan tools, or an error the sensor reported.
 	StateDegraded State = "degraded"
+	// StateRefused: heartbeating, but the platform refuses everything else it
+	// sends (Sensor.WorkRefused). Takes no work. The API answers it as stale
+	// with work_refused beside it (State.Published).
+	StateRefused State = "refused"
 	// StateLate: past its heartbeat deadline and grace (liveness.go). Still
 	// takes work; nobody is notified.
 	StateLate State = "late"
@@ -39,7 +43,18 @@ const (
 	StateRevoked State = "revoked"
 )
 
-// AllStates lists every state, in ladder order (for stable breakdowns).
+// Published is the state as the API answers it. A client may know only the
+// states of its own release (a console a version behind looks each one up in a
+// table), so a refused sensor is answered as stale, the known state of a
+// heartbeating sensor that takes no new work, and work_refused says the rest.
+func (st State) Published() State {
+	if st == StateRefused {
+		return StateStale
+	}
+	return st
+}
+
+// AllStates lists every published state, in ladder order (for stable breakdowns).
 func AllStates() []State {
 	return []State{
 		StateOnline, StateDegraded, StateLate, StateStale, StateOffline,
@@ -73,6 +88,8 @@ const (
 	// ReasonStoppedClaiming: the sensor's local store is full (storage, disk
 	// or unacknowledged results) and it claims no new jobs (local_store.go).
 	ReasonStoppedClaiming HealthReasonCode = "stopped_claiming"
+	// ReasonWorkRefused: the platform refuses the sensor's work (StateRefused).
+	ReasonWorkRefused HealthReasonCode = "work_refused"
 )
 
 // Reason severities.
@@ -263,6 +280,11 @@ func (a *Sensor) AssessHealth(now time.Time, p HealthPolicy) HealthAssessment {
 	default:
 		pos := Ladder(now, a.HeartbeatDeadline())
 		switch {
+		case a.WorkRefused() && (pos.State == SensorHealthOnline || pos.State == SensorHealthLate):
+			heartbeating = true
+			out.State = StateRefused
+			out.Reasons = append(out.Reasons, HealthReason{Code: ReasonWorkRefused, Severity: SeverityCritical,
+				Message: "The platform refuses this sensor's work: update the sensor."})
 		case pos.State == SensorHealthOnline:
 			heartbeating = true
 			out.State = StateOnline
@@ -439,7 +461,7 @@ func (a *Sensor) healthReasons(now time.Time, p HealthPolicy, line ReleaseLine, 
 
 	reasons = append(reasons, a.configReasons()...)
 
-	if a.Health == SensorHealthError {
+	if a.Health == SensorHealthError && !a.WorkRefused() {
 		msg := "The sensor reported an error."
 		if a.StatusMessage != "" {
 			msg = "The sensor reported an error: " + a.StatusMessage

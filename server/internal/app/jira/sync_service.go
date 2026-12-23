@@ -665,6 +665,8 @@ type CreateTicketInput struct {
 	// routesApplied: the organization's saved route table was consulted
 	// (the integration's own routing then no longer applies).
 	routesApplied bool
+	// projectRouted: the route table chose ProjectKey, the caller named none.
+	projectRouted bool
 	// IssueTypeID is the id of IssueType in its project (a route's, or the
 	// request's); it wins over the name.
 	IssueTypeID string `json:"issue_type_id,omitempty"`
@@ -957,10 +959,25 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 
 	// A previous attempt may have created the issue and lost the response
 	// or failed to record it: adopt that issue instead of creating another.
+	//
+	// The target project is the one in use now. When the caller named none (the
+	// route or the default decided it), a ticket this integration made for the
+	// finding in another project that is still configured is adopted too: the
+	// default project may have changed since, and a second ticket would leave
+	// the finding with two. A project named by the caller is a deliberate
+	// choice, so only that project counts; a project no longer configured is
+	// not one the platform acts on.
+	//
+	// A ticket in the target project wins, and the configured projects are read
+	// only when a marked ticket is somewhere else.
 	marker := markerFor(jiraClient, MarkerKindFinding, findingID)
-	result, err := s.findMarked(ctx, jiraClient, marker, func(key string) bool {
-		return strings.EqualFold(ticketlink.ProjectOf(key), projectKey)
-	})
+	var others func() (map[string]bool, error)
+	if strings.TrimSpace(input.ProjectKey) == "" || input.projectRouted {
+		others = func() (map[string]bool, error) {
+			return s.allowedProjectsOf(ctx, tenantID, integrationID, mapping)
+		}
+	}
+	result, err := s.findMarked(ctx, jiraClient, marker, projectKey, others)
 	if err != nil {
 		return nil, err
 	}

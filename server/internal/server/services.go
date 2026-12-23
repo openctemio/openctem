@@ -1463,7 +1463,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Out of scope for good closes the findings, back in scope reopens
 	// them (research/320); every exclusion change kicks a pass.
 	s.ScopeEffects = scope.NewEffects(postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	s.ScopeEffects.SetHiding(cfg.Scope.HideOutOfScope)
 	s.Scope.SetEffects(s.ScopeEffects)
+	s.Asset.SetScopeKick(s.ScopeEffects.Kick) // archiving hides, unarchiving shows
 	s.AssetLiveness = livenessapp.NewService(postgres.NewAssetLivenessRepository(&postgres.DB{DB: deps.DB}), s.Tenant, s.Audit, log)
 	if s.AssetCoverage != nil {
 		s.AssetCoverage.WithLiveness(s.AssetLiveness)
@@ -1753,7 +1755,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		if err != nil {
 			log.Warn("EASM DNS checks disabled: no resolver", "error", err)
 		} else {
-			s.EASMDNS = easmdnsapp.NewService(dnsClient, repos.EASMDNS, easmExposures, log)
+			s.EASMDNS = easmdnsapp.NewService(easmdnsapp.Direct{DNS: dnsClient}, repos.EASMDNS, easmExposures, log)
 			s.EASMDNS.SetLimits(cfg.Worker.EASMDNSMaxNamesPerRun, easmRecheck(cfg.Worker.EASMDNSInterval))
 			s.EASMDNS.SetTenantSettings(s.Tenant)
 		}
@@ -2225,6 +2227,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		// How many calls each model connection gets at the same time, over every
+		// API replica.
+		places := llm.NewMemoryPlaces()
+		if deps.RedisClient != nil {
+			places = redis.NewAIPlaces(deps.RedisClient)
+		}
+		llmFactory.SetPlaces(places)
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -2604,6 +2613,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A codeless request is for the organization its join hint names,
 		// or the installation's only one: only that organization finds it.
 		s.SensorPairing.SetOrganizations(repos.Tenant)
+		// The review says when a host runs a release below the minimum.
+		s.SensorPairing.SetMinSensorVersion(minSensorVersion)
 		// A sensor prints <APP_URL>/activate?code=… under its code.
 		s.SensorPairing.SetVerificationURL(cfg.App.URL)
 		// A re-pair revokes the keys the sensor's leased commands were
@@ -4590,6 +4601,7 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 		RedisDB:       cfg.Redis.DB,
 		RedisTLS:      redisTLS,
 		Concurrency:   5,
+		AIConcurrency: 20,
 	}
 
 	// Build worker options
@@ -4827,4 +4839,15 @@ func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, 
 
 func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
 	return s.c.GetDel(ctx, key)
+}
+
+// minSensorVersion is the oldest supported release of a sensor product; ""
+// for a product the platform has no release line for.
+func minSensorVersion(product string) string {
+	for _, p := range versions.Products() {
+		if p.ID == product {
+			return p.Min
+		}
+	}
+	return ""
 }

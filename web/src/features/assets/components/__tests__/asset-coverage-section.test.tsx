@@ -110,6 +110,28 @@ describe('AssetCoverageSection', () => {
     expect(screen.getByText('blocked by the edge')).toHaveClass('text-destructive')
   })
 
+  it('says that a private name server is not asked, instead of calling the check failed', async () => {
+    api.get.mockResolvedValue({
+      asset_id: 'a1',
+      gaps: 0,
+      entries: [
+        {
+          capability: 'dns.dangling',
+          state: 'failed',
+          reason: 'private_name_server',
+          gap: false,
+          last_outcome: 'private_name_server',
+          last_error: 'ns1.example.com',
+          platform_side: true,
+        },
+      ],
+    } as AssetCoverage)
+    wrap(<AssetCoverageSection assetId="a1" />)
+    expect(await screen.findByText('Not checked')).toBeInTheDocument()
+    expect(screen.getByText(/a private address, which is never asked/)).toBeInTheDocument()
+    expect(screen.getByText('ns1.example.com')).toBeInTheDocument()
+  })
+
   it('says a silent target is unreachable from your sensors, naming your own zone when sent', async () => {
     api.get.mockResolvedValue({
       asset_id: 'a1',

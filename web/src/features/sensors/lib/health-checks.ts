@@ -10,6 +10,7 @@ import {
   isOneShotSensor,
   sensorState,
   sensorStoppedClaiming,
+  stateDescription,
   stateIsHeartbeating,
   stateTakesJobs,
   type FleetThresholds,
@@ -185,6 +186,14 @@ export function sensorHealthChecks(
         'Last run {age}. A CI sensor connects only while it runs.',
         { age: age(sensor.last_seen_at, now, tr) }
       ),
+    })
+  } else if (state === 'refused') {
+    checks.push({
+      key: 'heartbeat',
+      label: L.heartbeat,
+      status: 'critical',
+      text: stateDescription('refused', tr),
+      aside: uptime,
     })
   } else if (state === 'online' || state === 'degraded') {
     checks.push({

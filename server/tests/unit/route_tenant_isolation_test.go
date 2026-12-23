@@ -237,6 +237,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": "test: TestSSOTest_OnlyRequesterInOrganization",
 	"POST /api/v1/auth/sso-test/{provider}":                                      "test: TestSSOTest_StartRulesAndToken",
 	"GET /api/v1/auth/sso-test/{provider}/callback":                              "test: TestSSOTest_StatesDoNotMix",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  "scope: platform console route under the console's tenant scope middleware; it reads a public document of a domain and no organization data",
 }
 
 // baselineCap is the number of id routes the baseline held when the guard was
