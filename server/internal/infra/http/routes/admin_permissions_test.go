@@ -122,6 +122,8 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"PUT /api/v1/admin/instance-scan-zones/{zone_id}/sensors":                admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/platform-idp/":                                        admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/ai/":                                         admin.AdminRoleSuperAdmin,
+	"DELETE /api/v1/admin/settings/ai/internal":                              admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/settings/ai/internal":                                 admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/ai/org-policy":                               admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/alerts/":                                     admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/captcha/":                                    admin.AdminRoleSuperAdmin,
