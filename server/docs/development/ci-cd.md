@@ -1418,6 +1418,18 @@ push, `ci:full`, a changed CI definition). There the `spec` job plans the run
 once (`go-plan.sh`: 8 shards with the race detector) and publishes the plan as
 the `go-plan` artifact so every shard reads the same one.
 
+**Go tests that read web files.** Some tests in `server/` read the web
+console (the page route tree, permission constants, translation catalogs,
+fixtures). A change that touches only such web files runs no Go job, so a
+mismatch first showed in the merge queue after a server change. `scope.sh`
+sets `web_reads` when a changed file lies under a prefix of
+`.github/api-reads-web.txt`, and the job `Unit tests that read web files`
+(`webreads`, no database, `go test ./tests/unit/...`) then runs on the pull
+request and in the queue, also when no Go file changed; the full tier already
+runs it in `test`. `API CI OK` requires it. The list is kept true by
+`TestWebReadsAreCoveredByTheCIFilter`, which collects the `web/...` paths the Go
+tests name as string literals and fails when one lies outside the prefixes.
+
 **DB tests on a pull request.** `Unit tests (changed packages)` has no
 database, so before this job a broken `*_db_test.go` first failed in the merge
 queue and evicted its group and every group behind it. `.github/scripts/go-db-tests.sh`

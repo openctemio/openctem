@@ -28,6 +28,10 @@
 #                        workflows, data files such as quarantine.yml), followed
 #                        transitively. The workflow then runs in full.
 #   ci_other=true|false  another file under .github/ (informational).
+#   web_reads=true|false a web file that Go tests read changed: a path under a
+#                        prefix of .github/api-reads-web.txt (a missing file
+#                        counts every web/ path). API CI then runs ./tests/unit
+#                        although no Go file changed.
 #
 # Examples (PR and merge queue alike):
 #   only web/e2e/specs/x.spec.ts      web_app=false web_e2e=true: Web checks
@@ -50,7 +54,7 @@ set -euo pipefail
 out() { echo "$1=$2" >> "${GITHUB_OUTPUT:-/dev/stdout}"; echo "$1=$2${3:+ ($3)}"; }
 all() {
   local k
-  for k in api_code web_app web_e2e web_i18n i18n_en ci_self ci_other; do out "$k" true "$1"; done
+  for k in api_code web_app web_e2e web_i18n i18n_en ci_self ci_other web_reads; do out "$k" true "$1"; done
   out i18n_files ""
   exit 0
 }
@@ -118,10 +122,19 @@ is_docs() {
   return 1
 }
 
-api_code="" web_app="" web_e2e="" web_i18n="" i18n_en="" ci_self="" ci_other="" i18n_files=""
+api_code="" web_app="" web_e2e="" web_i18n="" i18n_en="" ci_self="" ci_other="" i18n_files="" web_reads=""
+web_read_prefixes=()
+if [[ -f .github/api-reads-web.txt ]]; then
+  mapfile -t web_read_prefixes < <(grep -vE '^\s*(#|$)' .github/api-reads-web.txt || true)
+else
+  web_read_prefixes=(web/)
+fi
 while IFS= read -r f; do
   [[ -n "$f" ]] || continue
   is_docs "$f" && continue
+  for pre in "${web_read_prefixes[@]}"; do
+    if [[ "$f" == "$pre"* ]]; then web_reads=${web_reads:-$f}; break; fi
+  done
   case "$f" in
     Makefile | go.work | go.work.sum | deploy/*) api_code=${api_code:-$f} web_app=${web_app:-$f} ;;
     server/*) api_code=${api_code:-$f} ;;
@@ -138,7 +151,7 @@ while IFS= read -r f; do
 done <<<"$changed"
 
 echo "scope of $range for ${wf:-an unknown workflow}:"
-for k in api_code web_app web_e2e web_i18n i18n_en ci_self ci_other; do
+for k in api_code web_app web_e2e web_i18n i18n_en ci_self ci_other web_reads; do
   v="${!k}"
   if [[ -n "$v" ]]; then out "$k" true "$v"; else out "$k" false; fi
 done
