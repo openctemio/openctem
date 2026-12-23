@@ -458,3 +458,27 @@ func TestAIWorker_ChangeExecutor_DB(t *testing.T) {
 		t.Fatalf("%d audit rows for no change", n)
 	}
 }
+
+// docs/specs/ai-masking-per-connection.md, scenario 6: a run on an AI worker
+// is masked although the organization's own model may have real data.
+func TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB(t *testing.T) {
+	h := newAIWorkerHarness(t)
+	a := h.aiAgentOnWorkers("triage")
+	f := h.findingFor(a, "high")
+	var seen []tenant.AIConnection
+	exec := h.executorOn(aiOwnModelSettings{}, aiFixedInputs{host: aiExecHost, seen: &seen, policy: realForOwn})
+	exec.SetAIAgents(h.svc)
+	h.worker = aianalysis.NewWorkerExecutor(exec, testJobQueue{cmds: h.cmds}, nil, logger.NewNop())
+	h.wexec = exec
+	d, err := h.ask(a, h.org, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || seen[0] != tenant.AIWorkerConnection() {
+		t.Fatalf("masked for %+v, want the worker connection", seen)
+	}
+	p, _, _, _ := h.jobOf(d.Run.CommandID.String())
+	if strings.Contains(string(p.Job), aiExecHost) {
+		t.Fatal("the job for a worker holds a real host name")
+	}
+}

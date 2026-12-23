@@ -77,6 +77,22 @@ type Policy struct {
 	MaskSubdomainLabels bool `json:"mask_subdomain_labels"`
 	// Terms are extra names (customers, project code names) masked as ORG.
 	Terms []string `json:"terms,omitempty"`
+	// Real sends everything as it is, restricted data included, for a model
+	// under the organization's control (RealPolicy). Secrets stay masked
+	// unless RealSecrets is set too.
+	Real        bool `json:"real,omitempty"`
+	RealSecrets bool `json:"real_secrets,omitempty"`
+}
+
+// RealPolicy masks nothing but secrets, and with secrets not even those.
+// Text shaped like a placeholder is still escaped.
+func RealPolicy(secrets bool) Policy { return Policy{Real: true, RealSecrets: secrets} }
+
+// SecretsMasked is p with secrets masked whatever it says: for a feature that
+// never sends them (the assistant) and for text a person sees (the preview).
+func (p Policy) SecretsMasked() Policy {
+	p.RealSecrets = false
+	return p
 }
 
 // FullPolicy masks every class; the platform default and the policy for
@@ -119,8 +135,11 @@ type Masker struct {
 	classes map[string]Class  // token -> class
 	seeds   []seed
 	secrets []secretInfo
-	cidrs   map[string]netip.Prefix // token -> prefix (for membership facts)
-	ips     map[string]netip.Addr   // token -> address
+	// sent are the secret values given to the model (policy RealSecrets), in
+	// memory only.
+	sent  []string
+	cidrs map[string]netip.Prefix // token -> prefix (for membership facts)
+	ips   map[string]netip.Addr   // token -> address
 }
 
 // New returns a masker for one run. runKey is 32 random bytes made for the
@@ -251,10 +270,16 @@ func (m *Masker) token(c Class, prefix, value string) string {
 	return t
 }
 
-// secretToken records a secret's type and length and returns SECRET_<n>.
-// The value is not kept anywhere.
-func (m *Masker) secretToken(kind string, length int) string {
-	m.secrets = append(m.secrets, secretInfo{kind: kind, length: length})
+// secretToken records a secret's type and length and returns SECRET_<n>. The
+// value is not kept anywhere, unless the policy sends secrets: then it is
+// returned as it is and kept in memory, so that it can be taken out of the
+// answer (Unmasker.Unmask).
+func (m *Masker) secretToken(kind, value string) string {
+	if m.policy.Real && m.policy.RealSecrets {
+		m.sent = append(m.sent, secretParts(kind, value)...)
+		return value
+	}
+	m.secrets = append(m.secrets, secretInfo{kind: kind, length: len(value)})
 	return fmt.Sprintf("SECRET_%d", len(m.secrets))
 }
 

@@ -1,0 +1,229 @@
+package routes
+
+// Settings > AI > Data masking, real data for one connection, through the
+// real router and table (docs/specs/ai-masking-per-connection.md).
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/tenantai"
+	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/crypto"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/validator"
+)
+
+func newRealDataRouteHarness(t *testing.T) *authzPolicyHarness {
+	t.Helper()
+	changeAuditExtraHandlers = func(hs *Handlers, db *postgres.DB) {
+		log := logger.NewNop()
+		repo := postgres.NewTenantAISettingsRepository(db)
+		audit := auditapp.NewAuditService(postgres.NewAuditRepository(db), log)
+		hs.AISettings = handler.NewAISettingsHandler(tenantai.NewService(repo, crypto.NewNoOpEncryptor(), audit, nil, nil, log), validator.New(), log)
+		masking := tenantai.NewMaskingService(repo, nil, nil, nil, nil, audit, log)
+		masking.SetConnections(repo, repo)
+		hs.AIMasking = handler.NewAIMaskingHandler(masking, validator.New(), log)
+	}
+	t.Cleanup(func() { changeAuditExtraHandlers = nil })
+	return newChangeAuditHarness(t)
+}
+
+func TestAIRealDataRoutes_DB(t *testing.T) {
+	const (
+		path    = "/api/v1/organization/settings/ai/masking"
+		real    = path + "/real-data"
+		secrets = real + "/secrets"
+		url     = "https://1.1.1.1/v1" // a literal, so that no name is resolved
+		other   = "https://8.8.8.8/v1"
+	)
+	h := newRealDataRouteHarness(t)
+	org, foreign := h.tenant(), h.tenant()
+	for _, id := range []string{org, foreign} {
+		h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by)
+			VALUES ($1, 'own', 'openai_compatible', $2, 'local', now(), 'admin')`, id, url)
+		h.t.Cleanup(func() {
+			_, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenant_ai_settings WHERE tenant_id = $1`, id)
+		})
+	}
+	admin, foreignAdmin := h.member(org, "admin"), h.member(foreign, "admin")
+	writer := h.member(org, "member") // settings:write, but not an administrator
+	h.grantCustomRole(&writer, org, "settings:read", "settings:write")
+	confirm := func(address string) string {
+		return `{"provider":"openai_compatible","base_url":"` + address + `","under_our_control":true}`
+	}
+	has := func(when, body string, allowed, secret bool) {
+		t.Helper()
+		for field, want := range map[string]bool{"real_data": allowed, "real_secrets": secret} {
+			if got := strings.Contains(body, `"`+field+`":true`); got != want {
+				t.Errorf("%s: %s = %v, want %v in %s", when, field, got, want, body)
+			}
+		}
+	}
+	get := func() string { t.Helper(); return h.expect(admin, http.MethodGet, path, "", http.StatusOK) }
+
+	has("never set", get(), false, false)
+	if !strings.Contains(get(), `"may_have_real_data":true`) || !strings.Contains(get(), url) {
+		t.Fatalf("the connection is not shown: %s", get())
+	}
+
+	// Refusals store nothing.
+	h.expect(writer, http.MethodPost, real, confirm(url), http.StatusForbidden)
+	h.expect(admin, http.MethodPost, secrets, confirm(url), http.StatusConflict)
+	h.expect(admin, http.MethodPost, real, confirm(other), http.StatusConflict)
+	h.expect(admin, http.MethodPost, real, `{"provider":"openai_compatible","base_url":"`+url+`"}`, http.StatusBadRequest)
+	has("after refusals", get(), false, false)
+
+	has("allowed", h.expect(admin, http.MethodPost, real, confirm(url), http.StatusOK), true, false)
+	has("secrets", h.expect(admin, http.MethodPost, secrets, confirm(url), http.StatusOK), true, true)
+	// The other organization has the same address and gets nothing from it.
+	has("another organization", h.expect(foreignAdmin, http.MethodGet, path, "", http.StatusOK), false, false)
+	// Editing the classes keeps both.
+	h.expect(admin, http.MethodPut, path, `{"off":["ips"],"mask_subdomain_labels":false,"terms":[]}`, http.StatusOK)
+	has("after a policy edit", get(), true, true)
+	// Turning off: one at a time, then all.
+	has("secrets off", h.expect(admin, http.MethodDelete, secrets, "", http.StatusOK), true, false)
+	h.expect(admin, http.MethodPost, secrets, confirm(url), http.StatusOK)
+	h.expect(writer, http.MethodDelete, real, "", http.StatusForbidden)
+	has("off", h.expect(admin, http.MethodDelete, real, "", http.StatusOK), false, false)
+
+	allowed, stopped := h.auditRows(org, "ai_settings.real_data_allowed"), h.auditRows(org, "ai_settings.real_data_stopped")
+	secretRows := h.auditRows(org, "ai_settings.real_secrets_allowed")
+	if len(allowed) != 1 || len(secretRows) != 2 || len(stopped) != 2 {
+		t.Fatalf("audit rows: allowed %d, secrets %d, stopped %d", len(allowed), len(secretRows), len(stopped))
+	}
+	if allowed[0].severity != "critical" || secretRows[0].severity != "critical" || allowed[0].actor != admin.id {
+		t.Fatalf("audit rows: %+v %+v", allowed[0], secretRows[0])
+	}
+
+	// Another address ends both, and the old address does not bring them back.
+	settings := "/api/v1/organization/settings/ai"
+	move := func(set string) { t.Helper(); h.expect(admin, http.MethodPut, settings, set, http.StatusOK) }
+	allowBoth := func() {
+		t.Helper()
+		h.expect(admin, http.MethodPost, real, confirm(url), http.StatusOK)
+		has("both on", h.expect(admin, http.MethodPost, secrets, confirm(url), http.StatusOK), true, true)
+	}
+	for name, steps := range map[string][2]string{
+		"address":  {`{"base_url":"` + other + `"}`, `{"base_url":"` + url + `"}`},
+		"source":   {`{"source":"platform"}`, `{"source":"own"}`},
+		"provider": {`{"provider":"claude","api_key":"sk-` + strings.ReplaceAll(uuid.NewString(), "-", "") + `"}`, `{"provider":"openai_compatible","base_url":"` + url + `"}`},
+	} {
+		allowBoth()
+		h.exec(`UPDATE tenant_ai_settings SET model = 'local' WHERE tenant_id = $1`, org)
+		move(steps[0])
+		has(name+" changed", get(), false, false)
+		move(steps[1])
+		has(name+" changed back", get(), false, false)
+	}
+	var ended int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'ai_settings.updated'
+		AND metadata->>'real_data_ended' = 'true'`, org).Scan(&ended); err != nil {
+		t.Fatal(err)
+	}
+	if ended != 3 {
+		t.Errorf("%d changes say that they ended the permission, want 3", ended)
+	}
+	// The model name and the key do not end it.
+	allowBoth()
+	move(`{"model":"local-2"}`)
+	has("model renamed", get(), true, true)
+}
+
+// readThen runs a step right after the next read of the policy: another
+// administrator between a read and the write that follows it.
+type readThen struct {
+	*postgres.TenantAISettingsRepository
+	step func()
+}
+
+func (r *readThen) GetMasking(ctx context.Context, id shared.ID) (tenant.AIMaskingPolicy, error) {
+	p, err := r.TenantAISettingsRepository.GetMasking(ctx, id)
+	if step := r.step; step != nil {
+		r.step = nil
+		step()
+	}
+	return p, err
+}
+
+// R8: a choice turned off stays off, whatever another administrator was
+// changing at that moment.
+func TestAIRealData_TurningOffWins_DB(t *testing.T) {
+	const url = "https://1.1.1.1/v1"
+	h := newAuthzPolicyHarness(t)
+	org := h.tenant()
+	h.t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenant_ai_settings WHERE tenant_id = $1`, org)
+	})
+	h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by)
+		VALUES ($1, 'own', 'openai_compatible', $2, 'local', now(), 'admin')`, org, url)
+	ctx, actx := context.Background(), auditapp.AuditContext{ActorID: uuid.NewString()}
+	in := tenantai.RealDataInput{Provider: "openai_compatible", BaseURL: url, UnderOurControl: true}
+	repo := postgres.NewTenantAISettingsRepository(&postgres.DB{DB: h.db})
+	service := func(r tenant.AIMaskingRepository) *tenantai.MaskingService {
+		s := tenantai.NewMaskingService(r, nil, nil, nil, nil, nil, logger.NewNop())
+		s.SetConnections(repo, repo)
+		return s
+	}
+	first := service(repo)
+	stop := func(secretsOnly bool) {
+		if _, err := first.StopRealData(ctx, org, secretsOnly, actx); err != nil {
+			t.Error(err)
+		}
+	}
+	for name, c := range map[string]struct {
+		secrets  bool // on before
+		between  func()
+		then     func(*tenantai.MaskingService) (tenantai.MaskingView, error)
+		conflict bool
+		want     tenant.AIRealData
+	}{
+		"secrets on, all stopped": {false, func() { stop(false) }, func(s *tenantai.MaskingService) (tenantai.MaskingView, error) {
+			return s.AllowRealSecrets(ctx, org, in, actx)
+		}, true, tenant.AIRealData{}},
+		"secrets off, all stopped": {true, func() { stop(false) }, func(s *tenantai.MaskingService) (tenantai.MaskingView, error) {
+			return s.StopRealData(ctx, org, true, actx)
+		}, false, tenant.AIRealData{}},
+		"real data confirmed again, secrets stopped": {true, func() { stop(true) }, func(s *tenantai.MaskingService) (tenantai.MaskingView, error) {
+			return s.AllowRealData(ctx, org, in, actx)
+		}, false, tenant.AIRealData{Allowed: true}},
+		"real data confirmed again, all stopped": {true, func() { stop(false) }, func(s *tenantai.MaskingService) (tenantai.MaskingView, error) {
+			return s.AllowRealData(ctx, org, in, actx)
+		}, false, tenant.AIRealData{Allowed: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := first.AllowRealData(ctx, org, in, actx); err != nil {
+				t.Fatal(err)
+			}
+			if c.secrets {
+				if _, err := first.AllowRealSecrets(ctx, org, in, actx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			v, err := c.then(service(&readThen{repo, c.between}))
+			if c.conflict != errors.Is(err, shared.ErrConflict) || !c.conflict && err != nil {
+				t.Errorf("error = %v, want a conflict: %v", err, c.conflict)
+			}
+			p, err := repo.GetMasking(ctx, shared.MustIDFromString(org))
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: url}
+			if got := p.RealData(conn); got != c.want {
+				t.Errorf("stored %+v, want %+v", got, c.want)
+			}
+			if !c.conflict && v.Connection.AIRealData != c.want {
+				t.Errorf("answered %+v, want %+v", v.Connection.AIRealData, c.want)
+			}
+		})
+	}
+}
