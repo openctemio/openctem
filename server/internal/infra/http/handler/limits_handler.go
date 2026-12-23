@@ -490,7 +490,7 @@ func LimitMessage(lim *limits.ErrLimitReached) string {
 		limits.Seats: "seats", limits.Assets: "assets", limits.Sensors: "sensors", limits.APIKeys: "API keys",
 		limits.CITrusts: "CI trust configurations", limits.SSOConnections: "single sign-on connections", limits.InvitesPerDay: "invitations a day",
 		limits.OpenInvitations: "open invitations",
-		limits.OrgsPerUser:     "organizations per person", limits.Findings: "findings",
+		limits.OrgsPerUser:     "organizations per person", limits.Findings: "findings", //nolint:goconst // a label for people, not a section name
 		limits.PlatformScansPerDay: "shared sensor scans a day", limits.PlatformScansConcurrent: "shared sensor jobs at a time",
 		limits.LifecycleSubStatuses: "finding sub-statuses", limits.LifecycleSchemes: "finding lifecycles",
 		limits.ContentSources: "rule sources", limits.ContentStorageMB: "MiB of rule snapshots",

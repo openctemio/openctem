@@ -631,7 +631,7 @@ func writeOpenInvitationsError(w http.ResponseWriter, err error) bool {
 	}
 	apierror.New(http.StatusConflict, codeInvitationsTooManyOpen,
 		full.Count()+". Close some on the Members page, or wait until they expire.").
-		WithDetails(map[string]int{"open": full.Open, "limit": full.Limit}).WriteJSON(w)
+		WithDetails(map[string]int{"open": full.Open, "limit": full.Limit}).WriteJSON(w) //nolint:goconst // a detail key, not a query parameter
 	return true
 }
 
