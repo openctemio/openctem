@@ -217,6 +217,12 @@ func TestCreateTicketFromFinding_TicketInAnotherConfiguredProjectIsAdopted(t *te
 		t.Fatalf("creates %d, ticket %+v: the existing ticket must be adopted", c.creates, second)
 	}
 
+	// The configured projects cannot be read: no second ticket on a guess.
+	s.SetProfileSource(&stubProfiles{projErr: errors.New("db down")})
+	if got, err := s.CreateTicketFromFinding(context.Background(), in); err == nil || c.creates != 1 {
+		t.Fatalf("creates %d, ticket %+v, %v: want an error and no new ticket", c.creates, got, err)
+	}
+
 	// SEC no longer configured anywhere: the platform does not act on its
 	// issues any more, so a new ticket is made in the project in use.
 	s.SetProfileSource(&stubProfiles{})

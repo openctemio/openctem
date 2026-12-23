@@ -941,17 +941,30 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 	// the finding with two. A project named by the caller is a deliberate
 	// choice, so only that project counts; a project no longer configured is
 	// not one the platform acts on.
+	//
+	// The configured projects are read only when a marked ticket is in another
+	// project, so an ordinary create costs no extra read.
 	marker := markerFor(jiraClient, MarkerKindFinding, findingID)
+	anyConfigured := strings.TrimSpace(input.ProjectKey) == "" || input.projectRouted
 	var configured map[string]bool
-	if (strings.TrimSpace(input.ProjectKey) == "" || input.projectRouted) && marker != nil {
-		if configured, err = s.allowedProjectsOf(ctx, tenantID, integrationID, mapping); err != nil {
-			return nil, fmt.Errorf("read the projects used for tickets: %w", err)
-		}
-	}
+	var configuredErr error
 	result, err := s.findMarked(ctx, jiraClient, marker, func(key string) bool {
 		project := ticketlink.ProjectOf(key)
-		return strings.EqualFold(project, projectKey) || configured[strings.ToUpper(project)]
+		if strings.EqualFold(project, projectKey) {
+			return true
+		}
+		if !anyConfigured || configuredErr != nil {
+			return false
+		}
+		if configured == nil {
+			configured, configuredErr = s.allowedProjectsOf(ctx, tenantID, integrationID, mapping)
+		}
+		return configured[strings.ToUpper(project)]
 	})
+	if err == nil && configuredErr != nil && result == nil {
+		// Not knowing is no reason to create a second ticket.
+		err = fmt.Errorf("read the projects used for tickets: %w", configuredErr)
+	}
 	if err != nil {
 		return nil, err
 	}
