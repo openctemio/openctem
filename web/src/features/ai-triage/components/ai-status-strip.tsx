@@ -41,7 +41,9 @@ export function AIStatusStrip({
   const missing = config?.reason === 'platform_not_configured'
   const limit = config?.monthlyTokenLimit ?? 0
   const used = config?.tokensUsedThisMonth ?? 0
-  const masked = masking?.classes.filter((c) => c.masked).length ?? 0
+  // The model in use gets real data: nothing of these is masked for it.
+  const real = masking?.connection?.real_data === true
+  const masked = real ? 0 : (masking?.classes.filter((c) => c.masked).length ?? 0)
   const classes = masking?.classes.length ?? 0
 
   const source =
@@ -92,6 +94,7 @@ export function AIStatusStrip({
       key: 'masking',
       label: t('settings.ai.status.masking', 'Masked data kinds'),
       value: classes > 0 ? `${masked}/${classes}` : '—',
+      hint: real ? t('settings.ai.status.maskingReal', 'real data is on') : undefined,
       onClick: () => onTab('limits'),
     },
   ]

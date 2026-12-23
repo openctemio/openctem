@@ -389,8 +389,11 @@ alike:
   `openctem-ref-<object id>`. Before creating, the platform searches the label
   on the integration (`labels = "openctem-ref-<id>" OR text ~ "\"openctem-ref-<id>\""`, with the property returned)
   and adopts an issue only when its **property** names exactly this object,
-  kind and integration, and the issue is in the target project (a finding) or a
-  configured project (a task). A create whose response was lost (Jira created
+  kind and integration, and the issue is in a configured project (the target
+  project, or, when the caller named none, any project still used for tickets,
+  so a change of the default project does not open a second ticket for a
+  finding that has one; a project named by the caller counts alone). An issue
+  in the target project is taken first, otherwise the oldest of the others. A create whose response was lost (Jira created
   the issue, the call timed out) or whose link was not recorded is recovered by
   the next attempt instead of opening a second issue. A copied label, or a
   marker of another object, kind, integration or tenant, is never adopted; if
@@ -857,8 +860,10 @@ Deleting a ticketing integration would delete its issue links with it (the
 status and tracker assignee. So `DELETE /api/v1/integrations/{id}` answers
 **409 `INTEGRATION_HAS_TICKET_LINKS`** while the integration owns any link, in
 any state (an unlinked or deleted link is history too); `details.ticket_links`
-holds the count. The check and the delete are one statement
-(`IntegrationRepository.Delete`), so a link made meanwhile cannot slip past.
+holds the count. `IntegrationRepository.Delete` locks the integration row
+(`FOR UPDATE`), counts the links and deletes in one transaction; a link being
+written takes a key-share lock on that row through its foreign key, so it
+waits and is counted, never removed by the cascade.
 An integration with no links is deleted as before.
 
 The way out is **"Disconnect and keep history"**:

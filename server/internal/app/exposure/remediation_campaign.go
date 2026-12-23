@@ -450,6 +450,9 @@ func (s *RemediationCampaignService) CreateCampaign(ctx context.Context, input C
 	if err != nil {
 		return nil, err
 	}
+	if err := dueNotBeforeStart(start, due); err != nil {
+		return nil, err
+	}
 	campaign.SetTimeline(start, due)
 
 	taskIDs, err := parseTaskIDs(input.TaskIDs)
@@ -801,6 +804,16 @@ type UpdateRemediationCampaignInput struct {
 
 // deadlineOnlyTightens refuses moving a campaign's due date later or
 // clearing it once set.
+// dueNotBeforeStart refuses a due date earlier than the start date, as a Test
+// campaign refuses an end date before its start. The due date is the whole
+// day, so the same day is allowed.
+func dueNotBeforeStart(start, due *time.Time) error {
+	if start != nil && due != nil && due.Before(*start) {
+		return fmt.Errorf("%w: due_date must not be before start_date", shared.ErrValidation)
+	}
+	return nil
+}
+
 func deadlineOnlyTightens(current, next *time.Time) error {
 	if current == nil {
 		return nil
@@ -870,6 +883,13 @@ func (s *RemediationCampaignService) UpdateCampaign(ctx context.Context, tenantI
 		}
 		campaign.SetDueDate(due)
 		dueChanged = true
+	}
+	// Only a change of a date is checked: a campaign stored with a due date
+	// before its start stays editable in its other fields.
+	if input.StartDate != nil || input.DueDate != nil {
+		if err := dueNotBeforeStart(campaign.StartDate(), campaign.DueDate()); err != nil {
+			return nil, err
+		}
 	}
 	if input.AssignedTo != nil || input.AssignedTeam != nil {
 		to, team := campaign.AssignedTo(), campaign.AssignedTeam()

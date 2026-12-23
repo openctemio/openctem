@@ -89,6 +89,9 @@ docker run -d --name {{$slug}} --restart unless-stopped \
 {{- if .PairingCode}}
   -e SENSOR_PAIRING_CODE={{shellQuote .PairingCode}} \
 {{- end}}
+{{- if .Join}}
+  -e SENSOR_JOIN={{shellQuote .Join}} \
+{{- end}}
 {{- if .JobSigningRoot}}
   -e SENSOR_JOB_SIGNING_ROOT={{shellQuote .JobSigningRoot}} \
 {{- end}}

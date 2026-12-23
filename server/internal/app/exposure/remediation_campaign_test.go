@@ -3,7 +3,9 @@ package exposure
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -327,3 +329,54 @@ func TestCampaignAudit_ActionsAreValid(t *testing.T) {
 }
 
 func ptrID(id shared.ID) *shared.ID { return &id }
+
+// A due date before the start date is refused on create and on edit, as a Test
+// campaign's end date is; a campaign stored with such dates stays readable and
+// editable in its other fields.
+func TestCampaign_DueBeforeStartIsRefused(t *testing.T) {
+	f := newCampaignFixture(t)
+	ctx := context.Background()
+
+	_, err := f.svc.CreateCampaign(ctx, CreateRemediationCampaignInput{TenantID: f.tid, Name: "x",
+		StartDate: "2030-07-14", DueDate: "2030-06-14"}, auditapp.AuditContext{})
+	if !errors.Is(err, shared.ErrValidation) || !strings.Contains(err.Error(), "must not be before start_date") {
+		t.Fatalf("create with due before start: err = %v", err)
+	}
+	// The same day is a one-day campaign.
+	if _, err := f.svc.CreateCampaign(ctx, CreateRemediationCampaignInput{TenantID: f.tid, Name: "same day",
+		StartDate: "2030-06-14", DueDate: "2030-06-14"}, auditapp.AuditContext{}); err != nil {
+		t.Fatalf("same-day campaign refused: %v", err)
+	}
+
+	start, due := "2030-07-14", "2030-06-14"
+	_, err = f.svc.UpdateCampaign(ctx, f.tid, f.c.ID().String(),
+		UpdateRemediationCampaignInput{StartDate: &start, DueDate: &due}, auditapp.AuditContext{})
+	if !errors.Is(err, shared.ErrValidation) {
+		t.Fatalf("edit with due before start: err = %v", err)
+	}
+	// A start date later than the stored due date is refused too (a fresh
+	// campaign: the fake store shares its object with the refused edit).
+	f = newCampaignFixture(t)
+	okDue := "2030-06-14"
+	if _, err := f.svc.UpdateCampaign(ctx, f.tid, f.c.ID().String(),
+		UpdateRemediationCampaignInput{DueDate: &okDue}, auditapp.AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.UpdateCampaign(ctx, f.tid, f.c.ID().String(),
+		UpdateRemediationCampaignInput{StartDate: &start}, auditapp.AuditContext{}); !errors.Is(err, shared.ErrValidation) {
+		t.Fatalf("start moved after the stored due date: err = %v", err)
+	}
+
+	// An existing row with reversed dates is still readable and its other
+	// fields stay editable.
+	g := newCampaignFixture(t)
+	s, d := time.Date(2030, 7, 14, 0, 0, 0, 0, time.UTC), time.Date(2030, 6, 14, 0, 0, 0, 0, time.UTC)
+	g.c.SetTimeline(&s, &d)
+	name := "Renamed"
+	if _, err := g.svc.UpdateCampaign(ctx, g.tid, g.c.ID().String(), UpdateRemediationCampaignInput{Name: &name}, auditapp.AuditContext{}); err != nil {
+		t.Fatalf("editing another field of an old row: %v", err)
+	}
+	if _, err := g.svc.GetCampaign(ctx, g.tid, g.c.ID().String()); err != nil {
+		t.Fatalf("reading an old row: %v", err)
+	}
+}
