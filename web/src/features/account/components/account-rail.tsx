@@ -3,6 +3,7 @@
 import Link from '@/components/link'
 import { usePathname } from 'next/navigation'
 
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useTranslation } from '@/context/i18n-provider'
 import { ACCOUNT_NAV, activeAccountItem } from '@/config/account-nav'
 import { initials } from '@/lib/initials'
@@ -34,12 +35,9 @@ export function AccountRail({
   return (
     <aside data-slot="account-rail" className={cn('flex w-56 shrink-0 flex-col gap-4', className)}>
       <div className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium"
-        >
-          {initials(name || email)}
-        </span>
+        <Avatar aria-hidden className="size-10">
+          <AvatarFallback className="text-sm font-medium">{initials(name || email)}</AvatarFallback>
+        </Avatar>
         <div className="min-w-0">
           {name && name !== email && <div className="truncate text-body font-medium">{name}</div>}
           {email && <div className="truncate text-cap text-muted-foreground">{email}</div>}
