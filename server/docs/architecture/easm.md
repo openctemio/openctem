@@ -503,7 +503,9 @@ exposures through `postgres.EASMExposureWriter`; the DNS checks' reopen goes
 through `EASMDNSRepository.ReopenAuto`. Both enqueue in **the same
 transaction** as the exposure write, and only for rows that were **inserted**
 (`xmax = 0` on the upsert) or **reopened** by the check. A re-sighting
-announces nothing, with one exception: an **active** exposure that was not
+announces nothing, with two exceptions. An expiring domain or certificate is
+announced once more, as **due soon**, when it becomes high 7 days before its date
+([below](#the-second-alert-of-an-expiry)). And an **active** exposure that was not
 seen for longer than the tenant's alert fingerprint lifetime
 (`reappear_after_days` in the EASM settings, 7..365, default 30) and is seen
 again goes out as **reappeared**, so a host that disappears and returns
@@ -529,7 +531,19 @@ their severity filter applies.
 
 Payload metadata: `channel` `easm`, `exposure_id`, `event_type`, `severity`,
 `source` (`cert_transparency`, `easm_dns`, `domain_registration`), `attribution` (state or label),
-`reason` (`new`/`reopened`/`reappeared`), `asset_id`/`asset_name`, `fingerprint`.
+`reason` (`new`/`reopened`/`reappeared`/`due_soon`), `asset_id`/`asset_name`, `fingerprint`.
+
+#### The second alert of an expiry
+
+Thirty days before the date is early enough to be forgotten, so an open
+`domain_expiring` or `certificate_expiring` exposure (active or in progress) is
+announced again when its severity steps to high ("7 days or less left: ..."). It
+follows the table above. It is not sent when a person set the severity, when the
+exposure was already high when it was found, or within 35 days of the last one.
+The exposure's history gets an entry in the same transaction; that entry is also
+how the alerter knows. A certificate exposure from a scan takes the severity of
+the latest scan (`exposurebridge.refreshExpirySeverity`). Code:
+`easmalert.DueSoon`, `EASMAlerter.AnnounceDueSoonInTx`.
 
 **Tenant isolation.** The alerter loads exposures with the tenant id in the
 query, so ids of another tenant announce nothing; the throttle counter

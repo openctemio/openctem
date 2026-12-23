@@ -488,6 +488,10 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"scan_run_log_hosts": func(s *schemaSeeder) map[string]any { return map[string]any{"host": s.uniq() + ".example"} },
 	// target_version has a range CHECK.
 	"finding_rekey_runs": func(*schemaSeeder) map[string]any { return map[string]any{"target_version": "2"} },
+	// A move goes to a named status (chk_jira_own_moves_target).
+	"jira_own_moves": func(*schemaSeeder) map[string]any {
+		return map[string]any{"to_status": "Done"}
+	},
 	// Ticket links: an issue key (CHECK) and exactly one object (the finding).
 	"ticket_links": func(*schemaSeeder) map[string]any {
 		return map[string]any{"external_key": "SEC-1", "campaign_id": nil, "task_id": nil, "role": "own", "state": "active", "source": "person", "provider": "jira"}

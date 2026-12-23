@@ -517,6 +517,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if repos.TicketingSyncSettings != nil && repos.JiraChanges != nil {
+			ticketMappingHandler.SetTicketSync(repos.TicketingSyncSettings, repos.JiraChanges)
+		}
 		if svc.TicketRoutes != nil {
 			ticketMappingHandler.SetTicketRoutes(svc.TicketRoutes)
 		}
