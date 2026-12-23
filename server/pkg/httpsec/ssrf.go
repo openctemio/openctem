@@ -626,9 +626,14 @@ func newGuardedTransport(d guardedDialer) *http.Transport {
 // wrapClient builds the client around the routed transport (egress
 // routes, egress_transport.go) of tr.
 func wrapClient(timeout time.Duration, tr *http.Transport, d guardedDialer, opts []ClientOption) *http.Client {
+	o := resolveOptions(opts)
+	if o.class == ClassAI && timeout > 0 {
+		// A model sends its headers when the whole answer is there.
+		tr.ResponseHeaderTimeout = timeout
+	}
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     newRoutedTransport(tr, d, resolveOptions(opts)),
+		Transport:     newRoutedTransport(tr, d, o),
 		CheckRedirect: CheckRedirect,
 	}
 }
