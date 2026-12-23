@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { FieldError } from '@/features/shared/components/forms/field-error'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { SignInTestPassed } from '@console/features/saml/components/sign-in-test-passed'
 import { getProviderLabel, type IdentityProvider } from '@/features/sso/types/sso.types'
 import {
   oidcTestGap,
@@ -183,7 +184,7 @@ export function OidcSignInTest({
               ? t('admin.oidcTest.needsValues', 'Fill in the values above first.')
               : t(
                   'admin.oidcTest.hint',
-                  'Opens {provider}, where you sign in with a real account. We know of no lockout there that a test counts against. Nothing is saved and nobody is signed in to {product}.',
+                  'Opens {provider} to try the sign-in; nothing is saved, nobody is signed in here.',
                   { provider }
                 )}
         </p>
@@ -195,26 +196,7 @@ export function OidcSignInTest({
             {t('admin.samlTest.stale', 'The values changed since this test. Test sign-in again.')}
           </p>
         ) : result.status === 'passed' ? (
-          <div role="status" className="space-y-1" data-testid="oidc-test-passed">
-            <p className="text-body font-medium">
-              {t('admin.samlTest.passed', 'Signed in as {email}', { email: result.email ?? '' })}
-            </p>
-            {result.domain && (
-              <p className="text-body text-muted-foreground">
-                {result.domain_verified
-                  ? t('admin.samlTest.domainVerified', 'The domain {domain} is verified.', {
-                      domain: result.domain,
-                    })
-                  : t(
-                      'admin.samlTest.domainNotVerified',
-                      'The domain {domain} is not verified yet.',
-                      {
-                        domain: result.domain,
-                      }
-                    )}
-              </p>
-            )}
-          </div>
+          <SignInTestPassed result={result} data-testid="oidc-test-passed" />
         ) : (
           <FieldError
             id={`oidc-test-${result.test_id}-error`}

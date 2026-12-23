@@ -101,7 +101,7 @@ describe('OidcSignInTest', () => {
     })
     expect(submit).toHaveBeenCalledWith('tok')
     expect(action).toBe('https://app.example.com/api/v1/auth/sso-test/entra_id')
-    expect(await screen.findByText('Signed in as ana@example.com')).toBeInTheDocument()
+    expect(await screen.findByText('Signed in as ana@example.com')).toHaveClass('text-success')
     expect(screen.getByText('The domain example.com is verified.')).toBeInTheDocument()
   })
 

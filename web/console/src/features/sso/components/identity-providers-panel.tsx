@@ -447,7 +447,7 @@ export function IdentityProvidersPanel({
                             <p className="text-muted-foreground text-xs">
                               {t(
                                 'admin.identityProvidersPanel.automaticallyAddNewSsoUsers',
-                                'Automatically add new SSO users to this team'
+                                'Automatically add new SSO users to this organization'
                               )}
                             </p>
                           </div>
@@ -555,7 +555,7 @@ export function IdentityProvidersPanel({
                           )}
                           {isConfigured
                             ? t('admin.identityProvidersPanel.saveChanges', 'Save changes')
-                            : t('admin.identityProvidersPanel.configure', 'Configure')}
+                            : t('admin.identityProvidersPanel.save', 'Save')}
                         </Button>
                       </div>
                     )}
