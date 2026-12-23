@@ -106,13 +106,27 @@ findings only, re-reads EPSS and KEV from the trusted catalogs (the KEV flag
 follows the catalog both ways: a CVE that left it, or a finding whose CVE
 changed, loses the flag; a failed lookup keeps the stored flag), classifies
 them, recomputes the SLA deadline, writes the findings that changed and stamps
-every computed finding with the version. A failed tenant pass is queued again.
+every computed finding with the version.
+
+A run starts assets for 7.5 seconds, tenants taking turns, and always starts at
+least one; the asset it started last may take up to the run limit of one minute.
+Assets it did not start go back with the reason, the change and the place they
+had. An asset that failed or was cut off goes back as a whole, behind the others,
+and a finished asset is not computed again. What a cut-off asset already changed
+is added to the change summary once: the next run finds those findings unchanged.
+
+The open findings of an asset are read 500 at a time in id order, each page
+starting behind the last finding read. The run itself changes classes, and
+people close findings while it runs: with pages counted by row number both would
+move unread findings onto pages already read, and those would keep their old
+priority.
 
 The **finding-priority-reconcile** controller (start-up, then daily, one
 replica) queues every asset with a stale finding at once and every other asset
 with an open finding ten minutes later, behind event-driven rows. It is the
 safety net for inputs no trigger watches (attack-path reachability, the threat
-model) and heals a pass that crashed after its claim.
+model) and heals a pass that crashed after its claim: the claimed assets are
+queued again when a process starts, and at the latest a day later.
 
 Metrics: `openctem_finding_priority_queue_depth`,
 `openctem_finding_priority_queue_oldest_seconds`,

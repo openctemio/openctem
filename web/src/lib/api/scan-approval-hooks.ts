@@ -4,6 +4,7 @@
  * The backend is the authority: these calls only show what it decided.
  */
 
+import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
 import useSWR, { type SWRConfiguration } from 'swr'
 import { get, post, put } from './client'
 import { useTenant } from '@/context/tenant-provider'
@@ -166,6 +167,8 @@ export interface ScanApprovalStatusResponse {
 export interface ScanApprovalPreviewInput {
   targets: string[]
   asset_group_ids: string[]
+  /** A rule that chooses assets, as on the scan. */
+  asset_selection?: AssetSelectionDocument
   scan_type: string
   scanner_name?: string
   scan_workflow_id?: string

@@ -35,6 +35,7 @@ import type { ScanConfig } from '@/lib/api/scan-types'
 import { scanTypeName, scheduleTypeName } from '../lib/labels'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Permission, useHasPermission } from '@/lib/permissions'
+import { ScanSelectionFacts } from './selection-notes'
 import { ScheduleMissedNote } from './schedule-missed-note'
 import { hasScheduleMissed } from '../lib/schedule-missed'
 import { formatScanDate, scanSuccessRate } from '../lib/format'
@@ -264,7 +265,7 @@ function Details({ config }: { config: ScanConfig }) {
   const targets = config.targets ?? []
   return (
     <DetailSections>
-      {(groupIds.length > 0 || targets.length > 0) && (
+      {(groupIds.length > 0 || targets.length > 0 || config.asset_selection) && (
         <DetailSection title={t('scans.sheet.targets')}>
           <DetailFieldGrid>
             {groupIds.length > 0 && (
@@ -281,6 +282,11 @@ function Details({ config }: { config: ScanConfig }) {
                     </Badge>
                   ))}
                 </span>
+              </DetailField>
+            )}
+            {config.asset_selection && (
+              <DetailField label={t('scans.selection.label')} full>
+                <ScanSelectionFacts config={config} />
               </DetailField>
             )}
             {targets.length > 0 && (

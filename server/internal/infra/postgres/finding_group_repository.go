@@ -741,9 +741,19 @@ func (r *FindingRepository) groupByField(
 	ctx context.Context, q groupQuerier, tenantID shared.ID,
 	field string, filter vulnerability.FindingFilter, page pagination.Pagination,
 ) (pagination.Result[*vulnerability.FindingGroup], error) {
-	// Whitelist field names to prevent SQL injection
-	allowedFields := map[string]bool{"severity": true, "source": true, "finding_type": true, "family": true}
-	if !allowedFields[field] {
+	// The column is chosen here, from constants: the request's text never
+	// becomes part of the statement.
+	var col string
+	switch field {
+	case auditKeySeverity:
+		col = auditKeySeverity
+	case auditKeySource:
+		col = auditKeySource
+	case "finding_type":
+		col = "finding_type"
+	case groupFamily:
+		col = groupFamily
+	default:
 		return pagination.Result[*vulnerability.FindingGroup]{}, fmt.Errorf("invalid group field: %s", field)
 	}
 
@@ -752,7 +762,7 @@ func (r *FindingRepository) groupByField(
 	if filterWhere != "" {
 		extraWhere = "AND " + filterWhere
 	}
-	if field == "family" {
+	if col == "family" {
 		// Findings without a family form no group (like rule_id and cve_id).
 		extraWhere += " AND f.family IS NOT NULL AND f.family <> ''"
 	}
@@ -760,7 +770,7 @@ func (r *FindingRepository) groupByField(
 	countQuery := fmt.Sprintf(`
 		SELECT COUNT(DISTINCT f.%s)
 		FROM findings f WHERE f.tenant_id = $1 AND f.source != 'pentest' %s
-	`, field, extraWhere)
+	`, col, extraWhere)
 	countArgs := append([]any{tenantID.String()}, filterArgs...)
 	var total int64
 	if err := q.QueryRowContext(ctx, countQuery, countArgs...).Scan(&total); err != nil {
@@ -775,7 +785,7 @@ func (r *FindingRepository) groupByField(
 		GROUP BY f.%s
 		ORDER BY COUNT(*) DESC
 		LIMIT $%d OFFSET $%d
-	`, field, statusCountCols(), extraWhere, field, nextArg, nextArg+1)
+	`, col, statusCountCols(), extraWhere, col, nextArg, nextArg+1)
 
 	args := append(countArgs, page.Limit(), page.Offset())
 	rows, err := q.QueryContext(ctx, query, args...)

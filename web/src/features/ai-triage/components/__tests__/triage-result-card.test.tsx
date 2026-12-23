@@ -29,6 +29,16 @@ describe('TriageResultCard', () => {
     expect(screen.getByText('Tokens used: 10 input + 5 output = 15 total')).toBeInTheDocument()
   })
 
+  it.each(['requester_rights', 'rights_not_checked', 'pentest'])(
+    'says why nothing was sent (%s), in both languages',
+    (reason) => {
+      const key = `findings.aiTriage.notFiled.${reason}`
+      render(<TriageResultCard result={{ ...result, notFiled: reason }} />)
+      expect(screen.getByText((en as Record<string, string>)[key])).toBeInTheDocument()
+      expect(vi).toHaveProperty([key])
+    }
+  )
+
   it('has a Vietnamese value for every card key', () => {
     const keys = Object.keys(en).filter((k) => k.startsWith('findings.aiTriage.card.'))
     expect(keys.length).toBeGreaterThan(10)

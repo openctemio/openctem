@@ -1045,6 +1045,8 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AIRequesterRights: may a person still have an AI triage of a finding.
+	AIRequesterRights aitriage.RequesterRights
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -3428,6 +3430,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.DataScope,
 		workflowPrincipalContext,
 	)
+
+	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	if s.AITriage != nil {
+		s.AITriage.SetRequesterRights(s.AIRequesterRights)
+	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
 	// canonical one (idempotent, a no-op once repaired).

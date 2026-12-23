@@ -27,7 +27,6 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // twinProbeBlock is how many ordinals past a report's copies one lookup
@@ -104,34 +103,32 @@ type twinStore struct {
 //
 // Each result of an ambiguous group takes the ordinal after the highest
 // stored copy (of any status) plus its own ordinal in the report, so it can
-// never land on a stored copy. A lookup failure keeps the natural keys (as
-// before the guard) and is logged.
+// never land on a stored copy. A lookup failure is an error: the caller stores
+// nothing, since a natural key may be another copy's.
 func guardSASTTwinsOf[T any](ctx context.Context, p *FindingProcessor, tenantID shared.ID, coverage ctis.CoverageType, items []T,
 	get func(*T) (shared.ID, *ctis.Finding, *vulnerability.IdentityKey),
 	set func(item *T, k vulnerability.IdentityKey, formers []string),
-) int {
+) (int, error) {
 	if coverage == ctis.CoverageFull || len(items) == 0 {
-		return 0
+		return 0, nil
 	}
 	reader, ok := p.repo.(storedFindingStateReader)
 	if !ok {
-		return 0
+		return 0, nil
 	}
 	groups, natural := twinGroupsOf(items, get)
 	if len(groups) == 0 {
-		return 0
+		return 0, nil
 	}
 	states, err := reader.StoredFindingStates(ctx, tenantID, natural)
 	if err != nil {
-		p.logger.Warn("ingest: twin snippet lookup failed, natural keys kept", "error", logger.SanitizeError(err))
-		return 0
+		return 0, err
 	}
 	guarded := 0
 	for _, g := range groups {
 		st, err := storedTwins(ctx, reader, tenantID, g, states)
 		if err != nil {
-			p.logger.Warn("ingest: twin snippet lookup failed, natural keys kept", "error", logger.SanitizeError(err))
-			return guarded
+			return guarded, err
 		}
 		ambiguous := st.live > len(g.items) || (coverage == ctis.CoverageIncremental && st.liveHit)
 		if st.top < 0 || !ambiguous {
@@ -144,7 +141,7 @@ func guardSASTTwinsOf[T any](ctx context.Context, p *FindingProcessor, tenantID 
 			guarded++
 		}
 	}
-	return guarded
+	return guarded, nil
 }
 
 // twinGroupsOf groups the SAST results that carry code by snippet group, in
