@@ -43,7 +43,9 @@ func (e *WaitsError) Error() string {
 
 // Again is when the attempt runs again, spread so that waiting runs do not all
 // come at once.
-func (e *WaitsError) Again() time.Duration { return e.After + rand.N(e.After/2+time.Second) }
+func (e *WaitsError) Again() time.Duration {
+	return e.After + rand.N(e.After/2+time.Second) //nolint:gosec // spreads load, not security relevant
+}
 
 type (
 	retriesLeftKey struct{}

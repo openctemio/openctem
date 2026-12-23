@@ -1,4 +1,4 @@
-// Package placestest is the behaviour every llm.PlaceStore must have.
+// Package placestest is the behavior every llm.PlaceStore must have.
 package placestest
 
 import (
@@ -10,26 +10,40 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 )
 
+type rig struct {
+	t    *testing.T
+	s    llm.PlaceStore
+	pass func(time.Duration)
+}
+
+const ttl = 400 * time.Millisecond
+
+func (r rig) enter(conn, token string, places int, person bool) (in, held bool) {
+	r.t.Helper()
+	after, held, err := r.s.Enter(context.Background(), conn, token, places, person, ttl)
+	r.must(err)
+	return after <= 0, held
+}
+
+func (r rig) must(err error) {
+	r.t.Helper()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func name() string { return "test:" + rand.Text() }
+
 // Run checks a store. pass lets time go by for it: a clock moved on, or a sleep.
 func Run(t *testing.T, s llm.PlaceStore, pass func(time.Duration)) {
-	ctx := context.Background()
-	const ttl = 400 * time.Millisecond
-	enter := func(conn, token string, places int, person bool) (bool, bool) {
-		t.Helper()
-		after, held, err := s.Enter(ctx, conn, token, places, person, ttl)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return after <= 0, held
-	}
-	name := func() string { return "test:" + rand.Text() }
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	r := rig{t, s, pass}
+	t.Run("who gets a place", r.whoGetsAPlace)
+	t.Run("how a place ends", r.howAPlaceEnds)
+}
 
+func (r rig) whoGetsAPlace(t *testing.T) {
+	r.t = t
+	ctx, s, pass, enter, must := context.Background(), r.s, r.pass, r.enter, r.must
 	t.Run("one place stays free for people", func(t *testing.T) {
 		c := name()
 		for i, want := range []bool{true, true, false} {
@@ -87,6 +101,11 @@ func Run(t *testing.T, s llm.PlaceStore, pass func(time.Duration)) {
 			t.Error("two calls on one place")
 		}
 	})
+}
+
+func (r rig) howAPlaceEnds(t *testing.T) {
+	r.t = t
+	ctx, s, pass, enter, must := context.Background(), r.s, r.pass, r.enter, r.must
 	t.Run("connections do not share places", func(t *testing.T) {
 		a, b := name(), name()
 		enter(a, "x", 1, true)

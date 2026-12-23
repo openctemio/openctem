@@ -2217,7 +2217,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
 		// How many calls each model connection gets at the same time, over every
 		// API replica.
-		var places llm.PlaceStore = llm.NewMemoryPlaces()
+		places := llm.NewMemoryPlaces()
 		if deps.RedisClient != nil {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
