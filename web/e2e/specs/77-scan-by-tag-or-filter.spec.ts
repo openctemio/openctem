@@ -31,7 +31,7 @@ const TEXT = {
     everyRun: 'Kiểm tra lại ở mỗi lần chạy',
     done: /^(xong|đóng)$/i,
     ruleAtRun: 'Mỗi lần chạy kiểm tra phạm vi của các tài sản tìm thấy.',
-    addTargets: 'Thêm mục tiêu để xem',
+    addTargets: 'Thêm đích quét để xem',
     groupMembers: 'Thành viên của nhóm tài sản',
   },
 }
