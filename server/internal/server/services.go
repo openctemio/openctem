@@ -2603,6 +2603,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A codeless request is for the organization its join hint names,
 		// or the installation's only one: only that organization finds it.
 		s.SensorPairing.SetOrganizations(repos.Tenant)
+		// The review says when a host runs a release below the minimum.
+		s.SensorPairing.SetMinSensorVersion(minSensorVersion)
 		// A sensor prints <APP_URL>/activate?code=… under its code.
 		s.SensorPairing.SetVerificationURL(cfg.App.URL)
 		// A re-pair revokes the keys the sensor's leased commands were
@@ -4826,4 +4828,15 @@ func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, 
 
 func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
 	return s.c.GetDel(ctx, key)
+}
+
+// minSensorVersion is the oldest supported release of a sensor product; ""
+// for a product the platform has no release line for.
+func minSensorVersion(product string) string {
+	for _, p := range versions.Products() {
+		if p.ID == product {
+			return p.Min
+		}
+	}
+	return ""
 }

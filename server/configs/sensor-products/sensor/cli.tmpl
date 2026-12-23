@@ -49,6 +49,9 @@ SENSOR_API_URL={{.BaseURL}}
 {{- if .PairingCode}}
 SENSOR_PAIRING_CODE={{.PairingCode}}
 {{- end}}
+{{- if .Join}}
+SENSOR_JOIN={{.Join}}
+{{- end}}
 {{- if .JobSigningRoot}}
 SENSOR_JOB_SIGNING_ROOT={{.JobSigningRoot}}
 {{- end}}

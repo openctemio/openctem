@@ -61,6 +61,8 @@ type SensorHandler struct {
 	grants *sensorgrant.Service
 	// readiness serves GET /sensors/{id}/readiness; nil: 503.
 	readiness *sensorapp.ReadinessService
+	// joinSource gives the install commands their join value; nil: none.
+	joinSource JoinSource
 	// jobRoot returns the job-signing root id the onboarding snippets pass
 	// as SENSOR_JOB_SIGNING_ROOT; nil: none.
 	jobRoot   func(ctx context.Context) string
@@ -1576,6 +1578,16 @@ type SensorConfigTemplatesResponse struct {
 	// Multi is the multi-sensor kit's command (sensors.sh add) for this
 	// platform; only in the answer for a new sensor that pairs.
 	Multi string `json:"multi,omitempty"`
+	// Join is the join value of this organization's install commands
+	// (SENSOR_JOIN): the organization and the platform's public
+	// fingerprints, never a secret. Only in the answer for a new sensor
+	// that pairs without a code; absent when the sensor release the
+	// commands install does not read it yet: start from a pairing code then.
+	Join string `json:"join,omitempty"`
+	// Command is the one-line install command for a Docker host. It pipes a
+	// script the image prints to a shell. Absent when the organization does
+	// not allow it, or the image is not pinned by digest.
+	Command string `json:"command,omitempty"`
 }
 
 // sensorAPIKeyHeaderRegexp is the shape of a sensor API key. The header value
