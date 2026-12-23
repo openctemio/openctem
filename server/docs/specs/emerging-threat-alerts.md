@@ -156,6 +156,21 @@ Slice 5, exploit evidence and Watching:
 | Question | Answer |
 |---|---|
 | Is urgency recomputed for a person with a limited scope? | Yes. |
+| Is the list fast enough for a person with a limited scope? | For now. With 20,000 threats and 205,000 affected assets it takes 2.3 s, for an owner 0.4 s. See below. |
+
+Open: what would make that list faster, by measured share of its main statement
+(2.6 s with timing on).
+
+- About 1.1 s goes into grouping the affected assets by threat and counting
+  distinct hosts. The sort before it spills to disk (7 MB): more `work_mem` for
+  this read, or an index that delivers the assets of an organization in threat
+  order, would remove it.
+- About 0.5 s goes into counting every asset of each threat, twice, to know
+  whether some are outside the scope. The planner could store that number on
+  the alert.
+- Closed threats are computed like open ones, although nobody ranks them by
+  urgency. Computing it for open threats only would save up to half of the
+  remaining work when half of the threats are closed.
 
 ## Tests
 
