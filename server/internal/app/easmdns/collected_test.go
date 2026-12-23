@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/openctemio/contract/addrscope"
 	"github.com/openctemio/contract/dnsposture"
 	"github.com/openctemio/contract/dnsposture/zones"
 
@@ -149,7 +151,7 @@ func (l liveZone) Query(ctx context.Context, name string, t dnsprobe.Type) (dnsp
 }
 
 func (l liveZone) QueryServer(ctx context.Context, ip, name string, t dnsprobe.Type) (dnsprobe.Answer, error) {
-	if strings.HasPrefix(ip, "10.") || strings.HasPrefix(ip, "169.254.") || strings.HasPrefix(ip, "127.") || strings.HasPrefix(ip, "240.") {
+	if a, err := netip.ParseAddr(ip); err != nil || addrscope.IsInternal(a) {
 		return dnsprobe.Answer{}, dnsprobe.ErrServerNotAllowed
 	}
 	return l.ask(ctx, dnsposture.Question{Name: name, Type: typeName(t), Server: ip})
