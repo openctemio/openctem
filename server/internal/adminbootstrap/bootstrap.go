@@ -29,7 +29,8 @@ type Options struct {
 	BackupEmail string
 	BackupName  string
 	NoBackup    bool
-	// Force deletes and re-creates the -email administrator when it exists.
+	// Force replaces the -email administrator when it exists. It never deletes
+	// an account (see signInAccount).
 	// It never touches the backup: ForceBackup does that.
 	Force       bool
 	ForceBackup bool
@@ -252,6 +253,12 @@ type adminState struct {
 	Active     bool
 	BreakGlass bool
 	Linked     bool
+	// UserID is the linked sign-in account ("" without one).
+	UserID string
+	// Personal: the account is a person's own, not only the console's. It
+	// belongs or belonged to an organization, or was promoted. Its password
+	// opens more than the console, so this command never touches it.
+	Personal bool
 }
 
 func statusLabel(active bool) string {
@@ -268,12 +275,16 @@ type queryRower interface {
 // lookupAdmin returns the administrator with this email, or nil. forUpdate
 // locks the row until the transaction ends.
 func lookupAdmin(ctx context.Context, q queryRower, email string, forUpdate bool) (*adminState, error) {
-	query := `SELECT id, role, is_active, is_break_glass, user_id IS NOT NULL FROM admin_users WHERE lower(email) = $1`
+	query := `SELECT a.id, a.role, a.is_active, a.is_break_glass, a.user_id IS NOT NULL, COALESCE(a.user_id::text, ''),
+		       EXISTS (SELECT 1 FROM tenant_members m WHERE m.user_id = a.user_id)
+		       OR EXISTS (SELECT 1 FROM personal_organizations o WHERE o.user_id = a.user_id)
+		       OR EXISTS (SELECT 1 FROM admin_promotions p WHERE p.user_id = a.user_id)
+		FROM admin_users a WHERE lower(a.email) = $1`
 	if forUpdate {
-		query += ` FOR UPDATE`
+		query += ` FOR UPDATE OF a`
 	}
 	var st adminState
-	err := q.QueryRowContext(ctx, query, email).Scan(&st.ID, &st.Role, &st.Active, &st.BreakGlass, &st.Linked)
+	err := q.QueryRowContext(ctx, query, email).Scan(&st.ID, &st.Role, &st.Active, &st.BreakGlass, &st.Linked, &st.UserID, &st.Personal)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, nil
@@ -373,12 +384,22 @@ func confirmReplacements(o Options, plan []planStep, out io.Writer) error {
 	if len(replaced) == 0 {
 		return nil
 	}
-	fmt.Fprintln(out, "The following administrators will be DELETED and re-created (new sign-in account,")
-	fmt.Fprintln(out, "new temporary password; the old password, authenticator and sessions stop working):")
+	fmt.Fprintln(out, "The following administrators will be replaced. No account is deleted.")
 	for _, st := range replaced {
 		fmt.Fprintf(out, "  %s %s\n", specLabel(st.spec), st.spec.Email)
 		fmt.Fprintf(out, "    before: role %s, %s\n", st.existing.Role, statusLabel(st.existing.Active))
 		fmt.Fprintf(out, "    after:  role %s, active\n", st.spec.Role)
+		switch {
+		case !st.existing.Linked:
+			fmt.Fprintln(out, "    replaces: the administrator entry; it gets a new sign-in account with a temporary password")
+		case st.existing.Personal:
+			fmt.Fprintln(out, "    replaces: the administrator entry and its console second factor")
+			fmt.Fprintln(out, "    keeps:    the account with its password, two-step sign-in, sessions, organizations and everything it wrote")
+			fmt.Fprintln(out, "    note:     this person signs in with their own account. A lost password is reset with \"Forgot password\".")
+		default:
+			fmt.Fprintln(out, "    replaces: the administrator entry, the password, the second factors and all sessions")
+			fmt.Fprintln(out, "    keeps:    the account and every record that names it")
+		}
 	}
 	if o.Yes {
 		return nil
@@ -402,7 +423,8 @@ type adminChange struct {
 	Before *adminState // nil for a new administrator
 	// ActiveAfter is the administrator's status after the change.
 	ActiveAfter bool
-	Temp        string
+	// Temp is the temporary password; "" when the account kept its own.
+	Temp string
 	// Reactivated is set by -link on an inactive administrator.
 	Reactivated bool
 }
@@ -432,28 +454,31 @@ func applyAdmins(ctx context.Context, db *sql.DB, o Options, plan []planStep) ([
 		if st.action == actionReplace {
 			action = AuditActionAdminReplaced
 			replaced = true
-			// The row must still be the one shown to the operator.
+			// The row must still be the one shown to the operator, and its
+			// account still what the text said. The lock keeps it that way: a
+			// membership refers to the account, so it waits.
+			if st.existing.Linked {
+				if _, err := tx.ExecContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, st.existing.UserID); err != nil {
+					return nil, fmt.Errorf("locking the sign-in account: %w", err)
+				}
+			}
 			cur, err := lookupAdmin(ctx, tx, st.spec.Email, true)
 			if err != nil {
 				return nil, err
 			}
-			if cur == nil || cur.ID != st.existing.ID || cur.Role != st.existing.Role || cur.Active != st.existing.Active {
+			if cur == nil || *cur != *st.existing {
 				return nil, fmt.Errorf("administrator %s changed while this command ran. Nothing was changed; run it again", st.spec.Email)
 			}
-			// The linked sign-in account goes too (it belongs to no
-			// organization and exists only for this administrator); the admin
-			// row cascades with it.
-			if _, err := tx.ExecContext(ctx, `
-				DELETE FROM users WHERE id = (SELECT user_id FROM admin_users WHERE id = $1)`, cur.ID); err != nil {
-				return nil, fmt.Errorf("deleting existing admin account: %w", err)
-			}
+			// The entry goes with its console sessions, second factor, security
+			// keys and recovery codes. The account stays, always: other records
+			// name it, and a person's own account belongs to them.
 			if _, err := tx.ExecContext(ctx, `DELETE FROM admin_users WHERE id = $1`, cur.ID); err != nil {
 				return nil, fmt.Errorf("deleting existing admin: %w", err)
 			}
 		}
 
 		// The sign-in account first, so a refused email leaves no admin row behind.
-		userID, temp, err := createAccount(ctx, tx, st.spec.Email, st.spec.Name)
+		userID, temp, err := signInAccount(ctx, tx, st)
 		if err != nil {
 			return nil, err
 		}
@@ -462,8 +487,8 @@ func applyAdmins(ctx context.Context, db *sql.DB, o Options, plan []planStep) ([
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO admin_users (id, email, name, role, is_active, user_id, is_break_glass,
 			                         password_change_required, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, TRUE, $5, $6, TRUE, $7, $7)
-		`, adminID, st.spec.Email, st.spec.Name, st.spec.Role, userID, st.spec.BreakGlass, now); err != nil {
+			VALUES ($1, $2, $3, $4, TRUE, $5, $6, $8, $7, $7)
+		`, adminID, st.spec.Email, st.spec.Name, st.spec.Role, userID, st.spec.BreakGlass, now, temp != ""); err != nil {
 			return nil, fmt.Errorf("creating admin: %w", err)
 		}
 		c := adminChange{Action: action, Spec: st.spec, ID: adminID, Before: st.existing, ActiveAfter: true, Temp: temp}
@@ -473,7 +498,7 @@ func applyAdmins(ctx context.Context, db *sql.DB, o Options, plan []planStep) ([
 		changes = append(changes, c)
 	}
 
-	// Replacing deletes rows: never leave the platform without an active
+	// Replacing deletes administrator entries: never leave the platform without an active
 	// super admin. Re-creating the last one as super admin in this same
 	// transaction keeps the count at one, so it is allowed; re-creating it
 	// with a lower -role is refused. A first install that creates only a
@@ -542,6 +567,11 @@ func reportChange(out io.Writer, c adminChange) {
 			fmt.Fprintln(out, "  Type:     break-glass (local emergency access; never bound to an identity provider)")
 		}
 	}
+	if c.Temp == "" {
+		fmt.Fprintln(out, "  Password: unchanged (the person's own account; a lost one is reset with \"Forgot password\")")
+		fmt.Fprintln(out, "  Console:  the second factor is set up again at the next console sign-in")
+		return
+	}
 	fmt.Fprintf(out, "  Password: %s   (temporary, shown once; must be changed at first sign-in)\n", c.Temp)
 }
 
@@ -593,6 +623,66 @@ func link(ctx context.Context, db *sql.DB, o Options, out io.Writer) error {
 	return nil
 }
 
+// signInAccount is the account the new administrator entry signs in with, and
+// its temporary password ("" when the account keeps its own). A replaced
+// administrator keeps the account it had.
+func signInAccount(ctx context.Context, tx *sql.Tx, st planStep) (userID, temp string, err error) {
+	switch {
+	case st.action != actionReplace || !st.existing.Linked:
+		return createAccount(ctx, tx, st.spec.Email, st.spec.Name)
+	case st.existing.Personal:
+		return st.existing.UserID, "", nil
+	}
+	temp, err = resetAccount(ctx, tx, st.existing.UserID)
+	return st.existing.UserID, temp, err
+}
+
+// resetAccount gives a console-only account a new temporary password and ends
+// every other way in: second factor, linked identities, sessions, a waiting
+// reset link. A lock or suspension ends too, or the password would not help.
+func resetAccount(ctx context.Context, tx *sql.Tx, userID string) (string, error) {
+	temp, hash, err := newPassword()
+	if err != nil {
+		return "", err
+	}
+	res, err := tx.ExecContext(ctx, `
+		UPDATE users
+		   SET password_hash = $2, auth_provider = 'local', status = 'active', email_verified = TRUE,
+		       failed_login_attempts = 0, locked_until = NULL,
+		       password_reset_token = NULL, password_reset_expires_at = NULL, updated_at = NOW()
+		 WHERE id = $1 AND kind = 'person'`, userID, hash)
+	if err != nil {
+		return "", fmt.Errorf("resetting the sign-in account: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return "", errors.New("the administrator's sign-in account cannot be reset. Nothing was changed")
+	}
+	for _, q := range []string{
+		`DELETE FROM user_mfa WHERE user_id = $1`,
+		`DELETE FROM user_mfa_recovery_codes WHERE user_id = $1`,
+		`DELETE FROM user_mfa_challenges WHERE user_id = $1`,
+		`DELETE FROM user_identities WHERE user_id = $1`,
+		`UPDATE sessions SET status = 'revoked', updated_at = NOW() WHERE user_id = $1 AND status = 'active'`,
+		`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, userID); err != nil {
+			return "", fmt.Errorf("resetting the sign-in account: %w", err)
+		}
+	}
+	return temp, nil
+}
+
+// newPassword returns a temporary password and its hash.
+func newPassword() (temp, hash string, err error) {
+	if temp, err = temporaryPassword(); err != nil {
+		return "", "", err
+	}
+	if hash, err = password.New().Hash(temp); err != nil {
+		return "", "", fmt.Errorf("hashing password: %w", err)
+	}
+	return temp, hash, nil
+}
+
 // createAccount creates the administrator's sign-in account: a new local
 // account with a temporary password (returned, shown once). An email that
 // already has an account is refused, never reused: with self-registration
@@ -607,13 +697,9 @@ func createAccount(ctx context.Context, tx *sql.Tx, email, name string) (userID,
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", "", fmt.Errorf("looking up sign-in account: %w", err)
 	}
-	temp, err = temporaryPassword()
+	temp, hash, err := newPassword()
 	if err != nil {
 		return "", "", err
-	}
-	hash, err := password.New().Hash(temp)
-	if err != nil {
-		return "", "", fmt.Errorf("hashing password: %w", err)
 	}
 	userID = uuid.New().String()
 	if _, err := tx.ExecContext(ctx, `

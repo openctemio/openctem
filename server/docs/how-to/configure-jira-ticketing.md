@@ -33,6 +33,30 @@ saved but not connected ("... was saved but could not connect: <reason>").
 The row menu then offers **Test connection**, and **Update API token** (**Save
 and test**) to enter a new token.
 
+What the test proves:
+
+- **The login.** The test asks Jira who the e-mail and token belong to
+  (`/rest/api/2/myself`). A wrong or expired token, or an account Jira refuses,
+  ends as "The service refused the credentials" and the connection is not
+  connected. The address `serverInfo` is not used: Jira Cloud answers it to
+  anyone, so it cannot prove a login. Neither the token, the e-mail nor
+  Jira's answer is shown.
+- **The default project's rights.** With a **Default project key** set, the test
+  also checks that the account can see the project, create issues, add
+  comments and move issues there (`/rest/api/2/mypermissions`). A missing
+  right does not turn the connection off: it stays **Connected** with a
+  warning that names the missing right. Without a default project there is
+  nothing to check and no warning; pick the project under **Configure** before
+  tickets are created. When Jira does not answer about the rights, the
+  connection says that they were not checked.
+- **When it runs.** On Connect, on **Test connection**, and after saving a new
+  address, token or settings of a ticketing connection (a connection that is
+  turned off is not tested). A new address, account or token first ends what the
+  last test proved: until the new test ends, the connection counts as not
+  tested. A connection saved before this check shows its true state at its next
+  test, so test each one once after the upgrade. There is no scheduled re-test: a token that
+  expires later shows as an error at the next test or the next ticket action.
+
 ## 3. Configure mapping & sync
 
 Open **Configure** on the connected card:

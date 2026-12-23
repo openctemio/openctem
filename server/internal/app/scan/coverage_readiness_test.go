@@ -201,3 +201,43 @@ func TestTriggerAndRecord_NoBlockedRunForCoverage(t *testing.T) {
 		t.Fatalf("blocked runs = %d, want 1 for a normal trigger", runs.created)
 	}
 }
+
+// reloadRefusingScans fails every read: a coverage trigger must use the
+// scan its caller built, never reload it by id.
+type reloadRefusingScans struct {
+	summaryOnlyScans
+	reads int
+}
+
+func (r *reloadRefusingScans) GetByTenantAndID(context.Context, shared.ID, shared.ID) (*scan.Scan, error) {
+	r.reads++
+	return nil, errors.New("reloaded")
+}
+
+// Coverage, exploration and the page monitor share one coverage scan per
+// capability. The run takes the targets this caller wrote, not whatever the
+// row holds when the trigger runs.
+func TestTriggerCoverage_RunsTheCallersScanAsBuilt(t *testing.T) {
+	ctx := context.Background()
+	tenant := shared.NewID()
+	sc, err := scan.NewScan(tenant, "Continuous coverage: resolve.dns", shared.ID{}, scan.ScanTypeSingle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.SetTargets([]string{"a.example.com"})
+	sc.Status = scan.StatusDisabled // refused before a run is created
+	scans := &reloadRefusingScans{}
+	runs := &countingRunRepo{}
+	s := &Service{runRepo: runs, scanRepo: scans, logger: logger.NewNop()}
+
+	_, err = s.triggerCoverage(ctx, sc, "resolve.dns", 1)
+	if CoverageReadinessForRefusal(err) != covdom.ReadyPolicyDisabled {
+		t.Fatalf("err = %v, want the policy refusal of the scan as given", err)
+	}
+	if scans.reads != 0 {
+		t.Fatalf("the coverage trigger reloaded the scan %d times", scans.reads)
+	}
+	if runs.created != 0 {
+		t.Fatalf("%d blocked runs recorded for a coverage trigger", runs.created)
+	}
+}
