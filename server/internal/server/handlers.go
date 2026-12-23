@@ -974,8 +974,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AssetOwner:     handler.NewAssetOwnerHandler(repos.AccessControl, repos.Asset, log),
 
 		// Notification
-		Outbox:       handler.NewOutboxHandler(repos.Outbox, log),
-		Notification: handler.NewNotificationHandler(svc.Notification, log),
+		Outbox:            handler.NewOutboxHandler(repos.Outbox, log),
+		Notification:      handler.NewNotificationHandler(svc.Notification, log),
+		WorkEmailSettings: newWorkEmailSettingsHandler(svc, log),
 
 		// Bootstrap (initial load endpoint)
 		Bootstrap: handler.NewBootstrapHandler(
@@ -2412,6 +2413,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Entitlement != nil {
 		boot.LimitsApply = svc.Entitlement.Applies
 	}
+	if svc.WorkMail != nil {
+		boot.WorkEmailNotice = svc.WorkMail.NoticeDue
+	}
 	if h.NavPin != nil {
 		boot.Pins = h.NavPin.Response
 	}
@@ -2717,6 +2721,15 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 		modules = svc.ModuleGate
 	}
 	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+}
+
+func newWorkEmailSettingsHandler(svc *Services, log *logger.Logger) *handler.WorkEmailSettingsHandler {
+	if svc.WorkMail == nil {
+		return nil
+	}
+	h := handler.NewWorkEmailSettingsHandler(svc.WorkMail, log)
+	h.SetAuditService(svc.Audit)
+	return h
 }
 
 // newRemediationCampaignHandler wires the owner-name lookup the Campaigns list

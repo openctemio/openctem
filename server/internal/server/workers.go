@@ -747,6 +747,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewApprovalDigestController(svc.Vulnerability,
 			log.With("controller", "approval-digest")))
 	}
+	// E-mail about people's own work, batched and limited per person.
+	if svc.WorkMail != nil {
+		w.ControllerManager.Register(controller.NewWorkEmailController(svc.WorkMail, log.With("controller", "work-email")))
+	}
 	// Approver notices for requests VEX statements made, drained from the
 	// requests table (the outbox) off the ingest path.
 	if svc.Vulnerability != nil {
@@ -1093,6 +1097,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// Also fan out "approaching deadline" warnings (previously the warning
 		// pass updated sla_status but notified no one).
 		slaEscalation.SetWarningPublisher(sla.NewWarningOutboxAdapter(svc.Outbox))
+	}
+	if svc != nil && svc.WorkMail != nil {
+		slaEscalation.SetOverdueMail(repos.WorkMail)
 	}
 	w.ControllerManager.Register(slaEscalation)
 
