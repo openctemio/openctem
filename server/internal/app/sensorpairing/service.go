@@ -808,7 +808,7 @@ func tenantString(p *sensordom.Pairing) string {
 }
 
 func (s *Service) onCompleted(ctx context.Context, p *sensordom.Pairing) {
-	details := map[string]any{metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint), "sas": p.SAS, "pairing_id": p.ID.String()}
+	details := map[string]any{metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint), "sas": p.SAS, metaPairingID: p.ID.String()}
 	if p.SourceIP != nil {
 		details["source_ip"] = p.SourceIP.String()
 	}
@@ -1197,11 +1197,11 @@ func (s *Service) onRepairStarted(ctx context.Context, actor Actor, target *sens
 		target.Name, p.RepairReason)
 	s.logAudit(ctx, s.auditContext(actor), auditapp.NewSuccessEvent(auditdom.ActionSensorPairingExpected, auditdom.ResourceTypeSensor, target.ID.String()).
 		WithResourceName(target.Name).WithMessage(msg).WithSeverity(auditdom.SeverityMedium).
-		WithMetadata("pairing_id", p.ID.String()).WithMetadata("repair_reason", p.RepairReason))
+		WithMetadata(metaPairingID, p.ID.String()).WithMetadata("repair_reason", p.RepairReason))
 	if s.events != nil {
 		s.events.RecordEvents(ctx, []sensordom.Event{sensordom.NewEvent(actor.TenantID, target.ID, sensordom.EventRepairStarted, s.now(),
 			fmt.Sprintf("%s started a re-pair (reason: %s)", actor.Email, p.RepairReason),
-			map[string]any{"pairing_id": p.ID.String(), "repair_reason": p.RepairReason})})
+			map[string]any{metaPairingID: p.ID.String(), "repair_reason": p.RepairReason})})
 	}
 }
 
@@ -1444,7 +1444,7 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 		name, verb, actor.Email, from, p.SAS, pairing.KeyFingerprint(p.Thumbprint), profile)
 	ev := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSensor, res.SensorID.String()).
 		WithResourceName(name).WithMessage(msg).WithSeverity(auditdom.SeverityHigh).
-		WithMetadata("pairing_id", p.ID.String()).WithMetadata("sas", p.SAS).
+		WithMetadata(metaPairingID, p.ID.String()).WithMetadata("sas", p.SAS).
 		// The approval's proof opened the session's re-authentication window.
 		WithMetadata("step_up_window_opened", stepUpWindow).
 		WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).
@@ -1475,7 +1475,7 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 // fails; whatever the old holder sends later fails the lease fence.
 func (s *Service) onRepaired(ctx context.Context, actor Actor, res *sensordom.PairingApprovalResult, name string) {
 	p := res.Pairing
-	details := map[string]any{"pairing_id": p.ID.String(), metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint),
+	details := map[string]any{metaPairingID: p.ID.String(), metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint),
 		"revoked_keys": res.RevokedKeys, "repair_reason": p.RepairReason}
 	var requeued, failed int
 	if s.releaser != nil {

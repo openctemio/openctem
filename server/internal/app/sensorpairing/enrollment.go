@@ -446,7 +446,7 @@ func (s *Service) approveEnrollment(ctx context.Context, p *sensordom.Pairing) e
 	s.logAudit(ctx, auditapp.AuditContext{TenantID: t.TenantID.String(), ActorEmail: actorEnrollment, ActorIP: from},
 		auditapp.NewSuccessEvent(auditdom.ActionSensorEnrolled, auditdom.ResourceTypeSensor, res.SensorID.String()).
 			WithResourceName(name).WithMessage(msg).WithSeverity(auditdom.SeverityHigh).
-			WithMetadata("pairing_id", p.ID.String()).WithMetadata("enrollment_token_id", t.ID.String()).
+			WithMetadata(metaPairingID, p.ID.String()).WithMetadata("enrollment_token_id", t.ID.String()).
 			WithMetadata("enrollment_token", t.Name).WithMetadata("sas", res.Pairing.SAS).
 			WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).
 			WithMetadata("host_facts", auditHostFacts(p.HostFacts)).WithMetadata("grant_profile", profile))

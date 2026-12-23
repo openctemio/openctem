@@ -172,7 +172,7 @@ func (s *Service) startInstance(ctx context.Context, token string, p *sensordom.
 		s.auditRefusedStart(ctx, refusedStart{tokenID: t.ID, tokenName: t.Name}, refusal, p)
 		return ErrEnrollmentRefused
 	}
-	body := map[string]any{"pairing_id": p.ID.String(), metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint),
+	body := map[string]any{metaPairingID: p.ID.String(), metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint),
 		"host_facts": auditHostFacts(p.HostFacts)}
 	action := admin.AuditActionInstanceTokenRedeem
 	if p.Replaces != nil {
@@ -204,7 +204,7 @@ func (s *Service) approveInstance(ctx context.Context, p *sensordom.Pairing) err
 	}
 	s.writeAdminAudit(ctx, nil, actorSensor, admin.AuditActionSharedSensorEnrolled, admin.ResourceTypeSensor,
 		&res.SensorID, name, ipString(res.Pairing), "",
-		map[string]any{"pairing_id": p.ID.String(), "instance_token_id": p.InstanceTokenID.String(),
+		map[string]any{metaPairingID: p.ID.String(), "instance_token_id": p.InstanceTokenID.String(),
 			metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint), "sas": res.Pairing.SAS, "host_facts": auditHostFacts(p.HostFacts)})
 	return nil
 }

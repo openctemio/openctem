@@ -31,8 +31,13 @@ const (
 	otherKeys = ""
 )
 
-// metaKeyFingerprint is the audit field that names a sensor key.
-const metaKeyFingerprint = "key_fingerprint"
+// Audit fields more than one entry carries.
+const (
+	// metaKeyFingerprint names a sensor key.
+	metaKeyFingerprint = "key_fingerprint"
+	// metaPairingID names a pairing request.
+	metaPairingID = "pairing_id"
+)
 
 // refusedStart is one line of the audit: who was refused with which token.
 type refusedStart struct {
