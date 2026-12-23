@@ -89,6 +89,13 @@ export const MISSING_RIGHTS_CODE = 'INTEGRATION_MISSING_RIGHTS'
 /** The login is good, but the tracker did not say which rights the account has. */
 export const RIGHTS_NOT_CHECKED_CODE = 'INTEGRATION_RIGHTS_NOT_CHECKED'
 
+/** Failures that say nothing about the login: the tracker did not answer. */
+const NO_ANSWER_CODES = new Set([
+  'INTEGRATION_UNREACHABLE',
+  'INTEGRATION_UPSTREAM_ERROR',
+  'INTEGRATION_RATE_LIMITED',
+])
+
 /** The rights the server names (comma separated in status_message), as words. */
 const RIGHT_KEYS = ['see_project', 'create_issues', 'add_comments', 'move_issues']
 
@@ -158,6 +165,9 @@ export function connectionNote(
       tone: 'muted',
     }
   }
+  // Only a tracker connection keeps "pending" with a code: it is tested again.
+  if (i.status === 'pending' && NO_ANSWER_CODES.has(i.status_code ?? ''))
+    return { text: t('ticketingIntegration.warning.noAnswer'), tone: 'warning' }
   if (i.status === 'connected' && i.status_code === RIGHTS_NOT_CHECKED_CODE)
     return { text: t('ticketingIntegration.warning.rightsNotChecked'), tone: 'warning' }
   const warn = missingRightsNote(i, t)

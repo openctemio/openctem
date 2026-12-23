@@ -458,13 +458,35 @@ func (i *Integration) SetConnected() {
 // token changed, so what it proved is about another login. The connection is
 // not tested until its next test; a disabled one stays disabled.
 func (i *Integration) EndProof() {
-	i.lastSyncAt = nil
+	i.lastSyncAt, i.nextSyncAt = nil, nil
 	i.updatedAt = time.Now()
 	if i.status == StatusDisabled {
 		return
 	}
 	i.status = StatusPending
 	i.statusMessage, i.statusCode, i.syncError = "", "", ""
+}
+
+// SetUnanswered records a connection test that got no answer: neither good nor
+// refused. A login that was never proven stays "not tested"; one that was is
+// an error. Either way it is tested again at next.
+func (i *Integration) SetUnanswered(code, message string, next time.Time) {
+	untested := i.lastSyncAt == nil
+	i.SetFailure(code, message)
+	if i.status == StatusDisabled {
+		return
+	}
+	if untested {
+		i.status, i.lastSyncAt = StatusPending, nil
+	}
+	i.nextSyncAt = &next
+}
+
+// AwaitsAnswer reports whether the connection is not usable now but is tested
+// again by itself, because its service did not answer. Only a connection test
+// sets the time of the next one on such a connection.
+func (i *Integration) AwaitsAnswer() bool {
+	return i.nextSyncAt != nil && (i.status == StatusPending || i.status == StatusError)
 }
 
 // SetConnectedWithWarning records a successful connection that carries a

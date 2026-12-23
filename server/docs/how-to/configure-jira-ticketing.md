@@ -54,8 +54,14 @@ What the test proves:
   turned off is not tested). A new address, account or token first ends what the
   last test proved: until the new test ends, the connection counts as not
   tested. A connection saved before this check shows its true state at its next
-  test, so test each one once after the upgrade. There is no scheduled re-test: a token that
-  expires later shows as an error at the next test or the next ticket action.
+  test, so test each one once after the upgrade. There is no scheduled re-test of a working
+  connection: a token that expires later shows as an error at the next test or
+  the next ticket action.
+- **When Jira does not answer.** That is no refusal. The connection says "Not
+  checked yet, Jira did not answer" and is tested again by itself, after a
+  minute and then with longer gaps, at least once an hour. Tickets that are due
+  meanwhile are created afterwards. A refused login stops until you enter a new
+  token.
 
 ## 3. Configure mapping & sync
 
