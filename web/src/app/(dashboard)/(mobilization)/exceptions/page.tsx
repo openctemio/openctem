@@ -309,7 +309,7 @@ export default function ExceptionsPage() {
       await mutate()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('exceptions.page.rejectFailed', 'Failed to reject the exception'))
+        getErrorMessage(err, t('exceptions.page.rejectFailed', 'Could not reject the exception'))
       )
     } finally {
       setRejectOpen(false)
@@ -325,7 +325,7 @@ export default function ExceptionsPage() {
       await mutate()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('exceptions.page.deleteFailed', 'Failed to delete the exception'))
+        getErrorMessage(err, t('exceptions.page.deleteFailed', 'Could not delete the exception'))
       )
     } finally {
       setDeleteOpen(false)

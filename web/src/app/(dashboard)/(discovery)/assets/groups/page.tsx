@@ -296,7 +296,7 @@ export default function AssetGroupsPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : t('assetGroups.updateFailed', 'Failed to update the group')
+          : t('assetGroups.updateFailed', 'Could not update the group')
       )
     } finally {
       setIsEditSubmitting(false)

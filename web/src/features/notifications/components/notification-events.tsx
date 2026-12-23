@@ -155,7 +155,7 @@ export function NotificationEvents({ integrationId, limit = 10 }: NotificationEv
             <div className="p-4 text-center text-sm text-muted-foreground">Loading...</div>
           ) : error ? (
             <div className="p-4 text-center text-sm text-destructive">
-              {t('notifications.events.loadError', 'Failed to load notifications')}
+              {t('notifications.events.loadError', 'Could not load notifications')}
             </div>
           ) : history.length === 0 ? (
             <EmptyState

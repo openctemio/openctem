@@ -82,7 +82,7 @@ async function syncRepository(asset: Asset, t: Translate) {
     await post(`/api/v1/assets/${encodeURIComponent(asset.id)}/sync`, {})
     toast.success(t('assets.actions.synced', '{name} synced', { name: asset.name }))
   } catch (err) {
-    toast.error(getErrorMessage(err, t('assets.actions.syncFailed', 'Failed to sync')))
+    toast.error(getErrorMessage(err, t('assets.actions.syncFailed', 'Could not sync')))
   }
 }
 

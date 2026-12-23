@@ -166,7 +166,7 @@ export function NewScheduleDialog({ onCreate }: NewScheduleDialogProps) {
       toast.error(
         err instanceof Error
           ? err.message
-          : t('reports.dialog.createFailed', 'Failed to create schedule')
+          : t('reports.dialog.createFailed', 'Could not create schedule')
       )
     } finally {
       setSubmitting(false)

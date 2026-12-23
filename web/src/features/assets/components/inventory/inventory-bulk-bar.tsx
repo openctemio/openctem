@@ -380,7 +380,7 @@ export function useInventoryBulk({
       setConfirmDelete(false)
       onDone()
     } catch (err) {
-      toast.error(getErrorMessage(err, t('assets.bulk.deleteFailed', 'Failed to delete')))
+      toast.error(getErrorMessage(err, t('assets.bulk.deleteFailed', 'Could not delete')))
     } finally {
       setBusy(false)
     }
@@ -461,7 +461,7 @@ export function useInventoryBulk({
     } else {
       toast.error(
         count === 1
-          ? t('assets.bulk.resultFailOne', 'Failed to update 1 asset')
+          ? t('assets.bulk.resultFailOne', 'Could not update 1 asset')
           : t('assets.bulk.resultFailMany', 'Failed to update {count} assets', { count })
       )
     }
@@ -506,7 +506,7 @@ export function useInventoryBulk({
       }
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('assets.bulk.criticalityFailed', 'Failed to set criticality'))
+        getErrorMessage(err, t('assets.bulk.criticalityFailed', 'Could not set criticality'))
       )
     } finally {
       setSubmitting(false)
@@ -533,7 +533,7 @@ export function useInventoryBulk({
         onDone()
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, t('assets.bulk.tagFailed', 'Failed to add tag')))
+      toast.error(getErrorMessage(err, t('assets.bulk.tagFailed', 'Could not add tag')))
     } finally {
       setSubmitting(false)
     }
@@ -562,14 +562,14 @@ export function useInventoryBulk({
           )
         )
       } else {
-        toast.error(t('assets.bulkTags.removeFailed', 'Failed to remove tags'))
+        toast.error(t('assets.bulkTags.removeFailed', 'Could not remove tags'))
       }
       if (failed < affected.length) {
         closeDialog()
         onDone()
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, t('assets.bulkTags.removeFailed', 'Failed to remove tags')))
+      toast.error(getErrorMessage(err, t('assets.bulkTags.removeFailed', 'Could not remove tags')))
     } finally {
       setSubmitting(false)
     }
@@ -603,7 +603,7 @@ export function useInventoryBulk({
         onDone()
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, t('assets.bulk.ownerFailed', 'Failed to assign owner')))
+      toast.error(getErrorMessage(err, t('assets.bulk.ownerFailed', 'Could not assign owner')))
     } finally {
       setSubmitting(false)
     }
