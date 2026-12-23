@@ -16,6 +16,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/sqlday"
 )
 
 // EPSSHistoryRetentionDays is how many feed days of EPSS points are kept.
@@ -72,7 +73,7 @@ func epssTrends(ctx context.Context, q trendQuerier, cves []string) (map[string]
 		SELECT cve_id, score_date, epss_score::float8
 		FROM epss_score_history
 		WHERE cve_id = ANY($1::text[])
-		  AND score_date > (SELECT COALESCE(MAX(score_date), CURRENT_DATE) FROM epss_score_history) - $2::int
+		  AND score_date > (SELECT COALESCE(MAX(score_date), `+sqlday.Today+`) FROM epss_score_history) - $2::int
 		ORDER BY cve_id, score_date`, pq.Array(cves), vulnerability.EPSSTrendDays)
 	if err != nil {
 		return nil, fmt.Errorf("epss trend: %w", err)

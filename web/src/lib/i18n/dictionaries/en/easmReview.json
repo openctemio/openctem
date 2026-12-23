@@ -3,6 +3,8 @@
   "easmReview.exposure.certificateExpiring": "Certificate expiring",
   "easmReview.exposure.danglingCname": "Dangling CNAME",
   "easmReview.exposure.danglingNs": "Dangling delegation",
+  "easmReview.exposure.domainExpired": "Domain expired",
+  "easmReview.exposure.domainExpiring": "Domain expiring",
   "easmReview.exposure.emailSecurityWeak": "Weak email security",
   "easmReview.exposure.lookalikeDomain": "Lookalike domain",
   "easmReview.exposure.portOpen": "Open port",

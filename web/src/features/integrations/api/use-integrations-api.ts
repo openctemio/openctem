@@ -447,16 +447,20 @@ interface JiraProjectsResponse {
 }
 
 /**
- * Fetch the Jira projects visible to the tenant's connected ticketing
- * integration (for the default-project picker). Pass `enabled=false` to skip
- * the call (e.g. no connected Jira integration yet). Does not retry on error —
- * a 404 here just means "no connected Jira integration" and the UI falls back
- * to a manual key input.
+ * Fetch the Jira projects one connection can see. A dialog about a connection
+ * always names it: without `integrationId` the default connection answers,
+ * which is another site when the organization has several. Pass `enabled=false`
+ * to skip the call (e.g. the connection is not known yet). Does not retry on
+ * error: a 404 here just means "no connected Jira integration" and the UI
+ * falls back to a manual key input.
  */
-export function useJiraProjectsApi(enabled = true, config?: SWRConfiguration) {
+export function useJiraProjectsApi(enabled = true, integrationId?: string) {
   const { currentTenant } = useTenant()
 
-  const key = currentTenant && enabled ? `${BASE_URL}/jira/projects` : null
+  const path = integrationId
+    ? `/${encodeURIComponent(integrationId)}/jira/projects`
+    : '/jira/projects'
+  const key = currentTenant && enabled ? `${BASE_URL}${path}` : null
 
   return useSWR<JiraProjectsResponse>(key, (u: string) => get<JiraProjectsResponse>(u), {
     ...defaultConfig,
@@ -464,7 +468,6 @@ export function useJiraProjectsApi(enabled = true, config?: SWRConfiguration) {
     onError: () => {
       /* swallow — picker degrades to manual entry */
     },
-    ...config,
   })
 }
 

@@ -1,6 +1,8 @@
 package cirun
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -203,6 +205,29 @@ func PullRequestBranch(number string) string { return "pull/" + number }
 // MergeRequestBranch is the branch a GitLab merge request's results are
 // recorded on ("merge-requests/17").
 func MergeRequestBranch(number string) string { return "merge-requests/" + number }
+
+// TagBranch is the scope a tag's results are recorded on ("tag:v1.2.0"). Git
+// allows no colon in a branch name, so no real branch can share it. It
+// never counts as exposure (docs/specs/ci-tag-scans.md).
+func TagBranch(tag string) string { return "tag:" + tag }
+
+// maxBranchName is the longest branch name stored.
+const maxBranchName = 255
+
+// ReportBranch is the branch the run's findings are recorded on: the tag's
+// own scope for a tag, else ReportBranchName.
+func (r *Run) ReportBranch() string {
+	if tag, ok := strings.CutPrefix(r.Ref, "refs/tags/"); ok && tag != "" && r.Branch == "" && r.PullRequest == "" && !r.Fork {
+		if name := TagBranch(tag); len(name) <= maxBranchName {
+			return name
+		}
+		// Too long to store: cut, with a digest that keeps two tags apart.
+		sum := sha256.Sum256([]byte(tag))
+		cut := strings.ToValidUTF8(tag[:maxBranchName-len(TagBranch(""))-17], "")
+		return TagBranch(cut + "-" + hex.EncodeToString(sum[:8]))
+	}
+	return ReportBranchName(r.Branch, r.Event, r.PullRequest, r.Fork)
+}
 
 // ReportBranchName is the branch a run's findings are recorded on. A fork
 // event's branch claim names the base branch (or a branch of the fork that

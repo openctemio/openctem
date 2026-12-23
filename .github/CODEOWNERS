@@ -152,6 +152,7 @@
 /.github/scripts/** @0xmanhnv
 /.github/security-paths.yml @0xmanhnv
 /.github/quarantine.yml @0xmanhnv
+/.github/test-skips.txt @0xmanhnv
 /.github/CODEOWNERS @0xmanhnv
 /.githooks/** @0xmanhnv
 /server/scripts/release-branch.sh @0xmanhnv

@@ -408,6 +408,9 @@ SELECT format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA %I TO %I', nspname, :'ad
 -- (SECURITY DEFINER; only the app's background controller calls it).
 SELECT format('REVOKE EXECUTE ON FUNCTION public.dash_asset_day_maintain() FROM %I', :'admin_user')
 WHERE to_regprocedure('public.dash_asset_day_maintain()') IS NOT NULL \gexec
+-- ...nor the statistics refresh of the import (owner rights; the import calls it).
+SELECT format('REVOKE EXECUTE ON FUNCTION public.refresh_growing_table_stats() FROM %I', :'admin_user')
+WHERE to_regprocedure('public.refresh_growing_table_stats()') IS NOT NULL \gexec
 -- ...nor the tenant audit log's retention and rebaseline (owner rights; the
 -- app's audit service calls them).
 SELECT format('REVOKE EXECUTE ON FUNCTION %s FROM %I', f, :'admin_user')
@@ -473,6 +476,10 @@ BEGIN
     IF to_regprocedure('public.dash_asset_day_maintain()') IS NOT NULL
        AND has_function_privilege(adm, 'public.dash_asset_day_maintain()', 'EXECUTE') THEN
         RAISE EXCEPTION 'role % may run dash_asset_day_maintain (owner rights)', adm;
+    END IF;
+    IF to_regprocedure('public.refresh_growing_table_stats()') IS NOT NULL
+       AND has_function_privilege(adm, 'public.refresh_growing_table_stats()', 'EXECUTE') THEN
+        RAISE EXCEPTION 'role % may run refresh_growing_table_stats (owner rights)', adm;
     END IF;
 END
 $$;

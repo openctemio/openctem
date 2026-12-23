@@ -37,6 +37,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/storagequota"
 	"github.com/openctemio/openctem/server/internal/app/vulnfeedsources"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
@@ -997,6 +998,10 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "Choose a provider and a model and save a key first").WriteJSON(w)
 	case errors.Is(err, platformai.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
+	case errors.Is(err, llm.ErrModelNotAvailable):
+		h.logger.Warn("platform AI key test failed", "error", logger.SanitizeError(err))
+		apierror.New(http.StatusBadGateway, CodeSettingTestFailed,
+			"The provider does not have this model, or the key may not use it. Choose another model and save.").WriteJSON(w)
 	case err != nil:
 		// The provider's error can quote the request; log it, answer generically.
 		h.logger.Warn("platform AI key test failed", "error", logger.SanitizeError(err))

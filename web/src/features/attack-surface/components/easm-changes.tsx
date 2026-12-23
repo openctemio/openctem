@@ -9,6 +9,7 @@
 import { useMemo, useState } from 'react'
 import {
   Award,
+  CalendarClock,
   CircleOff,
   Cpu,
   Globe,
@@ -68,6 +69,7 @@ const KIND_ICON: Record<ChangeKind, LucideIcon> = {
   exposure_new: ShieldAlert,
   port_opened: PlugZap,
   host_added: Globe,
+  domain_expiring: CalendarClock,
   cert_expiring: TimerReset,
   cert_changed: Award,
   dns_changed: Network,
@@ -77,7 +79,13 @@ const KIND_ICON: Record<ChangeKind, LucideIcon> = {
 }
 
 /** Kinds that need attention are tinted. */
-const RISKY = new Set<ChangeKind>(['dns_dangling', 'exposure_new', 'port_opened', 'cert_expiring'])
+const RISKY = new Set<ChangeKind>([
+  'dns_dangling',
+  'exposure_new',
+  'port_opened',
+  'domain_expiring',
+  'cert_expiring',
+])
 
 function useKindLabel() {
   const { t } = useTranslation()
@@ -91,6 +99,8 @@ function useKindLabel() {
         return t('attackSurface.kind.port_opened', 'Port opened')
       case 'host_added':
         return t('attackSurface.kind.host_added', 'New host')
+      case 'domain_expiring':
+        return t('attackSurface.kind.domain_expiring', 'Domain expiring or expired')
       case 'cert_expiring':
         return t('attackSurface.kind.cert_expiring', 'Certificate expiring')
       case 'cert_changed':

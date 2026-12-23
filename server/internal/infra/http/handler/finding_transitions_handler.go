@@ -42,7 +42,7 @@ func callerTransitionPermissions(r *http.Request) finding.TransitionPermissions 
 		Verify:   has(permission.FindingsVerify),
 		FixApply: has(permission.FindingsFixApply),
 		Triage:   has(permission.FindingsTriage),
-		Write:    has(permission.FindingsWrite),
+		Write:    has(permission.FindingsWrite) || has(permission.FindingsRequest),
 		Approve:  has(permission.FindingsApprove),
 	}
 }
