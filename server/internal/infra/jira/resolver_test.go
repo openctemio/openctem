@@ -198,10 +198,23 @@ func TestTestTicketingConnection_ChecksLoginThenProjectRights(t *testing.T) {
 		t.Fatalf("with project: %+v err=%v", res, err)
 	}
 
+	// Jira does not answer about the rights: the login is good, the rights
+	// are not known.
+	down := jiraSite(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"accountId":"5b10"}`)
+	}, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	defer down.Close()
+	up := r.newClient
+	r.newClient = func(string, string, string) (*Client, error) { return newTestClient(down.URL, down.Client()), nil }
+	if res, err = r.TestTicketingConnection(context.Background(), withProject); err != nil || !res.RightsNotChecked || len(res.MissingRights) != 0 {
+		t.Fatalf("rights not answered: %+v err=%v", res, err)
+	}
+	r.newClient = up
+
 	// No default project: nothing to check, no warning.
 	noProject := newJiraIntegration(t, integration.StatusPending, "https://acme.atlassian.net", creds, nil)
 	res, err = r.TestTicketingConnection(context.Background(), noProject)
-	if err != nil || len(res.MissingRights) != 0 {
+	if err != nil || len(res.MissingRights) != 0 || res.RightsNotChecked {
 		t.Fatalf("no project: %+v err=%v", res, err)
 	}
 }

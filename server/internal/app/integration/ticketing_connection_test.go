@@ -19,10 +19,15 @@ type testerStub struct {
 	res   appjira.ConnectionTestResult
 	err   error
 	calls int
+	// status and tested are what is stored when the test starts, so also what
+	// stays if it never ends.
+	status integrationdom.Status
+	tested *time.Time
 }
 
-func (s *testerStub) TestTicketingConnection(context.Context, *integrationdom.Integration) (appjira.ConnectionTestResult, error) {
+func (s *testerStub) TestTicketingConnection(_ context.Context, i *integrationdom.Integration) (appjira.ConnectionTestResult, error) {
 	s.calls++
+	s.status, s.tested = i.Status(), i.LastSyncAt()
 	return s.res, s.err
 }
 
@@ -113,6 +118,51 @@ func TestUpdateIntegration_TicketingIsTestedAgainWhenAddressOrCredentialsChange(
 	}
 }
 
+// A new address, account or token ends the proof of the old one before the new
+// test runs. Settings are tested again, but the login is still the same.
+func TestUpdateIntegration_NewLoginEndsTheOldProof(t *testing.T) {
+	str := func(s string) *string { return &s }
+	ticketing := map[string]any{"project_key": "SEC"}
+	for name, c := range map[string]struct {
+		in   UpdateIntegrationInput
+		ends bool
+	}{
+		"token":        {UpdateIntegrationInput{Credentials: str(`{"email":"a@b.test","api_token":"new"}`)}, true},
+		"address":      {UpdateIntegrationInput{BaseURL: str("https://other.atlassian.net"), Credentials: str("new")}, true},
+		"account":      {UpdateIntegrationInput{Config: map[string]any{"ticketing": ticketing, "email": "other@b.test"}}, true},
+		"same address": {UpdateIntegrationInput{BaseURL: str("https://acme.atlassian.net")}, false},
+		"settings":     {UpdateIntegrationInput{Config: map[string]any{"ticketing": map[string]any{"project_key": "OPS"}}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			intg := jiraWithTicketing(ticketing, nil)
+			intg.SetConnected()
+			tester := &testerStub{}
+			svc, _ := newTicketingSvc(intg, tester)
+			if _, err := svc.UpdateIntegration(context.Background(), intg.ID().String(), intg.TenantID().String(), c.in); err != nil {
+				t.Fatal(err)
+			}
+			ended := tester.status == integrationdom.StatusPending && tester.tested == nil
+			kept := tester.status == integrationdom.StatusConnected && tester.tested != nil
+			if tester.calls != 1 || (c.ends && !ended) || (!c.ends && !kept) {
+				t.Errorf("tested %d times, stored at its start: %s, last test %v; proof should end: %v", tester.calls, tester.status, tester.tested, c.ends)
+			}
+			if intg.Status() != integrationdom.StatusConnected || intg.LastSyncAt() == nil {
+				t.Errorf("after a good test: %s, %v", intg.Status(), intg.LastSyncAt())
+			}
+		})
+	}
+}
+
+// Rights that could not be checked are not the same as no missing right.
+func TestTestIntegration_TicketingRightsNotChecked(t *testing.T) {
+	intg := jiraWithTicketing(map[string]any{"project_key": "SEC"}, nil)
+	svc, _ := newTicketingSvc(intg, &testerStub{res: appjira.ConnectionTestResult{RightsNotChecked: true}})
+	got, err := svc.TestIntegration(context.Background(), intg.ID().String(), intg.TenantID().String())
+	if err != nil || got.Status() != integrationdom.StatusConnected || got.StatusCode() != integrationdom.StatusCodeRightsNotChecked {
+		t.Fatalf("status %s, code %q, %v", got.Status(), got.StatusCode(), err)
+	}
+}
+
 func TestUpdateIntegration_TicketingEditFailureIsRecordedNotLost(t *testing.T) {
 	intg := jiraWithTicketing(map[string]any{"project_key": "SEC"}, nil)
 	intg.SetConnected()
@@ -130,6 +180,7 @@ func TestUpdateIntegration_TicketingEditFailureIsRecordedNotLost(t *testing.T) {
 
 func TestUpdateIntegration_DisabledTicketingIsNotTested(t *testing.T) {
 	intg := jiraWithTicketing(nil, nil)
+	intg.SetConnected()
 	intg.DisconnectKeepHistory(time.Now())
 	tester := &testerStub{}
 	svc, _ := newTicketingSvc(intg, tester)
@@ -138,8 +189,8 @@ func TestUpdateIntegration_DisabledTicketingIsNotTested(t *testing.T) {
 	if _, err := svc.UpdateIntegration(context.Background(), intg.ID().String(), intg.TenantID().String(), UpdateIntegrationInput{Name: &name, Credentials: &tok}); err != nil {
 		t.Fatal(err)
 	}
-	if tester.calls != 0 || intg.StatusCode() != integrationdom.StatusCodeDisconnectedKeepHistory {
-		t.Fatalf("calls=%d code=%s", tester.calls, intg.StatusCode())
+	if tester.calls != 0 || intg.StatusCode() != integrationdom.StatusCodeDisconnectedKeepHistory || intg.LastSyncAt() != nil {
+		t.Fatalf("calls=%d code=%s last test=%v", tester.calls, intg.StatusCode(), intg.LastSyncAt())
 	}
 }
 

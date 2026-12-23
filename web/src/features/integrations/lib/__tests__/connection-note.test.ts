@@ -88,6 +88,14 @@ describe('connectionNote', () => {
     expect(vn?.text).not.toMatch(/create_issues|move_issues|Connected/)
   })
 
+  it('says when the rights of a connected account could not be checked', () => {
+    const row = { status: 'connected', status_code: 'INTEGRATION_RIGHTS_NOT_CHECKED' }
+    expect(connectionNote(row, translator('en'), 'en')).toEqual({
+      text: 'The rights in the default project were not checked. Test again.',
+      tone: 'warning',
+    })
+  })
+
   it('ignores an unknown right and shows no warning when none is known', () => {
     const row = {
       status: 'connected',
