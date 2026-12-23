@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
 	"strings"
 	"time"
@@ -55,8 +56,16 @@ type Spec struct {
 	Provider string
 	Model    string
 	APIKey   string
-	// BaseURL is for ProviderOpenAICompatible only.
+	// BaseURL is for the kinds with an address of one's own (OwnAddress).
 	BaseURL string
+	// SignIn is how those kinds sign in: SignInDefault, SignInBearer, SignInNone
+	// or the name of the header that holds the key.
+	SignIn string
+	// AnswerTime is how long an answer may take (0: the default).
+	AnswerTime time.Duration
+	// Roots are the certificate authorities trusted for this connection only
+	// (nil: the system's). Honored only for the platform's provider.
+	Roots *x509.CertPool
 	// AllowPrivate is honored only for the platform's provider (a console
 	// toggle); an organization's URL is always public-only.
 	AllowPrivate bool

@@ -27,6 +27,7 @@ type OpenAIProvider struct {
 	model      string
 	httpClient *http.Client
 	maxRetries int
+	retryWait  time.Duration
 }
 
 // OpenAIConfig holds configuration for OpenAI provider.

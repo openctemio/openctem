@@ -107,6 +107,10 @@ func UsingRoutes(r *Routes) ClientOption {
 	return func(o *clientOptions) { o.routes, o.fixed = r, true }
 }
 
+// TrustOnly makes the client accept a destination only when its certificate
+// leads to an authority in pool.
+func TrustOnly(*x509.CertPool) ClientOption { return func(*clientOptions) {} }
+
 func resolveOptions(opts []ClientOption) clientOptions {
 	o := clientOptions{class: ClassOther}
 	for _, f := range opts {

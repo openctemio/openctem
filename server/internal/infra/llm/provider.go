@@ -12,8 +12,9 @@ import (
 
 // Provider is the interface for LLM providers (Claude, OpenAI, etc.).
 type Provider interface {
-	// Complete sends a prompt and returns the completion. With ErrRefused the
-	// response is returned as well, for the tokens it cost.
+	// Complete sends a prompt and returns the completion. When the question was
+	// sent and there is no answer to use, a response is returned with the error,
+	// for the tokens it cost. Its Content is never an answer then.
 	Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error)
 
 	// Name returns the provider name for logging.
@@ -60,6 +61,10 @@ type CompletionResponse struct {
 
 	// TotalTokens is PromptTokens + CompletionTokens.
 	TotalTokens int
+
+	// UsageEstimated: the server did not report the tokens. The numbers above are
+	// our estimate, so a limit still holds.
+	UsageEstimated bool
 
 	// Model is the actual model used (may differ from requested).
 	Model string
@@ -167,6 +172,22 @@ var (
 	// ErrModelNotAvailable: the provider does not have the model (it was retired
 	// or never existed) or the key may not use it.
 	ErrModelNotAvailable = fmt.Errorf("llm model not available")
+	// ErrAuthFailed: the server refused the key, or wants one.
+	ErrAuthFailed = fmt.Errorf("llm provider refused the key")
+	// ErrAccessDenied: the key may not use this, or a rule of a gateway blocked it.
+	ErrAccessDenied = fmt.Errorf("llm provider denied access")
+	// ErrQuota: the account behind the connection has no credit left.
+	ErrQuota = fmt.Errorf("llm provider quota used up")
+	// ErrWrongAddress: nothing answers in this format at the address.
+	ErrWrongAddress = fmt.Errorf("llm address does not answer in this format")
+	// ErrNotAnAIAnswer: something else answered, often a sign-in page or a proxy.
+	ErrNotAnAIAnswer = fmt.Errorf("llm address answered with something else")
+	// ErrInputTooLarge: the question is too long for the model.
+	ErrInputTooLarge = fmt.Errorf("llm question too long")
+	// ErrCertificate: the certificate of the address is not trusted.
+	ErrCertificate = fmt.Errorf("llm address certificate not trusted")
+	// ErrNotSupported: the server does not take the request as we have to send it.
+	ErrNotSupported = fmt.Errorf("llm server does not take the request")
 	// ErrTimeout: no answer within the time limit. The question may still be
 	// worked on at the provider, so it is not sent again at once.
 	ErrTimeout = fmt.Errorf("llm provider timeout")
