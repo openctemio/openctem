@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -630,9 +631,11 @@ func notificationScopeCond(scope *shared.DataScope, args []any) (string, []any) 
 }
 
 // notificationAssigneeExpr is the assignee of the finding a notice is about
-// (NULL for anything else): they may open it without holding its asset.
+// (NULL for anything else): they may open it without holding its asset. A
+// pentest finding only as a member of its campaign, like the finding itself.
 func notificationAssigneeExpr(typeExpr, idExpr, tenantExpr string) string {
-	return `(SELECT nf.assigned_to FROM findings nf WHERE ` + typeExpr + ` = 'finding' AND nf.id = ` + idExpr + ` AND nf.tenant_id = ` + tenantExpr + `)`
+	return `(SELECT nf.assigned_to FROM findings nf WHERE ` + typeExpr + ` = 'finding' AND nf.id = ` + idExpr + ` AND nf.tenant_id = ` + tenantExpr +
+		` AND ` + vulnerability.FindingMemberVisibilitySQL("nf", tenantExpr, "nf.assigned_to") + `)`
 }
 
 // taskMemberInScopeSQL selects a row when one active member finding of the

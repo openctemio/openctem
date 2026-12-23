@@ -216,9 +216,13 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
-	"candidateSelect": "system: the background ticket release job (and the status-change release it starts) re-checks a hold against its finding; tenant-scoped, no viewer, and the finding is never returned to a user",
-	"AssetTechnologyRepository.OpenSoftwareFindings": "per-asset read behind the asset's data scope check (handler); the pentest member rule comes from the viewer the caller passes in",
-	"openAndGroups": "per-asset path tree read behind the asset's data scope check; the pentest member rule comes from the viewer the caller passes in (openFinding member)",
+	"notificationAssigneeExpr":                                 "the assignee of the finding a notice is about, with the pentest member rule; being the assignee stands in for the data scope, and both callers add the rule of hidden assets",
+	"WorkMailRepository.LeaveOut":                              "system: which queued e-mails to drop; returns queue ids only, and who may open the item is asked at sending (workmail.Opener)",
+	"WorkMailRepository.EnqueueDueSoon":                        "system: queues ids of findings near their deadline for their assignees; nothing is returned, and who may open the finding is asked at sending",
+	"WorkMailRepository.EnqueueOverdueTx":                      "system: queues ids of overdue findings for their assignees; nothing is returned, and who may open the finding is asked at sending",
+	"candidateSelect":                                          "system: the background ticket release job (and the status-change release it starts) re-checks a hold against its finding; tenant-scoped, no viewer, and the finding is never returned to a user",
+	"AssetTechnologyRepository.OpenSoftwareFindings":           "per-asset read behind the asset's data scope check (handler); the pentest member rule comes from the viewer the caller passes in",
+	"openAndGroups":                                            "per-asset path tree read behind the asset's data scope check; the pentest member rule comes from the viewer the caller passes in (openFinding member)",
 	"ThreatAlertResponseRepository.UnclaimedAlertFindings":     "system: threat alert response auto-join (ids only, tenant-scoped); a person never sees the result",
 	"FindingRepository.AutoFixBranchOccurrencesNotInRun":       "system: CI run coverage settles branch occurrences at ingest",
 	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",

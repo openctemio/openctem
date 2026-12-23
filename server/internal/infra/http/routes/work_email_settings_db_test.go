@@ -172,3 +172,38 @@ func TestBell_AssigneeWithoutTheAsset_DB(t *testing.T) {
 		}
 	}
 }
+
+// R14: a pentest finding opens only for members of its campaign, also when it
+// is assigned to someone else. Its notice names the finding, so the bell and
+// the push follow the same rule.
+func TestBell_PentestAssigneeOutsideTheCampaign_DB(t *testing.T) {
+	h := newDSHarness(t)
+	repo := postgres.NewNotificationRepository(&postgres.DB{DB: h.db})
+	svc := integration.NewNotificationService(repo, nil, logger.NewNop())
+	svc.SetDataScope(h.enforcer)
+	ctx := context.Background()
+	camp, fid, uid := shared.NewID(), h.findingB, h.memberFree
+	h.exec(`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'bell')`, camp.String(), h.tenant.String())
+	h.exec(`UPDATE findings SET assigned_to = $2, source = 'pentest', pentest_campaign_id = $3 WHERE id = $1`, fid.String(), uid.String(), camp.String())
+	for _, member := range []bool{false, true} {
+		if member {
+			h.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, h.tenant.String(), camp.String(), uid.String())
+		}
+		n := notificationdom.NewNotification(notificationdom.NotificationParams{TenantID: h.tenant, Audience: notificationdom.AudienceUser, AudienceID: &uid,
+			NotificationType: notificationdom.TypeFindingAssigned, Title: "SECRET title", ResourceType: "finding", ResourceID: &fid})
+		if err := repo.Create(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+		pushed, err := repo.ListRecipients(ctx, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unread, err := svc.GetUnreadCount(ctx, h.tenant, uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (len(pushed) > 0) != member || (unread > 0) != member {
+			t.Errorf("member of the campaign %v: pushed to %d, %d unread", member, len(pushed), unread)
+		}
+	}
+}
