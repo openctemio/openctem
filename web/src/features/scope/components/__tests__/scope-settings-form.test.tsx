@@ -323,6 +323,45 @@ describe('ScopeSettingsForm', () => {
     expect(api.put.mock.calls[0][1]).not.toHaveProperty('auto_coverage')
   })
 
+  // Spec: an owner turns path discovery on or off here. The setting is the
+  // API's path_discovery; without it in the response nothing is shown or sent.
+  it('turns path discovery off', async () => {
+    api.put.mockResolvedValue({ ...settings, path_discovery: false })
+    const user = userEvent.setup()
+    wrap(<ScopeSettingsForm settings={{ ...settings, path_discovery: true } as typeof settings} />)
+    await user.click(screen.getByRole('button', { name: /^Advanced/ }))
+    const sw = screen.getByRole('switch', { name: 'Path discovery' })
+    expect(sw).toBeChecked()
+    await user.click(sw)
+    await user.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        '/api/v1/scope/settings',
+        expect.objectContaining({ path_discovery: false })
+      )
+    )
+  })
+
+  it('shows and sends no path discovery when the API does not report it', async () => {
+    api.put.mockResolvedValue(settings)
+    const user = userEvent.setup()
+    wrap(<ScopeSettingsForm settings={settings} />)
+    await user.click(screen.getByRole('button', { name: /^Advanced/ }))
+    expect(screen.queryByRole('switch', { name: 'Path discovery' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Review discovered assets first' }))
+    await user.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() => expect(api.put).toHaveBeenCalled())
+    expect(api.put.mock.calls[0][1]).not.toHaveProperty('path_discovery')
+  })
+
+  it('cannot change path discovery without scope:approve', async () => {
+    perms.approve = false
+    wrap(<ScopeSettingsForm settings={{ ...settings, path_discovery: true } as typeof settings} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^Advanced/ }))
+    expect(screen.getByRole('switch', { name: 'Path discovery' })).toBeDisabled()
+  })
+
   it('shows no unclassified setting when the API does not report it', () => {
     wrap(<ScopeSettingsForm settings={settings} />)
     expect(

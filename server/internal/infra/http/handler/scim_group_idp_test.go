@@ -181,7 +181,7 @@ type roleLog struct {
 	members *scimMemberStore
 }
 
-func (r *roleLog) UpdateMemberRole(_ context.Context, _, membershipID shared.ID, role string, _ *shared.ID) error {
+func (r *roleLog) UpdateMemberRole(_ context.Context, _, membershipID shared.ID, role string, _ *shared.ID, _ string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.roles[membershipID] = role

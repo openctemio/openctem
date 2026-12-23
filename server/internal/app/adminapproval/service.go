@@ -34,6 +34,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/adminconsole"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -124,8 +125,10 @@ type Service struct {
 	notify  RosterNotifier
 	tenants TenantNamer
 	users   UserNamer
-	log     *logger.Logger
-	now     func() time.Time
+	// networks describes a private networks target (optional).
+	networks func(ctx context.Context, ranges []string) string
+	log      *logger.Logger
+	now      func() time.Time
 }
 
 // NewService creates the service. audit is required: an approval step that
@@ -142,6 +145,13 @@ func (s *Service) SetTenantNamer(t TenantNamer) { s.tenants = t }
 
 // SetUserNamer wires account emails for target labels.
 func (s *Service) SetUserNamer(u UserNamer) { s.users = u }
+
+// SetNetworksDescriber sets how the ranges of a private networks request are
+// shown to the approver (with the part of each that is open already). The
+// target stays the plain list of ranges.
+func (s *Service) SetNetworksDescriber(f func(ctx context.Context, ranges []string) string) {
+	s.networks = f
+}
 
 // SetClock replaces the clock (tests).
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
@@ -402,6 +412,22 @@ func (s *Service) label(ctx context.Context, target string) string {
 	if strings.HasPrefix(target, `{"provider"`) {
 		return admin.PlatformAIDestinationLabel(target)
 	}
+	if strings.HasPrefix(target, `{"open"`) {
+		if ranges := admin.PrivateNetworksRanges(target); s.networks != nil && len(ranges) > 0 {
+			return s.networks(ctx, ranges)
+		}
+		return admin.PrivateNetworksLabel(target)
+	}
+	if id, role, ok := admin.ParsePlatformRoleTarget(target); ok {
+		name := role
+		if d, known := platformauthz.Builtin(platformauthz.RoleKey(role)); known {
+			name = d.Name
+		}
+		if a, err := s.admins.GetByID(ctx, id); err == nil {
+			return fmt.Sprintf("%s for %s", name, a.Email())
+		}
+		return ""
+	}
 	id, ok := admin.TargetID(target)
 	if !ok {
 		return ""
@@ -456,6 +482,12 @@ func describe(a admin.ApprovalAction) string {
 		return "let an organization scan a government or military name"
 	case admin.ApprovalScopeGovernmentRuleOff:
 		return "turn off the government and military name block"
+	case admin.ApprovalPrivateNetworksOpen:
+		return "open private network ranges to every organization's connections"
+	case admin.ApprovalPlatformRoleAssign:
+		return "give an administrator a platform role"
+	case admin.ApprovalSecondApprovalOff:
+		return "stop asking for a second approval of private network ranges and platform roles"
 	}
 	return string(a)
 }

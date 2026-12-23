@@ -140,7 +140,7 @@ func TestSAMLRedirectCarriesACode(t *testing.T) {
 		auth.ErrSSOAwaitingApproval:     "awaiting_approval",
 		auth.ErrSSOFederatedNotMember:   "not_member",
 		auth.ErrSSODomainNotAllowed:     "domain_not_allowed",
-		auth.ErrSSOFederatedTakeover:    "link_required",
+		auth.ErrSSOFederatedTakeover:    "saml_ask_admin",
 		auth.ErrUseAdminConsole:         "use_console",
 		errors.New("assertion expired"): "saml_failed",
 	} {

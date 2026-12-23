@@ -807,6 +807,8 @@
   "scope.settings.oneOff.disabled.label": "Tắt",
   "scope.settings.oneOffDays": "Thời hạn dài nhất của mục dùng một lần",
   "scope.settings.oneOffDaysHint": "Số ngày một mục dùng một lần được tồn tại, từ 1 đến 30. Mục này ngừng cho phép quét ngay khi hết hạn.",
+  "scope.settings.pathDiscovery": "Dò đường dẫn",
+  "scope.settings.pathDiscoveryHint": "Dò tìm đường dẫn và tệp ẩn trên dịch vụ web; tắt thì tạm dừng.",
   "scope.settings.policyEditHint": "Khi lưu, bạn được yêu cầu xác nhận danh tính; thao tác được ghi nhật ký kiểm toán và thông báo cho mọi quản trị viên.",
   "scope.settings.proof.byOperator": "Do người vận hành nền tảng đặt.",
   "scope.settings.proof.off.hint": "Lượt quét cần một mục phạm vi đang hoạt động, không cần bằng chứng sở hữu.",

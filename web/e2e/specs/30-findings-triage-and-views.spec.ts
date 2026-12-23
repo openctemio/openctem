@@ -47,10 +47,10 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
   }) => {
     // The table measures its columns (column-sizing.ts), so the points where a
     // column drops follow the content, not fixed widths. What holds at every
-    // width: Severity drops first, then Signals and EPSS, then Due / SLA, and a
-    // narrower frame never shows a column a wider one dropped. Every optional
-    // column fits at 1600.
-    const optional = ['Severity', 'Signals and EPSS', 'Due / SLA']
+    // width: Why drops first, then Due / SLA, then Severity (Signals, which
+    // would go before them, is not a default column), and a narrower frame
+    // never shows a column a wider one dropped. Every default column fits at 1600.
+    const optional = ['Why', 'Due / SLA', 'Severity']
     let wider: string[] | null = null
     for (const width of [1600, 1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 900 })
@@ -153,7 +153,7 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 900 })
       // Every column turned on, so the table is wider than its frame.
-      await page.goto('/findings?columns=severity,asset,source,status,slaStatus,createdAt')
+      await page.goto('/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt')
       await expect(page.getByRole('columnheader', { name: 'Title' })).toBeVisible({
         timeout: 20_000,
       })
@@ -278,7 +278,7 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
   test('there is no page-level horizontal scroll at 1024, 1280 and 1440', async ({ page }) => {
     for (const width of [1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      await page.goto('/findings?columns=severity,asset,source,status,slaStatus,createdAt')
+      await page.goto('/findings?columns=severity,asset,signals,source,status,slaStatus,why,createdAt')
       await expect(page.getByTestId('findings-view-title')).toBeVisible({ timeout: 20_000 })
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth

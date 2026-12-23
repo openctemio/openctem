@@ -25,9 +25,14 @@ import (
 
 // RemediationCampaignHandler handles remediation campaign endpoints.
 type RemediationCampaignHandler struct {
-	service *exposure.RemediationCampaignService
-	logger  *logger.Logger
+	service     *exposure.RemediationCampaignService
+	memberNames MemberNamer // nil: an owner is listed by id only
+	logger      *logger.Logger
 }
+
+// SetMemberNamer wires the lookup that names a campaign's owner in the
+// Campaigns list (one tenant-scoped query per page).
+func (h *RemediationCampaignHandler) SetMemberNamer(n MemberNamer) { h.memberNames = n }
 
 // NewRemediationCampaignHandler creates a new handler.
 func NewRemediationCampaignHandler(svc *exposure.RemediationCampaignService, log *logger.Logger) *RemediationCampaignHandler {

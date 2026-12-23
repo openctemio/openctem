@@ -142,8 +142,8 @@ type ClientResolver interface {
 	ResolveByID(ctx context.Context, tenantID, integrationID shared.ID) (Client, error)
 }
 
-// MappingResolver loads a tenant's ticketing MappingConfig (status maps +
-// sync_enabled) from its integration config. Counterpart to ClientResolver,
+// MappingResolver loads a tenant's ticketing MappingConfig (status maps from its
+// integration config, and the connection's switches). Counterpart to ClientResolver,
 // used by outbound status sync to decide whether/where to push. Returning
 // ErrNoTicketingIntegration means the tenant has no Jira integration.
 type MappingResolver interface {
@@ -217,7 +217,7 @@ type SyncService struct {
 	// the tenant's integration credentials per request.
 	clientResolver ClientResolver
 
-	// mappingResolver loads the per-tenant status maps + sync_enabled flag for
+	// mappingResolver loads the per-tenant status maps and switches for
 	// outbound sync (SyncFindingStatus). nil → outbound sync is inert.
 	mappingResolver MappingResolver
 
@@ -477,7 +477,7 @@ func (s *SyncService) SyncFindingStatus(ctx context.Context, tenantID, findingID
 // CommentOnFinding adds a comment to the Jira issue linked to a finding (RFC-039:
 // a retest or a scan found the issue fixed, or saw it again). Outbound writes
 // are opt-in per integration, exactly like status sync: a no-op unless the
-// tenant's mapping has SyncEnabled, and when the finding has no linked issue.
+// connection's CheckResultComments switch is on, and when the finding has no linked issue.
 // The body is platform-written text around values a sensor controls (the
 // finding title, a retest reason, the tool name), so it is encoded here for
 // every caller: each paragraph is one line of escaped wiki markup with its
@@ -504,7 +504,10 @@ func (s *SyncService) CommentOnFinding(ctx context.Context, tenantID, findingID 
 		}
 		return err
 	}
-	if !mapping.SyncEnabled {
+	if mapping.SwitchesErr != nil {
+		return mapping.SwitchesErr
+	}
+	if !mapping.Switches.CheckResultComments {
 		return nil
 	}
 	// Gate the finding already read: a second read that failed would let
@@ -684,7 +687,7 @@ func firstJiraIssueKey(uris []string) string {
 
 // SyncFindingStatusToTicket pushes a finding's status to its linked Jira issue
 // (the outbound half of bidirectional sync — RFC-006 Phase 3). It is a no-op
-// unless the integration opted in (mapping.SyncEnabled) and the finding status
+// unless the connection's switches are on (mapping.Switches) and the finding status
 // maps to a target Jira status. Echo-safe: it only acts on the OpenCTEM-initiated
 // status-change path (the inbound webhook updates findings directly, bypassing
 // this), and additionally skips when the issue is already at the target.
@@ -695,20 +698,25 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 	if ok, err := s.statusPushAllowed(ctx, tenantID, findingID); !ok {
 		return err
 	}
+	if mapping.SwitchesErr != nil {
+		return mapping.SwitchesErr
+	}
+	if !mapping.Switches.TicketFollowsFinding {
+		return nil // off means off, with or without a field mapping
+	}
 	// Closed because its asset is out of scope: nothing was fixed, so the
 	// issue is commented, never moved to a done status.
 	if handled, err := s.commentOutOfScope(ctx, tenantID, findingID, mapping); handled {
 		return err
 	}
-	// A published mapping profile for the issue's project decides the move
-	// itself (its status map is the explicit opt-in for that destination).
+	// A published mapping profile for the issue's project decides the move.
 	if s.profiles != nil {
 		if handled, err := s.syncWithProfile(ctx, tenantID, findingID); handled {
 			return err
 		}
 	}
-	if !mapping.SyncEnabled {
-		return nil // outbound sync is opt-in per integration (default off)
+	if !mapping.Switches.TicketFollowsUnmapped {
+		return nil
 	}
 
 	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
@@ -782,7 +790,7 @@ func outOfScopeComment() string {
 // commentOutOfScope handles the push of a finding closed as out of scope
 // (resolved, closure reason out_of_scope): a comment on its linked issue,
 // with no transition, so a Jira board never shows such a finding as done.
-// Outbound writes stay opt-in (mapping.SyncEnabled), like every comment.
+// It is a comment about a check, so it needs that switch as well.
 // handled is false for any other finding, which takes the usual path.
 func (s *SyncService) commentOutOfScope(ctx context.Context, tenantID, findingID shared.ID, mapping MappingConfig) (bool, error) {
 	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
@@ -793,7 +801,7 @@ func (s *SyncService) commentOutOfScope(ctx context.Context, tenantID, findingID
 		finding.ClosureReason() != vulnerability.ClosureReasonOutOfScope {
 		return false, nil
 	}
-	if !mapping.SyncEnabled {
+	if !mapping.Switches.CheckResultComments {
 		return true, nil
 	}
 	integrationID, issueKey, err := s.findingIssue(ctx, tenantID, finding)

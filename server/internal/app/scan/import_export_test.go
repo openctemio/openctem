@@ -679,11 +679,11 @@ func TestExportImport_JSONRoundTrip(t *testing.T) {
 // The selection mode is read from sensor_preference only; the pre-rename key
 // is no longer read.
 func TestDecodeScanConfigExport_SensorPreference(t *testing.T) {
-	cur, err := decodeScanConfigExport([]byte(`{"name":"n","scan_type":"single","sensor_preference":"platform","agent_preference":"tenant"}`))
+	cur, err := DecodeScanConfig([]byte(`{"name":"n","scan_type":"single","sensor_preference":"platform","agent_preference":"tenant"}`))
 	require.NoError(t, err)
 	assert.Equal(t, "platform", cur.SensorPreference)
 
-	old, err := decodeScanConfigExport([]byte(`{"name":"n","scan_type":"single","agent_preference":"tenant"}`))
+	old, err := DecodeScanConfig([]byte(`{"name":"n","scan_type":"single","agent_preference":"tenant"}`))
 	require.NoError(t, err)
 	assert.Empty(t, old.SensorPreference)
 }

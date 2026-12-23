@@ -88,7 +88,7 @@ func (s *Service) scanPlacement(ctx context.Context, sc *scan.Scan, tools ...str
 	if len(tools) == 0 && sc.ScannerName != "" {
 		tools = []string{sc.ScannerName}
 	}
-	return s.placementFor(ctx, sc.TenantID, sc.SensorPreference, sc.RunOnTenantRunner, sc.HasAssetGroup(), tools...)
+	return s.placementFor(ctx, sc.TenantID, sc.SensorPreference, sc.RunOnTenantRunner, sc.TargetsInventory(), tools...)
 }
 
 // withScanPlacement adds the scan's predicted placement to ctx unless a

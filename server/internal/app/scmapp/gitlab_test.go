@@ -187,3 +187,7 @@ func TestConnectGitLabUnderRelativeURLRoot(t *testing.T) {
 		}
 	}
 }
+
+func (f *fakeGitLab) MergeRequestsForCommit(context.Context, string, string) ([]gitlabapi.MergeRequest, error) {
+	return nil, nil
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -114,6 +115,7 @@ func (a clientAdapter) TestConnection(ctx context.Context) error {
 type IntegrationClientResolver struct {
 	integrationRepo integration.Repository
 	decrypt         func(string) (string, error)
+	switches        ticketsync.Repository
 	logger          *logger.Logger
 	// coverage tells the issue type check which destinations have a
 	// published mapping profile.
@@ -225,7 +227,21 @@ func (r *IntegrationClientResolver) ResolveMappingByID(ctx context.Context, tena
 	if err != nil {
 		return appjira.MappingConfig{}, err
 	}
-	return mappingOf(intg), nil
+	return r.withSwitches(ctx, intg), nil
+}
+
+// SetSwitches wires the store of the connections' switches (nil: every
+// switch is off).
+func (r *IntegrationClientResolver) SetSwitches(repo ticketsync.Repository) { r.switches = repo }
+
+// withSwitches is an integration's mapping with its switches. A failed read
+// is carried on the mapping: only the writes that depend on a switch stop.
+func (r *IntegrationClientResolver) withSwitches(ctx context.Context, intg *integration.Integration) appjira.MappingConfig {
+	m := mappingOf(intg)
+	if r.switches != nil {
+		m.Switches, m.SwitchesErr = r.switches.Get(ctx, intg.TenantID(), intg.ID())
+	}
+	return m
 }
 
 // mappingOf is an integration's mapping with its site URL.
@@ -255,7 +271,7 @@ func (r *IntegrationClientResolver) ResolveMapping(ctx context.Context, tenantID
 	if err != nil {
 		return appjira.MappingConfig{}, err
 	}
-	return mappingOf(intg), nil
+	return r.withSwitches(ctx, intg), nil
 }
 
 // TestTicketingConnection checks that a ticketing integration's own stored

@@ -8,6 +8,7 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import { mutate } from '@/lib/swr-mutate'
 import { get, post, put, del } from '@/lib/api/client'
+import { readAllPages } from '@/lib/read-all-pages'
 import { useTenant } from '@/context/tenant-provider'
 import type {
   CatalogView,
@@ -54,6 +55,21 @@ export function useMappingProfiles(page = 1, perPage = 50) {
   const { currentTenant } = useTenant()
   const key = currentTenant ? `${BASE}?page=${page}&per_page=${perPage}` : null
   return useSWR<ProfileList>(key, (u: string) => get<ProfileList>(u), quiet)
+}
+
+/** Every mapping profile of the organization, all pages read. */
+export function useAllMappingProfiles() {
+  const { currentTenant } = useTenant()
+  const key = currentTenant ? `${BASE}?page=all` : null
+  return useSWR<MappingProfile[]>(
+    key,
+    () =>
+      readAllPages(async (page, perPage) => {
+        const res = await get<ProfileList>(`${BASE}?page=${page}&per_page=${perPage}`)
+        return { data: res.data ?? [], total: res.total ?? 0 }
+      }),
+    quiet
+  )
 }
 
 export function useMappingProfile(id: string | undefined) {

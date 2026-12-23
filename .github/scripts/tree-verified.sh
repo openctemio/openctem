@@ -15,6 +15,10 @@
 #       - has a tree equal to the tree of the commit under test, and
 #       - every check in TREE_CHECKS has a github-actions check run on it, every
 #         latest run of that name completed as success, skipped or neutral, and
+#       - every check in TREE_RAN really ran there: its latest run concluded
+#         success (skipped is not enough). A workflow names the jobs a pull
+#         request does not run (or only reports as a stub), so they run in the
+#         queue although the rest of the result is reused, and
 #       - every `openctem-tested-tree` record on its github-actions check runs
 #         names that same tree (at least one record exists).
 #     Identical tree means identical code, so the checks passed for the same
@@ -50,13 +54,14 @@
 #
 # Env: EVENT (github.event_name), SHA (github.sha), HEAD_REF (merge_group.head_ref),
 #   REPO, GH_TOKEN (checks: read, pull-requests: read), TREE_EVENTS (default
-#   "merge_group push"), TREE_CHECKS (comma separated), TREE_WINDOW (default 30),
+#   "merge_group push"), TREE_CHECKS and TREE_RAN (comma separated), TREE_WINDOW (default 30),
 #   MG_BASE, TREE_AREA, TREE_PATHS (space separated), TREE_FULL (default true).
 #   Outputs (GITHUB_OUTPUT when set): verified, note.
 set -uo pipefail
 
 req_default="API CI OK,Web CI OK,CodeQL OK,E2E OK,All-in-one OK,Secret Scanning,Workflow Lint"
 required="${TREE_CHECKS:-$req_default}"
+ran="${TREE_RAN:-}"
 events="${TREE_EVENTS:-merge_group push}"
 window="${TREE_WINDOW:-30}"
 event="${EVENT:-}" sha="${SHA:-}" repo="${REPO:-${GITHUB_REPOSITORY:-}}"
@@ -111,13 +116,15 @@ check() {
   local c=$1 rj
   rj="$(runs "$c" | jq -s '.' 2>/dev/null)" || return 1
   [ -n "$rj" ] || return 1
-  jq -e --arg req "$required" '
+  jq -e --arg req "$required" --arg ran "$ran" '
       . as $runs
       | ($req | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $names
       | all($names[]; . as $n
           | [ $runs[] | select(.name == $n) ] as $r
           | ($r | length) > 0
             and all($r[]; .status == "completed" and (.conclusion | IN("success", "skipped", "neutral"))))
+      and all(($ran | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")))[]; . as $n
+          | [ $runs[] | select(.name == $n) ] | length > 0 and all(.[]; .status == "completed" and .conclusion == "success"))
     ' <<<"$rj" >/dev/null 2>&1 || return 1
   # Every record on this commit's runs must name our tree; at least one must exist.
   local id seen=0 msg

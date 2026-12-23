@@ -3,11 +3,13 @@
 //
 // A tag is governing when an enabled team access rule (tag match), scan
 // approval rule, scan window, or assignment rule names it, or when the rule
-// of an asset group that a team scope rule or a scan uses reads it. Changing
+// of an asset group that a team scope rule or a scan uses reads it, or the
+// rule by which a scan chooses its targets. Changing
 // such a tag changes who sees an asset, what a scan targets, whether a scan
 // needs approval, when it may run, or who receives its findings. A person with `assets:write` alone must
 // not be able to do that, and an import (sensor, connector, CSV) must never
-// set one. A governing `key:value` tag governs its whole key: setting
+// set one, except a tag that only the rules of scans include
+// (ScanSelectionSource). A governing `key:value` tag governs its whole key: setting
 // `env:staging` is as much a change as removing `env:prod`.
 package taggov
 
@@ -20,6 +22,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/scanwindow"
@@ -47,12 +50,30 @@ const (
 	RuleScanWindow     = "scan window"
 	RuleAssignmentRule = "assignment rule"
 	RuleAssetGroup     = "asset group rule"
+	RuleScanSelection  = "scan target rule"
+)
+
+// ImportUse is what an import may do with a tag a rule reads.
+type ImportUse uint8
+
+const (
+	// ImportClosed: an import sets neither the tag nor another value of its
+	// key. The zero value, so a source that says nothing stays closed.
+	ImportClosed ImportUse = iota
+	// ImportClosedTag: an import does not set this tag; other values of its
+	// key are not affected.
+	ImportClosedTag
+	// ImportOpen: an import may set it.
+	ImportOpen
 )
 
 // Ref is one tag a rule reads.
 type Ref struct {
 	Tag string
 	Req Requirement
+	// Import is what an import may do with the tag. The strictest use of a
+	// tag wins.
+	Import ImportUse
 }
 
 // Source lists the tags one kind of rule reads in a tenant.
@@ -64,19 +85,27 @@ type Source interface {
 type Set struct {
 	exact map[string][]Requirement
 	keys  map[string][]Requirement
+	// noImport and noImportKeys are the tags and the keys closed to imports.
+	noImport, noImportKeys map[string]bool
 }
 
 // NewSet builds a set from refs.
 func NewSet(refs []Ref) Set {
-	s := Set{exact: map[string][]Requirement{}, keys: map[string][]Requirement{}}
+	s := Set{exact: map[string][]Requirement{}, keys: map[string][]Requirement{}, noImport: map[string]bool{}, noImportKeys: map[string]bool{}}
 	for _, r := range refs {
 		t := strings.ToLower(strings.TrimSpace(r.Tag))
 		if t == "" {
 			continue
 		}
 		s.exact[t] = appendReq(s.exact[t], r.Req)
+		if r.Import != ImportOpen {
+			s.noImport[t] = true
+		}
 		if k, _, ok := strings.Cut(t, ":"); ok && k != "" {
 			s.keys[k] = appendReq(s.keys[k], r.Req)
+			if r.Import == ImportClosed {
+				s.noImportKeys[k] = true
+			}
 		}
 	}
 	return s
@@ -105,6 +134,13 @@ func (s Set) Requirements(t string) []Requirement {
 
 // Protected reports whether t is governing.
 func (s Set) Protected(t string) bool { return len(s.Requirements(t)) > 0 }
+
+// ClosedToImports reports whether an import must not set t.
+func (s Set) ClosedToImports(t string) bool {
+	t = strings.ToLower(strings.TrimSpace(t))
+	k, _, ok := strings.Cut(t, ":")
+	return s.noImport[t] || (ok && s.noImportKeys[k])
+}
 
 // Change is one governing tag that a request adds or removes.
 type Change struct {
@@ -219,11 +255,11 @@ func (g *Governor) Invalidate(tenantID shared.ID) {
 }
 
 // ImportAllow returns the allow function for tag.FilterImport: it refuses
-// the tags of set. On an error getting the set it refuses every tag that has
+// the tags of set that are closed to imports. On an error getting the set it refuses every tag that has
 // a key or could be one (fail closed).
 func ImportAllow(set Set, err error) func(string) (tag.Reason, bool) {
 	return func(t string) (tag.Reason, bool) {
-		if err != nil || set.Protected(t) {
+		if err != nil || set.ClosedToImports(t) {
 			return tag.ReasonProtected, false
 		}
 		return "", true
@@ -368,6 +404,38 @@ func AssetGroupRuleSource(r GroupRules) Source {
 				if u.TeamUse {
 					out = append(out, Ref{Tag: t, Req: Requirement{Rule: RuleAccessScope, Permission: permission.GroupsWrite.String()}})
 				}
+			}
+		}
+		return out, nil
+	})
+}
+
+// ScanSelections lists the rules by which the organization's scans choose
+// their targets (*postgres.ScanRepository).
+type ScanSelections interface {
+	ListSelections(ctx context.Context, tenantID shared.ID) ([]*assetselection.Selection, error)
+}
+
+// ScanSelectionSource lists the tags read by the rules of scans that are not
+// archived: a person who changes one changes what a scan sends, so they need
+// to be able to edit scans. An import may still set a tag a rule includes
+// (that is how new assets reach the scan; the target gate decides about each)
+// and never one a rule excludes: that would take an asset out of the scan.
+func ScanSelectionSource(r ScanSelections) Source {
+	return FuncSource(func(ctx context.Context, tid shared.ID) ([]Ref, error) {
+		rules, err := r.ListSelections(ctx, tid)
+		if err != nil {
+			return nil, err
+		}
+		req := Requirement{Rule: RuleScanSelection, Permission: permission.ScansWrite.String()}
+		var out []Ref
+		for _, sel := range rules {
+			tags := sel.TagsRead()
+			for _, t := range tags.Includes {
+				out = append(out, Ref{Tag: t, Req: req, Import: ImportOpen})
+			}
+			for _, t := range tags.Excludes {
+				out = append(out, Ref{Tag: t, Req: req, Import: ImportClosedTag})
 			}
 		}
 		return out, nil
