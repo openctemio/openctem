@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 )
 
 // Which failure a passed compliance check closes (docs/architecture/
@@ -98,6 +99,34 @@ func TestCompliancePass_NoRecordedResultClosesNothing_DB(t *testing.T) {
 	}
 	if got := ih.complianceStatus(t); got != "new" {
 		t.Fatalf("the failure is %s, want new", got)
+	}
+}
+
+// A failure stored before results were recorded closes when its benchmark
+// passes: the pass is recorded with the same upload.
+func TestCompliancePass_FailureFromBeforeTheRecording_DB(t *testing.T) {
+	const osB, dbB = "Example Linux Benchmark", "Example Database Benchmark"
+	for name, c := range map[string]struct {
+		later []passCheck
+		want  string
+	}{
+		"its benchmark passes":                    {[]passCheck{{osB, "PASSED"}}, "resolved"},
+		"another benchmark passes":                {[]passCheck{{dbB, "PASSED"}}, "new"},
+		"another benchmark fails, its own passes": {[]passCheck{{dbB, "FAILED"}, {osB, "PASSED"}}, "new"},
+		"another benchmark passes, then its own":  {[]passCheck{{dbB, "PASSED"}, {osB, "PASSED"}}, "resolved"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ih := newImportHarness(t, ingest.SourceResolveDryRun)
+			ih.ingest.SetComplianceCheckRecorder(nil)
+			ih.nsUpload(t, "", true, passFile(nsT1, passCheck{osB, "FAILED"}))
+			ih.ingest.SetComplianceCheckRecorder(postgres.NewComplianceCheckRepository(&postgres.DB{DB: ih.db}))
+			for i, ck := range c.later {
+				ih.nsUpload(t, "", true, passFile(nsT1.Add(time.Duration(i+1)*time.Hour), ck))
+			}
+			if got := ih.complianceStatus(t); got != c.want {
+				t.Fatalf("the failure is %s, want %s", got, c.want)
+			}
+		})
 	}
 }
 
