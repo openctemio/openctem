@@ -62,6 +62,10 @@ way: the run ends, the names that are left stay due, and what was found before s
 domain without an answer in time goes to the end of the line; two in a row end the run. An undecided
 check counts as no failure of the asset, so no alert or pause follows from it.
 
+**Look-alike domains** follow the same rule. A candidate whose answers are incomplete, or whose name server
+question fails, keeps its last known answer and is checked again. When only the question for its addresses
+or its mail servers fails, the last known answer to that question stays and the rest is saved.
+
 **Through a platform sensor (built, not used yet).** `ThroughSensor` collects the same answers with a
 lookup job (`check.dns_posture@1`, the mechanism of
 [certificate lookups](certificate-transparency-monitoring.md)):
