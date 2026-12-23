@@ -180,9 +180,10 @@ jobs:
         run: |
           bash ../.github/scripts/go-shard-run.sh "$SHARD" 3 pg-test.json -timeout 40m
 
-      - name: No DB-backed test was skipped
+      - name: No test was skipped
         if: ${{ !cancelled() && steps.suite.outcome != 'skipped' }}
-        run: bash ../.github/scripts/check-db-test-skips.sh pg-test.json
+        working-directory: .
+        run: python3 .github/scripts/check_test_skips.py server/pg-test.json
 
       - name: PostgreSQL log tail (on failure)
         if: ${{ failure() }}

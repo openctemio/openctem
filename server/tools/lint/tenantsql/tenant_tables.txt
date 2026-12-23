@@ -121,6 +121,8 @@ compliance_check_states
 compliance_finding_mappings
 compliance_frameworks
 compliance_posture
+connector_scope_objects
+connector_scope_parts
 content_catalog_settings
 content_install_requests
 content_installs

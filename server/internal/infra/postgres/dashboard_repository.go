@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/sqlday"
 )
 
 // DashboardRepository implements app.DashboardStatsRepository using PostgreSQL.
@@ -329,8 +330,8 @@ func (r *DashboardRepository) GetFindingTrend(ctx context.Context, tenantID shar
 	rows, err := r.db.QueryContext(ctx, `
 		WITH months AS (
 			SELECT generate_series(
-				date_trunc('month', NOW()) - ($2::int - 1) * interval '1 month',
-				date_trunc('month', NOW()),
+				date_trunc('month', `+sqlday.Now+`) - ($2::int - 1) * interval '1 month',
+				date_trunc('month', `+sqlday.Now+`),
 				interval '1 month'
 			) AS month_start
 		),
@@ -339,7 +340,7 @@ func (r *DashboardRepository) GetFindingTrend(ctx context.Context, tenantID shar
 		-- ~195ms -> ~115ms on a 200k-finding tenant, identical rows.
 		agg AS (
 			SELECT
-				date_trunc('month', f.created_at) AS month_start,
+				date_trunc('month', `+sqlday.Clock("f.created_at")+`) AS month_start,
 				COUNT(*) FILTER (WHERE f.severity = 'critical') AS critical,
 				COUNT(*) FILTER (WHERE f.severity = 'high') AS high,
 				COUNT(*) FILTER (WHERE f.severity = 'medium') AS medium,
@@ -347,8 +348,8 @@ func (r *DashboardRepository) GetFindingTrend(ctx context.Context, tenantID shar
 				COUNT(*) FILTER (WHERE f.severity IN ('info', 'none')) AS info
 			FROM findings f
 			WHERE f.tenant_id = $1
-				AND f.created_at >= date_trunc('month', NOW()) - ($2::int - 1) * interval '1 month'
-				AND f.created_at < date_trunc('month', NOW()) + interval '1 month'
+				AND f.created_at >= `+sqlday.Start("date_trunc('month', "+sqlday.Now+") - ($2::int - 1) * interval '1 month'")+`
+				AND f.created_at < `+sqlday.Start("date_trunc('month', "+sqlday.Now+") + interval '1 month'")+`
 				AND f.status NOT IN ('draft', 'in_review')
 				AND NOT f.branch_only`+findingExcl(ctx, "f.asset_id")+`
 				AND `+inScope+`
@@ -464,29 +465,29 @@ func (r *DashboardRepository) GetRiskVelocity(ctx context.Context, tenantID shar
 	rowFilter := `f.tenant_id = $1 AND NOT f.branch_only` + findingExcl(ctx, "f.asset_id") + publishedExcl("f") + ` AND ` + inScope("f.asset_id")
 	query := `WITH weeks AS (
 		SELECT generate_series(
-			date_trunc('week', NOW() - ($2::int || ' weeks')::interval),
-			date_trunc('week', NOW()),
+			date_trunc('week', ` + sqlday.Now + ` - ($2::int || ' weeks')::interval),
+			date_trunc('week', ` + sqlday.Now + `),
 			'1 week'::interval
 		) AS week_start
 	),
 	bounds AS (
-		SELECT date_trunc('week', NOW() - ($2::int || ' weeks')::interval) AS lo,
-			date_trunc('week', NOW()) + '1 week'::interval AS hi
+		SELECT ` + sqlday.Start("date_trunc('week', "+sqlday.Now+" - ($2::int || ' weeks')::interval)") + ` AS lo,
+			` + sqlday.Start("date_trunc('week', "+sqlday.Now+") + '1 week'::interval") + ` AS hi
 	),
 	created AS (
-		SELECT date_trunc('week', f.created_at) AS wk, COUNT(*) AS n
+		SELECT date_trunc('week', ` + sqlday.Clock("f.created_at") + `) AS wk, COUNT(*) AS n
 		FROM findings f, bounds b
 		WHERE ` + rowFilter + ` AND f.created_at >= b.lo AND f.created_at < b.hi
 		GROUP BY 1
 	),
 	resolved AS (
-		SELECT date_trunc('week', f.resolved_at) AS wk, COUNT(*) AS n
+		SELECT date_trunc('week', ` + sqlday.Clock("f.resolved_at") + `) AS wk, COUNT(*) AS n
 		FROM findings f, bounds b
 		WHERE ` + rowFilter + ` AND f.resolved_at >= b.lo AND f.resolved_at < b.hi
 			AND ` + vulnerability.RemediatedSQL("f") + `
 		GROUP BY 1
 	)
-	SELECT w.week_start, COALESCE(c.n, 0), COALESCE(r.n, 0)
+	SELECT ` + sqlday.Start("w.week_start") + `, COALESCE(c.n, 0), COALESCE(r.n, 0)
 	FROM weeks w
 	LEFT JOIN created c ON c.wk = w.week_start
 	LEFT JOIN resolved r ON r.wk = w.week_start
@@ -565,7 +566,7 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 		SELECT snapshot_date, risk_score_avg, findings_open, sla_compliance_pct,
 			p0_open, p1_open, p2_open, p3_open, risk_version, priority_version
 		FROM risk_snapshots
-		WHERE tenant_id = $1 AND snapshot_date >= CURRENT_DATE - MAKE_INTERVAL(days => $2)
+		WHERE tenant_id = $1 AND snapshot_date >= ` + sqlday.Today + ` - $2::int
 		ORDER BY snapshot_date ASC
 	`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String(), days)
@@ -614,7 +615,7 @@ func (r *DashboardRepository) scoringChangesSince(ctx context.Context, tenantID 
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT created_at, kind, source, summary FROM scoring_changes
 		WHERE (tenant_id = $1 OR tenant_id IS NULL)
-		  AND created_at >= CURRENT_DATE - MAKE_INTERVAL(days => $2)
+		  AND created_at >= `+sqlday.Start(sqlday.Today+" - $2::int")+`
 		ORDER BY created_at, id`, tenantID.String(), days)
 	if err != nil {
 		return nil, fmt.Errorf("scoring changes: %w", err)
@@ -786,7 +787,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			SELECT risk_score_avg AS prev_score
 			FROM risk_snapshots
 			WHERE tenant_id = $1` + prevRisk + `
-				AND snapshot_date >= (CURRENT_DATE - ($2::int || ' days')::interval)::date
+				AND snapshot_date >= ` + sqlday.Today + ` - $2::int
 			ORDER BY snapshot_date ASC
 			LIMIT 1
 		),

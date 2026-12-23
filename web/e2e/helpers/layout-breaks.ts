@@ -393,6 +393,7 @@ function easmChanges(scen: Scenario) {
     'exposure_new',
     'port_opened',
     'host_added',
+    'domain_expiring',
     'cert_expiring',
     'cert_changed',
     'dns_changed',

@@ -63,7 +63,9 @@ func normalizeDiscoverySource(s string) string {
 // Supported input formats: CTIS (native), SARIF (via SDK converter), Recon (via SDK converter).
 type Service struct {
 	// vaStore: network scanner evidence (va_evidence.go).
-	vaStore            VAEvidenceStore
+	vaStore VAEvidenceStore
+	// scopeStage: the configured scope of connectors (source_scope.go).
+	scopeStage         SourceScopeStage
 	assetProcessor     *AssetProcessor
 	findingProcessor   *FindingProcessor
 	componentProcessor *ComponentProcessor
@@ -788,6 +790,8 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// Step 2b: info matches of template scanners become exposures, not
 	// findings (info_matches.go).
 	s.routeInfoMatches(ctx, tenantID, report, assetMap, output, binding, factsMap, scope)
+
+	s.stageSourceScope(ctx, tenantID, report, scope)
 
 	// The host checks of a network scanner, whether or not the report also
 	// lists findings (va_evidence.go).

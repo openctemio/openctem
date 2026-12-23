@@ -6,13 +6,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/webevidence"
 )
 
 // Web evidence storage against the real schema. Requires DATABASE_URL.
 func TestAssetWebEvidenceRepository(t *testing.T) {
-	sqlDB := openSensorDB(t)
+	// A database of its own: taking orphans, expiring screenshots and deleting
+	// old captures work on every organization's rows, so in the shared database
+	// this test would count, and delete, what other tests left or are using.
+	sqlDB := testdb.PrivateDatabase(t, "web_evidence", "../../../migrations")
 	ctx := context.Background()
 	db := &DB{DB: sqlDB}
 	repo := NewAssetWebEvidenceRepository(db)

@@ -180,24 +180,69 @@ test('mode none gives an empty matrix', () => {
   assert.deepEqual(r.matrix.include, [])
 })
 
-test('shards: count follows total duration, clamped to 1..7', () => {
+test('shards: count follows total duration, clamped to 1..14', () => {
   const fs = Array.from({ length: 10 }, (_, i) => `f${i}`)
   const t = (s) => Object.fromEntries(fs.map((f) => [f, s]))
   assert.equal(shard(fs, t(10)).length, 1) // 100 s
-  assert.equal(shard(fs, t(120)).length, 2) // 1200 s / 600 s
-  assert.equal(shard(fs, t(600)).length, 7) // clamped
+  assert.equal(shard(fs, t(90)).length, 2) // 900 s / 480 s
+  assert.equal(shard(fs, t(900)).length, 14) // clamped
   assert.equal(shard([], {}).length, 0)
 })
 
-test('shards: the full suite leaves a shard well inside its 25 minute job timeout', () => {
-  // The recorded durations of the full suite (about 5300 s) plus a stack start
-  // of a few minutes and a retry or two must not reach the timeout.
-  // The shard job has 25 minutes, of which the stack start takes about 3: a
-  // shard must hold well under 17 minutes of tests, not nearly all of them.
+test('shards: a full suite takes about 10 minutes per shard, stack start included', () => {
+  // About 5300 s of tests. A shard also starts a stack, seeds it and installs
+  // (about 2 minutes), so it may hold about 8 minutes of tests.
   const specs = Array.from({ length: 127 }, (_, i) => `s${i}`)
   const bins = shard(specs, Object.fromEntries(specs.map((f) => [f, 5300 / 127])))
-  assert.equal(bins.length, 7)
-  assert.ok(Math.max(...bins.map((b) => b.seconds)) <= 14 * 60)
+  assert.equal(bins.length, 12)
+  assert.ok(Math.max(...bins.map((b) => b.seconds)) <= 8 * 60)
+})
+
+test('shards: a spec recorded with no time costs nothing', () => {
+  // Every test of it is skipped on CI. Costing it as the heaviest spec added
+  // 21 minutes of work that did not exist for each such spec.
+  const bins = shard(['a', 'b', 'skipped'], { a: 300, b: 200, skipped: 0 }, { targetSeconds: 480 })
+  assert.equal(bins.length, 2)
+  assert.equal(
+    bins.reduce((n, b) => n + b.seconds, 0),
+    500
+  )
+})
+
+test('timings of a whole run name the specs that ran no test', () => {
+  const report = {
+    suites: [
+      {
+        file: 'specs/a.spec.ts',
+        specs: [{ file: 'specs/a.spec.ts', tests: [{ results: [{ duration: 1500 }] }] }],
+      },
+    ],
+  }
+  assert.deepEqual(timingsFromReport(report, ['e2e/specs/a.spec.ts', 'e2e/specs/none.spec.ts']), {
+    'e2e/specs/a.spec.ts': 1.5,
+    'e2e/specs/none.spec.ts': 0,
+  })
+})
+
+test('a spec that defines no test on CI never gets a shard of its own', async () => {
+  // Playwright fails a run that finds no test ("No tests found").
+  const { loadEstimates, listSpecs } = await import('./select.mjs')
+  const none = 'e2e/specs/75e-layout-matrix.spec.ts'
+  const all = listSpecs()
+  const recorded = Object.fromEntries(
+    all.map((s) => [s.file, 40]).filter(([f]) => f !== none && !(f in loadEstimates()))
+  )
+  recorded['e2e/specs/58-sign-in-journeys.spec.ts'] = 1247 // the heaviest: an unknown spec costs this
+  const r = plan(['server/x.go'], map, all, { ...loadEstimates(), ...recorded }, { event: 'push' })
+  const job = r.matrix.include.find((j) => j.files.split(' ').includes(none))
+  assert.ok(job.files.split(' ').length > 1, `${none} is alone in ${job.name}`)
+})
+
+test('no spec holds more than one shard of tests', async () => {
+  // A longer spec cannot be shared: split it (docs/development/ci-cd.md).
+  const { loadEstimates } = await import('./select.mjs')
+  for (const [f, s] of Object.entries(loadEstimates()))
+    assert.ok(s <= 480, `${f} takes ${s} s: split it by its routes`)
 })
 
 test('shards: longest first keeps the heaviest shard near the mean', () => {

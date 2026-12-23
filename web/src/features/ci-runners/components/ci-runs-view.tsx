@@ -8,13 +8,13 @@
  * verified token. Shown on the CI/CD integration page, under Runs.
  */
 
+import { runRef } from '../lib/run-ref'
+import { RunRefLabel } from './run-ref-label'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import Link from '@/components/link'
 import {
   ExternalLink,
-  GitBranch,
-  GitPullRequest,
   FolderGit2,
   Plug,
   ShieldAlert,
@@ -136,16 +136,8 @@ export function RunAttempt({ attempt }: { attempt?: { attempt: number; of: numbe
 function RefCell({ run, attempt }: { run: CIRun; attempt?: { attempt: number; of: number } }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <span className="flex items-center gap-1 truncate text-sm">
-        {run.pull_request ? (
-          <GitPullRequest className="size-3.5 shrink-0" aria-hidden />
-        ) : (
-          <GitBranch className="size-3.5 shrink-0" aria-hidden />
-        )}
-        <span className="truncate" title={run.branch || run.ref}>
-          {run.branch || run.ref}
-        </span>
-        {run.pull_request && <span className="text-muted-foreground">#{run.pull_request}</span>}
+      <span className="truncate text-sm">
+        <RunRefLabel value={runRef(run)} pullRequest={run.pull_request} />
       </span>
       <span className="font-mono text-xs text-muted-foreground">
         {shortSHA(run.commit_sha)}
@@ -569,7 +561,8 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
             {run
               ? t('scans.ci.refAtCommit', '{ref} at {commit}', {
                   ref:
-                    (run.branch || run.ref || '') +
+                    (runRef(run).kind === 'tag' ? `${t('scans.ci.tag', 'Tag')} ` : '') +
+                    runRef(run).name +
                     (run.pull_request ? ` #${run.pull_request}` : ''),
                   commit: shortSHA(run.commit_sha),
                 })

@@ -210,6 +210,35 @@ Migration `002916_dashboard_fact_tables`; see [dashboards.md](dashboards.md#fact
     next 24 monthly partitions of `dash_asset_day`, drops those ending before `dash_history_start()`; not executable
     by `PUBLIC`.
 
+## Statistics during an import
+
+The first large import on a new installation used to get slower with every batch. While `findings` is small, two
+indexes look equally cheap for the foreign key check of a stored row (`id = $1 AND tenant_id = $2`): the one on
+`(id, tenant_id)` and one that starts with `tenant_id`. With the second, every stored finding reads all findings of the
+organization, and each connection keeps its plan while the table grows. Autovacuum brings new statistics, but looks
+only once a minute.
+
+`refresh_growing_table_stats()` (migration of the same name) runs `ANALYZE` on `findings` when it has grown fourfold
+since its last statistics and is between 256 KB and 32 MB, about 500 to 60,000 findings. New statistics make every
+connection plan again. `FindingRepository.CreateBatchWithResult` calls it once per 250 stored findings, in a
+transaction of its own with a statement limit of 3 s. One import at a time refreshes; another skips it, and so does one
+that would wait more than 200 ms for the table. A failure is logged and never fails the import.
+
+It is `SECURITY DEFINER` without input and with a fixed list of tables, because the API's role does not own them
+([database-roles.md](../deployment/database-roles.md)). Add a table to the list only after measuring that its imports
+slow down the same way. `TestFirstImportReadsTheSamePerBatch_DB` counts the index entries read per batch.
+
+| First import on an empty installation, 500 findings a batch | Before | After |
+|---|---|---|
+| 20,000 findings, one worker, 3 rounds | 32.9, 25.3, 52.0 s | 25.1, 22.1, 27.4 s |
+| 20,000 findings, four workers, 3 rounds | 11.8, 12.1, 45.0 s | 7.4, 7.3, 8.5 s |
+| 100,000 findings, one worker | 158.8 s | 134.8 s |
+| 100,000 findings, four workers | 59.4 s | 41.8 s |
+
+Measured in turns on a busy shared machine. The time before the change varies a lot, probably with how soon autovacuum
+wakes after the import starts. With four workers the gain is larger than the check above explains; the second cause is
+not identified.
+
 ## Campaign conversion functions
 
 Migration `remediation_campaigns_hold_tasks` (docs/architecture/remediation-campaigns.md, "Conversion"):
