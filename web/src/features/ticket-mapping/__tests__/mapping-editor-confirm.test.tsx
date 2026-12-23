@@ -162,5 +162,13 @@ describe('MappingEditor confirmations', () => {
     await user.type(within(dialog).getByRole('textbox'), 'Security tasks')
     await user.click(confirm)
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('mp1'))
+    // The list moved into Ticketing, so that is where a deleted mapping lands.
+    await waitFor(() => expect(api.push).toHaveBeenCalledWith('/settings/integrations/ticketing'))
+  })
+
+  it('the back link says Ticketing and goes there', async () => {
+    render(<MappingEditor id="mp1" />)
+    const back = await screen.findByRole('link', { name: 'Ticketing' })
+    expect(back.getAttribute('href')).toBe('/settings/integrations/ticketing')
   })
 })

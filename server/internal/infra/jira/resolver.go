@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -114,6 +115,7 @@ func (a clientAdapter) TestConnection(ctx context.Context) error {
 type IntegrationClientResolver struct {
 	integrationRepo integration.Repository
 	decrypt         func(string) (string, error)
+	switches        ticketsync.Repository
 	logger          *logger.Logger
 	// coverage tells the issue type check which destinations have a
 	// published mapping profile.
@@ -156,8 +158,12 @@ func (r *IntegrationClientResolver) pick(ctx context.Context, tenantID shared.ID
 	if err != nil {
 		return nil, nil, fmt.Errorf("list jira integrations: %w", err)
 	}
+	var waiting *appjira.ConnectionWaitingError
 	for _, intg := range integrations {
 		if intg.Status() != integration.StatusConnected {
+			if waiting == nil && intg.AwaitsAnswer() {
+				waiting = &appjira.ConnectionWaitingError{IntegrationID: intg.ID()}
+			}
 			continue
 		}
 		client, err := r.buildClient(intg)
@@ -172,6 +178,9 @@ func (r *IntegrationClientResolver) pick(ctx context.Context, tenantID shared.ID
 			continue
 		}
 		return intg, client, nil
+	}
+	if waiting != nil {
+		return nil, nil, waiting
 	}
 	return nil, nil, appjira.ErrNoTicketingIntegration
 }
@@ -202,6 +211,9 @@ func (r *IntegrationClientResolver) ResolveByID(ctx context.Context, tenantID, i
 	if err != nil {
 		return nil, err
 	}
+	if intg.AwaitsAnswer() {
+		return nil, &appjira.ConnectionWaitingError{IntegrationID: intg.ID()}
+	}
 	if intg.Status() != integration.StatusConnected {
 		return nil, appjira.ErrNoTicketingIntegration
 	}
@@ -215,7 +227,21 @@ func (r *IntegrationClientResolver) ResolveMappingByID(ctx context.Context, tena
 	if err != nil {
 		return appjira.MappingConfig{}, err
 	}
-	return mappingOf(intg), nil
+	return r.withSwitches(ctx, intg), nil
+}
+
+// SetSwitches wires the store of the connections' switches (nil: every
+// switch is off).
+func (r *IntegrationClientResolver) SetSwitches(repo ticketsync.Repository) { r.switches = repo }
+
+// withSwitches is an integration's mapping with its switches. A failed read
+// is carried on the mapping: only the writes that depend on a switch stop.
+func (r *IntegrationClientResolver) withSwitches(ctx context.Context, intg *integration.Integration) appjira.MappingConfig {
+	m := mappingOf(intg)
+	if r.switches != nil {
+		m.Switches, m.SwitchesErr = r.switches.Get(ctx, intg.TenantID(), intg.ID())
+	}
+	return m
 }
 
 // mappingOf is an integration's mapping with its site URL.
@@ -245,7 +271,7 @@ func (r *IntegrationClientResolver) ResolveMapping(ctx context.Context, tenantID
 	if err != nil {
 		return appjira.MappingConfig{}, err
 	}
-	return mappingOf(intg), nil
+	return r.withSwitches(ctx, intg), nil
 }
 
 // TestTicketingConnection checks that a ticketing integration's own stored
@@ -257,15 +283,32 @@ func (r *IntegrationClientResolver) ResolveMapping(ctx context.Context, tenantID
 // The client is built solely from intg (its base URL and decrypted
 // credentials); the caller loads intg tenant-scoped, so no other tenant's
 // credentials are involved.
-func (r *IntegrationClientResolver) TestTicketingConnection(ctx context.Context, intg *integration.Integration) error {
+func (r *IntegrationClientResolver) TestTicketingConnection(ctx context.Context, intg *integration.Integration) (appjira.ConnectionTestResult, error) {
 	if intg.Provider() != integration.ProviderJira {
-		return fmt.Errorf("%w: %s", integration.ErrProviderNotSupported, intg.Provider())
+		return appjira.ConnectionTestResult{}, fmt.Errorf("%w: %s", integration.ErrProviderNotSupported, intg.Provider())
 	}
-	client, err := r.buildClient(intg)
+	client, err := r.buildRawClient(intg)
 	if err != nil {
-		return err
+		return appjira.ConnectionTestResult{}, err
 	}
-	return client.TestConnection(ctx)
+	if err := client.TestConnection(ctx); err != nil {
+		return appjira.ConnectionTestResult{}, err
+	}
+	// Logged in. With a default project, check the rights the tickets need
+	// there. A missing right is a warning, never a failure; so is a check
+	// that could not be made.
+	project := appjira.ParseMappingConfig(intg.Config()).DefaultProjectKey
+	if project == "" {
+		return appjira.ConnectionTestResult{}, nil
+	}
+	missing, cerr := client.CheckProjectRights(ctx, project)
+	if cerr != nil {
+		r.logger.Warn("jira project rights could not be checked",
+			"integration_id", intg.ID().String(), "tenant_id", intg.TenantID().String(),
+			"error", logger.SanitizeValue(cerr.Error()))
+		return appjira.ConnectionTestResult{RightsNotChecked: true}, nil
+	}
+	return appjira.ConnectionTestResult{MissingRights: missing}, nil
 }
 
 // buildClient assembles a Jira client from an integration's base URL and

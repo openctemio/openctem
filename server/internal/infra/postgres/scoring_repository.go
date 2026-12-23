@@ -133,7 +133,7 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 		DELETE FROM finding_priority_queue q
 		USING due
 		WHERE q.asset_id = due.asset_id
-		RETURNING q.tenant_id, q.asset_id, q.reason, q.scoring_change_id`
+		RETURNING q.tenant_id, q.asset_id, q.reason, q.scoring_change_id, q.enqueued_at`
 	rows, err := r.db.QueryContext(ctx, q, limit, perTenant)
 	if err != nil {
 		return nil, fmt.Errorf("claim finding priority queue: %w", err)
@@ -144,8 +144,9 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 		var (
 			tid, aid, reason string
 			change           sql.NullInt64
+			at               time.Time
 		)
-		if err := rows.Scan(&tid, &aid, &reason, &change); err != nil {
+		if err := rows.Scan(&tid, &aid, &reason, &change, &at); err != nil {
 			return nil, fmt.Errorf("scan finding priority queue: %w", err)
 		}
 		tenantID, err := shared.IDFromString(tid)
@@ -156,7 +157,7 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 		if err != nil {
 			continue
 		}
-		it := scoring.QueueItem{TenantID: tenantID, AssetID: assetID, Reason: reason}
+		it := scoring.QueueItem{TenantID: tenantID, AssetID: assetID, Reason: reason, EnqueuedAt: at}
 		if change.Valid {
 			v := change.Int64
 			it.ScoringChangeID = &v
@@ -167,6 +168,44 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 		return nil, fmt.Errorf("iterate finding priority queue: %w", err)
 	}
 	return items, nil
+}
+
+// Requeue puts claimed items back. The scoring change stays on the row, so
+// the summary of the change waits for the asset and its findings are still
+// recomputed without one event each. A row a trigger wrote meanwhile keeps
+// its own (newer) change. The join on assets keeps another tenant's asset id,
+// and an asset deleted meanwhile, out of the queue.
+func (r *ScoringRepository) Requeue(ctx context.Context, tenantID shared.ID, items []scoring.QueueItem) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]string, len(items))
+	reasons := make([]string, len(items))
+	changes := make([]sql.NullInt64, len(items))
+	places := make([]sql.NullTime, len(items))
+	for i, it := range items {
+		ids[i], reasons[i] = it.AssetID.String(), it.Reason
+		if it.ScoringChangeID != nil {
+			changes[i] = sql.NullInt64{Int64: *it.ScoringChangeID, Valid: true}
+		}
+		places[i] = sql.NullTime{Time: it.EnqueuedAt, Valid: !it.EnqueuedAt.IsZero()}
+	}
+	const q = `
+		INSERT INTO finding_priority_queue AS q (asset_id, tenant_id, reason, scoring_change_id, enqueued_at)
+		SELECT a.id, a.tenant_id, i.reason, i.change, LEAST(i.place, now())
+		FROM unnest($2::uuid[], $3::text[], $4::bigint[], $5::timestamptz[]) AS i(asset_id, reason, change, place)
+		JOIN assets a ON a.id = i.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL
+		ORDER BY a.id
+		ON CONFLICT (asset_id) DO UPDATE SET
+			reason = CASE WHEN q.scoring_change_id IS NULL AND EXCLUDED.scoring_change_id IS NOT NULL
+				THEN EXCLUDED.reason ELSE q.reason END,
+			scoring_change_id = COALESCE(q.scoring_change_id, EXCLUDED.scoring_change_id),
+			enqueued_at = LEAST(q.enqueued_at, EXCLUDED.enqueued_at)`
+	if _, err := r.db.ExecContext(ctx, q, tenantID.String(), pq.Array(ids), pq.Array(reasons),
+		pq.Array(changes), pq.Array(places)); err != nil {
+		return fmt.Errorf("requeue finding priority: %w", err)
+	}
+	return nil
 }
 
 // Stats returns the queue depth and the age of the oldest due row.

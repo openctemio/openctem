@@ -8,6 +8,38 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.35.2 (2026-12-22)
+
+### Upgrade notes
+
+#### API contract changes
+
+- Fixed: AI features work with the current models of each provider (`ai-current-models.md`)
+
+### Fixed: AI features work with the current models of each provider
+
+- Anthropic: a temperature is no longer sent, which current models refuse, and the answer has room for the model's thinking (Google too). A busy or failing provider is asked again with the whole request; before, the second try was empty.
+- OpenAI: a model that refuses `max_tokens` or `temperature` gets the request in the form it takes.
+- An answer that was cut off or that the provider declined is no longer read as a result: AI triage and AI agents say so and keep nothing of it. Its tokens count toward the monthly limit.
+- A model the provider no longer has is named in the message of a failed triage, with who changes it and where. The connection test in Settings > AI says it too.
+- When no model is named, `claude-sonnet-5-6`, `gpt-6-luna` or `gemini-3.8-flash` is used instead of models that are retired or about to be. An installation on OpenAI or Google without `AI_PLATFORM_MODEL` now gets a model of that provider.
+- **To do if you set `AI_PLATFORM_MODEL`**: your value is kept, so check that the provider still has that model. `claude-sonnet-4-20250514`, the former default, no longer works: remove the variable to use the new default, or name a current model, then restart the API. The same goes for a model chosen in the platform console or by an organization in Settings > AI: nothing is changed for you.
+- Docs: server/docs/architecture/ai-triage.md, server/docs/configuration/environment-variables.md
+
+### Fixed: the Compose install runs the current Tenable.sc connector
+
+- The bundled Tenable.sc connector moves from v0.3.0 to v0.4.0. v0.3.0 could report findings as fixed when Tenable rotates its data. If you set `TENABLE_CONNECTOR_VERSION` in `.env`, that version still wins.
+- The default now follows the connector release the platform is built with, and a check fails when a Compose file names another one.
+- Docs: server/docs/architecture/versioning-and-releases.md
+
+### Fixed: the installer writes the recovery kit
+
+- The published server image has the `recovery-kit` command, which was missing since v0.32.0, so `./install.sh` writes the recovery kit and `./openctem recovery-kit create`, `verify` and `extract` work. Before, the installer ended with a warning and named what to back up by hand.
+- **After the upgrade:** write a kit with `./openctem recovery-kit create` and keep it off the server.
+- The server archives have the commands `finding-practice`, `finding-source-backfill` and `compliance-checks`, as the image does.
+- Every release is now tested by deleting the keys of an installation and restoring them from its kit before it is published.
+- Docs: server/docs/deployment/recovery-kit.md
+
 ## v0.35.1 (2026-12-22)
 
 ### Upgrade notes

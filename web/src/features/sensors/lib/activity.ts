@@ -192,6 +192,13 @@ export function describeSensorActivity(
           : [],
       }
     }
+    case 'work_refused':
+      return {
+        icon: WifiOff,
+        tone: 'warning',
+        title: t('sensors.checks.issue.refused', 'Work refused'),
+        details: [t('sensors.state.refused.description')],
+      }
     case 'heartbeat_recovered': {
       const was = str(d.was)
       const wasLabel =

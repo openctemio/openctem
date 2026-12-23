@@ -181,17 +181,27 @@ func (h *AdminEmailHandler) SendTest(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.SendTest(r.Context(), actor, h.appName); err != nil {
 		// The SMTP error may name the server's reply; log it, answer generically.
 		h.logger.Warn("test e-mail failed", "error", logger.SanitizeError(err))
-		// reason is one of a fixed set (no server text), so the console can say what to fix.
-		reason := emaildom.ClassifySendError(err)
-		if errors.Is(err, platformemail.ErrNoAddress) {
-			reason = "no_address"
-		}
 		apierror.New(http.StatusBadGateway, "EMAIL_TEST_FAILED",
 			"The test e-mail could not be sent: check the server, port, TLS and credentials (details are in the API log)").
-			WithDetails(map[string]string{"reason": reason}).WriteJSON(w)
+			WithDetails(emailTestDetails(err)).WriteJSON(w)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// emailTestDetails says why a test e-mail failed, without any text of the mail
+// server: reason is one of a fixed set, and methods are the sign-in methods
+// the server offers, from a fixed list of names.
+func emailTestDetails(err error) map[string]string {
+	details := map[string]string{formReason: emaildom.ClassifySendError(err)}
+	if errors.Is(err, platformemail.ErrNoAddress) {
+		details[formReason] = "no_address"
+	}
+	var sm *emaildom.SignInMethodError
+	if errors.As(err, &sm) && len(sm.Offered) > 0 {
+		details["methods"] = sm.Methods()
+	}
+	return details
 }
 
 func (h *AdminEmailHandler) verifyStepUp(w http.ResponseWriter, r *http.Request, _ *admin.AdminUser, code string) bool {

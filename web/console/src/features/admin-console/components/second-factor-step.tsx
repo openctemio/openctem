@@ -14,7 +14,7 @@ import type { AdminIdentity, AdminSignInMethod } from '../types'
 
 type Method = 'webauthn' | 'totp' | 'recovery'
 
-/** Printed format of a console recovery code ("ABCD-EFGH-JKMN"). */
+/** Printed format of a console backup code ("ABCD-EFGH-JKMN"). */
 const CONSOLE_RECOVERY_CODE = { length: 12, groups: [4, 4, 4] } as const
 
 export interface SecondFactorStepProps {
@@ -39,7 +39,7 @@ function initialMethod(step: SecondFactorStepProps['step'], methods: AdminSignIn
  * The console's second step, shared by the password sign-in and the
  * identity-provider callback. A security key or passkey is the preferred
  * method; the authenticator app (when the console still allows it for this
- * administrator) and a one-time recovery code are the fallbacks. Enrollment
+ * administrator) and a one-time backup code are the fallbacks. Enrollment
  * of the first factor stays the authenticator app.
  */
 export function SecondFactorStep({
@@ -98,7 +98,7 @@ export function SecondFactorStep({
           className="h-auto px-0"
           onClick={() => switchTo('recovery')}
         >
-          {t('admin.login.useRecoveryCode', 'Use a recovery code')}
+          {t('admin.login.useRecoveryCode', 'Use a backup code')}
         </Button>
       )}
     </div>
@@ -250,7 +250,7 @@ function RecoveryCodeForm({
       setError(
         adminErrorMessage(
           err,
-          t('admin.login.invalidRecoveryCode', 'Invalid or already used recovery code'),
+          t('admin.login.invalidRecoveryCode', 'Invalid or already used backup code'),
           t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
         )
       )
@@ -268,7 +268,7 @@ function RecoveryCodeForm({
     <form method="post" onSubmit={submit} className="space-y-4">
       <VerificationCodeInput
         id="admin-recovery-code"
-        label={t('components.verificationCode.recoveryLabel', 'Recovery code')}
+        label={t('components.verificationCode.recoveryLabel', 'Backup code')}
         mode="alphanumeric"
         length={CONSOLE_RECOVERY_CODE.length}
         groups={[...CONSOLE_RECOVERY_CODE.groups]}
@@ -282,7 +282,7 @@ function RecoveryCodeForm({
         autoFocus
         hint={t(
           'admin.login.recoveryHint',
-          'One of the recovery codes you saved when you set up your security keys. Each code works once.'
+          'One of the backup codes you saved when you set up your security keys. Each code works once.'
         )}
       />
       <Button

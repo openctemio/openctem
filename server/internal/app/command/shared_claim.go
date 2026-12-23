@@ -212,13 +212,43 @@ func (s *Service) ClaimShared(ctx context.Context, in SharedClaimInput) ([]*comm
 	if delivered, err = s.stampSecrets(ctx, sensorID.String(), delivered); err != nil {
 		return handBack(err)
 	}
-	// Signed per organization: the statement's tenant is the command's.
-	signedOrder, signedGroups := byTenant(delivered)
-	result := make([]*commanddom.Command, 0, len(delivered))
-	for _, tenantID := range signedOrder {
-		result = append(result, s.signClaimed(ctx, tenantID, sensorID.String(), signedGroups[tenantID], nil)...)
+	return s.signSharedInTurns(ctx, sensorID.String(), delivered), nil
+}
+
+// signSharedInTurns signs the commands of a shared claim: the statement's
+// tenant is the command's, and the organizations take turns, one command of
+// each and then the next round. The organization that is first in the claim
+// (the one with the fewest jobs in flight) so cannot use up a ceiling of the
+// signer before the others are asked: what is signed before it is reached is
+// shared by turns.
+func (s *Service) signSharedInTurns(ctx context.Context, sensorID string, delivered []*commanddom.Command) []*commanddom.Command {
+	if s.jobs == nil {
+		order, groups := byTenant(delivered)
+		out := make([]*commanddom.Command, 0, len(delivered))
+		for _, tenantID := range order {
+			out = append(out, s.signClaimed(ctx, tenantID, sensorID, groups[tenantID], nil)...)
+		}
+		return out
 	}
-	return result, nil
+	order, groups := byTenant(delivered)
+	run := &signRun{}
+	out := make([]*commanddom.Command, 0, len(delivered))
+	for round := 0; ; round++ {
+		more := false
+		for _, tenantID := range order {
+			g := groups[tenantID]
+			if round >= len(g) {
+				continue
+			}
+			more = true
+			if signed := s.signOne(ctx, run, tenantID, sensorID, g[round], false); signed != nil {
+				out = append(out, signed)
+			}
+		}
+		if !more {
+			return out
+		}
+	}
 }
 
 // sharedSubject is the gate subject of a shared sensor: its grant (which has

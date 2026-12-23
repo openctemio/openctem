@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	retestdom "github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -26,6 +27,7 @@ import (
 type FindingRetestHandler struct {
 	service *retestapp.Service
 	manual  ManualRetestSource // optional: pentest testers' retests
+	labels  vialabel.Reader
 	logger  *logger.Logger
 }
 
@@ -40,6 +42,16 @@ type ManualRetestSource interface {
 // SetManualRetestSource adds pentest manual retests to a finding's retest
 // history, so a finding has one history whatever retested it.
 func (h *FindingRetestHandler) SetManualRetestSource(src ManualRetestSource) { h.manual = src }
+
+// SetViaLabels wires the labels of retests AI agents and API keys asked for.
+func (h *FindingRetestHandler) SetViaLabels(r vialabel.Reader) { h.labels = r }
+
+// attachVias puts the labels on a finding's automated and manual retests.
+func (h *FindingRetestHandler) attachVias(w http.ResponseWriter, r *http.Request, tenantID string, automated, manual []FindingRetestResponse) bool {
+	field := func(x *FindingRetestResponse) (string, **ViaResponse) { return x.ID, &x.Via }
+	return attachVias(w, r, h.logger, h.labels, tenantID, vialabel.RecordFindingRetest, automated, field) &&
+		attachVias(w, r, h.logger, h.labels, tenantID, vialabel.RecordPentestRetest, manual, field)
+}
 
 // NewFindingRetestHandler creates the handler.
 func NewFindingRetestHandler(svc *retestapp.Service, log *logger.Logger) *FindingRetestHandler {
@@ -58,7 +70,9 @@ type FindingRetestResponse struct {
 	FindingID    string `json:"finding_id"`
 	Trigger      string `json:"trigger"`
 	RequestedBy  string `json:"requested_by,omitempty"`
-	Status       string `json:"status"`
+	// Via is the AI agent or API key that asked for it; absent for a person.
+	Via    *ViaResponse `json:"via,omitempty"`
+	Status string       `json:"status"`
 	// Outcome: confirmed_fixed (the endpoint answered and the check did not
 	// match), not_reproduced (no match, endpoint not proven checked),
 	// still_vulnerable, still_exposed_elsewhere (the finding's own endpoint did
@@ -297,6 +311,9 @@ func (h *FindingRetestHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, rt := range manual {
 		out.Data = append(out.Data, manualRetestResponse(rt))
+	}
+	if !h.attachVias(w, r, tenantID.String(), out.Data[:len(list)], out.Data[len(list):]) {
+		return
 	}
 	// One history, newest first.
 	sort.SliceStable(out.Data, func(i, j int) bool { return out.Data[i].CreatedAt.After(out.Data[j].CreatedAt) })

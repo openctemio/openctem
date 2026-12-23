@@ -25,6 +25,9 @@ type ScanConfigExport struct {
 	// Targets
 	AssetGroupIDs []string `json:"asset_group_ids,omitempty"`
 	Targets       []string `json:"targets,omitempty"`
+	// AssetSelection is the rule that chooses assets at every run. An import
+	// resolves it as the person who imports.
+	AssetSelection json.RawMessage `json:"asset_selection,omitempty"`
 	// TargetOptions tunes how each run resolves the dynamic selectors among
 	// Targets (RFC-068); omitted when every option is the default.
 	TargetOptions *scan.TargetOptions `json:"target_options,omitempty"`
@@ -100,6 +103,11 @@ func (s *Service) ExportConfigWithOptions(ctx context.Context, tenantID, scanID 
 		return nil, err
 	}
 
+	// Never exported as a scan without the rule.
+	if sc.SettingUnreadable("asset_selection") {
+		return nil, errSelectionUnreadable
+	}
+
 	export := ScanConfigExport{
 		Name:                sc.Name,
 		Description:         sc.Description,
@@ -141,6 +149,12 @@ func (s *Service) ExportConfigWithOptions(ctx context.Context, tenantID, scanID 
 	if len(sc.Targets) > 0 {
 		export.Targets = make([]string, len(sc.Targets))
 		copy(export.Targets, sc.Targets)
+	}
+
+	if sc.AssetSelection != nil {
+		if export.AssetSelection, err = sc.AssetSelection.JSON(); err != nil {
+			return nil, err
+		}
 	}
 
 	// Convert asset group IDs
@@ -187,8 +201,8 @@ func (s *Service) ExportConfigWithOptions(ctx context.Context, tenantID, scanID 
 	return data, nil
 }
 
-// decodeScanConfigExport parses an exported scan configuration.
-func decodeScanConfigExport(data []byte) (ScanConfigExport, error) {
+// DecodeScanConfig parses an exported scan configuration.
+func DecodeScanConfig(data []byte) (ScanConfigExport, error) {
 	var export ScanConfigExport
 	err := json.Unmarshal(data, &export)
 	return export, err
@@ -213,7 +227,7 @@ func (s *Service) ImportConfigConfirmed(ctx context.Context, tenantID shared.ID,
 		return nil, ErrScanActorRequired
 	}
 
-	export, err := decodeScanConfigExport(data)
+	export, err := DecodeScanConfig(data)
 	if err != nil {
 		s.logger.Info("scan config import refused: invalid JSON", "tenant_id", tenantID.String(), "error", err)
 		return nil, fmt.Errorf("%w: the file is not a valid scan configuration (JSON)", shared.ErrValidation)
@@ -251,6 +265,7 @@ func (s *Service) ImportConfigConfirmed(ctx context.Context, tenantID shared.ID,
 		Description:         export.Description,
 		AssetGroupIDs:       export.AssetGroupIDs,
 		Targets:             export.Targets,
+		AssetSelection:      export.AssetSelection,
 		ScanType:            export.ScanType,
 		ScannerName:         export.ScannerName,
 		ScannerConfig:       export.ScannerConfig,

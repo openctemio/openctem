@@ -7,16 +7,11 @@ describe('TimezoneSelect', () => {
   it('is drawn as a select field, not as an outline button', () => {
     render(<TimezoneSelect id="tz" value="Asia/Ho_Chi_Minh" onChange={() => {}} />)
     const trigger = screen.getByRole('combobox')
-    // One field look per form: the same border, height and phone text size as
-    // the kit select (the outline button had its own border, icon and 14px text).
+    // One field look per form: the same border, height and text size as
+    // the kit select (the outline button had its own border and icon).
     expect(trigger).toHaveAttribute('data-slot', 'select-trigger')
     expect(trigger).toHaveAttribute('data-size', 'default')
-    for (const cls of [
-      'border-input',
-      'text-body',
-      'max-md:data-[size=default]:text-base',
-      'data-[size=default]:min-h-control-field',
-    ]) {
+    for (const cls of ['border-input', 'text-body', 'data-[size=default]:min-h-control-field']) {
       expect(SELECT_TRIGGER_CLASS).toContain(cls)
       expect(trigger.className).toContain(cls)
     }

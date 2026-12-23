@@ -223,8 +223,7 @@ func (s *SMTPSender) sendSMTP(ctx context.Context, to []string, content []byte) 
 
 	// Authenticate if credentials provided
 	if s.config.User != "" && s.config.Password != "" {
-		auth := smtp.PlainAuth("", s.config.User, s.config.Password, s.config.Host)
-		if err := client.Auth(auth); err != nil {
+		if err := signIn(client, s.config.Host, s.config.User, s.config.Password); err != nil {
 			return fmt.Errorf("authentication failed: %w", err)
 		}
 	}

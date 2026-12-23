@@ -60,3 +60,19 @@ func TestRecorderEscapesNotice(t *testing.T) {
 		t.Fatalf("notice = %s", n.All())
 	}
 }
+
+// Lines a change adds to the notice are listed and escaped; a percent sign is
+// not read as a format verb.
+func TestRecorderNoticeLines(t *testing.T) {
+	n := &cst.Notifier{}
+	r := cst.Recorder(&cst.Audit{}, n)
+	r.Record(context.Background(), cst.SuperAdmin(t), consolesetting.Change{
+		Action: "platform.x_changed", Key: "x", Title: "X", Reason: "why", Critical: true, Notify: true,
+		NoticeLines: []string{"Added: 10.9.0.0/16", "<b>100%s</b>\nnext"},
+	}, "203.0.113.5", "ua")
+	got := n.All()
+	if !strings.Contains(got, "<li>Added: 10.9.0.0/16</li>") || strings.Contains(got, "<b>") ||
+		!strings.Contains(got, "&lt;b&gt;100%s&lt;/b&gt; next") {
+		t.Fatalf("notice = %s", got)
+	}
+}

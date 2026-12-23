@@ -56,7 +56,7 @@ func TestViaLabel_FromTheConnection(t *testing.T) {
 		{"octd_abc", "\u200b", "AI application", "", false},
 	} {
 		p := onePrincipal{mcpoauthapp.Principal{GrantID: "g", TenantID: tenant.String(), UserID: person.String(), ClientID: c.clientID, ClientName: c.name}}
-		l, ok := labelSeen(t, MCPCredentialAuth(noKeys, p, logger.NewNop()), mcpoauth.AccessTokenPrefix+"x")
+		l, ok := labelSeen(t, MCPCredentialAuth(noKeys, p, nil, logger.NewNop()), mcpoauth.AccessTokenPrefix+"x")
 		if !ok || l.Kind != vialabel.KindConnected || l.TenantID != tenant || l.PersonID == nil || *l.PersonID != person ||
 			l.Ref != c.clientID || l.Name != c.wantName || l.Publisher != c.publisher || l.Verified != c.verified || l.Suggested {
 			t.Errorf("%s %q: %+v, %v", c.clientID, c.name, l, ok)
@@ -68,7 +68,7 @@ func TestViaLabel_FromTheConnection(t *testing.T) {
 // layer refuses the change instead of writing it unlabeled.
 func TestViaLabel_UnreadablePrincipalCannotWrite(t *testing.T) {
 	noKeys := func(next http.Handler) http.Handler { return next }
-	l, ok := labelSeen(t, MCPCredentialAuth(noKeys, onePrincipal{mcpoauthapp.Principal{TenantID: "t", UserID: "u"}}, logger.NewNop()), mcpoauth.AccessTokenPrefix+"x")
+	l, ok := labelSeen(t, MCPCredentialAuth(noKeys, onePrincipal{mcpoauthapp.Principal{TenantID: "t", UserID: "u"}}, nil, logger.NewNop()), mcpoauth.AccessTokenPrefix+"x")
 	if !ok || l.Valid() {
 		t.Errorf("label %+v, %v; want one that is present and not valid", l, ok)
 	}

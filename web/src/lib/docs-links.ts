@@ -22,6 +22,7 @@ export const DOCS = {
   ci: {
     guide: 'https://docs.openctem.io/scanning/ci-integration/',
     githubApp: 'https://docs.openctem.io/scanning/ci-integration/#github-app-permissions',
+    gatePolicySettings: 'https://docs.openctem.io/scanning/ci-policies/#settings',
   },
   scanning: {
     scannerContent: 'https://docs.openctem.io/scanning/tools/#scanner-content',

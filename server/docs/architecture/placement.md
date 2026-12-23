@@ -33,6 +33,7 @@ it, instead of "Waiting for a sensor".
 | Dispatch gate | the sensor grant admits the task | `grant_<dimension>` (`grant_tools`, `grant_tier_ceiling`, `grant_target_network`, …) |
 | Dispatch gate | the job's tier on this sensor is within the scan's intensity | `intensity` |
 | Dispatch gate | the grant and policy could be read (fail closed) | `policy_unavailable` |
+| Signing | the job signer's rate ceiling for the organization or the sensor was not reached; when it is, the job goes back free (never counted, never failed by the bound) and waits a moment | `signer_rate_limited` |
 | Dispatch gate | private targets: the sensor enforces a local policy when the organization requires one | `private_needs_local_policy` |
 | Dispatch gate | the organization enabled the opt-in the task uses | `opt_in_disabled` |
 | Dispatch gate | the sensor's own local policy accepts the task | `local_policy_refuses` |

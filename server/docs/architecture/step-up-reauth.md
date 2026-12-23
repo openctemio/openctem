@@ -279,6 +279,7 @@ organization turns the sensitive tier on, and an API key is refused either way.
 | `POST /api/v1/integrations/{id}/jira-webhook/secret/rotate`, `PUT …/{id}/jira-webhook/secret`, `POST …/{id}/github-webhook/secret/rotate` | sensitive | Whoever holds the secret can forge inbound webhook events (issue sync, push events) for that integration. |
 | `PUT /api/v1/integrations/{id}/ticket-sync` | sensitive | Lets ticket moves in Jira change findings (a claim, a start or a request, never a close). |
 | `POST /api/v1/integrations/{id}/signing-secret/rotate` | sensitive | Whoever holds the outbound signing secret can forge deliveries the organization's receiver trusts (RFC-124). |
+| `PUT /api/v1/integrations/ticket-routes` | sensitive | Decides which tracker project receives a finding's ticket and its content, like the routing of a connection ([ticket routing](ticket-routing.md)). |
 | `POST /api/v1/integrations/{id}/coverage/reactivate` | sensitive | Resuming a paused Tenable.sc licence rotation lets the next batch remove data from the customer's Tenable.sc. |
 | `POST /api/v1/integrations/edge-links`, `POST …/edge-links/{id}/approve`, `POST …/edge-links/{id}/revoke` | sensitive | Pairing an edge sensor hands out link keys, approving pins a key whose pages become the organization's findings, revoking ends the link ([external attack-surface sync](external-asm-sync.md)). |
 | `PATCH /api/v1/attachments/storage-config` | sensitive | Decides where evidence files are written and with which credentials. |
@@ -345,7 +346,9 @@ action behind `requireStepUp()` on its routes; so are
 
 Sensor pairing approval (`POST /api/v1/sensor-pairings/{id}/approve`, RFC-052)
 checks a step-up proof inside the request body with the same
-`VerifyStepUp`. Changing a sensor's grant (`PUT /api/v1/sensors/{id}/grant`)
+`VerifyStepUp`. An accepted code or password also opens the session's window
+(`VerifySessionStepUp`), as `POST /auth/step-up` does with the same proof, so
+allowing active scanning right after the approval does not ask again. Changing a sensor's grant (`PUT /api/v1/sensors/{id}/grant`)
 asks for step-up only when the change widens the grant or promotes the
 sensor: the grant service knows that, so the check runs there
 (`handler.StepUpWideningApprover`, the sensitive tier, like applying a

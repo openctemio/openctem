@@ -68,6 +68,10 @@ type AISettingsResponse struct {
 	BaseURL  string    `json:"base_url"`
 	Model    string    `json:"model"`
 	Key      AIKeyInfo `json:"key"`
+	// MaxParallel is how many requests the own provider gets at the same time
+	// (0: not chosen); Parallel is the number that applies.
+	MaxParallel int `json:"max_parallel"`
+	Parallel    int `json:"parallel"`
 	// OwnProviderAllowed is the platform policy on own providers.
 	OwnProviderAllowed bool       `json:"own_provider_allowed"`
 	Providers          []string   `json:"providers"`
@@ -88,6 +92,10 @@ type UpdateAISettingsRequest struct {
 	Model   *string `json:"model" validate:"omitempty,max=128"`
 	// APIKey is write-only: omit to keep the stored key, "" to remove it.
 	APIKey *string `json:"api_key" validate:"omitempty,max=512"`
+	// MaxParallel is how many requests the own provider gets at the same time,
+	// 1 to 100; 0 takes the default of its kind (5, or 2 for an
+	// OpenAI-compatible server).
+	MaxParallel *int `json:"max_parallel" validate:"omitempty,min=0,max=100"`
 }
 
 // TestAIConnectionResponse is the result of a connection test.
@@ -102,13 +110,14 @@ func toAISettingsResponse(v tenantai.View) AISettingsResponse {
 	return AISettingsResponse{
 		Enabled: v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
 		Provider: v.Provider, BaseURL: v.BaseURL, Model: v.Model,
-		Key:                AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
+		Key:         AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
+		MaxParallel: v.MaxParallel, Parallel: v.Parallel,
 		OwnProviderAllowed: v.OwnProviderAllowed, Providers: tenantai.Providers, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
 	}
 }
 
 func (r UpdateAISettingsRequest) update() tenantai.Update {
-	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey}
+	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel}
 }
 
 func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {

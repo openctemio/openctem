@@ -54,6 +54,7 @@ import { RunTasksTable } from './run-tasks-table'
 import { RunZoneSplitPanel } from './run-zone-split'
 import { WindowWaits } from '@/features/scan-windows'
 import { RunStageLanes } from './run-stage-lanes'
+import { RunSelectionFacts } from './selection-notes'
 import { RunTimeline } from './run-timeline'
 import { formatDateTime, formatNumber } from '@/lib/app-locale'
 
@@ -394,6 +395,11 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
                     waiting={run.window_waits?.waiting}
                     nextOpenAt={run.window_waits?.next_open_at}
                   />
+                </DetailSection>
+              )}
+              {run.selection && (
+                <DetailSection title={t('scans.runDetail.targetsChosen')}>
+                  <RunSelectionFacts run={run} />
                 </DetailSection>
               )}
               <DetailSection title={t('scans.runDetail.timeline')}>

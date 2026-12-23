@@ -20,7 +20,7 @@ import (
 // person is the token's: only the caller's own membership is ever touched,
 // and any other id answers the same 404 as a membership that does not exist.
 // @Summary      Leave one of my organizations
-// @Description  Account route (account or organization token). The same offboarding as leaving from inside the organization (keys revoked, access removed, history kept, audited in that organization). Step-up. 404 when the caller is not a member; 409 for the only owner (transfer ownership or delete the organization first) and for someone who still owns work an administrator must reassign.
+// @Description  Account route (account or organization token). The same offboarding as leaving from inside the organization (keys revoked, access removed, history kept, audited in that organization). Step-up. 404 when the caller is not a member; 409 SOLE_OWNER_CANNOT_LEAVE for the only owner (make somebody else an owner first, or delete the organization) and 409 LEAVE_NEEDS_REASSIGNMENT for someone who still owns work an administrator must reassign.
 // @Tags         Users
 // @Param        id        path  string  true  "Organization ID"
 // @Success      204
@@ -41,14 +41,24 @@ func (h *UserHandler) LeaveMembership(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, tenantapp.ErrSoleOwnerCannotLeave):
-		apierror.Conflict("You are the only owner. Transfer ownership or delete the organization first.").WriteJSON(w)
-	case errors.Is(err, tenantapp.ErrLeaveNeedsReassignment):
-		apierror.Conflict("You still own work in this organization. Ask an administrator to offboard you.").WriteJSON(w)
+	case leaveRefusal(err) != nil:
+		leaveRefusal(err).WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Membership not found").WriteJSON(w)
 	default:
 		h.logger.Error("leave organization from the account space", "error", err)
 		apierror.InternalServerError("could not leave the organization").WriteJSON(w)
 	}
+}
+
+// leaveRefusal words the two refusals to leave with their own codes (the web
+// shows them in the person's language); nil for any other error.
+func leaveRefusal(err error) *apierror.Error {
+	switch {
+	case errors.Is(err, tenantapp.ErrSoleOwnerCannotLeave):
+		return apierror.FromCode(apierror.CodeSoleOwnerCannotLeave)
+	case errors.Is(err, tenantapp.ErrLeaveNeedsReassignment):
+		return apierror.FromCode(apierror.CodeLeaveNeedsReassignment)
+	}
+	return nil
 }

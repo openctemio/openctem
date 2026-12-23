@@ -198,7 +198,7 @@ export function IssueTypeMapping({ integrationId, projectKey, value, onChange, h
                   </span>
                   {chosen?.id && (
                     <Link
-                      href={`/settings/integrations/ticketing/mappings?new=1&integration=${encodeURIComponent(integrationId)}&kind=${kind}&project=${encodeURIComponent(project)}&type=${encodeURIComponent(chosen.id)}`}
+                      href={`/settings/integrations/ticketing?new=1&integration=${encodeURIComponent(integrationId)}&kind=${kind}&project=${encodeURIComponent(project)}&type=${encodeURIComponent(chosen.id)}`}
                       className="inline-flex items-center underline-offset-2 hover:underline"
                     >
                       <ArrowLeftRight className="me-1 h-3 w-3" aria-hidden />

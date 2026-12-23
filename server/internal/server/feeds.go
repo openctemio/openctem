@@ -143,6 +143,13 @@ func newVulnFeedImporter(cfg *config.Config, repos *Repositories, log *logger.Lo
 	return im, nil
 }
 
+// feedsOverRelay reports whether feeds come through relay sensors, so the
+// platform makes no outbound request for content (false until the relay
+// service is built: direct).
+func (s *Services) feedsOverRelay(ctx context.Context) bool {
+	return s.FeedRelay != nil && s.FeedRelay.RelayMode(ctx)
+}
+
 // initVulnFeedSources builds the console setting of the vulnerability feed
 // address (release base URL and mirrors; the environment is the default and
 // pins it when set). Its test fetch uses an importer of its own that only
@@ -158,9 +165,7 @@ func (s *Services) initVulnFeedSources(cfg *config.Config, repos *Repositories, 
 	}, log)
 	// Relay mode is read at the time of a test (the relay service is built
 	// later; nil: direct).
-	s.VulnFeedSources.SetRelayMode(func(ctx context.Context) bool {
-		return s.FeedRelay != nil && s.FeedRelay.RelayMode(ctx)
-	})
+	s.VulnFeedSources.SetRelayMode(s.feedsOverRelay)
 	if repos.ThreatIntel != nil && repos.CVECorpus != nil && repos.Software != nil {
 		if im, err := newVulnFeedImporter(cfg, repos, log.With("component", "vulnfeed_probe")); err == nil {
 			s.VulnFeedSources.SetProber(im)

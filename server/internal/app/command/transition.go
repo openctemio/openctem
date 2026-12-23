@@ -221,7 +221,7 @@ func (s *Service) Transition(ctx context.Context, t Transition, in TransitionInp
 			// signer that did not answer holds further claims and is not
 			// charged to the job (signer_breaker.go).
 			if errors.Is(err, ErrJobNotSigned) {
-				s.unsigned(ctx, err, cmd, in.SensorID, cmd.SensorID != nil, signStarted, false)
+				_, _ = s.unsigned(ctx, err, cmd, in.SensorID, cmd.SensorID != nil, signStarted, false)
 				return nil, err
 			}
 			s.unclaim(ctx, cmd.TenantID, cmd.ID, in.SensorID, cmd.SensorID != nil)

@@ -130,6 +130,10 @@ type CIExchangeResponse struct {
 	// so a secret finding keeps its identity without the raw value leaving
 	// the job. Derived per organization and repository.
 	SecretKey string `json:"secret_key,omitempty"`
+	// FailOnOutage: the repository's gate policy wants the job to fail when
+	// the platform cannot be reached from here on, instead of passing with a
+	// warning. Left out when it does not apply.
+	FailOnOutage bool `json:"fail_on_outage,omitempty"`
 }
 
 // SecretKeys derives the per-repository key a CI job hashes secrets with.
@@ -265,7 +269,7 @@ func (h *CIRunnerHandler) Exchange(w http.ResponseWriter, r *http.Request) {
 		ExpiresIn: int(time.Until(out.ExpiresAt).Seconds()), Repository: run.Repository,
 		RepositoryAssetID: run.RepositoryAssetID.String(), Branch: run.Branch, CommitSHA: run.CommitSHA,
 		PullRequest: run.PullRequest, DefaultBranch: run.DefaultBranch, IsDefaultBranch: run.IsDefaultBranch,
-		Aggregate: run.Aggregate}
+		Aggregate: run.Aggregate, FailOnOutage: out.FailOnOutage}
 	if h.secretKeys != nil {
 		if k := h.secretKeys.ProducerKey(run.TenantID, run.RepositoryAssetID); len(k) > 0 {
 			resp.SecretKey = base64.StdEncoding.EncodeToString(k)

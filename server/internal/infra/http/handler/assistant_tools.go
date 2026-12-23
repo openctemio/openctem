@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 )
 
@@ -34,6 +36,52 @@ type SessionTool struct {
 	Name        string
 	Description string
 	InputSchema json.RawMessage
+	// Class is the most sensitive data the tool returns (sessionToolClasses).
+	Class aipolicy.Class
+}
+
+// Tools the registry and the assistant's own view both define.
+const (
+	toolNameListFindings = "list_findings"
+	toolNameFindingStats = "finding_stats"
+)
+
+// sessionToolClasses names every tool of the view and the most sensitive
+// data class of its result. It is the allow list too: a read tool added to
+// the registry stays out of the assistant until it is classed here, and a
+// tool whose REST route needs a recent second factor must not be.
+//
+//   - internal: the organization's facts. Raw evidence, code and pentest
+//     prose inside such a result are dropped below the restricted ceiling
+//     (internal/app/assistant, restrictedFields).
+//   - restricted: the pentest write-up and what surrounds it.
+//   - public: the vulnerability catalog.
+var sessionToolClasses = map[string]aipolicy.Class{
+	toolNameListFindings:       aipolicy.ClassInternal,
+	"get_finding":              aipolicy.ClassInternal,
+	toolNameFindingStats:       aipolicy.ClassInternal,
+	"list_active_cves":         aipolicy.ClassInternal,
+	"explain_finding_priority": aipolicy.ClassInternal,
+	"list_finding_transitions": aipolicy.ClassInternal,
+	"get_exposure_chains":      aipolicy.ClassInternal,
+	"list_remediation_groups":  aipolicy.ClassInternal,
+	"list_assets":              aipolicy.ClassInternal,
+	toolNameSearchAssets:       aipolicy.ClassInternal,
+	toolNameGetAsset:           aipolicy.ClassInternal,
+	"compliance_posture":       aipolicy.ClassInternal,
+	"check_scope":              aipolicy.ClassInternal,
+	"list_campaigns":           aipolicy.ClassInternal,
+	"my_work":                  aipolicy.ClassInternal,
+	"campaign_report_stats":    aipolicy.ClassInternal,
+	"list_finding_templates":   aipolicy.ClassRestricted,
+	"get_campaign":             aipolicy.ClassRestricted,
+	"list_campaign_findings":   aipolicy.ClassRestricted,
+	"get_pentest_finding":      aipolicy.ClassRestricted,
+	"list_retests":             aipolicy.ClassRestricted,
+	"list_scans":               aipolicy.ClassInternal,
+	"list_sensors":             aipolicy.ClassInternal,
+	"scope_summary":            aipolicy.ClassInternal,
+	"get_vulnerability":        aipolicy.ClassPublic,
 }
 
 // SessionToolResult is the outcome of one call: the guarded JSON text, or a
@@ -62,6 +110,28 @@ const (
 type SessionTools struct {
 	h *MCPHandler
 	r *http.Request
+	// extra are read tools only the person's session has
+	// (assistant_rest_tools.go), or that take the place of the registry's
+	// tool of the same name (assistant_finding_tools.go,
+	// assistant_asset_tools.go).
+	extra []mcpTool
+}
+
+// each calls f with every tool of the registry and the session's own, until f
+// returns false.
+func (s SessionTools) each(f func(*mcpTool) bool) {
+	seen := map[string]bool{}
+	for _, list := range [][]mcpTool{s.extra, s.h.tools} {
+		for i := range list {
+			if seen[list[i].Name] {
+				continue
+			}
+			seen[list[i].Name] = true
+			if !f(&list[i]) {
+				return
+			}
+		}
+	}
 }
 
 // SessionTools returns the view for r. The view refuses every call when r
@@ -76,7 +146,9 @@ func sessionCaller(ctx context.Context) bool {
 }
 
 // sessionReadTool reports whether t belongs to the view.
-func sessionReadTool(t *mcpTool) bool { return !t.Write && !t.Propose }
+func sessionReadTool(t *mcpTool) bool {
+	return !t.Write && !t.Propose && sessionToolClasses[t.Name].Valid()
+}
 
 // List returns the read tools the person can run now: those whose module is
 // on and whose permission the session holds.
@@ -86,13 +158,13 @@ func (s SessionTools) List(ctx context.Context) []SessionTool {
 	}
 	tenantID := middleware.GetTenantID(ctx)
 	out := make([]SessionTool, 0, len(s.h.tools))
-	for i := range s.h.tools {
-		t := &s.h.tools[i]
-		if !sessionReadTool(t) || s.h.toolGate(ctx, tenantID, t) != nil {
-			continue
+	s.each(func(t *mcpTool) bool {
+		if sessionReadTool(t) && s.h.toolGate(ctx, tenantID, t) == nil {
+			out = append(out, SessionTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema,
+				Class: sessionToolClasses[t.Name]})
 		}
-		out = append(out, SessionTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
-	}
+		return true
+	})
 	return out
 }
 
@@ -106,12 +178,12 @@ func (s SessionTools) Call(ctx context.Context, name string, args json.RawMessag
 	}
 	tenantID := middleware.GetTenantID(ctx)
 	var tool *mcpTool
-	for i := range s.h.tools {
-		if s.h.tools[i].Name == name && sessionReadTool(&s.h.tools[i]) {
-			tool = &s.h.tools[i]
-			break
+	s.each(func(t *mcpTool) bool {
+		if t.Name == name && sessionReadTool(t) {
+			tool = t
 		}
-	}
+		return tool == nil
+	})
 	if tool == nil {
 		s.audit(ctx, tenantID, name, args, auditdom.ResultDenied, true, 0)
 		return SessionToolResult{ErrorCode: SessionToolUnknown, ErrorMessage: "no such read tool"}
@@ -120,7 +192,9 @@ func (s SessionTools) Call(ctx context.Context, name string, args json.RawMessag
 		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultDenied, true, 0)
 		return failedResult(*terr)
 	}
-	text, terr := s.h.execTool(ctx, tenantID, tool, args)
+	// Read-only at the database too: only the call runs in this context, not
+	// the audit entry or the conversation.
+	text, terr := s.h.execTool(aianalysis.WithAssist(ctx), tenantID, tool, args)
 	if terr != nil {
 		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultFailure, true, len(text))
 		return failedResult(*terr)

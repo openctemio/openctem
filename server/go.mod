@@ -140,7 +140,7 @@ require (
 	github.com/klauspost/compress v1.21.0
 	github.com/lib/pq v1.12.3
 	github.com/mattermost/xml-roundtrip-validator v0.1.0
-	github.com/openctemio/contract v1.6.1-0.20261218085703-36572d34330a
+	github.com/openctemio/contract v1.6.1-0.20261222150824-49b7b86633b2
 	github.com/openctemio/contract/syncfeed v0.0.0-20261202043442-33aa2903e6b3
 	github.com/openctemio/contract/transfer v1.0.1
 	github.com/openctemio/ctis/v2 v2.0.5
@@ -162,6 +162,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/teambition/rrule-go v1.8.2
 	github.com/xuri/excelize/v2 v2.11.1
+	github.com/yuin/goldmark v1.8.6
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0

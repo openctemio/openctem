@@ -238,6 +238,9 @@ func (r *TenantRepository) deleteOnce(ctx context.Context, id shared.ID) error {
 	if err := clearOrganizationQueues(ctx, tx, id.String()); err != nil {
 		return err
 	}
+	if err := releaseOrganizationReferrers(ctx, tx, id.String()); err != nil {
+		return err
+	}
 
 	// Tables without a foreign key to tenants do not cascade: erase them here,
 	// in the same transaction, so a deleted organization leaves nothing behind.
@@ -774,6 +777,12 @@ func (r *TenantRepository) DeleteMembership(ctx context.Context, memberTenantID,
 			userID, memberTenantID.String(),
 		); err != nil {
 			return fmt.Errorf("failed to delete member roles: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM ai_assistant_conversations WHERE user_id = $1 AND tenant_id = $2`,
+			userID, memberTenantID.String(),
+		); err != nil {
+			return fmt.Errorf("failed to delete assistant conversations: %w", err)
 		}
 		_, err = endMemberConnections(ctx, tx, memberTenantID.String(), userID)
 		return err

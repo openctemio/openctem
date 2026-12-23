@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -137,6 +138,9 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 		resp, lastErr = p.httpClient.Do(httpReq)
 		if lastErr != nil {
+			if lastErr = transportError(ctx, lastErr); !errors.Is(lastErr, ErrUnavailable) {
+				break // a second try would only add to what the provider has to do
+			}
 			continue
 		}
 
@@ -150,7 +154,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		// Overloaded or failing: try again.
 		if resp.StatusCode >= http.StatusInternalServerError {
 			resp.Body.Close()
-			lastErr = fmt.Errorf("server error: status %d", resp.StatusCode)
+			lastErr = serverError(resp.StatusCode)
 			continue
 		}
 

@@ -2,7 +2,8 @@
 
 Spec: [scan-asset-selection.md](../specs/scan-asset-selection.md). A rule chooses assets by tag, type and other
 inventory fields. It is stored as written and resolved again each time it is used, so the result follows the
-inventory. Shipped: the rule, its resolution and the preview. Scans that hold a rule are planned (the spec).
+inventory. A scan holds one (`scans.asset_selection`), next to its direct targets and groups. In the
+console it is "By tag or filter" on the Targets step.
 
 ## The rule
 
@@ -28,7 +29,8 @@ inventory. Shipped: the rule, its resolution and the preview. Scans that hold a 
 | Use | Resolved as | Over 20,000 matches |
 |---|---|---|
 | `POST /assets/selection/preview` (`assets:read`, heavy-read limiter) | the caller, in their data scope | `matched_capped` |
-| `Service.ResolveAs` | a stored person, with the roles and data scope they hold now, whoever makes the request | `SELECTION_TOO_LARGE`, no assets returned |
+| Saving a scan (`Service.ResolveAs`) | the scan's owner; for a clone or an import the person who makes it | `SELECTION_TOO_LARGE`, not saved |
+| A run (`Service.ResolveAs`) | the scan's owner, a stored person, with the roles and data scope they hold now, whoever makes the request | `SELECTION_TOO_LARGE`, no assets returned |
 
 `ResolveAs` fails closed. The person must be an active member with an active account, before the end of their
 membership, and hold a role with `assets:read`; otherwise it answers `SELECTION_OWNER_NO_ACCESS` and returns no
@@ -43,11 +45,51 @@ scope entry, and the first 20 by name that are not out of scope. An internal ass
 than 10,000 would remain. The counts are advice. They give the inventory's scope status, but read each scope entry
 once instead of once per asset (`buildSelectionCountsSQL`); a test compares the two answers.
 
+## On a scan
+
+`asset_selection` on `POST /scans` and `PUT /scans/{id}` (omitted: unchanged; `null`: removed). It is also on
+`GET /scans/{id}`, in the export and import, copied by a clone, and accepted by `POST /scans/workflow-preview` and
+`POST /scans/approval-preview`. A scan needs a target, a group or a rule.
+
+- **Who.** `scans:write` and `assets:read`. The scan needs an owner, also without a schedule (`SCAN_OWNER_REQUIRED`).
+  Once it has a rule, only the owner or someone who sees the whole organization edits it (`403
+  SELECTION_EDIT_REFUSED`), and the same goes for giving a rule to someone else's scan: the rule runs with the owner's
+  data scope. Anyone who may write scans can clone it; the copy runs with theirs.
+- **The answer** of a create, update, clone and import has `asset_selection_matched`: the matches now, archived ones
+  included, as in the preview. A rule sent back unchanged with another edit is not refused for what became of it since.
+- **A run** resolves the rule once, before the approval rules read the scan, and every later step uses that list
+  (`withSelection`). The matches are sent by asset id through the target gate, like group members, and are kept off shared
+  sensors like them. A person who starts the run with less access than the owner sends less and learns only the number.
+- **Refusals** of a run: `SELECTION_NO_MATCH` (no match and no other target), `SELECTION_TOO_LARGE`,
+  `SELECTION_INVALID` (the rule cannot be read, or a record it names is gone), `SELECTION_OWNER_NO_ACCESS`,
+  `SCAN_HAS_NO_OWNER`, `SCAN_OWNER_INACTIVE`. None of them scans a part.
+- **Matched nothing since.** `asset_selection_empty_since` on the list and the detail is the start of the first run in the
+  unbroken row of runs without a match. A run with a match, or another rule, clears it. Nobody is alerted.
+- **The run** (`GET /scan-runs/{id}`, `selection`) keeps the rule as it was, who it was resolved as, the numbers matched,
+  archived and withheld, and a hash of the matched asset ids. No asset is named and a sensor never gets it.
+- **Audit.** Creating and editing record the rule before and after. Every run, refused ones included, records the rule, the
+  owner, the numbers matched, left out and sent, and the hash.
+- **Approval** ([scan-approval.md](scan-approval.md)) covers the rule and its owner. **Tags** the rule reads are governed
+  ([asset-schema.md](asset-schema.md#governing-tags)).
+- **Going back to an older version** drops the rules. The down migration writes a lost rule into the scan's description; a scan
+  that had only a rule stays, and its runs are refused with `NO_TARGETS` and a text that says so.
+
+## In the console
+
+`AssetSelectionEditor` (`web/src/features/assets/components/selection`) writes a rule: conditions that must all hold, and
+exceptions. It is shared: a form that takes a rule gives it the document and gets the next one. It knows one shape,
+`all` of conditions and negated conditions, one per field. A rule of another shape, written through the API, is shown as
+such and kept until the person starts over. The number of matches comes from the preview, half a second after the last
+change. A new scan of more than 500 matches asks once before it starts or is scheduled.
+
 ## Key files
 
 | Area | Files |
 |---|---|
 | Rule | `pkg/domain/assetselection/selection.go`, read with `assetlist.ParseSelection` |
 | Service | `internal/app/assetselection/service.go`; `datascope.StoredListActor` |
-| Reads | `internal/infra/postgres/asset_selection.go` |
+| On a scan | `internal/app/scan/asset_selection.go` (runs), `asset_selection_edit.go` (saving) |
+| Editor | `web/src/features/assets/lib/asset-selection.ts`, `web/src/features/assets/components/selection/` |
+| Governed tags | `taggov.ScanSelectionSource` |
+| Reads | `internal/infra/postgres/asset_selection.go`, `ScanRepository.ListSelections` |
 | API | `internal/infra/http/handler/asset_selection_handler.go` |

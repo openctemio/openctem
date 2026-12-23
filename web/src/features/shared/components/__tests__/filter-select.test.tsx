@@ -32,9 +32,10 @@ describe('FilterSelect', () => {
   })
 
   // Owner reports 2026-11-27 ("Target: All" in a box sized for "Known
-  // exploited", chevron mid-way) and the list header's no-jump rule: the
-  // token hugs what it shows, its place in the toolbar keeps one width.
-  it('hugs what it shows inside a place sized by every value and the clear button', () => {
+  // exploited", chevron mid-way) and the list header's no-jump rule, then
+  // owner report 2026-12-22 (a visible hole between two filters): the place in
+  // the toolbar keeps one width, the token fills it, its chevron at the end.
+  it('fills a place sized by every value and the clear button, chevron at the end', () => {
     const { rerender } = render(
       <FilterSelect label="Status" value="" options={options} onChange={() => {}} />
     )
@@ -42,11 +43,12 @@ describe('FilterSelect', () => {
     const place = slot.querySelector('[data-slot=filter-select-place]') as HTMLElement
     const token = slot.querySelector('[data-slot=filter-select]') as HTMLElement
     // The invisible place is in the flow and sizes the slot; the token is
-    // drawn over its start (out of the flow), never wider than it.
+    // drawn over its start (out of the flow), no empty room between boxes.
     expect(slot).toHaveClass('relative', 'inline-flex')
     expect(place).toHaveClass('invisible')
     expect(place).toHaveAttribute('aria-hidden', 'true')
-    expect(token).toHaveClass('absolute', 'start-0', 'max-w-full')
+    expect(token).toHaveClass('absolute', 'inset-0')
+    expect(token).not.toHaveClass('start-0')
     // The place holds every value (up to 7rem) and the clear button's square.
     const sized = Array.from(
       place.querySelectorAll('[data-slot=toolbar-slot] > [aria-hidden=true]')
@@ -55,8 +57,10 @@ describe('FilterSelect', () => {
     expect(place.querySelector('.aspect-square')).not.toBeNull()
     // The place adds no text to the page (generated content only).
     expect(place).toHaveTextContent(/^$/)
-    // The token: nothing after the chevron but its padding, no room kept.
+    // The token: the trigger takes the box, the chevron sits at its end.
     const trigger = screen.getByRole('button', { name: 'Status: All' })
+    expect(trigger).toHaveClass('flex-1')
+    expect(trigger.lastElementChild).toHaveClass('ms-auto')
     expect(trigger.lastElementChild?.tagName.toLowerCase()).toBe('svg')
     expect(token.querySelector('.aspect-square')).toBeNull()
     rerender(<FilterSelect label="Status" value="pending" options={options} onChange={() => {}} />)

@@ -270,6 +270,22 @@ is encrypted and the token and the state are stored as hashes. Code:
 `internal/app/auth/sso_test_signin.go`,
 `internal/infra/http/handler/sso_test_handler.go`.
 
+## Entra ID directory by domain
+
+An Entra ID provider is pinned to one directory by its GUID. In the console an
+administrator may type a domain instead:
+`POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory` asks Microsoft's
+public discovery document of that domain and returns the directory id, which the
+person sees before saving. Only a plain DNS name is accepted, the host is fixed,
+and the request goes through the outbound guard. A domain without one directory
+is refused.
+
+The GUID is what is saved, approved and checked at sign-in. The domain is kept
+beside it (`directory_domain`) and is refused when it belongs to another
+directory. The console looks it up again when the provider is opened and says so
+when it now names another directory; the stored GUID never changes by itself. A
+server without outbound access still takes the GUID.
+
 ## Changing an identity provider's issuer
 
 The client secret is sent to the issuer's token endpoint at every sign-in, so

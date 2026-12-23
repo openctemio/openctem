@@ -31,7 +31,8 @@ is solved when a person writes the rule in the form, sees how many assets match,
 - **R5.** It is resolved as the scan's owner, in the data scope the owner has at that moment, whoever starts the run. When a
   person starts it, their own data scope also applies: a match outside it is left out and counted, without its name.
 - **R6.** A match is dispatched by asset id through the existing target gate, like a group member: exclusions, ownership,
-  data scope, private ranges, intensity ceiling, zones and scanner type. The rule authorizes nothing.
+  data scope, private ranges, intensity ceiling, zones and scanner type. The rule authorizes nothing. Like the members
+  of a group, its matches never go to shared sensors.
 - **R7.** An asset that is archived, excluded or marked not the organization's own is never scanned. This is decided from the
   scope entries and exclusions themselves, not from a stored "out of scope" flag. The run says how many were left out and
   why.
@@ -180,11 +181,11 @@ is solved when a person writes the rule in the form, sees how many assets match,
 ## Interface
 
 - New scan and Edit scan, Targets: a button "By tag or filter" beside "From inventory". It opens the shared
-  selection editor: "Assets" and "Except", chips, "Add". Fields in the menu: Tag (any or all), Type, Criticality, Exposure,
-  Environment, Owner, Business unit, Technology, Domain, Address range. On a phone it is a bottom sheet.
+  selection editor: "Assets" and "Except", one row per field, "Add". Fields in the menu: Tag (any or all), Type, Criticality, Exposure,
+  Environment, Owner, Business unit, Technology, Domain, Address range. It is a tab of the same sheet the other sources open in.
 - Text: "124 assets match", "6 out of scope, left out", "See list", "Checked again at every run", "No assets match now". When
   a rule reads a tag: "Imports can add assets to this selection". An empty rule: "Matched nothing since (date)". When
-  the editor is not the owner: "Runs use what (owner's name) can see".
+  the editor is not the owner: "Only assets that (owner's name) may see are scanned".
 - The target list shows the rule as one entry. The scan page shows the rule; the run page shows rule and numbers.
 - API: `asset_selection` on `POST /scans` and `PUT /scans/{id}` (omitted: unchanged, `null`: removed), on `GET /scans/{id}`,
   export and import, `POST /scans/workflow-preview` and `POST /scans/approval-preview`; `selection` on `GET /scan-runs/{id}`;
@@ -217,12 +218,18 @@ is solved when a person writes the rule in the form, sees how many assets match,
 |---|---|
 | R1, R2 | `assetlist`: `TestParseSelection_AllowedFields`, `TestParseSelection_Refused`; `routes`: `TestSelectionPreview_BadRules` |
 | R2, R16 (other organization) | `routes`: `TestSelectionPreview_OtherOrganization` |
-| R3 | `routes`: `TestSelectionResolve_FollowsTheInventory`; stored on a scan: to write |
-| R5 | `routes`: `TestSelectionResolve_AsTheOwner`; the person who starts the run: to write |
-| R7 | `routes`: `TestSelectionResolve_ArchivedAndExcluded`; at the gate: to write |
-| R9 | `assetselection` (app): `TestPreview_Limits`, `TestResolveAs_AllOrNone`; `postgres`: `TestSelectionReads_StopAtTheLimit`; the run: to write |
-| R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; `routes`: `TestSelectionResolve_PersonWithoutAccess`; pause and take ownership: to write |
-| R11 | `routes`: `TestSelectionResolve_MissingReference`; the run: to write |
-| R14 | `assetlist`: `TestSelection_TagsRead`; `taggov` source and `ingest`: to write |
+| R1, R3, R17 (the API) | `routes`: `TestSelectionResolve_FollowsTheInventory`; `server`: `TestScanSelection_SaveReadEdit_DB`; `postgres`: the tests of `scan_asset_selection_db_test.go` |
+| R4, R5, R6 | `routes`: `TestSelectionResolve_AsTheOwner`; `scan`: `TestSelectionRun_JoinsTheOtherTargets`, `TestSelectionRun_PassesTheGate`, `TestSelectionRun_StarterSeesLess`, `TestSelection_StaysOnOwnSensors`; `server`: `TestScanSelection_Run_DB` |
+| R7 | `routes`: `TestSelectionResolve_ArchivedAndExcluded`; `scan`: `TestSelectionRun_PassesTheGate` |
+| R8 | `scan`: `TestSelectionRun_NoMatch`; `server`: `TestScanSelection_Run_DB` |
+| R9 | `assetselection` (app): `TestPreview_Limits`, `TestResolveAs_AllOrNone`; `postgres`: `TestSelectionReads_StopAtTheLimit`; `scan`: `TestSelectionRun_ResolverRefuses` |
+| R10 | `assetselection` (app): `TestResolveAs_FailsClosed`; `routes`: `TestSelectionResolve_PersonWithoutAccess`; `scan`: `TestSelectionRun_NeedsAnActiveOwner` |
+| R11 | `routes`: `TestSelectionResolve_MissingReference`; `scan`: `TestSelectionRun_ResolverRefuses`, `TestSelectionRun_UnreadableRule` |
+| R12 | `scan`: `TestSelection_WhoMayEdit`, `TestSelection_UnchangedRuleStaysEditable`; `server`: `TestScanSelection_WhoMayEdit_DB` |
+| R13 | `scan`: `TestSelection_ApprovalReadsTheRunsList`; `server`: `TestScanSelection_Approval_DB` |
+| R14 | `assetlist`: `TestSelection_TagsRead`; `taggov`: `TestScanSelectionSource_Imports`; `server`: `TestScanSelection_GovernsTags_DB` |
+| R15 | `scan`: `TestSelection_RefusedAutomaticRunIsAudited`; `server`: `TestScanSelection_Run_DB`, `TestScanSelection_SaveReadEdit_DB` |
 | R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`, `TestSelectionPreview_SharesHeavyReadCap`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
-| R4, R6, R8, R12, R13, R15, R17, R18 | to write, each with its pull request |
+| R2, R16 (on a scan) | `server`: `TestScanSelection_Refusals_DB` |
+| R18 | `server`: `TestScanSelection_ExportImport_DB`, `TestScanSelection_WorkflowPreview_DB`, `TestScanSelection_WhoMayEdit_DB` (clone) |
+| R17 (the form), scenario 19 | web: `asset-selection.test.ts`, `asset-selection-editor.test.tsx`, `scan-form-selection.test.ts`, `selection-notes.test.tsx`; browser: `77-scan-by-tag-or-filter.spec.ts` (1440 and 390 px, English and Vietnamese) |

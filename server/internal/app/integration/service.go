@@ -89,6 +89,9 @@ type IntegrationService struct {
 	// leave "pending", and the per-tenant client resolver only uses connected
 	// integrations — so it would be stored but never used.
 	ticketingTester TicketingConnectionTester
+
+	// connRetries tests a ticketing connection again when it did not answer.
+	connRetries ConnectionRetryStore
 	// issueTypeChecker verifies the issue types chosen for a ticketing
 	// integration against the tracker before they are saved.
 	issueTypeChecker TicketingIssueTypeChecker
@@ -106,6 +109,9 @@ type IntegrationService struct {
 	relayOwners RelayOwners
 	relayInApp  RelayInAppNotifier
 	relayMailer RelayMailer
+
+	// destNotifier tells the other administrators of a changed destination.
+	destNotifier DestinationNotifier
 
 	// Rate limiting for test notifications
 	testRateLimitMu  sync.RWMutex
@@ -173,7 +179,7 @@ func (s *IntegrationService) SetNotificationExtensionRepository(repo integration
 // The integration passed in is always one the caller loaded tenant-scoped, and
 // the tester builds its client from that integration's own credentials only.
 type TicketingConnectionTester interface {
-	TestTicketingConnection(ctx context.Context, intg *integrationdom.Integration) error
+	TestTicketingConnection(ctx context.Context, intg *integrationdom.Integration) (jira.ConnectionTestResult, error)
 }
 
 // TicketingIssueTypeChecker checks the issue types chosen in a ticketing
@@ -288,6 +294,10 @@ type CreateIntegrationInput struct {
 
 	// SCM-specific fields
 	SCMOrganization string
+
+	// ActorID is the person creating the integration (left out of the
+	// destination notice).
+	ActorID string
 }
 
 // tenableConnectorSyncMinutes is a new Tenable.sc connector's sync interval
@@ -384,6 +394,9 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 	if err := jira.ValidateTicketingConfig(input.Config); err != nil {
 		return nil, err
 	}
+	if err := jira.CheckSyncSwitchMoved(nil, input.Config); err != nil {
+		return nil, err
+	}
 
 	// Check for duplicate integration name within tenant
 	existing, err := s.repo.GetByTenantAndName(ctx, tenantID, input.Name)
@@ -460,6 +473,9 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 
 	if err := s.createIntegrationWithSCM(ctx, intg, scmExt); err != nil {
 		return nil, err
+	}
+	if category == integrationdom.CategoryTicketing {
+		s.announceDestination(ctx, intg, input.ActorID, DestinationAdded, nil)
 	}
 
 	s.logger.Info("integration created",
@@ -604,6 +620,10 @@ type UpdateIntegrationInput struct {
 
 	// SCM-specific fields
 	SCMOrganization *string
+
+	// ActorID is the person saving the change (left out of the destination
+	// notice).
+	ActorID string
 }
 
 // UpdateIntegration updates an existing integration.
@@ -629,7 +649,12 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	if err := requireCredentialsForHostChange(intg, input.BaseURL, input.Credentials); err != nil {
 		return nil, err
 	}
-	configBefore := intg.Config()
+	configBefore, addressBefore := intg.Config(), intg.BaseURL()
+	var destBefore *destination
+	if intg.Category() == integrationdom.CategoryTicketing {
+		d := ticketingDestination(intg)
+		destBefore = &d
+	}
 
 	// Apply updates to integration
 	if input.Name != nil {
@@ -690,6 +715,9 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		if err := jira.ValidateTicketingConfig(input.Config); err != nil {
 			return nil, err
 		}
+		if err := jira.CheckSyncSwitchMoved(configBefore, input.Config); err != nil {
+			return nil, err
+		}
 		intg.SetConfig(input.Config)
 	}
 
@@ -716,6 +744,18 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		}
 	}
 
+	// What the last test proved is about the old login. This is saved before
+	// the new test, so a test that never ends leaves no old proof.
+	if intg.Category() == integrationdom.CategoryTicketing &&
+		(input.Credentials != nil || intg.BaseURL() != addressBefore || accountOf(intg.Config()) != accountOf(configBefore)) {
+		intg.EndProof()
+		if s.connRetries != nil && intg.Status() != integrationdom.StatusDisabled {
+			// If the process stops during the test below, the retry job ends it.
+			next := time.Now().Add(connectionRetryClaim)
+			intg.SetNextSyncAt(&next)
+		}
+	}
+
 	// Chosen issue types are checked against the tracker as they will be
 	// saved (new site and credentials included).
 	if err := s.checkIssueTypes(ctx, intg, configBefore); err != nil {
@@ -725,6 +765,9 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	// Save integration
 	if err := s.repo.Update(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
+	}
+	if destBefore != nil {
+		s.announceDestination(ctx, intg, input.ActorID, DestinationChanged, destBefore)
 	}
 
 	// Update SCM extension if this is an SCM integration
@@ -744,7 +787,23 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 
 	s.logger.Info("integration updated", "id", intg.ID().String())
 
+	// A ticketing connection whose address, credentials or settings changed is
+	// tested again now, so its status is the true one, not the one the old
+	// settings earned. A connection turned off stays off.
+	if intg.Category() == integrationdom.CategoryTicketing && s.ticketingTester != nil &&
+		intg.Provider().HasClient() && intg.Status() != integrationdom.StatusDisabled &&
+		(input.BaseURL != nil || input.Credentials != nil || input.Config != nil) {
+		return s.testTicketingIntegration(ctx, intg)
+	}
+
 	return integrationdom.NewIntegrationWithSCM(intg, scmExt), nil
+}
+
+// accountOf is the account a connection stored outside its credentials logs
+// in with ("" when the credentials name it).
+func accountOf(config map[string]any) string {
+	email, _ := config["email"].(string)
+	return strings.TrimSpace(email)
 }
 
 // DeleteIntegration deletes an integration.
@@ -1921,15 +1980,31 @@ func (s *IntegrationService) recordFailure(intg *integrationdom.Integration, err
 // testTicketingIntegration checks a ticketing integration's credentials and
 // records the outcome as connected or error, with the reason.
 func (s *IntegrationService) testTicketingIntegration(ctx context.Context, intg *integrationdom.Integration) (*integrationdom.IntegrationWithSCM, error) {
-	if err := s.ticketingTester.TestTicketingConnection(ctx, intg); err != nil {
-		s.recordFailure(intg, err)
-	} else {
-		intg.SetConnected()
-	}
+	s.recordTicketingTest(ctx, intg, 0, time.Now())
+	setConnectionRetries(intg, 0)
 	if err := s.repo.Update(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
 	}
 	return integrationdom.NewIntegrationWithSCM(intg, nil), nil
+}
+
+// recordTicketingTest tests the connection and sets the outcome on it.
+// retries is how often it was tested again without an answer.
+func (s *IntegrationService) recordTicketingTest(ctx context.Context, intg *integrationdom.Integration, retries int, now time.Time) {
+	res, err := s.ticketingTester.TestTicketingConnection(ctx, intg)
+	intg.SetNextSyncAt(nil)
+	switch {
+	case err != nil:
+		if !s.recordNoAnswer(intg, err, retries, now) {
+			s.recordFailure(intg, err)
+		}
+	case len(res.MissingRights) > 0:
+		intg.SetConnectedWithWarning(integrationdom.StatusCodeMissingRights, strings.Join(res.MissingRights, ","))
+	case res.RightsNotChecked:
+		intg.SetConnectedWithWarning(integrationdom.StatusCodeRightsNotChecked, "")
+	default:
+		intg.SetConnected()
+	}
 }
 
 // SyncIntegration triggers a sync for an integration (updates stats, repo count, etc.)
@@ -2247,6 +2322,10 @@ type CreateNotificationIntegrationInput struct {
 	// CanEnableOrgMail is set by the caller's layer when the actor is an
 	// owner or administrator of the organization.
 	CanEnableOrgMail bool
+
+	// ActorID is the person creating the channel (left out of the notice
+	// to the organization's other administrators).
+	ActorID string
 }
 
 // CreateNotificationIntegration creates a new notification integration.
@@ -2401,6 +2480,7 @@ func (s *IntegrationService) CreateNotificationIntegration(ctx context.Context, 
 	if err := s.createIntegrationWithNotification(ctx, intg, notifExt); err != nil {
 		return nil, err
 	}
+	s.announceDestination(ctx, intg, input.ActorID, DestinationAdded, nil)
 
 	s.logger.Info("notification integration created",
 		"id", intg.ID().String(),
@@ -2445,6 +2525,10 @@ type UpdateNotificationIntegrationInput struct {
 	// CanEnableOrgMail is set by the caller's layer when the actor is an
 	// owner or administrator of the organization.
 	CanEnableOrgMail bool
+
+	// ActorID is the person saving the change (left out of the notice to the
+	// organization's other administrators).
+	ActorID string
 }
 
 // validateMessageSettings refuses a message template outside the closed
@@ -2547,6 +2631,10 @@ func (s *IntegrationService) UpdateNotificationIntegration(ctx context.Context, 
 		return nil, fmt.Errorf("%w: not a notification integration", shared.ErrValidation)
 	}
 
+	// Where it sends now, read before anything changes (the old value stays
+	// in this function and leaves it only as a digest).
+	destBefore := s.notificationDestination(intg)
+
 	// Apply updates to base integration (name, description)
 	if input.Name != nil {
 		intg.SetName(*input.Name)
@@ -2643,6 +2731,7 @@ func (s *IntegrationService) UpdateNotificationIntegration(ctx context.Context, 
 	if err := s.repo.Update(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
 	}
+	s.announceDestination(ctx, intg, input.ActorID, DestinationChanged, &destBefore)
 
 	// Update notification extension
 	notifExt, err := s.updateNotificationExtension(ctx, intgID, input)
@@ -2762,7 +2851,10 @@ func (s *IntegrationService) TestNotificationIntegration(ctx context.Context, id
 	if result.Success {
 		intg.SetConnected()
 	} else {
-		f := ClassifySendFailure(result.Error)
+		f, ok := classifyMailSignIn(result.Cause)
+		if !ok {
+			f = ClassifySendFailure(result.Error)
+		}
 		s.logger.Warn("integration connection test failed",
 			"tenant_id", intg.TenantID().String(), "integration_id", intg.ID().String(),
 			"provider", intg.Provider().String(), "code", string(f.Code), "error", result.Error)

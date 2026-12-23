@@ -80,9 +80,6 @@ describe('EASMMonitoringCard', () => {
     expect(
       screen.getByRole('switch', { name: 'Certificate Transparency discovery' })
     ).toBeDisabled()
-    expect(
-      screen.getByRole('switch', { name: 'Certificate checks of lookalike domains' })
-    ).toBeDisabled()
   })
 
   it('shows no platform-sensor note while CT runs', async () => {
@@ -91,20 +88,20 @@ describe('EASMMonitoringCard', () => {
     expect(screen.queryByText(/only through a platform sensor/)).toBeNull()
   })
 
-  it('turns lookalike certificate checks off with only that field changed', async () => {
+  it('offers no lookalike certificate switch: no server code reads it yet', async () => {
     wrap(<EASMMonitoringCard />)
-    const sw = await screen.findByRole('switch', {
-      name: 'Certificate checks of lookalike domains',
-    })
-    expect(sw).toBeChecked()
-    await userEvent.click(sw)
-    expect(api.put).toHaveBeenCalledWith('/api/v1/easm/settings', {
-      ct_enabled: true,
-      dns_checks_enabled: true,
-      ct_interval_hours: 0,
-      dns_interval_hours: 12,
-      lookalike_ct_enabled: false,
-    })
+    await screen.findByRole('switch', { name: 'Certificate Transparency discovery' })
+    expect(
+      screen.queryByRole('switch', { name: 'Certificate checks of lookalike domains' })
+    ).toBeNull()
+  })
+
+  it('keeps the stored lookalike value when another switch is saved', async () => {
+    wrap(<EASMMonitoringCard />)
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'Certificate Transparency discovery' })
+    )
+    expect(api.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('lookalike_ct_enabled')
   })
 
   it('turns network seed lookups off with only that field changed', async () => {
