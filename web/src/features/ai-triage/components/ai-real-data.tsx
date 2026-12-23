@@ -105,11 +105,17 @@ export function AIRealData({
           'data',
           connection.real_data,
           t('settings.ai.masking.real.data', 'Send real data to this model'),
-          t(
-            'settings.ai.masking.real.dataDesc',
-            'Names, addresses, people and code go to {address} as they are.',
-            { address }
-          )
+          connection.real_data
+            ? t(
+                'settings.ai.masking.real.dataDesc',
+                'Names, addresses, people and code go to {address} as they are.',
+                { address }
+              )
+            : t(
+                'settings.ai.masking.real.dataOffDesc',
+                'Masked now; when on, names, addresses, people and code go to {address} as they are.',
+                { address }
+              )
         )}
         {connection.real_data &&
           row(
@@ -122,14 +128,6 @@ export function AIRealData({
             )
           )}
       </div>
-      {connection.real_data && (
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'settings.ai.masking.real.overrides',
-            'Real data is on for your own model. The switches below do not apply to it.'
-          )}
-        </p>
-      )}
       <ConfirmDialog
         open={asking !== null}
         onOpenChange={(open) => !open && setAsking(null)}
