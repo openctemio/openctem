@@ -228,6 +228,10 @@ func (r *SensorRepository) List(ctx context.Context, filter sensor.Filter, page 
 // here from a copy read at the start of an admin request (rename, activate,
 // disable, revoke) let that request put back a key an admin had just
 // regenerated, or clear the expiry that retires a superseded key.
+//
+// For the same reason it leaves health and last_seen_at alone: heartbeats and
+// the health ladder own them, and an admin request must not put back what the
+// sensor said before. Disabling or revoking a sensor takes it offline.
 func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 	metadata, err := json.Marshal(a.Metadata)
 	if err != nil {
@@ -247,14 +251,14 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 	query := `
 		UPDATE sensors
 		SET name = $2, type = $3, description = $4, capabilities = $5,
-		    execution_mode = $6, status = $7, health = $8, status_message = $9,
+		    execution_mode = $6, status = $7, health = CASE WHEN $8 THEN 'offline' ELSE health END, status_message = $9,
 		    metadata = $10, labels = $11, config = $12,
 		    version = $13, hostname = $14, ip_address = $15,
 		    cpu_percent = $16, memory_percent = $17, max_concurrent_jobs = $18, current_jobs = $19, region = $20,
 		    disk_read_mbps = $21, disk_write_mbps = $22, network_rx_mbps = $23, network_tx_mbps = $24,
 		    load_score = $25, metrics_updated_at = $26,
-		    last_seen_at = $27, last_error_at = $28, total_findings = $29, total_scans = $30, error_count = $31,
-		    updated_at = $32
+		    last_error_at = $27, total_findings = $28, total_scans = $29, error_count = $30,
+		    updated_at = $31
 		WHERE id = $1
 	`
 
@@ -271,7 +275,7 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		pq.Array(a.Capabilities),
 		string(a.ExecutionMode),
 		string(a.Status),
-		string(a.Health),
+		a.Status == sensor.SensorStatusDisabled || a.Status == sensor.SensorStatusRevoked,
 		a.StatusMessage,
 		metadata,
 		labels,
@@ -290,7 +294,6 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		a.NetworkTxMBPS,
 		a.LoadScore,
 		nullTime(a.MetricsUpdatedAt),
-		nullTime(a.LastSeenAt),
 		nullTime(a.LastErrorAt),
 		a.TotalFindings,
 		a.TotalScans,
