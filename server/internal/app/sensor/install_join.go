@@ -5,7 +5,7 @@ package sensor
 //
 // Security: the join value is public (an organization's short name and the
 // platform's public fingerprints). It lets a sensor name its organization
-// and recognise its platform; approval still needs the code and the
+// and recognize its platform; approval still needs the code and the
 // fingerprint the host shows. The command pipes a script printed by the
 // sensor image to a shell on the host, so it is offered only for an image
 // pinned by digest.
