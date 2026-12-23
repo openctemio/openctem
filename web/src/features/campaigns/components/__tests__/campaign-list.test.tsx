@@ -24,7 +24,9 @@ const state = vi.hoisted(() => ({
   lastQuery: undefined as unknown,
   mutate: vi.fn(),
   push: vi.fn(),
+  phone: false,
 }))
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => state.phone }))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: state.push, replace: vi.fn(), prefetch: vi.fn() }),
@@ -113,6 +115,18 @@ describe('Campaigns page', () => {
     expect(screen.getAllByText('Minh').length).toBeGreaterThan(0)
     // Never a raw type key.
     expect(screen.queryByText('emergency')).toBeNull()
+  })
+
+  it('on a phone the campaign name uses the body role, not the 16px default', () => {
+    state.phone = true
+    try {
+      render(<CampaignList />)
+      const card = document.querySelector('[data-slot="campaign-card"]') as HTMLElement
+      const name = card.querySelector('a') as HTMLElement
+      expect(name.className).toContain('text-body')
+    } finally {
+      state.phone = false
+    }
   })
 
   it('links each row to its kind’s own page', () => {

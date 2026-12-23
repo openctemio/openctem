@@ -108,6 +108,8 @@ const REVIEWED = new Set([
   // Step detail: href is linkHref() (features/exploration/lib/leads.ts), a fixed same-origin prefix
   // (/assets via assetDetailHref, /findings/, /scans/runs?run=) with the id URI-encoded.
   'features/exploration/components/lead-detail-sheet.tsx|Link|href={href}',
+  // Campaigns list name: campaignDetailHref() is a fixed same-origin /pentest or /remediation campaigns path with the id; RowNameLink passes it through safeInternalHref.
+  'features/campaigns/components/campaign-list.tsx|RowNameLink|href={campaignDetailHref(row.original.kind, row.original.id)}',
   // Account area navigation: ACCOUNT_NAV (config/account-nav.ts) holds literal same-origin paths;
   // the brand link picks between ACCOUNT_HOME_PATH (a literal in lib/middleware/config.ts) and a literal.
   'features/account/components/account-shell.tsx|Link|href={item.url}',

@@ -351,7 +351,7 @@ export function CampaignList() {
                         href={safeInternalHref(campaignDetailHref(c.kind, c.id)) ?? '#'}
                         prefetch={false}
                         onClick={(e) => e.stopPropagation()}
-                        className="line-clamp-2 min-w-0 flex-1 font-medium break-words hover:underline"
+                        className="line-clamp-2 min-w-0 flex-1 text-body font-medium break-words hover:underline"
                         title={c.name}
                       >
                         {c.name}
