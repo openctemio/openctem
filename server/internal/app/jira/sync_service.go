@@ -644,6 +644,8 @@ type CreateTicketInput struct {
 	// routesApplied: the organization's saved route table was consulted
 	// (the integration's own routing then no longer applies).
 	routesApplied bool
+	// projectRouted: the route table chose ProjectKey, the caller named none.
+	projectRouted bool
 	// IssueTypeID is the id of IssueType in its project (a route's, or the
 	// request's); it wins over the name.
 	IssueTypeID string `json:"issue_type_id,omitempty"`
@@ -941,7 +943,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 	// not one the platform acts on.
 	marker := markerFor(jiraClient, MarkerKindFinding, findingID)
 	var configured map[string]bool
-	if strings.TrimSpace(input.ProjectKey) == "" && marker != nil {
+	if (strings.TrimSpace(input.ProjectKey) == "" || input.projectRouted) && marker != nil {
 		if configured, err = s.allowedProjectsOf(ctx, tenantID, integrationID, mapping); err != nil {
 			return nil, fmt.Errorf("read the projects used for tickets: %w", err)
 		}
