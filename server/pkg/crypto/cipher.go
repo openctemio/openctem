@@ -45,6 +45,26 @@ func NewNoOpEncryptor() Encryptor {
 	return &NoOpEncryptor{}
 }
 
+// ErrNoEncryptor is returned by the encryptor OrRefuse puts in place of a
+// missing one.
+var ErrNoEncryptor = errors.New("no encryption key is configured: refusing to store or read a secret")
+
+// refusingEncryptor fails every call: a secret is never stored in clear
+// because an encryptor was not wired.
+type refusingEncryptor struct{}
+
+func (refusingEncryptor) EncryptString(string) (string, error) { return "", ErrNoEncryptor }
+func (refusingEncryptor) DecryptString(string) (string, error) { return "", ErrNoEncryptor }
+
+// OrRefuse returns e, or an encryptor that refuses every call when e is nil.
+// Development without a key passes NewNoOpEncryptor explicitly.
+func OrRefuse(e Encryptor) Encryptor {
+	if e == nil {
+		return refusingEncryptor{}
+	}
+	return e
+}
+
 // IsNoOp returns true when the given Encryptor is a NoOpEncryptor.
 // Helper for callers that want to refuse to persist sensitive data
 // when encryption is effectively disabled. Returns false on real

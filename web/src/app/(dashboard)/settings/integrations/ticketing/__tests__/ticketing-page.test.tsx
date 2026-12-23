@@ -30,6 +30,10 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
 vi.mock('@/features/integrations/components/routing-rules-dialog', () => ({
   RoutingRulesDialog: () => null,
 }))
+// Has its own test and its own request.
+vi.mock('@/features/integrations/components/jira-changes-line', () => ({
+  JiraChangesSection: () => null,
+}))
 vi.mock('swr', async () => {
   const actual = await vi.importActual<typeof import('swr')>('swr')
   return { ...actual, mutate: vi.fn() }
