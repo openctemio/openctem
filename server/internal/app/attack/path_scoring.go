@@ -44,30 +44,6 @@ func joinsPath(e asset.RelationshipEdge, nodeByID map[string]*asset.AssetNode) b
 		nodeByID[e.SourceAssetID] != nil && nodeByID[e.TargetAssetID] != nil
 }
 
-// startsPath reports whether a path may start at n: any internet-facing asset.
-// One the organization excluded from scanning is a way in like any other; the
-// exclusion is ours, not the attacker's.
-func startsPath(n *asset.AssetNode) bool { return n.Exposure == string(asset.ExposurePublic) }
-
-// isEntryPoint reports whether n is counted as an entry point: a start that is
-// scanned. A start that is not is counted apart (EntryPointsNotScanned).
-func isEntryPoint(n *asset.AssetNode) bool { return startsPath(n) && !n.NotScanned }
-
-// pathStarts returns the assets paths start at, the entry points first, so of
-// two equally short paths the one from an entry point is kept.
-func pathStarts(nodes []asset.AssetNode) (starts []string, entryPoints int) {
-	var notScanned []string
-	for i := range nodes {
-		switch {
-		case isEntryPoint(&nodes[i]):
-			starts = append(starts, nodes[i].ID)
-		case startsPath(&nodes[i]):
-			notScanned = append(notScanned, nodes[i].ID)
-		}
-	}
-	return append(starts, notScanned...), len(starts)
-}
-
 // AssetPathScore holds the computed attack path score for a single asset.
 type AssetPathScore struct {
 	// AssetID is the UUID of the asset.
@@ -88,14 +64,9 @@ type AssetPathScore struct {
 	// dispositioned findings are not counted).
 	FindingCount int `json:"finding_count"`
 
-	// ReachableFrom is the count of distinct ways in that can reach this asset
-	// following attack-path relationship types: entry points, and
-	// internet-facing assets that are not scanned.
+	// ReachableFrom is the count of distinct public entry points that can
+	// reach this asset following attack-path relationship types.
 	ReachableFrom int `json:"reachable_from"`
-	// ReachableFromNotScanned is how many of them are not scanned by the
-	// organization's rule. 0 for a caller restricted to a data scope: they are
-	// not told what a way in outside it is.
-	ReachableFromNotScanned int `json:"reachable_from_not_scanned,omitempty"`
 	// PathScore is the composite attack path score:
 	//   (reachable_from * impact_weight) where impact_weight = risk_score * criticality_multiplier
 	// Higher = more urgent to remediate.
@@ -114,9 +85,6 @@ type PathSummary struct {
 	// EntryPoints is the count of public-exposure assets that act as entry points,
 	// also those that lead nowhere (the chain summary counts only the starts of chains).
 	EntryPoints int `json:"entry_points"`
-	// EntryPointsNotScanned is the count of public-exposure assets the
-	// organization excluded from scanning: ways in that are no entry points.
-	EntryPointsNotScanned int `json:"entry_points_not_scanned"`
 	// ReachableAssets is the count of non-public assets reachable from at least one entry point.
 	ReachableAssets int `json:"reachable_assets"`
 	// MaxDepth is the longest BFS chain found.
@@ -147,8 +115,6 @@ type pathBasis struct {
 	all       []AssetPathScore
 	depth     map[string]int
 	edgeNodes map[string]bool
-	// notScannedStarts are the ways in that are not scanned; no row has them.
-	notScannedStarts []string
 }
 
 // attackPathTopN is the number of ranked assets an API response returns.
@@ -232,15 +198,19 @@ func (s *SurfaceService) ComputeAttackPathScores(
 	}
 
 	// Step 3 — identify public entry points
-	starts, entryPoints := pathStarts(nodes)
+	entryPoints := make([]string, 0)
+	for _, n := range nodes {
+		if n.Exposure == "public" {
+			entryPoints = append(entryPoints, n.ID)
+		}
+	}
 
 	// Step 4 — BFS from each entry point, counting reachability per node
-	reachableFrom := make(map[string]int, len(nodes)) // assetID → count of ways in that can reach it
-	fromNotScanned := map[string]int{}                // those of them that are not scanned
+	reachableFrom := make(map[string]int, len(nodes)) // assetID → count of entry points that can reach it
 	maxDepth := 0
 	nodeDepth := make(map[string]int, len(nodes))
 
-	for si, ep := range starts {
+	for _, ep := range entryPoints {
 		visited := make(map[string]bool)
 		visited[ep] = true
 		queue := []struct {
@@ -252,7 +222,7 @@ func (s *SurfaceService) ComputeAttackPathScores(
 			cur := queue[0]
 			queue = queue[1:]
 
-			if cur.depth > maxDepth && !nodeByID[cur.id].NotScanned {
+			if cur.depth > maxDepth {
 				maxDepth = cur.depth
 			}
 
@@ -267,9 +237,6 @@ func (s *SurfaceService) ComputeAttackPathScores(
 				// Only count non-public assets as "reachable internal assets"
 				if n, ok := nodeByID[neighborID]; ok && n.Exposure != "public" {
 					reachableFrom[neighborID]++
-					if si >= entryPoints {
-						fromNotScanned[neighborID]++
-					}
 				}
 				queue = append(queue, struct {
 					id    string
@@ -286,13 +253,9 @@ func (s *SurfaceService) ComputeAttackPathScores(
 	crownJewelsAtRisk := 0
 
 	scored := make([]AssetPathScore, 0, len(nodes))
-	for i := range nodes {
-		n := &nodes[i]
-		if n.NotScanned {
-			continue // a step on the way, never a row or a figure
-		}
+	for _, n := range nodes {
 		rc := reachableFrom[n.ID]
-		isEntry := isEntryPoint(n)
+		isEntry := n.Exposure == "public"
 
 		if rc > 0 {
 			reachableSet[n.ID] = true
@@ -324,19 +287,18 @@ func (s *SurfaceService) ComputeAttackPathScores(
 		}
 
 		scored = append(scored, AssetPathScore{
-			AssetID:                 n.ID,
-			Name:                    n.Name,
-			AssetType:               n.AssetType,
-			Exposure:                n.Exposure,
-			Criticality:             n.Criticality,
-			RiskScore:               n.RiskScore,
-			IsCrownJewel:            n.IsCrownJewel,
-			FindingCount:            n.FindingCount,
-			ReachableFrom:           rc,
-			ReachableFromNotScanned: fromNotScanned[n.ID],
-			PathScore:               pathScore,
-			IsEntryPoint:            isEntry,
-			IsProtected:             protected[n.ID],
+			AssetID:       n.ID,
+			Name:          n.Name,
+			AssetType:     n.AssetType,
+			Exposure:      n.Exposure,
+			Criticality:   n.Criticality,
+			RiskScore:     n.RiskScore,
+			IsCrownJewel:  n.IsCrownJewel,
+			FindingCount:  n.FindingCount,
+			ReachableFrom: rc,
+			PathScore:     pathScore,
+			IsEntryPoint:  isEntry,
+			IsProtected:   protected[n.ID],
 		})
 	}
 
@@ -357,19 +319,18 @@ func (s *SurfaceService) ComputeAttackPathScores(
 	}
 
 	summary := PathSummary{
-		TotalPaths:            totalPaths,
-		EntryPoints:           entryPoints,
-		EntryPointsNotScanned: len(starts) - entryPoints,
-		ReachableAssets:       len(reachableSet),
-		MaxDepth:              maxDepth,
-		CriticalReachable:     criticalReachable,
-		CrownJewelsAtRisk:     crownJewelsAtRisk,
-		HasRelationshipData:   len(edgeNodes) > 0,
+		TotalPaths:          totalPaths,
+		EntryPoints:         len(entryPoints),
+		ReachableAssets:     len(reachableSet),
+		MaxDepth:            maxDepth,
+		CriticalReachable:   criticalReachable,
+		CrownJewelsAtRisk:   crownJewelsAtRisk,
+		HasRelationshipData: len(edgeNodes) > 0,
 	}
 
 	return &PathScoringResult{
 		Summary:   summary,
 		TopAssets: scored,
-		basis:     &pathBasis{all: all, depth: nodeDepth, edgeNodes: edgeNodes, notScannedStarts: starts[entryPoints:]},
+		basis:     &pathBasis{all: all, depth: nodeDepth, edgeNodes: edgeNodes},
 	}, nil
 }

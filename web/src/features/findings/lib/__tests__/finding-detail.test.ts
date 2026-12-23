@@ -229,7 +229,7 @@ describe('riskSignals', () => {
       'No known exploit',
       'EPSS 0.87%, 57th percentile',
       'Internet-facing',
-      'Reachable from 1 way in',
+      'Reachable from 1 entry point',
       'Critical asset',
     ])
     expect(s.find((x) => x.key === 'exploit')?.effect).toBe('lowers')

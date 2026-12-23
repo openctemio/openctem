@@ -19,21 +19,21 @@ import (
 func TestInventoryLeavesOutOfScopeOut(t *testing.T) {
 	h := newDSHarness(t)
 	tenant := h.tenant.String()
-	ins := func(tenantID, name string, hidden bool) string {
+	ins := func(tenantID, name, kind string) string {
 		id := shared.NewID().String()
 		h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, status, out_of_scope_kind, out_of_scope_since)
-			VALUES ($1, $2, $3, 'host', 'active', CASE WHEN $4 THEN 'do_not_scan' END, CASE WHEN $4 THEN now() END)`,
-			id, tenantID, name, hidden)
+			VALUES ($1, $2, $3, 'host', 'active', NULLIF($4, ''), CASE WHEN $4 <> '' THEN now() END)`,
+			id, tenantID, name, kind)
 		return id
 	}
 	other := shared.NewID().String()
 	h.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, other, "oosinv-"+other)
 	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, other) })
-	visible := ins(tenant, "oosinv-app.example.com", false)
-	mine, theirs := ins(tenant, "oosinv-fragile.example.com", true), ins(tenant, "oosinv-secret.example.com", true)
-	archived := ins(tenant, "oosinv-old.example.com", true)
-	h.exec(`UPDATE assets SET status = 'archived', out_of_scope_kind = 'archived' WHERE id = $1`, archived)
-	ins(other, "oosinv-fragile.example.com", true)
+	visible := ins(tenant, "oosinv-app.example.com", "do_not_scan") // listed like any other, with its reason
+	mine, theirs := ins(tenant, "oosinv-fragile.example.com", "retired"), ins(tenant, "oosinv-secret.example.com", "retired")
+	archived := ins(tenant, "oosinv-old.example.com", "archived")
+	h.exec(`UPDATE assets SET status = 'archived' WHERE id = $1`, archived)
+	ins(other, "oosinv-fragile.example.com", "retired")
 	for _, a := range []string{visible, mine} {
 		h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
 			h.memberA.String(), tenant, a)
@@ -90,9 +90,9 @@ func TestInventoryLeavesOutOfScopeOut(t *testing.T) {
 		query string
 		want  string
 	}{
-		{"member", h.memberA, false, "&out_of_scope=only", `map[do_not_scan:1]`},
-		{"owner", h.owner, true, "&out_of_scope=only", `map[archived:1 do_not_scan:2]`},
-		{"owner, a search", h.owner, true, "fragile&out_of_scope=only", `map[do_not_scan:1]`},
+		{"member", h.memberA, false, "&out_of_scope=only", `map[retired:1]`},
+		{"owner", h.owner, true, "&out_of_scope=only", `map[archived:1 retired:2]`},
+		{"owner, a search", h.owner, true, "fragile&out_of_scope=only", `map[retired:1]`},
 		{"owner, all", h.owner, true, "&out_of_scope=include", `map[]`},
 		{"owner, default", h.owner, true, "", `map[]`},
 	} {
@@ -101,6 +101,7 @@ func TestInventoryLeavesOutOfScopeOut(t *testing.T) {
 			Data []struct {
 				ID   string `json:"id"`
 				Kind string `json:"out_of_scope_kind"`
+				Out  bool   `json:"out_of_scope"`
 			} `json:"data"`
 			Reasons map[string]int64 `json:"out_of_scope_reasons"`
 		}
@@ -110,10 +111,10 @@ func TestInventoryLeavesOutOfScopeOut(t *testing.T) {
 		if got := fmt.Sprint(out.Reasons); got != c.want {
 			t.Errorf("%s: hidden by reason %s, want %s", c.name, got, c.want)
 		}
-		kinds := map[string]string{mine: "do_not_scan", theirs: "do_not_scan", archived: "archived"}
+		kinds := map[string]string{visible: "do_not_scan", mine: "retired", theirs: "retired", archived: "archived"}
 		for _, row := range out.Data {
-			if row.Kind != kinds[row.ID] {
-				t.Errorf("%s: %s says %q, want %q", c.name, row.ID, row.Kind, kinds[row.ID])
+			if row.Kind != kinds[row.ID] || row.Out != (row.ID != visible) {
+				t.Errorf("%s: %s says %q (hidden %v), want %q", c.name, row.ID, row.Kind, row.Out, kinds[row.ID])
 			}
 		}
 	}

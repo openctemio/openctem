@@ -7,7 +7,6 @@ export const node = (
 ): PathNode => ({
   key,
   hidden: false,
-  notScanned: false,
   role,
   assetId: `asset-${key}`,
   name: key,

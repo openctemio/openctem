@@ -10,9 +10,10 @@ import (
 )
 
 // A path runs entry -> middle -> database. What becomes of it when the middle
-// is out of scope depends on the reason: an asset excluded from scanning still
-// exists, so the path stays with a marked step; one that is not ours, retired
-// or archived is gone, and the path ends there. It is never joined across.
+// is out of scope depends on the reason: an asset that only must not be scanned
+// still exists and is a step and a target like any other; one that is not ours,
+// retired or archived is gone, and the path ends there. It is never joined
+// across.
 // Requires DATABASE_URL.
 func TestAttackPathsByOutOfScopeReason_DB(t *testing.T) {
 	db := openSensorDB(t)
@@ -47,7 +48,7 @@ func TestAttackPathsByOutOfScopeReason_DB(t *testing.T) {
 					tenant.String(), ids[e[0]], ids[e[1]])
 			}
 			mustExec(t, db, `UPDATE assets SET out_of_scope_kind = $2::text, out_of_scope_since = CASE WHEN $2::text IS NOT NULL THEN now() END WHERE id = $1`, ids["middle"], tc.kind)
-			mustExec(t, db, `UPDATE findings SET asset_out_of_scope = $2 WHERE asset_id = $1`, ids["middle"], tc.kind != nil)
+			mustExec(t, db, `UPDATE findings SET asset_out_of_scope = $2 WHERE asset_id = $1`, ids["middle"], tc.steps == 0)
 
 			svc := attack.NewSurfaceService(NewAssetRepository(pg), NewAssetRelationshipRepository(pg), logger.NewNop())
 			svc.SetFindingRiskCounter(NewFindingRepository(pg))
@@ -62,26 +63,28 @@ func TestAttackPathsByOutOfScopeReason_DB(t *testing.T) {
 					continue
 				}
 				steps = len(c.Hops)
-				for _, h := range c.Hops {
-					if want := h.AssetID == ids["middle"] && tc.kind == "do_not_scan"; h.NotScanned != want {
-						t.Errorf("step %s not_scanned = %v, want %v", h.Name, h.NotScanned, want)
-					}
-				}
 			}
 			if steps != tc.steps {
 				t.Errorf("steps to the database: %d, want %d", steps, tc.steps)
 			}
-			if want := tc.kind == nil; middleIsTarget != want {
+			if want := tc.steps > 0; middleIsTarget != want {
 				t.Errorf("the middle is a target: %v, want %v", middleIsTarget, want)
 			}
 			nodes, err := NewAssetRepository(pg).ListAllNodes(ctx, tenant)
 			if err != nil {
 				t.Fatal(err)
 			}
+			listed := 0
 			for _, n := range nodes {
-				if n.ID == ids["middle"] && tc.kind != nil && n.FindingCount != 0 {
-					t.Errorf("findings of the middle counted: %d", n.FindingCount)
+				if n.ID == ids["middle"] {
+					listed++
+					if n.FindingCount != 1 {
+						t.Errorf("findings of the middle: %d, want 1", n.FindingCount)
+					}
 				}
+			}
+			if (listed == 1) != (tc.steps > 0) {
+				t.Errorf("the middle is listed %d times", listed)
 			}
 		})
 	}

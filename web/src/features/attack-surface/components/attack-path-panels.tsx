@@ -28,7 +28,7 @@ const cardHead = 'flex items-center justify-between gap-2 border-b border-border
 /** "View 6 findings": the count is the asset's open findings, the link opens exactly that list. */
 export function FindingsLink({ node, className }: { node: PathNode; className?: string }) {
   const { t } = useTranslation()
-  if (node.hidden || node.notScanned || !node.assetId) return null
+  if (node.hidden || !node.assetId) return null
   return (
     <Link
       href={assetFindingsHref(node.assetId)}
@@ -224,7 +224,7 @@ export function PathScoreCard({
                     {step}
                   </Link>
                 ) : (
-                  <span>{r.node.notScanned ? labels.notScanned : labels.basis('assumed')}</span>
+                  <span>{labels.basis('assumed')}</span>
                 )}
                 {!r.node.hidden && (
                   <span className="block text-xs text-muted-foreground">
@@ -381,16 +381,12 @@ export function AttackPathList({
                                 'prioritization.attackPath.toHidden',
                                 'to a step outside your access'
                               )
-                            : next.notScanned
-                              ? labels.notScanned
-                              : via
-                                ? t('prioritization.attackPath.via', 'through {step}', {
-                                    step: via,
-                                  })
-                                : t(
-                                    'prioritization.attackPath.viaAssumed',
-                                    'no open finding, relationship assumed'
-                                  )}
+                            : via
+                              ? t('prioritization.attackPath.via', 'through {step}', { step: via })
+                              : t(
+                                  'prioritization.attackPath.viaAssumed',
+                                  'no open finding, relationship assumed'
+                                )}
                         </span>
                         {!next.hidden && (
                           <span className="tabular-nums">{formatWeight(next.weight)}</span>

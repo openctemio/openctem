@@ -19,9 +19,10 @@ import (
 
 // Every figure over assets is the same whether or not the organization also
 // has assets that are out of scope: two organizations with the same assets,
-// one of them with a hidden copy of each, get equal answers from every read
+// one of them with a hidden copy of each and "do not scan" on the others, get equal answers from every read
 // of the dashboards, the program and cycle metrics, the daily snapshot and
-// the attack surface. A figure that counts a hidden asset differs.
+// the attack surface. A figure that counts a hidden asset, or leaves
+// out one that only must not be scanned, differs.
 func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 	db := testdb.PrivateDatabase(t, "asset_figures", "../../../migrations")
 	ctx := context.Background()
@@ -36,8 +37,11 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 	}{{plain, false}, {hiding, false}, {hiding, true}} {
 		name, kind := "shown", any(nil)
 		if x.hidden {
-			name, kind = "hidden", "do_not_scan"
+			name, kind = "hidden", "retired"
 		} else {
+			if x.tenant == hiding {
+				kind = "do_not_scan" // counts as if it had no reason
+			}
 			mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES ($1::uuid, 'fig', 'fig-' || $1::text)`, x.tenant.String())
 		}
 		// One asset of each type that a figure names, twice: exposed, critical,
@@ -64,18 +68,18 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 				$2::timestamptz - (n + CASE WHEN $3 THEN 1 ELSE 30 END) * interval '1 minute' - interval '1 hour',
 				$2::timestamptz - (n + CASE WHEN $3 THEN 1 ELSE 30 END) * interval '1 minute' - interval '1 hour'
 			FROM (SELECT a.*, row_number() OVER (ORDER BY name) AS n FROM assets a
-				WHERE a.tenant_id = $1 AND (a.out_of_scope_kind IS NOT NULL) = $3) a, unnest(ARRAY['new', 'resolved']) st`,
+				WHERE a.tenant_id = $1 AND out_of_scope_hides(a.out_of_scope_kind) = $3) a, unnest(ARRAY['new', 'resolved']) st`,
 			x.tenant.String(), now, x.hidden, vulnID)
 		mustExec(t, db, `INSERT INTO priority_class_audit_log (tenant_id, finding_id, previous_class, new_class, reason, source, created_at)
 			SELECT f.tenant_id, f.id, 'P2', f.priority_class, 'test', 'rule', $2::timestamptz - interval '1 hour'
-			FROM findings f JOIN assets a ON a.id = f.asset_id WHERE f.tenant_id = $1 AND (a.out_of_scope_kind IS NOT NULL) = $3`,
+			FROM findings f JOIN assets a ON a.id = f.asset_id WHERE f.tenant_id = $1 AND out_of_scope_hides(a.out_of_scope_kind) = $3`,
 			x.tenant.String(), now, x.hidden)
 		// Every asset has a check that never succeeded: uncovered.
 		mustExec(t, db, `INSERT INTO asset_coverage (tenant_id, asset_id, capability, state, last_outcome, last_attempt_at)
 			SELECT tenant_id, id, 'vuln.nuclei', 'failed', 'timeout', $2::timestamptz - interval '2 hours'
-			FROM assets WHERE tenant_id = $1 AND (out_of_scope_kind IS NOT NULL) = $3`, x.tenant.String(), now, x.hidden)
+			FROM assets WHERE tenant_id = $1 AND out_of_scope_hides(out_of_scope_kind) = $3`, x.tenant.String(), now, x.hidden)
 	}
-	mustExec(t, db, `UPDATE findings f SET asset_out_of_scope = (a.out_of_scope_kind IS NOT NULL) FROM assets a WHERE a.id = f.asset_id`)
+	mustExec(t, db, `UPDATE findings f SET asset_out_of_scope = out_of_scope_hides(a.out_of_scope_kind) FROM assets a WHERE a.id = f.asset_id`)
 	cycles := map[shared.ID]shared.ID{plain: shared.NewID(), hiding: shared.NewID()}
 	for _, tenant := range []shared.ID{plain, hiding} {
 		mustExec(t, db, `INSERT INTO ctem_cycles (id, tenant_id, name, status, start_date, end_date, created_by, activated_at)
@@ -84,7 +88,7 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 		mustExec(t, db, `SELECT dash_recompute_asset(tenant_id, id) FROM assets WHERE tenant_id = $1`, tenant.String())
 	}
 	var hidden int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM assets WHERE tenant_id = $1 AND out_of_scope_kind IS NOT NULL`, hiding.String()).Scan(&hidden); err != nil || hidden != 16 {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM assets WHERE tenant_id = $1 AND out_of_scope_hides(out_of_scope_kind)`, hiding.String()).Scan(&hidden); err != nil || hidden != 16 {
 		t.Fatalf("hidden assets: %d (%v), want 16", hidden, err)
 	}
 
@@ -146,12 +150,7 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 			return r.Total, err
 		},
 		"attack path scores": func(id shared.ID) (any, error) {
-			// Assets excluded from scanning stay in the graph as steps only.
-			res, err := attack.NewSurfaceService(assets, NewAssetRelationshipRepository(pg), logger.NewNop()).GetAttackPathScores(ctx, id)
-			if err == nil {
-				res.Summary.EntryPointsNotScanned = 0 // the figure that says what is counted apart
-			}
-			return res, err
+			return attack.NewSurfaceService(assets, NewAssetRelationshipRepository(pg), logger.NewNop()).GetAttackPathScores(ctx, id)
 		},
 		"executive summary": func(id shared.ID) (any, error) {
 			s, err := dash.GetExecutiveSummary(ctx, id, nil, nil, 30)

@@ -194,7 +194,8 @@ func (r *AssetRepository) GetDisplayInfoByIDs(ctx context.Context, tenantID shar
 	}
 
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT a.id, a.name, a.asset_type, COALESCE(a.is_crown_jewel, false), `+asset.InternetFacingSQL("a")+`, COALESCE(a.out_of_scope_kind, '')
+		`SELECT a.id, a.name, a.asset_type, COALESCE(a.is_crown_jewel, false), `+asset.InternetFacingSQL("a")+`,
+			COALESCE(a.out_of_scope_kind, ''), out_of_scope_hides(a.out_of_scope_kind)
 		 FROM assets a WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.id = ANY($2::uuid[])`,
 		tenantID.String(), pq.Array(idStrs))
 	if err != nil {
@@ -205,16 +206,16 @@ func (r *AssetRepository) GetDisplayInfoByIDs(ctx context.Context, tenantID shar
 	for rows.Next() {
 		var (
 			idStr, name, assetType, scopeKind string
-			crown, internet                   bool
+			crown, internet, hidden           bool
 		)
-		if err := rows.Scan(&idStr, &name, &assetType, &crown, &internet, &scopeKind); err != nil {
+		if err := rows.Scan(&idStr, &name, &assetType, &crown, &internet, &scopeKind, &hidden); err != nil {
 			return nil, fmt.Errorf("failed to scan asset display info: %w", err)
 		}
 		id, err := shared.IDFromString(idStr)
 		if err != nil {
 			return nil, fmt.Errorf("invalid asset id %q: %w", idStr, err)
 		}
-		result[id] = asset.DisplayInfo{ID: id, Name: name, Type: asset.AssetType(assetType), CrownJewel: crown, InternetFacing: internet, OutOfScopeKind: scopeKind}
+		result[id] = asset.DisplayInfo{ID: id, Name: name, Type: asset.AssetType(assetType), CrownJewel: crown, InternetFacing: internet, OutOfScopeKind: scopeKind, OutOfScope: hidden}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to iterate asset display info: %w", err)
@@ -3297,8 +3298,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 			a.criticality,
 			a.risk_score,
 			a.is_crown_jewel,
-			COALESCE(fc.finding_count, 0),
-			out_of_scope_hides(a.out_of_scope_kind)
+			COALESCE(fc.finding_count, 0)
 		FROM assets a
 		-- Every asset of the tenant is read, so the counts come from ONE pass
 		-- over the tenant's findings (hash aggregate) joined by asset id. The
@@ -3314,9 +3314,9 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 			GROUP BY f.asset_id
 		) fc ON fc.asset_id = a.id
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
-			-- What is not ours, retired or archived is gone: a path ends there.
-			-- An asset excluded from scanning still exists and stays a step.
-			AND (NOT out_of_scope_hides(a.out_of_scope_kind) OR a.out_of_scope_kind = 'do_not_scan')
+			-- A path ends at a hidden asset: it is gone or not ours. One that
+			-- must not be scanned still exists and stays a step.
+			AND NOT out_of_scope_hides(a.out_of_scope_kind)
 		ORDER BY a.created_at
 	`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String())
@@ -3330,7 +3330,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		var n asset.AssetNode
 		if scanErr := rows.Scan(
 			&n.ID, &n.Name, &n.AssetType, &n.SubType, &n.Exposure,
-			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount, &n.NotScanned,
+			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount,
 		); scanErr != nil {
 			return nil, fmt.Errorf("scan node: %w", scanErr)
 		}

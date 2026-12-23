@@ -515,8 +515,7 @@ func hopAssetIDs(chains []attack.ExposureChain) []shared.ID {
 	ids := make([]shared.ID, 0)
 	for i := range chains {
 		for _, h := range chains[i].Hops {
-			// The findings of a step excluded from scanning do not count.
-			if seen[h.AssetID] || h.NotScanned {
+			if seen[h.AssetID] {
 				continue
 			}
 			seen[h.AssetID] = true

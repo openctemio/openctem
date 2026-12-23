@@ -358,9 +358,11 @@ type AssetResponse struct {
 	// not_monitored, pending_decision, unvalidated, irrelevant, inactive,
 	// out_of_scope); only with ?with_triage=true on the list.
 	MonitoringState string `json:"monitoring_state,omitempty" enums:"monitored,not_monitored,pending_decision,unvalidated,irrelevant,inactive,out_of_scope"`
-	// OutOfScopeKind is why the asset is out of scope; only on a list that
-	// includes such assets (out_of_scope=only or include), absent otherwise.
-	OutOfScopeKind string `json:"out_of_scope_kind,omitempty" enums:"not_ours,retired,do_not_scan,archived"`
+	// OutOfScopeKind is why the asset is out of scope, on a list; absent in
+	// scope. OutOfScope: that reason hides it from default lists and figures
+	// (do_not_scan does not).
+	OutOfScopeKind string `json:"out_of_scope_kind,omitempty" enums:"not_ours,retired,archived,do_not_scan"`
+	OutOfScope     bool   `json:"out_of_scope,omitempty"`
 	// Edge: the asset is a CDN, edge, SaaS-hosting or cloud-shared address,
 	// or a name or service served through one (pkg/domain/edgeaddr). The
 	// platform labels it and never refuses to scan it by itself; the
@@ -1217,7 +1219,7 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	h.addMonitoringStates(r, tenantID, ptrs)
 	h.addTechnologies(r, tenantID, listTechnologiesPerAsset, ptrs)
 	h.addIPContexts(r, caller, ptrs, result.Data)
-	h.addOutOfScopeKinds(ctx, tenantID, lq.Spec, ptrs)
+	h.addOutOfScopeKinds(ctx, tenantID, ptrs)
 	var reasons OutOfScopeReasons
 	if scope.AsksForOutOfScopeOnly(lq.Spec) {
 		reasons = outOfScopeReasons(ctx, h.logger, func(ctx context.Context) (map[scope.OutOfScopeKind]int64, error) {

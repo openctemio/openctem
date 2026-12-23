@@ -39,23 +39,23 @@ organization's own and its findings are real work, so they stay, with a label.
 
 **Views**
 
-- **R6.** Findings lists, counts, groups, quick views, export and queries leave hidden findings out by default, and
-  show them on request. The page says how many are hidden. The REST list, the assistant, MCP tools, saved views, scheduled
-  reports and webhooks follow the same default. The changelog tells API users how to get the old result
-  (`out_of_scope=include`).
+- **R6.** Findings lists, counts, groups, quick views, export and queries leave hidden findings out by default, and show
+  them on request. The page says how many are hidden and for which reasons ("15 archived, 4 retired"), and a shown
+  finding says why. The REST list, the assistant, MCP tools, saved views, scheduled reports and webhooks follow the same
+  default. The changelog tells API users how to get the old result (`out_of_scope=include`).
 - **R7. Hidden counts stay inside the viewer's data scope.** Every number or row of hidden work is computed with the
   viewer's organization, data scope and campaign membership.
-- **R20.** The asset inventory leaves hidden assets out by default, and its counts follow, computed inside the
-  viewer's data scope. It shows "Out of scope hidden (N)" with Show, the same control as on findings. A search that
-  matches a hidden asset says so and offers Show. Pickers and forms that add an exclusion, change scope or unarchive still
-  find hidden assets.
+- **R20.** The asset inventory leaves hidden assets out by default, and its counts follow, computed inside the viewer's
+  data scope. It shows how many are hidden, split by reason inside that data scope, with Show, the same control as on
+  findings; a shown asset says its reason. A search that matches a hidden asset says so and offers Show. Pickers and
+  forms that add an exclusion, change scope or unarchive still find hidden assets.
 - **R8.** The asset page, and a finding opened by its link, always show the findings, with a note.
 - **R9.** No figure counts them. Dashboards and the executive summary print one line: how many are open and critical,
   with the list.
 - **R10.** Fixed means a fix: a finding that went away without one is in Closed and All, not in Fixed.
 - **R11.** Exposures, services, technologies, certificates, relationships and attack paths follow the same rule: hidden
-  for not ours, retired and archived, listed and counted with the label for do not scan. An
-  attack path ends at a hidden asset; one that must not be scanned is a step like any other.
+  for not ours, retired and archived, listed and counted with the label for do not scan. An attack path ends at a hidden
+  asset; one that must not be scanned is a step like any other.
 
 **Work**
 
@@ -213,18 +213,16 @@ organization's own and its findings are real work, so they stay, with a label.
   3.3 s and 21,923 rows in 7.5 s, longest transaction 0.9 s. A pass with nothing to do: 0.4 s. Default count: 71 ms with
   the filter and new index, 61 to 100 ms without the filter.
 
-- One place decides which reasons hide: the database function `out_of_scope_hides`. A different answer for one reason is
-  one migration that replaces it (`TestOutOfScopeRule_OtherAnswerIsOneMigration_DB`).
-
 ## Interface
 
-- Findings page: "Out of scope hidden (N)" with Show; shown rows are dimmed and
-  carry an "Out of scope" badge.
+- Findings page: "Out of scope hidden: 15 archived, 4 retired" with Show; shown rows are dimmed and carry an "Out of
+  scope" badge with the reason.
 - Label "Do not scan" on the visible, undimmed row and on the finding's page.
 - Inventory: the same control as findings; a search says "1 match is out of scope".
 - Dashboard line: "Out of scope: 28 open findings (3 critical)".
-- API: `out_of_scope=exclude|only|include`, `exclude` by default; `asset_out_of_scope` on a
-  hidden finding, `asset.out_of_scope_kind` with the reason of any out-of-scope asset.
+- API: `out_of_scope=exclude|only|include`, `exclude` by default; `asset_out_of_scope` on a hidden finding,
+  `asset.out_of_scope_kind` with the reason of any out-of-scope asset; `out_of_scope_reasons`, the count per reason,
+  beside the rows of a list with `only`.
 - Installation switch `SCOPE_HIDE_OUT_OF_SCOPE`, on by default, for operators. No organization setting.
 - Findings and Scope pages: "Applying your scope change" while R2 is at work.
 - Nothing new blocks people: R17 reuses the existing confirmation.

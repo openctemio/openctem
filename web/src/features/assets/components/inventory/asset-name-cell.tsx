@@ -158,7 +158,7 @@ export function AssetNameCell({
           )}
         </TooltipContent>
       </Tooltip>
-      {asset.outOfScopeKind && <OutOfScopeBadge reason={asset.outOfScopeKind} compact />}
+      <OutOfScopeBadge hidden={asset.outOfScope} kind={asset.outOfScopeKind} compact />
       <button
         type="button"
         onClick={copy}

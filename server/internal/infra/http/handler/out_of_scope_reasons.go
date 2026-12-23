@@ -3,15 +3,12 @@ package handler
 import (
 	"context"
 
-	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
-	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // OutOfScopeReasons is how many of a list's rows each reason hides, by
-// reason (not_ours, retired, do_not_scan, archived; a reason that hides none
-// is left out). Present with out_of_scope=only, for the rows the caller may
+// reason (not_ours, retired, archived; one that hides none is left out). Present with out_of_scope=only, for the rows the caller may
 // read. The rows of an asset whose state is just changing may be missing.
 type OutOfScopeReasons map[string]int64
 
@@ -30,10 +27,10 @@ func outOfScopeReasons(ctx context.Context, log *logger.Logger, count func(conte
 	return out
 }
 
-// addOutOfScopeKinds says on each row why its asset is out of scope. A list
-// that leaves those assets out has none to say it on.
-func (h *AssetHandler) addOutOfScopeKinds(ctx context.Context, tenantID string, spec *filterspec.Spec, out []*AssetResponse) {
-	if len(out) == 0 || !assetlist.ListsOutOfScope(spec) {
+// addOutOfScopeKinds says on each row why its asset is out of scope, and
+// whether that hides it.
+func (h *AssetHandler) addOutOfScopeKinds(ctx context.Context, tenantID string, out []*AssetResponse) {
+	if len(out) == 0 {
 		return
 	}
 	ids := make([]string, len(out))
@@ -46,6 +43,6 @@ func (h *AssetHandler) addOutOfScopeKinds(ctx context.Context, tenantID string, 
 		return
 	}
 	for _, a := range out {
-		a.OutOfScopeKind = infos[a.ID].OutOfScopeKind
+		a.OutOfScopeKind, a.OutOfScope = infos[a.ID].OutOfScopeKind, infos[a.ID].OutOfScope
 	}
 }

@@ -153,8 +153,11 @@ func TestRiskSnapshot_LeavesOutOfScopeOut_DB(t *testing.T) {
 	}{{plain, false}, {hiding, false}, {hiding, true}} {
 		id, kind, score := shared.NewID().String(), any(nil), 40
 		if x.hidden {
-			kind, score = "do_not_scan", 95
+			kind, score = "retired", 95
 		} else {
+			if x.tenant == hiding {
+				kind = "do_not_scan" // counts as if it had no reason
+			}
 			exec(`INSERT INTO tenants (id, name, slug) VALUES ($1::uuid, 'snapshot', 'snap-' || $1::text)`, x.tenant.String())
 		}
 		exec(`INSERT INTO assets (id, tenant_id, name, asset_type, risk_score, out_of_scope_kind, out_of_scope_since)

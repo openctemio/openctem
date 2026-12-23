@@ -43,6 +43,8 @@ type DisplayInfo struct {
 	// OutOfScopeKind is why the asset is out of scope (a
 	// scope.OutOfScopeKind, hiding or not); empty while it is in scope.
 	OutOfScopeKind string
+	// OutOfScope: that reason hides the asset from default lists and figures.
+	OutOfScope bool
 }
 
 // Repository defines the interface for asset persistence.
@@ -198,11 +200,6 @@ type AssetNode struct {
 	RiskScore    int
 	IsCrownJewel bool
 	FindingCount int
-	// NotScanned: the organization excluded the asset from scanning (scope
-	// kind do_not_scan). It still exists, so a path may run through it; it is
-	// never an entry point, a target or a choke point, and its findings do not
-	// count (FindingCount is 0).
-	NotScanned bool
 }
 
 // PropertyFacet represents a property key with its distinct values for filtering UI.
@@ -305,7 +302,7 @@ type Filter struct {
 	Lenses        []Lens        // Filter by registry lens (the stored asset_lens)
 	Criticalities []Criticality // Filter by criticality levels
 	Statuses      []Status      // Filter by statuses
-	InScope       bool          // Leave out assets that are out of scope
+	InScope       bool          // Leave out hidden assets (out_of_scope_hides)
 	Scopes        []Scope       // Filter by scopes
 	Exposures     []Exposure    // Filter by exposure levels
 	Providers     []Provider    // Filter by providers
@@ -714,7 +711,7 @@ func (f Filter) WithIsControlPlane(isControlPlane bool) Filter {
 	return f
 }
 
-// WithInScope leaves out assets that are out of scope, as every figure and
+// WithInScope leaves out assets that are not ours, retired or archived, as every figure and
 // overview does (docs/architecture/out-of-scope.md).
 func (f Filter) WithInScope() Filter {
 	f.InScope = true

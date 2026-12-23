@@ -339,30 +339,6 @@ describe('/attack-paths view', () => {
     expect(screen.queryByText(/^Likelihood /)).not.toBeInTheDocument()
   })
 
-  it('marks a step the organization excluded from scanning, without findings to open', () => {
-    const d = mockupDetail()
-    d.nodes[2] = node('n2', 'hop', {
-      name: 'fragile-plc',
-      notScanned: true,
-      weight: 1,
-      basis: 'assumed',
-      finding: null,
-      openFindings: 0,
-    })
-    d.chokePoints = d.chokePoints.filter((c) => c.node !== 'n2')
-    detail.mockReturnValue(ok(d))
-    search = new URLSearchParams('paths=all')
-    render(<AttackPathsPage />)
-    const step = nodeBtn(/Hop[\s\S]*fragile-plc[\s\S]*Not scanned by your rule/)
-    expect(step).not.toHaveTextContent(/Findings 0/)
-    act(() => step.focus())
-    fireEvent.keyDown(step, { key: 'Enter' })
-    const sheet = screen.getByTestId('attack-path-node-sheet')
-    expect(sheet).toHaveTextContent('Not scanned by your rule')
-    expect(within(sheet).queryByTestId('node-sheet-findings')).toBeNull()
-    expect(sheet).not.toHaveTextContent('Open findings')
-  })
-
   it('has no axe violations on the canvas or the list view', async () => {
     search = new URLSearchParams('paths=all')
     const { container, unmount } = render(<AttackPathsPage />)

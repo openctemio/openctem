@@ -244,7 +244,7 @@ export function PathsTable({ result }: { result: PathsResult }) {
               {t('dashboardKit.paths.crownJewel', 'Crown jewel')}
             </th>
             <th className={TH + ' text-end'} scope="col">
-              {t('dashboardKit.paths.entryPoints', 'Ways in from the internet')}
+              {t('dashboardKit.paths.entryPoints', 'Entry points reaching it')}
             </th>
             <th className={TH + ' text-end'} scope="col">
               {t('dashboardKit.paths.score', 'Path score')}

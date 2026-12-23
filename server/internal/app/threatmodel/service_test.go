@@ -161,14 +161,3 @@ func TestEnumerate_OpenStatusFromFinding(t *testing.T) {
 		t.Error("open threat must carry the evidence finding id")
 	}
 }
-
-// A step the organization excluded from scanning stays on the chain, and its
-// findings are not read for the model.
-func TestHopAssetIDs_LeavesOutStepsNotScanned(t *testing.T) {
-	entry, step, target := shared.NewID(), shared.NewID(), shared.NewID()
-	ids := hopAssetIDs([]attack.ExposureChain{{Hops: []attack.ChainHop{
-		{AssetID: entry.String()}, {AssetID: step.String(), NotScanned: true}, {AssetID: target.String()}}}})
-	if len(ids) != 2 || ids[0] != entry || ids[1] != target {
-		t.Errorf("assets whose findings are read: %v, want the entry and the target", ids)
-	}
-}

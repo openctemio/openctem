@@ -381,9 +381,9 @@ computed for the read's scope and stored in the snapshot.
   point, or entry points themselves, that are in the read's scope, not
   deleted and not program-only (`VisibleAssets`). It returns the reachable
   count, the designated count (so "none designated" and "none reachable"
-  differ) and the top rows (name, type, criticality, number of ways in
-  from the internet, depth, path score; at most `limit`, 10). Entry points and
-  intermediate hops are never named; the number of ways in to a
+  differ) and the top rows (name, type, criticality, number of entry points
+  reaching it, depth, path score; at most `limit`, 10). Entry points and
+  intermediate hops are never named; the number of entry points reaching a
   crown jewel is the same figure the attack-path page shows the viewer.
   It is `not_measured` when no crown jewel is designated in scope
   (`no_crown_jewels`) and when the organization has no relationship data

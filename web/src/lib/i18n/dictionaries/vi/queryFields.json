@@ -35,7 +35,7 @@
   "queryFields.assets.monitoring_state": "Trạng thái giám sát: monitored, pending_decision…",
   "queryFields.assets.name": "Tên tài sản, vd. name~api",
   "queryFields.assets.network": "Nằm trong một dải mạng",
-  "queryFields.assets.out_of_scope": "Ngoài phạm vi: exclude (mặc định), only hoặc include",
+  "queryFields.assets.out_of_scope": "Tài sản không phải của tổ chức, đã ngừng hoặc đã lưu trữ: exclude (mặc định), only hoặc include",
   "queryFields.assets.owner": "Mã định danh của chủ sở hữu",
   "queryFields.assets.owner_confirmation": "Xác nhận chủ sở hữu: đang chờ, nói không phải của mình, hoặc cả hai",
   "queryFields.assets.port": "Cổng đang mở, vd. port=443",

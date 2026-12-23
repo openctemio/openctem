@@ -878,7 +878,7 @@ export function InventoryTable({
                     </span>
                   )}
                   <OpenFindingsLink assetId={a.id} count={a.findingCount} />
-                  {a.outOfScopeKind && <OutOfScopeBadge reason={a.outOfScopeKind} compact />}
+                  <OutOfScopeBadge hidden={a.outOfScope} kind={a.outOfScopeKind} compact />
                   {/* Scope standing only when a scan may not reach it. */}
                   {a.triage && !a.triage.scanAllowed && <ScopeTriageBadge triage={a.triage} />}
                   {/* Most assets are active; say so only when one is not. */}

@@ -46,8 +46,6 @@ export interface PathGraphNode {
   href?: string
   /** A step the viewer may not see: shown as a placeholder, never as a link. */
   hidden?: boolean
-  /** Excluded from scanning by the organization: the step says so. */
-  notScanned?: boolean
 }
 
 export interface PathGraphPath {
@@ -177,11 +175,6 @@ function PathNode({ node, onOpen }: { node: PathGraphNode; onOpen?: () => void }
         {isTarget && crit && <CriticalityBadge criticality={crit} size="sm" showTooltip={false} />}
         {node.exposure && !isEntry && (
           <span className="text-cap text-muted-foreground">{labels.exposure(node.exposure)}</span>
-        )}
-        {node.notScanned && (
-          <span className="text-cap text-muted-foreground" data-testid="node-not-scanned">
-            {labels.notScanned}
-          </span>
         )}
         {node.kev && <KevBadge label={t('prioritization.pathGraph.kev', 'KEV')} />}
         {node.findingCount != null && node.findingCount > 0 && (

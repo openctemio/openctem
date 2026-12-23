@@ -21,26 +21,9 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
 - Edges: tenant relationships. Only the movement types listed in
   `attackPathRelationshipTypes` are walked, source to target.
 - Edges whose source or target is not a live node (deleted asset) are skipped.
-- Out-of-scope assets ([out-of-scope.md](out-of-scope.md)) by reason:
-  - **not ours, retired, archived**: not a node. A path that needs one ends
-    there; it is never joined across.
-  - **do not scan**: the asset still exists and an attacker does not respect our
-    exclusion, so it stays a node. It is never a target or choke point, its
-    findings are not counted or read, and it is no row of the scores. The step
-    carries `not_scanned: true`, on `hops[]` of a chain and `nodes[]` of the
-    routes to one asset; the console shows "Not scanned by your rule".
-  - An internet-facing one is a way in: paths start there, marked. It is not an
-    entry point; the summaries count it apart in `entry_points_not_scanned`.
-    The chain summary counts only those a listed chain starts at, as it does
-    for `entry_points`.
-    `reachable_from` counts every way in, `reachable_from_not_scanned` how many
-    of them are not scanned.
-  - Data scope: a step or start the caller may not see is `{"hidden": true}`
-    without that mark. A hidden start counts in `entry_points` like any other,
-    and `reachable_from_not_scanned` is left out for a restricted caller, so no
-    figure tells them about the rule.
-  - The priority oracle reads the same graph: an asset behind an excluded one
-    keeps its reachability, and so its priority.
+- An asset that is not ours, retired or archived ([out-of-scope.md](out-of-scope.md)) is not a node. A path that needs one
+  ends there; it is never joined across. An asset that only must not be scanned is a node like any other: it still
+  exists, and an attacker does not respect our exclusion.
 
 ## Figures
 

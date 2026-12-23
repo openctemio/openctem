@@ -47,19 +47,6 @@ describe('priorityReasonText', () => {
     )
   })
 
-  // The stored reason says "entry points"; a way in can also be an asset that
-  // is not scanned, so the page says what is true in both cases.
-  it('counts the ways in of a reachable known exploited finding', () => {
-    const reason = (n: number) =>
-      `In CISA KEV (known exploited) and reachable (from ${n} entry points)`
-    expect(priorityReasonText(reason(1))).toBe(
-      'Known exploited (CISA KEV) and reachable from 1 way in.'
-    )
-    expect(priorityReasonText(reason(3))).toBe(
-      'Known exploited (CISA KEV) and reachable from 3 ways in.'
-    )
-  })
-
   it('keeps the EPSS figures', () => {
     expect(priorityReasonText('EPSS 62.0% (top 1.5%), reachable')).toBe(
       'EPSS 62.0% (top 1.5%), reachable.'

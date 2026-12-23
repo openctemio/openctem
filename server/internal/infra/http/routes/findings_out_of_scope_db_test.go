@@ -40,9 +40,9 @@ func TestFindingsListLeavesOutOfScopeOut(t *testing.T) {
 	h.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, other, "oos-"+other)
 	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, other) })
 	foreign := newAsset(other, "oos-a.example.com")
-	flag(mine, "do_not_scan")
+	flag(mine, "retired")
 	flag(theirs, "archived")
-	flag(foreign, "retired")
+	flag(foreign, "not_ours")
 	visible := ins(tid, h.assetA.String())
 	hiddenA, hiddenB := ins(tid, mine), ins(tid, theirs)
 	foreignFinding := ins(other, foreign)
@@ -90,8 +90,8 @@ func TestFindingsListLeavesOutOfScopeOut(t *testing.T) {
 		query string
 		want  string
 	}{
-		{member, "&out_of_scope=only", `map[do_not_scan:1]`}, // the archived one is outside their data scope
-		{owner, "&out_of_scope=only", `map[archived:1 do_not_scan:1]`},
+		{member, "&out_of_scope=only", `map[retired:1]`}, // the archived one is outside their data scope
+		{owner, "&out_of_scope=only", `map[archived:1 retired:1]`},
 		{owner, "&out_of_scope=only&asset_id=" + theirs, `map[archived:1]`},
 		{owner, "&out_of_scope=include", `map[]`},
 		{owner, "", `map[]`},
@@ -113,7 +113,7 @@ func TestFindingsListLeavesOutOfScopeOut(t *testing.T) {
 		if got := fmt.Sprint(out.Reasons); got != c.want {
 			t.Errorf("%s %q: hidden by reason %s, want %s", c.who.name, c.query, got, c.want)
 		}
-		kinds := map[string]string{mine: "do_not_scan", theirs: "archived"}
+		kinds := map[string]string{mine: "retired", theirs: "archived"}
 		for _, row := range out.Data {
 			if row.Asset.Kind != kinds[row.Asset.ID] || row.AssetOutOfScope != (row.Asset.Kind != "") {
 				t.Errorf("%s %q: the row on %s says %q", c.who.name, c.query, row.Asset.ID, row.Asset.Kind)
@@ -132,7 +132,7 @@ func TestFindingsListLeavesOutOfScopeOut(t *testing.T) {
 		{owner, hiddenA, http.StatusOK}, {member, hiddenA, http.StatusOK},
 	} {
 		status, _, body := h.listFindingsPath(t, c.who, "/api/v1/findings/"+c.id)
-		if status != c.status || (status == http.StatusOK && (!strings.Contains(body, `"asset_out_of_scope":true`) || !strings.Contains(body, `"out_of_scope_kind":"do_not_scan"`))) {
+		if status != c.status || (status == http.StatusOK && (!strings.Contains(body, `"asset_out_of_scope":true`) || !strings.Contains(body, `"out_of_scope_kind":"retired"`))) {
 			t.Errorf("%s opens %s: %d, want %d with the mark (%.200s)", c.who.name, c.id, status, c.status, body)
 		}
 	}

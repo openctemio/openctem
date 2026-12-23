@@ -21,11 +21,11 @@ describe('out-of-scope view', () => {
 
 describe('OutOfScopeBadge', () => {
   it('says why, and stays plain for a reason it does not know', () => {
-    const { rerender } = render(<OutOfScopeBadge reason="archived" />)
+    const { rerender } = render(<OutOfScopeBadge hidden kind="archived" />)
     expect(screen.getByLabelText('Out of scope, archived')).toBeInTheDocument()
-    rerender(<OutOfScopeBadge reason="do_not_scan" compact />)
-    expect(screen.getByLabelText('Out of scope, not scanned')).toHaveTextContent(/^Not scanned$/)
-    rerender(<OutOfScopeBadge reason="something_new" compact />)
+    rerender(<OutOfScopeBadge hidden kind="retired" compact />)
+    expect(screen.getByLabelText('Out of scope, retired')).toHaveTextContent(/^Retired$/)
+    rerender(<OutOfScopeBadge hidden kind="something_new" compact />)
     expect(screen.getByText('Out of scope')).toBeInTheDocument()
   })
 })
@@ -55,17 +55,17 @@ describe('OutOfScopeChip', () => {
         onChange={() => {}}
       />
     )
-    const { rerender } = render(chip({ archived: 15, do_not_scan: 104 }))
+    const { rerender } = render(chip({ archived: 104, retired: 15 }))
     expect(
-      screen.getByText('Out of scope hidden: 104 not scanned, 15 archived')
+      screen.getByText('Out of scope hidden: 104 archived, 15 retired')
     ).toBeInTheDocument()
     rerender(chip({ retired: 1204, not_ours: 2 }, 1206))
     expect(screen.getByText('Out of scope hidden: 1,204 retired, 2 not ours')).toBeInTheDocument()
     // Fewer than the count (a change being applied, or a reason this console
     // does not know): the count alone, never a split that hides some.
-    rerender(chip({ do_not_scan: 104 }))
+    rerender(chip({ archived: 104 }))
     expect(screen.getByText('Out of scope hidden (119)')).toBeInTheDocument()
-    rerender(chip({ do_not_scan: 104, something_new: 15 }))
+    rerender(chip({ archived: 104, something_new: 15 }))
     expect(screen.getByText('Out of scope hidden (119)')).toBeInTheDocument()
   })
 

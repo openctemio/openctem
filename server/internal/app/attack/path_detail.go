@@ -92,10 +92,6 @@ type PathNode struct {
 	Weight       *float64     `json:"weight,omitempty"`
 	Basis        string       `json:"basis,omitempty"`
 	Finding      *PathFinding `json:"finding,omitempty"`
-	// NotScanned marks a step the organization excluded from scanning
-	// (ChainHop.NotScanned): no findings are shown for it, which does not
-	// mean it has none.
-	NotScanned bool `json:"not_scanned,omitempty"`
 }
 
 // PathEdge is one relationship used by at least one route. From is "" for the
@@ -198,23 +194,16 @@ func (s *SurfaceService) PathDetailForCaller(ctx context.Context, tenantID share
 			return nil, err
 		}
 	}
-	nodeByID := make(map[string]*asset.AssetNode, len(nodes))
-	for i := range nodes {
-		nodeByID[nodes[i].ID] = &nodes[i]
-	}
 	visible := make(map[string]bool, len(ids))
-	visibleIDs := make([]string, 0, len(ids)) // whose findings are read
+	visibleIDs := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if sid, perr := shared.IDFromString(id); perr == nil && keep(sid) {
 			visible[id] = true
-			if !nodeByID[id].NotScanned {
-				visibleIDs = append(visibleIDs, id)
-			}
+			visibleIDs = append(visibleIDs, id)
 		}
 	}
-	// Findings are read for visible, scanned assets only: a hidden step's
-	// findings never leave the database, and those of a step excluded from
-	// scanning do not count, so it is never a choke point.
+	// Findings are read for visible assets only: a hidden step's findings
+	// never leave the database.
 	var findings map[string]vulnerability.AssetPathFindings
 	if s.pathFindings != nil && len(visibleIDs) > 0 {
 		// The counts and lead follow the pentest member rule.
@@ -225,6 +214,10 @@ func (s *SurfaceService) PathDetailForCaller(ctx context.Context, tenantID share
 		if findings, err = s.pathFindings.AttackPathFindings(fctx, tenantID, visibleIDs); err != nil {
 			return nil, fmt.Errorf("load path findings: %w", err)
 		}
+	}
+	nodeByID := make(map[string]*asset.AssetNode, len(nodes))
+	for i := range nodes {
+		nodeByID[nodes[i].ID] = &nodes[i]
 	}
 	d := assemblePathDetail(tid.String(), routes, nodeByID, edges, visible, findings)
 	d.TotalPaths, d.Capped = total, capped
@@ -248,10 +241,10 @@ func enumeratePaths(nodes []asset.AssetNode, edges []asset.RelationshipEdge, tar
 	for i := range nodes {
 		nodeByID[nodes[i].ID] = &nodes[i]
 	}
-	if nodeByID[target] == nil || nodeByID[target].NotScanned {
+	if nodeByID[target] == nil {
 		return nil, 0, false, false
 	}
-	public := func(id string) bool { return startsPath(nodeByID[id]) }
+	public := func(id string) bool { return nodeByID[id].Exposure == string(asset.ExposurePublic) }
 	adj, radj := attackAdjacency(nodeByID, edges)
 	dist := distancesTo(target, radj)
 	entries, shortest := entriesByDistance(dist, public)
@@ -526,7 +519,6 @@ func pathNode(key, role string, visible bool, a *asset.AssetNode, f vulnerabilit
 	n.AssetID, n.Name, n.AssetType = a.ID, a.Name, a.AssetType
 	n.Exposure, n.Criticality, n.IsCrownJewel = a.Exposure, a.Criticality, a.IsCrownJewel
 	n.OpenFindings, n.KEVFindings = f.OpenCount, f.KEVCount
-	n.NotScanned = a.NotScanned
 	n.Weight, n.Basis = &w, basis
 	if l := f.Lead; l != nil {
 		n.Finding = &PathFinding{ID: l.ID, Title: l.Title, CVEID: l.CVEID, Severity: l.Severity, EPSS: l.EPSS, KEV: l.KEV}

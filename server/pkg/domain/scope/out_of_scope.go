@@ -25,55 +25,6 @@ const (
 	OutOfScopeDoNotScan OutOfScopeKind = "do_not_scan"
 )
 
-// OutOfScopeKinds lists the kinds in that order.
-func OutOfScopeKinds() []OutOfScopeKind {
-	return []OutOfScopeKind{OutOfScopeNotOurs, OutOfScopeRetired, OutOfScopeDoNotScan, OutOfScopeArchived}
-}
-
-// EffectState is how far an organization's out-of-scope changes are applied.
-type EffectState struct {
-	// Applying: the last change is not fully applied yet, or no pass has
-	// finished yet and there is something to apply.
-	Applying bool
-	// Failing: the last pass failed; the flags keep their last values and the
-	// next pass tries again.
-	Failing bool
-}
-
-// FlagMoves is what one flag batch changed.
-type FlagMoves struct {
-	Out     int // assets that went out of scope
-	Back    int // assets back in scope
-	Changed int // assets still out of scope, for another reason
-}
-
-// Total is how many assets the batch moved.
-func (m FlagMoves) Total() int { return m.Out + m.Back + m.Changed }
-
-// Add adds another batch.
-func (m *FlagMoves) Add(o FlagMoves) {
-	m.Out += o.Out
-	m.Back += o.Back
-	m.Changed += o.Changed
-}
-
-// OutOfScopeFilter is the filter of every list whose rows hang off an asset:
-// what to do with rows of assets hidden as out of scope. Without it they are
-// left out.
-const OutOfScopeFilter = "out_of_scope"
-
-// Values of OutOfScopeFilter.
-const (
-	OutOfScopeExclude = "exclude"
-	OutOfScopeOnly    = "only"
-	OutOfScopeInclude = "include"
-)
-
-// OutOfScopeFilterValues lists the values, the default first.
-func OutOfScopeFilterValues() []string {
-	return []string{OutOfScopeExclude, OutOfScopeOnly, OutOfScopeInclude}
-}
-
 // AsksForOutOfScopeOnly says whether a filter lists what is out of scope and
 // nothing else: such a list also says how many rows each reason hides.
 func AsksForOutOfScopeOnly(spec *filterspec.Spec) bool {

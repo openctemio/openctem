@@ -67,9 +67,13 @@ export function PathsViz({
           {count}
         </DrillLink>
         <span className="text-xs text-muted-foreground">
-          {t('dashboardKit.paths.ofDesignated', 'of {n} crown jewels reachable from the internet', {
-            n: formatCount(result.designated, locale),
-          })}
+          {t(
+            'dashboardKit.paths.ofDesignated',
+            'of {n} crown jewels reachable from an entry point',
+            {
+              n: formatCount(result.designated, locale),
+            }
+          )}
         </span>
       </p>
       {result.reachable > 0 && <PossiblePathLabel className="self-start" />}
@@ -95,7 +99,7 @@ export function PathsViz({
                     ? t('dashboardKit.paths.isEntryPoint', 'Entry point itself')
                     : t(
                         'dashboardKit.paths.reachedFrom',
-                        'by {n, plural, one {# way in} other {# ways in}} from the internet',
+                        'from {n, plural, one {# entry point} other {# entry points}}',
                         { n: r.reachable_from }
                       )}
                 </span>

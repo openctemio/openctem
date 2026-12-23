@@ -258,6 +258,7 @@ interface BackendAsset {
   }
   manual_status_override?: boolean
   out_of_scope_kind?: string
+  out_of_scope?: boolean
   created_at: string
   updated_at: string
   repository?: BackendRepositoryExtension
@@ -389,6 +390,7 @@ function transformAsset(backend: BackendAsset): Asset {
     lifecyclePausedUntil: backend.lifecycle_paused_until ?? null,
     liveness: transformLiveness(backend.liveness),
     outOfScopeKind: backend.out_of_scope_kind || undefined,
+    outOfScope: backend.out_of_scope || undefined,
     manualStatusOverride: backend.manual_status_override ?? false,
     repository: backend.repository ? transformRepositoryExtension(backend.repository) : undefined,
     pendingRiskRequest: backend.pending_risk_request,

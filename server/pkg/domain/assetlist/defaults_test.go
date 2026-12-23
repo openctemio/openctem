@@ -56,8 +56,5 @@ func TestWithAssetDefaults(t *testing.T) {
 		if got := strings.Contains(strings.ReplaceAll(w.SQL, ")", ""), strings.ReplaceAll(exclude, ")", "")+" OR "); got != c.alsoAny {
 			t.Errorf("%q keeps those asked for = %v, want %v\n%s", c.query, got, c.alsoAny, w.SQL)
 		}
-		if got := ListsOutOfScope(spec); got != (!c.hides || c.alsoAny) {
-			t.Errorf("ListsOutOfScope(%q) = %v", c.query, got)
-		}
 	}
 }

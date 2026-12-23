@@ -43,17 +43,6 @@ func WithAssetDefaults(spec *filterspec.Spec) *filterspec.Spec {
 	return &out
 }
 
-// ListsOutOfScope says whether a list of spec can hold assets out of scope.
-func ListsOutOfScope(spec *filterspec.Spec) bool {
-	if spec == nil {
-		return false
-	}
-	return slices.ContainsFunc(spec.Leaves(), func(l *filterspec.Leaf) bool {
-		lifts, also := asksForOutOfScope(l)
-		return also != nil || lifts && !(l.Field == scope.OutOfScopeFilter && slices.Contains(l.Values, any(scope.OutOfScopeExclude)))
-	})
-}
-
 // asksForOutOfScope says whether a filter leaf lifts the default, or which
 // out-of-scope assets it asks for by name.
 func asksForOutOfScope(l *filterspec.Leaf) (lifts bool, also *filterspec.Leaf) {

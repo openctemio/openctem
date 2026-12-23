@@ -29,15 +29,14 @@ export function withOutOfScope(search: URLSearchParams, view: OutOfScopeView): U
 /** How many rows each reason hides (`out_of_scope_reasons` of a list with `out_of_scope=only`). */
 export type OutOfScopeReasons = Record<string, number>
 
-/** Why an asset is out of scope, in the order the chip names them. */
+/** Why an asset is hidden, in the order the chip names them. */
 const REASONS = [
-  { kind: 'do_not_scan', key: 'doNotScan', label: 'Not scanned', part: '{count} not scanned' },
   { kind: 'archived', key: 'archived', label: 'Archived', part: '{count} archived' },
   { kind: 'retired', key: 'retired', label: 'Retired', part: '{count} retired' },
   { kind: 'not_ours', key: 'notOurs', label: 'Not ours', part: '{count} not ours' },
 ] as const
 
-/** The reason on a row; undefined for none, or one this console does not know. */
+/** The reason on a hidden row; undefined for none, or one this console does not know. */
 export function outOfScopeReasonLabel(t: T, kind: string | undefined) {
   const r = REASONS.find((x) => x.kind === kind)
   return r && t(`common.outOfScope.reason.${r.key}`, r.label)
