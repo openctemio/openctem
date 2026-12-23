@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,15 +48,23 @@ func TestViaLabel_DeletesInEitherCascadeOrder(t *testing.T) {
 		t.Fatalf("seed a label: %s", s.lastErr["via_labels"])
 	}
 	delete(s.tables, "via_labels") // seeded; a second label would replace the current one
+	tables := labelKeyTables(t, tx)
+	if len(tables) < 12 {
+		t.Fatalf("%d tables with a key to via_labels", len(tables))
+	}
+	// Only the labeled tables and what their rows need: other keys of the
+	// schema have an order of their own to answer for.
+	keep := append([]string{"assets", "findings", "scans", "scan_workflows", "remediation_actions"}, tables...)
+	for name, st := range s.tables {
+		if st.hasTn && name != "tenants" && !slices.Contains(keep, name) {
+			delete(s.tables, name)
+		}
+	}
 	if failed := s.seedAll(); len(failed) > 0 {
 		t.Fatalf("could not seed: %s", strings.Join(failed, "; "))
 	}
 	mustExecTx(t, tx, `SELECT set_config('openctem.via_label', '', true)`)
 
-	tables := labelKeyTables(t, tx)
-	if len(tables) < 12 {
-		t.Fatalf("%d tables with a key to via_labels", len(tables))
-	}
 	labeled := func() map[string]int {
 		t.Helper()
 		out := map[string]int{}
