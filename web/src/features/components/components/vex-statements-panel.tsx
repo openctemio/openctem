@@ -86,7 +86,7 @@ export function VexStatementsPanel({ productId }: { productId: string }) {
     <section className="space-y-3" aria-labelledby="vex-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="vex-heading" className="text-base font-semibold">
+          <h2 id="vex-heading" className="text-section">
             {t('components.vex.heading', 'VEX statements')}
           </h2>
           <p className="text-sm text-muted-foreground">

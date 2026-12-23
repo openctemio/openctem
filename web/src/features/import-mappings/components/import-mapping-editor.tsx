@@ -119,7 +119,7 @@ function TemplatePicker({ onPick }: { onPick: (doc: MappingDocument, name: strin
   const templates = data?.items ?? []
   return (
     <section className="mt-6" aria-labelledby="im-start">
-      <h2 id="im-start" className="text-base font-semibold">
+      <h2 id="im-start" className="text-section">
         {t('importMappings.start.title', 'Start from')}
       </h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

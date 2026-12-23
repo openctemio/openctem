@@ -368,7 +368,7 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
                 label={t('dashboardKit.intake.receivedAria', '{count} findings received', {
                   count: n(shown.received),
                 })}
-                className="block w-fit text-3xl font-semibold leading-tight tabular-nums hover:underline"
+                className="block w-fit text-figure-lead tabular-nums hover:underline"
               >
                 {n(shown.received)}
               </FlowLink>
@@ -485,10 +485,7 @@ function NoiseReduction({ data }: { data: IntakeData }) {
           <span className="text-xs text-muted-foreground">
             {t('dashboardKit.flow.funnel.received', 'Received')}
           </span>
-          <FlowLink
-            to={data.drill}
-            className="text-3xl font-semibold leading-none tabular-nums hover:underline"
-          >
+          <FlowLink to={data.drill} className="text-figure-lead tabular-nums hover:underline">
             {n(noise.received)}
           </FlowLink>
           <span className="text-muted-foreground" aria-hidden>
@@ -497,10 +494,7 @@ function NoiseReduction({ data }: { data: IntakeData }) {
           <span className="text-xs text-muted-foreground">
             {t('dashboardKit.intake.noise.new', 'New or reopened')}
           </span>
-          <FlowLink
-            to={data.drill}
-            className="text-3xl font-semibold leading-none tabular-nums hover:underline"
-          >
+          <FlowLink to={data.drill} className="text-figure-lead tabular-nums hover:underline">
             {n(noise.new)}
           </FlowLink>
         </p>
@@ -547,7 +541,7 @@ function NoiseReduction({ data }: { data: IntakeData }) {
           label={t('dashboardKit.intake.fpAria', '{count} findings closed as false positive', {
             count: n(data.false_positive.value),
           })}
-          className="text-base font-semibold tabular-nums hover:underline"
+          className="text-section tabular-nums hover:underline"
         >
           {n(data.false_positive.value)}
         </FlowLink>

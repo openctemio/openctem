@@ -76,7 +76,7 @@ export default function AdminIdPCallbackPage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-xl">
+        <CardTitle className="flex items-center gap-2">
           <ShieldCheck className="size-5 text-muted-foreground" />
           {t('admin.shell.title', 'Platform administration')}
         </CardTitle>

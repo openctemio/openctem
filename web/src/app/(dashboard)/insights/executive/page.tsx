@@ -286,9 +286,7 @@ export default function ExecutiveSummaryPage() {
         <section className="space-y-3">
           {/* The heading alone: its hint is the table's caption, so no row of
               text stands between the heading and the rows. */}
-          <h2 className="text-base font-semibold">
-            {t('insights.executive.topRisks', 'Top risks')}
-          </h2>
+          <h2 className="text-section">{t('insights.executive.topRisks', 'Top risks')}</h2>
           {summaryLoading ? (
             <div className="space-y-px overflow-hidden rounded-lg border">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -424,7 +422,7 @@ export default function ExecutiveSummaryPage() {
 
         {/* Process metrics: a fixed 90-day window */}
         <section className="space-y-3">
-          <h2 className="text-base font-semibold">
+          <h2 className="text-section">
             {t('insights.executive.process', 'Process health')}
             <span className="ms-2 text-sm font-normal text-muted-foreground">{window90}</span>
           </h2>

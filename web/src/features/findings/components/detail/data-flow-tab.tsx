@@ -537,9 +537,7 @@ export function DataFlowTab({ finding }: DataFlowTabProps) {
         <div className="mb-4 rounded-full bg-muted p-4">
           <ArrowRight className="h-8 w-8 text-muted-foreground" aria-hidden />
         </div>
-        <h3 className="mb-2 text-lg font-semibold">
-          {t('findings.dataFlow.emptyTitle', 'No data flow')}
-        </h3>
+        <h3 className="mb-2 text-section">{t('findings.dataFlow.emptyTitle', 'No data flow')}</h3>
         <p className="max-w-md text-sm text-muted-foreground">
           {t('findings.dataFlow.empty', 'This scanner did not report a data flow')}
         </p>
@@ -561,9 +559,7 @@ export function DataFlowTab({ finding }: DataFlowTabProps) {
       <Separator />
 
       <div>
-        <h3 className="mb-4 text-lg font-semibold">
-          {t('findings.dataFlow.path', 'Data flow path')}
-        </h3>
+        <h3 className="mb-4 text-section">{t('findings.dataFlow.path', 'Data flow path')}</h3>
         <ol className="space-y-0">
           {steps.map((step, i) => {
             const b = blockOf[i]
