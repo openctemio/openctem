@@ -79,4 +79,5 @@ CREATE OR REPLACE TRIGGER trg_assets_dash_out_of_scope
     EXECUTE FUNCTION dash_mark_asset_update();
 
 -- The last pass applied the old rule.
+-- lock-ok(dml): scope_effect_state holds one small row per organization.
 UPDATE scope_effect_state SET applied_at = NULL;

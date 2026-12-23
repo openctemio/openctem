@@ -277,7 +277,8 @@ func TestOutOfScopeRule_AReasonThatHidesWins_DB(t *testing.T) {
 		if reason == "decision" {
 			kind = "not_ours"
 		}
-		name := strings.ReplaceAll(reason, "_", "-") + ".example.com"
+		zone := strings.ReplaceAll(reason, "_", "-") + ".example.com"
+		name := "a." + zone
 		asset := x.asset(tenant, name, "subdomain", "active")
 		finding := x.finding(tenant, asset, "high")
 		// Sets or takes away the reason that hides.
@@ -299,7 +300,7 @@ func TestOutOfScopeRule_AReasonThatHidesWins_DB(t *testing.T) {
 				mustExec(t, db, `DELETE FROM scope_exclusions WHERE id = $1`, exclusion)
 			}
 		}
-		doNotScan := x.exclusion(tenant, "domain", name, "do_not_scan")
+		doNotScan := x.exclusion(tenant, "domain", "*."+zone, "do_not_scan")
 		want("do not scan alone", reason, asset, finding, "do_not_scan", false)
 		hiding(true)
 		want("both", reason, asset, finding, kind, true)
@@ -308,7 +309,7 @@ func TestOutOfScopeRule_AReasonThatHidesWins_DB(t *testing.T) {
 		hiding(true)
 		mustExec(t, db, `DELETE FROM scope_exclusions WHERE id = $1`, doNotScan)
 		want("do not scan gone", reason, asset, finding, kind, true)
-		x.exclusion(tenant, "domain", name, "do_not_scan")
+		x.exclusion(tenant, "domain", "*."+zone, "do_not_scan")
 		want("do not scan added last", reason, asset, finding, kind, true)
 	}
 }

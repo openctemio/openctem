@@ -121,7 +121,7 @@ func TestScopeFlags(t *testing.T) {
 	closed := x.exclusion(tenant, "domain", "closed.example.com", "retired")
 	x.exclusion(tenant, "domain", "fragile.example.com", "do_not_scan")
 	x.exclusion(tenant, "domain", "archived-fragile.example.org", "do_not_scan")
-	x.exclusion(tenant, "domain", "both.fragile.example.com", "do_not_scan")
+	x.exclusion(tenant, "domain", "*.fragile.example.com", "do_not_scan")
 	x.exclusion(tenant, "domain", "both.fragile.example.com", "not_ours")
 	x.exclusion(tenant, "domain", "*.sold.example.com", "not_ours")
 	x.exclusion(tenant, "cidr", "203.0.113.0/28", "retired")

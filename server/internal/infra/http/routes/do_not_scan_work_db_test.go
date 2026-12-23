@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"testing"
 
+	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	outboxapp "github.com/openctemio/openctem/server/internal/app/outbox"
 	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
@@ -30,6 +31,7 @@ func TestDoNotScanStaysNormalWork(t *testing.T) {
 	db := &postgres.DB{DB: h.db}
 	repo := postgres.NewFindingRepository(db)
 	tid := h.tenant.String()
+	h.findings.SetAssetService(assetapp.NewAssetService(postgres.NewAssetRepository(db), logger.NewNop()))
 
 	host, id := shared.NewID().String(), shared.NewID()
 	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'fragile.example.com', 'domain')`, host, tid)
