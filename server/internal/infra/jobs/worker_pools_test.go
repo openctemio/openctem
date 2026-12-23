@@ -37,6 +37,8 @@ func (s *slowTriage) ProcessTriage(ctx context.Context, _, _, _ shared.ID) error
 	return nil
 }
 
+func (*slowTriage) GiveUp(context.Context, shared.ID, shared.ID) error { return nil }
+
 // A slow model takes every AI worker, and a task of another queue still runs at
 // once; an attempt that waited more often than there are retries used up none.
 func TestWorker_AITriageHasItsOwnPool(t *testing.T) {

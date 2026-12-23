@@ -284,3 +284,21 @@ func (r *recoveryRepo) MarkStuckAsFailed(_ context.Context, _, id shared.ID, cod
 	r.failed[id] = code
 	return true, nil
 }
+
+// A row whose job is given up ends, unless somebody works on it or it is over.
+func TestGiveUp(t *testing.T) {
+	h := newEgressHarness(t)
+	f := h.finding(t, vulnerability.FindingSourceDAST, nil)
+	waiting, started := h.pendingRow(t, f), h.pendingRow(t, f)
+	require.NoError(t, started.MarkProcessing())
+	for _, r := range []*aitriagedom.TriageResult{waiting, started} {
+		require.NoError(t, h.svc.GiveUp(t.Context(), r.ID(), h.tenantID))
+	}
+	require.Equal(t, FailInternal, waiting.ErrorMessage())
+	require.Equal(t, aitriagedom.TriageStatusFailed, waiting.Status())
+	require.Equal(t, aitriagedom.TriageStatusProcessing, started.Status())
+	require.NoError(t, h.svc.GiveUp(t.Context(), shared.NewID(), h.tenantID))
+	other := h.pendingRow(t, f)
+	require.NoError(t, h.svc.GiveUp(t.Context(), other.ID(), shared.NewID()), "another organization's row")
+	require.Equal(t, aitriagedom.TriageStatusPending, other.Status())
+}

@@ -171,6 +171,24 @@ describe('Platform AI provider', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
   })
 
+  it('takes a whole number from 1 to 100 as requests at the same time, or none', async () => {
+    render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
+    const field = screen.getByLabelText('Requests at the same time')
+    const save = () => screen.getByRole('button', { name: 'Save changes' })
+    for (const [value, valid] of [
+      ['8', true],
+      ['0', false],
+      ['101', false],
+      ['2.5', false],
+      ['100', true],
+    ] as const) {
+      await userEvent.clear(field)
+      await userEvent.type(field, value)
+      if (valid) expect(save(), value).toBeEnabled()
+      else expect(save(), value).toBeDisabled()
+    }
+  })
+
   it('an OpenAI-compatible server needs a base URL and no key; the private toggle is shown only for it', async () => {
     const compat = { ...ai, provider: 'openai_compatible' }
     render(<PlatformAIForm settings={compat} canEdit onSaved={() => {}} />)

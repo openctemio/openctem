@@ -1054,6 +1054,32 @@ func (s *AITriageService) releaseForRetry(ctx context.Context, result *aitriaged
 	return fmt.Errorf("%w: %s", aitriagedom.ErrTriageRetry, code)
 }
 
+// GiveUp ends a row that still waits and whose job will not run again.
+func (s *AITriageService) GiveUp(ctx context.Context, resultID, tenantID shared.ID) error {
+	waits := func() (*aitriagedom.TriageResult, error) {
+		t, err := s.triageRepo.GetTriageContext(ctx, tenantID, resultID)
+		if errors.Is(err, shared.ErrNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read the triage: %w", err)
+		}
+		if t.Result.Status() != aitriagedom.TriageStatusPending {
+			return nil, nil
+		}
+		return t.Result, nil
+	}
+	result, err := waits()
+	if err != nil || result == nil {
+		return err
+	}
+	_ = s.failTriage(ctx, result, FailInternal)
+	if result, err = waits(); err == nil && result != nil {
+		err = errors.New("the triage still waits")
+	}
+	return err
+}
+
 // failTriage marks a triage job as failed with a failure code (never raw
 // error text) and returns an error the queue does not retry.
 func (s *AITriageService) failTriage(ctx context.Context, result *aitriagedom.TriageResult, code string) error {

@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { MAX_AI_PARALLEL, parallelText, validParallel } from '@/lib/ai-parallel'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe } from '@/lib/format-date'
@@ -58,15 +59,6 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
     'The provider does not have this model, or the key may not use it. Enter another model.',
 }
 
-const MAX_PARALLEL = 100
-
-/** 0 is "not chosen": the field is empty and shows the default. */
-const numberText = (n: number | undefined) => (n ? String(n) : '')
-const validParallel = (v: string) => {
-  const n = Number(v.trim())
-  return v.trim() === '' || (Number.isInteger(n) && n >= 1 && n <= MAX_PARALLEL)
-}
-
 export interface AISourceCardProps {
   settings: AISettings
   canEdit: boolean
@@ -88,7 +80,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const [provider, setProvider] = useState<AIProviderKind | ''>(settings.provider)
   const [baseUrl, setBaseUrl] = useState(settings.base_url)
   const [model, setModel] = useState(settings.model)
-  const [parallel, setParallel] = useState(numberText(settings.max_parallel))
+  const [parallel, setParallel] = useState(parallelText(settings.max_parallel))
   const [key, setKey] = useState('')
   const [removeKey, setRemoveKey] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -101,7 +93,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setProvider(settings.provider)
     setBaseUrl(settings.base_url)
     setModel(settings.model)
-    setParallel(numberText(settings.max_parallel))
+    setParallel(parallelText(settings.max_parallel))
     setKey('')
     setRemoveKey(false)
     setTestCode(undefined)
@@ -120,7 +112,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     (own &&
       (provider !== settings.provider ||
         model.trim() !== settings.model ||
-        parallel.trim() !== numberText(settings.max_parallel) ||
+        parallel.trim() !== parallelText(settings.max_parallel) ||
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||
         removeKey))
@@ -136,7 +128,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     v.provider = provider
     v.base_url = compat ? baseUrl.trim() : ''
     v.model = model.trim()
-    if (parallel.trim() !== numberText(settings.max_parallel)) {
+    if (parallel.trim() !== parallelText(settings.max_parallel)) {
       v.max_parallel = Number(parallel.trim())
     }
     if (key.trim() !== '') v.api_key = key.trim()
@@ -310,7 +302,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={MAX_PARALLEL}
+                max={MAX_AI_PARALLEL}
                 value={parallel}
                 onChange={(e) => setParallel(e.target.value)}
                 disabled={!canEdit || saving}

@@ -29,6 +29,9 @@ const (
 	// aiTriageTaskRetry is what the queue itself allows: an attempt that waited
 	// must never be the last one, so the handler counts the failures.
 	aiTriageTaskRetry = 1 << 20
+	// aiTriageMaxFailures is after how many failures that left the row as it was
+	// (it could not be read or taken) the job and the row end: about 10 minutes.
+	aiTriageMaxFailures = 5
 	// aiTriageTaskTimeout bounds one attempt.
 	aiTriageTaskTimeout = 6 * time.Minute
 )
@@ -79,6 +82,8 @@ func NewAITriageTask(payload AITriagePayload, delay time.Duration) (*asynq.Task,
 type AITriageProcessor interface {
 	// ProcessTriage processes a triage job.
 	ProcessTriage(ctx context.Context, resultID, tenantID, findingID shared.ID) error
+	// GiveUp ends the row of a job that will not run again, if it still waits.
+	GiveUp(ctx context.Context, resultID, tenantID shared.ID) error
 }
 
 // =============================================================================
@@ -104,7 +109,7 @@ func (h *AITriageTaskHandler) HandleTriage(ctx context.Context, t *asynq.Task) e
 	var payload AITriagePayload
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		h.log.Error("failed to unmarshal AI triage payload", "error", err)
-		return fmt.Errorf("unmarshal payload: %w", err)
+		return fmt.Errorf("unmarshal payload: %w: %w", err, asynq.SkipRetry)
 	}
 
 	h.log.Debug("AI triage task",
@@ -116,19 +121,19 @@ func (h *AITriageTaskHandler) HandleTriage(ctx context.Context, t *asynq.Task) e
 	resultID, err := shared.IDFromString(payload.ResultID)
 	if err != nil {
 		h.log.Error("invalid result_id", "error", err, "result_id", payload.ResultID)
-		return fmt.Errorf("invalid result_id: %w", err)
+		return fmt.Errorf("invalid result_id: %w: %w", err, asynq.SkipRetry)
 	}
 
 	tenantID, err := shared.IDFromString(payload.TenantID)
 	if err != nil {
 		h.log.Error("invalid tenant_id", "error", err, "tenant_id", payload.TenantID)
-		return fmt.Errorf("invalid tenant_id: %w", err)
+		return fmt.Errorf("invalid tenant_id: %w: %w", err, asynq.SkipRetry)
 	}
 
 	findingID, err := shared.IDFromString(payload.FindingID)
 	if err != nil {
 		h.log.Error("invalid finding_id", "error", err, "finding_id", payload.FindingID)
-		return fmt.Errorf("invalid finding_id: %w", err)
+		return fmt.Errorf("invalid finding_id: %w: %w", err, asynq.SkipRetry)
 	}
 
 	// Process triage. The service retries transient failures through the
@@ -149,7 +154,7 @@ func (h *AITriageTaskHandler) HandleTriage(ctx context.Context, t *asynq.Task) e
 			// Final: the row is failed; another attempt would find it so.
 			return fmt.Errorf("%w: %w", err, asynq.SkipRetry)
 		}
-		return err
+		return h.again(ctx, err, retried, resultID, tenantID)
 	}
 
 	h.log.Info("AI triage task completed",
@@ -158,6 +163,22 @@ func (h *AITriageTaskHandler) HandleTriage(ctx context.Context, t *asynq.Task) e
 	)
 
 	return nil
+}
+
+// again keeps a failed job for another attempt, a limited number of times. Then
+// the row is ended and the job with it. A row that cannot be ended (the database
+// is away) keeps the job for a few hours more.
+func (h *AITriageTaskHandler) again(ctx context.Context, err error, retried int, resultID, tenantID shared.ID) error {
+	if retried < aiTriageMaxFailures {
+		return err
+	}
+	if endErr := h.processor.GiveUp(ctx, resultID, tenantID); endErr != nil {
+		h.log.Error("AI triage given up, but its row is not ended", "error", endErr, "result_id", resultID.String())
+		if retried < 2*aiTriageMaxFailures {
+			return err
+		}
+	}
+	return fmt.Errorf("%w: %w", err, asynq.SkipRetry)
 }
 
 // waits reports an attempt that found no free place at the model.

@@ -245,7 +245,9 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
   leaves one free, so a person who asks something gets an answer while a long
   list is worked through. With one or two, triage uses them all, and a person who
   waits gets the next one that becomes free, before any triage. A person's call
-  waits up to 30 seconds, then the AI is busy.
+  waits up to 10 seconds, then the AI is busy (`provider_busy`). Of a request
+  with a deadline (`SERVER_REQUEST_TIMEOUT`, 30 seconds) it waits at most a third,
+  so the answer still has time.
 - Places are leases in Redis (`ai:places:<connection>`): 30 seconds, renewed
   every 10 while the call runs. A process that dies gives its place back by
   itself. Losing them in a Redis restart costs a moment with a few calls too
@@ -275,6 +277,9 @@ none of them.
 - Another transient failure (`provider_unavailable`, `budget_unavailable`,
   `internal_error` before the call) puts the row back to `pending` and the queue
   retries it.
+- A row that cannot be read or taken is tried five more times, about 10 minutes.
+  Then the row ends with `internal_error`, and the job with it. A job that cannot
+  be read ends at once.
 - The last attempt, or any other failure, marks the row `failed` and the
   queue does not retry it.
 - A save failure after a successful call is final: the tokens are spent, and
