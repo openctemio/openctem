@@ -103,7 +103,7 @@ describe('State of a ticketing connection in the list', () => {
   })
 
   it.each([
-    ['no_answer', 'Not checked yet, Jira did not answer. It is tried again.'],
+    ['no_answer', 'Not checked yet, Jira did not answer. Will retry.'],
     ['never', 'Not checked yet. Check it now.'],
   ])('says that a login was never checked: %s', (code, text) => {
     const row = show('needs_attention', { id: 'login', result: 'neutral', code })
