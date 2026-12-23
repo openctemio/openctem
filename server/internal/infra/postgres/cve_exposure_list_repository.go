@@ -184,7 +184,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 	open := vulnerability.OpenStatusSQL("findings.status")
 	pastSLA := "findings.sla_status IN ('overdue', 'exceeded')"
 	fix := vulnerability.FindingFixKnownSQL("findings")
-	rowFix, aggFix, hasFix := "FALSE", "FALSE", "FALSE" // read for the page only, unless the filter needs it
+	rowFix, aggFix, hasFix := sqlFalse, sqlFalse, sqlFalse // read for the page only, unless the filter needs it
 	if o.HasFix != nil {
 		rowFix, aggFix = fix, "BOOL_OR("+fix+")"
 		hasFix = "(COALESCE(cardinality(v.fixed_versions), 0) > 0 OR agg.f_fix)"
