@@ -64,7 +64,7 @@ export function DeleteOrganizationItem() {
       due = res?.deletion_due_at
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('org.danger.deleteFailed', 'Failed to delete the organization'))
+        getErrorMessage(error, t('org.danger.deleteFailed', 'Could not delete the organization'))
       )
       setBusy(false)
       return

@@ -220,7 +220,7 @@ export default function ScanDetailPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('scanDetail.delete.failed', 'Failed to delete scan "{name}"', { name: config.name })
+          t('scanDetail.delete.failed', 'Could not delete scan "{name}"', { name: config.name })
         )
       )
     } finally {

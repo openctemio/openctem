@@ -48,6 +48,14 @@ export const LEGACY_SETTINGS_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     destination: '/settings/roles',
     permanent: true,
   },
+  // The Ticket field mapping list moved into Ticketing: each connection has a
+  // Field mapping button there. The query stays, so an old link with ?new=1
+  // still opens the filled create dialog.
+  {
+    source: '/settings/integrations/ticketing/mappings',
+    destination: '/settings/integrations/ticketing',
+    permanent: true,
+  },
   { source: '/settings/integrations/api-keys', destination: '/settings/api-keys', permanent: true },
   { source: '/settings/integrations/scim-tokens', destination: '/settings/scim', permanent: true },
   { source: '/settings/integrations/mcp', destination: '/settings/mcp', permanent: true },

@@ -463,6 +463,9 @@ type CIGatePolicyResponse struct {
 	// BaselineSecretsBlock: secrets in the baseline still block
 	// default-branch runs.
 	BaselineSecretsBlock bool `json:"baseline_secrets_block"`
+	// FailOnOutage: a CI job fails when the platform cannot be reached after
+	// it signed in. Off by default; counts only in mode enforce.
+	FailOnOutage bool `json:"fail_on_outage"`
 	// Fields are the fields this policy sets; the others are inherited.
 	Fields []string `json:"fields"`
 	// LockedFields are fields no layer below may loosen.
@@ -480,7 +483,8 @@ func toCIPolicyResponse(p *cirun.GatePolicy) CIGatePolicyResponse {
 		FailOnSeverity: p.FailOnSeverity, NewFindingsOnly: p.NewFindingsOnly, FailOnKEV: p.FailOnKEV,
 		EPSSThreshold: p.EPSSThreshold, Modes: p.Modes, AllowRepoPolicy: p.AllowRepoPolicy, FixableOnly: p.FixableOnly,
 		BaselineOnFirstRun: p.BaselineOnFirstRun, BaselineGraceDays: p.BaselineGraceDays, BaselineSecretsBlock: p.BaselineSecretsBlock,
-		Fields: nonNilStrings(p.Fields), LockedFields: nonNilStrings(p.LockedFields), Reason: p.Reason, ExpiresAt: p.ExpiresAt,
+		FailOnOutage: p.FailOnOutage,
+		Fields:       nonNilStrings(p.Fields), LockedFields: nonNilStrings(p.LockedFields), Reason: p.Reason, ExpiresAt: p.ExpiresAt,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 	if p.ScopeID != nil {
 		out.ScopeID = p.ScopeID.String()
@@ -531,6 +535,10 @@ type CIGatePolicyRequest struct {
 	// BaselineSecretsBlock: secrets in the baseline still block
 	// default-branch runs (turning it off loosens the gate).
 	BaselineSecretsBlock *bool `json:"baseline_secrets_block,omitempty"`
+	// FailOnOutage: a CI job fails when the platform cannot be reached after
+	// it signed in, instead of passing with a warning. Counts only in mode
+	// enforce (turning it off loosens the gate).
+	FailOnOutage *bool `json:"fail_on_outage,omitempty"`
 	// Fields, when present, replaces the fields the policy sets; the others
 	// are inherited from the layer above. Absent on create: every field. The
 	// organization policy always sets every field.
@@ -1028,7 +1036,8 @@ func (req CIGatePolicyRequest) input() (cirunapp.GatePolicyInput, error) {
 		FailOnSeverity: req.FailOnSeverity, NewFindingsOnly: req.NewFindingsOnly, FailOnKEV: req.FailOnKEV,
 		EPSSThreshold: req.EPSSThreshold, Modes: req.Modes, AllowRepoPolicy: req.AllowRepoPolicy, FixableOnly: req.FixableOnly,
 		BaselineOnFirstRun: req.BaselineOnFirstRun, BaselineGraceDays: req.BaselineGraceDays, BaselineSecretsBlock: req.BaselineSecretsBlock,
-		Fields: req.Fields, LockedFields: req.LockedFields, Reason: req.Reason, ExpiresAt: req.ExpiresAt}
+		FailOnOutage: req.FailOnOutage,
+		Fields:       req.Fields, LockedFields: req.LockedFields, Reason: req.Reason, ExpiresAt: req.ExpiresAt}
 	if req.Fields != nil && len(*req.Fields) > len(cirun.PolicyFields) || req.LockedFields != nil && len(*req.LockedFields) > len(cirun.PolicyFields) {
 		return in, errors.New("too many fields")
 	}

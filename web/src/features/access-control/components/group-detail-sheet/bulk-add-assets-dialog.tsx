@@ -118,7 +118,7 @@ export function BulkAddAssetsDialog({
           toast.error(
             t(
               'org.bulkAssign.failedCount',
-              'Failed to assign {count, plural, one {# asset} other {# assets}}',
+              'Could not assign {count, plural, one {# asset} other {# assets}}',
               { count: failed_count }
             )
           )

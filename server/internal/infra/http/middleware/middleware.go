@@ -85,6 +85,9 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (rw *responseWriter) Unwrap() http.ResponseWriter { return rw.ResponseWriter }
+
 // Hijack implements http.Hijacker interface to support WebSocket connections.
 // This delegates to the underlying ResponseWriter if it supports hijacking.
 func (rw *responseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {

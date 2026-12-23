@@ -138,6 +138,25 @@ func codeForStatus(status int) (apierror.Code, bool) {
 // text ("slack returned status 404: ...").
 var sendStatusRe = regexp.MustCompile(`returned status (\d{3})`)
 
+// classifyMailSignIn names a sign-in to a mail server that was not tried:
+// the server offers no method this platform uses, or the connection is not
+// encrypted. The message lists what the server offers, from a fixed list of
+// names, and the console reads it from there.
+func classifyMailSignIn(cause error) (ConnFailure, bool) {
+	if errors.Is(cause, emailpkg.ErrSignInNeedsTLS) {
+		return connFailure(apierror.CodeIntegrationEmailSignInNoTLS), true
+	}
+	var sm *emailpkg.SignInMethodError
+	if !errors.As(cause, &sm) {
+		return ConnFailure{}, false
+	}
+	f := connFailure(apierror.CodeIntegrationEmailSignInMethod)
+	if len(sm.Offered) > 0 {
+		f.Message += " Offered: " + sm.Methods() + "."
+	}
+	return f, true
+}
+
 // ClassifySendFailure maps the failure text of a notification test (the
 // notifier clients report text, not errors) to a code. The text itself is
 // never stored.

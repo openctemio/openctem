@@ -11,7 +11,8 @@ package cirun
 // then recorded as pending and refused until an administrator approves the
 // project (it joins Repositories) or its whole group (it joins Owners).
 // Blocking a project or group refuses it at once, in both modes, and takes it
-// out of scope. Design: docs/architecture/ci-runner-identity.md ("Every
+// out of scope. An automatic acceptance is bounded (cirun.MaxAcceptedPerGroup,
+// cirun.MaxAcceptedRepositories): past that, new projects wait too. Design: docs/architecture/ci-runner-identity.md ("Every
 // project on this GitLab").
 
 import (
@@ -44,8 +45,12 @@ func pendingRefusal(cfg *cirun.TrustConfig, c cirun.Claims) *cirun.Refusal {
 	if cfg.Rules.ApprovedRepository(c) {
 		return nil
 	}
+	return pendingRepository(strings.ToLower(c.Repository))
+}
+
+func pendingRepository(project string) *cirun.Refusal {
 	return &cirun.Refusal{Code: cirun.RefuseRepositoryPending,
-		Detail: fmt.Sprintf("project %q is new and waits for an administrator's approval", strings.ToLower(c.Repository))}
+		Detail: fmt.Sprintf("project %q is new and waits for an administrator's approval", project)}
 }
 
 // bindingRefusal refuses a token whose project id differs from the id the
@@ -110,26 +115,33 @@ func (s *Service) checkNewRepository(ctx context.Context, tenantID shared.ID, cf
 		if accepted {
 			return s.acceptRepository(ctx, tenantID, cfg, c, sighting)
 		}
-		outcome, firstOfGroup, err := s.newRepos.RecordPendingRepository(ctx, tenantID, cfg.ID, sighting, s.now())
-		if err != nil {
-			return nil, fmt.Errorf("record new repository: %w", err)
-		}
-		if outcome != cirun.SightingRecorded {
-			s.log.Warn("ci new repository not recorded: pending list full", "trust_config_id", cfg.ID.String(), "outcome", outcome)
-		}
-		if outcome == cirun.SightingRecorded && firstOfGroup && cfg.Rules.NotifyNewGroups {
-			s.noticeNewGroup(ctx, tenantID, cfg, group, project, false)
-		}
-		return pending, nil
+		return s.holdRepository(ctx, tenantID, cfg, sighting)
 	}
 	return s.acceptRepository(ctx, tenantID, cfg, c, sighting)
+}
+
+// holdRepository records a new project as waiting for an administrator and
+// refuses its job until then.
+func (s *Service) holdRepository(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, sg cirun.Sighting) (*cirun.Refusal, error) {
+	outcome, firstOfGroup, err := s.newRepos.RecordPendingRepository(ctx, tenantID, cfg.ID, sg, s.now())
+	if err != nil {
+		return nil, fmt.Errorf("record new repository: %w", err)
+	}
+	if outcome != cirun.SightingRecorded {
+		s.log.Warn("ci new repository not recorded: pending list full", "trust_config_id", cfg.ID.String(), "outcome", outcome)
+	}
+	if outcome == cirun.SightingRecorded && firstOfGroup && cfg.Rules.NotifyNewGroups {
+		s.noticeNewGroup(ctx, tenantID, cfg, sg.Group, sg.Project, false)
+	}
+	return pendingRepository(sg.Project), nil
 }
 
 // acceptRepository accepts a new project automatically (or confirms one
 // accepted before): recorded as approved with the ids of its first sighting,
 // so a project that takes the path over later is refused; audited when it is
 // accepted now, and added to scope when the configuration manages scope.
-// Past the bounds of the accepted list the job is admitted without a record.
+// Past the bounds of the accepted list a new project waits for an
+// administrator; one whose jobs ran before is admitted as before.
 func (s *Service) acceptRepository(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, c cirun.Claims, sg cirun.Sighting) (*cirun.Refusal, error) {
 	acc, err := s.newRepos.AcceptRepository(ctx, tenantID, cfg.ID, sg, s.now())
 	if err != nil {
@@ -140,9 +152,14 @@ func (s *Service) acceptRepository(ctx context.Context, tenantID shared.ID, cfg 
 		return &cirun.Refusal{Code: cirun.RefuseRepositoryBlocked,
 			Detail: fmt.Sprintf("project %q or its group %q is blocked", sg.Project, sg.Group)}, nil
 	case cirun.SightingGroupFull, cirun.SightingListFull:
-		s.log.Warn("ci new repository admitted without a record: accepted list full",
-			"trust_config_id", cfg.ID.String(), "outcome", acc.Outcome)
-		return nil, nil
+		if acc.RanBefore {
+			return nil, nil
+		}
+		r, err := s.holdRepository(ctx, tenantID, cfg, sg)
+		if r != nil {
+			r.Detail = fmt.Sprintf("project %q waits for an administrator's approval: this connection accepted as many projects by itself as it may (%s)", sg.Project, acc.Outcome)
+		}
+		return r, err
 	}
 	if r := bindingRefusal(sg.Project, acc.ProjectID, c); r != nil {
 		return r, nil
@@ -287,6 +304,9 @@ type NewRepositoryList struct {
 	// FullGroups hold cirun.MaxPendingPerGroup pending projects each; a new
 	// project of such a group is refused without being listed.
 	FullGroups []string
+	// AcceptedFullGroups have a project waiting although the configuration
+	// accepts new ones, because as many as may be were accepted already.
+	AcceptedFullGroups []string
 }
 
 // ListNewRepositories lists an all-projects configuration's pending and
@@ -304,7 +324,12 @@ func (s *Service) ListNewRepositories(ctx context.Context, tenantID, configID sh
 		return nil, err
 	}
 	perGroup, total := map[string]int{}, 0
+	accepted, acceptedTotal := map[string]int{}, 0
 	for _, r := range out.Rows {
+		if r.Automatic() {
+			accepted[r.Group]++
+			acceptedTotal++
+		}
 		if r.State == cirun.NewRepoPending && r.Kind == cirun.NewRepoProject {
 			perGroup[r.Group]++
 			total++
@@ -316,7 +341,11 @@ func (s *Service) ListNewRepositories(ctx context.Context, tenantID, configID sh
 		if n >= cirun.MaxPendingPerGroup {
 			out.FullGroups = append(out.FullGroups, g)
 		}
+		if !cfg.Rules.HoldsNewRepositories() && (acceptedTotal >= cirun.MaxAcceptedRepositories || accepted[g] >= cirun.MaxAcceptedPerGroup) {
+			out.AcceptedFullGroups = append(out.AcceptedFullGroups, g)
+		}
 	}
+	slices.Sort(out.AcceptedFullGroups)
 	slices.Sort(out.FullGroups)
 	return out, nil
 }

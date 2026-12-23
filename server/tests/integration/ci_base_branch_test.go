@@ -208,3 +208,7 @@ func TestCIGitHubSignedBaseNeedsAProtectedBranch(t *testing.T) {
 		t.Fatalf("protected signed base not used: %v", v)
 	}
 }
+
+func (fakeMRAPI) MergeRequestsForCommit(context.Context, string, string) ([]gitlabapi.MergeRequest, error) {
+	return nil, nil
+}

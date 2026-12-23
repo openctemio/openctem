@@ -11,10 +11,11 @@ import (
 )
 
 type stubApprovalAssets struct {
-	got     [][]string
-	resp    scangov.AssetFacts
-	digests map[shared.ID]string
-	digErr  error
+	gotAssets []shared.ID
+	got       [][]string
+	resp      scangov.AssetFacts
+	digests   map[shared.ID]string
+	digErr    error
 }
 
 func (s *stubApprovalAssets) GroupRuleDigests(_ context.Context, _ shared.ID, ids []shared.ID) (map[shared.ID]string, error) {
@@ -30,6 +31,11 @@ func (s *stubApprovalAssets) GroupRuleDigests(_ context.Context, _ shared.ID, id
 func (s *stubApprovalAssets) TargetAssetFacts(_ context.Context, _ shared.ID, names []string, _ []shared.ID, roots []string) (scangov.AssetFacts, error) {
 	s.got = [][]string{names, roots}
 	return s.resp, nil
+}
+
+func (s *stubApprovalAssets) SelectedAssetFacts(_ context.Context, _ shared.ID, assetIDs []shared.ID) (scangov.AssetFacts, error) {
+	s.gotAssets = assetIDs
+	return scangov.AssetFacts{Expanded: len(assetIDs), Tags: []string{"env:prod"}, MaxCriticality: "high"}, nil
 }
 
 type stubApprovalGate struct {

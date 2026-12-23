@@ -90,7 +90,7 @@ Migration 001568 adds platform packs, which are kept apart from tenant packs:
 
 No tenant statement touches these tables. The archives live in the `platform-content` storage namespace, which is not a tenant id, so erasing an organization never reaches it.
 
-**Ingest.** A super admin uploads a pack, or imports an upstream release by `https` URL.
+**Ingest.** A super admin uploads a pack, or imports an upstream release by `https` URL (refused while feeds come through relay sensors: the platform then makes no outbound request, so upload the file).
 
 - An import requires the release's `sha256` and checks it before anything is parsed.
 - The fetch goes through the SSRF guard: public addresses only, checked at dial time.

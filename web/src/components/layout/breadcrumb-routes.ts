@@ -41,6 +41,7 @@ export const PATHS_WITHOUT_PAGE: ReadonlySet<string> = new Set([
   '/pentest/findings',
   '/pentest/findings/[id]',
   '/settings/tenant',
+  '/settings/integrations/ticketing/mappings',
   '/settings/pentest/templates/[id]',
   '/settings/scanning',
 ])

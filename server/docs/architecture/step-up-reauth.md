@@ -279,6 +279,7 @@ organization turns the sensitive tier on, and an API key is refused either way.
 | `POST /api/v1/integrations/{id}/jira-webhook/secret/rotate`, `PUT …/{id}/jira-webhook/secret`, `POST …/{id}/github-webhook/secret/rotate` | sensitive | Whoever holds the secret can forge inbound webhook events (issue sync, push events) for that integration. |
 | `PUT /api/v1/integrations/{id}/ticket-sync` | sensitive | Lets ticket moves in Jira change findings (a claim, a start or a request, never a close). |
 | `POST /api/v1/integrations/{id}/signing-secret/rotate` | sensitive | Whoever holds the outbound signing secret can forge deliveries the organization's receiver trusts (RFC-124). |
+| `PUT /api/v1/integrations/ticket-routes` | sensitive | Decides which tracker project receives a finding's ticket and its content, like the routing of a connection ([ticket routing](ticket-routing.md)). |
 | `POST /api/v1/integrations/{id}/coverage/reactivate` | sensitive | Resuming a paused Tenable.sc licence rotation lets the next batch remove data from the customer's Tenable.sc. |
 | `POST /api/v1/integrations/edge-links`, `POST …/edge-links/{id}/approve`, `POST …/edge-links/{id}/revoke` | sensitive | Pairing an edge sensor hands out link keys, approving pins a key whose pages become the organization's findings, revoking ends the link ([external attack-surface sync](external-asm-sync.md)). |
 | `PATCH /api/v1/attachments/storage-config` | sensitive | Decides where evidence files are written and with which credentials. |
@@ -297,6 +298,7 @@ organization turns the sensitive tier on, and an API key is refused either way.
 | `POST /api/v1/credentials/{id}/reveal` | critical | Returns a leaked credential in plaintext; also audited (`credential.revealed`), and the response is not cached. |
 | `PUT /api/v1/organization/settings/scan-governance/mode` (owner), `PUT …/scan-governance/rules`, `PATCH /api/v1/organization/settings/finding-approvals` | sensitive | Who must approve a scan or a finding decision. Lowering the scan approval mode (strict, on, off), loosening the rules (an enforcing rule removed, turned off, set to monitor or edited), or scheduling a lower false-positive or risk acceptance level (two people to one), second-look share or policy is audited critical and every owner and administrator is told (`TenantService.UpdateScanGovernanceSettings`, `UpdateFindingApprovalSettings`). |
 | `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal` | critical | Returns a stored evidence secret in clear text. |
+| `POST /api/v1/organization/settings/ai/masking/real-data`, `.../real-data/secrets` | critical | Lets unmasked finding data, or secret values, leave for the organization's own AI model. |
 | `POST /api/v1/me/ownership-invitations/{id}/accept`, `POST /api/v1/organization/ownership-transfer`, `…/approve` | critical | Makes the caller an owner, or starts handing the organization over. |
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | critical | Decides who may join and who must use SSO. |
 | `DELETE /api/v1/me/account` | critical | Deletes one's own account. |

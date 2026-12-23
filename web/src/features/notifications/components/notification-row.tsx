@@ -153,9 +153,8 @@ export function NotificationRow({
 
   const rowClassName = cn(
     'flex items-start gap-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none',
-    compact ? 'px-4 py-3' : 'p-4',
-    // With a "Show more" under it the wrapper carries the unread tint.
-    !compact && unread && !bodyClamp.toggle && 'bg-primary/5'
+    // On the page the wrapper carries the unread tint.
+    compact ? 'px-4 py-3' : 'p-4'
   )
 
   const href = safeInternalHref(notification.url)
@@ -179,13 +178,15 @@ export function NotificationRow({
       {content}
     </div>
   )
-  if (!bodyClamp.toggle) return row
+  if (compact) return row
   // The toggle sits under the row's text column (past the 20 px icon and its
-  // 12 px gap), outside the link or button.
+  // 12 px gap), outside the link or button. The wrapper is always there: when
+  // it came and went with the toggle, the row was built anew, and the clamp
+  // measured the text of the old one, so a short list lost its "Show more".
   return (
     <div data-slot="notification-row" className={cn(unread && 'bg-primary/5')}>
       {row}
-      <div className="-mt-3 flex ps-12 pe-4 pb-3">{bodyClamp.toggle}</div>
+      {bodyClamp.toggle && <div className="-mt-3 flex ps-12 pe-4 pb-3">{bodyClamp.toggle}</div>}
     </div>
   )
 }

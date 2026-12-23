@@ -86,6 +86,8 @@ type Service struct {
 	baseURL string
 	log     *logger.Logger
 	now     func() time.Time
+	// ipKey keys the stored address hashes; never empty.
+	ipKey string
 }
 
 // NewService creates the service. mailer and captcha may be nil (no email:
@@ -95,7 +97,7 @@ func NewService(repo ardom.Repository, policy signupdom.PolicySource, orgs OrgCr
 		log = logger.NewNop()
 	}
 	return &Service{repo: repo, policy: policy, orgs: orgs, mailer: mailer, captcha: captcha,
-		baseURL: strings.TrimSuffix(baseURL, "/"), log: log.With("service", "access_request"), now: time.Now}
+		baseURL: strings.TrimSuffix(baseURL, "/"), log: log.With("service", "access_request"), now: time.Now, ipKey: rand.Text()}
 }
 
 // SetUserLookup wires the account lookup used to detect self-approval by
@@ -138,11 +140,21 @@ type SubmitInput struct {
 	IP           string
 }
 
-func ipHash(ip string) string {
+// SetIPHashKey sets the installation's key for the stored address hashes. An
+// unkeyed hash of an address can be reversed by hashing every address. Empty
+// keeps the random key of this process: the hourly limit then starts again
+// after a restart.
+func (s *Service) SetIPHashKey(key string) {
+	if key != "" {
+		s.ipKey = key
+	}
+}
+
+func (s *Service) ipHash(ip string) string {
 	if ip == "" {
 		return ""
 	}
-	return crypto.HashToken("access-request-ip:" + ip)
+	return crypto.HashTokenPeppered("access-request-ip:"+ip, s.ipKey)
 }
 
 func (s *Service) captchaOn(ctx context.Context) bool {
@@ -182,7 +194,7 @@ func (s *Service) Submit(ctx context.Context, in SubmitInput) error {
 	}
 
 	now := s.now().UTC()
-	hash := ipHash(in.IP)
+	hash := s.ipHash(in.IP)
 	if emaildomain.IsDisposable(domain) {
 		s.log.Info("access request dropped: disposable address")
 		return nil

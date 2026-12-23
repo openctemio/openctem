@@ -195,12 +195,14 @@ describe('Findings columns', () => {
     expect(headers()).toContain('Title')
   })
 
-  it('Severity and the asset show by default in every view', () => {
+  it('Severity and Why show by default in every view; Location and Signals do not', () => {
     listState.rows = [row('1')]
     openAt('')
     const { unmount } = render(<FindingsPage />)
     expect(headers()).toContain('Severity')
-    expect(headers()).toContain('Location')
+    expect(headers()).toContain('Why')
+    expect(headers()).not.toContain('Location')
+    expect(headers()).not.toContain('Signals')
     unmount()
     openAt('?status=new&state=all')
     render(<FindingsPage />)
@@ -252,7 +254,9 @@ describe('Findings columns', () => {
     render(<FindingsPage />)
     await userEvent.click(screen.getByRole('button', { name: /^display: density/i }))
     await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Severity' }))
-    expect(params().get('columns')).toBe('asset,status,slaStatus')
+    // The hidden Signals is named, so the choice reads the same after the
+    // defaults change again.
+    expect(params().get('columns')).toBe('status,slaStatus,why,hideSignals')
     await userEvent.click(screen.getByRole('button', { name: /^display: density/i }))
     await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Severity' }))
     expect(params().has('columns')).toBe(false)

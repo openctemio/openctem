@@ -71,4 +71,23 @@ describe('connectionNote', () => {
     )
     expect(note?.text).toBe(en['errors.INTEGRATION_TEST_FAILED'])
   })
+
+  it('names the sign-in methods a mail server offers, in the reader language', () => {
+    const row = (offered: string) => ({
+      status: 'error',
+      status_code: 'INTEGRATION_EMAIL_SIGN_IN_METHOD',
+      status_message: `The mail server offers no sign-in with a user name and password.${offered}`,
+    })
+    const vietnamese = connectionNote(row(' Offered: NTLM, XOAUTH2.'), translator('vi'), 'vi')
+    expect(vietnamese?.text).toContain('NTLM, XOAUTH2')
+    expect(vietnamese?.text).not.toMatch(/Offered|offers/)
+    expect(connectionNote(row(' Offered: XOAUTH2.'), translator('en'), 'en')?.text).toMatch(
+      /offers only XOAUTH2 sign-in/
+    )
+    // Nothing offered, or text that is not a list of method names.
+    for (const other of ['', ' Offered: <b>x</b>.', ' Offered: .'])
+      expect(connectionNote(row(other), translator('en'), 'en')?.text).toBe(
+        en['errors.INTEGRATION_EMAIL_SIGN_IN_METHOD']
+      )
+  })
 })

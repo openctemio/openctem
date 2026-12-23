@@ -166,19 +166,19 @@ describe('VerificationCodeInput', () => {
     expect(input).toHaveFocus()
   })
 
-  it('recovery codes: free text, grouped as printed, no one-time-code autofill', async () => {
+  it('backup codes: free text, grouped as printed, no one-time-code autofill', async () => {
     const user = userEvent.setup()
     const onComplete = vi.fn()
     render(
       <Harness
-        label="Recovery code"
+        label="Backup code"
         mode="alphanumeric"
         length={10}
         groups={[5, 5]}
         onComplete={onComplete}
       />
     )
-    const input = screen.getByRole('textbox', { name: 'Recovery code' })
+    const input = screen.getByRole('textbox', { name: 'Backup code' })
     expect(input).toHaveAttribute('autocomplete', 'off')
     expect(input).toHaveAttribute('inputmode', 'text')
     await user.type(input, 'abcde-fgh')

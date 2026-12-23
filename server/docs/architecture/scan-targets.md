@@ -5,12 +5,13 @@
 > [scan-stages.md](scan-stages.md). The gate:
 > [active-probe-gate.md](active-probe-gate.md).
 
-A scan says **what** to scan in three ways, all resolved again at every run:
+A scan says **what** to scan in these ways, all resolved again at every run:
 
 | Source | Stored as | Resolved at run start to |
 |---|---|---|
 | Literal targets | `scans.targets` (a host, an address, a URL, `host:port`, a swept CIDR) | themselves |
 | Asset groups | `scans.asset_group_ids` | the group's current members (not archived), by asset id |
+| A rule by tag or filter | `scans.asset_selection` ([asset-selection.md](asset-selection.md)) | the assets it matches for the scan's owner (not archived), by asset id |
 | Wildcard domain | `*.example.com` in `scans.targets` | the apex + every domain-class asset at or under it, by asset id |
 | Inventory-mode CIDR | a CIDR in `scans.targets` with `target_options.cidr_mode = inventory` | every address asset inside it, by asset id |
 | Live-hosts-first CIDR | a CIDR with `cidr_mode = liveness` (the default of a new scan) | the range itself (for host discovery and passive lookups only) + every address asset inside it, by asset id |
@@ -41,15 +42,16 @@ the delete's audit row keeps the profile as it was.
 
 ## Changing a saved scan's targets
 
-`PUT /scans/{id}` takes `targets`, `asset_ids` and `asset_group_ids`;
-omitted means unchanged. `targets` or `asset_ids` replace the literal
+`PUT /scans/{id}` takes `targets`, `asset_ids`, `asset_group_ids` and
+`asset_selection`; omitted means unchanged (`asset_selection: null` removes
+the rule). `targets` or `asset_ids` replace the literal
 targets (the assets are named for the editor, as on create);
 `asset_group_ids` replaces the groups (`[]` = none). The new targets pass the
 checks a new scan's pass, as the editor: target validation (no internal or
 loopback address outside a scan zone), the editor's act scope, ownership for
 active scanning and the scope tier ceiling; a group must be
 the organization's (another organization's group is not found). A scan must
-keep a target or a group. Editing also needs the editor's act scope to cover
+keep a target, a group or a rule. Editing also needs the editor's act scope to cover
 the scan's current targets. The CIDR mode is kept (an edit never switches a
 scan to live hosts first unless it names it), and the targets skipped at
 create are cleared. A governed scan's approval covers its targets, so a
@@ -61,7 +63,7 @@ The Edit wizard sends them only when the user changed them.
 `internal/app/scan/targets.go` `resolveScanTargets`:
 
 ```
-targets + groups + selectors
+targets + groups + the rule's matches + selectors
   └─ expandSelectors (target_selectors.go)
        wildcard → apex (literal) + ListSelectorAssets(UnderDomain)
        cidr (inventory mode) → ListSelectorAssets(InCIDR)
@@ -105,6 +107,7 @@ in `GET /scan-runs/{id}/stages`.
 - `dispatch.target_expansion` on `GET /scan-runs/{id}`: per selector the
   pattern, kind, matched count, `capped`, a sample of up to 10 names.
 - `dispatch.warnings`: a capped selector.
+- `selection`: the scan's rule and its numbers ([asset-selection.md](asset-selection.md)).
 - `scan_target_selector_expansions_total{kind,outcome}`: `expanded`,
   `empty`, `capped`.
 - The scope snapshot (RFC-065 §9) and the in-run provenance

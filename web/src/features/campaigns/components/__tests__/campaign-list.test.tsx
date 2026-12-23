@@ -24,7 +24,9 @@ const state = vi.hoisted(() => ({
   lastQuery: undefined as unknown,
   mutate: vi.fn(),
   push: vi.fn(),
+  phone: false,
 }))
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => state.phone }))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: state.push, replace: vi.fn(), prefetch: vi.fn() }),
@@ -104,7 +106,7 @@ describe('Campaigns page', () => {
   it('lists both kinds with kind, stage, window, progress and lead', () => {
     render(<CampaignList />)
     expect(screen.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeInTheDocument()
-    for (const col of ['Campaign', 'Kind', 'Stage', 'Window', 'Progress', 'Lead'])
+    for (const col of ['Campaign', 'Type', 'Stage', 'Window', 'Progress', 'Lead'])
       expect(screen.getAllByText(col).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Testing').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Fixing').length).toBeGreaterThan(0)
@@ -115,12 +117,69 @@ describe('Campaigns page', () => {
     expect(screen.queryByText('emergency')).toBeNull()
   })
 
+  it('on a phone the campaign name uses the body role, not the 16px default', () => {
+    state.phone = true
+    try {
+      render(<CampaignList />)
+      const card = document.querySelector('[data-slot="campaign-card"]') as HTMLElement
+      const name = card.querySelector('a') as HTMLElement
+      expect(name.className).toContain('text-body')
+    } finally {
+      state.phone = false
+    }
+  })
+
   it('links each row to its kind’s own page', () => {
     render(<CampaignList />)
     const hrefs = Array.from(document.querySelectorAll('a[data-slot="campaign-name"]')).map((a) =>
       a.getAttribute('href')
     )
     expect(hrefs).toEqual(['/campaigns/c1', '/campaigns/f1'])
+  })
+
+  // Owner report 2026-12-22: the list did not look like the others.
+  it('names a row with the shared name link: one line, a cut-text tooltip, a plain click opens', () => {
+    render(<CampaignList />)
+    const link = document.querySelector('a[data-slot="campaign-name"]') as HTMLAnchorElement
+    // RowNameLink: its own title is the cut-text tooltip, never a bare browser title.
+    expect(link).toHaveAttribute('data-cut-tooltip')
+    expect(link).toHaveAttribute('data-row-open')
+    // One line: the type is its own column, not a second line under the name.
+    const cell = link.closest('td')!
+    expect(cell.textContent).toBe('Payments web app, Q1 pentest')
+    fireEvent.click(link)
+    expect(state.push).toHaveBeenCalledWith('/pentest/campaigns/c1')
+    state.push.mockReset()
+    fireEvent.click(link, { ctrlKey: true })
+    expect(state.push).not.toHaveBeenCalled()
+  })
+
+  it('shows Type as the shared classification tag; Kind is off by default, still under Display', () => {
+    render(<CampaignList />)
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers).toEqual(
+      expect.arrayContaining(['Campaign', 'Type', 'Stage', 'Window', 'Progress', 'Lead'])
+    )
+    expect(headers).not.toContain('Kind')
+    const row = document.querySelector('tbody tr') as HTMLElement
+    const tags = Array.from(row.querySelectorAll('[data-slot="tag"]')).map((t) => t.textContent)
+    expect(tags).toEqual(['Pentest'])
+    // The Kind filter stays.
+    expect(screen.getByRole('button', { name: /^Kind/ })).toBeInTheDocument()
+  })
+
+  it('sets no text size of its own in a cell: the table gives it', () => {
+    render(<CampaignList />)
+    const own = Array.from(document.querySelectorAll('tbody [class]')).filter((el) =>
+      /(^|\s)text-(sm|xs|base)(\s|$)/.test(el.getAttribute('class') ?? '')
+    )
+    // Chips and the shared progress cell carry their own role size (12 px).
+    const strays = own.filter(
+      (el) =>
+        !el.closest('[data-slot="tag"],[data-slot="status-chip"],[data-slot="progress-cell"]') &&
+        !el.matches('[data-slot="tag"],[data-slot="status-chip"],[data-slot="progress-cell"]')
+    )
+    expect(strays.map((e) => e.outerHTML.slice(0, 80))).toEqual([])
   })
 
   it('has one tab row, Active, Planned and Closed, with their counts', () => {

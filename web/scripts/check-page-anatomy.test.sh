@@ -50,8 +50,8 @@ must_pass 'submit outside settings pages' '<Button type="submit">Create</Button>
 must_fail 'hand-made no-permission alert' "<AlertTitle>{t('settings.noPermissionTitle', 'Insufficient permissions')}</AlertTitle>"
 must_fail_at app/x/page.tsx "import { Table } from '@/components/ui/table'" 'raw table in a page'
 must_fail_at ../console/src/app/y/page.tsx '<StatsCard title="Open" value={3} />' 'console drift is checked too'
-must_pass 'metric strip owns its number' '<span className="text-2xl font-semibold">' features/shared/components/metric-strip.tsx
-must_pass 'responsive size' '<p className="text-sm sm:text-base">x</p>'
+must_pass 'metric strip owns its number' '<span className="text-kpi font-semibold">' features/shared/components/metric-strip.tsx
+must_pass 'responsive size' '<p className="text-body sm:text-section">x</p>'
 must_pass 'one size' '<span className="text-xs text-muted-foreground">Source</span>'
 must_pass 'annotated exception' '<span className="text-[10px]">x</span> {/* anatomy-ok: chart axis */}'
 must_pass 'tabs without margin' '<GatedSectionTabs tabs={T} label={l} />'

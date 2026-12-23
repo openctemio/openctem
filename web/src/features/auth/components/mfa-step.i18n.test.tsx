@@ -27,7 +27,7 @@ describe('MfaStep i18n', () => {
     )
     expect(screen.getByRole('heading', { name: 'Xác thực hai lớp' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Xác minh/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Dùng mã khôi phục' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dùng mã dự phòng' })).toBeInTheDocument()
   })
 
   it('renders the enrollment step in English by default', () => {
@@ -44,10 +44,10 @@ describe('MfaStep i18n', () => {
     expect(input.tagName).toBe('INPUT')
   })
 
-  it('names the recovery field "Recovery code" and follows the language', async () => {
+  it('names the recovery field "Backup code" and follows the language', async () => {
     const { rerender } = render(<MfaStep purpose="verify" onDone={vi.fn()} onCancel={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Use a recovery code instead' }))
-    expect(screen.getByLabelText('Recovery code')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Use a backup code instead' }))
+    expect(screen.getByLabelText('Backup code')).toBeInTheDocument()
     rerender(
       <I18nProvider locale="vi">
         <MfaStep purpose="verify" onDone={vi.fn()} onCancel={vi.fn()} />

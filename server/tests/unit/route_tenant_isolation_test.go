@@ -190,7 +190,10 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
-	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAIAssistantRepository_DB",
+	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAssistant_AnswerStreamsAndReopens",
+	"GET /api/v1/assistant/conversations/{id}":             "test: TestAssistant_AnswerStreamsAndReopens",
+	"POST /api/v1/assistant/conversations/{id}/messages":   "test: TestAssistant_AnswerStreamsAndReopens",
+	"POST /api/v1/assistant/conversations/{id}/cancel":     "test: TestAssistant_AnswerStreamsAndReopens",
 	"POST /api/v1/findings/{id}/ticket-route/test":         "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	"GET /api/v1/pentest/groups/{group_id}/campaign-roles": "test: TestPentestCampaignGroupGrants_TenantIsolationAndLead",
 	"GET /api/v1/scan-runs/{id}/log":                       "test: TestCrossOrg_Matrix_RunsApprovalsWebhooks",

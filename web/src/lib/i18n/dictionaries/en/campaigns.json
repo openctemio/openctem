@@ -4,6 +4,7 @@
   "campaigns.columns.lead": "Lead",
   "campaigns.columns.progress": "Progress",
   "campaigns.columns.stage": "Stage",
+  "campaigns.columns.type": "Type",
   "campaigns.columns.window": "Window",
   "campaigns.description": "Work with a goal and an end date: test or fix a part of your estate.",
   "campaigns.empty.active": "No campaign is running",
@@ -83,5 +84,7 @@
   "campaigns.window.late": "(late)",
   "campaigns.window.none": "No dates set",
   "campaigns.window.range": "{start} to {end}",
+  "campaigns.window.reversed": "(check dates)",
+  "campaigns.window.reversedTitle": "Ends before it starts",
   "campaigns.window.starts": "Starts {date}"
 }
