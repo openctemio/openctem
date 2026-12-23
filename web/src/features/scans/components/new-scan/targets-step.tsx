@@ -17,7 +17,7 @@
 'use client'
 
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
-import { ClipboardList, FolderOpen, Plus, ShieldCheck, Target } from 'lucide-react'
+import { ClipboardList, FolderOpen, Pencil, Plus, ShieldCheck, Tags, Target, X } from 'lucide-react'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { ChoiceGroup } from '@/components/ui/choice-group'
@@ -81,6 +81,8 @@ import { largeRangeSummary } from '../../lib/large-range'
 import { BulkTargetsPanel } from './bulk-targets-panel'
 import { CoreInfraWarning } from './core-infra-warning'
 import { formatNumber } from '@/lib/app-locale'
+import { AssetSelectionEditor, SelectionLine } from '@/features/assets/components/selection'
+import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
 
 /** Typed targets shown as chips; past this they move to the list. */
 export const CHIP_LIMIT = 20
@@ -96,7 +98,7 @@ interface TargetsStepProps {
   savedScan?: boolean
 }
 
-type PickerSource = 'assets' | 'groups' | 'scope'
+type PickerSource = 'assets' | 'groups' | 'scope' | 'rule'
 
 export function TargetsStep({
   data,
@@ -121,6 +123,7 @@ export function TargetsStep({
   )
   const { can } = usePermissions()
   const canReadScope = can(Permission.ScopeRead)
+  const canReadAssets = can(Permission.AssetsRead)
   const [bulkOpen, setBulkOpen] = useState(false)
   const groupNames = useMemo(() => targets.assetGroupNames ?? {}, [targets.assetGroupNames])
   const pickedGroups = useMemo(
@@ -259,7 +262,10 @@ export function TargetsStep({
   const refusedCount = results.filter((r) => !r.allowed).length
   const readyCount = results.length - refusedCount
   const over = sent.length > MAX_DIRECT_TARGETS
-  const empty = sent.length === 0 && targets.assetGroupIds.length === 0
+  const selection = targets.selection ?? null
+  const empty = sent.length === 0 && targets.assetGroupIds.length === 0 && !selection
+  const setSelection = (next: AssetSelectionDocument | null) =>
+    onChange({ targets: { ...targets, selection: next } })
 
   const chips: TargetChip[] = [
     ...targets.assetGroupIds.map((id) => ({
@@ -527,7 +533,53 @@ export function TargetsStep({
               {t('scans.targetsStep.fromScope')}
             </Button>
           )}
+          {canReadAssets && !selection && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => openPicker('rule')}
+              data-testid="by-rule"
+            >
+              <Tags className="me-1.5 h-4 w-4" aria-hidden />
+              {t('scans.targetsStep.byRule')}
+            </Button>
+          )}
         </div>
+        {selection && (
+          <div
+            className="flex items-start gap-2 rounded-lg border p-3"
+            role="group"
+            aria-label={t('scans.targetsStep.byRule')}
+            data-testid="rule-entry"
+          >
+            <Tags className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="text-dense font-medium">{t('scans.targetsStep.byRule')}</p>
+              <SelectionLine selection={selection} living />
+            </div>
+            {canReadAssets && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => openPicker('rule')}
+                aria-label={t('scans.targetsStep.editRule')}
+              >
+                <Pencil className="h-4 w-4" aria-hidden />
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setSelection(null)}
+              aria-label={t('scans.targetsStep.removeRule')}
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </Button>
+          </div>
+        )}
         {bulkOpen && (
           <BulkTargetsPanel
             id={`${fieldId}-bulk`}
@@ -567,6 +619,8 @@ export function TargetsStep({
       <FormSection title={t('scans.summary.label')} data-testid="targets-result">
         {empty ? (
           <p className="text-sm text-muted-foreground">{t('scans.summary.nothing')}</p>
+        ) : sent.length === 0 && targets.assetGroupIds.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('scans.targetsStep.ruleAtRun')}</p>
         ) : (
           <ReadinessLine
             total={sent.length}
@@ -651,6 +705,12 @@ export function TargetsStep({
                     {t('scans.targets.tabScope')}
                   </TabsTrigger>
                 )}
+                {canReadAssets && (
+                  <TabsTrigger value="rule" className="flex-1">
+                    <Tags aria-hidden />
+                    {t('scans.targets.tabRule')}
+                  </TabsTrigger>
+                )}
               </TabsList>
               <TabsContent value="assets" className="pt-3">
                 <AssetSource selected={pickedAssets} onChange={setAssets} />
@@ -661,6 +721,11 @@ export function TargetsStep({
               {canReadScope && (
                 <TabsContent value="scope" className="pt-3">
                   <ScopeSource present={typedKeys} onChange={pickFromScope} />
+                </TabsContent>
+              )}
+              {canReadAssets && (
+                <TabsContent value="rule" className="pt-3">
+                  <AssetSelectionEditor value={selection} onChange={setSelection} />
                 </TabsContent>
               )}
             </Tabs>

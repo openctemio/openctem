@@ -29,6 +29,7 @@ import { WorkflowPreviewBody } from './workflow-preview'
 import { ReadinessLine, RefusalGroups } from './refusal-groups'
 import { ZoneSensorsReadiness } from '@/features/sensors/components/sensor-readiness'
 import { formatNumber } from '@/lib/app-locale'
+import { SelectionLine } from '@/features/assets/components/selection'
 
 interface ReviewStepProps {
   data: NewScanFormData
@@ -218,6 +219,7 @@ export function ReviewStep({
         undefined,
         { count: tgt.assetGroupIds.length }
       ),
+    !!tgt.selection && review.targets.length > 0 && t('scans.review.partRule'),
   ].filter(Boolean)
 
   return (
@@ -243,15 +245,20 @@ export function ReviewStep({
         </Row>
         <Row title={t('scans.review.rowTargets')} step="targets" onEdit={onEdit}>
           <span className="font-medium">
-            {t(
-              review.targets.length === 1
-                ? 'scans.summary.targetsOne'
-                : 'scans.summary.targetsMany',
-              undefined,
-              { count: formatNumber(review.targets.length) }
-            )}
+            {review.targets.length === 0 && tgt.selection
+              ? t('scans.selection.label')
+              : t(
+                  review.targets.length === 1
+                    ? 'scans.summary.targetsOne'
+                    : 'scans.summary.targetsMany',
+                  undefined,
+                  { count: formatNumber(review.targets.length) }
+                )}
           </span>
           {parts.length > 0 && <span className="text-muted-foreground">, {parts.join(', ')}</span>}
+          {tgt.selection && (
+            <SelectionLine selection={tgt.selection} className="mt-1" data-testid="review-rule" />
+          )}
           {review.scope.available && review.targets.length > 0 && (
             <span className="mt-1 flex items-center gap-1 text-xs">
               {review.scope.isLoading && results.length === 0 ? (
