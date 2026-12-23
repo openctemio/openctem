@@ -583,6 +583,8 @@ def classify_run(r: dict) -> tuple[list[str], list[str]]:
 # The template step runs the templates of one tag instead of the whole library,
 # which took 8 min 40 s against one page. The workflow, the tool and the way of
 # the results are the same; how well templates cover a target is not this test.
+# The nightly run passes --full-templates: once a day the whole library meets a
+# live page.
 FIRST_SCAN_PARAMS = {"*:vuln.templates": {"tags": ["springboot"]}}
 
 
@@ -605,7 +607,7 @@ def first_scan(j: Journey, b: Browser):
     scan = b.call("POST", "/api/v1/scans", {
         "name": "First scan", "intensity": "active", "scan_type": "workflow", "scan_workflow_id": web["id"],
         "schedule_type": "manual", "targets": [j.a.target], "targets_per_job": 10,
-        "step_params": FIRST_SCAN_PARAMS,
+        "step_params": {} if j.a.full_templates else FIRST_SCAN_PARAMS,
     })
     sid = scan.get("id") or field(scan, "scan", "id")
     run = b.call("POST", "/api/v1/scans/%s/trigger" % sid, {})
@@ -725,6 +727,7 @@ def main(argv=None) -> int:
     s.add_argument("--kit-passphrase", default="", help="the passphrase file on host A")
     s.add_argument("--online-limit", type=int, default=180)
     s.add_argument("--scan-limit", type=int, default=1200)
+    s.add_argument("--full-templates", action="store_true", help="run the whole template library in the first scan")
     a = ap.parse_args(argv)
 
     if a.cmd == "install-script":

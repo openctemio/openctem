@@ -215,6 +215,7 @@ GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" python3 "$here/firstday.py" run \
 	--host-b "$B" --target "http://$ipB:8080" --scope "$ipB/32" \
 	--snippets "$snip" --strict-snippets "$([[ "$mode" == release || "${E2E_STRICT_SNIPPETS:-}" == 1 ]] && echo 1 || echo 0)" \
 	--host-a "$A" --bundle "$bundle" --kit "$kit" --kit-passphrase "$kit_pass" \
+	${E2E_FULL_TEMPLATES:+--full-templates} \
 	--online-limit "$ONLINE_LIMIT" --state "$work/run.json"
 rc=$?
 set -e
