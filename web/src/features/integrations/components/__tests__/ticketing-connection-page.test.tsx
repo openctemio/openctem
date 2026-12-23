@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import en from '@/lib/i18n/dictionaries/en/ticketingIntegration.json'
 import type {
   ConnectionStatus,
   StatusLine,
@@ -19,6 +20,7 @@ const m = vi.hoisted(() => ({
   test: vi.fn(),
   reload: vi.fn(),
   setFollows: vi.fn(),
+  update: vi.fn(),
   validating: false,
   toastError: vi.fn(),
 }))
@@ -47,7 +49,7 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   }),
   useTestIntegrationApi: () => ({ trigger: m.test, isMutating: false }),
   useSyncIntegrationApi: idle,
-  useUpdateIntegrationApi: idle,
+  useUpdateIntegrationApi: () => ({ trigger: m.update, isMutating: false }),
   useDeleteIntegrationApi: idle,
   useDisconnectIntegrationApi: idle,
   useJiraProjectsApi: () => ({ data: undefined, isLoading: false }),
@@ -412,6 +414,37 @@ describe('a reader (R7)', () => {
     expect(screen.queryAllByRole('button')).toEqual([])
     expect(screen.getByText(/People who manage integrations can change this/)).toBeInTheDocument()
     expect(line('Last ticket').queryByRole('link')).toBeNull()
+  })
+})
+
+describe('the token', () => {
+  it('says under each field what is missing or wrong, and sends nothing', async () => {
+    show(
+      status(
+        { state: 'not_working' },
+        { id: 'login', result: 'problem', code: 'failed', status_code: 'INTEGRATION_AUTH_FAILED' }
+      )
+    )
+    await userEvent.click(line('Login').getByRole('button', { name: 'Update API token' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const save = dialog.getByRole('button', { name: 'Save and test' })
+    await userEvent.click(save)
+    expect(dialog.getByLabelText('Atlassian account email')).toHaveAccessibleDescription(
+      en['ticketingIntegration.connect.emailRequired']
+    )
+    expect(dialog.getByLabelText('API token')).toHaveAccessibleDescription(
+      en['ticketingIntegration.connect.tokenRequired']
+    )
+    await userEvent.type(dialog.getByLabelText('Atlassian account email'), 'nobody')
+    await userEvent.type(dialog.getByLabelText('API token'), 'x')
+    await userEvent.click(save)
+    expect(dialog.getByLabelText('Atlassian account email')).toHaveAccessibleDescription(
+      en['ticketingIntegration.connect.emailInvalid']
+    )
+    expect(m.update).not.toHaveBeenCalled()
+    await userEvent.type(dialog.getByLabelText('Atlassian account email'), '@example.com')
+    await userEvent.click(save)
+    await waitFor(() => expect(m.update).toHaveBeenCalledTimes(1))
   })
 })
 

@@ -16,7 +16,9 @@ const source = [
 const used = new Set(
   [...source.matchAll(/['`](ticketingIntegration\.[A-Za-z0-9_.${}]+)['`]/g)].map((m) => m[1])
 )
-const keys = (used.size ? [...used] : []).filter((k) => !k.includes('${'))
+// A constant that only starts keys (`${P}.checkNow`) is no key itself.
+const starts = (k: string) => Object.keys(en).some((key) => key.startsWith(`${k}.`))
+const keys = (used.size ? [...used] : []).filter((k) => !k.includes('${') && !starts(k))
 
 describe('ticketing page i18n', () => {
   it('uses ticketingIntegration keys', () => {

@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PlugZap } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useBreadcrumbTitle } from '@/components/layout'
@@ -37,7 +38,6 @@ import {
   type LineFix,
 } from '../lib/connection-lines'
 import { CONNECTION_STATE_HEALTH } from '../lib/connection-state'
-import type { Integration } from '../types/integration.types'
 import { TurnOnChangesDialog } from './jira-changes-line'
 import { JiraWebhookDialog } from './jira-webhook-dialog'
 import { TicketChangesDialog } from './ticket-changes-dialog'
@@ -56,21 +56,23 @@ const FIX_LABEL: Record<LineFix, string> = {
   webhook: `${P}.fix.webhook`,
 }
 
-const mappingHref = (id: string) =>
-  `/settings/integrations/ticketing/mappings/${encodeURIComponent(id)}`
-
 function OpenMapping({ id }: { id: string }) {
   const { t } = useTranslation()
   return (
     <Button variant="outline" size="sm" asChild>
-      <Link href={mappingHref(id)}>{t(`${P}.fix.mapping`)}</Link>
+      <Link href={`/settings/integrations/ticketing/mappings/${encodeURIComponent(id)}`}>
+        {t(`${P}.fix.mapping`)}
+      </Link>
     </Button>
   )
 }
 
 export function TicketingConnectionPage({ id }: { id: string }) {
   const { t, locale } = useTranslation()
-  const connection = useIntegrationApi(id)
+  // The last connection read stays while a dialog's save reads it again, so
+  // that dialog does not close under the person.
+  const connection = useIntegrationApi(id, { keepPreviousData: true })
+  const integration = connection.data
   const status = useTicketingStatus(id)
   const { trigger: test } = useTestIntegrationApi(id)
   const mayTest = useCanMutate('POST /api/v1/integrations/{id}/test')
@@ -82,10 +84,6 @@ export function TicketingConnectionPage({ id }: { id: string }) {
   const [checking, setChecking] = useState(false)
   const [fix, setFix] = useState<LineFix | null>(null)
 
-  // The last connection read stays while a dialog's save reads it again, so
-  // that dialog does not close under the person.
-  const [integration, setIntegration] = useState<Integration | undefined>(connection.data)
-  if (connection.data && connection.data !== integration) setIntegration(connection.data)
   useBreadcrumbTitle(integration?.name)
 
   const { mutate: readStatus, data } = status
@@ -160,6 +158,7 @@ export function TicketingConnectionPage({ id }: { id: string }) {
           />
           {mayTest && data.state !== 'disconnected' && (
             <Button size="sm" disabled={checking} onClick={() => void check()}>
+              <PlugZap className="h-4 w-4" />
               {t(`${P}.${checking ? 'checking' : 'checkNow'}`)}
             </Button>
           )}

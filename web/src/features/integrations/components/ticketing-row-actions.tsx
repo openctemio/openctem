@@ -38,6 +38,11 @@ import {
 } from 'lucide-react'
 import { confirmName } from '@/lib/confirm-name'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { RoutingRulesDialog } from '@/features/integrations/components/routing-rules-dialog'
@@ -88,7 +93,7 @@ function isInboundFindingStatus(s: string): boolean {
   return (INBOUND_FINDING_STATUSES as readonly string[]).includes(s)
 }
 
-function ConfigureTicketingDialog({
+export function ConfigureTicketingDialog({
   integration,
   open,
   onOpenChange,
@@ -872,12 +877,22 @@ export function UpdateJiraTokenDialog({
   const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const [apiToken, setApiToken] = useState('')
+  const [errors, setErrors] = useState<{ email?: string; token?: string }>({})
   const { trigger: update, isMutating: isSaving } = useUpdateIntegrationApi(integration.id)
   const { trigger: testNow, isMutating: isTesting } = useTestIntegrationApi(integration.id)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!email.trim() || !apiToken.trim()) return
+    const found: typeof errors = {}
+    if (!email.trim()) found.email = t('ticketingIntegration.connect.emailRequired')
+    else if (!/^\S+@\S+\.\S+$/.test(email.trim()))
+      found.email = t('ticketingIntegration.connect.emailInvalid')
+    if (!apiToken.trim()) found.token = t('ticketingIntegration.connect.tokenRequired')
+    setErrors(found)
+    if (Object.keys(found).length > 0) {
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
+      return
+    }
     try {
       await update({
         credentials: JSON.stringify({ email: email.trim(), api_token: apiToken.trim() }),
@@ -929,7 +944,7 @@ export function UpdateJiraTokenDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <DialogForm onSubmit={handleSubmit}>
+        <DialogForm onSubmit={handleSubmit} noValidate>
           <DialogBody className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="token-email">
@@ -939,10 +954,14 @@ export function UpdateJiraTokenDialog({
                 id="token-email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setErrors((x) => ({ ...x, email: undefined }))
+                }}
+                {...fieldErrorProps('token-email', errors.email).control}
                 autoComplete="off"
-                required
               />
+              <FieldError {...fieldErrorProps('token-email', errors.email).message} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="token-value">
@@ -952,10 +971,14 @@ export function UpdateJiraTokenDialog({
                 id="token-value"
                 type="password"
                 value={apiToken}
-                onChange={(e) => setApiToken(e.target.value)}
+                onChange={(e) => {
+                  setApiToken(e.target.value)
+                  setErrors((x) => ({ ...x, token: undefined }))
+                }}
+                {...fieldErrorProps('token-value', errors.token).control}
                 autoComplete="off"
-                required
               />
+              <FieldError {...fieldErrorProps('token-value', errors.token).message} />
               <p className="text-muted-foreground text-xs">
                 {t(
                   'ticketingIntegration.connect.tokenHint',
@@ -968,7 +991,7 @@ export function UpdateJiraTokenDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t('ticketingIntegration.common.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" disabled={busy || !email.trim() || !apiToken.trim()}>
+            <Button type="submit" disabled={busy}>
               {busy
                 ? t('ticketingIntegration.token.saving', 'Saving and testing…')
                 : t('ticketingIntegration.token.save', 'Save and test')}

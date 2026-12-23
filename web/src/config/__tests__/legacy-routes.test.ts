@@ -92,6 +92,20 @@ function pagelessParents(): string[] {
   return [...new Set(found)].sort()
 }
 
+/**
+ * Old paths that match only the `[id]` page beside them. The redirect runs
+ * first, and no id has such a name (ids are UUIDs), so it hides no page.
+ */
+const UNDER_ID_PAGE = new Set(['/settings/integrations/ticketing/mappings'])
+
+/** A page of its own at this path, not one that only takes it as an id. */
+function hasOwnPage(path: string): boolean {
+  return (
+    pageExists(path) &&
+    !(UNDER_ID_PAGE.has(path) && !existsSync(join(APP, '(dashboard)', path, 'page.tsx')))
+  )
+}
+
 describe('section paths', () => {
   // /settings/scanning answered 404 while every page of the section lives
   // under it: a section's bare path opens a page or redirects to one.
@@ -142,7 +156,7 @@ describe('legacy route redirects', () => {
 
       if (!r.has && !r.missing) {
         it('replaces a page that is gone', () => {
-          expect(pageExists(from), `${from} still has a page, so the redirect hides it`).toBe(false)
+          expect(hasOwnPage(from), `${from} still has a page, so the redirect hides it`).toBe(false)
         })
       }
     })
@@ -233,7 +247,7 @@ describe('the Ticket field mapping list moved into Ticketing', () => {
   })
 
   it('the old list is no page and no chain', () => {
-    expect(pageExists('/settings/integrations/ticketing/mappings')).toBe(false)
+    expect(hasOwnPage('/settings/integrations/ticketing/mappings')).toBe(false)
     expect(pageExists('/settings/integrations/ticketing')).toBe(true)
   })
 })
