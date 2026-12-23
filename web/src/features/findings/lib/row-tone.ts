@@ -9,7 +9,10 @@ const CLOSED = new Set<string>(FINDINGS_CLOSED_STATUSES)
  * positive, accepted or duplicate). Dim rows change colour only, never
  * opacity, so their text keeps its contrast.
  */
-export function findingRowTone(f: Pick<Finding, 'priorityClass' | 'status'>): 'dim' | undefined {
+export function findingRowTone(
+  f: Pick<Finding, 'priorityClass' | 'status' | 'assetOutOfScope'>
+): 'dim' | undefined {
+  if (f.assetOutOfScope) return 'dim'
   if (f.priorityClass === 'P3') return 'dim'
   if (f.status && CLOSED.has(f.status)) return 'dim'
   return undefined

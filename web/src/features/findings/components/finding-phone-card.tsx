@@ -15,6 +15,7 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { findingRowTone } from '@/features/findings/lib/row-tone'
 import { BranchOnlyBadge } from '@/features/findings/components/branch-only-badge'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { AssetMarkers } from '@/features/findings/components/cells/asset-markers'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
 import { FindingRowId, findingRowId } from '@/features/findings/components/cells/finding-row-id'
@@ -135,6 +136,7 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
           epssScore={f.epssScore}
         />
         {f.branchOnly && <BranchOnlyBadge />}
+        {f.assetOutOfScope && <OutOfScopeBadge />}
         <DuplicatesChip count={f.duplicatesMarked} interactive={false} />
       </div>
     </div>

@@ -46,7 +46,7 @@ type FilterCaller struct {
 // compileFor compiles a findings spec as the caller's actor, with the
 // branch default and the caller's AI TLP limit.
 func compileFor(c FilterCaller, spec *filterspec.Spec, actor filterspec.Actor) (*filterspec.Where, error) {
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Cont
 	if err != nil {
 		return empty, nil, err
 	}
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 	if err != nil {
 		return empty, nil, err
 	}
@@ -230,7 +230,7 @@ func (s *VulnerabilityService) GetFindingSLABreakdownBySpec(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +255,7 @@ func (s *FindingActionsService) ListFindingGroupsBySpec(
 	if err != nil {
 		return empty, err
 	}
-	where, err := filterspec.CompileFrom(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFieldsF, actor, groupsArgOffset)
+	where, err := filterspec.CompileFrom(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFieldsF, actor, groupsArgOffset)
 	if err != nil {
 		return empty, err
 	}
@@ -301,7 +301,7 @@ func (s *VulnerabilityService) ExportFindingsBySpec(
 	if err != nil {
 		return res, err
 	}
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 	if err != nil {
 		return res, err
 	}
@@ -368,7 +368,7 @@ func (s *FindingActionsService) GetRelatedCVEsBySpec(
 	if err != nil {
 		return nil, err
 	}
-	filterW, err := filterspec.CompileFrom(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFieldsF, actor, relatedCVEsArgOffset)
+	filterW, err := filterspec.CompileFrom(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFieldsF, actor, relatedCVEsArgOffset)
 	if err != nil {
 		return nil, err
 	}
@@ -508,7 +508,7 @@ func (s *VulnerabilityService) CountQuickViewsIn(ctx context.Context, c FilterCa
 	if err != nil {
 		return nil, err
 	}
-	where, preds, err := filterspec.CompileFacets(vulnerability.WithBranchOnlyDefault(base), facets, vulnerability.FindingFields, actor)
+	where, preds, err := filterspec.CompileFacets(vulnerability.WithFindingDefaults(base), facets, vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -542,7 +542,13 @@ func (s *VulnerabilityService) CountSpecs(ctx context.Context, c FilterCaller, s
 	if err != nil {
 		return nil, err
 	}
-	where, preds, err := filterspec.CompileFacets(vulnerability.WithBranchOnlyDefault(&filterspec.Spec{}), specs, vulnerability.FindingFields, actor)
+	// Each filter takes the list's defaults itself: a view of out-of-scope or
+	// branch-only findings counts what it lists.
+	facets := make([]*filterspec.Spec, len(specs))
+	for i, spec := range specs {
+		facets[i] = vulnerability.WithFindingDefaults(spec)
+	}
+	where, preds, err := filterspec.CompileFacets(&filterspec.Spec{}, facets, vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -585,7 +591,7 @@ func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCalle
 			Field: "practice", Op: filterspec.OpIn, Values: []any{p.String()},
 		}}})
 	}
-	where, preds, err := filterspec.CompileFacets(vulnerability.WithBranchOnlyDefault(base), facets, vulnerability.FindingFields, actor)
+	where, preds, err := filterspec.CompileFacets(vulnerability.WithFindingDefaults(base), facets, vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, err
 	}

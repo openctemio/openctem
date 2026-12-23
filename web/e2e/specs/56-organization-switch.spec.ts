@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Request } from '@playwright/test'
 import { submitSignIn } from '../helpers/auth'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Switching organization leaves nothing of the previous one
@@ -90,7 +91,7 @@ test.describe('organization switch', () => {
       expect(idsOfA.length).toBeGreaterThanOrEqual(41)
 
       await test.step('Findings, page 5, filtered, in A -> switch to B', async () => {
-        const list = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok())
+        const list = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok())
         // Page 4, then page 5: the back button returns to page 4 later.
         await page.goto('/findings?page=4&per_page=10')
         await expect(rowsOf(page, 'A').first()).toBeVisible({ timeout: 30_000 })

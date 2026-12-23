@@ -2521,7 +2521,7 @@ func (r *FindingRepository) selectQuery() string {
 			` + findingNetworkColumnsSQL + `,
 			` + findingScannerColumnsSQL + `,
 			` + findingSeverityColumnsSQL + `,
-			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
+			branch_only, asset_out_of_scope, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
 			decision_seen_count, decision_last_seen_at,
 			` + findingExploitFeedColumnsSQL + `,
@@ -2660,7 +2660,8 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 		// Provenance channel — nullable; NULL means unrecorded.
 		ingestChannel sql.NullString
 		// Branch-only mark (migration 001138)
-		branchOnly bool
+		branchOnly      bool
+		assetOutOfScope bool
 		// The deadline came from the known exploited cap.
 		slaKEVCapped bool
 		// Data flow flag
@@ -2709,7 +2710,7 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	var decisionSeenCount int
 	var decisionLastSeenAt sql.NullTime
 	var feedCols findingExploitFeedScan
-	dests = append(dests, &branchOnly, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
+	dests = append(dests, &branchOnly, &assetOutOfScope, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
 		&decisionSeenCount, &decisionLastSeenAt)
 	dests = append(dests, feedCols.dests()...)
 	dests = append(dests, &hasDataFlow)
@@ -2761,6 +2762,7 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	f.RestoreScannerDetails(scanCols.details())
 	f.RestoreSeverityProvenance(sevCols.provenance())
 	f.RestoreBranchOnly(branchOnly)
+	f.RestoreAssetOutOfScope(assetOutOfScope)
 	f.RestoreSLAKEVCapped(slaKEVCapped)
 	f.RestorePractice(vulnerability.Practice(practice), practiceReason.String)
 	f.RestoreVerification(vulnerability.VerificationState(verificationState), holdReasons)
@@ -4202,7 +4204,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 			` + findingNetworkColumnsSQL + `,
 			` + findingScannerColumnsSQL + `,
 			` + findingSeverityColumnsSQL + `,
-			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
+			branch_only, asset_out_of_scope, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
 			decision_seen_count, decision_last_seen_at,
 			` + findingExploitFeedColumnsSQL + `,

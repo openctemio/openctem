@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Bug,
   ChevronRight,
+  CircleSlash,
   ExternalLink,
   FileWarning,
   Info,
@@ -25,6 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailSheetFooter, EmptyState, ErrorState } from '@/features/shared'
+import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
 import { SEVERITY_BADGE_SOFT, SEVERITY_TEXT_COLORS } from '@/lib/severity-colors'
 import { SEVERITY_LEVELS, normalizeSeverity } from '@/lib/severity'
@@ -127,7 +129,15 @@ export function AssetFindings({
     isLoading,
     error,
     mutate,
-  } = useFindingsApi({ asset_id: assetId, state: 'open', page: 1, per_page: 50 })
+  } = useFindingsApi({
+    asset_id: assetId,
+    state: 'open',
+    // The asset's own page shows what it has, in scope or not.
+    out_of_scope: 'include',
+    page: 1,
+    per_page: 50,
+  })
+  const outOfScope = !!response?.data?.some((f) => f.asset_out_of_scope)
 
   const findings = React.useMemo<TabFinding[]>(() => {
     if (!response?.data) return []
@@ -205,6 +215,15 @@ export function AssetFindings({
 
   return (
     <div className={cn('space-y-4', className)}>
+      {outOfScope && (
+        <DetailCallout
+          tone="info"
+          icon={CircleSlash}
+          title={t('assets.findings.outOfScopeTitle', 'Asset out of scope')}
+        >
+          {t('assets.findings.outOfScopeNote', 'Findings are kept, but not counted.')}
+        </DetailCallout>
+      )}
       {/* Severity summary */}
       <div className="flex flex-wrap gap-2">
         {SEVERITY_LEVELS.filter((level) => severityCounts[level] > 0).map((level) => {
@@ -237,7 +256,10 @@ export function AssetFindings({
                 className="focus-visible:ring-ring flex items-start gap-3 py-3 transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:outline-none"
               >
                 <SeverityIcon
-                  className={cn('mt-0.5 h-4 w-4 shrink-0', SEVERITY_TEXT_COLORS[finding.severity])}
+                  className={cn(
+                    'mt-0.5 h-4 w-4 shrink-0',
+                    outOfScope ? 'text-muted-foreground' : SEVERITY_TEXT_COLORS[finding.severity]
+                  )}
                   aria-label={t(`severity.${finding.severity}`, finding.severity)}
                 />
                 <div className="min-w-0 flex-1">
@@ -296,7 +318,7 @@ export function AssetFindings({
       <DetailSheetFooter>
         <Button asChild variant="outline" className="w-full">
           {/* The same open set as the count, so the list it opens shows that number. */}
-          <Link href={assetFindingsHref(assetId)}>
+          <Link href={assetFindingsHref(assetId, outOfScope)}>
             <FileWarning className="me-2 h-4 w-4" />
             {t('assets.findings.viewOpen', 'View {count} open findings', {
               count: findingCount ?? response?.total ?? findings.length,
