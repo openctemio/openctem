@@ -91,6 +91,10 @@ func TestDescribeConnection(t *testing.T) {
 		{"a new token, not tested yet: the last ticket was the old token's", func(f *ConnectionFacts) {
 			f.Status, f.TestedAt = "pending", nil
 		}, StateNeedsAttention, true, []wantLine{{LineLogin, ResultNeutral, "never"}, {LineRights, ResultWaiting, "after_login"}}},
+		{"a new token, Jira did not answer yet", func(f *ConnectionFacts) {
+			f.Status, f.TestedAt, f.StatusCode = "pending", nil, "INTEGRATION_UNREACHABLE"
+		}, StateNeedsAttention, true, []wantLine{{LineLogin, ResultNeutral, "no_answer"}, {LineRights, ResultWaiting, "after_login"},
+			{LineToJira, ResultWaiting, "after_login"}, {LineFromJira, ResultWaiting, "after_login"}}},
 		{"the tracker did not answer about the rights", func(f *ConnectionFacts) {
 			f.StatusCode = integration.StatusCodeRightsNotChecked
 		}, StateWorking, false, []wantLine{{LineLogin, ResultGood, "proven"}, {LineRights, ResultNeutral, "unchecked"}}},
