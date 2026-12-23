@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
+	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -392,5 +394,31 @@ func TestSelection_StaysOnOwnSensors(t *testing.T) {
 	}
 	if !r.sc.TargetsInventory() || r.sc.HasAssetGroup() {
 		t.Fatal("a rule is not an inventory target, or counts as a group")
+	}
+}
+
+// Both lists at their limits: the names are looked up, not searched one by one.
+func TestSelection_ApprovalFactsAtTheLimits(t *testing.T) {
+	const matches, typed = selectionapp.MaxMatches, 10000
+	selected := make([]groupScanMember, matches)
+	names := make([]string, typed)
+	for i := range selected {
+		selected[i] = groupScanMember{ID: shared.NewID(), Name: fmt.Sprintf("HOST-%05d.example.com", i)}
+	}
+	for i := range names {
+		names[i] = fmt.Sprintf("host-%05d.example.com", matches-typed/2+i) // half of them match
+	}
+	assets := &stubApprovalAssets{}
+	svc := &Service{governanceAssets: assets}
+	var facts scangov.Facts
+	start := time.Now()
+	if err := svc.addSelectionFacts(context.Background(), shared.NewID(), selected, names, &facts); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("took %v", took)
+	}
+	if want := matches - typed/2; facts.TargetCount != want || len(assets.gotAssets) != want {
+		t.Fatalf("counted %d, read %d, want %d", facts.TargetCount, len(assets.gotAssets), want)
 	}
 }
