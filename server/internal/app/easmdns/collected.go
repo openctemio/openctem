@@ -40,11 +40,34 @@ func newCollectedAnswers(out dnsposture.Output) *collectedAnswers {
 
 // Query implements Querier.
 func (c *collectedAnswers) Query(_ context.Context, name string, t dnsprobe.Type) (dnsprobe.Answer, error) {
+	q := dnsposture.Question{Name: strings.TrimSuffix(strings.ToLower(name), "."), Type: typeName(t)}
+	if a, ok := c.answers[q]; ok {
+		return answerOf(a)
+	}
+	// Nothing exists below a name that does not exist (RFC 8020): the
+	// collector looks at the domains above a missing target from the top and
+	// stops at the first one that is not there.
+	for rest := q.Name; t == dnsprobe.TypeNS; {
+		_, above, ok := strings.Cut(rest, ".")
+		if !ok {
+			break
+		}
+		rest = above
+		if a, ok := c.answers[dnsposture.Question{Name: rest, Type: q.Type}]; ok && a.RCode == dnsposture.RCodeNXDomain {
+			return dnsprobe.Answer{RCode: dnsprobe.RCodeNXDomain}, nil
+		}
+	}
+	c.missed = true
 	return dnsprobe.Answer{}, errNotCollected
 }
 
 // QueryServer implements AuthQuerier.
 func (c *collectedAnswers) QueryServer(_ context.Context, ip, name string, t dnsprobe.Type) (dnsprobe.Answer, error) {
+	q := dnsposture.Question{Name: strings.TrimSuffix(strings.ToLower(name), "."), Type: typeName(t), Server: ip}
+	if a, ok := c.answers[q]; ok {
+		return answerOf(a)
+	}
+	c.missed = true
 	return dnsprobe.Answer{}, errNotCollected
 }
 

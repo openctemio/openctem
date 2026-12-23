@@ -46,14 +46,32 @@ func (j job) input(set dnsposture.Set) dnsposture.Input {
 // dnsposture.MaxNames in each. A domain's first due name places all of them.
 func jobsOf(targets []Target, set dnsposture.Set) []job {
 	var jobs []job
+	open := map[string]int{}
 	for _, t := range targets {
-		jobs = append(jobs, job{domain: askedDomain(t.Name), targets: []Target{t}})
+		d := askedDomain(t.Name)
+		if _, err := dnsposture.CheckInput((job{domain: d, targets: []Target{t}}).input(set)); err != nil ||
+			(set == dnsposture.SetEmail && d != t.Name) { // the check skips a name below a registered domain
+			d = ""
+		}
+		i, ok := open[d]
+		if !ok || len(jobs[i].targets) >= dnsposture.MaxNames {
+			i = len(jobs)
+			jobs, open[d] = append(jobs, job{domain: d}), i
+		}
+		jobs[i].targets = append(jobs[i].targets, t)
 	}
 	return jobs
 }
 
+// wildcardLabel stands for the "*" of a wildcard record: DNS answers a name
+// that does not exist from the record.
+const wildcardLabel = "openctem-wildcard-check"
+
 // askedName is the host name asked for a target's name.
 func askedName(name string) string {
+	if rest, ok := strings.CutPrefix(name, "*."); ok {
+		return wildcardLabel + "." + rest
+	}
 	return name
 }
 

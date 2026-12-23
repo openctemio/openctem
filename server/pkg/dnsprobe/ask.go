@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"net"
 	"time"
 
 	"github.com/openctemio/contract/dnsposture"
@@ -18,7 +19,34 @@ const firstTry = 2 * time.Second
 // most twice. A question that names a server goes there without recursion, on
 // port 53, under the same address policy as QueryServer.
 func (c *Client) Ask(ctx context.Context, q dnsposture.Question) (dnsposture.Reply, error) {
-	return dnsposture.Reply{}, errors.New("dns: not written yet")
+	server := c.server
+	if q.Server != "" {
+		addr := net.ParseIP(q.Server) // refuses a zone: it names an interface of this host
+		if addr == nil || c.ipAllowed == nil || !c.ipAllowed(addr) {
+			return dnsposture.Reply{}, ErrServerNotAllowed
+		}
+		server = net.JoinHostPort(addr.String(), c.authPort)
+	}
+	if err := c.limiter.Wait(ctx); err != nil {
+		return dnsposture.Reply{}, dnsposture.ErrTimeout // no slot before the question's time is up
+	}
+	packed, err := newQuestion(q)
+	if err != nil {
+		return dnsposture.Reply{}, err
+	}
+	wait := min(firstTry, c.timeout)
+	if d, ok := ctx.Deadline(); ok {
+		wait = min(wait, time.Until(d)/2)
+	}
+	tryCtx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	rep, err := c.askOnce(tryCtx, server, packed)
+	if err == nil || errors.Is(err, dnsposture.ErrMalformed) || ctx.Err() != nil {
+		return rep, err
+	}
+	ctx, cancel = context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	return c.askOnce(ctx, server, packed)
 }
 
 // askOnce sends the question and reads the response, over TCP when it does
