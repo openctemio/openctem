@@ -15,15 +15,30 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/proxypool"
 )
 
-// orderOrganizationTriggers makes the cascades of DELETE FROM tenants fire in
-// the order their keys were created, or in the opposite one. Postgres fires
-// them by name, and a name ends in an object number compared as text
-// (..._103529 comes before ..._96395), so on a server whose numbers grew past
-// a power of ten either order can meet either pair of tables.
-func orderOrganizationTriggers(ctx context.Context, t *testing.T, db *sql.DB, reversed bool) {
+// cascadeOrderDatabase opens a migrated database of the test's own, as the
+// owner of its schema, and the function that puts the cascades of a delete in
+// one table in the order their keys were created, or in the opposite one.
+// Postgres fires them by name, and a name ends in an object number compared as
+// text (..._103529 comes before ..._96395), so on a server whose numbers grew
+// past a power of ten either order can meet either pair of tables.
+//
+// The order is changed only through this function: it renames the database's
+// own triggers, which no shared database may see.
+func cascadeOrderDatabase(ctx context.Context, t *testing.T, prefix string) (*sql.DB, func(table string, reversed bool) int) {
 	t.Helper()
-	if n := orderCascades(ctx, t, db, "tenants", reversed); n < 100 {
-		t.Fatalf("only %d cascades on tenants", n)
+	db := testdb.PrivateDatabase(t, prefix, "../../../migrations")
+	return db, func(table string, reversed bool) int {
+		t.Helper()
+		names := catalogNames(ctx, t, db, `SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND tgisinternal AND tgtype & 8 = 8 ORDER BY oid`, table)
+		if reversed {
+			slices.Reverse(names)
+		}
+		for i, n := range names {
+			if _, err := db.ExecContext(ctx, fmt.Sprintf(`ALTER TRIGGER %q ON %q RENAME TO "order_%t_%05d"`, n, table, reversed, i)); err != nil {
+				t.Fatalf("rename a cascade in the private database: %v", err)
+			}
+		}
+		return len(names)
 	}
 }
 
@@ -47,20 +62,6 @@ func catalogNames(ctx context.Context, t *testing.T, db *sql.DB, q string, args 
 		t.Fatal(err)
 	}
 	return names
-}
-
-func orderCascades(ctx context.Context, t *testing.T, db *sql.DB, table string, reversed bool) int {
-	t.Helper()
-	names := catalogNames(ctx, t, db, `SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND tgisinternal AND tgtype & 8 = 8 ORDER BY oid`, table)
-	if reversed {
-		slices.Reverse(names)
-	}
-	for i, n := range names {
-		if _, err := db.ExecContext(ctx, fmt.Sprintf(`ALTER TRIGGER %q ON %q RENAME TO "order_%t_%05d"`, n, table, reversed, i)); err != nil {
-			t.Fatalf("rename a cascade in the private database: %v", err)
-		}
-	}
-	return len(names)
 }
 
 type blockedOrganization struct {
@@ -105,12 +106,14 @@ func seedBlockedOrganization(ctx context.Context, t *testing.T, db *sql.DB) bloc
 // block itself stays: something in use is still not deleted on its own, with
 // the same answer.
 func TestOrganizationDelete_InAnyCascadeOrder_DB(t *testing.T) {
-	db := testdb.PrivateDatabase(t, "orgorder", "../../../migrations")
 	ctx := context.Background()
+	db, order := cascadeOrderDatabase(ctx, t, "orgorder")
 	d := &DB{DB: db}
 	for _, reversed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reversed=%t", reversed), func(t *testing.T) {
-			orderOrganizationTriggers(ctx, t, db, reversed)
+			if n := order("tenants", reversed); n < 100 {
+				t.Fatalf("only %d cascades on tenants", n)
+			}
 			o := seedBlockedOrganization(ctx, t, db)
 
 			if err := NewProxyPoolRepository(d).DeletePool(ctx, o.tenant, o.pool); err != proxypool.ErrPoolInUse { //nolint:errorlint // the exact answer
@@ -223,8 +226,8 @@ func TestOrganizationDelete_NoUnhandledBlockingKey_DB(t *testing.T) {
 // the statement stops the deletion when its label goes first, whether it could
 // be deferred or not; a deferred one does not, and still protects the label.
 func TestLateBlockingKeys_AcceptsOnlyDeferredKeys_DB(t *testing.T) {
-	db := testdb.PrivateDatabase(t, "lateblocking", "../../../migrations")
 	ctx := context.Background()
+	db, order := cascadeOrderDatabase(ctx, t, "lateblocking")
 	exec := func(q string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -235,7 +238,7 @@ func TestLateBlockingKeys_AcceptsOnlyDeferredKeys_DB(t *testing.T) {
 		CREATE TABLE late_label (id int PRIMARY KEY, root_id int NOT NULL REFERENCES late_root ON DELETE CASCADE);
 		CREATE TABLE late_mid (id int PRIMARY KEY, root_id int NOT NULL REFERENCES late_root ON DELETE CASCADE);
 		CREATE TABLE late_deep (id int PRIMARY KEY, mid_id int NOT NULL REFERENCES late_mid ON DELETE CASCADE, label_id int NOT NULL)`)
-	orderCascades(ctx, t, db, "late_root", false) // the label goes first
+	order("late_root", false) // the label goes first
 
 	for _, tc := range []struct {
 		name, key string
