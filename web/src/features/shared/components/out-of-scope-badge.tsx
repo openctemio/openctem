@@ -38,7 +38,7 @@ export function OutOfScopeBadge({
       className={className}
       title={t(
         'common.outOfScope.doNotScanTooltip',
-        'Its asset must not be scanned. The finding stays open and counted.'
+        'This asset is not scanned, so its data can be old.'
       )}
     >
       {t('common.outOfScope.doNotScan', 'Do not scan')}

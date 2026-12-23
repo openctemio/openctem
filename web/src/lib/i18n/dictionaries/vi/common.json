@@ -244,7 +244,7 @@
   "common.openMenu": "Mở menu",
   "common.opensNewTab": "(mở trong thẻ mới)",
   "common.outOfScope.doNotScan": "Không được quét",
-  "common.outOfScope.doNotScanTooltip": "Tài sản của mục này không được quét. Phát hiện vẫn mở và vẫn được tính.",
+  "common.outOfScope.doNotScanTooltip": "Tài sản này không được quét nên dữ liệu có thể đã cũ.",
   "common.outOfScope.hiddenCount": "Đang ẩn ngoài phạm vi ({count})",
   "common.outOfScope.hide": "Ẩn",
   "common.outOfScope.label": "Ngoài phạm vi",

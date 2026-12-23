@@ -244,7 +244,7 @@
   "common.openMenu": "Open menu",
   "common.opensNewTab": "(opens in a new tab)",
   "common.outOfScope.doNotScan": "Do not scan",
-  "common.outOfScope.doNotScanTooltip": "Its asset must not be scanned. The finding stays open and counted.",
+  "common.outOfScope.doNotScanTooltip": "This asset is not scanned, so its data can be old.",
   "common.outOfScope.hiddenCount": "Out of scope hidden ({count})",
   "common.outOfScope.hide": "Hide",
   "common.outOfScope.label": "Out of scope",
