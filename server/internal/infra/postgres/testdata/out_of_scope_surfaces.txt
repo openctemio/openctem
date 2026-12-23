@@ -307,6 +307,7 @@ internal/infra/postgres/notification_group_repository.go:knownExploited	pending:
 internal/infra/postgres/notification_repository.go:notificationAssetExpr	decides who may be told about a named finding, not which findings exist
 internal/infra/postgres/notification_repository.go:notificationAssigneeExpr	reads findings somebody already named by id
 internal/infra/postgres/notification_repository.go:taskMemberInScopeSQL	decides who may be told about a named finding, not which findings exist
+internal/infra/postgres/out_of_scope_reasons.go:FindingRepository.CountOutOfScopeReasons	the caller's filter chooses the rows and has the default; this splits them by reason
 internal/infra/postgres/pentest_campaign_stats.go:PentestCampaignRepository.GetStats	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/pentest_campaign_stats.go:PentestCampaignRepository.GetStatsByIDs	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/pentest_campaign_stats.go:PentestCampaignRepository.GetWorkCountsByIDs	a pentest campaign's own findings: they stay visible inside the campaign
