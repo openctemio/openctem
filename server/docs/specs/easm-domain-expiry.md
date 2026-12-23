@@ -152,8 +152,8 @@ the renewal.
 
 - Transfer locks as a posture fact: they belong with the posture facts of the DNS
   series and its asset tab.
-- A second alert when the severity steps from medium to high: [its own
-  spec](easm-expiry-second-alert.md), together with certificates.
+- A second alert when the severity steps from medium to high:
+  [its own spec](easm-expiry-second-alert.md), together with certificates.
 - A ready-made automation for this exposure.
 
 ## Open questions
