@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/credential"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
-	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -554,7 +552,6 @@ type ListExposuresInput struct {
 	// types; ANDed with EventTypes).
 	Categories      []string
 	Search          string
-	OutOfScope      string // exclude (default), only or include
 	FirstSeenAfter  int64
 	FirstSeenBefore int64
 	LastSeenAfter   int64
@@ -639,10 +636,6 @@ func (s *ExposureService) ListExposures(ctx context.Context, input ListExposures
 	if input.Search != "" {
 		filter = filter.WithSearch(input.Search)
 	}
-	if input.OutOfScope != "" && !slices.Contains(scopedom.OutOfScopeFilterValues(), input.OutOfScope) {
-		return pagination.Result[*exposuredom.ExposureEvent]{}, fmt.Errorf("%w: invalid out_of_scope %q", shared.ErrValidation, input.OutOfScope)
-	}
-	filter.OutOfScope = input.OutOfScope
 	if input.FirstSeenAfter > 0 {
 		filter = filter.WithFirstSeenAfter(input.FirstSeenAfter)
 	}

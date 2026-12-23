@@ -30,11 +30,6 @@ type ExposureItemResponse struct {
 	AssetType string `json:"asset_type,omitempty"`
 	// AssetMonitoringState is the derived monitoring state of the asset.
 	AssetMonitoringState string `json:"asset_monitoring_state,omitempty"`
-	// AssetOutOfScopeKind is why the asset is out of scope; absent in scope.
-	// AssetOutOfScope: that reason hides the exposure from default lists
-	// (do_not_scan does not).
-	AssetOutOfScopeKind string `json:"asset_out_of_scope_kind,omitempty" enums:"not_ours,retired,archived,do_not_scan"`
-	AssetOutOfScope     bool   `json:"asset_out_of_scope,omitempty"`
 	// AssetPrimary: the asset is one of the organization's root domains.
 	AssetPrimary bool `json:"asset_primary"`
 }
@@ -45,9 +40,6 @@ type ExposureItemStatsResponse struct {
 	BySeverity map[string]int64 `json:"by_severity"`
 	ByCategory map[string]int64 `json:"by_category"`
 	ByState    map[string]int64 `json:"by_state"`
-	// OutOfScopeReasons counts, per reason, the exposures that the set holds
-	// and default lists hide; absent when there is none.
-	OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 }
 
 // ExposureAssetGroupResponse is one asset of the filtered set with the
@@ -57,8 +49,6 @@ type ExposureAssetGroupResponse struct {
 	AssetName            string           `json:"asset_name"`
 	AssetType            string           `json:"asset_type"`
 	AssetMonitoringState string           `json:"asset_monitoring_state"`
-	AssetOutOfScopeKind  string           `json:"asset_out_of_scope_kind,omitempty" enums:"not_ours,retired,archived,do_not_scan"`
-	AssetOutOfScope      bool             `json:"asset_out_of_scope,omitempty"`
 	AssetPrimary         bool             `json:"asset_primary"`
 	Total                int64            `json:"total"`
 	BySeverity           map[string]int64 `json:"by_severity"`
@@ -132,7 +122,6 @@ func (h *ExposureHandler) writeItemsErr(w http.ResponseWriter, err error) {
 // @Param  asset_type_not  query  []string  false  "asset type: none of (comma list)"  collectionFormat(csv)
 // @Param  asset_monitoring_state  query  []string  false  "asset monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  asset_monitoring_state_not  query  []string  false  "asset monitoring state: none of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
-// @Param  out_of_scope  query  string  false  "exposures of assets that are not ours, retired or archived (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  primary  query  boolean  false  "primary equals"
 // @Param  severity_overridden  query  boolean  false  "severity overridden equals"
 // @Param  first_seen_gte  query  string  false  "first seen at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -173,7 +162,7 @@ func (h *ExposureHandler) ListItems(w http.ResponseWriter, r *http.Request) {
 			applyEnrichment(&resp, enr)
 		}
 		data[i] = ExposureItemResponse{ExposureResponse: resp, AssetName: it.AssetName, AssetType: it.AssetType,
-			AssetMonitoringState: it.MonitoringState, AssetPrimary: it.Primary, AssetOutOfScopeKind: it.OutOfScopeKind, AssetOutOfScope: it.OutOfScope}
+			AssetMonitoringState: it.MonitoringState, AssetPrimary: it.Primary}
 		ptrs[i] = &data[i].ExposureResponse
 	}
 	if err := h.attachPending(r, c.TenantID, ptrs, events); err != nil {
@@ -215,7 +204,6 @@ func (h *ExposureHandler) ListItems(w http.ResponseWriter, r *http.Request) {
 // @Param  asset_type_not  query  []string  false  "asset type: none of (comma list)"  collectionFormat(csv)
 // @Param  asset_monitoring_state  query  []string  false  "asset monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  asset_monitoring_state_not  query  []string  false  "asset monitoring state: none of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
-// @Param  out_of_scope  query  string  false  "exposures of assets that are not ours, retired or archived (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  primary  query  boolean  false  "primary equals"
 // @Param  severity_overridden  query  boolean  false  "severity overridden equals"
 // @Param  first_seen_gte  query  string  false  "first seen at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -244,7 +232,7 @@ func (h *ExposureHandler) ItemStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, ExposureItemStatsResponse{Total: st.Total, BySeverity: st.BySeverity,
-		ByCategory: st.ByCategory, ByState: st.ByState, OutOfScopeReasons: st.ByOutOfScopeReason})
+		ByCategory: st.ByCategory, ByState: st.ByState})
 }
 
 // ItemsByAsset handles GET /api/v1/attack-surface/exposures/assets
@@ -277,7 +265,6 @@ func (h *ExposureHandler) ItemStats(w http.ResponseWriter, r *http.Request) {
 // @Param  asset_type_not  query  []string  false  "asset type: none of (comma list)"  collectionFormat(csv)
 // @Param  asset_monitoring_state  query  []string  false  "asset monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  asset_monitoring_state_not  query  []string  false  "asset monitoring state: none of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
-// @Param  out_of_scope  query  string  false  "exposures of assets that are not ours, retired or archived (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  primary  query  boolean  false  "primary equals"
 // @Param  severity_overridden  query  boolean  false  "severity overridden equals"
 // @Param  first_seen_gte  query  string  false  "first seen at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -308,7 +295,7 @@ func (h *ExposureHandler) ItemsByAsset(w http.ResponseWriter, r *http.Request) {
 	data := make([]ExposureAssetGroupResponse, len(res.Data))
 	for i, g := range res.Data {
 		data[i] = ExposureAssetGroupResponse{AssetID: g.AssetID, AssetName: g.AssetName, AssetType: g.AssetType,
-			AssetMonitoringState: g.MonitoringState, AssetPrimary: g.Primary, AssetOutOfScopeKind: g.OutOfScopeKind, AssetOutOfScope: g.OutOfScope, Total: g.Total, BySeverity: g.BySeverity,
+			AssetMonitoringState: g.MonitoringState, AssetPrimary: g.Primary, Total: g.Total, BySeverity: g.BySeverity,
 			TopSeverity: g.TopSeverity, FirstSeenAt: g.FirstSeenAt, LastSeenAt: g.LastSeenAt}
 	}
 	writeJSON(w, http.StatusOK, ListResponse[ExposureAssetGroupResponse]{

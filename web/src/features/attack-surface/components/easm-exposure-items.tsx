@@ -3,8 +3,7 @@
 /**
  * Attack surface > Exposure items: every exposure of the external surface as
  * one table, with the counts by severity and by type above it. By default
- * the open exposures (active and in progress) of monitored assets, those
- * that only must not be scanned included; a
+ * the open exposures (active and in progress) of monitored assets; a
  * group-by-asset view; the severity cell changes the severity (reason
  * required, audited) and the row menu moves the status through the typed
  * exposure commands. Rows come from the data-scoped read-layer endpoint;
@@ -49,8 +48,6 @@ import {
   type MetricStripItem,
 } from '@/features/shared'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
-import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
-import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import {
   APPROVE_REQUIRED_REASON,
@@ -92,7 +89,6 @@ import {
 } from '../hooks/use-exposure-items'
 import {
   ANY,
-  asksForHiddenAssets,
   DEFAULT_MONITORING_PARAM,
   DEFAULT_STATE_PARAM,
   ITEM_STATES,
@@ -165,15 +161,11 @@ function AssetCell({
   name,
   primary,
   monitoring,
-  outOfScope,
-  outOfScopeKind,
 }: {
   id?: string
   name?: string
   primary: boolean
   monitoring?: string
-  outOfScope?: boolean
-  outOfScopeKind?: string
 }) {
   const { t } = useTranslation()
   if (!id || !name) {
@@ -196,11 +188,7 @@ function AssetCell({
           {name}
         </Link>
       </span>
-      {outOfScopeKind ? (
-        <OutOfScopeBadge hidden={outOfScope} kind={outOfScopeKind} />
-      ) : (
-        <MonitoringStateChip state={monitoring} />
-      )}
+      <MonitoringStateChip state={monitoring} />
     </div>
   )
 }
@@ -251,8 +239,6 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
               name={row.original.asset_name}
               primary={row.original.asset_primary}
               monitoring={row.original.asset_monitoring_state}
-              outOfScope={row.original.asset_out_of_scope}
-              outOfScopeKind={row.original.asset_out_of_scope_kind}
             />
           </div>
         ),
@@ -411,8 +397,6 @@ function useAssetColumns(): ColumnDef<ExposureAssetGroupRow>[] {
               name={row.original.asset_name}
               primary={row.original.asset_primary}
               monitoring={row.original.asset_monitoring_state}
-              outOfScope={row.original.asset_out_of_scope}
-              outOfScopeKind={row.original.asset_out_of_scope_kind}
             />
           </div>
         ),
@@ -546,7 +530,6 @@ export function EASMExposureItems() {
       monitoring: DEFAULT_MONITORING_PARAM,
       primary: '',
       asset: '',
-      out_of_scope: '',
       view: 'list',
     },
   })
@@ -561,7 +544,6 @@ export function EASMExposureItems() {
         monitoring: urlFilters.monitoring,
         primary: urlFilters.primary,
         asset: urlFilters.asset,
-        out_of_scope: urlFilters.out_of_scope,
       }),
     [searchTerm, urlFilters]
   )
@@ -569,11 +551,6 @@ export function EASMExposureItems() {
   const list = useExposureItems(filters, page, sort, view === 'list')
   const groups = useExposureAssetGroups(filters, page, view === 'assets')
   const stats = useExposureItemStats(filters)
-  // How many the list leaves out: the same filters, out of scope only.
-  const scopeView = filters.outOfScope ?? 'exclude'
-  const leavesOut = scopeView === 'exclude' && !filters.assetId && !asksForHiddenAssets(filters)
-  const hiddenStats = useExposureItemStats({ ...filters, outOfScope: 'only' }, leavesOut)
-  const outOfScopeHidden = leavesOut ? hiddenStats.data?.total : undefined
   const [exporting, setExporting] = useState(false)
   const [action, setAction] = useState<{
     row: ExposureItemRow
@@ -682,13 +659,10 @@ export function EASMExposureItems() {
     { value: DEFAULT_STATE_PARAM, label: t('attackSurface.exposures.state.open', 'Open') },
     ...ITEM_STATES.map((v) => ({ value: v, label: labels.state(v) })),
   ]
-  const monitoringOptions = [
-    {
-      value: DEFAULT_MONITORING_PARAM,
-      label: t('attackSurface.exposures.monitoring.watched', 'Monitored or do not scan'),
-    },
-    ...MONITORING_STATES.map((m) => ({ value: m as string, label: labels.monitoring(m) })),
-  ]
+  const monitoringOptions = MONITORING_STATES.map((m) => ({
+    value: m,
+    label: labels.monitoring(m),
+  }))
 
   const removeLabel = (filter: string) =>
     t('attackSurface.exposures.chip.remove', 'Remove filter {filter}', { filter })
@@ -782,17 +756,8 @@ export function EASMExposureItems() {
     </>
   )
   const toolbarBelow =
-    chips.length > 0 || scopeView !== 'exclude' || outOfScopeHidden ? (
+    chips.length > 0 ? (
       <FilterChipsRow
-        leading={
-          <OutOfScopeChip
-            view={scopeView}
-            hiddenCount={outOfScopeHidden}
-            reasons={hiddenStats.data?.out_of_scope_reasons}
-            searching={Boolean(searchTerm)}
-            onChange={(v) => setFilter('out_of_scope', v === 'exclude' ? '' : v)}
-          />
-        }
         label={t('attackSurface.exposures.activeFilters', 'Active filters')}
         chips={chips}
         onClearAll={

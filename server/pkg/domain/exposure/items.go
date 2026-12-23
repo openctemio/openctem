@@ -15,13 +15,11 @@ package exposure
 
 import (
 	"context"
-	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
-	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -33,10 +31,6 @@ type Item struct {
 	AssetName       string
 	AssetType       string
 	MonitoringState string
-	// OutOfScopeKind is why the asset is out of scope (a scope.OutOfScopeKind,
-	// empty in scope); OutOfScope says that it hides the exposure.
-	OutOfScopeKind string
-	OutOfScope     bool
 	// Primary: the asset is one of the organization's root domains
 	// (asset.PrimarySQL).
 	Primary bool
@@ -48,8 +42,6 @@ type ItemStats struct {
 	BySeverity map[string]int64
 	ByCategory map[string]int64
 	ByState    map[string]int64
-	// ByOutOfScopeReason counts the hidden ones of the set per reason.
-	ByOutOfScopeReason map[string]int64
 }
 
 // AssetGroup is one asset of a filtered set with the counts of its
@@ -59,8 +51,6 @@ type AssetGroup struct {
 	AssetName       string
 	AssetType       string
 	MonitoringState string
-	OutOfScopeKind  string
-	OutOfScope      bool
 	Primary         bool
 	Total           int64
 	BySeverity      map[string]int64
@@ -160,9 +150,6 @@ var ItemFields = filterspec.MustRegistry(filterspec.Registry{
 	filterspec.Field{Name: "asset_type", Type: filterspec.TypeString, Ops: itemInNotIn, SQL: "a.asset_type", Nullable: true},
 	filterspec.Field{Name: "asset_monitoring_state", Type: filterspec.TypeEnum, Enum: monitoringStates(), Ops: itemInNotIn,
 		SQL: MonitoringStateSQL, Nullable: true},
-	filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: itemBoolEq, SQL: "e.id",
-		Doc:           "exposures of assets that are not ours, retired or archived (exclude by default)",
-		EnumTemplates: scope.OutOfScopeFilterSQL("e.asset_out_of_scope")},
 	filterspec.Field{Name: "primary", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "a.id",
 		BoolTemplate: "(a.id IS NOT NULL AND " + asset.PrimarySQL("a") + ")"},
 	filterspec.Field{Name: "severity_overridden", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "e.severity_overridden_at",
@@ -170,38 +157,3 @@ var ItemFields = filterspec.MustRegistry(filterspec.Registry{
 	filterspec.Field{Name: "first_seen", Type: filterspec.TypeTime, Ops: itemTimeOps, SQL: "e.first_seen_at", Sortable: true},
 	filterspec.Field{Name: "last_seen", Type: filterspec.TypeTime, Ops: itemTimeOps, SQL: "e.last_seen_at", Sortable: true},
 )
-
-// WithItemDefaults returns spec without the exposures of assets that are out
-// of scope, unless the filter asks for them: out_of_scope itself, explicit
-// ids, one asset, or a monitoring state that means it. spec is not changed.
-func WithItemDefaults(spec *filterspec.Spec) *filterspec.Spec {
-	if spec == nil {
-		spec = &filterspec.Spec{}
-	}
-	for _, l := range spec.Leaves() {
-		in := l.Op == filterspec.OpIn || l.Op == filterspec.OpEq
-		switch l.Field {
-		case scope.OutOfScopeFilter:
-			return spec
-		case "id", "asset_id":
-			if in {
-				return spec
-			}
-		case "asset_monitoring_state":
-			// These states mean hidden assets too: not ours, retired, archived.
-			// A saved link that asks for one keeps its answer.
-			if in && slices.ContainsFunc(l.Values, func(v any) bool {
-				return v == string(asset.MonitoringIrrelevant) || v == string(asset.MonitoringOutOfScope) || v == string(asset.MonitoringInactive)
-			}) {
-				return spec
-			}
-		}
-	}
-	def := &filterspec.Node{Leaf: &filterspec.Leaf{Field: scope.OutOfScopeFilter, Op: filterspec.OpEq, Values: []any{scope.OutOfScopeExclude}}}
-	out := *spec
-	out.Root = def
-	if spec.Root != nil {
-		out.Root = &filterspec.Node{All: []*filterspec.Node{spec.Root, def}}
-	}
-	return &out
-}

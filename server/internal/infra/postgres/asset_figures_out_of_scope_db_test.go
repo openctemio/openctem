@@ -8,15 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lib/pq"
-
 	"github.com/openctemio/openctem/server/internal/app/attack"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
-	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -83,11 +79,6 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 			SELECT tenant_id, id, 'vuln.nuclei', 'failed', 'timeout', $2::timestamptz - interval '2 hours'
 			FROM assets WHERE tenant_id = $1 AND out_of_scope_hides(out_of_scope_kind) = $3`, x.tenant.String(), now, x.hidden)
 	}
-	mustExec(t, db, `INSERT INTO exposure_events (id, tenant_id, asset_id, event_type, severity, state, title, fingerprint, source, first_seen_at, last_seen_at, asset_out_of_scope)
-		SELECT md5('x' || a.id || e)::uuid, a.tenant_id, a.id, e, CASE WHEN out_of_scope_hides(a.out_of_scope_kind) THEN 'critical' ELSE 'high' END, 'active',
-			'issue ' || e, 'fig-x-' || a.id || e, 'test', $1::timestamptz - interval '2 hours',
-			$1::timestamptz - CASE WHEN a.name LIKE '%1.subdomain%' THEN interval '1 hour' ELSE interval '61 minutes' END, out_of_scope_hides(a.out_of_scope_kind)
-		FROM assets a, unnest(ARRAY['subdomain_takeover','certificate_expiring','ssl_issue']) e WHERE a.asset_type = 'subdomain'`, now)
 	mustExec(t, db, `UPDATE findings f SET asset_out_of_scope = out_of_scope_hides(a.out_of_scope_kind) FROM assets a WHERE a.id = f.asset_id`)
 	cycles := map[shared.ID]shared.ID{plain: shared.NewID(), hiding: shared.NewID()}
 	for _, tenant := range []shared.ID{plain, hiding} {
@@ -107,8 +98,7 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 	names := []string{plain.String(), "tenant", hiding.String(), "tenant",
 		cycles[plain].String(), "cycle", cycles[hiding].String(), "cycle"}
 	rows, err := db.QueryContext(ctx, `SELECT id::text, name FROM assets UNION ALL
-		SELECT f.id::text, f.status || ' finding of ' || a.name FROM findings f JOIN assets a ON a.id = f.asset_id UNION ALL
-		SELECT x.id::text, x.event_type || ' of ' || a.name FROM exposure_events x JOIN assets a ON a.id = x.asset_id`)
+		SELECT f.id::text, f.status || ' finding of ' || a.name FROM findings f JOIN assets a ON a.id = f.asset_id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,43 +151,6 @@ func TestAssetFiguresLeaveOutOfScopeOut_DB(t *testing.T) {
 		},
 		"attack path scores": func(id shared.ID) (any, error) {
 			return attack.NewSurfaceService(assets, NewAssetRelationshipRepository(pg), logger.NewNop()).GetAttackPathScores(ctx, id)
-		},
-		"attack surface changes": func(id shared.ID) (any, error) {
-			from, to := now.AddDate(0, 0, -7), now.Add(time.Hour)
-			var out []string
-			rows, err := db.QueryContext(ctx, `SELECT u.kind || ' ' || count(*) FROM (`+changeUnion(ctx)+`) u GROUP BY u.kind ORDER BY u.kind`,
-				id.String(), from, to, pq.Array(EASMSurfaceTypes), pq.Array(easmChangeSkippedExposureTypes), pq.Array(webChangeHighKeys), pq.Array(webChangeCriticalKeys))
-			if err != nil {
-				return nil, err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var s string
-				if err := rows.Scan(&s); err != nil {
-					return nil, err
-				}
-				out = append(out, s)
-			}
-			return out, rows.Err()
-		},
-		"exposure list": func(id shared.ID) (any, error) {
-			r, err := NewExposureRepository(pg).List(ctx, exposure.NewFilter().WithTenantID(id.String()), exposure.NewListOptions(), page)
-			return r.Total, err
-		},
-		"exposure stats": func(id shared.ID) (any, error) {
-			return NewExposureRepository(pg).Stats(ctx, exposure.NewFilter().WithTenantID(id.String()))
-		},
-		"exposure items": func(id shared.ID) (any, error) {
-			w, err := filterspec.CompileFrom(exposure.WithItemDefaults(nil), exposure.ItemFields, filterspec.SystemActor(id, "test"), exposure.ItemFilterFirstArg)
-			if err != nil {
-				return nil, err
-			}
-			st, err := NewExposureRepository(pg).ItemStats(ctx, w, false)
-			if err != nil {
-				return nil, err
-			}
-			g, err := NewExposureRepository(pg).ItemsByAsset(ctx, w, false, page)
-			return []any{st, g.Total}, err
 		},
 		"executive summary": func(id shared.ID) (any, error) {
 			s, err := dash.GetExecutiveSummary(ctx, id, nil, nil, 30)

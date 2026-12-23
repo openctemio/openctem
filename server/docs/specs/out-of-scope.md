@@ -1,8 +1,8 @@
 # Out of scope means out of sight, never lost
 
 - Status: Agreed
-- Delivered so far: the stored state, the findings list, dashboards, the inventory, asset figures and exposures.
-  Approval queues and deadlines follow.
+- Delivered so far: the stored state, the findings list, dashboards, the inventory and asset figures. Exposures,
+  approval queues and deadlines follow.
 - Design: [RFC-054 §23](../rfcs/RFC-054-scope-model.md)
 
 ## Problem
@@ -55,8 +55,7 @@ organization's own and its findings are real work, so they stay, with a label.
 - **R10.** Fixed means a fix: a finding that went away without one is in Closed and All, not in Fixed.
 - **R11.** Exposures, services, technologies, certificates, relationships and attack paths follow the same rule: hidden
   for not ours, retired and archived, listed and counted with the label for do not scan. An attack path ends at a hidden
-  asset; one that must not be scanned is a step like any other, with the label, because its data can be old. The
-  exposure items page opens on "Monitored or do not scan". A link that names a monitoring state keeps its meaning.
+  asset; one that must not be scanned is a step like any other.
 
 **Work**
 
@@ -183,11 +182,6 @@ organization's own and its findings are real work, so they stay, with a label.
     - Given an organization with exclusions and no finished pass
     - When a person opens the findings
     - Then the page says the change is being applied until the pass that leaves nothing to do
-26. **Exposure items open on what is watched** (R11)
-    - Given exposures on a monitored, a "do not scan" and an archived asset
-    - When a person opens the page without a filter
-    - Then it lists the first two, the second labeled "Do not scan", and says one is archived with Show; an older link
-      with `monitoring=monitored` lists the first only, and `monitoring=inactive` the archived one
 
 ## Permissions and isolation
 
@@ -261,8 +255,7 @@ organization's own and its findings are real work, so they stay, with a label.
 | R7, R9 | `TestDashboardFacts_OutOfScope_DB`, `widgets`: `TestOutOfScopeLine` |
 | R8 | to write |
 | R10 | `TestFindingsFixedLeavesObsoleteOut`, `TestDashboardFactLens_ObsoleteMatchesGo_DB` |
-| R11, exposures | `routes`: `TestExposureItemsLeaveHiddenOut_DB`; web: `exposure-items-out-of-scope.test.ts`, `easm-exposure-items.test.tsx` |
-| the rest of R11 to R17 | to write, each with its pull request |
+| R11 to R17 | to write, each with its pull request |
 | R19 | `TestScopeFlagsSwitchOff` |
 | R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx`, `asset-name-cell.test.tsx` |
 | R18 | `TestFindingReadsDeclareOutOfScope`, `TestAssetReadsDeclareOutOfScope` |

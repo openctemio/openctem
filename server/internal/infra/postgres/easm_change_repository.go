@@ -43,11 +43,11 @@ var easmChangeSkippedExposureTypes = []string{
 var webChangeHighKeys, webChangeCriticalKeys = webendpoint.KeysBySeverity()
 
 // changeAssetFilter keeps an asset that is part of the external surface (a
-// surface type, or anything internet-facing), not deleted, in scope, and in the
+// surface type, or anything internet-facing), not deleted, and in the
 // attributed inventory (not discovered without a claim, not waiting for
 // review, not rejected).
 func changeAssetFilter(ctx context.Context, alias string) string {
-	return fmt.Sprintf(` AND %[1]s.deleted_at IS NULL AND NOT out_of_scope_hides(%[1]s.out_of_scope_kind) AND (%[1]s.asset_type = ANY($4) OR %[1]s.exposure = 'public')`, alias) +
+	return fmt.Sprintf(` AND %[1]s.deleted_at IS NULL AND (%[1]s.asset_type = ANY($4) OR %[1]s.exposure = 'public')`, alias) +
 		MetricsInventorySQL(ctx, alias+".id")
 }
 
@@ -102,7 +102,7 @@ func changeUnion(ctx context.Context) string {
 	FROM exposure_events x
 	LEFT JOIN assets a ON a.id = x.asset_id AND a.tenant_id = x.tenant_id
 	WHERE x.tenant_id = $1 AND x.first_seen_at >= $2 AND x.first_seen_at < $3
-	  AND x.state <> 'false_positive' AND NOT x.asset_out_of_scope AND NOT (x.event_type = ANY($5))
+	  AND x.state <> 'false_positive' AND NOT (x.event_type = ANY($5))
 	  AND (x.asset_id IS NULL OR (a.id IS NOT NULL AND a.deleted_at IS NULL))` + notRejectedFor("x.asset_id") + `
 	UNION ALL` + webChangeBranches(ctx)
 }

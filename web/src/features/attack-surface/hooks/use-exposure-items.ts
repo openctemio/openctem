@@ -65,9 +65,9 @@ export function useExposureAssetGroups(
 }
 
 /** Counts by severity, display category and state (the summary strips). */
-export function useExposureItemStats(f: ExposureItemFilters, enabled = true) {
+export function useExposureItemStats(f: ExposureItemFilters) {
   const allowed = useCanReadExposureItems()
-  const key = allowed && enabled ? exposureItemStatsUrl(f) : null
+  const key = allowed ? exposureItemStatsUrl(f) : null
   return useSWR<ExposureItemStats>(key, (u: string) => get<ExposureItemStats>(u), swrConfig)
 }
 

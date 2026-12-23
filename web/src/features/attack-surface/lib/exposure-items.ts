@@ -13,11 +13,6 @@ import {
   type ExposureSeverity,
   type ExposureState,
 } from '@/lib/api/exposure-types'
-import {
-  OUT_OF_SCOPE_PARAM,
-  outOfScopeView,
-  type OutOfScopeView,
-} from '@/features/shared/lib/out-of-scope'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { isMonitoringState, type MonitoringState } from '@/features/assets/lib/monitoring-state'
 
@@ -38,21 +33,9 @@ export const OPEN_STATES: readonly ExposureState[] = ['active', 'in_progress']
 /** URL value meaning "no filter" for a filter whose default is not empty. */
 export const ANY = 'all'
 
-/**
- * The URL defaults of the page: open exposures on assets you watch, those that
- * only must not be scanned included.
- */
+/** The URL defaults of the page: open exposures on monitored assets. */
 export const DEFAULT_STATE_PARAM = OPEN_STATES.join(',')
-export const DEFAULT_MONITORING_PARAM = 'watched'
-
-/** The monitoring states an asset has while it is watched, and while it is out of scope. */
-const WATCHED: readonly MonitoringState[] = ['monitored', 'out_of_scope']
-const HIDDEN: readonly MonitoringState[] = ['irrelevant', 'inactive']
-
-/** The filter asks for hidden assets by their state, so nothing is left out. */
-export function asksForHiddenAssets(f: ExposureItemFilters): boolean {
-  return f.monitoring === 'out_of_scope' || HIDDEN.some((s) => s === f.monitoring)
-}
+export const DEFAULT_MONITORING_PARAM: MonitoringState = 'monitored'
 
 /** One row of GET /attack-surface/exposures. */
 export interface ExposureItemRow extends ExposureEvent {
@@ -61,9 +44,6 @@ export interface ExposureItemRow extends ExposureEvent {
   asset_name?: string
   asset_type?: string
   asset_monitoring_state?: string
-  /** Why the asset is out of scope; do_not_scan hides nothing. */
-  asset_out_of_scope_kind?: string
-  asset_out_of_scope?: boolean
   asset_primary: boolean
 }
 
@@ -73,8 +53,6 @@ export interface ExposureItemStats {
   by_severity: Partial<Record<ExposureSeverity, number>>
   by_category: Partial<Record<ExposureDisplayCategory, number>>
   by_state: Partial<Record<ExposureState, number>>
-  /** How many of them each reason hides. */
-  out_of_scope_reasons?: Record<string, number>
 }
 
 /** One row of GET /attack-surface/exposures/assets. */
@@ -83,8 +61,6 @@ export interface ExposureAssetGroupRow {
   asset_name: string
   asset_type: string
   asset_monitoring_state: string
-  asset_out_of_scope_kind?: string
-  asset_out_of_scope?: boolean
   asset_primary: boolean
   total: number
   by_severity: Partial<Record<ExposureSeverity, number>>
@@ -100,11 +76,9 @@ export interface ExposureItemFilters {
   states?: ExposureState[]
   categories?: ExposureDisplayCategory[]
   /** Undefined = every asset (and exposures without one). */
-  monitoring?: MonitoringState | typeof DEFAULT_MONITORING_PARAM
+  monitoring?: MonitoringState
   primaryOnly?: boolean
   assetId?: string
-  /** Exposures of assets out of scope: left out unless this says otherwise. */
-  outOfScope?: OutOfScopeView
 }
 
 function pick<T extends string>(raw: string, allowed: readonly T[]): T[] {
@@ -128,20 +102,15 @@ export function filtersFromParams(p: {
   monitoring: string
   primary: string
   asset: string
-  out_of_scope?: string
 }): ExposureItemFilters {
   return {
     q: p.q,
     severities: pick(p.severity, ITEM_SEVERITIES),
     states: pick(p.state, ITEM_STATES),
     categories: pick(p.category, CATEGORY_KEYS),
-    monitoring:
-      p.monitoring === DEFAULT_MONITORING_PARAM || isMonitoringState(p.monitoring)
-        ? p.monitoring
-        : undefined,
+    monitoring: isMonitoringState(p.monitoring) ? p.monitoring : undefined,
     primaryOnly: p.primary === 'true',
     assetId: UUID.test(p.asset) ? p.asset : undefined,
-    outOfScope: outOfScopeView(new URLSearchParams({ [OUT_OF_SCOPE_PARAM]: p.out_of_scope ?? '' })),
   }
 }
 
@@ -152,22 +121,9 @@ export function exposureItemParams(f: ExposureItemFilters): URLSearchParams {
   if (f.severities?.length) p.set('severity', f.severities.join(','))
   if (f.states?.length) p.set('state', f.states.join(','))
   if (f.categories?.length) p.set('category', f.categories.join(','))
-  const view = f.outOfScope ?? 'exclude'
-  if (f.monitoring === DEFAULT_MONITORING_PARAM) {
-    // The state "out of scope" is also that of a retired asset: `exclude` is
-    // said, or the server takes the state as asking for them. Shown, hidden
-    // assets have the other states too.
-    p.set(
-      'asset_monitoring_state',
-      (view === 'exclude' ? WATCHED : [...WATCHED, ...HIDDEN]).join(',')
-    )
-    p.set(OUT_OF_SCOPE_PARAM, view)
-  } else if (f.monitoring) {
-    p.set('asset_monitoring_state', f.monitoring)
-  }
+  if (f.monitoring) p.set('asset_monitoring_state', f.monitoring)
   if (f.primaryOnly) p.set('primary', 'true')
   if (f.assetId) p.set('asset_id', f.assetId)
-  if (view !== 'exclude') p.set(OUT_OF_SCOPE_PARAM, view)
   return p
 }
 

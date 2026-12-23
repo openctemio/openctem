@@ -13,11 +13,13 @@ state behind that. The decisions are in [RFC-054 §23](../rfcs/RFC-054-scope-mod
 | Findings list, stats, groups, quick views, CVE views, export and query language; console switch, badge and notes | Shipped |
 | Findings figures of dashboards, the executive summary, program and cycle metrics, risk snapshots | Shipped |
 | Asset inventory, its counts and the query language | Shipped |
-| Asset figures of dashboards and the attack surface; exposures | Shipped |
+| Asset figures of dashboards, the attack surface overview and attack paths | Shipped |
+| Exposure lists and counts; open exposures, top risks and changes on the attack surface page | Planned |
 | SLA clocks, notifications, work queues, gate, related objects | Planned |
 
 Until then, deadlines of findings on hidden assets keep running and can send notices, and approval requests for them
-stay in their queue and can expire. Both change in the next version.
+stay in their queue and can expire. Exposures of hidden assets are still listed and counted. All three change in the next
+version.
 
 ## When an asset is out of scope
 
@@ -100,8 +102,6 @@ everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 | `GET /assets`, its document search, `/networks`, `/attention/summary`, saved views, MCP `list_assets` | `assetlist.WithAssetDefaults` adds `out_of_scope=exclude`; see below |
 | `GET /assets/stats` | `out_of_scope`, `exclude` by default, so a count equals the list it opens |
 | Asset figures of dashboards, the executive summary, program and cycle metrics, new daily risk snapshots, the attack surface overview, its score and attack paths | hidden assets left out. A stored day is never recomputed, so a trend may step on the day of the upgrade |
-| `GET /exposures`, `/exposures/stats`, `GET /attack-surface/exposures` with `/stats` and `/assets`; the attack surface page's open exposures, top risks and changes | `out_of_scope=exclude` by default (`exposure.WithItemDefaults`, `ExposureRepository.buildWhereClause`); one asset's own list always shows them |
-| Exposure items page | the same; the split comes with `/stats`. The default view, "Monitored or do not scan", holds monitored assets and those that only must not be scanned. A link that names one monitoring state (`monitoring=monitored`) keeps its meaning; `out_of_scope`, `irrelevant` and `inactive` include the hidden assets in that state |
 | `GET /assets/overview`, `/facets`, `/technologies` | hidden assets left out |
 | Query language, `assets` | a default filter, as for `findings` |
 | Inventory page | the same; the reason, or "Do not scan", stands beside the name; with a search on, "1 match is out of scope" |

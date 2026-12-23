@@ -650,7 +650,7 @@ vars:
     group: "Organizations and scope guardrails"
     type: bool
     default: "true"
-    description: "Safety switch for the whole installation. true: assets that are not yours, retired or archived, their findings and their exposures are left out of the inventory, the findings and exposure lists, exports, dashboards and attack paths. Approval queues, other work queues, alerts and deadlines do not use this yet. false, after a restart: background passes clear the state, so everything hidden is back; nothing was deleted. Scanning is not affected either way."
+    description: "Safety switch for the whole installation. true: assets that are not yours, retired or archived and their findings are left out of the inventory, the findings list, exports, dashboards and attack paths. Exposure lists, approval queues, other work queues, alerts and deadlines do not use this yet. false, after a restart: background passes clear the state, so everything hidden is back; nothing was deleted. Scanning is not affected either way."
   - name: SCOPE_MAX_PUBLIC_CIDR_V4
     component: api
     group: "Organizations and scope guardrails"

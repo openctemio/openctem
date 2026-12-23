@@ -190,9 +190,8 @@ is every exposure of the organization with the asset it is on, one table:
   `primary`, `severity_overridden`, `first_seen`, `last_seen`, a search over
   the title and the asset name, and sorts on `severity` (by rank), `state`,
   `event_type`, `asset_name`, `first_seen`, `last_seen`. Each row is the
-  exposure response plus `asset_name`, `asset_type`, `asset_monitoring_state`,
-  `asset_primary` and, for an asset out of scope, `asset_out_of_scope_kind`
-  ([out-of-scope.md](out-of-scope.md)); hidden ones need `out_of_scope`.
+  exposure response plus `asset_name`, `asset_type`, `asset_monitoring_state`
+  and `asset_primary`.
 - `GET /api/v1/attack-surface/exposures/stats` counts the same filtered set by
   severity, display category and state (the summary strips).
 - `GET /api/v1/attack-surface/exposures/assets` folds the filtered set into one
@@ -202,8 +201,7 @@ is every exposure of the organization with the asset it is on, one table:
 
 All three need `findings:read` and `findings:exposures:read` (the gate of
 `GET /exposures`) and the attack surface module. The web console opens on the
-open exposures (active and in progress) of monitored assets and of assets that
-only must not be scanned ("Monitored or do not scan"); the filters can
+open exposures (active and in progress) of monitored assets; the filters can
 widen to every state and every asset. Writes are the typed exposure commands
 (`start-progress`, `resolve`, `accept`, `false-positive`, `reactivate`,
 `PATCH /severity`), so the four-eyes rule and the audit log apply unchanged; the
