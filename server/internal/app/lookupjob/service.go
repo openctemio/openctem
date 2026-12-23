@@ -367,3 +367,6 @@ func clip(s string, n int) string {
 	}
 	return s
 }
+
+// RetryBusy is not used yet.
+const RetryBusy = time.Second

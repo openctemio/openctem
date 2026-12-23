@@ -147,3 +147,6 @@ func probeNames(ctx context.Context, p NameProber, names []string) map[string]Na
 	wg.Wait()
 	return out
 }
+
+// ProbeUnless is not written yet.
+func ProbeUnless(_ func(ctx context.Context) (bool, error), p NameProber) NameProber { return p }

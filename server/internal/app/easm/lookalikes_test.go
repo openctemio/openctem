@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/contract/dnsposture"
+
+	"github.com/openctemio/openctem/server/internal/app/easmdns"
 	"github.com/openctemio/openctem/server/pkg/dnsprobe"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/lookalike"
@@ -102,6 +105,42 @@ type fakeZone struct {
 	mx         map[string]bool
 	fail       map[string]bool
 	asked      []string
+	jobs       int
+	err        error // no collection at all
+	cut        bool  // only the first answer of each collection
+}
+
+// Collect collects over the zone, as the platform does over its resolver.
+func (z *fakeZone) Collect(ctx context.Context, _ shared.ID, in dnsposture.Input) (dnsposture.Output, error) {
+	z.jobs++
+	if z.err != nil {
+		return dnsposture.Output{}, z.err
+	}
+	out, err := dnsposture.Collect(ctx, z, in, dnsposture.Options{})
+	if z.cut && err == nil {
+		out.Answers, out.Sets[0].Complete, out.Sets[0].Reason = out.Answers[:1], false, dnsposture.StopTime
+	}
+	return out, err
+}
+
+// Ask implements dnsposture.Asker.
+func (z *fakeZone) Ask(ctx context.Context, q dnsposture.Question) (dnsposture.Reply, error) {
+	a, err := z.Query(ctx, q.Name, map[string]dnsprobe.Type{"NS": dnsprobe.TypeNS, "A": dnsprobe.TypeA, "AAAA": dnsprobe.TypeAAAA, "MX": dnsprobe.TypeMX}[q.Type])
+	if err != nil {
+		return dnsposture.Reply{}, dnsposture.ErrTimeout
+	}
+	rep := dnsposture.Reply{RCode: dnsposture.RCodeNoError}
+	if a.RCode == dnsprobe.RCodeNXDomain {
+		rep.RCode = dnsposture.RCodeNXDomain
+	}
+	for _, r := range a.Records {
+		data := r.Value
+		if q.Type == "MX" {
+			data = "10 " + data
+		}
+		rep.Records = append(rep.Records, dnsposture.Record{Name: r.Name, Type: q.Type, Data: data})
+	}
+	return rep, nil
 }
 
 func (z *fakeZone) Query(_ context.Context, name string, t dnsprobe.Type) (dnsprobe.Answer, error) {
@@ -297,5 +336,41 @@ func TestLookalikeCTOptOut(t *testing.T) {
 		if calls != 0 || len(ex.events) != 1 {
 			t.Fatalf("%+v: crt.sh called %d times, %d exposures", st, calls, len(ex.events))
 		}
+	}
+}
+
+// While the sensor cannot answer, the run ends at once: no candidate is marked
+// as checked and none is taken for gone.
+func TestLookalikesWaitForTheSensor(t *testing.T) {
+	ctx, tid := context.Background(), shared.NewID()
+	store := newFakeLookalikeStore()
+	zone := &fakeZone{registered: map[string]bool{"example.net": true}}
+	ex, res := &fakeLookalikeExposures{}, &fakeLookalikeResolver{}
+	svc := NewLookalikeService(store, zone, nil, ex, res, nil)
+	if _, err := svc.CreateWatch(ctx, tid, nil, "example.com", []string{"tld"}, 30); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RunTenant(ctx, tid); err != nil || len(ex.events) != 1 {
+		t.Fatalf("%v, %d exposures", err, len(ex.events))
+	}
+	zone.err, zone.jobs = &easmdns.WaitingError{Reason: easmdns.WaitNoSensor}, 0
+	if n, err := svc.RunTenant(ctx, tid); err != nil || n != 0 || zone.jobs != 1 || len(res.fps) != 0 {
+		t.Fatalf("waiting: checked %d in %d jobs, %v, resolved %v", n, zone.jobs, err, res.fps)
+	}
+}
+
+// A collection that was cut decides nothing about its candidate: "no mail
+// server found" would lower the severity of one that has one.
+func TestCutLookalikeCollectionDecidesNothing(t *testing.T) {
+	ctx, tid := context.Background(), shared.NewID()
+	store := newFakeLookalikeStore()
+	zone := &fakeZone{registered: map[string]bool{"example.net": true}, mx: map[string]bool{"example.net": true}, cut: true}
+	ex := &fakeLookalikeExposures{}
+	svc := NewLookalikeService(store, zone, nil, ex, nil, nil)
+	if _, err := svc.CreateWatch(ctx, tid, nil, "example.com", []string{"tld"}, 30); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := svc.RunTenant(ctx, tid); err != nil || n != 0 || len(ex.events) != 0 {
+		t.Fatalf("checked %d, %v, %d exposures", n, err, len(ex.events))
 	}
 }
