@@ -127,6 +127,16 @@ export function needsLanding(read: CookieReader): boolean {
   )
 }
 
+/**
+ * Signed in to several organizations, none chosen yet: the picker's list is
+ * there and no organization is selected.
+ */
+function awaitsChoice(read: CookieReader): boolean {
+  const names = sessionCookieNames()
+  const list = read(names.pendingTenants)
+  return !!list && list !== '[]' && !read(names.tenant) && looksLikeJwt(read(names.refresh))
+}
+
 /** A page that opens without an organization (picker, onboarding, account pages). */
 export function isNoOrganizationPage(pathname: string): boolean {
   return (
@@ -200,6 +210,10 @@ export function decideAuth({ pathname, search, cookie }: AuthRequest): AuthDecis
         location: withNext(CONTINUE_PATH, returnPath(pathname, search)),
         clearCookies: [],
       }
+    }
+    // The person left the picker's step (for an invitation) without choosing.
+    if (awaitsChoice(cookie) && !isNoOrganizationPage(pathname)) {
+      return { type: 'redirect', location: '/select-tenant', clearCookies: [] }
     }
     return { type: 'allow' }
   }
