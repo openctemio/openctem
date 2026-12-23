@@ -2768,7 +2768,10 @@ func (s *IntegrationService) TestNotificationIntegration(ctx context.Context, id
 	if result.Success {
 		intg.SetConnected()
 	} else {
-		f := ClassifySendFailure(result.Error)
+		f, ok := classifyMailSignIn(result.Cause)
+		if !ok {
+			f = ClassifySendFailure(result.Error)
+		}
 		s.logger.Warn("integration connection test failed",
 			"tenant_id", intg.TenantID().String(), "integration_id", intg.ID().String(),
 			"provider", intg.Provider().String(), "code", string(f.Code), "error", result.Error)

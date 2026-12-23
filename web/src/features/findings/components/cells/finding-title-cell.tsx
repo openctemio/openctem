@@ -110,7 +110,16 @@ export function FindingTitleCell({
     titleLines === 2 ? 'line-clamp-2' : 'truncate'
   )
   return (
-    <div data-slot="finding-title-cell" className={cn('flex min-w-0 flex-col', className)}>
+    // In a compact (32 px) table row the target follows the title on the
+    // same line and gives way first; two lines do not fit there. The
+    // default and comfortable rows keep it under the title.
+    <div
+      data-slot="finding-title-cell"
+      className={cn(
+        'flex min-w-0 flex-col in-data-[density=compact]:flex-row in-data-[density=compact]:items-center in-data-[density=compact]:gap-2',
+        className
+      )}
+    >
       <div className="flex min-w-0 items-center gap-1.5">
         {onOpen && findingId ? (
           <RowNameLink
@@ -148,7 +157,7 @@ export function FindingTitleCell({
         {chips}
       </div>
       {(shown || markers) && (
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1 in-data-[density=compact]:flex-[1_1_0%]">
           {shown && (
             <span
               dir="auto"

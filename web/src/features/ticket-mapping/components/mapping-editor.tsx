@@ -599,11 +599,11 @@ export function MappingEditor({ id }: { id: string }) {
     <Main>
       <PageStack width="wide">
         <Link
-          href="/settings/integrations/ticketing/mappings"
+          href="/settings/integrations/ticketing"
           className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          {t('ticketMapping.list.title', 'Ticket field mapping')}
+          {t('ticketingIntegration.page.title', 'Ticketing')}
         </Link>
         <PageHeader
           title={profile.name}
@@ -898,7 +898,7 @@ export function MappingEditor({ id }: { id: string }) {
             try {
               await mappingApi.remove(id)
               await invalidateMappings()
-              router.push('/settings/integrations/ticketing/mappings')
+              router.push('/settings/integrations/ticketing')
             } catch (err) {
               toast.error(
                 getErrorMessage(

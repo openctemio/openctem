@@ -34,7 +34,7 @@
   "org.acceptInvite.nextIdpMfaBody": "You have joined {org}. It needs its identity provider to confirm a second factor: sign out here and sign in there again with multi-factor authentication.",
   "org.acceptInvite.nextIdpTitle": "{org} signs in through its identity provider",
   "org.acceptInvite.nextOtherAction": "Sign in as {email}",
-  "org.acceptInvite.nextOtherBody": "You are signed in with another account. Sign in as {email} to accept the invitation to {org}.",
+  "org.acceptInvite.nextOtherBody": "You are signed in with another account. Sign in as {email} to accept the invitation to {org}, or ask {org} to invite the address you use.",
   "org.acceptInvite.nextOtherTitle": "This invitation is for {email}",
   "org.acceptInvite.nextOwnAction": "Sign in with your own account",
   "org.acceptInvite.nextOwnBody": "You signed in through another organization's identity provider, which does not cover {org}. Sign in with your own account ({email}) to continue.",

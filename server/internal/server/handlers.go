@@ -659,7 +659,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
-		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth, log)
+		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth,
+			middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		mcpHandler.SetResourceMetadataURL(mcpDiscovery.Endpoints.ResourceMetadata)
 		// Write tools run only after the person confirms the action in the
 		// web UI (RFC-062 §10).

@@ -460,6 +460,11 @@ and before every send:
   refused), a username and password are required, and TLS (465) or STARTTLS (587, 2525) is required.
   Plain-text login is never attempted.
 
+Sign-in uses PLAIN when the server offers it after TLS, else LOGIN. On every install the user name and
+password are sent only over TLS (except to a relay on the same machine). When the server offers neither
+method, "Send a test email" sets `INTEGRATION_EMAIL_SIGN_IN_METHOD` with the methods it does offer (known
+names only); without TLS it sets `INTEGRATION_EMAIL_SIGN_IN_NO_TLS`.
+
 A channel that was saved before the rule and no longer passes stops sending: its status becomes
 `INTEGRATION_EMAIL_RELAY_POLICY` ("Sending is stopped until you edit it and test again"), shown on the
 integration, and every active owner of the organization gets an in-app notice and an e-mail through the

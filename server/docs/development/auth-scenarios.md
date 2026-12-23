@@ -70,6 +70,12 @@ organizations keeps the other one open throughout.
    is reached at most once without the test opening it (a logout loop shows as
    several), and a refused API call is never followed by `/login` without a
    reason on the page.
+6. **An invitation survives the sign-in.** From an invitation, the person comes
+   back to it after a password, social, OIDC or SAML sign-in, also when they
+   belong to several organizations: the picker is skipped, because accepting
+   opens the invited organization. The sign-in page names the invited address
+   from the link and gives the same answer as always to a wrong password, an
+   unknown account and a locked one.
 
 ## Seeding federated sign-ins
 

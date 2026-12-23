@@ -78,7 +78,7 @@ describe('IssueTypeMapping', () => {
     expect(screen.getByText('Jira changed')).toBeInTheDocument()
     const link = screen.getByRole('link', { name: /Map fields and statuses/ })
     expect(link.getAttribute('href')).toBe(
-      `/settings/integrations/ticketing/mappings?new=1&integration=${INTG}&kind=task&project=SEC&type=10043`
+      `/settings/integrations/ticketing?new=1&integration=${INTG}&kind=task&project=SEC&type=10043`
     )
     expect(
       screen.getByText(/refused the last Remediation Task issue because of: customfield_10050/)
