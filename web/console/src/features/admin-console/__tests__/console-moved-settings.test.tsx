@@ -271,6 +271,32 @@ describe('Platform AI provider', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(text)
   })
 
+  it('tests what is typed before it is saved, and says what the server does not do', async () => {
+    vi.mocked(testPlatformAI).mockResolvedValue({ json_refused: true, usage_missing: true })
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: true,
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.type(screen.getByLabelText('Base URL'), '/x')
+    // The saved key belongs to the other address.
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/does not take the JSON option/)).toBeInTheDocument()
+    expect(screen.getByText(/does not report tokens/)).toBeInTheDocument()
+    expect(testPlatformAI).toHaveBeenCalledWith(
+      expect.objectContaining({
+        base_url: 'https://llm.example.com/v1/x',
+        api_key: 'sk-fake-0123456789',
+      })
+    )
+    expect(savePlatformAI).not.toHaveBeenCalled()
+  })
+
   it("saves the policy on organizations' own providers with a reason", async () => {
     vi.mocked(saveOrgAIPolicy).mockResolvedValue({ allow_org_provider: false, version: 1 })
     render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)

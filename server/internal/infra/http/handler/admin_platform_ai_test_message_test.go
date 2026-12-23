@@ -38,7 +38,9 @@ func TestPlatformAITest_SaysWhatIsWrong(t *testing.T) {
 		"unknown":     {errors.New("x"), llm.ProblemOther},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h.AI.SetTester(func(context.Context, platformai.Platform) error { return fmt.Errorf("%s: %w", theirs, tc.err) })
+			h.AI.SetTester(func(context.Context, platformai.Platform) (platformai.TestAnswer, error) {
+				return platformai.TestAnswer{}, fmt.Errorf("%s: %w", theirs, tc.err)
+			})
 			rec := httptest.NewRecorder()
 			h.TestPlatformAI(rec, superAdminRequest(t, http.MethodPost, aiPath+"/test", ""))
 			var got struct {
@@ -87,5 +89,33 @@ func TestUpdatePlatformAI_PrivateAddressNamesTheSwitch(t *testing.T) {
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Allow private addresses") {
 			t.Errorf("%s: %d %s", base, rec.Code, rec.Body)
 		}
+	}
+}
+
+// The values of the page are tested before they are saved.
+func TestPlatformAITest_BeforeSaving(t *testing.T) {
+	h, repo := aiHandler(t, &fakeGate{})
+	var seen platformai.Platform
+	h.AI.SetTester(func(_ context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
+		seen = p
+		return platformai.TestAnswer{JSONRefused: true}, nil
+	})
+	try := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.TestPlatformAI(rec, superAdminRequest(t, http.MethodPost, aiPath+"/test", body))
+		return rec
+	}
+	if rec := try(""); rec.Code != http.StatusConflict {
+		t.Errorf("nothing saved: %d %s", rec.Code, rec.Body)
+	}
+	rec := try(`{"provider":"openai_compatible","base_url":"https://93.184.216.34/v1","model":"m","api_key":"sk-fake-0123456789"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"json_refused":true`) || !strings.Contains(rec.Body.String(), `"usage_missing":false`) || seen.APIKey != "sk-fake-0123456789" {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if repo.Raw(platformai.SettingKey) != "" {
+		t.Error("a test stored something")
+	}
+	if rec := try(`{"provider":"openai_compatible","base_url":"https://93.184.216.34/v1","model":"m","ca_pem":"-----BEGIN PRIVATE KEY-----"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "private key") {
+		t.Errorf("a private key: %d %s", rec.Code, rec.Body)
 	}
 }

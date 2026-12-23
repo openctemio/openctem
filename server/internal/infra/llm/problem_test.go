@@ -140,3 +140,15 @@ func TestProblem_NamesArePlain(t *testing.T) {
 		seen[p] = true
 	}
 }
+
+// A typed address goes into an audit row only when nothing in it can be a secret.
+func TestShownAddress(t *testing.T) {
+	for raw, want := range map[string]string{
+		" https://gw.example.com/v1 ": "https://gw.example.com/v1", "https://me:pass@gw.example.com/v1": "",
+		"https://gw.example.com/v1?key=x": "", "https://gw.example.com/#x": "", "sk-fake-0123456789": "", "": "",
+	} {
+		if got := ShownAddress(raw); got != want {
+			t.Errorf("%q: %q, want %q", raw, got, want)
+		}
+	}
+}
