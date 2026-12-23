@@ -68,6 +68,8 @@ type AdminPlatformSettingsHandler struct {
 	StorageQuota *storagequota.Service
 	Alerts       *platformalert.Service
 	AI           *platformai.Service
+	// Organizations counts the installation's organizations (optional).
+	Organizations OrganizationCounter
 	// ScanIdentity is the platform layer of the scan identification markers.
 	ScanIdentity *scanidentity.Service
 	SocialLogin  *platformsociallogin.Service
@@ -92,6 +94,11 @@ type AdminPlatformSettingsHandler struct {
 	VulnFeedSources *vulnfeedsources.Service
 	// FeedLimits is how old the vulnerability data may be.
 	FeedLimits *feedlimits.Service
+}
+
+// OrganizationCounter counts the installation's organizations.
+type OrganizationCounter interface {
+	CountOrganizations(ctx context.Context) (int, error)
 }
 
 // WithApprovals wires the four-eyes gate of the platform AI destination.
@@ -865,8 +872,38 @@ type PlatformAIResponse struct {
 	AllowOrgProvider bool `json:"allow_org_provider"`
 	// OrgPolicyVersion is the version of that policy (its own setting).
 	OrgPolicyVersion int `json:"org_policy_version"`
-	Version          int `json:"version"`
+	// MayBeInternal: this provider can be marked as internal.
+	MayBeInternal bool `json:"may_be_internal"`
+	// Internal is the mark in force (absent: not marked).
+	Internal *PlatformAIInternal `json:"internal,omitempty"`
+	// Organizations is how many organizations could then choose to send it
+	// real data (absent: unknown).
+	Organizations *int `json:"organizations,omitempty"`
+	Version       int  `json:"version"`
 	SettingChange
+}
+
+// PlatformAIInternal is the mark of the platform's model as internal.
+type PlatformAIInternal struct {
+	// RunBy is who runs the model, as organizations read it.
+	RunBy string `json:"run_by"`
+	SettingChange
+}
+
+// MarkPlatformAIInternalRequest marks the platform's model as internal.
+type MarkPlatformAIInternalRequest struct {
+	RunBy string `json:"run_by"`
+	// PassesNothingOn confirms that the model runs inside the network of
+	// whoever runs the platform and passes nothing on.
+	PassesNothingOn bool   `json:"passes_nothing_on"`
+	Reason          string `json:"reason"`
+	Version         int    `json:"version"`
+}
+
+// UnmarkPlatformAIInternalRequest removes the mark.
+type UnmarkPlatformAIInternalRequest struct {
+	Reason  string `json:"reason"`
+	Version int    `json:"version"`
 }
 
 // OrgAIPolicyResponse is the policy on organizations' own AI providers.
@@ -910,7 +947,18 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 	if models == nil {
 		models = []string{}
 	}
-	return PlatformAIResponse{Enabled: s.Enabled, Provider: s.Provider, Model: s.Model, BaseURL: s.BaseURL,
+	var internal *PlatformAIInternal
+	if m := s.Internal; m != nil {
+		internal = &PlatformAIInternal{RunBy: m.RunBy, SettingChange: h.change(ctx, m.MarkedAt, m.MarkedBy)}
+	}
+	var organizations *int
+	if s.MayBeInternal && h.Organizations != nil {
+		if n, err := h.Organizations.CountOrganizations(ctx); err == nil {
+			organizations = &n
+		}
+	}
+	return PlatformAIResponse{MayBeInternal: s.MayBeInternal, Internal: internal, Organizations: organizations,
+		Enabled: s.Enabled, Provider: s.Provider, Model: s.Model, BaseURL: s.BaseURL,
 		AllowPrivate: s.AllowPrivate, AllowedModels: models, AllowOrgProvider: allow, OrgPolicyVersion: policyVersion, KeySet: s.KeySet,
 		LockedByEnvironment: s.LockedByEnvironment, Providers: platformai.Providers, Version: s.Version,
 		SettingChange: h.change(ctx, s.UpdatedAt, s.UpdatedBy)}
@@ -972,6 +1020,65 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 	s, err := h.AI.Update(r.Context(), actor, in, req.Version, middleware.ClientIP(r), r.UserAgent())
 	if err != nil {
 		releaseSecondApproval(r, h.approvals, actor, grant)
+		h.writeSettingError(w, "AI provider", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
+}
+
+// MarkPlatformAIInternal marks the platform's AI model as internal.
+// @Summary      Mark the platform AI model as internal
+// @Description  Super admin with a fresh confirmation and a reason. Only for an OpenAI-compatible server set in the console, never for a named hosted provider. Nothing is sent because of the mark: it lets each organization decide for itself to send this model real data. Organizations read run_by, never the address. Another provider or address, or removing the mark, ends it and every organization's choice; marking again starts anew. Audited critical, every administrator is told.
+// @Tags         Admin System
+// @Accept       json
+// @Produce      json
+// @Param        request  body      MarkPlatformAIInternalRequest  true  "Who runs it"
+// @Success      200  {object}  PlatformAIResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Security     AdminAuth
+// @Router       /admin/settings/ai/internal [put]
+func (h *AdminPlatformSettingsHandler) MarkPlatformAIInternal(w http.ResponseWriter, r *http.Request) {
+	actor := requireActor(w, r)
+	if actor == nil {
+		return
+	}
+	var req MarkPlatformAIInternalRequest
+	if !decodeSetting(w, r, &req) {
+		return
+	}
+	s, err := h.AI.MarkInternal(r.Context(), actor, platformai.InternalInput{RunBy: req.RunBy, PassesNothingOn: req.PassesNothingOn, Reason: req.Reason},
+		req.Version, middleware.ClientIP(r), r.UserAgent())
+	if err != nil {
+		h.writeSettingError(w, "AI provider", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
+}
+
+// UnmarkPlatformAIInternal removes the mark.
+// @Summary      Remove the internal mark of the platform AI model
+// @Description  Super admin with a fresh confirmation and a reason. Every organization gets masked data again from the next request on; marking again does not bring a choice back. Audited critical, every administrator is told.
+// @Tags         Admin System
+// @Accept       json
+// @Produce      json
+// @Param        request  body      UnmarkPlatformAIInternalRequest  true  "Reason"
+// @Success      200  {object}  PlatformAIResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Security     AdminAuth
+// @Router       /admin/settings/ai/internal [delete]
+func (h *AdminPlatformSettingsHandler) UnmarkPlatformAIInternal(w http.ResponseWriter, r *http.Request) {
+	actor := requireActor(w, r)
+	if actor == nil {
+		return
+	}
+	var req UnmarkPlatformAIInternalRequest
+	if !decodeSetting(w, r, &req) {
+		return
+	}
+	s, err := h.AI.UnmarkInternal(r.Context(), actor, req.Reason, req.Version, middleware.ClientIP(r), r.UserAgent())
+	if err != nil {
 		h.writeSettingError(w, "AI provider", err)
 		return
 	}

@@ -2217,7 +2217,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		)
 		s.AITriage.SetAuditService(s.Audit)
 		s.AITriage.SetDataScope(s.DataScope)
-		s.AITriage.SetAISettingsRepository(repos.TenantAISettings)
+		// Whoever sends finding data reads the settings with the platform's
+		// mark of its model as internal.
+		var aiSettings tenant.AISettingsRepository = repos.TenantAISettings
+		if s.PlatformAI != nil {
+			aiSettings = tenantai.WithInternalModel(repos.TenantAISettings, s.PlatformAI, log)
+		}
+		s.AITriage.SetAISettingsRepository(aiSettings)
 		var orgPolicy tenantai.OrgPolicy // nil: own providers allowed
 		if s.PlatformAI != nil {
 			s.AITriage.SetPlatformAISource(s.PlatformAI)
@@ -2242,7 +2248,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-context-masking.md).
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
-		s.AIMasking.SetConnections(repos.TenantAISettings, repos.TenantAISettings)
+		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)
 		}
@@ -2271,7 +2277,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// through the analyze contract and masking, acting as an AI agent
 		// through the finding commands.
 		s.AIExecutor = aianalysis.NewBuiltinExecutor(repos.Finding, finding.AIAgentCommands{Findings: s.Vulnerability},
-			repos.TenantAISettings, llmFactory, s.AIMasking,
+			aiSettings, llmFactory, s.AIMasking,
 			aibundle.NewBuilder(aiEgress), s.AIMaskMaps, aianalysis.ExecutorConfig{
 				MaxTokens: cfg.AITriage.MaxTokens, Temperature: cfg.AITriage.Temperature,
 			}, log)

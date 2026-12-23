@@ -106,7 +106,7 @@ func (s *Service) MarkInternal(ctx context.Context, actor *admin.AdminUser, in I
 			return consolesetting.Change{}, fmt.Errorf("%w: name who runs the model, in at most %d characters", ErrInvalid, maxRunBy)
 		}
 		st.Internal = &internalMark{ID: uuid.NewString(), RunBy: runBy, MarkedAt: s.now().UTC(), MarkedBy: actor.ID()}
-		return consolesetting.Change{Action: ActionInternalMarked, Title: "Platform AI model marked as internal", Method: "PUT",
+		return consolesetting.Change{Action: ActionInternalMarked, Title: "Internal AI model (on, " + st.BaseURL + ")", Method: "PUT",
 			Details: map[string]any{"base_url": st.BaseURL, "run_by": runBy}}, nil
 	})
 }
@@ -119,7 +119,7 @@ func (s *Service) UnmarkInternal(ctx context.Context, actor *admin.AdminUser, re
 		}
 		details := map[string]any{"base_url": st.BaseURL, "run_by": st.Internal.RunBy}
 		st.endMark(s.now())
-		return consolesetting.Change{Action: ActionInternalRemoved, Title: "Platform AI model no longer internal", Method: "DELETE", Details: details}, nil
+		return consolesetting.Change{Action: ActionInternalRemoved, Title: "Internal AI model (off, " + st.BaseURL + ")", Method: "DELETE", Details: details}, nil
 	})
 }
 

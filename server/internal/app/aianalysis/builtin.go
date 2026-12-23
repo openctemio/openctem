@@ -363,6 +363,9 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 	bundle := prep.bundle
 	provider, err := e.llm.CreateProviderForTenant(run.TenantID.String(), prep.settings)
+	if errors.Is(err, llm.ErrConnectionChanged) {
+		return nil, failed(RunErrProvider) // nothing was sent; another run reads the new settings
+	}
 	if err != nil {
 		return nil, refused(RunErrNotConfigured)
 	}
