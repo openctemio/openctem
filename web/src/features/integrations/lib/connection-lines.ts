@@ -23,8 +23,9 @@ export function lineSign(line: StatusLine): { state: HealthState; key: string } 
   return { state: state[line.result], key: `${P}.sign.${line.result}` }
 }
 
-/** An issue type stored as a number is Jira's id, not its name. */
-const typeName = (type: string | undefined) => (type && !/^\d+$/.test(type) ? type : '')
+/** The name of an issue type, or '' when only Jira's id (a number) is known. */
+export const issueTypeName = (type: string | undefined): string =>
+  type && !/^\d+$/.test(type) ? type : ''
 
 /** The sentences of a line, the main one first. */
 export function lineText(line: StatusLine, t: Translate, locale?: string): string[] {
@@ -40,7 +41,10 @@ export function lineText(line: StatusLine, t: Translate, locale?: string): strin
         ? [statusLineProblem(line, t), t(`${P}.text.checkedAt`, undefined, { time })]
         : [statusLineProblem(line, t)]
     case 'rights':
-      if (line.result === 'problem') return [statusLineProblem(line, t)]
+      if (line.result === 'problem') {
+        const count = (line.rights?.length ?? 0) + (line.more_rights ?? 0)
+        return [statusLineProblem(line, t), t(`${P}.text.rights.ask`, undefined, { count })]
+      }
       if (line.code === 'all') return [t(`${P}.text.rights.all`)]
       if (line.code === 'no_project') return [t(`${P}.text.rights.noProject`)]
       if (line.code === 'unchecked') return [t('ticketingIntegration.warning.rightsNotChecked')]
@@ -84,13 +88,14 @@ function fromJiraText(line: StatusLine, t: Translate, time: string): string {
 
 function lastProblemText(line: StatusLine, t: Translate, time: string): string[] {
   if (line.code === 'none') return [t(`${P}.text.problem.none`)]
-  const type = typeName(line.issue_type)
+  const type = issueTypeName(line.issue_type)
   const out = [
     statusLineProblem(line.code === 'solved' ? { ...line, code: 'refused' } : line, t),
     type
       ? t(`${P}.text.problem.typeAt`, undefined, { type, time })
       : t(`${P}.text.problem.at`, undefined, { time }),
   ]
+  if (!type) out.push(t(`${P}.text.typeUnknown`))
   if (line.code === 'solved') out.push(t(`${P}.text.problem.solved`))
   if (line.waiting)
     out.push(t(`${P}.text.problem.findingsWait`, undefined, { count: line.waiting }))

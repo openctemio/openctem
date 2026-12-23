@@ -27,7 +27,15 @@ import {
   type StatusLine,
 } from '../api/use-ticketing-status'
 import { useIntegrationApi, useTestIntegrationApi } from '../api/use-integrations-api'
-import { lineFix, lineSign, lineText, refusedMapping, type LineFix } from '../lib/connection-lines'
+import { startAutomaticCheck } from '../lib/automatic-check'
+import {
+  issueTypeName,
+  lineFix,
+  lineSign,
+  lineText,
+  refusedMapping,
+  type LineFix,
+} from '../lib/connection-lines'
 import { CONNECTION_STATE_HEALTH } from '../lib/connection-state'
 import type { Integration } from '../types/integration.types'
 import { TurnOnChangesDialog } from './jira-changes-line'
@@ -103,15 +111,14 @@ export function TicketingConnectionPage({ id }: { id: string }) {
     }
   }, [test, refresh, t])
 
-  // An old proof is checked once by itself, whatever comes out of it.
+  // An old proof is checked once by itself, whatever comes out of it. The state
+  // is read first: somebody else may have checked since it was last shown.
   const login = data?.lines.find((l) => l.id === 'login')
   const due = !!data?.check_due && (login?.code === 'old' || login?.code === 'never')
-  const checkedItself = useRef(false)
+  const reading = status.isValidating
   useEffect(() => {
-    if (!due || !mayTest || checkedItself.current) return
-    checkedItself.current = true
-    void check()
-  }, [due, mayTest, check])
+    if (due && mayTest && !reading && startAutomaticCheck(id)) void check()
+  }, [due, mayTest, reading, id, check])
 
   const error = status.error ?? connection.error
   if (!data || !integration) {
@@ -275,6 +282,9 @@ function ProjectRow({ project: p }: { project: ConnectionProject }) {
           <>
             <span className="block">{t(`findings.createTicket.level.${p.level}`)}</span>
             <span className="block">{mapping}</span>
+            {p.mapping_id && !issueTypeName(p.issue_type) && (
+              <span className="block">{t(`${P}.text.typeUnknown`)}</span>
+            )}
             {p.log_only && <span className="block">{t('ticketMapping.list.dryRunHint')}</span>}
           </>
         }
