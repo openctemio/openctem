@@ -1368,7 +1368,7 @@
   "assets.selection.none.include": "Chưa có điều kiện",
   "assets.selection.nothing": "Không tìm thấy",
   "assets.selection.otherShape": "Quy tắc viết qua API",
-  "assets.selection.otherShapeHelp": "Quy tắc này được viết qua API nên không sửa được ở đây. Bạn có thể giữ nguyên hoặc làm lại.",
+  "assets.selection.otherShapeHelp": "Quy tắc viết qua API không sửa được ở đây: giữ nguyên hoặc làm lại",
   "assets.selection.outOfScope": "{count} ngoài phạm vi, không quét",
   "assets.selection.overLimit": "Mỗi lần chạy nhận tối đa {count} tài sản",
   "assets.selection.previewFailed": "Không đếm được tài sản. Hãy thử lại.",

@@ -1368,7 +1368,7 @@
   "assets.selection.none.include": "No condition yet",
   "assets.selection.nothing": "Nothing found",
   "assets.selection.otherShape": "A rule written through the API",
-  "assets.selection.otherShapeHelp": "This rule was written through the API and cannot be edited here. You can keep it or start over.",
+  "assets.selection.otherShapeHelp": "A rule from the API cannot be edited here: keep it or start over",
   "assets.selection.outOfScope": "{count} out of scope, left out",
   "assets.selection.overLimit": "A run takes at most {count, plural, one {# asset} other {# assets}}",
   "assets.selection.previewFailed": "Could not count the assets. Try again.",
