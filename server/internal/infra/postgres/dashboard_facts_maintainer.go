@@ -47,6 +47,11 @@ func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID sh
 	limit = min(max(limit, 1), maxDashboardClaim)
 	var oldest sql.NullTime
 	err := withFactBound(ctx, r.db.DB, bound, func(tx *sql.Tx) error {
+		// Nothing is claimed from an organization somebody is deleting
+		// (organization_delete_lock.go).
+		if ok, err := shareOrganization(ctx, tx, tenantID.String()); err != nil || !ok {
+			return err
+		}
 		return tx.QueryRowContext(ctx,
 			`SELECT claimed, assets, recomputed, changed, oldest_marked_at FROM dash_process_dirty($1, $2)`,
 			tenantID.String(), limit).Scan(&b.Claimed, &b.Assets, &b.Recomputed, &b.Changed, &oldest)
@@ -135,6 +140,9 @@ func (r *DashboardFactsRepository) ProcessParked(ctx context.Context, tenantID, 
 	}
 	var claimed, changed int
 	err := withFactBound(ctx, r.db.DB, bound, func(tx *sql.Tx) error {
+		if ok, err := shareOrganization(ctx, tx, tenantID.String()); err != nil || !ok {
+			return err
+		}
 		return tx.QueryRowContext(ctx, `SELECT claimed, changed FROM dash_process_parked($1, $2)`,
 			tenantID.String(), assetID.String()).Scan(&claimed, &changed)
 	})
@@ -289,7 +297,8 @@ func (r *DashboardFactsRepository) StartRun(ctx context.Context, tenantID shared
 	return n == 1, err
 }
 
-// RunStep runs one step (batchSize assets) of the tenant's full run.
+// RunStep runs one step (batchSize assets) of the tenant's full run; it is
+// dashboardfact.ErrOrganizationDeleting while somebody deletes the tenant.
 func (r *DashboardFactsRepository) RunStep(ctx context.Context, tenantID shared.ID, batchSize int) (dashboardfact.RunStep, error) {
 	var s dashboardfact.RunStep
 	if err := requireFactTenant(tenantID); err != nil {
@@ -300,8 +309,13 @@ func (r *DashboardFactsRepository) RunStep(ctx context.Context, tenantID shared.
 	}
 	batchSize = min(batchSize, maxDashboardRebuildBatch)
 	var kind string
-	if err := queryRowWithTimeout(ctx, r.db.DB, timeoutHeavy, `SELECT done, run_kind, step_drift FROM dash_fact_run_step($1, $2)`,
-		[]any{tenantID.String(), batchSize}, &s.Done, &kind, &s.Drift); err != nil {
+	if err := withStatementTimeout(ctx, r.db.DB, timeoutHeavy, func(tx *sql.Tx) error {
+		if ok, err := shareOrganization(ctx, tx, tenantID.String()); err != nil || !ok {
+			return errors.Join(err, dashboardfact.ErrOrganizationDeleting)
+		}
+		return scanNullAsZero(tx.QueryRowContext(ctx, `SELECT done, run_kind, step_drift FROM dash_fact_run_step($1, $2)`,
+			tenantID.String(), batchSize), &s.Done, &kind, &s.Drift)
+	}); err != nil {
 		return s, fmt.Errorf("dashboard fact run step: %w", err)
 	}
 	s.Kind = dashboardfact.RunKind(kind)

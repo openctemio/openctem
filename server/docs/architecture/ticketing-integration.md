@@ -26,6 +26,15 @@ OpenCTEM links findings to external tickets and keeps status in sync **both ways
   project picker is fed by `GET /api/v1/integrations/jira/projects` (the default
   connection); the settings dialogs of a connection use
   `GET /api/v1/integrations/{id}/jira/projects`.
+  The Create ticket dialog reads `GET /api/v1/findings/{id}/ticket-options`
+  first ([spec](../specs/ticket-options.md)): the destination the rules choose,
+  the other projects tickets go to, the tickets the finding has, and the fields
+  the chosen destination would receive. It needs `findings:write`, sits behind
+  the finding's data scope, asks no tracker, and names only projects tickets go
+  to already. It resolves the destination and renders the mapping with the code
+  of the create (`resolveDestination`, `RenderOutbound`), so what is shown is
+  what is sent. A mapping that only logs shows the full text, because the create
+  then sends the built-in ticket. The outbound gate refuses in both places.
 - **Link / unlink** an existing ticket to a finding. Linking is limited to
   the projects the organization configured for ticketing (default project,
   routing rules, mapping profiles); the issue's current project is checked

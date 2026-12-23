@@ -53,6 +53,24 @@ does the same (`internal/infra/postgres/queue_lock.go`), and it puts an
 overflow asset back in its queue only when no row for it is there, so it
 never waits on another batch's claim.
 
+### Deleting an organization
+
+A batch takes queue rows and then writes rows of their assets in the same
+transaction; deleting the organization holds the assets and then removes the
+queue rows. Both therefore take one lock per organization first
+(`internal/infra/postgres/organization_delete_lock.go`): batches share it, a
+deletion holds it alone.
+
+- A deletion waits for the batches that run, then clears the queue rows
+  (`asset_port_queue`, `asset_domain_queue`, `dash_dirty_assets`,
+  `dash_dirty_parked`, in this order), then the organization.
+- A batch never waits: it takes nothing from an organization that is being
+  deleted and goes on with the others. If the deletion fails, the rows are
+  still queued.
+- The dashboard facts worker and its full runs take the same lock.
+- A deadlock with anything else changes nothing, and the deletion is tried
+  again once.
+
 ### A batch that cannot finish
 
 A batch claims, rewrites and deletes its queued assets in one transaction, so
