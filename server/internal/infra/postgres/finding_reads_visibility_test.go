@@ -218,7 +218,10 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 var findingReadsReviewed = map[string]string{
 	"candidateSelect": "system: the background ticket release job (and the status-change release it starts) re-checks a hold against its finding; tenant-scoped, no viewer, and the finding is never returned to a user",
 	"AssetTechnologyRepository.OpenSoftwareFindings": "per-asset read behind the asset's data scope check (handler); the pentest member rule comes from the viewer the caller passes in",
-	"openAndGroups": "per-asset path tree read behind the asset's data scope check; the pentest member rule comes from the viewer the caller passes in (openFinding member)",
+	"openAndGroups":                     "per-asset path tree read behind the asset's data scope check; the pentest member rule comes from the viewer the caller passes in (openFinding member)",
+	"ViaLabelRepository.ContributorsOf": "by-id: names the AI agents of findings the caller listed or opened under the rule; it returns no finding data and hides the names from a campaign's client",
+	"clientRowSQL":                      "rule: only takes agent labels away, from records the viewer reads as a campaign's client; the record itself was read under the rule",
+	"clientTaskSQL":                     "rule: only takes agent labels away, from tasks the viewer reads as a campaign's client; the task itself was read under the rule",
 	"ThreatAlertResponseRepository.UnclaimedAlertFindings":     "system: threat alert response auto-join (ids only, tenant-scoped); a person never sees the result",
 	"FindingRepository.AutoFixBranchOccurrencesNotInRun":       "system: CI run coverage settles branch occurrences at ingest",
 	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",
