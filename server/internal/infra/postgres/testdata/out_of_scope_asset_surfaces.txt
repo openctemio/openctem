@@ -37,6 +37,7 @@ internal/infra/postgres/rule_suggestion_findings.go:RuleSuggestionRepository.Ass
 internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.InternalDomainSuffixes	pending: work queues and suggestions
 internal/infra/postgres/rule_suggestion_repository.go:RuleSuggestionRepository.TagCounts	pending: work queues and suggestions
 internal/infra/postgres/rule_suggestion_repository.go:RuleSuggestionRepository.countAssets	pending: work queues and suggestions
+internal/infra/postgres/scan_approval_repository.go:ScanApprovalRepository.SelectedAssetFacts	the approval tier of a scan's targets; leaving a hidden critical asset out would lower it
 internal/infra/postgres/scan_approval_repository.go:ScanApprovalRepository.TargetAssetFacts	the approval tier of a scan's targets; leaving a hidden critical asset out would lower it
 internal/infra/postgres/scan_coverage_repository.go:ScanCoverageRepository.ConnectorCycleProgress	pending: scan coverage and repository lists
 internal/infra/postgres/scan_coverage_repository.go:ScanCoverageRepository.CoverageStats	pending: scan coverage and repository lists
