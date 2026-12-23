@@ -159,8 +159,8 @@ export function ToolsSection() {
           getErrorMessage(
             err,
             on
-              ? t('scans.tools.toast.enableFailed', 'Failed to enable the tool')
-              : t('scans.tools.toast.disableFailed', 'Failed to disable the tool')
+              ? t('scans.tools.toast.enableFailed', 'Could not enable the tool')
+              : t('scans.tools.toast.disableFailed', 'Could not disable the tool')
           )
         )
       }
@@ -192,7 +192,7 @@ export function ToolsSection() {
       setDeletingTool(null)
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('scans.tools.toast.deleteFailed', 'Failed to delete tool'))
+        getErrorMessage(err, t('scans.tools.toast.deleteFailed', 'Could not delete tool'))
       )
     }
   }, [deletingTool, deleteCustomTool, refresh, t])

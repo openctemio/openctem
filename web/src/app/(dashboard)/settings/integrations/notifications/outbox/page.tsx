@@ -170,7 +170,7 @@ export default function NotificationOutboxPage() {
       toast.error(
         getErrorMessage(
           error,
-          t('notificationChannels.outbox.toast.retryFailed', 'Failed to retry entry')
+          t('notificationChannels.outbox.toast.retryFailed', 'Could not retry entry')
         )
       )
     } finally {
@@ -197,7 +197,7 @@ export default function NotificationOutboxPage() {
       toast.error(
         getErrorMessage(
           error,
-          t('notificationChannels.outbox.toast.deleteFailed', 'Failed to delete entry')
+          t('notificationChannels.outbox.toast.deleteFailed', 'Could not delete entry')
         )
       )
     } finally {

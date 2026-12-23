@@ -619,7 +619,7 @@ func (r *FindingApprovalRepository) FalsePositiveFacts(ctx context.Context, tena
 // how many requests it expired.
 func (r *FindingApprovalRepository) ExpireOverdueRequests(ctx context.Context) (int64, error) {
 	var n int64
-	err := r.db.QueryRowContext(ctx, `
+	err := r.db.WriteRow(ctx, `
 		WITH ended AS (
 			UPDATE finding_status_approvals a SET status = 'expired', version = a.version + 1
 			WHERE a.status = 'pending'
@@ -923,7 +923,7 @@ func (r *FindingApprovalRepository) ClaimUnnotifiedVEXRequests(ctx context.Conte
 	if limit <= 0 {
 		limit = 2000
 	}
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.db.WriteRows(ctx, `
 		UPDATE finding_status_approvals a SET approvers_notified_at = now()
 		WHERE a.id IN (
 			SELECT id FROM finding_status_approvals

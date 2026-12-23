@@ -128,7 +128,7 @@ export function OffboardMemberDialog({
         void reloadReport()
       } else {
         toast.error(
-          getErrorMessage(error, t('org.lifecycle.offboardFailed', 'Failed to offboard member'))
+          getErrorMessage(error, t('org.lifecycle.offboardFailed', 'Could not offboard member'))
         )
       }
     } finally {

@@ -614,6 +614,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var assistantH *handler.AssistantHandler
 	if svc.AssistantConversations != nil {
 		assistantH = handler.NewAssistantHandler(svc.AssistantConversations, log)
+		if svc.Assistant != nil {
+			assistantH.SetAnswers(svc.Assistant, mcpHandler)
+		}
 	}
 	var aiMasking *handler.AIMaskingHandler
 	if svc.AIMasking != nil {
@@ -858,7 +861,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Tool:         handler.NewToolHandler(svc.Tool, v, log),
 		ToolCategory: handler.NewToolCategoryHandler(svc.ToolCategory, v, log),
 		Capability:   handler.NewCapabilityHandler(svc.Capability, v, log),
-		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope),
+		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetIdempotencyStore(repos.IdempotencyKey),
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
@@ -2374,6 +2377,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		boot.AIConfig = func(ctx context.Context, tenantID shared.ID) (any, error) {
 			return triage.GetAIConfig(ctx, tenantID.String())
 		}
+	}
+	if h.Assistant.Answering() {
+		boot.Assistant = h.Assistant.StatusOf
 	}
 	if h.SLA != nil && svc.SLA != nil {
 		boot.SLA = h.SLA.BootstrapPart

@@ -618,8 +618,25 @@ func (h *TenantHandler) handleValidationError(w http.ResponseWriter, err error) 
 	apierror.BadRequest("Validation error").WriteJSON(w)
 }
 
+// codeInvitationsTooManyOpen refuses an invitation of an organization at its
+// limit of open invitations; the invite dialog words it with the counts.
+const codeInvitationsTooManyOpen apierror.Code = "INVITATIONS_TOO_MANY_OPEN"
+
+// writeOpenInvitationsError answers an invitation refused because too many
+// already wait for an answer: 409 with how many are open and the limit.
+func writeOpenInvitationsError(w http.ResponseWriter, err error) bool {
+	var full *tenant.OpenInvitationsError
+	if !errors.As(err, &full) {
+		return false
+	}
+	apierror.New(http.StatusConflict, codeInvitationsTooManyOpen,
+		full.Count()+". Close some on the Members page, or wait until they expire.").
+		WithDetails(map[string]int{"open": full.Open, "limit": full.Limit}).WriteJSON(w) //nolint:goconst // a detail key, not a query parameter
+	return true
+}
+
 func (h *TenantHandler) handleServiceError(w http.ResponseWriter, err error) {
-	if WriteLimitError(w, err) {
+	if WriteLimitError(w, err) || writeOpenInvitationsError(w, err) {
 		return
 	}
 	if writeStepUpError(w, err) {

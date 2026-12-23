@@ -35,9 +35,19 @@ func Timeout(timeout time.Duration) func(http.Handler) http.Handler {
 // must therefore live INSIDE the goroutine; it mirrors RecoveryWithConfig's
 // behavior (log + 500) rather than re-panicking onto the parent.
 func TimeoutWithLogger(timeout time.Duration, log *logger.Logger) func(http.Handler) http.Handler {
+	return timeoutHandler(func(*http.Request) time.Duration { return timeout }, log)
+}
+
+// TimeoutWithStreams is TimeoutWithLogger with a longer limit for the
+// streamed answers streams names (it returns 0 for every other request).
+func TimeoutWithStreams(timeout time.Duration, streams func(*http.Request) time.Duration, log *logger.Logger) func(http.Handler) http.Handler {
+	return timeoutHandler(func(r *http.Request) time.Duration { return max(timeout, streams(r)) }, log)
+}
+
+func timeoutHandler(limit func(*http.Request) time.Duration, log *logger.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), timeout)
+			ctx, cancel := context.WithTimeout(r.Context(), limit(r))
 			defer cancel()
 
 			// Create a channel to signal completion
@@ -187,6 +197,31 @@ func (tw *timeoutWriter) WriteHeader(code int) {
 	tw.commitHeaderLocked()
 	tw.written = true
 	tw.ResponseWriter.WriteHeader(code)
+}
+
+// FlushError sends what was written so far (http.ResponseController). It holds
+// the same lock as Write, so a flush never reaches a response the timeout path
+// took over.
+func (tw *timeoutWriter) FlushError() error {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.expiredLocked() {
+		return context.DeadlineExceeded
+	}
+	tw.commitHeaderLocked()
+	tw.written = true
+	return http.NewResponseController(tw.ResponseWriter).Flush()
+}
+
+// SetWriteDeadline moves the connection's write deadline
+// (http.ResponseController), for a stream longer than the server's limit.
+func (tw *timeoutWriter) SetWriteDeadline(t time.Time) error {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.expiredLocked() {
+		return context.DeadlineExceeded
+	}
+	return http.NewResponseController(tw.ResponseWriter).SetWriteDeadline(t)
 }
 
 // Hijack implements http.Hijacker interface to support WebSocket connections.
