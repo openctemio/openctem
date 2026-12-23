@@ -32,6 +32,10 @@ type ChainHop struct {
 	AssetType string `json:"asset_type"`
 	SubType   string `json:"sub_type,omitempty"`
 	Exposure  string `json:"exposure"`
+	// Required is true when every known route to the target passes through this
+	// asset, over the whole graph and not only on this path: without it the
+	// target is not reached. Never set on the target itself or a hidden step.
+	Required bool `json:"required,omitempty"`
 }
 
 // ProofPossible is the proof state of every exposure chain and attack path
@@ -124,7 +128,8 @@ func (s *SurfaceService) computeExposureChains(ctx context.Context, tenantID sha
 // starts from all public entry points at once, so each asset is visited once
 // (O(nodes + edges)) and every asset that carries a KEV or critical finding
 // gets the shortest path from its nearest entry point, following attack-path
-// relationship types. The chains are ranked by urgency.
+// relationship types, with the steps every route needs marked. The chains are
+// ranked by urgency.
 func buildExposureChains(
 	nodes []asset.AssetNode,
 	edges []asset.RelationshipEdge,
@@ -181,8 +186,10 @@ func buildExposureChains(
 
 	chains := make([]ExposureChain, 0, len(best))
 	entries := map[string]struct{}{}
+	required := dominators(entryPoints, adj)
 	for _, ch := range best {
 		entries[ch.EntryPointID] = struct{}{}
+		markRequired(ch, required)
 		ch.Score = chainScore(ch)
 		chains = append(chains, *ch)
 	}
