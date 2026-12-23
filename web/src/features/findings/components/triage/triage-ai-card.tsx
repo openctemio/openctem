@@ -12,6 +12,7 @@ import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTriageResult } from '@/features/ai-triage/api'
+import { notFiledMessage } from '@/features/ai-triage/lib/messages'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
 import { toDisplayText } from '@/lib/untrusted-text'
 
@@ -71,6 +72,9 @@ export function TriageAiCard({
               'Suggests: likely real. Confirm if you agree.'
             )}
       </p>
+      {data.notFiled && (
+        <p className="text-sm text-muted-foreground">{notFiledMessage(t, data.notFiled)}</p>
+      )}
       {suggestsFp && (
         <div className="flex flex-wrap items-center gap-2">
           <Button

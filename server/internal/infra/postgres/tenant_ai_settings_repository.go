@@ -224,24 +224,29 @@ func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID s
 
 var _ tenant.AIRealDataRepository = (*TenantAISettingsRepository)(nil)
 
-// AllowRealData writes the permission of the organization's own connection. The
-// update holds only while that connection is in use with exactly the provider
-// and address the permission names, so a change made after the person
+// AllowRealData writes the permission of the connection in use. The update
+// holds only while the organization uses exactly the provider and address the
+// permission names (its own), or the platform's model (for the mark it names,
+// which counts only while it is in force), so a change made after the person
 // confirmed is never covered by it. The choice about secret values is taken
 // from the row at the moment of the write, so one that was just turned off is
 // not brought back.
 func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID shared.ID, g tenant.AIRealDataGrant) error {
+	id := tenant.AIConnectionOwn
+	if g.Mark != "" {
+		id = tenant.AIConnectionPlatform
+	}
 	g.Secrets = false
 	raw, err := json.Marshal(g)
 	if err != nil {
 		return fmt.Errorf("encode AI real data permission: %w", err)
 	}
 	const q = `
-		UPDATE tenant_ai_settings SET masking = masking || jsonb_build_object('connections', jsonb_build_object('own',
-			$2::jsonb || CASE WHEN masking#>>'{connections,own,provider}' = $3 AND masking#>>'{connections,own,base_url}' = $4
-				AND masking#>'{connections,own,secrets}' = 'true'::jsonb THEN '{"secrets":true}'::jsonb ELSE '{}'::jsonb END))
-		 WHERE tenant_id = $1 AND source = 'own' AND provider = $3 AND base_url = $4`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), raw, string(g.Provider), g.BaseURL)
+		UPDATE tenant_ai_settings SET masking = masking || jsonb_build_object('connections', jsonb_build_object($2::text,
+			$3::jsonb || CASE WHEN masking#>ARRAY['connections', $2::text] @> ($3::jsonb - 'updated_at' - 'updated_by' || '{"secrets":true}'::jsonb)
+				THEN '{"secrets":true}'::jsonb ELSE '{}'::jsonb END))
+		 WHERE tenant_id = $1 AND source = $2::text AND ($2::text = 'platform' OR (provider = $4 AND base_url = $5))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(id), raw, string(g.Provider), g.BaseURL)
 	if err != nil {
 		return fmt.Errorf("save AI real data permission: %w", err)
 	}
@@ -252,14 +257,17 @@ func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID
 }
 
 // SetRealSecrets changes the choice about secret values inside a permission
-// that is stored for exactly this provider and address, and nothing else.
-// Turning it on also needs that connection to be in use.
+// that is stored for exactly this connection, and nothing else. Turning it on
+// also needs that connection to be in use.
 func (r *TenantAISettingsRepository) SetRealSecrets(ctx context.Context, tenantID shared.ID, c tenant.AIConnection, on bool) (bool, error) {
 	const q = `
-		UPDATE tenant_ai_settings SET masking = jsonb_set(masking, '{connections,own,secrets}', to_jsonb($4::boolean))
-		 WHERE tenant_id = $1 AND masking#>>'{connections,own,provider}' = $2 AND masking#>>'{connections,own,base_url}' = $3
-		   AND (NOT $4::boolean OR (source = 'own' AND provider = $2 AND base_url = $3))`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.Provider), c.BaseURL, on)
+		UPDATE tenant_ai_settings SET masking = jsonb_set(masking, ARRAY['connections', $2::text, 'secrets'], to_jsonb($6::boolean))
+		 WHERE tenant_id = $1 AND masking#>ARRAY['connections', $2::text] IS NOT NULL
+		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'provider'], '') = $3
+		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'base_url'], '') = $4
+		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'mark'], '') = $5
+		   AND (NOT $6::boolean OR (source = $2::text AND ($2::text = 'platform' OR (provider = $3 AND base_url = $4))))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.ID), string(c.Provider), c.BaseURL, c.Mark, on)
 	if err != nil {
 		return false, fmt.Errorf("save AI real data permission: %w", err)
 	}

@@ -25,6 +25,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -35,6 +36,24 @@ type ScanApprovalHandler struct {
 	// actors names the requester, the decider and the approvers (current
 	// members of the tenant only). Nil leaves them unnamed.
 	actors MemberNamer
+	labels vialabel.Reader
+}
+
+// SetViaLabels wires the labels of requests AI agents and API keys made.
+func (h *ScanApprovalHandler) SetViaLabels(r vialabel.Reader) { h.labels = r }
+
+// labelOf reads the label of one request. A decision reads it before it
+// changes anything, so an unreadable label refuses the decision instead of
+// hiding that it was made.
+func (h *ScanApprovalHandler) labelOf(w http.ResponseWriter, r *http.Request, id shared.ID) (*ViaResponse, bool) {
+	page := []*ScanApprovalRequestResponse{{ID: id.String()}}
+	ok := h.attachVias(w, r, page)
+	return page[0].Via, ok
+}
+
+func (h *ScanApprovalHandler) attachVias(w http.ResponseWriter, r *http.Request, page []*ScanApprovalRequestResponse) bool {
+	return attachVias(w, r, h.logger, h.labels, middleware.GetTenantID(r.Context()), vialabel.RecordScanApprovalRequest, page,
+		func(q **ScanApprovalRequestResponse) (string, **ViaResponse) { return (*q).ID, &(*q).Via })
 }
 
 // SetActorNamer wires the names of the people on an approval request.
@@ -86,6 +105,8 @@ type ScanApprovalRequestResponse struct {
 	DecisionNote  string                 `json:"decision_note,omitempty"`
 	RemindedAt    *time.Time             `json:"reminded_at,omitempty"`
 	Emergency     bool                   `json:"emergency"`
+	// Via names the AI agent or API key that asked; absent for a person.
+	Via *ViaResponse `json:"via,omitempty"`
 	// Viewer: what the caller may do with the request.
 	CanApprove            bool `json:"can_approve"`
 	SelfApprovalAvailable bool `json:"self_approval_available"`
@@ -259,7 +280,11 @@ func (h *ScanApprovalHandler) ScanStatus(w http.ResponseWriter, r *http.Request)
 		resp.Changes = []scangov.Change{}
 	}
 	if st.Current != nil {
-		resp.Current = h.requestResponse(r, st.Current)
+		via, ok := h.labelOf(w, r, st.Current.ID)
+		if !ok {
+			return
+		}
+		resp.Current = h.requestResponse(r, st.Current, via)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -293,7 +318,7 @@ func (h *ScanApprovalHandler) Submit(w http.ResponseWriter, r *http.Request) {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, h.requestResponse(r, q))
+	writeJSON(w, http.StatusCreated, h.requestResponse(r, q, ownVia(r)))
 }
 
 // Emergency handles POST /api/v1/scans/{id}/emergency-run.
@@ -327,7 +352,7 @@ func (h *ScanApprovalHandler) Emergency(w http.ResponseWriter, r *http.Request) 
 		// The window is open; the run itself was refused by another gate.
 		h.logger.Warn("emergency run refused by a gate", "error", logger.SanitizeError(err))
 	}
-	writeJSON(w, http.StatusCreated, h.requestResponse(r, q))
+	writeJSON(w, http.StatusCreated, h.requestResponse(r, q, ownVia(r)))
 }
 
 // List handles GET /api/v1/scan-approvals.
@@ -337,6 +362,7 @@ func (h *ScanApprovalHandler) Emergency(w http.ResponseWriter, r *http.Request) 
 // @Produce      json
 // @Param        status    query  string  false  "Statuses"
 // @Param        scan_id   query  string  false  "Scan ID"
+// @Param        via       query  string  false  "any: requests of any AI agent; a label id: requests of that AI agent or API key"
 // @Param        page      query  int     false  "Page (1-based)"
 // @Param        per_page  query  int     false  "Page size (max 100)"
 // @Success      200  {object}  map[string]any
@@ -358,6 +384,10 @@ func (h *ScanApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 	if id, err := shared.IDFromString(q.Get("scan_id")); err == nil {
 		f.ScanID = &id
 	}
+	var ok bool
+	if f.Via, ok = viaFilter(w, r); !ok {
+		return
+	}
 	pg, ok := listPage(w, r, 50)
 	if !ok {
 		return
@@ -372,6 +402,9 @@ func (h *ScanApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 	out := make([]*ScanApprovalRequestResponse, 0, len(items))
 	for _, it := range items {
 		out = append(out, h.buildRequestResponse(r, it))
+	}
+	if !h.attachVias(w, r, out) {
+		return
 	}
 	h.nameRequests(r, out...)
 	writeJSON(w, http.StatusOK, map[string]any{"data": out, "total": total, "page": page, "per_page": per})
@@ -391,12 +424,16 @@ func (h *ScanApprovalHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := h.svc.Get(r.Context(), tid, id)
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // Approve handles POST /api/v1/scan-approvals/{id}/approve.
@@ -444,12 +481,16 @@ func (h *ScanApprovalHandler) decide(w http.ResponseWriter, r *http.Request,
 	if !decodeGovernanceBody(w, r, &req) {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := fn(r.Context(), tid, id, req.Note, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // SelfApprove handles POST /api/v1/scan-approvals/{id}/self-approve.
@@ -473,12 +514,16 @@ func (h *ScanApprovalHandler) SelfApprove(w http.ResponseWriter, r *http.Request
 	if !decodeGovernanceBody(w, r, &req) {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := h.svc.SelfApprove(r.Context(), tid, id, req.Reason, req.TOTPCode, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // Remind handles POST /api/v1/scan-approvals/{id}/remind.
@@ -496,12 +541,16 @@ func (h *ScanApprovalHandler) Remind(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, _, err := h.svc.Remind(r.Context(), tid, id, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 // Cancel handles POST /api/v1/scan-approvals/{id}/cancel.
@@ -518,12 +567,16 @@ func (h *ScanApprovalHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	via, ok := h.labelOf(w, r, id)
+	if !ok {
+		return
+	}
 	q, err := h.svc.Cancel(r.Context(), tid, id, h.actor(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, h.requestResponse(r, q))
+	writeJSON(w, http.StatusOK, h.requestResponse(r, q, via))
 }
 
 func userActor(id string) *ActorRef {
@@ -557,8 +610,9 @@ func redactChangeValue(v any) any {
 }
 
 // requestResponse is one request as answered, with its people named.
-func (h *ScanApprovalHandler) requestResponse(r *http.Request, q *scangov.Request) *ScanApprovalRequestResponse {
+func (h *ScanApprovalHandler) requestResponse(r *http.Request, q *scangov.Request, via *ViaResponse) *ScanApprovalRequestResponse {
 	out := h.buildRequestResponse(r, q)
+	out.Via = via
 	h.nameRequests(r, out)
 	return out
 }

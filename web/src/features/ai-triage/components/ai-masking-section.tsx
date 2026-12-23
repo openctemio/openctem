@@ -162,10 +162,15 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
         </CardTitle>
         <CardDescription>
           {real
-            ? t(
-                'settings.ai.masking.descriptionReal',
-                'Your own model gets real data; every other AI model gets placeholders.'
-              )
+            ? data.connection?.id === 'platform'
+              ? t(
+                  'settings.ai.masking.descriptionRealPlatform',
+                  "The platform's model gets real data; every other AI model gets placeholders."
+                )
+              : t(
+                  'settings.ai.masking.descriptionReal',
+                  'Your own model gets real data; every other AI model gets placeholders.'
+                )
             : t(
                 'settings.ai.masking.description',
                 'Before finding data reaches an AI model, these values are replaced by placeholders. The platform keeps the real values and puts them back in the answer.'

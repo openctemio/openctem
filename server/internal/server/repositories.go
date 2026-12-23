@@ -62,6 +62,7 @@ type Repositories struct {
 	SeverityRequest  *postgres.SeverityRequestRepository
 	AssetRiskRequest *postgres.AssetRiskRequestRepository
 	FindingActivity  *postgres.FindingActivityRepository
+	ViaLabel         *postgres.ViaLabelRepository
 	AITriage         *postgres.AITriageRepository              // AI-powered vulnerability triage
 	AITriageBudget   *postgres.AITriageBudgetRepository        // Per-tenant LLM token budget (RFC-008)
 	TenantAISettings *postgres.TenantAISettingsRepository      // Organizations' AI settings (consent, source, own provider)
@@ -125,6 +126,7 @@ type Repositories struct {
 	ImportMapping             *postgres.ImportMappingRepository
 	TicketCreatePolicy        *postgres.TicketCreatePolicyRepository
 	TicketingSyncSettings     *postgres.TicketingSyncSettingsRepository
+	ConnectionStatus          *postgres.ConnectionStatusRepository
 	JiraChanges               *postgres.JiraChangeRepository
 	TicketRoute               *postgres.TicketRouteRepository
 	FindingRemediationKey     *postgres.FindingRemediationKeyRepository
@@ -482,6 +484,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		SeverityRequest:  postgres.NewSeverityRequestRepository(db),
 		AssetRiskRequest: postgres.NewAssetRiskRequestRepository(db),
 		FindingActivity:  postgres.NewFindingActivityRepository(db),
+		ViaLabel:         postgres.NewViaLabelRepository(db),
 		AITriage:         postgres.NewAITriageRepository(db),       // AI-powered vulnerability triage
 		AITriageBudget:   postgres.NewAITriageBudgetRepository(db), // RFC-008 monthly LLM token budget
 		TenantAISettings: postgres.NewTenantAISettingsRepository(db),
@@ -546,6 +549,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		ImportMapping:             postgres.NewImportMappingRepository(db),
 		TicketCreatePolicy:        postgres.NewTicketCreatePolicyRepository(db),
 		TicketingSyncSettings:     postgres.NewTicketingSyncSettingsRepository(db),
+		ConnectionStatus:          postgres.NewConnectionStatusRepository(db),
 		JiraChanges:               postgres.NewJiraChangeRepository(db),
 		TicketRoute:               postgres.NewTicketRouteRepository(db),
 		FindingRemediationKey:     postgres.NewFindingRemediationKeyRepository(db),

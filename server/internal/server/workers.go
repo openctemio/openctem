@@ -1212,6 +1212,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.ThreatResponse, 10*time.Minute, log.With("controller", "threat-alert-responses"),
 		))
 	}
+	// Ticketing connections whose service did not answer their last test.
+	if svc != nil && svc.Integration != nil {
+		w.ControllerManager.Register(controller.NewTicketingConnectionRetryController(svc.Integration))
+	}
 	// Task issues: push each task's state to its tracker issue (move and a
 	// progress comment) when it changed since the last push.
 	if svc != nil && svc.JiraSync != nil && repos.TicketLink != nil {

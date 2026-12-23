@@ -68,7 +68,8 @@ var findingExportExcluded = map[string]string{
 }
 
 // Exported under another name (FindingResponse -> FindingExportRow).
-var findingExportRenamed = map[string]string{"asset_name": "asset", "asset_type": "asset"}
+var findingExportRenamed = map[string]string{"asset_name": "asset", "asset_type": "asset",
+	"via": "the timeline's labels, read per batch"}
 
 func jsonNames(t reflect.Type) []string {
 	out := make([]string, 0, t.NumField())

@@ -89,6 +89,9 @@ type IntegrationService struct {
 	// leave "pending", and the per-tenant client resolver only uses connected
 	// integrations — so it would be stored but never used.
 	ticketingTester TicketingConnectionTester
+
+	// connRetries tests a ticketing connection again when it did not answer.
+	connRetries ConnectionRetryStore
 	// issueTypeChecker verifies the issue types chosen for a ticketing
 	// integration against the tracker before they are saved.
 	issueTypeChecker TicketingIssueTypeChecker
@@ -176,7 +179,7 @@ func (s *IntegrationService) SetNotificationExtensionRepository(repo integration
 // The integration passed in is always one the caller loaded tenant-scoped, and
 // the tester builds its client from that integration's own credentials only.
 type TicketingConnectionTester interface {
-	TestTicketingConnection(ctx context.Context, intg *integrationdom.Integration) error
+	TestTicketingConnection(ctx context.Context, intg *integrationdom.Integration) (jira.ConnectionTestResult, error)
 }
 
 // TicketingIssueTypeChecker checks the issue types chosen in a ticketing
@@ -646,7 +649,7 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	if err := requireCredentialsForHostChange(intg, input.BaseURL, input.Credentials); err != nil {
 		return nil, err
 	}
-	configBefore := intg.Config()
+	configBefore, addressBefore := intg.Config(), intg.BaseURL()
 	var destBefore *destination
 	if intg.Category() == integrationdom.CategoryTicketing {
 		d := ticketingDestination(intg)
@@ -741,6 +744,18 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		}
 	}
 
+	// What the last test proved is about the old login. This is saved before
+	// the new test, so a test that never ends leaves no old proof.
+	if intg.Category() == integrationdom.CategoryTicketing &&
+		(input.Credentials != nil || intg.BaseURL() != addressBefore || accountOf(intg.Config()) != accountOf(configBefore)) {
+		intg.EndProof()
+		if s.connRetries != nil && intg.Status() != integrationdom.StatusDisabled {
+			// If the process stops during the test below, the retry job ends it.
+			next := time.Now().Add(connectionRetryClaim)
+			intg.SetNextSyncAt(&next)
+		}
+	}
+
 	// Chosen issue types are checked against the tracker as they will be
 	// saved (new site and credentials included).
 	if err := s.checkIssueTypes(ctx, intg, configBefore); err != nil {
@@ -772,7 +787,23 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 
 	s.logger.Info("integration updated", "id", intg.ID().String())
 
+	// A ticketing connection whose address, credentials or settings changed is
+	// tested again now, so its status is the true one, not the one the old
+	// settings earned. A connection turned off stays off.
+	if intg.Category() == integrationdom.CategoryTicketing && s.ticketingTester != nil &&
+		intg.Provider().HasClient() && intg.Status() != integrationdom.StatusDisabled &&
+		(input.BaseURL != nil || input.Credentials != nil || input.Config != nil) {
+		return s.testTicketingIntegration(ctx, intg)
+	}
+
 	return integrationdom.NewIntegrationWithSCM(intg, scmExt), nil
+}
+
+// accountOf is the account a connection stored outside its credentials logs
+// in with ("" when the credentials name it).
+func accountOf(config map[string]any) string {
+	email, _ := config["email"].(string)
+	return strings.TrimSpace(email)
 }
 
 // DeleteIntegration deletes an integration.
@@ -1949,15 +1980,31 @@ func (s *IntegrationService) recordFailure(intg *integrationdom.Integration, err
 // testTicketingIntegration checks a ticketing integration's credentials and
 // records the outcome as connected or error, with the reason.
 func (s *IntegrationService) testTicketingIntegration(ctx context.Context, intg *integrationdom.Integration) (*integrationdom.IntegrationWithSCM, error) {
-	if err := s.ticketingTester.TestTicketingConnection(ctx, intg); err != nil {
-		s.recordFailure(intg, err)
-	} else {
-		intg.SetConnected()
-	}
+	s.recordTicketingTest(ctx, intg, 0, time.Now())
+	setConnectionRetries(intg, 0)
 	if err := s.repo.Update(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
 	}
 	return integrationdom.NewIntegrationWithSCM(intg, nil), nil
+}
+
+// recordTicketingTest tests the connection and sets the outcome on it.
+// retries is how often it was tested again without an answer.
+func (s *IntegrationService) recordTicketingTest(ctx context.Context, intg *integrationdom.Integration, retries int, now time.Time) {
+	res, err := s.ticketingTester.TestTicketingConnection(ctx, intg)
+	intg.SetNextSyncAt(nil)
+	switch {
+	case err != nil:
+		if !s.recordNoAnswer(intg, err, retries, now) {
+			s.recordFailure(intg, err)
+		}
+	case len(res.MissingRights) > 0:
+		intg.SetConnectedWithWarning(integrationdom.StatusCodeMissingRights, strings.Join(res.MissingRights, ","))
+	case res.RightsNotChecked:
+		intg.SetConnectedWithWarning(integrationdom.StatusCodeRightsNotChecked, "")
+	default:
+		intg.SetConnected()
+	}
 }
 
 // SyncIntegration triggers a sync for an integration (updates stats, repo count, etc.)
