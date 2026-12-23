@@ -110,7 +110,7 @@ A test tells some cases apart that are one code for a run. The sentence is ours;
 | No connection in time | `no_connection_in_time` | Check the address, the port and the firewall between. |
 | Not reached otherwise | `unreachable` | Check the base URL and the network. |
 | Outbound proxy away or refusing | `proxy` | Check the proxy and its rules. |
-| Certificate not trusted, expired or for another name | `certificate` | In the console, paste the authority's certificate; for an organization, a certificate of a public authority. |
+| Certificate not trusted, expired or for another name | `certificate` | Paste the authority's certificate under Advanced. |
 | Asked, no answer in time | `timeout` | Try again, check that the model runs. |
 | Too many requests | `rate_limited` | Try again in a moment. |
 | Provider says it is away | `not_working` | Try again in a moment. |
