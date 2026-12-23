@@ -1227,7 +1227,7 @@ func TestSSOService_CreateProvider_OwnerRoleRejected(t *testing.T) {
 }
 
 func TestSSOService_CreateProvider_ValidDefaultRoles(t *testing.T) {
-	validRoles := []string{"member", "viewer", ""}
+	validRoles := []string{"member", "fixer", "viewer", ""}
 	for _, role := range validRoles {
 		t.Run("role_"+role, func(t *testing.T) {
 			ipRepo := newSSOmockIPRepo()
@@ -1252,7 +1252,7 @@ func TestSSOService_CreateProvider_ValidDefaultRoles(t *testing.T) {
 }
 
 func TestSSOService_CreateProvider_InvalidDefaultRole(t *testing.T) {
-	invalidRoles := []string{"owner", "superadmin", "root", "god"}
+	invalidRoles := []string{"owner", "fix_lead", "superadmin", "root", "god"}
 	for _, role := range invalidRoles {
 		t.Run("role_"+role, func(t *testing.T) {
 			svc := newTestSSOService(newSSOmockIPRepo(), newSSOmockTenantRepo(), newSSOmockUserRepo(), newSSOmockSessionRepo(), newSSOmockRefreshTokenRepo(), newSSOmockEncryptor())

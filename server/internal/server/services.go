@@ -570,16 +570,29 @@ func (a workflowJiraTicketAdapter) SyncFindingStatus(ctx context.Context, tenant
 }
 
 // workflowGitHubTicketAdapter adapts *ticketing.GitHubTicketService to the
-// workflow ticket action's GitHubTicketService.
+// workflow ticket action's GitHubTicketService. With a create policy, the
+// GitHub integration's policy and daily cap hold findings back as on Jira.
 type workflowGitHubTicketAdapter struct {
-	svc *ticketing.GitHubTicketService
+	svc    *ticketing.GitHubTicketService
+	policy *jira.PolicyGate
 }
 
 func (a workflowGitHubTicketAdapter) CreateTicketFromFinding(ctx context.Context, tenantID, findingID, owner, repo string) (automation.TicketRef, error) {
-	info, err := a.svc.CreateTicketFromFinding(ctx, ticketing.GitHubTicketInput{
+	in := ticketing.GitHubTicketInput{
 		TenantID: tenantID, FindingID: findingID, Owner: owner, Repo: repo,
 		Route: ticketing.RouteAutomation,
-	})
+	}
+	if a.policy != nil {
+		info, held, err := a.policy.AutoCreateGitHub(ctx, a.svc, in)
+		if err != nil {
+			return automation.TicketRef{}, err
+		}
+		if held != nil {
+			return automation.TicketRef{Held: true, HeldReason: held.Reason}, nil
+		}
+		return automation.TicketRef{Key: info.TicketKey, URL: info.TicketURL}, nil
+	}
+	info, err := a.svc.CreateTicketFromFinding(ctx, in)
 	if err != nil {
 		return automation.TicketRef{}, err
 	}
@@ -1014,7 +1027,8 @@ type Services struct {
 	// TicketPolicy is the per-integration ticket create policy in front of
 	// the automatic and manual finding → issue paths (nil without its
 	// repository).
-	TicketPolicy *jira.PolicyGate
+	TicketPolicy  *jira.PolicyGate
+	TicketOptions *jira.OptionsService
 	// TicketRoutes is the organization's ticket route table (nil without
 	// its repository).
 	TicketRoutes *jira.RouteService
@@ -2369,6 +2383,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Task issues: a person creates a task's issue (a change of the task, in
 	// their data scope); the platform keeps its status in step.
 	s.JiraSync.SetTaskSources(s.RemediationTask, taskIssueReader{repo: repos.RemediationTask})
+	// A move, split, merge or detach comments on the issues of the tasks it
+	// touched (counts and task titles only, in the background).
+	if s.RemediationTask != nil {
+		s.RemediationTask.SetMoveNotifier(jira.NewTaskMoveCommenter(s.JiraSync))
+	}
 	// One outbound gate for every tracker path (Jira and GitHub).
 	ticketEgress := ticketing.NewEgressGate(trackerTLPLimit{tenants: s.Tenant}, repos.PentestCampaign)
 	s.JiraSync.SetEgressGate(ticketEgress)
@@ -2402,6 +2421,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// whether that destination has a published profile.
 		jiraResolver.SetProfileCoverage(s.TicketMapping.HasPublishedProfile)
 	}
+	// The options of a finding's ticket use the same destination, policy and
+	// mappings as its create.
+	var ticketMappings jira.TicketMappings
+	if s.TicketMapping != nil {
+		ticketMappings = s.TicketMapping
+	}
+	s.TicketOptions = jira.NewOptionsService(s.JiraSync, repos.Integration, s.TicketPolicy, ticketMappings)
 	// Create refusals naming fields are shown per kind on the ticketing page.
 	s.JiraSync.SetIssueTypeHealth(infrajira.IssueTypeHealthStore{Repo: repos.Integration})
 	// Wire campaign→Jira-epic: the campaign service owns idempotency + link
@@ -2438,6 +2464,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Without it a Jira integration never leaves "pending", and jiraResolver
 	// only uses connected integrations — ticket creation would stay inert.
 	s.Integration.SetTicketingConnectionTester(jiraResolver)
+	// Changes of linked tickets: webhook messages and reading share one
+	// store; a new webhook secret turns the connection's switch on.
+	if repos.JiraChanges != nil && repos.TicketingSyncSettings != nil {
+		s.JiraSync.SetChangeStore(repos.JiraChanges)
+		s.Integration.SetJiraWebhookSwitch(repos.TicketingSyncSettings)
+	}
 	// Issue types chosen for a ticketing integration are checked against
 	// Jira before they are saved.
 	s.Integration.SetTicketingIssueTypeChecker(jiraResolver)
@@ -3380,7 +3412,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	var wfGitHub automation.GitHubTicketService
 	if s.GitHubTicket != nil {
-		wfGitHub = workflowGitHubTicketAdapter{svc: s.GitHubTicket}
+		wfGitHub = workflowGitHubTicketAdapter{svc: s.GitHubTicket, policy: s.TicketPolicy}
 	}
 	automation.RegisterAllActionHandlersWithAI(
 		workflowExecutor,
@@ -4207,6 +4239,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if redisClient != nil {
 		s.SAML.SetReplayStore(redisClient)
 		s.SAML.SetTestStore(samlTestRedisStore{c: redisClient})
+		s.SSO.SetTestStore(samlTestRedisStore{c: redisClient})
 	} else {
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}

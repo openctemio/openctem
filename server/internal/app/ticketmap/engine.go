@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	ticketmapdom "github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // The ticket paths use published profiles through these methods (they
@@ -17,7 +18,10 @@ import (
 // tenant, the status-change hook), so they read the object without a second
 // scope check; the tenant comes from the caller, never from the profile.
 
-var _ appjira.ProfileSource = (*Service)(nil)
+var (
+	_ appjira.ProfileSource  = (*Service)(nil)
+	_ appjira.TicketMappings = (*Service)(nil)
+)
 
 // published returns the published profile of a destination, or nil. The
 // issue type is matched by id (preferred) or by name. A caller that cannot
@@ -97,6 +101,108 @@ func (s *Service) RenderFindingCreate(ctx context.Context, tenantID, integration
 		out.Dropped = append(out.Dropped, d.FieldID)
 	}
 	return out, nil
+}
+
+// FindingTypes lists the issue types of an integration that have a published
+// finding mapping. One that only logs is left out: its creates send the
+// built-in ticket.
+func (s *Service) FindingTypes(ctx context.Context, tenantID, integrationID shared.ID) ([]appjira.MappedType, error) {
+	var out []appjira.MappedType
+	filter := ticketmapdom.ProfileFilter{IntegrationID: &integrationID, ObjectKind: ticketmapdom.ObjectFinding}
+	for page := 1; ; page++ {
+		res, err := s.repo.ListProfiles(ctx, tenantID, filter, pagination.New(page, 100))
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range res.Data {
+			if p.PublishedVersion > 0 && !p.DryRun {
+				out = append(out, appjira.MappedType{ProjectKey: p.ProjectKey, ID: p.IssueTypeID, Name: p.IssueType})
+			}
+		}
+		if len(res.Data) == 0 || int64(page*100) >= res.Total {
+			return out, nil
+		}
+	}
+}
+
+// PreviewFinding shows what RenderFindingCreate would send, with field names
+// and readable values: the same data level and secret removal, without the
+// tracker's markup. (nil, nil) when the create sends the built-in ticket.
+func (s *Service) PreviewFinding(ctx context.Context, tenantID, integrationID shared.ID, projectKey, issueType string, findingID shared.ID) (*appjira.TicketPreview, error) {
+	p, v, err := s.published(ctx, tenantID, integrationID, ticketmapdom.ObjectFinding, projectKey, issueType)
+	if err != nil || p == nil || p.DryRun {
+		return nil, err
+	}
+	values, _, err := s.findingValues(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, err
+	}
+	opt := renderOptions(true)
+	opt.EncodeBlock, opt.EncodeInline = safetext.SingleLine, safetext.SingleLine
+	r := ticketmapdom.RenderOutbound(p.ObjectKind, v.Spec, values, v.Snapshot, opt)
+	field := func(id string) ticketmapdom.FieldMeta {
+		if v.Snapshot != nil {
+			if f, ok := v.Snapshot.Field(id); ok {
+				return f
+			}
+		}
+		return ticketmapdom.FieldMeta{ID: id, Name: id}
+	}
+	out := &appjira.TicketPreview{Level: string(v.Spec.Minimization), Fields: []appjira.TicketField{}}
+	seen := map[string]bool{}
+	for _, row := range v.Spec.Fields {
+		id := row.Target.FieldID
+		value, ok := r.Fields[id]
+		if !ok || seen[id] {
+			continue
+		}
+		seen[id] = true
+		f := field(id)
+		out.Fields = append(out.Fields, appjira.TicketField{Name: f.Name, Value: appjira.PreviewText(shownValue(value, f))})
+	}
+	for _, d := range r.Dropped {
+		if !seen[d.FieldID] {
+			seen[d.FieldID] = true
+			out.LeftOut = append(out.LeftOut, field(d.FieldID).Name)
+		}
+	}
+	return out, nil
+}
+
+// shownValue is a field's payload in words: an option by its name.
+func shownValue(v any, f ticketmapdom.FieldMeta) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []string:
+		return strings.Join(t, ", ")
+	case map[string]string:
+		for _, a := range f.AllowedValues {
+			if t["id"] != "" && a.ID == t["id"] {
+				return a.Name
+			}
+		}
+		for _, k := range []string{"name", "value", "displayName"} {
+			if t[k] != "" {
+				return t[k]
+			}
+		}
+		return ""
+	case []map[string]string:
+		parts := make([]string, 0, len(t))
+		for _, m := range t {
+			parts = append(parts, shownValue(m, f))
+		}
+		return strings.Join(parts, ", ")
+	case []any:
+		parts := make([]string, 0, len(t))
+		for _, e := range t {
+			parts = append(parts, shownValue(e, f))
+		}
+		return strings.Join(parts, ", ")
+	default:
+		return fmt.Sprint(v)
+	}
 }
 
 // FindingStatusTarget returns where the published finding profile of a

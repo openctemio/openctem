@@ -129,13 +129,17 @@ const (
 // TaskMoveEvent is one stored move of findings out of a task (into another
 // task, a new split task, a merge target, or out of any task).
 type TaskMoveEvent struct {
-	TenantID       shared.ID
-	Kind           MoveKind
-	FromTaskID     shared.ID
-	FromTitle      string
-	ToTaskID       *shared.ID
-	ToTitle        string
-	Findings       int
+	TenantID   shared.ID
+	Kind       MoveKind
+	FromTaskID shared.ID
+	FromTitle  string
+	ToTaskID   *shared.ID
+	ToTitle    string
+	Findings   int
+	// LeftIDs are the findings the action took out of the source. A detached
+	// finding is in neither task afterwards, so the outbound gate of the
+	// comments needs its id. Empty on a merge: its findings are in the target.
+	LeftIDs        []shared.ID
 	SourceArchived bool
 	ActorID        *shared.ID
 }

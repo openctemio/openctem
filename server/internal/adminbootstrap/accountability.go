@@ -80,6 +80,13 @@ func writeAudit(ctx context.Context, tx *sql.Tx, actor Actor, c adminChange) err
 		meta["status_before"] = statusLabel(c.Before.Active)
 		if c.Before.ID != c.ID {
 			meta["replaced_admin_id"] = c.Before.ID
+			meta["sign_in_account"] = "reset"
+			switch {
+			case c.Temp == "":
+				meta["sign_in_account"] = "unchanged"
+			case !c.Before.Linked:
+				meta["sign_in_account"] = "new"
+			}
 		}
 	}
 	severity := "high"
@@ -191,8 +198,12 @@ func changeSummary(c adminChange) string {
 	after := c.Spec.Role + ", " + statusLabel(c.ActiveAfter)
 	switch c.Action {
 	case AuditActionAdminReplaced:
-		return fmt.Sprintf("replaced %s %s (%s, %s -> %s; new password, authenticator removed)",
-			kind, c.Spec.Email, c.Before.Role, statusLabel(c.Before.Active), after)
+		reset := "new password, authenticator removed"
+		if c.Temp == "" {
+			reset = "console second factor removed; the person's own account is unchanged"
+		}
+		return fmt.Sprintf("replaced %s %s (%s, %s -> %s; %s)",
+			kind, c.Spec.Email, c.Before.Role, statusLabel(c.Before.Active), after, reset)
 	case AuditActionAdminRelinked:
 		return fmt.Sprintf("linked %s %s to a new sign-in account (%s, %s -> %s)",
 			kind, c.Spec.Email, c.Before.Role, statusLabel(c.Before.Active), after)

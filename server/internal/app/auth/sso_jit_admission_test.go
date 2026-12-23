@@ -69,12 +69,14 @@ func TestJIT_NilTenantOrProviderRefused(t *testing.T) {
 
 func TestJITMembershipRole_LeastPrivilegeDefault(t *testing.T) {
 	cases := map[string]tenantdom.Role{
-		"":        tenantdom.RoleViewer,
-		"viewer":  tenantdom.RoleViewer,
-		"member":  tenantdom.RoleMember,
-		"Admin":   tenantdom.RoleViewer, // never granted by SSO (B18)
-		"owner":   tenantdom.RoleViewer, // never granted by SSO
-		"garbage": tenantdom.RoleViewer,
+		"":         tenantdom.RoleViewer,
+		"viewer":   tenantdom.RoleViewer,
+		"member":   tenantdom.RoleMember,
+		"Fixer":    tenantdom.RoleFixer,
+		"fix_lead": tenantdom.RoleViewer, // assigns work to others: given by a person
+		"Admin":    tenantdom.RoleViewer, // never granted by SSO (B18)
+		"owner":    tenantdom.RoleViewer, // never granted by SSO
+		"garbage":  tenantdom.RoleViewer,
 	}
 	for in, want := range cases {
 		if got := jitMembershipRole(in); got != want {

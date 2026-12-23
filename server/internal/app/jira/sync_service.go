@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -72,6 +73,11 @@ func ticketDescription(f *vulnerability.Finding) string {
 // bidi characters, folded to one line and capped.
 func ticketSummary(f *vulnerability.Finding, assetName string) string {
 	return safetext.SingleLine(safetext.RedactSecrets(fmt.Sprintf("[%s] %s", f.Severity(), ticketing.OutboundDisplayTitle(f, assetName))), safetext.MaxTitleRunes)
+}
+
+// findingLabels are the labels of a built-in ticket.
+func findingLabels(f *vulnerability.Finding) []string {
+	return []string{"openctem", "security", string(f.Severity())}
 }
 
 // withMobilizationBrief appends the CTEM Mobilization brief (definition of done
@@ -230,6 +236,10 @@ type SyncService struct {
 	// history copies tracker comments and status changes into finding
 	// timelines (tracker_history.go; nil → off).
 	history TrackerHistoryStore
+	// changes makes webhook messages and reading share one path (changes.go).
+	changes ChangeStore
+	// nowFn is time.Now (tests).
+	nowFn func() time.Time
 
 	// taskAccess and taskReader serve task issues; webBase links back.
 	taskAccess TaskAccess
@@ -634,8 +644,9 @@ type CreateTicketInput struct {
 	// routesApplied: the organization's saved route table was consulted
 	// (the integration's own routing then no longer applies).
 	routesApplied bool
-	// issueTypeID is the route's id of IssueType in its project.
-	issueTypeID string
+	// IssueTypeID is the id of IssueType in its project (a route's, or the
+	// request's); it wins over the name.
+	IssueTypeID string `json:"issue_type_id,omitempty"`
 }
 
 // jiraBrowseKeyRe extracts a Jira issue key from a browse URL,
@@ -706,12 +717,21 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 	}
 
 	// Echo-guard / idempotency: if Jira is already at the target, do nothing.
-	if cur, err := client.GetIssueStatus(ctx, issueKey); err == nil && strings.EqualFold(cur, target) {
+	cur, err := client.GetIssueStatus(ctx, issueKey)
+	if err == nil && strings.EqualFold(cur, target) {
 		return nil
 	}
 
 	comment := fmt.Sprintf("%s set this finding to %q.", brand.Name(), finding.Status())
-	if err := client.TransitionToStatus(ctx, issueKey, target, comment); err != nil {
+	// A finding linked by address only is on the default connection.
+	if ii, ok := client.(IssueIdentifier); ok && integrationID.IsZero() {
+		integrationID = ii.IntegrationID()
+	}
+	answered := s.recordOwnMove(ctx, OwnMove{TenantID: tenantID, IntegrationID: integrationID, IssueKey: issueKey,
+		From: ticketmap.WorkflowStatus{Name: cur}, To: ticketmap.WorkflowStatus{Name: target}})
+	err = client.TransitionToStatus(ctx, issueKey, target, comment)
+	answered(err)
+	if err != nil {
 		if errors.Is(err, ErrNoMatchingTransition) {
 			// Workflow can't reach the target from its current status — leave a
 			// note instead of failing so a human can move the card.
@@ -777,34 +797,29 @@ func (s *SyncService) commentOutOfScope(ctx context.Context, tenantID, findingID
 	return true, nil
 }
 
-// CreateTicketFromFinding auto-creates a Jira ticket from a finding and links it.
-func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateTicketInput) (*TicketInfo, error) {
-	tenantID, err := shared.IDFromString(input.TenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
-	}
-	findingID, err := shared.IDFromString(input.FindingID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid finding ID", shared.ErrValidation)
-	}
+// ticketDestination is where a finding's create goes.
+type ticketDestination struct {
+	client        Client
+	mapping       MappingConfig
+	integrationID shared.ID
+	projectKey    string
+	issueType     IssueTypeRef
+}
 
-	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
-	if err != nil {
-		return nil, fmt.Errorf("get finding: %w", err)
-	}
-	if err := s.egress.Check(ctx, tenantID, input.Route, finding); err != nil {
-		return nil, err
-	}
+// resolveDestination decides where a finding's ticket goes: the request, else
+// the organization's routes, else the integration's own routing and default
+// project. It asks no tracker, so the options shown before a create use it too.
+func (s *SyncService) resolveDestination(ctx context.Context, tenantID shared.ID, finding *vulnerability.Finding, input *CreateTicketInput) (dst ticketDestination, err error) {
 	// The organization's ticket routes pick the integration, project and
 	// issue type when the request leaves them open.
-	if err := s.applyRoute(ctx, tenantID, finding, &input); err != nil {
-		return nil, err
+	if err := s.applyRoute(ctx, tenantID, finding, input); err != nil {
+		return dst, err
 	}
 
 	var integrationID shared.ID
 	if v := strings.TrimSpace(input.IntegrationID); v != "" {
 		if integrationID, err = shared.IDFromString(v); err != nil {
-			return nil, fmt.Errorf("%w: invalid integration ID", shared.ErrValidation)
+			return dst, fmt.Errorf("%w: invalid integration ID", shared.ErrValidation)
 		}
 	}
 
@@ -812,7 +827,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 	// destination project, issue type and severity→priority mapping.
 	jiraClient, err := s.clientFor(ctx, tenantID, integrationID)
 	if err != nil {
-		return nil, err
+		return dst, err
 	}
 	if ii, ok := jiraClient.(IssueIdentifier); ok {
 		integrationID = ii.IntegrationID()
@@ -841,8 +856,45 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		projectKey = mapping.DefaultProjectKey
 	}
 	if projectKey == "" {
-		return nil, fmt.Errorf("%w: project_key is required (no routing match and no default project configured)", shared.ErrValidation)
+		return dst, fmt.Errorf("%w: project_key is required (no routing match and no default project configured)", shared.ErrValidation)
 	}
+
+	// Issue type: explicit request (a name or an id alone) wins, else the matched route's override,
+	// else the integration's finding type (by id in its default project).
+	issueType := IssueTypeRef{Name: strings.TrimSpace(input.IssueType), ID: input.IssueTypeID}
+	if issueType == (IssueTypeRef{}) {
+		issueType.Name = routeIssueType
+	}
+	if issueType == (IssueTypeRef{}) {
+		issueType = mapping.IssueTypeFor(IssueKindFinding, projectKey)
+	}
+
+	return ticketDestination{client: jiraClient, mapping: mapping, integrationID: integrationID, projectKey: projectKey, issueType: issueType}, nil
+}
+
+// CreateTicketFromFinding auto-creates a Jira ticket from a finding and links it.
+func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateTicketInput) (*TicketInfo, error) {
+	tenantID, err := shared.IDFromString(input.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+	}
+	findingID, err := shared.IDFromString(input.FindingID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid finding ID", shared.ErrValidation)
+	}
+
+	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, fmt.Errorf("get finding: %w", err)
+	}
+	if err := s.egress.Check(ctx, tenantID, input.Route, finding); err != nil {
+		return nil, err
+	}
+	dst, err := s.resolveDestination(ctx, tenantID, finding, &input)
+	if err != nil {
+		return nil, err
+	}
+	jiraClient, mapping, integrationID, projectKey, issueType := dst.client, dst.mapping, dst.integrationID, dst.projectKey, dst.issueType
 
 	// Idempotency: if this finding already has a ticket in the target project,
 	// return it instead of creating a duplicate. Without this, a re-scan,
@@ -877,16 +929,6 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 	// reproduce the original critical→Highest … low→Low table).
 	priority := mapping.PriorityForSeverity(string(finding.Severity()))
 
-	// Issue type: explicit request wins, else the matched route's override,
-	// else the integration's finding type (by id in its default project).
-	issueType := IssueTypeRef{Name: strings.TrimSpace(input.IssueType), ID: input.issueTypeID}
-	if issueType.Name == "" {
-		issueType.Name = routeIssueType
-	}
-	if issueType.Name == "" {
-		issueType = mapping.IssueTypeFor(IssueKindFinding, projectKey)
-	}
-
 	// A previous attempt may have created the issue and lost the response
 	// or failed to record it: adopt that issue instead of creating another.
 	marker := markerFor(jiraClient, MarkerKindFinding, findingID)
@@ -911,7 +953,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 			IssueType:   issueType.Name,
 			IssueTypeID: issueType.ID,
 			Priority:    priority,
-			Labels:      []string{"openctem", "security", string(finding.Severity())},
+			Labels:      findingLabels(finding),
 			ParentKey:   strings.TrimSpace(input.ParentKey),
 			Marker:      marker,
 		})
@@ -1016,11 +1058,19 @@ func (s *SyncService) TransitionEpic(ctx context.Context, tenantID shared.ID, is
 	}
 
 	// Echo-guard: already at the target -> nothing to do.
-	if cur, gerr := client.GetIssueStatus(ctx, issueKey); gerr == nil && strings.EqualFold(cur, targetStatus) {
+	cur, gerr := client.GetIssueStatus(ctx, issueKey)
+	if gerr == nil && strings.EqualFold(cur, targetStatus) {
 		return nil
 	}
 
-	if terr := client.TransitionToStatus(ctx, issueKey, targetStatus, comment); terr != nil {
+	move := OwnMove{TenantID: tenantID, IssueKey: issueKey, From: ticketmap.WorkflowStatus{Name: cur}, To: ticketmap.WorkflowStatus{Name: targetStatus}}
+	if ii, ok := client.(IssueIdentifier); ok {
+		move.IntegrationID = ii.IntegrationID()
+	}
+	answered := s.recordOwnMove(ctx, move)
+	terr := client.TransitionToStatus(ctx, issueKey, targetStatus, comment)
+	answered(terr)
+	if terr != nil {
 		if errors.Is(terr, ErrNoMatchingTransition) {
 			body := fmt.Sprintf("%s wanted to move this epic to %q but no transition is available from its current status — please move it manually.", brand.Name(), targetStatus)
 			if cerr := client.AddComment(ctx, issueKey, body); cerr != nil {
@@ -1050,6 +1100,8 @@ type WebhookPayload struct {
 	// Comment is the comment of a comment_created / comment_updated
 	// delivery (tracker_history.go).
 	Comment *WebhookComment `json:"comment,omitempty"`
+	// Outcome is set by the platform, never by a message (changes.go).
+	Outcome *ChangeOutcome `json:"-"`
 }
 
 // WebhookUser is the actor block of a Jira webhook payload.
@@ -1089,6 +1141,23 @@ type Changelog struct {
 	// ID is the changelog entry's id, unique per issue change.
 	ID    string       `json:"id"`
 	Items []ChangeItem `json:"items"`
+}
+
+// UnmarshalJSON reads the id as text or as a number: Jira's documented
+// example message has a number.
+func (c *Changelog) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		ID    json.RawMessage `json:"id"`
+		Items []ChangeItem    `json:"items"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	c.Items, c.ID = raw.Items, strings.Trim(string(raw.ID), `"`)
+	if c.ID == "null" {
+		c.ID = ""
+	}
+	return nil
 }
 
 // ChangeItem is one entry in the changelog.

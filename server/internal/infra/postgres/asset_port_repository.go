@@ -84,12 +84,17 @@ func (r *AssetPortRepository) ProcessQueue(ctx context.Context, limit int, bound
 // claimAssetPortQueue removes up to limit due queued assets (a deferred one
 // waits until its time), oldest first, grouped by tenant in claim order.
 func claimAssetPortQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string][]string, []string, error) {
+	// Only from organizations nobody is deleting (organization_delete_lock.go).
+	tenants, err := shareDueOrganizations(ctx, tx, assetPortQueue, limit)
+	if err != nil || len(tenants) == 0 {
+		return nil, nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `
 		DELETE FROM asset_port_queue q
-		USING (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now()
+		USING (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now() AND tenant_id = ANY($2::uuid[])
 		       ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
 		WHERE q.asset_id = due.asset_id
-		RETURNING q.tenant_id::text, q.asset_id::text`, limit)
+		RETURNING q.tenant_id::text, q.asset_id::text`, limit, pq.Array(tenants))
 	if err != nil {
 		return nil, nil, fmt.Errorf("claim asset ports queue: %w", err)
 	}
@@ -118,7 +123,7 @@ func claimAssetPortQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string
 // other way: the asset is processed when it is due again. ok is false when
 // nothing is due.
 func (r *AssetPortRepository) DeferHead(ctx context.Context, delay time.Duration) (tenantID, assetID string, ok bool, err error) {
-	return deferQueueHead(ctx, r.db.DB, "asset_port_queue", delay)
+	return deferQueueHead(ctx, r.db.DB, assetPortQueue, delay)
 }
 
 // QueueDepth is the number of queued assets.

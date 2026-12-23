@@ -499,6 +499,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	jiraWebhookHandler.SetGitHubTicketService(svc.GitHubTicket)
 	jiraWebhookHandler.SetAuditService(svc.Audit)
 	jiraWebhookHandler.SetCreatePolicy(svc.TicketPolicy)
+	if svc.TicketOptions != nil {
+		jiraWebhookHandler.SetTicketOptions(svc.TicketOptions)
+	}
 	if svc.TicketRoutes != nil {
 		jiraWebhookHandler.SetTicketRoutes(svc.TicketRoutes)
 	}
@@ -506,6 +509,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if repos.TicketingSyncSettings != nil && repos.JiraChanges != nil {
+			ticketMappingHandler.SetTicketSync(repos.TicketingSyncSettings, repos.JiraChanges)
+		}
 		if svc.TicketRoutes != nil {
 			ticketMappingHandler.SetTicketRoutes(svc.TicketRoutes)
 		}

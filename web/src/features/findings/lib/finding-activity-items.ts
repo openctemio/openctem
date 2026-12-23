@@ -43,6 +43,8 @@ import type {
 } from '@/features/activity/types'
 import type { ApiCommentReaction, ApiFindingComment } from '../api/finding-api.types'
 import { defaultLocale, getDictionary, translate, type TranslateVars } from '@/lib/i18n'
+import { appLocale } from '@/lib/app-locale'
+import { formatLocalized } from '@/lib/format-date'
 import { FINDING_STATUS_CONFIG, SEVERITY_CONFIG, type Activity } from '../types'
 
 export type ActivityT = (key: string, fallback?: string, vars?: TranslateVars) => string
@@ -106,6 +108,44 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     name: a.actor.name || a.actor.email || tr('findings.activity.actor.someone', 'Someone'),
     kind: 'user',
   }
+}
+
+/** How much later than the move the entry may be made before its time is shown. */
+const LATE_MS = 60 * 1000
+
+/**
+ * When the move was made in the tracker (the entry itself is dated when it was
+ * read), and which later move counts instead of it.
+ */
+function trackerMoveDetail(
+  m: Record<string, unknown>,
+  createdAt: string,
+  t: ActivityT
+): string | undefined {
+  const when = (v: unknown) => {
+    const at = str(v)
+    return at ? formatLocalized(at, appLocale(), { time: true, fallback: '' }) : ''
+  }
+  const parts: string[] = []
+  const moved = str(m.changed_at)
+  const late = moved ? new Date(createdAt).getTime() - new Date(moved).getTime() > LATE_MS : false
+  if (moved && (late || m.not_applied)) {
+    parts.push(t('findings.activity.event.trackerMovedAt', undefined, { time: when(moved) }))
+  }
+  if (m.not_applied === 'later_move') {
+    const name =
+      m.later_own_move === true ? t('findings.activity.actor.platform') : str(m.later_user)
+    const status = str(m.later_status)
+    const time = when(m.later_at)
+    if (name && status) {
+      parts.push(t('findings.activity.event.trackerLaterMove', undefined, { name, status, time }))
+    } else if (name) {
+      parts.push(t('findings.activity.event.trackerLaterMoveBy', undefined, { name, time }))
+    } else {
+      parts.push(t('findings.activity.event.trackerLaterMoveAt', undefined, { time }))
+    }
+  }
+  return parts.length > 0 ? parts.join(' ') : undefined
 }
 
 interface EventText {
@@ -335,6 +375,7 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
               key,
               to: toStatus,
             }),
+        detail: trackerMoveDetail(m, a.createdAt, t),
       }
     }
     case 'comment_updated':
@@ -474,15 +515,17 @@ export function toFindingActivityItems(
       at: a.createdAt,
       actor: recordedBy
         ? { name: recordedBy[1], kind: 'system' }
-        : raw === 'tracker_status_changed'
-          ? {
-              name:
-                str(a.metadata?.tracker_user) ??
-                (trackerName(a.metadata ?? {}) ||
-                  (opts.t ?? enT)('findings.activity.actor.integration', 'Integration')),
-              kind: 'integration',
-            }
-          : findingActor(a, opts.t),
+        : raw === 'tracker_status_changed' && a.metadata?.own_move === true
+          ? { name: (opts.t ?? enT)('findings.activity.actor.platform'), kind: 'system' }
+          : raw === 'tracker_status_changed'
+            ? {
+                name:
+                  str(a.metadata?.tracker_user) ??
+                  (trackerName(a.metadata ?? {}) ||
+                    (opts.t ?? enT)('findings.activity.actor.integration', 'Integration')),
+                kind: 'integration',
+              }
+            : findingActor(a, opts.t),
       icon: text.icon ?? MessageSquare,
       tone: text.tone,
       summary: text.summary,

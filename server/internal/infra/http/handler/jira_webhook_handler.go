@@ -55,6 +55,8 @@ type JiraWebhookHandler struct {
 	// policy is the ticket create policy (nil: none, every create goes
 	// through).
 	policy *jira.PolicyGate
+	// options answers what a create would do (nil: not served).
+	options *jira.OptionsService
 }
 
 // NewJiraWebhookHandler creates a new JiraWebhookHandler.
@@ -106,6 +108,8 @@ type CreateTicketRequest struct {
 	// Jira fields.
 	ProjectKey string `json:"project_key,omitempty" validate:"omitempty,max=255"`
 	IssueType  string `json:"issue_type,omitempty" validate:"omitempty,max=255"`
+	// IssueTypeID is the type's id in the project; it wins over the name.
+	IssueTypeID string `json:"issue_type_id,omitempty" validate:"omitempty,numeric,max=20"`
 	// IntegrationID names one of the organization's Jira integrations; empty
 	// means the default (the first connected one).
 	IntegrationID string `json:"integration_id,omitempty" validate:"omitempty,uuid"`
@@ -145,6 +149,7 @@ func (h *JiraWebhookHandler) CreateTicket(w http.ResponseWriter, r *http.Request
 		FindingID:     findingID,
 		ProjectKey:    req.ProjectKey,
 		IssueType:     req.IssueType,
+		IssueTypeID:   req.IssueTypeID,
 		IntegrationID: req.IntegrationID,
 	}
 	var (
@@ -407,27 +412,9 @@ func (h *JiraWebhookHandler) IncomingJiraWebhook(w http.ResponseWriter, r *http.
 		claimed = append(claimed, k)
 	}
 
-	// The tracker side of the issue (assignee, status category) is recorded
-	// on the integration's links for every delivery, status change or not.
-	if err := h.service.RecordExternalChange(r.Context(), tenantID, integrationID, payload); err != nil {
-		release()
-		h.logger.Error("jira webhook: recording the tracker state failed",
-			"tenant_id", tenantID.String(), "integration_id", integrationID.String(), "error", err)
-		apierror.InternalServerError("webhook processing failed").WriteJSON(w)
-		return
-	}
-
-	// Comments (when the project's profile imports them) and status changes
-	// of the issue go into its findings' timelines, once each.
-	if _, err := h.service.RecordTrackerHistory(r.Context(), tenantID, integrationID, payload); err != nil {
-		release()
-		h.logger.Error("jira webhook: recording the tracker history failed",
-			"tenant_id", tenantID.String(), "integration_id", integrationID.String(), "error", err)
-		apierror.InternalServerError("webhook processing failed").WriteJSON(w)
-		return
-	}
-
-	if err := h.service.HandleJiraWebhook(r.Context(), tenantID, integrationID, payload); err != nil {
+	// Recorded on the ticket's links and timelines, and applied by the same
+	// path as a change read from Jira, once.
+	if err := h.service.HandleDelivery(r.Context(), tenantID, integrationID, payload); err != nil {
 		// Released, so Jira's retry of this delivery is processed.
 		release()
 		h.logger.Error("jira webhook processing failed",

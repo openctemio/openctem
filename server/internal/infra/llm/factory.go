@@ -55,7 +55,7 @@ func (f *Factory) SetPlatformSource(src PlatformSource) { f.platformSource = src
 func NewFactory(cfg config.AITriageConfig) *Factory {
 	return &Factory{
 		platformConfig: cfg,
-		encryptor:      crypto.NewNoOpEncryptor(), // Default to no-op for backward compatibility
+		encryptor:      crypto.OrRefuse(nil), // organizations' keys need NewFactoryWithEncryption
 		limiters:       newLimiterRegistry(),
 	}
 }
@@ -63,12 +63,9 @@ func NewFactory(cfg config.AITriageConfig) *Factory {
 // NewFactoryWithEncryption creates a new LLM provider factory with encryption support.
 // SECURITY: organizations' keys are stored encrypted and must decrypt with it.
 func NewFactoryWithEncryption(cfg config.AITriageConfig, encryptor crypto.Encryptor) *Factory {
-	if encryptor == nil {
-		encryptor = crypto.NewNoOpEncryptor()
-	}
 	return &Factory{
 		platformConfig: cfg,
-		encryptor:      encryptor,
+		encryptor:      crypto.OrRefuse(encryptor),
 		limiters:       newLimiterRegistry(),
 	}
 }

@@ -36,6 +36,7 @@ import {
   useSetJiraWebhookSecretApi,
 } from '../api/use-integrations-api'
 import type { Integration } from '../types/integration.types'
+import { refreshTicketSync } from '../api/use-ticket-sync'
 import { BreakText } from '@/features/shared/components/break-text'
 import { useMappingProfiles } from '@/features/ticket-mapping/api/use-ticket-mapping-api'
 
@@ -115,7 +116,7 @@ export function JiraWebhookDialog({
     try {
       const res = await rotate()
       setShownSecret(res?.webhook_secret ?? '')
-      await mutate()
+      await Promise.all([mutate(), refreshTicketSync(integration.id)])
     } catch (err) {
       toast.error(
         getErrorMessage(err, t('settings.jiraWebhook.rotateFailed', 'Could not generate a secret'))
@@ -129,7 +130,7 @@ export function JiraWebhookDialog({
       setEntered('')
       setShownSecret('')
       toast.success(t('settings.jiraWebhook.saved', 'Secret saved'))
-      await mutate()
+      await Promise.all([mutate(), refreshTicketSync(integration.id)])
     } catch (err) {
       toast.error(
         getErrorMessage(err, t('settings.jiraWebhook.saveFailed', 'Could not save the secret'))
@@ -163,6 +164,9 @@ export function JiraWebhookDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
+          <p className="text-sm text-muted-foreground" data-testid="jira-turns-on-note">
+            {t('settings.jiraWebhook.turnsOnHint')}
+          </p>
           {builtInMap && (
             <p className="text-sm text-muted-foreground" data-testid="jira-builtin-map-note">
               {t(
