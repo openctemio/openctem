@@ -37,3 +37,26 @@ describe('loginErrorHref', () => {
     )
   })
 })
+
+describe('saml_ask_admin', () => {
+  // SAML has no self-service link: the text sends the person to an
+  // administrator, and never says an account exists for the address.
+  it.each([
+    ['en', en],
+    ['vi', vi],
+  ] as const)(
+    '%s: asks for an administrator, reveals no account, names no missing page',
+    (_l, dict) => {
+      const text = (dict as Record<string, string>)['auth.loginError.saml_ask_admin']
+      expect(text).toBeTruthy()
+      expect(text).not.toMatch(
+        /already|exists|Account > Security|link this|đã có tài khoản|liên kết/i
+      )
+    }
+  )
+
+  it('is a known code', () => {
+    expect(loginErrorMessage('saml_ask_admin').key).toBe('auth.loginError.saml_ask_admin')
+    expect(loginErrorMessage('saml_ask_admin').fallback).toMatch(/administrator/)
+  })
+})

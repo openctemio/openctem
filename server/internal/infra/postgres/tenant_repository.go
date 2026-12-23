@@ -778,6 +778,12 @@ func (r *TenantRepository) DeleteMembership(ctx context.Context, memberTenantID,
 		); err != nil {
 			return fmt.Errorf("failed to delete member roles: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM ai_assistant_conversations WHERE user_id = $1 AND tenant_id = $2`,
+			userID, memberTenantID.String(),
+		); err != nil {
+			return fmt.Errorf("failed to delete assistant conversations: %w", err)
+		}
 		_, err = endMemberConnections(ctx, tx, memberTenantID.String(), userID)
 		return err
 	})

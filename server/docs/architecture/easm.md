@@ -917,7 +917,10 @@ false positive (not a threat), resolve (taken down). Controller
 `easm-lookalikes` (hourly; registered names daily, others weekly, bounded per
 tenant). Routes: `/api/v1/easm/lookalikes/watches` (scope permissions,
 audited). The organization can turn the crt.sh queries off
-(`lookalike_ct_enabled` on `/api/v1/easm/settings`; fail closed).
+(`lookalike_ct_enabled` on `/api/v1/easm/settings`; fail closed). Today the
+platform has no certificate counter wired (it makes no crt.sh request itself),
+so the setting is stored and read but changes nothing, and the console shows
+no switch for it until a sensor can carry the lookups.
 
 ```mermaid
 sequenceDiagram
