@@ -161,6 +161,9 @@ capability, so findings appear in the merge request security widget.
   would fail and passes.
 - When a release cannot wait, **Break-glass** lets one commit pass for a limited
   time with a reason. It is audited, and so is every run it lets through.
+- With the project's group connected for merge request feedback, a merge request
+  that reached the default branch without a passing verdict is announced as **CI
+  Ungated Merge** (Settings > Notifications).
 
 ## 5. Run it once on the default branch
 
