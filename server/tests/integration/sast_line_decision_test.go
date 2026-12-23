@@ -119,15 +119,15 @@ func (s *lineScans) linkedOn(entries, findings int) {
 	}
 }
 
-// decidedThenMoved: decided at line 10 without code, the code arrives in a
-// whole scan (one result, one finding: the decision goes with it), then moves.
-// A finding keeps the line it was first stored with, so it still says 10.
+// decidedThenMoved: found at line 10 without code, the code arrives, a person
+// decides, then the code moves. A finding keeps the line it was first stored
+// with, so it still says 10.
 func (s *lineScans) decidedThenMoved() {
 	s.t.Helper()
 	s.ingest(s.whole(evalLine(10, "")))
-	s.decide()
 	s.ingest(s.whole(evalLine(10, "eval(x)")))
-	s.want("the code arrived", 1, "10")
+	s.want("the code arrived", 1, "none")
+	s.decide()
 	s.ingest(s.whole(evalLine(60, "eval(x)")))
 	s.want("the code moved", 1, "10")
 }
@@ -145,17 +145,24 @@ func TestLineDecision_NewProblemWithoutCodeOnTheOldLineIsOpen(t *testing.T) {
 
 // A tool that leaves the code out now and then costs one extra finding, once.
 func TestLineDecision_CodeLeftOutNowAndThenMakesOneFinding(t *testing.T) {
-	s := newLineScans(t)
-	s.ingest(s.whole(evalLine(10, "")))
-	s.decide()
-	s.ingest(s.whole(evalLine(10, "eval(x)")))
-	for i := range 4 {
-		s.ingest(s.whole(evalLine(10, "")))
-		s.want(fmt.Sprintf("round %d, without code", i), 2, "10")
-		s.ingest(s.whole(evalLine(10, "eval(x)")))
-		s.want(fmt.Sprintf("round %d, with code", i), 2, "10")
+	for name, decideWithCode := range map[string]bool{"decided without the code": false, "decided with the code": true} {
+		t.Run(name, func(t *testing.T) {
+			s := newLineScans(t)
+			s.ingest(s.whole(evalLine(10, "")))
+			if decideWithCode {
+				s.ingest(s.whole(evalLine(10, "eval(x)")))
+			}
+			s.decide()
+			s.ingest(s.whole(evalLine(10, "eval(x)")))
+			for i := range 4 {
+				s.ingest(s.whole(evalLine(10, "")))
+				s.want(fmt.Sprintf("round %d, without code", i), 2, "10")
+				s.ingest(s.whole(evalLine(10, "eval(x)")))
+				s.want(fmt.Sprintf("round %d, with code", i), 2, "10")
+			}
+			s.linked(1)
+		})
 	}
-	s.linked(1)
 }
 
 // The sender asks which keys are known and leaves those results out.
@@ -173,9 +180,9 @@ func TestLineDecision_OldLineIsNotReportedAsKnown(t *testing.T) {
 			t.Fatalf("%s: known %v, missing %v", when, res.Existing, res.Missing)
 		}
 	}
-	s.decide()
-	known("decided, stored under the line", 1)
+	known("stored under the line", 1)
 	s.ingest(s.whole(evalLine(10, "eval(x)")))
+	s.decide()
 	s.ingest(s.whole(evalLine(60, "eval(x)")))
 	known("the decided code left the line", 0)
 	s.ingest(s.whole(evalLine(10, "")))
@@ -225,82 +232,73 @@ func TestLineDecision_UndecidedFormerLineStaysKnown(t *testing.T) {
 	s.want("an open finding keeps its former key", 1, "none")
 }
 
-// The first report with code moves a decision only when nothing is in doubt.
-func TestLineDecision_FirstCodeMovesTheDecisionOnlyWhenCertain(t *testing.T) {
+// A decision never moves to code it was not made on, however little is in
+// doubt: the first result with code opens on its own, once.
+func TestLineDecision_FirstCodeNeverTakesTheDecision(t *testing.T) {
 	code := evalLine(10, "eval(x)")
-	other := evalLine(60, "eval(y)")
-	edit := func(f func(*ctis.ReportMetadata)) func(*lineScans) *ctis.Report {
-		return func(s *lineScans) *ctis.Report {
-			r := s.whole(code)
-			f(&r.Metadata)
-			return r
-		}
+	coverage := func(c ctis.CoverageType) func(*ctis.ReportMetadata) {
+		return func(m *ctis.ReportMetadata) { m.CoverageType = c }
 	}
 	for name, c := range map[string]struct {
 		stored []ctis.Finding
-		report func(*lineScans) *ctis.Report
+		send   []ctis.Finding
+		edit   func(*ctis.ReportMetadata)
 		all    int
 		// once: a change scan never repeats a result the base has, so the
 		// same report again names another copy (twin snippets).
 		once bool
 	}{
-		"two results of the rule in the file": {report: func(s *lineScans) *ctis.Report { return s.whole(other, code) }, all: 3},
-		"two stored findings of the rule in the file": {stored: []ctis.Finding{evalLine(20, "")},
-			report: func(s *lineScans) *ctis.Report { return s.whole(code) }, all: 3},
-		"a partial report that is not a sensor's": {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoveragePartial }), all: 2},
-		"a scan of a change":                      {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoverageIncremental }), all: 2, once: true},
-		"a whole scan of another branch": {report: edit(func(m *ctis.ReportMetadata) {
-			m.Branch.Name, m.Branch.IsDefaultBranch = "feature/x", false
-		}), all: 2},
-		"another branch, no default known": {report: func(s *lineScans) *ctis.Report {
-			s.noDefaultBranch()
-			r := s.whole(code)
-			r.Metadata.Branch.Name, r.Metadata.Branch.IsDefaultBranch = "feature/x", false
-			return r
-		}, all: 2},
-		"a whole scan with an unfinished target": {report: edit(func(m *ctis.ReportMetadata) {
-			m.Targets = []ctis.TargetOutcome{{Target: "repo", Kind: ctis.AssetTypeRepository, State: ctis.TargetUnfinished}}
-		}), all: 2},
-		"one document of several": {report: edit(func(m *ctis.ReportMetadata) { m.Segment = &ctis.Segment{Index: 0, Count: 2} }), all: 2},
+		"one result and one finding in a whole scan":  {send: []ctis.Finding{code}, all: 2},
+		"no coverage stated":                          {send: []ctis.Finding{code}, edit: coverage(""), all: 2},
+		"a partial report":                            {send: []ctis.Finding{code}, edit: coverage(ctis.CoveragePartial), all: 2},
+		"a scan of a change":                          {send: []ctis.Finding{code}, edit: coverage(ctis.CoverageIncremental), all: 2, once: true},
+		"two results of the rule in the file":         {send: []ctis.Finding{evalLine(60, "eval(y)"), code}, all: 3},
+		"two stored findings of the rule in the file": {stored: []ctis.Finding{evalLine(20, "")}, send: []ctis.Finding{code}, all: 3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newLineScans(t)
 			s.ingest(s.whole(append([]ctis.Finding{evalLine(10, "")}, c.stored...)...))
 			s.decide()
-			s.ingest(c.report(s))
+			before := s.decision()
+			report := func() *ctis.Report {
+				r := s.whole(c.send...)
+				if c.edit != nil {
+					c.edit(&r.Metadata)
+				}
+				return r
+			}
+			s.ingest(report())
 			s.want("the first report with code", c.all, "10")
 			if got := s.status(10); got != "false_positive,new" {
 				t.Fatalf("line 10 holds %s, want the decided finding and an open one", got)
 			}
-			if got := s.text(`SELECT count(*)::text FROM findings WHERE tenant_id = $1 AND status = 'false_positive' AND COALESCE(snippet, '') = ''`); got != "1" {
-				t.Fatal("the decision took over the code")
+			if after := s.decision(); after != before {
+				t.Fatalf("the decided finding changed: %s, was %s", after, before)
 			}
 			s.linked(1)
 			if c.once {
 				return
 			}
-			s.ingest(c.report(s))
+			s.ingest(report())
 			s.want("the same report again", c.all, "10")
 			s.linked(1)
 		})
 	}
 }
 
-// The decision goes with the code when one result and one finding match: in a
-// complete scan, and in a report that does not state its coverage.
-func TestLineDecision_FirstCodeTakesTheDecisionWhenCertain(t *testing.T) {
-	for name, coverage := range map[string]ctis.CoverageType{"complete": ctis.CoverageFull, "not stated": ""} {
-		t.Run(name, func(t *testing.T) {
-			s := newLineScans(t)
-			s.ingest(s.whole(evalLine(10, "")))
-			s.decide()
-			r := s.whole(evalLine(10, "eval(x)"))
-			r.Metadata.CoverageType = coverage
-			s.ingest(r)
-			s.want("the code arrived", 1, "10")
-			s.linked(0)
-		})
+// It is asked once: a decision on the finding with the code holds for that
+// code, wherever it moves, and nothing opens again.
+func TestLineDecision_DecidedAgainWithTheCodeStaysDecided(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	s.decide()
+	s.ingest(s.whole(evalLine(10, "eval(x)")))
+	s.decide()
+	for _, line := range []int{10, 60, 10} {
+		s.ingest(s.whole(evalLine(line, "eval(x)")))
+		s.want(fmt.Sprintf("the code at line %d", line), 2, "10,10")
 	}
+	s.linked(1)
 }
 
 // A stored identity without its fields does not stop the report: nobody can
@@ -323,14 +321,6 @@ func TestLineDecision_StoredIdentityWithoutFieldsDoesNotStopTheReport(t *testing
 	}
 }
 
-func (s *lineScans) noDefaultBranch() {
-	s.t.Helper()
-	if _, err := s.db.Exec(`UPDATE repository_branches SET is_default = false, default_source = NULL
-		WHERE repository_id IN (SELECT id FROM assets WHERE tenant_id = $1)`, s.tn.tenant.String()); err != nil {
-		s.t.Fatal(err)
-	}
-}
-
 // newSensorLineScans: the first report is stored as a trusted one, sensorScan
 // then sends as the sensor does.
 func newSensorLineScans(t *testing.T) *lineScans {
@@ -340,13 +330,10 @@ func newSensorLineScans(t *testing.T) *lineScans {
 
 // sensorScan sends a scan of a repository in one piece. A sensor calls each of
 // them partial and does not say which branch is the default.
-func (s *lineScans) sensorScan(edit func(*ctis.ReportMetadata), fs ...ctis.Finding) {
+func (s *lineScans) sensorScan(fs ...ctis.Finding) {
 	s.t.Helper()
 	seg := s.whole(fs...)
 	seg.Metadata.CoverageType, seg.Metadata.Branch = ctis.CoveragePartial, &ctis.BranchInfo{Name: "main"}
-	if edit != nil {
-		edit(&seg.Metadata)
-	}
 	cmd := s.runCommand(s.tn, "semgrep", "", "completed", 0)
 	rep := s.openAs(s.tn, shared.NewID().String(), "worker", &cmd, seg)
 	rep.ImplicitCommit = true
@@ -365,69 +352,35 @@ func (s *lineScans) decision() string {
 		WHERE f.tenant_id = $1 AND f.status = 'false_positive'`)
 }
 
-func TestLineDecision_SensorScanMovesTheDecisionOnlyWhenNothingIsInDoubt(t *testing.T) {
+func TestLineDecision_SensorScanNeverMovesADecision(t *testing.T) {
 	code := evalLine(10, "eval(x)")
-	branch := func(name string) func(*ctis.ReportMetadata) {
-		return func(m *ctis.ReportMetadata) { m.Branch.Name = name }
-	}
 	for name, c := range map[string]struct {
-		stored    []ctis.Finding
-		send      []ctis.Finding
-		edit      func(*ctis.ReportMetadata)
-		noDefault bool
-		moves     bool
-		all       int
+		send []ctis.Finding
+		all  int
 		// linked: how many new findings name the decided one.
 		linked int
 	}{
-		"one result, one finding":                 {send: []ctis.Finding{code}, moves: true, all: 1},
-		"the finding's branch, no default stored": {send: []ctis.Finding{code}, noDefault: true, moves: true, all: 1},
-		"two results in the file":                 {send: []ctis.Finding{code, evalLine(30, "eval(z)")}, all: 3, linked: 1},
-		"two stored findings":                     {stored: []ctis.Finding{evalLine(20, "")}, send: []ctis.Finding{code}, all: 3, linked: 1},
+		"one result, one finding": {send: []ctis.Finding{code}, all: 2, linked: 1},
+		"two results in the file": {send: []ctis.Finding{code, evalLine(30, "eval(z)")}, all: 3, linked: 1},
 		// No key in common: nothing links the two.
-		"another line":                         {send: []ctis.Finding{evalLine(20, "eval(x)")}, all: 2},
-		"another branch":                       {send: []ctis.Finding{code}, edit: branch("feature/x"), all: 2, linked: 1},
-		"another branch, no default stored":    {send: []ctis.Finding{code}, edit: branch("feature/x"), noDefault: true, all: 2, linked: 1},
-		"no coverage stated":                   {send: []ctis.Finding{code}, edit: func(m *ctis.ReportMetadata) { m.CoverageType = "" }, all: 2, linked: 1},
-		"stopped, the unfinished target named": {send: []ctis.Finding{code}, edit: unfinishedRepo, all: 2, linked: 1},
+		"another line": {send: []ctis.Finding{evalLine(20, "eval(x)")}, all: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSensorLineScans(t)
-			s.ingest(s.whole(append([]ctis.Finding{evalLine(10, "")}, c.stored...)...))
+			s.ingest(s.whole(evalLine(10, "")))
 			s.decide()
-			if c.noDefault {
-				s.noDefaultBranch()
-			}
 			before := s.decision()
-			s.sensorScan(c.edit, c.send...)
+			s.sensorScan(c.send...)
 			s.want("the scan with code", c.all, "10")
 			s.linked(c.linked)
-			if after := s.decision(); !c.moves && after != before {
+			if after := s.decision(); after != before {
 				t.Fatalf("the decided finding changed: %s, was %s", after, before)
-			}
-			if c.moves && s.text(`SELECT COALESCE(snippet, '') FROM findings WHERE tenant_id = $1`) == "" {
-				t.Fatal("the decided finding did not get the code")
 			}
 		})
 	}
 }
 
-func unfinishedRepo(m *ctis.ReportMetadata) {
-	m.Targets = []ctis.TargetOutcome{{Target: "repo", Kind: ctis.AssetTypeRepository, State: ctis.TargetUnfinished}}
-}
-
-// NOT a safe case: this scan stopped part-way and does not say so, so it looks
-// like any other scan of a sensor and moves the decision. Another result of
-// the rule may be missing from it. Accepted: every report did this before.
-func TestLineDecision_AcceptedRisk_StoppedSensorScanThatSaysNothingMovesTheDecision(t *testing.T) {
-	s := newSensorLineScans(t)
-	s.ingest(s.whole(evalLine(10, "")))
-	s.decide()
-	s.sensorScan(nil, evalLine(10, "eval(x)"))
-	s.want("a stopped scan", 1, "10")
-}
-
-// Each part of a report shows some of the results only.
+// The same in a report sent in parts.
 func TestLineDecision_ReportInPartsNeverMovesADecision(t *testing.T) {
 	r, _ := newBindingV2Rig(t)
 	s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep"), opts: ingest.Options{Binding: ingest.TrustedBinding(), Admitted: true}}
@@ -486,8 +439,7 @@ func TestLineDecision_VersionOneKeyDoesNotMoveADecidedFinding(t *testing.T) {
 }
 
 // The same the other way round: the version-1 key of a result with code leads
-// to a decided finding stored without it under an older key version. A partial
-// scan does not say which is which.
+// to a decided finding stored without it under an older key version.
 func TestLineDecision_VersionOneKeyDoesNotTakeADecisionForCode(t *testing.T) {
 	s := newLineScans(t)
 	s.ingest(s.whole(evalLine(10, "")))
@@ -505,9 +457,7 @@ func TestLineDecision_VersionOneKeyDoesNotTakeADecisionForCode(t *testing.T) {
 		s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &code, &ctis.Tool{Name: "semgrep"})); err != nil {
 		t.Fatal(err)
 	}
-	r := s.whole(code)
-	r.Metadata.CoverageType = ctis.CoveragePartial
-	s.ingest(r)
+	s.ingest(s.whole(code))
 	s.want("a result with code", 2, "10")
 	s.linked(1)
 }
@@ -518,7 +468,7 @@ type flakyDecisions struct {
 	fails atomic.Int32
 }
 
-func (f *flakyDecisions) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fps []string) (map[string]vulnerability.DecidedSASTKey, error) {
+func (f *flakyDecisions) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fps []string) (map[string]bool, error) {
 	if f.fails.Add(-1) >= 0 {
 		return nil, errors.New("connection failure")
 	}

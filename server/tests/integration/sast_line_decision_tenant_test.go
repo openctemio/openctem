@@ -22,7 +22,7 @@ func TestLineDecision_StaysInsideTheOrganization(t *testing.T) {
 	other := s.newTenant("semgrep")
 	repo := postgres.NewFindingRepository(&postgres.DB{DB: s.db})
 	own, err := repo.DecidedSASTKeys(context.Background(), s.tn.tenant, []string{fp})
-	if err != nil || own[fp].CodeKeyed || own[fp].LineSiblings != 1 {
+	if onCode, ok := own[fp]; err != nil || !ok || onCode {
 		t.Fatalf("own = %+v, %v", own, err)
 	}
 	got, err := repo.DecidedSASTKeys(context.Background(), other.tenant, []string{fp})

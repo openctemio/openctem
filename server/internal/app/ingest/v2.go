@@ -43,14 +43,12 @@ type Provenance struct {
 	SensorType string
 	// SharedSensor: the report came from a shared sensor (scope instance)
 	// for a shared job it held; TenantID is the command's tenant.
-	SharedSensor bool
-	CommandID    *shared.ID
-	ScanZoneID   *shared.ID
-	ReportRef    shared.ID
-	ReportID     string
-	SegmentSeq   int
-	// Whole: the segment is the whole report.
-	Whole         bool
+	SharedSensor  bool
+	CommandID     *shared.ID
+	ScanZoneID    *shared.ID
+	ReportRef     shared.ID
+	ReportID      string
+	SegmentSeq    int
 	ContentDigest string
 	MediaType     string
 	// Late is the binding of a late report (BindingLate, late_apply.go):
@@ -128,7 +126,6 @@ func (s *Service) IngestV2Segment(ctx context.Context, prov Provenance, report *
 		opts.Binding = *prov.Late
 	}
 	opts.Admitted = true
-	opts.WholeReport = prov.Whole
 	// A finding that names no asset of its segment was refused above; it
 	// still counts as received on the receipt (outcome unresolved_ref).
 	opts.FindingsRefusedBeforeIngest = len(report.Findings) - len(kept)

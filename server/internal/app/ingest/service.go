@@ -587,7 +587,6 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		Binding:           binding.String(),
 		UnsolicitedWarned: unsolicitedWarned,
 		policy:            policy,
-		origin:            reportOriginOf(opts, binding.Kind),
 		FindingsHeld:      findingsHeld,
 		FindingsLost:      findingsLost,
 		fileObserved:      opts.Receipt != nil && opts.Receipt.Kind == ingestreceipt.SourceUpload,

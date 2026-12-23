@@ -204,7 +204,6 @@ func (p *V2JobProcessor) provenance(rep *ingestreport.Report, seq int, job *inge
 		TenantID: rep.TenantID, SensorID: rep.SensorID, SensorType: rep.SensorType, SharedSensor: sharedSensor,
 		CommandID: rep.CommandID, ScanZoneID: rep.ScanZoneID,
 		ReportRef: rep.ID, ReportID: rep.ReportID, SegmentSeq: seq, MediaType: rep.MediaType,
-		Whole: rep.ImplicitCommit || (rep.SegmentCount != nil && *rep.SegmentCount == 1),
 	}
 	if job != nil && job.V2() != nil {
 		prov.ContentDigest = job.V2().ContentDigest

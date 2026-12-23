@@ -496,10 +496,9 @@ func (p *FindingProcessor) processBatch(
 	// key of theirs leads to (sast_line_decision.go).
 	lineCandidates := make([]lineCandidate, len(candidates))
 	for i := range candidates {
-		lineCandidates[i] = lineCandidate{finding: &candidates[i].finding, identity: candidates[i].identity,
-			assetID: candidates[i].assetID, branchID: candidates[i].branchID}
+		lineCandidates[i] = lineCandidate{identity: candidates[i].identity}
 	}
-	rule := newLineRule(p, tenantID, report, output, lineCandidates)
+	rule := newLineRule(p, tenantID, lineCandidates)
 
 	// Step 1b: a network finding without a CVE used to be keyed without its
 	// port (RFC-043 P0). Hand a row stored under that old key to the first port

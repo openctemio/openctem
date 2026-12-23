@@ -315,28 +315,18 @@ mask alike in one file are one finding.
 A code result sent without its code is keyed on its line. Once a report
 carries the code, the finding is re-keyed on it and the line key stays an
 alias. A line does not say which problem stands on it, so a decision (false
-positive, accepted, duplicate) crosses between the two only when there is no
-doubt (`internal/app/ingest/sast_line_decision.go`):
+positive, accepted, duplicate) never moves to code it was not made on
+(`internal/app/ingest/sast_line_decision.go`):
 
+- **The first result with code** on the line of a decided finding stored
+  without code does not take that finding over. It is a new, open finding with
+  its own key, and the decision stays where it is. This happens once: from then
+  on the code is known and a decision on the new finding holds for that code.
 - **A result without code** whose line key is an alias of a decided finding
   keyed on its code does not follow the alias. It becomes a finding of its
   own, open. That finding then holds the line key, so the next such result
   lands on it: a scanner that leaves the code out now and then costs one
   extra finding, once.
-- **The first result with code** takes over a decided finding stored under
-  its line only when the rule has one result in the file, one unfixed finding
-  of the rule and file is stored under a line key, and the report shows whole
-  files of the same branch. Otherwise the result is a new, open finding and
-  the decision stays where it is. A report does not show whole files when it
-  lists a change only (`incremental`), is one part of several, or has an
-  unfinished target or a refused finding. A `partial` one shows them only when
-  it is a sensor's own scan sent in one piece: a sensor calls every repository
-  scan partial, because it cannot tell that the checkout was the whole
-  repository. An imported file is always partial, and a CI run has to say
-  `full`. A sensor or a CI run that states no coverage is not believed to have
-  covered the file, and a late or an edge report never moves a decision. The same branch is the repository's stored default; while none is
-  stored, it is the branch the report calls the default or the one the decided
-  finding is on.
 - **The fingerprint check** a sensor asks before sending does not report a
   former key of a decided, code-keyed finding as known, so the result is sent.
 
@@ -347,15 +337,15 @@ finding holds one of the former keys of a result, so an ordinary upload runs no
 extra statement. When that read fails, nothing of the findings is stored and
 the report runs again.
 
-Known limit: a sensor scan that stopped part-way is `partial` too. One that
-does not list the target it did not finish is taken for a scan of whole files
-and can move a decision, as any report could before.
-
 A result with code on another line than the decided one has no key in common
 with it: it is a new finding and gets no link.
 
 Known limit: a decision on a finding that never had code is a decision on its
 line. A different problem reported there without code still lands on it.
+
+Known limit: a finding still stored under a key older than the identity tuple
+(`identity_key` empty; the re-key on start leaves few) takes its new key on the
+next sighting without this check.
 
 ### Twin snippets in diff and partial scans
 

@@ -14,31 +14,19 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// sastKeyHasSQL is the predicate "alias is a code finding whose identity has
-// the field name". Both arguments are code constants.
-func sastKeyHasSQL(alias, name string) string {
-	return alias + `.identity_key->>'kind' = '` + vulnerability.IdentityKindSAST + `'
-		AND ` + alias + `.identity_key->'fields' @> '[{"n":"` + name + `"}]'::jsonb`
-}
-
-// lineGroup is the asset, rule and file of a finding.
-type lineGroup struct{ asset, rule, path string }
-
 // DecidedSASTKeys returns, for each of the current keys that is a decided code
-// finding of the tenant, what that finding is keyed on. Served by the
-// (tenant_id, fingerprint) unique index; a second statement counts the other
-// findings of the same rule and file, and only when one is keyed on its line.
-// A stored identity that lists no fields counts as not keyed on its code.
-func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]vulnerability.DecidedSASTKey, error) {
-	out := map[string]vulnerability.DecidedSASTKey{}
+// finding of the tenant, whether that finding is keyed on its code; otherwise
+// it is keyed on its line. Served by the (tenant_id, fingerprint) unique
+// index. A stored identity that lists no fields counts as not keyed on its
+// code.
+func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]bool, error) {
+	out := map[string]bool{}
 	if len(fingerprints) == 0 || tenantID.IsZero() {
 		return out, nil
 	}
-	groupOf := map[string]lineGroup{}
 	//nolint:gosec // G202: fixed SQL from code constants; values are placeholders
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.fingerprint, f.asset_id::text, COALESCE(f.rule_id, ''), COALESCE(f.file_path, ''), COALESCE(f.branch_id::text, ''),
-			COALESCE(`+sastKeyHasSQL("f", "snippet")+`, false)
+		SELECT f.fingerprint, COALESCE(f.identity_key->'fields' @> '[{"n":"snippet"}]'::jsonb, false)
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])
 		  AND f.identity_key->>'kind' = '`+vulnerability.IdentityKindSAST+`'
@@ -50,80 +38,16 @@ func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var (
-			fp string
-			g  lineGroup
-			k  vulnerability.DecidedSASTKey
+			fp     string
+			onCode bool
 		)
-		if err := rows.Scan(&fp, &g.asset, &g.rule, &g.path, &k.BranchID, &k.CodeKeyed); err != nil {
+		if err := rows.Scan(&fp, &onCode); err != nil {
 			return nil, fmt.Errorf("scan decided code finding: %w", err)
 		}
-		if k.CodeKeyed {
-			k.BranchID = ""
-		} else {
-			groupOf[fp] = g
-		}
-		out[fp] = k
+		out[fp] = onCode
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read decided code findings: %w", err)
-	}
-	if len(groupOf) == 0 {
-		return out, nil
-	}
-	counts, err := r.lineKeyedCounts(ctx, tenantID, groupOf)
-	if err != nil {
-		return nil, err
-	}
-	for fp, g := range groupOf {
-		out[fp] = vulnerability.DecidedSASTKey{LineSiblings: counts[g], BranchID: out[fp].BranchID}
-	}
-	return out, nil
-}
-
-// lineKeyedCounts counts the unfixed findings keyed on their line per asset,
-// rule and file, for the groups named (and possibly others). One pass over the
-// findings of those assets and rules, whatever the number of groups.
-func (r *FindingRepository) lineKeyedCounts(ctx context.Context, tenantID shared.ID, groupOf map[string]lineGroup) (map[lineGroup]int, error) {
-	var assets, rules, paths []string
-	seen := map[string]bool{}
-	add := func(list *[]string, kind, v string) {
-		if !seen[kind+v] {
-			seen[kind+v] = true
-			*list = append(*list, v)
-		}
-	}
-	for _, g := range groupOf {
-		add(&assets, "a", g.asset)
-		add(&rules, "r", g.rule)
-		add(&paths, "p", g.path)
-	}
-	//nolint:gosec // G202: fixed SQL from code constants; values are placeholders
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT s.asset_id::text, s.rule_id, COALESCE(s.file_path, ''), count(*)
-		FROM findings s
-		WHERE s.tenant_id = $1 AND s.asset_id = ANY($2::uuid[]) AND s.rule_id = ANY($3::text[])
-		  AND COALESCE(s.file_path, '') = ANY($4::text[])
-		  AND s.fingerprint NOT LIKE 'dup:%' AND NOT `+vulnerability.FixedStatusSQL("s.status")+`
-		  AND `+sastKeyHasSQL("s", "line")+`
-		GROUP BY 1, 2, 3`,
-		tenantID.String(), pq.Array(assets), pq.Array(rules), pq.Array(paths))
-	if err != nil {
-		return nil, fmt.Errorf("count code findings by line: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := map[lineGroup]int{}
-	for rows.Next() {
-		var (
-			g lineGroup
-			n int
-		)
-		if err := rows.Scan(&g.asset, &g.rule, &g.path, &n); err != nil {
-			return nil, fmt.Errorf("scan code finding count: %w", err)
-		}
-		out[g] = n
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("count code findings by line: %w", err)
 	}
 	return out, nil
 }
