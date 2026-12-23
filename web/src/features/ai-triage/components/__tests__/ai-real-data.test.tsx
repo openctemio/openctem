@@ -62,6 +62,17 @@ describe('AIRealData', () => {
     await waitFor(() => expect(allow).toHaveBeenCalledExactlyOnceWith('secrets', expect.anything()))
   })
 
+  it('says masked now while it is off, and what goes out while it is on', () => {
+    const { unmount } = show()
+    expect(screen.getByText(/^Masked now/)).toBeInTheDocument()
+    unmount()
+    show({ real_data: true })
+    expect(screen.queryByText(/^Masked now/)).toBeNull()
+    expect(
+      screen.getByText(/go to https:\/\/llm\.example\.com\/v1 as they are/)
+    ).toBeInTheDocument()
+  })
+
   it('turns off with one click', async () => {
     show({ real_data: true, real_secrets: true })
     await userEvent.click(screen.getByRole('switch', { name: 'Secret values too' }))
