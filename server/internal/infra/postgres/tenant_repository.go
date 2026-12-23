@@ -214,13 +214,30 @@ func (r *TenantRepository) UpdateSettingsSection(
 	return &tenant.SettingsConflictError{Section: section, ETag: tenant.SectionETag(cur), Current: cur}
 }
 
-// Delete removes a tenant.
+// Delete removes a tenant. It takes the organization's lock first, so no
+// worker is in the middle of its assets (organization_delete_lock.go). A
+// deadlock with anything else changed nothing and is tried again once.
 func (r *TenantRepository) Delete(ctx context.Context, id shared.ID) error {
+	err := r.deleteOnce(ctx, id)
+	if isDeadlockError(err) {
+		err = r.deleteOnce(ctx, id)
+	}
+	return err
+}
+
+func (r *TenantRepository) deleteOnce(ctx context.Context, id shared.ID) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("failed to delete tenant: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if err := lockOrganizationForDelete(ctx, tx, id.String()); err != nil {
+		return err
+	}
+	if err := clearOrganizationQueues(ctx, tx, id.String()); err != nil {
+		return err
+	}
 
 	// Tables without a foreign key to tenants do not cascade: erase them here,
 	// in the same transaction, so a deleted organization leaves nothing behind.
@@ -1290,6 +1307,8 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 			COUNT(*) FILTER (WHERE effective_role = 'admin' AND status <> 'offboarded')  AS admins,
 			COUNT(*) FILTER (WHERE (effective_role = 'member' OR effective_role IS NULL) AND status <> 'offboarded') AS members_cnt,
 			COUNT(*) FILTER (WHERE effective_role = 'viewer' AND status <> 'offboarded') AS viewers,
+			COUNT(*) FILTER (WHERE effective_role = 'fixer' AND status <> 'offboarded') AS fixers,
+			COUNT(*) FILTER (WHERE effective_role = 'fix_lead' AND status <> 'offboarded') AS fix_leads,
 			(
 				SELECT COUNT(*)
 				FROM tenant_invitations
@@ -1301,11 +1320,12 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 	var (
 		total, active, suspended, offboarded  int
 		owners, admins, membersCount, viewers int
+		fixers, fixLeads                      int
 		pendingInvites                        int
 	)
 	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(
 		&total, &active, &suspended, &offboarded,
-		&owners, &admins, &membersCount, &viewers,
+		&owners, &admins, &membersCount, &viewers, &fixers, &fixLeads,
 		&pendingInvites,
 	)
 	if err != nil {
@@ -1319,10 +1339,12 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 		OffboardedMembers: offboarded,
 		PendingInvites:    pendingInvites,
 		RoleCounts: map[string]int{
-			"owner":  owners,
-			"admin":  admins,
-			"member": membersCount,
-			"viewer": viewers,
+			tenant.RoleOwner.String():   owners,
+			tenant.RoleAdmin.String():   admins,
+			tenant.RoleMember.String():  membersCount,
+			tenant.RoleViewer.String():  viewers,
+			tenant.RoleFixer.String():   fixers,
+			tenant.RoleFixLead.String(): fixLeads,
 		},
 	}, nil
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -44,6 +45,27 @@ func (r *DataScopeRepository) HasFullDataRole(ctx context.Context, tenantID, use
 		return false, fmt.Errorf("check full data role: %w", err)
 	}
 	return full, nil
+}
+
+// MayReadAssets reports whether the user is an active member with an active
+// account, before the end of their membership, and holds a role of the tenant
+// (directly or through a team) with the permission assets:read.
+func (r *DataScopeRepository) MayReadAssets(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	var may bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT principal_is_active($1, $2)
+		  AND EXISTS (SELECT 1 FROM tenant_members m
+		              WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.expires_at IS NULL OR m.expires_at > now()))
+		  AND EXISTS (SELECT 1 FROM v_user_role_grants ur
+		              JOIN roles ro ON ro.id = ur.role_id AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id)
+		              JOIN role_permissions rp ON rp.role_id = ro.id
+		              JOIN permissions p ON p.id = rp.permission_id AND p.is_active
+		              WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND p.id = $3)`,
+		tenantID.String(), userID.String(), permission.AssetsRead.String()).Scan(&may)
+	if err != nil {
+		return false, fmt.Errorf("check who may read assets: %w", err)
+	}
+	return may, nil
 }
 
 // AssetIDsInScope returns the subset of assetIDs the user has a scope row

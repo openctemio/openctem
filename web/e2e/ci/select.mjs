@@ -2,10 +2,11 @@
 // Test-impact selection for the Playwright suite (research/295).
 //
 //   node web/e2e/ci/select.mjs plan --changed <file|-> [--event E] [--full] [--impact]
-//        [--timings f.json] [--target-seconds 600] [--max-shards 7]
+//        [--timings f.json] [--target-seconds 480] [--max-shards 14]
 //        prints the plan as JSON: which specs run and how they are sharded
 //   node web/e2e/ci/select.mjs timings <report.json>
-//        prints { "<spec file>": seconds } from a merged Playwright JSON report
+//        prints { "<spec file>": seconds } from a merged Playwright JSON report of a
+//        whole run; a spec that ran no test is 0
 //   node web/e2e/ci/select.mjs check
 //        the tag gate: every spec has an area tag, tags and impact-map.yml agree
 //
@@ -151,11 +152,11 @@ export function specHelpers(source) {
 // not costed at the median and packed into one shard past its timeout.
 export function withHelperCosts(timings, specs) {
   const out = { ...timings }
-  const has = (f) => Number.isFinite(timings[f]) && timings[f] > 0
+  const has = (f) => Number.isFinite(timings[f]) && timings[f] >= 0
   const users = {}
   for (const s of specs) {
     if (has(s.file)) continue
-    for (const h of s.helpers ?? []) if (has(h)) (users[h] ??= []).push(s.file)
+    for (const h of s.helpers ?? []) if (timings[h] > 0) (users[h] ??= []).push(s.file)
   }
   for (const [h, files] of Object.entries(users)) {
     for (const f of files) out[f] = Math.max(out[f] ?? 0, timings[h] / files.length)
@@ -247,7 +248,7 @@ export function select(changed, map, specs, { event = '', full = false, impact =
 export function shard(
   files,
   timings,
-  { targetSeconds = 600, maxShards = 7, fallbackSeconds = 60 } = {}
+  { targetSeconds = 480, maxShards = 14, fallbackSeconds = 60 } = {}
 ) {
   const known = files.map((f) => timings[f]).filter((v) => Number.isFinite(v) && v > 0)
   // A spec with no recorded duration is new or has grown since the last green
@@ -255,7 +256,8 @@ export function shard(
   // history knows nothing about cannot be packed with others into one shard
   // past its timeout (one spec did with the layout check, 2026-11).
   const dflt = known.length ? Math.max(...known) : fallbackSeconds
-  const cost = (f) => (Number.isFinite(timings[f]) && timings[f] > 0 ? timings[f] : dflt)
+  // 0 is a recorded duration: every test of the spec is skipped on CI.
+  const cost = (f) => (Number.isFinite(timings[f]) && timings[f] >= 0 ? timings[f] : dflt)
   const total = files.reduce((n, f) => n + cost(f), 0)
   const count = files.length
     ? Math.min(maxShards, Math.max(1, Math.ceil(total / targetSeconds)))
@@ -302,8 +304,10 @@ export function plan(changed, map, specs, timings, opts = {}) {
 // A test counts for the spec file Playwright ran (the top-level suite's file),
 // not the file that declares it: tests a helper declares for a spec (the list
 // toolbar stability checks) would otherwise cost their spec nothing.
-export function timingsFromReport(report) {
-  const out = {}
+// `all` (the specs of a whole run) adds the ones that ran no test, as 0: they
+// are known to cost nothing, not unknown.
+export function timingsFromReport(report, all = []) {
+  const out = Object.fromEntries(all.map((f) => [f, 0]))
   const walk = (suite, root) => {
     for (const sp of suite.specs ?? []) {
       const file = `${SPEC_PREFIX}${String(root ?? sp.file).replace(/^specs\//, '')}`
@@ -433,8 +437,8 @@ function main(argv) {
         event,
         full,
         impact,
-        targetSeconds: Number(arg(argv, '--target-seconds', 600)),
-        maxShards: Number(arg(argv, '--max-shards', 7)),
+        targetSeconds: Number(arg(argv, '--target-seconds', 480)),
+        maxShards: Number(arg(argv, '--max-shards', 14)),
       })
     } catch (e) {
       console.error(`select: ${e.message}; running everything`)
@@ -455,7 +459,14 @@ function main(argv) {
   }
   if (cmd === 'timings') {
     process.stdout.write(
-      `${JSON.stringify(timingsFromReport(JSON.parse(readFileSync(argv[1], 'utf8'))), null, 1)}\n`
+      `${JSON.stringify(
+        timingsFromReport(
+          JSON.parse(readFileSync(argv[1], 'utf8')),
+          listSpecs().map((s) => s.file)
+        ),
+        null,
+        1
+      )}\n`
     )
     return 0
   }

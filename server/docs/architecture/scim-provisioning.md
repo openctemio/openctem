@@ -197,11 +197,12 @@ whose membership drives a user's **tenant role**:
     one admin mapping. An administrator appointed by hand is never demoted by an
     identity-provider push.
 - A user's **effective role** is the highest-privilege role-group they belong
-  to (`admin` > `member` > `viewer`); belonging to none defaults to `member`.
+  to (`admin` > `member` > `fix_lead` > `fixer` > `viewer`);
+  joining no role group changes nothing.
   `owner` is **never** assignable via SCIM, and the owner is never re-roled.
 - Group membership is **authoritative** within those rules: adding a user to an
-  owner-mapped admin group promotes them; removing them from their last
-  role-group reverts to `member`. Every add/remove/replace/delete reconciles
+  owner-mapped admin group promotes them; removing them from the last
+  role group that gave their role reverts to `viewer`; a role given by hand stays. Every add/remove/replace/delete reconciles
   affected users' roles through `TenantService.UpdateMemberRole` (full audit +
   permission-cache invalidation).
 - PATCH supports both **Okta** (member value-arrays) and **Azure AD**

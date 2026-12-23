@@ -1,0 +1,37 @@
+name: Scheduled Run Alerts
+
+# Keeps one issue open per scheduled workflow whose last scheduled run failed
+# and closes it when one passes (.github/scripts/scheduled-alerts.sh). Reads
+# runs and writes issues; it starts nothing and checks out no pull request code.
+# Runs from the default branch (main), like every schedule.
+
+on:
+  schedule:
+    - cron: '50 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    name: Scheduled run alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open, update or close the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: .github/scripts/scheduled-alerts.sh

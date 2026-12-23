@@ -10,6 +10,7 @@ import (
 
 	redislib "github.com/redis/go-redis/v9"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -43,7 +44,7 @@ func testRedis(t *testing.T) redislib.UniversalClient {
 	t.Helper()
 	host := os.Getenv("REDIS_HOST")
 	if host == "" {
-		t.Skip("REDIS_HOST not set")
+		testdb.Skipf(t, "REDIS_HOST not set")
 	}
 	port := os.Getenv("REDIS_PORT")
 	if port == "" {
@@ -51,7 +52,7 @@ func testRedis(t *testing.T) redislib.UniversalClient {
 	}
 	rc := redislib.NewClient(&redislib.Options{Addr: net.JoinHostPort(host, port), Password: os.Getenv("REDIS_PASSWORD")})
 	if err := rc.Ping(context.Background()).Err(); err != nil {
-		t.Skipf("redis: %v", err)
+		testdb.Skipf(t, "redis: %v", err)
 	}
 	t.Cleanup(func() { _ = rc.Close() })
 	return rc

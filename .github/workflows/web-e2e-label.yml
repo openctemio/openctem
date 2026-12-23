@@ -1,0 +1,53 @@
+name: Web E2E Label
+
+# Runs the browser suite of a pull request again when `run-e2e` or `ci:full` is
+# added. No other label does anything.
+#
+# Why a workflow of its own: GitHub judges the required check `E2E OK` by the
+# newest run of web-e2e.yml. If that workflow listened to `labeled`, every label
+# would start a run that hides the result of the real one. This job re-runs the
+# existing run instead, so there is always one run per commit and its check is
+# the suite's own.
+#
+# Safety: same shape as security-gate-label.yml. `pull_request` only, no secret,
+# same-repository branches only (a fork's token cannot re-run anything). It
+# decides nothing: a missing re-run leaves the check as the suite made it.
+# `actions: write` cancels and re-runs the Web E2E run of this pull request's
+# own head and nothing else.
+
+on:
+  pull_request:
+    branches: [main, develop, next]
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+jobs:
+  rerun:
+    name: web-e2e-label
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.label.name == 'run-e2e' || github.event.label.name == 'ci:full')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # sparse checkout of the script
+      actions: write # cancel and re-run the Web E2E run of this head
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/e2e-label.sh
+          sparse-checkout-cone-mode: false
+      - name: Run the suite again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash .github/scripts/e2e-label.sh

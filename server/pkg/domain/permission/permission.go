@@ -98,6 +98,10 @@ const (
 	FindingsApprove    Permission = "findings:approve"
 	FindingsFixApply   Permission = "findings:fix_apply" // in_progress → fix_applied (dev/owner action)
 	FindingsVerify     Permission = "findings:verify"    // fix_applied → resolved (security/scanner action)
+	// FindingsRequest: ask security for a decision on a finding (false
+	// positive, risk acceptance) without any right to edit the finding or to
+	// decide. findings:write includes it on every route.
+	FindingsRequest Permission = "findings:request"
 	// FindingsComment: comment on a finding and react to comments. Split
 	// from findings:write so a person can discuss a finding without the
 	// other writes (migration 001534).
@@ -523,7 +527,7 @@ func AllPermissions() []Permission {
 		// Findings module
 		FindingsRead, FindingsWrite, FindingsDelete,
 		FindingsAssign, FindingsTriage, FindingsStatus, FindingsExport, FindingsBulkUpdate, FindingsApprove,
-		FindingsFixApply, FindingsVerify, FindingsComment, FindingsSeverity, FindingsSourcesRetire,
+		FindingsFixApply, FindingsRequest, FindingsVerify, FindingsComment, FindingsSeverity, FindingsSourcesRetire,
 		ExposuresRead, ExposuresWrite, ExposuresDelete, ExposuresTriage,
 		SuppressionsRead, SuppressionsWrite, SuppressionsDelete, SuppressionsApprove,
 		FindingsLifecyclesWrite, FindingsRetestChecksWrite, FindingsViewsShare,

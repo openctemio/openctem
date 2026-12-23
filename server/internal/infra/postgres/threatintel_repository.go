@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/threatintel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/sqlday"
 )
 
 // openFindingStatusClause is the canonical set of CLOSED finding statuses.
@@ -214,10 +215,10 @@ const epssSetDataDateSQL = `
 
 // epssReadSQL is the read model of one EPSS score: the percentile comes from
 // the curve at the score, the feed date from the sync status row.
-const epssReadSQL = `
+var epssReadSQL = `
 	SELECT e.cve_id, e.epss_score, c.percentile, e.model_version,
 		COALESCE((SELECT data_date FROM threat_intel_sync_status WHERE source_name = 'epss'),
-			e.updated_at::date),
+			` + sqlday.Of("e.updated_at") + `),
 		e.created_at, e.updated_at
 	FROM epss_scores e
 	LEFT JOIN epss_percentile_curve c ON c.score = e.epss_score`

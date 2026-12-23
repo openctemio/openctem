@@ -465,22 +465,24 @@ func TestReconcile_LeavingARoleGroupFallsBackToViewer(t *testing.T) {
 			return err
 		},
 	}
-	for name, do := range leave {
-		t.Run(name, func(t *testing.T) {
-			f := newGroupFixture(t)
-			f.repo.mappings["analysts"] = scimgroup.RoleMapping{Role: "member"}
-			u := f.member(tenantdom.RoleViewer)
-			g := f.group("Analysts", u)
-			if f.roleOf(u) != tenantdom.RoleMember {
-				t.Fatalf("after joining: %s, want member", f.roleOf(u))
-			}
-			if err := do(f, g, u); err != nil {
-				t.Fatal(err)
-			}
-			if f.roleOf(u) != tenantdom.RoleViewer {
-				t.Errorf("after leaving: %s, want viewer", f.roleOf(u))
-			}
-		})
+	for _, role := range []tenantdom.Role{tenantdom.RoleMember, tenantdom.RoleFixLead, tenantdom.RoleFixer} {
+		for name, do := range leave {
+			t.Run(string(role)+": "+name, func(t *testing.T) {
+				f := newGroupFixture(t)
+				f.repo.mappings["analysts"] = scimgroup.RoleMapping{Role: string(role)}
+				u := f.member(tenantdom.RoleViewer)
+				g := f.group("Analysts", u)
+				if f.roleOf(u) != role {
+					t.Fatalf("after joining: %s, want %s", f.roleOf(u), role)
+				}
+				if err := do(f, g, u); err != nil {
+					t.Fatal(err)
+				}
+				if f.roleOf(u) != tenantdom.RoleViewer {
+					t.Errorf("after leaving: %s, want viewer", f.roleOf(u))
+				}
+			})
+		}
 	}
 
 	t.Run("another role group keeps the role", func(t *testing.T) {

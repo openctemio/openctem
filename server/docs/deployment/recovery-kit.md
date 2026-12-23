@@ -98,8 +98,10 @@ secret in clear, and finishes with one warning in capitals naming the command
 to run. `--recovery-kit-out` without the passphrase file is an error before
 anything is changed.
 
-A release whose image predates the recovery kit (an older `--version`) skips
-the step and says what to back up by hand.
+A release whose image has no `recovery-kit` command (an older `--version`;
+also v0.32.0 to v0.35.1, whose images were published without it) skips the
+step and says what to back up by hand. After upgrading from one of them, write
+the kit: `./openctem recovery-kit create`.
 
 ## After a key change: a new kit
 
@@ -165,12 +167,25 @@ still opens the kit and lists what it holds.
    directory, 0600 file).
 3. Restore the database and the volumes with `./backup.sh restore <dir> --yes`
    ([backup and restore](backup-and-restore.md)); without a `backup.sh`
-   archive, put `signer-keys/`, `gateway-ca/` (into
-   `caddy/pki/authorities/local/` of the `gateway-data` volume) and
-   `sensor-ca/` (into `sensor-ca/` of the `api-data` volume) back before the
-   first start.
-4. Start, then run the drill against the restored stack, and remove
-   `/root/kit-restore`.
+   archive, restore the database your own way and put the key files into their
+   volumes before the first start, each with its volume's owner:
+
+   ```bash
+   docker compose create      # makes the volumes, starts nothing
+   project="$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')"
+   put() {   # put <volume> <directory of the kit> <directory in the volume>
+     docker run --rm --network none --user 0:0 -v "${project}_$1:/to" -v "/root/kit-restore/$2:/from:ro" postgres:17 \
+       sh -c 'mkdir -p "/to/$1" && cp /from/* "/to/$1/" && chown -R "$(stat -c %u:%g /to)" /to' sh "$3"
+   }
+   put signer-keys signer-keys .
+   put gateway-data gateway-ca caddy/pki/authorities/local   # TLS mode internal
+   put api-data sensor-ca sensor-ca                          # when the kit has it
+   ```
+4. Start (`docker compose up -d --wait`), then run the drill against the
+   restored stack, and remove `/root/kit-restore`.
+
+The release test does this on every tag before the release is published
+([docs-path-e2e.md](../development/docs-path-e2e.md)).
 
 ## Not in this version
 

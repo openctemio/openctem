@@ -23,6 +23,7 @@ import (
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
@@ -176,6 +177,7 @@ var stepUpMovedRoutes = []string{
 	"PUT /api/v1/integrations/{id}/notification",
 	"POST /api/v1/integrations/{id}/jira-webhook/secret/rotate",
 	"PUT /api/v1/integrations/{id}/jira-webhook/secret",
+	"PUT /api/v1/integrations/{id}/ticket-sync",
 	"POST /api/v1/integrations/{id}/github-webhook/secret/rotate",
 	"POST /api/v1/integrations/{id}/signing-secret/rotate",
 	"POST /api/v1/integrations/{id}/coverage/reactivate",
@@ -408,7 +410,9 @@ func (h *stepUpRouteHarness) mux(t *testing.T, auth Middleware, tn *tenant.Tenan
 	registerAISettingsRoutes(router, &handler.AISettingsHandler{}, &handler.AIMaskingHandler{}, auth, nil)
 	registerUserRoutes(router, &handler.UserHandler{}, nil, auth, nil, config.AuthProviderLocal)
 	registerIdentityLinkRoutes(router, &handler.OAuthHandler{}, auth, nil)
-	registerIntegrationRoutes(router, &handler.IntegrationHandler{}, nil, nil, auth, nil, chain(), nil, nil, &handler.TicketMappingHandler{}, &handler.EdgeLinkHandler{})
+	ticketMapping := &handler.TicketMappingHandler{}
+	ticketMapping.SetTicketSync(&postgres.TicketingSyncSettingsRepository{}, &postgres.JiraChangeRepository{})
+	registerIntegrationRoutes(router, &handler.IntegrationHandler{}, nil, nil, auth, nil, chain(), nil, nil, ticketMapping, &handler.EdgeLinkHandler{})
 	registerAttachmentRoutes(router, &handler.AttachmentHandler{}, auth, nil)
 	registerImportMappingRoutes(router, &handler.ImportMappingHandler{}, auth, nil)
 	registerScopeRoutes(router, &handler.ScopeHandler{}, auth, nil, chain())
