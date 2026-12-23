@@ -51,20 +51,29 @@ func TestCompliancePass_ClosesOnlyItsOwnBenchmark_DB(t *testing.T) {
 		uploads [][]passCheck
 		want    string
 	}{
-		"one file, the other benchmark passes":      {[][]passCheck{{fail(osB), pass(dbB)}}, "new"},
-		"one file, the pass is listed first":        {[][]passCheck{{pass(dbB), fail(osB)}}, "new"},
-		"one file, the same check fails and passes": {[][]passCheck{{fail(osB), pass(osB)}}, "new"},
-		"one file, the same check passes and fails": {[][]passCheck{{pass(osB), fail(osB)}}, "new"},
-		"later file, the other benchmark passes":    {[][]passCheck{{fail(osB)}, {pass(dbB)}}, "new"},
-		"later file, both pass":                     {[][]passCheck{{fail(osB)}, {pass(dbB), pass(osB)}}, "resolved"},
-		"later file, the same benchmark passes":     {[][]passCheck{{fail(osB)}, {pass(osB)}}, "resolved"},
-		"later file, the name is written otherwise": {[][]passCheck{{fail(osB)}, {pass("example linux  benchmark")}}, "resolved"},
-		"later file, the pass names no benchmark":   {[][]passCheck{{fail(osB)}, {pass("")}}, "new"},
-		"the failure names no benchmark":            {[][]passCheck{{fail("")}, {pass(osB)}}, "new"},
-		"neither names a benchmark":                 {[][]passCheck{{fail("")}, {pass("")}}, "new"},
-		"both failed, one passes later":             {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(dbB)}}, "new"},
-		"both failed, the other passes later":       {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(osB)}}, "new"},
-		"both failed, both pass later":              {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(osB), pass(dbB)}}, "resolved"},
+		"one file, the other benchmark passes":           {[][]passCheck{{fail(osB), pass(dbB)}}, "new"},
+		"one file, the pass is listed first":             {[][]passCheck{{pass(dbB), fail(osB)}}, "new"},
+		"one file, the same check fails and passes":      {[][]passCheck{{fail(osB), pass(osB)}}, "new"},
+		"one file, the same check passes and fails":      {[][]passCheck{{pass(osB), fail(osB)}}, "new"},
+		"later file, the other benchmark passes":         {[][]passCheck{{fail(osB)}, {pass(dbB)}}, "new"},
+		"later file, both pass":                          {[][]passCheck{{fail(osB)}, {pass(dbB), pass(osB)}}, "resolved"},
+		"later file, the same benchmark passes":          {[][]passCheck{{fail(osB)}, {pass(osB)}}, "resolved"},
+		"later file, the name is written otherwise":      {[][]passCheck{{fail(osB)}, {pass("example linux  benchmark")}}, "resolved"},
+		"later file, the pass names no benchmark":        {[][]passCheck{{fail(osB)}, {pass("")}}, "new"},
+		"the failure names no benchmark":                 {[][]passCheck{{fail("")}, {pass(osB)}}, "new"},
+		"neither names a benchmark":                      {[][]passCheck{{fail("")}, {pass("")}}, "new"},
+		"both failed, one passes later":                  {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(dbB)}}, "new"},
+		"both failed, the other passes later":            {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(osB)}}, "new"},
+		"both failed, they pass one by one":              {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(osB)}, {pass(dbB)}}, "resolved"},
+		"both failed, they pass one by one, other order": {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(dbB)}, {pass(osB)}}, "resolved"},
+		"both failed, one cannot run, the other passes":  {[][]passCheck{{fail(osB)}, {fail(dbB)}, {{osB, "ERROR"}}, {pass(dbB)}}, "new"},
+		"the failed one cannot run, the other passes":    {[][]passCheck{{fail(osB)}, {{osB, "ERROR"}}, {pass(dbB)}}, "new"},
+		"the other cannot run, the failed one passes":    {[][]passCheck{{fail(osB)}, {{dbB, "ERROR"}}, {pass(osB)}}, "resolved"},
+		// A version in the name makes it another benchmark: the old version is
+		// never reported as passed, so its failure keeps the finding open.
+		"new version in the name passes":             {[][]passCheck{{fail(osB + " v1.0.0")}, {pass(osB + " v2.0.0")}}, "new"},
+		"new version in the name fails, then passes": {[][]passCheck{{fail(osB + " v1.0.0")}, {fail(osB + " v2.0.0")}, {pass(osB + " v2.0.0")}}, "new"},
+		"both failed, both pass later":               {[][]passCheck{{fail(osB)}, {fail(dbB)}, {pass(osB), pass(dbB)}}, "resolved"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ih := newImportHarness(t, ingest.SourceResolveDryRun)

@@ -25,6 +25,7 @@ package findingimport
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -266,22 +267,37 @@ func classifyAbsent(cov *importer.ImportCoverage, hosts []importer.HostCoverage,
 // only, and two benchmarks number their controls alike.
 type passKey struct{ fingerprint, benchmark string }
 
-// passOf returns when the check of cand passed. ok is false when the file has
-// no pass of the very benchmark cand failed: another benchmark's pass, or a
-// benchmark named on neither or only one side, proves nothing, and neither
-// does a pass while another benchmark still fails on the same finding.
+// passOf returns when the check of cand passed. A pass counts when it is of
+// the benchmark cand is stored with, or of one with a recorded result for
+// cand. ok is false when the file has no such pass (another benchmark's, or a
+// benchmark that is not named, proves nothing), when the result of the stored
+// benchmark is not known, or when any benchmark still fails on cand.
 func passOf(cand vulnerability.FileCoverageCandidate, at map[passKey]time.Time) (time.Time, bool) {
-	key := compliancecheck.BenchmarkKey(cand.BenchmarkName)
-	if key == "" {
+	stored := compliancecheck.BenchmarkKey(cand.BenchmarkName)
+	if stored == "" {
+		return time.Time{}, false
+	}
+	passed := map[string]bool{}
+	var when time.Time
+	for _, b := range append([]string{stored}, cand.Benchmarks...) {
+		t, ok := at[passKey{cand.Fingerprint, b}]
+		if !ok {
+			continue
+		}
+		passed[b] = true
+		if when.IsZero() || t.Before(when) {
+			when = t
+		}
+	}
+	if len(passed) == 0 || (!passed[stored] && !slices.Contains(cand.Benchmarks, stored)) {
 		return time.Time{}, false
 	}
 	for _, b := range cand.FailingBenchmarks {
-		if b != key {
+		if !passed[b] {
 			return time.Time{}, false
 		}
 	}
-	t, ok := at[passKey{cand.Fingerprint, key}]
-	return t, ok
+	return when, true
 }
 
 // classifyPassed decides the open compliance failures whose check the file

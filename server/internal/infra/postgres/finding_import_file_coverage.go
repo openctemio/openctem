@@ -151,7 +151,15 @@ func (r *FindingRepository) CompliancePassCandidates(ctx context.Context, tenant
 			NOT `+secretFindingSQL("f")+` AND `+importCloseableSQL+`,
 			`+benchmarkNameSQL+`,
 			ARRAY(SELECT s.benchmark_key FROM compliance_check_states s
-				WHERE s.tenant_id = f.tenant_id AND s.finding_id = f.id AND s.result IN ('fail', 'manual'))
+				WHERE s.tenant_id = f.tenant_id AND s.finding_id = f.id),
+			ARRAY(SELECT s.benchmark_key FROM compliance_check_states s
+				WHERE s.tenant_id = f.tenant_id AND s.finding_id = f.id
+				  AND CASE WHEN s.result IN ('error', 'not_applicable') THEN
+					(SELECT h.result FROM compliance_check_results h
+						WHERE h.tenant_id = s.tenant_id AND h.asset_id = s.asset_id AND h.benchmark_key = s.benchmark_key
+						  AND h.control_id = s.control_id AND h.result IN ('pass', 'fail', 'manual')
+						ORDER BY h.observed_at DESC LIMIT 1)
+					ELSE s.result END IN ('fail', 'manual'))
 		FROM findings f
 		WHERE `+compliancePassScope+` AND f.fingerprint = ANY($5::text[])
 			AND `+importNotReportedSQL,
@@ -165,7 +173,7 @@ func (r *FindingRepository) CompliancePassCandidates(ctx context.Context, tenant
 		var id, asset string
 		c := vulnerability.FileCoverageCandidate{Compliance: true}
 		if err := rows.Scan(&id, &asset, &c.Fingerprint, &c.LastSeenAt, &c.Closeable,
-			&c.BenchmarkName, pq.Array(&c.FailingBenchmarks)); err != nil {
+			&c.BenchmarkName, pq.Array(&c.Benchmarks), pq.Array(&c.FailingBenchmarks)); err != nil {
 			return nil, fmt.Errorf("scan compliance pass candidate: %w", err)
 		}
 		fid, err1 := shared.IDFromString(id)

@@ -140,9 +140,12 @@ Human sources and branch occurrences are never candidates. A compliance
 result is never closed by absence: a `PASSED` result of the same check of the
 same benchmark on the same host resolves the open `FAILED` finding (closed
 `compliance_passed`); `WARNING` and `ERROR` never resolve it. The benchmark is
-the one the file names (`compliance-benchmark-name`); when the failure or the
-pass names none, or another benchmark still fails on the same finding, the
-finding stays open (kept `guard`). When one upload holds a failed and a passed
+the one the file names (`compliance-benchmark-name`). Results of two benchmarks
+with one control number share a finding: it closes with the pass that leaves
+no benchmark failing on it, in either order, by the recorded check states (an
+error or a not-applicable is not a pass). When the failure or the pass names
+no benchmark, the finding stays open (kept `guard`). A name that carries a
+version is another benchmark after the version changes. When one upload holds a failed and a passed
 result of the check, in one file or in several, the failed one wins. A passed check is not stored as a
 finding and is not a sighting of the failure (receipt outcome
 `compliance_passed`).
