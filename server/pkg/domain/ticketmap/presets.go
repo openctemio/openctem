@@ -68,7 +68,7 @@ func Presets(kind ObjectKind) []Preset {
 					{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "{{ task.title | truncate:240 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 					{ID: "description", Source: Source{Kind: SourceAttr, Attr: "task.findings_table"}, Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
 					{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "task.priority"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways,
-						Transform: Transform{Kind: TransformValueMap, Map: map[string]string{"critical": "Highest", "high": "High", "medium": jiraMedium, "low": "Low"}, Default: jiraMedium}},
+						Transform: Transform{Kind: TransformValueMap, Map: map[string]string{sevCritical: "Highest", sevHigh: "High", sevMedium: jiraMedium, sevLow: "Low"}, Default: jiraMedium}},
 					{ID: "duedate", Source: Source{Kind: SourceAttr, Attr: "task.due_date"}, Target: Target{FieldID: "duedate", Name: "Due date", Schema: schemaDue}, Direction: DirBoth, Sync: SyncAlways, Winner: WinnerOpenCTEM, Transform: Transform{Kind: TransformDate}},
 					{ID: "assignee", Source: Source{Kind: SourceAttr, Attr: "task.assignee"}, Target: Target{FieldID: "assignee", Name: "Assignee", Schema: schemaAssignee}, Direction: DirBoth, Sync: SyncCreate, Winner: WinnerTracker, Transform: Transform{Kind: TransformUser}},
 					{ID: "labels", Source: Source{Kind: SourceConst, Value: "openctem"}, Target: Target{FieldID: "labels", Name: "Labels", Schema: schemaLabels}, Direction: DirOut, Sync: SyncCreate},
