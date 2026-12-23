@@ -1197,9 +1197,7 @@ describe('CIGateSettings (Gate tab)', () => {
     const name = 'Fail the job when the platform cannot be reached'
     const toggle = document.getElementById('gp-fail-on-outage')!
     expect(toggle).not.toBeChecked()
-    expect(
-      within(dialog).getByText(/stops merges instead of only warning\./)
-    ).toBeInTheDocument()
+    expect(within(dialog).getByText(/stops merges instead of only warning\./)).toBeInTheDocument()
     await userEvent.click(toggle)
     await userEvent.click(within(dialog).getByRole('button', { name: /^save/i }))
     expect(mockSavePolicy).toHaveBeenCalledWith(
