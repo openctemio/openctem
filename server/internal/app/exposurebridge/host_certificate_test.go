@@ -319,3 +319,49 @@ func TestCertificateEvents_StoredFlatShape(t *testing.T) {
 		t.Fatalf("events %d", len(evs))
 	}
 }
+
+// A later scan gives the certificate exposure the severity of the day: high
+// within 7 days, on the host that serves it and on a certificate no host of
+// the report serves. A severity a person set stays.
+func TestCertificateExpiry_SeverityFollowsTheScan(t *testing.T) {
+	now := time.Now()
+	for _, served := range []bool{true, false} {
+		for _, overridden := range []bool{false, true} {
+			repo := newFakeExposureRepo()
+			b := exposurebridge.NewAssetBridge(repo, nil, testLogger())
+			tenant := shared.NewID()
+			svc := httpService(t, tenant, "shop.example.com", fpGood, 200)
+			cert := certAsset(t, tenant, fpGood, []any{"shop.example.com"}, now.Add(-time.Hour), now.Add(20*24*time.Hour))
+			scan := func(notAfter time.Time) *exposure.ExposureEvent {
+				t.Helper()
+				cert.SetProperties(certAsset(t, tenant, fpGood, []any{"shop.example.com"}, now.Add(-time.Hour), notAfter).Properties())
+				batch, on := []*asset.Asset{cert}, cert
+				if served {
+					batch, on = append(batch, svc), svc
+				}
+				if err := b.ProjectAssets(context.Background(), tenant, batch); err != nil {
+					t.Fatal(err)
+				}
+				ev := find(eventsOn(repo, on), exposure.EventTypeCertificateExpiring, "")
+				if ev == nil || len(repo.byID) != 1 {
+					t.Fatalf("served %v: %d exposures", served, len(repo.byID))
+				}
+				return ev
+			}
+			ev := scan(now.Add(20 * 24 * time.Hour))
+			if ev.Severity() != exposure.SeverityMedium {
+				t.Fatalf("20 days: %s", ev.Severity())
+			}
+			want := exposure.SeverityHigh
+			if overridden {
+				want = exposure.SeverityLow
+				if err := ev.OverrideSeverity(want, "known and planned", shared.NewID(), now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if ev = scan(now.Add(5 * 24 * time.Hour)); ev.Severity() != want {
+				t.Errorf("served %v, overridden %v: 5 days: %s, want %s", served, overridden, ev.Severity(), want)
+			}
+		}
+	}
+}

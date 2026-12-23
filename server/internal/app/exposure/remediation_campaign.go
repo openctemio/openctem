@@ -26,6 +26,7 @@ import (
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -1069,37 +1070,44 @@ func (s *RemediationCampaignService) syncEpicOnCompletion(ctx context.Context, t
 }
 
 // HandleEpicStatusChange reacts to a campaign's Jira epic moving to a done
-// status: every live task of the campaign is marked fixed (a fix claim on
-// each open finding, which each finding then verifies on its own; never a
-// close). Returns the refusals, whether the issue was a campaign epic, and
-// an error.
+// status. Only an epic closed as fixed (its resolution, else its status name,
+// clearly means fixed) marks every live task of the campaign fixed: a fix
+// claim on each open finding, which each finding then verifies on its own;
+// never a close. An epic closed any other way (Won't Do, Canceled, Declined,
+// a bare "Closed") claims nothing: the event is audited and a note says so on
+// the epic. Returns the refusals, the note, whether the issue was a campaign
+// epic, and an error.
 //
 // site is the base URL of the integration the delivery came from: the epic
 // is matched by its key at its browse URL on that site, so a campaign whose
 // epic is SEC-1 on another Jira site is not moved. No site matches nothing.
-func (s *RemediationCampaignService) HandleEpicStatusChange(ctx context.Context, tenantID shared.ID, site, issueKey, jiraStatus, jiraAccount string) ([]string, bool, error) {
+func (s *RemediationCampaignService) HandleEpicStatusChange(ctx context.Context, tenantID shared.ID, site, issueKey, jiraStatus string, ev ticketmap.StatusEvent) (refusals []string, note string, handled bool, err error) {
 	if s.ticketRepo == nil || strings.TrimSpace(site) == "" {
-		return nil, false, nil
+		return nil, "", false, nil
 	}
 	issueURL := strings.TrimRight(strings.TrimSpace(site), "/") + "/browse/" + issueKey
 	link, err := s.ticketRepo.GetByIssue(ctx, tenantID, "jira", issueKey, issueURL)
 	if err != nil {
 		if errors.Is(err, remediation.ErrCampaignTicketNotFound) {
-			return nil, false, nil // not a campaign epic
+			return nil, "", false, nil // not a campaign epic
 		}
-		return nil, false, fmt.Errorf("lookup campaign by issue key: %w", err)
+		return nil, "", false, fmt.Errorf("lookup campaign by issue key: %w", err)
 	}
-	if !isJiraDoneStatus(jiraStatus) || s.tasks == nil {
-		return nil, true, nil
+	done := strings.EqualFold(ev.Category, ticketmap.CategoryDone) || isJiraDoneStatus(jiraStatus)
+	if !done || s.tasks == nil {
+		return nil, "", true, nil
+	}
+	if !epicClosedAsFixed(jiraStatus, ev.Resolution) {
+		s.auditEpicDone(ctx, tenantID, link.CampaignID(), issueKey, jiraStatus, ev, epicOutcomeNoClaim, 0)
+		return nil, campaignEpicNotFixedNote, true, nil
 	}
 	ids, err := s.tasks.CampaignTaskIDs(ctx, tenantID, link.CampaignID())
 	if err != nil {
-		return []string{campaignEpicClaimFailed}, true, fmt.Errorf("list campaign tasks: %w", err)
+		return []string{campaignEpicClaimFailed}, "", true, fmt.Errorf("list campaign tasks: %w", err)
 	}
-	note := campaignEpicNote(issueKey, jiraStatus, jiraAccount)
-	var refusals []string
+	claimNote := campaignEpicNote(issueKey, jiraStatus, ev.AuthorID)
 	for _, id := range ids {
-		r, cerr := s.tasks.ClaimTaskFixed(ctx, tenantID, id, note, jiraAccount)
+		r, cerr := s.tasks.ClaimTaskFixed(ctx, tenantID, id, claimNote, ev.AuthorID)
 		if cerr != nil {
 			refusals = append(refusals, id.String()+": "+campaignEpicClaimFailed)
 			s.logger.Warn("mark campaign task fixed from epic failed", "task_id", id.String(), "error", logger.SanitizeError(cerr))
@@ -1107,12 +1115,48 @@ func (s *RemediationCampaignService) HandleEpicStatusChange(ctx context.Context,
 		}
 		refusals = append(refusals, r...)
 	}
+	s.auditEpicDone(ctx, tenantID, link.CampaignID(), issueKey, jiraStatus, ev, epicOutcomeFixClaimed, len(ids))
 	s.logger.Info("campaign tasks marked fixed from inbound jira epic",
 		"campaign_id", link.CampaignID().String(), "tasks", len(ids), "refusals", len(refusals))
-	return refusals, true, nil
+	return refusals, "", true, nil
 }
 
-const campaignEpicClaimFailed = "the campaign's task could not be marked fixed; see the campaign in OpenCTEM"
+const (
+	campaignEpicClaimFailed  = "the campaign's task could not be marked fixed; see the campaign in OpenCTEM"
+	campaignEpicNotFixedNote = "OpenCTEM recorded no fix for this campaign's tasks: the epic was not closed as fixed (for example Won't Do or Canceled). The tasks stay as they are in OpenCTEM."
+
+	epicOutcomeFixClaimed = "fix_claimed"
+	epicOutcomeNoClaim    = "no_fix_claim"
+)
+
+// epicClosedAsFixed reports whether a done epic was closed as fixed: its
+// resolution clearly means fixed, or, with no resolution, its status name
+// does. Anything else (Won't Do, Canceled, Declined, Duplicate, a bare
+// "Closed") is not a fix.
+func epicClosedAsFixed(status, resolution string) bool {
+	name := strings.TrimSpace(resolution)
+	if name == "" {
+		name = status
+	}
+	intent, ok := ticketmap.DoneMeaning(name)
+	return ok && intent == ticketmap.IntentFixClaim
+}
+
+// auditEpicDone records a campaign epic reaching a done status and what
+// OpenCTEM did about it.
+func (s *RemediationCampaignService) auditEpicDone(ctx context.Context, tenantID, campaignID shared.ID, issueKey, jiraStatus string, ev ticketmap.StatusEvent, outcome string, tasks int) {
+	s.logAudit(ctx, tenantID, auditapp.AuditContext{ActorEmail: campaignAuditSystemActor},
+		auditapp.NewSuccessEvent(auditdom.ActionRemediationCampaignEpicDone, auditdom.ResourceTypeRemediationCampaign, campaignID.String()).
+			WithMessage("Campaign epic reached a done status in Jira").
+			WithMetadata("issue_key", issueKey).
+			WithMetadata("jira_status", jiraStatus).
+			WithMetadata("status_id", ev.StatusID).
+			WithMetadata("resolution", ev.Resolution).
+			WithMetadata("jira_account", ev.AuthorID).
+			WithMetadata("outcome", outcome).
+			WithMetadata("tasks", tasks).
+			WithSeverity(auditdom.SeverityLow))
+}
 
 func campaignEpicNote(issueKey, jiraStatus, account string) string {
 	note := fmt.Sprintf("jira %s (campaign epic) moved to %s", issueKey, jiraStatus)

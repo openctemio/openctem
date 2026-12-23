@@ -67,6 +67,9 @@ enforces it, when something does. The procedures live in the skills under
   rules. Writes stay typed commands.
 - Dashboard figures are pre-computed into tables and refreshed, not computed per
   request over raw rows.
+- A day the platform stores or compares is a UTC day. In SQL write it with
+  `pkg/sqlday`, never with `CURRENT_DATE` or `date_trunc` without a zone: those
+  follow the database session (`TestNoSessionDay` refuses them).
 - A change that adds a list filter, a query field, a derived table, a trigger on
   a hot table (assets, findings) or a backfilling migration is measured before
   it lands: `EXPLAIN (ANALYZE, BUFFERS)` on a synthetic large dataset with

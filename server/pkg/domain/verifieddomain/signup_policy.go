@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // Sign-up policy of a verified SSO domain (docs/rfcs/RFC-104).
@@ -29,7 +30,7 @@ func (p JoinPolicy) IsValid() bool { return p == JoinOff || p == JoinApproval ||
 // field is off by default.
 type SignupPolicy struct {
 	Join JoinPolicy
-	// JoinRole is "viewer" or "member": people never join as administrators
+	// JoinRole is "viewer", "fixer" or "member": people never join as administrators
 	// by domain.
 	JoinRole           string
 	Discoverable       bool
@@ -46,8 +47,8 @@ func (p SignupPolicy) Validate() error {
 	if !p.Join.IsValid() {
 		return fmt.Errorf("%w: join_policy must be off, approval or auto", shared.ErrValidation)
 	}
-	if p.JoinRole != "viewer" && p.JoinRole != "member" {
-		return fmt.Errorf("%w: join_role must be viewer or member", shared.ErrValidation)
+	if !tenant.IsJITRole(p.JoinRole) {
+		return fmt.Errorf("%w: join_role must be viewer, fixer or member", shared.ErrValidation)
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ const tVi = (key: string, fallback?: string, vars?: Record<string, string | numb
 // certmonitor, easm, contentrule, pagemon; credential imports).
 const SERVER_SOURCES = [
   'easm_dns',
+  'domain_registration',
   'recon_scan',
   'cert_transparency',
   'certificate_san',

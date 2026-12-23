@@ -358,6 +358,9 @@ const (
 	TestTimeout        = "timeout"
 	TestUnreachable    = "unreachable"
 	TestProviderError  = "provider_error"
+	// TestModelNotAvailable: the provider does not have the model, or the key
+	// may not use it.
+	TestModelNotAvailable = "model_not_available"
 )
 
 // testPrompt is the whole of what a test sends: no finding data.
@@ -470,6 +473,8 @@ func testCode(err error) string {
 		return TestAuthFailed
 	case aitriage.FailRateLimited:
 		return TestRateLimited
+	case aitriage.FailModelNotAvailable:
+		return TestModelNotAvailable
 	case aitriage.FailTimeout:
 		return TestTimeout
 	case aitriage.FailUnavailable:

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 // The provider endpoint override is test-only: a build without the tag
@@ -85,7 +87,7 @@ func TestProviderTestSeam_NoReleaseBuildPassesTheTag(t *testing.T) {
 	_, here, _, _ := runtime.Caller(0)
 	root := filepath.Join(filepath.Dir(here), "..", "..", "..", "..") // repository root
 	if _, err := os.Stat(filepath.Join(root, ".github")); err != nil {
-		t.Skipf("repository root not found: %v", err)
+		testneed.Skipf(t, "repository root not found: %v", err)
 	}
 	allowed := []string{
 		"server/tests/",

@@ -42,6 +42,8 @@ export type ExposureEventType =
   | 'mcp_server_exposed'
   | 'mail_server_blocklisted'
   | 'risky_service_exposed'
+  | 'domain_expiring'
+  | 'domain_expired'
   | 'custom'
 
 // Exposure severity levels
@@ -72,7 +74,7 @@ export const EXPOSURE_DISPLAY_CATEGORIES = [
   { key: 'cloud_storage', label: 'Exposed cloud storage', produced: false },
   { key: 'code_repositories', label: 'Public code repositories', produced: false },
   { key: 'credentials_data', label: 'Leaked credentials and data', produced: true },
-  { key: 'dns', label: 'DNS changes', produced: true },
+  { key: 'dns', label: 'DNS and domains', produced: true },
   { key: 'lookalike_domains', label: 'Lookalike domains', produced: true },
   { key: 'identity', label: 'Identity', produced: true },
   { key: 'other', label: 'Other', produced: true },
@@ -472,6 +474,16 @@ export const EVENT_TYPE_CONFIG: Record<
   mail_server_blocklisted: {
     label: 'Mail Server Blocklisted',
     description: 'A mail server address listed on a DNS blocklist',
+    category: 'domain',
+  },
+  domain_expiring: {
+    label: 'Domain Expiring',
+    description: 'The registration of a domain ends soon',
+    category: 'domain',
+  },
+  domain_expired: {
+    label: 'Domain Expired',
+    description: 'The registration of a domain has ended',
     category: 'domain',
   },
   risky_service_exposed: {

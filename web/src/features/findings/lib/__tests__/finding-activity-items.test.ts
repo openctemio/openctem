@@ -199,6 +199,39 @@ describe('tracker history', () => {
     expect(c && 'commentId' in c ? c.commentId : undefined).toBeUndefined()
   })
 
+  it('says when a move was made and which later move counts instead', () => {
+    const move = (metadata: Record<string, unknown>) =>
+      toFindingActivityItems(
+        [
+          {
+            ...tracker[1],
+            createdAt: '2026-12-20T12:02:00Z',
+            metadata: { ...tracker[1].metadata, changed_at: '2026-12-20T11:59:00Z', ...metadata },
+          },
+        ],
+        []
+      )[0]
+    expect(move({})).toMatchObject({
+      actor: { name: 'Lead Two' },
+      detail: expect.stringMatching(/^Moved in the tracker on .+\.$/),
+    })
+    expect(
+      move({
+        not_applied: 'later_move',
+        later_own_move: true,
+        later_status: 'Done',
+        later_at: '2026-12-20T11:59:30Z',
+      })
+    ).toMatchObject({
+      actor: { name: 'Lead Two', kind: 'integration' },
+      detail: expect.stringMatching(
+        /^Moved in the tracker on .+\. It does not count: OpenCTEM moved the ticket to Done later, on .+\.$/
+      ),
+    })
+    // Our own move is not shown as the person whose token the connection uses.
+    expect(move({ own_move: true })).toMatchObject({ actor: { name: 'OpenCTEM', kind: 'system' } })
+  })
+
   it('words a tracker status move with the tracker user', () => {
     const ev = toFindingActivityItems(tracker, []).find((i) => i.id === 't-status')
     expect(ev).toMatchObject({

@@ -303,13 +303,20 @@ func trustedItem(g *sensordom.Grant, fx readinessFixer) ReadinessItem {
 }
 
 // privateItem: the host allows private targets (only its owner can change
-// it). The sensor reports the switch only inside an enforced policy's
-// summary; without one the platform cannot tell.
+// it). The sensor's own answer (allow_private, sent with or without a local
+// policy) joins the host switch and the policy, so it decides; an older
+// sensor reports the switch only inside an enforced policy's summary, and
+// one that reports neither is unknown.
 func privateItem(lp *sensordom.LocalPolicyReport, needed bool) ReadinessItem {
 	hostFix := &ReadinessFix{Action: FixEnablePrivate, Allowed: true, HostLine: privateHostLine}
 	switch {
 	case !needed:
 		return ReadinessItem{Key: ReadyPrivate, State: ReadyStateNotApplicable}
+	case lp != nil && lp.AllowPrivate != nil:
+		if *lp.AllowPrivate {
+			return ReadinessItem{Key: ReadyPrivate, State: ReadyStateOK}
+		}
+		return ReadinessItem{Key: ReadyPrivate, State: ReadyStateBlocked, Fix: hostFix}
 	case lp != nil && lp.Summary != nil && lp.Summary.AllowPrivate:
 		return ReadinessItem{Key: ReadyPrivate, State: ReadyStateOK}
 	case lp != nil && lp.Summary != nil:

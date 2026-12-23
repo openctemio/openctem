@@ -370,7 +370,13 @@ function UserRolesDetailCard({
                 )}
                 {role.permission_count > 0 && (
                   <p className="text-xs text-muted-foreground mt-1">
-                    {role.permission_count} permissions
+                    {t(
+                      'org.membersPage.permissionCount',
+                      '{count, plural, one {# permission} other {# permissions}}',
+                      {
+                        count: role.permission_count,
+                      }
+                    )}
                   </p>
                 )}
               </div>
@@ -552,7 +558,13 @@ function EditUserRolesDialog({
           <div className="flex-1 text-start">
             {selectedRoleIds.length > 0 && (
               <span className="text-xs text-muted-foreground">
-                {selectedRoleIds.length} role{selectedRoleIds.length > 1 ? 's' : ''} selected
+                {t(
+                  'org.membersPage.rolesSelected',
+                  '{count, plural, one {# role selected} other {# roles selected}}',
+                  {
+                    count: selectedRoleIds.length,
+                  }
+                )}
               </span>
             )}
           </div>

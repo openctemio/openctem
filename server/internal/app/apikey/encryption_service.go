@@ -13,12 +13,9 @@ type EncryptionService struct {
 }
 
 // NewEncryptionService creates a new EncryptionService.
-// If encryptor is nil, a NoOpEncryptor is used (for development only).
+// Without an encryptor every key is refused, never stored in clear.
 func NewEncryptionService(encryptor crypto.Encryptor) *EncryptionService {
-	if encryptor == nil {
-		encryptor = crypto.NewNoOpEncryptor()
-	}
-	return &EncryptionService{encryptor: encryptor}
+	return &EncryptionService{encryptor: crypto.OrRefuse(encryptor)}
 }
 
 // Encrypt encrypts an API key for secure storage.

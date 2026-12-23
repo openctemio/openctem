@@ -162,3 +162,41 @@ func TestBuildReadiness_Online(t *testing.T) {
 		t.Fatalf("disabled %+v", it)
 	}
 }
+
+// A sensor without a local policy (the default install) reports whether its
+// host lets it scan private addresses next to the policy summary, not in it.
+// The item says what the host said; only a sensor that reports nothing is
+// unknown.
+func TestBuildReadiness_PrivateTargetsWithoutLocalPolicy(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		name   string
+		report *sensordom.LocalPolicyReport
+		want   string
+		fix    bool
+	}{
+		{"allowed", &sensordom.LocalPolicyReport{State: "absent", AllowPrivate: &yes}, ReadyStateOK, false},
+		{"refused", &sensordom.LocalPolicyReport{State: "absent", AllowPrivate: &no}, ReadyStateBlocked, true},
+		{"older sensor, not reported", &sensordom.LocalPolicyReport{State: "absent"}, ReadyStateUnknown, true},
+		{"no report at all", nil, ReadyStateUnknown, true},
+		// The sensor's own answer already joins the host switch and the
+		// policy, so it wins over the policy's summary.
+		{"policy allows, sensor refuses", &sensordom.LocalPolicyReport{State: "enforced", AllowPrivate: &no,
+			Summary: &sensordom.LocalPolicySummary{AllowPrivate: true}}, ReadyStateBlocked, true},
+		{"older sensor with a policy that allows", &sensordom.LocalPolicyReport{State: "enforced",
+			Summary: &sensordom.LocalPolicySummary{AllowPrivate: true}}, ReadyStateOK, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := readySensor()
+			s.LocalPolicy = c.report
+			got := items(BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustTrusted),
+				ZonesKnown: true, ScopeKnown: true}, nil))[ReadyPrivate]
+			if got.State != c.want || (got.Fix != nil) != c.fix {
+				t.Fatalf("private_targets = %s (fix %+v), want %s, fix %v", got.State, got.Fix, c.want, c.fix)
+			}
+			if c.fix && got.Fix.HostLine != privateHostLine {
+				t.Fatalf("fix %+v", got.Fix)
+			}
+		})
+	}
+}

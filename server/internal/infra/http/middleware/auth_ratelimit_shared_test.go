@@ -3,19 +3,15 @@ package middleware_test
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	redisinfra "github.com/openctemio/openctem/server/internal/infra/redis"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // The auth limits used to be in-memory per process: with N API replicas a
@@ -167,29 +163,9 @@ func serve(h http.Handler, r *http.Request) int {
 }
 
 // TestAuthRateLimit_RealRedisSharesBudget runs the same check against a real
-// Redis when TEST_REDIS_ADDR (host:port) is set, e.g.
-//
-//	docker run -d --rm -p 127.0.0.1:6390:6379 redis:7-alpine
-//	TEST_REDIS_ADDR=127.0.0.1:6390 go test ./internal/infra/http/middleware/ -run RealRedis
+// Redis (REDIS_HOST and REDIS_PORT; CI sets them).
 func TestAuthRateLimit_RealRedisSharesBudget(t *testing.T) {
-	addr := os.Getenv("TEST_REDIS_ADDR")
-	if addr == "" {
-		t.Skip("TEST_REDIS_ADDR not set")
-	}
-	host, portStr, err := net.SplitHostPort(addr)
-	if err != nil {
-		t.Fatalf("TEST_REDIS_ADDR: %v", err)
-	}
-	port, _ := strconv.Atoi(portStr)
-	client, err := redisinfra.New(&config.RedisConfig{
-		Host: host, Port: port, PoolSize: 4,
-		DialTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second,
-	}, logger.NewNop())
-	if err != nil {
-		t.Fatalf("redis: %v", err)
-	}
-	t.Cleanup(func() { _ = client.Close() })
-
+	client := realRedis(t)
 	backend := middleware.NewRedisAuthRateLimitBackend(client, nil)
 	scope := "test-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	replicaA := newSharedRL(t, backend, scope).LoginMiddleware()(okHandler())

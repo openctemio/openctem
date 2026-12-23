@@ -160,9 +160,12 @@ owner may not run.
 Each step records a trace on `automation_run_steps`: `in_count` (subjects
 that reached it), `out_count` (acted on, or would act on) and `skipped`, per
 reason (`condition_false`, `branch_not_taken`, `no_change`, `no_subject`,
-`refused:not_authorized`). Every notification and ticket step records a
+`refused:not_authorized`, and for a ticket step that filed nothing
+`held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
+`held:finding_held` (the finding waits for verification)). The run view shows
+such a step as Held with the reason, not as completed. Every notification and ticket step records a
 delivery in `automation_deliveries`: channel, target, mode, status
-(`simulated`, never sent; `sent`, `failed`, `held` by a create policy),
+(`simulated`, never sent; `sent`, `failed`, `held` by a create policy or because the finding waits for verification),
 attempts, external reference, and a payload limited to an allow-list
 (title, severity, subject, provider, project, issue type, repository, body
 length): never a body, headers or a secret.

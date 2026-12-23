@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/ctis/v2/importer"
 
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -126,11 +127,11 @@ func ctisFixture(t *testing.T, rel string) string {
 	t.Helper()
 	out, err := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/openctemio/ctis/v2").Output()
 	if err != nil {
-		t.Skipf("ctis module not resolvable: %v", err)
+		testneed.Skipf(t, "ctis module not resolvable: %v", err)
 	}
 	p := filepath.Join(strings.TrimSpace(string(out)), "testdata", "importers", rel)
 	if _, err := os.Stat(p); err != nil {
-		t.Skipf("ctis fixture not available: %v", err)
+		testneed.Skipf(t, "ctis fixture not available: %v", err)
 	}
 	return p
 }

@@ -101,3 +101,60 @@ func TestExecutor_RefusesALiveRunWithoutAPinnedVersion(t *testing.T) {
 		t.Fatal("the run was started")
 	}
 }
+
+type fixedAction map[string]any
+
+func (a fixedAction) Execute(context.Context, *ActionInput) (map[string]any, error) { return a, nil }
+
+type recordedDeliveries struct {
+	automationdom.DeliveryRepository
+	rows []*automationdom.Delivery
+}
+
+func (r *recordedDeliveries) Record(_ context.Context, d *automationdom.Delivery) error {
+	r.rows = append(r.rows, d)
+	return nil
+}
+
+// A ticket step that filed nothing says so: its trace leaves the finding
+// alone with the reason and its delivery is held, not sent.
+func TestExecutor_HeldTicketStepIsNotASuccess(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		out    fixedAction
+		skip   string
+		status automationdom.DeliveryStatus
+	}{
+		{"github below the policy", fixedAction{"provider": "github", "held": true, "held_reason": "below_threshold"}, "held:below_threshold", automationdom.DeliveryHeld},
+		{"github at the daily limit", fixedAction{"provider": "github", "held": true, "held_reason": "daily_cap"}, "held:daily_cap", automationdom.DeliveryHeld},
+		{"finding waiting for verification", fixedAction{"skipped": true, "reason": "finding_held"}, "held:finding_held", automationdom.DeliveryHeld},
+		{"filed", fixedAction{"provider": "github", "ticket_key": "#7", "created": true}, "", automationdom.DeliverySent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &recordedDeliveries{}
+			e := NewWorkflowExecutor(nil, nil, nil, logger.NewNop(), WithExecutorStepAuthorizer(allowAllSteps{}))
+			e.deliveries = rec
+			e.RegisterActionHandler(automationdom.ActionTypeCreateTicket, tc.out)
+			ec := &ExecutionContext{Run: &automationdom.Run{ID: shared.NewID(), TenantID: shared.NewID(), Mode: automationdom.ModeLive},
+				Workflow: &automationdom.Workflow{ID: shared.NewID()}, Context: map[string]any{}}
+			node := &automationdom.Node{NodeKey: "a", NodeType: automationdom.NodeTypeAction,
+				Config: automationdom.NodeConfig{ActionType: automationdom.ActionTypeCreateTicket}}
+			if _, err := e.executeActionNode(context.Background(), ec, node); err != nil {
+				t.Fatal(err)
+			}
+			if len(rec.rows) != 1 || rec.rows[0].Status != tc.status {
+				t.Fatalf("deliveries = %+v, want one %s", rec.rows, tc.status)
+			}
+			trace, ok := ec.takeTrace("a")
+			if tc.skip == "" {
+				if ok {
+					t.Fatalf("trace = %+v, want the default one", trace)
+				}
+				return
+			}
+			if !ok || trace.In != 1 || trace.Out != 0 || trace.Skipped[tc.skip] != 1 {
+				t.Fatalf("trace = %+v, want the finding held for %s", trace, tc.skip)
+			}
+		})
+	}
+}
