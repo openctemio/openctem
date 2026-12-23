@@ -2,6 +2,10 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"net"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -63,5 +67,106 @@ func TestSensorUpdate_LeavesHealthAndLastSeenAlone(t *testing.T) {
 				t.Errorf("the edit is not stored: %+v", got)
 			}
 		})
+	}
+}
+
+// sensorEditColumns is all an administrator's edit may change. A column the
+// sensor reports or the platform counts never belongs here: the edit would
+// put back the value it read before.
+var sensorEditColumns = []string{
+	"capabilities", "config", "description", "execution_mode",
+	"health", // offline when the edit disables or revokes
+	"labels", "max_concurrent_jobs", "metadata", "name", "status", "status_message", "type", "updated_at",
+}
+
+// Every field of the sensor differs from the stored row; the edit may store
+// only sensorEditColumns. A new field is filled by reflection, so a column
+// for it cannot slip into the edit unseen.
+func TestSensorUpdate_WritesOnlyWhatAnAdministratorMayChange(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := &SensorRepository{db: &DB{DB: db}}
+	id := seedSensor(ctx, t, db, seedTestTenant(ctx, t, db), "online", nil, "nuclei", 0)
+
+	row := func() map[string]any {
+		t.Helper()
+		var raw []byte
+		if err := db.QueryRowContext(ctx, `SELECT to_jsonb(s) FROM sensors s WHERE id = $1`, id.String()).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	a, err := repo.GetByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := row()
+	fillSensor(a)
+	a.Type, a.ExecutionMode, a.Status = sensor.SensorTypeCollector, sensor.ExecutionModeDaemon, sensor.SensorStatusDisabled
+	if before["type"] == string(a.Type) || before["execution_mode"] == string(a.ExecutionMode) {
+		t.Fatalf("the seeded sensor already has the type or mode of the edit: %v, %v", before["type"], before["execution_mode"])
+	}
+	if err := repo.Update(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	after := row()
+
+	generated := queryStrings(t, db, `SELECT column_name FROM information_schema.columns
+		WHERE table_name = 'sensors' AND table_schema = current_schema() AND is_generated = 'ALWAYS'`)
+	var changed []string
+	for col, v := range after {
+		if !slices.Contains(generated, col) && !reflect.DeepEqual(v, before[col]) {
+			changed = append(changed, col)
+		}
+	}
+	slices.Sort(changed)
+	if !slices.Equal(changed, sensorEditColumns) {
+		t.Errorf("an edit changed %v\nwant exactly %v", changed, sensorEditColumns)
+	}
+}
+
+// fillSensor gives every exported field of a but its identity another value.
+func fillSensor(a *sensor.Sensor) {
+	now := time.Now().Add(-time.Minute).UTC()
+	v := reflect.ValueOf(a).Elem()
+	for i := range v.NumField() {
+		f := v.Field(i)
+		if name := v.Type().Field(i).Name; !f.CanSet() || name == "ID" || name == "TenantID" || name == "Scope" {
+			continue
+		}
+		switch f.Interface().(type) {
+		case time.Time:
+			f.Set(reflect.ValueOf(now))
+			continue
+		case *time.Time:
+			f.Set(reflect.ValueOf(&now))
+			continue
+		case net.IP:
+			f.Set(reflect.ValueOf(net.ParseIP("203.0.113.77")))
+			continue
+		case []string:
+			f.Set(reflect.ValueOf([]string{"edited"}))
+			continue
+		case map[string]any:
+			f.Set(reflect.ValueOf(map[string]any{"edited": true}))
+			continue
+		}
+		switch f.Kind() {
+		case reflect.String:
+			f.SetString("edited")
+		case reflect.Bool:
+			f.SetBool(!f.Bool())
+		case reflect.Int, reflect.Int32, reflect.Int64:
+			f.SetInt(f.Int() + 3)
+		case reflect.Float32, reflect.Float64:
+			f.SetFloat(f.Float() + 3)
+		case reflect.Pointer:
+			f.Set(reflect.New(f.Type().Elem()))
+		default: // other structs, slices and maps are no single column of the edit
+		}
 	}
 }
