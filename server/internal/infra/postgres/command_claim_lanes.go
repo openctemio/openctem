@@ -110,14 +110,16 @@ var laneBusyCTE = fmt.Sprintf(`lane_busy AS MATERIALIZED (
 const noLaneCTEs = `lane_sensor AS (SELECT NULL::jsonb AS per_tool),
 		lane_busy AS (SELECT 0::float8 AS short_s, 0::float8 AS long_s)`
 
-// runHeldCTE counts, for every run among the candidates, the commands of it
-// the tenant's sensors hold now. The round-robin across runs starts a run at
-// that count, so a run that already has jobs running yields to one that has
-// none; ranking the pending commands alone made it first-come-first-served
-// whenever a claim takes one command at a time.
+// runHeldCTE counts, for every run of the tenant, the commands of it the
+// tenant's sensors hold now (idx_commands_inflight_run, which holds only
+// commands in flight). The round-robin across runs starts a run at that
+// count, so a run that already has jobs running yields to one that has none;
+// ranking the pending commands alone made it first-come-first-served whenever
+// a claim takes one command at a time.
 const runHeldCTE = `run_held AS MATERIALIZED (
-			SELECT r.c_run, (SELECT count(*) FROM commands h
-			                 WHERE h.tenant_id = $1 AND h.payload->>'scan_run_id' = r.c_run
-			                   AND h.status IN ('acknowledged', 'running'))::int AS n
-			FROM (SELECT DISTINCT c_run FROM cand) r
+			SELECT h.payload->>'scan_run_id' AS c_run, count(*)::int AS n
+			FROM commands h
+			WHERE h.tenant_id = $1 AND h.payload->>'scan_run_id' IS NOT NULL
+			  AND h.status IN ('acknowledged', 'running')
+			GROUP BY 1
 		)`
