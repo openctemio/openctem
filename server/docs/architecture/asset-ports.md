@@ -70,6 +70,11 @@ deletion holds it alone.
 - The dashboard facts worker and its full runs take the same lock.
 - A deadlock with anything else changes nothing, and the deletion is tried
   again once.
+- Before the organization goes, the rows that keep others from being deleted are
+  released (`organizationReferrers`). Postgres fires cascades by name, in an
+  order that depends on object numbers, so without this the deletion could be
+  refused on a server that has run for long. A test forces both orders, and
+  another finds new keys of this kind.
 
 ### A batch that cannot finish
 

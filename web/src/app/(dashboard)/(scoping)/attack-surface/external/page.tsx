@@ -378,7 +378,7 @@ export default function ExternalSurfacePage() {
       // A name that already exists is a 409 that may link to the asset.
       if (!toastIfDuplicateAsset(e, router.push)) {
         toast.error(
-          getErrorMessage(e, t('attackSurface.external.addFailed', 'Failed to add external asset'))
+          getErrorMessage(e, t('attackSurface.external.addFailed', 'Could not add external asset'))
         )
       }
     } finally {
@@ -435,7 +435,7 @@ export default function ExternalSurfacePage() {
       toast.error(
         getErrorMessage(
           e,
-          t('attackSurface.external.updateFailed', 'Failed to update external asset')
+          t('attackSurface.external.updateFailed', 'Could not update external asset')
         )
       )
     } finally {
@@ -494,7 +494,7 @@ export default function ExternalSurfacePage() {
         await refetchAssets()
       } catch (e) {
         toast.error(
-          getErrorMessage(e, t('attackSurface.external.labelFailed', 'Failed to add the label'))
+          getErrorMessage(e, t('attackSurface.external.labelFailed', 'Could not add the label'))
         )
         throw e
       }

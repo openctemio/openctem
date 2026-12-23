@@ -204,8 +204,8 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
         err instanceof Error
           ? err.message
           : isEditMode
-            ? t('scans.tools.form.updateFailed', 'Failed to update tool')
-            : t('scans.tools.form.createFailed', 'Failed to create tool')
+            ? t('scans.tools.form.updateFailed', 'Could not update tool')
+            : t('scans.tools.form.createFailed', 'Could not create tool')
       )
     }
   }

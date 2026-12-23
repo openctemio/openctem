@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/llm"
@@ -200,5 +201,43 @@ func TestPlaced_OwnMinuteLimitHoldsNobody(t *testing.T) {
 	}
 	if _, err := llm.WithPlaces(model, store, "platform", 5).Complete(ctx, llm.CompletionRequest{}); err != nil {
 		t.Errorf("another organization is held: %v", err)
+	}
+}
+
+// A person's call waits for 10 seconds at most, and leaves an answer the time
+// it needs when the request has a deadline: it ends as "busy", never cut.
+func TestPlaced_APersonIsToldInTime(t *testing.T) {
+	for name, tc := range map[string]struct {
+		deadline, most time.Duration
+	}{
+		"no deadline":         {0, 10 * time.Second},
+		"a request of 30 s":   {30 * time.Second, 10 * time.Second},
+		"a request of 6 s":    {6 * time.Second, 2 * time.Second},
+		"a request that ends": {time.Millisecond, time.Millisecond},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				model, store := &busyModel{takes: time.Hour}, llm.NewMemoryPlaces()
+				p := llm.WithPlaces(model, store, "own:1", 1)
+				go func() { _, _ = p.Complete(context.Background(), llm.CompletionRequest{}) }()
+				synctest.Wait()
+				ctx := context.Background()
+				if tc.deadline > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tc.deadline)
+					defer cancel()
+				}
+				began := time.Now()
+				_, err := p.Complete(ctx, llm.CompletionRequest{})
+				var wait *llm.WaitError
+				if took := time.Since(began); !errors.As(err, &wait) || took > tc.most {
+					t.Errorf("after %s: %v", took, err)
+				}
+				if n := model.calls.Load(); n != 1 {
+					t.Errorf("%d calls", n)
+				}
+				time.Sleep(2 * time.Hour)
+			})
+		})
 	}
 }

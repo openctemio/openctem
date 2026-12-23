@@ -319,7 +319,7 @@ export default function RolesPage() {
     } catch (err) {
       // The dialog stays open: the role is still there and can be tried again.
       toast.error(
-        t('org.rolesPage.deleteFailed', 'Failed to delete role: {error}', {
+        t('org.rolesPage.deleteFailed', 'Could not delete role: {error}', {
           error:
             err instanceof Error ? err.message : t('org.rolesPage.unknownError', 'Unknown error'),
         })

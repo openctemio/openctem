@@ -108,7 +108,7 @@ export function LeakedSecretField({
       )
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('credentials.secret.revealFailed', 'Failed to reveal the secret'))
+        getErrorMessage(err, t('credentials.secret.revealFailed', 'Could not reveal the secret'))
       )
     }
   }
@@ -117,7 +117,7 @@ export function LeakedSecretField({
     if (!plaintext) return
     const ok = await copyToClipboard(plaintext)
     if (!ok) {
-      toast.error(t('credentials.secret.copyFailed', 'Failed to copy to clipboard'))
+      toast.error(t('credentials.secret.copyFailed', 'Could not copy to clipboard'))
       return
     }
     setIsCopied(true)

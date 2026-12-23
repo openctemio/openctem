@@ -30,8 +30,10 @@ const (
 	// placeRenew is the sign of life of a call that runs.
 	placeRenew = 10 * time.Second
 
-	// personWait is how long a person's call waits for a place.
-	personWait = 30 * time.Second
+	// personWait is how long a person's call waits for a place, at most. Of a
+	// request with a deadline it takes a third: a place won just before the end
+	// would pay for an answer nobody gets.
+	personWait = 10 * time.Second
 	placePoll  = 500 * time.Millisecond
 	// ClaimTTL is how long the claim of a person who asked for a place holds
 	// without asking again.
@@ -203,6 +205,9 @@ func (p *placedProvider) enter(ctx context.Context) (leave func(), err error) {
 	wait, background := isBackground(ctx)
 	if !background {
 		wait = personWait
+		if deadline, ok := ctx.Deadline(); ok {
+			wait = min(wait, time.Until(deadline)/3)
+		}
 	}
 	until := time.Now().Add(wait)
 	token := rand.Text()
@@ -225,6 +230,9 @@ func (p *placedProvider) enter(ctx context.Context) (leave func(), err error) {
 		}
 		select {
 		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return nil, &WaitError{After: PlaceRetry}
+			}
 			return nil, ErrContextCanceled
 		case <-time.After(min(next, time.Until(until))):
 		}

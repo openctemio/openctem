@@ -308,6 +308,12 @@ func writeAccountLocked(w http.ResponseWriter, err error) bool {
 // samlLoginErrorCode is the `/login?error=` value for a failed federated
 // sign-in redirect: the entry's login code, else the generic SAML failure.
 func samlLoginErrorCode(err error) string {
+	// A SAML identity cannot be linked by the person (linking is OIDC only),
+	// and the redirect must not tell whether an account exists for the
+	// address: it only says to ask an administrator.
+	if errors.Is(err, auth.ErrSSOFederatedTakeover) {
+		return "saml_ask_admin"
+	}
 	if en, ok := lookupAuthError(err); ok && en.Login != "" {
 		return en.Login
 	}

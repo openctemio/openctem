@@ -35,7 +35,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { saveScimGroupMappings, useScimGroupMappings } from '../api/use-scim-tokens'
 
-export const GROUP_ROLES = ['admin', 'member', 'viewer'] as const
+export const GROUP_ROLES = ['admin', 'member', 'fix_lead', 'fixer', 'viewer'] as const
 export type GroupRole = (typeof GROUP_ROLES)[number]
 
 interface Row {

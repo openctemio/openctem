@@ -9,11 +9,12 @@ const state = vi.hoisted(() => ({
   readOnly: {} as Record<string, string>,
   bootstrapped: true,
   permissionsLoading: false,
+  replace: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
   usePathname: () => state.pathname,
-  useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: state.replace }),
 }))
 vi.mock('@/lib/permissions/hooks', () => ({
   usePermissions: () => ({
@@ -42,6 +43,25 @@ describe('RouteGuard', () => {
     state.readOnly = {}
     state.bootstrapped = true
     state.permissionsLoading = false
+    state.replace.mockClear()
+  })
+
+  it('sends someone without dashboards from / to My work, not to an access notice', () => {
+    state.pathname = '/'
+    state.permissions = new Set(['findings:read'])
+    state.moduleIds = ['findings']
+    render(<RouteGuard>page</RouteGuard>)
+    expect(state.replace).toHaveBeenCalledWith('/my-work')
+    expect(screen.queryByText('You do not have access to this page')).toBeNull()
+  })
+
+  it('keeps / for someone with dashboards', () => {
+    state.pathname = '/'
+    state.permissions = new Set(['findings:read', 'dashboard:read'])
+    state.moduleIds = ['findings']
+    render(<RouteGuard>page</RouteGuard>)
+    expect(state.replace).not.toHaveBeenCalled()
+    expect(screen.getByText('page')).toBeInTheDocument()
   })
 
   it('renders a module in read-only grace with a banner saying until when', () => {

@@ -231,7 +231,7 @@ describe('BasicInfoStep', () => {
     rerender(<BasicInfoStep data={DEFAULT_NEW_SCAN} onChange={vi.fn()} showErrors />)
     const name = screen.getByRole('textbox', { name: /Scan name/i })
     expect(name).toHaveAttribute('aria-invalid', 'true')
-    expect(name).toHaveAccessibleDescription(/Please enter a scan name/)
+    expect(name).toHaveAccessibleDescription(/Enter a scan name/)
     expect(screen.getByRole('combobox', { name: 'Scanner' })).toHaveAttribute(
       'aria-invalid',
       'true'

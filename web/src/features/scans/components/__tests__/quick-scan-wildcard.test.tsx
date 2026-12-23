@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 
@@ -158,9 +158,11 @@ describe('QuickScanDialog wildcard targets', () => {
         { timeout: 3000 }
       )
     )
-    expect(quickScan).toHaveBeenCalledWith({
-      targets: ['new.example.net'],
-      scanner_name: 'subfinder',
-    })
+    await waitFor(() =>
+      expect(quickScan).toHaveBeenCalledWith({
+        targets: ['new.example.net'],
+        scanner_name: 'subfinder',
+      })
+    )
   })
 })

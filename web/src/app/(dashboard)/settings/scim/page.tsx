@@ -111,7 +111,7 @@ function GenerateTokenDialog({
       setDays(SCIM_TOKEN_DEFAULT_LIFETIME_DAYS)
     } catch (error) {
       toast.error(
-        getErrorMessage(error, tr('settings.scim.createFailed', 'Failed to create SCIM token'))
+        getErrorMessage(error, tr('settings.scim.createFailed', 'Could not create SCIM token'))
       )
     }
   }
@@ -316,7 +316,7 @@ function TokenActionsCell({
       onChanged()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, tr('settings.scim.rotate.failed', 'Failed to rotate the token'))
+        getErrorMessage(error, tr('settings.scim.rotate.failed', 'Could not rotate the token'))
       )
     }
   }
@@ -328,7 +328,7 @@ function TokenActionsCell({
       setRevokeOpen(false)
       onChanged()
     } catch (error) {
-      toast.error(getErrorMessage(error, tr('settings.scim.revokeFailed', 'Failed to revoke')))
+      toast.error(getErrorMessage(error, tr('settings.scim.revokeFailed', 'Could not revoke')))
     }
   }
 
