@@ -3,6 +3,7 @@ package aitriage
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
+
+// fpTriageAs is fpTriageJSON with the scanner's own severity: a differing one is
+// for a person to look at, and files nothing whoever asked.
+func fpTriageAs(s vulnerability.Severity) string {
+	return strings.Replace(fpTriageJSON, `"severity_assessment":"high"`, `"severity_assessment":"`+s.String()+`"`, 1)
+}
 
 type rightsNow struct {
 	may  bool
@@ -48,7 +55,6 @@ func TestAITriage_TheRequestersRightsWhenTheResultIsUsed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newEgressHarness(t)
-			h.llm.resp = fpTriageJSON
 			useCase := autoApply()
 			useCase.Mode = tc.mode
 			h.svc.SetUseCases(fakeUseCases{set: useCase})
@@ -63,6 +69,7 @@ func TestAITriage_TheRequestersRightsWhenTheResultIsUsed(t *testing.T) {
 			if tc.high {
 				severity = vulnerability.SeverityHigh
 			}
+			h.llm.resp = fpTriageAs(severity)
 			f, err := vulnerability.NewFinding(h.tenantID, shared.NewID(), source, "tool", severity, "msg")
 			require.NoError(t, err)
 			if tc.pentest {

@@ -7,6 +7,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/automation"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // aiRequesterRights answers whether a person may have an AI triage of a finding
@@ -17,11 +18,22 @@ type aiRequesterRights struct {
 	campaigns interface {
 		AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
 	}
+	findings interface {
+		GetByID(ctx context.Context, tenantID, id shared.ID) (*vulnerability.Finding, error)
+	}
 }
 
 // MayTriage implements aitriage.RequesterRights. An error means unknown, never
 // yes.
 func (r aiRequesterRights) MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error) {
+	// The scope check of a person who may see everything does not read the
+	// finding, so its organization is checked here.
+	if _, err := r.findings.GetByID(ctx, tenantID, findingID); err != nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
 	asPerson := ctx
 	for _, p := range []permission.Permission{permission.FindingsWrite, permission.AITriageTrigger} {
 		var err error
