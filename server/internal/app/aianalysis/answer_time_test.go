@@ -10,7 +10,7 @@ import (
 
 // A run waits as long as its connection has for an answer.
 func TestCallTime_FollowsTheConnection(t *testing.T) {
-	e := &BuiltinExecutor{cfg: BuiltinConfig{Timeout: 150 * time.Second}}
+	e := &BuiltinExecutor{cfg: ExecutorConfig{Timeout: 150 * time.Second}}
 	for chosen, want := range map[time.Duration]time.Duration{
 		0: 150 * time.Second, time.Minute: 150 * time.Second, 6 * time.Minute: 390 * time.Second,
 	} {

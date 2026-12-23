@@ -88,7 +88,7 @@ func TestProblem_MissingVersion(t *testing.T) {
 		{ProviderAnthropicCompatible, "https://gw.example.com", ErrWrongAddress, ProblemWrongAddress},
 		{ProviderGeminiCompatible, "https://gw.example.com", ErrWrongAddress, ProblemWrongAddress},
 		// The address is not entered by anybody.
-		{ProviderOpenAI, "", ErrWrongAddress, ProblemWrongAddress},
+		{string(ProviderTypeOpenAI), "", ErrWrongAddress, ProblemWrongAddress},
 		// Another problem says nothing about the address.
 		{ProviderOpenAICompatible, "https://gw.example.com", ErrAuthFailed, ProblemAuthFailed},
 	} {

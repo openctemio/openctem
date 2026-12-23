@@ -252,7 +252,7 @@ func TestTestConnection(t *testing.T) {
 	assert.False(t, h.b.specs[0].AllowPrivate, "an organization never gets the private-address toggle")
 	assert.Equal(t, secret, h.b.specs[0].APIKey)
 	require.Len(t, h.b.p.reqs, 1)
-	assert.Equal(t, testPrompt, h.b.p.reqs[0].UserPrompt)
+	assert.Equal(t, llm.TestRequest().UserPrompt, h.b.p.reqs[0].UserPrompt)
 	assert.Equal(t, 20, h.b.p.reqs[0].MaxTokens)
 	assert.Empty(t, h.b.p.reqs[0].SystemPrompt)
 
