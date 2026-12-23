@@ -76,7 +76,7 @@ export function SensorShortInstall({
             {templates.command && (
               <Button
                 variant="link"
-                className="h-auto p-0"
+                size="inline"
                 onClick={() => setWay(way === 'short' ? 'docker' : 'short')}
               >
                 {way === 'short' ? t('sensors.short.everyStep') : t('sensors.short.oneLine')}
@@ -106,7 +106,7 @@ export function SensorShortInstall({
               {t('sensors.short.other')}
             </span>
             {canInstallWithKey && onInstallWithKey && (
-              <Button variant="link" className="h-auto p-0" onClick={onInstallWithKey}>
+              <Button variant="link" size="inline" onClick={onInstallWithKey}>
                 {t('sensors.short.withKey')}
               </Button>
             )}
