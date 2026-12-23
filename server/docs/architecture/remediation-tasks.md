@@ -328,9 +328,14 @@ A restricted member sees a suggestion through its in-scope findings only (no ids
 - Tracker comments: after the move is stored, `TaskService` calls `TaskMoveNotifier.TaskMembersMoved` (set with
   `SetMoveNotifier`; `internal/app/remediation/move_notify.go`) once per move, split, detach and once per merge
   source, with a `TaskMoveEvent`. `Comments()` (`pkg/domain/remediation/move.go`) words one comment per task
-  touched from counts and task titles only. The task ticket integration implements the notifier for tasks with
-  an active issue; it must not block the request and logs its own failures. Not wired in `internal/server` until then
-  (listed in the wiring guard's optional setters with that reason).
+  touched from counts and task titles only. `jira.TaskMoveCommenter` (`internal/app/jira/task_move_comments.go`,
+  wired in `internal/server/services.go`) posts each comment on the task's own active issue of the caller's tenant,
+  in the background (30 s for one move), and logs a failure; the move never waits for or fails on the tracker.
+  Each comment names the other task, and a task's title is often a finding's title, so the outbound gate runs once
+  per move over the current members of both tasks and the findings taken out (`LeftIDs`: a detached one is in
+  neither). When the gate refuses, no comment goes on either issue; the same when a member list or a finding cannot
+  be read, or there is nothing to check (fail closed). A task without an issue, or with an unlinked or deleted one, gets
+  nothing.
 
 ## Notices to task owners
 
@@ -344,8 +349,8 @@ In-app notices (`internal/app/remediation/task_notify.go`, wired with `TaskServi
 - Auto include additions and suspensions (Tasks from a query, below).
 
 A notice names the task and counts, never a finding title; the inbox and the live push show it only to members who
-can read at least one finding of the task (`notificationScopeCond`). The tracker-comment notifier
-(`SetMoveNotifier`) is separate and still unwired.
+can read at least one finding of the task (`notificationScopeCond`). The tracker comments
+(`SetMoveNotifier`, above) are separate.
 
 ## Mark fixed and regressions
 
