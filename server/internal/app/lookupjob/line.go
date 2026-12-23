@@ -63,3 +63,10 @@ func (l *line) served(w *waiter) {
 	l.turn++
 	l.last[w.key] = l.turn
 }
+
+// waits reports whether anybody waits for a place.
+func (l *line) waits() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.waiting) > 0
+}

@@ -387,3 +387,42 @@ func TestAskGivesUpItsTurn(t *testing.T) {
 		t.Fatalf("the next asker: %v, want its own timeout after the first two ended", err)
 	}
 }
+
+// While organizations wait, or a job was answered a moment ago, a sensor asks
+// again after a second: the next question is usually on its way. An idle one
+// asks as rarely as before.
+func TestBusySensorAsksAgainSoon(t *testing.T) {
+	repo := newMemRepo()
+	svc := newSvc(repo, &fakeSigner{})
+	now := time.Now()
+	svc.cfg.Now = func() time.Time { return now }
+	ctx, sn := context.Background(), platformSensor(dnsposture.Capability)
+	next := func() time.Duration {
+		t.Helper()
+		n, wait, err := svc.Next(ctx, sn)
+		if err != nil || n != nil {
+			t.Fatalf("%v %v", n, err)
+		}
+		return wait
+	}
+	if got := next(); got != RetryIdle {
+		t.Errorf("idle: %s, want %s", got, RetryIdle)
+	}
+	j := &lookupjob.Job{ID: shared.NewID(), TenantID: shared.NewID(), Capability: dnsposture.Capability, Tool: dnsposture.Tool,
+		Target: "example.com", Input: json.RawMessage(`{}`), Status: lookupjob.StatusOpen, ExpiresAt: now.Add(time.Minute)}
+	_ = repo.Create(ctx, j)
+	n, _, err := svc.Next(ctx, sn)
+	if err != nil || n == nil {
+		t.Fatalf("%v", err)
+	}
+	if err := svc.Done(ctx, sn, n.ID, Result{Output: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(); got != RetryBusy {
+		t.Errorf("after an answer: %s, want %s", got, RetryBusy)
+	}
+	now = now.Add(time.Minute)
+	if got := next(); got != RetryIdle {
+		t.Errorf("a minute later: %s, want %s", got, RetryIdle)
+	}
+}
