@@ -118,7 +118,7 @@ function KeyRowActions({ k, onChanged }: { k: APIKey; onChanged: () => void }) {
       onChanged()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('settings.apiKeys.revokeFailed', 'Failed to revoke the key'))
+        getErrorMessage(error, t('settings.apiKeys.revokeFailed', 'Could not revoke the key'))
       )
     }
   }
@@ -130,7 +130,7 @@ function KeyRowActions({ k, onChanged }: { k: APIKey; onChanged: () => void }) {
       onChanged()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('settings.apiKeys.deleteFailed', 'Failed to delete the key'))
+        getErrorMessage(error, t('settings.apiKeys.deleteFailed', 'Could not delete the key'))
       )
     }
   }

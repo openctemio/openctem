@@ -1122,7 +1122,7 @@ function BranchesTab({
       )
       setComparison(data)
     } catch {
-      toast.error(t('assets.repository.branches.compareFailed', 'Failed to compare branches'))
+      toast.error(t('assets.repository.branches.compareFailed', 'Could not compare branches'))
     } finally {
       setIsComparing(false)
     }
@@ -2183,7 +2183,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
             {repoError.message ||
               t(
                 'assets.repository.error.loadFailed',
-                'Failed to load repository data. Please try again.'
+                'Could not load repository data. Try again.'
               )}
           </p>
           <div className="flex gap-2 justify-center">

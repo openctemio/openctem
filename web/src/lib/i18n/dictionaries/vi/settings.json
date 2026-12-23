@@ -1117,7 +1117,7 @@
   "settings.pentest.templateForm.editTitle": "Sửa mẫu",
   "settings.pentest.templateForm.errorSubject": "mẫu này",
   "settings.pentest.templateForm.executiveSummary": "Tóm tắt cho lãnh đạo",
-  "settings.pentest.templateForm.fillRequired": "Vui lòng điền đủ các trường bắt buộc",
+  "settings.pentest.templateForm.fillRequired": "Điền đủ các trường bắt buộc",
   "settings.pentest.templateForm.impact": "Ảnh hưởng",
   "settings.pentest.templateForm.keepEditing": "Tiếp tục chỉnh sửa",
   "settings.pentest.templateForm.leaveConfirm": "Bỏ thay đổi",

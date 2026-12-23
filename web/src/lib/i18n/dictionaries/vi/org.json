@@ -328,7 +328,7 @@
   "org.groupError.loadTitle": "Không tải được nhóm",
   "org.groupError.notFound": "Nhóm này có thể đã bị xóa hoặc không tồn tại trong hệ thống.",
   "org.groupError.notFoundTitle": "Không tìm thấy nhóm",
-  "org.groupError.server": "Đã xảy ra lỗi phía máy chủ. Vui lòng thử lại sau.",
+  "org.groupError.server": "Đã xảy ra lỗi phía máy chủ. Thử lại sau.",
   "org.groupError.serverTitle": "Lỗi máy chủ",
   "org.id": "Mã tổ chức",
   "org.invitations.external": "Ngoài tổ chức",

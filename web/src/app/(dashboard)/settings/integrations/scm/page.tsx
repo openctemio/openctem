@@ -89,7 +89,7 @@ export default function SCMConnectionsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('scmIntegration.toast.refreshFailed', 'Failed to refresh connections')
+          t('scmIntegration.toast.refreshFailed', 'Could not refresh connections')
         )
       )
     } finally {
@@ -124,7 +124,7 @@ export default function SCMConnectionsPage() {
         await mutate()
       } catch (err) {
         toast.error(
-          getErrorMessage(err, t('scmIntegration.toast.testError', 'Failed to test connection'))
+          getErrorMessage(err, t('scmIntegration.toast.testError', 'Could not test connection'))
         )
       } finally {
         setActionInProgress(null)
@@ -148,7 +148,7 @@ export default function SCMConnectionsPage() {
       await mutate()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('scmIntegration.toast.deleteFailed', 'Failed to delete connection'))
+        getErrorMessage(err, t('scmIntegration.toast.deleteFailed', 'Could not delete connection'))
       )
     } finally {
       setDeleteDialogOpen(false)

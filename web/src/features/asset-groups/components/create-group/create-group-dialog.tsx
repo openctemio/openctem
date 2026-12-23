@@ -75,7 +75,7 @@ export function CreateGroupDialog({
     switch (currentStep) {
       case 'basic':
         if (!formData.name.trim()) {
-          toast.error(t('assetGroups.create.nameRequiredPrompt', 'Please enter a group name'))
+          toast.error(t('assetGroups.create.nameRequiredPrompt', 'Enter a group name'))
           return false
         }
         return true
@@ -84,7 +84,7 @@ export function CreateGroupDialog({
         const invalidAssets = formData.newAssets.filter((asset) => !asset.name.trim())
         if (invalidAssets.length > 0) {
           toast.error(
-            t('assetGroups.create.assetNamesRequired', 'Please provide names for all new assets')
+            t('assetGroups.create.assetNamesRequired', 'Enter names for all new assets')
           )
           return false
         }

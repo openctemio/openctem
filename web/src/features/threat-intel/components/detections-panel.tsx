@@ -131,11 +131,11 @@ export function DetectionsPanel() {
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>
-            {t('threatIntel.detections.loadFailed', 'Failed to load detections')}
+            {t('threatIntel.detections.loadFailed', 'Could not load detections')}
           </AlertTitle>
           <AlertDescription>
             <p>
-              {getErrorMessage(error, t('threatIntel.detections.tryAgain', 'Please try again.'))}
+              {getErrorMessage(error, t('threatIntel.detections.tryAgain', 'Try again.'))}
             </p>
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
               <RefreshCw className="h-4 w-4" />

@@ -135,7 +135,7 @@ export function GenerateKeyDialog({
       setImportFormat('')
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('settings.apiKeys.createFailed', 'Failed to create the API key'))
+        getErrorMessage(error, t('settings.apiKeys.createFailed', 'Could not create the API key'))
       )
     }
   }

@@ -286,9 +286,9 @@ export function IOCsPanel() {
       ) : error ? (
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{t('threatIntel.iocs.loadFailed', 'Failed to load indicators')}</AlertTitle>
+          <AlertTitle>{t('threatIntel.iocs.loadFailed', 'Could not load indicators')}</AlertTitle>
           <AlertDescription>
-            <p>{getErrorMessage(error, t('threatIntel.iocs.tryAgain', 'Please try again.'))}</p>
+            <p>{getErrorMessage(error, t('threatIntel.iocs.tryAgain', 'Try again.'))}</p>
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
               <RefreshCw className="h-4 w-4" />
               {t('threatIntel.iocs.retry', 'Retry')}
@@ -579,7 +579,7 @@ function CreateIOCDialog({
         focusFirstInvalid(formRef.current)
       } else {
         setSubmitError(
-          getErrorMessage(err, t('threatIntel.iocs.create.addFailed', 'Failed to add indicator'))
+          getErrorMessage(err, t('threatIntel.iocs.create.addFailed', 'Could not add indicator'))
         )
       }
     } finally {
