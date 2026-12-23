@@ -84,7 +84,7 @@ test.describe('first sign-in', { tag: ['@auth'] }, () => {
     return n.toString().padStart(6, '0')
   }
 
-  /** Completes the enrollment step on the page (manual key, code, recovery codes). */
+  /** Completes the enrollment step on the page (manual key, code, backup codes). */
   async function enrollTotp(page: Page) {
     const key = page
       .locator('code')
@@ -94,7 +94,7 @@ test.describe('first sign-in', { tag: ['@auth'] }, () => {
     const secret = (await key.textContent())!.replace(/\s/g, '')
     // A full code submits itself.
     await page.getByLabel('Authentication code').fill(totp(secret))
-    await page.getByLabel('I have saved my recovery codes').check({ timeout: 30_000 })
+    await page.getByLabel('I have saved my backup codes').check({ timeout: 30_000 })
     await page.getByRole('button', { name: 'Continue' }).click()
   }
 

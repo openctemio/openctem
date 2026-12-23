@@ -32,6 +32,8 @@ export const Role = {
   Owner: 'owner',
   Admin: 'admin',
   Member: 'member',
+  FixLead: 'fix_lead',
+  Fixer: 'fixer',
   Viewer: 'viewer',
 } as const
 
@@ -55,9 +57,11 @@ export function isValidRole(value: string): value is RoleString {
  */
 export const RoleHierarchy: Record<RoleString, number> = {
   [Role.Viewer]: 0,
-  [Role.Member]: 1,
-  [Role.Admin]: 2,
-  [Role.Owner]: 3,
+  [Role.Fixer]: 1,
+  [Role.FixLead]: 2,
+  [Role.Member]: 3,
+  [Role.Admin]: 4,
+  [Role.Owner]: 5,
 }
 
 /**
@@ -119,6 +123,7 @@ export const Permission = {
   FindingsSourcesRetire: 'findings:sources:retire',
   FindingsApprove: 'findings:approve',
   FindingsFixApply: 'findings:fix_apply',
+  FindingsRequest: 'findings:request',
   FindingsVerify: 'findings:verify',
   FindingsComment: 'findings:comment',
   FindingsSeverity: 'findings:severity',
@@ -834,6 +839,7 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   // labels are inherited automatically.
   [Permission.FindingsComment]: 'Comment on Findings',
   [Permission.FindingsSeverity]: 'Change Finding Severity',
+  [Permission.FindingsRequest]: 'Request Finding Decisions',
 }
 
 /**
@@ -886,6 +892,11 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.FindingsExport,
     Permission.FindingsBulkUpdate,
     Permission.FindingsApprove,
+    Permission.FindingsFixApply,
+    Permission.FindingsVerify,
+    Permission.FindingsComment,
+    Permission.FindingsSeverity,
+    Permission.FindingsRequest,
     Permission.FindingsSourcesRetire,
     Permission.ExposuresRead,
     Permission.ExposuresWrite,
@@ -1064,6 +1075,11 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.FindingsExport,
     Permission.FindingsBulkUpdate,
     Permission.FindingsApprove,
+    Permission.FindingsFixApply,
+    Permission.FindingsVerify,
+    Permission.FindingsComment,
+    Permission.FindingsSeverity,
+    Permission.FindingsRequest,
     Permission.FindingsSourcesRetire,
     Permission.ExposuresRead,
     Permission.ExposuresWrite,
@@ -1228,6 +1244,12 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     Permission.FindingsWrite,
     Permission.FindingsTriage,
     Permission.FindingsStatus,
+    Permission.FindingsAssign,
+    Permission.FindingsBulkUpdate,
+    Permission.FindingsFixApply,
+    Permission.FindingsRequest,
+    Permission.FindingsComment,
+    Permission.FindingsSeverity,
     Permission.ExposuresRead,
     Permission.ExposuresWrite,
     Permission.SuppressionsRead,
@@ -1302,6 +1324,34 @@ export const RolePermissions: Record<RoleString, PermissionString[]> = {
     // AI Triage
     Permission.AITriageRead,
     Permission.AITriageTrigger,
+  ],
+
+  // A fixer who also assigns findings and plans tasks
+  [Role.FixLead]: [
+    Permission.AssetsRead,
+    Permission.ComponentsRead,
+    Permission.FindingsRead,
+    Permission.VulnerabilitiesRead,
+    Permission.RemediationRead,
+    Permission.SLARead,
+    Permission.FindingsComment,
+    Permission.FindingsFixApply,
+    Permission.FindingsRequest,
+    Permission.FindingsAssign,
+    Permission.RemediationWrite,
+  ],
+
+  // Fixes what is theirs or their team's; decides nothing
+  [Role.Fixer]: [
+    Permission.AssetsRead,
+    Permission.ComponentsRead,
+    Permission.FindingsRead,
+    Permission.VulnerabilitiesRead,
+    Permission.RemediationRead,
+    Permission.SLARead,
+    Permission.FindingsComment,
+    Permission.FindingsFixApply,
+    Permission.FindingsRequest,
   ],
 
   [Role.Viewer]: [

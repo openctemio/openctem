@@ -203,7 +203,7 @@ func ActionFor(c AlertCondition) AlertAction {
 	case ReadyContentMissing:
 		return AlertAction{"Ask the instance administrator to import the platform wordlist pack; coverage resumes on its own.", "/settings/scanning/tools"}
 	case ReadySwitchedOff:
-		return AlertAction{"Turn path discovery on in the scope settings to run it.", "/scope"}
+		return AlertAction{"Path discovery is off. An owner turns it on in Settings > Scope > Advanced.", "/scope"}
 	case ReadyBudgetSpent:
 		return AlertAction{"The deferred origins run when the daily request budget allows; nothing to do.", "/scope"}
 	case ReadyFeatureOff:

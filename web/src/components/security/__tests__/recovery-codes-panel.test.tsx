@@ -9,7 +9,7 @@ describe('RecoveryCodesPanel', () => {
 
   it('lists every code', () => {
     render(<RecoveryCodesPanel codes={codes} />)
-    const list = screen.getByRole('list', { name: 'Recovery codes' })
+    const list = screen.getByRole('list', { name: 'Backup codes' })
     expect(list).toHaveTextContent('aaaaa-bbbbb')
     expect(list).toHaveTextContent('ccccc-ddddd')
   })

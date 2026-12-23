@@ -76,13 +76,13 @@ describe('useScanReview', () => {
       { target: 'b.example.com', allowed: false },
     ]
     const r = review(form({ name: '' }))
-    expect(r.otherBlockers).toContain('Please enter a scan name')
+    expect(r.otherBlockers).toContain('Enter a scan name')
   })
 
   it('blocks on the form problems and on a blocking workflow step', () => {
     wfData = { blocking: true, nodes: [{ blocking: { message: 'no sensor runs httpx' } }] }
     const r = review(form({ name: '', mode: 'workflow', workflowId: 'w1' }))
-    expect(r.blockers).toContain('Please enter a scan name')
+    expect(r.blockers).toContain('Enter a scan name')
     expect(r.blockers).toContain('The workflow would not start: no sensor runs httpx')
   })
 

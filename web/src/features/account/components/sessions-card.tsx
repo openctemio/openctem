@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Globe, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
+import { ChevronDown, Globe, Loader2, LogOut, Monitor, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
@@ -10,11 +10,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState, SettingsSection } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { formatDateSafe, formatRelative } from '@/lib/format-date'
+import { formatRelative } from '@/lib/format-date'
 
 import { RevokeApiKeysOption } from '@/features/auth/components/revoke-api-keys-option'
 import { useRevokeAllSessions, useRevokeSession } from '../api/use-sessions'
 import { describeUserAgent, type DeviceKind } from '../lib/user-agent'
+import { groupSessions, type SessionGroup } from '../lib/group-sessions'
 import type { Session } from '../types/account.types'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -44,14 +45,9 @@ export function SessionsCard({ sessions, isLoading, onChanged, activeApiKeys }: 
   const [confirmAll, setConfirmAll] = useState(false)
   const [revokeKeys, setRevokeKeys] = useState(true)
 
-  const ordered = [...sessions].sort((a, b) =>
-    a.is_current === b.is_current
-      ? b.last_activity_at.localeCompare(a.last_activity_at)
-      : a.is_current
-        ? -1
-        : 1
-  )
-  const others = sessions.filter((s) => !s.is_current)
+  const { current, groups } = groupSessions(sessions)
+  const others = sessions.filter((x) => !x.is_current)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
 
   async function revokeOne() {
     if (!toRevoke) return
@@ -91,16 +87,16 @@ export function SessionsCard({ sessions, isLoading, onChanged, activeApiKeys }: 
   return (
     <SettingsSection
       framed
+      card
       id="sessions"
       className="scroll-mt-4"
-      title={t('account.sessions.title', 'Sessions')}
-      description={t('account.sessions.description', 'Devices signed in to your account.')}
+      title={t('account.sessions.title', 'Devices')}
       actions={
         others.length > 0 && (
           <Button variant="outline" onClick={() => setConfirmAll(true)}>
             {/* No icon below 640px: the label then fits beside the title. */}
             <LogOut aria-hidden className="max-sm:hidden" />
-            {t('account.sessions.signOutOthers', 'Sign out others')}
+            {t('account.sessions.signOutOthers', 'Sign out other devices')}
           </Button>
         )
       }
@@ -118,71 +114,21 @@ export function SessionsCard({ sessions, isLoading, onChanged, activeApiKeys }: 
         />
       ) : (
         <ul>
-          {ordered.map((s) => {
-            const d = describeUserAgent(s.user_agent)
-            const Icon = DEVICE_ICON[d.kind]
-            return (
-              <li key={s.id} className="border-t border-border-subtle py-3.5">
-                <div className="flex min-w-0 items-start gap-3">
-                  <Icon className="mt-2.5 h-5 w-5 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    {/* Sign out sits on the device line, so the details below keep
-                          the full width on a phone. */}
-                    {/* The line is as tall as the Sign out button, so the current
-                          device (no button) and the others have the same row height. */}
-                    <div
-                      data-slot="session-title-line"
-                      className="flex min-h-control items-center gap-2 max-md:min-h-control-touch"
-                    >
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                        <span className="font-medium">
-                          {t('account.sessions.browserOn', '{browser} on {os}', {
-                            browser:
-                              d.browser === 'Unknown browser'
-                                ? t('account.sessions.unknownBrowser', 'Unknown browser')
-                                : d.browser,
-                            os:
-                              d.os === 'unknown device'
-                                ? t('account.sessions.unknownDevice', 'unknown device')
-                                : d.os,
-                          })}
-                        </span>
-                        {s.is_current && (
-                          <Badge variant="secondary">
-                            {t('account.sessions.thisDevice', 'This device')}
-                          </Badge>
-                        )}
-                      </div>
-                      {!s.is_current && (
-                        <Button
-                          variant="ghost"
-                          className="shrink-0 text-destructive hover:text-destructive"
-                          onClick={() => setToRevoke(s)}
-                        >
-                          {t('account.sessions.signOut', 'Sign out')}
-                        </Button>
-                      )}
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      {s.ip_address ? (
-                        <span className="font-mono">{s.ip_address}</span>
-                      ) : (
-                        t('account.sessions.unknownIp', 'Unknown IP')
-                      )}
-                      {', '}
-                      {t('account.sessions.signedIn', 'Signed in {date}', {
-                        date: formatDateSafe(s.created_at),
-                      })}
-                      {', '}
-                      {t('account.sessions.lastActive', 'Last active {when}', {
-                        when: formatRelative(s.last_activity_at),
-                      })}
-                    </p>
-                  </div>
-                </div>
-              </li>
+          {current && <SessionLine session={current} onSignOut={setToRevoke} t={t} />}
+          {groups.map((g) =>
+            g.sessions.length === 1 ? (
+              <SessionLine key={g.key} session={g.sessions[0]} onSignOut={setToRevoke} t={t} />
+            ) : (
+              <GroupLine
+                key={g.key}
+                group={g}
+                expanded={!!open[g.key]}
+                onToggle={() => setOpen((o) => ({ ...o, [g.key]: !o[g.key] }))}
+                onSignOut={setToRevoke}
+                t={t}
+              />
             )
-          })}
+          )}
         </ul>
       )}
 
@@ -235,5 +181,164 @@ export function SessionsCard({ sessions, isLoading, onChanged, activeApiKeys }: 
         />
       </ConfirmDialog>
     </SettingsSection>
+  )
+}
+
+type T = ReturnType<typeof useTranslation>['t']
+
+function deviceName(t: T, browser: string, os: string) {
+  return t('account.sessions.browserOn', '{browser} on {os}', {
+    browser:
+      browser === 'Unknown browser'
+        ? t('account.sessions.unknownBrowser', 'Unknown browser')
+        : browser,
+    os: os === 'unknown device' ? t('account.sessions.unknownDevice', 'unknown device') : os,
+  })
+}
+
+function detail(t: T, ip: string | undefined, lastActivityAt: string, now = false) {
+  return [
+    ip ?? t('account.sessions.unknownIp', 'Unknown IP'),
+    now
+      ? t('account.sessions.activeNow', 'Active now')
+      : t('account.sessions.lastActive', 'Last active {when}', {
+          when: formatRelative(lastActivityAt),
+        }),
+  ].join(', ')
+}
+
+/** One device: this one (no button) or one other session (Sign out). */
+/** The red text button that ends one session: one place, one look. */
+function SignOutButton({
+  label,
+  ariaLabel,
+  onClick,
+}: {
+  label: string
+  ariaLabel?: string
+  onClick: () => void
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className="shrink-0 text-destructive hover:text-destructive"
+      aria-label={ariaLabel}
+      onClick={onClick}
+    >
+      {label}
+    </Button>
+  )
+}
+
+function SessionLine({
+  session: s,
+  onSignOut,
+  t,
+}: {
+  session: Session
+  onSignOut: (s: Session) => void
+  t: T
+}) {
+  const d = describeUserAgent(s.user_agent)
+  const Icon = DEVICE_ICON[d.kind]
+  return (
+    <li className="border-t border-border-subtle py-3.5">
+      <div className="flex min-w-0 items-start gap-3">
+        <Icon aria-hidden className="mt-2.5 h-5 w-5 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div
+            data-slot="session-title-line"
+            className="flex min-h-control items-center gap-2 max-md:min-h-control-touch"
+          >
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <span className="font-medium">{deviceName(t, d.browser, d.os)}</span>
+              {s.is_current && (
+                <Badge variant="secondary">{t('account.sessions.thisDevice', 'This device')}</Badge>
+              )}
+            </div>
+            {!s.is_current && (
+              <SignOutButton
+                label={t('account.sessions.signOut', 'Sign out')}
+                onClick={() => onSignOut(s)}
+              />
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {detail(t, s.ip_address, s.last_activity_at, s.is_current)}
+          </p>
+        </div>
+      </div>
+    </li>
+  )
+}
+
+/** Several sessions of one browser, system and address: one row that opens. */
+function GroupLine({
+  group: g,
+  expanded,
+  onToggle,
+  onSignOut,
+  t,
+}: {
+  group: SessionGroup
+  expanded: boolean
+  onToggle: () => void
+  onSignOut: (s: Session) => void
+  t: T
+}) {
+  const Icon = DEVICE_ICON[g.kind]
+  const name = deviceName(t, g.browser, g.os)
+  const sizeLabel = g.matchesCurrent
+    ? t(
+        'account.sessions.otherCount',
+        '{n, plural, one {# other session} other {# other sessions}}',
+        { n: g.sessions.length }
+      )
+    : t('account.sessions.count', '{n, plural, one {# session} other {# sessions}}', {
+        n: g.sessions.length,
+      })
+  return (
+    <li className="border-t border-border-subtle py-3.5">
+      <div className="flex min-w-0 items-start gap-3">
+        <Icon aria-hidden className="mt-2.5 h-5 w-5 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex min-h-control items-center gap-2 max-md:min-h-control-touch">
+            <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+            <Button
+              variant="ghost"
+              className="shrink-0"
+              aria-expanded={expanded}
+              aria-label={`${name}, ${sizeLabel}`}
+              onClick={onToggle}
+            >
+              {sizeLabel}
+              <ChevronDown aria-hidden className={expanded ? 'rotate-180' : undefined} />
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">{detail(t, g.ip, g.lastActivityAt)}</p>
+          {expanded && (
+            <ul className="mt-2">
+              {g.sessions.map((s) => (
+                <li
+                  key={s.id}
+                  className="flex min-h-control items-center gap-2 border-t border-border-subtle py-1.5"
+                >
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                    {t('account.sessions.lastActive', 'Last active {when}', {
+                      when: formatRelative(s.last_activity_at),
+                    })}
+                  </span>
+                  <SignOutButton
+                    label={t('account.sessions.signOut', 'Sign out')}
+                    ariaLabel={`${t('account.sessions.signOutSession', 'Sign out session')} ${formatRelative(s.last_activity_at)}`}
+                    onClick={() => onSignOut(s)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </li>
   )
 }

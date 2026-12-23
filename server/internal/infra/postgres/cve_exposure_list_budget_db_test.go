@@ -206,6 +206,24 @@ func TestVulnerabilityListBudget_DB(t *testing.T) {
 	if median > budget {
 		t.Errorf("the vulnerabilities list took %v (median of %d runs) at %d findings, over its %v budget", median, len(runs), cveListBudgetFindings, budget)
 	}
+	// Orders and pages that must rank every CVE by its assets: no lookup per
+	// CVE in the plan, and a wide time limit for a busy machine.
+	for name, o := range map[string]vulnerability.CVEListOptions{
+		"sorted by assets": {Sort: vulnerability.CVEListSort{Key: vulnerability.CVEListSortAssets}, Page: 1, PerPage: 25},
+		"past the end":     {Sort: vulnerability.CVEListSort{Key: vulnerability.CVEListSortRisk}, Page: 5000, PerPage: 25},
+	} {
+		q.Options = o
+		start := time.Now()
+		if _, err := repo.ListCVEExposures(ctx, q); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if took := time.Since(start); took > 4*budget {
+			t.Errorf("the list %s took %v, over %v", name, took, 4*budget)
+		} else {
+			t.Logf("the list %s took %v", name, took)
+		}
+	}
+
 }
 
 func containsPlaceholder(q string, n int) bool {

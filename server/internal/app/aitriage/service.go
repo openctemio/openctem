@@ -129,7 +129,7 @@ type AITriageService struct {
 // organization's masking policy (*tenantai.MaskingService), the same input an
 // AI agent's run uses (docs/architecture/ai-context-masking.md).
 type MaskingInputs interface {
-	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, runKey []byte) (aibundle.Input, error)
+	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
 }
 
 // SetMaskingInputs wires the organization's AI masking policy.
@@ -139,7 +139,7 @@ func (s *AITriageService) SetMaskingInputs(m MaskingInputs) { s.masking = m }
 // key, the organization's policy and the asset's and organization's names
 // seeded. The mapping lives in memory for this request only; it is never
 // stored, logged or sent.
-func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class) (*aimask.Masker, error) {
+func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection) (*aimask.Masker, error) {
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (s *AITriageService) newTriageMasker(ctx context.Context, tenantID shared.I
 	if s.masking == nil {
 		return aimask.New(key, aimask.FullPolicy())
 	}
-	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, key)
+	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, conn, key)
 	if err != nil {
 		return nil, err
 	}
@@ -693,7 +693,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// organization's names are pseudonymised under its masking policy before
 	// anything leaves for the provider. A failed policy or name lookup stops
 	// the request (fail closed) and the queue retries it.
-	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling)
+	masker, err := s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection())
 	if err != nil {
 		s.logger.Error("AI triage: masking unavailable", "error", err, "result_id", resultID.String())
 		return fail(FailInternal)
@@ -790,18 +790,23 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	analysis, err := s.outputValidator.ValidateAndSanitize(content)
 	if err != nil {
 		// SECURITY: Log detailed error internally, store a fixed code.
-		// Log first 500 chars of content for debugging (truncate for safety)
-		contentPreview := llmResp.Content
-		if len(contentPreview) > 500 {
-			contentPreview = contentPreview[:500] + "...[truncated]"
-		}
-		s.logger.Error("failed to validate LLM response",
+		fields := []any{
 			"error", err,
 			"result_id", resultID.String(),
 			"finish_reason", llmResp.FinishReason,
 			"content_length", len(llmResp.Content),
-			"content_preview", contentPreview,
-		)
+		}
+		// The first 500 chars of the answer help to debug it. They are the
+		// model's own text, placeholders included, so a masked run shows no
+		// real values. With real data on the answer holds them: no preview.
+		if !masker.Policy().Real {
+			contentPreview := llmResp.Content
+			if len(contentPreview) > 500 {
+				contentPreview = contentPreview[:500] + "...[truncated]"
+			}
+			fields = append(fields, "content_preview", contentPreview)
+		}
+		s.logger.Error("failed to validate LLM response", fields...)
 		return s.failTriage(ctx, result, FailInvalidResponse)
 	}
 
@@ -1571,7 +1576,7 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		// A secret finding's description can quote the credential; mask it
 		// before it leaves for the model provider.
 		desc := f.Description()
-		if carriesSecret(f) {
+		if carriesSecret(f) && !m.Policy().RealSecrets {
 			desc = safetext.RedactSecrets(desc)
 		}
 		fmt.Fprintf(&b, "- **Description**: %s\n", masked(desc))

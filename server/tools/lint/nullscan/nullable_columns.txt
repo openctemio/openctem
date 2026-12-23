@@ -865,6 +865,7 @@ finding_activities.lifecycle_version
 finding_activities.message
 finding_activities.source
 finding_activities.source_metadata
+finding_activities.via_id
 finding_branch_occurrences.first_commit_sha
 finding_branch_occurrences.first_seen_scan_id
 finding_branch_occurrences.last_commit_sha
@@ -882,6 +883,7 @@ finding_closure_proposals.decided_at
 finding_closure_proposals.decided_by
 finding_comments.new_status
 finding_comments.old_status
+finding_comments.via_id
 finding_correlations.member_prior_resolution
 finding_correlations.member_prior_status
 finding_correlations.primary_prior_severity
@@ -956,10 +958,12 @@ finding_retests.result_status
 finding_retests.retest_check_id
 finding_retests.run_id
 finding_retests.sensor_id
+finding_retests.via_id
 finding_severity_requests.decided_at
 finding_severity_requests.decided_by
 finding_severity_requests.decision_note
 finding_severity_requests.requested_by
+finding_severity_requests.via_id
 finding_sightings.first_receipt_id
 finding_sightings.last_command_id
 finding_sightings.last_receipt_id
@@ -1019,6 +1023,7 @@ finding_status_approvals.required_approvals
 finding_status_approvals.risk_class
 finding_status_approvals.self_approval_reason
 finding_status_approvals.tier
+finding_status_approvals.via_id
 finding_verification_checklists.completed_at
 finding_verification_checklists.completed_by
 finding_verification_checklists.monitoring_added
@@ -1428,6 +1433,7 @@ notification_outbox.scheduled_at
 notification_outbox.severity
 notification_outbox.status
 notification_outbox.url
+notification_outbox.via_id
 notification_preferences.min_severity
 notification_preferences.muted_types
 notifications.actor_id
@@ -1439,6 +1445,7 @@ notifications.reason
 notifications.resource_id
 notifications.resource_type
 notifications.url
+notifications.via_id
 operations.finished_at
 operations.idempotency_key
 organization_join_requests.decided_at
@@ -1513,6 +1520,7 @@ pentest_retests.prior_status
 pentest_retests.result_status
 pentest_retests.tested_at
 pentest_retests.tested_by
+pentest_retests.via_id
 permissions.created_at
 permissions.description
 permissions.is_active
@@ -1589,6 +1597,7 @@ remediation_suggestions.surfaced_at
 remediation_suggestions.target_action_id
 remediation_suggestions.target_task_id
 remediation_task_events.actor_id
+remediation_task_events.via_id
 remediation_task_members.joined_by
 remediation_task_members.left_at
 remediation_task_members.left_by
@@ -1608,6 +1617,7 @@ remediation_tasks.deadline_source
 remediation_tasks.manual_deadline
 remediation_tasks.manual_state
 remediation_tasks.regression_of
+remediation_tasks.via_id
 report_schedules.created_by
 report_schedules.delivery_channel
 report_schedules.integration_id
@@ -1675,6 +1685,7 @@ scan_approval_requests.decided_by
 scan_approval_requests.reminded_at
 scan_approval_requests.requested_by
 scan_approval_requests.valid_until
+scan_approval_requests.via_id
 scan_profiles.created_by
 scan_profiles.description
 scan_profiles.intensity
@@ -1744,6 +1755,7 @@ scan_runs.total_findings
 scan_runs.total_steps
 scan_runs.triggered_by
 scan_runs.unfinished_targets
+scan_runs.via_id
 scan_scope_waits.requested_by
 scan_window_overrides.created_by
 scan_window_overrides.policy_id
@@ -2386,6 +2398,7 @@ vex_statements.impact_statement
 vex_statements.justification
 vex_statements.updated_by
 vex_statements.version_range
+via_labels.person_id
 vuln_event_cursors.at
 vuln_event_state.cvss_score
 vuln_events.feed_sequence

@@ -49,7 +49,7 @@ internal/infra/http/handler/view_parts.go:viewParts.compute 1 work whose result 
 internal/infra/http/middleware/ratelimit.go:NewAuthFailureLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
 internal/infra/http/middleware/ratelimit.go:NewRateLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
 internal/infra/http/middleware/telemetry_ratelimit.go:NewTelemetryRateLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
-internal/infra/http/middleware/timeout.go:TimeoutWithLogger 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/http/middleware/timeout.go:timeoutHandler 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
 internal/infra/http/server.go:Server.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/infra/jobs/ai_triage_recovery.go:AITriageRecoveryJob.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
 internal/infra/jobs/worker.go:Worker.Run 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown

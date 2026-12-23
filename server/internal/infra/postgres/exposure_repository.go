@@ -156,6 +156,10 @@ func (r *ExposureRepository) GetByFingerprint(ctx context.Context, tenantID shar
 
 // Update updates an existing exposure event.
 func (r *ExposureRepository) Update(ctx context.Context, event *exposure.ExposureEvent) error {
+	return r.updateWith(ctx, r.db, event)
+}
+
+func (r *ExposureRepository) updateWith(ctx context.Context, db execer, event *exposure.ExposureEvent) error {
 	details, err := json.Marshal(event.Details())
 	if err != nil {
 		return fmt.Errorf("failed to marshal details: %w", err)
@@ -169,7 +173,7 @@ func (r *ExposureRepository) Update(ctx context.Context, event *exposure.Exposur
 		WHERE id = $1 AND tenant_id = $13
 	`
 
-	result, err := r.db.ExecContext(ctx, query,
+	result, err := db.ExecContext(ctx, query,
 		event.ID().String(),
 
 		nullIDPtr(event.AssetID()),

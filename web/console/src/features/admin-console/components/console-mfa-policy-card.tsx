@@ -15,7 +15,7 @@ import { formatDateTime } from '@/lib/app-locale'
 /**
  * System > Admin sign-in: "Require security keys" (RFC-078 §7.2). Super admin
  * + step-up; the API refuses to turn it on unless the console has a relying
- * party and the actor holds two keys and unused recovery codes, so the person
+ * party and the actor holds two keys and unused backup codes, so the person
  * turning it on can always sign in. The switch is a convenience: the API is
  * the authority.
  */
@@ -77,7 +77,7 @@ export function ConsoleMfaPolicyCard() {
     problem === 'not_compliant'
       ? t(
           'admin.mfaPolicy.notCompliant',
-          'Register at least two security keys and generate recovery codes for your own account first, so you can always sign in.'
+          'Register at least two security keys and generate backup codes for your own account first, so you can always sign in.'
         )
       : problem === 'conflict'
         ? t(
@@ -122,7 +122,7 @@ export function ConsoleMfaPolicyCard() {
           <li>
             {t(
               'admin.mfaPolicy.ruleActor',
-              'To turn it on you must hold at least two security keys and unused recovery codes yourself.'
+              'To turn it on you must hold at least two security keys and unused backup codes yourself.'
             )}{' '}
             <Link href="/security/keys" className="underline underline-offset-4">
               {t('admin.mfaPolicy.manageKeys', 'My security keys')}
@@ -131,14 +131,14 @@ export function ConsoleMfaPolicyCard() {
           <li>
             {t(
               'admin.mfaPolicy.ruleOthers',
-              'Other administrators are not locked out: they are asked to register keys and recovery codes before the rest of the console opens.'
+              'Other administrators are not locked out: they are asked to register keys and backup codes before the rest of the console opens.'
             )}
           </li>
           {data.require_webauthn && data.grace_until && (
             <li>
               {t(
                 'admin.mfaPolicy.grace',
-                'Administrators who hold no key may use the authenticator app until {date}; after that they are refused and must be reset by another super admin or sign in with a recovery code.',
+                'Administrators who hold no key may use the authenticator app until {date}; after that they are refused and must be reset by another super admin or sign in with a backup code.',
                 { date: formatDateTime(new Date(data.grace_until)) }
               )}
             </li>
@@ -146,7 +146,7 @@ export function ConsoleMfaPolicyCard() {
           <li>
             {t(
               'admin.mfaPolicy.ruleFloor',
-              'Nobody can remove a key below two; recovery codes still work at sign-in.'
+              'Nobody can remove a key below two; backup codes still work at sign-in.'
             )}
           </li>
           <li>
