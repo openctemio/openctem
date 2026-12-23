@@ -144,7 +144,7 @@ func TestParseMappingConfig_ToleratesWrongTypes(t *testing.T) {
 
 func TestDefaultMapping_OutboundDefaults(t *testing.T) {
 	m := DefaultMappingConfig()
-	if m.SyncEnabled {
+	if sw := m.Switches; sw.TicketFollowsFinding || sw.TicketFollowsUnmapped || sw.CheckResultComments {
 		t.Error("outbound sync must default to DISABLED")
 	}
 	if got, ok := m.JiraStatusForFinding("resolved"); !ok || got != "Done" {
@@ -172,8 +172,9 @@ func TestParseMappingConfig_OutboundOverlayAndSwitch(t *testing.T) {
 		},
 	})
 
-	if !m.SyncEnabled {
-		t.Error("sync_enabled:true must be parsed")
+	// The switches are stored on their own; the old key is no longer read here.
+	if m.Switches.TicketFollowsFinding || m.Switches.TicketFollowsUnmapped {
+		t.Error("sync_enabled must not turn a switch on")
 	}
 	if got, _ := m.JiraStatusForFinding("false_positive"); got != "Won't Do" {
 		t.Errorf("false_positive -> %q; want Won't Do", got)

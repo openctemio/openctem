@@ -1,14 +1,13 @@
 'use client'
 
-import { TonePill } from '@/features/shared/components/tone-pill'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Clock, KeyRound, Loader2, RefreshCw } from 'lucide-react'
+import { Clock, KeyRound, Loader2, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { SignalChip } from '@/components/ui/signal-chip'
 import { Button } from '@/components/ui/button'
-import { SettingsRow, SettingsSection } from '@/features/shared'
+import { SettingsGroup, SettingsRow, SettingsSection } from '@/features/shared'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -90,6 +89,7 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
   const { t } = useTranslation()
   const { status, isLoading, mutate } = useTwoFactorStatus()
   const [dialog, setDialog] = useState<DialogKind>(null)
+  const [manage, setManage] = useState(false)
 
   const lowOnCodes = !!status?.enabled && status.recovery_codes_remaining <= 3
   const requiredBy = useRequiredByLabel(status)
@@ -101,123 +101,8 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
   const showRequiredBadge =
     !!requiredBy && (status?.enabled || status?.required_by_organization || !status?.grace_due_at)
 
-  return (
-    <SettingsSection
-      framed
-      id="two-factor"
-      className="scroll-mt-4"
-      title={t('settings.twoFactor.title', 'Two-factor authentication')}
-      description={t(
-        'settings.twoFactor.description',
-        'Ask for a code from an authenticator app every time you sign in with your password.'
-      )}
-    >
-      {isLoading || !status ? (
-        <Skeleton className="h-16 w-full" />
-      ) : !status.supported ? (
-        <p className="border-t border-border-subtle py-3.5 text-dense text-muted-foreground">
-          {t(
-            'settings.twoFactor.federated',
-            "You sign in through your organization's identity provider, which handles two-factor authentication."
-          )}
-        </p>
-      ) : (
-        <SettingsRow
-          label={
-            <span className="flex flex-wrap items-center gap-2">
-              <TonePill
-                tone={status.enabled ? 'success' : 'muted'}
-                state={status.enabled ? 'on' : 'off'}
-                label={
-                  status.enabled
-                    ? t('settings.twoFactor.on', 'On')
-                    : t('settings.twoFactor.off', 'Off')
-                }
-              />
-              {showRequiredBadge && <Badge variant="outline">{requiredBy}</Badge>}
-              {!status.enabled && !status.required_by_organization && status.grace_due_at && (
-                <SignalChip icon={Clock} tone="alert">
-                  {t('settings.twoFactor.dueBy', 'Required from {date}', {
-                    date: formatDateSafe(status.grace_due_at),
-                  })}
-                </SignalChip>
-              )}
-            </span>
-          }
-          hint={
-            <>
-              <span className="block">
-                {status.enabled
-                  ? t('settings.twoFactor.turnedOnAt', 'Turned on {date}.', {
-                      date: formatDateSafe(status.enabled_at),
-                    })
-                  : throughSession
-                    ? t(
-                        'settings.twoFactor.providerOnly',
-                        'Only your sign-in provider protects this account.'
-                      )
-                    : t(
-                        'settings.twoFactor.passwordOnly',
-                        'Anyone with your password can sign in.'
-                      )}{' '}
-                {status.enabled && (
-                  <span className={lowOnCodes ? 'text-warning' : undefined}>
-                    {status.recovery_codes_remaining === 1
-                      ? t('settings.twoFactor.codesLeftOne', '1 recovery code left.')
-                      : t('settings.twoFactor.codesLeft', '{count} recovery codes left.', {
-                          count: status.recovery_codes_remaining,
-                        })}
-                  </span>
-                )}
-              </span>
-              {status.enabled && !canTurnOff && (
-                <span className="block">
-                  {t(
-                    'settings.twoFactor.staysOn',
-                    'It stays on while required. New phone? Replace the authenticator.'
-                  )}
-                </span>
-              )}
-            </>
-          }
-        >
-          {throughSession ? (
-            !status.enabled && (
-              <Button asChild>
-                <Link href="/two-factor-setup?next=%2Faccount%2Fsecurity">
-                  {t('settings.twoFactor.setUp', 'Set up')}
-                </Link>
-              </Button>
-            )
-          ) : status.enabled ? (
-            <>
-              <Button variant="outline" onClick={() => setDialog('replace')}>
-                <RefreshCw className="h-4 w-4" aria-hidden />
-                {t('settings.twoFactor.replace', 'Replace authenticator')}
-              </Button>
-              <Button variant="outline" onClick={() => setDialog('regenerate')}>
-                <KeyRound className="h-4 w-4" aria-hidden />
-                {t('settings.twoFactor.newCodes', 'New recovery codes')}
-              </Button>
-              {canTurnOff && (
-                <Button
-                  variant="outline"
-
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => setDialog('disable')}
-                >
-                  {t('settings.twoFactor.turnOff', 'Turn off')}
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button onClick={() => setDialog('enable')}>
-              {t('settings.twoFactor.setUp', 'Set up')}
-            </Button>
-          )}
-        </SettingsRow>
-      )}
-
+  const dialogs = (
+    <>
       <EnableTwoFactorDialog
         open={dialog === 'enable'}
         email={email}
@@ -259,7 +144,169 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
           mutate()
         }}
       />
-    </SettingsSection>
+    </>
+  )
+
+  // The dialogs stand outside the branches: turning it on flips the status
+  // while the backup codes are still shown.
+  const body = (() => {
+    if (isLoading || !status) {
+      return <Skeleton className="h-16 w-full" />
+    }
+
+    if (!status.supported) {
+      return (
+        <SettingsSection
+          framed
+          card
+          id="two-factor"
+          className="scroll-mt-4"
+          title={t('settings.twoFactor.title', 'Two-factor authentication')}
+        >
+          <p className="border-t border-border-subtle py-3.5 text-dense text-muted-foreground">
+            {t(
+              'settings.twoFactor.federated',
+              "You sign in through your organization's identity provider, which handles two-factor authentication."
+            )}
+          </p>
+        </SettingsSection>
+      )
+    }
+
+    // Off: the first block of the page is the call to turn it on, and its
+    // button is the only filled one (docs/specs/account-area.md, R4).
+    if (!status.enabled) {
+      return (
+        <section
+          id="two-factor"
+          data-testid="two-factor-call"
+          aria-label={t('settings.twoFactor.title', 'Two-factor authentication')}
+          className="scroll-mt-4 rounded-lg border border-warning/40 bg-warning/5 p-4"
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <ShieldAlert aria-hidden className="size-5 shrink-0 text-warning" />
+            <div className="min-w-0 flex-[1_1_16rem]">
+              <p className="text-body font-medium">
+                {throughSession
+                  ? t(
+                      'settings.twoFactor.providerOnlyCall',
+                      'Only your sign-in provider protects this account'
+                    )
+                  : t(
+                      'settings.twoFactor.passwordOnlyCall',
+                      'Only a password protects this account'
+                    )}
+              </p>
+              <p className="text-cap text-muted-foreground">
+                {t(
+                  'settings.twoFactor.callHint',
+                  'Turn on two-factor authentication to ask for a code at sign-in.'
+                )}
+              </p>
+              {(requiredBy || status.grace_due_at) && (
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-cap">
+                  {showRequiredBadge && <Badge variant="outline">{requiredBy}</Badge>}
+                  {status.grace_due_at && (
+                    <SignalChip icon={Clock} tone="alert">
+                      {t('settings.twoFactor.dueBy', 'Required from {date}', {
+                        date: formatDateSafe(status.grace_due_at),
+                      })}
+                    </SignalChip>
+                  )}
+                </p>
+              )}
+            </div>
+            {throughSession ? (
+              <Button asChild>
+                <Link href="/two-factor-setup?next=%2Faccount%2Fsecurity">
+                  {t('settings.twoFactor.setUp', 'Set up')}
+                </Link>
+              </Button>
+            ) : (
+              <Button
+                aria-label={t('settings.twoFactor.turnOnLong', 'Turn on two-factor authentication')}
+                onClick={() => setDialog('enable')}
+              >
+                {t('settings.twoFactor.setUp', 'Set up')}
+              </Button>
+            )}
+          </div>
+        </section>
+      )
+    }
+
+    const codes =
+      status.recovery_codes_remaining === 1
+        ? t('settings.twoFactor.codesLeftOne', '1 backup code left')
+        : t('settings.twoFactor.codesLeft', '{count} backup codes left', {
+            count: status.recovery_codes_remaining,
+          })
+    return (
+      <SettingsGroup
+        id="two-factor"
+        className="scroll-mt-4"
+        label={t('settings.twoFactor.title', 'Two-factor authentication')}
+      >
+        <SettingsRow
+          icon={<ShieldCheck />}
+          label={t('settings.twoFactor.isOn', 'Two-factor authentication is on')}
+          hint={
+            <>
+              <span
+                data-low={lowOnCodes ? 'true' : undefined}
+                className={lowOnCodes ? 'text-warning' : undefined}
+              >
+                {codes}
+              </span>
+              {showRequiredBadge && (
+                <span className="ms-2">
+                  <Badge variant="outline">{requiredBy}</Badge>
+                </span>
+              )}
+              {!canTurnOff && (
+                <span className="block">
+                  {t(
+                    'settings.twoFactor.staysOn',
+                    'It stays on while required. New phone? Replace the authenticator.'
+                  )}
+                </span>
+              )}
+            </>
+          }
+        >
+          <Button variant="outline" aria-expanded={manage} onClick={() => setManage((m) => !m)}>
+            {t('settings.twoFactor.manage', 'Manage')}
+          </Button>
+        </SettingsRow>
+        {manage && (
+          <div className="flex flex-wrap gap-2 border-t border-border-subtle py-3.5">
+            <Button variant="outline" onClick={() => setDialog('replace')}>
+              <RefreshCw className="h-4 w-4" aria-hidden />
+              {t('settings.twoFactor.replace', 'Replace authenticator')}
+            </Button>
+            <Button variant="outline" onClick={() => setDialog('regenerate')}>
+              <KeyRound className="h-4 w-4" aria-hidden />
+              {t('settings.twoFactor.newCodes', 'New backup codes')}
+            </Button>
+            {canTurnOff && (
+              <Button
+                variant="outline"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDialog('disable')}
+              >
+                {t('settings.twoFactor.turnOff', 'Turn off')}
+              </Button>
+            )}
+          </div>
+        )}
+      </SettingsGroup>
+    )
+  })()
+  return (
+    <>
+      {body}
+      {dialogs}
+    </>
   )
 }
 
@@ -279,7 +326,7 @@ function SaveCodesConfirm({
     <div className="flex items-center gap-2">
       <Checkbox id={id} checked={saved} onCheckedChange={(v) => onSavedChange(v === true)} />
       <Label htmlFor={id} className="font-normal">
-        {t('settings.twoFactor.codesSaved', 'I have saved my recovery codes')}
+        {t('settings.twoFactor.codesSaved', 'I have saved my backup codes')}
       </Label>
     </div>
   )
@@ -362,12 +409,12 @@ function EnableTwoFactorDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                {t('settings.twoFactor.saveCodesTitle', 'Save your recovery codes')}
+                {t('settings.twoFactor.saveCodesTitle', 'Save your backup codes')}
               </DialogTitle>
               <DialogDescription>
                 {t(
                   'settings.twoFactor.saveCodesBody',
-                  'Two-factor authentication is on, and your other sessions were signed out. Use a recovery code to sign in if you lose your authenticator.'
+                  'Two-factor authentication is on, and your other sessions were signed out. Use a backup code to sign in if you lose your authenticator.'
                 )}
               </DialogDescription>
             </DialogHeader>
@@ -537,9 +584,9 @@ function RegenerateCodesDialog({
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('settings.twoFactor.newCodesTitle', 'New recovery codes')}</DialogTitle>
+            <DialogTitle>{t('settings.twoFactor.newCodesTitle', 'New backup codes')}</DialogTitle>
             <DialogDescription>
-              {t('settings.twoFactor.newCodesBody', 'Your old recovery codes no longer work.')}
+              {t('settings.twoFactor.newCodesBody', 'Your old backup codes no longer work.')}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -557,10 +604,10 @@ function RegenerateCodesDialog({
     <StepUpDialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={t('settings.twoFactor.regenerateTitle', 'Generate new recovery codes')}
+      title={t('settings.twoFactor.regenerateTitle', 'Generate new backup codes')}
       description={t(
         'settings.twoFactor.regenerateBody',
-        'This replaces all of your recovery codes. Enter a code from your authenticator app to confirm.'
+        'This replaces all of your backup codes. Enter a code from your authenticator app to confirm.'
       )}
       submitLabel={t('settings.twoFactor.generate', 'Generate')}
       onSubmit={async (proof) => {

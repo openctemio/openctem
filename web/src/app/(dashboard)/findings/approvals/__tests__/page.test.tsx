@@ -126,9 +126,11 @@ vi.mock('@/lib/permissions', () => ({
   Permission: {
     FindingsApprove: 'findings:approve',
     FindingsWrite: 'findings:write',
+    FindingsRequest: 'findings:request',
     FindingsRead: 'findings:read',
   },
-  usePermissions: () => ({ can: (p: string) => !permState.denied.has(p) }),
+  // A permission missing from the list above is refused, not silently allowed.
+  usePermissions: () => ({ can: (p?: string) => !!p && !permState.denied.has(p) }),
 }))
 
 // The row menu as plain buttons: what it offers is the page's decision; how a
@@ -1092,7 +1094,7 @@ describe('ApprovalsPage gates', () => {
     page()
     const { container } = cell('actions', ownRow)
     expect(container.querySelector('[data-slot="queue-own-request"]')).toBeNull()
-    // Remind and Cancel stay: they need findings:write and the request being yours.
+    // Remind and Cancel stay: they need findings:write or findings:request, and the request being yours.
     expect(within(container).getByRole('button', { name: 'Remind approvers' })).toBeInTheDocument()
   })
 
@@ -1104,12 +1106,24 @@ describe('ApprovalsPage gates', () => {
     expect(within(own).getByRole('button', { name: 'Withdraw request' })).toBeInTheDocument()
   })
 
-  it('Remind and Cancel need findings:write', () => {
+  it('Remind and Cancel need findings:write or findings:request', () => {
     permState.denied.add('findings:write')
+    permState.denied.add('findings:request')
     page()
-    const { container } = cell('actions', ownRow)
-    expect(within(container).queryByRole('group')).toBeNull()
+    expect(within(cell('actions', ownRow).container).queryByRole('group')).toBeNull()
   })
+
+  it.each(['findings:write', 'findings:request'])(
+    'without %s the other permission still lets you remind and withdraw your own request only',
+    (denied) => {
+      permState.denied.add(denied)
+      page()
+      const own = cell('actions', ownRow).container
+      expect(within(own).getByRole('button', { name: 'Remind approvers' })).toBeInTheDocument()
+      expect(within(own).getByRole('button', { name: 'Withdraw request' })).toBeInTheDocument()
+      expect(within(cell('actions', otherRow).container).queryByRole('group')).toBeNull()
+    }
+  )
 
   it('self-approval is offered only when the API says the organization has one member', () => {
     page(false)

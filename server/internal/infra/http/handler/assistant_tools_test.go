@@ -9,12 +9,14 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -40,7 +42,9 @@ func newSessionToolsHandler(rec *stRecorder) *MCPHandler {
 	return &MCPHandler{
 		logger: logger.NewNop(),
 		tools: []mcpTool{
-			{Name: "read_it", RequiredPerm: "findings:read", call: read},
+			{Name: "finding_stats", RequiredPerm: "findings:read", call: read},
+			// A read tool nobody classed for the assistant stays out of it.
+			{Name: "unclassed", RequiredPerm: "findings:read", call: read},
 			{Name: "write_it", RequiredPerm: "findings:read", Write: true, call: read},
 			{Name: "propose_it", RequiredPerm: "findings:read", Propose: true, call: read},
 		},
@@ -60,7 +64,7 @@ func TestSessionTools_ReadToolAsThePerson(t *testing.T) {
 	h := newSessionToolsHandler(rec)
 	tools := h.SessionTools(httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", nil))
 
-	res := tools.Call(sessionCtx(false, "findings:read"), "read_it", nil)
+	res := tools.Call(sessionCtx(false, "findings:read"), "finding_stats", nil)
 	if res.Failed() {
 		t.Fatalf("read refused: %+v", res)
 	}
@@ -72,7 +76,7 @@ func TestSessionTools_ReadToolAsThePerson(t *testing.T) {
 	}
 
 	// An administrator's session passes the bypass its REST request has.
-	if res := tools.Call(sessionCtx(true), "read_it", nil); res.Failed() || !rec.admin {
+	if res := tools.Call(sessionCtx(true), "finding_stats", nil); res.Failed() || !rec.admin {
 		t.Fatalf("admin session: %+v admin=%v", res, rec.admin)
 	}
 }
@@ -83,7 +87,7 @@ func TestSessionTools_OnlyReadTools(t *testing.T) {
 	tools := h.SessionTools(nil)
 	ctx := sessionCtx(true)
 
-	for _, name := range []string{"write_it", "propose_it", "no_such_tool"} {
+	for _, name := range []string{"write_it", "propose_it", "unclassed", "no_such_tool"} {
 		if res := tools.Call(ctx, name, nil); res.ErrorCode != SessionToolUnknown {
 			t.Fatalf("%s: want %s, got %+v", name, SessionToolUnknown, res)
 		}
@@ -92,8 +96,30 @@ func TestSessionTools_OnlyReadTools(t *testing.T) {
 		t.Fatalf("a refused tool ran %d times", rec.calls)
 	}
 	list := tools.List(ctx)
-	if len(list) != 1 || list[0].Name != "read_it" {
-		t.Fatalf("listed %+v, want read_it only", list)
+	if len(list) != 1 || list[0].Name != "finding_stats" {
+		t.Fatalf("listed %+v, want finding_stats only", list)
+	}
+}
+
+func TestSessionTools_AToolCannotWriteToTheDatabase(t *testing.T) {
+	h := newSessionToolsHandler(&stRecorder{})
+	var write error
+	for i := range h.tools {
+		h.tools[i].call = func(ctx context.Context, _ string, _ json.RawMessage) (any, error) {
+			write = aianalysis.RefuseAssist(ctx) // what postgres.DB asks before every write
+			return map[string]any{"ok": true}, nil
+		}
+	}
+	ctx := sessionCtx(false, "findings:read")
+	if res := h.SessionTools(nil).Call(ctx, "finding_stats", nil); res.Failed() {
+		t.Fatalf("the read itself: %+v", res)
+	}
+	if !errors.Is(write, aianalysis.ErrAssistReadOnly) {
+		t.Fatalf("a write inside a tool call: %v", write)
+	}
+	// The request itself still writes: the conversation, the usage, the audit.
+	if err := aianalysis.RefuseAssist(ctx); err != nil {
+		t.Fatalf("the person's own request became read-only: %v", err)
 	}
 }
 
@@ -101,12 +127,12 @@ func TestSessionTools_PermissionCheckedOnEachCall(t *testing.T) {
 	rec := &stRecorder{}
 	tools := newSessionToolsHandler(rec).SessionTools(nil)
 
-	if res := tools.Call(sessionCtx(false, "findings:read"), "read_it", nil); res.Failed() {
+	if res := tools.Call(sessionCtx(false, "findings:read"), "finding_stats", nil); res.Failed() {
 		t.Fatalf("first call refused: %+v", res)
 	}
 	// The permission is revoked between two calls of one conversation: the
 	// context of the next call carries the refreshed set.
-	res := tools.Call(sessionCtx(false), "read_it", nil)
+	res := tools.Call(sessionCtx(false), "finding_stats", nil)
 	if res.ErrorCode != mcpErrPermissionDenied {
 		t.Fatalf("revoked permission: want %s, got %+v", mcpErrPermissionDenied, res)
 	}
@@ -123,7 +149,7 @@ func TestSessionTools_RefusesDelegatedCredentials(t *testing.T) {
 	tools := newSessionToolsHandler(rec).SessionTools(nil)
 	for _, provider := range []string{middleware.AuthProviderAPIKey, middleware.AuthProviderMCPOAuth} {
 		ctx := context.WithValue(sessionCtx(true, "findings:read"), middleware.AuthProviderKey, provider)
-		if res := tools.Call(ctx, "read_it", nil); res.ErrorCode != SessionToolNotSession {
+		if res := tools.Call(ctx, "finding_stats", nil); res.ErrorCode != SessionToolNotSession {
 			t.Fatalf("%s: want %s, got %+v", provider, SessionToolNotSession, res)
 		}
 		if len(tools.List(ctx)) != 0 {
@@ -134,7 +160,7 @@ func TestSessionTools_RefusesDelegatedCredentials(t *testing.T) {
 	noUser := context.WithValue(sessionCtx(true), middleware.UserIDKey, "")
 	noTenant := context.WithValue(sessionCtx(true), middleware.TenantIDKey, "")
 	for _, ctx := range []context.Context{noUser, noTenant} {
-		if res := tools.Call(ctx, "read_it", nil); res.ErrorCode != SessionToolNotSession {
+		if res := tools.Call(ctx, "finding_stats", nil); res.ErrorCode != SessionToolNotSession {
 			t.Fatalf("want %s, got %+v", SessionToolNotSession, res)
 		}
 	}
@@ -167,10 +193,38 @@ func TestMCPToolCall_KeyNeverAdmin(t *testing.T) {
 	rec := &stRecorder{}
 	h := newSessionToolsHandler(rec)
 	ctx := context.WithValue(sessionCtx(true, "findings:read"), middleware.AuthProviderKey, middleware.AuthProviderAPIKey)
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_it","arguments":{}}}`
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"finding_stats","arguments":{}}}`
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/mcp", strings.NewReader(body)))
 	if rec.calls != 1 || rec.admin {
 		t.Fatalf("calls=%d admin=%v body=%s", rec.calls, rec.admin, w.Body.String())
+	}
+}
+
+// Every read tool of the registry is classed for the assistant, and no class
+// is left for a tool that is gone: adding a tool means deciding what of the
+// organization's data it may send to an AI provider.
+func TestSessionTools_EveryReadToolIsClassed(t *testing.T) {
+	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
+	names := map[string]bool{"check_scope": true} // registered with the scope service
+	for _, tool := range append(h.tools, assistantRESTTools(nil)...) {
+		if tool.Write || tool.Propose {
+			if _, ok := sessionToolClasses[tool.Name]; ok {
+				t.Errorf("%s changes data and must not be classed", tool.Name)
+			}
+			continue
+		}
+		names[tool.Name] = true
+		if !sessionToolClasses[tool.Name].Valid() {
+			t.Errorf("read tool %s has no data class (sessionToolClasses)", tool.Name)
+		}
+		if strings.Contains(string(tool.InputSchema), "tenant") {
+			t.Errorf("%s takes a tenant", tool.Name)
+		}
+	}
+	for name := range sessionToolClasses {
+		if !names[name] {
+			t.Errorf("class for unknown tool %s", name)
+		}
 	}
 }

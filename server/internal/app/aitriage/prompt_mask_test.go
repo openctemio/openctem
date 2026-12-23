@@ -2,6 +2,7 @@ package aitriage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -16,7 +17,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // echoLLM answers with the placeholders it was given, the way a model refers
@@ -57,9 +60,11 @@ type fakeMaskingInputs struct {
 	org     string
 	err     error
 	tenants []shared.ID
+	conns   []tenant.AIConnection
 }
 
-func (f *fakeMaskingInputs) BundleInput(_ context.Context, tenantID shared.ID, fd *vulnerability.Finding, ceiling aipolicy.Class, key []byte) (aibundle.Input, error) {
+func (f *fakeMaskingInputs) BundleInput(_ context.Context, tenantID shared.ID, fd *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+	f.conns = append(f.conns, conn)
 	f.tenants = append(f.tenants, tenantID)
 	if f.err != nil {
 		return aibundle.Input{}, f.err
@@ -162,4 +167,85 @@ func TestAITriage_MaskingUnavailableFailsClosed(t *testing.T) {
 	err := h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID())
 	require.Error(t, err)
 	require.Zero(t, e.calls, "the provider must not be called without masking")
+}
+
+// docs/specs/ai-masking-per-connection.md, R10: triage asks for the masking
+// of the connection it builds its provider from.
+func TestAITriage_MasksForTheConnectionInUse(t *testing.T) {
+	mi := &fakeMaskingInputs{policy: aimask.FullPolicy(), org: maskOrg}
+	h, _, f, row := maskHarness(t, mi)
+	h.ai.s.Mode, h.ai.s.Provider, h.ai.s.BaseURL = tenant.AIModeBYOK, tenant.LLMProviderOpenAICompatible, "https://llm.example.com/v1"
+	require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
+	require.Equal(t, []tenant.AIConnection{h.ai.s.Connection()}, mi.conns)
+	require.Equal(t, tenant.AIConnectionOwn, mi.conns[0].ID)
+}
+
+// R6 and R11: with secret values sent, one the model repeats is in no stored
+// field, not in the raw response, and in no log line when the answer cannot be
+// read.
+func TestAITriage_RepeatedSecretIsRemoved(t *testing.T) {
+	const secret = "Sup3rSecret!"
+	run := func(extra string) (*egressHarness, *echoLLM, *aitriagedom.TriageResult, string) {
+		h, e, f, row := maskHarness(t, &fakeMaskingInputs{policy: aimask.RealPolicy(true), org: maskOrg})
+		var out strings.Builder
+		h.svc.logger = logger.New(logger.Config{Level: "debug", Format: "json", Output: &out})
+		f.SetDescription("Login with password=" + secret + " works on " + maskHost + ".")
+		e.extra = extra
+		_ = h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID())
+		require.Contains(t, e.prompt, secret, "the secret is sent")
+		require.Contains(t, e.prompt, maskHost, "the host is sent")
+		return h, e, row, out.String()
+	}
+
+	_, _, row, logs := run(" The password is " + secret + " now.")
+	require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
+	require.Contains(t, row.AnalysisSummary(), "The password is [REDACTED] now.")
+	raw, err := json.Marshal(row.RawResponse())
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), secret)
+	require.NotContains(t, logs, secret)
+
+	// An unescaped quote breaks the JSON: the answer is refused and logged.
+	_, _, row, logs = run(` "` + secret)
+	require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
+	require.NotContains(t, logs, secret)
+}
+
+// R2: the log line of an unreadable answer shows what the model wrote. The
+// placeholders of a masked organization stay placeholders there.
+func TestAITriage_UnreadableAnswerIsLoggedMasked(t *testing.T) {
+	h, e, f, row := maskHarness(t, &fakeMaskingInputs{policy: aimask.FullPolicy(), org: maskOrg})
+	var out strings.Builder
+	h.svc.logger = logger.New(logger.Config{Level: "debug", Format: "json", Output: &out})
+	e.extra = ` "` // an unescaped quote breaks the JSON
+	_ = h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID())
+	require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
+	logs := out.String()
+	require.Contains(t, logs, "content_preview")
+	require.Contains(t, logs, ipTokenRE.FindString(e.prompt))
+	for _, raw := range []string{maskHost, "example.com", maskIP, maskEmail, maskOrg} {
+		require.NotContains(t, logs, raw)
+	}
+}
+
+// R11: with real data on, the answer itself holds real names, so nothing of it
+// is logged; what went wrong still is.
+func TestAITriage_UnreadableRealAnswerIsNotLogged(t *testing.T) {
+	for name, secrets := range map[string]bool{"real data": false, "secret values too": true} {
+		t.Run(name, func(t *testing.T) {
+			h, e, f, row := maskHarness(t, &fakeMaskingInputs{policy: aimask.RealPolicy(secrets), org: maskOrg})
+			var out strings.Builder
+			h.svc.logger = logger.New(logger.Config{Level: "debug", Format: "json", Output: &out})
+			e.extra = " " + maskHost + " of " + maskEmail + ` "`
+			_ = h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID())
+			require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
+			logs := out.String()
+			for _, raw := range []string{maskHost, maskIP, maskEmail, "content_preview"} {
+				require.NotContains(t, logs, raw)
+			}
+			for _, kept := range []string{"failed to validate LLM response", "content_length", "finish_reason"} {
+				require.Contains(t, logs, kept)
+			}
+		})
+	}
 }

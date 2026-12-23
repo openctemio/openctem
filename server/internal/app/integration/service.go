@@ -93,6 +93,10 @@ type IntegrationService struct {
 	// integration against the tracker before they are saved.
 	issueTypeChecker TicketingIssueTypeChecker
 
+	// jiraSwitch turns "Ticket moves, finding follows" on with a new
+	// webhook secret (jira_webhook.go).
+	jiraSwitch JiraWebhookSwitch
+
 	// tenableConnector validates Tenable.sc sensor connector configs
 	// (RFC-047). nil: Tenable integrations cannot be created.
 	tenableConnector TenableConnectorValidator
@@ -146,9 +150,7 @@ func NewIntegrationService(
 	encryptor crypto.Encryptor,
 	log *logger.Logger,
 ) *IntegrationService {
-	if encryptor == nil {
-		encryptor = crypto.NewNoOpEncryptor()
-	}
+	encryptor = crypto.OrRefuse(encryptor)
 	return &IntegrationService{
 		repo:                repo,
 		scmExtRepo:          scmExtRepo,
@@ -380,6 +382,9 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 
 	// A ticket's inbound status map may never target a closing status.
 	if err := jira.ValidateTicketingConfig(input.Config); err != nil {
+		return nil, err
+	}
+	if err := jira.CheckSyncSwitchMoved(nil, input.Config); err != nil {
 		return nil, err
 	}
 
@@ -688,13 +693,20 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		if err := jira.ValidateTicketingConfig(input.Config); err != nil {
 			return nil, err
 		}
+		if err := jira.CheckSyncSwitchMoved(configBefore, input.Config); err != nil {
+			return nil, err
+		}
 		intg.SetConfig(input.Config)
 	}
 
 	if input.Credentials != nil {
-		encrypted, err := s.encryptor.EncryptString(*input.Credentials)
-		if err != nil {
-			return nil, fmt.Errorf("encrypt credentials: %w", err)
+		// Cleared means nothing stored: an encrypted empty text would still
+		// count as credentials.
+		encrypted := ""
+		if *input.Credentials != "" {
+			if encrypted, err = s.encryptor.EncryptString(*input.Credentials); err != nil {
+				return nil, fmt.Errorf("encrypt credentials: %w", err)
+			}
 		}
 		intg.SetCredentials(encrypted)
 	}

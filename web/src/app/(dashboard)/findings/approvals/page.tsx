@@ -402,7 +402,7 @@ export default function ApprovalsPage() {
               },
             ]
           : []),
-        ...(mayCancel && can(Permission.FindingsWrite)
+        ...(mayCancel && (can(Permission.FindingsWrite) || can(Permission.FindingsRequest))
           ? [
               {
                 id: 'remind',

@@ -110,6 +110,9 @@ type Service struct {
 	withheld withheldNotes
 	// signer holds claims while the job signer is down (signer_breaker.go).
 	signer signerBreaker
+	// rate pauses the claims of an organization or sensor whose signer
+	// ceiling was reached (signer_rate.go).
+	rate ratePause
 	// freeTakeBacks bounds the take-backs that cost a job nothing.
 	freeTakeBacks takeBackBound
 }
@@ -451,6 +454,9 @@ func (s *Service) Claim(ctx context.Context, input ClaimInput) ([]*commanddom.Co
 	// answered or not (signer_breaker.go).
 	defer s.signer.probeEnded()
 	defer observeClaimDuration(claimModePoll, time.Now())
+	if err := s.rateHeld(tenantID, input.SensorID); err != nil {
+		return nil, err
+	}
 
 	held, err := claimer.CountHeldScans(ctx, tenantID, sensorID)
 	if err != nil {

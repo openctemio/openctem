@@ -227,6 +227,7 @@
   "exposures.filter.sheetTitle": "Exposure filters",
   "exposures.filter.state": "State",
   "exposures.history.changedState": "changed state {from} → {to}",
+  "exposures.history.dueSoon": "Alert sent: 7 days or less left",
   "exposures.history.someone": "Someone",
   "exposures.history.system": "System",
   "exposures.list.empty": "No exposures",

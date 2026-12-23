@@ -227,7 +227,6 @@
   "ticketMapping.regression.new_issue": "Open a new linked issue",
   "ticketMapping.regression.reopen": "Reopen the issue",
   "ticketMapping.settings.commentsIn": "Import Jira comments to the timeline",
-  "ticketMapping.settings.commentsOut": "Post verification results as comments",
   "ticketMapping.settings.dataLevel": "Data sent",
   "ticketMapping.settings.redaction": "Secrets are always removed after rendering.",
   "ticketMapping.severity.error": "Error",

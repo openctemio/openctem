@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/actscope"
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -74,10 +75,12 @@ type ZoneRoutingPreviewInput struct {
 	UserID        string
 	Targets       []string
 	AssetGroupIDs []string
-	ScanType      string // single (default) or workflow
-	ScannerName   string
-	TargetsPerJob int
-	ScanZoneID    string // "" = Automatic
+	// AssetSelection is a rule that chooses assets, resolved as the caller.
+	AssetSelection *assetselection.Selection
+	ScanType       string // single (default) or workflow
+	ScannerName    string
+	TargetsPerJob  int
+	ScanZoneID     string // "" = Automatic
 	// Tier is the probe tier the scan windows are evaluated at; nil: the
 	// scanner's tier (single), or active (workflow).
 	Tier *int
@@ -186,6 +189,8 @@ func (s *Service) PreviewZoneRouting(ctx context.Context, in ZoneRoutingPreviewI
 		TargetsPerJob: in.TargetsPerJob,
 		TargetOptions: in.TargetOptions,
 		CreatedBy:     userIDPtr(in.UserID),
+
+		AssetSelection: in.AssetSelection,
 	}
 	if strings.TrimSpace(in.ScanZoneID) != "" {
 		zid, err := shared.IDFromString(strings.TrimSpace(in.ScanZoneID))

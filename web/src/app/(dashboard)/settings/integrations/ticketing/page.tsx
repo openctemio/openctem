@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
+  ArrowUpRight,
   Ticket,
   Plus,
   Settings,
@@ -59,6 +60,8 @@ import { Can } from '@/lib/permissions'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { RoutingRulesDialog } from '@/features/integrations/components/routing-rules-dialog'
+import { JiraChangesSection } from '@/features/integrations/components/jira-changes-line'
+import { TicketChangesDialog } from '@/features/integrations/components/ticket-changes-dialog'
 import { JiraWebhookDialog } from '@/features/integrations/components/jira-webhook-dialog'
 import { TicketCreatePolicyDialog } from '@/features/integrations/components/ticket-create-policy-dialog'
 import { mergeShownMapping } from '@/features/integrations/lib/ticketing-mapping'
@@ -69,7 +72,6 @@ import {
   readTicketingHealth,
   type IssueTypeChoices,
 } from '@/features/integrations/lib/issue-types'
-import { Switch } from '@/components/ui/switch'
 import {
   useIntegrationsApi,
   useCreateIntegrationApi,
@@ -177,9 +179,6 @@ function ConfigureTicketingDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
-  const [syncEnabled, setSyncEnabled] = useState<boolean>(
-    Boolean(getTicketingConfig(integration).sync_enabled)
-  )
   const [projectKey, setProjectKey] = useState<string>(
     (getTicketingConfig(integration).project_key as string) ?? ''
   )
@@ -243,7 +242,6 @@ function ConfigureTicketingDialog({
           ...existingConfig,
           ticketing: {
             ...ticketingRest,
-            sync_enabled: syncEnabled,
             project_key: projectKey.trim(),
             issue_types: issueTypesForSave(issueTypes),
             default_priority: defaultPriority.trim(),
@@ -345,22 +343,6 @@ function ConfigureTicketingDialog({
                   )}
                 </p>
               )}
-            </div>
-
-            {/* Bidirectional sync */}
-            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-              <div className="space-y-1">
-                <Label htmlFor="sync-enabled" className="font-medium">
-                  {t('ticketingIntegration.configure.bidirectional', 'Bidirectional status sync')}
-                </Label>
-                <p className="text-muted-foreground text-xs">
-                  {t(
-                    'settings.ticketing.syncDescription',
-                    "When a finding's status changes in {product}, move the linked Jira issue to match. Jira-side status changes already sync back automatically."
-                  )}
-                </p>
-              </div>
-              <Switch id="sync-enabled" checked={syncEnabled} onCheckedChange={setSyncEnabled} />
             </div>
 
             {/* Ticket defaults + severity→priority mapping */}
@@ -588,6 +570,7 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
   const [configOpen, setConfigOpen] = useState(false)
   const [routingOpen, setRoutingOpen] = useState(false)
   const [webhookOpen, setWebhookOpen] = useState(false)
+  const [changesOpen, setChangesOpen] = useState(false)
   const [policyOpen, setPolicyOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [tokenOpen, setTokenOpen] = useState(false)
@@ -895,6 +878,12 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
           ...(integration.provider === 'jira'
             ? [
                 {
+                  label: t('ticketingIntegration.outbound.title'),
+                  icon: ArrowUpRight,
+                  onClick: () => setChangesOpen(true),
+                  route: 'PUT /api/v1/integrations/{id}/ticket-sync' as const,
+                },
+                {
                   label: t('settings.jiraWebhook.action', 'Inbound webhook'),
                   icon: Webhook,
                   onClick: () => setWebhookOpen(true),
@@ -924,6 +913,13 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
           integration={integration}
           open={configOpen}
           onOpenChange={setConfigOpen}
+        />
+      )}
+      {integration.provider === 'jira' && changesOpen && (
+        <TicketChangesDialog
+          integration={integration}
+          open={changesOpen}
+          onOpenChange={setChangesOpen}
         />
       )}
       {integration.provider === 'jira' && webhookOpen && (
@@ -1490,6 +1486,12 @@ export default function TicketingIntegrationPage() {
             />
           )}
         </IntegrationList>
+
+        <Can route="PUT /api/v1/integrations/{id}/ticket-sync">
+          <JiraChangesSection
+            integrations={connections.filter((c) => disconnectedAt(c) === null)}
+          />
+        </Can>
 
         <ConnectJiraDialog
           open={dialogOpen}

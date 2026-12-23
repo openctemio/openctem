@@ -90,6 +90,8 @@ type resolvedTargets struct {
 	// case) to their asset, as opposed to typed targets: an active scanner
 	// takes them only with proof that they resolve (resolve_evidence.go).
 	Inventory map[string]shared.ID
+	// Selection is what the scan's rule matched for this run (nil: no rule).
+	Selection *RunSelection
 	// NotResolving: the names an active scanner left out for lack of
 	// proof that they resolve (dropStaleRunNames).
 	NotResolving []string
@@ -197,6 +199,28 @@ func (s *Service) resolveScanTargets(ctx context.Context, sc *scan.Scan) (*resol
 		alsoMatch(m.Name, m.MatchValues)
 	}
 	warnings = append(warnings, expansionWarnings(exp.Report)...)
+	// The rule's matches, by asset id like group members
+	// (asset_selection.go).
+	chosen, selection, err := s.selectionForResolve(ctx, sc)
+	if err != nil {
+		return nil, err
+	}
+	if selection != nil {
+		archived += selection.Archived
+		warnings = append(warnings, selectionWarnings(selection)...)
+	}
+	for _, m := range chosen {
+		if !gate.admits(m.Type) {
+			continue
+		}
+		if add(m.Name) {
+			name := names[len(names)-1]
+			assets[name] = DispatchAsset{IDs: []string{m.ID.String()}}
+			types[name] = m.Type
+			inventory[strings.ToLower(name)] = m.ID
+		}
+		alsoMatch(m.Name, m.MatchValues)
+	}
 	if len(names) > 2*maxResolvedTargets {
 		return nil, fmt.Errorf("%w: scan resolves to more than %d targets, more than the %d allowed per run",
 			shared.ErrValidation, len(names), maxResolvedTargets)
@@ -302,6 +326,7 @@ func (s *Service) resolveScanTargets(ctx context.Context, sc *scan.Scan) (*resol
 		Expansion:      exp.Report,
 		SelectorRoots:  exp.Roots,
 		Inventory:      inventory,
+		Selection:      selection,
 	}
 	out.Warnings = append(out.Warnings, splitWarnings(gated.Split)...)
 	if n := gate.total(); n > 0 {

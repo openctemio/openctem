@@ -1,7 +1,6 @@
 # In-product assistant: settings and conversations
 
-Status: settings and conversation storage shipped; the chat endpoint and the
-panel are planned. The permission rule and the tools the assistant reads with
+Status: shipped. The permission rule and the tools the assistant reads with
 are described in `ai-assistant.md`.
 
 ## Organization settings
@@ -54,12 +53,15 @@ conversation belongs to one person in one organization:
 Deleting is audited `assistant.conversations_deleted` (low, count only, no
 content).
 
+`GET /api/v1/assistant/status`, `POST /conversations`, `GET /conversations/{id}`,
+`POST /conversations/{id}/messages` and `POST /conversations/{id}/cancel` are
+described in `ai-assistant.md`.
+
 ## Retention
 
 The `assistant-retention` controller runs hourly on one replica and deletes
 expired conversations (messages cascade) in batches of 1,000, at most 20
-batches a run. A removed member's conversations stay unreachable (the person
-has no session in the organization) and go with the retention.
+batches a run. Offboarding a member deletes their conversations at once.
 
 ## Indexes
 

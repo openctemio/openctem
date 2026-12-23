@@ -50,6 +50,9 @@ type AIMaskingPolicy struct {
 	Terms               []string      `json:"terms,omitempty"`
 	UpdatedAt           *time.Time    `json:"updated_at,omitempty"`
 	UpdatedBy           string        `json:"updated_by,omitempty"`
+	// Connections are the connections allowed to get real data, by name. One
+	// that is not here is masked.
+	Connections map[AIConnectionID]AIRealDataGrant `json:"connections,omitempty"`
 }
 
 // Masked reports whether a class is masked in internal data.

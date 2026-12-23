@@ -252,6 +252,17 @@ func (c *Client) MergeRequest(ctx context.Context, projectPath string, iid int) 
 	return &mr, nil
 }
 
+// MergeRequestsForCommit returns the merge requests a commit belongs to
+// (without their pipelines).
+func (c *Client) MergeRequestsForCommit(ctx context.Context, projectPath, sha string) ([]MergeRequest, error) {
+	var mrs []MergeRequest
+	if err := c.do(ctx, http.MethodGet, "/projects/"+url.PathEscape(projectPath)+"/repository/commits/"+url.PathEscape(sha)+"/merge_requests?per_page=20",
+		nil, &mrs); err != nil {
+		return nil, err
+	}
+	return mrs, nil
+}
+
 // SetCommitStatus sets an external commit status (state: success, failed).
 // A pipelineID above zero attaches it to that pipeline of the commit (a
 // merged results pipeline, which the merge request shows).

@@ -276,6 +276,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// request and decision e-mails the administrators like a roster change.
 	adminApprovals := adminapproval.NewService(postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB)), repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
+	if svc.PrivateDestinations != nil {
+		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
+	}
 	adminApprovals.SetTenantNamer(adminapproval.TenantNamerFunc(func(ctx context.Context, id shared.ID) (string, error) {
 		o, err := repos.AdminOrg.GetOrganization(ctx, id)
 		if err != nil {
@@ -509,6 +512,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if repos.TicketingSyncSettings != nil && repos.JiraChanges != nil {
+			ticketMappingHandler.SetTicketSync(repos.TicketingSyncSettings, repos.JiraChanges)
+		}
 		if svc.TicketRoutes != nil {
 			ticketMappingHandler.SetTicketRoutes(svc.TicketRoutes)
 		}
@@ -611,6 +617,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var assistantH *handler.AssistantHandler
 	if svc.AssistantConversations != nil {
 		assistantH = handler.NewAssistantHandler(svc.AssistantConversations, log)
+		if svc.Assistant != nil {
+			assistantH.SetAnswers(svc.Assistant, mcpHandler)
+		}
 	}
 	var aiMasking *handler.AIMaskingHandler
 	if svc.AIMasking != nil {
@@ -855,7 +864,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Tool:         handler.NewToolHandler(svc.Tool, v, log),
 		ToolCategory: handler.NewToolCategoryHandler(svc.ToolCategory, v, log),
 		Capability:   handler.NewCapabilityHandler(svc.Capability, v, log),
-		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope),
+		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetIdempotencyStore(repos.IdempotencyKey),
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
@@ -973,7 +982,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
 		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
 			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
-			platformRoleRoster{adminConsoleSvc}, log), log),
+			platformRoleRoster{adminConsoleSvc}, log), log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
 		AdminAuditChain: handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
 		AdminAuthMiddleware: middleware.NewAdminAuthMiddleware(adminConsoleSvc, log).WithElevation(cfg.AdminElevationRequired).
 			WithPlatformRoles(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB))),
@@ -2371,6 +2380,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		boot.AIConfig = func(ctx context.Context, tenantID shared.ID) (any, error) {
 			return triage.GetAIConfig(ctx, tenantID.String())
 		}
+	}
+	if h.Assistant.Answering() {
+		boot.Assistant = h.Assistant.StatusOf
 	}
 	if h.SLA != nil && svc.SLA != nil {
 		boot.SLA = h.SLA.BootstrapPart

@@ -1,6 +1,7 @@
 package coverage
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -196,6 +197,20 @@ func TestActionFor_EveryReadinessReason(t *testing.T) {
 		}
 		if ReadinessText(r) == r {
 			t.Errorf("%s has no text", r)
+		}
+	}
+}
+
+// Settings > Scope > Advanced has the path discovery switch: the action says
+// where it is, and no longer sends an owner to the API.
+func TestActionFor_SwitchedOffNamesTheSwitch(t *testing.T) {
+	a := ActionFor(AlertCondition{Capability: CapabilityEnumerateWebPaths, Kind: AlertReadiness, Reason: ReadySwitchedOff})
+	if strings.Contains(a.Text, "scope settings to run it") {
+		t.Fatalf("action still uses the old wording: %q", a.Text)
+	}
+	for _, want := range []string{"Settings > Scope > Advanced"} {
+		if !strings.Contains(a.Text, want) {
+			t.Fatalf("action %q does not name %q", a.Text, want)
 		}
 	}
 }

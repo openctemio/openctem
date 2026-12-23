@@ -134,7 +134,9 @@ export function AutomationRunDetail({
           <TabsTrigger value="deliveries">
             {mode === 'simulate'
               ? t('automations.run.tabWouldSend', 'Would send {n}', { n: deliveries.length })
-              : t('automations.run.tabSent', 'Sent {n}', { n: deliveries.length })}
+              : t('automations.run.tabSent', 'Sent {n}', {
+                  n: deliveries.filter((d) => d.status !== 'held').length,
+                })}
           </TabsTrigger>
         </TabsList>
         <TabsContent value="trace" className="mt-3">
