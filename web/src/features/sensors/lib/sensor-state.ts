@@ -124,7 +124,7 @@ export const SENSOR_STATE_META: Record<
   refused: {
     label: 'Refused',
     tone: 'destructive',
-    description: "The platform refuses this sensor's work. Update the sensor.",
+    description: "The platform refuses this sensor's work: update the sensor.",
   },
   late: {
     label: 'Late',

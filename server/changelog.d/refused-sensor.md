@@ -2,8 +2,8 @@
 
 - A sensor whose identity was refused on protocol v3 sends only its heartbeat. It was shown as
   online and could be chosen for jobs it never fetched. It now takes no work, is
-  not counted as online anywhere, and the console says "The platform refuses this sensor's work.
-  Update the sensor." It is online again with its first heartbeat that no longer reports it.
+  not counted as online anywhere, and the console says "The platform refuses this sensor's work:
+  update the sensor." It is online again with its first heartbeat that no longer reports it.
 - When such a sensor falls silent it goes offline, with the usual notification. A silent sensor that
   stood in the health `error` before the upgrade goes offline once too, with that notification.
 - The feed relay alert no longer counts a refused relay sensor as online.

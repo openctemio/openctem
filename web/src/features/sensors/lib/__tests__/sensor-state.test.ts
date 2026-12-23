@@ -174,7 +174,7 @@ describe('a sensor whose work the platform refuses', () => {
     expect(canTakeJobs(refused, 1_005_000)).toBe(false)
     expect(SENSOR_STATES).toContain('refused')
     expect(SENSOR_STATE_META.refused.description).toBe(
-      "The platform refuses this sensor's work. Update the sensor."
+      "The platform refuses this sensor's work: update the sensor."
     )
     for (const d of [en, vi] as Record<string, string>[]) {
       expect(d['sensors.state.refused.description']).toBeTruthy()

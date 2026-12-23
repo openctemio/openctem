@@ -284,7 +284,7 @@ func (a *Sensor) AssessHealth(now time.Time, p HealthPolicy) HealthAssessment {
 			heartbeating = true
 			out.State = StateRefused
 			out.Reasons = append(out.Reasons, HealthReason{Code: ReasonWorkRefused, Severity: SeverityCritical,
-				Message: "The platform refuses this sensor's work. Update the sensor."})
+				Message: "The platform refuses this sensor's work: update the sensor."})
 		case pos.State == SensorHealthOnline:
 			heartbeating = true
 			out.State = StateOnline
