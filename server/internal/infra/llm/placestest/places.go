@@ -36,14 +36,12 @@ func name() string { return "test:" + rand.Text() }
 
 // Run checks a store. pass lets time go by for it: a clock moved on, or a sleep.
 func Run(t *testing.T, s llm.PlaceStore, pass func(time.Duration)) {
-	r := rig{t, s, pass}
-	t.Run("who gets a place", r.whoGetsAPlace)
-	t.Run("how a place ends", r.howAPlaceEnds)
+	t.Run("who gets a place", func(t *testing.T) { rig{t, s, pass}.whoGetsAPlace() })
+	t.Run("how a place ends", func(t *testing.T) { rig{t, s, pass}.howAPlaceEnds() })
 }
 
-func (r rig) whoGetsAPlace(t *testing.T) {
-	r.t = t
-	ctx, s, pass, enter, must := context.Background(), r.s, r.pass, r.enter, r.must
+func (r rig) whoGetsAPlace() {
+	t, ctx, s, pass, enter, must := r.t, context.Background(), r.s, r.pass, r.enter, r.must
 	t.Run("one place stays free for people", func(t *testing.T) {
 		c := name()
 		for i, want := range []bool{true, true, false} {
@@ -103,9 +101,8 @@ func (r rig) whoGetsAPlace(t *testing.T) {
 	})
 }
 
-func (r rig) howAPlaceEnds(t *testing.T) {
-	r.t = t
-	ctx, s, pass, enter, must := context.Background(), r.s, r.pass, r.enter, r.must
+func (r rig) howAPlaceEnds() {
+	t, ctx, s, pass, enter, must := r.t, context.Background(), r.s, r.pass, r.enter, r.must
 	t.Run("connections do not share places", func(t *testing.T) {
 		a, b := name(), name()
 		enter(a, "x", 1, true)
