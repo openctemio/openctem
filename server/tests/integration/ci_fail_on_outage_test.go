@@ -21,12 +21,14 @@ func TestCIFailOnOutage(t *testing.T) {
 	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
 	admin := cirunapp.Actor{Email: "admin@acme.test"}
 	const sha = "9999999999999999999999999999999999999999"
+	projects := map[string]string{"acme/one": "71", "acme/two": "72"}
 	job := 0
 	signIn := func(repo string, aggregate bool) (failOnOutage any, asset shared.ID) {
 		t.Helper()
 		job++
 		resp, out := r.post("/api/v1/ci/oidc/exchange", "", map[string]any{"tenant_id": r.tenant.String(), "aggregate": aggregate,
-			"id_token": r.idp.token(t, cfg.Audience, repo, "main", sha, map[string]any{"job_id": strings.Repeat("o", job)})})
+			"id_token": r.idp.token(t, cfg.Audience, repo, "main", sha, map[string]any{"job_id": strings.Repeat("o", job),
+				"project_id": projects[repo]})})
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("sign-in of %s: %d %v", repo, resp.StatusCode, out)
 		}
