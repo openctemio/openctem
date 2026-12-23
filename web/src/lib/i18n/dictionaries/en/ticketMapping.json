@@ -190,7 +190,7 @@
   "ticketMapping.list.dryRun": "Dry run",
   "ticketMapping.list.dryRunHint": "Tickets use the built-in fields, this mapping is only logged",
   "ticketMapping.list.edit": "Edit",
-  "ticketMapping.list.emptyDescription": "Without a mapping, tickets use the built-in fields: summary, description, priority from the priority class (P0 to P3, severity when there is none) and labels.",
+  "ticketMapping.list.emptyDescription": "Without a mapping, tickets use the built-in fields: summary, description, priority (P0 to P3) and labels.",
   "ticketMapping.list.emptyTitle": "No field mapping yet",
   "ticketMapping.list.issueType": "Type {type}",
   "ticketMapping.list.new": "New mapping",
