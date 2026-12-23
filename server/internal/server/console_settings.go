@@ -46,13 +46,16 @@ func (s *Services) initConsoleSettings(cfg *config.Config, repos *Repositories, 
 
 // platformAITester is the console's key test: one minimal completion.
 func platformAITester(f *llm.Factory) platformai.Tester {
-	return func(ctx context.Context, p platformai.Platform) error {
+	return func(ctx context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
 		prov, err := f.BuildPlatformProvider(p)
 		if err != nil {
-			return err
+			return platformai.TestAnswer{}, err
 		}
-		_, err = prov.Complete(ctx, llm.CompletionRequest{UserPrompt: "Reply with OK.", MaxTokens: 1})
-		return err
+		answer, err := prov.Complete(ctx, llm.TestRequest())
+		if err != nil {
+			return platformai.TestAnswer{}, err
+		}
+		return platformai.TestAnswer{JSONRefused: answer.FormatRefused, UsageMissing: answer.UsageEstimated}, nil
 	}
 }
 

@@ -111,3 +111,18 @@ func missingV1(provider, baseURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(baseURL))
 	return err == nil && u.Host != "" && !versionInPath.MatchString(u.Path)
 }
+
+// TestRequest is all that a test of a connection sends: no finding data.
+func TestRequest() CompletionRequest {
+	return CompletionRequest{UserPrompt: `Reply with this JSON and nothing else: {"ok":true}`, MaxTokens: 20, JSONMode: true}
+}
+
+// ShownAddress is a typed base URL for an audit row: "" when a part of it could be a
+// secret (a user, a query) or it is no URL.
+func ShownAddress(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(raw) > 500 {
+		return ""
+	}
+	return u.String()
+}

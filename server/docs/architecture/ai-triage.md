@@ -478,6 +478,13 @@ Rules that keep it safe:
   provider, the base URL, the sign-in, the certificate authority or the extra headers needs it entered
   again, to save and to test. The console does the same, there also for the
   private-network switch.
+- Both pages test the values that are typed, before anything is saved: the same
+  checks as saving, the saved key only for the destination it was entered for,
+  three tests at once and then one every five seconds for each person, one audit
+  row each without a secret. In the console
+  (`POST /api/v1/admin/settings/ai/test`) a test can reach a private address, so
+  it needs the confirmation of protected actions; tests in its window do not
+  ask again.
 - Another provider, address, sign-in, certificate authority, set of extra headers or model ends the choice to send real data,
   and in the console the mark as internal model: behind one address a gateway can
   send each model somewhere else.

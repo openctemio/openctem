@@ -32,7 +32,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/time/rate"
 
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
@@ -53,6 +56,9 @@ const OrgPolicyKey = "ai.org_policy"
 
 // ActionOrgPolicyChanged is the admin audit action of a change of that policy.
 const ActionOrgPolicyChanged = "platform.ai_org_policy_changed"
+
+// ActionTested is the admin audit action of a connection test.
+const ActionTested = "platform.ai_provider_tested"
 
 // ActionChanged is the admin audit action of a change.
 const ActionChanged = "platform.ai_provider_changed"
@@ -76,6 +82,9 @@ var (
 	ErrHeadersAgain  = fmt.Errorf("%w: enter the extra headers again: they were entered for another destination", ErrInvalid)
 	ErrNoActor       = errors.New("an AI provider change needs an administrator")
 	ErrNotConfigured = errors.New("the platform AI provider is not configured")
+	// ErrTooManyTests is returned above the rate of one administrator.
+	ErrTooManyTests = errors.New("too many connection tests, wait a few seconds")
+	errIncomplete   = fmt.Errorf("%w: choose a provider and a model and set its key (a server at an own address: its base URL) to turn platform AI on", ErrInvalid)
 )
 
 var (
@@ -325,7 +334,15 @@ type Input struct {
 
 // Tester sends one minimal request with a configuration (the AI client
 // factory); nil error means the provider accepted the key.
-type Tester func(ctx context.Context, p Platform) error
+type Tester func(ctx context.Context, p Platform) (TestAnswer, error)
+
+// TestAnswer is what a working connection does not do.
+type TestAnswer struct {
+	// JSONRefused: the server does not take the JSON option; it works without.
+	JSONRefused bool
+	// UsageMissing: the server does not report tokens; they are estimated.
+	UsageMissing bool
+}
 
 // Service reads and changes the platform AI provider.
 type Service struct {
@@ -340,6 +357,9 @@ type Service struct {
 	tester      Tester
 	log         *logger.Logger
 	now         func() time.Time
+
+	mu    sync.Mutex
+	tests map[shared.ID]*rate.Limiter // by administrator
 }
 
 // NewService creates the service. envLocked reports that an environment key
@@ -351,7 +371,8 @@ func NewService(repo platformsetting.Repository, encryptor crypto.Encryptor, rec
 	}
 	return &Service{store: consolesetting.NewStore[stored](repo, SettingKey),
 		policy: consolesetting.NewStore[orgPolicy](repo, OrgPolicyKey), encryptor: encryptor, recorder: recorder,
-		envLocked: envLocked, envProvider: envProvider, envModel: envModel, log: log.With("service", "platform_ai"), now: time.Now}
+		envLocked: envLocked, envProvider: envProvider, envModel: envModel, log: log.With("service", "platform_ai"), now: time.Now,
+		tests: map[shared.ID]*rate.Limiter{}}
 }
 
 // SetTester wires the key test.
@@ -541,10 +562,15 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 		entered := in.BaseURL
 		in.BaseURL, err = llm.ValidateBaseURL(ctx, entered, in.AllowPrivate)
 		if errors.Is(err, httpsec.ErrUnresolvable) {
-			return plan{}, fmt.Errorf("%w: the name in the base URL was not found; check its spelling, and that this server can look it up", ErrInvalid)
+			return plan{}, &addressError{llm.ProblemNameNotFound,
+				fmt.Errorf("%w: the name in the base URL was not found; check its spelling, and that this server can look it up", ErrInvalid)}
 		}
 		if err != nil {
-			return plan{}, fmt.Errorf("%w: %s%s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "), privateHint(entered, in.AllowPrivate))
+			refused := fmt.Errorf("%w: %s%s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "), privateHint(entered, in.AllowPrivate))
+			if errors.Is(err, llm.ErrAddressNotAllowed) {
+				return plan{}, &addressError{llm.ProblemBlockedAddress, refused}
+			}
+			return plan{}, refused
 		}
 	} else {
 		in.BaseURL, in.AllowPrivate, in.SignIn, in.CAPEM = "", false, "", ""
@@ -589,7 +615,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 		return plan{}, ErrHeadersAgain
 	}
 	if next.Enabled && !next.usable() {
-		return plan{}, fmt.Errorf("%w: choose a provider and a model and set its key (a server at an own address: its base URL) to turn platform AI on", ErrInvalid)
+		return plan{}, errIncomplete
 	}
 	switch {
 	case next.KeyEncrypted == "":
@@ -693,34 +719,122 @@ func privateHint(baseURL string, on bool) string {
 	return ""
 }
 
-// Test sends one minimal request with the stored configuration (whether or
-// not it is turned on). The provider's answer is not returned.
-func (s *Service) Test(ctx context.Context) error {
-	if s.tester == nil {
-		return ErrNotConfigured
+// Test sends one minimal request, whether or not platform AI is on: with the values
+// of in, checked like a save and not stored, or with the stored ones (nil). The
+// caller checked the actor's role and a confirmation. The provider's answer is not
+// returned.
+func (s *Service) Test(ctx context.Context, actor *admin.AdminUser, in *Input, ip, userAgent string) (TestAnswer, error) {
+	if actor == nil {
+		return TestAnswer{}, ErrNoActor
 	}
 	if s.envLocked {
-		return ErrLockedByEnvironment
+		return TestAnswer{}, ErrLockedByEnvironment
 	}
-	st, _, err := s.store.Fresh(ctx)
-	if err != nil {
-		return err
+	if s.tester == nil {
+		return TestAnswer{}, ErrNotConfigured
 	}
+	if !s.mayTest(actor.ID()) {
+		return TestAnswer{}, ErrTooManyTests
+	}
+	tried, saved, err := s.toTest(ctx, in)
+	var answer TestAnswer
+	if err == nil {
+		answer, err = s.runTest(ctx, tried)
+	}
+	outcome := "ok"
+	if failed := (*TestError)(nil); errors.As(err, &failed) {
+		outcome = failed.Problem
+	} else if err != nil {
+		outcome = "not_sent"
+	}
+	s.recorder.RecordUse(ctx, actor, consolesetting.Change{
+		Action: ActionTested, Key: SettingKey, Title: "Platform AI provider",
+		Method: http.MethodPost, Path: "/api/v1/admin/settings/ai/test",
+		// SECURITY: never the key, a header's value or a certificate.
+		Details: map[string]any{"provider": tried.Provider, "model": tried.Model, detailBaseURL: llm.ShownAddress(tried.BaseURL),
+			"allow_private": tried.AllowPrivate, "saved_values": saved, "result": outcome},
+	}, ip, userAgent)
+	return answer, err
+}
+
+// toTest is the configuration a test uses, and whether it is the stored one. With an
+// error it holds what was typed, for the audit row.
+func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error) {
+	var st stored
+	saved := in == nil
+	if saved {
+		var err error
+		if st, _, err = s.store.Fresh(ctx); err != nil {
+			return Platform{}, true, err
+		}
+	} else {
+		// SECURITY: checked as if it were turned on, so a stored key or header never
+		// goes to another destination and a missing one is said.
+		try := *in
+		try.Enabled = true
+		pl, err := s.plan(ctx, try)
+		if err != nil {
+			typed := Platform{BaseURL: try.BaseURL, AllowPrivate: try.AllowPrivate}
+			if slices.Contains(Providers, strings.TrimSpace(try.Provider)) {
+				typed.Provider = strings.TrimSpace(try.Provider)
+			}
+			if refused := (*addressError)(nil); errors.As(err, &refused) {
+				err = &TestError{Problem: refused.problem, err: err}
+			}
+			if errors.Is(err, errIncomplete) {
+				err = ErrNotConfigured
+			}
+			return typed, false, err
+		}
+		st = pl.next
+		saved = !pl.keyChanged && pl.prev.Model == st.Model && pl.prev.sameDestination(st)
+	}
+	shown := Platform{Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate}
 	if !st.usable() {
-		return ErrNotConfigured
+		return shown, saved, ErrNotConfigured
 	}
 	p, err := s.open(st)
 	if err != nil {
 		s.log.Error("the platform AI provider cannot be tested", "error", err)
-		return ErrNotConfigured
+		return shown, saved, ErrNotConfigured
 	}
+	return p, saved, nil
+}
+
+func (s *Service) runTest(ctx context.Context, p Platform) (TestAnswer, error) {
 	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, p.AnswerTime), maxTestTime))
 	defer cancel()
-	if err := s.tester(cctx, p); err != nil {
-		return &TestError{Problem: llm.Problem(err, p.Provider, p.BaseURL), err: err}
+	answer, err := s.tester(cctx, p)
+	if err != nil {
+		return TestAnswer{}, &TestError{Problem: llm.Problem(err, p.Provider, p.BaseURL), err: err}
 	}
-	return nil
+	return answer, nil
 }
+
+// mayTest spends one test of an administrator: a burst of 3, then one every 5
+// seconds, as for an organization's connection.
+func (s *Service) mayTest(actor shared.ID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, ok := s.tests[actor]
+	if !ok {
+		if len(s.tests) > 1000 {
+			clear(s.tests)
+		}
+		l = rate.NewLimiter(rate.Every(5*time.Second), 3)
+		s.tests[actor] = l
+	}
+	return l.Allow()
+}
+
+// addressError is a base URL that a save refuses for what it points at.
+type addressError struct {
+	problem string // a name of llm.Problem
+	err     error
+}
+
+func (e *addressError) Error() string { return e.err.Error() }
+func (e *addressError) Unwrap() error { return e.err }
 
 // TestError is a connection that does not work. The error itself is for the log only.
 type TestError struct {

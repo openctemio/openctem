@@ -113,6 +113,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [policyConfirmOpen, setPolicyConfirmOpen] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testFailed, setTestFailed] = useState('')
+  const [tested, setTested] = useState<Awaited<ReturnType<typeof testPlatformAI>>>()
 
   // The provider the form starts from: the saved one, or the first offered
   // when none is saved yet. Compared against it, a fresh form is not dirty.
@@ -131,6 +132,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setKey('')
     setClearKey(false)
     setTestFailed('')
+    setTested(undefined)
   }, [settings])
   useEffect(reset, [reset])
 
@@ -174,11 +176,31 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
       model.trim() === '' ||
       (compat ? baseUrl.trim() === '' || keyAgain || headersAgain : !willHaveKey))
 
+  // What a test needs, turned on or not.
+  const untestable =
+    !provider ||
+    model.trim() === '' ||
+    !validDraft(advanced) ||
+    (compat ? baseUrl.trim() === '' || keyAgain || headersAgain : !willHaveKey)
+
+  /** The connection on the page, to save and to test. */
+  const connection = () => ({
+    provider,
+    model: model.trim(),
+    base_url: compat ? baseUrl.trim() : '',
+    allow_private: compat && allowPrivate,
+    allowed_models: models,
+    ...connectionOptions(advanced, provider),
+    ...headers,
+    api_key: secretPatch(key, clearKey),
+  })
+
   const test = async () => {
     setTesting(true)
     setTestFailed('')
+    setTested(undefined)
     try {
-      await testPlatformAI()
+      setTested(await testPlatformAI(connection()))
       toast.success(t('admin.ai.testOk', 'The provider answered'))
     } catch (e) {
       setTestFailed(problemText(t, e))
@@ -191,14 +213,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     try {
       await savePlatformAI({
         enabled,
-        provider,
-        model: model.trim(),
-        base_url: compat ? baseUrl.trim() : '',
-        allow_private: compat && allowPrivate,
-        allowed_models: models,
-        ...connectionOptions(advanced, provider),
-        ...headers,
-        api_key: secretPatch(key, clearKey),
+        ...connection(),
         reason,
         version: settings.version,
       })
@@ -419,20 +434,48 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             disabled={!editable}
           />
         )}
-        {/* Shown only when there is a saved key to test and nothing unsaved. */}
-        {canEdit && !locked && !dirty && (settings.key_set || isOwnAddress(settings.provider)) && (
+        {canEdit && !locked && (
           <SettingsRow
             label={t('admin.ai.test', 'Test the connection')}
-            hint={t(
-              'admin.ai.testHint',
-              'Sends one short question with the saved settings. Save your changes first.'
-            )}
+            hint={
+              keyAgain
+                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                : headersAgain
+                  ? t(
+                      'settings.aiConnection.headersAgain',
+                      'Enter the extra headers again, or remove them, under Advanced.'
+                    )
+                  : t(
+                      'admin.ai.testHint',
+                      'Sends one short question with the values on this page. Nothing is saved.'
+                    )
+            }
           >
-            <Button variant="outline" onClick={() => void test()} disabled={testing}>
+            <Button variant="outline" onClick={() => void test()} disabled={testing || untestable}>
               {testing && <Loader2 className="animate-spin" aria-hidden />}
               {t('admin.ai.testButton', 'Test')}
             </Button>
           </SettingsRow>
+        )}
+        {(tested?.json_refused || tested?.usage_missing) && (
+          <SettingsBlock>
+            {tested.json_refused && (
+              <p className="text-dense text-muted-foreground">
+                {t(
+                  'settings.ai.source.test.jsonRefused',
+                  'This server does not take the JSON option. It works without it; an answer that cannot be read is asked again.'
+                )}
+              </p>
+            )}
+            {tested.usage_missing && (
+              <p className="text-dense text-muted-foreground">
+                {t(
+                  'settings.ai.source.test.usageMissing',
+                  'This server does not report tokens, so the monthly allowance is counted from an estimate.'
+                )}
+              </p>
+            )}
+          </SettingsBlock>
         )}
         {testFailed && (
           <SettingsBlock>

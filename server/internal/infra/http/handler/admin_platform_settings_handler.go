@@ -1064,9 +1064,7 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 	if !decodeSettingUpTo(w, r, &req, maxAISettingsBody) {
 		return
 	}
-	in := platformai.Input{Enabled: req.Enabled, Provider: req.Provider, Model: req.Model,
-		APIKey: req.APIKey, Reason: req.Reason, BaseURL: req.BaseURL, AllowPrivate: req.AllowPrivate, AllowedModels: req.AllowedModels, MaxParallel: req.MaxParallel,
-		SignIn: req.SignIn, PerMinute: req.CallsPerMinute, TenantPerMinute: req.TenantCallsPerMinute, AnswerSeconds: req.AnswerSeconds, CAPEM: req.CAPEM, Headers: req.Headers}
+	in := req.input()
 	// SECURITY: a destination that receives every organization's findings
 	// (provider, server address, private-network switch or API key) is set by
 	// one administrator and approved by another. Turning off, removing the
@@ -1086,6 +1084,12 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 		return
 	}
 	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
+}
+
+func (req UpdatePlatformAIRequest) input() platformai.Input {
+	return platformai.Input{Enabled: req.Enabled, Provider: req.Provider, Model: req.Model,
+		APIKey: req.APIKey, Reason: req.Reason, BaseURL: req.BaseURL, AllowPrivate: req.AllowPrivate, AllowedModels: req.AllowedModels, MaxParallel: req.MaxParallel,
+		SignIn: req.SignIn, PerMinute: req.CallsPerMinute, TenantPerMinute: req.TenantCallsPerMinute, AnswerSeconds: req.AnswerSeconds, CAPEM: req.CAPEM, Headers: req.Headers}
 }
 
 // MarkPlatformAIInternal marks the platform's AI model as internal.
@@ -1147,33 +1151,64 @@ func (h *AdminPlatformSettingsHandler) UnmarkPlatformAIInternal(w http.ResponseW
 	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
 }
 
-// TestPlatformAI sends one minimal request with the stored key.
-// @Summary      Test the platform AI key
-// @Description  Sends one minimal request (one token) to the stored provider with the stored key, whether or not platform AI is on. When it fails, details.problem names what is wrong; the provider's answer is not returned. Super admin.
+// TestPlatformAIResponse is a connection that works, and what it does not do.
+type TestPlatformAIResponse struct {
+	// JSONRefused: the server does not take the JSON option; it works without.
+	JSONRefused bool `json:"json_refused"`
+	// UsageMissing: the server does not report tokens; they are estimated.
+	UsageMissing bool `json:"usage_missing"`
+}
+
+// TestPlatformAI sends one minimal request with the values of the form.
+// @Summary      Test the platform AI connection
+// @Description  Sends one short question to the provider, whether or not platform AI is on: with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong; the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
 // @Tags         Admin System
-// @Success      204
+// @Accept       json
+// @Produce      json
+// @Param        request  body      UpdatePlatformAIRequest  false  "Values to test"
+// @Success      200  {object}  TestPlatformAIResponse
+// @Failure      400  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
+// @Failure      429  {object}  apierror.Error
 // @Failure      502  {object}  apierror.Error
 // @Security     AdminAuth
 // @Router       /admin/settings/ai/test [post]
 func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *http.Request) {
-	err := h.AI.Test(r.Context())
+	actor := requireActor(w, r)
+	if actor == nil {
+		return
+	}
+	var in *platformai.Input
+	if r.ContentLength != 0 {
+		var req UpdatePlatformAIRequest
+		if !decodeSettingUpTo(w, r, &req, maxAISettingsBody) {
+			return
+		}
+		typed := req.input()
+		in = &typed
+	}
+	answer, err := h.AI.Test(r.Context(), actor, in, middleware.ClientIP(r), r.UserAgent())
+	failed := (*platformai.TestError)(nil)
 	switch {
 	case errors.Is(err, platformai.ErrNotConfigured):
-		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "Choose a provider and a model and save a key first").WriteJSON(w)
+		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "Choose a provider and a model and enter a key first").WriteJSON(w)
 	case errors.Is(err, platformai.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
+	case errors.Is(err, platformai.ErrTooManyTests):
+		apierror.TooManyRequests(err.Error()).WriteJSON(w)
+	case errors.Is(err, shared.ErrValidation) && !errors.As(err, &failed):
+		apierror.BadRequest(err.Error()).WriteJSON(w)
 	case err != nil:
 		// The provider's error can quote the request; it goes to the log only.
 		h.logger.Warn("platform AI connection test failed", "error", logger.SanitizeError(err))
 		problem := llm.ProblemOther
-		if failed := (*platformai.TestError)(nil); errors.As(err, &failed) {
+		if errors.As(err, &failed) {
 			problem = failed.Problem
 		}
 		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[problem]).
 			WithDetails(map[string]string{"problem": problem}).WriteJSON(w)
 	default:
-		w.WriteHeader(http.StatusNoContent)
+		writeJSON(w, http.StatusOK, TestPlatformAIResponse(answer))
 	}
 }
 
@@ -1181,7 +1216,7 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 // own words. The page translates it by the name of the problem.
 var platformAIProblemText = map[string]string{
 	llm.ProblemNameNotFound:      "The name in the base URL was not found. Check its spelling, and that this server can look it up.",
-	llm.ProblemBlockedAddress:    "This address is not allowed. For a server in your own network, turn on Allow private addresses and save.",
+	llm.ProblemBlockedAddress:    "This address is not allowed. For a server in your own network, turn on Allow private addresses.",
 	llm.ProblemProxy:             "The outbound proxy cannot be reached or did not let the request through. Check the proxy and its rules.",
 	llm.ProblemCertificate:       "The certificate of this address is not trusted, has expired or is for another name. If a private authority issued it, paste that authority's certificate into Certificate authority, under Advanced.",
 	llm.ProblemConnectionRefused: "The server refused the connection. Check the port in the base URL, and that the AI server is running.",
@@ -1192,9 +1227,9 @@ var platformAIProblemText = map[string]string{
 	llm.ProblemAccessDenied:      "The key may not use this model, or a rule of the gateway blocked the request. Allow the model for this key, or choose another one.",
 	llm.ProblemQuota:             "The provider's quota is used up. Add credit or raise the limit there.",
 	llm.ProblemRateLimited:       "The provider gets too many requests now. Try again in a moment.",
-	llm.ProblemModelNotAvailable: "The provider does not have this model, or the key may not use it. Choose another model and save.",
+	llm.ProblemModelNotAvailable: "The provider does not have this model, or the key may not use it. Enter another model.",
 	llm.ProblemWrongAddress:      "Nothing answers at this address in the format chosen. Check the base URL and the provider.",
-	llm.ProblemMissingV1:         "Nothing answers at this address in the format chosen. The base URL has no /v1, which most servers need at its end. Add it, save and test again.",
+	llm.ProblemMissingV1:         "Nothing answers at this address in the format chosen. The base URL has no /v1, which most servers need at its end. Add it and test again.",
 	llm.ProblemNotAnAIAnswer:     "Something answered that is not an AI model, for example a sign-in page. Check the base URL.",
 	llm.ProblemInvalidAnswer:     "The answer is not in the format chosen. Check that the provider matches what the server speaks.",
 	llm.ProblemNotSupported:      "The server does not take the request. Check the provider and the model.",

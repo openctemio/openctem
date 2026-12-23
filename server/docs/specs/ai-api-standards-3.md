@@ -37,7 +37,7 @@ Test before saving:
 - **R8.** The checks are those of saving. The saved key and the saved extra headers go only to the destination they
   were saved for; for another one they are typed again, or the test says so and sends nothing.
 - **R9.** Three tests at once, then one every five seconds, for each person, in the console too.
-- **R10.** Every test is audited with who, the provider, the address, whether the values were saved ones, and the name
+- **R10.** Every test of well-formed values is audited with who, the provider, the address, whether the values were saved ones, and the name
   of the result. Never a key, a header's value or a certificate.
 - **R11.** A test in the console needs the confirmation of protected actions, because it can reach a private address.
   One confirmation is enough for the tests that follow within its window.

@@ -579,9 +579,6 @@ const (
 	maxTestTime = 50 * time.Second
 )
 
-// testPrompt is the whole of what a test sends: no finding data.
-const testPrompt = `Reply with this JSON and nothing else: {"ok":true}`
-
 // Test calls the provider with one tiny prompt. The values to test are the
 // ones in "in" (what is on the form) over the stored ones; the stored key is
 // used only when the provider, base URL, sign-in and extra headers are the stored ones. The call is
@@ -628,7 +625,9 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 
 	actx.TenantID = tenantID
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAISettingsTested, audit.ResourceTypeTenant, tenantID).
-		WithMetadata("provider", string(next.Provider)).WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
+		WithMetadata("provider", string(next.Provider)).WithMetadata("base_url", llm.ShownAddress(next.BaseURL)).
+		WithMetadata("saved_values", in.APIKey == nil && next.ModelOverride == cur.ModelOverride && sameDestination(cur, next)).
+		WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
 		WithMessage("The organization's own AI provider was tested"))
 	return res, nil
 }
@@ -692,7 +691,7 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	}
 	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, time.Duration(next.AnswerSeconds)*time.Second), maxTestTime))
 	defer cancel()
-	answer, err := p.Complete(cctx, llm.CompletionRequest{UserPrompt: testPrompt, MaxTokens: 20, JSONMode: true})
+	answer, err := p.Complete(cctx, llm.TestRequest())
 	if err != nil {
 		return TestResult{Code: s.testCode(err, provider, baseURL)}
 	}
