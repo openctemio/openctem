@@ -26,12 +26,13 @@ type TicketingStatusResponse struct {
 }
 
 // presentStatus drops what the caller may not see (the number of waiting
-// findings counts the whole organization, like the create policy's counts)
-// and logs the rights the console has no name for.
+// findings counts the whole organization, and the last ticket may belong to a
+// finding outside the caller's data scope: without integrations:manage only
+// its time is left) and logs the rights the console has no name for.
 func (h *TicketMappingHandler) presentStatus(r *http.Request, s *jira.ConnectionStatus) {
 	if !middleware.HasPermission(r.Context(), permission.IntegrationsManage.String()) {
 		for i := range s.Lines {
-			s.Lines[i].Waiting = 0
+			s.Lines[i].Waiting, s.Lines[i].TicketKey, s.Lines[i].TicketURL = 0, "", ""
 		}
 	}
 	if len(s.UnknownRights) > 0 {
@@ -46,7 +47,7 @@ func (h *TicketMappingHandler) presentStatus(r *http.Request, s *jira.Connection
 // ListTicketingStatus handles GET /api/v1/integrations/ticketing-status.
 //
 //	@Summary		Whether each Jira connection works
-//	@Description	The state of every Jira connection of the organization, line by line: login, rights, changes both ways, last ticket and last problem. No tracker is asked. check_due: the newest proof of the login is older than 24 hours, or there is none.
+//	@Description	The state of every Jira connection of the organization, line by line: login, rights, changes both ways, last ticket and last problem. No tracker is asked. Without integrations:manage the last ticket has only its time, and the number of waiting findings is left out. check_due: the newest proof of the login is older than 24 hours, or there is none.
 //	@Tags			Integrations
 //	@Produce		json
 //	@Security		BearerAuth
@@ -72,7 +73,7 @@ func (h *TicketMappingHandler) ListTicketingStatus(w http.ResponseWriter, r *htt
 // GetTicketingStatus handles GET /api/v1/integrations/{id}/ticketing-status.
 //
 //	@Summary		Whether one Jira connection works
-//	@Description	The state of the connection, line by line, and the projects tickets go to with what Jira receives there (title_only, summary or full). No tracker is asked.
+//	@Description	The state of the connection, line by line, and the projects tickets go to with what Jira receives there (title_only, summary or full). No tracker is asked. Without integrations:manage the last ticket has only its time, and the number of waiting findings is left out.
 //	@Tags			Integrations
 //	@Produce		json
 //	@Security		BearerAuth

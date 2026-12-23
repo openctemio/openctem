@@ -158,7 +158,7 @@ func TestDescribeConnection_FailedTestProvesNothing(t *testing.T) {
 	f := goodFacts()
 	f.Status, f.StatusCode, f.TestedAt = "error", "INTEGRATION_AUTH_FAILED", ago(time.Minute)
 	s := DescribeConnection(f, statusNow)
-	if s.LoginProvenAt == nil || !s.LoginProvenAt.Equal(*f.Reads.LastSuccessAt) && !s.LoginProvenAt.Equal(f.LastTicket.CreatedAt) {
+	if s.LoginProvenAt == nil || !s.LoginProvenAt.Equal(*f.Reads.LastSuccessAt) {
 		t.Errorf("proven at %v, want the newest answer Jira gave", s.LoginProvenAt)
 	}
 	f.LastTicket, f.Reads = nil, ReadState{}

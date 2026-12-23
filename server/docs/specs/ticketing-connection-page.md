@@ -22,15 +22,17 @@ something that was not checked.
   "Not checked, the login comes first".
 - **R9.** A login is proven by the newest of: a good connection test, a ticket the platform
   created, an answer to reading changes. A refused login or an unusable token while
-  reading counts against it, whatever the test said before. A webhook message proves nothing about the login.
+  reading counts against it, whatever the test said before. A test that failed or did
+  not end is no proof, and a webhook message proves nothing about the login.
 - **R10.** An old proof is not a good sign. When the newest one is older than 24 hours, the
   Login line says when it was last proven, with a neutral sign, and the state is Needs
   attention with Check now. When a person who may manage opens the page then, it checks
   once by itself.
 - **R11.** The list reads every connection's state in one request, with the same number of
   database queries for one connection as for twenty.
-- **R4.** Last ticket names the ticket and the time. Last problem names the time, the
-  ticket type and the fields as Jira calls them, never Jira's own text or an id.
+- **R4.** Last ticket names the time and, for a person who may manage, the ticket. Last
+  problem names the time, the ticket type and the fields as Jira calls them, never Jira's
+  own text or an id.
 - **R5.** Check now runs the connection's own test and updates the lines in place.
 - **R6.** The list shows the same state, and the cause under a connection that does not
   work or needs attention. An old proof alone is no alarm in the list: it shows "Not checked lately",
@@ -73,8 +75,8 @@ something that was not checked.
      check runs. The same with reading that answered 2 minutes ago.
    - Given the automatic check fails, then the page shows the failure and does not try again by itself.
 8. **Reader** (R7): then the page opens without buttons that change something, and the API refuses the change.
-9. **Findings out of scope** (R4): given the last ticket belongs to a finding the person may not see,
-   then the ticket is named without a link to the finding or its title.
+9. **Which ticket was the last** (R4): given a person who may only read, then Last ticket has the time and no key or
+   link: it may belong to a finding they may not see. A person who may manage gets both.
 10. **How many wait** (R4): given a person who may only read, then the number of waiting findings is not
     shown: it counts the whole organization.
 11. **Another organization or an unknown id**: 404. **Not a ticketing connection**: 404.

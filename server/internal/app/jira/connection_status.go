@@ -83,7 +83,8 @@ type ConnectionFacts struct {
 	Status        string
 	StatusCode    string
 	StatusMessage string
-	// TestedAt is the last good connection test.
+	// TestedAt is the last connection test, good or failed (last_sync_at: for
+	// a Jira connection only its test writes it).
 	TestedAt          *time.Time
 	HasDefaultProject bool
 	// Mapping is the connection's own ticketing config.
@@ -272,11 +273,20 @@ func DescribeConnection(f ConnectionFacts, now time.Time) ConnectionStatus {
 	return out
 }
 
+// goodTestAt is the time of the connection test when it was good. Any other
+// status than connected means that the test failed or did not end.
+func (f ConnectionFacts) goodTestAt() *time.Time {
+	if f.Status != "connected" {
+		return nil
+	}
+	return f.TestedAt
+}
+
 // provenAt is the newest moment the tracker accepted the login: a good test,
 // a ticket created, or an answer to reading changes. A webhook message is the
 // tracker calling us and proves nothing about our login.
 func (f ConnectionFacts) provenAt() *time.Time {
-	newest := f.TestedAt
+	newest := f.goodTestAt()
 	take := func(t *time.Time) {
 		if t != nil && (newest == nil || t.After(*newest)) {
 			newest = t
@@ -296,7 +306,7 @@ func loginLine(f ConnectionFacts, changes ChangesFromJira, proven *time.Time, no
 		l.Result, l.Code = ResultOff, f.Status
 		return l
 	case "error", "expired":
-		l.Result, l.Code, l.StatusCode = ResultProblem, "failed", f.StatusCode
+		l.Result, l.Code, l.StatusCode, l.At = ResultProblem, "failed", f.StatusCode, f.TestedAt
 		return l
 	}
 	switch {
@@ -316,7 +326,8 @@ func loginLine(f ConnectionFacts, changes ChangesFromJira, proven *time.Time, no
 }
 
 func rightsLine(f ConnectionFacts, now time.Time) (StatusLine, []string) {
-	l := StatusLine{ID: LineRights, At: f.TestedAt}
+	tested := f.goodTestAt()
+	l := StatusLine{ID: LineRights, At: tested}
 	switch {
 	case f.StatusCode == StatusCodeMissingRights:
 		l.Result, l.Code = ResultProblem, "missing"
@@ -336,7 +347,7 @@ func rightsLine(f ConnectionFacts, now time.Time) (StatusLine, []string) {
 		return l, unknown
 	case !f.HasDefaultProject:
 		l.Result, l.Code = ResultNeutral, "no_project"
-	case f.TestedAt == nil || now.Sub(*f.TestedAt) > ProofLasts:
+	case tested == nil || now.Sub(*tested) > ProofLasts:
 		// Only the test reads the rights; a ticket created proves one of them.
 		l.Result, l.Code = ResultNeutral, "old"
 	default:
