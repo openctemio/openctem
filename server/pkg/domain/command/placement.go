@@ -119,6 +119,10 @@ const (
 	// scanning (passive only) and the job probes above passive on this
 	// sensor (or the entitlement could not be read).
 	PlacementActiveScanning = "active_scanning_not_entitled"
+	// PlacementSignerRateLimited: the job signer's rate ceiling for the
+	// organization or the sensor was reached; the job waits a moment and goes
+	// out when the ceiling has refilled. It never counts against the job.
+	PlacementSignerRateLimited = "signer_rate_limited"
 	// PlacementPolicyUnavailable: the sensor's grant or policy could not be
 	// read; nothing is dispatched to it until it can (fail closed).
 	PlacementPolicyUnavailable = "policy_unavailable"
@@ -253,6 +257,7 @@ var withheldText = map[string]string{
 	PlacementIntensity:                 "the job's tier is above the scan's intensity",
 	PlacementActiveScanning:            "active scanning is not available for this organization",
 	PlacementPolicyUnavailable:         "the sensor's policy could not be read",
+	PlacementSignerRateLimited:         "the job signer's rate limit was reached; the job waits and goes out in a moment",
 	PlacementPrivateNeedsPolicy:        "private targets need a sensor with a local policy",
 	PlacementOptInDisabled:             "the organization has not enabled this sensor opt-in",
 	PlacementLocalPolicy:               "the sensor's local policy refuses it",

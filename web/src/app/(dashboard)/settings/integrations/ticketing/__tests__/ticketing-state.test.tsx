@@ -10,7 +10,7 @@ import type { ConnectionStatus, StatusLine } from '@/features/integrations/api/u
 const m = vi.hoisted(() => ({ status: undefined as unknown }))
 const idle = () => ({ trigger: vi.fn(), isMutating: false })
 vi.mock('@/features/integrations/api/use-integrations-api', () => ({
-  useIntegrationsApi: () => ({
+  useAllIntegrationsApi: () => ({
     data: {
       data: [
         {
@@ -39,6 +39,17 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
 }))
 vi.mock('@/features/integrations/api/use-ticketing-status', () => ({
   useTicketingStatusList: () => ({ data: m.status }),
+}))
+vi.mock('@/features/ticket-mapping/api/use-ticket-mapping-api', () => ({
+  useAllMappingProfiles: () => ({ data: [] }),
+}))
+vi.mock('@/features/ticket-mapping/components/create-mapping-dialog', () => ({
+  CreateMappingDialog: () => null,
+}))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/settings/integrations/ticketing',
+  useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock('@/features/integrations/components/jira-changes-line', () => ({
   JiraChangesSection: () => null,

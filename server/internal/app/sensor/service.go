@@ -2056,40 +2056,6 @@ func (s *SensorService) RevokeSensor(ctx context.Context, tenantID, sensorID, re
 	return a, nil
 }
 
-// SensorHeartbeatInput represents the input for sensor heartbeat.
-type SensorHeartbeatInput struct {
-	SensorID  shared.ID
-	Status    string
-	Message   string
-	Version   string
-	Hostname  string
-	IPAddress string
-}
-
-// Heartbeat updates sensor status from heartbeat.
-func (s *SensorService) Heartbeat(ctx context.Context, input SensorHeartbeatInput) error {
-	a, err := s.repo.GetByID(ctx, input.SensorID)
-	if err != nil {
-		return err
-	}
-
-	a.UpdateLastSeen()
-
-	if input.Version != "" || input.Hostname != "" || input.IPAddress != "" {
-		var ip net.IP
-		if input.IPAddress != "" {
-			ip = net.ParseIP(input.IPAddress)
-		}
-		a.UpdateRuntimeInfo(input.Version, input.Hostname, ip)
-	}
-
-	if input.Message != "" {
-		a.StatusMessage = input.Message
-	}
-
-	return s.repo.Update(ctx, a)
-}
-
 // FindAvailableSensors finds sensors that can handle a task.
 func (s *SensorService) FindAvailableSensors(ctx context.Context, tenantID shared.ID, capabilities []string, tool string) ([]*sensordom.Sensor, error) {
 	return s.repo.FindAvailable(ctx, tenantID, capabilities, tool)

@@ -8,6 +8,14 @@ const TOKEN_CODES = new Set([
   'INTEGRATION_AUTH_FAILED',
 ])
 
+/**
+ * The status code of an e-mail channel whose mail server offers no sign-in
+ * with a user name and password. Its English message ends with the methods
+ * the server does offer: "Offered: NTLM, XOAUTH2."
+ */
+const MAIL_SIGN_IN_CODE = 'INTEGRATION_EMAIL_SIGN_IN_METHOD'
+const OFFERED_METHODS = / Offered: ([A-Z0-9-]+(?:, [A-Z0-9-]+)*)\.$/
+
 /** What to show for a connection that failed its test. */
 export interface ConnectionProblem {
   message: string
@@ -30,8 +38,14 @@ export function connectionProblem(
   const code = status?.status_code
   const known = describeCode(code, t)
   if (known) {
+    const methods =
+      code === MAIL_SIGN_IN_CODE
+        ? OFFERED_METHODS.exec(status?.status_message ?? '')?.[1]
+        : undefined
     return {
-      message: known.message,
+      message: methods
+        ? t(`errors.${MAIL_SIGN_IN_CODE}.offered`, known.message, { methods })
+        : known.message,
       actionLabel: known.actionLabel,
       needsToken: TOKEN_CODES.has(code ?? ''),
     }

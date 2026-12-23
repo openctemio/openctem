@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -54,7 +54,6 @@ describe('TwoFactorCard', () => {
       mutate,
     })
     render(<TwoFactorCard />)
-    expect(screen.getByText('Off')).toBeInTheDocument()
     expect(screen.getByText('Required by your organization')).toBeInTheDocument()
   })
 
@@ -69,7 +68,7 @@ describe('TwoFactorCard', () => {
     expect(screen.queryByText('Required by your organization')).not.toBeInTheDocument()
   })
 
-  it('enrolls: QR + code, then shows recovery codes once and signs other sessions out', async () => {
+  it('enrolls: QR + code, then shows backup codes once and signs other sessions out', async () => {
     status.mockReturnValue({ status: base, isLoading: false, mutate })
     setupTwoFactor.mockResolvedValue({
       secret: 'JBSWY3DPEHPK3PXP',
@@ -80,7 +79,7 @@ describe('TwoFactorCard', () => {
     const user = userEvent.setup()
     render(<TwoFactorCard email="a@acme.io" onOtherSessionsSignedOut={signedOut} />)
 
-    await user.click(screen.getByRole('button', { name: 'Set up' }))
+    await user.click(screen.getByRole('button', { name: 'Turn on two-factor authentication' }))
     expect(await screen.findByRole('img', { name: /qr code/i })).toBeInTheDocument()
     await user.type(screen.getByLabelText('Authentication code'), '123456')
     expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled()
@@ -92,7 +91,7 @@ describe('TwoFactorCard', () => {
     expect(signedOut).toHaveBeenCalled()
     const done = screen.getByRole('button', { name: 'Done' })
     expect(done).toBeDisabled()
-    await user.click(screen.getByLabelText('I have saved my recovery codes'))
+    await user.click(screen.getByLabelText('I have saved my backup codes'))
     expect(done).toBeEnabled()
   })
 
@@ -105,7 +104,7 @@ describe('TwoFactorCard', () => {
     enableTwoFactor.mockRejectedValue(new Error('Invalid verification code'))
     const user = userEvent.setup()
     render(<TwoFactorCard />)
-    await user.click(screen.getByRole('button', { name: 'Set up' }))
+    await user.click(screen.getByRole('button', { name: 'Turn on two-factor authentication' }))
     await screen.findByRole('img', { name: /qr code/i })
     await user.type(screen.getByLabelText('Current password'), 'my-password')
     // With the password given, the sixth digit submits on its own.
@@ -129,8 +128,9 @@ describe('TwoFactorCard', () => {
     disableTwoFactor.mockResolvedValue({ message: 'ok' })
     const user = userEvent.setup()
     render(<TwoFactorCard />)
-    expect(screen.getByText(/2 recovery codes left/)).toBeInTheDocument()
+    expect(screen.getByText(/2 backup codes left/)).toBeInTheDocument()
 
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
     await user.click(screen.getByRole('button', { name: 'Turn off' }))
     const submit = screen.getAllByRole('button', { name: 'Turn off' }).at(-1)!
     expect(submit).toBeDisabled()
@@ -151,6 +151,7 @@ describe('TwoFactorCard', () => {
     const signedOut = vi.fn()
     const user = userEvent.setup()
     render(<TwoFactorCard onOtherSessionsSignedOut={signedOut} />)
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
     await user.click(screen.getByRole('button', { name: 'Turn off' }))
     expect(screen.getByText(/other sessions are signed out/i)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Current password'), 'Secret-123')
@@ -158,7 +159,7 @@ describe('TwoFactorCard', () => {
     await waitFor(() => expect(signedOut).toHaveBeenCalled())
   })
 
-  it('while required: no Turn off, names who requires it, offers Replace', () => {
+  it('while required: no Turn off, names who requires it, offers Replace', async () => {
     status.mockReturnValue({
       status: {
         ...base,
@@ -175,7 +176,9 @@ describe('TwoFactorCard', () => {
     expect(screen.queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument()
     expect(screen.getByText('Required by Acme, Beta and the platform')).toBeInTheDocument()
     expect(screen.getByText(/stays on while required/i)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Manage' }))
     expect(screen.getByRole('button', { name: 'Replace authenticator' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument()
   })
 
   it('names the platform alone when only the floor requires it', () => {
@@ -194,7 +197,7 @@ describe('TwoFactorCard', () => {
     expect(screen.getByText('Required by the platform')).toBeInTheDocument()
   })
 
-  it('replaces the authenticator: recovery code, then the new app, then new codes', async () => {
+  it('replaces the authenticator: backup code, then the new app, then new codes', async () => {
     status.mockReturnValue({
       status: {
         ...base,
@@ -215,10 +218,11 @@ describe('TwoFactorCard', () => {
     const user = userEvent.setup()
     render(<TwoFactorCard email="a@acme.io" onOtherSessionsSignedOut={signedOut} />)
 
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
     await user.click(screen.getByRole('button', { name: 'Replace authenticator' }))
     await user.type(screen.getByLabelText('Current password'), 'Secret-123')
-    await user.click(screen.getByRole('button', { name: 'Use a recovery code instead' }))
-    await user.type(screen.getByLabelText('Recovery code'), 'abcde-fghjk')
+    await user.click(screen.getByRole('button', { name: 'Use a backup code instead' }))
+    await user.type(screen.getByLabelText('Backup code'), 'abcde-fghjk')
     await waitFor(() =>
       expect(startReplace).toHaveBeenCalledWith({ password: 'Secret-123', code: 'abcdefghjk' })
     )
@@ -230,7 +234,7 @@ describe('TwoFactorCard', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
   })
 
-  it('turning off accepts a recovery code instead', async () => {
+  it('turning off accepts a backup code instead', async () => {
     status.mockReturnValue({
       status: { ...base, enabled: true, recovery_codes_remaining: 2 },
       isLoading: false,
@@ -239,16 +243,17 @@ describe('TwoFactorCard', () => {
     disableTwoFactor.mockResolvedValue({ message: 'ok' })
     const user = userEvent.setup()
     render(<TwoFactorCard />)
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
     await user.click(screen.getByRole('button', { name: 'Turn off' }))
     await user.type(screen.getByLabelText('Current password'), 'Secret-123')
-    await user.click(screen.getByRole('button', { name: 'Use a recovery code instead' }))
-    await user.type(screen.getByLabelText('Recovery code'), 'abcde-fghjk')
+    await user.click(screen.getByRole('button', { name: 'Use a backup code instead' }))
+    await user.type(screen.getByLabelText('Backup code'), 'abcde-fghjk')
     await waitFor(() =>
       expect(disableTwoFactor).toHaveBeenCalledWith({ password: 'Secret-123', code: 'abcdefghjk' })
     )
   })
 
-  it('regenerates recovery codes with a TOTP code', async () => {
+  it('regenerates backup codes with a TOTP code', async () => {
     status.mockReturnValue({
       status: { ...base, enabled: true, recovery_codes_remaining: 10 },
       isLoading: false,
@@ -257,10 +262,78 @@ describe('TwoFactorCard', () => {
     regenerateRecoveryCodes.mockResolvedValue(['zzzzz-yyyyy'])
     const user = userEvent.setup()
     render(<TwoFactorCard />)
-    await user.click(screen.getByRole('button', { name: /new recovery codes/i }))
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
+    await user.click(screen.getByRole('button', { name: /new backup codes/i }))
     await user.type(screen.getByLabelText('Code from your authenticator app'), '123456')
     await waitFor(() => expect(regenerateRecoveryCodes).toHaveBeenCalledTimes(1))
     expect(regenerateRecoveryCodes).toHaveBeenCalledWith('123456')
     expect(await screen.findByText('zzzzz-yyyyy')).toBeInTheDocument()
+  })
+})
+
+describe('TwoFactorCard redesign (R4)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('off: the first block calls to turn it on, with the only filled button', () => {
+    status.mockReturnValue({ status: base, isLoading: false, mutate })
+    render(<TwoFactorCard />)
+    const call = screen.getByTestId('two-factor-call')
+    expect(call).toHaveTextContent('Only a password protects this account')
+    const turnOn = within(call).getByRole('button', { name: 'Turn on two-factor authentication' })
+    expect(turnOn).toHaveAttribute('data-variant', 'default')
+    expect(
+      screen.getAllByRole('button').filter((b) => b.getAttribute('data-variant') === 'default')
+    ).toHaveLength(1)
+  })
+
+  it('off and required by an organization with a deadline: says who and until when', () => {
+    status.mockReturnValue({
+      status: {
+        ...base,
+        required_by_organization: true,
+        required_by: { organizations: ['Acme'], platform: false },
+        grace_due_at: '2026-12-31T00:00:00Z',
+      },
+      isLoading: false,
+      mutate,
+    })
+    render(<TwoFactorCard />)
+    const call = screen.getByTestId('two-factor-call')
+    expect(call).toHaveTextContent('Required by Acme')
+    expect(call).toHaveTextContent(/Dec 31, 2026/)
+  })
+
+  it('on: a plain row with the number of backup codes and no call block', () => {
+    status.mockReturnValue({
+      status: {
+        ...base,
+        enabled: true,
+        enabled_at: '2026-12-01T00:00:00Z',
+        recovery_codes_remaining: 8,
+      },
+      isLoading: false,
+      mutate,
+    })
+    render(<TwoFactorCard />)
+    expect(screen.queryByTestId('two-factor-call')).toBeNull()
+    expect(screen.getByText('Two-factor authentication is on')).toBeInTheDocument()
+    expect(screen.getByText('8 backup codes left')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument()
+  })
+
+  it('on with three codes or fewer: keeps the low-codes warning', () => {
+    status.mockReturnValue({
+      status: { ...base, enabled: true, recovery_codes_remaining: 2 },
+      isLoading: false,
+      mutate,
+    })
+    render(<TwoFactorCard />)
+    expect(screen.getByText('2 backup codes left')).toHaveAttribute('data-low', 'true')
+  })
+
+  it('keeps its name for screen readers: a region named two-factor authentication', () => {
+    status.mockReturnValue({ status: base, isLoading: false, mutate })
+    render(<TwoFactorCard />)
+    expect(screen.getByRole('region', { name: 'Two-factor authentication' })).toBeInTheDocument()
   })
 })

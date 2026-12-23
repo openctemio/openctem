@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import Link from '@/components/link'
 import { Building2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,11 +8,16 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EntryActions } from '@/components/entry'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { SettingsSection } from '@/features/shared'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
 import { localLogoutAction, selectTenantAction } from '@/features/auth/actions/local-auth-actions'
 import { blockedReasonText } from '@/features/organization/lib/external-access'
 import type { TenantMembership } from '@/lib/api/user-tenant-types'
+import { getErrorMessage } from '@/lib/api/error-handler'
+import { post } from '@/lib/api/client'
+import { formatDateSafe } from '@/lib/format-date'
 import { safeText } from '@/lib/api/error-message'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
@@ -32,15 +37,39 @@ export const HUB_ROW =
 export function MembershipsCard({
   memberships,
   currentId,
+  onLeft,
 }: {
   memberships: TenantMembership[]
   /** The organization open in this browser, if any. */
   currentId: string | null
+  /** Called after the person left one: the list is read again. */
+  onLeft?: () => void
 }) {
   const { t } = useTranslation()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [refusals, setRefusals] = useState<Record<string, MembershipRefusal>>({})
   const [, startTransition] = useTransition()
+  const [toLeave, setToLeave] = useState<TenantMembership | null>(null)
+  // The button that opened the dialog: focus goes back to it when the dialog closes.
+  const leaveOpener = useRef<HTMLElement | null>(null)
+  const [leaveError, setLeaveError] = useState<string | null>(null)
+
+  // The account route: it works for an organization that cannot be opened
+  // (two-factor not set up, suspended). The API refuses the only owner.
+  const leave = async () => {
+    if (!toLeave) return
+    setLeaveError(null)
+    try {
+      await post(`/api/v1/me/memberships/${toLeave.id}/leave`)
+      toast.success(t('account.orgs.left', 'You left {name}', { name: toLeave.name }))
+      setToLeave(null)
+      onLeft?.()
+    } catch (err) {
+      setLeaveError(
+        getErrorMessage(err, t('account.orgs.leaveFailed', 'Could not leave the organization'))
+      )
+    }
+  }
 
   const open = (m: TenantMembership) => {
     if (m.id === currentId) {
@@ -73,12 +102,9 @@ export function MembershipsCard({
   return (
     <SettingsSection
       framed
+      card
       id="memberships"
       title={t('account.orgs.membershipsTitle', 'Your organizations')}
-      description={t(
-        'account.orgs.membershipsDesc',
-        'Open one to work in it. Each organization checks its own sign-in rules when you open it.'
-      )}
     >
       <ul data-testid="account-memberships">
         {memberships.map((m) => {
@@ -99,6 +125,8 @@ export function MembershipsCard({
                   </p>
                   <p className="text-cap text-muted-foreground">
                     {t(`org.role.${m.role}`, m.role)}
+                    {m.access_expires_at &&
+                      `, ${t('account.orgs.accessEnds', 'access ends {date}', { date: formatDateSafe(m.access_expires_at) })}`}
                   </p>
                   {blocked && (
                     <p className="text-cap text-muted-foreground" data-testid="membership-blocked">
@@ -129,43 +157,80 @@ export function MembershipsCard({
                   )}
                 </div>
               </div>
-              {!blocked && (
-                <EntryActions layout="row">
-                  {refusal === 'two_factor_setup' && (
-                    <Button asChild>
-                      <Link href="/account/security#two-factor">
-                        {t('account.orgs.setUpTwoFactor', 'Set up two-factor')}
-                      </Link>
-                    </Button>
-                  )}
-                  {refusal === 'two_factor_sign_in' && (
-                    <Button onClick={() => void localLogoutAction('/login')}>
-                      {t('account.orgs.signInAgain', 'Sign in again')}
-                    </Button>
-                  )}
-                  {refusal === 'single_sign_on' && (
-                    <Button
-                      onClick={() =>
-                        void localLogoutAction(`/login?org=${encodeURIComponent(m.slug)}`)
-                      }
-                    >
-                      {t('account.orgs.signInSso', 'Sign in with single sign-on')}
-                    </Button>
-                  )}
-                  <Button
-                    variant={refusal ? 'outline' : 'default'}
-                    onClick={() => open(m)}
-                    disabled={busyId !== null}
-                  >
-                    {busyId === m.id && <Loader2 className="size-4 animate-spin" aria-hidden />}
-                    {t('account.orgs.open', 'Open')}
-                  </Button>
-                </EntryActions>
-              )}
+              <EntryActions layout="row">
+                {!blocked && (
+                  <>
+                    {refusal === 'two_factor_setup' && (
+                      <Button asChild>
+                        <Link href="/account/security#two-factor">
+                          {t('account.orgs.setUpTwoFactor', 'Set up two-factor')}
+                        </Link>
+                      </Button>
+                    )}
+                    {refusal === 'two_factor_sign_in' && (
+                      <Button onClick={() => void localLogoutAction('/login')}>
+                        {t('account.orgs.signInAgain', 'Sign in again')}
+                      </Button>
+                    )}
+                    {refusal === 'single_sign_on' && (
+                      <Button
+                        onClick={() =>
+                          void localLogoutAction(`/login?org=${encodeURIComponent(m.slug)}`)
+                        }
+                      >
+                        {t('account.orgs.signInSso', 'Sign in with single sign-on')}
+                      </Button>
+                    )}
+                    {/* "Open now" already says so: no button for the open one. */}
+                    {m.id !== currentId && (
+                      <Button variant="outline" onClick={() => open(m)} disabled={busyId !== null}>
+                        {busyId === m.id && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                        {t('account.orgs.open', 'Open')}
+                      </Button>
+                    )}
+                  </>
+                )}
+                <Button
+                  variant="outline"
+                  aria-label={t('account.orgs.leaveNamed', 'Leave {name}', { name: m.name })}
+                  onClick={(e) => {
+                    leaveOpener.current = e.currentTarget
+                    setLeaveError(null)
+                    setToLeave(m)
+                  }}
+                >
+                  {t('account.orgs.leave', 'Leave')}
+                </Button>
+              </EntryActions>
             </li>
           )
         })}
       </ul>
+      <ConfirmDialog
+        open={!!toLeave}
+        onOpenChange={(o) => {
+          if (!o) {
+            setToLeave(null)
+            setLeaveError(null)
+            // After the dialog's own focus handling has run.
+            setTimeout(() => leaveOpener.current?.focus(), 0)
+          }
+        }}
+        title={t('account.orgs.leaveTitle', 'Leave {name}?', { name: toLeave?.name ?? '' })}
+        desc={t(
+          'account.orgs.leaveDesc',
+          'Your access ends now and your API keys for it are revoked.'
+        )}
+        confirmText={t('account.orgs.leave', 'Leave')}
+        cancelBtnText={leaveError ? t('common.close', 'Close') : t('common.cancel', 'Cancel')}
+        destructive
+        handleConfirm={leave}
+        // After a refusal the same click would be refused again: only Close is left.
+        disabled={!!leaveError}
+        className="sm:max-w-sm"
+      >
+        <FieldError id="leave-error" error={leaveError} />
+      </ConfirmDialog>
     </SettingsSection>
   )
 }

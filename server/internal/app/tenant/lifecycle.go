@@ -400,6 +400,13 @@ type adminNotice struct {
 	Type         string
 	ResourceType string
 	URL          string
+	// Except is a user id left out of the notice (the person who made the
+	// change); empty tells everybody.
+	Except string
+	// ResourceID and ListMerge key a notice that keeps a list per person
+	// (ListMerge: notificationdom.NotificationParams).
+	ResourceID *shared.ID
+	ListMerge  notificationdom.ListMerge
 }
 
 // notifyAdminsAboutMsg tells every active owner and administrator, in-app,
@@ -416,6 +423,9 @@ func (s *TenantService) notifyAdminsAboutMsg(ctx context.Context, tenantID share
 	}
 	for _, id := range admins {
 		uid := id
+		if n.Except != "" && uid.String() == n.Except {
+			continue
+		}
 		if err := s.lifecycleNotifier.Notify(ctx, notificationdom.NotificationParams{
 			TenantID:         tenantID,
 			Audience:         notificationdom.AudienceUser,
@@ -426,6 +436,8 @@ func (s *TenantService) notifyAdminsAboutMsg(ctx context.Context, tenantID share
 			Message:          msg,
 			Severity:         severity,
 			ResourceType:     n.ResourceType,
+			ResourceID:       n.ResourceID,
+			ListMerge:        n.ListMerge,
 			URL:              n.URL,
 		}); err != nil {
 			s.logger.Warn("notify admin", "type", n.Type, "error", err)

@@ -43,6 +43,8 @@ type PlatformService struct {
 	ingest chan struct{}
 	// fetch opens an https URL through the SSRF guard (replaced in tests).
 	fetch func(ctx context.Context, rawURL string) (io.ReadCloser, error)
+	// relayMode reports whether feeds come through relay sensors (nil: no).
+	relayMode func(ctx context.Context) bool
 }
 
 // NewPlatformService creates the service; signer nil refuses every ingest.
@@ -56,6 +58,15 @@ func NewPlatformService(repo dom.PlatformRepository, store Storage, signer *dom.
 		fetch:  safeFetch,
 	}
 }
+
+// ErrImportOverRelay refuses an import by URL while the platform makes no
+// outbound request of its own (feeds come through the relay sensors).
+var ErrImportOverRelay = shared.NewDomainError("CONTENT_IMPORT_OVER_RELAY",
+	"Feeds come through a relay sensor, so the platform does not fetch files itself. Upload the file instead.", shared.ErrValidation)
+
+// SetRelayMode wires the feed delivery mode, read at each import (relay: the
+// platform makes no outbound request).
+func (s *PlatformService) SetRelayMode(f func(ctx context.Context) bool) { s.relayMode = f }
 
 // Limits are the archive limits of a platform pack.
 func (s *PlatformService) Limits() dom.Limits { return s.limits }
@@ -122,6 +133,9 @@ func (s *PlatformService) Import(ctx context.Context, in PlatformInput, rawURL, 
 	}
 	if err := dom.ValidateDigest(digest); err != nil {
 		return nil, fmt.Errorf("%w: digest must be sha256:<64 hex> of the file at the url", shared.ErrValidation)
+	}
+	if s.relayMode != nil && s.relayMode(ctx) {
+		return nil, ErrImportOverRelay
 	}
 	if err := s.acquire(ctx); err != nil {
 		return nil, err

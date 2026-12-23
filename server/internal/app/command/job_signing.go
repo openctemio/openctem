@@ -236,50 +236,92 @@ func (s *Service) signClaimed(ctx context.Context, tenantID shared.ID, sensorID 
 		}
 		return out
 	}
+	run := &signRun{}
 	out := cmds[:0:0]
-	down := false
-	limits := s.enforcesLimitsFor(ctx, tenantID, sensorID)
 	for _, c := range cmds {
-		if down {
-			// The signer did not answer for an earlier command: the rest
-			// are taken back without waiting on it again, and without
-			// counting against them (the failure is the platform's).
-			metrics.JobSigningTotal.WithLabelValues("unavailable").Inc()
-			s.unclaimPlatformWide(ctx, tenantID, c.ID, sensorID, pinned[c.ID])
-			continue
+		if signed := s.signOne(ctx, run, tenantID, sensorID, c, pinned[c.ID]); signed != nil {
+			out = append(out, signed)
 		}
-		started := s.clock()
-		signed, err := s.signJob(ctx, sensorID, c, limits)
-		if err != nil {
-			down = s.unsigned(ctx, err, c, sensorID, pinned[c.ID], started, true)
-			continue
-		}
-		s.signer.succeeded(started)
-		s.freeTakeBacks.handedOut(tenantID, c.ID, s.clock())
-		out = append(out, signed)
 	}
 	return out
 }
 
+// signRun is what the commands of one claim share while they are signed: the
+// signer did not answer for an earlier one, and whether each organization's
+// scope limits are enforced (read once).
+type signRun struct {
+	down   bool
+	limits map[shared.ID]bool
+}
+
+// signOne signs one command of a claim, or takes it back and returns nil.
+// The ceiling reached a moment ago for the command's organization or for the
+// sensor (signer_rate.go) holds it back without asking the signer; so does an
+// outage found for an earlier command of the claim (free, the failure is the
+// platform's). It is the unit a shared claim signs in turns.
+func (s *Service) signOne(ctx context.Context, run *signRun, tenantID shared.ID, sensorID string,
+	c *commanddom.Command, pinned bool,
+) *commanddom.Command {
+	if s.rateHeld(tenantID, sensorID) != nil {
+		s.takeBackForRate(ctx, tenantID, c, sensorID, pinned)
+		return nil
+	}
+	if run.down {
+		metrics.JobSigningTotal.WithLabelValues("unavailable").Inc()
+		s.unclaimPlatformWide(ctx, tenantID, c.ID, sensorID, pinned)
+		return nil
+	}
+	limits, known := run.limits[tenantID]
+	if !known {
+		limits = s.enforcesLimitsFor(ctx, tenantID, sensorID)
+		if run.limits == nil {
+			run.limits = map[shared.ID]bool{}
+		}
+		run.limits[tenantID] = limits
+	}
+	started := s.clock()
+	signed, err := s.signJob(ctx, sensorID, c, limits)
+	if err != nil {
+		down, _ := s.unsigned(ctx, err, c, sensorID, pinned, started, true)
+		run.down = run.down || down
+		return nil
+	}
+	s.signer.succeeded(started)
+	s.freeTakeBacks.handedOut(tenantID, c.ID, s.clock())
+	return signed
+}
+
 // unsigned takes back a command signJob did not sign, by what the error says,
-// and reports whether the signer is down (claims then hold, signer_breaker.go).
+// and reports whether the signer is down (claims then hold, signer_breaker.go)
+// or its rate ceiling was reached (limited: signer_rate.go).
 //
 //   - The signer did not answer (ErrSignerDown): free, never counted, and
 //     claims hold. The only cause that opens the breaker.
 //   - The signer refused the statement: it is up. The take-back is charged to
 //     the job as a return to the queue; a refusal for good, and content the
 //     platform will not pin, fail the job now (failPermanent).
+//   - The signer's rate ceiling (429): free, never counted, no breaker; the
+//     organization (or sensor) waits a moment and the job is withheld with
+//     signer_rate_limited (signer_rate.go).
 //   - Anything else (a cause tied to the job, or a read of the database or
 //     policy): free, counted towards the bound on free take-backs
 //     (takeBackForError). It never opens the breaker and never stops the
 //     rest of the claim.
 func (s *Service) unsigned(ctx context.Context, err error, c *commanddom.Command, sensorID string,
 	keepPin bool, started time.Time, failPermanent bool,
-) (down bool) {
+) (down, limited bool) {
 	if signerDown(err) {
 		s.signer.failed(s.clock())
 		s.unclaimPlatformWide(ctx, c.TenantID, c.ID, sensorID, keepPin)
-		return true
+		return true, false
+	}
+	if rf := rateRefusal(err); rf != nil {
+		// The signer answered: its rate ceiling for this organization or
+		// sensor was reached. The job is not at fault and nothing is down.
+		s.signer.succeeded(started)
+		s.pauseRate(c.TenantID, sensorID, rf)
+		s.takeBackForRate(ctx, c.TenantID, c, sensorID, keepPin)
+		return false, true
 	}
 	refused := errors.Is(err, ErrJobRefused)
 	if refused {
@@ -288,11 +330,11 @@ func (s *Service) unsigned(ctx context.Context, err error, c *commanddom.Command
 	}
 	if !refused && !errors.Is(err, ErrContentRefused) && !errors.Is(err, commanddom.ErrTemplateContent) {
 		s.takeBackForError(ctx, err, c.TenantID, c.ID, sensorID, keepPin)
-		return false
+		return false, false
 	}
 	s.unclaim(ctx, c.TenantID, c.ID, sensorID, keepPin)
 	if !failPermanent {
-		return false
+		return false, false
 	}
 	switch rf := permanentRefusal(err); {
 	case rf != nil:
@@ -309,7 +351,7 @@ func (s *Service) unsigned(ctx context.Context, err error, c *commanddom.Command
 	case errors.Is(err, commanddom.ErrTemplateContent):
 		s.failAtClaim(ctx, c, truncateUTF8(FailureSignerRefused+": "+err.Error(), MaxFailErrorMessageBytes), FailureSignerRefused)
 	}
-	return false
+	return false, false
 }
 
 // signerDown reports whether a signing error is the signer not answering. It

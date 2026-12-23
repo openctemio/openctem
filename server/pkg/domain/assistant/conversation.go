@@ -22,9 +22,13 @@ var (
 const (
 	MaxTitleRunes   = 200
 	MaxContentRunes = 32000
-	MaxCitations    = 50
-	MaxSteps        = 20
-	MaxListLimit    = 100
+	// MaxCitations is how many records an answer may use. All of them are
+	// stored: losing access to any one hides the answer.
+	MaxCitations = 1000
+	// MaxShownCitations is how many of them are listed under the answer.
+	MaxShownCitations = 50
+	MaxSteps          = 20
+	MaxListLimit      = 100
 )
 
 // Role is who wrote a message.
@@ -71,6 +75,10 @@ type Step struct {
 	Tool  string         `json:"tool"`
 	Args  map[string]any `json:"args,omitempty"`
 	Error string         `json:"error,omitempty"`
+	// Part: the call returned only part of what matches (a page, or cut).
+	Part bool `json:"part,omitempty"`
+	// LeftOut: the lists' default left findings out of the result.
+	LeftOut bool `json:"left_out,omitempty"`
 }
 
 // Conversation is one person's conversation.

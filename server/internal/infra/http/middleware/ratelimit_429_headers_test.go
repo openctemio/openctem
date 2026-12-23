@@ -74,7 +74,7 @@ func (fakeMCPTokens) AuthenticateAccessToken(context.Context, string, string, mc
 
 func TestMCPCredentialAuth_429CarriesRetryAfterAndRateLimitHeaders(t *testing.T) {
 	noKeys := func(next http.Handler) http.Handler { return next }
-	h := MCPCredentialAuth(noKeys, fakeMCPTokens{}, logger.NewNop())(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := MCPCredentialAuth(noKeys, fakeMCPTokens{}, nil, logger.NewNop())(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	var rec *httptest.ResponseRecorder

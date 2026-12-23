@@ -38,6 +38,8 @@ func TestClient(t *testing.T) {
 			notesPut++
 		case strings.HasSuffix(r.URL.Path, "/notes") && r.Method == http.MethodPost:
 			notesPost++
+		case r.URL.EscapedPath() == "/projects/acme%2Fsub%2Fapi/repository/commits/m1/merge_requests":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"iid": 3, "sha": "h3", "state": "merged", "target_branch": "main"}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -45,6 +47,9 @@ func TestClient(t *testing.T) {
 	defer srv.Close()
 	c := NewWithBase(srv.URL, "glpat-x", srv.Client())
 	ctx := context.Background()
+	if mrs, err := c.MergeRequestsForCommit(ctx, "acme/sub/api", "m1"); err != nil || len(mrs) != 1 || mrs[0].IID != 3 || mrs[0].TargetBranch != "main" {
+		t.Fatalf("merge requests of a commit: %+v %v", mrs, err)
+	}
 	if tok, err := c.Token(ctx); err != nil || !tok.Active || tok.UserID != 9 {
 		t.Fatalf("token: %+v %v", tok, err)
 	}

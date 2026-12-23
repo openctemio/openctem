@@ -56,7 +56,7 @@ reason, and becomes due again when it holds.
 
 | Setting | Where | Default |
 |---|---|---|
-| Organization switch | `PUT /api/v1/scope/settings` `path_discovery` (audited as a scope settings change) | on |
+| Organization switch | Settings > Scope > Advanced, or `PUT /api/v1/scope/settings` `path_discovery` (audited as a scope settings change) | on |
 | Per-origin request cap | `PATH_DISCOVERY_REQUESTS_PER_ORIGIN` | 300 (50..100000) |
 | Daily requests per organization | `PATH_DISCOVERY_DAILY_REQUESTS` | 50000 |
 

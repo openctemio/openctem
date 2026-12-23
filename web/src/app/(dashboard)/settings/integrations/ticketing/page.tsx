@@ -2,13 +2,13 @@
 
 import { IntegrationHealth } from '@/features/integrations/components/integration-health'
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Main } from '@/components/layout'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
   PageHeader,
   DataTable,
   DataTableRowActions,
-  RelativeTime,
   StackedCell,
   PageStack,
 } from '@/features/shared'
@@ -39,7 +39,6 @@ import {
   Plus,
   Settings,
   RefreshCw,
-  ExternalLink,
   Route,
   X,
   PlugZap,
@@ -56,7 +55,7 @@ import {
   fieldErrorProps,
   focusFirstInvalid,
 } from '@/features/shared/components/forms/field-error'
-import { Can } from '@/lib/permissions'
+import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { RoutingRulesDialog } from '@/features/integrations/components/routing-rules-dialog'
@@ -84,7 +83,7 @@ import {
   type IssueTypeChoices,
 } from '@/features/integrations/lib/issue-types'
 import {
-  useIntegrationsApi,
+  useAllIntegrationsApi,
   useCreateIntegrationApi,
   useSyncIntegrationApi,
   useUpdateIntegrationApi,
@@ -99,17 +98,19 @@ import { toast } from 'sonner'
 import { SEVERITY_LEVELS, type SeverityLevel } from '@/lib/severity'
 import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import { mutate } from '@/lib/swr-mutate'
-import { SafeExternalLink } from '@/components/safe-external-link'
 import {
   IntegrationList,
   integrationStatusGroup,
   type IntegrationStatusGroup,
 } from '@/features/integrations/components/integration-list'
 import { useTranslation } from '@/context/i18n-provider'
-import { providerLabel } from '@/lib/provider-label'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
-
-type TranslateFn = ReturnType<typeof useTranslation>['t']
+import { useAllMappingProfiles } from '@/features/ticket-mapping/api/use-ticket-mapping-api'
+import { CreateMappingDialog } from '@/features/ticket-mapping/components/create-mapping-dialog'
+import { FieldMappingButton } from '@/features/ticket-mapping/components/field-mapping-button'
+import { MappingSummary } from '@/features/ticket-mapping/lib/connection-mapping'
+import { presetFromParams } from '@/features/ticket-mapping/lib/mapping-preset'
+import type { MappingProfile } from '@/features/ticket-mapping/types/ticket-mapping.types'
 
 /** The API's default Jira priority per severity (shown as the placeholder). */
 const DEFAULT_JIRA_PRIORITY: Record<SeverityLevel, string> = {
@@ -133,11 +134,6 @@ function isInboundFindingStatus(s: string): boolean {
 // ─────────────────────────────────────────────────────────
 // Provider helpers
 // ─────────────────────────────────────────────────────────
-
-function getProviderLabel(provider: string, t: TranslateFn): string {
-  if (provider === 'custom') return t('ticketingIntegration.provider.custom', 'Custom')
-  return providerLabel(provider)
-}
 
 /**
  * Whether the backend has a client for this integration's provider. Only Jira
@@ -576,14 +572,6 @@ function ConfigureTicketingDialog({
 // Integration card
 // ─────────────────────────────────────────────────────────
 
-function hostnameOf(url: string): string {
-  try {
-    return new URL(url).hostname
-  } catch {
-    return url
-  }
-}
-
 async function revalidateIntegrations() {
   await mutate(
     (key) => typeof key === 'string' && key.startsWith('/api/v1/integrations'),
@@ -974,13 +962,16 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
   )
 }
 
-function useColumns(statusOf: Map<string, ConnectionStatus>): ColumnDef<Integration>[] {
+function useColumns(
+  profilesOf: (integrationId: string) => MappingProfile[],
+  statusOf: Map<string, ConnectionStatus>
+): ColumnDef<Integration>[] {
   const { t } = useTranslation()
   return useMemo<ColumnDef<Integration>[]>(
     () => [
       {
         accessorKey: 'name',
-        header: t('ticketingIntegration.columns.name', 'Name'),
+        header: t('ticketMapping.connection.columnConnection', 'Connection'),
         cell: ({ row }) => (
           <StackedCell
             primary={row.original.name}
@@ -1010,59 +1001,51 @@ function useColumns(statusOf: Map<string, ConnectionStatus>): ColumnDef<Integrat
         ),
       },
       {
-        id: 'provider',
-        header: t('ticketingIntegration.columns.provider', 'Provider'),
-        accessorFn: (i) => getProviderLabel(i.provider, t),
-        cell: ({ getValue }) => <Badge variant="outline">{getValue<string>()}</Badge>,
-      },
-      {
-        id: 'project',
-        header: t('ticketingIntegration.columns.defaultProject', 'Default project'),
-        accessorFn: (i) => getProjectKey(i),
-        meta: { dropOrder: 1 },
-        cell: ({ getValue }) => <span className="text-sm">{getValue<string>()}</span>,
-      },
-      {
-        id: 'host',
-        header: t('ticketingIntegration.columns.host', 'Host'),
-        accessorFn: (i) => (i.base_url ? hostnameOf(i.base_url) : ''),
-        cell: ({ row }) =>
-          row.original.base_url ? (
-            <SafeExternalLink
-              href={row.original.base_url}
-              title={hostnameOf(row.original.base_url)}
-              className="flex min-w-0 max-w-full items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-            >
-              <ExternalLink className="h-3 w-3 shrink-0" />
-              <span className="min-w-0 truncate">{hostnameOf(row.original.base_url)}</span>
-            </SafeExternalLink>
-          ) : (
-            <EmptyCell />
-          ),
-      },
-      {
         accessorKey: 'status',
         // The row's state: a phone card shows it on its title line.
         meta: { kind: 'status' },
-        header: t('ticketingIntegration.columns.status', 'Status'),
+        header: t('ticketMapping.connection.columnState', 'State'),
         cell: ({ row }) => (
           <StatusBadge integration={row.original} status={statusOf.get(row.original.id)} />
         ),
       },
       {
-        id: 'last_sync',
-        header: t('ticketingIntegration.columns.lastSync', 'Last sync'),
-        accessorFn: (i) => i.last_sync_at ?? '',
+        id: 'project',
+        header: t('ticketMapping.connection.columnProject', 'Project'),
+        accessorFn: (i) => getProjectKey(i),
         meta: { dropOrder: 1 },
-        cell: ({ row }) => <RelativeTime date={row.original.last_sync_at} />,
+        cell: ({ getValue }) => <span className="text-sm">{getValue<string>()}</span>,
+      },
+      {
+        id: 'mapping',
+        header: t('ticketMapping.connection.columnMapping', 'Mapping'),
+        enableSorting: false,
+        cell: ({ row }) =>
+          isSupported(row.original) ? (
+            <span className="text-sm">
+              <MappingSummary profiles={profilesOf(row.original.id)} />
+            </span>
+          ) : (
+            <EmptyCell />
+          ),
       },
       {
         id: 'actions',
         enableSorting: false,
-        cell: ({ row }) => <TicketingRowActions integration={row.original} />,
+        cell: ({ row }) => (
+          <div className="flex items-center justify-end gap-2">
+            {isSupported(row.original) && (
+              <FieldMappingButton
+                integration={row.original}
+                profiles={profilesOf(row.original.id)}
+              />
+            )}
+            <TicketingRowActions integration={row.original} />
+          </div>
+        ),
       },
     ],
-    [t, statusOf]
+    [t, profilesOf, statusOf]
   )
 }
 
@@ -1446,12 +1429,13 @@ function UpdateJiraTokenDialog({
 
 export default function TicketingIntegrationPage() {
   const { t } = useTranslation()
+  const { can } = usePermissions()
+  const params = useSearchParams()
   const { data: statusData } = useTicketingStatusList()
   const statusOf = useMemo(
     () => new Map((statusData?.connections ?? []).map((c) => [c.integration_id, c])),
     [statusData]
   )
-  const columns = useColumns(statusOf)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const {
@@ -1459,9 +1443,31 @@ export default function TicketingIntegrationPage() {
     error,
     isLoading,
     mutate: reloadIntegrations,
-  } = useIntegrationsApi({ category: 'ticketing', per_page: 50 })
+  } = useAllIntegrationsApi({ category: 'ticketing' })
 
   const connections = integrationsData?.data ?? []
+
+  // Mappings per connection: all pages, so none is cut in silence.
+  const { data: allProfiles } = useAllMappingProfiles()
+  const profilesByConnection = useMemo(() => {
+    const m = new Map<string, MappingProfile[]>()
+    for (const p of allProfiles ?? []) {
+      const list = m.get(p.integration_id)
+      if (list) list.push(p)
+      else m.set(p.integration_id, [p])
+    }
+    return m
+  }, [allProfiles])
+  const profilesOf = useMemo(
+    () => (id: string) => profilesByConnection.get(id) ?? [],
+    [profilesByConnection]
+  )
+  const columns = useColumns(profilesOf, statusOf)
+
+  // A link from the old mapping list (?new=1&integration=&kind=&project=&type=):
+  // only a person who may create mappings gets the dialog.
+  const preset = can(Permission.IntegrationsManage) ? presetFromParams(params) : undefined
+  const [createOpen, setCreateOpen] = useState(Boolean(preset))
 
   // The shared strip groups; an unsupported row does nothing, so it needs
   // attention rather than counting as pending.
@@ -1493,36 +1499,42 @@ export default function TicketingIntegrationPage() {
           {connectButton}
         </PageHeader>
 
-        <IntegrationList
-          rows={connections}
-          isLoading={isLoading}
-          error={error}
-          onRetry={() => void reloadIntegrations()}
-          errorTitle={t('ticketingIntegration.page.errorTitle', 'ticketing connections')}
-          groupOf={groupOf}
-          empty={{
-            icon: Ticket,
-            title: t('ticketingIntegration.page.emptyTitle', 'No ticketing systems connected'),
-            description: t(
-              'ticketingIntegration.page.emptyDescription',
-              'Connect a ticketing system to automatically create and track remediation tickets.'
-            ),
-          }}
-        >
-          {(visible) => (
-            <DataTable
-              columns={columns}
-              data={visible}
-              getRowId={(c) => c.id}
-              searchPlaceholder={t(
-                'ticketingIntegration.page.searchPlaceholder',
-                'Search connections…'
-              )}
-              showSelectionCount={false}
-              pinActions
-            />
-          )}
-        </IntegrationList>
+        <div id="field-mapping" className="scroll-mt-20">
+          <IntegrationList
+            rows={connections}
+            isLoading={isLoading}
+            error={error}
+            onRetry={() => void reloadIntegrations()}
+            errorTitle={t('ticketingIntegration.page.errorTitle', 'ticketing connections')}
+            groupOf={groupOf}
+            empty={{
+              icon: Ticket,
+              title: t('ticketingIntegration.page.emptyTitle', 'No ticketing systems connected'),
+              description: t(
+                'ticketingIntegration.page.emptyDescription',
+                'Connect a ticketing system to automatically create and track remediation tickets.'
+              ),
+            }}
+          >
+            {(visible) => (
+              <DataTable
+                columns={columns}
+                data={visible}
+                getRowId={(c) => c.id}
+                searchPlaceholder={t(
+                  'ticketingIntegration.page.searchPlaceholder',
+                  'Search connections…'
+                )}
+                showSelectionCount={false}
+                pinActions
+              />
+            )}
+          </IntegrationList>
+        </div>
+
+        {preset && createOpen && (
+          <CreateMappingDialog open onOpenChange={setCreateOpen} initial={preset} />
+        )}
 
         <Can route="PUT /api/v1/integrations/{id}/ticket-sync">
           <JiraChangesSection
