@@ -490,6 +490,7 @@ func run() int {
 			accessRequestMailer{email: services.Email, appName: cfg.Brand.DisplayName(), log: log},
 			captcha, cfg.SMTP.BaseURL, log)
 		services.AccessRequest.SetUserLookup(repos.User)
+		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
 	wireSignupEvents(services, repos, redisClient, cfg, log)
 

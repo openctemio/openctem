@@ -12,6 +12,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
+	"github.com/openctemio/openctem/server/pkg/crypto"
 	ardom "github.com/openctemio/openctem/server/pkg/domain/accessrequest"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -609,4 +610,38 @@ func mustUser(t *testing.T, id shared.ID, email string) *userdom.User {
 		t.Fatal(err)
 	}
 	return u
+}
+
+// The address hash is keyed: without the installation's key it cannot be
+// reversed by hashing every address, and one address still counts as one.
+func TestIPHashIsKeyed(t *testing.T) {
+	const ip = "203.0.113.7"
+	hashes := func(key string) (string, string) {
+		svc, _, _ := newSvc(t, openPolicy, nil, nil)
+		svc.SetIPHashKey(key)
+		return svc.ipHash(ip), svc.ipHash(ip)
+	}
+	a, again := hashes("key-one")
+	if a == "" || a != again {
+		t.Fatalf("one address, one key: %q and %q", a, again)
+	}
+	if b, _ := hashes("key-two"); b == a {
+		t.Error("another key gives the same hash")
+	}
+	if a == crypto.HashToken("access-request-ip:"+ip) || a == crypto.HashToken(ip) {
+		t.Error("the hash is not keyed")
+	}
+	// No key configured (development): a key of this process, never the
+	// plain hash.
+	n, nAgain := hashes("")
+	if n == "" || n != nAgain || n == crypto.HashToken("access-request-ip:"+ip) {
+		t.Errorf("without a key: %q and %q", n, nAgain)
+	}
+	if other, _ := hashes(""); other == n {
+		t.Error("two processes without a key share the hash")
+	}
+	svc, _, _ := newSvc(t, openPolicy, nil, nil)
+	if got := svc.ipHash(""); got != "" {
+		t.Errorf("no address: %q, want none", got)
+	}
 }
