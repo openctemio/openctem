@@ -120,8 +120,6 @@ func FailureCode(err error) string {
 		return FailModelNotAvailable
 	case errors.Is(err, llm.ErrRefused):
 		return FailContentBlocked
-	case errors.Is(err, llm.ErrConnectionChanged):
-		return FailUnavailable
 	case errors.Is(err, llm.ErrRateLimited) || has("rate limit", "429"):
 		return FailRateLimited
 	case has("unauthorized", "401", "invalid api key", "authentication"):
