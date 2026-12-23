@@ -438,6 +438,9 @@ internal/infra/postgres/validation_coverage_priority.go:ValidationCoverageByPrio
 internal/infra/postgres/validation_evidence_repository.go:ValidationEvidenceRepository.CoverageBySeverity	pending: dashboards and reports
 internal/infra/postgres/validation_evidence_repository.go:ValidationEvidenceRepository.DowngradeStats	pending: dashboards and reports
 internal/infra/postgres/vex_statement_repository.go:findingRefSelect	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/via_label_read.go:ViaLabelRepository.ContributorsOf	reads findings somebody already named by id
+internal/infra/postgres/via_label_read.go:clientRowSQL	who may read one record; lists and counts no findings
+internal/infra/postgres/via_label_read.go:clientTaskSQL	who may read one record; lists and counts no findings
 internal/infra/postgres/vulnerability_repository.go:VulnerabilityRepository.buildWhereClause	pending: work queues, scores and asset counts
 internal/infra/postgres/web_endpoint_finding_backfill.go:WebEndpointRepository.FindingEndpointTenants	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/web_endpoint_finding_backfill.go:findingEndpointCandidatesSQL	keeps records: matches or changes findings by key, shows and counts none
