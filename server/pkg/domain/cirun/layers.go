@@ -35,12 +35,15 @@ const (
 	// FieldBaselineSecretsBlock: secrets in the baseline still block
 	// default-branch runs.
 	FieldBaselineSecretsBlock = "baseline_secrets_block"
+	// FieldFailOnOutage fails a job when the platform cannot be reached
+	// after it signed in (docs/specs/ci-fail-on-outage.md).
+	FieldFailOnOutage = "fail_on_outage"
 )
 
 // PolicyFields are every field a layer can set or lock.
 var PolicyFields = []string{FieldMode, FieldFailOnSeverity, FieldNewFindingsOnly, FieldFailOnKEV,
 	FieldEPSSThreshold, FieldFixableOnly, FieldModes, FieldAllowRepoPolicy, FieldBaselineOnFirstRun,
-	FieldBaselineGraceDays, FieldBaselineSecretsBlock}
+	FieldBaselineGraceDays, FieldBaselineSecretsBlock, FieldFailOnOutage}
 
 // Bounds of a repository override.
 const (
@@ -98,6 +101,12 @@ func (p *GatePolicy) ValidateLayer(now time.Time) error {
 	if p.LockedFields, err = NormalizeFields(p.LockedFields, "locked_fields"); err != nil {
 		return err
 	}
+	// An organization policy saved before a release added a field, or sent by
+	// a client that does not know it, does not name it: it is set to the
+	// policy's value, which is off.
+	if p.ScopeType == ScopeTenant && len(p.Fields) == len(PolicyFields)-1 && !p.Sets(FieldFailOnOutage) {
+		p.Fields = append(p.Fields, FieldFailOnOutage)
+	}
 	if p.ScopeType == ScopeTenant && len(p.Fields) != len(PolicyFields) {
 		return invalid("the organization policy sets every field")
 	}
@@ -154,6 +163,8 @@ func copyField(dst *GatePolicy, src GatePolicy, f string) {
 		}
 	case FieldBaselineSecretsBlock:
 		dst.BaselineSecretsBlock = src.BaselineSecretsBlock
+	case FieldFailOnOutage:
+		dst.FailOnOutage = src.FailOnOutage
 	}
 }
 
@@ -190,6 +201,8 @@ func FieldValue(p GatePolicy, f string) any {
 		return p.BaselineGraceDays
 	case FieldBaselineSecretsBlock:
 		return p.BaselineSecretsBlock
+	case FieldFailOnOutage:
+		return p.FailOnOutage
 	}
 	return nil
 }

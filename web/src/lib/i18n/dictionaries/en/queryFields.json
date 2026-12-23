@@ -129,6 +129,7 @@
   "queryFields.findings.updated_at": "When the record last changed",
   "queryFields.findings.validation": "Reproduced or not when checked by hand",
   "queryFields.findings.verification_state": "Retest result: verified, not_reproduced, held…",
+  "queryFields.findings.via": "Work of an AI agent (any) or of one AI agent or API key (its label id)",
   "queryFields.findings.vulnerability_id": "Identifier of the vulnerability record",
   "queryFields.scans.asset_group_id": "Identifier of the asset group it scans",
   "queryFields.scans.created_at": "When it was created",

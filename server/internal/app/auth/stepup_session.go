@@ -19,6 +19,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // StepUpWindow is how long a sign-in or a step-up unlocks sensitive actions
@@ -166,6 +167,28 @@ func (s *AuthService) StepUp(ctx context.Context, actx auditapp.AuditContext, us
 		WithMetadata("method", string(method)).
 		WithMetadata("valid_until", until.UTC().Format(time.RFC3339)))
 	return until, nil
+}
+
+// VerifySessionStepUp is VerifyStepUp for an action that carries its own
+// proof (a sensor pairing approval): a code or password it accepts also
+// opens the session's step-up window (opened, which the caller audits), exactly as StepUp does with the same
+// proof. An identity-provider session proves itself by a recent sign-in,
+// which already is the window; nothing is stamped for it. A window that
+// cannot be opened does not refuse the action the proof was given for.
+func (s *AuthService) VerifySessionStepUp(ctx context.Context, userID, sessionID string, proof StepUpProof) (opened bool, err error) {
+	if err := s.VerifyStepUp(ctx, userID, sessionID, proof); err != nil {
+		return false, err
+	}
+	if method, err := s.StepUpMethodFor(ctx, userID); err != nil || (method != StepUpTOTP && method != StepUpPassword) {
+		return false, nil //nolint:nilerr // the proof was accepted; only the window stays closed
+	}
+	uid, sid, ok := parseStepUpIDs(userID, sessionID)
+	if st := s.stepUpStore(); st != nil && ok {
+		if opened, err = st.MarkStepUp(ctx, sid, uid, time.Now()); err != nil {
+			s.logger.Warn("open the step-up window after an approval", "error", logger.SanitizeError(err))
+		}
+	}
+	return opened, nil
 }
 
 // AuditStepUpRateLimited records a step-up refused by the rate limit before

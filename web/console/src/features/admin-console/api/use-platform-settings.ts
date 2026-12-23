@@ -236,6 +236,7 @@ export function savePlatformAI(input: {
   base_url: string
   allow_private: boolean
   allowed_models: string[]
+  max_parallel: number
   api_key?: string
   reason: string
   version: number

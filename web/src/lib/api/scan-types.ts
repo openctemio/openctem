@@ -5,6 +5,7 @@
  * Scan configurations bind asset groups with scanners/workflows and schedules.
  */
 
+import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
 import type { ScanRun } from './scan-workflow-types'
 
 // Scan types
@@ -143,6 +144,12 @@ export interface ScanConfig {
   description?: string
   asset_group_id?: string // Legacy single asset group
   asset_group_ids?: string[] // Multiple asset groups
+  /** A rule that chooses assets at every run, resolved as the scan's owner. */
+  asset_selection?: AssetSelectionDocument
+  /** Assets the rule matches now; only in the answer of a save. */
+  asset_selection_matched?: number
+  /** Since when every run found no asset for the rule. */
+  asset_selection_empty_since?: string
   targets?: string[] // Direct targets (individual assets or custom)
   /** How the run resolves `*.x` and CIDR targets (RFC-068). */
   target_options?: ScanTargetOptions
@@ -280,6 +287,8 @@ export interface CreateScanConfigRequest {
   description?: string
   asset_group_id?: string // Primary asset group (legacy, optional)
   asset_group_ids?: string[] // Multiple asset groups (NEW)
+  /** A rule that chooses assets at every run (needs assets:read). */
+  asset_selection?: AssetSelectionDocument
   targets?: string[] // Direct targets (domains, IPs, URLs)
   /** Inventory assets to scan, named by the API (at most 1000 with targets). */
   asset_ids?: string[]
@@ -350,6 +359,8 @@ export interface UpdateScanConfigRequest {
   asset_ids?: string[]
   /** Omitted = unchanged; given = the scan's asset groups ([] = none). */
   asset_group_ids?: string[]
+  /** Omitted: unchanged; null: removed. */
+  asset_selection?: AssetSelectionDocument | null
   /** Omitted = unchanged; `{}` resets every option to its default. */
   target_options?: ScanTargetOptions
   /** Omitted = unchanged. */

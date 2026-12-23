@@ -340,8 +340,9 @@ it. When the copy was added after the existing ones, the next full scan of the
 default branch computes the same key and the finding carries on with its
 triage. The lookup is one tenant-scoped read per batch on the
 `(tenant_id, fingerprint)` unique index, plus a probe of 16 further ordinals
-for each group that has a stored copy (at most 256). A lookup failure keeps
-the natural keys and is logged. A decision made on a pull request still holds
+for each group that has a stored copy (at most 256). A lookup failure
+stores nothing of the findings: the report runs again, and after the last
+attempt it has failed. A decision made on a pull request still holds
 on its next push: that copy is branch-only, so it is not live. A partial scan
 that is not marked incremental and reports the only copy cannot be told apart
 from a re-sighting; the CI runner marks its merge-base scans incremental. The

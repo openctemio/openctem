@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 
 	"github.com/lib/pq"
 
@@ -531,6 +532,15 @@ func (r *FindingActivityRepository) buildWhereClause(filter vulnerability.Findin
 			"(fa.activity_type NOT IN ('comment_added', 'comment_updated', 'comment_deleted') OR fa.changes->>'visibility' = 'client')")
 	}
 
+	if filter.Via != "" {
+		if filter.ClientView {
+			conditions = append(conditions, sqlFalse)
+		} else {
+			args = append(args, filter.Via)
+			conditions = append(conditions, vialabel.MatchSQL("fa.via_id", "$1", fmt.Sprintf("$%d", len(args))))
+		}
+	}
+
 	return strings.Join(conditions, " AND "), args
 }
 
@@ -591,6 +601,11 @@ func (r *FindingActivityRepository) buildTenantWhereClause(filter vulnerability.
 	if filter.Until != nil {
 		args = append(args, *filter.Until)
 		conditions = append(conditions, fmt.Sprintf("fa.created_at <= $%d", len(args)))
+	}
+
+	if filter.Via != "" {
+		args = append(args, filter.Via)
+		conditions = append(conditions, vialabel.MatchSQL("fa.via_id", "$1", fmt.Sprintf("$%d", len(args))))
 	}
 
 	return strings.Join(conditions, " AND "), args

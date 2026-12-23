@@ -97,3 +97,24 @@ func TestDurableJobBackoff(t *testing.T) {
 		}
 	}
 }
+
+type waitErr struct{}
+
+func (waitErr) Error() string { return "the connection waits for an answer" }
+func (waitErr) Waiting() bool { return true }
+
+// A job that waits for a connection is not given up, however long it takes.
+func TestDurableJobsController_WaitingIsNeverGivenUp(t *testing.T) {
+	j := claimed(durablejob.KindJiraStatusSync, durableJobMaxAttempts+20)
+	store := &fakeDurableStore{due: []durablejob.Claimed{j}, retried: map[shared.ID]time.Time{}, buried: map[shared.ID]string{}}
+	now := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+	c := NewDurableJobsController(store, map[durablejob.Kind]DurableJobHandler{
+		durablejob.KindJiraStatusSync: func(context.Context, durablejob.Claimed) error { return waitErr{} }}, 0, logger.NewNop())
+	c.now = func() time.Time { return now }
+	if _, err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.buried) != 0 || !store.retried[j.ID].Equal(now.Add(durableJobMaxBackoff)) {
+		t.Fatalf("buried %v, retried %v", store.buried, store.retried)
+	}
+}

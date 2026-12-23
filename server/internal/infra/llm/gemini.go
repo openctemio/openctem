@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -162,6 +163,9 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 		resp, lastErr = p.httpClient.Do(httpReq)
 		if lastErr != nil {
+			if lastErr = transportError(ctx, lastErr); !errors.Is(lastErr, ErrUnavailable) {
+				break // a second try would only add to what the provider has to do
+			}
 			continue
 		}
 
@@ -175,7 +179,7 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		// Check for server errors (5xx) - retry these
 		if resp.StatusCode >= 500 {
 			resp.Body.Close()
-			lastErr = fmt.Errorf("server error: %d", resp.StatusCode)
+			lastErr = serverError(resp.StatusCode)
 			continue
 		}
 

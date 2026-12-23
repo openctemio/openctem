@@ -130,7 +130,7 @@
     font-feature-settings:
       'cv11' 1,
       'ss01' 1;
-    @apply bg-background text-foreground min-h-svh w-full;
+    @apply bg-background text-foreground text-body min-h-svh w-full;
     overscroll-behavior: none;
   }
 
@@ -265,12 +265,18 @@
     cursor: pointer;
   }
 
-  /* Prevent focus zoom on mobile devices */
-  @media screen and (max-width: 767px) {
-    input,
-    select,
-    textarea {
-      font-size: 16px !important;
+  /* iOS Safari zooms into a field whose text is under 16px when it takes
+     focus. Only iOS does it (-webkit-touch-callout exists there alone), so
+     only iOS gets 16px: Android and a narrow desktop window keep the 14px of
+     the body, one size for a field, its label and the text beside it. A
+     button-like Select trigger never zooms and stays 14px. */
+  @supports (-webkit-touch-callout: none) {
+    @media screen and (max-width: 767px) {
+      input,
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
     }
   }
 }

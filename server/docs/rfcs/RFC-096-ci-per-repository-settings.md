@@ -27,7 +27,8 @@ built-in default
 
 `mode`, `fail_on_severity`, `new_findings_only`, `fail_on_kev`, `epss_threshold`, `fixable_only`, `modes`,
 `allow_repo_policy`, `baseline_on_first_run` (default on), `baseline_grace_days` (1–730, optional; the baseline
-findings' due date), and `baseline_secrets_block` (default on).
+findings' due date), `baseline_secrets_block` (default on), and `fail_on_outage` (default off,
+[ci-fail-on-outage.md](../specs/ci-fail-on-outage.md)).
 
 ## 3. Rules
 

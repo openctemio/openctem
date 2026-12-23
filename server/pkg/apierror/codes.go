@@ -31,6 +31,7 @@ var registry = map[Code]Spec{
 	CodeUnprocessableEntity:     {http.StatusUnprocessableEntity, "Some values are not valid."},
 	CodeInternalError:           {http.StatusInternalServerError, "Something failed on the server. Try again; if it keeps failing, contact support with the reference."},
 	CodeServiceUnavailable:      {http.StatusServiceUnavailable, "The service is not available right now. Try again in a minute."},
+	CodeViaLabelsUnavailable:    {http.StatusServiceUnavailable, "Could not load who made these changes, so they are not shown. Try again."},
 	CodeQueryTimeout:            {http.StatusServiceUnavailable, "This took too long to answer. Narrow the filter or search and try again."},
 	CodeValidationFailed:        {http.StatusUnprocessableEntity, "Some values are not valid."},
 	CodeRateLimitExceeded:       {http.StatusTooManyRequests, "Too many requests. Wait a moment and try again."},

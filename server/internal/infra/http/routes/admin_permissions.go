@@ -282,6 +282,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	// Identity provider sign-in test and set-up.
 	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          platformauthz.TenantsSSOWrite,
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": platformauthz.TenantsSSOWrite,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  platformauthz.TenantsSSOWrite,
 }
 
 // consolePermRouter registers console routes with their permission guard.

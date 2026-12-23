@@ -68,6 +68,26 @@ describe('Settings > AI, data masking', () => {
     fetchMock.mockReset()
   })
 
+  // API docs: specs/ai-masking-per-connection.md: "always masked" is said of the
+  // other models only, never next to a model that gets secret values.
+  it('says for which model the switches count while its own model gets real data', async () => {
+    const connection = {
+      id: 'own',
+      provider: 'openai_compatible',
+      base_url: 'https://llm.example.com/v1',
+      may_have_real_data: true,
+      real_data: true,
+      real_secrets: true,
+    }
+    route(fetchMock, { [`GET ${MASKING}`]: () => json(200, policy({ connection })) })
+    renderSection()
+    const others = await screen.findByRole('group', { name: 'Every other AI model' })
+    expect(within(others).getByText(/Always masked and never put back/)).toBeInTheDocument()
+    expect(within(others).getByText(/Restricted data/)).toBeInTheDocument()
+    expect(within(others).queryByRole('switch', { name: 'Secret values too' })).toBeNull()
+    expect(screen.getByText(/Your own model gets real data; every other/)).toBeInTheDocument()
+  })
+
   it('renders nothing until the API offers the masking policy (404)', async () => {
     route(fetchMock, {})
     const { container } = renderSection()
