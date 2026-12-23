@@ -469,6 +469,9 @@ func TestLineDecision_OldestKeyDoesNotMoveADecisionToOtherCode(t *testing.T) {
 	s.ingest(s.whole(evalLine(10, "eval(x)")))
 	s.decide()
 	other := evalLine(10, "eval(request.args)")
+	if _, err := s.db.Exec(`UPDATE findings SET fingerprint_version = 2 WHERE tenant_id = $1`, s.tn.tenant.String()); err != nil {
+		t.Fatal(err)
+	}
 	id, err := shared.IDFromString(s.text(`SELECT asset_id::text FROM findings WHERE tenant_id = $1`))
 	if err != nil {
 		t.Fatal(err)
