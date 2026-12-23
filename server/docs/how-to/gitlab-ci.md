@@ -132,6 +132,10 @@ cannot decide), `OPENCTEM_SCAN_ARGS` (extra `openctem-ci scan` flags, e.g.
 and `OPENCTEM_ON_UPLOAD_ERROR` (`fail` keeps a job failing when OpenCTEM cannot be
 reached; by default the job passes with a loud warning that its results were not
 uploaded, so set `fail` for a protected branch that must never pass unjudged).
+An administrator can decide the same for the organization, a business unit or one
+repository with **Fail the job when the platform cannot be reached** in the gate
+policy (off by default, only where the policy blocks merges). It counts from the
+job's sign-in on, and then wins over `warn` in the pipeline.
 Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.7.0/docs/gitlab.md).
 
 What the jobs do: run the scanners on the checkout, convert the output to CTIS

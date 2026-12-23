@@ -14,7 +14,7 @@ organization, a business unit or one repository.
 
 ## Requirements
 
-- **R1.** The gate policy has a setting **Fail the job when OpenCTEM cannot be
+- **R1.** The gate policy has a setting **Fail the job when the platform cannot be
   reached**. It is off by default, for new and for existing organizations. With
   it off, every job behaves as today.
 - **R2.** The setting works only where the policy blocks merges (mode
@@ -98,7 +98,7 @@ organization, a business unit or one repository.
 
 ## Interface
 
-- Console, gate policy, below the mode: **Fail the job when OpenCTEM cannot be
+- Console, gate policy, below the mode: **Fail the job when the platform cannot be
   reached**. Help text: "An outage of OpenCTEM then stops merges. Off: the job
   passes with a warning.", with a link to the docs, which explain the job that
   cannot sign in. Shown only when the mode blocks merges.
