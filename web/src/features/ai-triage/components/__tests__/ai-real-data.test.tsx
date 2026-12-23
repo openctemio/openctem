@@ -75,4 +75,43 @@ describe('AIRealData', () => {
     show({ real_data: true }, false)
     for (const s of screen.getAllByRole('switch')) expect(s).toBeDisabled()
   })
+
+  // API docs: specs/ai-internal-platform-model.md
+  const platform: Partial<AIMaskingConnection> = {
+    id: 'platform',
+    provider: undefined,
+    base_url: undefined,
+    run_by: 'Example IT',
+    mark: 'mark-1',
+  }
+
+  it("names who runs the platform's internal model, not an address", async () => {
+    show(platform)
+    await userEvent.click(screen.getByRole('switch', { name: 'Send real data to this model' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent("go to the platform's model, run by Example IT")
+    expect(dialog).not.toHaveTextContent(/under our control/)
+    const send = within(dialog).getByRole('button', { name: 'Send' })
+    expect(send).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Example IT/ }))
+    await userEvent.click(send)
+    await waitFor(() =>
+      expect(allow).toHaveBeenCalledExactlyOnceWith(
+        'data',
+        expect.objectContaining({ mark: 'mark-1' })
+      )
+    )
+  })
+
+  it('says when real data ended because the platform changed its model', () => {
+    show({
+      ...platform,
+      may_have_real_data: false,
+      run_by: undefined,
+      mark: undefined,
+      ended_at: '2026-12-20T09:00:00Z',
+    })
+    expect(screen.getByText(/Real data is off: the platform's model changed/)).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
 })
