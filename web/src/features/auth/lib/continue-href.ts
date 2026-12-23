@@ -8,6 +8,7 @@ import { twoFactorSetupHref, welcomeNoticeHref } from '@/lib/auth/refresh-failur
 import { ACCOUNT_ONLY_PAGES, CONTINUE_PATH, ACCOUNT_HOME_PATH } from '@/lib/middleware/config'
 import { validateRedirectUrl } from '@/lib/redirect'
 
+import { isInvitationReturnTo } from './self-register'
 import type { Landing } from './sign-in-landing'
 
 /** The route that decides the landing for the session in the cookies. */
@@ -39,7 +40,8 @@ export function landingHref(landing: Landing, rawNext: string | null | undefined
     case 'organization':
       return next
     case 'choose':
-      return '/select-tenant'
+      // An invitation needs no organization: accepting it opens the new one.
+      return isInvitationReturnTo(next) ? next : '/select-tenant'
     case 'two_factor':
       return twoFactorSetupHref(next, landing.tenantId)
     case 'account':

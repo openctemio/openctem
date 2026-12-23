@@ -1188,6 +1188,33 @@ describe('CIGateSettings (Gate tab)', () => {
     )
   }, 15_000)
 
+  it('offers failing on an outage only where the policy blocks, off by default', async () => {
+    gatePolicies = [{ id: 'gp1', scope_type: 'tenant', mode: 'enforce', fail_on_severity: 'high' }]
+    mockSavePolicy.mockResolvedValue(undefined)
+    render(<CIGateSettings />)
+    await userEvent.click(screen.getByRole('button', { name: /^edit/i }))
+    const dialog = await screen.findByRole('dialog')
+    const name = 'Fail the job when the platform cannot be reached'
+    const toggle = document.getElementById('gp-fail-on-outage')!
+    expect(toggle).not.toBeChecked()
+    expect(within(dialog).getByText(/stops merges instead of only warning\./)).toBeInTheDocument()
+    await userEvent.click(toggle)
+    await userEvent.click(within(dialog).getByRole('button', { name: /^save/i }))
+    expect(mockSavePolicy).toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ fail_on_outage: true }) })
+    )
+    // It can be locked like the other fields.
+    expect(within(dialog).getAllByText(name).length).toBeGreaterThan(1)
+  }, 15_000)
+
+  it('does not offer it when the policy only warns', async () => {
+    defaultMode = 'warn'
+    render(<CIGateSettings />)
+    await userEvent.click(screen.getByRole('button', { name: /set policy/i }))
+    await screen.findByRole('dialog')
+    expect(document.getElementById('gp-fail-on-outage')).toBeNull()
+  })
+
   it('says when the built-in policy only warns, and starts a new organization policy from it', async () => {
     defaultMode = 'warn'
     mockSavePolicy.mockResolvedValue(undefined)

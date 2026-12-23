@@ -27,6 +27,11 @@
 #      text-2xl ...). Use the type roles: text-cap, text-cap-m, text-code,
 #      text-dense, text-body, text-card-title, text-section, text-dialog, text-page,
 #      text-figure. The list only grows, one directory per migrated page.
+#   6. A raw text size above body (text-base, text-lg, text-xl, text-2xl ...)
+#      anywhere outside components/ui: the browser-size 16px jumps out next to
+#      14px body text. Use the role: text-section / text-card-title for a
+#      title, text-dialog, text-page, text-figure for a figure. The rendered
+#      check is oversizeText in e2e/helpers/text-size.ts.
 #
 # Literal screen text is guarded separately, file by file, by
 # src/lib/__tests__/literal-ui-text-ratchet.test.ts.
@@ -93,6 +98,11 @@ hits="$(printf '%s\n' "$added" | grep -Ev '^(console/)?src/components/ui/' \
   | grep -E "${KIT_CONTROL}[^>]*className=[^>]*(^|[\"'\` {:])(h|size|min-h)-([0-9]|\[|control)" || true)"
 [[ -n "$hits" ]] && report "A height on a kit control:" "$hits" \
   "The kit sets the control height (\"Sizes\" in web/docs/ui-style-contract.md). Remove the h-*/size-* from the call site; a real exception says why with design-ok."
+
+hits="$(printf '%s\n' "$added" | grep -Ev '^(console/)?src/components/ui/' \
+  | grep -E "(^|[\"'\` {:])(max-[a-z]+:|[a-z]+:)?text-(base|lg|[2-9]?xl)\b" || true)"
+[[ -n "$hits" ]] && report "A raw text size above body:" "$hits" \
+  "Use the type role: text-card-title 14 600 or text-section 16 for a title, text-dialog 20, text-page 24, text-figure 24 for a figure. Raw text-base/lg/xl is browser-sized and jumps out; a real exception says why with design-ok."
 
 migrated="$here/type-migrated.txt"
 if [[ -f "$migrated" ]]; then

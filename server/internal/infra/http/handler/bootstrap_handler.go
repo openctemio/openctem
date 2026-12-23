@@ -167,6 +167,9 @@ type BootstrapResponse struct {
 	// returns it (mode, provider, model, availability; never a secret). Only
 	// with findings:read and ai_triage:read and the ai_triage module on.
 	AIConfig any `json:"ai_config,omitempty"`
+	// Assistant is the body of GET /assistant/status: whether the shell shows
+	// the assistant. Only for a person's own session.
+	Assistant *AssistantStatusResponse `json:"assistant,omitempty"`
 	// SLA is the windows that govern the organization's assets, so no page asks
 	// for them per asset. Only with assets:read.
 	SLA *BootstrapSLA `json:"sla,omitempty"`
@@ -234,6 +237,9 @@ type BootstrapSession struct {
 	// AIConfig is the body of GET /findings/ai-triage/config for the tenant
 	// (AITriageService.GetAIConfig); nil when AI triage is not wired.
 	AIConfig func(ctx context.Context, tenantID shared.ID) (any, error)
+	// Assistant is the assistant's status for the tenant; nil when the
+	// assistant is not wired.
+	Assistant func(ctx context.Context, tenantID string) (AssistantStatusResponse, error)
 	// SLA is SLAHandler.BootstrapPart; nil when SLA is not wired.
 	SLA func(ctx context.Context, tenantID shared.ID) (*BootstrapSLA, error)
 }
@@ -658,6 +664,19 @@ func (h *BootstrapHandler) addSession(r *http.Request, resp *BootstrapResponse, 
 			}
 			mu.Lock()
 			resp.AIConfig = cfg
+			mu.Unlock()
+		})
+	}
+	// The same gate as GET /assistant/status: the person's own session.
+	if h.session.Assistant != nil && sessionCaller(ctx) {
+		run(func() {
+			st, err := h.session.Assistant(ctx, tenantID.String())
+			if err != nil {
+				h.logger.Warn("bootstrap: assistant status unavailable", "error", logger.SanitizeError(err))
+				return
+			}
+			mu.Lock()
+			resp.Assistant = &st
 			mu.Unlock()
 		})
 	}

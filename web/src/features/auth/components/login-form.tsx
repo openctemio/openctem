@@ -173,6 +173,12 @@ export function LoginForm({
   // Validate redirectTo to prevent open redirect attacks
   const safeRedirectTo = validateRedirectUrl(redirectTo, '/')
 
+  // Sent here by an invitation: say for which address it is. The address is
+  // the one in the page's link, never an answer of the server, and the text
+  // stays the same whatever a sign-in attempt answers.
+  const viaInvitation = isInvitationReturnTo(safeRedirectTo)
+  const invitedEmail = viaInvitation ? prefillEmail(defaultEmail) : ''
+
   // Fetch which social providers the backend actually has configured, so we
   // only render buttons that will work (no 404 dead-affordances). While it
   // loads, the block keeps its place (SocialProviderButtons).
@@ -301,8 +307,9 @@ export function LoginForm({
         }
       }
 
-      // Case 1: Multiple tenants - redirect to tenant selection
-      if (result.requiresTenantSelection) {
+      // Case 1: Multiple tenants - redirect to tenant selection, except on the
+      // way back to an invitation: accepting it opens the new organization.
+      if (result.requiresTenantSelection && !viaInvitation) {
         toast.success(t('auth.login.selectTeam', 'Please select a team to continue'))
         router.push('/select-tenant')
         return
@@ -311,7 +318,7 @@ export function LoginForm({
       // Case 2: No tenants - check if user has a specific destination (e.g., invitation)
       if (result.tenants && result.tenants.length === 0) {
         // If returnTo is an invitation page, go there first (user can accept and get a tenant)
-        if (isInvitationReturnTo(safeRedirectTo)) {
+        if (viaInvitation) {
           hardNavigate(safeRedirectTo, t('auth.login.success', 'Signed in'))
           return
         }
@@ -405,9 +412,12 @@ export function LoginForm({
     startAttempt()
     setLoadingSSOProvider('saml')
     // A backend address (not a Next.js page): a full-page visit is required.
+    const query = [reauth && 'reauth=1', viaInvitation && 'return=invitation']
+      .filter(Boolean)
+      .join('&')
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(
-      `/api/v1/auth/saml/${encodeURIComponent(connection)}/login${reauth ? '?reauth=1' : ''}`
+      `/api/v1/auth/saml/${encodeURIComponent(connection)}/login${query && `?${query}`}`
     )
   }
 
@@ -498,6 +508,19 @@ export function LoginForm({
           >
             <p>{errorMessage}</p>
             <p>{t('auth.useOrgSso.hint')}</p>
+          </EntryBanner>
+        )}
+
+        {invitedEmail && (
+          <EntryBanner
+            tone="info"
+            data-testid="login-invitation"
+            title={t('auth.login.invitationTitle', undefined, { email: invitedEmail })}
+          >
+            <p>{t('auth.login.invitationBody')}</p>
+            {/* The API answers a registration for an existing account like a new
+                one, so this is said after every registration. */}
+            {searchParams.get('registered') === '1' && <p>{t('auth.login.registeredHint')}</p>}
           </EntryBanner>
         )}
 

@@ -229,7 +229,7 @@ export function RoleDetailSheet({
         mutateMembers()
       } catch (error) {
         toast.error(
-          t('org.roleDetail.removeFailed', 'Failed to remove member: {error}', {
+          t('org.roleDetail.removeFailed', 'Could not remove member: {error}', {
             error:
               error instanceof Error
                 ? error.message

@@ -119,8 +119,9 @@ sequenceDiagram
   S->>S: loadAISettings: EffectiveMode not disabled, ownProviderBlocked,<br/>platformReady, requireTriageOn (use case not off)
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
   S->>DB: HasPendingOrProcessing (409 when true), Create pending row
-  S->>Q: EnqueueAITriage (MaxRetry 3, Timeout 4 min)
+  S->>Q: EnqueueAITriage (3 retries, Timeout 6 min)
   S-->>H: 202 job id, WebSocket triage_pending, activity, audit
+  W->>W: llm.Reserve: a place at the model, else back to the queue as it is
   W->>DB: AcquireTriageSlot: row FOR UPDATE, pending to processing, token limit
   W->>W: settings and use case again, ceiling, GetByID, checkEgress,<br/>refuseUnrequested, CreateProviderForTenant
   W->>W: buildTriagePromptSafe: fields under the ceiling, nonce fence,<br/>masked under the organization's policy (aimask)
@@ -214,7 +215,7 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 `provider_timeout`, `provider_unavailable`, `content_blocked`,
 `input_too_large`, `invalid_response`, `empty_response`, `budget_exhausted`,
 `budget_unavailable`, `token_limit_exceeded`, `enqueue_failed`,
-`stuck_timeout`, `finding_not_available`, `answer_cut`,
+`stuck_timeout`, `waited_too_long`, `finding_not_available`, `answer_cut`,
 `model_not_available`, `platform_model_not_available`.
 
 An answer that stopped at the token limit (`answer_cut`) or that the provider
@@ -227,20 +228,65 @@ in Settings > AI (`model_not_available`), or the platform administrator
 (`platform_model_not_available`). The setting itself is never changed. The
 connection test in Settings > AI answers `model_not_available` as well.
 
+## Capacity
+
+A model answers a limited number of questions at the same time. One that gets
+more answers all of them later, or none in time. So every model connection has a
+number of **places**, and a call needs one (`internal/infra/llm/places.go`):
+
+- The number is set per connection: "Requests at the same time" in Settings > AI
+  for an organization's own provider, in the console for the platform's
+  (`AI_PLATFORM_MAX_PARALLEL` when the environment sets the provider). 1 to 100.
+  Left empty it is 5 for a cloud provider and 2 for an OpenAI-compatible server.
+- It holds over all API replicas and for everything that uses the connection:
+  triage, the assistant, the AI agents, the connection test excepted. The
+  platform's connection is one, whatever organization asks.
+- With three places or more, work nobody watches (triage, scheduled agent runs)
+  leaves one free, so a person who asks something gets an answer while a long
+  list is worked through. With one or two, triage uses them all, and a person who
+  waits gets the next one that becomes free, before any triage. A person's call
+  waits up to 10 seconds, then the AI is busy (`provider_busy`). Of a request
+  with a deadline (`SERVER_REQUEST_TIMEOUT`, 30 seconds) it waits at most a third,
+  so the answer still has time.
+- Places are leases in Redis (`ai:places:<connection>`): 30 seconds, renewed
+  every 10 while the call runs. A process that dies gives its place back by
+  itself. Losing them in a Redis restart costs a moment with a few calls too
+  many, never a request: the waiting work is in the job queue and its rows in
+  Postgres. When Redis cannot be read, no call goes out.
+- A provider that is away or overloaded (no connection, 429, 502, 503, 504, 529)
+  is left alone: 5 seconds at first, twice as long each time, 5 minutes at most.
+  Then one call tries; its answer opens the connection again for all.
+
+A triage run asks for its place before anything else. Without one it goes back to
+the queue as it is: the row stays `pending`, nothing is read or built, no worker
+is held and no attempt is used up. AI triage has a worker pool of its own, so
+nothing else in the job queue waits behind it.
+
+One call gets `AI_TIMEOUT_SECONDS` (60), and at least 120 seconds on an
+OpenAI-compatible server.
+
 ## Retries
 
-The queue runs up to four attempts (three retries, four minutes each, longer
-than one provider call with its own retries).
+The queue runs up to four attempts (three retries, six minutes each, longer
+than one provider call with its own second try). An attempt that only waited is
+none of them.
 
-- A transient failure (`provider_rate_limited`, `provider_timeout`,
-  `provider_unavailable`, `budget_unavailable`, `internal_error` before the
-  call) puts the row back to `pending` and the queue retries it.
+- No answer in time (`provider_timeout`): one more try, later. A model that was
+  too slow is not helped by the same question again at once.
+- The provider is away or overloaded: the run waits, see Capacity.
+- Another transient failure (`provider_unavailable`, `budget_unavailable`,
+  `internal_error` before the call) puts the row back to `pending` and the queue
+  retries it.
+- A row that cannot be read or taken is tried five more times, about 10 minutes.
+  Then the row ends with `internal_error`, and the job with it. A job that cannot
+  be read ends at once.
 - The last attempt, or any other failure, marks the row `failed` and the
   queue does not retry it.
 - A save failure after a successful call is final: the tokens are spent, and
   a retry would pay for the same analysis again.
-- The recovery job (`AI_TRIAGE_RECOVERY_*`) fails rows left in pending or
-  processing past the stuck duration with `stuck_timeout`.
+- The recovery job (`AI_TRIAGE_RECOVERY_*`) fails runs that started and did not
+  end within the stuck duration with `stuck_timeout`. A run that waits is not
+  stuck; after 24 hours it ends with `waited_too_long`.
 
 ## What the verdict changes
 
@@ -308,7 +354,7 @@ it).
   updated_by}`; the key is never returned. Needs owner or administrator and
   `settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
-  omit to keep, `""` to remove). Needs owner or administrator,
+  omit to keep, `""` to remove; `max_parallel` 0 for the default). Needs owner or administrator,
   `settings:write` and re-verification when the organization requires it; audited as critical
   `ai_settings.updated` with before and after of everything except the key.
 - `GET/PUT .../auto-triage` is the automatic triage policy: `{enabled,
@@ -371,7 +417,8 @@ carries them over.
   worker); the data-scope guard on `/findings/{id}`; nonce-fenced prompt and
   output validation; no automatic effect
   of a verdict; the AI data-egress policy at request time and in the worker;
-  monthly budgets and per-organization fair share;
+  monthly budgets and per-organization fair share; places per connection, so one
+  organization or a burst cannot overrun a model, and a hold while it is away;
   data scope and pentest membership on the routes; tenant-scoped queries
   everywhere; every provider call through the SSRF-safe client, an
   organization's base URL public-only; encrypted,

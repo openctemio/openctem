@@ -43,7 +43,7 @@ export default function TeamsPage() {
             )
           : t(
               'org.teamsPage.rulesDesc',
-              'Rules route new findings to teams automatically, evaluated in priority order (lower number first).'
+              'Rules route new findings to teams automatically, checked in priority order (higher number first).'
             )
       }
       readOnly={

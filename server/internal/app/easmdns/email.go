@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openctemio/contract/dnsposture"
+
 	"github.com/openctemio/openctem/server/pkg/dnsprobe"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -322,14 +324,14 @@ func (p *EmailPosture) checkDMARC(record string) {
 // domain-type assets that are registrable domains (subdomains inherit the
 // organization's DMARC policy).
 func (s *Service) MonitorEmail(ctx context.Context, tenantID shared.ID) (RunResult, error) {
-	return s.run(ctx, tenantID, KindEmail, s.checkEmailTarget)
+	return s.run(ctx, tenantID, KindEmail, dnsposture.SetEmail, s.checkEmailTarget)
 }
 
-func (s *Service) checkEmailTarget(ctx context.Context, tenantID shared.ID, t Target) (string, []*exposuredom.ExposureEvent, []string, error) {
+func (s *Service) checkEmailTarget(ctx context.Context, q Querier, tenantID shared.ID, t Target) (string, []*exposuredom.ExposureEvent, []string, error) {
 	if registrableDomain(t.Name) != t.Name {
 		return "skipped_not_registrable", nil, nil, nil
 	}
-	p, err := checkEmail(ctx, s.dns, t.Name)
+	p, err := checkEmail(ctx, q, t.Name)
 	if err != nil {
 		return OutcomeUnknown, nil, nil, err
 	}

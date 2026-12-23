@@ -45,6 +45,8 @@ const (
 	RunErrRefused = "model_refused"
 	// RunErrAnswerCut: the answer stopped at the token limit; nothing is applied.
 	RunErrAnswerCut = "answer_cut"
+	// RunErrBusy: no place at the model came free, or it was away.
+	RunErrBusy = "provider_busy"
 	// The provider does not have the model: the organization's or the platform's.
 	RunErrModel         = "model_not_available"
 	RunErrPlatformModel = "platform_model_not_available"
@@ -81,7 +83,7 @@ type FindingCommands interface {
 // BundleInputs assembles a bundle input under the organization's masking
 // policy (tenantai.MaskingService).
 type BundleInputs interface {
-	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, runKey []byte) (aibundle.Input, error)
+	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
 }
 
 // BundleBuilder builds the masked context bundle (aibundle.Builder); it runs
@@ -165,7 +167,7 @@ func NewBuiltinExecutor(findings FindingReader, commands FindingCommands, settin
 		cfg.Temperature = 0.1
 	}
 	if cfg.Timeout <= 0 {
-		cfg.Timeout = 90 * time.Second
+		cfg.Timeout = 150 * time.Second // an own server gets 120 seconds
 	}
 	return &BuiltinExecutor{findings: findings, commands: commands, settings: settings, llm: llmFactory, inputs: inputs,
 		bundles: bundles, maps: maps, sanitizer: aiprompt.NewSanitizer(), cfg: cfg,
@@ -367,7 +369,14 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		return nil, refused(RunErrNotConfigured)
 	}
 	run.Provider, run.Model = provider.Name(), provider.Model()
-	callCtx, cancel := context.WithTimeout(ctx, e.cfg.Timeout)
+	// A run nobody asked for leaves the last free place at the model to people,
+	// and can wait for one longer.
+	callCtx, wait := ctx, time.Duration(0)
+	if run.Trigger != aidom.TriggerOnDemand {
+		wait = scheduledPlaceWait
+		callCtx = llm.Background(ctx, wait)
+	}
+	callCtx, cancel := context.WithTimeout(callCtx, e.cfg.Timeout+wait)
 	defer cancel()
 	resp, err := provider.Complete(callCtx, llm.CompletionRequest{
 		SystemPrompt: tpl.Text, UserPrompt: bundle.Text, MaxTokens: e.cfg.MaxTokens,
@@ -380,7 +389,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, findQuote: bundle.FindQuote}
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote}
 	actions, cited, err := e.apply(ctx, p, run, finding, kind, in, prep.uc)
 	if err != nil {
 		return actions, err
@@ -391,6 +400,9 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	e.finish(ctx, run, aidom.RunCompleted, nil)
 	return actions, nil
 }
+
+// scheduledPlaceWait is how long an AI agent's own run waits for a place.
+const scheduledPlaceWait = 2 * time.Minute
 
 // spend records what a call cost, whether or not its answer can be used.
 func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.CompletionResponse) {
@@ -409,7 +421,10 @@ func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.C
 // noAnswer is why a call gave nothing to act on, "" when it did. SECURITY: an
 // answer cut at the token limit is none, also when what is there reads as whole.
 func noAnswer(resp *llm.CompletionResponse, err error, mode tenant.AIMode) string {
+	var wait *llm.WaitError
 	switch {
+	case errors.As(err, &wait):
+		return RunErrBusy
 	case errors.Is(err, llm.ErrModelNotAvailable) && mode == tenant.AIModeBYOK:
 		return RunErrModel
 	case errors.Is(err, llm.ErrModelNotAvailable):
@@ -471,7 +486,14 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, key)
+	// Masking is the setting of the connection the bundle goes to: the one of
+	// the settings read above, which the provider is built from, or the AI
+	// workers.
+	conn := settings.Connection()
+	if executor != aidom.ExecutorBuiltin {
+		conn = tenant.AIWorkerConnection()
+	}
+	in, err := e.inputs.BundleInput(ctx, run.TenantID, finding, ceiling, conn, key)
 	if err != nil {
 		return nil, err
 	}
@@ -503,8 +525,8 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 	for _, f := range bundle.FieldsWithheld {
 		run.FieldsWithheld = append(run.FieldsWithheld, string(f))
 	}
-	// The mapping stays on the platform; result handling reads it back
-	// through the store, the same path a worker's result takes.
+	// The mapping stays on the platform: a worker's result is read back
+	// through the store.
 	if err := e.maps.Save(ctx, run.TenantID, run.ID, key, bundle.Masker.Snapshot()); err != nil {
 		return nil, err
 	}
@@ -567,6 +589,10 @@ type applyInput struct {
 	knowledgeRefs []string
 	ret           *retrieval
 	seenVersion   *int64
+	// unmasker is the live masker's, for a run in this process: it also
+	// removes secret values the model was given, which the stored mapping
+	// never holds (nil: read the stored mapping; a worker gets no secrets).
+	unmasker *aimask.Unmasker
 	// findQuote looks for a quote in the field it names, as the model saw it
 	// (nil: the bundle is not known here, as for a worker's result).
 	findQuote func(ref, quote string) (string, bool)
@@ -603,11 +629,14 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if err != nil {
 		return nil, nil, failed(RunErrInvalidOutput)
 	}
-	_, snap, err := e.maps.Load(ctx, run.TenantID, run.ID)
-	if err != nil {
-		return nil, nil, err
+	unm := in.unmasker
+	if unm == nil {
+		_, snap, err := e.maps.Load(ctx, run.TenantID, run.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		unm = aimask.NewUnmasker(snap)
 	}
-	unm := aimask.NewUnmasker(snap)
 	known := make(map[string]bool, len(run.FieldsSent))
 	for _, f := range run.FieldsSent {
 		known["bundle:"+f] = true

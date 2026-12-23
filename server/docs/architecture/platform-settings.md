@@ -55,9 +55,11 @@ other stored secrets.
   message through the stored server. Clients must not retry a `429` automatically.
 - A failed test e-mail returns `EMAIL_TEST_FAILED` with `details.reason` from a
   fixed set (`email.ClassifySendError`: unknown_authority, hostname_mismatch,
-  certificate_invalid, tls_failed, auth_failed, auth_required, sender_rejected,
+  certificate_invalid, tls_failed, auth_failed, auth_required, auth_needs_tls,
+  auth_not_offered, auth_method_unsupported, sender_rejected,
   relay_denied, host_rejected, connect_failed, timeout, not_configured,
-  no_address, unknown), never server text; the console maps each to a fix.
+  no_address, unknown), never server text; `details.methods` lists the sign-in
+  methods the server offers, from a fixed list of names; the console maps each to a fix.
 - Headless installs: `bootstrap-admin` stores `BOOTSTRAP_SMTP_*` (including
   `BOOTSTRAP_SMTP_CA_FILE`) when nothing is stored. The former `SMTP_*` server
   variables are refused at startup.

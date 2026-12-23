@@ -46,6 +46,7 @@ export const CONFIG_ITEM_LABELS: Record<string, string> = {
   'alerts.webhook': 'Alert webhook',
   'ai.platform': 'Platform AI provider',
   'credentials.leaked_secret_storage': 'Leaked secret storage',
+  'security.second_approval': 'Second approval of private networks and platform roles',
   APP_URL: 'Public address',
   ADMIN_PUBLIC_URL: 'Console address',
   MANAGED_SERVICE: 'Managed service defaults',

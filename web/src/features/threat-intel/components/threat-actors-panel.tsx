@@ -67,6 +67,7 @@ import {
 } from '@/components/ui/select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { errorReason } from '@/lib/api/error-message'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
   useThreatActors,
@@ -274,7 +275,7 @@ export function ThreatActorsPanel() {
           <AlertCircle />
           <AlertTitle>{t('threatIntel.actors.loadFailed')}</AlertTitle>
           <AlertDescription>
-            <p>{getErrorMessage(error, t('threatIntel.actors.tryAgain'))}</p>
+            {errorReason(error, t) ? <p>{errorReason(error, t)}</p> : null}
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
               <RefreshCw className="h-4 w-4" />
               {t('threatIntel.actors.retry')}

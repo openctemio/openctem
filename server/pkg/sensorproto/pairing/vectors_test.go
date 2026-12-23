@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"net/http"
 	"os"
@@ -74,6 +75,43 @@ type vectors struct {
 	Codes       []codeVector `json:"codes"`
 	Normalize   []normVector `json:"normalize"`
 	Signatures  []sigVector  `json:"signatures"`
+	Joins       []joinVector `json:"joins"`
+}
+
+// joinVector is a join value and what it says, or how it is refused
+// ("damaged", "newer").
+type joinVector struct {
+	Value          string   `json:"value"`
+	Error          string   `json:"error,omitempty"`
+	Organization   string   `json:"organization,omitempty"`
+	PlatformKey    string   `json:"platform_key,omitempty"`
+	JobSigningRoot string   `json:"job_signing_root,omitempty"`
+	CASHA256       []string `json:"ca_sha256,omitempty"`
+	Ignored        int      `json:"ignored,omitempty"`
+}
+
+func joinVectors(t *testing.T) []joinVector {
+	t.Helper()
+	all, err := full().Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []joinVector
+	for _, v := range []string{all, joinValue("acme-2", 1, field(1, 9)...), joinValue("acme", 1, append(field(1, 1), field(100, 7)...)...),
+		joinValue("acme", 1, append(field(1, 1), field(128, 7)...)...), joinValue("acme", 2, field(1, 1)...),
+		joinValue("acme", 1, field(2, 2)...), "other" + all[len("acme"):], all[:len(all)-6]} {
+		j, err := pairing.ParseJoin(v)
+		switch {
+		case errors.Is(err, pairing.ErrJoinNewer):
+			out = append(out, joinVector{Value: v, Error: "newer"})
+		case err != nil:
+			out = append(out, joinVector{Value: v, Error: "damaged"})
+		default:
+			out = append(out, joinVector{Value: v, Organization: j.Organization, PlatformKey: j.PlatformKey,
+				JobSigningRoot: j.JobSigningRoot, CASHA256: j.CASHA256, Ignored: j.Ignored})
+		}
+	}
+	return out
 }
 
 func seed(b byte) []byte { return bytes.Repeat([]byte{b}, ed25519.SeedSize) }
@@ -120,6 +158,7 @@ func build(t *testing.T) vectors {
 		}
 		v.Normalize = append(v.Normalize, normVector{Typed: typed, Code: code})
 	}
+	v.Joins = joinVectors(t)
 	key := ed25519.NewKeyFromSeed(seed(1))
 	for _, c := range []struct{ method, url, body string }{
 		{"POST", "https://platform.example/api/v2/sensor/heartbeat", `{"status":"ok"}`},

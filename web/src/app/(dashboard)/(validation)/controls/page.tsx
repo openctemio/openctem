@@ -178,7 +178,7 @@ export default function CompensatingControlsPage() {
       resetForm()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('validation.controls.createFailed', 'Failed to create control'))
+        getErrorMessage(error, t('validation.controls.createFailed', 'Could not create control'))
       )
     } finally {
       setIsCreating(false)
@@ -207,7 +207,7 @@ export default function CompensatingControlsPage() {
       toast.error(
         getErrorMessage(
           error,
-          t('validation.controls.recordFailed', 'Failed to record test result')
+          t('validation.controls.recordFailed', 'Could not record test result')
         )
       )
     }
@@ -222,7 +222,7 @@ export default function CompensatingControlsPage() {
       setDeleteControl(null)
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('validation.controls.deleteFailed', 'Failed to delete control'))
+        getErrorMessage(error, t('validation.controls.deleteFailed', 'Could not delete control'))
       )
     }
   }

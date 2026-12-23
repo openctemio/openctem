@@ -57,7 +57,7 @@ function FleetBar({ summary }: { summary: FleetSummary }) {
     {
       key: 'offline',
       label: t('sensors.health.bar.offline'),
-      n: s.offline + s.never_connected,
+      n: s.offline + s.never_connected + s.refused,
       className: 'bg-destructive',
     },
     { key: 'idle', label: t('sensors.health.bar.idle'), n: s.idle, className: 'bg-info' },

@@ -364,7 +364,7 @@ export function ScopeEntryDialog({
     if (!text) return
     applyName(name.trim() ? `${name.trim()}\n${text}` : text)
   }
-  const impact = useScopeEntryImpact(type, pattern, open && !multi && !!pattern)
+  const impact = useScopeEntryImpact(type, pattern, open && !multi && !!one)
 
   const validate = (): string | null => {
     if (multi) {

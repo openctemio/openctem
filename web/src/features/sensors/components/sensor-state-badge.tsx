@@ -35,6 +35,7 @@ export function sensorStateDetail(
   switch (state) {
     case 'online':
     case 'degraded':
+    case 'refused':
       return seen ? tr('sensors.state.detail.heartbeat', 'heartbeat {ago}', { ago: seen }) : null
     case 'late':
     case 'stale':

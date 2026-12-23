@@ -151,12 +151,12 @@ func TestBuildExposureChains_IgnoresNonAttackEdgesAndUnreachable(t *testing.T) {
 	if len(res.Chains) != 0 {
 		t.Fatalf("expected 0 chains (no attack-path edge, target unreachable), got %d", len(res.Chains))
 	}
-	if !res.Summary.HasRelationshipData {
-		t.Error("HasRelationshipData should be true when edges exist")
+	if res.Summary.HasRelationshipData {
+		t.Error("HasRelationshipData should be false: no path can follow a protection link")
 	}
 }
 
-// No finding-risk data → no targets → empty chains, but entry points still counted.
+// No finding-risk data → no targets → empty chains, and no entry point: nothing starts there.
 func TestBuildExposureChains_NoTargets(t *testing.T) {
 	nodes := []asset.AssetNode{
 		node("web", "public", "medium", false),
@@ -169,8 +169,8 @@ func TestBuildExposureChains_NoTargets(t *testing.T) {
 	if len(res.Chains) != 0 {
 		t.Fatalf("expected 0 chains with no KEV/critical data, got %d", len(res.Chains))
 	}
-	if res.Summary.EntryPoints != 1 {
-		t.Errorf("expected 1 entry point counted, got %d", res.Summary.EntryPoints)
+	if res.Summary.EntryPoints != 0 {
+		t.Errorf("expected no entry point counted, got %d", res.Summary.EntryPoints)
 	}
 }
 

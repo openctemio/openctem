@@ -104,7 +104,7 @@ function CreateAccountDialog({
       toast.error(
         getErrorMessage(
           error,
-          t('settings.serviceAccounts.createFailed', 'Failed to create the service account')
+          t('settings.serviceAccounts.createFailed', 'Could not create the service account')
         )
       )
     }
@@ -202,7 +202,7 @@ function AccountKeysSheet({
       setPendingDelete(null)
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('settings.apiKeys.deleteFailed', 'Failed to delete the key'))
+        getErrorMessage(error, t('settings.apiKeys.deleteFailed', 'Could not delete the key'))
       )
     }
   }
@@ -373,7 +373,7 @@ export default function ServiceAccountsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('settings.serviceAccounts.deleteFailed', 'Failed to delete the service account')
+          t('settings.serviceAccounts.deleteFailed', 'Could not delete the service account')
         )
       )
     }

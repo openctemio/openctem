@@ -86,7 +86,7 @@ export function ReportSchedulesSection() {
         toast.error(
           err instanceof Error
             ? err.message
-            : t('reports.schedules.updateFailed', 'Failed to update schedule')
+            : t('reports.schedules.updateFailed', 'Could not update schedule')
         )
       } finally {
         setPendingToggle(null)
@@ -106,7 +106,7 @@ export function ReportSchedulesSection() {
         toast.error(
           err instanceof Error
             ? err.message
-            : t('reports.schedules.deleteFailed', 'Failed to delete schedule')
+            : t('reports.schedules.deleteFailed', 'Could not delete schedule')
         )
       } finally {
         setDeletingId(null)
@@ -273,7 +273,7 @@ export function ReportSchedulesSection() {
       ) : error ? (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>{t('reports.schedules.loadFailed', 'Failed to load schedules')}</AlertTitle>
+          <AlertTitle>{t('reports.schedules.loadFailed', 'Could not load schedules')}</AlertTitle>
           <AlertDescription>
             {error instanceof Error
               ? error.message

@@ -78,6 +78,7 @@ type stubProfiles struct {
 	status   *ProfileStatus
 	gotInt   shared.ID
 	projects []string
+	projErr  error
 	inbound  *ticketmap.StatusMap
 	inErr    error
 
@@ -112,7 +113,7 @@ func (p *stubProfiles) InboundStatusMap(_ context.Context, _, _ shared.ID, kind 
 }
 
 func (p *stubProfiles) ProjectKeys(context.Context, shared.ID, shared.ID) ([]string, error) {
-	return p.projects, nil
+	return p.projects, p.projErr
 }
 
 func (p *stubProfiles) FindingStatusTarget(_ context.Context, _, integrationID shared.ID, _, issueTypeID string, _ shared.ID) (*ProfileStatus, error) {
@@ -176,6 +177,14 @@ func TestCreateTicket_DryRunAndNoProfileUseTheBuiltInFields(t *testing.T) {
 	}
 }
 
+// mappedOnly is a connection from before: tickets follow their findings only
+// where a field mapping is published.
+func mappedOnly() MappingConfig {
+	m := DefaultMappingConfig()
+	m.Switches.TicketFollowsFinding = true
+	return m
+}
+
 func TestStatusSync_ProfileWalksTheWorkflowAndFillsTheResolution(t *testing.T) {
 	c := &profileClient{integration: shared.NewID(), status: "1"}
 	target := ticketmap.StatusTarget{StatusID: "10", Resolution: "Done", Comment: true}
@@ -184,7 +193,7 @@ func TestStatusSync_ProfileWalksTheWorkflowAndFillsTheResolution(t *testing.T) {
 	s.SetProfileSource(prof)
 
 	// The integration-level opt-in is off: a published profile is its own opt-in.
-	if err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), DefaultMappingConfig()); err != nil {
+	if err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), mappedOnly()); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.steps) != 3 || c.steps[0] != "11" || c.steps[2] != "31" {
@@ -198,7 +207,7 @@ func TestStatusSync_ProfileWalksTheWorkflowAndFillsTheResolution(t *testing.T) {
 	}
 	// Already there: nothing moves (idempotent replay).
 	c.steps = nil
-	if err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), DefaultMappingConfig()); err != nil || len(c.steps) != 0 {
+	if err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), mappedOnly()); err != nil || len(c.steps) != 0 {
 		t.Fatalf("replay moved the issue: %v %v", err, c.steps)
 	}
 }
@@ -209,7 +218,7 @@ func TestStatusSync_NeverGuessesAndFailsPermanently(t *testing.T) {
 	target := ticketmap.StatusTarget{StatusID: "10", Resolution: "Done"}
 	s := newSync(&stubFindingRepo{finding: buildFinding(t, "https://x.atlassian.net/browse/SEC-7")}, c)
 	s.SetProfileSource(&stubProfiles{status: &ProfileStatus{State: "verified", Target: &target}})
-	err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), DefaultMappingConfig())
+	err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), mappedOnly())
 	var perm interface{ Permanent() bool }
 	if !errors.Is(err, ErrNoPath) || !errors.As(err, &perm) || len(c.steps) != 0 {
 		t.Fatalf("want a permanent ErrNoPath and no move; got %v steps %v", err, c.steps)
@@ -220,7 +229,7 @@ func TestStatusSync_NeverGuessesAndFailsPermanently(t *testing.T) {
 	noRes := ticketmap.StatusTarget{StatusID: "10"}
 	s = newSync(&stubFindingRepo{finding: buildFinding(t, "https://x.atlassian.net/browse/SEC-7")}, c)
 	s.SetProfileSource(&stubProfiles{status: &ProfileStatus{State: "verified", Target: &noRes, Workflow: ticketmap.Workflow{Statuses: wfStatuses, Transitions: wfTransitions}}})
-	if err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), DefaultMappingConfig()); !errors.Is(err, ErrNoPath) || len(c.steps) != 0 {
+	if err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), mappedOnly()); !errors.Is(err, ErrNoPath) || len(c.steps) != 0 {
 		t.Fatalf("missing resolution: %v %v", err, c.steps)
 	}
 }

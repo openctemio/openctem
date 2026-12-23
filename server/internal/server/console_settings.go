@@ -38,6 +38,7 @@ func (s *Services) initConsoleSettings(cfg *config.Config, repos *Repositories, 
 	s.PlatformAlert = platformalert.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder, log)
 	s.PlatformAI = platformai.NewService(repos.PlatformSetting, s.Encryptor, s.SettingRecorder,
 		cfg.AITriage.IsConfigured(), cfg.AITriage.PlatformProvider, cfg.AITriage.PlatformModel, log)
+	s.PlatformAI.SetEnvParallel(cfg.AITriage.PlatformMaxParallel)
 	// New organizations get the deployment's region, fixed for their life.
 	region := s.DeploymentRegion
 	repos.Tenant.SetRegionSource(region.Region)
@@ -105,6 +106,7 @@ func newAdminPlatformSettingsHandler(repos *Repositories, svc *Services, approva
 	}
 	h.EmailRelay = svc.OrgRelay
 	h.LeakedSecretStorage = svc.LeakedSecretPolicy
+	h.SecondApproval = svc.SecondApproval
 	h.ScopeNames = svc.ScopeNames
 	h.PrivateDestinations = svc.PrivateDestinations
 	h.OutboundProxy = svc.OutboundProxy

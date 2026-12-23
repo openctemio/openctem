@@ -1809,6 +1809,12 @@ vars:
     type: int
     default: "4096"
     description: "Maximum tokens per request."
+  - name: AI_PLATFORM_MAX_PARALLEL
+    component: api
+    group: "AI triage"
+    type: int
+    default: "0"
+    description: "Requests the platform provider gets at the same time, over every organization and API replica, when its key comes from the environment. `0`: 5 (2 for an OpenAI-compatible server)."
   - name: AI_PLATFORM_MODEL
     component: api
     group: "AI triage"
@@ -1843,7 +1849,7 @@ vars:
     component: api
     group: "AI triage"
     type: int
-    default: "30"
+    default: "60"
     description: "Timeout of one provider call."
   - name: AI_TRIAGE_BUDGET_DEFAULT_TOKENS
     component: api
@@ -2545,7 +2551,7 @@ vars:
     group: "Docker Compose stack"
     type: string
     default: "127.0.0.1"
-    description: "Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses."
+    description: "Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses."
   - name: GATEWAY_HTTPS_PORT
     component: compose
     group: "Docker Compose stack"
