@@ -276,87 +276,95 @@ var classWords = []struct {
 	class string
 	words []string
 }{
-	{"P0", []string{"highest", "blocker", "critical", "urgent", "emergency", "very high", "khan cap", "rat cao", "cuc ky nghiem trong"}},
-	{"P1", []string{"high", "major", "cao"}},
-	{"P2", []string{"medium", "moderate", "normal", "trung binh", "vua"}},
-	{"P3", []string{"low", "lowest", "minor", "trivial", "very low", "thap", "rat thap"}},
+	{"P0", []string{"highest", "blocker", sevCritical, "urgent", "emergency", "very high", "khan cap", "rat cao", "cuc ky nghiem trong"}},
+	{"P1", []string{sevHigh, "major", "cao"}},
+	{"P2", []string{sevMedium, "moderate", "normal", "trung binh", "vua"}},
+	{"P3", []string{sevLow, "lowest", "minor", "trivial", "very low", "thap", "rat thap"}},
+}
+
+// classPick is an option offered for a priority class.
+type classPick struct {
+	name string
+	rank int // 0 = named for its class, else 1 + the word's place in its list
+	long int // length of the option's name, the shorter one wins a tie
+}
+
+func (p classPick) beats(o classPick) bool {
+	if p.rank != o.rank {
+		return p.rank < o.rank
+	}
+	if p.long != o.long {
+		return p.long < o.long
+	}
+	return p.name < o.name
+}
+
+// optionClass is the class an option belongs to and how well: an option named
+// P0 to P3 is that class (rank 0); otherwise the longest matching word of the
+// lists decides, and inside a class the word that comes first.
+func optionClass(name string) (string, int) {
+	for _, w := range strings.Fields(name) {
+		if len(w) == 2 && w[0] == 'p' && w[1] >= '0' && w[1] <= '3' {
+			return strings.ToUpper(w), 0
+		}
+	}
+	class, rank, bestLen := "", 0, 0
+	for _, c := range classWords {
+		for i, w := range c.words {
+			if !matchesPhrase(name, w) {
+				continue
+			}
+			if len(w) > bestLen || (len(w) == bestLen && c.class == class && 1+i < rank) {
+				class, rank, bestLen = c.class, 1+i, len(w)
+			}
+		}
+	}
+	return class, rank
+}
+
+// fillClassGaps gives a class with no option of its own the option of the next
+// more urgent class, or of the next less urgent one when none is above it.
+func fillClassGaps(m map[string]string) {
+	order := []string{"P0", "P1", "P2", "P3"}
+	for i, c := range order {
+		for j := i - 1; j >= 0 && m[c] == ""; j-- {
+			m[c] = m[order[j]]
+		}
+	}
+	for i := len(order) - 1; i >= 0; i-- {
+		for j := i + 1; j < len(order) && m[order[i]] == ""; j++ {
+			m[order[i]] = m[order[j]]
+		}
+	}
 }
 
 // classValueMap matches a project's options to the four priority classes. An
 // option named P0 to P3 is that class and wins over the word lists. A class
-// with no option of its own takes the option of the next more urgent class, or
-// of the next less urgent one when none is above it; the row carries no
-// Otherwise value, so a finding with no class is sent without the field and
-// the tracker applies its own default. The result does not depend on the order
-// of the options.
+// with no option of its own takes a neighbour's (fillClassGaps); the row
+// carries no Otherwise value, so a finding with no class is sent without the
+// field and the tracker applies its own default. The result does not depend on
+// the order of the options.
 func classValueMap(options []AllowedValue) (Transform, bool) {
-	type pick struct {
-		name string
-		rank int // 0 = named for its class, else 1 + the word's place in its list
-		long int // length of the option's name, the shorter one wins a tie
-	}
-	best := map[string]pick{}
-	offer := func(class string, p pick) {
-		cur, ok := best[class]
-		if !ok || p.rank < cur.rank || (p.rank == cur.rank && (p.long < cur.long || (p.long == cur.long && p.name < cur.name))) {
+	best := map[string]classPick{}
+	for _, o := range options {
+		name := normalizeWords(o.Name)
+		class, rank := optionClass(name)
+		if class == "" {
+			continue
+		}
+		p := classPick{o.Name, rank, len(name)}
+		if cur, ok := best[class]; !ok || p.beats(cur) {
 			best[class] = p
 		}
 	}
-	for _, o := range options {
-		name := normalizeWords(o.Name)
-		named := false
-		for _, w := range strings.Fields(name) { // an option named for its class
-			if len(w) == 2 && w[0] == 'p' && w[1] >= '0' && w[1] <= '3' {
-				offer(strings.ToUpper(w), pick{o.Name, 0, len(name)})
-				named = true
-				break
-			}
-		}
-		if named {
-			continue
-		}
-		class, rank, bestLen := "", 0, 0
-		for _, c := range classWords {
-			for i, w := range c.words {
-				if matchesPhrase(name, w) && (len(w) > bestLen || (len(w) == bestLen && c.class == class && 1+i < rank)) {
-					class, rank, bestLen = c.class, 1+i, len(w)
-				}
-			}
-		}
-		if class != "" {
-			offer(class, pick{o.Name, rank, len(name)})
-		}
+	if len(best) == 0 {
+		return Transform{}, false
 	}
 	m := map[string]string{}
 	for c, p := range best {
 		m[c] = p.name
 	}
-	if len(m) == 0 {
-		return Transform{}, false
-	}
-	order := []string{"P0", "P1", "P2", "P3"}
-	for i, c := range order {
-		if _, ok := m[c]; ok {
-			continue
-		}
-		for j := i - 1; j >= 0; j-- {
-			if v, ok := m[order[j]]; ok {
-				m[c] = v
-				break
-			}
-		}
-	}
-	for i := len(order) - 1; i >= 0; i-- { // none above: the next less urgent
-		if _, ok := m[order[i]]; ok {
-			continue
-		}
-		for j := i + 1; j < len(order); j++ {
-			if v, ok := m[order[j]]; ok {
-				m[order[i]] = v
-				break
-			}
-		}
-	}
+	fillClassGaps(m)
 	return Transform{Kind: TransformValueMap, Map: m}, true
 }
 
