@@ -82,6 +82,7 @@ import {
   stepUpMethodOf,
   validIntegrationName,
 } from '../lib/pairing'
+import { StepActions } from './sensor-dialog-body'
 import { Fold } from './sensor-fold'
 import { HintedCheckbox, parseRangeList } from './sensor-install-purpose'
 import { ToggleChip } from './toggle-chip'
@@ -686,6 +687,7 @@ function ApprovalForm({
 }) {
   const { t } = useTranslation()
   const ids = {
+    form: useId(),
     name: useId(),
     type: useId(),
     profile: useId(),
@@ -731,6 +733,12 @@ function ApprovalForm({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null)
   const secretRef = useRef<HTMLInputElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+
+  // The buttons stay in sight while the form scrolls: so must their answer.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error])
 
   // A failed step-up clears the typed secret; never keep a password around.
   useEffect(() => () => setSecret(''), [])
@@ -850,6 +858,7 @@ function ApprovalForm({
 
   return (
     <form
+      id={ids.form}
       method="post"
       className="space-y-4 border-t pt-4"
       onSubmit={(e) => {
@@ -1078,12 +1087,12 @@ function ApprovalForm({
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p ref={errorRef} role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <StepActions>
         <Button
           type="button"
           variant="outline"
@@ -1093,7 +1102,7 @@ function ApprovalForm({
           {busy === 'reject' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('sensors.pair.reject')}
         </Button>
-        <Button type="submit" disabled={!canSubmit}>
+        <Button type="submit" form={ids.form} disabled={!canSubmit}>
           {busy === 'approve' ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
@@ -1105,7 +1114,7 @@ function ApprovalForm({
               ? t('sensors.pair.approveInto', undefined, { name: org.name })
               : t('sensors.pair.approve')}
         </Button>
-      </div>
+      </StepActions>
     </form>
   )
 }

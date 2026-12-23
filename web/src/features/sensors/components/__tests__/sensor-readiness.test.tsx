@@ -35,6 +35,9 @@ vi.mock('@/lib/api/sensor-grant-hooks', () => ({
   updateSensorGrant: api.update,
 }))
 
+import en from '@/lib/i18n/dictionaries/en/sensors.json'
+import vi_ from '@/lib/i18n/dictionaries/vi/sensors.json'
+
 import { SensorReadinessChecklist, ZoneSensorsReadiness } from '../sensor-readiness'
 
 const readiness = (items: object[], ready = false) => ({
@@ -182,6 +185,40 @@ describe('SensorReadinessChecklist', () => {
       )
     )
     expect(api.mutate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ok', 'Networks assigned', 'Host allows private networks'],
+    ['blocked', 'Assign networks', 'Allow private networks on the host'],
+    ['unknown', 'Networks', 'Private networks'],
+    ['waiting', 'Networks', 'Private networks'],
+  ])('states a finished fact as a title only when it is true (%s)', (state, networks, priv) => {
+    api.readiness = readiness([
+      { key: 'online', state: 'ok' },
+      { key: 'networks', state },
+      { key: 'private_targets', state },
+    ])
+    render(<SensorReadinessChecklist sensorId="s1" />)
+    const title = (key: string) =>
+      screen.getByTestId(`readiness-${key}`).querySelector('p')?.textContent
+    expect(title('networks')).toBe(networks)
+    expect(title('private_targets')).toBe(priv)
+  })
+
+  it.each([
+    ['en', en],
+    ['vi', vi_],
+  ])('names every item in three ways, none the same as the finished fact (%s)', (_l, dict) => {
+    const d = dict as Record<string, string>
+    const facts = Object.keys(d).filter((k) => /^sensors\.readiness\.item\.\w+\.title$/.test(k))
+    expect(facts).toHaveLength(7)
+    for (const k of facts) {
+      const item = k.replace(/title$/, '')
+      for (const other of ['todo', 'subject']) {
+        expect(d[item + other], item + other).toBeTruthy()
+        expect(d[item + other], item + other).not.toBe(d[k])
+      }
+    }
   })
 
   it('says when nothing blocks it', () => {

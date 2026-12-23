@@ -10,6 +10,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useSensor } from '@/lib/api/sensor-hooks'
 import type { Sensor } from '@/lib/api/sensor-types'
 
+import { StepActions } from './sensor-dialog-body'
 import { FIRST_HEARTBEAT_POLL_MS } from './sensor-install-flow'
 import { SensorReadinessChecklist } from './sensor-readiness'
 
@@ -36,23 +37,19 @@ export function InstallResult({
   return (
     <>
       <SensorReadinessChecklist sensorId={sensorId} justApproved />
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <span aria-live="polite">
-          {online && t('sensors.onboard.online', undefined, { name: sensor?.name ?? '' })}
-        </span>
-        <div className="flex gap-2">
+      <p className="text-sm empty:hidden" aria-live="polite">
+        {online && t('sensors.onboard.online', undefined, { name: sensor?.name ?? '' })}
+      </p>
+      {(onDone || (online && sensor && onOpenSensor)) && (
+        <StepActions>
           {online && sensor && onOpenSensor && (
-            <Button variant="outline" size="sm" onClick={() => onOpenSensor(sensor)}>
+            <Button variant="outline" onClick={() => onOpenSensor(sensor)}>
               {t('sensors.onboard.openSensor')}
             </Button>
           )}
-          {onDone && (
-            <Button size="sm" onClick={onDone}>
-              {t('sensors.pair.done')}
-            </Button>
-          )}
-        </div>
-      </div>
+          {onDone && <Button onClick={onDone}>{t('sensors.pair.done')}</Button>}
+        </StepActions>
+      )}
     </>
   )
 }

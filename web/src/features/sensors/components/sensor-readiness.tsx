@@ -155,6 +155,15 @@ export function SensorReadinessChecklist({
   )
 }
 
+/**
+ * A finished fact ("Networks assigned") is a title only when it is true: a
+ * blocked item is named by what to do, one nobody knows yet by its subject.
+ */
+function titleKeyOf(state: ReadinessState): 'title' | 'todo' | 'subject' {
+  if (state === 'ok') return 'title'
+  return state === 'blocked' ? 'todo' : 'subject'
+}
+
 function ReadinessRow({
   item,
   sensorId,
@@ -172,7 +181,9 @@ function ReadinessRow({
       <div className="flex items-start gap-2">
         <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', STATE_COLOR[item.state])} aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{t(`sensors.readiness.item.${item.key}.title`)}</p>
+          <p className="font-medium">
+            {t(`sensors.readiness.item.${item.key}.${titleKeyOf(item.state)}`)}
+          </p>
           <p className="text-muted-foreground">
             <span className="sr-only">{t(`sensors.readiness.state.${item.state}`)}: </span>
             {t(

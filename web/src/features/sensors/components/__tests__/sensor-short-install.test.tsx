@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 globalThis.ResizeObserver ??= class {
@@ -49,6 +49,7 @@ vi.mock('@/lib/api/sensor-pairing-hooks', () => ({
   useSensorInstallTemplates: () => ({ isLoading: false, data: api.templates, mutate: vi.fn() }),
 }))
 
+import { AddSensorDialog } from '../add-sensor-dialog'
 import { SensorOnboardingPanel } from '../sensor-onboarding-panel'
 
 const view = (over: Record<string, unknown> = {}) => ({
@@ -156,6 +157,26 @@ describe('Add sensor with one command', () => {
     expect(body.trusted).toBeUndefined()
     expect(body.ranges).toBeUndefined()
     expect(await screen.findByTestId('readiness')).toHaveTextContent('s1')
+  })
+
+  it('keeps the buttons of each step in the fixed footer of the dialog', async () => {
+    api.lookup.mockResolvedValue(view())
+    api.approve.mockResolvedValue({ sensor_id: 's1', status: 'approved' })
+    const onOpenChange = vi.fn()
+    render(<AddSensorDialog open onOpenChange={onOpenChange} />)
+    const footer = () => document.querySelector<HTMLElement>('[data-slot="dialog-footer"]')
+    expect(footer()).toBeNull()
+    await enterCode()
+    await screen.findByRole('radio', { name: /tiger/ })
+    expect(within(footer()!).getByRole('button', { name: 'Reject' })).toBeInTheDocument()
+    expect(within(footer()!).getByRole('button', { name: /^Approve/ })).toBeDisabled()
+    // Still the form's own submit button: Enter in the password field approves.
+    await userEvent.click(screen.getByRole('radio', { name: /tiger/ }))
+    await userEvent.type(document.querySelector('input[type="password"]')!, 'secret{Enter}')
+    await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
+    await screen.findByTestId('readiness')
+    await userEvent.click(within(footer()!).getByRole('button', { name: 'Done' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('warns about a sensor older than the platform supports', async () => {
