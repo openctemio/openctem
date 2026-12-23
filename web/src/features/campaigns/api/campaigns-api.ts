@@ -163,9 +163,17 @@ export function useCampaignTabCounts(
 }
 
 /** The detail page of a campaign of either kind. */
-export function campaignDetailHref(kind: CampaignKind, id: string): string {
-  const base = kind === 'test' ? '/pentest/campaigns/' : '/remediation/campaigns/'
-  return base + encodeURIComponent(id)
+export function campaignDetailHref(_kind: CampaignKind, id: string): string {
+  return '/campaigns/' + encodeURIComponent(id)
+}
+
+/** Which kind a campaign id is (GET /api/v1/campaigns/{id}); a 404 for anything the person may not read. */
+export function useCampaignKind(id: string) {
+  return useSWR<{ kind: CampaignKind; id: string; name: string }>(
+    id ? `/api/v1/campaigns/${encodeURIComponent(id)}` : null,
+    get,
+    { shouldRetryOnError: false }
+  )
 }
 
 /** The create route of each kind. */

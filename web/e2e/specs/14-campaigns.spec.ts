@@ -25,7 +25,13 @@ test(
     ).toBeVisible()
 
     await name.click()
-    await expect(page).toHaveURL(/\/remediation\/campaigns\/[^/?]+/)
+    await expect(page).toHaveURL(/\/campaigns\/[^/?]+/)
+    expect(new URL(page.url()).pathname).not.toContain('/remediation/')
+    // The old address of a campaign still lands on its page.
+    const id = new URL(page.url()).pathname.split('/').pop()
+    await page.goto(`/remediation/campaigns/${id}`)
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${id}$`))
+    expect(new URL(page.url()).pathname).not.toContain('/remediation/')
     await expect(page.getByRole('heading', { name: 'E2E remediation campaign' })).toBeVisible()
     await expect(page.getByText('Draft').first()).toBeVisible()
     await expect(page.getByText('E2E upgrade OpenSSH on the edge hosts')).toBeVisible()

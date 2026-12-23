@@ -1441,7 +1441,7 @@ const DETAIL_CASES: DetailCase[] = [
         const body = (await res.json().catch(() => null)) as { id?: string } | null
         return body?.id ?? null
       }, LONG)
-      return id ? `/pentest/campaigns/${id}` : null
+      return id ? `/campaigns/${id}` : null
     },
   },
   {
