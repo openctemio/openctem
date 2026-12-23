@@ -12,7 +12,7 @@ import type {
   WorkflowValidateResponse,
   WorkflowValidationIssue,
 } from '@/lib/api/workflow-types'
-import { skippedEntries } from '../lib/automation-lifecycle'
+import { isHeldStep, skippedEntries } from '../lib/automation-lifecycle'
 import { useAutomationLabels } from '../lib/use-automation-labels'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
@@ -158,6 +158,11 @@ export function DeliveriesList({
           </div>
           <div className="font-mono text-xs break-all text-muted-foreground">{d.target}</div>
           {d.payload?.title && <div className="break-words">{d.payload.title}</div>}
+          {d.status === 'held' && typeof d.payload?.held_reason === 'string' && (
+            <div className="text-muted-foreground">
+              {labels.skipReason(`held:${d.payload.held_reason}`)}
+            </div>
+          )}
           {d.external_ref && (
             <div className="font-mono text-xs text-muted-foreground">{d.external_ref}</div>
           )}
@@ -206,18 +211,20 @@ export function StepTrace({ rows }: { rows: TraceRow[] }) {
         t('automations.counts.skipped', '{n} {reason}', { n, reason: labels.skipReason(reason) })
       )
       .join(', ')
-  const statusLabel = (s?: string) =>
-    s === 'completed'
-      ? t('automations.trace.status.completed', 'Completed')
-      : s === 'skipped'
-        ? t('automations.trace.status.skipped', 'Skipped')
-        : s === 'failed'
-          ? t('automations.trace.status.failed', 'Failed')
-          : s === 'running'
-            ? t('automations.trace.status.running', 'Running')
-            : s === 'pending'
-              ? t('automations.trace.status.pending', 'Pending')
-              : (s ?? '—')
+  const statusLabel = (s?: string, held?: boolean) =>
+    held
+      ? t('automations.trace.status.held', 'Held')
+      : s === 'completed'
+        ? t('automations.trace.status.completed', 'Completed')
+        : s === 'skipped'
+          ? t('automations.trace.status.skipped', 'Skipped')
+          : s === 'failed'
+            ? t('automations.trace.status.failed', 'Failed')
+            : s === 'running'
+              ? t('automations.trace.status.running', 'Running')
+              : s === 'pending'
+                ? t('automations.trace.status.pending', 'Pending')
+                : (s ?? '—')
   if (rows.length === 0) {
     return <EmptyState card={false} title={t('automations.trace.empty', 'No step has run yet')} />
   }
@@ -243,7 +250,7 @@ export function StepTrace({ rows }: { rows: TraceRow[] }) {
           {rows.map((r) => (
             <tr key={r.nodeKey} className="border-b align-top last:border-0">
               <td className="py-2 pe-2">{r.name}</td>
-              <td className="py-2 pe-2">{statusLabel(r.status)}</td>
+              <td className="py-2 pe-2">{statusLabel(r.status, isHeldStep(r.skipped))}</td>
               <td className="py-2 pe-2 text-end tabular-nums">{r.in}</td>
               <td className="py-2 pe-2 text-end tabular-nums">{r.out}</td>
               <td className="py-2">
@@ -259,7 +266,9 @@ export function StepTrace({ rows }: { rows: TraceRow[] }) {
           <li key={r.nodeKey} className="rounded-lg border p-3 text-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium break-words">{r.name}</span>
-              <span className="text-xs text-muted-foreground">{statusLabel(r.status)}</span>
+              <span className="text-xs text-muted-foreground">
+                {statusLabel(r.status, isHeldStep(r.skipped))}
+              </span>
             </div>
             <MetaLine
               className="tabular-nums"

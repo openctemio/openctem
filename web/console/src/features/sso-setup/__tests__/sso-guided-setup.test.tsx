@@ -21,7 +21,8 @@ vi.mock('@/hooks/use-url-param', () => ({
 
 const state = vi.hoisted(() => ({
   saml: null as SamlConfig | null,
-  sp: null as Record<string, unknown> | null,
+  sp: null as Record<string, unknown> | null | undefined,
+  loadSp: vi.fn(),
   providers: [] as Record<string, unknown>[],
   pending: [] as Record<string, unknown>[],
   domains: [] as Record<string, unknown>[],
@@ -30,7 +31,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@console/features/saml/api/use-saml-config', () => ({
   useSamlConfig: () => ({ data: state.saml, error: undefined, isLoading: false, mutate: vi.fn() }),
-  useSpMetadata: () => ({ data: state.sp, isLoading: false, mutate: vi.fn() }),
+  useSpMetadata: () => ({ data: state.sp, isLoading: false, mutate: state.loadSp }),
   useSaveSamlConfig: () => ({ trigger: state.save, isMutating: false }),
   useDeleteSamlConfig: () => ({ trigger: vi.fn(), isMutating: false }),
   usePendingSSOChanges: () => ({ data: { changes: state.pending }, mutate: vi.fn() }),
@@ -205,6 +206,22 @@ describe('SSO guided setup: a super admin', () => {
     await waitFor(() => expect(metadata.createSamlAddress).toHaveBeenCalledWith('o1'))
     expect(metadata.createSamlAddress).toHaveBeenCalledTimes(1)
     expect(steps().queryByRole('heading', { name: 'Create the sign-in address' })).toBeNull()
+  })
+
+  it('creates the address for a provider picked before the page knew whether there is one', async () => {
+    const user = userEvent.setup()
+    state.sp = undefined
+    state.loadSp.mockResolvedValueOnce({ ...SP, has_address: false })
+    const { unmount } = render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
+    await user.click(screen.getByRole('radio', { name: /^Okta/ }))
+    await waitFor(() => expect(metadata.createSamlAddress).toHaveBeenCalledExactlyOnceWith('o1'))
+    unmount()
+
+    state.loadSp.mockReset().mockResolvedValueOnce(SP)
+    render(<SSOGuidedSetup org={org()} canManage onChanged={vi.fn()} />)
+    await user.click(screen.getByRole('radio', { name: /^Okta/ }))
+    await waitFor(() => expect(state.loadSp).toHaveBeenCalledOnce())
+    expect(metadata.createSamlAddress).toHaveBeenCalledTimes(1)
   })
 
   it('does not create the address again when it exists, nor for a read-only administrator', async () => {

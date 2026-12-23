@@ -26,6 +26,15 @@ func NewNotificationRepository(db *DB) *NotificationRepository {
 
 // Create inserts a new notification.
 func (r *NotificationRepository) Create(ctx context.Context, n *notification.Notification) error {
+	return r.createWith(ctx, r.db, n)
+}
+
+// execContexter is the part of *sql.DB and *sql.Tx that writes use.
+type execContexter interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func (r *NotificationRepository) createWith(ctx context.Context, db execContexter, n *notification.Notification) error {
 	query := `
 		INSERT INTO notifications (id, tenant_id, audience, audience_id, notification_type, title, body, severity, resource_type, resource_id, url, actor_id, created_at, reason, message_code, message_params)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, LEAST($13::timestamptz, NOW()), NULLIF($14, ''), NULLIF($15, ''), $16::jsonb)`
@@ -48,7 +57,7 @@ func (r *NotificationRepository) Create(ctx context.Context, n *notification.Not
 	if err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, query,
+	_, err = db.ExecContext(ctx, query,
 		n.ID(),
 		n.TenantID(),
 		n.Audience(),
@@ -93,7 +102,7 @@ func (r *NotificationRepository) CreateCoalesced(ctx context.Context, n *notific
 		return false, err
 	}
 	var mergedID string
-	err = r.db.QueryRowContext(ctx, `
+	err = r.db.WriteRow(ctx, `
 		UPDATE notifications SET title = $5, body = $6, severity = $7, actor_id = $8, url = $9,
 		       message_code = NULLIF($14, ''), message_params = $15::jsonb,
 		       reason = COALESCE(NULLIF($10, ''), reason), created_at = LEAST($11::timestamptz, NOW()), coalesced_count = coalesced_count + 1
@@ -124,6 +133,109 @@ func (r *NotificationRepository) CreateCoalesced(ctx context.Context, n *notific
 	}
 	n.MergedInto(id)
 	return true, nil
+}
+
+// CreateListMerged stores a notification for one user, merging it into that
+// user's unread notification of the same type about the same resource sent
+// within notification.CoalesceWindow when there is one: the caller's merge
+// function combines the two messages (a list of entries), the row takes the
+// merged text, severity, actor and time, and counts one more event.
+// Otherwise the notice is inserted as it is.
+//
+// It runs in one transaction that first takes an advisory lock on tenant,
+// recipient, type and resource, so two changes at the same moment, on this
+// or another API replica, cannot create two notices or lose an entry. Tenant
+// and recipient are in every statement.
+func (r *NotificationRepository) CreateListMerged(ctx context.Context, n *notification.Notification, merge notification.ListMerge) error {
+	if n.Audience() != notification.AudienceUser || n.AudienceID() == nil || n.ResourceID() == nil || merge == nil {
+		return r.Create(ctx, n)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin list merge: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	key := fmt.Sprintf("%s|%s|%s|%s|%s", n.TenantID(), n.AudienceID(), n.NotificationType(), n.ResourceType(), n.ResourceID())
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
+		return fmt.Errorf("lock notification: %w", err)
+	}
+
+	var (
+		id, code string
+		params   sql.NullString
+		count    int
+	)
+	err = tx.QueryRowContext(ctx, `
+		SELECT x.id, COALESCE(x.message_code, ''), x.message_params::text, x.coalesced_count
+		FROM notifications x
+		LEFT JOIN notification_state ns ON ns.tenant_id = x.tenant_id AND ns.user_id = $2
+		WHERE x.tenant_id = $1 AND x.audience = 'user' AND x.audience_id = $2
+		  AND x.notification_type = $3 AND x.resource_type = $5 AND x.resource_id = $4
+		  AND x.created_at > LEAST($6::timestamptz, NOW()) - $7::interval
+		  AND x.created_at > COALESCE(ns.last_read_all_at, '-infinity'::timestamptz)
+		  AND NOT EXISTS (SELECT 1 FROM notification_reads nr WHERE nr.notification_id = x.id AND nr.user_id = $2)
+		ORDER BY x.created_at DESC LIMIT 1
+		FOR UPDATE OF x`,
+		n.TenantID(), n.AudienceID().String(), n.NotificationType(), n.ResourceID().String(), n.ResourceType(),
+		n.CreatedAt(), fmt.Sprintf("%d seconds", int(notification.CoalesceWindow.Seconds())),
+	).Scan(&id, &code, &params, &count)
+	if errors.Is(err, sql.ErrNoRows) {
+		if err := r.createWith(ctx, tx, n); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	if err != nil {
+		return fmt.Errorf("find notification to merge: %w", err)
+	}
+
+	existing := &notification.Message{Code: code}
+	if params.Valid && params.String != "" {
+		if err := json.Unmarshal([]byte(params.String), &existing.Params); err != nil {
+			existing = nil // unreadable: the new notice stands on its own
+		}
+	}
+	merged, title, body, mergeErr := merge(existing, n.Message())
+	if mergeErr == nil {
+		mergeErr = merged.Validate()
+	}
+	if mergeErr != nil || merged == nil {
+		// Never lose the notice: store it on its own.
+		if err := r.createWith(ctx, tx, n); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	n.ApplyMerge(title, body, merged)
+	mcode, mparams, err := messageColumns(n)
+	if err != nil {
+		return err
+	}
+	var actorID *string
+	if n.ActorID() != nil {
+		s := n.ActorID().String()
+		actorID = &s
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE notifications SET title = $4, body = $5, severity = $6, actor_id = $7, url = $8,
+		       message_code = NULLIF($9, ''), message_params = $10::jsonb,
+		       created_at = LEAST($11::timestamptz, NOW()), coalesced_count = coalesced_count + 1
+		WHERE id = $1 AND tenant_id = $2 AND audience = 'user' AND audience_id = $3`,
+		id, n.TenantID(), n.AudienceID().String(), title, body, n.Severity(), actorID, n.URL(),
+		mcode, mparams, n.CreatedAt()); err != nil {
+		return fmt.Errorf("merge notification: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit list merge: %w", err)
+	}
+	// The live push names the row that exists.
+	mergedID, err := shared.IDFromString(id)
+	if err != nil {
+		return fmt.Errorf("merged notification id: %w", err)
+	}
+	n.MergedInto(mergedID)
+	return nil
 }
 
 // List returns notifications visible to a user with audience filtering and read status.

@@ -84,7 +84,7 @@ describe('console sign-in: security key first', () => {
     const button = await screen.findByRole('button', { name: 'Use security key or passkey' })
     expect(button).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Use authenticator app' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Use a recovery code' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Use a backup code' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Code from your authenticator app')).not.toBeInTheDocument()
 
     await user.click(button)
@@ -115,7 +115,7 @@ describe('console sign-in: security key first', () => {
     expect(screen.getByRole('button', { name: 'Use security key or passkey' })).toBeEnabled()
   })
 
-  it('signs in with a recovery code', async () => {
+  it('signs in with a backup code', async () => {
     const href = stubLocation()
     const user = userEvent.setup()
     start.mockResolvedValueOnce({
@@ -125,26 +125,26 @@ describe('console sign-in: security key first', () => {
     fetchMock.mockResolvedValueOnce(json(ADMIN))
 
     await renderSignedIn()
-    await user.click(await screen.findByRole('button', { name: 'Use a recovery code' }))
+    await user.click(await screen.findByRole('button', { name: 'Use a backup code' }))
     // A complete code signs in on its own.
-    await user.type(screen.getByLabelText('Recovery code'), 'abcd-efgh-ijkl')
+    await user.type(screen.getByLabelText('Backup code'), 'abcd-efgh-ijkl')
     await waitFor(() => expect(href).toHaveBeenCalledWith('/'))
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/admin/auth/recovery')
     expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ code: 'abcdefghijkl' }))
   })
 
-  it('a refused recovery code shows the error and clears the field', async () => {
+  it('a refused backup code shows the error and clears the field', async () => {
     stubLocation()
     const user = userEvent.setup()
     start.mockResolvedValueOnce({ status: 'mfa_required', methods: ['totp', 'recovery_code'] })
     fetchMock.mockResolvedValueOnce(
-      json({ message: 'Invalid or already used recovery code', code: 'UNAUTHORIZED' }, 401)
+      json({ message: 'Invalid or already used backup code', code: 'UNAUTHORIZED' }, 401)
     )
     await renderSignedIn()
-    await user.click(await screen.findByRole('button', { name: 'Use a recovery code' }))
-    await user.type(screen.getByLabelText('Recovery code'), 'used-code-xyz9')
-    expect(await screen.findByText('Invalid or already used recovery code')).toBeInTheDocument()
-    expect(screen.getByLabelText('Recovery code')).toHaveValue('')
+    await user.click(await screen.findByRole('button', { name: 'Use a backup code' }))
+    await user.type(screen.getByLabelText('Backup code'), 'used-code-xyz9')
+    expect(await screen.findByText('Invalid or already used backup code')).toBeInTheDocument()
+    expect(screen.getByLabelText('Backup code')).toHaveValue('')
   })
 
   it('switches to the key when the console refuses the authenticator code', async () => {

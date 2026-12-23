@@ -57,6 +57,22 @@ describe('organization SSO callback route handler', () => {
     expect(mod.dynamic).toBe('force-dynamic')
   })
 
+  it('hands a sign-in test to the API and leaves a sign-in or link under way alone', async () => {
+    cookieJar.set('sso_state', 'mine')
+    cookieJar.set(bindingCookieName('sso'), 'bind')
+    cookieJar.set('sso_link_intent', 'okta')
+    expect(await callback('okta', 'code=c%26x&state=test.abc')).toBe(
+      '/api/v1/auth/sso-test/okta/callback?state=test.abc&code=c%26x'
+    )
+    expect(
+      await callback('okta', 'error=access_denied&error_description=%3Cscript%3E&state=test.abc')
+    ).toBe('/api/v1/auth/sso-test/okta/callback?state=test.abc&error=access_denied')
+    expect(deleted).toEqual([])
+    expect(handleSSOCallback).not.toHaveBeenCalled()
+    // An unknown provider never becomes a path.
+    expect(await callback('../admin', 'code=c&state=test.abc')).toMatch(/^\/login\?/)
+  })
+
   it('refuses an unknown provider before calling the backend', async () => {
     cookieJar.set('sso_org', 'acme')
     expect(await callback('github', 'code=c&state=s')).toBe(

@@ -36,6 +36,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/scmapp"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -445,18 +446,93 @@ func (j *DecorationJob) checkUngatedMerge(ctx context.Context, run *cirun.Run, i
 		if passed {
 			continue
 		}
-		aggID, _ := uuid.Parse(run.ID.String())
-		if err := j.notifier.Enqueue(ctx, outbox.EnqueueParams{TenantID: run.TenantID,
-			EventType: string(integration.EventTypeCIUngatedMerge), AggregateType: "ci_run", AggregateID: &aggID,
-			Title: fmt.Sprintf("Merged without a passing CI gate: %s #%d", run.Repository, pr.Number),
-			Body: fmt.Sprintf("Pull request #%d of %s was merged into %s at %s, and its last OpenCTEM gate verdict was not a pass. Require the OpenCTEM gate check in branch protection.",
-				pr.Number, run.Repository, plain(run.Branch, 100), shortSHA(sha)),
-			Severity: "high", URL: RunPath(run.ID),
-			Metadata: map[string]any{"repository": run.Repository, "pull_request": pr.Number, "commit_sha": sha,
-				"repository_asset_id": run.RepositoryAssetID.String()}}); err != nil {
-			j.log.Warn("ungated-merge alert not enqueued", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		j.alertUngatedMerge(ctx, run, "Pull request", "#", pr.Number, sha,
+			"Require the OpenCTEM gate check in branch protection.")
+	}
+}
+
+// alertUngatedMerge tells the organization's channels that a pull or merge
+// request was merged and its last verdict was not a pass.
+func (j *DecorationJob) alertUngatedMerge(ctx context.Context, run *cirun.Run, kind, sign string, number int, sha, fix string) {
+	aggID, _ := uuid.Parse(run.ID.String())
+	if err := j.notifier.Enqueue(ctx, outbox.EnqueueParams{TenantID: run.TenantID,
+		EventType: string(integration.EventTypeCIUngatedMerge), AggregateType: "ci_run", AggregateID: &aggID,
+		Title: fmt.Sprintf("Merged without a passing CI gate: %s %s%d", run.Repository, sign, number),
+		Body: fmt.Sprintf("%s %s%d of %s was merged into %s at %s, and its last OpenCTEM gate verdict was not a pass. %s",
+			kind, sign, number, run.Repository, plain(run.Branch, 100), shortSHA(sha), fix),
+		Severity: notificationdom.SeverityHigh, URL: RunPath(run.ID),
+		Metadata: map[string]any{metaRepository: run.Repository, "pull_request": number, metaCommitSHA: sha,
+			"repository_asset_id": run.RepositoryAssetID.String()}}); err != nil {
+		j.log.Warn("ungated-merge alert not enqueued", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+	}
+}
+
+// maxCommitRequests bounds the merge requests of one commit that are looked
+// at.
+const maxCommitRequests = 5
+
+// checkUngatedGitLabMerge is checkUngatedMerge for a GitLab project.
+func (j *DecorationJob) checkUngatedGitLabMerge(ctx context.Context, run *cirun.Run, api scmappsvc.GitLabAPI, project string) {
+	if j.notifier == nil {
+		return
+	}
+	mrs, err := api.MergeRequestsForCommit(ctx, project, run.CommitSHA)
+	if err != nil {
+		j.log.Warn("ungated-merge check skipped", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		return
+	}
+	for i := range mrs[:min(len(mrs), maxCommitRequests)] {
+		mr := &mrs[i]
+		if mr.State != "merged" || mr.TargetBranch != run.Branch {
+			continue
+		}
+		passed, err := j.gitlabRequestPassed(ctx, run, api, project, mr)
+		if err != nil {
+			j.log.Warn("ungated-merge check failed", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+			return
+		}
+		if !passed {
+			j.alertUngatedMerge(ctx, run, "Merge request", "!", mr.IID, run.CommitSHA,
+				"Turn on Pipelines must succeed in the project's merge request settings.")
 		}
 	}
+}
+
+// gitlabRequestPassed reports whether the last verdict of a merge request was
+// a pass. Most merge request pipelines name only their commit, not the
+// request, so the verdicts on its head (or merged result) count too: every
+// pipeline's latest has to be a pass.
+func (j *DecorationJob) gitlabRequestPassed(ctx context.Context, run *cirun.Run, api scmappsvc.GitLabAPI, project string, mr *gitlabapi.MergeRequest) (bool, error) {
+	passed, err := j.repo.PullRequestPassed(ctx, run.TenantID, run.RepositoryAssetID, strconv.Itoa(mr.IID))
+	if err != nil || passed {
+		return passed, err
+	}
+	shas := []string{mr.SHA}
+	// The list does not carry the request's pipeline.
+	full, err := api.MergeRequest(ctx, project, mr.IID)
+	if err != nil {
+		return false, err
+	}
+	if full != nil && full.HeadPipeline != nil && full.HeadPipeline.SHA != "" && full.HeadPipeline.SHA != mr.SHA {
+		shas = append(shas, full.HeadPipeline.SHA)
+	}
+	verdicts, err := j.repo.CommitVerdicts(ctx, run.TenantID, run.RepositoryAssetID, shas)
+	if err != nil {
+		return false, err
+	}
+	judged := false
+	for _, v := range verdicts {
+		// A fast-forward merge puts the request's own commit on the branch:
+		// this run is not the request's.
+		if v.RunID == run.ID {
+			continue
+		}
+		if v.Verdict != cirun.VerdictPass {
+			return false, nil
+		}
+		judged = true
+	}
+	return judged, nil
 }
 
 // decorateGitLab sets the "OpenCTEM gate" commit status and one merge
@@ -549,6 +625,9 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 		if err := api.UpsertMergeRequestNote(ctx, project, mrIID, authorID, marker, buildComment(run, shown, runURL, marker, others)); err != nil {
 			return gitlabOutcome(err, "post the merge request note")
 		}
+	}
+	if mrIID == 0 && run.PullRequest == "" && run.IsDefaultBranch && !run.Fork {
+		j.checkUngatedGitLabMerge(ctx, run, api, project)
 	}
 	return cirun.DecorationPosted, ""
 }

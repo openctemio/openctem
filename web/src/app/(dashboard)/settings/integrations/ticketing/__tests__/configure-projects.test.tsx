@@ -16,12 +16,14 @@ const connection = (id: string, name: string) => ({
   updated_at: '2026-01-01T00:00:00Z',
 })
 const idle = () => ({ trigger: vi.fn(), isMutating: false })
+const list = () => ({
+  data: { data: [connection('i1', 'Jira one'), connection('i2', 'Jira two')] },
+  isLoading: false,
+  mutate: vi.fn(),
+})
 vi.mock('@/features/integrations/api/use-integrations-api', () => ({
-  useIntegrationsApi: () => ({
-    data: { data: [connection('i1', 'Jira one'), connection('i2', 'Jira two')] },
-    isLoading: false,
-    mutate: vi.fn(),
-  }),
+  useIntegrationsApi: list,
+  useAllIntegrationsApi: list,
   useCreateIntegrationApi: idle,
   useSyncIntegrationApi: idle,
   useUpdateIntegrationApi: idle,
@@ -30,8 +32,15 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   useDisconnectIntegrationApi: idle,
   useJiraProjectsApi: projects,
 }))
+vi.mock('@/features/ticket-mapping/api/use-ticket-mapping-api', () => ({
+  useAllMappingProfiles: () => ({ data: [], error: undefined, isLoading: false }),
+}))
 vi.mock('@/features/integrations/components/issue-type-mapping', () => ({
   IssueTypeMapping: () => null,
+}))
+// Has its own test and its own request.
+vi.mock('@/features/integrations/components/jira-changes-line', () => ({
+  JiraChangesSection: () => null,
 }))
 vi.mock('@/lib/permissions', () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,

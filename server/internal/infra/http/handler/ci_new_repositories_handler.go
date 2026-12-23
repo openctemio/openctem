@@ -48,6 +48,10 @@ type CINewGroup struct {
 	// project of the group is refused without being listed until some are
 	// approved or blocked.
 	Full bool `json:"full"`
+	// AcceptedFull: the configuration accepts new projects, and accepted as
+	// many as it may (500 of a group, 2000 in all), so these wait for an
+	// administrator.
+	AcceptedFull bool `json:"accepted_full"`
 }
 
 // CIAcceptedProject is a project accepted automatically (the configuration
@@ -96,7 +100,7 @@ type CINewRepositoriesResponse struct {
 
 // ListNewRepositories handles GET /api/v1/ci/trust-configs/{id}/new-repositories
 // @Summary      List the new repositories of an all-projects CI trust
-// @Description  For a configuration that admits every project of a self-managed GitLab: what it does with a project seen for the first time (new_repositories: accept, the default, or hold); the projects accepted automatically (accepted, bound to the project id they were first seen with); the projects seen for the first time and waiting for approval while new projects are held, grouped by top-level group, with the verified project and namespace ids they were seen with; the blocked projects and groups; and the approved groups and projects. A group holds at most 25 pending projects and the configuration 500: full lists are named (full_groups, list_full) and a new project past them is refused without being listed. Empty lists for any other configuration.
+// @Description  For a configuration that admits every project of a self-managed GitLab: what it does with a project seen for the first time (new_repositories: accept, the default, or hold); the projects accepted automatically (accepted, bound to the project id they were first seen with); the projects seen for the first time and waiting for approval while new projects are held, or because the configuration accepted as many as it may (accepted_full), grouped by top-level group, with the verified project and namespace ids they were seen with; the blocked projects and groups; and the approved groups and projects. A group holds at most 25 pending projects and the configuration 500: full lists are named (full_groups, list_full) and a new project past them is refused without being listed. Empty lists for any other configuration.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -154,7 +158,7 @@ func newRepositoriesResponse(list *cirunapp.NewRepositoryList) CINewRepositories
 			i = len(resp.Pending)
 			index[row.Group] = i
 			resp.Pending = append(resp.Pending, CINewGroup{Group: row.Group, Projects: []CINewProject{},
-				Full: slices.Contains(list.FullGroups, row.Group)})
+				Full: slices.Contains(list.FullGroups, row.Group), AcceptedFull: slices.Contains(list.AcceptedFullGroups, row.Group)})
 		}
 		resp.Pending[i].Projects = append(resp.Pending[i].Projects, CINewProject{Name: row.Name, FirstSeen: row.FirstSeen,
 			LastSeen: row.LastSeen, Count: row.Count, ProjectID: row.ProjectID, NamespaceID: row.NamespaceID})

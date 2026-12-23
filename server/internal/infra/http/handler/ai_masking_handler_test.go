@@ -22,6 +22,7 @@ type stubMaskingStore struct {
 	gotTID     string
 	gotUpdate  tenantai.MaskingUpdate
 	gotPreview tenantai.PreviewInput
+	gotReal    tenantai.RealDataInput
 	preview    tenantai.MaskingPreview
 	err        error
 }
@@ -39,6 +40,21 @@ func (s *stubMaskingStore) SaveMasking(_ context.Context, tid string, in tenanta
 func (s *stubMaskingStore) PreviewMasking(_ context.Context, in tenantai.PreviewInput, _ auditapp.AuditContext) (tenantai.MaskingPreview, error) {
 	s.gotPreview = in
 	return s.preview, s.err
+}
+
+func (s *stubMaskingStore) AllowRealData(_ context.Context, tid string, in tenantai.RealDataInput, _ auditapp.AuditContext) (tenantai.MaskingView, error) {
+	s.gotTID, s.gotReal = tid, in
+	return tenantai.MaskingView{}, s.err
+}
+
+func (s *stubMaskingStore) AllowRealSecrets(_ context.Context, tid string, in tenantai.RealDataInput, _ auditapp.AuditContext) (tenantai.MaskingView, error) {
+	s.gotTID, s.gotReal = tid, in
+	return tenantai.MaskingView{}, s.err
+}
+
+func (s *stubMaskingStore) StopRealData(_ context.Context, tid string, _ bool, _ auditapp.AuditContext) (tenantai.MaskingView, error) {
+	s.gotTID = tid
+	return tenantai.MaskingView{}, s.err
 }
 
 const maskTenant = "11111111-1111-7111-8111-111111111111"

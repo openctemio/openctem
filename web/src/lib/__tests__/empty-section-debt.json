@@ -11,7 +11,6 @@
   "components/layout/settings-sidebar-nav.tsx": 1,
   "components/notification-bell.tsx": 1,
   "console/src/features/admin-console/components/feed-relay-card.tsx": 1,
-  "console/src/features/admin-console/components/organization-limits-panel.tsx": 1,
   "console/src/features/admin-console/components/shared-fleet-panels.tsx": 3,
   "console/src/features/admin-console/components/vulnfeed-sources-card.tsx": 1,
   "console/src/features/saml/components/saml-config-form.tsx": 1,

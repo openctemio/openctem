@@ -151,7 +151,7 @@ export function CharterEditorSheet({
       onSaved?.()
       onOpenChange(false)
     } catch (err) {
-      toast.error(getErrorMessage(err, t('scoping.charter.saveFailed', 'Failed to save charter')))
+      toast.error(getErrorMessage(err, t('scoping.charter.saveFailed', 'Could not save charter')))
     }
   }
 

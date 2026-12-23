@@ -16,3 +16,4 @@
     - EdgeSyncController
     - TicketHoldReleaseController
     - TicketIssueCheckController
+    - JiraChangeReadController

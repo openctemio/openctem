@@ -145,7 +145,7 @@ func (s *SyncService) CreateTaskIssue(ctx context.Context, in CreateTaskIssueInp
 	// or failed to record the link: adopt that issue (in a configured
 	// project) instead of creating a second one.
 	marker := markerFor(client, MarkerKindTask, in.TaskID)
-	res, err := s.findMarked(ctx, client, marker, func(key string) bool { return allowed[ticketlink.ProjectOf(key)] })
+	res, err := s.findMarked(ctx, client, marker, project, func() (map[string]bool, error) { return allowed, nil })
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +290,10 @@ func (s *SyncService) SyncTaskIssue(ctx context.Context, tenantID, taskID shared
 		return s.links.RecordPush(ctx, tenantID, link.ID, string(task.State), status, time.Now().UTC())
 	}
 	if target, ok := taskStatusTargets[task.State]; ok {
+		answered := s.recordOwnMove(ctx, OwnMove{TenantID: tenantID, IntegrationID: link.IntegrationID, IssueKey: link.ExternalKey,
+			To: ticketmap.WorkflowStatus{Name: target}})
 		terr := client.TransitionToStatus(ctx, link.ExternalKey, target, comment)
+		answered(terr)
 		switch {
 		case terr == nil:
 			status = target
@@ -344,7 +347,7 @@ func (s *SyncService) syncTaskFromProfile(ctx context.Context, c Client, tenantI
 	if ps.Target.Comment {
 		final = comment
 	}
-	if err := runStatusPath(ctx, pc, issueKey, *ps.Target, ps.Workflow, final); err != nil {
+	if err := s.runStatusPath(ctx, pc, OwnMove{TenantID: tenantID, IntegrationID: pc.IntegrationID(), IssueKey: issueKey}, *ps.Target, ps.Workflow, final); err != nil {
 		if errors.Is(err, ErrNoPath) {
 			s.logger.Warn("ticket mapping: the task's issue cannot reach the mapped status",
 				"profile_id", ps.ProfileID.String(), "issue_key", logger.SanitizeValue(issueKey), "state", ps.State,
@@ -465,7 +468,8 @@ func (s *SyncService) linkedFindingsOf(ctx context.Context, in inboundRef, paylo
 		case l.FindingID != nil:
 			add(*l.FindingID)
 		case l.TaskID != nil && l.Role == ticketlink.RoleOwn && s.taskReader != nil:
-			if isTaskEcho(l, jiraStatus, now) {
+			// With a change store our own moves never get here (isOwnMove).
+			if s.changes == nil && isTaskEcho(l, jiraStatus, now) {
 				s.logger.Debug("jira webhook: echo of our own task issue move; ignored", "issue_key", logger.SanitizeValue(payload.Issue.Key))
 				continue
 			}

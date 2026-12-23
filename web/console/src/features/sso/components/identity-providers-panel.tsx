@@ -24,6 +24,7 @@ import {
   updateOrgIdentityProvider,
   useOrgIdentityProviders,
 } from '../api/use-org-identity-providers'
+import { OidcSignInTest } from './oidc-sign-in-test'
 import { ProviderSetupGuide } from './provider-setup-guide'
 import { SetupValues } from '@console/features/sso-setup/components/setup-values'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
@@ -41,6 +42,14 @@ import {
   type SSOProviderType,
 } from '@/features/sso/types/sso.types'
 import { useTranslation } from '@/context/i18n-provider'
+
+/** The comma-separated domain field as a list. */
+function parseDomains(text: string): string[] {
+  return text
+    .split(',')
+    .map((d) => d.trim())
+    .filter(Boolean)
+}
 
 interface IdentityProvidersPanelProps {
   /** Organization being configured. */
@@ -132,10 +141,7 @@ export function IdentityProvidersPanel({
     setSsoSaving(type)
     try {
       const existing = getIdpByType(type)
-      const allowedDomains = form.allowed_domains
-        .split(',')
-        .map((d) => d.trim())
-        .filter(Boolean)
+      const allowedDomains = parseDomains(form.allowed_domains)
 
       if (existing) {
         // Update existing
@@ -441,7 +447,7 @@ export function IdentityProvidersPanel({
                             <p className="text-muted-foreground text-xs">
                               {t(
                                 'admin.identityProvidersPanel.automaticallyAddNewSsoUsers',
-                                'Automatically add new SSO users to this team'
+                                'Automatically add new SSO users to this organization'
                               )}
                             </p>
                           </div>
@@ -509,6 +515,20 @@ export function IdentityProvidersPanel({
                     )}
 
                     {canManage && (
+                      <OidcSignInTest
+                        tenantId={tenantId}
+                        saved={existing}
+                        draft={{
+                          provider: providerDef.value,
+                          client_id: form.client_id,
+                          client_secret: form.client_secret,
+                          tenant_identifier: form.tenant_identifier,
+                          allowed_domains: parseDomains(form.allowed_domains),
+                        }}
+                      />
+                    )}
+
+                    {canManage && (
                       <div className="flex items-center justify-between pt-2">
                         {isConfigured ? (
                           <Button
@@ -535,7 +555,7 @@ export function IdentityProvidersPanel({
                           )}
                           {isConfigured
                             ? t('admin.identityProvidersPanel.saveChanges', 'Save changes')
-                            : t('admin.identityProvidersPanel.configure', 'Configure')}
+                            : t('admin.identityProvidersPanel.save', 'Save')}
                         </Button>
                       </div>
                     )}
@@ -624,7 +644,9 @@ function ProviderValues({
             value: existing
               ? existing.default_role === 'viewer'
                 ? t('admin.samlConfigForm.viewer', 'Viewer')
-                : t('admin.samlConfigForm.member', 'Member')
+                : existing.default_role === 'fixer'
+                  ? t('admin.samlConfigForm.fixer', 'Fixer')
+                  : t('admin.samlConfigForm.member', 'Member')
               : '',
           },
           {

@@ -338,9 +338,9 @@ async function enrollOnPage(page: Page, person: Person): Promise<void> {
     .fill(await totp(secret))
   await clickIfEnabled(page, /turn on/i)
   await settle(page)
-  const saved = page.getByRole('checkbox', { name: /saved my recovery codes/i })
+  const saved = page.getByRole('checkbox', { name: /saved my backup codes/i })
   if (await visible(page, saved)) await saved.first().check()
-  await clickIfEnabled(page, /saved my recovery codes|continue/i)
+  await clickIfEnabled(page, /saved my backup codes|continue/i)
 }
 
 /** Clicks the first enabled button with that name, if one shows within a moment. */

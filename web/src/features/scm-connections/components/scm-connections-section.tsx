@@ -48,7 +48,7 @@ export function SCMConnectionsSection({
         <div className="flex items-center gap-2 text-destructive">
           <AlertCircle className="h-4 w-4" />
           <span className="text-sm font-medium">
-            {t('scmConnections.section.loadFailed', 'Failed to load source control connections')}
+            {t('scmConnections.section.loadFailed', 'Could not load source control connections')}
           </span>
         </div>
         <p className="text-sm text-muted-foreground mt-1">

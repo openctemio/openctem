@@ -106,6 +106,9 @@ jobs:
           HEAD_REF: ${{ github.event.merge_group.head_ref }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          # A pull request's `All-in-one OK` is the stub of pr-hygiene.yml:
+          # only a commit whose images were really built and tested counts.
+          TREE_RAN: Build and smoke-test images (amd64)
         run: bash .github/scripts/tree-verified.sh
 
   # The four images come from build-images.yml: built once per content key for

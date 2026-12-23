@@ -144,7 +144,7 @@ export function AddScannerTemplateDialog({
           errors: [
             {
               field: 'content',
-              message: t('scans.templates.add.validateFailed', 'Failed to validate template'),
+              message: t('scans.templates.add.validateFailed', 'Could not validate template'),
               code: 'VALIDATION_ERROR',
             },
           ],
@@ -257,7 +257,7 @@ export function AddScannerTemplateDialog({
         onSuccess?.()
       } catch (err) {
         toast.error(
-          getErrorMessage(err, t('scans.templates.add.createFailed', 'Failed to create template'))
+          getErrorMessage(err, t('scans.templates.add.createFailed', 'Could not create template'))
         )
       }
     },

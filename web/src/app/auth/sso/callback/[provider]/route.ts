@@ -38,6 +38,17 @@ export async function GET(
   const code = search.get('code')
   const state = search.get('state')
 
+  // A sign-in test started in the admin console (its state starts with
+  // "test."; a sign-in's never does): the API checks and records the answer. It is
+  // no sign-in, and the cookies of one under way stay as they are.
+  if (state?.startsWith('test.') && isValidProvider(provider)) {
+    const answer = new URLSearchParams({ state })
+    if (code) answer.set('code', code)
+    const error = search.get('error')
+    if (error) answer.set('error', error)
+    redirect(`/api/v1/auth/sso-test/${provider}/callback?${answer.toString()}`)
+  }
+
   // Read the organization and the return path before the callback clears them.
   const cookieStore = await cookies()
   const orgSlug = cookieStore.get('sso_org')?.value || ''

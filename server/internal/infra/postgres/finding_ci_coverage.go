@@ -45,7 +45,7 @@ func (r *FindingRepository) AutoFixBranchOccurrencesNotInRun(ctx context.Context
 	if toolName == "" || len(sources) == 0 || runID.IsZero() || autoResolvePaused(ctx, r.db, tenantID.String()) {
 		return nil, nil
 	}
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.db.WriteRows(ctx, `
 		UPDATE finding_branch_occurrences o
 		SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
 		FROM findings f

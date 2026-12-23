@@ -23,6 +23,7 @@ echo 'echo changed' > "$d/.github/scripts/changed.sh"
 echo 'runs: { using: composite }' > "$d/.github/actions/go-cache/action.yml"
 echo 'version: 2' > "$d/.github/dependabot.yml"
 echo x > "$d/README.md"
+printf 'web/src/\nweb/console/src/\n' > "$d/.github/api-reads-web.txt"
 git -C "$d" add -A; git -C "$d" commit -qm base
 base="$(git -C "$d" rev-parse HEAD)"
 git -C "$d" remote add origin "$d"
@@ -77,7 +78,11 @@ expect "a composite action it does not use is ci_other" merge_group "$A" "ci_sel
   .github/actions/go-cache/action.yml
 expect "dependabot config is ci_other" merge_group "$W" "ci_self=false ci_other=true" .github/dependabot.yml
 expect "unknown workflow file runs everything CI" merge_group ".github/workflows/missing.yml" "ci_self=true" .github/dependabot.yml
-expect "schedule runs everything" schedule "$W" "api_code=true web_app=true web_e2e=true ci_self=true" README.md
+expect "a web source file a Go test reads" merge_group "$A" "web_reads=true api_code=false" web/src/app/page.tsx
+expect "a console source file a Go test reads" pull_request "$A" "web_reads=true" web/console/src/app/x.tsx
+expect "a web file no Go test reads" merge_group "$A" "web_reads=false" web/package-lock.json web/e2e/specs/a.spec.ts
+expect "a Go change alone reads no web file" merge_group "$A" "web_reads=false api_code=true" server/internal/x.go
+expect "schedule runs everything" schedule "$W" "api_code=true web_app=true web_e2e=true ci_self=true web_reads=true" README.md
 
 # missing MG SHAs
 out="$(cd "$d" && GITHUB_OUTPUT=/dev/null GITHUB_EVENT_NAME=merge_group MG_BASE="" MG_HEAD="" WORKFLOW_FILE="$W" bash "$script")"

@@ -1,0 +1,444 @@
+package handler
+
+// Asking the in-product assistant (docs/architecture/ai-assistant.md).
+//
+// Security model: a question is answered inside the asking person's own
+// request, on their own session. The handler gives the answer service one
+// personSession bound to that request and nothing else, so it can read only
+// what the person can, checked again before every read. API keys and MCP
+// connections are refused. The stream carries tool names, counts and the
+// checked answer: never a tool result, a prompt or an internal error.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"sync"
+	"time"
+
+	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/safego"
+	"github.com/openctemio/openctem/server/pkg/apierror"
+	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// AssistantAnswers answers questions (*assistant.Service).
+type AssistantAnswers interface {
+	Status(ctx context.Context, tenantID string) (assistantapp.Status, error)
+	StartConversation(ctx context.Context, c assistantapp.Caller, question string) (*assistantdom.Conversation, error)
+	Conversation(ctx context.Context, c assistantapp.Caller, id string, sess assistantapp.Session) (assistantapp.ConversationView, error)
+	Begin(ctx context.Context, in assistantapp.AskInput, sess assistantapp.Session) (*assistantapp.Run, error)
+	Cancel(ctx context.Context, c assistantapp.Caller, id string) error
+}
+
+// SetAnswers turns on asking: the answer service and the tool registry the
+// person's session reads through.
+func (h *AssistantHandler) SetAnswers(a AssistantAnswers, mcp *MCPHandler) {
+	if a != nil && mcp != nil {
+		h.answers, h.mcp = a, mcp
+	}
+}
+
+// ServeAnswers reports whether the ask routes are served, and takes the
+// API's own router, which the person's reads go through.
+func (h *AssistantHandler) ServeAnswers(router func() http.Handler) bool {
+	h.router = router
+	return h.answers != nil
+}
+
+// Error codes the panel explains.
+const (
+	codeAssistantOff      apierror.Code = "ASSISTANT_OFF"
+	codeAssistantNoModel  apierror.Code = "ASSISTANT_NO_MODEL"
+	codeAssistantBudget   apierror.Code = "ASSISTANT_BUDGET_USED"
+	codeAssistantRunning  apierror.Code = "ASSISTANT_ANSWER_RUNNING"
+	codeAssistantLimit    apierror.Code = "ASSISTANT_LIMIT_REACHED"
+	codeAssistantBusy     apierror.Code = "ASSISTANT_BUSY"
+	assistantMaxBody                    = 64 << 10
+	assistantHeartbeat                  = 10 * time.Second
+	assistantStreamMargin               = 20 * time.Second
+)
+
+var assistantAskPath = regexp.MustCompile(`^/api/v1/assistant/conversations/[0-9a-fA-F-]{36}/messages/?$`)
+
+// StreamTimeout is the request time limit of the streamed answers; 0 for
+// every other request, which keeps the server's own limit.
+func StreamTimeout(r *http.Request) time.Duration {
+	if r.Method == http.MethodPost && assistantAskPath.MatchString(r.URL.Path) {
+		return assistantapp.RunTimeout + assistantStreamMargin
+	}
+	return 0
+}
+
+// AssistantStatusResponse says whether the person can ask.
+type AssistantStatusResponse struct {
+	Enabled bool `json:"enabled"`
+	// Reason is why not: assistant_off, ai_off, no_model, budget.
+	Reason string `json:"reason,omitempty"`
+	// CanConfigure: the person may change the organization's AI settings.
+	CanConfigure bool `json:"can_configure"`
+}
+
+// AssistantStartRequest starts a conversation; its title comes from the
+// first question.
+type AssistantStartRequest struct {
+	Question string `json:"question"`
+}
+
+// AssistantPage is what the person has open: a record's type and id only.
+type AssistantPage struct {
+	Type string `json:"type" enums:"finding,asset,campaign,vulnerability,scan,sensor"`
+	ID   string `json:"id"`
+}
+
+// AssistantAskRequest is one question.
+type AssistantAskRequest struct {
+	Question string         `json:"question"`
+	Page     *AssistantPage `json:"page,omitempty"`
+}
+
+// AssistantCitationResponse is a record an answer uses, by its current name.
+type AssistantCitationResponse struct {
+	Type  string `json:"type"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Href opens it: a console path, or a documentation page (type help).
+	Href string `json:"href"`
+}
+
+// assistantEndResponse says why an answer ended early.
+type assistantEndResponse struct {
+	Code string `json:"code"`
+}
+
+// AssistantStepResponse is one tool the answer read.
+type AssistantStepResponse struct {
+	Tool  string `json:"tool"`
+	Rows  int    `json:"rows,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// AssistantMessageResponse is a question or an AI answer. In an answer,
+// [[type:id]] marks where a citation belongs.
+type AssistantMessageResponse struct {
+	ID        string                      `json:"id"`
+	Role      string                      `json:"role" enums:"user,assistant"`
+	Content   string                      `json:"content"`
+	Citations []AssistantCitationResponse `json:"citations"`
+	Steps     []AssistantStepResponse     `json:"steps"`
+	Status    string                      `json:"status" enums:"complete,partial,canceled,failed"`
+	// UncheckedNumbers: a number in the answer was not found in what it read.
+	UncheckedNumbers bool `json:"unchecked_numbers"`
+	// PartOfData: the answer covers only part of the data (more rows matched
+	// than were read).
+	PartOfData bool `json:"part_of_data"`
+	// LeftOut: findings the lists leave out by default were left out.
+	LeftOut bool `json:"left_out"`
+	// Hidden: the answer used something the person can no longer open.
+	Hidden bool `json:"hidden"`
+	// AI marks text written by a model; always true for an answer.
+	AI        bool      `json:"ai"`
+	Model     string    `json:"model,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// AssistantConversationDetailResponse is a conversation with its messages,
+// oldest first.
+type AssistantConversationDetailResponse struct {
+	AssistantConversationResponse
+	Messages []AssistantMessageResponse `json:"messages"`
+}
+
+func toAssistantMessage(m assistantapp.Message) AssistantMessageResponse {
+	out := AssistantMessageResponse{
+		ID: m.ID, Role: string(m.Role), Content: m.Content, Status: string(m.Status), UncheckedNumbers: m.UncheckedNumbers,
+		PartOfData: m.PartOfData, LeftOut: m.LeftOut, Hidden: m.Hidden, AI: m.Role == assistantdom.RoleAssistant, Model: m.Model, CreatedAt: m.CreatedAt,
+		Citations: make([]AssistantCitationResponse, 0, len(m.Citations)), Steps: make([]AssistantStepResponse, 0, len(m.Steps)),
+	}
+	for _, c := range m.Citations {
+		out.Citations = append(out.Citations, AssistantCitationResponse{Type: c.Type, ID: c.ID, Label: c.Label, Href: c.Href})
+	}
+	for _, s := range m.Steps {
+		out.Steps = append(out.Steps, AssistantStepResponse{Tool: s.Tool, Error: s.Error})
+	}
+	return out
+}
+
+func toAssistantConversation(c *assistantdom.Conversation) AssistantConversationResponse {
+	return AssistantConversationResponse{ID: c.ID.String(), Title: c.Title, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, ExpiresAt: c.ExpiresAt}
+}
+
+func (h *AssistantHandler) session(r *http.Request) *personSession {
+	return newPersonSession(h.mcp, h.router, r)
+}
+
+// failAsk answers a refused question.
+func (h *AssistantHandler) failAsk(w http.ResponseWriter, err error) {
+	var limit *assistantapp.LimitError
+	switch { //errmap:ok each refusal has its own code the panel explains; the rest goes through h.fail
+	case errors.As(err, &limit):
+		w.Header().Set("Retry-After", strconv.Itoa(int(limit.RetryAfter/time.Second)+1))
+		apierror.New(http.StatusTooManyRequests, codeAssistantLimit, "You have reached your question limit. Try again later.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrBusy):
+		w.Header().Set("Retry-After", "10")
+		apierror.New(http.StatusTooManyRequests, codeAssistantBusy, "Too many answers are being written. Try again in a moment.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrRunning):
+		apierror.New(http.StatusConflict, codeAssistantRunning, "An answer is already being written in this conversation.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrOff), errors.Is(err, assistantapp.ErrAIOff):
+		apierror.New(http.StatusForbidden, codeAssistantOff, "The assistant is turned off for your organization.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrNoModel):
+		apierror.New(http.StatusConflict, codeAssistantNoModel, "No AI model is set up for your organization.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrBudget):
+		apierror.New(http.StatusConflict, codeAssistantBudget, "Your organization's monthly AI budget is used up.").WriteJSON(w)
+	case errors.Is(err, assistantapp.ErrStoreDown):
+		h.logger.Error("assistant: question counter unavailable", "error", logger.SanitizeError(err))
+		w.Header().Set("Retry-After", "10")
+		apierror.ServiceUnavailable("The assistant is temporarily unavailable.").WriteJSON(w)
+	default:
+		h.fail(w, err)
+	}
+}
+
+// Status handles GET /api/v1/assistant/status
+// @Summary      Whether I can ask the assistant
+// @Description  Whether the in-product assistant can answer in this organization, and why not (assistant_off, ai_off, no_model, budget).
+// @Tags         Assistant
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  AssistantStatusResponse
+// @Router       /assistant/status [get]
+func (h *AssistantHandler) Status(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.caller(w, r)
+	if !ok {
+		return
+	}
+	st, err := h.StatusOf(r.Context(), c.TenantID)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// StatusOf is the status body, shared with the session bootstrap.
+func (h *AssistantHandler) StatusOf(ctx context.Context, tenantID string) (AssistantStatusResponse, error) {
+	st, err := h.answers.Status(ctx, tenantID)
+	if err != nil {
+		return AssistantStatusResponse{}, err
+	}
+	return AssistantStatusResponse{Enabled: st.Enabled, Reason: st.Reason,
+		CanConfigure: middleware.IsAdmin(ctx) && middleware.HasPermission(ctx, string(permission.SettingsWrite))}, nil
+}
+
+// Answering reports whether questions can be answered at all (SetAnswers).
+func (h *AssistantHandler) Answering() bool { return h != nil && h.answers != nil }
+
+// StartConversation handles POST /api/v1/assistant/conversations
+// @Summary      Start an assistant conversation
+// @Description  Creates an empty private conversation titled from the first question. Ask it with POST /assistant/conversations/{id}/messages.
+// @Tags         Assistant
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body body AssistantStartRequest true "First question"
+// @Success      201  {object}  AssistantConversationResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Router       /assistant/conversations [post]
+func (h *AssistantHandler) StartConversation(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.caller(w, r)
+	if !ok {
+		return
+	}
+	var req AssistantStartRequest
+	if !decodeAssistant(w, r, &req) {
+		return
+	}
+	conv, err := h.answers.StartConversation(r.Context(), c, req.Question)
+	if err != nil {
+		h.failAsk(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toAssistantConversation(conv))
+}
+
+// GetConversation handles GET /api/v1/assistant/conversations/{id}
+// @Summary      Read one of my assistant conversations
+// @Description  The conversation's messages, oldest first. Each record an answer used is checked again with your current access: an answer that used something you can no longer open comes back with hidden true and no text. Another person's conversation answers 404.
+// @Tags         Assistant
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path string true "Conversation id"
+// @Success      200  {object}  AssistantConversationDetailResponse
+// @Failure      404  {object}  apierror.Error
+// @Router       /assistant/conversations/{id} [get]
+func (h *AssistantHandler) GetConversation(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.caller(w, r)
+	if !ok {
+		return
+	}
+	view, err := h.answers.Conversation(r.Context(), c, r.PathValue("id"), h.session(r))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AssistantConversationDetailResponse{AssistantConversationResponse: toAssistantConversation(view.Conversation),
+		Messages: make([]AssistantMessageResponse, 0, len(view.Messages))}
+	for _, m := range view.Messages {
+		out.Messages = append(out.Messages, toAssistantMessage(m))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// CancelAnswer handles POST /api/v1/assistant/conversations/{id}/cancel
+// @Summary      Stop the answer being written
+// @Description  Stops the running answer of one of your conversations, from any tab. Nothing happens when none is running.
+// @Tags         Assistant
+// @Security     BearerAuth
+// @Param        id path string true "Conversation id"
+// @Success      204
+// @Failure      404  {object}  apierror.Error
+// @Router       /assistant/conversations/{id}/cancel [post]
+func (h *AssistantHandler) CancelAnswer(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.caller(w, r)
+	if !ok {
+		return
+	}
+	if err := h.answers.Cancel(r.Context(), c, r.PathValue("id")); err != nil {
+		h.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Ask handles POST /api/v1/assistant/conversations/{id}/messages
+// @Summary      Ask the assistant
+// @Description  Answers a question from the data you can read, as a stream of server-sent events: step (the model is working), tool (a read tool ran: AssistantStepResponse), answer (AssistantMessageResponse), error ({"code"}), done. The assistant reads with exactly your own current access and changes nothing. Closing the request stops it. A question refused before the stream starts is an ordinary JSON error.
+// @Tags         Assistant
+// @Accept       json
+// @Produce      text/event-stream
+// @Security     BearerAuth
+// @Param        id   path string              true "Conversation id"
+// @Param        body body AssistantAskRequest true "Question"
+// @Success      200  {object}  AssistantMessageResponse
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Failure      429  {object}  apierror.Error
+// @Router       /assistant/conversations/{id}/messages [post]
+func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.caller(w, r)
+	if !ok {
+		return
+	}
+	var req AssistantAskRequest
+	if !decodeAssistant(w, r, &req) {
+		return
+	}
+	in := assistantapp.AskInput{Caller: c, ConversationID: r.PathValue("id"), Question: req.Question, Audit: h.actx(r)}
+	if req.Page != nil {
+		in.Page = assistantapp.Page{Type: req.Page.Type, ID: req.Page.ID}
+	}
+	sess := h.session(r)
+	defer sess.Close()
+	run, err := h.answers.Begin(r.Context(), in, sess)
+	if err != nil {
+		h.failAsk(w, err)
+		return
+	}
+
+	s := openStream(w, h.logger)
+	defer s.close()
+	s.send("step", struct{}{})
+	msg, reason, err := run.Execute(r.Context(), func(p assistantapp.Progress) {
+		s.send("tool", AssistantStepResponse{Tool: p.Tool, Rows: p.Rows, Error: p.Error})
+	})
+	switch {
+	case err != nil && reason == assistantapp.EndCanceled:
+		// Deleted meanwhile, or the person left: nothing to say.
+	case err != nil:
+		h.logger.Error("assistant: answer not stored", "error", logger.SanitizeError(err))
+		s.send("error", assistantEndResponse{Code: reason})
+	default:
+		if reason != "" {
+			s.send("error", assistantEndResponse{Code: reason})
+		}
+		s.send("answer", toAssistantMessage(msg))
+	}
+	s.send("done", struct{}{})
+}
+
+func decodeAssistant(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, assistantMaxBody)
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return false
+	}
+	return true
+}
+
+// eventStream writes server-sent events. A comment every few seconds keeps
+// proxies from closing a quiet stream.
+type eventStream struct {
+	mu   sync.Mutex
+	w    http.ResponseWriter
+	rc   *http.ResponseController
+	stop chan struct{}
+	gone sync.WaitGroup
+}
+
+func openStream(w http.ResponseWriter, log *logger.Logger) *eventStream {
+	hd := w.Header()
+	hd.Set("Content-Type", "text/event-stream")
+	hd.Set("Cache-Control", "no-store, no-transform")
+	hd.Set("X-Accel-Buffering", "no")
+	s := &eventStream{w: w, rc: http.NewResponseController(w), stop: make(chan struct{})}
+	// The server's write limit is for ordinary answers.
+	_ = s.rc.SetWriteDeadline(time.Now().Add(assistantapp.RunTimeout + 2*assistantStreamMargin))
+	w.WriteHeader(http.StatusOK)
+	s.gone.Add(1)
+	safego.Go(log, "assistant:stream-heartbeat", func() {
+		defer s.gone.Done()
+		t := time.NewTicker(assistantHeartbeat)
+		defer t.Stop()
+		for {
+			select {
+			case <-s.stop:
+				return
+			case <-t.C:
+				_ = safego.Run(log, "assistant:stream-heartbeat-write", func() { s.write([]byte(": wait\n\n")) })
+			}
+		}
+	})
+	return s
+}
+
+func (s *eventStream) send(event string, data any) {
+	b, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	// JSON has no raw line break, so one data line holds it.
+	s.write([]byte("event: " + event + "\ndata: " + string(b) + "\n\n"))
+}
+
+func (s *eventStream) write(b []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.w.Write(b); err == nil {
+		_ = s.rc.Flush()
+	}
+}
+
+// close stops the heartbeat before the handler returns: nothing may write to
+// the response after that.
+func (s *eventStream) close() {
+	close(s.stop)
+	s.gone.Wait()
+}

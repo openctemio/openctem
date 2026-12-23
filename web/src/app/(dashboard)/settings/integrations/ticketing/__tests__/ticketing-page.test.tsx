@@ -19,6 +19,7 @@ const mockDisconnect = vi.fn()
 
 vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   useIntegrationsApi: () => mockUseIntegrations(),
+  useAllIntegrationsApi: () => mockUseIntegrations(),
   useCreateIntegrationApi: () => ({ trigger: mockCreate, isMutating: false }),
   useSyncIntegrationApi: () => ({ trigger: mockSync, isMutating: false }),
   useUpdateIntegrationApi: () => ({ trigger: vi.fn(), isMutating: false }),
@@ -30,15 +31,36 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
 vi.mock('@/features/integrations/components/routing-rules-dialog', () => ({
   RoutingRulesDialog: () => null,
 }))
+// Has its own test and its own request.
+vi.mock('@/features/integrations/components/jira-changes-line', () => ({
+  JiraChangesSection: () => null,
+}))
 vi.mock('swr', async () => {
   const actual = await vi.importActual<typeof import('swr')>('swr')
   return { ...actual, mutate: vi.fn() }
 })
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const perm = vi.hoisted(() => ({ manage: true }))
+const nav = vi.hoisted(() => ({ search: '' }))
+const createDialog = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/settings/integrations/ticketing',
+  useSearchParams: () => new URLSearchParams(nav.search),
+}))
 vi.mock('@/lib/permissions', () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
-  usePermissions: () => ({ can: () => true, permissions: [], isLoading: false }),
+  usePermissions: () => ({ can: () => perm.manage, permissions: [], isLoading: false }),
   Permission: { IntegrationsManage: 'integrations:manage' },
+}))
+vi.mock('@/features/ticket-mapping/api/use-ticket-mapping-api', () => ({
+  useAllMappingProfiles: () => ({ data: [], error: undefined, isLoading: false }),
+}))
+vi.mock('@/features/ticket-mapping/components/create-mapping-dialog', () => ({
+  CreateMappingDialog: (props: { open: boolean }) => {
+    createDialog(props)
+    return props.open ? <div data-testid="create-mapping-dialog" /> : null
+  },
 }))
 vi.mock('@/lib/permissions/can-mutate', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions/can-mutate')>()),
@@ -68,7 +90,12 @@ function withRows(rows: unknown[]) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  perm.manage = true
+  nav.search = ''
 })
+
+const INTG = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
+const link = (extra = '') => `?new=1&integration=${INTG}&kind=task&project=SEC&type=10043${extra}`
 
 describe('TicketingIntegrationPage', () => {
   it('words a failed connection from its code and never shows the id or the raw error', () => {
@@ -241,5 +268,72 @@ describe('TicketingIntegrationPage', () => {
     )
     await screen.findByRole('menuitem', { name: /Delete/ })
     expect(screen.queryByRole('menuitem', { name: /Disconnect and keep history/ })).toBeNull()
+  })
+
+  describe('a link from the old mapping list (?new=1)', () => {
+    const connected = () =>
+      withRows([row({ id: INTG, name: 'Jira SEC', status: 'connected', provider: 'jira' })])
+
+    it('opens the filled create dialog for a Manager', () => {
+      connected()
+      nav.search = link()
+      render(<TicketingIntegrationPage />)
+      expect(screen.getByTestId('create-mapping-dialog')).toBeInTheDocument()
+      const props = createDialog.mock.calls.at(-1)![0] as {
+        initial: { integrationId: string; kind: string; projectKey: string; issueTypeId: string }
+      }
+      expect(props.initial).toEqual({
+        integrationId: INTG,
+        kind: 'task',
+        projectKey: 'SEC',
+        issueTypeId: '10043',
+      })
+    })
+
+    it('gives a Reader the list and no dialog', () => {
+      connected()
+      perm.manage = false
+      nav.search = link()
+      render(<TicketingIntegrationPage />)
+      expect(screen.queryByTestId('create-mapping-dialog')).toBeNull()
+      expect(screen.getByText('Jira SEC')).toBeInTheDocument()
+    })
+
+    it('gives the list and no dialog for a broken value', () => {
+      connected()
+      for (const bad of [
+        `?new=1&integration=nope&kind=task&project=SEC&type=10043`,
+        `?new=1&integration=${INTG}&kind=other&project=SEC&type=10043`,
+        `?new=1&integration=${INTG}&kind=task&project=%3Cscript%3E&type=10043`,
+        `?new=1&integration=${INTG}&kind=task&project=SEC&type=abc`,
+      ]) {
+        nav.search = bad
+        const { unmount } = render(<TicketingIntegrationPage />)
+        expect(screen.queryByTestId('create-mapping-dialog')).toBeNull()
+        expect(screen.getByText('Jira SEC')).toBeInTheDocument()
+        unmount()
+      }
+    })
+
+    it('opens no dialog without ?new=1', () => {
+      connected()
+      render(<TicketingIntegrationPage />)
+      expect(screen.queryByTestId('create-mapping-dialog')).toBeNull()
+    })
+  })
+
+  it('names the columns Connection, State, Project and Mapping', () => {
+    withRows([row({ name: 'Jira SEC', status: 'connected' })])
+    render(<TicketingIntegrationPage />)
+    for (const name of ['Connection', 'State', 'Project', 'Mapping']) {
+      expect(screen.getAllByText(name).length).toBeGreaterThan(0)
+    }
+    expect(screen.getByText('None yet')).toBeInTheDocument()
+  })
+
+  it('has the Field mapping anchor on the list', () => {
+    withRows([row({ name: 'Jira SEC', status: 'connected' })])
+    const { container } = render(<TicketingIntegrationPage />)
+    expect(container.querySelector('#field-mapping')).not.toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 /**
- * The first page of the SAML test pop-up (app/saml-test-window/route.ts): its
+ * The first page of the sign-in test pop-up, SAML and OpenID Connect (app/saml-test-window/route.ts): its
  * address, its policy and the app origin it may post to.
  *
  * Why it has a policy of its own: a console page may send forms only to the

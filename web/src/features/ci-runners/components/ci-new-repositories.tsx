@@ -136,6 +136,14 @@ export function CINewRepositories({
                   <span className="min-w-0 break-words font-medium" title={g.group}>
                     <BreakText>{g.group}</BreakText>
                   </span>
+                  {g.accepted_full && (
+                    <span className="text-muted-foreground">
+                      {t(
+                        'scans.ci.newRepos.acceptedFull',
+                        'Waits for you: as many projects as allowed were accepted automatically'
+                      )}
+                    </span>
+                  )}
                   {g.full && (
                     <Badge variant="secondary">
                       {t('scans.ci.newRepos.groupFull', 'Full: newer projects not listed')}
