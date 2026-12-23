@@ -68,16 +68,19 @@ redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]) * 2)
 return 0
 `)
 
-// aiDown: KEYS hold; ARGV ago ms, min ms, max ms, ttl ms. Answers the hold.
+// aiDown: KEYS hold; ARGV ago ms, min ms, max ms, ttl ms, told ms. Answers the hold.
 var aiDown = goredis.NewScript(aiNow + `
 local opened = tonumber(redis.call('HGET', KEYS[1], 'opened') or '0')
+local told = math.min(tonumber(ARGV[5]), tonumber(ARGV[3]))
 if opened > 0 and now - tonumber(ARGV[1]) <= opened then
-  return math.max(tonumber(redis.call('HGET', KEYS[1], 'until')) - now, tonumber(ARGV[2]))
+  local ends = math.max(tonumber(redis.call('HGET', KEYS[1], 'until')), now + told)
+  redis.call('HSET', KEYS[1], 'until', ends)
+  return math.max(ends - now, tonumber(ARGV[2]))
 end
 local hold = math.min(math.max(2 * tonumber(redis.call('HGET', KEYS[1], 'backoff') or '0'), tonumber(ARGV[2])), tonumber(ARGV[3]))
-redis.call('HSET', KEYS[1], 'backoff', hold, 'until', now + hold, 'opened', now)
+redis.call('HSET', KEYS[1], 'backoff', hold, 'until', now + math.max(hold, told), 'opened', now)
 redis.call('PEXPIRE', KEYS[1], ARGV[4])
-return hold
+return math.max(hold, told)
 `)
 
 var aiUp = goredis.NewScript(aiNow + `
@@ -111,9 +114,9 @@ func (s *AIPlaces) Leave(ctx context.Context, conn, token string) error {
 }
 
 // Down implements llm.PlaceStore.
-func (s *AIPlaces) Down(ctx context.Context, conn string, ago time.Duration) (time.Duration, error) {
+func (s *AIPlaces) Down(ctx context.Context, conn string, ago, told time.Duration) (time.Duration, error) {
 	ms, err := aiDown.Run(ctx, s.client.Client(), []string{aiHoldPrefix + conn},
-		ago.Milliseconds(), llm.HoldMin.Milliseconds(), llm.HoldMax.Milliseconds(), aiHoldTTL.Milliseconds()).Int64()
+		ago.Milliseconds(), llm.HoldMin.Milliseconds(), llm.HoldMax.Milliseconds(), aiHoldTTL.Milliseconds(), told.Milliseconds()).Int64()
 	return time.Duration(ms) * time.Millisecond, err
 }
 

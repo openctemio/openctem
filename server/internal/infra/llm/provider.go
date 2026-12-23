@@ -3,10 +3,10 @@ package llm
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"strings"
 )
 
@@ -87,7 +87,7 @@ func (r *CompletionResponse) Cut() bool {
 		return false
 	}
 	switch strings.ToLower(r.StopReason) {
-	case "max_tokens", "length", "model_context_window_exceeded":
+	case "max_tokens", "length", "model_length", "model_context_window_exceeded":
 		return true
 	}
 	return false
@@ -101,12 +101,14 @@ const (
 	ProviderTypeOpenAI           ProviderType = "openai"
 	ProviderTypeOpenAICompatible ProviderType = ProviderOpenAICompatible
 	ProviderTypeGemini           ProviderType = "gemini"
+
+	ProviderTypeAnthropicCompatible ProviderType = ProviderAnthropicCompatible
 )
 
 // IsValid checks if the provider type is valid.
 func (p ProviderType) IsValid() bool {
 	switch p {
-	case ProviderTypeClaude, ProviderTypeOpenAI, ProviderTypeOpenAICompatible, ProviderTypeGemini:
+	case ProviderTypeClaude, ProviderTypeOpenAI, ProviderTypeOpenAICompatible, ProviderTypeAnthropicCompatible, ProviderTypeGemini:
 		return true
 	}
 	return false
@@ -127,25 +129,18 @@ type ProviderConfig struct {
 // refused or does not exist stays as it is: waiting does not change it.
 func transportError(ctx context.Context, err error) error {
 	var (
-		netErr net.Error
-		dnsErr *net.DNSError
+		netErr  net.Error
+		dnsErr  *net.DNSError
+		certErr *tls.CertificateVerificationError
 	)
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return ErrContextCanceled
 	case ctx.Err() != nil, errors.As(err, &netErr) && netErr.Timeout():
 		return errors.Join(ErrTimeout, err)
+	case errors.As(err, &certErr):
+		return errors.Join(ErrCertificate, err)
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, strings.Contains(err.Error(), "ssrf guard"):
-		return err
-	}
-	return errors.Join(ErrUnavailable, err)
-}
-
-// serverError is a 5xx answer. A 500 may be this one question's doing; the
-// others say that the provider is not there or has too much to do.
-func serverError(code int) error {
-	err := fmt.Errorf("server error: status %d", code)
-	if code == http.StatusInternalServerError || code == http.StatusNotImplemented {
 		return err
 	}
 	return errors.Join(ErrUnavailable, err)

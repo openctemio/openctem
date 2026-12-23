@@ -28,6 +28,9 @@ type Factory struct {
 
 	// places bounds the calls a connection gets at the same time (places.go).
 	places PlaceStore
+
+	// shapes is what servers turned out not to take (own_address.go).
+	shapes shapeMemory
 }
 
 // PlatformSource answers the console's platform AI configuration.
@@ -275,7 +278,7 @@ const (
 	// provider that was away for a moment. Anything longer is the queue's
 	// business: a client that keeps asking adds to the load.
 	maxRetries = 1
-	// ownServerTimeout is the shortest time an OpenAI-compatible server gets for
+	// ownServerTimeout is the shortest time a server of one's own gets for
 	// an answer: a model on one's own hardware is slower than a cloud provider.
 	ownServerTimeout = 120 * time.Second
 )
@@ -283,17 +286,52 @@ const (
 // build is the one place a provider is constructed, for the platform's
 // configuration and an organization's own alike.
 func (f *Factory) build(spec Spec) (Provider, error) {
-	timeout := time.Duration(f.platformConfig.TimeoutSeconds) * time.Second
+	timeout, answers := time.Duration(f.platformConfig.TimeoutSeconds)*time.Second, spec.AnswerTime
+	if OwnAddress(spec.Provider) {
+		timeout = max(timeout, ownServerTimeout)
+	}
+	if answers > 0 {
+		answers = min(max(answers, MinAnswerTime), MaxAnswerTime)
+		timeout = answers
+	}
+	own := OpenAICompatibleConfig{BaseURL: spec.BaseURL, APIKey: spec.APIKey, Model: spec.Model, AllowPrivate: spec.AllowPrivate,
+		SignIn: spec.SignIn, Roots: spec.Roots, Timeout: timeout, MaxRetries: maxRetries}
 	switch spec.Provider {
 	case "claude", "":
-		return NewClaudeProvider(ClaudeConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
+		p, err := NewClaudeProvider(ClaudeConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
+		if err != nil {
+			return nil, err
+		}
+		p.answers = answers
+		return p, nil
 	case "openai":
-		return NewOpenAIProvider(OpenAIConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
+		p, err := NewOpenAIProvider(OpenAIConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
+		if err != nil {
+			return nil, err
+		}
+		p.answers, p.shapes = answers, &f.shapes
+		return p, nil
 	case "gemini":
-		return NewGeminiProvider(GeminiConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
+		p, err := NewGeminiProvider(GeminiConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
+		if err != nil {
+			return nil, err
+		}
+		p.answers = answers
+		return p, nil
 	case ProviderOpenAICompatible:
-		return NewOpenAICompatibleProvider(OpenAICompatibleConfig{BaseURL: spec.BaseURL, APIKey: spec.APIKey,
-			Model: spec.Model, AllowPrivate: spec.AllowPrivate, Timeout: max(timeout, ownServerTimeout), MaxRetries: maxRetries})
+		p, err := NewOpenAICompatibleProvider(own)
+		if err != nil {
+			return nil, err
+		}
+		p.answers, p.shapes = answers, &f.shapes
+		return p, nil
+	case ProviderAnthropicCompatible:
+		p, err := NewAnthropicCompatibleProvider(own)
+		if err != nil {
+			return nil, err
+		}
+		p.answers = answers
+		return p, nil
 	default:
 		return nil, fmt.Errorf("%w: unknown provider: %s", ErrInvalidProvider, spec.Provider)
 	}

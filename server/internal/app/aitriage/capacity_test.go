@@ -227,7 +227,9 @@ func TestCapacity_WithoutTheCountRunsWait(t *testing.T) {
 
 type shortHold struct{ llm.PlaceStore }
 
-func (shortHold) Down(context.Context, string, time.Duration) (time.Duration, error) { return 1, nil }
+func (shortHold) Down(context.Context, string, time.Duration, time.Duration) (time.Duration, error) {
+	return 1, nil
+}
 
 // A run that waits is not stuck, however long the queue is; after a day it ends
 // and says why. A run that started and stopped answering is stuck.

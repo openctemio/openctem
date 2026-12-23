@@ -60,7 +60,7 @@ func PlacesFor(chosen int, provider string) int {
 	if chosen > 0 {
 		return min(chosen, MaxPlaces)
 	}
-	if provider == ProviderOpenAICompatible {
+	if OwnAddress(provider) {
 		return DefaultOwnServerPlaces
 	}
 	return DefaultCloudPlaces
@@ -91,8 +91,9 @@ type PlaceStore interface {
 	Leave(ctx context.Context, conn, token string) error
 	// Down holds the connection: a call that began `ago` failed because the
 	// provider was away or overloaded. A call that began before the hold did
-	// not learn anything new.
-	Down(ctx context.Context, conn string, ago time.Duration) (hold time.Duration, err error)
+	// not learn anything new. told is how long the provider asked to be left alone
+	// (0: it named no time); it makes a hold longer, never shorter, up to HoldMax.
+	Down(ctx context.Context, conn string, ago, told time.Duration) (hold time.Duration, err error)
 	// Up ends the hold: a call that began `ago`, after the last failure, was
 	// answered.
 	Up(ctx context.Context, conn string, ago time.Duration) error
@@ -174,11 +175,11 @@ func (p *placedProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		// organization past its own limit must not hold the connection it shares
 		// with others.
 	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrRateLimited):
-		hold, derr := p.store.Down(nctx, p.conn, time.Since(began))
+		hold, derr := p.store.Down(nctx, p.conn, time.Since(began), toldToWait(err))
 		if derr != nil || hold <= 0 {
 			hold = HoldMin
 		}
-		return nil, &downError{WaitError: WaitError{After: hold, Held: true}, cause: err}
+		return res, &downError{WaitError: WaitError{After: hold, Held: true}, cause: err}
 	case answered(err):
 		_ = p.store.Up(nctx, p.conn, time.Since(began))
 	}
@@ -364,16 +365,21 @@ func (m *memoryPlaces) Leave(_ context.Context, conn, token string) error {
 	return nil
 }
 
-func (m *memoryPlaces) Down(_ context.Context, conn string, ago time.Duration) (time.Duration, error) {
+func (m *memoryPlaces) Down(_ context.Context, conn string, ago, told time.Duration) (time.Duration, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, now := m.conn(conn), m.now()
+	told = min(told, HoldMax)
 	if !now.Add(-ago).After(c.opened) && c.backoff > 0 {
+		if asked := now.Add(told); asked.After(c.until) {
+			c.until = asked
+		}
 		return max(c.until.Sub(now), PlaceRetry), nil
 	}
 	c.backoff = min(max(2*c.backoff, HoldMin), HoldMax)
-	c.until, c.opened = now.Add(c.backoff), now
-	return c.backoff, nil
+	hold := max(c.backoff, told)
+	c.until, c.opened = now.Add(hold), now
+	return hold, nil
 }
 
 func (m *memoryPlaces) Up(_ context.Context, conn string, ago time.Duration) error {

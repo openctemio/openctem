@@ -132,7 +132,7 @@ func (r rig) howAPlaceEnds() {
 	})
 	t.Run("a provider that is away is left alone, then tried once", func(t *testing.T) {
 		c := name()
-		first, err := s.Down(ctx, c, 0)
+		first, err := s.Down(ctx, c, 0, 0)
 		must(err)
 		if first != llm.HoldMin {
 			t.Errorf("held for %s", first)
@@ -141,7 +141,7 @@ func (r rig) howAPlaceEnds() {
 			t.Error("a call goes out while the connection is held")
 		}
 		// A call that began before the hold teaches nothing, either way.
-		again, err := s.Down(ctx, c, time.Minute)
+		again, err := s.Down(ctx, c, time.Minute, 0)
 		must(err)
 		if again > llm.HoldMin {
 			t.Errorf("one outage counted twice: %s", again)
@@ -149,6 +149,30 @@ func (r rig) howAPlaceEnds() {
 		must(s.Up(ctx, c, time.Minute))
 		if in, _ := enter(c, "p", 5, true); in {
 			t.Error("an old answer ended the hold")
+		}
+	})
+	t.Run("a provider that names a time is left alone that long", func(t *testing.T) {
+		c := name()
+		hold, err := s.Down(ctx, c, 0, 40*time.Second)
+		must(err)
+		if hold != 40*time.Second {
+			t.Errorf("held for %s", hold)
+		}
+		// Two calls at the same time: the longer time counts, also from the one
+		// that began before the hold.
+		hold, err = s.Down(ctx, c, time.Minute, 2*time.Minute)
+		must(err)
+		if hold < 110*time.Second || hold > 2*time.Minute {
+			t.Errorf("then for %s", hold)
+		}
+		hold, err = s.Down(ctx, c, time.Minute, 10*time.Second)
+		must(err)
+		if hold < 100*time.Second {
+			t.Errorf("a shorter time ends a longer hold: %s", hold)
+		}
+		c = name()
+		if hold, err = s.Down(ctx, c, 0, 24*time.Hour); err != nil || hold != llm.HoldMax {
+			t.Errorf("a day: %s %v", hold, err)
 		}
 	})
 }

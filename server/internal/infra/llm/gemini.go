@@ -1,10 +1,8 @@
 package llm
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -24,6 +22,7 @@ const (
 type GeminiProvider struct {
 	apiKey     string
 	model      string
+	answers    time.Duration
 	httpClient *http.Client
 	maxRetries int
 }
@@ -74,6 +73,8 @@ func (p *GeminiProvider) Name() string {
 func (p *GeminiProvider) Model() string {
 	return p.model
 }
+
+func (p *GeminiProvider) answerTime() time.Duration { return p.answers }
 
 // Validate checks if the configuration is valid.
 func (p *GeminiProvider) Validate() error {
@@ -133,87 +134,16 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	// never in the query string (URLs are logged by proxies/trace tooling).
 	apiURL := fmt.Sprintf("%s%s:generateContent", geminiAPIURLBase, p.model)
 
-	// Create HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(jsonBody))
+	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries}
+	respBody, err := c.post(ctx, apiURL, http.Header{"X-Goog-Api-Key": {p.apiKey}}, jsonBody)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("x-goog-api-key", p.apiKey)
-
-	// Execute with retries
-	var resp *http.Response
-	var lastErr error
-
-	for attempt := 0; attempt <= p.maxRetries; attempt++ {
-		if attempt > 0 {
-			// Exponential backoff
-			select {
-			case <-ctx.Done():
-				return nil, ErrContextCanceled
-			case <-time.After(time.Duration(attempt*attempt) * time.Second):
-			}
-
-			// Recreate request body reader for retry
-			httpReq, _ = http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(jsonBody))
-			httpReq.Header.Set("Content-Type", "application/json")
-			httpReq.Header.Set("x-goog-api-key", p.apiKey)
-		}
-
-		resp, lastErr = p.httpClient.Do(httpReq)
-		if lastErr != nil {
-			if lastErr = transportError(ctx, lastErr); !errors.Is(lastErr, ErrUnavailable) {
-				break // a second try would only add to what the provider has to do
-			}
-			continue
-		}
-
-		// Check for rate limiting
-		if resp.StatusCode == http.StatusTooManyRequests {
-			resp.Body.Close()
-			lastErr = ErrRateLimited
-			continue
-		}
-
-		// Check for server errors (5xx) - retry these
-		if resp.StatusCode >= 500 {
-			resp.Body.Close()
-			lastErr = serverError(resp.StatusCode)
-			continue
-		}
-
-		// Success or non-retryable error
-		break
-	}
-
-	if lastErr != nil {
-		return nil, lastErr
-	}
-	defer resp.Body.Close()
-
-	// Read response body
-	respBody, err := httpsec.ReadLimited(resp.Body, httpsec.MaxResponseBytes)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	// Check for errors
-	if resp.StatusCode != http.StatusOK {
-		var errResp geminiErrorResponse
-		if err := json.Unmarshal(respBody, &errResp); err == nil && errResp.Error.Message != "" {
-			if resp.StatusCode == http.StatusNotFound {
-				return nil, fmt.Errorf("%w: gemini: %s", ErrModelNotAvailable, errResp.Error.Message)
-			}
-			return nil, fmt.Errorf("gemini API error: %s (code: %d)", errResp.Error.Message, errResp.Error.Code)
-		}
-		return nil, fmt.Errorf("gemini API error: status %d", resp.StatusCode)
+		return spent(err, req), err
 	}
 
 	// Parse response
 	var geminiResp geminiResponse
 	if err := json.Unmarshal(respBody, &geminiResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+		return nil, fmt.Errorf("%w: gemini: not in its format", ErrInvalidResponse)
 	}
 
 	// The tokens of a blocked question or answer are spent too. The total holds
@@ -232,7 +162,8 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 	// Extract content from candidates
 	if len(geminiResp.Candidates) == 0 {
-		return nil, fmt.Errorf("%w: no candidates in response", ErrInvalidResponse)
+		res.countTokens(req)
+		return res, fmt.Errorf("%w: no candidates in response", ErrInvalidResponse)
 	}
 
 	candidate := geminiResp.Candidates[0]
@@ -252,6 +183,7 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		}
 	}
 	res.Content = contentBuilder.String()
+	res.countTokens(req)
 	return res, nil
 }
 
@@ -312,12 +244,4 @@ type geminiUsageMetadata struct {
 	PromptTokenCount     int `json:"promptTokenCount"`
 	CandidatesTokenCount int `json:"candidatesTokenCount"`
 	TotalTokenCount      int `json:"totalTokenCount"`
-}
-
-type geminiErrorResponse struct {
-	Error struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-		Status  string `json:"status"`
-	} `json:"error"`
 }

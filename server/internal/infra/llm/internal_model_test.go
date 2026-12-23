@@ -198,7 +198,7 @@ type outcomes struct {
 }
 
 func (o *outcomes) Up(context.Context, string, time.Duration) error { o.up++; return nil }
-func (o *outcomes) Down(context.Context, string, time.Duration) (time.Duration, error) {
+func (o *outcomes) Down(context.Context, string, time.Duration, time.Duration) (time.Duration, error) {
 	o.down++
 	return HoldMin, nil
 }

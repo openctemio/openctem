@@ -126,6 +126,10 @@ func (r *limiterRegistry) get(scope string, rpm int) *rate.Limiter {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if l, ok := r.limiters[scope]; ok {
+		if l.Burst() != rpm { // an administrator changed the number
+			l.SetLimit(rate.Limit(float64(rpm) / 60.0))
+			l.SetBurst(rpm)
+		}
 		return l
 	}
 	l := newRPMLimiter(rpm)

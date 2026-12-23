@@ -2,8 +2,8 @@ package llm
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -36,7 +36,7 @@ func OwnAddress(provider string) bool {
 	return provider == ProviderOpenAICompatible || provider == ProviderAnthropicCompatible
 }
 
-// OpenAICompatibleConfig configures an OpenAI-compatible provider.
+// OpenAICompatibleConfig configures a provider with an address of one's own.
 type OpenAICompatibleConfig struct {
 	// BaseURL is the API root, for example https://llm.example.com/v1. The
 	// chat-completions path is appended.
@@ -48,8 +48,12 @@ type OpenAICompatibleConfig struct {
 	// and use plain http. Only a platform administrator may set it; an
 	// organization's URL is always public-only (https).
 	AllowPrivate bool
-	Timeout      time.Duration
-	MaxRetries   int
+	// SignIn is where the key goes (ValidateSignIn).
+	SignIn string
+	// Roots, when set, are the only certificate authorities trusted.
+	Roots      *x509.CertPool
+	Timeout    time.Duration
+	MaxRetries int
 }
 
 // ValidateBaseURL checks an OpenAI-compatible base URL and returns it
@@ -89,35 +93,13 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 // server. Every call goes through an SSRF-guarded client; the base URL is
 // not resolved here.
 func NewOpenAICompatibleProvider(cfg OpenAICompatibleConfig) (*OpenAIProvider, error) {
-	if cfg.Model == "" {
-		return nil, fmt.Errorf("%w: model is required", ErrProviderNotConfigured)
+	cfg.setDefaults()
+	own, err := newOwnAddress(cfg, func(base string) string {
+		return strings.TrimSuffix(base, "/chat/completions") + "/chat/completions"
+	})
+	if err != nil {
+		return nil, err
 	}
-	u, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && cfg.AllowPrivate)) || u.User != nil {
-		return nil, fmt.Errorf("%w: base URL is required (https)", ErrProviderNotConfigured)
-	}
-	timeout := cfg.Timeout
-	if timeout == 0 {
-		timeout = 30 * time.Second
-	}
-	maxRetries := cfg.MaxRetries
-	if maxRetries == 0 {
-		maxRetries = 3
-	}
-	var client *http.Client
-	if cfg.AllowPrivate {
-		client = httpsec.PrivateAllowedHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI), httpsec.PlatformChosen())
-	} else {
-		client = httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI))
-	}
-	// A redirect could move the request (and the key) to another host.
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &OpenAIProvider{
-		name:       ProviderOpenAICompatible,
-		endpoint:   strings.TrimRight(u.String(), "/") + "/chat/completions",
-		apiKey:     cfg.APIKey,
-		model:      cfg.Model,
-		httpClient: client,
-		maxRetries: maxRetries,
-	}, nil
+	return &OpenAIProvider{name: ProviderOpenAICompatible, endpoint: own.endpoint, signIn: own.signIn, apiKey: cfg.APIKey,
+		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }

@@ -45,7 +45,7 @@ func TestPlaces_TheHoldGrowsAndEnds(t *testing.T) {
 	want := llm.HoldMin
 	for range 10 {
 		c.pass(time.Second)
-		hold, _ := s.Down(ctx, "x", 0)
+		hold, _ := s.Down(ctx, "x", 0, 0)
 		if hold != want {
 			t.Fatalf("held for %s, want %s", hold, want)
 		}
