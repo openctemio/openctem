@@ -203,7 +203,9 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
     baseURL,
   }) => {
     // Long values the seed may not have: a long title and location, KEV marks,
-    // a 109-day and a 1500-day overdue SLA (the chip reads "999+" above 999).
+    // a 109-day and a 1500-day overdue SLA (the chip reads "999+" above 999),
+    // and a Why reason far longer than its column (cut with an ellipsis; its
+    // whole text, kept for screen readers, must not reach past the frame).
     const day = 86_400_000
     await page.route(/\/api\/v1\/findings\?/, async (route) => {
       const response = await route.fetch()
@@ -213,6 +215,8 @@ test.describe('Findings triage and view state', { tag: ['@findings'] }, () => {
           ...f,
           title: `Remote code execution in the request parser of a long component name ${i}`,
           cve_id: 'CVE-2024-123456',
+          priority_class_reason:
+            'critical severity; reachability unknown (no exposure or attack-path data for this asset)',
           is_in_kev: true,
           sla_kev_capped: true,
           sla_status: 'overdue',
