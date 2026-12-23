@@ -9,6 +9,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsBlock, SettingsField, SettingsRow, SettingsSection } from '@/features/shared'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 
 import { markPlatformAIInternal, unmarkPlatformAIInternal } from '../api/use-platform-settings'
 import type { PlatformAISettings } from '../types'
@@ -17,6 +22,8 @@ import {
   SettingChangedLine,
   handleSaveConflict,
 } from './console-setting-parts'
+
+const SECTION_ID = 'platform-ai-internal'
 
 /**
  * Marks the platform's own model server as internal (API docs:
@@ -41,9 +48,28 @@ export function PlatformAIInternal({
   const [runBy, setRunBy] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const [asking, setAsking] = useState(false)
+  /** Pressed with something missing: what is missing is marked until it is there. */
+  const [pressed, setPressed] = useState(false)
 
   if (!settings.may_be_internal) return null
   const mark = settings.internal
+
+  const nameMissing = runBy.trim() === ''
+  const control = fieldErrorProps(
+    `${id}-control`,
+    pressed && !confirmed
+      ? t('admin.ai.internal.controlNeeded', 'Confirm this to mark the model.')
+      : null
+  )
+
+  const askToMark = () => {
+    if (nameMissing || !confirmed) {
+      setPressed(true)
+      focusFirstInvalid(document.getElementById(SECTION_ID))
+      return
+    }
+    setAsking(true)
+  }
 
   const save = async (reason: string) => {
     try {
@@ -61,6 +87,7 @@ export function PlatformAIInternal({
       }
       setRunBy('')
       setConfirmed(false)
+      setPressed(false)
       onSaved()
     } catch (e) {
       if (
@@ -81,7 +108,7 @@ export function PlatformAIInternal({
   return (
     <SettingsSection
       framed
-      id="platform-ai-internal"
+      id={SECTION_ID}
       title={t('admin.ai.internal.title', 'Internal model')}
       description={
         settings.organizations === undefined
@@ -126,10 +153,15 @@ export function PlatformAIInternal({
                     'Organizations see this name, never the address.'
                   )
             }
+            error={
+              pressed && nameMissing
+                ? t('admin.ai.internal.runByNeeded', 'Enter who runs this model.')
+                : undefined
+            }
           >
-            {(control) => (
+            {(field) => (
               <Input
-                {...control}
+                {...field}
                 value={runBy}
                 maxLength={120}
                 onChange={(e) => setRunBy(e.target.value)}
@@ -144,20 +176,21 @@ export function PlatformAIInternal({
               checked={confirmed}
               onCheckedChange={(v) => setConfirmed(v === true)}
               disabled={!canEdit || dirty}
+              {...control.control}
             />
-            <Label htmlFor={`${id}-control`} className="leading-snug font-normal">
-              {t(
-                'admin.ai.internal.control',
-                'This model runs inside our network and passes nothing on'
-              )}
-            </Label>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor={`${id}-control`} className="leading-snug font-normal">
+                {t(
+                  'admin.ai.internal.control',
+                  'This model runs inside our network and passes nothing on'
+                )}
+              </Label>
+              <FieldError {...control.message} />
+            </div>
           </div>
           {canEdit && (
             <div className="flex justify-end">
-              <Button
-                onClick={() => setAsking(true)}
-                disabled={dirty || !confirmed || runBy.trim() === ''}
-              >
+              <Button onClick={askToMark} disabled={dirty}>
                 {t('admin.ai.internal.mark', 'Mark as internal')}
               </Button>
             </div>
