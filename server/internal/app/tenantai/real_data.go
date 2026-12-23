@@ -138,14 +138,24 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	if err != nil {
 		return MaskingView{}, err
 	}
-	had := cur.RealData(conn)
-	if secrets && !had.Allowed {
-		return MaskingView{}, ErrRealDataFirst
-	}
-	now := s.now().UTC().Truncate(time.Microsecond)
-	g := tenant.AIRealDataGrant{Provider: conn.Provider, BaseURL: conn.BaseURL, Secrets: secrets || had.Secrets, UpdatedAt: &now, UpdatedBy: actx.ActorID}
-	if err := s.grants.SaveRealData(ctx, tid, &g); err != nil {
-		return MaskingView{}, err
+	if secrets {
+		if !cur.RealData(conn).Allowed {
+			return MaskingView{}, ErrRealDataFirst
+		}
+		// The store decides: real data may have been turned off since the read.
+		changed, err := s.grants.SetRealSecrets(ctx, tid, conn, true)
+		if err != nil {
+			return MaskingView{}, err
+		}
+		if !changed {
+			return MaskingView{}, tenant.ErrAIConnectionChanged
+		}
+	} else {
+		now := s.now().UTC().Truncate(time.Microsecond)
+		g := tenant.AIRealDataGrant{Provider: conn.Provider, BaseURL: conn.BaseURL, UpdatedAt: &now, UpdatedBy: actx.ActorID}
+		if err := s.grants.AllowRealData(ctx, tid, g); err != nil {
+			return MaskingView{}, err
+		}
 	}
 
 	action, code := audit.ActionAIRealDataAllowed, "settings.ai_real_data_allowed"
@@ -161,8 +171,17 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	if s.notifier != nil {
 		s.notifier.NotifyPolicyLoosenedWith(ctx, tenantID, actx, code, title, what, "/settings/ai#ai-masking", "address", conn.BaseURL)
 	}
-	cur.Connections = map[tenant.AIConnectionID]tenant.AIRealDataGrant{conn.ID: g}
-	return s.view(ctx, tid, cur)
+	return s.storedView(ctx, tid)
+}
+
+// storedView is the policy as it is stored now, after a write that does not
+// know the whole of it.
+func (s *MaskingService) storedView(ctx context.Context, tenantID shared.ID) (MaskingView, error) {
+	p, err := s.repo.GetMasking(ctx, tenantID)
+	if err != nil {
+		return MaskingView{}, err
+	}
+	return s.view(ctx, tenantID, p)
 }
 
 // StopRealData masks the connection again; secretsOnly keeps real data on. It
@@ -183,15 +202,15 @@ func (s *MaskingService) StopRealData(ctx context.Context, tenantID string, secr
 	if !ok || secretsOnly && !had.Secrets {
 		return s.view(ctx, tid, cur)
 	}
-	cur.Connections = nil
-	var keep *tenant.AIRealDataGrant
 	if secretsOnly {
-		now := s.now().UTC().Truncate(time.Microsecond)
-		had.Secrets, had.UpdatedAt, had.UpdatedBy = false, &now, actx.ActorID
-		keep = &had
-		cur.Connections = map[tenant.AIConnectionID]tenant.AIRealDataGrant{tenant.AIConnectionOwn: had}
-	}
-	if err := s.grants.SaveRealData(ctx, tid, keep); err != nil {
+		changed, err := s.grants.SetRealSecrets(ctx, tid, tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: had.Provider, BaseURL: had.BaseURL}, false)
+		if err != nil {
+			return MaskingView{}, err
+		}
+		if !changed { // ended in the meantime: nothing left to turn off
+			return s.storedView(ctx, tid)
+		}
+	} else if err := s.grants.StopRealData(ctx, tid); err != nil {
 		return MaskingView{}, err
 	}
 	msg := "The organization's AI model gets masked data again"
@@ -202,5 +221,5 @@ func (s *MaskingService) StopRealData(ctx context.Context, tenantID string, secr
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAIRealDataStopped, audit.ResourceTypeTenant, tenantID).
 		WithMetadata("base_url", had.BaseURL).WithMetadata("secrets_only", secretsOnly).
 		WithMessage(msg).WithSeverity(audit.SeverityMedium))
-	return s.view(ctx, tid, cur)
+	return s.storedView(ctx, tid)
 }

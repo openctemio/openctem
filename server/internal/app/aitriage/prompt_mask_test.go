@@ -208,6 +208,44 @@ func TestAITriage_RepeatedSecretIsRemoved(t *testing.T) {
 	// An unescaped quote breaks the JSON: the answer is refused and logged.
 	_, _, row, logs = run(` "` + secret)
 	require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
-	require.Contains(t, logs, "content_preview")
 	require.NotContains(t, logs, secret)
+}
+
+// R2: the log line of an unreadable answer shows what the model wrote. The
+// placeholders of a masked organization stay placeholders there.
+func TestAITriage_UnreadableAnswerIsLoggedMasked(t *testing.T) {
+	h, e, f, row := maskHarness(t, &fakeMaskingInputs{policy: aimask.FullPolicy(), org: maskOrg})
+	var out strings.Builder
+	h.svc.logger = logger.New(logger.Config{Level: "debug", Format: "json", Output: &out})
+	e.extra = ` "` // an unescaped quote breaks the JSON
+	_ = h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID())
+	require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
+	logs := out.String()
+	require.Contains(t, logs, "content_preview")
+	require.Contains(t, logs, ipTokenRE.FindString(e.prompt))
+	for _, raw := range []string{maskHost, "example.com", maskIP, maskEmail, maskOrg} {
+		require.NotContains(t, logs, raw)
+	}
+}
+
+// R11: with real data on, the answer itself holds real names, so nothing of it
+// is logged; what went wrong still is.
+func TestAITriage_UnreadableRealAnswerIsNotLogged(t *testing.T) {
+	for name, secrets := range map[string]bool{"real data": false, "secret values too": true} {
+		t.Run(name, func(t *testing.T) {
+			h, e, f, row := maskHarness(t, &fakeMaskingInputs{policy: aimask.RealPolicy(secrets), org: maskOrg})
+			var out strings.Builder
+			h.svc.logger = logger.New(logger.Config{Level: "debug", Format: "json", Output: &out})
+			e.extra = " " + maskHost + " of " + maskEmail + ` "`
+			_ = h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID())
+			require.Equal(t, aitriagedom.TriageStatusFailed, row.Status())
+			logs := out.String()
+			for _, raw := range []string{maskHost, maskIP, maskEmail, "content_preview"} {
+				require.NotContains(t, logs, raw)
+			}
+			for _, kept := range []string{"failed to validate LLM response", "content_length", "finish_reason"} {
+				require.Contains(t, logs, kept)
+			}
+		})
+	}
 }

@@ -337,6 +337,7 @@
   "settings.ai.source.test.blocked_address": "Địa chỉ này không được phép: phải là địa chỉ https công khai (không phải mạng nội bộ, loopback hay link-local).",
   "settings.ai.source.test.invalid_url": "URL gốc không hợp lệ. Hãy dùng địa chỉ https đầy đủ.",
   "settings.ai.source.test.key_required": "Hãy nhập khóa API để kiểm tra.",
+  "settings.ai.source.test.model_not_available": "Nhà cung cấp không có mô hình này, hoặc khóa không được dùng. Hãy nhập mô hình khác.",
   "settings.ai.source.test.not_configured": "Hãy chọn nhà cung cấp và mô hình trước.",
   "settings.ai.source.test.ok": "Đã kết nối: nhà cung cấp đã phản hồi.",
   "settings.ai.source.test.provider_error": "Nhà cung cấp trả về lỗi. Hãy kiểm tra tên mô hình.",

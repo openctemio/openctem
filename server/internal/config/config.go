@@ -1442,7 +1442,7 @@ type AITriageConfig struct {
 	// Platform AI Provider Configuration
 	// Used when tenants choose "platform" mode (don't provide their own keys)
 	PlatformProvider string // "claude", "openai", or "gemini"
-	PlatformModel    string // e.g., "claude-3-5-sonnet-20241022", "gemini-1.5-pro"
+	PlatformModel    string // e.g. DefaultClaudeModel
 	AnthropicAPIKey  string // Platform's Anthropic API key
 	OpenAIAPIKey     string // Platform's OpenAI API key
 	GeminiAPIKey     string // Platform's Google Gemini API key
@@ -1930,7 +1930,7 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 		},
 		AITriage: AITriageConfig{
 			PlatformProvider:            getEnv("AI_PLATFORM_PROVIDER", "claude"),
-			PlatformModel:               getEnv("AI_PLATFORM_MODEL", "claude-sonnet-4-20250514"),
+			PlatformModel:               getEnv("AI_PLATFORM_MODEL", defaultPlatformModel(getEnv("AI_PLATFORM_PROVIDER", "claude"))),
 			AnthropicAPIKey:             getEnv("ANTHROPIC_API_KEY", ""),
 			OpenAIAPIKey:                getEnv("OPENAI_API_KEY", ""),
 			GeminiAPIKey:                getEnv("GEMINI_API_KEY", ""),

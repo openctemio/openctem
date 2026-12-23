@@ -100,6 +100,7 @@ type Service struct {
 	claimer      SyncClaimer
 	scope        ScopeAdder
 	mitigated    MitigatedReevaluator
+	sourceScope  SourceScopeStore
 	grants       GrantReader
 	ledger       CoverageLedger
 	audit        *auditapp.AuditService
@@ -166,6 +167,11 @@ type SyncState struct {
 	// ScopeNoticeAt: when the administrators were told that this connector's
 	// assets are added to scope; the first sync after that adds them.
 	ScopeNoticeAt *time.Time `json:"scope_notice_at,omitempty"`
+
+	// Features are the optional job parts the connector said it supports.
+	Features []string `json:"features,omitempty"`
+	// Scope is the state of the configured scope read (source_scope.go).
+	Scope *ScopeState `json:"scope,omitempty"`
 
 	// License-aware coverage (research/143 §4), written by the coverage
 	// settlement: when the next batch may be tried and why it waits, whether
@@ -319,7 +325,7 @@ func (s *Service) requestSync(ctx context.Context, intg *integration.Integration
 		IntegrationID: intg.ID().String(),
 		Mode:          mode,
 		WindowDays:    window,
-		Include:       []string{"hosts", "vulns", "mitigated", "plugins"},
+		Include:       s.syncInclude(state),
 		MinSeverity:   cfg.MinSeverity,
 		Repositories:  cfg.Repositories,
 	})
@@ -608,6 +614,8 @@ func (s *Service) finish(ctx context.Context, intg *integration.Integration, sta
 		if res.Catalog != nil {
 			state.Catalog = res.Catalog
 		}
+		state.Features = res.Features
+		s.applySourceScope(ctx, intg, &state, cmd, res.Scope, now)
 		s.applyScope(ctx, intg, &state, cmd)
 		if s.mitigated != nil && cmd != nil {
 			if n := s.mitigated.ReevaluateMitigated(ctx, intg.TenantID(), cmd.ID, ToolName); n > 0 {
@@ -625,6 +633,9 @@ func (s *Service) finish(ctx context.Context, intg *integration.Integration, sta
 		intg.RecordSyncSuccess()
 	} else {
 		state.LastOutcome = OutcomeFailed
+		if refusesFeatures(failure) {
+			state.Features = nil
+		}
 		writeState(intg, state)
 		intg.RecordSyncFailure(capText(failure, maxSyncErrorLen))
 		// Retry sooner than a long interval, never in a tight loop.
@@ -650,6 +661,8 @@ type syncResult struct {
 	LicensedIPs, ActiveIPs          int
 	Hosts, Open, Mitigated, Plugins int
 	Catalog                         *Catalog
+	Features                        []string
+	Scope                           *scopeReport
 }
 
 func parseSyncResult(cmd *command.Command) syncResult {
@@ -672,6 +685,8 @@ func parseSyncResult(cmd *command.Command) syncResult {
 	out.Mitigated = clampCount(m["mitigated"])
 	out.Plugins = clampCount(m["plugins"])
 	out.Catalog = parseCatalog(m["catalog"])
+	out.Features = parseFeatures(m["features"])
+	out.Scope = parseScopeReport(m["scope"])
 	return out
 }
 

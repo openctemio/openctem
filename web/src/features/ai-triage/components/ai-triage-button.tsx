@@ -27,6 +27,8 @@ interface WSTriageEvent {
     status: TriageStatus
     /** Failure code of a failed triage (never raw error text). */
     error_code?: string
+    /** The model that was asked. */
+    llm_model?: string
   }
 }
 
@@ -129,7 +131,7 @@ export function AITriageButton({
         } else if (event.type === 'triage_failed') {
           toast.error(t('findings.aiTriage.toast.failed', 'AI analysis failed'), {
             id: `triage-${findingId}`,
-            description: triageFailureMessage(t, event.triage.error_code),
+            description: triageFailureMessage(t, event.triage.error_code, event.triage.llm_model),
           })
           onTriageCompleted?.()
           setShouldPoll(false)
@@ -221,7 +223,7 @@ export function AITriageButton({
       if (prevStatus === 'pending' || prevStatus === 'processing') {
         toast.error(t('findings.aiTriage.toast.failed', 'AI analysis failed'), {
           id: `triage-${findingId}`,
-          description: triageFailureMessage(t, triageResult?.errorCode),
+          description: triageFailureMessage(t, triageResult?.errorCode, triageResult?.llmModel),
         })
       }
       onTriageCompleted?.()
@@ -231,6 +233,7 @@ export function AITriageButton({
   }, [
     currentStatus,
     triageResult?.errorCode,
+    triageResult?.llmModel,
     onTriageCompleted,
     shouldPoll,
     wsConnected,

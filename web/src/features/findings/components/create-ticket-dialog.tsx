@@ -1,21 +1,21 @@
 'use client'
 
-import { useTranslation } from '@/context/i18n-provider'
 import { useState } from 'react'
-import { toast } from 'sonner'
-import { mutate } from '@/lib/swr-mutate'
+import { ExternalLink } from 'lucide-react'
+
+import Link from '@/components/link'
+import { SafeExternalLink } from '@/components/safe-external-link'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogBody,
 } from '@/components/ui/dialog'
 import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -24,27 +24,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ExternalLink } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useTranslation } from '@/context/i18n-provider'
+import { EmptyState } from '@/features/shared/components/empty-state'
+import { KeyValueList } from '@/features/shared/components/text-layout'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
+import { safeText } from '@/lib/api/error-message'
+import { mutate } from '@/lib/swr-mutate'
+
 import { useCreateFindingTicketApi } from '../api/use-findings-api'
-import { useJiraProjectsApi } from '@/features/integrations/api/use-integrations-api'
-import { safeHref } from '@/lib/safe-href'
-import { ApiClientError } from '@/lib/api/error-handler'
-import { useTicketTrackerConnected } from '../hooks/use-can-create-ticket'
-import { useSeverityLabel } from '@/hooks/use-scale-labels'
-import type { SeverityLevel } from '@/lib/severity'
-
-/** The policy a finding is below, from a 409 TICKET_BELOW_THRESHOLD. */
-export interface BelowThresholdInfo {
-  min_severity?: string
-  min_priority_class?: string
-  always_kev?: boolean
-}
-
-/** Reads a 409 TICKET_BELOW_THRESHOLD answer; null for any other error. */
-export function belowThresholdOf(err: unknown): BelowThresholdInfo | null {
-  if (!(err instanceof ApiClientError) || err.code !== 'TICKET_BELOW_THRESHOLD') return null
-  return (err.details as BelowThresholdInfo | undefined) ?? {}
-}
+import {
+  useTicketOptions,
+  type TicketDestination,
+  type TicketOptions,
+  type TicketProject,
+} from '../api/use-ticket-options'
 
 interface CreateTicketDialogProps {
   findingId: string
@@ -53,11 +47,88 @@ interface CreateTicketDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
+/** Refusals with their own sentence; any other one gets the general one. */
+const REFUSALS = new Set([
+  'pentest_campaign_route_only',
+  'pentest_without_campaign',
+  'tlp_red',
+  'tlp_above_tracker_limit',
+  'destination_removed',
+])
+
+const projectId = (p: Pick<TicketDestination, 'integration_id' | 'project_key'>) =>
+  `${p.integration_id}/${p.project_key}`
+
+function siteName(site: string): string {
+  try {
+    return new URL(site).host
+  } catch {
+    return site
+  }
+}
+
+/** A project's destination with one of its types. */
+function destinationOf(p: TicketProject, type = p.types[0]): TicketDestination {
+  return {
+    integration_id: p.integration_id,
+    project_key: p.project_key,
+    ...(type.id ? { issue_type_id: type.id } : {}),
+    issue_type: type.name,
+  }
+}
+
 /**
- * Create a Jira ticket from a finding. The project is optional — leaving it
- * blank routes the ticket to the tenant's configured default project / routing
- * rules (backend api#207/#209). When the tenant's Jira projects can be listed,
- * a picker is offered; otherwise the operator types a key (or leaves it blank).
+ * No clear answer: the tracker may have created the ticket. A 502 carries the
+ * tracker's answer in a plain sentence, which is shown instead.
+ */
+function mayExist(err: unknown): boolean {
+  if (!(err instanceof ApiClientError)) return true
+  return err.statusCode === 0 || (err.statusCode >= 500 && err.statusCode !== 502)
+}
+
+function TicketLink({ ticketKey, url }: { ticketKey: string; url: string }) {
+  return (
+    <SafeExternalLink
+      href={url}
+      className="inline-flex items-center gap-1 font-medium text-foreground underline"
+    >
+      {ticketKey}
+      <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+    </SafeExternalLink>
+  )
+}
+
+function WhatIsSent({ sends }: { sends: NonNullable<TicketOptions['sends']> }) {
+  const { t } = useTranslation()
+  return (
+    <section className="space-y-2 rounded-lg border p-3">
+      <h3 className="text-sm font-medium">
+        {t('findings.createTicket.receives', undefined, {
+          level: t(`findings.createTicket.level.${sends.level}`),
+        })}
+      </h3>
+      <KeyValueList
+        items={sends.fields.map((f) => ({
+          key: f.name,
+          label: f.name,
+          value: (
+            <span className="line-clamp-3">{f.value || t('findings.createTicket.valueSet')}</span>
+          ),
+        }))}
+      />
+      {!!sends.left_out?.length && (
+        <p className="text-sm text-muted-foreground">
+          {t('findings.createTicket.leftOut', undefined, { fields: sends.left_out.join(', ') })}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Create a Jira ticket from a finding. The dialog opens with the destination
+ * the organization's rules choose and shows what is sent; it creates exactly
+ * the destination on the screen.
  */
 export function CreateTicketDialog({
   findingId,
@@ -66,210 +137,229 @@ export function CreateTicketDialog({
   onOpenChange,
 }: CreateTicketDialogProps) {
   const { t } = useTranslation()
-  const [projectKey, setProjectKey] = useState('')
-  const [issueType, setIssueType] = useState('')
-  const [below, setBelow] = useState<BelowThresholdInfo | null>(null)
-  const severityLabel = useSeverityLabel()
+  const [pick, setPick] = useState<TicketDestination>()
+  const [another, setAnother] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [created, setCreated] = useState<{ key: string; url: string } | null>(null)
 
+  const { data, error, isLoading, mutate: reload } = useTicketOptions(findingId, open, pick)
   const { trigger, isMutating } = useCreateFindingTicketApi(findingId)
-  const { data: projectsData } = useJiraProjectsApi(open)
-  const projects = projectsData?.projects ?? []
-  // Asked only while the dialog is open; false says up front what would fail on submit.
-  const noTrackerConnected = useTicketTrackerConnected(open) === false
+
+  function change(next: boolean) {
+    if (!next) {
+      setPick(undefined)
+      setAnother(false)
+      setMissing(false)
+      setFailure(null)
+      setCreated(null)
+    }
+    onOpenChange(next)
+  }
+
+  function choose(next: TicketDestination) {
+    setPick(next)
+    setMissing(false)
+    setFailure(null)
+  }
+
+  const chosen = pick ?? data?.chosen
+  const project = data?.projects.find((p) => chosen && projectId(p) === projectId(chosen))
+  // What is on the screen for the last answer is not shown for a new choice.
+  const answered =
+    !!chosen &&
+    !!data?.chosen &&
+    projectId(chosen) === projectId(data.chosen) &&
+    chosen.issue_type === data.chosen.issue_type
+  const canCreate =
+    !!data &&
+    !data.refusal &&
+    data.projects.length > 0 &&
+    !created &&
+    (another || !data.tickets.length)
 
   async function handleCreate() {
+    if (!chosen) {
+      setMissing(true)
+      document.getElementById('ticket-project')?.focus()
+      return
+    }
+    setFailure(null)
     try {
-      const info = await trigger({
-        project_key: projectKey.trim() || undefined,
-        issue_type: issueType.trim() || undefined,
-        confirm_below_threshold: below ? true : undefined,
-      })
-      // Only offer "Open" for a real http(s) ticket URL (guard against a
-      // javascript:/data: URL slipping through to window.open).
-      const safeUrl = safeHref(info.ticket_url, { allowRelative: false })
-      toast.success(t('findings.createTicket.created', 'Created {key}', { key: info.ticket_key }), {
-        description: t('findings.createTicket.linked', 'Jira ticket linked to this finding.'),
-        action: safeUrl
-          ? {
-              label: t('findings.createTicket.open', 'Open'),
-              onClick: () => window.open(safeUrl, '_blank', 'noopener,noreferrer'),
-            }
-          : undefined,
-      })
-      // Refresh the finding so its linked work items show the new ticket.
+      const info = await trigger({ ...chosen, confirm_below_threshold: true })
+      setCreated({ key: info.ticket_key, url: info.ticket_url })
+      // The finding shows its new ticket.
       await mutate((key) => typeof key === 'string' && key.includes(`/findings/${findingId}`))
-      onOpenChange(false)
-      setProjectKey('')
-      setIssueType('')
-      setBelow(null)
     } catch (err) {
-      const policy = belowThresholdOf(err)
-      if (policy && !below) {
-        // Ask once: the finding is below the integration's create policy.
-        setBelow(policy)
-        return
-      }
-      const message =
-        err instanceof Error
-          ? err.message
-          : t('findings.createTicket.failed', 'Failed to create ticket')
-      // Match the backend's specific "no destination project" validation, not any
-      // error that merely contains the word "project" (e.g. "project not found",
-      // permission errors) — those should surface their real message.
-      const noProject = /no default project|project_key is required/i.test(message)
-      // The tracker was disconnected after the dialog opened: say it in plain
-      // words, not the API's sentence about the "tenant".
-      const noTracker = /no connected .*integration/i.test(message)
-      toast.error(t('findings.createTicket.couldNot', 'Could not create ticket'), {
-        description: noTracker
-          ? t(
-              'findings.createTicket.noTracker',
-              'No ticket tracker is connected. Connect Jira under Settings, Integrations, Ticketing first.'
-            )
-          : noProject
-            ? t(
-                'findings.createTicket.noProject',
-                'No project specified and no default project is configured. Set a default project under Settings → Integrations → Ticketing, or enter a project key here.'
-              )
-            : message,
-      })
+      const failed = t('findings.createTicket.failed')
+      if (mayExist(err)) setFailure(t('findings.createTicket.mayExist'))
+      else if (err instanceof ApiClientError && err.statusCode === 502)
+        // The server's own sentence about what the tracker answered.
+        setFailure(safeText(err.message, failed))
+      else setFailure(getErrorMessage(err, failed))
     }
   }
 
+  let body
+  if (created) {
+    body = (
+      <p className="text-sm" role="status">
+        {t('findings.createTicket.createdText')}{' '}
+        <TicketLink ticketKey={created.key} url={created.url} />
+      </p>
+    )
+  } else if (isLoading && !data) {
+    body = <Skeleton className="h-40 w-full" />
+  } else if (error && !data) {
+    body = <p className="text-sm">{t('findings.createTicket.loadFailed')}</p>
+  } else if (data?.refusal) {
+    body = (
+      <div className="space-y-2 text-sm">
+        <p>
+          {t(
+            `findings.createTicket.refusal.${REFUSALS.has(data.refusal) ? data.refusal : 'other'}`
+          )}
+        </p>
+        {data.campaign_id && (
+          <Link href={`/pentest/campaigns/${data.campaign_id}`} className="font-medium underline">
+            {t('findings.createTicket.openCampaign')}
+          </Link>
+        )}
+      </div>
+    )
+  } else if (data && !data.projects.length) {
+    body = (
+      <EmptyState
+        card={false}
+        title={t('findings.createTicket.noTrackerTitle')}
+        description={t('findings.createTicket.noTracker')}
+      />
+    )
+  } else if (data?.tickets.length && !another) {
+    body = (
+      <div className="space-y-2 text-sm">
+        <p>{t('findings.createTicket.exists')}</p>
+        <ul className="space-y-1">
+          {data.tickets.map((x) => (
+            <li key={x.url}>
+              <TicketLink ticketKey={x.key} url={x.url} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  } else if (data) {
+    body = (
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="ticket-project">{t('findings.createTicket.project')}</Label>
+          <Select
+            value={chosen ? projectId(chosen) : ''}
+            onValueChange={(v) => {
+              const next = data.projects.find((p) => projectId(p) === v)
+              if (next) choose(destinationOf(next))
+            }}
+          >
+            <SelectTrigger
+              id="ticket-project"
+              className="w-full"
+              aria-invalid={missing || undefined}
+              aria-describedby={missing ? 'ticket-project-missing' : undefined}
+            >
+              <SelectValue placeholder={t('findings.createTicket.pickProject')} />
+            </SelectTrigger>
+            <SelectContent>
+              {data.projects.map((p) => (
+                <SelectItem key={projectId(p)} value={projectId(p)}>
+                  {p.project_key}, {siteName(p.site)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {missing && (
+            <p id="ticket-project-missing" className="text-sm text-destructive">
+              {t('findings.createTicket.projectMissing')}
+            </p>
+          )}
+        </div>
+        {project && chosen && (
+          <div className="space-y-2">
+            <Label htmlFor="ticket-issue-type">{t('findings.createTicket.issueType')}</Label>
+            <Select
+              value={chosen.issue_type}
+              onValueChange={(v) => {
+                const type = project.types.find((x) => x.name === v)
+                if (type) choose(destinationOf(project, type))
+              }}
+            >
+              <SelectTrigger id="ticket-issue-type" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {project.types.map((x) => (
+                  <SelectItem key={x.id ?? x.name} value={x.name}>
+                    {x.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {answered && data.sends ? (
+          <WhatIsSent sends={data.sends} />
+        ) : (
+          chosen &&
+          (error ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+              <p className="text-sm">{t('findings.createTicket.previewFailed')}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
+                {t('findings.createTicket.retryButton')}
+              </Button>
+            </div>
+          ) : (
+            <Skeleton className="h-28 w-full" />
+          ))
+        )}
+        {answered && data.below_policy && (
+          <p className="text-sm text-muted-foreground">{t('findings.createTicket.belowPolicy')}</p>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) setBelow(null)
-        onOpenChange(o)
-      }}
-    >
-      <DialogContent size="sm">
+    <Dialog open={open} onOpenChange={change}>
+      <DialogContent size="md">
         <DialogHeader>
-          <DialogTitle>{t('findings.createTicket.title', 'Create Jira ticket')}</DialogTitle>
+          <DialogTitle>{t('findings.createTicket.title')}</DialogTitle>
           <DialogDescription>
-            {findingTitle
-              ? t(
-                  'findings.createTicket.descriptionTitled',
-                  'Create and link a Jira ticket for "{title}".',
-                  {
-                    title: findingTitle,
-                  }
-                )
-              : t(
-                  'findings.createTicket.description',
-                  'Create and link a Jira ticket for this finding.'
-                )}
+            {findingTitle ?? t('findings.createTicket.description')}
           </DialogDescription>
         </DialogHeader>
-
-        <DialogBody>
-          <div className="space-y-4">
-            {below && (
-              <div
-                role="alert"
-                className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"
-              >
-                <p className="font-medium">
-                  {t('findings.createTicket.belowTitle', 'Below the create policy')}
-                </p>
-                <p className="text-muted-foreground mt-1">
-                  {below.min_priority_class
-                    ? t(
-                        'findings.createTicket.belowDescClass',
-                        'Automations only create issues for findings of {severity} or above, or priority {cls} or above. Create this one anyway? This is recorded in the audit log.',
-                        {
-                          severity: severityLabel(
-                            (below.min_severity ?? 'medium') as SeverityLevel
-                          ),
-                          cls: below.min_priority_class,
-                        }
-                      )
-                    : t(
-                        'findings.createTicket.belowDesc',
-                        'Automations only create issues for findings of {severity} or above. Create this one anyway? This is recorded in the audit log.',
-                        {
-                          severity: severityLabel(
-                            (below.min_severity ?? 'medium') as SeverityLevel
-                          ),
-                        }
-                      )}
-                </p>
-              </div>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="ticket-project">
-                {t('findings.createTicket.project', 'Project')}
-              </Label>
-              {projects.length > 0 && (
-                <Select value={projectKey || undefined} onValueChange={setProjectKey}>
-                  <SelectTrigger id="ticket-project-picker">
-                    <SelectValue
-                      placeholder={t('findings.createTicket.useDefault', 'Use default project')}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.key}>
-                        {p.key} — {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <Input
-                id="ticket-project"
-                value={projectKey}
-                onChange={(e) => setProjectKey(e.target.value.toUpperCase())}
-                placeholder={t(
-                  'findings.createTicket.blankPlaceholder',
-                  'Leave blank to use the default project'
-                )}
-              />
-              <p className="text-muted-foreground text-xs">
-                {t(
-                  'findings.createTicket.blankHint',
-                  'Leave blank to route by your configured default project / routing rules.'
-                )}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="ticket-issue-type">
-                {t('findings.createTicket.issueType', 'Issue type (optional)')}
-              </Label>
-              <Input
-                id="ticket-issue-type"
-                value={issueType}
-                onChange={(e) => setIssueType(e.target.value)}
-                placeholder={t('findings.createTicket.issueTypePlaceholder', 'e.g. Bug')}
-              />
-            </div>
-          </div>
-        </DialogBody>
-        <DialogSubmitError
-          message={
-            noTrackerConnected
-              ? t(
-                  'findings.createTicket.noTracker',
-                  'No ticket tracker is connected. Connect Jira under Settings, Integrations, Ticketing first.'
-                )
-              : null
-          }
-        />
-
+        <DialogBody>{body}</DialogBody>
+        <DialogSubmitError message={failure} />
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            {t('common.cancel', 'Cancel')}
+          <Button type="button" variant="outline" onClick={() => change(false)}>
+            {canCreate ? t('common.cancel') : t('common.close')}
           </Button>
-          <Button type="button" onClick={handleCreate} disabled={isMutating || noTrackerConnected}>
-            <ExternalLink className="h-4 w-4" />
-            {isMutating
-              ? t('findings.createTicket.creating', 'Creating...')
-              : below
-                ? t('findings.createTicket.createAnyway', 'Create anyway')
-                : t('findings.createTicket.submit', 'Create ticket')}
-          </Button>
+          {!created &&
+            !data?.refusal &&
+            !!data?.projects.length &&
+            !!data.tickets.length &&
+            !another && (
+              <Button type="button" variant="outline" onClick={() => setAnother(true)}>
+                {t('findings.createTicket.anotherButton')}
+              </Button>
+            )}
+          {canCreate && (
+            <Button
+              type="button"
+              onClick={handleCreate}
+              disabled={isMutating || (!!chosen && !answered)}
+            >
+              {isMutating ? t('findings.createTicket.creating') : t('findings.createTicket.submit')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

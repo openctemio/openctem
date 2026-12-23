@@ -324,7 +324,7 @@ export function OutboundConnectionsPanel({
           <AlertDescription>
             {t(
               'admin.outbound.invalidDesc',
-              'They no longer pass the checks (for example the encryption key changed), so the server settings apply. Save them again.'
+              'They no longer pass the checks, so the server settings apply until you save again.'
             )}
           </AlertDescription>
         </Alert>
@@ -336,7 +336,7 @@ export function OutboundConnectionsPanel({
         title={t('admin.outbound.mainTitle', 'How this server reaches the internet')}
         description={t(
           'admin.outbound.mainDesc',
-          'Used for code hosts, AI providers, Jira, webhooks, sign-in providers and feeds. E-mail goes directly to the mail server.'
+          'For code hosts, AI providers, Jira, webhooks, sign-in providers and feeds, not e-mail.'
         )}
         meta={<SettingChangedLine change={settings} />}
       >
@@ -365,8 +365,10 @@ export function OutboundConnectionsPanel({
                     {withPlaceholder(
                       t(
                         'admin.outbound.envHint',
-                        'Set on the server with {name} or HTTPS_PROXY. Saving another choice here replaces it.',
-                        { name: '\u0000' }
+                        'Set on the server with {name} or HTTPS_PROXY, unless another choice is saved here.',
+                        {
+                          name: '\u0000',
+                        }
                       ),
                       <ServerVariable name={ENV_VAR} />
                     )}
@@ -490,7 +492,7 @@ export function OutboundConnectionsPanel({
             title={t('admin.outbound.noProxyTitle', 'Reach directly')}
             hint={t(
               'admin.outbound.noProxyHint',
-              'One per line: a host, .example.com, an address or a range. Internal addresses the platform may reach always go directly.'
+              'Hosts, suffixes, addresses or ranges that skip the proxy, besides opened private ranges.'
             )}
             value={noProxy}
             onChange={setNoProxy}
@@ -502,7 +504,7 @@ export function OutboundConnectionsPanel({
             title={t('admin.outbound.lookupTitle', 'Names the proxy may look up')}
             hint={t(
               'admin.outbound.lookupHint',
-              'For names this server cannot look up itself, such as a self-hosted service only the proxy can find. One per line: a host or *.example.com. Well-known services are already allowed.'
+              'Names only the proxy can look up, besides well-known services, one per line.'
             )}
             value={lookup}
             onChange={setLookup}
@@ -514,7 +516,7 @@ export function OutboundConnectionsPanel({
             title={t('admin.outbound.caTitle', 'Proxy CA certificate')}
             hint={t(
               'admin.outbound.caHint',
-              'Only for a proxy that inspects TLS. Paste its CA certificate (PEM). Trusted only for connections through a proxy.'
+              'The CA certificate (PEM) of a proxy that inspects TLS, trusted only on proxied connections.'
             )}
             value={ca}
             onChange={setCa}
@@ -556,9 +558,9 @@ export function OutboundConnectionsPanel({
         title={t('admin.outbound.confirmTitle', 'Change outbound connections?')}
         desc={t(
           'admin.outbound.confirmDesc',
-          'Every organization’s integrations use the new route from the next request. Recorded in the admin audit log and sent to every administrator.'
+          'Every organization’s integrations use the new route from the next request, and every administrator is told.'
         )}
-        confirmText={t('admin.outbound.confirmButton', 'Save outbound connections')}
+        confirmText={t('admin.outbound.confirmButton', 'Save')}
         onConfirm={save}
       />
     </>
