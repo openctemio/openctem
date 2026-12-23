@@ -164,6 +164,10 @@ type GatePolicy struct {
 	// BaselineSecretsBlock: a secret in the baseline still blocks
 	// default-branch runs (default true).
 	BaselineSecretsBlock bool
+	// FailOnOutage fails a job when the platform cannot be reached after the
+	// job signed in, instead of letting it pass with a warning (default
+	// off). It counts only where the policy blocks: see FailsOnOutage.
+	FailOnOutage bool
 	// Fields are the fields this policy sets; the others are inherited from
 	// the layer above (the organization policy sets every field).
 	Fields []string
@@ -206,6 +210,11 @@ func BuiltinGatePolicy(keepsEnforce bool) GatePolicy {
 	}
 	return p
 }
+
+// FailsOnOutage reports whether a job of the repository fails when the
+// platform cannot be reached after it signed in: only where the policy
+// blocks, and only when it was turned on.
+func (p GatePolicy) FailsOnOutage() bool { return p.Mode == ModeEnforce && p.FailOnOutage }
 
 // Validate checks a policy. Every error wraps shared.ErrValidation.
 func (p *GatePolicy) Validate() error {
@@ -270,6 +279,7 @@ func Strictest(ps []GatePolicy) GatePolicy {
 		out.AllowRepoPolicy = out.AllowRepoPolicy && p.AllowRepoPolicy
 		out.BaselineOnFirstRun = out.BaselineOnFirstRun && p.BaselineOnFirstRun
 		out.BaselineSecretsBlock = out.BaselineSecretsBlock || p.BaselineSecretsBlock
+		out.FailOnOutage = out.FailOnOutage || p.FailOnOutage
 		if p.BaselineGraceDays != nil && (out.BaselineGraceDays == nil || *p.BaselineGraceDays < *out.BaselineGraceDays) {
 			v := *p.BaselineGraceDays
 			out.BaselineGraceDays = &v

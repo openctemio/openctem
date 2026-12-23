@@ -692,6 +692,12 @@ const (
 	// because their assets went out of scope for good or came back
 	// (research/320). One entry per reconcile pass per organization.
 	ActionScopeEffectsApplied Action = "scope_exclusion.effects_applied"
+	// ActionAssetOutOfScope and ActionAssetBackInScope: the platform hid an
+	// asset and its findings from the default views, or brought them back,
+	// because an exclusion, a "not ours" decision or its archived status
+	// changed. One entry per asset, with the cause.
+	ActionAssetOutOfScope  Action = "asset.out_of_scope"
+	ActionAssetBackInScope Action = "asset.back_in_scope"
 
 	// Suppression rule approvals. A self-approval (the owner approving their
 	// own rule because nobody else can, owner decision B16) is Critical.
@@ -1066,7 +1072,7 @@ func (a Action) IsValid() bool {
 		ActionScopeExclusionCreated, ActionScopeExclusionUpdated, ActionScopeExclusionDeleted,
 		ActionScopeExclusionActivated, ActionScopeExclusionDeactivated,
 		ActionScopeExclusionApproved, ActionScopeExclusionRejected,
-		ActionScopeEffectsApplied,
+		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionExposureDispositionRequested, ActionExposureDispositionApproved, ActionExposureDispositionSelfApproved, ActionExposureDispositionRejected,
 		ActionExposureDispositionSelfApprovalRefused, ActionExposureDispositionDecidedAlone, ActionExposureSeverityChanged,
 		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused,
@@ -1220,7 +1226,7 @@ func (a Action) Category() string {
 		ActionScopeExclusionCreated, ActionScopeExclusionUpdated, ActionScopeExclusionDeleted,
 		ActionScopeExclusionActivated, ActionScopeExclusionDeactivated,
 		ActionScopeExclusionApproved, ActionScopeExclusionRejected,
-		ActionScopeEffectsApplied,
+		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionEASMSeedCreated, ActionEASMSeedUpdated, ActionEASMSeedDeleted:
 		return "scope"
 	case ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:

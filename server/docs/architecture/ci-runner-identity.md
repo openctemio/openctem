@@ -582,7 +582,9 @@ to it like any other blocking reason.
   business unit) are fields no layer below may loosen, and a repository
   policy carries `reason` and an optional `expires_at`. The gate baseline
   settings (`baseline_on_first_run`, `baseline_grace_days`,
-  `baseline_secrets_block`) are policy fields too. `cirun.Resolve` builds a
+  `baseline_secrets_block`) are policy fields too, and so is `fail_on_outage`
+  ([ci-fail-on-outage.md](../specs/ci-fail-on-outage.md)), which the token
+  exchange answers when the policy blocks. `cirun.Resolve` builds a
   repository's effective policy with the source of every field; the gate
   and `GET /api/v1/ci/gate-settings/{id}` both use it.
 - `ci_gate_baselines` and `ci_gate_baseline_findings`: one gate baseline per repository (tenant, repository

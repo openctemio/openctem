@@ -19,7 +19,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/openctemio/contract/dnsposture"
 
 	"github.com/openctemio/openctem/server/pkg/domain/lookupjob"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
@@ -36,6 +39,10 @@ const (
 	DefaultPoll = 500 * time.Millisecond
 	// RetryIdle is the Retry-After for a sensor when no job is open.
 	RetryIdle = 5 * time.Second
+	// RetryBusy is the Retry-After while questions are likely to follow:
+	// somebody waits for a place, or a job was answered within busyFor.
+	RetryBusy = time.Second
+	busyFor   = 10 * time.Second
 	// MaxResultBytes bounds a stored answer.
 	MaxResultBytes = 9 << 20
 	// sensorFresh: a sensor seen within this window counts as available.
@@ -43,6 +50,21 @@ const (
 	// purgeAfter: jobs older than this are removed whatever their state.
 	purgeAfter = 24 * time.Hour
 )
+
+// Limit bounds the jobs of one capability.
+type Limit struct {
+	// InFlight is how many jobs may wait or run at once on the installation.
+	InFlight int
+	// Timeout is how long an asker waits for its answer once its job is
+	// created (Config.Timeout when zero).
+	Timeout time.Duration
+}
+
+// DefaultLimits are the capabilities with a limit. A DNS posture job may take
+// 80 seconds, and a sensor runs one at a time: with two in flight the second
+// one waits for the first and still ends in time, and a slow zone of one
+// organization cannot make the jobs of another expire.
+var DefaultLimits = map[string]Limit{dnsposture.Capability: {InFlight: 2, Timeout: 200 * time.Second}}
 
 // Errors of Ask.
 var (
@@ -84,6 +106,9 @@ type Service struct {
 	cfg    Config
 	repo   lookupjob.Repository
 	logger *logger.Logger
+	line   line
+	// answered is when a job was answered last (unix nanoseconds).
+	answered atomic.Int64
 }
 
 // NewService creates the service.
@@ -132,13 +157,16 @@ func (s *Service) Ask(ctx context.Context, tenantID shared.ID, capability, targe
 	if err != nil {
 		return nil, fmt.Errorf("lookup input: %w", err)
 	}
-	now := s.cfg.Now()
-	if _, err := s.repo.Purge(ctx, now.Add(-purgeAfter)); err != nil {
+	if _, err := s.repo.Purge(ctx, s.cfg.Now().Add(-purgeAfter)); err != nil {
 		s.logger.Warn("lookup jobs: purge failed", "error", err)
 	}
+	limit, timeout := DefaultLimits[capability], s.cfg.Timeout
+	if limit.Timeout > 0 && timeout == DefaultTimeout {
+		timeout = limit.Timeout
+	}
 	j := &lookupjob.Job{ID: shared.NewID(), TenantID: tenantID, Capability: capability, Tool: tool, Target: target,
-		Input: in, Status: lookupjob.StatusOpen, CreatedAt: now, ExpiresAt: now.Add(s.cfg.Timeout)}
-	if err := s.repo.Create(ctx, j); err != nil {
+		Input: in, Status: lookupjob.StatusOpen}
+	if err := s.create(ctx, j, limit.InFlight, timeout); err != nil {
 		return nil, err
 	}
 	// The row is the question only: whatever happens, it goes.
@@ -147,7 +175,7 @@ func (s *Service) Ask(ctx context.Context, tenantID shared.ID, capability, targe
 			s.logger.Warn("lookup jobs: job not removed", "error", err)
 		}
 	}()
-	wctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
+	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	t := time.NewTicker(s.cfg.Poll)
 	defer t.Stop()
@@ -174,6 +202,38 @@ func (s *Service) Ask(ctx context.Context, tenantID shared.ID, capability, targe
 			return nil, &FailedError{Status: got.Status, Code: got.ErrorCode}
 		}
 		return got.Result, nil
+	}
+}
+
+// create inserts the job. A limited capability waits for a place, and the
+// organizations take turns; the job's time starts when it has one.
+func (s *Service) create(ctx context.Context, j *lookupjob.Job, inFlight int, timeout time.Duration) error {
+	stamp := func() { j.CreatedAt = s.cfg.Now(); j.ExpiresAt = j.CreatedAt.Add(timeout) }
+	if inFlight <= 0 {
+		stamp()
+		return s.repo.Create(ctx, j)
+	}
+	w := s.line.join(j.Capability, j.TenantID)
+	defer s.line.leave(w)
+	t := time.NewTicker(s.cfg.Poll)
+	defer t.Stop()
+	for {
+		if s.line.first(w) {
+			stamp()
+			ok, err := s.repo.CreateBelow(ctx, j, inFlight)
+			if err != nil {
+				return err
+			}
+			if ok {
+				s.line.served(w)
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+		}
 	}
 }
 
@@ -225,6 +285,9 @@ func (s *Service) Next(ctx context.Context, sn *sensor.Sensor) (*Next, time.Dura
 		return nil, 0, err
 	}
 	if j == nil {
+		if s.line.waits() || now.Sub(time.Unix(0, s.answered.Load())) < busyFor {
+			return nil, RetryBusy, nil
+		}
 		return nil, RetryIdle, nil
 	}
 	pb, err := json.Marshal(payload{Scanner: j.Tool, Targets: []string{j.Target}, Capability: j.Capability, Input: j.Input})
@@ -295,6 +358,7 @@ func (s *Service) Done(ctx context.Context, sn *sensor.Sensor, jobID string, res
 	if !ok {
 		return lookupjob.ErrClosed
 	}
+	s.answered.Store(s.cfg.Now().UnixNano())
 	return nil
 }
 

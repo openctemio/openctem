@@ -44,11 +44,10 @@ export const PROFILE_LABELS: Record<string, string> = {
   custom: 'Custom',
 }
 
-export function profileLabel(profile: string, tr?: Tr): string {
+export function profileLabel(profile: string, tr: Tr): string {
   const [base, param] = profile.split(':', 2)
   const english = PROFILE_LABELS[base] ?? profile
-  const label =
-    tr && PROFILE_LABELS[base] ? tr(`sensors.grantEdit.profile.${base}`, english) : english
+  const label = PROFILE_LABELS[base] ? tr(`sensors.grantEdit.profile.${base}`, english) : english
   return param ? `${label} (${param})` : label
 }
 
@@ -58,22 +57,22 @@ export function profileLabel(profile: string, tr?: Tr): string {
  */
 export function formatGrantList(
   list: string[] | null | undefined,
-  names?: (v: string) => string,
-  tr?: Tr
+  names: ((v: string) => string) | undefined,
+  tr: Tr
 ) {
-  if (list === null || list === undefined) return tr ? tr('sensors.grantEdit.any') : 'Any'
-  if (list.length === 0) return tr ? tr('sensors.grantEdit.none') : 'None'
+  if (list === null || list === undefined) return tr('sensors.grantEdit.any', 'Any')
+  if (list.length === 0) return tr('sensors.grantEdit.none', 'None')
   return list.map((v) => (names ? names(v) : v)).join(', ')
 }
 
-export function tierLabel(tier: number, tr?: Tr): string {
-  const english = TIER_LABELS[tier] ?? `T${tier}`
-  return tr && TIER_LABELS[tier] ? tr(`sensors.grantEdit.tier.${tier}`, english) : english
+export function tierLabel(tier: number, tr: Tr): string {
+  const english = TIER_LABELS[tier]
+  return english ? tr(`sensors.grantEdit.tier.${tier}`, english) : `T${tier}`
 }
 
-export function targetNetworkLabel(network: string, tr?: Tr): string {
+export function targetNetworkLabel(network: string, tr: Tr): string {
   const english = TARGET_NETWORK_LABELS[network] ?? network
-  return tr && TARGET_NETWORK_LABELS[network]
+  return TARGET_NETWORK_LABELS[network]
     ? tr(`sensors.grantEdit.network.${network}`, english)
     : english
 }

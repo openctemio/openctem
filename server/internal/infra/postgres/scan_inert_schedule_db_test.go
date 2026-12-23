@@ -12,7 +12,7 @@ import (
 )
 
 // A scan with a schedule but no next_run_at is unreachable by the scheduler:
-// ListDueForExecution requires `next_run_at IS NOT NULL`, so the row is never
+// ClaimDueScans requires `next_run_at IS NOT NULL`, so the row is never
 // selected, never runs, and never errors — while every screen keeps calling it
 // "daily". Four such rows were found on a live database, the oldest dormant
 // since April.
@@ -155,28 +155,22 @@ func TestCountScheduledWithoutNextRun_IgnoresPausedScan(t *testing.T) {
 // The condition this reports must genuinely be invisible to the scheduler —
 // otherwise the warning describes a problem that does not exist. This asserts
 // the two queries disagree in exactly the intended way.
-func TestInertScanIsInvisibleToListDueForExecution(t *testing.T) {
+func TestInertScanIsInvisibleToTheScheduler(t *testing.T) {
 	db := openInertDB(t)
 	ctx := context.Background()
 	repo := NewScanRepository(&DB{DB: db})
 
 	tenantID := seedTestTenant(ctx, t, db)
-	inertID, inertName := seedScheduleScan(ctx, t, db, tenantID, "daily", "active", false)
+	_, inertName := seedScheduleScan(ctx, t, db, tenantID, "daily", "active", false)
 
 	// Even far in the future, the scheduler cannot see it.
 	var far sql.NullTime
 	if err := db.QueryRowContext(ctx, `SELECT NOW() + INTERVAL '10 years'`).Scan(&far); err != nil {
 		t.Fatalf("compute future time: %v", err)
 	}
-	due, err := repo.ListDueForExecution(ctx, far.Time)
-	if err != nil {
-		t.Fatalf("ListDueForExecution: %v", err)
-	}
-	for _, s := range due {
-		if s.ID == inertID {
-			t.Fatal("precondition failed: the scheduler can see this scan, so it is not inert " +
-				"and the warning would be wrong")
-		}
+	if c := claimTenant(ctx, t, repo, tenantID, far.Time); c != nil {
+		t.Fatal("precondition failed: the scheduler can see this scan, so it is not inert " +
+			"and the warning would be wrong")
 	}
 
 	_, names, err := repo.CountScheduledWithoutNextRun(ctx)

@@ -31,6 +31,7 @@ import {
 import { templateTypeForScanner } from './rule-templates'
 import { apiTargetOptions, isWildcardTarget, toWildcards } from './dynamic-targets'
 import { formatNumber } from '@/lib/app-locale'
+import { sameSelection } from '@/features/assets/lib/asset-selection'
 
 /** The scan has no schedule: it runs now, or is saved to start by hand. */
 export function onDemand(schedule: NewScanFormData['schedule']): boolean {
@@ -198,7 +199,8 @@ export function targetsError(form: NewScanFormData, t: Translate = enTranslate):
   if (
     targets.assetGroupIds.length === 0 &&
     targets.assetIds.length === 0 &&
-    targets.customTargets.length === 0
+    targets.customTargets.length === 0 &&
+    !targets.selection
   ) {
     return t('scans.err.noTarget')
   }
@@ -263,6 +265,7 @@ export function formDataToCreateRequest(form: NewScanFormData): CreateScanConfig
     // asset_group_id for older API versions
     request.asset_group_id = targets.assetGroupIds[0]
   }
+  if (targets.selection) request.asset_selection = targets.selection
   // Never cut silently: targetsError stops the wizard above the limit, and
   // the API refuses more than MAX_DIRECT_TARGETS with its own message.
   // Picked assets go by id: the API names them and checks the creator may
@@ -354,6 +357,7 @@ export function scanConfigToFormData(config: ScanConfig): NewScanFormData {
       assetNames: {},
       customTargets: config.targets ?? [],
       targetOptions: config.target_options,
+      selection: config.asset_selection ?? null,
     },
     maxConcurrent: config.targets_per_job || 10,
     timeoutSeconds: config.timeout_seconds || 0,
@@ -434,6 +438,9 @@ export function formDataToUpdateRequest(
     config.asset_group_ids ?? (config.asset_group_id ? [config.asset_group_id] : [])
   if (!sameTargets(form.targets.assetGroupIds, storedGroups)) {
     request.asset_group_ids = [...form.targets.assetGroupIds]
+  }
+  if (!sameSelection(form.targets.selection, config.asset_selection)) {
+    request.asset_selection = form.targets.selection ?? null
   }
 
   if (form.mode === 'workflow' && form.workflowId) request.scan_workflow_id = form.workflowId

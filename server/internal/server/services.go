@@ -163,6 +163,7 @@ import (
 	vexapp "github.com/openctemio/openctem/server/internal/app/vex"
 	"github.com/openctemio/openctem/server/internal/app/vulnmatch"
 	wordlistapp "github.com/openctemio/openctem/server/internal/app/wordlist"
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
 	"github.com/openctemio/openctem/server/internal/infra/bountysource"
@@ -830,6 +831,9 @@ type Services struct {
 	DefectDojoSync *defectdojo.SyncService
 	Outbox         *outbox.Service
 	Notification   *integration.NotificationService
+	// WorkMail e-mails people about their own work (nil without a database).
+	WorkMail      *workmail.Service
+	workMailStore *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor *sensorapp.SensorService
@@ -1045,6 +1049,8 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AIRequesterRights: may a person still have an AI triage of a finding.
+	AIRequesterRights aitriage.RequesterRights
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -1463,7 +1469,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Out of scope for good closes the findings, back in scope reopens
 	// them (research/320); every exclusion change kicks a pass.
 	s.ScopeEffects = scope.NewEffects(postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	s.ScopeEffects.SetHiding(cfg.Scope.HideOutOfScope)
 	s.Scope.SetEffects(s.ScopeEffects)
+	s.Asset.SetScopeKick(s.ScopeEffects.Kick) // archiving hides, unarchiving shows
 	s.AssetLiveness = livenessapp.NewService(postgres.NewAssetLivenessRepository(&postgres.DB{DB: deps.DB}), s.Tenant, s.Audit, log)
 	if s.AssetCoverage != nil {
 		s.AssetCoverage.WithLiveness(s.AssetLiveness)
@@ -1753,7 +1761,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		if err != nil {
 			log.Warn("EASM DNS checks disabled: no resolver", "error", err)
 		} else {
-			s.EASMDNS = easmdnsapp.NewService(dnsClient, repos.EASMDNS, easmExposures, log)
+			s.EASMDNS = easmdnsapp.NewService(s.dnsCollector(dnsClient), repos.EASMDNS, easmExposures, log)
 			s.EASMDNS.SetLimits(cfg.Worker.EASMDNSMaxNamesPerRun, easmRecheck(cfg.Worker.EASMDNSInterval))
 			s.EASMDNS.SetTenantSettings(s.Tenant)
 		}
@@ -1788,7 +1796,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	if d, err := dnsprobe.New(dnsprobe.Config{Server: cfg.Worker.EASMDNSResolver, QPS: 5}); err != nil {
 		log.Warn("lookalike checks disabled: no resolver", "error", err)
 	} else {
-		lookalikeDNS, lookalikeExposures, lookalikeResolver = d, easmExposures, repos.EASMDNS
+		lookalikeDNS, lookalikeExposures, lookalikeResolver = s.dnsCollector(d), easmExposures, repos.EASMDNS
 		lookalikeLog = log.With("service", "easm-lookalikes")
 	}
 	s.EASMLookalikes = easmapp.NewLookalikeService(repos.EASMLookalike, lookalikeDNS, lookalikeCT, lookalikeExposures, lookalikeResolver, lookalikeLog)
@@ -2193,6 +2201,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationTask.SetExceptionRequester(s.Vulnerability)
 	// Watchers of findings and tasks (RFC-120): the item services own the read
 	// rules, so a watcher can never see more than a member could open.
+	s.workMailStore = repos.WorkMail
 	s.Participation = participation.NewService(repos.WorkItemSubscription, repos.AccessControl, log)
 	s.Participation.SetItemAccess(participationdom.ItemFinding, s.Vulnerability.ParticipationAccess())
 	s.Participation.SetItemAccess(participationdom.ItemTask, s.RemediationTask.ParticipationAccess())
@@ -2225,6 +2234,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		// How many calls each model connection gets at the same time, over every
+		// API replica.
+		places := llm.NewMemoryPlaces()
+		if deps.RedisClient != nil {
+			places = redis.NewAIPlaces(deps.RedisClient)
+		}
+		llmFactory.SetPlaces(places)
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -2240,7 +2256,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		)
 		s.AITriage.SetAuditService(s.Audit)
 		s.AITriage.SetDataScope(s.DataScope)
-		s.AITriage.SetAISettingsRepository(repos.TenantAISettings)
+		// Whoever sends finding data reads the settings with the platform's
+		// mark of its model as internal.
+		var aiSettings tenant.AISettingsRepository = repos.TenantAISettings
+		if s.PlatformAI != nil {
+			aiSettings = tenantai.WithInternalModel(repos.TenantAISettings, s.PlatformAI, log)
+		}
+		s.AITriage.SetAISettingsRepository(aiSettings)
 		var orgPolicy tenantai.OrgPolicy // nil: own providers allowed
 		if s.PlatformAI != nil {
 			s.AITriage.SetPlatformAISource(s.PlatformAI)
@@ -2265,7 +2287,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-context-masking.md).
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
-		s.AIMasking.SetConnections(repos.TenantAISettings, repos.TenantAISettings)
+		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)
 		}
@@ -2294,7 +2316,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// through the analyze contract and masking, acting as an AI agent
 		// through the finding commands.
 		s.AIExecutor = aianalysis.NewBuiltinExecutor(repos.Finding, finding.AIAgentCommands{Findings: s.Vulnerability},
-			repos.TenantAISettings, llmFactory, s.AIMasking,
+			aiSettings, llmFactory, s.AIMasking,
 			aibundle.NewBuilder(aiEgress), s.AIMaskMaps, aianalysis.ExecutorConfig{
 				MaxTokens: cfg.AITriage.MaxTokens, Temperature: cfg.AITriage.Temperature,
 			}, log)
@@ -2497,6 +2519,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Without it a Jira integration never leaves "pending", and jiraResolver
 	// only uses connected integrations — ticket creation would stay inert.
 	s.Integration.SetTicketingConnectionTester(jiraResolver)
+	s.Integration.SetConnectionRetryStore(repos.Integration)
 	// Changes of linked tickets: webhook messages and reading share one
 	// store; a new webhook secret turns the connection's switch on.
 	if repos.JiraChanges != nil && repos.TicketingSyncSettings != nil {
@@ -2603,6 +2626,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A codeless request is for the organization its join hint names,
 		// or the installation's only one: only that organization finds it.
 		s.SensorPairing.SetOrganizations(repos.Tenant)
+		// The review says when a host runs a release below the minimum.
+		s.SensorPairing.SetMinSensorVersion(minSensorVersion)
 		// A sensor prints <APP_URL>/activate?code=… under its code.
 		s.SensorPairing.SetVerificationURL(cfg.App.URL)
 		// A re-pair revokes the keys the sensor's leased commands were
@@ -3079,7 +3104,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Ingest.SetWildcardDNS(repos.AssetWildcardDNS)
 	// A name the resolver left out is told apart (no DNS answer, or a probed
 	// wildcard record) by asking DNS through the scan-zone resolver.
-	s.Ingest.SetNameResolution(ingest.NewDNSNameProber(zoneResolver(cfg.Scope.ZoneResolver)), repos.AssetResolution)
+	s.Ingest.SetNameResolution(ingest.ProbeUnless(s.dnsWay, ingest.NewDNSNameProber(zoneResolver(cfg.Scope.ZoneResolver))), repos.AssetResolution)
 	s.Ingest.SetVantageResolution(repos.NameResolution)
 	s.Ingest.SetResultQuarantine(repos.SensorResult, sensorresult.DefaultLimits())
 	// RFC-052 §5.3: results without a job need push ingest in the sensor's
@@ -3416,6 +3441,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.DataScope,
 		workflowPrincipalContext,
 	)
+
+	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	if s.AITriage != nil {
+		s.AITriage.SetRequesterRights(s.AIRequesterRights)
+	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
 	// canonical one (idempotent, a no-op once repaired).
@@ -4283,6 +4313,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}
 	s.SAML.SetCertExpiryAlerts(repos.SAMLProvider, repos.Tenant, s.Notification)
+	s.SSO.SetSecretExpiryAlerts(repos.IdentityProvider, repos.Tenant, s.Notification)
 
 	// A platform administrator's SAML / identity-provider change waits for an
 	// owner of the organization; owners are told in-app (and by email, wired
@@ -4385,6 +4416,15 @@ func (s *Services) InitEmailServices(cfg *config.Config, log *logger.Logger) err
 	s.Email.SetBranding(email.Branding{FooterText: cfg.Brand.EmailFooter, PoweredBy: cfg.Brand.ShowPoweredBy()})
 	if !s.Email.IsConfigured() {
 		log.Info("platform e-mail not configured yet: set it in the admin console (Settings > E-mail)")
+	}
+	// E-mail about people's own work: assignments, decisions, verdicts on a
+	// fix, regressions. Who may open an item is asked again when it is sent.
+	if s.workMailStore != nil && s.Participation != nil {
+		s.WorkMail = workmail.NewService(s.workMailStore, s.Participation, s.Email, log)
+		s.Vulnerability.SetWorkMail(s.WorkMail)
+		if s.RemediationTask != nil {
+			s.RemediationTask.SetWorkMail(s.WorkMail)
+		}
 	}
 	return s.guardPublicSignupMail(cfg, log)
 }
@@ -4589,6 +4629,7 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 		RedisDB:       cfg.Redis.DB,
 		RedisTLS:      redisTLS,
 		Concurrency:   5,
+		AIConcurrency: 20,
 	}
 
 	// Build worker options
@@ -4826,4 +4867,15 @@ func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, 
 
 func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
 	return s.c.GetDel(ctx, key)
+}
+
+// minSensorVersion is the oldest supported release of a sensor product; ""
+// for a product the platform has no release line for.
+func minSensorVersion(product string) string {
+	for _, p := range versions.Products() {
+		if p.ID == product {
+			return p.Min
+		}
+	}
+	return ""
 }

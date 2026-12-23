@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,6 +93,9 @@ type stored struct {
 	// AllowedModels, when not empty, limits the models the platform
 	// provider (and an organization that picks a model on it) may use.
 	AllowedModels []string `json:"allowed_models,omitempty"`
+	// MaxParallel is how many calls the provider gets at the same time, over
+	// every organization (0: the default of its kind).
+	MaxParallel int `json:"max_parallel,omitempty"`
 	// KeyFP is the keyed fingerprint of the stored key (see destination), kept
 	// so an unchanged key keeps its fingerprint across an encryption rekey.
 	KeyFP string `json:"key_fp,omitempty"`
@@ -100,6 +104,10 @@ type stored struct {
 	// second super admin. Turning off keeps it, so turning back on with the
 	// same destination needs none.
 	AppliedDestination string `json:"applied_destination,omitempty"`
+	// Internal is the mark of this address as an internal model;
+	// InternalEndedAt is when the last mark ended (internal.go).
+	Internal        *internalMark `json:"internal,omitempty"`
+	InternalEndedAt *time.Time    `json:"internal_ended_at,omitempty"`
 }
 
 // usable reports whether the stored configuration can make a call: an
@@ -125,17 +133,24 @@ type Platform struct {
 
 // Settings is what an administrator sees: never the key.
 type Settings struct {
-	Enabled             bool
-	Provider            string
-	Model               string
-	BaseURL             string
-	AllowPrivate        bool
-	AllowedModels       []string
+	Enabled       bool
+	Provider      string
+	Model         string
+	BaseURL       string
+	AllowPrivate  bool
+	AllowedModels []string
+	// MaxParallel is the chosen number (0: none), Parallel the one that applies.
+	MaxParallel         int
+	Parallel            int
 	KeySet              bool
 	LockedByEnvironment bool
-	Version             int
-	UpdatedAt           time.Time
-	UpdatedBy           *shared.ID
+	// Internal is the mark in force (nil: not marked); MayBeInternal reports
+	// whether this provider can be marked.
+	Internal      *InternalMark
+	MayBeInternal bool
+	Version       int
+	UpdatedAt     time.Time
+	UpdatedBy     *shared.ID
 }
 
 // Input is a change. APIKey: nil keeps the stored key, "" removes it, any
@@ -150,6 +165,7 @@ type Input struct {
 	BaseURL       string
 	AllowPrivate  bool
 	AllowedModels []string
+	MaxParallel   int
 }
 
 // Tester sends one minimal request with a configuration (the AI client
@@ -165,8 +181,10 @@ type Service struct {
 	envLocked   bool
 	envProvider string
 	envModel    string
+	envParallel int
 	tester      Tester
 	log         *logger.Logger
+	now         func() time.Time
 }
 
 // NewService creates the service. envLocked reports that an environment key
@@ -178,7 +196,7 @@ func NewService(repo platformsetting.Repository, encryptor crypto.Encryptor, rec
 	}
 	return &Service{store: consolesetting.NewStore[stored](repo, SettingKey),
 		policy: consolesetting.NewStore[orgPolicy](repo, OrgPolicyKey), encryptor: encryptor, recorder: recorder,
-		envLocked: envLocked, envProvider: envProvider, envModel: envModel, log: log.With("service", "platform_ai")}
+		envLocked: envLocked, envProvider: envProvider, envModel: envModel, log: log.With("service", "platform_ai"), now: time.Now}
 }
 
 // SetTester wires the key test.
@@ -220,6 +238,20 @@ func (s *Service) PlatformAIEndpoint(ctx context.Context) (baseURL string, allow
 	return p.BaseURL, p.AllowPrivate
 }
 
+// PlatformAIParallel is how many calls the provider gets at the same time (0:
+// the default of its kind, also when the setting cannot be read).
+func (s *Service) PlatformAIParallel(ctx context.Context) int {
+	st, _, err := s.store.Get(ctx)
+	if err != nil {
+		return 0
+	}
+	return st.MaxParallel
+}
+
+// SetEnvParallel is the number the server configuration sets
+// (AI_PLATFORM_MAX_PARALLEL), shown while it also sets the provider.
+func (s *Service) SetEnvParallel(n int) { s.envParallel = n }
+
 // ModelAllowed reports whether model may be used on the platform provider:
 // always when no allow-list is set.
 func (s *Service) ModelAllowed(ctx context.Context, model string) bool {
@@ -245,7 +277,8 @@ func (s *Service) Enabled(ctx context.Context) bool {
 // Get returns the settings without the key.
 func (s *Service) Get(ctx context.Context) (Settings, error) {
 	if s.envLocked {
-		return Settings{Enabled: true, Provider: s.envProvider, Model: s.envModel, KeySet: true, LockedByEnvironment: true}, nil
+		return Settings{Enabled: true, Provider: s.envProvider, Model: s.envModel, KeySet: true, LockedByEnvironment: true,
+			Parallel: llm.PlacesFor(s.envParallel, s.envProvider)}, nil
 	}
 	st, m, err := s.store.Get(ctx)
 	if err != nil {
@@ -253,6 +286,8 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 	}
 	return Settings{Enabled: st.Enabled, Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL,
 		AllowPrivate: st.AllowPrivate, AllowedModels: st.AllowedModels, KeySet: st.KeyEncrypted != "",
+		Internal: st.Internal.view(), MayBeInternal: st.mayBeInternal(),
+		MaxParallel: st.MaxParallel, Parallel: llm.PlacesFor(st.MaxParallel, st.Provider),
 		Version: m.Version, UpdatedAt: m.UpdatedAt, UpdatedBy: m.UpdatedBy}, nil
 }
 
@@ -275,6 +310,7 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 		return Settings{}, err
 	}
 	prev, next, keyChanged := pl.prev, pl.next, pl.keyChanged
+	next.keepMark(prev, s.now())
 	if next.Enabled {
 		next.AppliedDestination = pl.target
 	}
@@ -283,14 +319,16 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	}
 	s.recorder.Record(ctx, actor, consolesetting.Change{
 		Action: ActionChanged, Key: SettingKey, Title: "Platform AI provider",
-		Method: "PUT", Path: "/api/v1/admin/settings/ai", Reason: reason,
+		Method: http.MethodPut, Path: "/api/v1/admin/settings/ai", Reason: reason,
 		Details: map[string]any{
 			"previous_enabled": prev.Enabled, "enabled": next.Enabled,
 			"previous_provider": prev.Provider, "provider": next.Provider,
 			"previous_model": prev.Model, "model": next.Model,
-			"previous_base_url": prev.BaseURL, "base_url": next.BaseURL,
+			"previous_base_url": prev.BaseURL, detailBaseURL: next.BaseURL,
 			"previous_allow_private": prev.AllowPrivate, "allow_private": next.AllowPrivate,
-			"allowed_models": next.AllowedModels,
+			"allowed_models":        next.AllowedModels,
+			"previous_max_parallel": prev.MaxParallel, "max_parallel": next.MaxParallel,
+			"internal_mark_ended": prev.Internal != nil && next.Internal == nil,
 			// Never the value: only that it changed.
 			"key_changed": keyChanged || (prev.KeyEncrypted != "" && next.KeyEncrypted == ""),
 		},
@@ -324,6 +362,9 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	if len(models) > 0 && in.Model != "" && !slices.Contains(models, in.Model) {
 		return plan{}, fmt.Errorf("%w: the model must be one of the allowed models", ErrInvalid)
 	}
+	if in.MaxParallel < 0 || in.MaxParallel > llm.MaxPlaces {
+		return plan{}, fmt.Errorf("%w: requests at the same time must be from 1 to %d", ErrInvalid, llm.MaxPlaces)
+	}
 	in.BaseURL = strings.TrimSpace(in.BaseURL)
 	if in.Provider == llm.ProviderOpenAICompatible {
 		// SECURITY: a private address is reachable only with the explicit
@@ -340,7 +381,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 		return plan{}, err
 	}
 	next := stored{Enabled: in.Enabled, Provider: in.Provider, Model: in.Model, KeyEncrypted: prev.KeyEncrypted,
-		BaseURL: in.BaseURL, AllowPrivate: in.AllowPrivate, AllowedModels: models,
+		BaseURL: in.BaseURL, AllowPrivate: in.AllowPrivate, AllowedModels: models, MaxParallel: in.MaxParallel,
 		KeyFP: prev.KeyFP, AppliedDestination: prev.AppliedDestination}
 	keyChanged := false
 	if in.APIKey != nil {
@@ -551,7 +592,7 @@ func (s *Service) ChangeOrgPolicy(ctx context.Context, actor *admin.AdminUser, a
 	}
 	s.recorder.Record(ctx, actor, consolesetting.Change{
 		Action: ActionOrgPolicyChanged, Key: OrgPolicyKey, Title: "Organizations' own AI providers",
-		Method: "PUT", Path: "/api/v1/admin/settings/ai/org-policy", Reason: reason,
+		Method: http.MethodPut, Path: "/api/v1/admin/settings/ai/org-policy", Reason: reason,
 		Details:  map[string]any{"previous_allow_own_provider": was, "allow_own_provider": allow},
 		Critical: true, Notify: true,
 	}, ip, userAgent)

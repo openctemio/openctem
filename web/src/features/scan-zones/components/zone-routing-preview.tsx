@@ -269,6 +269,8 @@ interface ScanRoutingSectionProps {
   removable?: (target: string) => boolean
   onRemove?: (targets: string[]) => void
   refusalsListed?: boolean
+  /** Every target is found when the scan runs: there is nothing to preview. */
+  foundAtRun?: boolean
 }
 
 /**
@@ -283,8 +285,10 @@ export function ScanRoutingSection({
   removable,
   onRemove,
   refusalsListed,
+  foundAtRun,
 }: ScanRoutingSectionProps) {
   const { t } = useTranslation()
+  if (foundAtRun && zones.length === 0) return null
   return (
     <section
       aria-labelledby="scan-routing-heading"
@@ -295,15 +299,19 @@ export function ScanRoutingSection({
         <h3 id="scan-routing-heading" className="text-sm font-semibold">
           {t('scans.targetOutcome.title')}
         </h3>
-        <p className="text-xs text-muted-foreground">{t('scans.targetOutcome.subtitle')}</p>
+        {!foundAtRun && (
+          <p className="text-xs text-muted-foreground">{t('scans.targetOutcome.subtitle')}</p>
+        )}
       </div>
       {zones.length > 0 && <ScanZonePicker zones={zones} value={value} onChange={onChange} />}
-      <ZoneRoutingPreview
-        request={request}
-        removable={removable}
-        onRemove={onRemove}
-        refusalsListed={refusalsListed}
-      />
+      {!foundAtRun && (
+        <ZoneRoutingPreview
+          request={request}
+          removable={removable}
+          onRemove={onRemove}
+          refusalsListed={refusalsListed}
+        />
+      )}
     </section>
   )
 }

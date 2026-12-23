@@ -46,6 +46,7 @@ function checkTitle(check: HealthCheck, state: ReturnType<typeof sensorState>, t
       if (state === 'disabled') return m('disabled', 'Disabled')
       if (state === 'revoked') return m('revoked', 'Access revoked')
       if (state === 'never_connected') return m('neverConnected', 'Not connected yet')
+      if (state === 'refused') return m('refused', 'Work refused')
       if (state === 'late') return m('late', 'Heartbeat late')
       if (state === 'stale') return m('stale', 'Heartbeat well overdue')
       return m('noHeartbeat', 'No heartbeat')
@@ -83,7 +84,7 @@ function checkTitle(check: HealthCheck, state: ReturnType<typeof sensorState>, t
 function contentIssues(sensor: Pick<Sensor, 'content'>, now: number, tr?: Tr): HealthIssue[] {
   const out: HealthIssue[] = []
   for (const c of sensor.content ?? []) {
-    const label = contentLabel(c.name)
+    const label = contentLabel(c.name, tr)
     const key = `content:${c.name}`
     switch (contentState(c)) {
       case 'failed':

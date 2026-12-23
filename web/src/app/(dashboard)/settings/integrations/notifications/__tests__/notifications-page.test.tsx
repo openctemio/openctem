@@ -49,6 +49,9 @@ vi.mock('@/lib/permissions', () => ({
 vi.mock('@/features/notifications/components/add-notification-dialog', () => ({
   AddNotificationDialog: () => null,
 }))
+vi.mock('@/features/work-email/components/work-email-section', () => ({
+  WorkEmailSection: () => null,
+}))
 vi.mock('@/features/notifications/components/edit-notification-dialog', () => ({
   EditNotificationDialog: () => null,
 }))

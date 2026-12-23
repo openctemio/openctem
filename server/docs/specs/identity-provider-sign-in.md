@@ -157,7 +157,7 @@ Delivered in this order, one pull request each (server and web may be split).
 
 - A: none. Test records live 10 minutes (results 30) in Redis, or in process on a
   single replica; the secret in a record is encrypted.
-- C: two nullable columns on `tenant_identity_providers`.
+- C: two nullable columns on `tenant_identity_providers` (day, last notice).
 - E: nullable columns on `saml_providers`.
 - F: a mapping table by organization, and a mark on roles that a mapping gave.
 - Existing connections keep working unchanged. A handful of rows per organization.
@@ -197,4 +197,6 @@ Delivered in this order, one pull request each (server and web may be split).
 | R2, R4 | `TestSSOTest_Refusals`, `TestSSOTest_ProviderRefused`, `TestSSOTest_OtherBrowser`, `TestSSOTest_StatesDoNotMix`, `TestSSOTest_StartRulesAndToken` |
 | R5 | `TestSSOTest_StoredSecret`, `TestSSOTest_OnlyRequesterInOrganization` |
 | R6 | `TestSSOTest_RecordsHoldNoClearSecret`, `handler` `TestSSOTestHandler_*` |
-| R7 to R20 | with their pull requests |
+| R7, R8, R20 | `internal/app/auth` `TestEntraDirectory_*`; `handler` `TestSSODirectoryHandler`; console `entra-directory-field.test.tsx` |
+| R9 to R11 | `internal/app/auth` `TestSecretExpiry_*`; `internal/infra/postgres` `TestSecretExpiryStore_DB` |
+| R12 to R19 | with their pull requests |

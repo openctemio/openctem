@@ -14,6 +14,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import Link from '@/components/link'
 import { ChevronDown, Plus, Settings2 } from 'lucide-react'
+import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
@@ -283,6 +284,7 @@ export default function ScopePage() {
 
         {/* metric-error-ok: the strip is the view switch and stays usable; a failed summary read shows "Not measured" on Not decided and a failed count read leaves its tile blank, never 0 */}
         <MetricStrip items={metrics} />
+        <ScopeChangeChip />
 
         {view === 'in' ? (
           <ScopeEntriesTable

@@ -345,6 +345,32 @@ func (r *TriageResult) MarkCompleted(result TriageAnalysis) error {
 	return nil
 }
 
+// Why a verdict that would have filed a request stayed a suggestion.
+const (
+	// NotFiledRights: the person who asked may not change the finding any more.
+	NotFiledRights = "requester_rights"
+	// NotFiledUnchecked: their rights could not be read.
+	NotFiledUnchecked = "rights_not_checked"
+	// NotFiledPentest: a pentest finding is decided in its campaign.
+	NotFiledPentest = "pentest"
+
+	notFiledKey = "not_filed"
+)
+
+// KeepAsSuggestion notes why nothing was filed from the result.
+func (r *TriageResult) KeepAsSuggestion(reason string) {
+	if r.metadata == nil {
+		r.metadata = map[string]any{}
+	}
+	r.metadata[notFiledKey] = reason
+}
+
+// NotFiled is what KeepAsSuggestion noted.
+func (r *TriageResult) NotFiled() string {
+	s, _ := r.metadata[notFiledKey].(string)
+	return s
+}
+
 // ReleaseForRetry puts a processing triage back to pending after a transient
 // failure, so the job queue's next attempt can acquire it again.
 func (r *TriageResult) ReleaseForRetry() error {

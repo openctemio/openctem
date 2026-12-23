@@ -81,6 +81,9 @@ var findingMergeRefs = []mergeRef{
 	// already has is dropped (its timeline entry moves with the activities).
 	{table: "tracker_history_imports", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"integration_id", mergeColKind, "external_id"}}}},
+	// Deadline e-mails already sent follow the finding, so nobody is told twice.
+	{table: "work_email_due_sent", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{mergeColUserID, mergeColKind, "clock"}}}},
 	// Watchers follow the finding; a person who already has a row on the
 	// survivor keeps that one (an unsubscribe on the survivor wins).
 	{table: "work_item_subscriptions", column: "finding_id", tenantCol: "tenant_id", idCol: "id",

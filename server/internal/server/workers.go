@@ -309,7 +309,6 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		repos.Scan,
 		svc.Scan, scan.ScanSchedulerConfig{
 			CheckInterval: time.Minute,
-			BatchSize:     50,
 		}, log,
 	)
 
@@ -670,6 +669,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewSAMLCertExpiryController(
 			svc.SAML, 6*time.Hour, log.With("controller", "saml-cert-expiry")))
 	}
+	// Client secrets of OIDC identity providers: the same notices.
+	if svc.SSO != nil {
+		w.ControllerManager.Register(controller.NewSSOSecretExpiryController(
+			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry")))
+	}
 
 	// External members' access end dates (RFC-058): an expired membership is
 	// suspended within a minute.
@@ -746,6 +750,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.Vulnerability != nil {
 		w.ControllerManager.Register(controller.NewApprovalDigestController(svc.Vulnerability,
 			log.With("controller", "approval-digest")))
+	}
+	// E-mail about people's own work, batched and limited per person.
+	if svc.WorkMail != nil {
+		w.ControllerManager.Register(controller.NewWorkEmailController(svc.WorkMail, log.With("controller", "work-email")))
 	}
 	// Approver notices for requests VEX statements made, drained from the
 	// requests table (the outbox) off the ingest path.
@@ -1094,6 +1102,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// pass updated sla_status but notified no one).
 		slaEscalation.SetWarningPublisher(sla.NewWarningOutboxAdapter(svc.Outbox))
 	}
+	if svc != nil && svc.WorkMail != nil {
+		slaEscalation.SetOverdueMail(repos.WorkMail)
+	}
 	w.ControllerManager.Register(slaEscalation)
 
 	// Asset risk score freshness: drain the rescore queue that database
@@ -1211,6 +1222,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewThreatAlertResponseController(
 			svc.ThreatResponse, 10*time.Minute, log.With("controller", "threat-alert-responses"),
 		))
+	}
+	// Ticketing connections whose service did not answer their last test.
+	if svc != nil && svc.Integration != nil {
+		w.ControllerManager.Register(controller.NewTicketingConnectionRetryController(svc.Integration))
 	}
 	// Task issues: push each task's state to its tracker issue (move and a
 	// progress comment) when it changed since the last push.

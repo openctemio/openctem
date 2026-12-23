@@ -61,7 +61,7 @@ read tools `readOnlyHint: true, idempotentHint: true`, the write tool
 
 | Tool | Permission | Returns |
 |---|---|---|
-| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note` |
+| `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note` |
 | `get_finding` (`finding_id`) | `findings:read` | one finding |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
@@ -108,6 +108,15 @@ Every generic list tool (`list_findings`, `list_active_cves`, `list_assets`,
 `list_remediation_groups`) takes `page` (from 1) and `limit` (default 25, at
 most 100) and returns `total`, `page`, `limit`, `has_more` and, when there is
 one, `next_page`, the same shape as the pentest list tools.
+
+### Polling for changes
+
+A client that polls `list_findings` with `updated_after` (or `GET /findings` with `updated_at_gte`) must send
+`out_of_scope=include`. By default findings on out-of-scope assets are left out, and neither hiding an asset nor
+bringing it back changes `updated_at`. **A default poll therefore misses a finding that arrived while its asset was
+hidden, also after the asset is back.** With `include` it is returned when it arrives, marked `asset_out_of_scope`.
+The change of scope itself is no update of the finding; it is in the audit log (`asset.out_of_scope`,
+`asset.back_in_scope`).
 
 ### Counts that agree
 

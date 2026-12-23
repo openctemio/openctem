@@ -189,6 +189,7 @@ export function EnterCodePanel({
         mode="alphanumeric"
         length={PAIRING_CODE_LENGTH}
         groups={[4, 4]}
+        // i18n-ok: an example pairing code
         placeholder="K7QM-4ZTD"
         value={input}
         onChange={setInput}

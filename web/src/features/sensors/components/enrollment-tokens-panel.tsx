@@ -496,6 +496,7 @@ function CreateTokenForm({
               id={ids.labels}
               rows={3}
               value={labelText}
+              // i18n-ok: a label example, key=value
               placeholder="env=prod"
               aria-invalid={labels === null}
               onChange={(e) => setLabelText(e.target.value)}

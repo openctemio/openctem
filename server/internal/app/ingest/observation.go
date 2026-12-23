@@ -29,11 +29,17 @@ import (
 )
 
 // CompliancePass is a passed compliance result of a report: the stored
-// fingerprint of its check on its asset, and when the check ran.
+// fingerprint of its check on its asset, its benchmark, and when the check
+// ran.
 type CompliancePass struct {
 	Fingerprint string
-	AssetID     shared.ID
-	ObservedAt  time.Time
+	// BenchmarkKey is the key of the benchmark the report names, "" when it
+	// names none (never the framework or the tool instead): the fingerprint
+	// does not hold the benchmark, and two benchmarks number their checks
+	// alike.
+	BenchmarkKey string
+	AssetID      shared.ID
+	ObservedAt   time.Time
 }
 
 // findingObservedAt is when the producer saw f: its last_seen_at when that

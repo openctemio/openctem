@@ -14,7 +14,7 @@
  */
 import useSWR from 'swr'
 
-import { get, post, put } from '@/lib/api/client'
+import { del, get, post, put } from '@/lib/api/client'
 import { ApiClientError } from '@/lib/api/error-handler'
 
 /** The classes an administrator may leave readable in internal data. */
@@ -33,6 +33,27 @@ export interface AIMaskingPolicy {
   max_terms: number
   updated_at?: string
   updated_by?: string
+  /** Where the organization's AI requests go now (absent on an older server). */
+  connection?: AIMaskingConnection
+}
+
+/** The AI connection in use and what it gets beyond masked data. */
+export interface AIMaskingConnection {
+  /** platform, own, or empty while AI is off */
+  id: string
+  provider?: string
+  base_url?: string
+  /** Real data can be allowed: the organization's own OpenAI-compatible model, or the platform's internal one. */
+  may_have_real_data: boolean
+  real_data: boolean
+  real_secrets: boolean
+  updated_at?: string
+  /** Who runs the platform's internal model; its address is not shown. */
+  run_by?: string
+  /** The platform's mark, named when real data is turned on. */
+  mark?: string
+  /** Real data was on for the platform's model and ended then. */
+  ended_at?: string
 }
 
 /** Replaces the policy: `off` lists the classes left readable. */
@@ -96,3 +117,19 @@ export async function previewAIMasking(
     data_class: dataClass,
   })
 }
+
+export type AIRealChoice = 'data' | 'secrets'
+
+const realDataUrl = (choice: AIRealChoice) =>
+  `${AI_MASKING_URL}/real-data${choice === 'secrets' ? '/secrets' : ''}`
+
+/** Names the connection the person confirmed; the API refuses it when it changed. */
+export const allowRealData = (choice: AIRealChoice, c: AIMaskingConnection) =>
+  post<AIMaskingPolicy>(realDataUrl(choice), {
+    provider: c.provider,
+    base_url: c.base_url,
+    mark: c.mark,
+    under_our_control: true,
+  })
+
+export const stopRealData = (choice: AIRealChoice) => del<AIMaskingPolicy>(realDataUrl(choice))

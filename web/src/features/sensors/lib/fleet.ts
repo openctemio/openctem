@@ -59,6 +59,7 @@ export type AttentionKind =
   | 'preflight'
   | 'posture'
   | 'storage'
+  | 'refused'
   | 'other'
   | 'error'
 
@@ -75,6 +76,7 @@ export const ATTENTION_WORDS: Record<AttentionKind, string> = {
   preflight: 'sensors.health.attention.preflight',
   posture: 'sensors.health.attention.posture',
   storage: 'sensors.health.attention.storage',
+  refused: 'sensors.health.attention.refused',
   error: 'sensors.health.attention.error',
   other: 'sensors.health.attention.other',
 }
@@ -110,13 +112,15 @@ function attentionKindsOf(
                   ? 'content'
                   : r.code.startsWith('config_')
                     ? 'preflight'
-                    : r.code === 'error_reported'
-                      ? 'error'
-                      : r.code === 'stopped_claiming'
-                        ? 'storage'
-                        : // A reason this page has no word for still counts: the
-                          // API calls the sensor degraded, so it needs attention.
-                          'other'
+                    : r.code === 'work_refused'
+                      ? 'refused'
+                      : r.code === 'error_reported'
+                        ? 'error'
+                        : r.code === 'stopped_claiming'
+                          ? 'storage'
+                          : // A reason this page has no word for still counts: the
+                            // API calls the sensor degraded, so it needs attention.
+                            'other'
     if (!kinds.includes(kind)) kinds.push(kind)
   }
   // The sensor's own setup checks and its security posture count too: the

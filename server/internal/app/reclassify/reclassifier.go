@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -20,7 +21,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
-	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // PriorityClassifier is the narrow surface the reclassifier needs from
@@ -44,6 +44,14 @@ type PriorityWriter interface {
 	SavePriorities(ctx context.Context, tenantID shared.ID, findings []*vulnerability.Finding) (int, error)
 }
 
+// FindingStore is what a pass reads and, without a PriorityWriter, writes.
+type FindingStore interface {
+	// ListOpenByAssetAfter returns up to limit open findings of the asset in
+	// id order, starting behind the id after (the zero id: from the start).
+	ListOpenByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, limit int) ([]*vulnerability.Finding, error)
+	Update(ctx context.Context, f *vulnerability.Finding) error
+}
+
 // Defaults of one worker pass.
 const (
 	DefaultQueueBatch = 200 // assets claimed per pass
@@ -52,7 +60,7 @@ const (
 
 // Reclassifier drains the finding-priority queue.
 type Reclassifier struct {
-	findings   vulnerability.FindingRepository
+	findings   FindingStore
 	assets     asset.Repository
 	classifier PriorityClassifier
 	sla        SLARecomputer
@@ -67,7 +75,7 @@ type Reclassifier struct {
 
 // NewReclassifier wires deps.
 func NewReclassifier(
-	findings vulnerability.FindingRepository,
+	findings FindingStore,
 	assets asset.Repository,
 	classifier PriorityClassifier,
 	log *logger.Logger,
@@ -116,7 +124,7 @@ func (r *Reclassifier) SetWriter(w PriorityWriter) {
 
 // saveAll persists changed findings and returns those it saved: through the
 // narrow writer in one batch, or else one full update each. The first error
-// is kept in *failed (the pass reports it and the tenant is queued again).
+// is kept in *failed (the pass reports it and the asset is queued again).
 func (r *Reclassifier) saveAll(ctx context.Context, tenantID shared.ID, changed []*vulnerability.Finding, failed *error) []*vulnerability.Finding {
 	if len(changed) == 0 {
 		return nil
@@ -145,10 +153,12 @@ func (r *Reclassifier) saveAll(ctx context.Context, tenantID shared.ID, changed 
 	return saved
 }
 
-// ProcessQueue claims up to limit queued assets (tenant-fair) and
-// recomputes their open findings, tenant by tenant. A tenant whose pass
-// fails is queued again.
-func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int) (scoring.QueueResult, error) {
+// ProcessQueue claims up to limit queued assets (tenant-fair) and recomputes
+// their open findings, one asset at a time, tenants taking turns. From
+// startUntil on (zero: no limit) it starts no further asset, but always runs
+// at least one, so a pass makes progress. An asset that failed, was cut off
+// or was not started is queued again; a finished one is not.
+func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int, startUntil time.Time) (scoring.QueueResult, error) {
 	var res scoring.QueueResult
 	if r.queue == nil || r.findings == nil || r.assets == nil || r.classifier == nil {
 		return res, nil
@@ -158,59 +168,105 @@ func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int) (
 		return res, err
 	}
 	res.Claimed = len(items)
+	items = inTurns(items)
 
-	// A pass is grouped by tenant and by the scoring change that queued the
-	// asset: a change's findings are recomputed without per-finding events
-	// and its counts go to the change's summary.
-	type group struct {
-		tenant shared.ID
-		change int64 // 0 = not a scoring change
-		assets []shared.ID
-	}
-	idx := make(map[[2]string]int)
-	var groups []group
-	for _, it := range items {
-		var change int64
-		if it.ScoringChangeID != nil {
-			change = *it.ScoringChangeID
+	var (
+		errs     []error
+		versions = map[shared.ID]int64{} // read once per tenant, before its first asset
+		again    = map[shared.ID][]scoring.QueueItem{}
+	)
+	for i, it := range items {
+		if ctx.Err() != nil || (i > 0 && !startUntil.IsZero() && time.Now().After(startUntil)) {
+			for _, rest := range items[i:] {
+				again[rest.TenantID] = append(again[rest.TenantID], rest)
+			}
+			if err := ctx.Err(); err != nil {
+				errs = append(errs, err)
+			}
+			break
 		}
-		k := [2]string{it.TenantID.String(), fmt.Sprint(change)}
-		i, ok := idx[k]
-		if !ok {
-			i = len(groups)
-			idx[k] = i
-			groups = append(groups, group{tenant: it.TenantID, change: change})
-		}
-		groups[i].assets = append(groups[i].assets, it.AssetID)
-	}
-
-	var errs []error
-	for _, g := range groups {
-		gctx := ctx
-		if g.change > 0 {
-			gctx = finding.WithCoalescedChangeEvents(ctx)
-		}
-		impact, err := r.ReclassifyAssets(gctx, g.tenant, g.assets)
+		impact, err := r.processItem(ctx, it, versions)
 		res.Checked += impact.Checked
 		res.Changed += impact.Changed
-		if g.change > 0 && impact.Checked > 0 {
-			if ierr := r.queue.RecordImpact(ctx, g.tenant, g.change, impact); ierr != nil {
-				errs = append(errs, fmt.Errorf("tenant %s: %w", g.tenant, ierr))
-			}
-		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("tenant %s: %w", g.tenant, err))
-			requeueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			if qerr := r.queue.EnqueueAssets(requeueCtx, g.tenant, g.assets, scoring.ReasonFindingChange); qerr != nil {
-				errs = append(errs, fmt.Errorf("tenant %s requeue: %w", g.tenant, qerr))
-			}
-			cancel()
+			errs = append(errs, fmt.Errorf("tenant %s asset %s: %w", it.TenantID, it.AssetID, err))
+			it.EnqueuedAt = time.Time{} // to the back: it must not hold up the others
+			again[it.TenantID] = append(again[it.TenantID], it)
+		}
+		if ierr := r.recordImpact(ctx, it, impact); ierr != nil {
+			errs = append(errs, fmt.Errorf("tenant %s: %w", it.TenantID, ierr))
+		}
+	}
+	// Before the summaries: a change with an asset still queued has not
+	// drained.
+	for tenantID, rest := range again {
+		if err := r.requeue(ctx, tenantID, rest); err != nil {
+			errs = append(errs, fmt.Errorf("tenant %s requeue: %w", tenantID, err))
 		}
 	}
 	if err := r.publishDrainedSummaries(ctx); err != nil {
 		errs = append(errs, err)
 	}
 	return res, errors.Join(errs...)
+}
+
+// afterPassTimeout bounds the writes that must still happen when the time of
+// the pass itself is over.
+const afterPassTimeout = 10 * time.Second
+
+func (r *Reclassifier) requeue(ctx context.Context, tenantID shared.ID, items []scoring.QueueItem) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterPassTimeout)
+	defer cancel()
+	return r.queue.Requeue(ctx, tenantID, items)
+}
+
+// recordImpact adds what the pass did to the asset to the summary of the
+// scoring change that queued it, also when the asset was cut off: what it
+// changed is stored, and the next pass sees those findings unchanged.
+func (r *Reclassifier) recordImpact(ctx context.Context, it scoring.QueueItem, impact scoring.ChangeImpact) error {
+	if it.ScoringChangeID == nil || *it.ScoringChangeID <= 0 || impact == (scoring.ChangeImpact{}) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterPassTimeout)
+	defer cancel()
+	return r.queue.RecordImpact(ctx, it.TenantID, *it.ScoringChangeID, impact)
+}
+
+// processItem recomputes one claimed asset. The findings of an asset queued
+// by a scoring change are recomputed without per-finding events: the change
+// sends one summary.
+func (r *Reclassifier) processItem(ctx context.Context, it scoring.QueueItem, versions map[shared.ID]int64) (scoring.ChangeImpact, error) {
+	version, ok := versions[it.TenantID]
+	if !ok {
+		v, err := r.currentVersion(ctx, it.TenantID)
+		if err != nil {
+			return scoring.ChangeImpact{}, err
+		}
+		version, versions[it.TenantID] = v, v
+	}
+	if it.ScoringChangeID != nil && *it.ScoringChangeID > 0 {
+		ctx = finding.WithCoalescedChangeEvents(ctx)
+	}
+	return r.reclassifyAndStamp(ctx, it.TenantID, it.AssetID, version)
+}
+
+// inTurns orders claimed items oldest first within a tenant, the tenants
+// taking turns (the one waiting longest first), so a tenant with a large
+// backlog cannot use up the time of a pass.
+func inTurns(items []scoring.QueueItem) []scoring.QueueItem {
+	items = slices.Clone(items)
+	slices.SortStableFunc(items, func(a, b scoring.QueueItem) int { return a.EnqueuedAt.Compare(b.EnqueuedAt) })
+	turn := make(map[shared.ID]int)
+	turns := make([][]scoring.QueueItem, 0, len(items))
+	for _, it := range items {
+		n := turn[it.TenantID]
+		turn[it.TenantID]++
+		if n == len(turns) {
+			turns = append(turns, nil)
+		}
+		turns[n] = append(turns[n], it)
+	}
+	return slices.Concat(turns...)
 }
 
 // publishDrainedSummaries sends one notification per scoring change whose
@@ -246,41 +302,32 @@ func (r *Reclassifier) EnqueueReconcile(ctx context.Context, delay time.Duration
 	return r.queue.EnqueueReconcile(ctx, delay)
 }
 
-// ReclassifyAssets recomputes the open findings of the given assets of the
-// tenant and stamps them with the version read before computing: a change
-// that lands during the pass leaves an older stamp, so the findings are
-// computed again (a stamp is never newer than the inputs it was computed
-// with). Returns what the pass did to the findings.
-func (r *Reclassifier) ReclassifyAssets(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (scoring.ChangeImpact, error) {
-	var impact scoring.ChangeImpact
-	var version int64
-	if r.versions != nil {
-		v, err := r.versions.CurrentVersion(ctx, tenantID, scoring.KindFindingPriority)
-		if err != nil {
-			return impact, err
-		}
-		version = v
+// currentVersion is the version a pass stamps: 0 without a version source.
+func (r *Reclassifier) currentVersion(ctx context.Context, tenantID shared.ID) (int64, error) {
+	if r.versions == nil {
+		return 0, nil
 	}
-	var firstErr error
-	for _, assetID := range assetIDs {
-		if ctx.Err() != nil {
-			return impact, ctx.Err()
-		}
-		ids, im, err := r.reclassifyAsset(ctx, tenantID, assetID)
-		impact.Add(im)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = fmt.Errorf("asset %s: %w", assetID, err)
-			}
-			continue
-		}
-		if r.queue != nil && version > 0 {
-			if err := r.queue.StampVersion(ctx, tenantID, ids, version); err != nil && firstErr == nil {
-				firstErr = err
-			}
-		}
+	return r.versions.CurrentVersion(ctx, tenantID, scoring.KindFindingPriority)
+}
+
+// reclassifyAndStamp recomputes one asset and stamps its findings with the
+// version read before computing: a change that lands during the pass leaves
+// an older stamp, so the findings are computed again (a stamp is never newer
+// than the inputs it was computed with).
+//
+// With an error the asset is unfinished and must be computed again. Its impact then
+// holds only what was stored, which happens once: the next pass finds those
+// findings unchanged. The findings checked are counted by the pass that
+// finishes the asset.
+func (r *Reclassifier) reclassifyAndStamp(ctx context.Context, tenantID, assetID shared.ID, version int64) (scoring.ChangeImpact, error) {
+	ids, impact, err := r.reclassifyAsset(ctx, tenantID, assetID)
+	if err == nil && r.queue != nil && version > 0 {
+		err = r.queue.StampVersion(ctx, tenantID, ids, version)
 	}
-	return impact, firstErr
+	if err != nil {
+		impact.Checked = 0
+	}
+	return impact, err
 }
 
 // reclassifyAsset recomputes the open findings of one asset. It returns the
@@ -298,26 +345,26 @@ func (r *Reclassifier) reclassifyAsset(ctx context.Context, tenantID, assetID sh
 	}
 	assets := map[shared.ID]*asset.Asset{a.ID(): a}
 
-	filter := vulnerability.NewFindingFilter().WithTenantID(tenantID).WithAssetID(assetID)
-	filter.Statuses = vulnerability.OpenStatuses()
-	page := pagination.Pagination{Page: 1, PerPage: r.perPage}
-	opts := vulnerability.FindingListOptions{}
-
 	var (
 		computed []shared.ID
 		failed   error
+		after    shared.ID
 	)
 	for {
-		res, err := r.findings.List(ctx, filter, opts, page)
+		// Each page starts behind the last finding read, not at a row
+		// number: the pass changes classes and others close findings
+		// meanwhile, and neither may move an unread finding out of reach.
+		page, err := r.findings.ListOpenByAssetAfter(ctx, tenantID, assetID, after, r.perPage)
 		if err != nil {
 			return computed, impact, fmt.Errorf("list findings: %w", err)
 		}
-		if len(res.Data) == 0 {
+		if len(page) == 0 {
 			break
 		}
-		open := make([]*vulnerability.Finding, 0, len(res.Data))
-		for _, f := range res.Data {
-			// Defensive: the filter already keeps closed findings out.
+		after = page[len(page)-1].ID()
+		open := make([]*vulnerability.Finding, 0, len(page))
+		for _, f := range page {
+			// Defensive: the query already keeps closed findings out.
 			if vulnerability.IsOpenStatus(f.Status()) {
 				open = append(open, f)
 			}
@@ -354,10 +401,9 @@ func (r *Reclassifier) reclassifyAsset(ctx context.Context, tenantID, assetID sh
 			computed = append(computed, f.ID())
 			tallyChange(&impact, before[f.ID()], snapshotOf(f))
 		}
-		if len(res.Data) < page.PerPage {
+		if len(page) < r.perPage {
 			break
 		}
-		page.Page++
 	}
 	impact.Checked = len(computed)
 	return computed, impact, failed

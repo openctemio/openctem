@@ -55,7 +55,7 @@ var findingExportExcluded = map[string]string{
 	"exposure_vector": "detail", "is_network_accessible": "detail", "is_internet_accessible": "detail",
 	"attack_prerequisites": "detail", "remediation_type": "detail", "estimated_fix_time": "detail",
 	"fix_complexity": "detail", "remedy_available": "detail", "data_exposure_risk": "detail",
-	"reputational_impact": "detail", "compliance_impact": "detail", "branch_only": "detail",
+	"reputational_impact": "detail", "compliance_impact": "detail", "branch_only": "detail", "asset_out_of_scope": "left out by default",
 	"compliance_framework": "detail", "compliance_framework_version": "detail", "compliance_control_id": "detail",
 	"compliance_control_name": "detail", "compliance_control_description": "detail", "compliance_result": "detail",
 	"practice_reason":    "detail",
@@ -68,7 +68,8 @@ var findingExportExcluded = map[string]string{
 }
 
 // Exported under another name (FindingResponse -> FindingExportRow).
-var findingExportRenamed = map[string]string{"asset_name": "asset", "asset_type": "asset"}
+var findingExportRenamed = map[string]string{"asset_name": "asset", "asset_type": "asset",
+	"via": "the timeline's labels, read per batch"}
 
 func jsonNames(t reflect.Type) []string {
 	out := make([]string, 0, t.NumField())

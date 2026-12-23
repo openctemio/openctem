@@ -185,6 +185,7 @@ var requiredFields = map[Key][]string{
 	LookupRDAP:          []string{"name", "registration"},
 	LookupASN:           []string{"address", "asn"},
 	LookupCT:            []string{"name", "issuer", "not_after"},
+	CheckDNSPosture:     []string{"name", "type", "state"},
 	DiscoverHosts:       []string{"address", "live_by"},
 	ScanPorts:           []string{"host", "port", "protocol"},
 	ProbeHTTP:           []string{"url", "status_code", "title"},

@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Critical Flow #7: the findings quick-view drawer
@@ -67,7 +68,7 @@ test.describe('Finding drawer', { tag: ['@findings'] }, () => {
     }
     // Capture the API's asset type for the first finding, then compare with
     // the badge the drawer renders.
-    const listResponse = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()))
+    const listResponse = page.waitForResponse((r) => isFindingsList(r.url()))
     await page.reload()
     const body = (await (await listResponse).json()) as {
       data?: Array<{ asset?: { type?: string } }>

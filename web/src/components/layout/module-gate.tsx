@@ -6,6 +6,7 @@ import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ShieldOff, ArrowLeft } from 'lucide-react'
+import { useTranslation } from '@/context/i18n-provider'
 import { useTenantModules } from '@/features/integrations/api/use-tenant-modules'
 
 interface ModuleGateProps {
@@ -28,9 +29,11 @@ export function ModuleGate({
   moduleId,
   subModuleSlug,
   backUrl = '/assets',
-  backLabel = 'Back',
+  backLabel,
   children,
 }: ModuleGateProps) {
+  const { t } = useTranslation()
+  const back = backLabel ?? t('common.back', 'Back')
   const { moduleIds, subModules, isLoading } = useTenantModules()
 
   if (isLoading) {
@@ -53,9 +56,15 @@ export function ModuleGate({
   if (!moduleIds.includes(moduleId)) {
     return (
       <ModuleDisabledPage
-        message={`The ${moduleId} module is not enabled for your organization.`}
+        message={t(
+          'nav.moduleGate.moduleOff',
+          'The {module} module is not enabled for your organization.',
+          {
+            module: moduleId,
+          }
+        )}
         backUrl={backUrl}
-        backLabel={backLabel}
+        backLabel={back}
       />
     )
   }
@@ -71,9 +80,12 @@ export function ModuleGate({
       if (!subModule || !subModule.is_active || subModule.release_status === 'disabled') {
         return (
           <ModuleDisabledPage
-            message="This feature is not enabled for your organization."
+            message={t(
+              'nav.moduleGate.featureOff',
+              'This feature is not enabled for your organization.'
+            )}
             backUrl={backUrl}
-            backLabel={backLabel}
+            backLabel={back}
           />
         )
       }
@@ -92,16 +104,17 @@ function ModuleDisabledPage({
   backUrl: string
   backLabel: string
 }) {
+  const { t } = useTranslation()
   return (
     <Main>
       <div className="flex flex-col items-center justify-center py-20">
         <div className="rounded-full bg-muted p-4">
           <ShieldOff className="h-8 w-8 text-muted-foreground" />
         </div>
-        <h2 className="mt-4 text-section">Module Not Available</h2>
+        <h2 className="mt-4 text-section">{t('nav.moduleGate.title', 'Module not available')}</h2>
         <p className="mt-2 max-w-md text-center text-sm text-muted-foreground">{message}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Contact your administrator to enable this module.
+          {t('nav.moduleGate.hint', 'Ask your administrator to turn this module on.')}
         </p>
         <Link href={backUrl} className="mt-6">
           <Button variant="outline">

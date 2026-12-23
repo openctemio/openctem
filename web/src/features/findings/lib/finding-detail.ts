@@ -350,6 +350,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     epssPercentile: epss.percentile,
     isInKev: api.is_in_kev || !!v?.cisa_kev,
     branchOnly: api.branch_only || false,
+    assetOutOfScope: api.asset_out_of_scope || false,
     kevDueDate: api.kev_due_date || v?.cisa_kev?.due_date,
     kevRansomware: api.kev_ransomware,
     exploitFeed: api.exploit_feed

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (decisions S1–S6, 2026-10-07; S3 and S6 revised by A1–A5, 2026-10-09, §12; approvals limited to Strict scan governance by RFC-073, 2026-10-10, §13; flexible scope amendment 2026-10-11, §14: bulk add implemented; attack-surface decisions 2026-10-13, §14.5: R3 and R4 adopted and implemented, connector assets in scope by default, children follow their host; R5 awaiting owner decision; inventory first, scope later 2026-10-13, §15: state `discovered` and the review-gate setting implemented, triage and metrics toggle in progress; unclassified assets get low-impact checks behind platform guardrails 2026-10-14, §16: implemented; repository entries and CI trusts 2026-10-15, §17: implemented; ownership confirmation only on managed platform sensors 2026-10-26, §20: implemented; everything a scan sees is recorded 2026-11-05, §22: results outside a job's targets recorded, the rest planned); P0 implemented |
+| Status | Accepted (decisions S1–S6, 2026-10-07; S3 and S6 revised by A1–A5, 2026-10-09, §12; approvals limited to Strict scan governance by RFC-073, 2026-10-10, §13; flexible scope amendment 2026-10-11, §14: bulk add implemented; attack-surface decisions 2026-10-13, §14.5: R3 and R4 adopted and implemented, connector assets in scope by default, children follow their host; R5 awaiting owner decision; inventory first, scope later 2026-10-13, §15: state `discovered` and the review-gate setting implemented, triage and metrics toggle in progress; unclassified assets get low-impact checks behind platform guardrails 2026-10-14, §16: implemented; repository entries and CI trusts 2026-10-15, §17: implemented; ownership confirmation only on managed platform sensors 2026-10-26, §20: implemented; everything a scan sees is recorded 2026-11-05, §22: results outside a job's targets recorded, the rest planned; out of scope is a stored state 2026-12-22, §23: flag implemented, views follow); P0 implemented |
 | Scope | api (`pkg/domain/scope`, `internal/app/scope`, `internal/app/actscope`, `internal/app/easm`, `internal/app/scan`, `internal/app/certmonitor`, handlers, migrations), web (Scoping, scan dialog), sensor-local policy (follow-up) |
 | Architecture | [active-probe-gate.md](../architecture/active-probe-gate.md), [scope-entry-replace.md](../architecture/scope-entry-replace.md) (replacing an entry's pattern) |
 | Related | RFC-023 (zones), RFC-036 §6.3/§6.4 (ownership gate, attribution), RFC-040 §5.6 (widening approvals, amended here), RFC-042 §6.13 (wildcard semantics, superseded here), RFC-050 (data scope) |
@@ -1940,3 +1940,29 @@ default; a person marks assets out of scope and they are excluded from the next 
 | Another tenant's assets | the tenant comes from the sensor row only; a name another tenant holds is a separate asset of the sender's tenant |
 
 Design study: research/436 (local).
+
+## 23. Amendment 2026-12-22: out of scope is a stored state
+
+People read "out of scope" as "do not show me this". Until now only a permanent `not_ours` or `retired` exclusion
+hid anything, by closing findings (§20); a `do_not_scan`, a temporary exclusion and an archived asset hid nothing.
+
+**Rule.** An asset is out of scope while any of these holds: an active, approved exclusion of any kind matches it
+(temporary ones included; path, finding type and scanner exclusions shape scans and never count), the organization
+marked it not its own, or it is archived. Out-of-scope work is left out of default views and figures. Nothing is
+deleted, no status changes, and everything comes back when the reason goes away. Closing stays as in §20.
+
+| Question | Decision |
+|---|---|
+| Close or hide | Hide with a flag. `do_not_scan` means "ours, not tested": closing its findings would be false. |
+| Where the state lives | `assets.out_of_scope_kind` / `out_of_scope_since`, copied to `findings.asset_out_of_scope` and `exposure_events.asset_out_of_scope`. Matching the exclusions per row at read time cost about 30 times more on a large organization. |
+| Who writes it | The scope effects reconciler (§20.2) only, plus an insert trigger that copies the asset's flag onto new rows. |
+| Several reasons | The most final one is stored: `not_ours`, `retired`, `do_not_scan`, `archived`. `out_of_scope_since` survives a change of reason. |
+
+How it works, and which views honour the flag so far: [out-of-scope.md](../architecture/out-of-scope.md).
+
+| Threat | Control |
+|---|---|
+| The flag is taken for an authorization | It never authorizes a scan: the dispatch gate and the signer match the exclusions themselves. It never widens a read: data scope applies first. |
+| An insider hides a finding by excluding its asset | One audit row per asset (`asset.out_of_scope`) with the exclusions that caused it and how many open and critical findings it hides; high severity when a critical-tier finding is hidden; reversible |
+| One organization's exclusion flags another's asset | Every statement and the trigger's lookup are pinned to one tenant; DB test with two tenants |
+| The pass fails | The flag stays as it was; closing, reopening and scanning do not depend on it |

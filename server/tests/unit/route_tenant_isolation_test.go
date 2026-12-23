@@ -97,6 +97,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 	"/api/v1/audit-logs":              {isoSQL, nil, sqlHow},
 	"/api/v1/business-services":       {isoSQL, nil, sqlHow},
 	"/api/v1/business-units":          {isoSQL, nil, sqlHow},
+	"/api/v1/campaigns":               {isoSQL, nil, sqlHow + "; the kind read: each kind's service reads by tenant and id, and one 404 answers every refusal (TestResolveCampaign_EveryRefusalIsTheSame404)"},
 	"/api/v1/capabilities":            {isoSQL, nil, sqlHow + "; platform capabilities are shared"},
 	"/api/v1/ci":                      {isoSQL, nil, sqlHow + "; run tokens carry the tenant of the run"},
 	"/api/v1/commands":                {isoSQL, nil, sqlHow},
@@ -184,6 +185,9 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// The kind of a campaign id: each kind's service reads by tenant and id, and
+	// another organization's id answers the one 404 of every refusal.
+	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
 	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAssistant_AnswerStreamsAndReopens",
@@ -197,6 +201,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// comes from the stored row, and the organization's slug never resolves.
 	"GET /api/v1/integrations/{id}/ticket-sync":                          "test: TestTicketSync_SwitchAuthzAndTenant_DB",
 	"PUT /api/v1/integrations/{id}/ticket-sync":                          "test: TestTicketSync_SwitchAuthzAndTenant_DB",
+	"GET /api/v1/integrations/{id}/ticketing-status":                     "test: TestTicketingStatus_ReaderManagerAndTenant_DB",
 	"GET /api/v1/integrations/{id}/jira/projects":                        "test: TestJiraProjects_OfOneConnection",
 	"GET /api/v1/integrations/edge-links/{id}":                           "test: TestEdgeLink_OtherTenantGetsNotFound",
 	"POST /api/v1/integrations/edge-links/{id}/approve":                  "test: TestEdgeLink_OtherTenantGetsNotFound",
@@ -236,6 +241,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": "test: TestSSOTest_OnlyRequesterInOrganization",
 	"POST /api/v1/auth/sso-test/{provider}":                                      "test: TestSSOTest_StartRulesAndToken",
 	"GET /api/v1/auth/sso-test/{provider}/callback":                              "test: TestSSOTest_StatesDoNotMix",
+	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  "scope: platform console route under the console's tenant scope middleware; it reads a public document of a domain and no organization data",
 }
 
 // baselineCap is the number of id routes the baseline held when the guard was

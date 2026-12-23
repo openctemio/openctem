@@ -775,13 +775,14 @@ func TestDashboardFactTablesMigration_DB(t *testing.T) {
 	dir := "../../../migrations"
 	db := testdb.PrivateDatabase(t, "dash_facts", dir)
 	v := testdb.MigrationVersion(t, dir, "dashboard_fact_tables")
+	const factTriggers = 15 // change marks and snapshot upkeep, one of them for assets going out of scope
 	count := func() (tables, funcs, triggers int) {
 		_ = db.QueryRow(`SELECT count(*) FROM pg_class WHERE relname LIKE 'dash\_%' AND relnamespace = 'public'::regnamespace`).Scan(&tables)
 		_ = db.QueryRow(`SELECT count(*) FROM pg_proc WHERE proname LIKE 'dash\_%' AND pronamespace = 'public'::regnamespace`).Scan(&funcs)
 		_ = db.QueryRow(`SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%\_dash\_%' AND NOT tgisinternal`).Scan(&triggers)
 		return
 	}
-	if tb, fn, tr := count(); tb == 0 || fn == 0 || tr != 14 {
+	if tb, fn, tr := count(); tb == 0 || fn == 0 || tr != factTriggers {
 		t.Fatalf("after up: %d relations, %d functions, %d triggers", tb, fn, tr)
 	}
 	tenant := shared.NewID()
@@ -801,7 +802,7 @@ func TestDashboardFactTablesMigration_DB(t *testing.T) {
 		t.Fatalf("write after down: %v", err)
 	}
 	testdb.Migrate(t, db, dir, v, math.MaxInt, false)
-	if _, tr := func() (int, int) { _, _, tr := count(); return 0, tr }(); tr != 14 {
+	if _, tr := func() (int, int) { _, _, tr := count(); return 0, tr }(); tr != factTriggers {
 		t.Fatalf("after up again: %d triggers", tr)
 	}
 }

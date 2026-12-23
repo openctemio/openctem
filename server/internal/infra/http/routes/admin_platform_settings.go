@@ -131,6 +131,8 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 		r.GET("/", on(ai, ps.GetPlatformAI))
 		r.PUT("/", on(ai, ps.UpdatePlatformAI), freshStepUp("settings.ai"))
 		r.POST("/test", on(ai, ps.TestPlatformAI))
+		r.PUT("/internal", on(ai, ps.MarkPlatformAIInternal), freshStepUp("settings.ai_internal"))
+		r.DELETE("/internal", on(ai, ps.UnmarkPlatformAIInternal), freshStepUp("settings.ai_internal"))
 		r.PUT("/org-policy", on(ai, ps.UpdateOrgAIPolicy), freshStepUp("settings.ai_org_policy"))
 	}, adminMiddlewares...)
 	// Blocked target names (RFC-154).

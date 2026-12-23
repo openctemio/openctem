@@ -183,6 +183,8 @@ export type AuditAction =
   | 'scope_exclusion.approved'
   | 'scope_exclusion.rejected'
   | 'scope_exclusion.effects_applied'
+  | 'asset.out_of_scope'
+  | 'asset.back_in_scope'
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
   | 'exposure.disposition_requested'
@@ -418,6 +420,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_verdict': 'Exploration step answered',
   'asset.owner_confirmed': 'Owner confirmed an asset',
   'asset.owner_disputed': 'Owner said an asset is not theirs',
+  'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'integration.disconnected': 'Integration disconnected, history kept',
 }

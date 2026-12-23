@@ -10,7 +10,7 @@ import { AlertTriangle, Shield, Target, FileWarning, Clock, Bot, XCircle } from 
 import { useTranslation } from '@/context/i18n-provider'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { TriageStatusBadge } from './triage-status-badge'
-import { triageFailureMessage } from '../lib/messages'
+import { notFiledMessage, triageFailureMessage } from '../lib/messages'
 import {
   SEVERITY_BADGE_LIGHT,
   SEVERITY_TEXT_COLORS,
@@ -132,6 +132,10 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
           <div>
             <p className="text-sm leading-relaxed">{result.summary}</p>
           </div>
+        )}
+
+        {result.notFiled && (
+          <p className="text-sm text-muted-foreground">{notFiledMessage(t, result.notFiled)}</p>
         )}
 
         <Separator />

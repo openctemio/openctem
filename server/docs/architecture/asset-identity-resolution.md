@@ -63,7 +63,7 @@ IP are not.
 | `mac` | yes | no (hosts have several) | `identifiers.mac_addresses`; properties `mac_address` (the Nessus parser), `mac_addresses`, `mac` |
 | `scm_repo_id` | yes | yes | `identifiers.scm_repo_id`; properties `scm_repo_id`, `repo_id`, `repository_id`, `project_id`; `asset_repositories.repo_id` |
 | `fqdn`, `hostname` | no | — | asset name; properties `hostname`, `fqdn`, `netbios_name` |
-| `ip` | no | — | every IP shape listed under Renames, plus an IP `value` |
+| `ip` | no | — | every IP shape listed under Renames, plus an IP `value`; only addresses that identify a machine (see Safeguards) |
 
 Hardware kinds are read only for host, ip_address, network and endpoint
 assets. Domains, subdomains and certificates stay keyed by name.
@@ -188,6 +188,7 @@ When neither an identifier nor the name matches, the correlator checks:
 
 **Safeguards**:
 - **IP trust window**: an IP match counts only if that IP was seen on the asset within the last N days (configurable per tenant, default 7; per-IP `last_seen` from `asset_identifiers`, else the asset's `last_seen`). Outside the window the incoming host is not merged or renamed.
+- **Addresses that identify a machine**: loopback, link-local, unspecified, multicast, broadcast and carrier NAT (`100.64.0.0/10`) addresses never match a host or a network device, and do not count as a duplicate when a person adds one. They are still stored and shown on the asset. A host with no other address is matched by name or a strong identifier. Private ranges match, those of container and hypervisor bridges too: the range alone does not tell a bridge from a real network. One function decides (`asset.AddressIdentifiesMachine`); see the [spec](../specs/asset-address-identity.md).
 - **Unambiguous**: an IP that matches several assets matches none of them; they get a `shared_ip` review.
 - **DoS protection**: Skip correlation if asset has > N IPs (configurable, default 20)
 - **Type guard**: Only correlate same asset type (host ↔ host, address ↔ address, never host ↔ domain). A named host is never matched by IP to the `ip_address` asset of its address: the two are separate assets (the host contains the address, from a CTIS `has_address` relationship), and folding the host into the address asset dropped the host's name. An address asset and a host that share a name (a host named by its address) still meet in the exact-name step.
@@ -300,7 +301,7 @@ See `docs/rfcs/RFC-001-appendix-edge-cases.md` for the full list covering all 16
 
 Key edge cases:
 - **IP reuse (DHCP)**: the 7-day IP trust window prevents merging old assets with new hosts
-- **NAT/shared IP**: Correlate on private IPs only, skip public behind NAT
+- **NAT/shared IP**: public addresses match like private ones; several hosts behind one get a `shared_ip` review. Carrier NAT addresses never match
 - **Race condition**: Accept eventual consistency, next ingest cycle catches duplicates
 - **IPv4-mapped IPv6**: `::ffff:192.0.2.1` normalized to `192.0.2.1`
 - **Repo platform preserved**: `github.com/org/repo` ≠ `gitlab.com/org/repo`

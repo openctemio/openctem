@@ -79,6 +79,7 @@ import {
   EvidenceTab,
   FindingApprovalBand,
   FindingDecisionReviewBand,
+  FindingOutOfScopeBand,
   FindingFixCard,
   FindingHeader,
   FindingProperties,
@@ -366,6 +367,7 @@ export default function FindingDetailPage() {
                 data-slot="finding-bands"
                 className="flex min-w-0 flex-col gap-3 empty:hidden max-xl:order-1"
               >
+                <FindingOutOfScopeBand finding={finding} />
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
                 {slaLate && (

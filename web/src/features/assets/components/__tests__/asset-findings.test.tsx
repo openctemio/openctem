@@ -41,6 +41,16 @@ describe('AssetFindings', () => {
     expect(state.filters).toMatchObject({ asset_id: 'a1', state: 'open' })
   })
 
+  it('shows the findings of an out-of-scope asset, with a note and a link that lists them', () => {
+    state.data = { data: [{ ...finding('1', 'new'), asset_out_of_scope: true }], total: 1 }
+    render(<AssetFindings assetId="a1" findingCount={1} />)
+    expect(state.filters).toMatchObject({ out_of_scope: 'include' })
+    expect(screen.getByText('Finding 1')).toBeVisible()
+    expect(screen.getByText('Asset out of scope')).toBeVisible()
+    const href = screen.getByRole('link', { name: /View 1 open finding/ }).getAttribute('href')
+    expect(href).toMatch(/out_of_scope=include/)
+  })
+
   it('footer count and severity chips come from the asset, not the loaded page', () => {
     state.data = { data: [finding('1', 'new', 'low')], total: 1 }
     render(

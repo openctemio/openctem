@@ -84,7 +84,7 @@ func scanLocalStore(id shared.ID, raw []byte, at sql.NullTime) *sensor.LocalStor
 }
 
 // ListLivenessCandidates returns every sensor the health controller watches
-// (health online, late or stale) with its deadline, and the database's now.
+// (health online, late, stale or error) with its deadline, and the database's now.
 // A suspended organization's sensors are skipped, as its other scheduled work
 // is (docs/architecture/organization-suspension.md): they are refused at
 // authentication, so their silence is the suspension, not an outage, and they
@@ -94,7 +94,7 @@ func (r *SensorRepository) ListLivenessCandidates(ctx context.Context) (time.Tim
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, tenant_id, health, last_seen_at, heartbeat_due_at, heartbeat_interval_seconds, NOW()
 		FROM sensors
-		WHERE health IN ('online', 'late', 'stale') AND `+organizationActiveSQL("sensors.tenant_id"))
+		WHERE health IN ('online', 'late', 'stale', 'error') AND `+organizationActiveSQL("sensors.tenant_id"))
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("failed to list sensor deadlines: %w", err)
 	}
@@ -112,7 +112,7 @@ func (r *SensorRepository) ListLivenessCandidatesByIDForPlatform(ctx context.Con
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, tenant_id, health, last_seen_at, heartbeat_due_at, heartbeat_interval_seconds, NOW()
 		FROM sensors
-		WHERE id = ANY($1::uuid[]) AND health IN ('online', 'late', 'stale') AND `+organizationActiveSQL("sensors.tenant_id"), pq.Array(strs))
+		WHERE id = ANY($1::uuid[]) AND health IN ('online', 'late', 'stale', 'error') AND `+organizationActiveSQL("sensors.tenant_id"), pq.Array(strs))
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("failed to list sensor deadlines: %w", err)
 	}
@@ -182,11 +182,20 @@ func (r *SensorRepository) scanLivenessCandidates(ctx context.Context, rows *sql
 // controller read: any request in between (which sets health back to online)
 // wins. Moving to offline stamps last_offline_at.
 func (r *SensorRepository) ApplyLiveness(ctx context.Context, health sensor.SensorHealth, candidates []sensor.LivenessCandidate) ([]shared.ID, error) {
-	return r.applyLiveness(ctx, health, candidates, liveHealths)
+	from := liveHealths
+	if health == sensor.SensorHealthOffline {
+		from = watchedHealths
+	}
+	return r.applyLiveness(ctx, health, candidates, from)
 }
 
 // liveHealths are the stored healths the ladder walks.
 var liveHealths = []sensor.SensorHealth{sensor.SensorHealthOnline, sensor.SensorHealthLate, sensor.SensorHealthStale}
+
+// watchedHealths are the healths a silent sensor goes offline from: a sensor
+// in error (its work is refused) heartbeats like any other. It never moves to
+// late or stale: late is a health that takes work.
+var watchedHealths = append(slices.Clone(liveHealths), sensor.SensorHealthError)
 
 // applyLiveness is ApplyLiveness restricted to sensors whose health is one
 // of from.

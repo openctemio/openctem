@@ -15,6 +15,7 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver
 
 let hasModule = true
+let result: Record<string, unknown> | null = null
 let config: Partial<AIConfig> | undefined
 let perms: string[] = []
 const trigger = vi.fn()
@@ -36,13 +37,14 @@ vi.mock('@/context/permission-provider', () => ({
 vi.mock('../../api', () => ({
   useAIConfig: () => ({ data: config, isLoading: false, mutate: mutateConfig }),
   useRequestTriage: () => ({ trigger }),
-  useTriageResult: () => ({ data: null, mutate: vi.fn() }),
+  useTriageResult: () => ({ data: result, mutate: vi.fn() }),
 }))
 
 describe('AITriageButton', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     hasModule = true
+    result = null
     perms = ['ai_triage:read', 'ai_triage:trigger']
     config = { isEnabled: true }
   })
@@ -75,6 +77,15 @@ describe('AITriageButton', () => {
     await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
     await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick' }))
   })
+
+  it.each(['pending', 'processing'])(
+    'a run that is %s for an hour is still running, not offered again',
+    async (status) => {
+      result = { status, createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() }
+      render(<AITriageButton findingId="f1" />)
+      expect(screen.getByRole('button')).toBeDisabled()
+    }
+  )
 
   it('explains a refusal by the AI data policy and refreshes availability on AI_DISABLED', async () => {
     trigger.mockRejectedValueOnce(new ApiClientError('raw', 'AI_POLICY_RESTRICTED', 403))

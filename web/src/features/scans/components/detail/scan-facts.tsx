@@ -26,6 +26,7 @@ import { SCHEDULE_TYPE_LABELS, type ScanConfig, type ScanRun } from '@/lib/api/s
 import { Can, Permission } from '@/lib/permissions'
 import { safeHref } from '@/lib/safe-href'
 import { BlockedRunHint } from '../last-run-cell'
+import { EmptySelectionNote } from '../selection-notes'
 import { ScheduleMissedNote } from '../schedule-missed-note'
 import { formatScanDate } from '../../lib/format'
 import { runTaskProgress } from '../../lib/run-display'
@@ -133,6 +134,7 @@ export function ScanFacts({
             <>
               {nextCaption}
               <ScheduleMissedNote config={config} onViewRun={onViewRun} onChanged={onChanged} />
+              <EmptySelectionNote config={config} />
             </>
           }
         />

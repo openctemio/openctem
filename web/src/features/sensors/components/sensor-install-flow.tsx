@@ -85,10 +85,9 @@ export function installStepIndex(step: InstallStep): number {
   return step === 'name' ? 0 : step === 'connected' ? 2 : 1
 }
 
-export function installStepLabel(step: InstallStep, tr?: Tr): string {
+export function installStepLabel(step: InstallStep, tr: Tr): string {
   const i = installStepIndex(step)
-  if (!tr) return `Step ${i + 1} of ${STEPS.length}: ${STEPS[i].title}`
-  return tr('sensors.installFlow.stepOf', undefined, {
+  return tr('sensors.installFlow.stepOf', 'Step {n} of {total}: {title}', {
     n: i + 1,
     total: STEPS.length,
     title: tr(`sensors.installFlow.step.${STEPS[i].key}.title`, STEPS[i].title),

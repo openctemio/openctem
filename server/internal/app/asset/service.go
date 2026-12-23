@@ -120,6 +120,8 @@ type AssetService struct {
 	resolution    assetresolution.Store
 	// createdHook requests enrichment of assets a person created.
 	createdHook CreatedAssetsHook
+	// scopeKick asks the scope effects reconciler for a pass.
+	scopeKick func(tenantID shared.ID)
 	// Background re-resolution after a precedence change, per tenant.
 	reresolving    sync.Map
 	reresolveAgain sync.Map
@@ -206,6 +208,20 @@ func (s *AssetService) SetGroupRuleNotifier(n GroupRuleNotifier) { s.ruleNotifie
 func (s *AssetService) notifyGroupRules(tenantID shared.ID) {
 	if s.ruleNotifier != nil {
 		s.ruleNotifier.NotifyAssetsChanged(tenantID)
+	}
+}
+
+// SetScopeKick wires the scope effects reconciler: archiving an asset, or
+// taking it out of the archive, hides or shows its findings at once instead
+// of on the next scheduled pass.
+func (s *AssetService) SetScopeKick(kick func(tenantID shared.ID)) { s.scopeKick = kick }
+
+// kickScope asks for a scope effects pass when a status change moved the
+// asset into or out of the archive.
+func (s *AssetService) kickScope(tenantID shared.ID, oldStatus, newStatus string) {
+	archived := assetdom.StatusArchived.String()
+	if s.scopeKick != nil && oldStatus != newStatus && (oldStatus == archived || newStatus == archived) {
+		s.scopeKick(tenantID)
 	}
 }
 
@@ -827,7 +843,7 @@ func (s *AssetService) correlateByIPOrHostname(ctx context.Context, tenantID sha
 	name := input.Name
 
 	// Try IP correlation: name is an IP → find host that has this IP
-	if looksLikeIP(name) {
+	if looksLikeIP(name) && assetdom.AddressIdentifiesMachine(name) {
 		found, err := s.repo.FindByIP(ctx, tenantID, name)
 		if err != nil {
 			s.logger.Warn("IP correlation lookup failed", "ip", name, "error", err)
@@ -1891,6 +1907,7 @@ func (s *AssetService) ActivateAsset(ctx context.Context, tenantID, assetID stri
 	}
 
 	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
+	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
 	s.logger.Info("asset activated", "id", assetID)
 	return a, nil
 }
@@ -1921,6 +1938,7 @@ func (s *AssetService) DeactivateAsset(ctx context.Context, tenantID, assetID st
 	}
 
 	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
+	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
 	s.logger.Info("asset deactivated", "id", assetID)
 	return a, nil
 }
@@ -1951,6 +1969,7 @@ func (s *AssetService) ArchiveAsset(ctx context.Context, tenantID, assetID strin
 	}
 
 	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
+	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
 	s.logger.Info("asset archived", "id", assetID)
 	return a, nil
 }
@@ -2033,6 +2052,9 @@ func (s *AssetService) BulkUpdateAssetStatus(ctx context.Context, tenantID strin
 	}
 	if updated > 0 {
 		s.notifyGroupRules(parsedTenantID)
+		if s.scopeKick != nil { // the old statuses are not known here: any of them may have been archived
+			s.scopeKick(parsedTenantID)
+		}
 	}
 
 	s.logger.Info("bulk asset status update completed",

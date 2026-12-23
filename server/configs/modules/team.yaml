@@ -16,5 +16,6 @@
     - AccessRequestRetentionController
     - SignupEventRetentionController
     - SAMLCertExpiryController
+    - SSOSecretExpiryController
     - RoleSyncController
     - IdleWorkspaceController
