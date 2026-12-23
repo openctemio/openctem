@@ -68,9 +68,13 @@ type ExposureChain struct {
 
 // ExposureChainSummary holds aggregate metrics for the tenant.
 type ExposureChainSummary struct {
-	EntryPoints         int  `json:"entry_points"`
-	TargetsAtRisk       int  `json:"targets_at_risk"`
-	TotalChains         int  `json:"total_chains"`
+	// EntryPoints counts the different assets the caller's chains start at. An
+	// internet-facing asset that leads to no target is not counted.
+	EntryPoints   int `json:"entry_points"`
+	TargetsAtRisk int `json:"targets_at_risk"`
+	TotalChains   int `json:"total_chains"`
+	// HasRelationshipData is true when a relationship a path can follow joins
+	// two assets of the graph.
 	HasRelationshipData bool `json:"has_relationship_data"`
 }
 
@@ -136,10 +140,7 @@ func buildExposureChains(
 	// runs through a deleted asset.
 	adj := make(map[string][]string, len(nodes))
 	for _, e := range edges {
-		if !attackPathRelationshipTypes[e.Type] {
-			continue
-		}
-		if nodeByID[e.SourceAssetID] == nil || nodeByID[e.TargetAssetID] == nil {
+		if !joinsPath(e, nodeByID) {
 			continue
 		}
 		adj[e.SourceAssetID] = append(adj[e.SourceAssetID], e.TargetAssetID)
@@ -179,7 +180,9 @@ func buildExposureChains(
 	}
 
 	chains := make([]ExposureChain, 0, len(best))
+	entries := map[string]struct{}{}
 	for _, ch := range best {
+		entries[ch.EntryPointID] = struct{}{}
 		ch.Score = chainScore(ch)
 		chains = append(chains, *ch)
 	}
@@ -200,10 +203,10 @@ func buildExposureChains(
 
 	return &ExposureChainResult{
 		Summary: ExposureChainSummary{
-			EntryPoints:         len(entryPoints),
+			EntryPoints:         len(entries),
 			TargetsAtRisk:       len(best),
 			TotalChains:         len(chains),
-			HasRelationshipData: len(edges) > 0,
+			HasRelationshipData: len(adj) > 0,
 		},
 		Chains: chains,
 	}

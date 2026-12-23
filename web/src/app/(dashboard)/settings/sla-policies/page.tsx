@@ -96,7 +96,7 @@ export default function SlaPoliciesPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('settings.slaPolicies.page.deleteFailed', 'Failed to delete SLA policy')
+          t('settings.slaPolicies.page.deleteFailed', 'Could not delete SLA policy')
         )
       )
     }
@@ -117,7 +117,7 @@ export default function SlaPoliciesPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('settings.slaPolicies.page.defaultFailed', 'Failed to change the default policy')
+          t('settings.slaPolicies.page.defaultFailed', 'Could not change the default policy')
         )
       )
     }

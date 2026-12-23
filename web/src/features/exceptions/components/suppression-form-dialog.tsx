@@ -258,8 +258,8 @@ export function SuppressionFormDialog({
         getErrorMessage(
           err,
           isEdit
-            ? t('exceptions.form.updateFailed', 'Failed to update the exception')
-            : t('exceptions.form.createFailed', 'Failed to create the exception')
+            ? t('exceptions.form.updateFailed', 'Could not update the exception')
+            : t('exceptions.form.createFailed', 'Could not create the exception')
         )
       )
     }

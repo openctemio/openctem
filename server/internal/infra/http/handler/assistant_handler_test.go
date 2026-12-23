@@ -101,7 +101,8 @@ func TestAssistantHandler_OwnConversationsOnly(t *testing.T) {
 	t.Run("API keys and MCP connections are refused", func(t *testing.T) {
 		for _, p := range []string{middleware.AuthProviderAPIKey, middleware.AuthProviderMCPOAuth} {
 			before := len(fake.callers)
-			for _, call := range []func(http.ResponseWriter, *http.Request){h.ListConversations, h.DeleteAllConversations, h.DeleteConversation} {
+			for _, call := range []func(http.ResponseWriter, *http.Request){h.ListConversations, h.DeleteAllConversations, h.DeleteConversation,
+				h.Status, h.StartConversation, h.GetConversation, h.Ask, h.CancelAnswer} {
 				w := httptest.NewRecorder()
 				call(w, assistantRequest(http.MethodGet, "/api/v1/assistant/conversations", tenantA, alice, p))
 				if w.Code != http.StatusForbidden {

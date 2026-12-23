@@ -1,11 +1,13 @@
 'use client'
 
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
+import { FieldError, fieldErrorProps } from './forms/field-error'
 
 /**
  * The parts inside a framed `SettingsSection` (web/docs/ui-style-contract.md,
@@ -47,6 +49,8 @@ export const SETTINGS_ROW_TEXT = 'min-w-0 flex-[1_1_13rem]'
 export interface SettingsRowProps {
   /** What the setting is. A string is drawn as the row label. */
   label: ReactNode
+  /** An optional icon before the name (account rows). */
+  icon?: ReactNode
   /** One or two sentences under the label. */
   hint?: ReactNode
   /** Id of the label element (point a control's `aria-labelledby` at it). */
@@ -82,6 +86,7 @@ export function warnLongHint(hint: ReactNode): void {
 
 export function SettingsRow({
   label,
+  icon,
   hint,
   labelId,
   hintId,
@@ -112,15 +117,22 @@ export function SettingsRow({
         className
       )}
     >
-      <div className={besideOnPhone ? SETTINGS_ROW_TEXT : 'min-w-0'}>
-        <div id={labelId} className="text-body font-medium">
-          {label}
-        </div>
-        {hint && (
-          <div id={hintId} className="mt-0.5 text-cap text-muted-foreground text-pretty">
-            {hint}
-          </div>
+      <div className={cn(besideOnPhone ? SETTINGS_ROW_TEXT : 'min-w-0', icon && 'flex gap-3')}>
+        {icon && (
+          <span aria-hidden className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-4">
+            {icon}
+          </span>
         )}
+        <div className="min-w-0 flex-1">
+          <div id={labelId} className="text-body font-medium">
+            {label}
+          </div>
+          {hint && (
+            <div id={hintId} className="mt-0.5 text-cap text-muted-foreground text-pretty">
+              {hint}
+            </div>
+          )}
+        </div>
       </div>
       {children && (
         <div
@@ -393,5 +405,153 @@ export function SettingsValue({
     >
       {empty ? t('settings.value.notSet', 'Not set') : value}
     </p>
+  )
+}
+
+export interface SettingsEditRowProps {
+  label: string
+  /** The current value; empty means "not set". */
+  value?: string | null
+  /** Shown when there is no value. */
+  emptyText: string
+  /** Saves the new value; reject with an Error to keep the field open. */
+  onSave: (value: string) => Promise<unknown>
+  /** Set when an identity provider owns the value: no Edit, this note instead. */
+  readOnlyNote?: string
+  /** No Edit and no note (a value nobody changes here, such as the e-mail). */
+  readOnly?: boolean
+  type?: 'text' | 'tel'
+  maxLength?: number
+  /** Beside the value when reading (a tag such as Verified). */
+  badge?: ReactNode
+  icon?: ReactNode
+}
+
+/**
+ * A row read first. Edit opens the field in the row with Save and Cancel:
+ * Enter saves, Escape cancels, focus returns to the Edit button, and an error
+ * stays under the field (docs/specs/account-area.md, R6).
+ */
+export function SettingsEditRow({
+  label,
+  value,
+  emptyText,
+  onSave,
+  readOnlyNote,
+  readOnly = false,
+  type = 'text',
+  maxLength,
+  badge,
+  icon,
+}: SettingsEditRowProps) {
+  const { t } = useTranslation()
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const editRef = useRef<HTMLButtonElement>(null)
+  const errId = useId()
+  const current = value ?? ''
+
+  function close() {
+    setEditing(false)
+    setError(null)
+    // The Edit button is back after this render.
+    setTimeout(() => editRef.current?.focus(), 0)
+  }
+  async function save() {
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave(draft.trim())
+      setSaving(false)
+      close()
+    } catch (e) {
+      setSaving(false)
+      setError(
+        e instanceof Error && e.message ? e.message : t('common.saveFailed', 'Could not save')
+      )
+    }
+  }
+
+  if (editing) {
+    return (
+      <div data-slot="settings-row" className={cn(DIVIDER, 'min-w-0 py-3.5')}>
+        <label htmlFor={`${errId}-in`} className="text-body font-medium">
+          {label}
+        </label>
+        <div className="mt-2 min-w-0">
+          <Input
+            id={`${errId}-in`}
+            type={type}
+            value={draft}
+            maxLength={maxLength}
+            autoFocus
+            {...fieldErrorProps(errId, error).control}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (!saving) void save()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                close()
+              }
+            }}
+          />
+          <FieldError {...fieldErrorProps(errId, error).message} className="mt-1 block" />
+        </div>
+        <div className="mt-2 flex gap-2">
+          <Button onClick={() => void save()} disabled={saving}>
+            {t('common.save', 'Save')}
+          </Button>
+          <Button variant="outline" onClick={close} disabled={saving}>
+            {t('common.cancel', 'Cancel')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div data-slot="settings-row" className={cn(DIVIDER, 'flex min-w-0 items-center gap-3 py-3.5')}>
+      {icon && (
+        <span aria-hidden className="shrink-0 text-muted-foreground [&_svg]:size-4">
+          {icon}
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="text-cap text-muted-foreground">{label}</div>
+        <div className="min-w-0">
+          {current ? (
+            <div className="truncate text-body font-medium" title={current}>
+              {current}
+            </div>
+          ) : (
+            <div className="text-body text-muted-foreground">{emptyText}</div>
+          )}
+          {badge && <div className="mt-1">{badge}</div>}
+        </div>
+        {readOnlyNote && <div className="text-cap text-muted-foreground">{readOnlyNote}</div>}
+      </div>
+      {!readOnlyNote && !readOnly && (
+        <Button
+          ref={editRef}
+          variant="outline"
+          className="shrink-0"
+          aria-label={
+            current
+              ? t('common.editNamed', 'Edit {name}', { name: label })
+              : `${t('common.add', 'Add')} ${label}`
+          }
+          onClick={() => {
+            setDraft(current)
+            setEditing(true)
+          }}
+        >
+          {current ? t('common.edit', 'Edit') : t('common.add', 'Add')}
+        </Button>
+      )}
+    </div>
   )
 }

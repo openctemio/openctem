@@ -8,6 +8,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -15,7 +16,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
 	scangovapp "github.com/openctemio/openctem/server/internal/app/scangov"
+	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -134,15 +137,18 @@ type ScanApprovalStatusResponse struct {
 
 // ScanApprovalPreviewRequest is the part of a New Scan form the rules read.
 type ScanApprovalPreviewRequest struct {
-	Targets           []string `json:"targets" validate:"max=10000"`
-	AssetGroupIDs     []string `json:"asset_group_ids" validate:"max=100"`
-	ScanType          string   `json:"scan_type"`
-	ScannerName       string   `json:"scanner_name"`
-	ScanWorkflowID    string   `json:"scan_workflow_id"`
-	ScheduleType      string   `json:"schedule_type"`
-	SensorPreference  string   `json:"sensor_preference"`
-	RunOnTenantRunner bool     `json:"run_on_tenant_runner"`
-	ScanZoneID        string   `json:"scan_zone_id"`
+	Targets       []string `json:"targets" validate:"max=10000"`
+	AssetGroupIDs []string `json:"asset_group_ids" validate:"max=100"`
+	// AssetSelection is a rule that chooses assets, as on POST /scans; it is
+	// resolved as the caller and needs assets:read.
+	AssetSelection    json.RawMessage `json:"asset_selection" swaggertype:"object"`
+	ScanType          string          `json:"scan_type"`
+	ScannerName       string          `json:"scanner_name"`
+	ScanWorkflowID    string          `json:"scan_workflow_id"`
+	ScheduleType      string          `json:"schedule_type"`
+	SensorPreference  string          `json:"sensor_preference"`
+	RunOnTenantRunner bool            `json:"run_on_tenant_runner"`
+	ScanZoneID        string          `json:"scan_zone_id"`
 }
 
 // SubmitScanApprovalRequest asks for approval of a scan.
@@ -215,6 +221,20 @@ func (h *ScanApprovalHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	sc := &scan.Scan{TenantID: tid, Targets: req.Targets, ScanType: scan.ScanType(req.ScanType), ScannerName: req.ScannerName,
 		ScheduleType: scan.ScheduleType(req.ScheduleType), SensorPreference: scan.SensorPreference(req.SensorPreference),
 		RunOnTenantRunner: req.RunOnTenantRunner}
+	if !mayUseSelection(w, r, req.AssetSelection) {
+		return
+	}
+	selection, _, err := scansvc.ParseAssetSelection(req.AssetSelection)
+	if err != nil {
+		filterquery.WriteError(w, err)
+		return
+	}
+	if selection != nil {
+		sc.SetAssetSelection(selection)
+		if uid, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
+			sc.SetCreatedBy(uid)
+		}
+	}
 	for _, g := range req.AssetGroupIDs {
 		if id, err := shared.IDFromString(g); err == nil {
 			sc.AssetGroupIDs = append(sc.AssetGroupIDs, id)

@@ -629,7 +629,7 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
       toast.error(
         getErrorMessage(
           err,
-          t('validation.controlTesting.createFailed', 'Failed to create control test')
+          t('validation.controlTesting.createFailed', 'Could not create control test')
         )
       )
     }

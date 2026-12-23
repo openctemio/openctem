@@ -262,7 +262,7 @@ export function TeamsSection({ frame }: SectionProps) {
       }
       setCreateAccess(EMPTY_TEAM_ACCESS)
     } catch (err) {
-      toast.error(getErrorMessage(err, t('org.teams.createFailed', 'Failed to create team')))
+      toast.error(getErrorMessage(err, t('org.teams.createFailed', 'Could not create team')))
     }
   }
 
@@ -285,7 +285,7 @@ export function TeamsSection({ frame }: SectionProps) {
       refreshData()
     } catch (err) {
       // The dialog stays open: the team is still there.
-      toast.error(getErrorMessage(err, t('org.teams.deleteFailed', 'Failed to delete team')))
+      toast.error(getErrorMessage(err, t('org.teams.deleteFailed', 'Could not delete team')))
     }
   }
 

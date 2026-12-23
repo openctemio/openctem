@@ -5,7 +5,7 @@ import { PageHeader, PageStack } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { SecurityKeysPanel } from '@console/features/admin-console/components/security-keys-panel'
 
-/** Security > My security keys: every administrator's own keys and recovery codes. */
+/** Security > My security keys: every administrator's own keys and backup codes. */
 export default function AdminSecurityKeysPage() {
   const { t } = useTranslation()
   return (

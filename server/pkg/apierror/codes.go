@@ -40,6 +40,8 @@ var registry = map[Code]Spec{
 	CodeReauthRequired:          {http.StatusForbidden, "For your security, sign in again to set up two-factor authentication."},
 	CodeTenantRequired:          {http.StatusUnauthorized, "This needs an organization. Accept an invitation or create one first."},
 	CodeMFARequiredByPolicy:     {http.StatusConflict, "Two-factor authentication is required for your account, so it cannot be turned off. Replace your authenticator to move to a new device."},
+	CodeSoleOwnerCannotLeave:    {http.StatusConflict, "You are the only owner, so you cannot leave. Make somebody else an owner first, or delete the organization."},
+	CodeLeaveNeedsReassignment:  {http.StatusConflict, "You still own work in this organization. Ask an administrator to offboard you and reassign it."},
 	CodeApprovalRequired:        {http.StatusForbidden, "This change needs an approver. Submit a request instead."},
 	CodeInvalidFilter:           {http.StatusBadRequest, "The filter is not valid. Check the fields and values."},
 	CodeInvalidInclude:          {http.StatusBadRequest, "The include parameter is not valid."},

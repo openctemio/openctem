@@ -26,7 +26,7 @@ describe('ErrorState message', () => {
     const error = Object.assign(new Error('Rate limit exceeded'), { statusCode: 429 })
     render(<ErrorState title="tasks" error={error} onRetry={() => {}} />)
     expect(screen.queryByText('Rate limit exceeded')).not.toBeInTheDocument()
-    expect(screen.getByText(/too many requests in a short time/i)).toBeInTheDocument()
+    expect(screen.getByText(/too many requests. try again in a minute/i)).toBeInTheDocument()
   })
 
   it('explains a lost connection', () => {

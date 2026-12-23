@@ -56,6 +56,15 @@ describe('SelfServiceLimitsForm', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
 
+  it('names the default of open invitations where other limits say Unlimited', () => {
+    render(<SelfServiceLimitsForm defaults={EMPTY} canEdit onSaved={vi.fn()} />)
+    expect(screen.getByLabelText('Open invitations')).toHaveAttribute(
+      'placeholder',
+      '500 (default)'
+    )
+    expect(screen.getByLabelText('Sensors')).toHaveAttribute('placeholder', 'Unlimited')
+  })
+
   it('names the service operator when the control plane is a source', () => {
     render(
       <SelfServiceLimitsForm
@@ -159,6 +168,32 @@ describe('OrganizationLimitsPanel', () => {
     expect(screen.getByText(/set by the service operator: service tier/i)).toBeInTheDocument()
     expect(screen.getByText(/set by an administrator: pilot/i)).toBeInTheDocument()
     expect(screen.getAllByText('Unlimited').length).toBeGreaterThan(0)
+  })
+
+  // Without a limit 500 open invitations apply: the page must not say
+  // "Unlimited", nor promise that an empty value means no limit.
+  it('shows the default that applies to open invitations, never Unlimited', async () => {
+    mockLimits({
+      applies: false,
+      over_limit: false,
+      denied_features: [],
+      limits: [
+        { key: 'open_invitations', limit: -1, used: 3 },
+        { key: 'sensors', limit: -1, used: 3 },
+      ],
+    })
+    render(<OrganizationLimitsPanel tenantId="t1" canManage />)
+    const row = screen.getByRole('row', { name: /open invitations/i })
+    expect(row).toHaveTextContent('500 (default)')
+    expect(row).not.toHaveTextContent('Unlimited')
+    expect(screen.getByRole('row', { name: /sensors/i })).toHaveTextContent('Unlimited')
+
+    await userEvent.click(screen.getByRole('button', { name: /set the open invitations limit/i }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Now 500 (default)')
+    expect(dialog).toHaveTextContent('Leave empty for the default of 500.')
+    expect(dialog).not.toHaveTextContent(/no limit|unlimited/i)
+    expect(screen.getByLabelText('Limit')).toHaveAttribute('placeholder', '500 (default)')
   })
 
   it('a limit set by the service operator cannot be edited here', () => {

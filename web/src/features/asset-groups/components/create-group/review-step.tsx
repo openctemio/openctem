@@ -131,7 +131,7 @@ export function ReviewStep({ data, ungroupedAssets }: ReviewStepProps) {
           <div className="flex items-center gap-2 text-destructive mb-2">
             <AlertCircle className="h-4 w-4" />
             <span className="text-sm font-medium">
-              {t('assetGroups.review.fixIssues', 'Please fix these issues:')}
+              {t('assetGroups.review.fixIssues', 'Fix these issues:')}
             </span>
           </div>
           <ul className="text-sm text-destructive/80 space-y-1 ms-6 list-disc">

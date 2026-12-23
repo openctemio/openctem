@@ -15,15 +15,16 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// targetsChanged reports whether an update names new targets or groups.
+// targetsChanged reports whether an update names new targets, groups or a rule.
 func (in UpdateScanInput) targetsChanged() bool {
-	return in.Targets != nil || in.AssetIDs != nil || in.AssetGroupIDs != nil
+	return in.Targets != nil || in.AssetIDs != nil || in.AssetGroupIDs != nil || len(in.AssetSelection) > 0
 }
 
 // applyTargetEdit replaces sc's direct targets (Targets plus the assets of
 // AssetIDs, when either is given) and its asset groups (when AssetGroupIDs
 // is given), refusing anything a new scan with them would be refused. sc
-// keeps its scanner settings: call it after the scanner or workflow edit.
+// keeps its scanner settings: call it after the scanner or workflow edit, and
+// after applySelectionEdit, whose rule counts as a target.
 func (s *Service) applyTargetEdit(ctx context.Context, sc *scan.Scan, in UpdateScanInput) error {
 	tenantID := sc.TenantID
 	actor := userIDPtr(in.ActorID)
@@ -77,8 +78,8 @@ func (s *Service) applyTargetEdit(ctx context.Context, sc *scan.Scan, in UpdateS
 		}
 	}
 
-	if len(targets) == 0 && groupID.IsZero() && len(groupIDs) == 0 {
-		return fmt.Errorf("%w: a scan needs targets, assets or an asset group", shared.ErrValidation)
+	if len(targets) == 0 && groupID.IsZero() && len(groupIDs) == 0 && sc.AssetSelection == nil {
+		return fmt.Errorf("%w: a scan needs targets, assets, an asset group or a selection by tag or filter", shared.ErrValidation)
 	}
 
 	sc.SetTargets(targets)

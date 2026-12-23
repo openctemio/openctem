@@ -25,7 +25,11 @@ vi.mock('@/context/permission-provider', () => ({
   usePermissions: () => ({ hasPermission: (p: string) => perms.includes(p) }),
 }))
 vi.mock('@/lib/permissions', () => ({
-  Permission: { FindingsApprove: 'findings:approve', FindingsWrite: 'findings:write' },
+  Permission: {
+    FindingsApprove: 'findings:approve',
+    FindingsWrite: 'findings:write',
+    FindingsRequest: 'findings:request',
+  },
   usePermissions: () => ({ isAdmin: () => admin }),
 }))
 // The self-approval dialog asks for an authenticator code; here only that it opens.
@@ -171,6 +175,22 @@ describe('FindingApprovalBand', () => {
     })
     fireEvent.click(submit)
     await waitFor(() => expect(reject).toHaveBeenCalledWith({ reason: 'WAF rule not deployed' }))
+  })
+
+  it('lets a requester who may only ask for decisions cancel their own request, no one else', () => {
+    perms = ['findings:request']
+    userId = 'req'
+    const { unmount } = render(<FindingApprovalBand findingId="f1" />)
+    expect(screen.getByTestId('finding-approval-cancel')).toBeInTheDocument()
+    unmount()
+    userId = 'other'
+    const other = render(<FindingApprovalBand findingId="f1" />)
+    expect(screen.queryByTestId('finding-approval-cancel')).toBeNull()
+    other.unmount()
+    perms = []
+    userId = 'req'
+    render(<FindingApprovalBand findingId="f1" />)
+    expect(screen.queryByTestId('finding-approval-cancel')).toBeNull()
   })
 
   it('is read-only for another viewer: no cancel, no decision', () => {

@@ -221,7 +221,7 @@ export function RelationshipSuggestionsQueue() {
       } catch (err) {
         say(
           false,
-          getErrorMessage(err, t('assets.suggestions.toast.approveFailed', 'Failed to approve'))
+          getErrorMessage(err, t('assets.suggestions.toast.approveFailed', 'Could not approve'))
         )
       }
     },
@@ -237,7 +237,7 @@ export function RelationshipSuggestionsQueue() {
       } catch (err) {
         say(
           false,
-          getErrorMessage(err, t('assets.suggestions.toast.dismissFailed', 'Failed to dismiss'))
+          getErrorMessage(err, t('assets.suggestions.toast.dismissFailed', 'Could not dismiss'))
         )
       }
     },
@@ -255,7 +255,7 @@ export function RelationshipSuggestionsQueue() {
       } catch (err) {
         say(
           false,
-          getErrorMessage(err, t('assets.suggestions.toast.typeFailed', 'Failed to update type'))
+          getErrorMessage(err, t('assets.suggestions.toast.typeFailed', 'Could not update type'))
         )
       }
     },
@@ -278,7 +278,7 @@ export function RelationshipSuggestionsQueue() {
         false,
         getErrorMessage(
           err,
-          t('assets.suggestions.toast.approveSelectedFailed', 'Failed to approve selected')
+          t('assets.suggestions.toast.approveSelectedFailed', 'Could not approve selected')
         )
       )
     }
@@ -294,7 +294,7 @@ export function RelationshipSuggestionsQueue() {
         false,
         getErrorMessage(
           err,
-          t('assets.suggestions.toast.approveAllFailed', 'Failed to approve all')
+          t('assets.suggestions.toast.approveAllFailed', 'Could not approve all')
         )
       )
     }
@@ -307,7 +307,7 @@ export function RelationshipSuggestionsQueue() {
     } catch (err) {
       say(
         false,
-        getErrorMessage(err, t('assets.suggestions.toast.generateFailed', 'Failed to generate'))
+        getErrorMessage(err, t('assets.suggestions.toast.generateFailed', 'Could not generate'))
       )
     }
   }
