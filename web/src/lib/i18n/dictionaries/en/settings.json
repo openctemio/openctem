@@ -309,7 +309,7 @@
   "settings.ai.source.ownDesc": "Use your own account with an AI provider or a server you run. Finding content goes to that provider; the platform never sees your key.",
   "settings.ai.source.ownNotAllowed": "Your platform administrator has turned off own providers for this installation.",
   "settings.ai.source.parallel": "Requests at the same time",
-  "settings.ai.source.parallelHelp": "How many questions the model can answer at once, 1 to 100. Others wait.",
+  "settings.ai.source.parallelHelp": "Questions the model gets at the same time, 1 to 100.",
   "settings.ai.source.platform": "Platform AI",
   "settings.ai.source.platformDesc": "Use the AI provider your platform administrator set up. Counts toward your monthly allowance.",
   "settings.ai.source.provider": "Provider",

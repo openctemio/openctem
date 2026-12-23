@@ -289,7 +289,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               label={t('admin.ai.parallel', 'Requests at the same time')}
               hint={t(
                 'admin.ai.parallelHelp',
-                'How many questions the model can answer at once, for all organizations together. 1 to 100. Others wait.'
+                'Questions the model gets at the same time for all organizations, 1 to 100.'
               )}
             >
               {(control) => (
