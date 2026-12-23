@@ -311,43 +311,100 @@ func (s *lineScans) noDefaultBranch() {
 	}
 }
 
-// A sensor calls each scan of a repository partial and does not say which
-// branch is the default. Sent in one piece, its report moves the decision.
-func TestLineDecision_SensorScanInOnePieceMovesTheDecision(t *testing.T) {
+// newSensorLineScans: the first report is stored as a trusted one, sensorScan
+// then sends as the sensor does.
+func newSensorLineScans(t *testing.T) *lineScans {
+	r, _ := newBindingV2Rig(t)
+	return &lineScans{v2Rig: r, tn: r.newTenant("semgrep"), opts: ingest.Options{Binding: ingest.TrustedBinding(), Admitted: true}}
+}
+
+// sensorScan sends a scan of a repository in one piece. A sensor calls each of
+// them partial and does not say which branch is the default.
+func (s *lineScans) sensorScan(edit func(*ctis.ReportMetadata), fs ...ctis.Finding) {
+	s.t.Helper()
+	seg := s.whole(fs...)
+	seg.Metadata.CoverageType, seg.Metadata.Branch = ctis.CoveragePartial, &ctis.BranchInfo{Name: "main"}
+	if edit != nil {
+		edit(&seg.Metadata)
+	}
+	cmd := s.runCommand(s.tn, "semgrep", "", "completed", 0)
+	rep := s.openAs(s.tn, shared.NewID().String(), "worker", &cmd, seg)
+	rep.ImplicitCommit = true
+	if _, err := s.db.Exec(`UPDATE ingest_reports SET implicit_commit = true WHERE id = $1`, rep.ID.String()); err != nil {
+		s.t.Fatal(err)
+	}
+	s.put(s.tn, rep, 0, seg)
+	s.process(rep, 0)
+}
+
+// decision is the decided finding with its timeline, without the links.
+func (s *lineScans) decision() string {
+	s.t.Helper()
+	return s.text(`SELECT string_agg(f.id || ' ' || f.status || ' ' || COALESCE(f.resolution, '') || ' ' || COALESCE(f.closure_reason, '') || ' ' || COALESCE(f.snippet, '')
+		|| ' ' || (SELECT count(*) FROM finding_activities a WHERE a.finding_id = f.id AND a.activity_type <> 'linked'), ';') FROM findings f
+		WHERE f.tenant_id = $1 AND f.status = 'false_positive'`)
+}
+
+func TestLineDecision_SensorScanMovesTheDecisionOnlyWhenNothingIsInDoubt(t *testing.T) {
+	code := evalLine(10, "eval(x)")
+	branch := func(name string) func(*ctis.ReportMetadata) {
+		return func(m *ctis.ReportMetadata) { m.Branch.Name = name }
+	}
 	for name, c := range map[string]struct {
-		branch    string
+		stored    []ctis.Finding
+		send      []ctis.Finding
+		edit      func(*ctis.ReportMetadata)
 		noDefault bool
+		moves     bool
 		all       int
+		// linked: how many new findings name the decided one.
+		linked int
 	}{
-		"the default branch":                     {branch: "main", all: 1},
-		"the finding's branch, no default known": {branch: "main", noDefault: true, all: 1},
-		"another branch":                         {branch: "feature/x", all: 2},
-		"another branch, no default known":       {branch: "feature/x", noDefault: true, all: 2},
+		"one result, one finding":                 {send: []ctis.Finding{code}, moves: true, all: 1},
+		"the finding's branch, no default stored": {send: []ctis.Finding{code}, noDefault: true, moves: true, all: 1},
+		"two results in the file":                 {send: []ctis.Finding{code, evalLine(30, "eval(z)")}, all: 3, linked: 1},
+		"two stored findings":                     {stored: []ctis.Finding{evalLine(20, "")}, send: []ctis.Finding{code}, all: 3, linked: 1},
+		// No key in common: nothing links the two.
+		"another line":                         {send: []ctis.Finding{evalLine(20, "eval(x)")}, all: 2},
+		"another branch":                       {send: []ctis.Finding{code}, edit: branch("feature/x"), all: 2, linked: 1},
+		"another branch, no default stored":    {send: []ctis.Finding{code}, edit: branch("feature/x"), noDefault: true, all: 2, linked: 1},
+		"no coverage stated":                   {send: []ctis.Finding{code}, edit: func(m *ctis.ReportMetadata) { m.CoverageType = "" }, all: 2, linked: 1},
+		"stopped, the unfinished target named": {send: []ctis.Finding{code}, edit: unfinishedRepo, all: 2, linked: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r, _ := newBindingV2Rig(t)
-			s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep"), opts: ingest.Options{Binding: ingest.TrustedBinding(), Admitted: true}}
-			first := s.whole(evalLine(10, ""))
-			first.Metadata.Branch = &ctis.BranchInfo{Name: "main", IsDefaultBranch: true}
-			s.ingest(first)
+			s := newSensorLineScans(t)
+			s.ingest(s.whole(append([]ctis.Finding{evalLine(10, "")}, c.stored...)...))
 			s.decide()
 			if c.noDefault {
 				s.noDefaultBranch()
 			}
-			cmd := s.runCommand(s.tn, "semgrep", "", "completed", 0)
-			seg := s.whole(evalLine(10, "eval(x)"))
-			seg.Metadata.CoverageType, seg.Metadata.Branch = ctis.CoveragePartial, &ctis.BranchInfo{Name: c.branch}
-			rep := s.openAs(s.tn, shared.NewID().String(), "worker", &cmd, seg)
-			rep.ImplicitCommit = true
-			if _, err := s.db.Exec(`UPDATE ingest_reports SET implicit_commit = true WHERE id = $1`, rep.ID.String()); err != nil {
-				t.Fatal(err)
+			before := s.decision()
+			s.sensorScan(c.edit, c.send...)
+			s.want("the scan with code", c.all, "10")
+			s.linked(c.linked)
+			if after := s.decision(); !c.moves && after != before {
+				t.Fatalf("the decided finding changed: %s, was %s", after, before)
 			}
-			s.put(s.tn, rep, 0, seg)
-			s.process(rep, 0)
-			s.want("one piece", c.all, "10")
-			s.linked(c.all - 1)
+			if c.moves && s.text(`SELECT COALESCE(snippet, '') FROM findings WHERE tenant_id = $1`) == "" {
+				t.Fatal("the decided finding did not get the code")
+			}
 		})
 	}
+}
+
+func unfinishedRepo(m *ctis.ReportMetadata) {
+	m.Targets = []ctis.TargetOutcome{{Target: "repo", Kind: ctis.AssetTypeRepository, State: ctis.TargetUnfinished}}
+}
+
+// NOT a safe case: this scan stopped part-way and does not say so, so it looks
+// like any other scan of a sensor and moves the decision. Another result of
+// the rule may be missing from it. Accepted: every report did this before.
+func TestLineDecision_AcceptedRisk_StoppedSensorScanThatSaysNothingMovesTheDecision(t *testing.T) {
+	s := newSensorLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	s.decide()
+	s.sensorScan(nil, evalLine(10, "eval(x)"))
+	s.want("a stopped scan", 1, "10")
 }
 
 // Each part of a report shows some of the results only.

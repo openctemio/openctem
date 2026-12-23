@@ -333,7 +333,8 @@ doubt (`internal/app/ingest/sast_line_decision.go`):
   it is a sensor's own scan sent in one piece: a sensor calls every repository
   scan partial, because it cannot tell that the checkout was the whole
   repository. An imported file is always partial, and a CI run has to say
-  `full`. The same branch is the repository's stored default; while none is
+  `full`. A sensor or a CI run that states no coverage is not believed to have
+  covered the file, and a late or an edge report never moves a decision. The same branch is the repository's stored default; while none is
   stored, it is the branch the report calls the default or the one the decided
   finding is on.
 - **The fingerprint check** a sensor asks before sending does not report a
@@ -345,6 +346,13 @@ other. No stored key changes. The decisions are read only when a stored
 finding holds one of the former keys of a result, so an ordinary upload runs no
 extra statement. When that read fails, nothing of the findings is stored and
 the report runs again.
+
+Known limit: a sensor scan that stopped part-way is `partial` too. One that
+does not list the target it did not finish is taken for a scan of whole files
+and can move a decision, as any report could before.
+
+A result with code on another line than the decided one has no key in common
+with it: it is a new finding and gets no link.
 
 Known limit: a decision on a finding that never had code is a decision on its
 line. A different problem reported there without code still lands on it.

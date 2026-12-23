@@ -7,7 +7,10 @@ import (
 )
 
 func TestShowsWholeFiles(t *testing.T) {
-	sensor, ci, file := reportOrigin{sensorScan: true}, reportOrigin{ciRun: true}, reportOrigin{}
+	sensor, ci, file := originOf(Options{DeferAutoResolve: true, WholeReport: true}, BindingCommand), originOf(Options{}, BindingCIRun),
+		originOf(Options{}, BindingTrusted)
+	late, edge := originOf(Options{DeferAutoResolve: true, WholeReport: true}, BindingLate), originOf(Options{DeferAutoResolve: true}, BindingEdge)
+	segment, queued := originOf(Options{DeferAutoResolve: true}, BindingCommand), originOf(Options{Route: sensorRouteV1}, BindingUnsolicited)
 	for _, c := range []struct {
 		name     string
 		coverage ctis.CoverageType
@@ -17,7 +20,12 @@ func TestShowsWholeFiles(t *testing.T) {
 		{"sensor, full", ctis.CoverageFull, sensor, true},
 		{"sensor, partial", ctis.CoveragePartial, sensor, true},
 		{"sensor, a change", ctis.CoverageIncremental, sensor, false},
-		{"sensor, one part", ctis.CoverageFull, reportOrigin{part: true}, false},
+		{"sensor, one part", ctis.CoverageFull, segment, false},
+		{"sensor, not stated", "", sensor, false},
+		{"sensor, old queued report, not stated", "", queued, false},
+		{"sensor, old queued report, partial", ctis.CoveragePartial, queued, false},
+		{"late, full", ctis.CoverageFull, late, false},
+		{"edge, full", ctis.CoverageFull, edge, false},
 		{"CI, full", ctis.CoverageFull, ci, true},
 		{"CI, partial", ctis.CoveragePartial, ci, false},
 		{"CI, a change", ctis.CoverageIncremental, ci, false},

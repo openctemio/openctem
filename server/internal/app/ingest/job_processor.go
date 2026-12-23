@@ -160,6 +160,9 @@ func (p *JobProcessor) sealPlaintext(ctx context.Context) {
 	}
 }
 
+// sensorRouteV1 is the route of a sensor report queued by the retired protocol v1.
+const sensorRouteV1 = "ctis"
+
 // NewJobProcessor wires a processor over the ingest service.
 func NewJobProcessor(service *Service) *JobProcessor {
 	return &JobProcessor{service: service, sensors: service}
@@ -218,7 +221,7 @@ func (p *JobProcessor) Process(ctx context.Context, job *ingestjob.Job) ([]byte,
 	// before queuing; a v1 report bound to a command is never queued (it is
 	// processed synchronously), so a queued report applies with the
 	// unsolicited limits.
-	output, err := p.service.Ingest(ctx, agt, Input{Report: report, ReportID: job.ReportID(), Options: Options{Admitted: true, Route: "ctis"}})
+	output, err := p.service.Ingest(ctx, agt, Input{Report: report, ReportID: job.ReportID(), Options: Options{Admitted: true, Route: sensorRouteV1}})
 	if err != nil {
 		return nil, err
 	}

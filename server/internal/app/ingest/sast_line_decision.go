@@ -230,12 +230,24 @@ func (r *lineRule) decidedByKey(keyOf func(item int) string) map[string]string {
 
 // reportOrigin is what ingest knows about how a report was made.
 type reportOrigin struct {
-	// part: it may be one part of a larger report (a protocol v2 segment).
+	// part: it may be one part of a larger report (a protocol v2 segment), or
+	// it is a late one, which never decides anything.
 	part bool
+	// sensor: sent by a sensor.
+	sensor bool
 	// sensorScan: a sensor's own scan, sent in one piece.
 	sensorScan bool
 	// ciRun: uploaded by a CI run.
 	ciRun bool
+}
+
+func originOf(opts Options, kind BindingKind) reportOrigin {
+	return reportOrigin{
+		part:       (opts.DeferAutoResolve && !opts.WholeReport) || kind == BindingLate,
+		sensor:     opts.WholeReport || opts.Route == sensorRouteV1,
+		sensorScan: opts.WholeReport && (kind == BindingCommand || kind == BindingUnsolicited),
+		ciRun:      kind == BindingCIRun,
+	}
 }
 
 // showsWholeFiles reports whether the report shows every result of a file it
@@ -245,7 +257,8 @@ type reportOrigin struct {
 // repository partial, because it cannot tell that the checkout was the whole
 // repository, but it scans whole files. A file somebody imports may be a scan
 // of a change. A CI job knows what it scanned, so it has to say full: partial
-// is also what an older runner calls a scan of a change.
+// is also what an older runner calls a scan of a change. A sensor or a CI job
+// that does not say what it covered may have scanned a change only.
 func showsWholeFiles(report *ctis.Report, from reportOrigin) bool {
 	md := report.Metadata
 	if from.part || (md.Segment != nil && md.Segment.Count > 1) || !reportTargetsDone(md) {
@@ -257,7 +270,7 @@ func showsWholeFiles(report *ctis.Report, from reportOrigin) bool {
 	case ctis.CoveragePartial:
 		return from.sensorScan
 	case "":
-		return !from.ciRun
+		return !from.ciRun && !from.sensor
 	}
 	return false
 }
