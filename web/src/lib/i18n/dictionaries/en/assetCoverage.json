@@ -1,5 +1,6 @@
 {
   "assetCoverage.capability.capture.screenshot": "Screenshots",
+  "assetCoverage.capability.check.dns_posture": "DNS posture lookup",
   "assetCoverage.capability.check.takeover": "Takeover check",
   "assetCoverage.capability.container.image": "Container image scan",
   "assetCoverage.capability.crawl.web": "Web crawl",

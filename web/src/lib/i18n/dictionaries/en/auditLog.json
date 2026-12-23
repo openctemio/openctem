@@ -779,6 +779,7 @@
   "auditLog.action.tenant.unsuspended": "Organization unsuspended",
   "auditLog.action.tenant.updated": "Organization updated",
   "auditLog.action.tenant.vuln_matching_updated": "Organization vuln matching updated",
+  "auditLog.action.tenant.work_email_updated": "Personal email setting updated",
   "auditLog.action.ticket.created_below_threshold": "Ticket created below threshold",
   "auditLog.action.ticket.status_no_rule": "Jira status with no mapping rule",
   "auditLog.action.ticket_create_policy.updated": "Ticket create policy updated",

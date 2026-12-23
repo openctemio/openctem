@@ -336,6 +336,7 @@ internal/infra/postgres/notification_facts_repository.go:NotificationFactsReposi
 internal/infra/postgres/notification_group_repository.go:NotificationGroupRepository.items	pending: notifications and alerts
 internal/infra/postgres/notification_group_repository.go:knownExploited	pending: notifications and alerts
 internal/infra/postgres/notification_repository.go:notificationAssetExpr	decides who may be told about a named finding, not which findings exist
+internal/infra/postgres/notification_repository.go:notificationAssigneeExpr	reads findings somebody already named by id
 internal/infra/postgres/notification_repository.go:taskMemberInScopeSQL	decides who may be told about a named finding, not which findings exist
 internal/infra/postgres/pentest_campaign_stats.go:PentestCampaignRepository.GetStats	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/pentest_campaign_stats.go:PentestCampaignRepository.GetStatsByIDs	a pentest campaign's own findings: they stay visible inside the campaign
@@ -447,6 +448,10 @@ internal/infra/postgres/web_endpoint_finding_backfill.go:WebEndpointRepository.F
 internal/infra/postgres/web_endpoint_finding_backfill.go:findingEndpointCandidatesSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/web_endpoint_path_repository.go:openAndGroups	pending: exposures and related objects
 internal/infra/postgres/work_item_subscription_repository.go:WorkItemSubscriptionRepository.AssetOwners	reads findings somebody already named by id
+internal/infra/postgres/work_mail_repository.go:WorkMailRepository.LeaveOut	pending: email about your own work
+internal/infra/postgres/work_mail_repository.go:dueSoonSQL	pending: email about your own work
+internal/infra/postgres/work_mail_repository.go:notTheirsSQL	reads findings somebody already named by id
+internal/infra/postgres/work_mail_repository.go:overdueSQL	pending: email about your own work
 internal/tools/compliancechecks/main.go:listTenants	keeps records: matches or changes findings by key, shows and counts none
 internal/tools/compliancechecks/main.go:pageSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/tools/compliancechecks/main.go:runTenant	keeps records: matches or changes findings by key, shows and counts none

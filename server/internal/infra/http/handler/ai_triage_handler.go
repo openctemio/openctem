@@ -112,6 +112,9 @@ type TriageResultResponse struct {
 	ErrorCode string `json:"error_code,omitempty"`
 	// LLMModel is the model that was asked.
 	LLMModel string `json:"llm_model,omitempty"`
+	// NotFiled says why no request was filed from the result:
+	// requester_rights, rights_not_checked or pentest. The web UI translates it.
+	NotFiled string `json:"not_filed,omitempty"`
 }
 
 // =============================================================================
@@ -422,6 +425,7 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		CreatedAt:               r.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		ErrorCode:               r.ErrorCode,
 		LLMModel:                r.LLMModel,
+		NotFiled:                r.NotFiled,
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")

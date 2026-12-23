@@ -61,6 +61,7 @@ import (
 	explorationapp "github.com/openctemio/openctem/server/internal/app/exploration"
 	"github.com/openctemio/openctem/server/internal/app/findingimport"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/app/jira"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/controller"
@@ -540,6 +541,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if repos.ConnectionStatus != nil {
+			ticketMappingHandler.SetConnectionStatus(jira.NewStatusService(repos.ConnectionStatus, svc.JiraSync))
+		}
 		if repos.TicketingSyncSettings != nil && repos.JiraChanges != nil {
 			ticketMappingHandler.SetTicketSync(repos.TicketingSyncSettings, repos.JiraChanges)
 		}
@@ -970,8 +974,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AssetOwner:     handler.NewAssetOwnerHandler(repos.AccessControl, repos.Asset, log),
 
 		// Notification
-		Outbox:       handler.NewOutboxHandler(repos.Outbox, log),
-		Notification: handler.NewNotificationHandler(svc.Notification, log),
+		Outbox:            handler.NewOutboxHandler(repos.Outbox, log),
+		Notification:      handler.NewNotificationHandler(svc.Notification, log),
+		WorkEmailSettings: newWorkEmailSettingsHandler(svc, log),
 
 		// Bootstrap (initial load endpoint)
 		Bootstrap: handler.NewBootstrapHandler(
@@ -2409,6 +2414,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Entitlement != nil {
 		boot.LimitsApply = svc.Entitlement.Applies
 	}
+	if svc.WorkMail != nil {
+		boot.WorkEmailNotice = svc.WorkMail.NoticeDue
+	}
 	if h.NavPin != nil {
 		boot.Pins = h.NavPin.Response
 	}
@@ -2714,6 +2722,15 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 		modules = svc.ModuleGate
 	}
 	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+}
+
+func newWorkEmailSettingsHandler(svc *Services, log *logger.Logger) *handler.WorkEmailSettingsHandler {
+	if svc.WorkMail == nil {
+		return nil
+	}
+	h := handler.NewWorkEmailSettingsHandler(svc.WorkMail, log)
+	h.SetAuditService(svc.Audit)
+	return h
 }
 
 // newRemediationCampaignHandler wires the owner-name lookup the Campaigns list

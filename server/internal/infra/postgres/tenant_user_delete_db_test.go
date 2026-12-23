@@ -577,6 +577,15 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"sensor_keys": func(*schemaSeeder) map[string]any {
 		return map[string]any{"public_key": strings.Repeat("k", 32), "thumbprint": strings.Repeat("A", 43), "status": "active"}
 	},
+	// The insert trigger on tenants already gave the organization its row;
+	// replace it with one that names the seeded user, so deleting that user is
+	// checked on updated_by too.
+	"work_email_settings": func(s *schemaSeeder) map[string]any {
+		if _, err := s.tx.ExecContext(s.ctx, `DELETE FROM work_email_settings WHERE tenant_id = $1`, s.tenantID); err != nil {
+			s.t.Fatalf("clear trigger row: %v", err)
+		}
+		return map[string]any{"updated_by": s.userID}
+	},
 	// profile has a format CHECK (RFC-052 grants). The insert trigger on
 	// sensors already gave the seeded sensor its grant; replace it with one
 	// that names the seeded user (updated_by).

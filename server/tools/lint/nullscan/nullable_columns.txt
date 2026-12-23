@@ -2482,6 +2482,10 @@ web_watches.last_fetched_at
 web_watches.last_run_id
 web_watches.last_status
 web_watches.parent_id
+work_email_queue.done_at
+work_email_settings.enabled_at
+work_email_settings.notice_done_at
+work_email_settings.updated_by
 work_item_subscriptions.added_by
 work_item_subscriptions.finding_id
 work_item_subscriptions.task_id

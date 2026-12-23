@@ -238,7 +238,7 @@ func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, ac
 	if _, err := rand.Read(key); err != nil {
 		return MaskingPreview{}, fmt.Errorf("masking key: %w", err)
 	}
-	conn, err := s.connection(ctx, tid)
+	conn, _, err := s.connection(ctx, tid)
 	if err != nil {
 		return MaskingPreview{}, err
 	}
