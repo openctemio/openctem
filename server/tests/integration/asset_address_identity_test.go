@@ -61,7 +61,7 @@ func (r *addressRig) report(t *testing.T, hosts ...addressHost) {
 
 func (r *addressRig) list(t *testing.T, q string) []string {
 	t.Helper()
-	rows, err := r.v.db.Query(q, r.tenant.String())
+	rows, err := r.v.db.QueryContext(t.Context(), q, r.tenant.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func (r *addressRig) hosts(t *testing.T) []string {
 
 func (r *addressRig) exec(t *testing.T, q string) {
 	t.Helper()
-	if _, err := r.v.db.Exec(q, r.tenant.String()); err != nil {
+	if _, err := r.v.db.ExecContext(t.Context(), q, r.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
 }
