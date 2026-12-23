@@ -32,7 +32,7 @@ var (
 )
 
 // surfaceDecls returns the top-level declarations of file that read findings
-// or exposures, as name -> whether the declaration honours the flag.
+// or exposures, as name -> whether the declaration honors the flag.
 func surfaceDecls(t *testing.T, path string) map[string]bool {
 	t.Helper()
 	src, err := os.ReadFile(path)
@@ -107,13 +107,13 @@ func TestFindingReadsDeclareOutOfScope(t *testing.T) {
 				return nil
 			}
 			rel, _ := filepath.Rel(root, path)
-			for name, honours := range surfaceDecls(t, path) {
+			for name, honors := range surfaceDecls(t, path) {
 				key := filepath.ToSlash(rel) + ":" + name
 				_, isListed := listed[key]
 				switch {
-				case honours && isListed:
+				case honors && isListed:
 					t.Errorf("%s now uses the flag: remove its line from %s", key, surfacesFile)
-				case !honours && !isListed:
+				case !honors && !isListed:
 					missing = append(missing, key)
 				}
 				seen[key] = true
