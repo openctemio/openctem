@@ -171,7 +171,7 @@
   "prioritization.exposureChains.criticalFindings": "Phát hiện nghiêm trọng",
   "prioritization.exposureChains.description": "Các đường đi khả dĩ từ điểm vào hướng Internet tới tài sản có phát hiện đã bị khai thác ngoài thực tế hoặc nghiêm trọng, xếp theo mức khẩn cấp.",
   "prioritization.exposureChains.directOnly": "Chỉ hiện được mục tiêu nằm thẳng trên Internet: chưa biết quan hệ giữa các tài sản nên chưa tìm được đường dài hơn.",
-  "prioritization.exposureChains.emptyDescription": "Trong các tài sản bạn được xem và các quan hệ đã biết, không tài sản hướng Internet nào dẫn tới tài sản có phát hiện nghiêm trọng hoặc đã bị khai thác ngoài thực tế.",
+  "prioritization.exposureChains.emptyDescription": "Chưa biết đường nào tới phát hiện nghiêm trọng hoặc đã bị khai thác ngoài thực tế trên tài sản bạn được xem.",
   "prioritization.exposureChains.emptyTitle": "Không có chuỗi phơi nhiễm",
   "prioritization.exposureChains.filterCrown": "Tài sản trọng yếu",
   "prioritization.exposureChains.filterKev": "Đã bị khai thác ngoài thực tế",

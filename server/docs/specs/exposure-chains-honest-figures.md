@@ -21,7 +21,7 @@ asset itself had been breached.
 - **R4** The page shows each figure once: entry points and targets, no separate count of chains.
 - **R5** With no chain, the text says that this holds for the assets the reader may see and the relationships known.
 - **R6** In Vietnamese, a known exploited finding on the chains and attack path pages is described as exploited in the
-  wild ("ngoài thực tế"), never as an exploited asset.
+  wild, never as an exploited asset.
 
 ## Acceptance scenarios
 
