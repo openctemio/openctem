@@ -10,6 +10,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
+var storedProviders = []tenant.LLMProvider{
+	tenant.LLMProviderClaude, tenant.LLMProviderOpenAI, tenant.LLMProviderGemini,
+	tenant.LLMProviderOpenAICompatible, tenant.LLMProviderAnthropicCompatible,
+	tenant.LLMProviderOpenAIResponses,
+}
+
 // The organization AI settings table: defaults without a row, a round trip,
 // per-organization isolation, a stored auto-triage policy overriding the
 // platform default key by key, and the key being stored as given (the caller
@@ -95,6 +101,17 @@ func TestTenantAISettingsRepository(t *testing.T) {
 
 	if got.Provider != tenant.LLMProviderAnthropicCompatible || got.SignIn != "" || got.PerMinute != 0 || got.AnswerSeconds != 0 {
 		t.Fatalf("back to the defaults: %+v", got)
+	}
+
+	// Every provider the product knows can be stored.
+	for _, p := range storedProviders {
+		in.Provider = p
+		if err := r.Save(ctx, a, in, got.UpdatedAt); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		if got, err = r.Get(ctx, a, defaults); err != nil || got.Provider != p {
+			t.Fatalf("%s: %+v %v", p, got, err)
+		}
 	}
 
 	// Removing the key stores NULL, not an empty string.

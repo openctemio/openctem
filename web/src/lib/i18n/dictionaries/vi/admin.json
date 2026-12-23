@@ -158,6 +158,7 @@
   "admin.ai.providerName.gemini": "Google Gemini",
   "admin.ai.providerName.openai": "OpenAI",
   "admin.ai.providerName.openai_compatible": "Máy chủ tương thích OpenAI",
+  "admin.ai.providerName.openai_responses": "Máy chủ OpenAI Responses",
   "admin.ai.providerPick": "Chọn nhà cung cấp",
   "admin.ai.saved": "Đã lưu nhà cung cấp AI",
   "admin.ai.test": "Kiểm tra kết nối",

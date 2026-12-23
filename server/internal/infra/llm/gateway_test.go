@@ -68,12 +68,15 @@ func (brokenBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 const gatewayURL = "https://gw.example.com/v1"
 
-// formats are the two an address of one's own can speak, each with a whole answer.
+// formats are what an address of one's own can speak, each with a whole answer.
 var formats = map[string]struct{ kind, path, ok string }{
 	"openai": {ProviderOpenAICompatible, "/v1/chat/completions",
 		`{"model":"m-1","choices":[{"message":{"content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}`},
 	"anthropic": {ProviderAnthropicCompatible, "/v1/messages",
 		`{"type":"message","model":"m-1","content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":2}}`},
+	"responses": {ProviderOpenAIResponses, "/v1/responses",
+		`{"object":"response","status":"completed","error":null,"incomplete_details":null,"model":"m-1","output":[{"type":"reasoning","summary":[]},` +
+			`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello"}]}],"usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7}}`},
 }
 
 // connect builds the provider as the product does and puts the gateway behind it.
@@ -88,6 +91,8 @@ func connect(t *testing.T, f *Factory, s Spec, next ...answer) (Provider, *gatew
 	case *ClaudeProvider:
 		p.httpClient.Transport, p.retryWait = g, time.Millisecond
 	case *OpenAIProvider:
+		p.httpClient.Transport, p.retryWait = g, time.Millisecond
+	case *ResponsesProvider:
 		p.httpClient.Transport, p.retryWait = g, time.Millisecond
 	default:
 		t.Fatalf("%T", p)
@@ -112,6 +117,9 @@ func TestGateway_KeyIsOnlyWhereTheAdministratorPutIt(t *testing.T) {
 		"anthropic bearer":  {"anthropic", SignInBearer, map[string]string{"Authorization": "Bearer " + key}},
 		"anthropic header":  {"anthropic", "x-gateway-key", map[string]string{"X-Gateway-Key": key}},
 		"anthropic none":    {"anthropic", SignInNone, nil},
+		"responses default": {"responses", SignInDefault, map[string]string{"Authorization": "Bearer " + key}},
+		"responses header":  {"responses", "api-key", map[string]string{"Api-Key": key}},
+		"responses none":    {"responses", SignInNone, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := formats[tc.format]
@@ -141,6 +149,7 @@ func TestGateway_PastedAddressGivesOneAddress(t *testing.T) {
 	for kind, addresses := range map[string][]string{
 		"anthropic": {"https://gw.example.com", "https://gw.example.com/v1", "https://gw.example.com/v1/", "https://gw.example.com/v1/messages"},
 		"openai":    {"https://gw.example.com/v1", "https://gw.example.com/v1/", "https://gw.example.com/v1/chat/completions"},
+		"responses": {"https://gw.example.com/v1", "https://gw.example.com/v1/", "https://gw.example.com/v1/responses"},
 	} {
 		f := formats[kind]
 		for _, a := range addresses {
@@ -254,7 +263,8 @@ func TestGateway_ReasonsAnAnswerEnds(t *testing.T) {
 		"openai":    `{"choices":[{"message":{"content":"half"},"finish_reason":%s}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}`,
 		"anthropic": `{"content":[{"type":"text","text":"half"}],"stop_reason":%s,"usage":{"input_tokens":5,"output_tokens":2}}`,
 	}
-	for format, f := range formats {
+	for format := range body {
+		f := formats[format]
 		for reason, want := range map[string]error{
 			`null`: nil, `"stop"`: nil, `"end_turn"`: nil, `"stop_sequence"`: nil, `"eos_token"`: nil,
 			`"length"`: nil, `"max_tokens"`: nil, // Cut says so
@@ -280,6 +290,7 @@ func TestGateway_UsageNotReportedIsNeverZero(t *testing.T) {
 	for format, body := range map[string]string{
 		"openai":    `{"choices":[{"message":{"content":"a long enough answer"},"finish_reason":"stop"}]}`,
 		"anthropic": `{"content":[{"type":"text","text":"a long enough answer"}],"stop_reason":"end_turn"}`,
+		"responses": `{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"a long enough answer"}]}]}`,
 	} {
 		p, _ := connect(t, newFactory(), Spec{Provider: formats[format].kind, Model: "m", BaseURL: gatewayURL}, answer{status: 200, body: body})
 		res, err := p.Complete(t.Context(), question)
@@ -388,6 +399,7 @@ func TestGateway_TimeForAnAnswer(t *testing.T) {
 		120 * time.Second: {Provider: ProviderAnthropicCompatible, Model: "m", BaseURL: gatewayURL},
 		6 * time.Minute:   {Provider: ProviderOpenAICompatible, Model: "m", BaseURL: gatewayURL, AnswerTime: 6 * time.Minute},
 		20 * time.Second:  {Provider: "openai", APIKey: "k", AnswerTime: 20 * time.Second},
+		7 * time.Minute:   {Provider: ProviderOpenAIResponses, Model: "m", BaseURL: gatewayURL, AnswerTime: 7 * time.Minute},
 	} {
 		p, err := newFactory().BuildPlatformProvider(s)
 		if err != nil {
@@ -398,6 +410,8 @@ func TestGateway_TimeForAnAnswer(t *testing.T) {
 		case *ClaudeProvider:
 			c = p.httpClient
 		case *OpenAIProvider:
+			c = p.httpClient
+		case *ResponsesProvider:
 			c = p.httpClient
 		}
 		if c.Timeout != want {

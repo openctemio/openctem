@@ -333,17 +333,22 @@ owners) are described in [AI agents](ai-analysis.md).
 
 ## Providers
 
-`claude`, `openai`, `gemini`, and two kinds with an address of your own, for a
+`claude`, `openai`, `gemini`, and kinds with an address of your own, for a
 gateway or a model server ([requirements](../specs/ai-api-standards.md)):
 
 | Provider | Format | Calls | Key by default in |
 |---|---|---|---|
 | `openai_compatible` | OpenAI chat completions | `<base>/chat/completions` | `Authorization: Bearer` |
 | `anthropic_compatible` | Anthropic Messages | `<base>/v1/messages` | `x-api-key` |
+| `openai_responses` | OpenAI Responses | `<base>/responses` | `Authorization: Bearer` |
 
 The first covers Azure OpenAI's v1 endpoint, vLLM, Ollama, LM Studio, LiteLLM,
 OpenRouter and cloud gateways. For the second the address is the same with and
-without `/v1`. Both need a model name; it may hold `@`, as gateways use it.
+without `/v1`. All need a model name; it may hold `@`, as gateways use it.
+
+`openai_responses` is for OpenAI itself (`https://api.openai.com/v1`) and the servers
+that speak its newer format. Every request says `store: false`, because the provider
+keeps it otherwise; a server that refuses that gets no question.
 
 - **Sign-in** (`sign_in`): empty for the way of the format, `bearer`, `none` (no
   key is kept or sent), or the name of the header that holds the key. Names that

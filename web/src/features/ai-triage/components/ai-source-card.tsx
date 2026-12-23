@@ -53,6 +53,7 @@ const PROVIDER_LABEL: Record<AIProviderKind, [key: string, fallback: string]> = 
     'settings.ai.source.providerName.anthropic_compatible',
     'Anthropic-compatible server',
   ],
+  openai_responses: ['settings.ai.source.providerName.openai_responses', 'OpenAI Responses server'],
 }
 
 const TEST_MESSAGE: Record<AITestCode, string> = {

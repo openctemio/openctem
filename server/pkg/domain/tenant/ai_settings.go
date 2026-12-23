@@ -44,6 +44,9 @@ const (
 	// LLMProviderAnthropicCompatible is any server speaking the Anthropic
 	// Messages API, at a base URL the organization sets (public only).
 	LLMProviderAnthropicCompatible LLMProvider = "anthropic_compatible"
+	// LLMProviderOpenAIResponses is any server speaking the OpenAI Responses
+	// API, at a base URL the organization sets (public only).
+	LLMProviderOpenAIResponses LLMProvider = "openai_responses"
 )
 
 // AISignInNone is the sign-in of a connection that needs no key
@@ -52,13 +55,18 @@ const AISignInNone = "none"
 
 // OwnAddress reports a provider whose address the administrator enters.
 func (p LLMProvider) OwnAddress() bool {
-	return p == LLMProviderOpenAICompatible || p == LLMProviderAnthropicCompatible
+	switch p {
+	case LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible, LLMProviderOpenAIResponses:
+		return true
+	}
+	return false
 }
 
 // IsValid checks if the LLM provider is valid.
 func (p LLMProvider) IsValid() bool {
 	switch p {
-	case LLMProviderClaude, LLMProviderOpenAI, LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible, LLMProviderGemini:
+	case LLMProviderClaude, LLMProviderOpenAI, LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible,
+		LLMProviderOpenAIResponses, LLMProviderGemini:
 		return true
 	}
 	return false

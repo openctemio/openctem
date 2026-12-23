@@ -344,6 +344,7 @@
   "settings.ai.source.providerName.gemini": "Google Gemini",
   "settings.ai.source.providerName.openai": "OpenAI",
   "settings.ai.source.providerName.openai_compatible": "OpenAI-compatible server",
+  "settings.ai.source.providerName.openai_responses": "OpenAI Responses server",
   "settings.ai.source.providerPick": "Choose a provider",
   "settings.ai.source.requestsGoTo": "Requests go to {address}",
   "settings.ai.source.saved": "AI source saved",

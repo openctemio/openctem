@@ -2,8 +2,8 @@
 import { parallelText, validParallel } from './ai-parallel'
 
 /** A provider whose address the administrator enters. */
-export const isOwnAddress = (provider: string) =>
-  provider === 'openai_compatible' || provider === 'anthropic_compatible'
+const OWN_ADDRESS = ['openai_compatible', 'anthropic_compatible', 'openai_responses']
+export const isOwnAddress = (provider: string) => OWN_ADDRESS.includes(provider)
 
 /** Where the key goes at an own address; anything else is the name of a header. */
 export const AI_SIGN_INS = ['', 'bearer', 'x-api-key', 'api-key', 'none'] as const
@@ -97,5 +97,6 @@ export function requestAddress(provider: string, baseUrl: string): string {
   if (provider === 'anthropic_compatible') {
     return `${base.replace(/\/messages$/, '').replace(/\/v1$/, '')}/v1/messages`
   }
+  if (provider === 'openai_responses') return `${base.replace(/\/responses$/, '')}/responses`
   return `${base.replace(/\/chat\/completions$/, '')}/chat/completions`
 }

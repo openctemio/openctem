@@ -14,7 +14,7 @@ import { get, post, put } from '@/lib/api/client'
 
 export type AISource = 'platform' | 'own' | 'off'
 export type AIProviderKind =
-  'claude' | 'openai' | 'gemini' | 'openai_compatible' | 'anthropic_compatible'
+  'claude' | 'openai' | 'gemini' | 'openai_compatible' | 'anthropic_compatible' | 'openai_responses'
 
 export interface AIKeyInfo {
   set: boolean

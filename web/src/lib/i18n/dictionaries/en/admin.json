@@ -158,6 +158,7 @@
   "admin.ai.providerName.gemini": "Google Gemini",
   "admin.ai.providerName.openai": "OpenAI",
   "admin.ai.providerName.openai_compatible": "OpenAI-compatible server",
+  "admin.ai.providerName.openai_responses": "OpenAI Responses server",
   "admin.ai.providerPick": "Choose a provider",
   "admin.ai.saved": "AI provider saved",
   "admin.ai.test": "Test the connection",

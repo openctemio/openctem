@@ -344,6 +344,7 @@
   "settings.ai.source.providerName.gemini": "Google Gemini",
   "settings.ai.source.providerName.openai": "OpenAI",
   "settings.ai.source.providerName.openai_compatible": "Máy chủ tương thích OpenAI",
+  "settings.ai.source.providerName.openai_responses": "Máy chủ OpenAI Responses",
   "settings.ai.source.providerPick": "Chọn nhà cung cấp",
   "settings.ai.source.requestsGoTo": "Yêu cầu được gửi tới {address}",
   "settings.ai.source.saved": "Đã lưu nguồn AI",

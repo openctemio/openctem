@@ -363,6 +363,13 @@ func (f *Factory) build(spec Spec) (Provider, error) {
 		}
 		p.answers = answers
 		return p, nil
+	case ProviderOpenAIResponses:
+		p, err := NewResponsesProvider(own)
+		if err != nil {
+			return nil, err
+		}
+		p.answers, p.shapes = answers, &f.shapes
+		return p, nil
 	default:
 		return nil, fmt.Errorf("%w: unknown provider: %s", ErrInvalidProvider, spec.Provider)
 	}

@@ -125,6 +125,14 @@ func (c caller) once(ctx context.Context, url string, header http.Header, body [
 	// Some gateways report the failure of the model behind them with status 200.
 	if said := readServerError(answer); said.present {
 		class := ErrUnavailable
+		switch {
+		case said.is(quotaCodes):
+			class = ErrQuota
+		case said.is(contentCodes):
+			class = ErrRefused
+		case said.is([]string{"rate_limit_exceeded"}):
+			class = ErrRateLimited
+		}
 		if code, err := strconv.Atoi(said.code); err == nil && code >= http.StatusBadRequest && code < 600 {
 			class = c.classOf(code, said)
 		}
@@ -274,6 +282,7 @@ const (
 	paramTemperature = "temperature"
 	paramMaxTokens   = "max_tokens"
 	paramFormat      = "response_format"
+	formatInText     = "text.format"
 )
 
 // refusedParameter is the one of them the server does not take. A value that is
@@ -287,6 +296,9 @@ func (s serverSays) refusedParameter() string {
 			return p
 		}
 	}
+	if s.param == "text" || strings.HasPrefix(s.param, formatInText) {
+		return paramFormat // its place in the Responses format
+	}
 	if s.param != "" {
 		return ""
 	}
@@ -295,6 +307,9 @@ func (s serverSays) refusedParameter() string {
 		if strings.Contains(s.lower(), p) && (s.has(refuses) || (p == paramFormat && s.has([]string{"must be"}))) {
 			return p
 		}
+	}
+	if strings.Contains(s.lower(), formatInText) && s.has(refuses) {
+		return paramFormat
 	}
 	return ""
 }
@@ -341,7 +356,7 @@ func (r *CompletionResponse) countTokens(req CompletionRequest) {
 // answer cut at the limit is not an error here: Cut reports it.
 func ended(name, reason string) error {
 	switch strings.ToLower(reason) {
-	case "", "stop", "eos", "eos_token", "end_turn", "stop_sequence", "length", "max_tokens", "model_length", "model_context_window_exceeded":
+	case "", "stop", "eos", "eos_token", "end_turn", "stop_sequence", "completed", "length", "max_tokens", "max_output_tokens", "model_length", "model_context_window_exceeded":
 		return nil
 	case "content_filter", "refusal":
 		return fmt.Errorf("%w: %s", ErrRefused, name)

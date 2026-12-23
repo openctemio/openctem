@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -66,7 +67,7 @@ func keyHeader(h http.Header, signIn, byDefault, key string) {
 	h.Set(signIn, key)
 }
 
-// ownAddress is what both kinds with an address of one's own are built from.
+// ownAddress is what the kinds with an address of one's own are built from.
 type ownAddress struct {
 	signIn   string
 	endpoint string
@@ -149,6 +150,35 @@ func (m *shapeMemory) set(key string, s requestShape) {
 		m.seen = map[string]requestShape{}
 	}
 	m.seen[key] = s
+}
+
+// fit sends a question in the form the server behind key takes. A parameter it
+// refuses is left out or renamed, once each; what it takes is remembered. renames:
+// the format has two names for the limit of the answer.
+func (m *shapeMemory) fit(key string, jsonMode, renames bool, send func(requestShape) (*CompletionResponse, error)) (*CompletionResponse, error) {
+	known := m.get(key)
+	shape := known
+	for {
+		res, err := send(shape)
+		var r *refusedCall
+		errors.As(err, &r)
+		switch {
+		case r != nil && r.param == paramTemperature && !shape.noTemperature:
+			shape.noTemperature = true
+		case r != nil && r.param == paramMaxTokens && renames && !shape.completionTokens:
+			shape.completionTokens = true
+		case r != nil && r.param == paramFormat && jsonMode && !shape.noFormat:
+			shape.noFormat = true
+		default:
+			if err == nil && shape != known {
+				m.set(key, shape)
+			}
+			if res != nil {
+				res.FormatRefused = jsonMode && shape.noFormat
+			}
+			return res, err
+		}
+	}
 }
 
 // answerTimer is a provider whose connection has its own time for an answer.

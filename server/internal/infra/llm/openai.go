@@ -3,7 +3,6 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -137,31 +136,10 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 	// A server that does not take one of three parameters says so: once each, the
 	// request is sent again in the form it takes, and the next ones start with it.
-	key := p.endpoint + "\x00" + p.model
-	known := p.shapes.get(key)
-	shape := known
-	for {
-		shape.apply(&body)
-		res, err := p.send(ctx, body, req)
-		var r *refusedCall
-		errors.As(err, &r)
-		switch {
-		case r != nil && r.param == paramTemperature && !shape.noTemperature:
-			shape.noTemperature = true
-		case r != nil && r.param == paramMaxTokens && !shape.completionTokens:
-			shape.completionTokens = true
-		case r != nil && r.param == paramFormat && body.ResponseFormat != nil:
-			shape.noFormat = true
-		default:
-			if err == nil && shape != known {
-				p.shapes.set(key, shape)
-			}
-			if res != nil {
-				res.FormatRefused = req.JSONMode && shape.noFormat
-			}
-			return res, err
-		}
-	}
+	return p.shapes.fit(p.endpoint+"\x00"+p.model, req.JSONMode, true, func(s requestShape) (*CompletionResponse, error) {
+		s.apply(&body)
+		return p.send(ctx, body, req)
+	})
 }
 
 // apply puts a request in the form a server takes.

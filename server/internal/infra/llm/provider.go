@@ -91,7 +91,7 @@ func (r *CompletionResponse) Cut() bool {
 		return false
 	}
 	switch strings.ToLower(r.StopReason) {
-	case "max_tokens", "length", "model_length", "model_context_window_exceeded":
+	case "max_tokens", "max_output_tokens", "length", "model_length", "model_context_window_exceeded":
 		return true
 	}
 	return false
@@ -107,12 +107,14 @@ const (
 	ProviderTypeGemini           ProviderType = "gemini"
 
 	ProviderTypeAnthropicCompatible ProviderType = ProviderAnthropicCompatible
+	ProviderTypeOpenAIResponses     ProviderType = ProviderOpenAIResponses
 )
 
 // IsValid checks if the provider type is valid.
 func (p ProviderType) IsValid() bool {
 	switch p {
-	case ProviderTypeClaude, ProviderTypeOpenAI, ProviderTypeOpenAICompatible, ProviderTypeAnthropicCompatible, ProviderTypeGemini:
+	case ProviderTypeClaude, ProviderTypeOpenAI, ProviderTypeOpenAICompatible, ProviderTypeAnthropicCompatible,
+		ProviderTypeOpenAIResponses, ProviderTypeGemini:
 		return true
 	}
 	return false

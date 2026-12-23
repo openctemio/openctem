@@ -14,6 +14,11 @@ describe('AI connection', () => {
         'https://gw.example.com/v1/chat/completions'
       )
     }
+    for (const base of ['/v1', '/v1/', '/v1/responses']) {
+      expect(requestAddress('openai_responses', `https://gw.example.com${base}`)).toBe(
+        'https://gw.example.com/v1/responses'
+      )
+    }
     expect(requestAddress('openai_compatible', 'gw')).toBe('')
     expect(requestAddress('claude', 'https://gw.example.com')).toBe('')
   })

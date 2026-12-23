@@ -50,7 +50,8 @@ const (
 )
 
 // Providers an organization can bring.
-var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible}
+var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible,
+	llm.ProviderOpenAIResponses}
 
 // Errors of the service.
 var (

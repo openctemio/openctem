@@ -92,8 +92,8 @@ type UpdateAISettingsRequest struct {
 	Enabled *bool `json:"enabled"`
 	// Source: platform, own or off.
 	Source *string `json:"source" validate:"omitempty,oneof=platform own off"`
-	// Provider of the own source: claude, openai, gemini, openai_compatible or
-	// anthropic_compatible.
+	// Provider of the own source: claude, openai, gemini, openai_compatible,
+	// anthropic_compatible or openai_responses.
 	Provider *string `json:"provider" validate:"omitempty,max=32"`
 	// BaseURL of a server at an own address: public https only.
 	BaseURL *string `json:"base_url" validate:"omitempty,max=512"`

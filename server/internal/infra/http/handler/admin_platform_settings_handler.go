@@ -946,7 +946,7 @@ type UpdatePlatformAIRequest struct {
 	Enabled  bool   `json:"enabled"`
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
-	// BaseURL is the server at an own address (openai_compatible, anthropic_compatible).
+	// BaseURL is the server at an own address (openai_compatible, anthropic_compatible, openai_responses).
 	BaseURL string `json:"base_url"`
 	// AllowPrivate lets that server be on a private network (RFC1918 / ULA)
 	// and use http. Loopback, link-local and cloud metadata stay blocked.

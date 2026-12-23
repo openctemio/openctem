@@ -54,7 +54,8 @@ const ActionOrgPolicyChanged = "platform.ai_org_policy_changed"
 const ActionChanged = "platform.ai_provider_changed"
 
 // Providers the platform can use.
-var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible}
+var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible,
+	llm.ProviderOpenAIResponses}
 
 // maxAllowedModels bounds the model allow-list.
 const maxAllowedModels = 50

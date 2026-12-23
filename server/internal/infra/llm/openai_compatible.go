@@ -21,6 +21,10 @@ const ProviderOpenAICompatible = "openai_compatible"
 // Anthropic Messages API at an address of one's own.
 const ProviderAnthropicCompatible = "anthropic_compatible"
 
+// ProviderOpenAIResponses is the kind for a server that speaks the OpenAI
+// Responses API at an address the administrator enters, OpenAI's own included.
+const ProviderOpenAIResponses = "openai_responses"
+
 // Ways to sign in at an address of one's own. Any other value is the name of the
 // header that holds the key.
 const (
@@ -33,7 +37,11 @@ const (
 
 // OwnAddress reports a kind whose address the administrator enters.
 func OwnAddress(provider string) bool {
-	return provider == ProviderOpenAICompatible || provider == ProviderAnthropicCompatible
+	switch provider {
+	case ProviderOpenAICompatible, ProviderAnthropicCompatible, ProviderOpenAIResponses:
+		return true
+	}
+	return false
 }
 
 // OpenAICompatibleConfig configures a provider with an address of one's own.
