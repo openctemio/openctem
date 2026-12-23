@@ -207,7 +207,7 @@ func (s *Service) conditions(ctx context.Context, now time.Time) ([]alert, bool,
 	out := make([]alert, 0, 1+len(st.Feeds))
 	var lastSeen time.Time
 	for _, rs := range st.Sensors {
-		if rs.CanRelay && rs.Sensor != nil && rs.Sensor.LastSeenAt != nil && rs.Sensor.LastSeenAt.After(lastSeen) {
+		if rs.CanRelay && rs.Sensor != nil && !rs.Sensor.WorkRefused() && rs.Sensor.LastSeenAt != nil && rs.Sensor.LastSeenAt.After(lastSeen) {
 			lastSeen = *rs.Sensor.LastSeenAt
 		}
 	}

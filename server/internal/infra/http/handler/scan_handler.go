@@ -28,6 +28,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -35,6 +36,7 @@ import (
 
 // ScanHandler handles HTTP requests for scans.
 type ScanHandler struct {
+	labels        vialabel.Reader
 	service       *scansvc.Service
 	userRepo      user.Repository
 	coverageStats scancoverage.CoverageStatsReader
@@ -1499,6 +1501,9 @@ func (h *ScanHandler) ListScanRuns(w http.ResponseWriter, r *http.Request) {
 		for _, run := range runs {
 			responses = append(responses, withTriggerName(toRunResponse(run), names))
 		}
+		if !attachRunVias(w, r, h.logger, h.labels, responses) {
+			return
+		}
 		delete(result, "items")
 		result["data"] = responses
 	}
@@ -1530,8 +1535,12 @@ func (h *ScanHandler) GetLatestScanRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	resp := withTriggerName(toRunResponse(run), h.resolveRunTriggerNames(r.Context(), run))
+	if !attachRunVias(w, r, h.logger, h.labels, []*RunResponse{resp}) {
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(withTriggerName(toRunResponse(run), h.resolveRunTriggerNames(r.Context(), run)))
+	json.NewEncoder(w).Encode(resp)
 }
 
 // GetScanRun handles GET /api/v1/scans/{id}/runs/{runId}
@@ -1559,8 +1568,18 @@ func (h *ScanHandler) GetScanRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	resp := withTriggerName(toRunResponse(run), h.resolveRunTriggerNames(r.Context(), run))
+	if !attachRunVias(w, r, h.logger, h.labels, []*RunResponse{resp}) {
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(withTriggerName(toRunResponse(run), h.resolveRunTriggerNames(r.Context(), run)))
+	json.NewEncoder(w).Encode(resp)
+}
+
+// SetViaLabels wires the labels of runs AI agents and API keys started.
+func (h *ScanHandler) SetViaLabels(r vialabel.Reader) *ScanHandler {
+	h.labels = r
+	return h
 }
 
 // ScanLastRunResponse is a scan's latest run, as the scan list shows it.

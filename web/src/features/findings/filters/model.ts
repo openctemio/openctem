@@ -327,6 +327,8 @@ const NOT_PICKABLE: ReadonlySet<string> = new Set([
   'state',
   // The practice switch above the list owns it.
   'practice',
+  // Takes a label id: needs a picker of its own.
+  'via',
   'asset_id',
   'branch_id',
   'open_on_branch_id',
