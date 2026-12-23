@@ -87,7 +87,8 @@ merge (`asset_merge_findings.go`) records the loser's key and moves all its
 aliases to the survivor (`finding_fingerprints` is in `findingMergeRefs`).
 Ingest resolves incoming keys through `FindingRepository.ResolveFingerprintAliases`
 before the existence check, so a former key lands on the finding that carries it
-now; the sensor fingerprint check reports a former key as known. The alias
+now; the sensor fingerprint check reports a former key as known (except of a
+decided code finding, "Decisions and results without code"). The alias
 references `findings (id, tenant_id)`, so it cannot name another tenant's
 finding, and every lookup is tenant-scoped. `findings.fingerprint_version` and
 `findings.identity_key` exist.
@@ -308,6 +309,36 @@ Known limits: the SAST occurrence index is counted within one report, so twin
 snippets split across report chunks can swap; the secret HMAC is over the
 masked value the sensor sends (CTIS carries no raw value), so two secrets that
 mask alike in one file are one finding.
+
+### Decisions and results without code
+
+A code result sent without its code is keyed on its line. Once a report
+carries the code, the finding is re-keyed on it and the line key stays an
+alias. A line does not say which problem stands on it, so a decision (false
+positive, accepted, duplicate) crosses between the two only when there is no
+doubt (`internal/app/ingest/sast_line_decision.go`):
+
+- **A result without code** whose line key is an alias of a decided finding
+  keyed on its code does not follow the alias. It becomes a finding of its
+  own, open. That finding then holds the line key, so the next such result
+  lands on it: a scanner that leaves the code out now and then costs one
+  extra finding, once.
+- **The first result with code** takes over a decided finding stored under
+  its line only when the report is complete (a full scan of the default
+  branch, every target done, no finding refused, not sent in segments), the
+  rule has one result in the file, and one unfixed finding of the rule and
+  file is stored under a line key. Otherwise the result is a new, open
+  finding and the decision stays where it is.
+- **The fingerprint check** a sensor asks before sending does not report a
+  former key of a decided, code-keyed finding as known, so the result is sent.
+
+An undecided finding is re-keyed and found through its aliases as before. The
+new and the decided finding each get a `linked` timeline entry naming the
+other. No stored key changes. When the lookup fails, nothing of the findings
+is stored and the report runs again.
+
+Known limit: a decision on a finding that never had code is a decision on its
+line. A different problem reported there without code still lands on it.
 
 ### Twin snippets in diff and partial scans
 

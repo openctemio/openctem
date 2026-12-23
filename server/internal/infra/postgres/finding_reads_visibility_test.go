@@ -370,6 +370,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.CountWindow":                            "follow-up: scheduled report count, scope applied, pentest rule not",
 	"FindingRepository.CoverageCandidateAssets":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CoverageUntouched":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.DecidedSASTKeys":                        "system: ingest matches a report's keys, nothing is returned to a caller",
 	"FindingRepository.DefaultBranchResolvedFingerprints":      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.Delete":                                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.DeleteByAssetID":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

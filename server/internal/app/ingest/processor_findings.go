@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -319,6 +320,9 @@ func (p *FindingProcessor) processBatch(
 		// had before its advisory ids were replaced by the CVE the feed
 		// aliases them to.
 		aliasFormer []string
+		// decided is the key of a decided finding this result must not land
+		// on, "" when none (sast_line_decision.go).
+		decided string
 	}
 
 	// Helper to create FailedFinding from findingMeta
@@ -489,6 +493,31 @@ func (p *FindingProcessor) processBatch(
 		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
 	}
 
+	// Step 1a'': a result that may be another problem on the line of a decided
+	// finding never takes that decision over (sast_line_decision.go).
+	lineCandidates := make([]lineCandidate, len(candidates))
+	for i := range candidates {
+		fm := &candidates[i]
+		lineCandidates[i] = lineCandidate{finding: &fm.finding, identity: fm.identity, v1: fm.v1, formers: fm.formers}
+	}
+	separate, err := separateFromDecisions(ctx, p, tenantID, report, completeCodeReport(report, strictAssets, output), lineCandidates)
+	if err != nil {
+		// Nothing of the findings is stored and the report runs again.
+		if output.retryErr == nil {
+			output.retryErr = err
+		}
+		return fmt.Errorf("check decided findings: %w", err)
+	}
+	decidedOf := make(map[string]string, len(separate))
+	for i, sep := range separate {
+		fm := &candidates[i]
+		fm.decided, fm.formers = sep.decided, withoutKeys(fm.formers, sep.keys)
+		if slices.Contains(sep.keys, fm.v1) {
+			fm.v1 = ""
+		}
+		decidedOf[fm.fingerprint] = sep.decided
+	}
+
 	// Step 1b: a network finding without a CVE used to be keyed without its
 	// port (RFC-043 P0). Hand a row stored under that old key to the first port
 	// in this batch that reports it, so its triage carries over before the
@@ -547,7 +576,7 @@ func (p *FindingProcessor) processBatch(
 	// ends early (only passes).
 	defer recordChecks()
 	for _, fm := range candidates {
-		if current, ok := aliases[fm.fingerprint]; ok {
+		if current, ok := aliases[fm.fingerprint]; ok && current != fm.decided {
 			fm.fingerprint = current
 		}
 		if output.FingerprintsByIndex == nil {
@@ -843,6 +872,7 @@ func (p *FindingProcessor) processBatch(
 			}
 
 			recordChecks()
+			p.linkSeparateFindings(ctx, tenantID, createdFindings, decidedOf)
 			if len(createdFindings) > 0 {
 				p.afterCreate(ctx, tenantID, output, newFindings, createdFindings, createdIndex, suppressionDecisions)
 			}
@@ -1194,7 +1224,11 @@ func (p *FindingProcessor) knownFingerprints(
 				unknown = append(unknown, fp)
 			}
 		}
-		for alias, current := range resolveFingerprintAliasesOf(ctx, p, tenantID, unknown, func(fp string) string { return fp }) {
+		aliases := resolveFingerprintAliasesOf(ctx, p, tenantID, unknown, func(fp string) string { return fp })
+		if err := p.withoutDecidedLineKeys(ctx, tenantID, aliases); err != nil {
+			return nil, err
+		}
+		for alias, current := range aliases {
 			known[alias] = current
 		}
 	}

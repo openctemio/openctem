@@ -1,0 +1,317 @@
+package integration
+
+// A decision on a code finding and the line it was made on
+// (docs/architecture/deduplication.md, "Decisions and results without code"):
+// a result that may be another problem never takes the decision over.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/openctemio/ctis/v2"
+
+	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+)
+
+type lineScans struct {
+	*v2Rig
+	tn v2Tenant
+}
+
+func newLineScans(t *testing.T) *lineScans {
+	r := newV2Rig(t, ingest.DefaultBlindingGuard())
+	return &lineScans{v2Rig: r, tn: r.newTenant("semgrep")}
+}
+
+// evalLine is a result of one rule in one file; code "" is a report without it.
+func evalLine(line int, code string) ctis.Finding {
+	return ctis.Finding{Type: ctis.FindingTypeVulnerability, Title: "Eval", RuleID: "py.eval", Severity: ctis.SeverityHigh, AssetRef: "repo",
+		Location: &ctis.FindingLocation{Path: "app/run.py", StartLine: line, EndLine: line, Snippet: code}}
+}
+
+func (s *lineScans) whole(fs ...ctis.Finding) *ctis.Report {
+	r := s.tn.segment("semgrep", true)
+	r.Metadata.GeneratedAt = time.Now().UTC()
+	r.Findings = fs
+	return r
+}
+
+func (s *lineScans) agent() *sensor.Sensor {
+	return &sensor.Sensor{ID: s.tn.sensor, TenantID: &s.tn.tenant, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}
+}
+
+func (s *lineScans) ingest(r *ctis.Report) {
+	s.t.Helper()
+	out, err := s.svc.Ingest(context.Background(), s.agent(), ingest.Input{Report: r})
+	if err != nil || len(out.Errors) > 0 {
+		s.t.Fatalf("ingest: %v %v", err, out)
+	}
+}
+
+func (s *lineScans) decide() {
+	s.t.Helper()
+	if _, err := s.db.Exec(`UPDATE findings SET status = 'false_positive', resolution = 'false_positive', closure_reason = 'detection_error'
+		WHERE tenant_id = $1 AND start_line = 10`, s.tn.tenant.String()); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s *lineScans) text(q string, args ...any) string {
+	s.t.Helper()
+	var v string
+	if err := s.db.QueryRow(q, append([]any{s.tn.tenant.String()}, args...)...).Scan(&v); err != nil {
+		s.t.Fatalf("%v: %s", err, q)
+	}
+	return v
+}
+
+// want checks how many findings are stored and which lines the decided and
+// the undecided ones are on.
+func (s *lineScans) want(when string, all int, decided string) {
+	s.t.Helper()
+	got := s.text(`SELECT count(*) || ' stored, decided at ' || COALESCE(string_agg(start_line::text, ',') FILTER (WHERE status = 'false_positive'), 'none')
+		FROM findings WHERE tenant_id = $1`)
+	if want := fmt.Sprintf("%d stored, decided at %s", all, decided); got != want {
+		s.t.Fatalf("%s: %s, want %s", when, got, want)
+	}
+}
+
+func (s *lineScans) status(line int) string {
+	s.t.Helper()
+	return s.text(`SELECT COALESCE(string_agg(status, ',' ORDER BY status), 'none') FROM findings WHERE tenant_id = $1 AND start_line = $2`, line)
+}
+
+// linked checks that both timelines name the other finding.
+func (s *lineScans) linked(pairs int) {
+	s.t.Helper()
+	got := s.text(`SELECT count(*) || ' entries on ' || count(DISTINCT a.finding_id) || ' findings' FROM finding_activities a
+		JOIN findings o ON o.tenant_id = a.tenant_id AND o.id::text = a.changes->>'linked_finding_id' AND o.id <> a.finding_id
+		WHERE a.tenant_id = $1 AND a.activity_type = 'linked'`)
+	if want := fmt.Sprintf("%d entries on %d findings", 2*pairs, 2*pairs); got != want {
+		s.t.Fatalf("timeline: %s, want %s", got, want)
+	}
+}
+
+// decidedThenMoved: decided at line 10 without code, the code arrives in a
+// whole scan (one result, one finding: the decision goes with it), then moves.
+func (s *lineScans) decidedThenMoved() {
+	s.t.Helper()
+	s.ingest(s.whole(evalLine(10, "")))
+	s.decide()
+	s.ingest(s.whole(evalLine(10, "eval(x)")))
+	s.want("the code arrived", 1, "10")
+	s.ingest(s.whole(evalLine(60, "eval(x)")))
+	s.want("the code moved", 1, "60")
+}
+
+func TestLineDecision_NewProblemWithoutCodeOnTheOldLineIsOpen(t *testing.T) {
+	s := newLineScans(t)
+	s.decidedThenMoved()
+	s.ingest(s.whole(evalLine(10, "")))
+	s.want("a result without code on the old line", 2, "60")
+	if got := s.status(10); got != "new" {
+		t.Fatalf("the new problem is %s, want new", got)
+	}
+	s.linked(1)
+}
+
+// A tool that leaves the code out now and then costs one extra finding, once.
+func TestLineDecision_CodeLeftOutNowAndThenMakesOneFinding(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	s.decide()
+	s.ingest(s.whole(evalLine(10, "eval(x)")))
+	for i := range 4 {
+		s.ingest(s.whole(evalLine(10, "")))
+		s.want(fmt.Sprintf("round %d, without code", i), 2, "10")
+		s.ingest(s.whole(evalLine(10, "eval(x)")))
+		s.want(fmt.Sprintf("round %d, with code", i), 2, "10")
+	}
+	s.linked(1)
+}
+
+// The sender asks which keys are known and leaves those results out.
+func TestLineDecision_OldLineIsNotReportedAsKnown(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	line := s.text(`SELECT fingerprint FROM findings WHERE tenant_id = $1`)
+	known := func(when string, want int) {
+		t.Helper()
+		res, err := s.svc.CheckFingerprints(context.Background(), s.agent(), ingest.CheckFingerprintsInput{Fingerprints: []string{line}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Existing) != want || len(res.Missing) != 1-want {
+			t.Fatalf("%s: known %v, missing %v", when, res.Existing, res.Missing)
+		}
+	}
+	s.decide()
+	known("decided, stored under the line", 1)
+	s.ingest(s.whole(evalLine(10, "eval(x)")))
+	s.ingest(s.whole(evalLine(60, "eval(x)")))
+	known("the decided code left the line", 0)
+	s.ingest(s.whole(evalLine(10, "")))
+	known("the new problem is stored", 1)
+}
+
+func TestLineDecision_UndecidedFormerLineStaysKnown(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	line := s.text(`SELECT fingerprint FROM findings WHERE tenant_id = $1`)
+	s.ingest(s.whole(evalLine(10, "eval(x)")))
+	res, err := s.svc.CheckFingerprints(context.Background(), s.agent(), ingest.CheckFingerprintsInput{Fingerprints: []string{line}})
+	if err != nil || len(res.Existing) != 1 {
+		t.Fatalf("known = %+v, %v", res, err)
+	}
+	s.ingest(s.whole(evalLine(10, "")))
+	s.want("an open finding keeps its former key", 1, "none")
+}
+
+// The first report with code moves a decision only when nothing is in doubt.
+func TestLineDecision_FirstCodeMovesTheDecisionOnlyWhenCertain(t *testing.T) {
+	code := evalLine(10, "eval(x)")
+	other := evalLine(60, "eval(y)")
+	edit := func(f func(*ctis.ReportMetadata)) func(*lineScans) *ctis.Report {
+		return func(s *lineScans) *ctis.Report {
+			r := s.whole(code)
+			f(&r.Metadata)
+			return r
+		}
+	}
+	for name, c := range map[string]struct {
+		stored []ctis.Finding
+		report func(*lineScans) *ctis.Report
+		all    int
+	}{
+		"two results of the rule in the file": {report: func(s *lineScans) *ctis.Report { return s.whole(other, code) }, all: 3},
+		"two stored findings of the rule in the file": {stored: []ctis.Finding{evalLine(20, "")},
+			report: func(s *lineScans) *ctis.Report { return s.whole(code) }, all: 3},
+		"a partial scan":           {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoveragePartial }), all: 2},
+		"a scan of a change":       {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoverageIncremental }), all: 2},
+		"a scan that does not say": {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = "" }), all: 2},
+		"a whole scan of another branch": {report: edit(func(m *ctis.ReportMetadata) {
+			m.Branch.Name, m.Branch.IsDefaultBranch = "feature/x", false
+		}), all: 2},
+		"a whole scan with an unfinished target": {report: edit(func(m *ctis.ReportMetadata) {
+			m.Targets = []ctis.TargetOutcome{{Target: "repo", Kind: ctis.AssetTypeRepository, State: ctis.TargetUnfinished}}
+		}), all: 2},
+		"one document of several": {report: edit(func(m *ctis.ReportMetadata) { m.Segment = &ctis.Segment{Index: 0, Count: 2} }), all: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newLineScans(t)
+			s.ingest(s.whole(append([]ctis.Finding{evalLine(10, "")}, c.stored...)...))
+			s.decide()
+			s.ingest(c.report(s))
+			s.want("the first report with code", c.all, "10")
+			if got := s.status(10); got != "false_positive,new" {
+				t.Fatalf("line 10 holds %s, want the decided finding and an open one", got)
+			}
+			if got := s.text(`SELECT count(*)::text FROM findings WHERE tenant_id = $1 AND status = 'false_positive' AND COALESCE(snippet, '') = ''`); got != "1" {
+				t.Fatal("the decision took over the code")
+			}
+			s.linked(1)
+			s.ingest(c.report(s))
+			s.want("the same report again", c.all, "10")
+			s.linked(1)
+		})
+	}
+}
+
+// Each part of a report shows some of the results only.
+func TestLineDecision_ReportInPartsNeverMovesADecision(t *testing.T) {
+	r, _ := newBindingV2Rig(t)
+	s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep")}
+	s.ingest(s.whole(evalLine(10, "")))
+	s.decide()
+	cmd := s.runCommand(s.tn, "semgrep", "", "completed", 0)
+	rep := s.openAs(s.tn, shared.NewID().String(), "worker", &cmd, s.whole())
+	s.put(s.tn, rep, 0, s.whole(evalLine(10, "eval(y)")))
+	s.put(s.tn, rep, 1, s.whole(evalLine(60, "eval(x)")))
+	s.process(rep, 0)
+	s.process(rep, 1)
+	if !s.commit(s.tn, rep, 2) {
+		t.Fatal("commit")
+	}
+	s.want("two parts", 3, "10")
+	if got := s.status(10); got != "false_positive,new" {
+		t.Fatalf("line 10 holds %s", got)
+	}
+}
+
+// An open finding has no decision to protect: it is re-keyed as before.
+func TestLineDecision_OpenFindingTakesTheCode(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	r := s.whole(evalLine(10, "eval(x)"))
+	r.Metadata.CoverageType = ctis.CoveragePartial
+	s.ingest(r)
+	s.want("the code arrived", 1, "none")
+}
+
+// A result without code whose version-1 key is a former key of a decided
+// finding still under an older key version must not pull that finding back to
+// the line.
+func TestLineDecision_VersionOneKeyDoesNotMoveADecidedFinding(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(60, "eval(x)")))
+	bare := evalLine(10, "")
+	id, err := shared.IDFromString(s.text(`SELECT asset_id::text FROM findings WHERE tenant_id = $1`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE findings SET status = 'false_positive', resolution = 'false_positive', closure_reason = 'detection_error', fingerprint_version = 2
+			WHERE tenant_id = $1 AND $2 <> ''`,
+		`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version) SELECT tenant_id, $2, id, 1 FROM findings WHERE tenant_id = $1`,
+	} {
+		if _, err := s.db.Exec(q, s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &bare, &ctis.Tool{Name: "semgrep"})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.ingest(s.whole(bare))
+	s.want("a result without code", 2, "60")
+	if got := s.status(10); got != "new" {
+		t.Fatalf("the new problem is %s, want new", got)
+	}
+}
+
+// flakyAliases fails the lookup of former keys while fails is above zero.
+type flakyAliases struct {
+	*postgres.FindingRepository
+	fails atomic.Int32
+}
+
+func (f *flakyAliases) ResolveFingerprintAliases(ctx context.Context, tenantID shared.ID, fps []string) (map[string]string, error) {
+	if f.fails.Add(-1) >= 0 {
+		return nil, errors.New("connection failure")
+	}
+	return f.FindingRepository.ResolveFingerprintAliases(ctx, tenantID, fps)
+}
+
+func TestLineDecision_FailedLookupStoresNothingAndRunsAgain(t *testing.T) {
+	var ff *flakyAliases
+	r := newV2RigRepos(t, ingest.DefaultBlindingGuard(), &v2RigRepos{findings: func(p *postgres.FindingRepository) vulnerability.FindingRepository {
+		ff = &flakyAliases{FindingRepository: p}
+		return ff
+	}}, nil)
+	s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep")}
+	s.decidedThenMoved()
+	ff.fails.Store(1)
+	rep := s.whole(evalLine(10, ""), evalLine(60, "eval(x)"))
+	if _, err := s.svc.Ingest(context.Background(), s.agent(), ingest.Input{Report: rep}); !errors.Is(err, ingest.ErrRetryLater) {
+		t.Fatalf("err = %v, want a retry", err)
+	}
+	s.want("the lookup failed", 1, "60")
+	ff.fails.Store(0)
+	s.ingest(rep)
+	s.want("the report ran again", 2, "60")
+	s.linked(1)
+}
