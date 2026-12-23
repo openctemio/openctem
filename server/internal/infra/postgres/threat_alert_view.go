@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/advisory"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/threatalert"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 const (
@@ -96,7 +97,7 @@ func scopedFactsSQL(ctx context.Context, db *DB, tenantID shared.ID, cond string
 	all := t.TypedSettings()
 	policy := all.EmergingThreats.Effective()
 	var passing []string
-	for _, s := range []string{pkgSevCritical, pkgSevHigh, pkgSevMedium, pkgSevLow, "none", ""} {
+	for _, s := range []string{pkgSevCritical, pkgSevHigh, pkgSevMedium, pkgSevLow, string(vulnerability.SeverityNone), ""} {
 		if all.VulnMatching.SeverityPasses(s) {
 			passing = append(passing, s)
 		}
