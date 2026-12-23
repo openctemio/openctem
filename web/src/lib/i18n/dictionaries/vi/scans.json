@@ -2124,6 +2124,8 @@
   "scans.placement.sensor_overloaded.text": "Máy chủ của sensor đang quá tải (CPU, bộ nhớ hoặc đĩa bị nghẽn), nên sensor không nhận việc mới cho đến khi hồi phục. Nguyên nhân thường gặp là các chương trình nặng khác trên cùng máy.",
   "scans.placement.sharedNotAllowed": "Tổ chức này không được dùng sensor dùng chung, nên việc này chờ một sensor của chính tổ chức.",
   "scans.placement.sharedNotUsed": "Sensor dùng chung có thể nhận việc này, nhưng lượt quét này chỉ chạy trên sensor của tổ chức.",
+  "scans.placement.signer_rate_limited.fix": "Không cần làm gì. Nếu xảy ra thường xuyên, hãy chia nhỏ các lượt quét lớn theo thời gian.",
+  "scans.placement.signer_rate_limited.text": "Đã chạm giới hạn tốc độ của bộ ký tác vụ, nên tác vụ chờ một lúc rồi được giao khi giới hạn hồi lại. Đây không phải lỗi của tác vụ.",
   "scans.placement.someCan": "Số sensor có thể nhận: {count} ({busy} đang bận). Tác vụ sẽ sớm bắt đầu.",
   "scans.placement.source_retired.fix": "Một sensor khác có công cụ này sẽ nhận tác vụ. Để dùng lại sensor này, hãy dùng lại nguồn trong mục nguồn đã ngừng dùng.",
   "scans.placement.source_retired.text": "Tổ chức đã ngừng dùng công cụ này trên sensor làm nguồn phát hiện, nên sensor không nhận tác vụ.",
