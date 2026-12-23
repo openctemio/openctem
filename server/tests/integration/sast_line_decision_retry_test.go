@@ -18,7 +18,7 @@ import (
 // A lookup that always fails ends at the retry limit of every report: the
 // upload has failed, the run says why, and nothing was stored.
 func TestLineDecision_LookupAlwaysFailsEndsAtTheRetryLimit(t *testing.T) {
-	ff := &flakyAliases{}
+	ff := &flakyDecisions{}
 	r := newCIRigWith(t, cirunapp.Config{WebBaseURL: "https://console.example"}, func(d *cirunapp.Deps) {
 		sqldb := setupTestDB(t)
 		t.Cleanup(func() { _ = sqldb.Close() })
@@ -33,12 +33,13 @@ func TestLineDecision_LookupAlwaysFailsEndsAtTheRetryLimit(t *testing.T) {
 	})
 	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
 	s := &twinScans{ciRig: r, aud: cfg.Audience, repo: strings.ToLower(strings.TrimPrefix(r.idp.url, "https://")) + "/acme/api"}
-	s.scan("main", twinCommit(1), s.report(ctis.CoverageFull, evalAt(10)))
+	s.scan("main", twinCommit(1), s.report(ctis.CoverageFull, sastWithCode("Eval", "py.eval", "app/eval.py", 10, "")))
+	s.exec(`UPDATE findings SET status = 'false_positive', resolution = 'false_positive' WHERE tenant_id = $1`, s.tenant.String())
 	before := s.stored()
 
 	id, tok := s.exchange("feature/copy", twinCommit(2))
 	ff.fails.Store(1 << 30)
-	_, up := s.post("/api/v1/ci/runs/"+id+"/results", tok, s.report(ctis.CoveragePartial, evalAt(4)))
+	_, up := s.post("/api/v1/ci/runs/"+id+"/results", tok, s.report(ctis.CoveragePartial, evalAt(10)))
 	upload := up["upload_id"].(string)
 	s.drain()
 	for n := 1; n < ingestjob.DefaultMaxAttempts; n++ {

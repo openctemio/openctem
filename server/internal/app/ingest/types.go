@@ -512,6 +512,9 @@ type Output struct {
 
 	// policy is the snapshot this ingest applies.
 	policy *PolicySnapshot
+	// partOfReport: the document may be one part of a larger report (a
+	// protocol v2 segment), so it does not show every result.
+	partOfReport bool
 }
 
 // FailedFinding contains details about a finding that failed during ingestion.

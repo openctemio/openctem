@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -320,9 +319,8 @@ func (p *FindingProcessor) processBatch(
 		// had before its advisory ids were replaced by the CVE the feed
 		// aliases them to.
 		aliasFormer []string
-		// decided is the key of a decided finding this result must not land
-		// on, "" when none (sast_line_decision.go).
-		decided string
+		// pos is the position among the candidates.
+		pos int
 	}
 
 	// Helper to create FailedFinding from findingMeta
@@ -437,6 +435,7 @@ func (p *FindingProcessor) processBatch(
 
 			candidates = append(candidates, findingMeta{
 				index:       i,
+				pos:         len(candidates),
 				finding:     ctisFinding,
 				assetID:     targetAssetID,
 				branchID:    branchID,
@@ -493,30 +492,13 @@ func (p *FindingProcessor) processBatch(
 		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
 	}
 
-	// Step 1a'': a result that may be another problem on the line of a decided
-	// finding never takes that decision over (sast_line_decision.go).
+	// Which results may be another problem than the decided finding a former
+	// key of theirs leads to (sast_line_decision.go).
 	lineCandidates := make([]lineCandidate, len(candidates))
 	for i := range candidates {
-		fm := &candidates[i]
-		lineCandidates[i] = lineCandidate{finding: &fm.finding, identity: fm.identity, v1: fm.v1, formers: fm.formers}
+		lineCandidates[i] = lineCandidate{finding: &candidates[i].finding, identity: candidates[i].identity}
 	}
-	separate, err := separateFromDecisions(ctx, p, tenantID, report, completeCodeReport(report, strictAssets, output), lineCandidates)
-	if err != nil {
-		// Nothing of the findings is stored and the report runs again.
-		if output.retryErr == nil {
-			output.retryErr = err
-		}
-		return fmt.Errorf("check decided findings: %w", err)
-	}
-	decidedOf := make(map[string]string, len(separate))
-	for i, sep := range separate {
-		fm := &candidates[i]
-		fm.decided, fm.formers = sep.decided, withoutKeys(fm.formers, sep.keys)
-		if slices.Contains(sep.keys, fm.v1) {
-			fm.v1 = ""
-		}
-		decidedOf[fm.fingerprint] = sep.decided
-	}
+	rule := newLineRule(p, tenantID, report, output, lineCandidates)
 
 	// Step 1b: a network finding without a CVE used to be keyed without its
 	// port (RFC-043 P0). Hand a row stored under that old key to the first port
@@ -531,7 +513,7 @@ func (p *FindingProcessor) processBatch(
 	// Step 1b': a finding still keyed by its version-1 key takes its
 	// version-2 key on this sighting; the old key stays its alias (RFC-043 §6).
 	adoptV1KeysOf(ctx, p, tenantID, candidates, func(fm findingMeta) adoptKeys {
-		return adoptKeys{from: fm.v1, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report)}
+		return adoptKeys{from: fm.v1, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report), rule: rule, item: fm.pos}
 	})
 	// A finding the old ingest keyed on the report's own fingerprint is taken
 	// over only by the same issue (asset, rule, tool, location), never on
@@ -544,7 +526,7 @@ func (p *FindingProcessor) processBatch(
 	// code-anchored key once a report carries the code (a producer that
 	// started sending the snippet or its hash), keeping its triage.
 	adoptFormerKeysOf(ctx, p, tenantID, candidates, func(fm findingMeta) adoptKeys {
-		return adoptKeys{froms: fm.formers, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report)}
+		return adoptKeys{froms: fm.formers, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report), rule: rule, item: fm.pos}
 	})
 
 	// Step 1c: a key a finding gave up (an asset merge, a duplicate folded
@@ -552,6 +534,16 @@ func (p *FindingProcessor) processBatch(
 	// carries it now (RFC-043 §6). Look the keys up so the re-sighting lands
 	// on that finding instead of creating a new one.
 	aliases := resolveFingerprintAliasesOf(ctx, p, tenantID, candidates, func(fm findingMeta) string { return fm.fingerprint })
+	keyOf := func(item int) string { return candidates[item].fingerprint }
+	rule.dropAliases(ctx, aliases, keyOf)
+	if err := rule.failed(); err != nil {
+		// Nothing of the findings is stored and the report runs again.
+		if output.retryErr == nil {
+			output.retryErr = err
+		}
+		return fmt.Errorf("check decided findings: %w", err)
+	}
+	decidedOf := rule.decidedByKey(keyOf)
 
 	var mitigations []vulnerability.SourceMitigation
 	repoOf := sourceRepositoryLookup(report)
@@ -576,7 +568,7 @@ func (p *FindingProcessor) processBatch(
 	// ends early (only passes).
 	defer recordChecks()
 	for _, fm := range candidates {
-		if current, ok := aliases[fm.fingerprint]; ok && current != fm.decided {
+		if current, ok := aliases[fm.fingerprint]; ok {
 			fm.fingerprint = current
 		}
 		if output.FingerprintsByIndex == nil {

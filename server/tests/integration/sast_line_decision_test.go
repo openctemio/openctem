@@ -23,7 +23,8 @@ import (
 
 type lineScans struct {
 	*v2Rig
-	tn v2Tenant
+	tn   v2Tenant
+	opts ingest.Options
 }
 
 func newLineScans(t *testing.T) *lineScans {
@@ -48,9 +49,16 @@ func (s *lineScans) agent() *sensor.Sensor {
 	return &sensor.Sensor{ID: s.tn.sensor, TenantID: &s.tn.tenant, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}
 }
 
+// collector may ask about every finding of the organization.
+func (s *lineScans) collector() *sensor.Sensor {
+	c := *s.agent()
+	c.Type = sensor.SensorTypeCollector
+	return &c
+}
+
 func (s *lineScans) ingest(r *ctis.Report) {
 	s.t.Helper()
-	out, err := s.svc.Ingest(context.Background(), s.agent(), ingest.Input{Report: r})
+	out, err := s.svc.Ingest(context.Background(), s.agent(), ingest.Input{Report: r, Options: s.opts})
 	if err != nil || len(out.Errors) > 0 {
 		s.t.Fatalf("ingest: %v %v", err, out)
 	}
@@ -113,6 +121,7 @@ func (s *lineScans) linkedOn(entries, findings int) {
 
 // decidedThenMoved: decided at line 10 without code, the code arrives in a
 // whole scan (one result, one finding: the decision goes with it), then moves.
+// A finding keeps the line it was first stored with, so it still says 10.
 func (s *lineScans) decidedThenMoved() {
 	s.t.Helper()
 	s.ingest(s.whole(evalLine(10, "")))
@@ -120,16 +129,16 @@ func (s *lineScans) decidedThenMoved() {
 	s.ingest(s.whole(evalLine(10, "eval(x)")))
 	s.want("the code arrived", 1, "10")
 	s.ingest(s.whole(evalLine(60, "eval(x)")))
-	s.want("the code moved", 1, "60")
+	s.want("the code moved", 1, "10")
 }
 
 func TestLineDecision_NewProblemWithoutCodeOnTheOldLineIsOpen(t *testing.T) {
 	s := newLineScans(t)
 	s.decidedThenMoved()
 	s.ingest(s.whole(evalLine(10, "")))
-	s.want("a result without code on the old line", 2, "60")
-	if got := s.status(10); got != "new" {
-		t.Fatalf("the new problem is %s, want new", got)
+	s.want("a result without code on the old line", 2, "10")
+	if got := s.status(10); got != "false_positive,new" {
+		t.Fatalf("line 10 holds %s, want the decided finding and an open one", got)
 	}
 	s.linked(1)
 }
@@ -156,7 +165,7 @@ func TestLineDecision_OldLineIsNotReportedAsKnown(t *testing.T) {
 	line := s.text(`SELECT fingerprint FROM findings WHERE tenant_id = $1`)
 	known := func(when string, want int) {
 		t.Helper()
-		res, err := s.svc.CheckFingerprints(context.Background(), s.agent(), ingest.CheckFingerprintsInput{Fingerprints: []string{line}})
+		res, err := s.svc.CheckFingerprints(context.Background(), s.collector(), ingest.CheckFingerprintsInput{Fingerprints: []string{line}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +182,7 @@ func TestLineDecision_OldLineIsNotReportedAsKnown(t *testing.T) {
 	known("the new problem is stored", 1)
 	first := s.text(`SELECT id::text FROM findings WHERE tenant_id = $1 AND status = 'new'`)
 	s.ingest(s.whole(evalLine(10, "")))
-	s.want("the second report without code", 2, "60")
+	s.want("the second report without code", 2, "10")
 	known("after the second report", 1)
 	if got := s.text(`SELECT f.id::text FROM findings f WHERE f.tenant_id = $1 AND f.fingerprint = $2`, line); got != first {
 		t.Fatalf("the line belongs to %s, want the new finding %s", got, first)
@@ -195,8 +204,8 @@ func TestLineDecision_TwoOldLinesGiveTwoFindings(t *testing.T) {
 	}
 	for _, when := range []string{"first report", "second report"} {
 		s.ingest(s.whole(evalLine(10, ""), evalLine(20, "")))
-		s.want(when, 3, "60")
-		if a, b := s.status(10), s.status(20); a != "new" || b != "new" {
+		s.want(when, 3, "10")
+		if a, b := s.status(10), s.status(20); a != "false_positive,new" || b != "new" {
 			t.Fatalf("%s: line 10 %s, line 20 %s", when, a, b)
 		}
 		s.linkedPairs(2)
@@ -208,7 +217,7 @@ func TestLineDecision_UndecidedFormerLineStaysKnown(t *testing.T) {
 	s.ingest(s.whole(evalLine(10, "")))
 	line := s.text(`SELECT fingerprint FROM findings WHERE tenant_id = $1`)
 	s.ingest(s.whole(evalLine(10, "eval(x)")))
-	res, err := s.svc.CheckFingerprints(context.Background(), s.agent(), ingest.CheckFingerprintsInput{Fingerprints: []string{line}})
+	res, err := s.svc.CheckFingerprints(context.Background(), s.collector(), ingest.CheckFingerprintsInput{Fingerprints: []string{line}})
 	if err != nil || len(res.Existing) != 1 {
 		t.Fatalf("known = %+v, %v", res, err)
 	}
@@ -231,13 +240,15 @@ func TestLineDecision_FirstCodeMovesTheDecisionOnlyWhenCertain(t *testing.T) {
 		stored []ctis.Finding
 		report func(*lineScans) *ctis.Report
 		all    int
+		// once: a change scan never repeats a result the base has, so the
+		// same report again names another copy (twin snippets).
+		once bool
 	}{
 		"two results of the rule in the file": {report: func(s *lineScans) *ctis.Report { return s.whole(other, code) }, all: 3},
 		"two stored findings of the rule in the file": {stored: []ctis.Finding{evalLine(20, "")},
 			report: func(s *lineScans) *ctis.Report { return s.whole(code) }, all: 3},
-		"a partial scan":           {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoveragePartial }), all: 2},
-		"a scan of a change":       {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoverageIncremental }), all: 2},
-		"a scan that does not say": {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = "" }), all: 2},
+		"a partial scan":     {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoveragePartial }), all: 2},
+		"a scan of a change": {report: edit(func(m *ctis.ReportMetadata) { m.CoverageType = ctis.CoverageIncremental }), all: 2, once: true},
 		"a whole scan of another branch": {report: edit(func(m *ctis.ReportMetadata) {
 			m.Branch.Name, m.Branch.IsDefaultBranch = "feature/x", false
 		}), all: 2},
@@ -259,6 +270,9 @@ func TestLineDecision_FirstCodeMovesTheDecisionOnlyWhenCertain(t *testing.T) {
 				t.Fatal("the decision took over the code")
 			}
 			s.linked(1)
+			if c.once {
+				return
+			}
 			s.ingest(c.report(s))
 			s.want("the same report again", c.all, "10")
 			s.linked(1)
@@ -266,10 +280,27 @@ func TestLineDecision_FirstCodeMovesTheDecisionOnlyWhenCertain(t *testing.T) {
 	}
 }
 
+// The decision goes with the code when one result and one finding match: in a
+// complete scan, and in a report that does not state its coverage.
+func TestLineDecision_FirstCodeTakesTheDecisionWhenCertain(t *testing.T) {
+	for name, coverage := range map[string]ctis.CoverageType{"complete": ctis.CoverageFull, "not stated": ""} {
+		t.Run(name, func(t *testing.T) {
+			s := newLineScans(t)
+			s.ingest(s.whole(evalLine(10, "")))
+			s.decide()
+			r := s.whole(evalLine(10, "eval(x)"))
+			r.Metadata.CoverageType = coverage
+			s.ingest(r)
+			s.want("the code arrived", 1, "10")
+			s.linked(0)
+		})
+	}
+}
+
 // Each part of a report shows some of the results only.
 func TestLineDecision_ReportInPartsNeverMovesADecision(t *testing.T) {
 	r, _ := newBindingV2Rig(t)
-	s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep")}
+	s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep"), opts: ingest.Options{Binding: ingest.TrustedBinding(), Admitted: true}}
 	s.ingest(s.whole(evalLine(10, "")))
 	s.decide()
 	cmd := s.runCommand(s.tn, "semgrep", "", "completed", 0)
@@ -324,23 +355,50 @@ func TestLineDecision_VersionOneKeyDoesNotMoveADecidedFinding(t *testing.T) {
 	}
 }
 
-// flakyAliases fails the lookup of former keys while fails is above zero.
-type flakyAliases struct {
+// The same the other way round: the version-1 key of a result with code leads
+// to a decided finding stored without it under an older key version. A partial
+// scan does not say which is which.
+func TestLineDecision_VersionOneKeyDoesNotTakeADecisionForCode(t *testing.T) {
+	s := newLineScans(t)
+	s.ingest(s.whole(evalLine(10, "")))
+	s.decide()
+	code := evalLine(10, "eval(x)")
+	id, err := shared.IDFromString(s.text(`SELECT asset_id::text FROM findings WHERE tenant_id = $1`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE findings SET fingerprint_version = 2 WHERE tenant_id = $1`, s.tn.tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
+		SELECT tenant_id, $2, id, 1 FROM findings WHERE tenant_id = $1 ON CONFLICT DO NOTHING`,
+		s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &code, &ctis.Tool{Name: "semgrep"})); err != nil {
+		t.Fatal(err)
+	}
+	r := s.whole(code)
+	r.Metadata.CoverageType = ctis.CoveragePartial
+	s.ingest(r)
+	s.want("a result with code", 2, "10")
+	s.linked(1)
+}
+
+// flakyDecisions fails the lookup of decided findings while fails is above zero.
+type flakyDecisions struct {
 	*postgres.FindingRepository
 	fails atomic.Int32
 }
 
-func (f *flakyAliases) ResolveFingerprintAliases(ctx context.Context, tenantID shared.ID, fps []string) (map[string]string, error) {
+func (f *flakyDecisions) DecidedSASTKeys(ctx context.Context, tenantID shared.ID, fps []string) (map[string]vulnerability.DecidedSASTKey, error) {
 	if f.fails.Add(-1) >= 0 {
 		return nil, errors.New("connection failure")
 	}
-	return f.FindingRepository.ResolveFingerprintAliases(ctx, tenantID, fps)
+	return f.FindingRepository.DecidedSASTKeys(ctx, tenantID, fps)
 }
 
 func TestLineDecision_FailedLookupStoresNothingAndRunsAgain(t *testing.T) {
-	var ff *flakyAliases
+	var ff *flakyDecisions
 	r := newV2RigRepos(t, ingest.DefaultBlindingGuard(), &v2RigRepos{findings: func(p *postgres.FindingRepository) vulnerability.FindingRepository {
-		ff = &flakyAliases{FindingRepository: p}
+		ff = &flakyDecisions{FindingRepository: p}
 		return ff
 	}}, nil)
 	s := &lineScans{v2Rig: r, tn: r.newTenant("semgrep")}
@@ -350,9 +408,9 @@ func TestLineDecision_FailedLookupStoresNothingAndRunsAgain(t *testing.T) {
 	if _, err := s.svc.Ingest(context.Background(), s.agent(), ingest.Input{Report: rep}); !errors.Is(err, ingest.ErrRetryLater) {
 		t.Fatalf("err = %v, want a retry", err)
 	}
-	s.want("the lookup failed", 1, "60")
+	s.want("the lookup failed", 1, "10")
 	ff.fails.Store(0)
 	s.ingest(rep)
-	s.want("the report ran again", 2, "60")
+	s.want("the report ran again", 2, "10")
 	s.linked(1)
 }

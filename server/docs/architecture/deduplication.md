@@ -324,18 +324,23 @@ doubt (`internal/app/ingest/sast_line_decision.go`):
   lands on it: a scanner that leaves the code out now and then costs one
   extra finding, once.
 - **The first result with code** takes over a decided finding stored under
-  its line only when the report is complete (a full scan of the default
-  branch, every target done, no finding refused, not sent in segments), the
-  rule has one result in the file, and one unfixed finding of the rule and
-  file is stored under a line key. Otherwise the result is a new, open
-  finding and the decision stays where it is.
+  its line only when the report shows every result of the file, the rule has
+  one result in the file, and one unfixed finding of the rule and file is
+  stored under a line key. Otherwise the result is a new, open finding and the
+  decision stays where it is. A report shows every result unless it says it
+  is partial or lists a change only, is of another branch than the default,
+  has an unfinished target or a refused finding, or is sent in segments. One
+  that does not state its coverage counts, so a change of the engine keeps
+  the decisions.
 - **The fingerprint check** a sensor asks before sending does not report a
   former key of a decided, code-keyed finding as known, so the result is sent.
 
 An undecided finding is re-keyed and found through its aliases as before. The
 new and the decided finding each get a `linked` timeline entry naming the
-other. No stored key changes. When the lookup fails, nothing of the findings
-is stored and the report runs again.
+other. No stored key changes. The decisions are read only when a stored
+finding holds one of the former keys of a result, so an ordinary upload runs no
+extra statement. When that read fails, nothing of the findings is stored and
+the report runs again.
 
 Known limit: a decision on a finding that never had code is a decision on its
 line. A different problem reported there without code still lands on it.
