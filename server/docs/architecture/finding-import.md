@@ -145,8 +145,10 @@ with one control number share a finding: it closes with the pass that leaves
 no benchmark failing on it, in either order, by the recorded check states (an
 error or a not-applicable is not a pass). When the failure or the pass names
 no benchmark, the finding stays open (kept `guard`). A name that carries a
-version is another benchmark after the version changes. When one upload holds a failed and a passed
-result of the check, in one file or in several, the failed one wins. A passed check is not stored as a
+version is another benchmark after the version changes. When no result of the
+finding's benchmark is recorded, nothing closes. When one upload holds a
+failed and a passed result of the check, in one file or in several, the failed
+one wins. A passed check is not stored as a
 finding and is not a sighting of the failure (receipt outcome
 `compliance_passed`).
 

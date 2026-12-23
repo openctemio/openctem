@@ -270,8 +270,9 @@ type passKey struct{ fingerprint, benchmark string }
 // passOf returns when the check of cand passed. A pass counts when it is of
 // the benchmark cand is stored with, or of one with a recorded result for
 // cand. ok is false when the file has no such pass (another benchmark's, or a
-// benchmark that is not named, proves nothing), when the result of the stored
-// benchmark is not known, or when any benchmark still fails on cand.
+// benchmark that is not named, proves nothing), when no result of the stored
+// benchmark is recorded (what else failed is then not known either), or when
+// any benchmark still fails on cand.
 func passOf(cand vulnerability.FileCoverageCandidate, at map[passKey]time.Time) (time.Time, bool) {
 	stored := compliancecheck.BenchmarkKey(cand.BenchmarkName)
 	if stored == "" {
@@ -289,7 +290,7 @@ func passOf(cand vulnerability.FileCoverageCandidate, at map[passKey]time.Time) 
 			when = t
 		}
 	}
-	if len(passed) == 0 || (!passed[stored] && !slices.Contains(cand.Benchmarks, stored)) {
+	if len(passed) == 0 || !slices.Contains(cand.Benchmarks, stored) {
 		return time.Time{}, false
 	}
 	for _, b := range cand.FailingBenchmarks {
