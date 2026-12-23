@@ -59,7 +59,13 @@ export function selectableRoles<T extends RoleChecklistItem>(
 
 /** System roles from least to most privileged, then custom roles by name. */
 function ordered<T extends RoleChecklistItem>(roles: T[]): T[] {
-  const rank: Record<string, number> = { viewer: 0, member: 1, admin: 2 }
+  const rank: Record<string, number> = {
+    viewer: 0,
+    fixer: 1,
+    fix_lead: 2,
+    member: 3,
+    admin: 4,
+  }
   return [...roles].sort((a, b) => {
     if (a.is_system !== b.is_system) return a.is_system ? -1 : 1
     if (a.is_system) return (rank[a.slug] ?? 9) - (rank[b.slug] ?? 9)

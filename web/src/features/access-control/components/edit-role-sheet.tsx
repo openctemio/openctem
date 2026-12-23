@@ -257,7 +257,7 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
       handleOpenChange(false)
       onSuccess?.()
     } catch (error) {
-      toast.error(getErrorMessage(error, t('org.roleSheet.updateFailed', 'Failed to update role')))
+      toast.error(getErrorMessage(error, t('org.roleSheet.updateFailed', 'Could not update role')))
     }
   }
 

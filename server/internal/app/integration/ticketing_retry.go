@@ -40,9 +40,10 @@ type ConnectionRetryStore interface {
 	// next test is due.
 	ListConnectionRetries(ctx context.Context, now time.Time, limit int) ([]*integrationdom.Integration, error)
 	ClaimSyncDue(ctx context.Context, tenantID, id shared.ID, expected *time.Time, next time.Time) (bool, error)
-	// RecordConnectionCheck stores the outcome of a test, unless the address
-	// or the credentials it tested were replaced meanwhile (false).
-	RecordConnectionCheck(ctx context.Context, i *integrationdom.Integration, retries int) (bool, error)
+	// RecordConnectionCheck stores the outcome of a test, but only while the
+	// row still holds the claim (the time given to ClaimSyncDue). A save of a
+	// new login and another replica's claim both set another time (false).
+	RecordConnectionCheck(ctx context.Context, i *integrationdom.Integration, claimed time.Time, retries int) (bool, error)
 }
 
 // SetConnectionRetryStore turns on testing again after no answer.
@@ -114,7 +115,10 @@ func (s *IntegrationService) RetryTicketingConnections(ctx context.Context, now 
 		if ctx.Err() != nil {
 			break
 		}
-		won, err := s.connRetries.ClaimSyncDue(ctx, i.TenantID(), i.ID(), i.NextSyncAt(), now.Add(connectionRetryClaim))
+		// From now, not from the start of the batch; to the microsecond, as the
+		// database stores it.
+		claimed := time.Now().Add(connectionRetryClaim).Truncate(time.Microsecond)
+		won, err := s.connRetries.ClaimSyncDue(ctx, i.TenantID(), i.ID(), i.NextSyncAt(), claimed)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -131,7 +135,7 @@ func (s *IntegrationService) RetryTicketingConnections(ctx context.Context, now 
 			retries = 0
 		}
 		setConnectionRetries(i, retries)
-		if _, err := s.connRetries.RecordConnectionCheck(ctx, i, retries); err != nil {
+		if _, err := s.connRetries.RecordConnectionCheck(ctx, i, claimed, retries); err != nil {
 			errs = append(errs, err)
 		}
 	}

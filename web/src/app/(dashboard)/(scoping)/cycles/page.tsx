@@ -143,7 +143,7 @@ export default function CtemCyclesPage() {
       // Straight to the new cycle, where its charter is written.
       if (created?.id) router.push(`/cycles/${created.id}`)
     } catch (err) {
-      toast.error(getErrorMessage(err, t('scope.cycles.createFailed', 'Failed to create cycle')))
+      toast.error(getErrorMessage(err, t('scope.cycles.createFailed', 'Could not create cycle')))
     } finally {
       setIsCreating(false)
     }

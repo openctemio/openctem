@@ -648,7 +648,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     try {
       await exportInventory(searchFilters, typeView)
     } catch {
-      toast.error(t('assets.inventoryPage.exportFailed', 'Failed to export assets'))
+      toast.error(t('assets.inventoryPage.exportFailed', 'Could not export assets'))
     } finally {
       setExporting(false)
     }

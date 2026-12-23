@@ -1,5 +1,5 @@
 /**
- * The built-in roles (owner, admin, member, viewer) are named and described by
+ * The built-in roles (owner, admin, member, fix lead, fixer, viewer) are named and described by
  * the server in English. Their name and description follow the console
  * language here, by slug; a custom role keeps what its author wrote.
  */
@@ -19,6 +19,14 @@ const SYSTEM_ROLE: Record<string, { name: string; description: string }> = {
   member: {
     name: 'Member',
     description: 'Standard member with read/write access to assigned resources',
+  },
+  fix_lead: {
+    name: 'Fix lead',
+    description: 'A fixer who also assigns findings and plans remediation tasks',
+  },
+  fixer: {
+    name: 'Fixer',
+    description: 'Fixes findings assigned to them or on assets they or their team own',
   },
   viewer: { name: 'Viewer', description: 'Read-only access to assigned resources' },
 }

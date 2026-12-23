@@ -16,13 +16,16 @@ import (
 
 type fakeMaskingRepo struct {
 	byTenant map[shared.ID]tenant.AIMaskingPolicy
+	conn     *tenant.AIConnection
+	err      error
 }
 
 func (f *fakeMaskingRepo) GetMasking(_ context.Context, id shared.ID) (tenant.AIMaskingPolicy, error) {
-	return f.byTenant[id], nil
+	return f.byTenant[id], f.err
 }
 
 func (f *fakeMaskingRepo) SaveMasking(_ context.Context, id shared.ID, p tenant.AIMaskingPolicy) error {
+	p.Connections = f.byTenant[id].Connections // as the repository does
 	f.byTenant[id] = p
 	return nil
 }

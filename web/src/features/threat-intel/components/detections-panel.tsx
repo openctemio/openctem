@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { errorReason } from '@/lib/api/error-message'
 import { useRecentDetections, iocTypeLabel, type IOCMatch, type IOCType } from '../api/use-iocs-api'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDateTime } from '@/lib/app-locale'
@@ -131,12 +131,10 @@ export function DetectionsPanel() {
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>
-            {t('threatIntel.detections.loadFailed', 'Failed to load detections')}
+            {t('threatIntel.detections.loadFailed', 'Could not load detections')}
           </AlertTitle>
           <AlertDescription>
-            <p>
-              {getErrorMessage(error, t('threatIntel.detections.tryAgain', 'Please try again.'))}
-            </p>
+            {errorReason(error, t) ? <p>{errorReason(error, t)}</p> : null}
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
               <RefreshCw className="h-4 w-4" />
               {t('threatIntel.detections.retry', 'Retry')}

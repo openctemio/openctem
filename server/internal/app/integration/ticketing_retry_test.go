@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ type retryStore struct {
 	intg     *integrationdom.Integration
 	now      time.Time
 	lost     bool // another replica claimed it
+	claimed  time.Time
 	recorded int
 }
 
@@ -27,11 +29,15 @@ func (s *retryStore) ListConnectionRetries(_ context.Context, now time.Time, _ i
 	return []*integrationdom.Integration{s.intg}, nil
 }
 
-func (s *retryStore) ClaimSyncDue(context.Context, shared.ID, shared.ID, *time.Time, time.Time) (bool, error) {
+func (s *retryStore) ClaimSyncDue(_ context.Context, _, _ shared.ID, _ *time.Time, next time.Time) (bool, error) {
+	s.claimed = next
 	return !s.lost, nil
 }
 
-func (s *retryStore) RecordConnectionCheck(context.Context, *integrationdom.Integration, int) (bool, error) {
+func (s *retryStore) RecordConnectionCheck(_ context.Context, _ *integrationdom.Integration, claimed time.Time, _ int) (bool, error) {
+	if !claimed.Equal(s.claimed) || claimed.Nanosecond()%1000 != 0 {
+		return false, fmt.Errorf("recorded with %v, claimed %v", claimed, s.claimed)
+	}
 	s.recorded++
 	return true, nil
 }

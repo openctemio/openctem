@@ -87,7 +87,7 @@ export function CycleLifecycleAction({
         setOverriding(true)
         return
       }
-      toast.error(getErrorMessage(err, t('scoping.lifecycle.failed', 'Failed to update the cycle')))
+      toast.error(getErrorMessage(err, t('scoping.lifecycle.failed', 'Could not update the cycle')))
     } finally {
       setBusy(false)
     }
