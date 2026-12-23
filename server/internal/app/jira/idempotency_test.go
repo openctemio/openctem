@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketroute"
 )
 
 // trackerIssue is an issue on the fake tracker with its marker property.
@@ -225,5 +226,36 @@ func TestCreateTicketFromFinding_TicketInAnotherConfiguredProjectIsAdopted(t *te
 	}
 	if c.creates != 2 || third.TicketKey == "SEC-1" {
 		t.Fatalf("creates %d, ticket %+v: a ticket of a project no longer configured is not adopted", c.creates, third)
+	}
+}
+
+// The same when the organization's saved routes choose the project: a route is
+// not the caller naming a project. A project the caller names counts alone.
+func TestCreateTicketFromFinding_RoutedProjectIsNotANamedOne(t *testing.T) {
+	f := buildFinding(t)
+	f.SetTags([]string{"pci"})
+	c := &markTracker{linkClient: linkClient{intg: shared.NewID()}}
+	s := newSync(&stubFindingRepo{finding: f}, c)
+	s.SetLinkStore(&memLinks{})
+	s.SetProfileSource(&stubProfiles{projects: []string{"SEC", "OPS"}})
+	routes := &memRoutes{tenant: f.TenantID(), facts: map[shared.ID]ticketroute.AssetFacts{}}
+	s.SetTicketRoutes(routes)
+	in := CreateTicketInput{TenantID: f.TenantID().String(), FindingID: f.ID().String()}
+	route := func(project string) {
+		routes.set = saved(toRoute("pci", ticketroute.Conditions{Tag: []string{"pci"}}, c.intg, project))
+	}
+	route("SEC")
+	if first, err := s.CreateTicketFromFinding(context.Background(), in); err != nil || first.TicketKey != "SEC-1" {
+		t.Fatalf("first: %+v %v", first, err)
+	}
+	f.SetWorkItemURIs(nil)
+
+	route("OPS")
+	if again, err := s.CreateTicketFromFinding(context.Background(), in); err != nil || c.creates != 1 || again.TicketKey != "SEC-1" {
+		t.Fatalf("creates %d, ticket %+v, %v: the existing ticket must be adopted", c.creates, again, err)
+	}
+	in.ProjectKey = "OPS"
+	if named, err := s.CreateTicketFromFinding(context.Background(), in); err != nil || c.creates != 2 || named.TicketKey == "SEC-1" {
+		t.Fatalf("creates %d, ticket %+v, %v: a project the caller names counts alone", c.creates, named, err)
 	}
 }
