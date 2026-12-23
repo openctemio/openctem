@@ -26,7 +26,7 @@ import (
 //   - The mark sends nothing. It lets each organization decide for itself to
 //     send this model real data; that choice names the mark's id.
 //   - A mark has a random id of its own and belongs to one provider and
-//     address. Another address, or removing the mark, ends it, and with it
+//     address and model. Another address or model, or removing the mark, ends it, and with it
 //     every organization's choice, without a write in any organization.
 //   - Whoever is about to send real data gets address and mark from one fresh
 //     read (InternalPlatform), never from the cache.
@@ -45,7 +45,7 @@ const detailBaseURL = "base_url"
 const maxRunBy = 120
 
 // ErrNotInternal: a named hosted provider, or no provider, cannot be marked.
-var ErrNotInternal = fmt.Errorf("%w: only an OpenAI-compatible server set here can be marked as internal", ErrInvalid)
+var ErrNotInternal = fmt.Errorf("%w: only a server at an own address set here can be marked as internal", ErrInvalid)
 
 type internalMark struct {
 	ID       string    `json:"id"`
@@ -80,14 +80,14 @@ func origin(raw string) string {
 }
 
 func (st stored) mayBeInternal() bool {
-	return st.Provider == llm.ProviderOpenAICompatible && st.BaseURL != ""
+	return llm.OwnAddress(st.Provider) && st.BaseURL != ""
 }
 
-// keepMark carries the mark over to a changed configuration while provider and
-// address stay the same, and ends it otherwise.
+// keepMark carries the mark over to a changed configuration while destination
+// and model stay the same, and ends it otherwise.
 func (st *stored) keepMark(prev stored, now time.Time) {
 	st.Internal, st.InternalEndedAt = prev.Internal, prev.InternalEndedAt
-	if prev.Internal != nil && (st.Provider != prev.Provider || st.BaseURL != prev.BaseURL) {
+	if prev.Internal != nil && (!prev.sameDestination(*st) || st.Model != prev.Model) {
 		st.endMark(now)
 	}
 }
@@ -199,13 +199,13 @@ func (s *Service) InternalPlatform(ctx context.Context, mark string) (llm.Spec, 
 	if st.Internal == nil || st.Internal.ID != mark || !st.Enabled || !st.usable() || !st.mayBeInternal() {
 		return llm.Spec{}, llm.ErrConnectionChanged
 	}
-	spec := llm.Spec{Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate}
+	var key string
 	if st.KeyEncrypted != "" {
-		if spec.APIKey, err = s.encryptor.DecryptString(st.KeyEncrypted); err != nil {
+		if key, err = s.encryptor.DecryptString(st.KeyEncrypted); err != nil {
 			return llm.Spec{}, fmt.Errorf("decrypt platform AI key: %w", err)
 		}
 	}
-	return spec, nil
+	return st.spec(key)
 }
 
 var _ llm.InternalSource = (*Service)(nil)

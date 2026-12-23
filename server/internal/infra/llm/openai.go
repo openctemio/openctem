@@ -156,6 +156,9 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 			if err == nil && shape != known {
 				p.shapes.set(key, shape)
 			}
+			if res != nil {
+				res.FormatRefused = req.JSONMode && shape.noFormat
+			}
 			return res, err
 		}
 	}

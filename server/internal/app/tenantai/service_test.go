@@ -52,11 +52,15 @@ func (f *fakeRepo) Save(_ context.Context, id shared.ID, s tenant.AISettings, ex
 
 type fakeProvider struct {
 	err  error
+	res  *llm.CompletionResponse // nil: a plain answer
 	reqs []llm.CompletionRequest
 }
 
 func (p *fakeProvider) Complete(_ context.Context, r llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	p.reqs = append(p.reqs, r)
+	if p.res != nil {
+		return p.res, p.err
+	}
 	return &llm.CompletionResponse{Content: "OK"}, p.err
 }
 func (p *fakeProvider) Name() string    { return "fake" }
@@ -239,7 +243,7 @@ func TestTestConnection(t *testing.T) {
 	assert.Equal(t, secret, h.b.specs[0].APIKey)
 	require.Len(t, h.b.p.reqs, 1)
 	assert.Equal(t, testPrompt, h.b.p.reqs[0].UserPrompt)
-	assert.Equal(t, 1, h.b.p.reqs[0].MaxTokens)
+	assert.Equal(t, 20, h.b.p.reqs[0].MaxTokens)
 	assert.Empty(t, h.b.p.reqs[0].SystemPrompt)
 
 	// Without a key, nothing is sent.

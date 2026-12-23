@@ -10,7 +10,7 @@
 //   - The key is encrypted with APP_ENCRYPTION_KEY, never returned (only
 //     "set", its last four characters and when and by whom it was set) and
 //     never audited. A stored key is only ever sent to the endpoint it was
-//     entered for: changing the provider or the base URL drops it.
+//     entered for: changing the provider, the base URL or the sign-in drops it.
 //   - An own provider's base URL is public-only and https-only (the platform
 //     toggle for private addresses never applies), vetted at save time and at
 //     every connection by the SSRF-safe client.
@@ -50,18 +50,19 @@ const (
 )
 
 // Providers an organization can bring.
-var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible}
+var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible}
 
 // Errors of the service.
 var (
 	ErrInvalid               = fmt.Errorf("%w: invalid AI settings", shared.ErrValidation)
 	ErrOwnProviderNotAllowed = aitriage.ErrOwnProviderNotAllowed
 	ErrTooManyTests          = errors.New("too many connection tests; wait a moment")
+	ErrKeyAgain              = fmt.Errorf("%w: enter the key again: it was entered for another address or sign-in", ErrInvalid)
 	ErrNoActor               = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
 )
 
 var (
-	modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{0,127}$`)
+	modelRE = regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9._:/@\-]{0,127}$`)
 	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
 )
 
@@ -117,6 +118,9 @@ type View struct {
 	KeyLast4  string
 	// MaxParallel is the chosen number (0: none), Parallel the one that applies.
 	MaxParallel, Parallel int
+	// SignIn, PerMinute and AnswerSeconds: see tenant.AISettings.
+	SignIn                   string
+	PerMinute, AnswerSeconds int
 	// KeyUpdatedAt / KeyUpdatedBy: when and by whom the key was set.
 	KeyUpdatedAt *time.Time
 	KeyUpdatedBy string
@@ -138,6 +142,49 @@ type Update struct {
 	// MaxParallel is how many calls the own provider gets at the same time
 	// (0: the default of its kind).
 	MaxParallel *int
+	// SignIn, PerMinute and AnswerSeconds: see tenant.AISettings.
+	SignIn        *string
+	PerMinute     *int
+	AnswerSeconds *int
+}
+
+// Limits of a connection's numbers.
+const (
+	maxPerMinute     = 6000
+	minAnswerSeconds = int(llm.MinAnswerTime / time.Second)
+	maxAnswerSeconds = int(llm.MaxAnswerTime / time.Second)
+)
+
+// connection applies the sign-in and the limits of in to a.
+func (in Update) connection(a *tenant.AISettings) error {
+	if in.SignIn != nil {
+		s, err := llm.ValidateSignIn(*in.SignIn)
+		if err != nil {
+			return fmt.Errorf("%w: the sign-in: %s", ErrInvalid, urlReason(err))
+		}
+		a.SignIn = s
+	}
+	if !a.Provider.OwnAddress() {
+		a.SignIn = ""
+	}
+	if in.PerMinute != nil {
+		if *in.PerMinute < 0 || *in.PerMinute > maxPerMinute {
+			return fmt.Errorf("%w: requests a minute must be from 1 to %d", ErrInvalid, maxPerMinute)
+		}
+		a.PerMinute = *in.PerMinute
+	}
+	if n := in.AnswerSeconds; n != nil {
+		if *n != 0 && (*n < minAnswerSeconds || *n > maxAnswerSeconds) {
+			return fmt.Errorf("%w: the time for an answer must be from %d to %d seconds", ErrInvalid, minAnswerSeconds, maxAnswerSeconds)
+		}
+		a.AnswerSeconds = *n
+	}
+	return nil
+}
+
+// sameDestination reports whether a key entered for a may be used by b.
+func sameDestination(a, b tenant.AISettings) bool {
+	return a.Provider == b.Provider && a.BaseURL == b.BaseURL && a.SignIn == b.SignIn
 }
 
 // stamp is the current time at the precision the database keeps.
@@ -165,6 +212,7 @@ func (s *Service) view(ctx context.Context, a tenant.AISettings) View {
 		KeySet: a.APIKey != "", KeyLast4: a.KeyLast4, KeyUpdatedAt: a.KeyUpdatedAt, KeyUpdatedBy: a.KeyUpdatedBy,
 		UpdatedAt: a.UpdatedAt, UpdatedBy: a.UpdatedBy, OwnProviderAllowed: s.ownAllowed(ctx),
 		MaxParallel: a.MaxParallel, Parallel: llm.PlacesFor(a.MaxParallel, string(a.Provider)),
+		SignIn: a.SignIn, PerMinute: a.PerMinute, AnswerSeconds: a.AnswerSeconds,
 	}
 }
 
@@ -242,13 +290,19 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		}
 		next.MaxParallel = *in.MaxParallel
 	}
-	if next.Provider != tenant.LLMProviderOpenAICompatible {
+	if !next.Provider.OwnAddress() {
 		next.BaseURL = ""
+	}
+	if err := in.connection(&next); err != nil {
+		return View{}, err
+	}
+	if next.BaseURL != "" && next.BaseURL != cur.BaseURL {
+		next.BaseURL = strings.TrimRight(next.BaseURL, "/")
 	}
 
 	// SECURITY: a stored key is sent only to the endpoint it was entered for.
 	keyChanged := false
-	if next.Provider != cur.Provider || next.BaseURL != cur.BaseURL {
+	if !sameDestination(cur, next) {
 		if cur.APIKey != "" && in.APIKey == nil {
 			keyChanged = true
 		}
@@ -270,6 +324,13 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		}
 	}
 
+	if next.SignIn == llm.SignInNone {
+		next.APIKey, next.KeyLast4, next.KeyUpdatedAt, next.KeyUpdatedBy = "", "", nil, ""
+	} else if next.Mode == tenant.AIModeBYOK && keyChanged && in.APIKey == nil {
+		// It would go on without a key; the administrator should know why.
+		return View{}, ErrKeyAgain
+	}
+
 	// An own provider that is selected must be complete and its URL safe.
 	if next.Mode == tenant.AIModeBYOK {
 		if err := s.checkComplete(ctx, next); err != nil {
@@ -286,10 +347,10 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		next.BaseURL = norm
 	}
 
-	// Saving another source, provider or address ends the permission to send
+	// Saving another source, destination or model ends the permission to send
 	// real data (the store does it); the audit row says so.
 	realDataEnded := false
-	if next.Mode != cur.Mode || next.Provider != cur.Provider || next.BaseURL != cur.BaseURL {
+	if next.Mode != cur.Mode || !sameDestination(cur, next) || next.ModelOverride != cur.ModelOverride {
 		if m, ok := s.repo.(tenant.AIMaskingRepository); ok {
 			p, err := m.GetMasking(ctx, tid)
 			if err != nil {
@@ -306,14 +367,17 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	}
 
 	if changed := cur.OptedIn() != next.OptedIn() || cur.Mode != next.Mode || cur.Provider != next.Provider ||
-		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel || keyChanged; changed {
+		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel ||
+		cur.SignIn != next.SignIn || cur.PerMinute != next.PerMinute || cur.AnswerSeconds != next.AnswerSeconds || keyChanged; changed {
 		actx.TenantID = tenantID
 		event := auditapp.NewSuccessEvent(audit.ActionAISettingsUpdated, audit.ResourceTypeTenant, tenantID).
 			WithChanges(auditapp.DiffChanges(
 				map[string]any{"enabled": cur.OptedIn(), "source": source(cur.Mode), "provider": string(cur.Provider),
-					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel},
+					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel,
+					"sign_in": cur.SignIn, "calls_per_minute": cur.PerMinute, "answer_seconds": cur.AnswerSeconds},
 				map[string]any{"enabled": next.OptedIn(), "source": source(next.Mode), "provider": string(next.Provider),
-										"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel})).
+					"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel,
+										"sign_in": next.SignIn, "calls_per_minute": next.PerMinute, "answer_seconds": next.AnswerSeconds})).
 			WithMetadata("key_changed", keyChanged). // never the key
 			WithMetadata("real_data_ended", realDataEnded).
 			WithMessage(auditMessage(cur, next, keyChanged)).
@@ -346,9 +410,9 @@ func (s *Service) checkComplete(ctx context.Context, a tenant.AISettings) error 
 	if a.Provider == "" {
 		return fmt.Errorf("%w: choose a provider to use your own", ErrInvalid)
 	}
-	if a.Provider == tenant.LLMProviderOpenAICompatible {
+	if a.Provider.OwnAddress() {
 		if a.BaseURL == "" || a.ModelOverride == "" {
-			return fmt.Errorf("%w: an OpenAI-compatible provider needs a base URL and a model", ErrInvalid)
+			return fmt.Errorf("%w: a provider at your own address needs a base URL and a model", ErrInvalid)
 		}
 		return nil // the key is optional for it
 	}
@@ -372,6 +436,10 @@ func (s *Service) logAudit(ctx context.Context, actx auditapp.AuditContext, even
 type TestResult struct {
 	OK   bool
 	Code string
+	// JSONRefused: the server does not take the JSON option; it works without.
+	JSONRefused bool
+	// NoUsage: the server does not report tokens; they are estimated.
+	NoUsage bool
 }
 
 // Test codes.
@@ -389,14 +457,26 @@ const (
 	// TestModelNotAvailable: the provider does not have the model, or the key
 	// may not use it.
 	TestModelNotAvailable = "model_not_available"
+	TestAccessDenied      = "access_denied"
+	TestQuota             = "quota_exceeded"
+	TestWrongAddress      = "wrong_address"
+	TestNotAnAIAnswer     = "not_an_ai_answer"
+	TestCertificate       = "certificate"
+	TestNotSupported      = "request_not_supported"
+)
+
+// How long a test waits: a person is watching, and the request ends too.
+const (
+	testTime    = 25 * time.Second
+	maxTestTime = 50 * time.Second
 )
 
 // testPrompt is the whole of what a test sends: no finding data.
-const testPrompt = "Reply with OK."
+const testPrompt = `Reply with this JSON and nothing else: {"ok":true}`
 
 // Test calls the provider with one tiny prompt. The values to test are the
 // ones in "in" (what is on the form) over the stored ones; the stored key is
-// used only when the provider and base URL are the stored ones. The call is
+// used only when the provider, base URL and sign-in are the stored ones. The call is
 // server-side, SSRF-guarded and rate limited per organization.
 func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx auditapp.AuditContext) (TestResult, error) {
 	tid, err := shared.IDFromString(tenantID)
@@ -413,34 +493,39 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 	if err != nil {
 		return TestResult{}, err
 	}
-	provider, baseURL, model := string(cur.Provider), cur.BaseURL, cur.ModelOverride
+	next := cur
 	if in.Provider != nil {
-		provider = strings.TrimSpace(*in.Provider)
+		next.Provider = tenant.LLMProvider(strings.TrimSpace(*in.Provider))
 	}
 	if in.BaseURL != nil {
-		baseURL = strings.TrimSpace(*in.BaseURL)
+		next.BaseURL = strings.TrimSpace(*in.BaseURL)
 	}
 	if in.Model != nil {
-		model = strings.TrimSpace(*in.Model)
+		next.ModelOverride = strings.TrimSpace(*in.Model)
 	}
-	res := s.runTest(ctx, cur, in, provider, baseURL, model)
+	if !next.Provider.OwnAddress() {
+		next.BaseURL = ""
+	}
+	if err := in.connection(&next); err != nil {
+		return TestResult{}, err
+	}
+	res := s.runTest(ctx, cur, next, in)
 
 	actx.TenantID = tenantID
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAISettingsTested, audit.ResourceTypeTenant, tenantID).
-		WithMetadata("provider", provider).WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
+		WithMetadata("provider", string(next.Provider)).WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
 		WithMessage("The organization's own AI provider was tested"))
 	return res, nil
 }
 
-func (s *Service) runTest(ctx context.Context, cur tenant.AISettings, in Update, provider, baseURL, model string) TestResult {
-	if !tenant.LLMProvider(provider).IsValid() || (model != "" && !modelRE.MatchString(model)) {
+func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in Update) TestResult {
+	provider, baseURL, model := string(next.Provider), next.BaseURL, next.ModelOverride
+	if !next.Provider.IsValid() || (model != "" && !modelRE.MatchString(model)) {
 		return TestResult{Code: TestNotConfigured}
-	}
-	if tenant.LLMProvider(provider) != tenant.LLMProviderOpenAICompatible {
-		baseURL = ""
 	}
 	var key string
 	switch {
+	case next.SignIn == llm.SignInNone:
 	case in.APIKey != nil && strings.TrimSpace(*in.APIKey) != "":
 		key = strings.TrimSpace(*in.APIKey)
 		if !keyRE.MatchString(key) {
@@ -449,7 +534,7 @@ func (s *Service) runTest(ctx context.Context, cur tenant.AISettings, in Update,
 	case in.APIKey != nil: // explicit empty: no key
 	case cur.APIKey != "":
 		// SECURITY: never send the stored key to another endpoint.
-		if string(cur.Provider) != provider || cur.BaseURL != baseURL {
+		if !sameDestination(cur, next) {
 			return TestResult{Code: TestKeyRequired}
 		}
 		plain, err := s.encryptor.DecryptString(cur.APIKey)
@@ -459,7 +544,7 @@ func (s *Service) runTest(ctx context.Context, cur tenant.AISettings, in Update,
 		}
 		key = plain
 	}
-	if tenant.LLMProvider(provider) == tenant.LLMProviderOpenAICompatible {
+	if next.Provider.OwnAddress() {
 		if baseURL == "" || model == "" {
 			return TestResult{Code: TestNotConfigured}
 		}
@@ -472,16 +557,18 @@ func (s *Service) runTest(ctx context.Context, cur tenant.AISettings, in Update,
 		return TestResult{Code: TestKeyRequired}
 	}
 	// SECURITY: AllowPrivate is never set for an organization.
-	p, err := s.builder.BuildPlatformProvider(llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL})
+	p, err := s.builder.BuildPlatformProvider(llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
+		SignIn: next.SignIn, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second})
 	if err != nil {
 		return TestResult{Code: TestNotConfigured}
 	}
-	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, time.Duration(next.AnswerSeconds)*time.Second), maxTestTime))
 	defer cancel()
-	if _, err := p.Complete(cctx, llm.CompletionRequest{UserPrompt: testPrompt, MaxTokens: 1}); err != nil {
+	answer, err := p.Complete(cctx, llm.CompletionRequest{UserPrompt: testPrompt, MaxTokens: 20, JSONMode: true})
+	if err != nil {
 		return TestResult{Code: testCode(err)}
 	}
-	return TestResult{OK: true, Code: TestOK}
+	return TestResult{OK: true, Code: TestOK, JSONRefused: answer.FormatRefused, NoUsage: answer.UsageEstimated}
 }
 
 func urlCode(err error) string {
@@ -507,6 +594,18 @@ func testCode(err error) string {
 		return TestTimeout
 	case aitriage.FailUnavailable:
 		return TestUnreachable
+	case aitriage.FailAccessDenied:
+		return TestAccessDenied
+	case aitriage.FailQuota:
+		return TestQuota
+	case aitriage.FailWrongAddress:
+		return TestWrongAddress
+	case aitriage.FailNotAnAIAnswer:
+		return TestNotAnAIAnswer
+	case aitriage.FailCertificate:
+		return TestCertificate
+	case aitriage.FailNotSupported:
+		return TestNotSupported
 	default:
 		return TestProviderError
 	}

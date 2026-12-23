@@ -41,7 +41,7 @@ func TestTenantAISettingsRepository(t *testing.T) {
 	in := tenant.AISettings{
 		Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: "https://llm.example.com/v1", ModelOverride: "llama3",
 		APIKey: "Y2lwaGVydGV4dA==", KeyLast4: "wxyz", KeyUpdatedAt: &now, KeyUpdatedBy: userID,
-		EnabledAt: &now, EnabledBy: userID, UpdatedBy: userID,
+		EnabledAt: &now, EnabledBy: userID, UpdatedBy: userID, SignIn: "api-key", PerMinute: 120, AnswerSeconds: 360,
 	}
 	if err := r.Save(ctx, a, in, nil); err != nil {
 		t.Fatal(err)
@@ -59,6 +59,9 @@ func TestTenantAISettingsRepository(t *testing.T) {
 		got.KeyUpdatedAt == nil || !got.KeyUpdatedAt.Equal(now) {
 		t.Fatalf("round trip: %+v", got)
 	}
+	if got.SignIn != "api-key" || got.PerMinute != 120 || got.AnswerSeconds != 360 {
+		t.Fatalf("sign-in and limits: %+v", got)
+	}
 	if !got.AutoTriageEnabled || got.AutoTriageDelaySeconds != 60 {
 		t.Fatalf("an unset policy keeps the platform defaults: %+v", got)
 	}
@@ -74,7 +77,7 @@ func TestTenantAISettingsRepository(t *testing.T) {
 	if _, err := sqlDB.ExecContext(ctx, `UPDATE tenant_ai_settings SET policy = '{"auto_triage_enabled": false}' WHERE tenant_id = $1`, a.String()); err != nil {
 		t.Fatal(err)
 	}
-	in.ModelOverride = "llama3.1"
+	in.ModelOverride, in.Provider, in.SignIn, in.PerMinute, in.AnswerSeconds = "llama3.1", tenant.LLMProviderAnthropicCompatible, "", 0, 0
 	read := got.UpdatedAt
 	if err := r.Save(ctx, a, in, read); err != nil {
 		t.Fatal(err)
@@ -88,6 +91,10 @@ func TestTenantAISettingsRepository(t *testing.T) {
 	got, _ = r.Get(ctx, a, defaults)
 	if got.AutoTriageEnabled || got.AutoTriageDelaySeconds != 60 || len(got.AutoTriageSeverities) != 1 || got.ModelOverride != "llama3.1" {
 		t.Fatalf("explicit opt-out must stay sticky and the rest default: %+v", got)
+	}
+
+	if got.Provider != tenant.LLMProviderAnthropicCompatible || got.SignIn != "" || got.PerMinute != 0 || got.AnswerSeconds != 0 {
+		t.Fatalf("back to the defaults: %+v", got)
 	}
 
 	// Removing the key stores NULL, not an empty string.

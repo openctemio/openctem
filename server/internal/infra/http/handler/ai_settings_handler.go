@@ -72,6 +72,13 @@ type AISettingsResponse struct {
 	// (0: not chosen); Parallel is the number that applies.
 	MaxParallel int `json:"max_parallel"`
 	Parallel    int `json:"parallel"`
+	// SignIn is where the key goes at an own address: empty for the way of the
+	// format, "bearer", "none", or the name of a header.
+	SignIn string `json:"sign_in"`
+	// CallsPerMinute is how many requests a minute the own provider gets from
+	// each API process, AnswerSeconds how long an answer may take (0: not chosen).
+	CallsPerMinute int `json:"calls_per_minute"`
+	AnswerSeconds  int `json:"answer_seconds"`
 	// OwnProviderAllowed is the platform policy on own providers.
 	OwnProviderAllowed bool       `json:"own_provider_allowed"`
 	Providers          []string   `json:"providers"`
@@ -85,9 +92,10 @@ type UpdateAISettingsRequest struct {
 	Enabled *bool `json:"enabled"`
 	// Source: platform, own or off.
 	Source *string `json:"source" validate:"omitempty,oneof=platform own off"`
-	// Provider of the own source: claude, openai, gemini or openai_compatible.
+	// Provider of the own source: claude, openai, gemini, openai_compatible or
+	// anthropic_compatible.
 	Provider *string `json:"provider" validate:"omitempty,max=32"`
-	// BaseURL of an OpenAI-compatible server: public https only.
+	// BaseURL of a server at an own address: public https only.
 	BaseURL *string `json:"base_url" validate:"omitempty,max=512"`
 	Model   *string `json:"model" validate:"omitempty,max=128"`
 	// APIKey is write-only: omit to keep the stored key, "" to remove it.
@@ -96,14 +104,29 @@ type UpdateAISettingsRequest struct {
 	// 1 to 100; 0 takes the default of its kind (5, or 2 for an
 	// OpenAI-compatible server).
 	MaxParallel *int `json:"max_parallel" validate:"omitempty,min=0,max=100"`
+	// SignIn is where the key goes at an own address: "" for the way of the
+	// format (a bearer key, or x-api-key for the Anthropic format), "bearer",
+	// "none", or the name of a header.
+	SignIn *string `json:"sign_in" validate:"omitempty,max=64"`
+	// CallsPerMinute is 1 to 6000, for each API process; 0 takes the limit of
+	// the platform.
+	CallsPerMinute *int `json:"calls_per_minute" validate:"omitempty,min=0,max=6000"`
+	// AnswerSeconds is how long an answer may take, 10 to 600; 0 takes the default.
+	AnswerSeconds *int `json:"answer_seconds" validate:"omitempty,min=0,max=600"`
 }
 
 // TestAIConnectionResponse is the result of a connection test.
 type TestAIConnectionResponse struct {
 	OK bool `json:"ok"`
 	// Code: ok, invalid_url, blocked_address, key_required, not_configured,
-	// auth_failed, rate_limited, timeout, unreachable or provider_error.
+	// auth_failed, access_denied, quota_exceeded, rate_limited, timeout,
+	// unreachable, wrong_address, not_an_ai_answer, certificate,
+	// model_not_available, request_not_supported or provider_error.
 	Code string `json:"code"`
+	// JSONRefused: the server does not take the JSON option; it works without.
+	JSONRefused bool `json:"json_refused"`
+	// UsageMissing: the server does not report tokens; they are estimated.
+	UsageMissing bool `json:"usage_missing"`
 }
 
 func toAISettingsResponse(v tenantai.View) AISettingsResponse {
@@ -111,13 +134,14 @@ func toAISettingsResponse(v tenantai.View) AISettingsResponse {
 		Enabled: v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
 		Provider: v.Provider, BaseURL: v.BaseURL, Model: v.Model,
 		Key:         AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
-		MaxParallel: v.MaxParallel, Parallel: v.Parallel,
+		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds,
 		OwnProviderAllowed: v.OwnProviderAllowed, Providers: tenantai.Providers, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
 	}
 }
 
 func (r UpdateAISettingsRequest) update() tenantai.Update {
-	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel}
+	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel,
+		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds}
 }
 
 func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {
@@ -185,7 +209,7 @@ func (h *AISettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 // Update handles PUT /api/v1/organization/settings/ai
 // @Summary      Change the organization's AI settings
-// @Description  A partial change: turn AI triage on or off (the organization's consent to send finding content, within its AI data policy), choose the source (platform, own provider, off) and set the own provider (kind, base URL for an OpenAI-compatible server, model, write-only API key). An own provider's base URL must be public https; the stored key is dropped when the provider or base URL changes. Owners and administrators; needs a recent sign-in; audited as critical (never the key). Refused with AI_OWN_PROVIDER_NOT_ALLOWED when the platform forbids own providers.
+// @Description  A partial change: turn AI triage on or off (the organization's consent to send finding content, within its AI data policy), choose the source (platform, own provider, off) and set the own provider (kind, base URL and sign-in for a server at an own address, model, write-only API key, requests at the same time and a minute, time for an answer). An own provider's base URL must be public https; the stored key is dropped when the provider, base URL or sign-in changes, and saving then needs the key again. Owners and administrators; needs a recent sign-in; audited as critical (never the key). Refused with AI_OWN_PROVIDER_NOT_ALLOWED when the platform forbids own providers.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -215,7 +239,7 @@ func (h *AISettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Test handles POST /api/v1/organization/settings/ai/test
 // @Summary      Test the organization's own AI provider
-// @Description  Calls the provider from the server with one tiny prompt (no finding data) using the values in the body over the stored ones; the stored key is used only when the provider and base URL are the stored ones. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
+// @Description  Calls the provider from the server with one tiny prompt (no finding data) using the values in the body over the stored ones; the stored key is used only when the provider, base URL and sign-in are the stored ones. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -240,7 +264,7 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code})
+	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code, JSONRefused: res.JSONRefused, UsageMissing: res.NoUsage})
 }
 
 // AIAutoTriageStore is the organization's automatic AI triage policy

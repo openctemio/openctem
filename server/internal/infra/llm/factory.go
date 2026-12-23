@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"fmt"
@@ -35,14 +36,18 @@ type Factory struct {
 
 // PlatformSource answers the console's platform AI configuration.
 type PlatformSource interface {
-	// PlatformAI returns the provider, model and key when platform AI is on.
-	PlatformAI(ctx context.Context) (provider, model, apiKey string, ok bool)
-	// PlatformAIEndpoint is the OpenAI-compatible base URL and whether an
-	// administrator allowed it on a private network.
-	PlatformAIEndpoint(ctx context.Context) (baseURL string, allowPrivate bool)
-	// PlatformAIParallel is how many calls it gets at the same time (0: the
-	// default of its provider).
-	PlatformAIParallel(ctx context.Context) int
+	// PlatformConnection returns the connection when platform AI is on.
+	PlatformConnection(ctx context.Context) (Connection, bool)
+}
+
+// Connection is the platform's connection with its limits (0: the defaults).
+type Connection struct {
+	Spec
+	// Parallel is how many calls it gets at the same time.
+	Parallel int
+	// PerMinute is how many calls a minute it gets from each API process,
+	// TenantPerMinute the share of one organization in that.
+	PerMinute, TenantPerMinute int
 }
 
 // InternalSource answers for the platform's model marked as internal. A
@@ -99,13 +104,15 @@ func NewFactoryWithEncryption(cfg config.AITriageConfig, encryptor crypto.Encryp
 // rateLimited wraps p with the shared limiter for the given budget scope.
 // AI_RATE_LIMIT_RPM <= 0 disables the cap and returns p unchanged.
 //
+// chosen is the number of the connection itself; it goes before the environment.
+//
 // Without this, AI_RATE_LIMIT_RPM was parsed and never read: an operator could
 // set it to bound LLM spend and nothing enforced it.
-func (f *Factory) rateLimited(p Provider, err error, scope string) (Provider, error) {
+func (f *Factory) rateLimited(p Provider, err error, scope string, chosen int) (Provider, error) {
 	if err != nil || p == nil {
 		return p, err
 	}
-	rpm := f.platformConfig.RateLimitRPM
+	rpm := cmp.Or(max(chosen, 0), f.platformConfig.RateLimitRPM)
 	if rpm <= 0 {
 		return p, nil
 	}
@@ -177,14 +184,13 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 	if !f.platformConfig.IsConfigured() && f.platformSource != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		provider, model, key, ok := f.platformSource.PlatformAI(ctx)
+		c, ok := f.platformSource.PlatformConnection(ctx)
 		if !ok {
 			return nil, fmt.Errorf("%w: platform AI is not turned on", ErrProviderNotConfigured)
 		}
-		baseURL, allowPrivate := f.platformSource.PlatformAIEndpoint(ctx)
-		p, err := f.BuildPlatformProvider(Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL, AllowPrivate: allowPrivate})
-		p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
-		return f.placed(p, err, scope, PlacesFor(f.platformSource.PlatformAIParallel(ctx), provider))
+		p, err := f.BuildPlatformProvider(c.Spec)
+		p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute))(tenantID, c)
+		return f.placed(p, err, scope, PlacesFor(c.Parallel, c.Provider))
 	}
 	var key, envName string
 	switch f.platformConfig.PlatformProvider {
@@ -201,7 +207,7 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		return nil, fmt.Errorf("%w: %s not configured", ErrProviderNotConfigured, envName)
 	}
 	p, err := f.BuildPlatformProvider(Spec{Provider: f.platformConfig.PlatformProvider, Model: f.platformConfig.PlatformModel, APIKey: key})
-	p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+	p, err = f.tenantShare(f.rateLimited(p, err, scope, 0))(tenantID, Connection{})
 	return f.placed(p, err, scope, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
 }
 
@@ -222,20 +228,21 @@ func (f *Factory) createInternalProvider(scope, tenantID, mark string) (Provider
 	p, err := f.BuildPlatformProvider(spec)
 	if err == nil {
 		// Inside the limiters: a call that waited is checked when it leaves.
-		p = &internalModelProvider{Provider: p, source: src, mark: mark, baseURL: spec.BaseURL}
+		p = &internalModelProvider{Provider: p, source: src, mark: mark, spec: spec}
 	}
-	p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+	c, _ := f.platformSource.PlatformConnection(ctx)
+	p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute))(tenantID, c)
 	// The same connection as the platform's provider without a mark: one count.
-	return f.placed(p, err, scope, PlacesFor(f.platformSource.PlatformAIParallel(ctx), spec.Provider))
+	return f.placed(p, err, scope, PlacesFor(c.Parallel, spec.Provider))
 }
 
 // internalModelProvider asks before every call whether the mark is still in
 // force for the address it calls.
 type internalModelProvider struct {
 	Provider
-	source  InternalSource
-	mark    string
-	baseURL string
+	source InternalSource
+	mark   string
+	spec   Spec
 }
 
 // Complete implements Provider.
@@ -244,7 +251,7 @@ func (p *internalModelProvider) Complete(ctx context.Context, req CompletionRequ
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errNotSent, err)
 	}
-	if spec.BaseURL != p.baseURL {
+	if spec.BaseURL != p.spec.BaseURL || spec.Provider != p.spec.Provider || spec.Model != p.spec.Model || spec.SignIn != p.spec.SignIn {
 		return nil, ErrConnectionChanged
 	}
 	return p.Provider.Complete(ctx, req)
@@ -254,9 +261,9 @@ func (p *internalModelProvider) Complete(ctx context.Context, req CompletionRequ
 // (AI_RATE_LIMIT_TENANT_RPM) in front of a platform provider. A call waits
 // for its organization's bucket first, then for the shared one, so one
 // organization cannot use up the whole platform allowance.
-func (f *Factory) tenantShare(p Provider, err error) func(tenantID string) (Provider, error) {
-	return func(tenantID string) (Provider, error) {
-		rpm := f.platformConfig.TenantShareRPM()
+func (f *Factory) tenantShare(p Provider, err error) func(tenantID string, c Connection) (Provider, error) {
+	return func(tenantID string, c Connection) (Provider, error) {
+		rpm := f.tenantRPM(c)
 		if err != nil || p == nil || rpm <= 0 || tenantID == "" {
 			return p, err
 		}
@@ -265,6 +272,30 @@ func (f *Factory) tenantShare(p Provider, err error) func(tenantID string) (Prov
 		}
 		return newRateLimitedProvider(p, f.limiters.get(platformTenantScopePrefix+tenantID, rpm), rpm, DefaultRateLimitMaxWait), nil
 	}
+}
+
+// tenantRPM is an organization's share of the platform's minute: the number of
+// the connection, or the environment's, never more than the whole.
+func (f *Factory) tenantRPM(c Connection) int {
+	share, all := cmp.Or(c.TenantPerMinute, f.platformConfig.TenantShareRPM()), cmp.Or(c.PerMinute, f.platformConfig.RateLimitRPM)
+	if share > 0 && all > 0 {
+		return min(share, all)
+	}
+	return max(share, 0)
+}
+
+// Speed is how fast an organization's connection may be asked now: calls a minute
+// from this API process (0: no limit) and calls at the same time over all of
+// them. It is for planning and for a forecast; the limits hold by themselves.
+func (f *Factory) Speed(ctx context.Context, s tenant.AISettings) (perMinute, places int) {
+	if s.Mode == tenant.AIModeBYOK {
+		return cmp.Or(s.PerMinute, max(f.platformConfig.RateLimitRPM, 0)), PlacesFor(s.MaxParallel, string(s.Provider))
+	}
+	if f.platformConfig.IsConfigured() || f.platformSource == nil {
+		return cmp.Or(f.tenantRPM(Connection{}), max(f.platformConfig.RateLimitRPM, 0)), PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider)
+	}
+	c, _ := f.platformSource.PlatformConnection(ctx)
+	return cmp.Or(f.tenantRPM(c), c.PerMinute, max(f.platformConfig.RateLimitRPM, 0)), PlacesFor(c.Parallel, c.Provider)
 }
 
 // BuildPlatformProvider builds a provider from a configuration (also the
@@ -339,9 +370,9 @@ func (f *Factory) build(spec Spec) (Provider, error) {
 
 // createBYOKProvider creates a provider using tenant's own API key.
 func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (Provider, error) {
-	// An OpenAI-compatible server may need no key (the settings allow that);
+	// A server at an own address may need no key (the settings allow that);
 	// every other provider does.
-	if settings.APIKey == "" && settings.Provider != tenant.LLMProviderOpenAICompatible {
+	if settings.APIKey == "" && !settings.Provider.OwnAddress() {
 		return nil, fmt.Errorf("%w: tenant API key not configured", ErrProviderNotConfigured)
 	}
 
@@ -362,15 +393,16 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (
 	// SECURITY: an organization's own endpoint is public-only (AllowPrivate
 	// is never set here), so it cannot reach the platform's network. It is
 	// vetted again here (a stored URL may predate a rule) and at every dial.
-	if provider == ProviderOpenAICompatible {
+	if OwnAddress(provider) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if _, err := ValidateBaseURL(ctx, settings.BaseURL, false); err != nil {
 			return nil, err
 		}
 	}
-	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL})
-	p, err = f.rateLimited(p, err, scope)
+	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL,
+		SignIn: settings.SignIn, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
+	p, err = f.rateLimited(p, err, scope, settings.PerMinute)
 	return f.placed(p, err, scope, PlacesFor(settings.MaxParallel, provider))
 }
 
@@ -383,7 +415,7 @@ func defaultModel(provider string) string {
 	case "gemini":
 		return defaultGeminiModel
 	}
-	return "" // openai_compatible: the organization names the model
+	return "" // an own address: the organization names the model
 }
 
 // IsPlatformEnabled reports whether an environment provider key is set.

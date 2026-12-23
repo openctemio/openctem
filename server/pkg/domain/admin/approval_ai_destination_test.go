@@ -16,6 +16,17 @@ func TestPlatformAIDestinationTarget(t *testing.T) {
 			t.Fatalf("%q must not validate", bad)
 		}
 	}
+	// A target from before sign-in and authority existed is still the same.
+	if got := PlatformAIDestinationTargetVia("openai_compatible", "https://llm.example.com/v1", true, "0123456789abcdef", "", ""); got != target {
+		t.Fatalf("the plain target changed: %s", got)
+	}
+	via := PlatformAIDestinationTargetVia("anthropic_compatible", "https://llm.example.com/v1", false, "", "none", strings.Repeat("ab", 32))
+	if !ApprovalPlatformAIDestination.ValidTarget(via) {
+		t.Fatalf("must validate: %s", via)
+	}
+	if got := PlatformAIDestinationLabel(via); got != "anthropic_compatible at llm.example.com, no key, sign-in none, own certificate authority (abababababab)" {
+		t.Fatalf("label = %q", got)
+	}
 	long := PlatformAIDestinationTarget("openai_compatible", "https://"+strings.Repeat("a", 400)+".example.com", false, "k")
 	if !strings.HasPrefix(long, "sha256:") || !ApprovalPlatformAIDestination.ValidTarget(long) {
 		t.Fatalf("long target must be the hash form: %s", long)

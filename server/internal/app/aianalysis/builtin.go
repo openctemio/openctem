@@ -379,7 +379,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		wait = scheduledPlaceWait
 		callCtx = llm.Background(ctx, wait)
 	}
-	callCtx, cancel := context.WithTimeout(callCtx, e.cfg.Timeout+wait)
+	callCtx, cancel := context.WithTimeout(callCtx, e.callTime(provider)+wait)
 	defer cancel()
 	resp, err := provider.Complete(callCtx, llm.CompletionRequest{
 		SystemPrompt: tpl.Text, UserPrompt: bundle.Text, MaxTokens: e.cfg.MaxTokens,
@@ -402,6 +402,12 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 	e.finish(ctx, run, aidom.RunCompleted, nil)
 	return actions, nil
+}
+
+// callTime is how long a run waits for its answer: its own limit, or the time the
+// connection has for an answer when that is longer, with room for the way there.
+func (e *BuiltinExecutor) callTime(p llm.Provider) time.Duration {
+	return max(e.cfg.Timeout, llm.AnswerTime(p)+30*time.Second)
 }
 
 // scheduledPlaceWait is how long an AI agent's own run waits for a place.

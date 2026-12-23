@@ -66,6 +66,10 @@ type CompletionResponse struct {
 	// our estimate, so a limit still holds.
 	UsageEstimated bool
 
+	// FormatRefused: the server does not take the JSON option. The answer was
+	// asked for without it.
+	FormatRefused bool
+
 	// Model is the actual model used (may differ from requested).
 	Model string
 

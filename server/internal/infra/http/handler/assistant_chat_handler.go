@@ -71,7 +71,7 @@ var assistantAskPath = regexp.MustCompile(`^/api/v1/assistant/conversations/[0-9
 // every other request, which keeps the server's own limit.
 func StreamTimeout(r *http.Request) time.Duration {
 	if r.Method == http.MethodPost && assistantAskPath.MatchString(r.URL.Path) {
-		return assistantapp.RunTimeout + assistantStreamMargin
+		return assistantapp.MaxRunTimeout + assistantStreamMargin
 	}
 	return 0
 }
@@ -353,7 +353,7 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s := openStream(w, h.logger)
+	s := openStream(w, run.Limit(), h.logger)
 	defer s.close()
 	s.send("step", struct{}{})
 	msg, reason, err := run.Execute(r.Context(), func(p assistantapp.Progress) {
@@ -393,14 +393,14 @@ type eventStream struct {
 	gone sync.WaitGroup
 }
 
-func openStream(w http.ResponseWriter, log *logger.Logger) *eventStream {
+func openStream(w http.ResponseWriter, limit time.Duration, log *logger.Logger) *eventStream {
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-store, no-transform")
 	hd.Set("X-Accel-Buffering", "no")
 	s := &eventStream{w: w, rc: http.NewResponseController(w), stop: make(chan struct{})}
 	// The server's write limit is for ordinary answers.
-	_ = s.rc.SetWriteDeadline(time.Now().Add(assistantapp.RunTimeout + 2*assistantStreamMargin))
+	_ = s.rc.SetWriteDeadline(time.Now().Add(limit + 2*assistantStreamMargin))
 	w.WriteHeader(http.StatusOK)
 	s.gone.Add(1)
 	safego.Go(log, "assistant:stream-heartbeat", func() {

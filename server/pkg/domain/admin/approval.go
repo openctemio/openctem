@@ -222,6 +222,11 @@ type platformAIDestination struct {
 	BaseURL      string `json:"base_url"`
 	AllowPrivate bool   `json:"allow_private"`
 	KeyFP        string `json:"key_fp"`
+	// SignIn is where the key goes, CAFP the fingerprint of the connection's own
+	// certificate authority. Left out when not set: a target from before they
+	// existed stays the same.
+	SignIn string `json:"sign_in,omitempty"`
+	CAFP   string `json:"ca_fp,omitempty"`
 }
 
 // canonicalTarget is the canonical JSON of v, or "sha256:<hex>" of it when
@@ -319,7 +324,14 @@ func validPlatformRoleTarget(target string) bool {
 // destination: provider, normalised base URL, private-network switch and the
 // key fingerprint.
 func PlatformAIDestinationTarget(provider, baseURL string, allowPrivate bool, keyFP string) string {
-	return canonicalTarget(platformAIDestination{Provider: provider, BaseURL: baseURL, AllowPrivate: allowPrivate, KeyFP: keyFP})
+	return PlatformAIDestinationTargetVia(provider, baseURL, allowPrivate, keyFP, "", "")
+}
+
+// PlatformAIDestinationTargetVia is PlatformAIDestinationTarget with where the
+// key goes and the fingerprint of the connection's own certificate authority
+// ("": the way of the format, the system's authorities).
+func PlatformAIDestinationTargetVia(provider, baseURL string, allowPrivate bool, keyFP, signIn, caFP string) string {
+	return canonicalTarget(platformAIDestination{Provider: provider, BaseURL: baseURL, AllowPrivate: allowPrivate, KeyFP: keyFP, SignIn: signIn, CAFP: caFP})
 }
 
 // validPlatformAIDestinationTarget accepts only the exact output of
@@ -334,7 +346,7 @@ func validPlatformAIDestinationTarget(target string) bool {
 	if err := dec.Decode(&c); err != nil || c.Provider == "" {
 		return false
 	}
-	return PlatformAIDestinationTarget(c.Provider, c.BaseURL, c.AllowPrivate, c.KeyFP) == target
+	return PlatformAIDestinationTargetVia(c.Provider, c.BaseURL, c.AllowPrivate, c.KeyFP, c.SignIn, c.CAFP) == target
 }
 
 // Connection security values of a platform e-mail relay target.
@@ -446,6 +458,12 @@ func PlatformAIDestinationLabel(target string) string {
 		out += ", key ending " + c.KeyFP[len(c.KeyFP)-4:]
 	} else {
 		out += ", no key"
+	}
+	if c.SignIn != "" {
+		out += ", sign-in " + clipLabel(c.SignIn)
+	}
+	if c.CAFP != "" {
+		out += ", own certificate authority (" + clipLabel(c.CAFP[:min(len(c.CAFP), 12)]) + ")"
 	}
 	return out
 }

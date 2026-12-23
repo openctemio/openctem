@@ -20,6 +20,8 @@ package platformai
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -34,6 +36,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -51,7 +54,7 @@ const ActionOrgPolicyChanged = "platform.ai_org_policy_changed"
 const ActionChanged = "platform.ai_provider_changed"
 
 // Providers the platform can use.
-var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible}
+var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible}
 
 // maxAllowedModels bounds the model allow-list.
 const maxAllowedModels = 50
@@ -63,12 +66,13 @@ var EnvKeys = []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"}
 var (
 	ErrLockedByEnvironment = errors.New("the platform AI provider is set by the server configuration (ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY)")
 	ErrInvalid             = fmt.Errorf("%w: invalid AI provider settings", shared.ErrValidation)
+	ErrKeyAgain            = fmt.Errorf("%w: enter the key again: it was entered for another address or sign-in", ErrInvalid)
 	ErrNoActor             = errors.New("an AI provider change needs an administrator")
 	ErrNotConfigured       = errors.New("the platform AI provider is not configured")
 )
 
 var (
-	modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{0,127}$`)
+	modelRE = regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9._:/@\-]{0,127}$`)
 	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
 )
 
@@ -96,6 +100,18 @@ type stored struct {
 	// MaxParallel is how many calls the provider gets at the same time, over
 	// every organization (0: the default of its kind).
 	MaxParallel int `json:"max_parallel,omitempty"`
+	// SignIn is where the key goes at an own address (llm.ValidateSignIn).
+	SignIn string `json:"sign_in,omitempty"`
+	// PerMinute is how many requests a minute the connection gets from each API
+	// process, TenantPerMinute the share of one organization (0: the server
+	// configuration). AnswerSeconds is how long an answer may take (0: the
+	// default).
+	PerMinute       int `json:"calls_per_minute,omitempty"`
+	TenantPerMinute int `json:"tenant_calls_per_minute,omitempty"`
+	AnswerSeconds   int `json:"answer_seconds,omitempty"`
+	// CAPEM are certificate authorities trusted for this connection only,
+	// beside the system's.
+	CAPEM string `json:"ca_pem,omitempty"`
 	// KeyFP is the keyed fingerprint of the stored key (see destination), kept
 	// so an unchanged key keeps its fingerprint across an encryption rekey.
 	KeyFP string `json:"key_fp,omitempty"`
@@ -111,24 +127,54 @@ type stored struct {
 }
 
 // usable reports whether the stored configuration can make a call: an
-// OpenAI-compatible server may run without a key, any other provider needs one.
+// server at an own address may run without a key, any other provider needs one.
 func (st stored) usable() bool {
 	if st.Provider == "" || st.Model == "" {
 		return false
 	}
-	if st.Provider == llm.ProviderOpenAICompatible {
+	if llm.OwnAddress(st.Provider) {
 		return st.BaseURL != ""
 	}
 	return st.KeyEncrypted != ""
 }
 
 // Platform is the configuration the AI client uses.
-type Platform struct {
-	Provider     string
-	Model        string
-	APIKey       string
-	BaseURL      string
-	AllowPrivate bool
+type Platform = llm.Spec
+
+// spec is the stored configuration with its key.
+func (st stored) spec(key string) (Platform, error) {
+	p := Platform{Provider: st.Provider, Model: st.Model, APIKey: key, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate,
+		SignIn: st.SignIn, AnswerTime: time.Duration(st.AnswerSeconds) * time.Second}
+	if st.CAPEM != "" {
+		// SECURITY: authorities that do not read are an error, never "trust the
+		// system's instead".
+		roots, _, err := httpsec.ParseCABundle([]byte(st.CAPEM))
+		if err != nil {
+			return Platform{}, err
+		}
+		p.Roots = roots
+	}
+	return p, nil
+}
+
+// caFP is the fingerprint of the connection's own certificate authorities.
+func (st stored) caFP() string {
+	if st.CAPEM == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(st.CAPEM))
+	return hex.EncodeToString(sum[:])
+}
+
+// sameDestination reports whether a key entered for st may be used by next.
+func (st stored) sameDestination(next stored) bool {
+	return st.Provider == next.Provider && st.BaseURL == next.BaseURL && st.AllowPrivate == next.AllowPrivate &&
+		st.SignIn == next.SignIn && st.CAPEM == next.CAPEM
+}
+
+// target is the approval target of the destination.
+func (st stored) target(keyFP string) string {
+	return admin.PlatformAIDestinationTargetVia(st.Provider, st.BaseURL, st.AllowPrivate, keyFP, st.SignIn, st.caFP())
 }
 
 // Settings is what an administrator sees: never the key.
@@ -142,6 +188,11 @@ type Settings struct {
 	// MaxParallel is the chosen number (0: none), Parallel the one that applies.
 	MaxParallel         int
 	Parallel            int
+	SignIn              string
+	PerMinute           int
+	TenantPerMinute     int
+	AnswerSeconds       int
+	CAPEM               string
 	KeySet              bool
 	LockedByEnvironment bool
 	// Internal is the mark in force (nil: not marked); MayBeInternal reports
@@ -166,6 +217,12 @@ type Input struct {
 	AllowPrivate  bool
 	AllowedModels []string
 	MaxParallel   int
+	// SignIn, the limits and CAPEM: see stored.
+	SignIn          string
+	PerMinute       int
+	TenantPerMinute int
+	AnswerSeconds   int
+	CAPEM           string
 }
 
 // Tester sends one minimal request with a configuration (the AI client
@@ -228,24 +285,34 @@ func (s *Service) Platform(ctx context.Context) (Platform, bool) {
 			return Platform{}, false
 		}
 	}
-	return Platform{Provider: st.Provider, Model: st.Model, APIKey: key, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate}, true
+	p, err := st.spec(key)
+	if err != nil {
+		s.log.Error("the certificate authority of the platform AI provider does not read; platform AI off", "error", err)
+		return Platform{}, false
+	}
+	return p, true
 }
 
-// PlatformAIEndpoint is the OpenAI-compatible base URL of the platform
+// PlatformConnection implements llm.PlatformSource.
+func (s *Service) PlatformConnection(ctx context.Context) (llm.Connection, bool) {
+	p, ok := s.Platform(ctx)
+	if !ok {
+		return llm.Connection{}, false
+	}
+	c := llm.Connection{Spec: p}
+	if st, _, err := s.store.Get(ctx); err == nil {
+		c.Parallel, c.PerMinute, c.TenantPerMinute = st.MaxParallel, st.PerMinute, st.TenantPerMinute
+	}
+	return c, true
+}
+
+var _ llm.PlatformSource = (*Service)(nil)
+
+// PlatformAIEndpoint is the own address of the platform
 // provider and whether it may be on a private network.
 func (s *Service) PlatformAIEndpoint(ctx context.Context) (baseURL string, allowPrivate bool) {
 	p, _ := s.Platform(ctx)
 	return p.BaseURL, p.AllowPrivate
-}
-
-// PlatformAIParallel is how many calls the provider gets at the same time (0:
-// the default of its kind, also when the setting cannot be read).
-func (s *Service) PlatformAIParallel(ctx context.Context) int {
-	st, _, err := s.store.Get(ctx)
-	if err != nil {
-		return 0
-	}
-	return st.MaxParallel
 }
 
 // SetEnvParallel is the number the server configuration sets
@@ -288,6 +355,7 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 		AllowPrivate: st.AllowPrivate, AllowedModels: st.AllowedModels, KeySet: st.KeyEncrypted != "",
 		Internal: st.Internal.view(), MayBeInternal: st.mayBeInternal(),
 		MaxParallel: st.MaxParallel, Parallel: llm.PlacesFor(st.MaxParallel, st.Provider),
+		SignIn: st.SignIn, PerMinute: st.PerMinute, TenantPerMinute: st.TenantPerMinute, AnswerSeconds: st.AnswerSeconds, CAPEM: st.CAPEM,
 		Version: m.Version, UpdatedAt: m.UpdatedAt, UpdatedBy: m.UpdatedBy}, nil
 }
 
@@ -328,6 +396,11 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 			"previous_allow_private": prev.AllowPrivate, "allow_private": next.AllowPrivate,
 			"allowed_models":        next.AllowedModels,
 			"previous_max_parallel": prev.MaxParallel, "max_parallel": next.MaxParallel,
+			"previous_sign_in": prev.SignIn, "sign_in": next.SignIn,
+			"previous_calls_per_minute": prev.PerMinute, "calls_per_minute": next.PerMinute,
+			"previous_tenant_calls_per_minute": prev.TenantPerMinute, "tenant_calls_per_minute": next.TenantPerMinute,
+			"previous_answer_seconds": prev.AnswerSeconds, "answer_seconds": next.AnswerSeconds,
+			"previous_ca_sha256": prev.caFP(), "ca_sha256": next.caFP(),
 			"internal_mark_ended": prev.Internal != nil && next.Internal == nil,
 			// Never the value: only that it changed.
 			"key_changed": keyChanged || (prev.KeyEncrypted != "" && next.KeyEncrypted == ""),
@@ -366,7 +439,11 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 		return plan{}, fmt.Errorf("%w: requests at the same time must be from 1 to %d", ErrInvalid, llm.MaxPlaces)
 	}
 	in.BaseURL = strings.TrimSpace(in.BaseURL)
-	if in.Provider == llm.ProviderOpenAICompatible {
+	in.CAPEM = strings.TrimSpace(in.CAPEM)
+	if err := checkConnection(&in); err != nil {
+		return plan{}, err
+	}
+	if llm.OwnAddress(in.Provider) {
 		// SECURITY: a private address is reachable only with the explicit
 		// toggle, never loopback, link-local or cloud metadata.
 		in.BaseURL, err = llm.ValidateBaseURL(ctx, in.BaseURL, in.AllowPrivate)
@@ -374,7 +451,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 			return plan{}, fmt.Errorf("%w: %s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "))
 		}
 	} else {
-		in.BaseURL, in.AllowPrivate = "", false
+		in.BaseURL, in.AllowPrivate, in.SignIn, in.CAPEM = "", false, "", ""
 	}
 	prev, _, err := s.store.Fresh(ctx)
 	if err != nil {
@@ -382,6 +459,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	}
 	next := stored{Enabled: in.Enabled, Provider: in.Provider, Model: in.Model, KeyEncrypted: prev.KeyEncrypted,
 		BaseURL: in.BaseURL, AllowPrivate: in.AllowPrivate, AllowedModels: models, MaxParallel: in.MaxParallel,
+		SignIn: in.SignIn, PerMinute: in.PerMinute, TenantPerMinute: in.TenantPerMinute, AnswerSeconds: in.AnswerSeconds, CAPEM: in.CAPEM,
 		KeyFP: prev.KeyFP, AppliedDestination: prev.AppliedDestination}
 	keyChanged := false
 	if in.APIKey != nil {
@@ -398,12 +476,17 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 			next.KeyEncrypted = enc
 		}
 	}
-	// A key belongs to one provider: switching providers needs a new key.
-	if prev.Provider != "" && next.Provider != prev.Provider && !keyChanged {
+	// SECURITY: a key is sent only to the destination it was entered for.
+	keyDropped := prev.KeyEncrypted != "" && !keyChanged && !prev.sameDestination(next)
+	if keyDropped || next.SignIn == llm.SignInNone {
 		next.KeyEncrypted = ""
 	}
+	if next.Enabled && keyDropped && next.SignIn != llm.SignInNone {
+		// It would go on without a key; the administrator should know why.
+		return plan{}, ErrKeyAgain
+	}
 	if next.Enabled && !next.usable() {
-		return plan{}, fmt.Errorf("%w: choose a provider and a model and set its key (an OpenAI-compatible server: its base URL) to turn platform AI on", ErrInvalid)
+		return plan{}, fmt.Errorf("%w: choose a provider and a model and set its key (a server at an own address: its base URL) to turn platform AI on", ErrInvalid)
 	}
 	switch {
 	case next.KeyEncrypted == "":
@@ -425,7 +508,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 		}
 	}
 	return plan{prev: prev, next: next, keyChanged: keyChanged,
-		target: admin.PlatformAIDestinationTarget(next.Provider, next.BaseURL, next.AllowPrivate, next.KeyFP)}, nil
+		target: next.target(next.KeyFP)}, nil
 }
 
 // ErrNoFingerprint is returned when the encryption backend cannot produce a
@@ -451,7 +534,7 @@ func (s *Service) appliedTarget(prev stored) string {
 		return prev.AppliedDestination
 	}
 	if prev.Enabled {
-		return admin.PlatformAIDestinationTarget(prev.Provider, prev.BaseURL, prev.AllowPrivate, s.prevFP(prev))
+		return prev.target(s.prevFP(prev))
 	}
 	return ""
 }
@@ -472,7 +555,8 @@ func (s *Service) prevFP(prev stored) string {
 
 // ApprovalNeeded reports whether saving in needs a second super admin, and
 // the approval target. It does when the result is turned on and its
-// destination (provider, base URL, private-network switch, API key) differs
+// destination (provider, base URL, private-network switch, API key, sign-in,
+// own certificate authority) differs
 // from the last one applied while on. Model, allowed models, turning off and
 // any change while staying off need none; removing the key of a platform that
 // stays on changes its destination and asks. An invalid
@@ -515,10 +599,48 @@ func (s *Service) Test(ctx context.Context) error {
 			return ErrNotConfigured
 		}
 	}
-	p = Platform{Provider: st.Provider, Model: st.Model, APIKey: key, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate}
-	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	if p, err = st.spec(key); err != nil {
+		return ErrNotConfigured
+	}
+	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, p.AnswerTime), maxTestTime))
 	defer cancel()
 	return s.tester(cctx, p)
+}
+
+// How long a test waits: a person is watching, and the request ends too.
+const (
+	testTime    = 25 * time.Second
+	maxTestTime = 50 * time.Second
+)
+
+// maxPerMinute bounds requests a minute.
+const maxPerMinute = 6000
+
+// checkConnection validates the sign-in, the limits and the certificate
+// authorities of a change.
+func checkConnection(in *Input) error {
+	signIn, err := llm.ValidateSignIn(in.SignIn)
+	if err != nil {
+		return fmt.Errorf("%w: the sign-in: %s", ErrInvalid, strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": "))
+	}
+	in.SignIn = signIn
+	for _, n := range []int{in.PerMinute, in.TenantPerMinute} {
+		if n < 0 || n > maxPerMinute {
+			return fmt.Errorf("%w: requests a minute must be from 1 to %d", ErrInvalid, maxPerMinute)
+		}
+	}
+	if in.PerMinute > 0 && in.TenantPerMinute > in.PerMinute {
+		return fmt.Errorf("%w: one organization cannot have more requests a minute than all together", ErrInvalid)
+	}
+	if t := time.Duration(in.AnswerSeconds) * time.Second; t != 0 && (t < llm.MinAnswerTime || t > llm.MaxAnswerTime) {
+		return fmt.Errorf("%w: the time for an answer must be from %d to %d seconds", ErrInvalid, int(llm.MinAnswerTime.Seconds()), int(llm.MaxAnswerTime.Seconds()))
+	}
+	if in.CAPEM != "" {
+		if _, infos, err := httpsec.ParseCABundle([]byte(in.CAPEM)); err != nil || len(infos) == 0 {
+			return fmt.Errorf("%w: the certificate authority must be PEM text with certificates of authorities only", ErrInvalid)
+		}
+	}
+	return nil
 }
 
 // cleanModels trims, validates and de-duplicates the model allow-list.

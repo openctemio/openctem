@@ -116,7 +116,9 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 	for name, steps := range map[string][2]string{
 		"address":  {`{"base_url":"` + other + `"}`, `{"base_url":"` + url + `"}`},
 		"source":   {`{"source":"platform"}`, `{"source":"own"}`},
-		"provider": {`{"provider":"claude","api_key":"sk-` + strings.ReplaceAll(uuid.NewString(), "-", "") + `"}`, `{"provider":"openai_compatible","base_url":"` + url + `"}`},
+		"provider": {`{"provider":"claude","api_key":"sk-` + strings.ReplaceAll(uuid.NewString(), "-", "") + `"}`, `{"provider":"openai_compatible","base_url":"` + url + `","api_key":""}`},
+		"sign-in":  {`{"sign_in":"api-key"}`, `{"sign_in":""}`},
+		"model":    {`{"model":"local-2"}`, `{"model":"local"}`},
 	} {
 		allowBoth()
 		h.exec(`UPDATE tenant_ai_settings SET model = 'local' WHERE tenant_id = $1`, org)
@@ -130,13 +132,33 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		AND metadata->>'real_data_ended' = 'true'`, org).Scan(&ended); err != nil {
 		t.Fatal(err)
 	}
-	if ended != 3 {
-		t.Errorf("%d changes say that they ended the permission, want 3", ended)
+	if ended != 5 {
+		t.Errorf("%d changes say that they ended the permission, want 5", ended)
 	}
-	// The model name and the key do not end it.
+	// Speed, time and the key do not end it.
 	allowBoth()
-	move(`{"model":"local-2"}`)
-	has("model renamed", get(), true, true)
+	key := "sk-" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	move(`{"calls_per_minute":30,"answer_seconds":300,"api_key":"` + key + `"}`)
+	has("speed, time and key changed", get(), true, true)
+	// A permission from before models counted stays until the model changes.
+	h.exec(`UPDATE tenant_ai_settings SET masking = masking #- '{connections,own,model}' WHERE tenant_id = $1`, org)
+	has("from before", get(), true, true)
+	h.expect(admin, http.MethodPost, real, `{"provider":"openai_compatible","base_url":"`+url+`","model":"local-2","under_our_control":true}`, http.StatusConflict)
+
+	// The key was entered for this address. Another one needs it again, and
+	// nothing is stored without it.
+	for _, set := range []string{`{"base_url":"` + other + `"}`, `{"provider":"anthropic_compatible"}`, `{"sign_in":"x-api-key"}`} {
+		if body := h.expect(admin, http.MethodPut, settings, set, http.StatusBadRequest); !strings.Contains(body, "enter the key again") || strings.Contains(body, key) {
+			t.Errorf("%s: %s", set, body)
+		}
+	}
+	var kept bool
+	if err := h.db.QueryRowContext(context.Background(), `SELECT base_url = $2 AND provider = 'openai_compatible' AND sign_in = '' AND key_enc IS NOT NULL
+		FROM tenant_ai_settings WHERE tenant_id = $1`, org, url).Scan(&kept); err != nil || !kept {
+		t.Fatalf("a refused change was stored: %v %v", kept, err)
+	}
+	has("after refusals", get(), true, true)
+	h.expect(writer, http.MethodPut, settings, `{"sign_in":"none"}`, http.StatusForbidden)
 }
 
 // readThen runs a step right after the next read of the policy: another

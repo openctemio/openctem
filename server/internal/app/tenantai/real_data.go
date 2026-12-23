@@ -20,9 +20,9 @@ import (
 //     for one mark. The route asks for step-up;
 //     the choice is audited critical and announced to owners and
 //     administrators.
-//   - The permission is bound to provider and address, or to the mark: it is compared with the
+//   - The permission is bound to provider, address and model, or to the mark: it is compared with the
 //     connection the caller is about to use, and the store ends it when the
-//     source, provider or address changes.
+//     source, provider, address or model changes.
 //   - Secret values are a second choice on top. What was sent is removed from
 //     every answer (aimask.Unmasker).
 
@@ -31,6 +31,7 @@ type ConnectionView struct {
 	ID       string
 	Provider string
 	BaseURL  string
+	Model    string // at an own address
 	// MayHaveRealData: the connection can be allowed to get real data.
 	MayHaveRealData bool
 	tenant.AIRealData
@@ -49,6 +50,9 @@ type ConnectionView struct {
 type RealDataInput struct {
 	Provider string
 	BaseURL  string
+	// Model is the model shown to the person. A client that does not send it
+	// allows the one in use.
+	Model string
 	// Mark is the platform's mark shown to the person, for the platform's model.
 	Mark string
 	// UnderOurControl: the person confirmed that the model runs under the
@@ -61,7 +65,7 @@ const metaBaseURL = "base_url"
 
 // Errors of the real data setting.
 var (
-	ErrRealDataNotOffered  = fmt.Errorf("%w: real data can only go to your own OpenAI-compatible model or to a platform model marked as internal", shared.ErrValidation)
+	ErrRealDataNotOffered  = fmt.Errorf("%w: real data can only go to a model at your own address or to a platform model marked as internal", shared.ErrValidation)
 	ErrRealDataUnconfirmed = fmt.Errorf("%w: confirm that the model runs under your control and passes nothing on", shared.ErrValidation)
 	ErrRealDataFirst       = fmt.Errorf("%w: turn on real data first", shared.ErrConflict)
 	ErrRealDataUnavailable = fmt.Errorf("%w: real data setting not wired", shared.ErrInternal)
@@ -96,7 +100,7 @@ func (s *MaskingService) view(ctx context.Context, tenantID shared.ID, p tenant.
 		return MaskingView{}, err
 	}
 	v := maskingView(p)
-	v.Connection = ConnectionView{ID: string(c.ID), Provider: string(c.Provider), BaseURL: c.BaseURL,
+	v.Connection = ConnectionView{ID: string(c.ID), Provider: string(c.Provider), BaseURL: c.BaseURL, Model: c.Model,
 		MayHaveRealData: c.MayHaveRealData(), AIRealData: p.RealData(c), Mark: c.Mark}
 	if c.Mark != "" {
 		v.Connection.RunBy = internal.RunBy
@@ -149,7 +153,7 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	switch {
 	case !conn.MayHaveRealData():
 		return MaskingView{}, ErrRealDataNotOffered
-	case string(conn.Provider) != in.Provider || conn.BaseURL != in.BaseURL || conn.Mark != in.Mark:
+	case string(conn.Provider) != in.Provider || conn.BaseURL != in.BaseURL || conn.Mark != in.Mark || (in.Model != "" && conn.Model != in.Model):
 		return MaskingView{}, tenant.ErrAIConnectionChanged
 	case !in.UnderOurControl:
 		return MaskingView{}, ErrRealDataUnconfirmed
@@ -172,7 +176,7 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 		}
 	} else {
 		now := s.now().UTC().Truncate(time.Microsecond)
-		g := tenant.AIRealDataGrant{Provider: conn.Provider, BaseURL: conn.BaseURL, Mark: conn.Mark, UpdatedAt: &now, UpdatedBy: actx.ActorID}
+		g := tenant.AIRealDataGrant{Provider: conn.Provider, BaseURL: conn.BaseURL, Model: conn.Model, Mark: conn.Mark, UpdatedAt: &now, UpdatedBy: actx.ActorID}
 		if err := s.grants.AllowRealData(ctx, tid, g); err != nil {
 			return MaskingView{}, err
 		}
@@ -191,7 +195,7 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	}
 	actx.TenantID = tenantID
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(action, audit.ResourceTypeTenant, tenantID).
-		WithMetadata("connection", string(conn.ID)).WithMetadata("provider", string(conn.Provider)).WithMetadata(field, to).
+		WithMetadata("connection", string(conn.ID)).WithMetadata("provider", string(conn.Provider)).WithMetadata(field, to).WithMetadata("model", conn.Model).
 		WithMetadata("loosened", true).WithMessage(title+": "+what).WithSeverity(audit.SeverityCritical))
 	if s.notifier != nil {
 		s.notifier.NotifyPolicyLoosenedWith(ctx, tenantID, actx, code, title, what, "/settings/ai#ai-masking", "address", to)
@@ -233,7 +237,7 @@ func (s *MaskingService) StopRealData(ctx context.Context, tenantID string, secr
 		return s.view(ctx, tid, cur)
 	}
 	if secretsOnly {
-		changed, err := s.grants.SetRealSecrets(ctx, tid, tenant.AIConnection{ID: id, Provider: had.Provider, BaseURL: had.BaseURL, Mark: had.Mark}, false)
+		changed, err := s.grants.SetRealSecrets(ctx, tid, tenant.AIConnection{ID: id, Provider: had.Provider, BaseURL: had.BaseURL, Model: had.Model, Mark: had.Mark}, false)
 		if err != nil {
 			return MaskingView{}, err
 		}

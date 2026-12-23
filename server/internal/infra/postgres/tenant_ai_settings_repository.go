@@ -61,7 +61,7 @@ func modeToSource(m tenant.AIMode) string {
 func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID, defaults tenant.AISettings) (tenant.AISettings, error) {
 	const q = `
 		SELECT source, provider, base_url, model, key_enc, key_last4, key_updated_at, key_updated_by::text,
-		       enabled_at, enabled_by, policy, max_parallel, updated_at, updated_by::text
+		       enabled_at, enabled_by, policy, max_parallel, sign_in, calls_per_minute, answer_seconds, updated_at, updated_by::text
 		  FROM tenant_ai_settings WHERE tenant_id = $1`
 	var (
 		source, provider, baseURL, model, last4, enabledBy string
@@ -69,10 +69,11 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		keyAt, enabledAt                                   sql.NullTime
 		updAt                                              time.Time
 		policyRaw                                          []byte
-		parallel                                           sql.NullInt64
+		parallel, perMinute, answerSeconds                 sql.NullInt64
+		signIn                                             string
 	)
 	err := r.db.QueryRowContext(ctx, q, tenantID.String()).Scan(&source, &provider, &baseURL, &model, &keyEnc, &last4,
-		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &updAt, &updBy)
+		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &signIn, &perMinute, &answerSeconds, &updAt, &updBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return defaults, nil
 	}
@@ -93,7 +94,8 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		out.EnabledAt = &t
 	}
 	out.EnabledBy = enabledBy
-	out.MaxParallel = int(parallel.Int64)
+	out.MaxParallel, out.PerMinute, out.AnswerSeconds = int(parallel.Int64), int(perMinute.Int64), int(answerSeconds.Int64)
+	out.SignIn = signIn
 	u := updAt.UTC()
 	out.UpdatedAt, out.UpdatedBy = &u, updBy.String
 	var pol aiPolicyJSON
@@ -114,7 +116,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 
 // Save writes the source, own provider, key and consent. The policy column
 // is left as it is; a permission to send real data ends when the source, the
-// provider or the address changes. expected is the updated_at the caller read (nil: it read
+// provider, the address, the sign-in or the model changes. expected is the updated_at the caller read (nil: it read
 // no row); a row changed since then is not overwritten (shared.ErrConflict).
 func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.ID, s tenant.AISettings, expected *time.Time) error {
 	var key sql.NullString
@@ -128,23 +130,28 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 	if expected == nil {
 		const ins = `
 		INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, key_enc, key_last4,
-		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by, max_parallel)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, 0))
+		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by, max_parallel,
+		                                sign_in, calls_per_minute, answer_seconds)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, 0),
+		        $14, NULLIF($15, 0), NULLIF($16, 0))
 		ON CONFLICT (tenant_id) DO NOTHING`
 		res, err = r.db.ExecContext(ctx, ins, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
-			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, s.MaxParallel)
+			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, s.MaxParallel,
+			s.SignIn, s.PerMinute, s.AnswerSeconds)
 	} else {
 		const upd = `
 		UPDATE tenant_ai_settings SET
 		       source = $2, provider = $3, base_url = $4, model = $5, key_enc = $6, key_last4 = $7,
 		       key_updated_at = $8, key_updated_by = NULLIF($9, '')::uuid, enabled_at = $10, enabled_by = $11,
 		       updated_by = NULLIF($12, '')::uuid, updated_at = now(), max_parallel = NULLIF($14, 0),
-		       -- Real data was allowed for one source, provider and address.
-		       masking = CASE WHEN (source, provider, base_url) IS DISTINCT FROM ($2, $3, $4)
+		       sign_in = $15, calls_per_minute = NULLIF($16, 0), answer_seconds = NULLIF($17, 0),
+		       -- Real data was allowed for one source, provider, address, sign-in and model.
+		       masking = CASE WHEN (source, provider, base_url, model, sign_in) IS DISTINCT FROM ($2, $3, $4, $5, $15)
 		                      THEN masking - 'connections' ELSE masking END
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
-			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel)
+			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel,
+			s.SignIn, s.PerMinute, s.AnswerSeconds)
 	}
 	if err != nil {
 		return fmt.Errorf("save AI settings: %w", err)
@@ -225,7 +232,7 @@ func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID s
 var _ tenant.AIRealDataRepository = (*TenantAISettingsRepository)(nil)
 
 // AllowRealData writes the permission of the connection in use. The update
-// holds only while the organization uses exactly the provider and address the
+// holds only while the organization uses exactly the provider, address and model the
 // permission names (its own), or the platform's model (for the mark it names,
 // which counts only while it is in force), so a change made after the person
 // confirmed is never covered by it. The choice about secret values is taken
@@ -245,8 +252,8 @@ func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID
 		UPDATE tenant_ai_settings SET masking = masking || jsonb_build_object('connections', jsonb_build_object($2::text,
 			$3::jsonb || CASE WHEN masking#>ARRAY['connections', $2::text] @> ($3::jsonb - 'updated_at' - 'updated_by' || '{"secrets":true}'::jsonb)
 				THEN '{"secrets":true}'::jsonb ELSE '{}'::jsonb END))
-		 WHERE tenant_id = $1 AND source = $2::text AND ($2::text = 'platform' OR (provider = $4 AND base_url = $5))`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(id), raw, string(g.Provider), g.BaseURL)
+		 WHERE tenant_id = $1 AND source = $2::text AND ($2::text = 'platform' OR (provider = $4 AND base_url = $5 AND model = $6))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(id), raw, string(g.Provider), g.BaseURL, g.Model)
 	if err != nil {
 		return fmt.Errorf("save AI real data permission: %w", err)
 	}
@@ -265,9 +272,10 @@ func (r *TenantAISettingsRepository) SetRealSecrets(ctx context.Context, tenantI
 		 WHERE tenant_id = $1 AND masking#>ARRAY['connections', $2::text] IS NOT NULL
 		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'provider'], '') = $3
 		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'base_url'], '') = $4
+		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'model'], '') IN ('', $7)
 		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'mark'], '') = $5
-		   AND (NOT $6::boolean OR (source = $2::text AND ($2::text = 'platform' OR (provider = $3 AND base_url = $4))))`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.ID), string(c.Provider), c.BaseURL, c.Mark, on)
+		   AND (NOT $6::boolean OR (source = $2::text AND ($2::text = 'platform' OR (provider = $3 AND base_url = $4 AND model = $7))))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.ID), string(c.Provider), c.BaseURL, c.Mark, on, c.Model)
 	if err != nil {
 		return false, fmt.Errorf("save AI real data permission: %w", err)
 	}

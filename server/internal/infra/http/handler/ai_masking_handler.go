@@ -74,13 +74,15 @@ type AIMaskingResponse struct {
 
 // AIMaskingConnection is the AI connection in use and what it may get beyond
 // masked data. Real data can only be allowed for the organization's own
-// OpenAI-compatible model, or for the platform's model while its administrator
+// model at its own address, or for the platform's model while its administrator
 // has marked it as internal.
 type AIMaskingConnection struct {
 	// ID: platform, own, or empty while AI is off.
 	ID       string `json:"id"`
 	Provider string `json:"provider,omitempty"`
 	BaseURL  string `json:"base_url,omitempty"`
+	// Model is the model at an own address; real data is allowed for this one.
+	Model string `json:"model,omitempty"`
 	// MayHaveRealData: real data can be allowed for this connection.
 	MayHaveRealData bool `json:"may_have_real_data"`
 	// RealData: names, addresses and code are sent as they are.
@@ -105,6 +107,8 @@ type AllowAIRealDataRequest struct {
 	Provider string `json:"provider" validate:"required_without=Mark,max=64"`
 	BaseURL  string `json:"base_url" validate:"required_without=Mark,max=512"`
 	Mark     string `json:"mark" validate:"max=64"`
+	// Model is the model the person saw. Another one in use: 409.
+	Model string `json:"model" validate:"max=128"`
 	// UnderOurControl confirms that the model runs under the organization's
 	// control and passes nothing on.
 	UnderOurControl bool `json:"under_our_control"`
@@ -152,7 +156,7 @@ func toAIMaskingResponse(v tenantai.MaskingView) AIMaskingResponse {
 		out.Classes = append(out.Classes, AIMaskingClassState{Class: c.Class, Masked: c.Masked})
 	}
 	c := v.Connection
-	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, MayHaveRealData: c.MayHaveRealData,
+	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, Model: c.Model, MayHaveRealData: c.MayHaveRealData,
 		RealData: c.Allowed, RealSecrets: c.Secrets, RunBy: c.RunBy, Mark: c.Mark, EndedAt: c.EndedAt}
 	if c.Grant != nil {
 		out.Connection.UpdatedAt, out.Connection.UpdatedBy = c.Grant.UpdatedAt, c.Grant.UpdatedBy
@@ -347,7 +351,7 @@ func (h *AIMaskingHandler) allowReal(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	v, err := allow(r.Context(), tenantID,
-		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, Mark: req.Mark, UnderOurControl: req.UnderOurControl}, h.actx(r))
+		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, Model: req.Model, Mark: req.Mark, UnderOurControl: req.UnderOurControl}, h.actx(r))
 	if err != nil {
 		h.fail(w, err)
 		return
