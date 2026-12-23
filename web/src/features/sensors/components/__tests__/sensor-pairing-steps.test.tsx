@@ -199,7 +199,7 @@ describe('EnterCodePanel', () => {
     expect(approve).toBeEnabled()
   })
 
-  it('closes the form after a wrong pick the API refused', async () => {
+  it('says a wrong pick closed the request, and leads back to the code field', async () => {
     api.lookup.mockResolvedValue(pendingView())
     api.approve.mockRejectedValue(new ApiClientError('closed', 'FINGERPRINT_MISMATCH', 409))
     const user = userEvent.setup()
@@ -210,8 +210,11 @@ describe('EnterCodePanel', () => {
     await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
     expect(api.approve.mock.calls[0][1].fingerprint).toBe('108 · apple · river · stone')
     expect(await screen.findByRole('alert')).toHaveTextContent(/request was closed/i)
-    expect(screen.getByRole('button', { name: /^approve into acme$/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /^reject$/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /^approve into acme$/i })).toBeNull()
+    expect(screen.queryByRole('radio')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Enter the new code' }))
+    expect(screen.getByRole('textbox', { name: /pairing code/i })).toHaveValue('')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('looks up the code from the link once and never approves on its own', async () => {

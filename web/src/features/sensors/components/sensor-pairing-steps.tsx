@@ -173,6 +173,12 @@ export function EnterCodePanel({
         code={code}
         onApproved={onApproved}
         onDone={onClose}
+        onNewCode={() => {
+          setView(null)
+          setCode(null)
+          setInput('')
+          onFound?.(false)
+        }}
         onRefresh={async () => {
           try {
             setView(await lookupPairing(code))
@@ -374,12 +380,15 @@ export function PairingReview({
   onApproved,
   onDone,
   onRefresh,
+  onNewCode,
   defaultRanges,
 }: {
   view: SensorPairingView
   code?: string
   onApproved: (v: SensorPairingView) => void
   onDone: () => void
+  /** Back to the code field, after this request was closed. */
+  onNewCode?: () => void
   onRefresh?: () => Promise<void>
   /** The networks the person named before the install command (Add sensor). */
   defaultRanges?: string[]
@@ -393,9 +402,28 @@ export function PairingReview({
   // The pick sits first, under the warnings: "the host shows X, pick X" is
   // the one thing every approver must do; the facts below it are the check.
   const [pick, setPick] = useState('')
-  // A wrong pick closed the request on the server: nothing more to submit.
-  const [closed, setClosed] = useState(false)
+  // A wrong pick closed the request on the server: only what happened and the
+  // way on are left, nothing to submit.
+  const [closed, setClosed] = useState<string | null>(null)
+  const closedRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (closed) closedRef.current?.focus()
+  }, [closed])
   const choices = view.fingerprint_choices ?? []
+
+  if (closed) {
+    return (
+      <div ref={closedRef} tabIndex={-1} className="space-y-4 outline-none">
+        <Alert variant="destructive" data-testid="pairing-closed">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>{closed}</AlertDescription>
+        </Alert>
+        <Button type="button" onClick={onNewCode ?? onDone}>
+          {onNewCode ? t('sensors.pair.enterNewCode') : t('common.close')}
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -425,7 +453,7 @@ export function PairingReview({
       {view.repair_sensor_id && <RepairComparison view={view} />}
 
       {ready && choices.length > 0 && (
-        <FingerprintPicker choices={choices} value={pick} onChange={setPick} disabled={closed} />
+        <FingerprintPicker choices={choices} value={pick} onChange={setPick} />
       )}
 
       {!view.sas && (
@@ -488,8 +516,7 @@ export function PairingReview({
           view={view}
           code={code}
           pick={pick}
-          closed={closed}
-          onClosed={() => setClosed(true)}
+          onClosed={setClosed}
           onApproved={onApproved}
           onRejected={onDone}
           defaultRanges={defaultRanges}
@@ -622,7 +649,6 @@ function ApprovalForm({
   view,
   code,
   pick,
-  closed,
   onClosed,
   onApproved,
   onRejected,
@@ -632,8 +658,8 @@ function ApprovalForm({
   code?: string
   /** The fingerprint picked above the facts ("" before a pick). */
   pick: string
-  closed: boolean
-  onClosed: () => void
+  /** A wrong pick closed the request; the message says so. */
+  onClosed: (message: string) => void
   onApproved: (v: SensorPairingView) => void
   onRejected: () => void
   defaultRanges?: string[]
@@ -712,7 +738,6 @@ function ApprovalForm({
     canApprove &&
     !!org.id &&
     !org.mismatch &&
-    !closed &&
     pick !== '' &&
     (repair || (name.trim() !== '' && integrationOk)) &&
     (!networksRequired || rangeList.length > 0) &&
@@ -758,13 +783,13 @@ function ApprovalForm({
         rangesRef.current?.focus()
         return
       }
-      setError(message)
       if ((err as { code?: string } | null)?.code === 'FINGERPRINT_MISMATCH') {
-        onClosed()
+        onClosed(message)
         await invalidateSensorsCache()
-      } else {
-        secretRef.current?.focus()
+        return
       }
+      setError(message)
+      secretRef.current?.focus()
     } finally {
       setBusy(null)
     }
@@ -1043,7 +1068,7 @@ function ApprovalForm({
           type="button"
           variant="outline"
           onClick={() => void reject()}
-          disabled={busy !== null || closed}
+          disabled={busy !== null}
         >
           {busy === 'reject' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('sensors.pair.reject')}
