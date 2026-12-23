@@ -691,6 +691,16 @@ flowchart TD
   that job's own problem. It is left out, the rest of the claim is signed and
   other organizations are served; it is taken back free and fails after 5
   tries like any job in the bound above.
+- **Signer rate ceiling.** The signer answers 429 when an organization
+  (50 statements per second, burst 500) or a sensor (20 per second, burst 200)
+  reaches its ceiling. That is neither the job's fault nor an outage: the job
+  goes back free (`UnclaimForPlatform`), never counts towards the bound on free
+  take-backs and cannot fail by it (it ends by its own expiry or its run's
+  deadline), the breaker stays closed, and the rest of the claim is not put to
+  the signer. The organization (or the sensor, for its own ceiling) waits one
+  second: its next claims answer an empty list with `Retry-After: 1` before
+  touching the queue (`command/signer_rate.go`). The job carries the withheld
+  code `signer_rate_limited`, which the console shows on the run's task.
 - **Late results.** A report is accepted only for a command the sensor holds;
   when the sensor states its lease epoch, it must be the current one. The
   report records the epoch it was accepted under, and the ingest worker
