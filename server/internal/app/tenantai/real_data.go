@@ -159,10 +159,10 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	}
 
 	action, code := audit.ActionAIRealDataAllowed, "settings.ai_real_data_allowed"
-	title, what := "Real data allowed for your AI model", "real host names, addresses, people and code from findings may be sent to "+conn.BaseURL
+	title, what := "Your AI model gets real data", "real host names, addresses, people and code from findings may be sent to "+conn.BaseURL
 	if secrets {
 		action, code = audit.ActionAIRealSecretsAllowed, "settings.ai_real_secrets_allowed"
-		title, what = "Secret values allowed for your AI model", "passwords, keys and tokens found in findings may be sent to "+conn.BaseURL
+		title, what = "Your AI model gets secret values", "passwords, keys and tokens found in findings may be sent to "+conn.BaseURL
 	}
 	actx.TenantID = tenantID
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(action, audit.ResourceTypeTenant, tenantID).
