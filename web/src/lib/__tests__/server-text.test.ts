@@ -260,8 +260,14 @@ describe('serverText catalog', () => {
 })
 
 describe('integration destination notice', () => {
-  const m = { code: 'integration.destination.changed', params: { who: 'Ann', integration: 'Ops alerts', host: 'hooks.example.com' } }
-  const noHost = { code: 'integration.destination.added_nohost', params: { who: 'Ann', integration: 'Chat' } }
+  const m = {
+    code: 'integration.destination.changed',
+    params: { who: 'Ann', integration: 'Ops alerts', host: 'hooks.example.com' },
+  }
+  const noHost = {
+    code: 'integration.destination.added_nohost',
+    params: { who: 'Ann', integration: 'Chat' },
+  }
 
   it('names who, the integration and the host in English and Vietnamese', () => {
     expect(serverText(tr(en, 'en'), 'en', m, 'fallback', 'body')).toBe(
@@ -289,7 +295,11 @@ describe('integration destination notice', () => {
         who: 'Ann',
         more: 5,
         more_ids: 'a,b,c,d,e',
-        lines: [line('1', 'Alerts', 'a.example.com'), line('2', 'Chat'), line('3', 'SIEM', 's.example.com', true)],
+        lines: [
+          line('1', 'Alerts', 'a.example.com'),
+          line('2', 'Chat'),
+          line('3', 'SIEM', 's.example.com', true),
+        ],
       },
     }
     const body = serverText(tr(en, 'en'), 'en', digest, 'fallback', 'body')
