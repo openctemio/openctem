@@ -4,7 +4,8 @@ Spec: [personal-email](../specs/personal-email.md). This page describes what is 
 
 People get an email when work is assigned to them, their request is decided, a fix of theirs is
 verified or needs more work, a finding they fixed comes back, or something of theirs is due within
-3 days or overdue. Commenters who mention someone reach them the same way.
+3 days or overdue. A task given to a team reaches its members; a finding a rule gives to a team is
+mailed only for its deadlines.
 
 ## What an email contains
 
@@ -18,8 +19,10 @@ that need a sign-in. The language is the person's.
   `tenant.work_email_updated`) and the person has not switched theirs off (Account > Notifications).
 - Not to the person who did it themselves, not for a kind they muted or below their minimum
   severity, and not when they opened the notice before the email went out.
-- At sending, the item is checked again: an active member who can open it now, and who is still
-  responsible for it. Anything else is dropped. A check that fails sends nothing.
+- At sending, the item is checked again: an active member who can open it now. An assignment and a
+  deadline also need the item to be on them still, as its assignee or as a member of an active team it
+  is assigned to. Anything else is dropped. When a check itself fails, nothing is sent and the events
+  wait for the next run.
 
 New organizations start on. An organization from before the upgrade starts off and its administrators
 see one notice with a button; only what happens after turning it on is emailed.
@@ -27,8 +30,8 @@ see one notice with a button; only what happens after turning it on is emailed.
 ## Limits
 
 Events wait 5 minutes and go out together. One person gets at most one email every 30 minutes and 8
-in 24 hours from one organization. An event older than 72 hours is dropped. An item whose email the
-mail server refused 3 times is given up.
+in 24 hours from one organization. An event that waited 72 hours is deleted. An item is given up after
+3 tries that failed, at the mail server or at a check.
 
 ## Flow
 
@@ -46,9 +49,14 @@ mail server refused 3 times is given up.
 4. Both steps mark each finding in `work_email_due_sent`, once per person and SLA clock. They leave
    out people who cannot get email now (not active, no address, switched off) and findings that are
    held, only on a branch, already marked as fixed or without a running deadline.
-5. The `work-email` controller runs every minute. It takes a person's turn with a row in
-   `work_email_sends` under a lock, so several workers never send twice, checks each item and sends.
-6. Rows are deleted 7 days after they are done.
+5. The `work-email` controller runs every minute, for up to 200 people, the longest waiting first. It
+   asks once per organization whether there is a mail server and selects only people of those that have
+   one. A server that fails 3 times in a row (connection, sign-in, sender) is left alone for that run
+   and its places go to others; a refused mailbox is not a failure of the server.
+   So an organization without a working mail server never holds up another.
+6. It takes a person's turn with a row in `work_email_sends` under a lock, so several workers never
+   send twice, checks each item and sends.
+7. Rows are deleted 7 days after they are done, or after 72 hours when they still wait.
 
 ## Data
 

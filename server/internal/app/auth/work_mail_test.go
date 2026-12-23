@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -108,5 +109,21 @@ func TestWorkMail_OwnRelayIsNeverReplaced(t *testing.T) {
 	}
 	if err := s.SendWorkMail(context.Background(), m); err == nil || c.n != 0 {
 		t.Errorf("sent %d through the platform (%v)", c.n, err)
+	}
+}
+
+// A send error tells a refused address from a failing server, and never holds
+// the person's address: it is logged.
+func TestWorkMailError_KindAndNoAddress(t *testing.T) {
+	if workMailError(nil, "lan@example.com") != nil {
+		t.Error("an error without one")
+	}
+	refused := fmt.Errorf("%w: %w", emaildom.ErrRecipientRefused, errors.New("550 5.1.1 <Lan@example.com>: no such user"))
+	server := errors.New("failed to set recipient lan@example.com: 554 5.7.1 <lan@example.com>: relay access denied")
+	for err, mailbox := range map[error]bool{refused: true, server: false} {
+		got := workMailError(err, "lan@example.com")
+		if errors.Is(got, workmail.ErrMailbox) != mailbox || strings.Contains(strings.ToLower(got.Error()), "lan@") {
+			t.Errorf("%q: about the address %v, want %v and no address in it", got, errors.Is(got, workmail.ErrMailbox), mailbox)
+		}
 	}
 }

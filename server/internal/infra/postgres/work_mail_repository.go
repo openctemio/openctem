@@ -68,16 +68,31 @@ var mayGetNowSQL = fmt.Sprintf(`NOT EXISTS (
 
 var holdSQL = fmt.Sprintf(`$1::timestamptz - interval '%d seconds'`, int(workmail.Hold.Seconds()))
 
-// Due lists people whose oldest event waited for Hold and who may get an
-// e-mail now, the longest waiting first.
-func (r *WorkMailRepository) Due(ctx context.Context, now time.Time, limit int) ([]workmail.Person, error) {
+// Waiting lists the organizations with an event that waited for Hold.
+func (r *WorkMailRepository) Waiting(ctx context.Context, now time.Time) ([]shared.ID, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT tenant_id::text FROM work_email_queue
+		WHERE done_at IS NULL AND created_at <= `+holdSQL, now)
+	if err != nil {
+		return nil, fmt.Errorf("list organizations with work e-mail: %w", err)
+	}
+	return scanIDs(rows)
+}
+
+// Due lists people of these organizations whose oldest event waited for Hold
+// and who may get an e-mail now, the longest waiting first.
+func (r *WorkMailRepository) Due(ctx context.Context, now time.Time, organizations []shared.ID, limit int) ([]workmail.Person, error) {
+	raw := make([]string, len(organizations))
+	for i, id := range organizations {
+		raw[i] = id.String()
+	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT q.tenant_id::text, q.user_id::text FROM (
 			SELECT tenant_id, user_id, min(created_at) AS oldest FROM work_email_queue
-			WHERE done_at IS NULL AND created_at <= `+holdSQL+`
+			WHERE done_at IS NULL AND created_at <= `+holdSQL+` AND tenant_id = ANY($3::uuid[])
 			GROUP BY tenant_id, user_id) q
 		WHERE `+mayGetNowSQL+`
-		ORDER BY q.oldest LIMIT $2`, now, limit)
+		ORDER BY q.oldest LIMIT $2`, now, limit, pq.Array(raw))
 	if err != nil {
 		return nil, fmt.Errorf("list due work e-mail: %w", err)
 	}
@@ -154,8 +169,8 @@ func (r *WorkMailRepository) Release(ctx context.Context, p workmail.Person, sen
 	return nil
 }
 
-// Return makes entries wait again after a failed send, unless they were tried
-// maxAttempts times or the same event was queued meanwhile.
+// Return makes entries wait again after a failed check or send, unless they
+// were tried maxAttempts times or the same event was queued meanwhile.
 func (r *WorkMailRepository) Return(ctx context.Context, p workmail.Person, send shared.ID, ids []shared.ID, maxAttempts int) error {
 	raw := make([]string, len(ids))
 	for i, id := range ids {
@@ -211,9 +226,26 @@ func (r *WorkMailRepository) Recipient(ctx context.Context, p workmail.Person) (
 	return to, nil
 }
 
-// Quiet returns the entries about a finding that is held or gone, and those
-// whose notice the person read since the event.
-func (r *WorkMailRepository) Quiet(ctx context.Context, p workmail.Person, entries []workmail.Entry) (map[shared.ID]bool, error) {
+// notTheirsSQL: the entry q says that a finding or task is on the person, and
+// it is not any more: they are not its assignee, nor an active team's member.
+const notTheirsSQL = `(q.kind IN ('assigned', 'due_soon', 'overdue') AND NOT CASE q.item_kind
+			WHEN 'finding' THEN
+				EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = q.tenant_id AND f.id = q.item_id AND f.assigned_to = q.user_id)
+				OR EXISTS (SELECT 1 FROM finding_group_assignments a
+					JOIN groups g ON g.id = a.group_id AND g.tenant_id = a.tenant_id AND g.is_active
+					JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = q.user_id
+					WHERE a.tenant_id = q.tenant_id AND a.finding_id = q.item_id)
+			WHEN 'task' THEN
+				EXISTS (SELECT 1 FROM remediation_tasks t WHERE t.tenant_id = q.tenant_id AND t.id = q.item_id
+					AND (t.assignee_user_id = q.user_id OR EXISTS (SELECT 1 FROM groups g
+						JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = q.user_id
+						WHERE g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active)))
+			ELSE false END)`
+
+// LeaveOut returns the entries about a finding that is held or gone, those
+// whose notice the person read since the event, and those about an assignment
+// or a deadline that is no longer theirs.
+func (r *WorkMailRepository) LeaveOut(ctx context.Context, p workmail.Person, entries []workmail.Entry) (map[shared.ID]bool, error) {
 	ids := make([]string, len(entries))
 	for i, e := range entries {
 		ids[i] = e.ID.String()
@@ -232,33 +264,47 @@ func (r *WorkMailRepository) Quiet(ctx context.Context, p workmail.Person, entri
 				  AND n.notification_type = q.notification_type
 				  AND n.audience = 'user' AND n.audience_id = q.user_id
 				  AND n.created_at >= q.created_at - interval '1 minute'
-				  AND (nr.notification_id IS NOT NULL OR n.created_at <= ns.last_read_all_at)))`,
+				  AND (nr.notification_id IS NOT NULL OR n.created_at <= ns.last_read_all_at))
+			OR `+notTheirsSQL+`)`,
 		p.TenantID.String(), p.UserID.String(), pq.Array(ids))
 	if err != nil {
-		return nil, fmt.Errorf("read quiet work e-mail: %w", err)
+		return nil, fmt.Errorf("check work e-mail: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	out := map[shared.ID]bool{}
 	for rows.Next() {
 		var id shared.ID
 		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan quiet work e-mail: %w", err)
+			return nil, fmt.Errorf("scan work e-mail check: %w", err)
 		}
 		out[id] = true
 	}
 	return out, rows.Err()
 }
 
-// Prune deletes what was handled before the given time.
-func (r *WorkMailRepository) Prune(ctx context.Context, before time.Time) (int64, error) {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM work_email_queue WHERE done_at IS NOT NULL AND done_at < $1`, before)
-	if err != nil {
-		return 0, fmt.Errorf("prune work e-mail: %w", err)
+// Prune deletes entries handled and e-mails sent before done, and entries that
+// wait since before waiting: nobody is e-mailed about them any more.
+func (r *WorkMailRepository) Prune(ctx context.Context, done, waiting time.Time) (int64, error) {
+	var total int64
+	for _, x := range []struct {
+		q      string
+		before time.Time
+	}{
+		{`DELETE FROM work_email_queue WHERE done_at IS NOT NULL AND done_at < $1`, done},
+		{`DELETE FROM work_email_queue WHERE done_at IS NULL AND created_at < $1`, waiting},
+		{`DELETE FROM work_email_sends WHERE sent_at < $1`, done},
+	} {
+		res, err := r.db.ExecContext(ctx, x.q, x.before)
+		if err != nil {
+			return total, fmt.Errorf("prune work e-mail: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
 	}
-	if _, err := r.db.ExecContext(ctx, `DELETE FROM work_email_sends WHERE sent_at < $1`, before); err != nil {
-		return 0, fmt.Errorf("prune work e-mail sends: %w", err)
-	}
-	return res.RowsAffected()
+	return total, nil
 }
 
 // ReadSettings reads the organization's choice; no row is an organization from

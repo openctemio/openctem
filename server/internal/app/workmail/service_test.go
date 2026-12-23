@@ -3,6 +3,8 @@ package workmail
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -25,17 +27,44 @@ type fakeStore struct {
 	returned []shared.ID
 	to       Recipient
 	toErr    error
-	quiet    map[shared.ID]bool
+	leaveOut map[shared.ID]bool
+	leaveErr error
+	pruned   []time.Time
+	// waiting are the organizations with people due, each a person per name.
+	waiting map[shared.ID][]shared.ID
+	asked   [][]shared.ID
 }
 
 func (f *fakeStore) Enqueue(_ context.Context, ev Event) error {
 	f.queued = append(f.queued, ev)
 	return nil
 }
-func (f *fakeStore) Due(context.Context, time.Time, int) ([]Person, error) {
-	return []Person{{TenantID: org, UserID: lan}}, nil
+func (f *fakeStore) Waiting(context.Context, time.Time) ([]shared.ID, error) {
+	if f.waiting == nil {
+		return []shared.ID{org}, nil
+	}
+	return slices.Collect(maps.Keys(f.waiting)), nil
 }
-func (f *fakeStore) Take(context.Context, Person, time.Time) (shared.ID, []Entry, bool, error) {
+func (f *fakeStore) Due(_ context.Context, _ time.Time, orgs []shared.ID, limit int) (out []Person, _ error) {
+	f.asked = append(f.asked, slices.Clone(orgs))
+	if f.waiting == nil {
+		return []Person{{TenantID: org, UserID: lan}}, nil
+	}
+	// org is the oldest.
+	for _, id := range append([]shared.ID{org}, slices.DeleteFunc(slices.Clone(orgs), func(id shared.ID) bool { return id == org })...) {
+		if slices.Contains(orgs, id) {
+			for _, u := range f.waiting[id] {
+				out = append(out, Person{TenantID: id, UserID: u})
+			}
+		}
+	}
+	return out[:min(limit, len(out))], nil
+}
+func (f *fakeStore) Take(_ context.Context, p Person, _ time.Time) (shared.ID, []Entry, bool, error) {
+	if f.waiting != nil {
+		f.waiting[p.TenantID] = slices.DeleteFunc(f.waiting[p.TenantID], func(id shared.ID) bool { return id == p.UserID })
+		return shared.NewID(), f.entries, true, nil
+	}
 	if f.taken {
 		return shared.ID{}, nil, false, nil
 	}
@@ -44,14 +73,17 @@ func (f *fakeStore) Take(context.Context, Person, time.Time) (shared.ID, []Entry
 }
 func (f *fakeStore) Release(context.Context, Person, shared.ID) error { f.released++; return nil }
 func (f *fakeStore) Return(_ context.Context, _ Person, _ shared.ID, ids []shared.ID, _ int) error {
-	f.returned = ids
+	f.returned = append(f.returned, ids...)
 	return nil
 }
 func (f *fakeStore) Recipient(context.Context, Person) (Recipient, error) { return f.to, f.toErr }
-func (f *fakeStore) Quiet(context.Context, Person, []Entry) (map[shared.ID]bool, error) {
-	return f.quiet, nil
+func (f *fakeStore) LeaveOut(context.Context, Person, []Entry) (map[shared.ID]bool, error) {
+	return f.leaveOut, f.leaveErr
 }
-func (f *fakeStore) Prune(context.Context, time.Time) (int64, error) { return 0, nil }
+func (f *fakeStore) Prune(_ context.Context, done, waiting time.Time) (int64, error) {
+	f.pruned = []time.Time{done, waiting}
+	return 0, nil
+}
 
 func (f *fakeStore) ReadSettings(context.Context, shared.ID) (Settings, error) {
 	return Settings{}, nil
@@ -80,22 +112,44 @@ func TestRun_ReadsDeadlinesEveryTenMinutes(t *testing.T) {
 	}
 }
 
-type fakeOpener struct{ closed map[shared.ID]bool }
+type fakeOpener struct {
+	closed map[shared.ID]bool
+	err    map[shared.ID]error
+}
 
-func (o fakeOpener) CanOpen(_ context.Context, _ shared.ID, it participation.Item, _ shared.ID) bool {
-	return !o.closed[it.ID]
+func (o fakeOpener) CanOpen(_ context.Context, _ shared.ID, it participation.Item, _ shared.ID) (bool, error) {
+	return !o.closed[it.ID], o.err[it.ID]
 }
 
 type fakeMailer struct {
 	sent    []Mail
 	err     error
 	noRelay bool
+	// refuses are organizations whose mail server takes nothing; readied
+	// counts how often each was asked for.
+	refuses map[shared.ID]bool
+	mailbox bool // it works, and refuses each address
+	tries   int
+	readied map[shared.ID]int
 }
 
-func (m *fakeMailer) Ready(context.Context, shared.ID) bool { return !m.noRelay }
+func (m *fakeMailer) Ready(_ context.Context, id shared.ID) bool {
+	if m.readied == nil {
+		m.readied = map[shared.ID]int{}
+	}
+	m.readied[id]++
+	return !m.noRelay
+}
 func (m *fakeMailer) SendWorkMail(_ context.Context, x Mail) error {
 	if m.err != nil {
 		return m.err
+	}
+	if m.refuses[x.TenantID] {
+		m.tries++
+		if m.mailbox {
+			return fmt.Errorf("%w (550)", ErrMailbox)
+		}
+		return errors.New("dial tcp: connection refused")
 	}
 	m.sent = append(m.sent, x)
 	return nil
@@ -170,8 +224,8 @@ func TestRun_LeavesOut(t *testing.T) {
 	t.Run("an item they can no longer open", keepOne(func(s *Service, _ *fakeStore, e []Entry) {
 		s.opener = fakeOpener{closed: map[shared.ID]bool{e[0].ItemID: true}}
 	}))
-	t.Run("an item that is held or already read", keepOne(func(_ *Service, st *fakeStore, e []Entry) {
-		st.quiet = map[shared.ID]bool{e[0].ID: true}
+	t.Run("an item that is held, read or no longer theirs", keepOne(func(_ *Service, st *fakeStore, e []Entry) {
+		st.leaveOut = map[shared.ID]bool{e[0].ID: true}
 	}))
 	t.Run("an event before it was turned on", keepOne(func(_ *Service, st *fakeStore, e []Entry) {
 		on := t0.Add(-15 * time.Minute)
@@ -211,7 +265,6 @@ func TestRun_SendsNothing(t *testing.T) {
 		"turned off by the person":       func(_ *Service, st *fakeStore) { st.to.WantsMail = false },
 		"off for the organization":       func(_ *Service, st *fakeStore) { st.to.OnSince = nil },
 		"no address":                     func(_ *Service, st *fakeStore) { st.to.Email = "" },
-		"the check fails":                func(_ *Service, st *fakeStore) { st.toErr = errors.New("db down") },
 		"nothing left they can open": func(s *Service, st *fakeStore) {
 			s.opener = fakeOpener{closed: map[shared.ID]bool{st.entries[0].ItemID: true}}
 		},
@@ -238,6 +291,74 @@ func TestRun_SendsNothing(t *testing.T) {
 			t.Error("not sent once the mail server works")
 		}
 	})
+}
+
+// A check that could not be made sends nothing and loses nothing: every entry
+// is given back, also those that were already found fine.
+func TestRun_FailedCheckIsMadeAgain(t *testing.T) {
+	for name, change := range map[string]func(*Service, *fakeStore){
+		"the person":           func(_ *Service, st *fakeStore) { st.toErr = errors.New("db down") },
+		"held, read or theirs": func(_ *Service, st *fakeStore) { st.leaveErr = errors.New("db down") },
+		"who may open the last": func(s *Service, st *fakeStore) {
+			s.opener = fakeOpener{err: map[shared.ID]error{st.entries[1].ItemID: errors.New("db down")}}
+		},
+		"who may open the first": func(s *Service, st *fakeStore) {
+			s.opener = fakeOpener{err: map[shared.ID]error{st.entries[0].ItemID: errors.New("db down")}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := entries(2, KindAssigned)
+			s, st, m := fixture(e)
+			change(s, st)
+			if n := run(t, s); n != 0 || len(m.sent) != 0 || !slices.Equal(st.returned, []shared.ID{e[0].ID, e[1].ID}) || st.released != 0 {
+				t.Errorf("sent %d, given back %v, ended %d, want nothing sent and both given back", n, st.returned, st.released)
+			}
+		})
+	}
+}
+
+// An organization whose mail server takes nothing is left alone after three
+// refusals in a row, and the places of its people go to others.
+func TestRun_ARefusingServerDoesNotHoldUpOthers(t *testing.T) {
+	s, st, m := fixture(entries(1, KindAssigned))
+	other, minh := shared.NewID(), shared.NewID()
+	st.waiting = map[shared.ID][]shared.ID{org: nil, other: {minh}}
+	for range 50 {
+		st.waiting[org] = append(st.waiting[org], shared.NewID())
+	}
+	m.refuses = map[shared.ID]bool{org: true}
+	if n := run(t, s); n != 1 || len(m.sent) != 1 || m.sent[0].TenantID != other { // at most 10 people
+		t.Fatalf("sent %d: %+v, want the one of the other organization", n, m.sent)
+	}
+	if m.tries != 3 {
+		t.Errorf("tried the refusing server %d times, want 3", m.tries)
+	}
+	if m.readied[org] != 1 || m.readied[other] != 1 {
+		t.Errorf("read the mail servers %v times, want once each", m.readied)
+	}
+}
+
+// An address the server refuses says nothing about the server: everyone else
+// of the organization still gets theirs, however many addresses are wrong.
+func TestRun_ARefusedMailboxIsNotTheServer(t *testing.T) {
+	s, st, m := fixture(entries(1, KindAssigned))
+	st.waiting = map[shared.ID][]shared.ID{org: nil}
+	for range 6 {
+		st.waiting[org] = append(st.waiting[org], shared.NewID())
+	}
+	m.refuses, m.mailbox = map[shared.ID]bool{org: true}, true
+	if n := run(t, s); n != 0 || m.tries != 6 || len(st.returned) != 6 {
+		t.Errorf("sent %d, tried %d, gave back %d, want all 6 tried and given back", n, m.tries, len(st.returned))
+	}
+}
+
+// Handled entries go after 7 days, waiting ones after 3.
+func TestRun_Prunes(t *testing.T) {
+	s, st, _ := fixture(nil)
+	run(t, s)
+	if want := []time.Time{t0.Add(-7 * 24 * time.Hour), t0.Add(-72 * time.Hour)}; !slices.Equal(st.pruned, want) {
+		t.Errorf("pruned %v, want %v", st.pruned, want)
+	}
 }
 
 // A mail server that refuses gives the entries back for another try.

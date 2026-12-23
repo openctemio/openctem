@@ -146,27 +146,40 @@ func (s *Service) canHear(ctx context.Context, a ItemAccess, tenantID shared.ID,
 }
 
 // CanOpen reports whether the person can open the item now, for a message
-// that leaves the product (*workmail.Service).
-func (s *Service) CanOpen(ctx context.Context, tenantID shared.ID, item participation.Item, userID shared.ID) bool {
+// that leaves the product (*workmail.Service). An item that is gone is a no;
+// a lookup that failed is an error, so the caller can ask again.
+func (s *Service) CanOpen(ctx context.Context, tenantID shared.ID, item participation.Item, userID shared.ID) (bool, error) {
 	a, err := s.access(item.Kind)
-	return err == nil && s.canHear(ctx, a, tenantID, item, userID)
+	if err != nil {
+		return false, err
+	}
+	_, ok, err := s.lookUp(ctx, a, tenantID, item, userID)
+	if errors.Is(err, shared.ErrNotFound) {
+		return false, nil
+	}
+	return ok && err == nil, err
 }
 
 // hearing is canHear with what the person sees of the item.
 func (s *Service) hearing(ctx context.Context, a ItemAccess, tenantID shared.ID, item participation.Item, userID shared.ID) (Access, bool) {
-	if s.members == nil {
-		return Access{}, false
-	}
-	ok, err := s.members.IsActiveTenantMember(ctx, tenantID, userID)
-	if err != nil || !ok {
-		return Access{}, false
-	}
-	acc, ok, err := a.UserAccess(ctx, tenantID, item.ID, userID)
+	acc, ok, err := s.lookUp(ctx, a, tenantID, item, userID)
 	if err != nil {
 		s.logger.Warn("participation: read check failed", "error", logger.SanitizeError(err))
 		return Access{}, false
 	}
 	return acc, ok
+}
+
+// lookUp reads whether the person is an active member who can read the item.
+func (s *Service) lookUp(ctx context.Context, a ItemAccess, tenantID shared.ID, item participation.Item, userID shared.ID) (Access, bool, error) {
+	if s.members == nil {
+		return Access{}, false, nil
+	}
+	ok, err := s.members.IsActiveTenantMember(ctx, tenantID, userID)
+	if err != nil || !ok {
+		return Access{}, false, err
+	}
+	return a.UserAccess(ctx, tenantID, item.ID, userID)
 }
 
 // Participants returns the watchers the caller may see.

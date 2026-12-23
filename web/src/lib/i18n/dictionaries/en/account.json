@@ -65,7 +65,7 @@
   "account.notifications.severityFilter": "Severity filter",
   "account.notifications.severityFilterHint": "Only notify me at or above this severity.",
   "account.notifications.workEmail": "Email me about my work",
-  "account.notifications.workEmailHint": "Assignments, answers and deadlines, with links only. Sent when your organization has it on.",
+  "account.notifications.workEmailHint": "Assignments, answers and deadlines, when your organization sends them.",
   "account.organizationSignIn.description": "Sign in through your organization's identity provider. Linking asks you to confirm it is you, then to sign in at your organization.",
   "account.organizationSignIn.linkDesc": "Next you sign in at {provider}, then come back here.",
   "account.organizationSignIn.linkFailed": "Your organization's sign-in could not be linked. Try again.",

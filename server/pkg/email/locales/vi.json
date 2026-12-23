@@ -121,8 +121,6 @@
   "workUpdate.settings": "Đổi cài đặt email",
   "workUpdate.assigned.one": "1 mục mới giao cho bạn",
   "workUpdate.assigned.many": "{0} mục mới giao cho bạn",
-  "workUpdate.mentioned.one": "Có người nhắc đến bạn ở 1 finding",
-  "workUpdate.mentioned.many": "Có người nhắc đến bạn ở {0} finding",
   "workUpdate.request_decided.one": "1 yêu cầu của bạn đã được quyết định",
   "workUpdate.request_decided.many": "{0} yêu cầu của bạn đã được quyết định",
   "workUpdate.fix_verified.one": "1 bản sửa đã được xác minh",

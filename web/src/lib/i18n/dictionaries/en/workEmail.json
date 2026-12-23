@@ -1,5 +1,5 @@
 {
-  "workEmail.hint": "Email people when work is assigned to them, answered or due. Links only, a few a day at most; anyone can switch theirs off.",
+  "workEmail.hint": "Email people when work is assigned to them, answered or due.",
   "workEmail.notNow": "Not now",
   "workEmail.notice": "People can now get an email about their own work. It is off for your organization.",
   "workEmail.saveFailed": "Could not save the setting",

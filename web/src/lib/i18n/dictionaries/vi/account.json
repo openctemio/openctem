@@ -65,7 +65,7 @@
   "account.notifications.severityFilter": "Bộ lọc mức độ nghiêm trọng",
   "account.notifications.severityFilterHint": "Chỉ thông báo cho tôi từ mức độ này trở lên.",
   "account.notifications.workEmail": "Gửi email về việc của tôi",
-  "account.notifications.workEmailHint": "Việc được giao, câu trả lời và hạn chót, chỉ kèm liên kết. Được gửi khi tổ chức của bạn bật.",
+  "account.notifications.workEmailHint": "Việc được giao, câu trả lời và hạn chót, khi tổ chức của bạn gửi email.",
   "account.organizationSignIn.description": "Đăng nhập qua nhà cung cấp danh tính của tổ chức bạn. Khi liên kết, bạn cần xác nhận danh tính, sau đó đăng nhập tại tổ chức của bạn.",
   "account.organizationSignIn.linkDesc": "Tiếp theo bạn đăng nhập tại {provider}, rồi quay lại đây.",
   "account.organizationSignIn.linkFailed": "Không thể liên kết đăng nhập qua tổ chức. Hãy thử lại.",

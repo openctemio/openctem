@@ -11,24 +11,27 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 
 ## Requirements
 
-- **R1.** These events e-mail the person they concern: a finding or task is
-  assigned to them or their team; someone mentions them; their request is
-  approved or rejected; their fix is verified or rejected; a finding of theirs
+- **R1.** These events e-mail the person they concern: a finding is assigned to
+  them; a task is assigned to them or their team; their request is approved or
+  rejected; their fix is verified or rejected; a finding of theirs
   regressed; a finding of theirs is due in 3 days; it became overdue.
 - **R2.** An e-mail says what happened, how many items, the organization, and a
   link to each item. It never contains a finding or task title, CVE, asset,
   severity, evidence, comment text, reason or secret.
 - **R3.** Links need a normal sign-in. No link does anything by itself.
 - **R4.** Each item is checked when the e-mail is sent: the person is an active
-  member with an active account and can open the item now. Otherwise that item
-  is left out; with none left, nothing is sent. A failed check sends nothing.
+  member with an active account and can open the item now. An assignment, a
+  near deadline and an overdue one also need the item to be on them still: as
+  its assignee, or as a member of an active team it is assigned to. Otherwise
+  that item is left out; with none left, nothing is sent. A check that fails
+  sends nothing and is made again, up to 3 times.
 - **R5.** Events are collected for 5 minutes, then sent as one e-mail. A person
   gets at most one e-mail per 30 minutes and 8 per day for each organization.
   What does not fit waits for the next one.
 - **R6.** An e-mail lists at most 10 links, then "and N more" with a link to My
   work.
 - **R7.** Something already read in the product, or older than 3 days, is not
-  e-mailed.
+  e-mailed. What waited 3 days is deleted.
 - **R8.** Nobody is e-mailed about their own action.
 - **R9.** Each person has one switch, "Email me about my work". Muted types and
   the minimum severity they chose for the bell also apply.
@@ -38,8 +41,12 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
   turn it on; it goes away once acted on or dismissed.
 - **R11.** Only events after the moment it was turned on are e-mailed. A finding
   already overdue or inside its last 3 days at that moment causes none.
-- **R12.** Due and overdue are sent once per SLA clock.
-- **R13.** Without a working mail server nothing is sent and no work fails. An
+- **R12.** Due and overdue are sent once per person and SLA clock. Someone who
+  gets the finding, or joins its team, within the last 3 days hears about the
+  deadline then. Someone who gets it when it is overdue already hears about the
+  assignment only.
+- **R13.** Without a working mail server nothing is sent and no work fails, and
+  the e-mail of other organizations goes out as always. An
   organization's own mail server is never replaced by the platform's.
 - **R14.** The bell shows a notice to whoever may open the finding, including an
   assignee who does not hold its asset.
@@ -89,6 +96,13 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
     - When the finding is hidden as out of scope before sending
     - Then that item is not in any e-mail
     - And a finding whose deadline is paused sends no due or overdue e-mail
+12. **No mail server** (R13)
+    - Given 200 people of an organization without a mail server who wait longest
+    - When one person of another organization has something waiting
+    - Then that person gets the e-mail in the same run
+13. **A check fails** (R4)
+    - When the database fails once while an e-mail is checked
+    - Then nothing is sent, and the same events are in the next one
 
 ## Permissions and isolation
 
@@ -98,7 +112,7 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
   pentest campaign membership.
 - Another organization: a queue row belongs to one organization and one member;
   an e-mail never mixes organizations.
-- Abuse: flooding someone by assigning and mentioning is held by R5; a wrong or
+- Abuse: flooding someone by assigning is held by R5; a wrong or
   former mailbox learns only that there is work, by R2 and R4.
 - Audit: the settings. Sent e-mails are counted in metrics, without addresses in
   logs.
@@ -122,6 +136,9 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 ## Out of scope
 
 - A daily or weekly digest, chat messages, and actions by e-mail or reply.
+- Mentions: the product has none yet. They bring their own e-mail with them.
+- Findings a rule assigns to a team: nobody is told about them in the bell
+  either. Their deadlines are e-mailed to the team's members.
 - Approvers' request e-mails, which stay as they are.
 
 ## Open questions
@@ -137,10 +154,10 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 |---|---|
 | R1 | `internal/infra/http/routes` `TestWorkMailEvents_Finding_DB`, `TestWorkMailEvents_Batches_DB`, `TestWorkMailEvents_RequestDecided_DB`; `internal/app/remediation` `TestTaskNewOwner_WorkMail` |
 | R2, R3, R6 | `internal/app/auth` `TestSendWorkMail_SaysWhatHappenedAndLinks`, `TestSendWorkMail_OneUpdateAndVietnamese`; `internal/app/workmail` `TestRun_ManyAssignmentsAreOneMail` |
-| R4, R7, R9, R11 | `internal/app/workmail` `TestRun_LeavesOut`, `TestRun_BellOffStillMails`; `internal/infra/postgres` `TestWorkMail_Recipient_DB`, `TestWorkMail_Quiet_DB`; `internal/infra/http/routes` `TestWorkEmailPreference_DB` |
+| R4, R7, R9, R11 | `internal/app/workmail` `TestRun_LeavesOut`, `TestRun_BellOffStillMails`, `TestRun_FailedCheckIsMadeAgain`, `TestRun_Prunes`; `internal/infra/postgres` `TestWorkMail_Recipient_DB`, `TestWorkMail_LeaveOut_DB`, `TestWorkMail_NoLongerTheirs_DB`; `internal/app/participation` `TestCanOpen_AnErrorIsNotANo`; `internal/infra/http/routes` `TestWorkEmailPreference_DB` |
 | R5 | `internal/infra/postgres` `TestWorkMail_QueueAndHold_DB`, `TestWorkMail_Limits_DB`, `TestWorkMail_TwoWorkers_DB`, `TestWorkMail_ReleaseAndReturn_DB` |
 | R8 | `internal/app/workmail` `TestTell_NeverTheActor` |
 | R10 | `internal/infra/http/routes` `TestWorkEmailSettings_DB`; `web/src/features/work-email/__tests__/work-email.test.tsx` |
 | R12, R15 | `internal/infra/postgres` `TestWorkMail_Due_DB`, `TestWorkMail_DueSoonReadsTheDeadlineIndex_DB`; `internal/infra/controller` `TestSLAEscalation_QueuesOverdueMailOnce_DB` |
-| R13 | `internal/app/workmail` `TestRun_SendsNothing`, `TestRun_FailedSendIsTriedAgain`; `internal/app/auth` `TestWorkMail_OwnRelayIsNeverReplaced` |
+| R13 | `internal/app/workmail` `TestRun_SendsNothing`, `TestRun_FailedSendIsTriedAgain`, `TestRun_ARefusingServerDoesNotHoldUpOthers`, `TestRun_ARefusedMailboxIsNotTheServer`; `pkg/email` `TestSend_RecipientRefusedOrServerFailed`; `internal/infra/postgres` `TestWorkMail_NoServerDoesNotHoldUpOthers_DB`; `internal/app/auth` `TestWorkMail_OwnRelayIsNeverReplaced`, `TestWorkMailError_KindAndNoAddress` |
 | R14 | `internal/infra/http/routes` `TestBell_AssigneeWithoutTheAsset_DB` |

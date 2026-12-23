@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/openctemio/openctem/server/internal/app/workmail"
 	"github.com/openctemio/openctem/server/pkg/domain/participation"
@@ -54,5 +56,18 @@ func (s *EmailService) SendWorkMail(ctx context.Context, m workmail.Mail) error 
 		}
 		data.Groups = append(data.Groups, g)
 	}
-	return sender.SendTemplate(ctx, m.To, emaildom.TemplateWorkUpdate, data)
+	return workMailError(sender.SendTemplate(ctx, m.To, emaildom.TemplateWorkUpdate, data), m.To)
+}
+
+// workMailError is a send error without the person's address, which servers
+// repeat in their replies: the error goes to the logs.
+func workMailError(err error, to string) error {
+	if err == nil {
+		return nil
+	}
+	text := regexp.MustCompile(`(?i)`+regexp.QuoteMeta(to)).ReplaceAllString(err.Error(), "[address]")
+	if errors.Is(err, emaildom.ErrRecipientRefused) {
+		return fmt.Errorf("%w: %s", workmail.ErrMailbox, text)
+	}
+	return errors.New(text)
 }

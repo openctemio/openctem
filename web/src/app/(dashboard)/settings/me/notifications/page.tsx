@@ -197,7 +197,7 @@ export default function NotificationsSettingsPage() {
           label={t('account.notifications.workEmail', 'Email me about my work')}
           hint={t(
             'account.notifications.workEmailHint',
-            'Assignments, answers and deadlines, with links only. Sent when your organization has it on.'
+            'Assignments, answers and deadlines, when your organization sends them.'
           )}
           checked={workEmail}
           onCheckedChange={edit(setWorkEmail)}

@@ -237,6 +237,9 @@ func (s *SMTPSender) sendSMTP(ctx context.Context, to []string, content []byte) 
 	// Set recipients
 	for _, recipient := range to {
 		if err := client.Rcpt(recipient); err != nil {
+			if recipientRefused(err, true) {
+				return fmt.Errorf("%w: %w", ErrRecipientRefused, err)
+			}
 			return fmt.Errorf("failed to set recipient %s: %w", recipient, err)
 		}
 	}
@@ -252,11 +255,15 @@ func (s *SMTPSender) sendSMTP(ctx context.Context, to []string, content []byte) 
 	}
 
 	if err := writer.Close(); err != nil {
+		if len(to) == 1 && recipientRefused(err, false) {
+			return fmt.Errorf("%w: %w", ErrRecipientRefused, err)
+		}
 		return fmt.Errorf("failed to close writer: %w", err)
 	}
 
-	// Quit
-	return client.Quit()
+	// The server took the message: it is sent, also when the goodbye fails.
+	_ = client.Quit()
+	return nil
 }
 
 // resolveSMTPHost and dialSMTP are the network seams of sendSMTP; tests

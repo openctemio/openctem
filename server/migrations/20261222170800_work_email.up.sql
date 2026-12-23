@@ -48,6 +48,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_work_email_queue_waiting
 CREATE INDEX IF NOT EXISTS idx_work_email_queue_waiting
     ON work_email_queue (created_at) INCLUDE (tenant_id, user_id) WHERE done_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_work_email_queue_done ON work_email_queue (done_at) WHERE done_at IS NOT NULL;
+-- Deleting an account or an organization finds its rows by these.
+CREATE INDEX IF NOT EXISTS idx_work_email_queue_user ON work_email_queue (user_id);
+CREATE INDEX IF NOT EXISTS idx_work_email_queue_tenant ON work_email_queue (tenant_id);
 
 -- One row per e-mail, for the limits (30 minutes apart, 8 in 24 hours).
 CREATE TABLE IF NOT EXISTS work_email_sends (
@@ -57,6 +60,7 @@ CREATE TABLE IF NOT EXISTS work_email_sends (
     sent_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_work_email_sends_person ON work_email_sends (tenant_id, user_id, sent_at DESC);
+CREATE INDEX IF NOT EXISTS idx_work_email_sends_user ON work_email_sends (user_id);
 CREATE INDEX IF NOT EXISTS idx_work_email_sends_sent_at ON work_email_sends (sent_at);
 
 -- A deadline notice given to a person, once per SLA clock of a finding.
@@ -69,6 +73,7 @@ CREATE TABLE IF NOT EXISTS work_email_due_sent (
     PRIMARY KEY (finding_id, user_id, kind, clock)
 );
 CREATE INDEX IF NOT EXISTS idx_work_email_due_sent_tenant ON work_email_due_sent (tenant_id);
+CREATE INDEX IF NOT EXISTS idx_work_email_due_sent_user ON work_email_due_sent (user_id);
 
 -- Row-level security policies in shadow mode, like the other tenant tables.
 DO $$

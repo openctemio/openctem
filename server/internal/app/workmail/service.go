@@ -5,13 +5,16 @@
 // Threat model: an e-mail leaves the product, so it says only what happened
 // and how often, with links that need a sign-in; never a title, a CVE, an
 // asset, a severity, a comment or a reason. Who may open each item is decided
-// again when the e-mail is sent, and a check that fails sends nothing. The
+// again when the e-mail is sent, and who is still responsible for it; a check
+// that fails sends nothing now and is made again. The
 // queue holds ids only. Flooding someone is bounded by one e-mail per
 // MinInterval and MaxPerDay for each person and organization.
 package workmail
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -27,7 +30,6 @@ type Kind string
 // The events that are e-mailed.
 const (
 	KindAssigned       Kind = "assigned"
-	KindMentioned      Kind = "mentioned"
 	KindRequestDecided Kind = "request_decided"
 	KindFixVerified    Kind = "fix_verified"
 	KindFixRejected    Kind = "fix_rejected"
@@ -38,7 +40,7 @@ const (
 
 // Kinds is every kind, in the order an e-mail lists them.
 var Kinds = []Kind{
-	KindOverdue, KindDueSoon, KindAssigned, KindMentioned, KindRegressed, KindFixRejected, KindFixVerified, KindRequestDecided,
+	KindOverdue, KindDueSoon, KindAssigned, KindRegressed, KindFixRejected, KindFixVerified, KindRequestDecided,
 }
 
 // Limits of what one person gets from one organization.
@@ -53,8 +55,15 @@ const (
 	MaxAge = 72 * time.Hour
 	// MaxLinks is how many items one e-mail links; the rest is a number.
 	MaxLinks = 10
-	// maxAttempts is how often an item is tried when the mail server fails.
+	// maxAttempts is how often an item is tried when the mail server or a
+	// check fails.
 	maxAttempts = 3
+	// maxFailures is how often in a row an organization's mail server may fail
+	// in one run (connection, sign-in, sender) before the run goes on without
+	// it. A refused mailbox is no failure of the server.
+	maxFailures = 3
+	// keepDone is how long a handled row stays.
+	keepDone = 7 * 24 * time.Hour
 	// dueEvery is how often the deadlines are read.
 	dueEvery = 10 * time.Minute
 )
@@ -107,22 +116,29 @@ type Recipient struct {
 // Store keeps the queue (*postgres.WorkMailRepository).
 type Store interface {
 	Enqueue(ctx context.Context, ev Event) error
-	// Due lists people whose oldest entry waited for hold and who may get an
-	// e-mail now under the limits.
-	Due(ctx context.Context, now time.Time, limit int) ([]Person, error)
+	// Waiting lists the organizations with an entry that waited for Hold.
+	Waiting(ctx context.Context, now time.Time) ([]shared.ID, error)
+	// Due lists people of these organizations whose oldest entry waited for
+	// Hold and who may get an e-mail now under the limits.
+	Due(ctx context.Context, now time.Time, organizations []shared.ID, limit int) ([]Person, error)
 	// Take reserves one e-mail for p and hands out their waiting entries; ok
 	// is false when another worker has them or the limits say no. Taken
 	// entries are never handed out again unless Return gives them back.
 	Take(ctx context.Context, p Person, now time.Time) (send shared.ID, entries []Entry, ok bool, err error)
 	// Release cancels the reservation of an e-mail that was not needed.
 	Release(ctx context.Context, p Person, send shared.ID) error
-	// Return puts entries back after a failed send, up to maxAttempts times.
+	// Return cancels the reservation too and makes entries wait again after a
+	// failed check or send, up to maxAttempts times.
 	Return(ctx context.Context, p Person, send shared.ID, ids []shared.ID, maxAttempts int) error
 	Recipient(ctx context.Context, p Person) (Recipient, error)
-	// Quiet returns the items whose finding is held (or hidden as out of
-	// scope) now, and those the person already read about since the event.
-	Quiet(ctx context.Context, p Person, entries []Entry) (map[shared.ID]bool, error)
-	Prune(ctx context.Context, before time.Time) (int64, error)
+	// LeaveOut returns the entries that are no longer worth an e-mail: the
+	// finding is held (or hidden as out of scope) or gone, the person read
+	// about it since, or it was assigned to them or due and they are not its
+	// assignee any more, themselves or through a team.
+	LeaveOut(ctx context.Context, p Person, entries []Entry) (map[shared.ID]bool, error)
+	// Prune deletes entries handled and e-mails sent before done, and entries
+	// that still wait since before waiting.
+	Prune(ctx context.Context, done, waiting time.Time) (int64, error)
 	// EnqueueDueSoon queues the findings that are due within 3 days, for the
 	// organizations with e-mail on: once per person and SLA clock. The SLA
 	// pass queues the overdue ones as it announces each breach.
@@ -145,9 +161,9 @@ type Settings struct {
 }
 
 // Opener says whether a person can open an item now
-// (*participation.Service).
+// (*participation.Service). An error is "not known", never a no.
 type Opener interface {
-	CanOpen(ctx context.Context, tenantID shared.ID, item participation.Item, userID shared.ID) bool
+	CanOpen(ctx context.Context, tenantID shared.ID, item participation.Item, userID shared.ID) (bool, error)
 }
 
 // Link is one item of an e-mail.
@@ -174,8 +190,12 @@ type Mail struct {
 type Mailer interface {
 	// Ready is false when the organization has no mail server to send with.
 	Ready(ctx context.Context, tenantID shared.ID) bool
+	// An error wraps ErrMailbox when the server refused only this address.
 	SendWorkMail(ctx context.Context, m Mail) error
 }
+
+// ErrMailbox: the mail server works, and does not take mail for this address.
+var ErrMailbox = errors.New("the mail server refused the address")
 
 // Service queues events and sends the e-mails.
 type Service struct {
@@ -236,59 +256,101 @@ func (s *Service) Run(ctx context.Context, limit int) (int, error) {
 			return 0, err
 		}
 	}
-	people, err := s.store.Due(ctx, s.now(), limit)
+	sent, err := s.sendDue(ctx, limit)
 	if err != nil {
-		return 0, err
+		return sent, err
 	}
-	sent := 0
-	for _, p := range people {
-		if ctx.Err() != nil {
-			return sent, ctx.Err()
-		}
-		ok, err := s.sendTo(ctx, p)
-		if err != nil {
-			s.logger.Warn("work e-mail", "tenant_id", p.TenantID.String(), "user_id", p.UserID.String(), "error", logger.SanitizeError(err))
-			continue
-		}
-		if ok {
-			sent++
-		}
-	}
-	_, err = s.store.Prune(ctx, s.now().Add(-7*24*time.Hour))
+	now := s.now()
+	_, err = s.store.Prune(ctx, now.Add(-keepDone), now.Add(-MaxAge))
 	return sent, err
 }
 
-func (s *Service) sendTo(ctx context.Context, p Person) (bool, error) {
-	if !s.mailer.Ready(ctx, p.TenantID) {
-		return false, nil
+// sendDue e-mails at most limit people of the organizations that have a mail
+// server. People of an organization without one, or whose server fails, do
+// not take the places of others: they are not selected, or the rest of the
+// limit is selected again without them.
+func (s *Service) sendDue(ctx context.Context, limit int) (sent int, err error) {
+	organizations, err := s.store.Waiting(ctx, s.now())
+	if err != nil {
+		return 0, err
 	}
+	organizations = slices.DeleteFunc(organizations, func(id shared.ID) bool { return !s.mailer.Ready(ctx, id) })
+	failed := map[shared.ID]int{} // of its mail server, in a row
+	for limit > 0 && len(organizations) > 0 {
+		people, err := s.store.Due(ctx, s.now(), organizations, limit)
+		if err != nil {
+			return sent, err
+		}
+		for _, p := range people {
+			if ctx.Err() != nil {
+				return sent, ctx.Err()
+			}
+			if failed[p.TenantID] >= maxFailures {
+				continue
+			}
+			limit--
+			ok, err := s.sendTo(ctx, p)
+			switch {
+			case errors.Is(err, errServer):
+				failed[p.TenantID]++
+			case errors.Is(err, ErrMailbox):
+				failed[p.TenantID] = 0
+			case ok:
+				failed[p.TenantID] = 0
+				sent++
+			}
+			if err != nil {
+				s.logger.Warn("work e-mail", "tenant_id", p.TenantID.String(), "user_id", p.UserID.String(), "error", logger.SanitizeError(err))
+			}
+		}
+		before := len(organizations)
+		organizations = slices.DeleteFunc(organizations, func(id shared.ID) bool { return failed[id] >= maxFailures })
+		if len(organizations) == before {
+			break
+		}
+	}
+	return sent, nil
+}
+
+// errServer: the mail server failed, for whoever the e-mail was for.
+var errServer = errors.New("the mail server failed")
+
+func (s *Service) sendTo(ctx context.Context, p Person) (bool, error) {
 	send, entries, ok, err := s.store.Take(ctx, p, s.now())
 	if err != nil || !ok {
 		return false, err
 	}
 	keep, to, err := s.filter(ctx, p, entries)
-	if err != nil || len(keep) == 0 {
-		// Fail closed: what could not be checked is not sent.
-		if rerr := s.store.Release(ctx, p, send); err == nil {
-			err = rerr
-		}
+	if err != nil {
+		// What could not be checked is not sent now, and not lost either.
+		s.giveBack(ctx, p, send, entries)
 		return false, err
 	}
-	m := compose(p, to, keep)
-	if err := s.mailer.SendWorkMail(ctx, m); err != nil {
-		ids := make([]shared.ID, len(keep))
-		for i, e := range keep {
-			ids[i] = e.ID
+	if len(keep) == 0 {
+		return false, s.store.Release(ctx, p, send)
+	}
+	if err := s.mailer.SendWorkMail(ctx, compose(p, to, keep)); err != nil {
+		s.giveBack(ctx, p, send, keep)
+		if errors.Is(err, ErrMailbox) {
+			return false, err
 		}
-		if rerr := s.store.Return(ctx, p, send, ids, maxAttempts); rerr != nil {
-			s.logger.Warn("work e-mail: give entries back", "error", logger.SanitizeError(rerr))
-		}
-		return false, err
+		return false, fmt.Errorf("%w: %w", errServer, err)
 	}
 	return true, nil
 }
 
-// filter keeps what the person should hear about now.
+func (s *Service) giveBack(ctx context.Context, p Person, send shared.ID, entries []Entry) {
+	ids := make([]shared.ID, len(entries))
+	for i, e := range entries {
+		ids[i] = e.ID
+	}
+	if err := s.store.Return(ctx, p, send, ids, maxAttempts); err != nil {
+		s.logger.Warn("work e-mail: give entries back", "error", logger.SanitizeError(err))
+	}
+}
+
+// filter keeps what the person should hear about now. An error means it is
+// not known; nothing is decided then.
 func (s *Service) filter(ctx context.Context, p Person, entries []Entry) ([]Entry, Recipient, error) {
 	to, err := s.store.Recipient(ctx, p)
 	if err != nil || !to.Active || !to.WantsMail || to.OnSince == nil || to.Email == "" {
@@ -302,22 +364,28 @@ func (s *Service) filter(ctx context.Context, p Person, entries []Entry) ([]Entr
 	if len(entries) == 0 {
 		return nil, to, nil
 	}
-	quiet, err := s.store.Quiet(ctx, p, entries)
+	out, err := s.store.LeaveOut(ctx, p, entries)
 	if err != nil {
 		return nil, to, err
 	}
 	may := map[shared.ID]bool{}
-	return slices.DeleteFunc(entries, func(e Entry) bool {
-		if quiet[e.ID] {
-			return true
+	keep := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		if out[e.ID] {
+			continue
 		}
 		open, seen := may[e.ItemID]
 		if !seen {
-			open = s.opener.CanOpen(ctx, p.TenantID, participation.Item{Kind: e.Item, ID: e.ItemID}, p.UserID)
+			if open, err = s.opener.CanOpen(ctx, p.TenantID, participation.Item{Kind: e.Item, ID: e.ItemID}, p.UserID); err != nil {
+				return nil, to, err
+			}
 			may[e.ItemID] = open
 		}
-		return !open
-	}), to, nil
+		if open {
+			keep = append(keep, e)
+		}
+	}
+	return keep, to, nil
 }
 
 // compose counts each (kind, item) once and links the first MaxLinks in the

@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -69,7 +70,7 @@ func (f *wmFixture) tell(k workmail.Kind, users []shared.ID, team *shared.ID, ac
 
 func (f *wmFixture) due(at time.Time) map[shared.ID]bool {
 	f.t.Helper()
-	people, err := f.repo.Due(context.Background(), at, 10000)
+	people, err := f.repo.Due(context.Background(), at, []shared.ID{f.org, f.other}, 10000)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -233,7 +234,7 @@ func TestWorkMail_Recipient_DB(t *testing.T) {
 }
 
 // R7, R15: held, deleted, or already read in the product.
-func TestWorkMail_Quiet_DB(t *testing.T) {
+func TestWorkMail_LeaveOut_DB(t *testing.T) {
 	f := newWMFixture(t)
 	ctx, p := context.Background(), workmail.Person{TenantID: f.org, UserID: f.lan}
 	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding, f.finding2)
@@ -241,9 +242,10 @@ func TestWorkMail_Quiet_DB(t *testing.T) {
 	if len(e) != 2 {
 		t.Fatalf("entries %d", len(e))
 	}
+	f.exec(`UPDATE findings SET assigned_to = $2 WHERE tenant_id = $1`, f.org.String(), f.lan.String())
 	quiet := func() (n int, first bool) {
 		t.Helper()
-		q, err := f.repo.Quiet(ctx, p, e)
+		q, err := f.repo.LeaveOut(ctx, p, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -373,14 +375,27 @@ func TestWorkMail_Due_DB(t *testing.T) {
 }
 
 // The deadline search runs every ten minutes over every organization: it reads
-// the range of the SLA index that is due soon, never all findings.
+// the range of the SLA index that is due soon, never all findings. It is
+// planned against an empty copy of the table that has only that index, so the
+// answer does not depend on what the database holds: without the index's
+// conditions in the search there is no plan that uses it.
 func TestWorkMail_DueSoonReadsTheDeadlineIndex_DB(t *testing.T) {
 	f := newWMFixture(t)
 	ctx := context.Background()
 	var plan strings.Builder
 	if err := f.repo.db.Transaction(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+		var def string
+		if err := tx.QueryRowContext(ctx, `SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_findings_sla_breach_due'`).Scan(&def); err != nil {
 			return err
+		}
+		for _, q := range []string{
+			`CREATE TEMP TABLE findings (LIKE public.findings) ON COMMIT DROP`,
+			strings.Replace(def, " ON public.findings ", " ON pg_temp.findings ", 1),
+			`SET LOCAL enable_seqscan = off`,
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return fmt.Errorf("%s: %w", q, err)
+			}
 		}
 		rows, err := tx.QueryContext(ctx, `EXPLAIN `+dueSoonSQL, time.Now().UTC(), dueWindowDays)
 		if err != nil {
@@ -402,5 +417,127 @@ func TestWorkMail_DueSoonReadsTheDeadlineIndex_DB(t *testing.T) {
 	i := strings.Index(got, "idx_findings_sla_breach_due")
 	if i < 0 || !strings.Contains(got[i:], "Index Cond: ((sla_deadline >") {
 		t.Fatalf("the search does not read a range of idx_findings_sla_breach_due:\n%s", got)
+	}
+}
+
+// Scenario 4: an assignment or a deadline is e-mailed only to someone it is
+// still on, themselves or through an active team, for findings and tasks.
+// What happened to their own fix or request stays theirs.
+func TestWorkMail_NoLongerTheirs_DB(t *testing.T) {
+	f := newWMFixture(t)
+	ctx, p := context.Background(), workmail.Person{TenantID: f.org, UserID: f.lan}
+	action, task := shared.NewID(), shared.NewID()
+	f.exec(`INSERT INTO remediation_actions (id, tenant_id, action_key, kind, title, origin) VALUES ($1::uuid, $2, $1::text, 'manual', 'a', 'manual')`, action.String(), f.org.String())
+	f.exec(`INSERT INTO remediation_tasks (id, tenant_id, action_id, title) VALUES ($1, $2, $3, 't')`, task.String(), f.org.String(), action.String())
+	none := func() {
+		f.exec(`UPDATE findings SET assigned_to = NULL WHERE id = $1`, f.finding.String())
+		f.exec(`DELETE FROM finding_group_assignments WHERE finding_id = $1`, f.finding.String())
+		f.exec(`UPDATE remediation_tasks SET assignee_user_id = NULL, assignee_group_id = NULL WHERE id = $1`, task.String())
+		f.exec(`UPDATE groups SET is_active = true WHERE id = $1`, f.team.String())
+		f.exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, f.team.String(), f.lan.String())
+	}
+	person := func(u shared.ID) {
+		f.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, f.finding.String(), u.String())
+		f.exec(`UPDATE remediation_tasks SET assignee_user_id = $2 WHERE id = $1`, task.String(), u.String())
+	}
+	team := func() {
+		f.exec(`INSERT INTO finding_group_assignments (tenant_id, finding_id, group_id) VALUES ($1, $2, $3)`, f.org.String(), f.finding.String(), f.team.String())
+		f.exec(`UPDATE remediation_tasks SET assignee_group_id = $2 WHERE id = $1`, task.String(), f.team.String())
+	}
+	for _, c := range []struct {
+		name   string
+		set    func()
+		theirs bool
+	}{
+		{"theirs", func() { person(f.lan) }, true},
+		{"given to someone else", func() { person(f.minh) }, false},
+		{"taken off everybody", func() {}, false},
+		{"their team's", team, true},
+		{"their team's, and they left the team", func() {
+			team()
+			f.exec(`DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, f.team.String(), f.lan.String())
+		}, false},
+		{"their team's, and it was turned off", func() {
+			team()
+			f.exec(`UPDATE groups SET is_active = false WHERE id = $1`, f.team.String())
+		}, false},
+	} {
+		none()
+		c.set()
+		for _, k := range workmail.Kinds {
+			for _, it := range []struct {
+				kind participation.ItemKind
+				id   shared.ID
+			}{{participation.ItemFinding, f.finding}, {participation.ItemTask, task}} {
+				e := workmail.Entry{ID: shared.NewID(), Kind: k, Item: it.kind, ItemID: it.id}
+				f.exec(`INSERT INTO work_email_queue (id, tenant_id, user_id, kind, item_kind, item_id, notification_type) VALUES ($1, $2, $3, $4, $5, $6, 'x')`,
+					e.ID.String(), f.org.String(), f.lan.String(), string(k), string(it.kind), it.id.String())
+				out, err := f.repo.LeaveOut(ctx, p, []workmail.Entry{e})
+				if err != nil {
+					t.Fatal(err)
+				}
+				onThem := k == workmail.KindAssigned || k == workmail.KindDueSoon || k == workmail.KindOverdue
+				if want := onThem && !c.theirs; out[e.ID] != want {
+					t.Errorf("%s, %s %s: left out %v, want %v", c.name, k, it.kind, out[e.ID], want)
+				}
+				f.exec(`DELETE FROM work_email_queue WHERE id = $1`, e.ID.String())
+			}
+		}
+	}
+}
+
+// everyoneOpens and oneServer let a run through the real queue.
+type everyoneOpens struct{}
+
+func (everyoneOpens) CanOpen(context.Context, shared.ID, participation.Item, shared.ID) (bool, error) {
+	return true, nil
+}
+
+type oneServer struct {
+	has  shared.ID
+	sent []workmail.Mail
+}
+
+func (m *oneServer) Ready(_ context.Context, id shared.ID) bool { return id == m.has }
+func (m *oneServer) SendWorkMail(_ context.Context, x workmail.Mail) error {
+	m.sent = append(m.sent, x)
+	return nil
+}
+
+// 200 people of an organization without a mail server wait longest: the one
+// person of another organization still gets the e-mail in the same run. What
+// waited more than 3 days is gone after it, whatever organization it is of.
+func TestWorkMail_NoServerDoesNotHoldUpOthers_DB(t *testing.T) {
+	f := newWMFixture(t)
+	ctx := context.Background()
+	f.exec(`INSERT INTO users (id, email, name) SELECT gen_random_uuid(), 'wm-' || g || '-' || $1::text || '@example.com', 'n' FROM generate_series(1, 200) g`, f.other.String())
+	f.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) SELECT id, $1::uuid, 'viewer' FROM users WHERE email LIKE 'wm-%-' || $1::text || '@example.com'`, f.other.String())
+	f.exec(`INSERT INTO work_email_queue (tenant_id, user_id, kind, item_kind, item_id, notification_type, created_at)
+		SELECT tenant_id, user_id, 'assigned', 'finding', gen_random_uuid(), 'finding_assigned', now() - interval '2 days' FROM tenant_members WHERE tenant_id = $1`, f.other.String())
+	f.exec(`INSERT INTO work_email_queue (tenant_id, user_id, kind, item_kind, item_id, notification_type, created_at)
+		SELECT tenant_id, user_id, 'assigned', 'finding', gen_random_uuid(), 'finding_assigned', now() - interval '73 hours' FROM tenant_members WHERE tenant_id = $1`, f.other.String())
+	t.Cleanup(func() {
+		_, _ = f.repo.db.ExecContext(ctx, `DELETE FROM users WHERE email LIKE 'wm-%-' || $1::text || '@example.com'`, f.other.String())
+	})
+	f.exec(`UPDATE work_email_settings SET enabled_at = now() - interval '5 days' WHERE tenant_id = $1`, f.org.String())
+	f.exec(`UPDATE findings SET assigned_to = $2 WHERE id = $1`, f.finding.String(), f.lan.String())
+	f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding)
+	f.exec(`UPDATE work_email_queue SET created_at = now() - interval '10 minutes' WHERE tenant_id = $1`, f.org.String())
+
+	m := &oneServer{has: f.org}
+	n, err := workmail.NewService(f.repo, everyoneOpens{}, m, nil).Run(ctx, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || len(m.sent) != 1 || m.sent[0].To != f.lan.String()+"@example.com" {
+		t.Fatalf("sent %d: %+v, want the one to Lan", n, m.sent)
+	}
+	var waiting, old int
+	if err := f.repo.db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE created_at < now() - interval '72 hours') FROM work_email_queue
+		WHERE tenant_id = $1 AND done_at IS NULL`, f.other.String()).Scan(&waiting, &old); err != nil {
+		t.Fatal(err)
+	}
+	if waiting != 200 || old != 0 {
+		t.Errorf("%d still wait, %d of them for more than 3 days, want the 200 newer ones", waiting, old)
 	}
 }

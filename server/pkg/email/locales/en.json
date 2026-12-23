@@ -121,8 +121,6 @@
   "workUpdate.settings": "Change these emails",
   "workUpdate.assigned.one": "1 item was assigned to you",
   "workUpdate.assigned.many": "{0} items were assigned to you",
-  "workUpdate.mentioned.one": "Someone mentioned you on 1 finding",
-  "workUpdate.mentioned.many": "Someone mentioned you on {0} findings",
   "workUpdate.request_decided.one": "1 request of yours was decided",
   "workUpdate.request_decided.many": "{0} requests of yours were decided",
   "workUpdate.fix_verified.one": "1 fix was verified",
