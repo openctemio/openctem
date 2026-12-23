@@ -100,7 +100,7 @@ export const RoleColors: Record<TenantRole, string> = {
   owner: 'text-purple-600 bg-purple-100',
   admin: 'text-blue-600 bg-blue-100',
   member: 'text-green-600 bg-green-100',
-  fix_lead: 'text-gray-600 bg-gray-100',
-  fixer: 'text-gray-600 bg-gray-100',
+  fix_lead: 'text-muted-foreground bg-muted',
+  fixer: 'text-muted-foreground bg-muted',
   viewer: 'text-gray-600 bg-gray-100',
 }

@@ -199,12 +199,12 @@ export const ROLE_DISPLAY: Record<
   fix_lead: {
     label: 'Fix lead',
     description: 'Fixes, assigns and plans work',
-    color: 'bg-gray-500/20 text-gray-400',
+    color: 'bg-muted text-muted-foreground',
   },
   fixer: {
     label: 'Fixer',
     description: 'Fixes assigned findings',
-    color: 'bg-gray-500/20 text-gray-400',
+    color: 'bg-muted text-muted-foreground',
   },
   viewer: {
     label: 'Viewer',

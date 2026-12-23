@@ -204,14 +204,14 @@ export const RoleTypeConfig: Record<
   fix_lead: {
     label: 'Fix lead',
     description: 'Fixes, assigns and plans work',
-    color: 'text-gray-500',
-    bgColor: 'bg-gray-500/10',
+    color: 'text-muted-foreground',
+    bgColor: 'bg-muted',
   },
   fixer: {
     label: 'Fixer',
     description: 'Fixes assigned findings',
-    color: 'text-gray-500',
-    bgColor: 'bg-gray-500/10',
+    color: 'text-muted-foreground',
+    bgColor: 'bg-muted',
   },
   viewer: {
     label: 'Viewer',
