@@ -1224,6 +1224,12 @@ export interface PlatformAISettings extends SettingChange {
   key_set: boolean
   locked_by_environment: boolean
   providers: string[]
+  /** This provider can be marked as internal (absent on an older server). */
+  may_be_internal?: boolean
+  /** The mark in force; who set it and when. */
+  internal?: SettingChange & { run_by: string }
+  /** How many organizations could then choose to send it real data. */
+  organizations?: number
   version: number
 }
 

@@ -216,6 +216,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/platform-users/{user_id}/verification-emails` | `platform.users.support` |
 | `GET /api/v1/admin/settings/ai/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/ai/` | `platform.settings.ai.write` |
+| `DELETE /api/v1/admin/settings/ai/internal` | `platform.settings.ai.write` |
+| `PUT /api/v1/admin/settings/ai/internal` | `platform.settings.ai.write` |
 | `PUT /api/v1/admin/settings/ai/org-policy` | `platform.settings.ai.write` |
 | `POST /api/v1/admin/settings/ai/test` | `platform.settings.ai.write` |
 | `GET /api/v1/admin/settings/alerts/` | `platform.settings.read` |

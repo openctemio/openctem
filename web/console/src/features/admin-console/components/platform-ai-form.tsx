@@ -32,6 +32,7 @@ import {
   handleSaveConflict,
   secretPatch,
 } from './console-setting-parts'
+import { PlatformAIInternal } from './platform-ai-internal'
 
 /** Provider names are product names; the catalog keeps them as they are. */
 const PROVIDER_LABEL: Record<string, [key: string, fallback: string]> = {
@@ -351,6 +352,14 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           saveDisabled={incomplete}
           onSave={() => setConfirmOpen(true)}
           onDiscard={reset}
+        />
+      )}
+      {!locked && (
+        <PlatformAIInternal
+          settings={settings}
+          canEdit={canEdit}
+          dirty={dirty}
+          onSaved={onSaved}
         />
       )}
       <SettingsSection

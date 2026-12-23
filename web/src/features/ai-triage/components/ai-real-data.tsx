@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatDate } from '@/lib/app-locale'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toDisplayText } from '@/lib/untrusted-text'
 
@@ -24,7 +25,9 @@ import {
  * ai-masking-per-connection.md): first names, addresses and code, then, as a
  * second choice, secret values. Turning one on names the address, needs the
  * person's word that the model is under their control, and a recent sign-in
- * (the shared API client asks); turning it off is one click. Renders nothing
+ * (the shared API client asks); turning it off is one click. The same for the
+ * platform's model while its administrator has marked it as internal (API docs:
+ * specs/ai-internal-platform-model.md): then who runs it is named. Renders nothing
  * for a connection that can never have real data.
  */
 export function AIRealData({
@@ -41,8 +44,21 @@ export function AIRealData({
   const [control, setControl] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  if (!connection?.may_have_real_data) return null
-  const address = toDisplayText(connection.base_url ?? '', 512)
+  const ended = connection?.ended_at && (
+    <p className="text-sm text-muted-foreground">
+      {t(
+        'settings.ai.masking.real.ended',
+        "Real data is off: the platform's model changed on {date}.",
+        { date: formatDate(connection.ended_at) }
+      )}
+    </p>
+  )
+  if (!connection?.may_have_real_data) return ended || null
+  const platform = connection.id === 'platform'
+  const name = toDisplayText(connection.run_by ?? '', 120)
+  const address = platform
+    ? t('settings.ai.masking.real.platformModel', "the platform's model, run by {name}", { name })
+    : toDisplayText(connection.base_url ?? '', 512)
 
   const run = async (action: () => Promise<AIMaskingPolicy>, done: string) => {
     setSaving(true)
@@ -98,8 +114,11 @@ export function AIRealData({
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">
-        {t('settings.ai.masking.real.title', 'Your own AI model')}
+        {platform
+          ? t('settings.ai.masking.real.platformTitle', "The platform's AI model")
+          : t('settings.ai.masking.real.title', 'Your own AI model')}
       </p>
+      {ended}
       <div className="divide-y rounded-md border">
         {row(
           'data',
@@ -124,10 +143,15 @@ export function AIRealData({
       </div>
       {connection.real_data && (
         <p className="text-sm text-muted-foreground">
-          {t(
-            'settings.ai.masking.real.overrides',
-            'Real data is on for your own model. The switches below do not apply to it.'
-          )}
+          {platform
+            ? t(
+                'settings.ai.masking.real.platformOverrides',
+                "Real data is on for the platform's model. The switches below do not apply to it."
+              )
+            : t(
+                'settings.ai.masking.real.overrides',
+                'Real data is on for your own model. The switches below do not apply to it.'
+              )}
         </p>
       )}
       <ConfirmDialog
@@ -163,10 +187,16 @@ export function AIRealData({
             onCheckedChange={(v) => setControl(v === true)}
           />
           <Label htmlFor="ai-real-control" className="leading-snug font-normal">
-            {t(
-              'settings.ai.masking.real.control',
-              'This model runs under our control and passes nothing on'
-            )}
+            {platform
+              ? t(
+                  'settings.ai.masking.real.platformControl',
+                  'We agree that {name} gets our data. It says that this model runs inside its network and passes nothing on',
+                  { name }
+                )
+              : t(
+                  'settings.ai.masking.real.control',
+                  'This model runs under our control and passes nothing on'
+                )}
           </Label>
         </div>
       </ConfirmDialog>

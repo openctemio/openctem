@@ -28,7 +28,8 @@ model is internal, and each organization can then decide to send it real data.
 - **R4.** The mark belongs to one address. Saving another provider or address,
   or removing the mark, ends it and every organization's choice with it, at once.
   Marking again, also the same address, starts with every organization masked.
-  A new model name or key, or turning platform AI off and on, does not end it.
+  Naming somebody else who runs it is marking again. A new model name or key, or
+  turning platform AI off and on, does not end it.
 - **R5.** A request with real data reaches only the address whose mark was checked
   for that request. When the address or the mark changed in between, the request
   is not sent. The assistant and Explain check again before every call to
@@ -116,8 +117,10 @@ marked with the confirmation of R2.
 
 | Requirement | Test |
 |---|---|
-| R1, R2, R4, R8 | `internal/app/platformai`, and the console route with a database |
-| R3, R4, R6 | `internal/infra/http/routes`: two organizations, real tables |
-| R5, R7 | `internal/app/aitriage`, `internal/app/aianalysis`: address changed between the check and the call |
-| R5, scenario 14 | the assistant and Explain, each with its own test |
-| R8 | the setting after a mark ended, two organizations |
+| R1, R2 | `internal/app/platformai`: `TestMarkInternal_Refusals`; `TestAIInternalModel_ConsoleRoutes_DB` |
+| R3, R4, R6, R8 | `internal/infra/http/routes`: `TestAIInternalModel_OrganizationsChoose_DB` (two organizations) |
+| R4 | `TestMarkInternal_EndsWithTheAddress`, `TestMarkInternal_OffOnRemoveAndAudit`, `TestAIMaskingPolicy_InternalPlatformModel` |
+| R5 | `TestInternalPlatform_OnlyForTheMarkInForce`; `internal/infra/llm`: `TestInternalModel_CheckedBeforeEveryCall`, `TestFactory_InternalModelChangedWhileARequestRuns` |
+| R5, scenario 14 | the assistant and Explain, each with its own test, whichever lands second |
+| R7 | `internal/app/tenantai`: `TestWithInternalModel_UnreadableMeansMasked` |
+| R8 | `TestMarkInternal_OffOnRemoveAndAudit` |

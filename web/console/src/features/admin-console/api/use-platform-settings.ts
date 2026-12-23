@@ -230,6 +230,21 @@ export function savePlatformAI(input: {
   return adminFetch<PlatformAISettings>(AI, { method: 'PUT', body: input })
 }
 
+/** Super admin, fresh step-up and a reason: organizations may then choose to send it real data. */
+export function markPlatformAIInternal(input: {
+  run_by: string
+  passes_nothing_on: boolean
+  reason: string
+  version: number
+}) {
+  return adminFetch<PlatformAISettings>(`${AI}/internal`, { method: 'PUT', body: input })
+}
+
+/** Ends the mark and every organization's choice. */
+export function unmarkPlatformAIInternal(input: { reason: string; version: number }) {
+  return adminFetch<PlatformAISettings>(`${AI}/internal`, { method: 'DELETE', body: input })
+}
+
 export function saveOrgAIPolicy(input: {
   allow_org_provider: boolean
   reason: string
