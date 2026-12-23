@@ -46,7 +46,7 @@ func (r *FindingRepository) HoldGapFindings(ctx context.Context, tenantID, comma
 		}
 		report = reportID
 	}
-	rows, err := r.db.QueryContext(ctx, holdGapFindingsSQL,
+	rows, err := r.db.WriteRows(ctx, holdGapFindingsSQL,
 		tenantID.String(), commandID.String(), pq.Array(hosts), report, pq.Array(reasons))
 	if err != nil {
 		return nil, fmt.Errorf("hold findings of a throttled run: %w", err)
@@ -102,7 +102,7 @@ func (r *FindingRepository) ReleaseRunFindings(ctx context.Context, tenantID, co
 	if gapHosts == nil {
 		gapHosts = []string{}
 	}
-	rows, err := r.db.QueryContext(ctx, releaseRunFindingsSQL,
+	rows, err := r.db.WriteRows(ctx, releaseRunFindingsSQL,
 		tenantID.String(), commandID.String(), pq.Array(gapHosts), pq.Array(reasons))
 	if err != nil {
 		return nil, fmt.Errorf("release held findings of a run: %w", err)

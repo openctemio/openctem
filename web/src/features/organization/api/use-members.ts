@@ -11,6 +11,7 @@ import { tenantEndpoints } from '@/lib/api/endpoints'
 import { fetcher, fetcherWithOptions } from '@/lib/api/client'
 import { usePermissions, Permission } from '@/lib/permissions'
 import type {
+  MemberRole,
   MemberListResponse,
   MemberStats,
   InvitationListResponse,
@@ -50,7 +51,7 @@ export interface UseMembersOptions {
    */
   status?: MemberStatusFilter | 'current'
   /** Effective system role filter (server-side) */
-  role?: 'owner' | 'admin' | 'member' | 'viewer'
+  role?: MemberRole
   /** Internal or external members only (server-side, api RFC-058) */
   kind?: MemberKind
   /** Only these members (server-side, at most 100); the names of known ids, not a picker. */

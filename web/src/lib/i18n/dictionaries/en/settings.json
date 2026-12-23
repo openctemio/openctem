@@ -687,6 +687,7 @@
   "settings.domains.notEffective": "Not in effect",
   "settings.domains.notEffectiveHint": "The domain is not verified for single sign-on right now (or another organization claims it too), so none of these settings apply.",
   "settings.domains.ownerOnly": "Only an owner can change these settings.",
+  "settings.domains.role.fixer": "Fixer",
   "settings.domains.role.member": "Member",
   "settings.domains.role.viewer": "Viewer",
   "settings.domains.save": "Save",

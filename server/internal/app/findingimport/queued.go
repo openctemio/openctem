@@ -433,6 +433,7 @@ func (s *Service) ProcessImportJob(ctx context.Context, job *ingestjob.Job) ([]b
 	} else if err != nil {
 		return nil, err
 	}
+	ctx = withUploadLabel(ctx, tenantID, env.Caller)
 	actor, coverage, err := s.resolveScope(ctx, tenantID, env.Caller)
 	if errors.Is(err, shared.ErrNotFound) {
 		return nil, ingestjob.Permanent(ImportErrorUploaderGone, err)
