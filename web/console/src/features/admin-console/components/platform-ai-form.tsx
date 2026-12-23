@@ -355,12 +355,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
         />
       )}
       {!locked && (
-        <PlatformAIInternal
-          settings={settings}
-          canEdit={canEdit}
-          dirty={dirty}
-          onSaved={onSaved}
-        />
+        <PlatformAIInternal settings={settings} canEdit={canEdit} dirty={dirty} onSaved={onSaved} />
       )}
       <SettingsSection
         framed

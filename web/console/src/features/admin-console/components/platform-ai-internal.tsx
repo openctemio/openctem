@@ -12,7 +12,11 @@ import { SettingsBlock, SettingsField, SettingsRow, SettingsSection } from '@/fe
 
 import { markPlatformAIInternal, unmarkPlatformAIInternal } from '../api/use-platform-settings'
 import type { PlatformAISettings } from '../types'
-import { ReasonConfirmDialog, SettingChangedLine, handleSaveConflict } from './console-setting-parts'
+import {
+  ReasonConfirmDialog,
+  SettingChangedLine,
+  handleSaveConflict,
+} from './console-setting-parts'
 
 /**
  * Marks the platform's own model server as internal (API docs:
