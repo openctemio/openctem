@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useState, type MouseEvent } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -62,10 +62,11 @@ export function PlatformAIInternal({
       : null
   )
 
-  const askToMark = () => {
+  const askToMark = (e: MouseEvent<HTMLElement>) => {
     if (nameMissing || !confirmed) {
       setPressed(true)
-      focusFirstInvalid(document.getElementById(SECTION_ID))
+      // Not by SECTION_ID: that id is on the section's heading, which holds no field.
+      focusFirstInvalid(e.currentTarget.closest('section'))
       return
     }
     setAsking(true)
