@@ -84,6 +84,13 @@ func TestDescribeConnection(t *testing.T) {
 			f.Status, f.TestedAt, f.LastTicket, f.Reads = "pending", nil, nil, ReadState{}
 		}, StateNeedsAttention, true, []wantLine{{LineLogin, ResultNeutral, "never"}, {LineRights, ResultWaiting, "after_login"}}},
 
+		{"turned on again, the last test failed", func(f *ConnectionFacts) {
+			f.Status, f.TestedAt, f.LastTicket, f.Reads = "pending", ago(time.Minute), nil, ReadState{}
+		}, StateNeedsAttention, true, []wantLine{{LineLogin, ResultNeutral, "never"}, {LineRights, ResultWaiting, "after_login"}}},
+		{"turned on again, not tested, but a ticket was created", func(f *ConnectionFacts) {
+			f.Status, f.TestedAt = "pending", ago(time.Minute)
+		}, StateWorking, false, []wantLine{{LineLogin, ResultGood, "proven"}, {LineRights, ResultNeutral, "old"}}},
+
 		// Changes from Jira.
 		{"changes by webhook", func(f *ConnectionFacts) { f.Reads.WebhookWorks = true },
 			StateWorking, false, []wantLine{{LineFromJira, ResultGood, "webhook"}}},
@@ -143,6 +150,23 @@ func TestDescribeConnection(t *testing.T) {
 				t.Errorf("lines %v, want %v", ids, want)
 			}
 		})
+	}
+}
+
+// The time of a test that failed is when it failed, never a proof.
+func TestDescribeConnection_FailedTestProvesNothing(t *testing.T) {
+	f := goodFacts()
+	f.Status, f.StatusCode, f.TestedAt = "error", "INTEGRATION_AUTH_FAILED", ago(time.Minute)
+	s := DescribeConnection(f, statusNow)
+	if s.LoginProvenAt == nil || !s.LoginProvenAt.Equal(*f.Reads.LastSuccessAt) && !s.LoginProvenAt.Equal(f.LastTicket.CreatedAt) {
+		t.Errorf("proven at %v, want the newest answer Jira gave", s.LoginProvenAt)
+	}
+	f.LastTicket, f.Reads = nil, ReadState{}
+	if s = DescribeConnection(f, statusNow); s.LoginProvenAt != nil {
+		t.Errorf("proven at %v by a failed test", s.LoginProvenAt)
+	}
+	if l := lineOf(t, s, LineLogin); l.At == nil || !l.At.Equal(*f.TestedAt) {
+		t.Errorf("the failed login says %v, want the time of the test", l.At)
 	}
 }
 

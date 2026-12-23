@@ -30,6 +30,10 @@ func TestTicketingStatus_ReaderManagerAndTenant_DB(t *testing.T) {
 		mapping.String(), h.tenantA.String())
 	h.exec(`INSERT INTO ticket_create_holds (tenant_id, integration_id, finding_id, reason) VALUES ($1, $2, $3, 'create_failed')`,
 		h.tenantA.String(), h.intA.String(), h.inScope.String())
+	// The newest ticket belongs to a finding outside the member's data scope.
+	h.exec(`INSERT INTO ticket_links (tenant_id, integration_id, finding_id, external_key, project_key, url, source, created_at)
+		VALUES ($1, $2, $3, 'SEC-77', 'SEC', 'https://jira.example.com/browse/SEC-77', 'platform', now() - interval '1 hour')`,
+		h.tenantA.String(), h.intA.String(), h.outOfScope.String())
 	h.exec(`UPDATE integrations SET name = 'THEIRS' WHERE id = $1`, h.intB.String())
 
 	pg := &postgres.DB{DB: h.db}
@@ -73,6 +77,16 @@ func TestTicketingStatus_ReaderManagerAndTenant_DB(t *testing.T) {
 	if status, body := h.do(http.MethodGet, read, list, ""); status != http.StatusOK || strings.Contains(body, h.intB.String()) || strings.Contains(body, "THEIRS") ||
 		!strings.Contains(body, h.intA.String()) || strings.Contains(body, `"waiting":1`) {
 		t.Errorf("list = %d %s", status, body)
+	}
+	// The last ticket: a reader learns when, and only a manager which one.
+	for _, p := range []string{list, one(h.intA)} {
+		if _, body := h.do(http.MethodGet, read, p, ""); strings.Contains(body, "SEC-77") || strings.Contains(body, "/browse/") ||
+			!strings.Contains(body, `"id":"last_ticket","result":"good","code":"created","at":"`) {
+			t.Errorf("%s names the ticket to a reader, or hides its time: %s", p, body)
+		}
+		if _, body := h.do(http.MethodGet, tcpManage, p, ""); !strings.Contains(body, `"ticket_key":"SEC-77"`) || !strings.Contains(body, "/browse/SEC-77") {
+			t.Errorf("%s does not name the ticket to a manager: %s", p, body)
+		}
 	}
 	for name, id := range map[string]shared.ID{"another organization": h.intB, "unknown": shared.NewID()} {
 		if status, _ := h.do(http.MethodGet, tcpManage, one(id), ""); status != http.StatusNotFound {
