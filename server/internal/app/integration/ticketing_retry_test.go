@@ -16,7 +16,6 @@ import (
 // retryStore is the one connection of the test, due when its time has come.
 type retryStore struct {
 	intg     *integrationdom.Integration
-	now      time.Time
 	lost     bool // another replica claimed it
 	claimed  time.Time
 	recorded int
