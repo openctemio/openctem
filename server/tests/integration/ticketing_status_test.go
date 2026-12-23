@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/internal/testdb/sqlcount"
@@ -85,5 +86,38 @@ func TestTicketingStatus_OneQueryForAllConnections(t *testing.T) {
 	}
 	if got, err := repo.ListFacts(ctx, twenty, &other[0].IntegrationID); err != nil || len(got) != 0 {
 		t.Errorf("another organization's connection answered %+v (%v)", got, err)
+	}
+}
+
+// integrations.status may be NULL. Such a connection is listed next to the
+// others, as one that was not checked, and does not fail the whole list.
+func TestTicketingStatus_ConnectionWithoutStatus(t *testing.T) {
+	dsn := testdb.URL()
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping ticketing status DB test")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := context.Background()
+	tenant := seedStatusConnections(t, db, 2)
+	if _, err := db.ExecContext(ctx, `UPDATE integrations SET status = NULL WHERE tenant_id = $1 AND name = 'jira-b'`, tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := postgres.NewConnectionStatusRepository(&postgres.DB{DB: db}).ListFacts(ctx, tenant, nil)
+	if err != nil {
+		t.Fatalf("one connection without a status fails the list: %v", err)
+	}
+	if len(facts) != 2 {
+		t.Fatalf("%d connections, want both", len(facts))
+	}
+	good, unknown := jira.DescribeConnection(facts[0], time.Now()), jira.DescribeConnection(facts[1], time.Now())
+	if good.Lines[0].Code != "proven" {
+		t.Errorf("the good connection: login %+v, want proven", good.Lines[0])
+	}
+	if unknown.Lines[0].Code != "never" || unknown.State != jira.StateNeedsAttention || unknown.LoginProvenAt != nil || !unknown.CheckDue {
+		t.Errorf("without a status: %s, login %+v, want not checked", unknown.State, unknown.Lines[0])
 	}
 }

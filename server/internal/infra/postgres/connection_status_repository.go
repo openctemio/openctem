@@ -32,7 +32,7 @@ func (r *ConnectionStatusRepository) ListFacts(ctx context.Context, tenantID sha
 		only = sql.NullString{String: id.String(), Valid: true}
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT i.id, i.name, i.status, COALESCE(i.status_code, ''), COALESCE(i.status_message, ''), i.last_sync_at,
+		SELECT i.id, i.name, COALESCE(i.status, 'pending'), COALESCE(i.status_code, ''), COALESCE(i.status_message, ''), i.last_sync_at,
 		       COALESCE(i.config, '{}'::jsonb),
 		       COALESCE(i.metadata -> 'ticketing_health', '{}'::jsonb),
 		       COALESCE(s.finding_follows_ticket, false), COALESCE(s.ticket_follows_finding, false),
