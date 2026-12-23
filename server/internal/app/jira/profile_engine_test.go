@@ -78,6 +78,7 @@ type stubProfiles struct {
 	status   *ProfileStatus
 	gotInt   shared.ID
 	projects []string
+	projErr  error
 	inbound  *ticketmap.StatusMap
 	inErr    error
 
@@ -112,7 +113,7 @@ func (p *stubProfiles) InboundStatusMap(_ context.Context, _, _ shared.ID, kind 
 }
 
 func (p *stubProfiles) ProjectKeys(context.Context, shared.ID, shared.ID) ([]string, error) {
-	return p.projects, nil
+	return p.projects, p.projErr
 }
 
 func (p *stubProfiles) FindingStatusTarget(_ context.Context, _, integrationID shared.ID, _, issueTypeID string, _ shared.ID) (*ProfileStatus, error) {
