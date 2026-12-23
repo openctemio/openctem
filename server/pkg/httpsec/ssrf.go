@@ -607,12 +607,16 @@ func newSafeHTTPClient(timeout time.Duration, d guardedDialer, opts ...ClientOpt
 	return wrapClient(timeout, newGuardedTransport(d), d, opts)
 }
 
+// headerWait is how long a client waits for the response headers (a variable for
+// tests).
+var headerWait = 15 * time.Second
+
 // newGuardedTransport is the direct, guarded transport of a client.
 func newGuardedTransport(d guardedDialer) *http.Transport {
 	tr := &http.Transport{
 		DialContext:           d.dialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 15 * time.Second,
+		ResponseHeaderTimeout: headerWait,
 		IdleConnTimeout:       30 * time.Second,
 	}
 	registerGuardedTransport(tr)
