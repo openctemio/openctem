@@ -294,7 +294,7 @@
   "components.usages.versionFilter": "Phiên bản {version}",
   "components.verificationCode.label": "Mã từ ứng dụng xác thực",
   "components.verificationCode.lengthHint": "Nhập mã gồm {length} chữ số.",
-  "components.verificationCode.recoveryHint": "Một trong các mã dự phòng bạn đã lưu. Mỗi mã chỉ dùng được một lần.",
+  "components.verificationCode.recoveryHint": "Mỗi mã chỉ dùng được một lần.",
   "components.verificationCode.recoveryLabel": "Mã dự phòng",
   "components.version.unknown": "không rõ",
   "components.versions.empty": "Chưa có phiên bản nào đang dùng",

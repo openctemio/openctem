@@ -294,7 +294,7 @@
   "components.usages.versionFilter": "Version {version}",
   "components.verificationCode.label": "Code from your authenticator app",
   "components.verificationCode.lengthHint": "Enter the {length}-digit code.",
-  "components.verificationCode.recoveryHint": "One of the backup codes you saved. Each code works once.",
+  "components.verificationCode.recoveryHint": "Each code works once.",
   "components.verificationCode.recoveryLabel": "Backup code",
   "components.version.unknown": "unknown",
   "components.versions.empty": "No versions in use",

@@ -13,9 +13,9 @@
     "auditline": 15,
     "clauses": 2,
     "failedTo": 6,
-    "length": 154,
+    "length": 152,
     "restates": 18,
-    "sentences": 154,
+    "sentences": 151,
     "threedots": 4,
     "verifyline": 2,
     "viLength": 1
@@ -90,7 +90,7 @@
     "length": 9,
     "please": 2,
     "restates": 3,
-    "sentences": 14,
+    "sentences": 13,
     "threedots": 4,
     "viLength": 1
   },
@@ -117,8 +117,7 @@
     "auditline": 1,
     "clauses": 1,
     "length": 14,
-    "restates": 1,
-    "sentences": 8,
+    "sentences": 7,
     "viLength": 1
   },
   "confirm": {

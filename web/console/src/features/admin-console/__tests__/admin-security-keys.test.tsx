@@ -253,7 +253,7 @@ describe('enrollment gate', () => {
       </AdminConsoleShell>
     )
     expect(await screen.findByText('Register your security keys to continue')).toBeInTheDocument()
-    expect(screen.getByText(/ops@example.com needs at least two keys/)).toBeInTheDocument()
+    expect(screen.getByText(/ops@example.com needs at least two security keys/)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Add security key' })).toBeInTheDocument()
     expect(screen.queryByText('console page')).not.toBeInTheDocument()
   })

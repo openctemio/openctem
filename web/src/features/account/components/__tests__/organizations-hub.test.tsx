@@ -261,7 +261,11 @@ describe('OrganizationsHub', () => {
   })
 
   it('says "try again in a minute" when the load was rate limited, not that the server failed', async () => {
-    mocks.options.mockResolvedValue({ success: false, error: 'slow down', code: 'RATE_LIMIT_EXCEEDED' })
+    mocks.options.mockResolvedValue({
+      success: false,
+      error: 'slow down',
+      code: 'RATE_LIMIT_EXCEEDED',
+    })
     render(<OrganizationsHub needsSession={false} />)
     expect(await screen.findByText('Too many requests. Try again in a minute.')).toBeInTheDocument()
   })
@@ -435,7 +439,9 @@ describe('OrganizationsHub redesign (R8)', () => {
   })
 
   it('shows the access end date of an external membership', async () => {
-    mocks.tenants.mockReturnValue([{ ...MEMBERSHIP, kind: 'external', access_expires_at: '2026-12-31T00:00:00Z' }])
+    mocks.tenants.mockReturnValue([
+      { ...MEMBERSHIP, kind: 'external', access_expires_at: '2026-12-31T00:00:00Z' },
+    ])
     await renderHub(options())
     expect(screen.getByTestId('account-memberships')).toHaveTextContent(/Dec 31, 2026/)
   })
@@ -445,7 +451,9 @@ describe('OrganizationsHub redesign (R8)', () => {
     post.mockResolvedValue(undefined)
     await renderHub(options())
     await userEvent.click(screen.getByRole('button', { name: 'Leave Example Org' }))
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' })
+    )
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/me/memberships/t-1/leave'))
   })
 
@@ -466,7 +474,9 @@ describe('OrganizationsHub redesign (R8)', () => {
     )
     await renderHub(options())
     await userEvent.click(screen.getByRole('button', { name: 'Leave Example Org' }))
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' }))
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' })
+    )
     // The words come from the code, with what to do.
     expect(await screen.findByText(/Make somebody else an owner first/)).toBeInTheDocument()
     expect(screen.getByTestId('account-memberships')).toHaveTextContent('Example Org')

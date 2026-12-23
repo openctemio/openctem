@@ -56,10 +56,7 @@ type Translate = ReturnType<typeof useTranslation>['t']
 function errorMessage(error: unknown, t: Translate): string {
   const status = (error as { statusCode?: unknown } | undefined)?.statusCode
   if (status === 429) {
-    return t(
-      'common.rateLimited',
-      'Too many requests. Try again in a minute.'
-    )
+    return t('common.rateLimited', 'Too many requests. Try again in a minute.')
   }
   if (error instanceof TypeError && /fetch|network/i.test(error.message)) {
     return t(

@@ -397,10 +397,7 @@ export function StepUpDialog({
                     }}
                     hint={
                       mode === 'recovery'
-                        ? t(
-                            'components.verificationCode.recoveryHint',
-                            'One of the backup codes you saved. Each code works once.'
-                          )
+                        ? t('components.verificationCode.recoveryHint', 'Each code works once.')
                         : undefined
                     }
                     error={shownError}

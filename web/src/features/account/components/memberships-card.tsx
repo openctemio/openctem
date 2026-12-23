@@ -184,9 +184,7 @@ export function MembershipsCard({
                     {/* "Open now" already says so: no button for the open one. */}
                     {m.id !== currentId && (
                       <Button variant="outline" onClick={() => open(m)} disabled={busyId !== null}>
-                        {busyId === m.id && (
-                          <Loader2 className="size-4 animate-spin" aria-hidden />
-                        )}
+                        {busyId === m.id && <Loader2 className="size-4 animate-spin" aria-hidden />}
                         {t('account.orgs.open', 'Open')}
                       </Button>
                     )}
@@ -221,7 +219,7 @@ export function MembershipsCard({
         title={t('account.orgs.leaveTitle', 'Leave {name}?', { name: toLeave?.name ?? '' })}
         desc={t(
           'account.orgs.leaveDesc',
-          'Your access ends now and your API keys for it are revoked. Your history there stays.'
+          'Your access ends now and your API keys for it are revoked.'
         )}
         confirmText={t('account.orgs.leave', 'Leave')}
         cancelBtnText={leaveError ? t('common.close', 'Close') : t('common.cancel', 'Cancel')}

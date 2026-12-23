@@ -218,7 +218,7 @@ function VerifyStep({
         // The page above already names the step: only the hint here.
         <p className="text-body text-muted-foreground">
           {useRecovery
-            ? t('auth.mfa.recoveryHint', 'Enter one of your backup codes. Each code works once.')
+            ? t('auth.mfa.recoveryHint', 'Enter one of your backup codes; each works once.')
             : t('auth.mfa.codeHint', 'Enter the 6-digit code from your authenticator app.')}
         </p>
       ) : (
@@ -227,7 +227,7 @@ function VerifyStep({
           title={t('auth.mfa.title', 'Two-factor authentication')}
           description={
             useRecovery
-              ? t('auth.mfa.recoveryHint', 'Enter one of your backup codes. Each code works once.')
+              ? t('auth.mfa.recoveryHint', 'Enter one of your backup codes; each works once.')
               : t('auth.mfa.codeHint', 'Enter the 6-digit code from your authenticator app.')
           }
         />
