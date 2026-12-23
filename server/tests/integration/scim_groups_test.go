@@ -279,8 +279,8 @@ func TestSCIMGroups_AdminMappingOwnerOnly_RealDB(t *testing.T) {
 
 	tenantID := createTestTenant(t, sqlDB, "scimowner")
 	t.Cleanup(func() {
-		_, _ = sqlDB.Exec(`DELETE FROM audit_log_chain WHERE tenant_id = $1`, tenantID.String())
-		_, _ = sqlDB.Exec(`DELETE FROM audit_logs WHERE tenant_id = $1`, tenantID.String())
+		_, _ = sqlDB.ExecContext(context.Background(), `DELETE FROM audit_log_chain WHERE tenant_id = $1`, tenantID.String())
+		_, _ = sqlDB.ExecContext(context.Background(), `DELETE FROM audit_logs WHERE tenant_id = $1`, tenantID.String())
 		cleanupTestData(sqlDB, tenantID)
 	})
 
@@ -433,8 +433,8 @@ func TestSCIMGroups_LeavingGroupAuditNamesGroup_RealDB(t *testing.T) {
 
 	tenantID := createTestTenant(t, sqlDB, "scimleft")
 	t.Cleanup(func() {
-		_, _ = sqlDB.Exec(`DELETE FROM audit_log_chain WHERE tenant_id = $1`, tenantID.String())
-		_, _ = sqlDB.Exec(`DELETE FROM audit_logs WHERE tenant_id = $1`, tenantID.String())
+		_, _ = sqlDB.ExecContext(context.Background(), `DELETE FROM audit_log_chain WHERE tenant_id = $1`, tenantID.String())
+		_, _ = sqlDB.ExecContext(context.Background(), `DELETE FROM audit_logs WHERE tenant_id = $1`, tenantID.String())
 		cleanupTestData(sqlDB, tenantID)
 	})
 
