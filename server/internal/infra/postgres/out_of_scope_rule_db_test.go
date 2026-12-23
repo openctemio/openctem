@@ -265,11 +265,12 @@ func TestOutOfScopeRule_AReasonThatHidesWins_DB(t *testing.T) {
 	repo := NewScopeEffectsRepository(&DB{DB: db})
 	x := scopeFlagFixture{t, db}
 	tenant := seedTestTenant(ctx, t, db)
-	want := func(when, reason, asset, finding, kind string, hidden bool) {
+	want := func(when, reason, asset, finding, exposure, kind string, hidden bool) {
 		t.Helper()
 		x.sync(repo, tenant)
-		if x.kind(asset) != kind || x.hidden("findings", finding) != hidden {
-			t.Errorf("%s, %s: kind %q, hidden %v; want %q, %v", reason, when, x.kind(asset), x.hidden("findings", finding), kind, hidden)
+		f, e := x.hidden("findings", finding), x.hidden("exposure_events", exposure)
+		if x.kind(asset) != kind || f != hidden || e != hidden {
+			t.Errorf("%s, %s: kind %q, finding hidden %v, exposure hidden %v; want %q, %v", reason, when, x.kind(asset), f, e, kind, hidden)
 		}
 	}
 	for _, reason := range []string{"not_ours", "retired", "archived", "decision"} {
@@ -280,7 +281,7 @@ func TestOutOfScopeRule_AReasonThatHidesWins_DB(t *testing.T) {
 		zone := strings.ReplaceAll(reason, "_", "-") + ".example.com"
 		name := "a." + zone
 		asset := x.asset(tenant, name, "subdomain", "active")
-		finding := x.finding(tenant, asset, "high")
+		finding, exposure := x.finding(tenant, asset, "high"), x.exposure(tenant, asset)
 		// Sets or takes away the reason that hides.
 		var exclusion string
 		hiding := func(on bool) {
@@ -301,15 +302,15 @@ func TestOutOfScopeRule_AReasonThatHidesWins_DB(t *testing.T) {
 			}
 		}
 		doNotScan := x.exclusion(tenant, "domain", "*."+zone, "do_not_scan")
-		want("do not scan alone", reason, asset, finding, "do_not_scan", false)
+		want("do not scan alone", reason, asset, finding, exposure, "do_not_scan", false)
 		hiding(true)
-		want("both", reason, asset, finding, kind, true)
+		want("both", reason, asset, finding, exposure, kind, true)
 		hiding(false)
-		want("the hiding reason gone", reason, asset, finding, "do_not_scan", false)
+		want("the hiding reason gone", reason, asset, finding, exposure, "do_not_scan", false)
 		hiding(true)
 		mustExec(t, db, `DELETE FROM scope_exclusions WHERE id = $1`, doNotScan)
-		want("do not scan gone", reason, asset, finding, kind, true)
+		want("do not scan gone", reason, asset, finding, exposure, kind, true)
 		x.exclusion(tenant, "domain", "*."+zone, "do_not_scan")
-		want("do not scan added last", reason, asset, finding, kind, true)
+		want("do not scan added last", reason, asset, finding, exposure, kind, true)
 	}
 }
