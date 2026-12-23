@@ -1,6 +1,6 @@
 # Ticket create policy
 
-Which findings become tracker issues automatically, per Jira integration. The
+Which findings become tracker issues automatically, per Jira integration or GitHub connection. The
 policy decides **whether** an automatic create happens; the organization's
 [ticket routes](ticket-routing.md) (or, before they are saved, the
 integration's routing rules) decide **where**, mapping profiles decide **what** the issue contains, and the outbound
@@ -74,7 +74,7 @@ agree.
 | Status change (a finding's `waiting_status` holds, right after the move) | yes | yes |
 | A person's **Create ticket** (`POST /findings/{id}/create-ticket`) | below → `409 TICKET_BELOW_THRESHOLD` unless `confirm_below_threshold: true`; a confirmed create is audited (`ticket.created_below_threshold`). `create_from_status` does not apply: a person may create the issue at any status | no |
 | Pentest campaign tickets, remediation task issues, campaign epics | no (deliberate actions on curated content) | no |
-| GitHub issues | not yet | not yet |
+| Workflow `create_ticket` action (GitHub) | yes, the policy of the GitHub connection the issue is filed through (`PolicyGate.AutoCreateGitHub`): below, or not yet at `create_from_status` (`waiting_status`) → the step succeeds with `held: true` and the run view shows it as Held with the reason; the hold is **not stored** (the release job files Jira issues only, and the repository lives in the workflow step), so the next run of the workflow decides again (a workflow on `finding_status_changed` files the issue when the finding reaches that status) | yes |
 
 A successful create removes the finding's hold on that integration.
 
@@ -151,7 +151,7 @@ self-corrects.
 
 | Route | Gate | Notes |
 |---|---|---|
-| `GET /api/v1/integrations/{id}/ticket-create-policy` | `integrations:manage` | policy (or defaults, `stored: false`), held counts by reason, created today |
+| `GET /api/v1/integrations/{id}/ticket-create-policy` (a Jira integration or a GitHub connection; any other answers 404) | `integrations:manage` | policy (or defaults, `stored: false`), held counts by reason, created today |
 | `PUT /api/v1/integrations/{id}/ticket-create-policy` | `integrations:manage` | validated (`create_from_status` outside `new`, `confirmed`, `in_progress` is 400; empty means `new`); audited `ticket_create_policy.updated` with before and after, all five fields |
 | `POST /api/v1/integrations/{id}/ticket-create-policy/preview` | `integrations:manage` | counts only: findings first seen in the last 30 days that pass, holds it would release; with a `create_from_status` after `new`, only findings at or past that status now count |
 | `GET /api/v1/findings/{id}/ticket-holds` | `findings:read` + the finding data-scope route guard | the finding's holds |

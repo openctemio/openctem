@@ -2,12 +2,14 @@ package jira
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/ticketing"
+	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketpolicy"
@@ -370,6 +372,125 @@ func TestAutoCreateAndReleaseDoNotDoubleFile(t *testing.T) {
 	wg.Wait()
 	if got := atomic.LoadInt32(&client.creates); got != 1 {
 		t.Fatalf("tracker creates = %d, want exactly 1", got)
+	}
+}
+
+// githubCreator stands in for the GitHub issue service.
+type githubCreator struct {
+	intg  shared.ID
+	calls int
+}
+
+func (g *githubCreator) IntegrationID(context.Context, shared.ID) (shared.ID, error) {
+	return g.intg, nil
+}
+func (g *githubCreator) CreateTicketFromFinding(_ context.Context, in ticketing.GitHubTicketInput) (*ticketing.TicketInfo, error) {
+	g.calls++
+	if in.Route != ticketing.RouteAutomation {
+		return nil, errors.New("not the automation route")
+	}
+	return &ticketing.TicketInfo{FindingID: in.FindingID, TicketKey: "#1", TicketURL: "https://github.example/o/r/issues/1"}, nil
+}
+
+func githubInput(f *vulnerability.Finding) ticketing.GitHubTicketInput {
+	return ticketing.GitHubTicketInput{TenantID: f.TenantID().String(), FindingID: f.ID().String(), Owner: "o", Repo: "r"}
+}
+
+// The GitHub workflow path obeys the same policy and cap as Jira; its holds
+// are answered, not stored (the release job files Jira issues only).
+func TestAutoCreateGitHub(t *testing.T) {
+	g, _, repo, f := policyFixture(t, vulnerability.SeverityInfo, nil)
+	gh := &githubCreator{intg: shared.NewID()}
+	info, held, err := g.AutoCreateGitHub(context.Background(), gh, githubInput(f))
+	if err != nil || info != nil || held == nil || held.Reason != ticketpolicy.ReasonBelowThreshold || held.IntegrationID != gh.intg {
+		t.Fatalf("below: info=%v held=%+v err=%v", info, held, err)
+	}
+	if gh.calls != 0 || len(repo.holds) != 0 || repo.reserved != 0 {
+		t.Fatalf("below: calls %d holds %d reserved %d", gh.calls, len(repo.holds), repo.reserved)
+	}
+
+	p := ticketpolicy.Default()
+	p.DailyCap = 1
+	g, _, repo, f = policyFixture(t, vulnerability.SeverityHigh, &p)
+	info, held, err = g.AutoCreateGitHub(context.Background(), gh, githubInput(f))
+	if err != nil || held != nil || info == nil || gh.calls != 1 || repo.reserved != 1 {
+		t.Fatalf("pass: info=%v held=%+v err=%v calls %d", info, held, err, gh.calls)
+	}
+	_, held, err = g.AutoCreateGitHub(context.Background(), gh, githubInput(f))
+	if err != nil || held == nil || held.Reason != ticketpolicy.ReasonDailyCap || gh.calls != 1 {
+		t.Fatalf("cap: held=%+v err=%v calls %d", held, err, gh.calls)
+	}
+}
+
+// The GitHub workflow path follows the threshold and the create-from status
+// together: a finding held for verification, then waiting for its status,
+// gets its issue on the first run after both clear, inside the daily cap.
+// Nothing is sent and no slot is reserved while it waits; a finding below the
+// thresholds stays below_threshold whatever its status.
+func TestAutoCreateGitHub_FollowsCreateFromStatus(t *testing.T) {
+	g, _, repo, f := policyFixture(t, vulnerability.SeverityHigh, triagedPolicy(1))
+	gh := &githubCreator{intg: shared.NewID()}
+	ctx := context.Background()
+	run := func(step, reason, detail string) {
+		t.Helper()
+		info, held, err := g.AutoCreateGitHub(ctx, gh, githubInput(f))
+		if err != nil || info != nil || held == nil || held.Reason != reason || held.Detail != detail {
+			t.Fatalf("%s: info=%v held=%+v err=%v, want %s/%s", step, info, held, err, reason, detail)
+		}
+		if gh.calls != 0 || repo.reserved != 0 || len(repo.holds) != 0 {
+			t.Fatalf("%s: calls %d reserved %d stored holds %d, want none", step, gh.calls, repo.reserved, len(repo.holds))
+		}
+	}
+
+	f.Hold(vulnerability.HoldReasons[0])
+	run("held for verification", ticketpolicy.ReasonBelowThreshold, ticketpolicy.VerdictHeld)
+
+	f.RestoreVerification(vulnerability.VerificationVerified, nil)
+	run("verified, still new", ticketpolicy.ReasonWaitingStatus, "confirmed")
+
+	if err := f.TransitionStatus(vulnerability.FindingStatusConfirmed, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	info, held, err := g.AutoCreateGitHub(ctx, gh, githubInput(f))
+	if err != nil || held != nil || info == nil || gh.calls != 1 || repo.reserved != 1 {
+		t.Fatalf("confirmed: info=%v held=%+v err=%v calls %d reserved %d", info, held, err, gh.calls, repo.reserved)
+	}
+	if _, held, err = g.AutoCreateGitHub(ctx, gh, githubInput(f)); err != nil || held == nil || held.Reason != ticketpolicy.ReasonDailyCap || gh.calls != 1 {
+		t.Fatalf("over the cap: held=%+v err=%v calls %d", held, err, gh.calls)
+	}
+
+	g, _, repo, f = policyFixture(t, vulnerability.SeverityLow, triagedPolicy(1))
+	gh = &githubCreator{intg: shared.NewID()}
+	run("low at new", ticketpolicy.ReasonBelowThreshold, ticketpolicy.ReasonBelowThreshold)
+	if err := f.TransitionStatus(vulnerability.FindingStatusConfirmed, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	run("low at confirmed", ticketpolicy.ReasonBelowThreshold, ticketpolicy.ReasonBelowThreshold)
+}
+
+// The policy can be read and saved for a Jira integration or a GitHub
+// connection of the tenant; another provider or another tenant's
+// integration answers not found.
+func TestPolicy_JiraOrGitHubOfTheTenant(t *testing.T) {
+	tenant, other := shared.NewID(), shared.NewID()
+	jiraI := integration.NewIntegration(shared.NewID(), tenant, "j", integration.CategoryTicketing, integration.ProviderJira, integration.AuthTypeToken)
+	gh := integration.NewIntegration(shared.NewID(), tenant, "g", integration.CategorySCM, integration.ProviderGitHub, integration.AuthTypeToken)
+	gl := integration.NewIntegration(shared.NewID(), tenant, "l", integration.CategorySCM, integration.ProviderGitLab, integration.AuthTypeToken)
+	foreign := integration.NewIntegration(shared.NewID(), other, "f", integration.CategorySCM, integration.ProviderGitHub, integration.AuthTypeToken)
+	g := NewPolicyGate(nil, newMemPolicyRepo(nil), &memIntegrations{rows: []*integration.Integration{jiraI, gh, gl, foreign}}, logger.NewNop())
+	ctx := context.Background()
+	for _, ok := range []*integration.Integration{jiraI, gh} {
+		if _, _, err := g.Policy(ctx, tenant, ok.ID()); err != nil {
+			t.Errorf("%s: %v", ok.Provider(), err)
+		}
+	}
+	for _, refused := range []shared.ID{gl.ID(), foreign.ID()} {
+		if _, _, err := g.Policy(ctx, tenant, refused); !errors.Is(err, ErrNotTicketingIntegration) {
+			t.Errorf("%s: err %v, want not found", refused, err)
+		}
+		if _, _, err := g.SavePolicy(ctx, tenant, refused, ticketpolicy.Default(), nil); !errors.Is(err, ErrNotTicketingIntegration) {
+			t.Errorf("save %s: err %v, want not found", refused, err)
+		}
 	}
 }
 

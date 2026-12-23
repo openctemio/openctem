@@ -94,6 +94,9 @@ type ScanPayload struct {
 	ZoneID         int      `json:"zone_id,omitempty"`
 	MaxScanSeconds int      `json:"max_scan_seconds"`
 	MinSeverity    int      `json:"min_severity"`
+	// HostChecks asks for a host check per scanned host, from a connector
+	// that supports it.
+	HostChecks bool `json:"host_checks,omitempty"`
 
 	RunID     string `json:"run_id,omitempty"`
 	ScanID    string `json:"scan_id,omitempty"`
@@ -234,7 +237,8 @@ func (s *Service) newScanCommand(ctx context.Context, tenantID shared.ID, cfg ma
 		Scanner: ToolName, Instance: instanceOf(cc), Endpoint: endpointOf(intg, cc), IntegrationID: sc.IntegrationID.String(),
 		Targets: slices.Clone(targets), PolicyID: sc.PolicyID, RepositoryID: sc.RepositoryID, ZoneID: sc.ZoneID,
 		MaxScanSeconds: sc.MaxScanSeconds, MinSeverity: cc.MinSeverity,
-		RunID: bk["run_id"], ScanID: bk["scan_id"], ScanRunID: bk["scan_run_id"],
+		HostChecks: readState(intg).has(FeatureHostChecks),
+		RunID:      bk["run_id"], ScanID: bk["scan_id"], ScanRunID: bk["scan_run_id"],
 		StepKey: bk["step_key"], StepRunID: bk["scan_run_step_id"],
 		LicenseGuard: ex.guard, RotationRepository: ex.rotation, RotationMode: ex.mode, RecycleRepository: ex.recycle,
 		Purge: ex.purge, ReimportScanResultID: ex.reimport,

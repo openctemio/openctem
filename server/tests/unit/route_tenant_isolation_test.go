@@ -182,7 +182,8 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
 	// A finding's ticket route: another organization's finding answers 404
 	// (data-scope guard), tested for both the saved table and draft routes.
-	"GET /api/v1/findings/{id}/ticket-route": "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
+	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
 	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAIAssistantRepository_DB",
@@ -197,6 +198,8 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/integrations/edge-links/{id}":                           "test: TestEdgeLink_OtherTenantGetsNotFound",
 	"POST /api/v1/integrations/edge-links/{id}/approve":                  "test: TestEdgeLink_OtherTenantGetsNotFound",
 	"POST /api/v1/integrations/edge-links/{id}/revoke":                   "test: TestEdgeLink_OtherTenantGetsNotFound",
+	"GET /api/v1/integrations/{id}/scope-objects":                        "test: TestCrossOrg_Matrix_Untraced",
+	"GET /api/v1/integrations/{id}/scope-objects/{object_id}":            "test: TestCrossOrg_Matrix_Untraced",
 	"POST /api/v1/integrations/{id}/disconnect":                          "test: TestDisconnectKeepHistory_KeepsLinksDropsCredentials_DB",
 	"PUT /api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}": "test: TestEdgeSyncUpload_OnlyTheAssignedSensorOfTheTenant",
 	"GET /api/v1/auth/saml/{connection}/login":                           "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",
@@ -224,6 +227,12 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/emerging-threats/{id}/response":                        "test: TestEmergingThreatResponse_AuthzScopeAndIdempotency_DB",
 	"POST /api/v1/assets/{id}/owner-confirmation":                        "test: TestOwnerConfirmation_Answers",
 	"POST /api/v1/me/memberships/{id}/leave":                             "scope: the id only selects the caller's own membership (GetMembership with the token's user and that organization); any organization the caller is not a member of answers 404 and nothing is read or changed",
+
+	// Identity provider sign-in test and set-up.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          "test: TestSSOTest_OnlyRequesterInOrganization",
+	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": "test: TestSSOTest_OnlyRequesterInOrganization",
+	"POST /api/v1/auth/sso-test/{provider}":                                      "test: TestSSOTest_StartRulesAndToken",
+	"GET /api/v1/auth/sso-test/{provider}/callback":                              "test: TestSSOTest_StatesDoNotMix",
 }
 
 // baselineCap is the number of id routes the baseline held when the guard was

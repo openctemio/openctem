@@ -620,6 +620,8 @@ compliance_frameworks.total_controls
 compliance_frameworks.version
 compliance_posture.benchmark_version
 compliance_posture.framework
+connector_scope_objects.gone_at
+connector_scope_objects.last_run_at
 content_catalog_settings.approval_off_at
 content_catalog_settings.updated_by
 content_catalog_trust.imported_at

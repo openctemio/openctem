@@ -150,9 +150,7 @@ func NewIntegrationService(
 	encryptor crypto.Encryptor,
 	log *logger.Logger,
 ) *IntegrationService {
-	if encryptor == nil {
-		encryptor = crypto.NewNoOpEncryptor()
-	}
+	encryptor = crypto.OrRefuse(encryptor)
 	return &IntegrationService{
 		repo:                repo,
 		scmExtRepo:          scmExtRepo,
@@ -702,9 +700,13 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	}
 
 	if input.Credentials != nil {
-		encrypted, err := s.encryptor.EncryptString(*input.Credentials)
-		if err != nil {
-			return nil, fmt.Errorf("encrypt credentials: %w", err)
+		// Cleared means nothing stored: an encrypted empty text would still
+		// count as credentials.
+		encrypted := ""
+		if *input.Credentials != "" {
+			if encrypted, err = s.encryptor.EncryptString(*input.Credentials); err != nil {
+				return nil, fmt.Errorf("encrypt credentials: %w", err)
+			}
 		}
 		intg.SetCredentials(encrypted)
 	}
