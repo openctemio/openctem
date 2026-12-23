@@ -1835,6 +1835,8 @@ scans.scan_workflow_id
 scans.scan_zone_id
 scans.scanner_config
 scans.scanner_name
+scans.schedule_claim_for
+scans.schedule_claim_until
 scans.schedule_cron
 scans.schedule_day
 scans.schedule_rrule
@@ -2213,6 +2215,7 @@ tenant_trusts.home_tenant_id
 tenant_trusts.requested_by
 tenant_wordlists.created_by
 tenant_wordlists.updated_by
+tenants.active_since
 tenants.ci_builtin_enforce
 tenants.created_by
 tenants.deletion_due_at
