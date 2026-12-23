@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { Main } from '@/components/layout'
 import type { ColumnDef } from '@tanstack/react-table'
 import { PageHeader, DataTable, StackedCell, PageStack } from '@/features/shared'
+import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -122,7 +123,18 @@ function useColumns(
         header: t('ticketMapping.connection.columnConnection', 'Connection'),
         cell: ({ row }) => (
           <StackedCell
-            primary={row.original.name}
+            primary={
+              isSupported(row.original) ? (
+                <Link
+                  href={`/settings/integrations/ticketing/${encodeURIComponent(row.original.id)}`}
+                  className="hover:underline"
+                >
+                  {row.original.name}
+                </Link>
+              ) : (
+                row.original.name
+              )
+            }
             secondary={
               isSupported(row.original)
                 ? (connectionCause(statusOf.get(row.original.id), t) ??

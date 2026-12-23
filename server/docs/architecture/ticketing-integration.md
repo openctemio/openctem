@@ -470,6 +470,10 @@ a good connection test, a ticket the platform created and an answer to reading c
 behind a login that does not work say so instead of showing an old result. The answer holds
 codes and times, never an account, a credential or the tracker's own error text.
 
+In the console, `/settings/integrations/ticketing/{id}` shows these lines, each with at most one
+button, its fix, and the projects tickets go to. **Check now** runs the connection test. A login that
+is not proven any more is tested once when a person who may manage opens the page.
+
 ### What is written to existing tickets
 
 Stored per connection in `ticketing_sync_settings` ([spec](../specs/ticket-sync-switches.md)),
