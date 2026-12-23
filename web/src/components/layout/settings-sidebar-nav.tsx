@@ -186,7 +186,7 @@ export function SettingsSidebarNav() {
           }}
           placeholder={`${filterLabel}…`}
           aria-label={filterLabel}
-          className="ps-[34px] text-sm in-data-[mobile=true]:h-11 in-data-[mobile=true]:text-body"
+          className="ps-[34px] text-body in-data-[mobile=true]:h-11 in-data-[mobile=true]:text-body"
         />
       </div>
       {!tabletRail && <GroupedNav sections={sections} activeUrl={activeUrl} />}
