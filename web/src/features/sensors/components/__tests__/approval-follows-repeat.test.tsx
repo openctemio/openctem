@@ -107,13 +107,13 @@ describe('an open approval follows a sensor that asked again', () => {
     expect(await within(dialog).findByText(NOTE)).toBeInTheDocument()
     expect(within(dialog).queryByRole('radio', { name: '512, tiger, violet, anchor' })).toBeNull()
     for (const r of within(dialog).getAllByRole('radio')) expect(r).not.toBeChecked()
-    expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Approve into Acme' })).toBeDisabled()
     // What does not depend on the code stays as typed.
     expect(within(dialog).getByDisplayValue('edge-gw')).toBeInTheDocument()
 
     api.approve.mockResolvedValue({ status: 'approved' })
     await user.click(within(dialog).getByRole('radio', { name: '640, maple, cobalt, harbor' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Approve into Acme' }))
     await waitFor(() =>
       expect(api.approve).toHaveBeenCalledWith(
         'second',
@@ -122,7 +122,7 @@ describe('an open approval follows a sensor that asked again', () => {
     )
   })
 
-  it.each(['Approve', 'Reject'])(
+  it.each(['Approve into Acme', 'Reject'])(
     '%s on the replaced request asks for the list again and shows the new one',
     async (button) => {
       const gone = new ApiClientError(NOTE, 'PAIRING_REPLACED', 409)
@@ -144,7 +144,7 @@ describe('an open approval follows a sensor that asked again', () => {
   it('says it also when the list has no newer request yet', async () => {
     api.approve.mockRejectedValue(new ApiClientError(NOTE, 'PAIRING_REPLACED', 409))
     const { user, dialog } = await openAndPick()
-    await user.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Approve into Acme' }))
     expect(await within(dialog).findByText(NOTE)).toBeInTheDocument()
   })
 
@@ -158,7 +158,7 @@ describe('an open approval follows a sensor that asked again', () => {
   it('stays closed after a wrong pick, also when the sensor starts over', async () => {
     api.approve.mockRejectedValue(new ApiClientError('closed', 'FINGERPRINT_MISMATCH', 409))
     const { user, dialog } = await openAndPick()
-    await user.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Approve into Acme' }))
     expect(await within(dialog).findByTestId('pairing-closed')).toBeInTheDocument()
     act(() => api.answer([repeated()]))
     expect(within(dialog).queryByRole('radio')).toBeNull()
