@@ -29,20 +29,30 @@ func (r *FindingRepository) DecidedSASTKeys(ctx context.Context, tenantID shared
 	if len(fingerprints) == 0 || tenantID.IsZero() {
 		return out, nil
 	}
+	// The siblings are counted once per rule and file, not once per finding.
 	//nolint:gosec // G202: fixed SQL from code constants; values are placeholders
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.fingerprint, k.code_keyed,
-			CASE WHEN k.code_keyed THEN 0 ELSE (
-				SELECT count(*) FROM findings s
-				WHERE s.tenant_id = f.tenant_id AND s.asset_id = f.asset_id AND s.rule_id = f.rule_id
-				  AND COALESCE(s.file_path, '') = COALESCE(f.file_path, '')
-				  AND s.fingerprint NOT LIKE 'dup:%' AND NOT `+vulnerability.FixedStatusSQL("s.status")+`
-				  AND `+sastKeyHasSQL("s", "line")+`) END
-		FROM findings f
-		CROSS JOIN LATERAL (SELECT `+sastKeyHasSQL("f", "snippet")+` AS code_keyed) k
-		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])
-		  AND f.identity_key->>'kind' = '`+vulnerability.IdentityKindSAST+`'
-		  AND `+vulnerability.DispositionedStatusSQL("f.status"),
+		WITH decided AS MATERIALIZED (
+			SELECT f.fingerprint, f.asset_id, f.rule_id, COALESCE(f.file_path, '') AS path,
+				`+sastKeyHasSQL("f", "snippet")+` AS code_keyed
+			FROM findings f
+			WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])
+			  AND f.identity_key->>'kind' = '`+vulnerability.IdentityKindSAST+`'
+			  AND `+vulnerability.DispositionedStatusSQL("f.status")+`
+		), siblings AS (
+			SELECT s.asset_id, s.rule_id, COALESCE(s.file_path, '') AS path, count(*) AS n
+			FROM findings s
+			WHERE s.tenant_id = $1
+			  AND s.asset_id = ANY(ARRAY(SELECT DISTINCT asset_id FROM decided WHERE NOT code_keyed))
+			  AND (s.asset_id, s.rule_id, COALESCE(s.file_path, '')) IN
+			      (SELECT asset_id, rule_id, path FROM decided WHERE NOT code_keyed)
+			  AND s.fingerprint NOT LIKE 'dup:%' AND NOT `+vulnerability.FixedStatusSQL("s.status")+`
+			  AND `+sastKeyHasSQL("s", "line")+`
+			GROUP BY 1, 2, 3
+		)
+		SELECT d.fingerprint, d.code_keyed, CASE WHEN d.code_keyed THEN 0 ELSE COALESCE(s.n, 0) END
+		FROM decided d
+		LEFT JOIN siblings s ON s.asset_id = d.asset_id AND s.rule_id = d.rule_id AND s.path = d.path`,
 		tenantID.String(), pq.Array(fingerprints))
 	if err != nil {
 		return nil, fmt.Errorf("read decided code findings: %w", err)

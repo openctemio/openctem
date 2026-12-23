@@ -92,10 +92,21 @@ func (s *lineScans) status(line int) string {
 // linked checks that both timelines name the other finding.
 func (s *lineScans) linked(pairs int) {
 	s.t.Helper()
+	s.linkedOn(2*pairs, 2*pairs)
+}
+
+// linkedPairs is linked for several new findings of one decided one.
+func (s *lineScans) linkedPairs(pairs int) {
+	s.t.Helper()
+	s.linkedOn(2*pairs, pairs+1)
+}
+
+func (s *lineScans) linkedOn(entries, findings int) {
+	s.t.Helper()
 	got := s.text(`SELECT count(*) || ' entries on ' || count(DISTINCT a.finding_id) || ' findings' FROM finding_activities a
 		JOIN findings o ON o.tenant_id = a.tenant_id AND o.id::text = a.changes->>'linked_finding_id' AND o.id <> a.finding_id
 		WHERE a.tenant_id = $1 AND a.activity_type = 'linked'`)
-	if want := fmt.Sprintf("%d entries on %d findings", 2*pairs, 2*pairs); got != want {
+	if want := fmt.Sprintf("%d entries on %d findings", entries, findings); got != want {
 		s.t.Fatalf("timeline: %s, want %s", got, want)
 	}
 }
@@ -160,6 +171,36 @@ func TestLineDecision_OldLineIsNotReportedAsKnown(t *testing.T) {
 	known("the decided code left the line", 0)
 	s.ingest(s.whole(evalLine(10, "")))
 	known("the new problem is stored", 1)
+	first := s.text(`SELECT id::text FROM findings WHERE tenant_id = $1 AND status = 'new'`)
+	s.ingest(s.whole(evalLine(10, "")))
+	s.want("the second report without code", 2, "60")
+	known("after the second report", 1)
+	if got := s.text(`SELECT f.id::text FROM findings f WHERE f.tenant_id = $1 AND f.fingerprint = $2`, line); got != first {
+		t.Fatalf("the line belongs to %s, want the new finding %s", got, first)
+	}
+}
+
+// Two lines the decided code has left are two problems.
+func TestLineDecision_TwoOldLinesGiveTwoFindings(t *testing.T) {
+	s := newLineScans(t)
+	s.decidedThenMoved()
+	k, ok := vulnerability.SASTLineIdentity(vulnerability.SASTIdentityInput{
+		Asset: s.text(`SELECT asset_id::text FROM findings WHERE tenant_id = $1`), Rule: "py.eval", Path: "app/run.py", StartLine: 20})
+	if !ok {
+		t.Fatal("no line key")
+	}
+	if _, err := s.db.Exec(`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
+		SELECT tenant_id, $2, id, $3 FROM findings WHERE tenant_id = $1`, s.tn.tenant.String(), k.Fingerprint(), vulnerability.IdentityVersion); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"first report", "second report"} {
+		s.ingest(s.whole(evalLine(10, ""), evalLine(20, "")))
+		s.want(when, 3, "60")
+		if a, b := s.status(10), s.status(20); a != "new" || b != "new" {
+			t.Fatalf("%s: line 10 %s, line 20 %s", when, a, b)
+		}
+		s.linkedPairs(2)
+	}
 }
 
 func TestLineDecision_UndecidedFormerLineStaysKnown(t *testing.T) {
