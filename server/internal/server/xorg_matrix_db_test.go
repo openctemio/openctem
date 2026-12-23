@@ -324,6 +324,8 @@ func TestCrossOrg_Matrix_RunsApprovalsWebhooks(t *testing.T) {
 
 		{name: "jira webhook config", method: "GET", path: "/api/v1/integrations/$1/jira-webhook", setup: jira},
 		{name: "jira webhook secret rotate", method: "POST", path: "/api/v1/integrations/$1/jira-webhook/secret/rotate", setup: jira},
+		{name: "ticket sync", method: "GET", path: "/api/v1/integrations/$1/ticket-sync", setup: jira},
+		{name: "ticket sync save", method: "PUT", path: "/api/v1/integrations/$1/ticket-sync", body: `{"finding_follows_ticket":true}`, setup: jira},
 		{name: "github webhook config", method: "GET", path: "/api/v1/integrations/$1/github-webhook", setup: github},
 		{name: "github webhook secret rotate", method: "POST", path: "/api/v1/integrations/$1/github-webhook/secret/rotate", setup: github},
 		{name: "signing secret read", method: "GET", path: "/api/v1/integrations/$1/signing-secret", setup: notif},

@@ -1189,14 +1189,10 @@ func TestAPIKeyEncryptionService_EncryptAPIKey(t *testing.T) {
 			},
 		},
 		{
-			name:      "success - nil encryptor uses NoOp",
+			name:      "error - nil encryptor refuses",
 			encryptor: nil,
 			input:     "oct_test_key",
-			check: func(t *testing.T, output string) {
-				if !strings.HasPrefix(output, "enc:v1:") {
-					t.Errorf("expected 'enc:v1:' prefix, got %q", output)
-				}
-			},
+			wantErr:   true,
 		},
 	}
 
@@ -1209,6 +1205,9 @@ func TestAPIKeyEncryptionService_EncryptAPIKey(t *testing.T) {
 			if tc.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
+				}
+				if output != "" {
+					t.Errorf("a refused key came back as %q", output)
 				}
 				return
 			}

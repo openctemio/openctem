@@ -287,9 +287,11 @@ func (h *SensorResultsV2Handler) Abandon(w http.ResponseWriter, r *http.Request)
 }
 
 // Hello handles GET /hello: protocol level, features and limits (RFC-023 C3).
+// Protocol v3 is offered only to a sensor v3 serves (TenantSensor): one that
+// is refused there takes no weaker transport and would do no work.
 func (h *SensorResultsV2Handler) Hello(w http.ResponseWriter, r *http.Request) {
 	hello := protov2.NewHello(h.receiver.Limits(), h.features...)
-	if h.transportV3 != nil {
+	if s := SensorFromContext(r.Context()); h.transportV3 != nil && (s == nil || TenantSensor(s)) {
 		hello.TransportV3 = h.transportV3()
 	}
 	if h.signedJobs != nil {

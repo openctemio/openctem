@@ -33,6 +33,10 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
 vi.mock('@/features/integrations/components/issue-type-mapping', () => ({
   IssueTypeMapping: () => null,
 }))
+// Has its own test and its own request.
+vi.mock('@/features/integrations/components/jira-changes-line', () => ({
+  JiraChangesSection: () => null,
+}))
 vi.mock('@/lib/permissions', () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
   usePermissions: () => ({ can: () => true, permissions: [], isLoading: false }),

@@ -110,7 +110,8 @@ export function ActivityTime({ at, className }: { at: string; className?: string
 // ---------------------------------------------------------------------------
 
 export function DaySeparator({ date }: { date: Date }) {
-  const label = dayLabel(date)
+  const { t } = useTranslation()
+  const label = dayLabel(date, new Date(), t)
   return (
     <div
       role="separator"
@@ -125,15 +126,17 @@ export function DaySeparator({ date }: { date: Date }) {
 }
 
 export function UnreadDivider() {
+  const { t } = useTranslation()
+  const text = t('activity.unread', 'New since your last visit')
   return (
     <div
       role="separator"
-      aria-label="New since your last visit"
+      aria-label={text}
       data-activity-unread
       className="flex scroll-mt-4 items-center gap-3 text-xs font-medium text-primary"
     >
       <span aria-hidden className="h-px flex-1 bg-primary/40" />
-      <span aria-hidden>New since your last visit</span>
+      <span aria-hidden>{text}</span>
       <span aria-hidden className="h-px flex-1 bg-primary/40" />
     </div>
   )
@@ -182,13 +185,14 @@ export function CollapsedEventsRow({
   actors: string[]
   onExpand: () => void
 }) {
-  const label = collapsedLabel(items.length, actors)
+  const { t } = useTranslation()
+  const label = collapsedLabel(items.length, actors, t)
   return (
     <button
       type="button"
       onClick={onExpand}
       aria-expanded={false}
-      aria-label={`${label}. Show them`}
+      aria-label={t('activity.collapsed.showThem', '{label}. Show them', { label })}
       className="group flex w-full items-center gap-2.5 rounded-md px-1 py-1 text-start text-sm text-muted-foreground hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <span
@@ -197,11 +201,11 @@ export function CollapsedEventsRow({
       >
         <Layers className="h-3 w-3" />
       </span>
-      <span className="min-w-0 flex-1 truncate">
+      <span className="min-w-0 flex-1 break-words">
         {label} <ActivityTime at={items[items.length - 1].at} className="ms-2" />
       </span>
       <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-foreground group-hover:underline">
-        Show
+        {t('activity.collapsed.show', 'Show')}
         <ChevronDown className="h-3.5 w-3.5" aria-hidden />
       </span>
     </button>
@@ -316,7 +320,7 @@ export function CommentCard({
       await onEdit(next)
       setEditing(false)
     } catch (e) {
-      toast.error(getErrorMessage(e, 'Comment not saved'))
+      toast.error(getErrorMessage(e, t('activity.item.saveFailed', 'Comment not saved')))
     } finally {
       setSaving(false)
     }
@@ -327,13 +331,13 @@ export function CommentCard({
     try {
       await onDelete()
     } catch (e) {
-      toast.error(getErrorMessage(e, 'Comment not deleted'))
+      toast.error(getErrorMessage(e, t('activity.item.deleteFailed', 'Comment not deleted')))
     }
   }
 
   return (
     <article
-      aria-label={`Comment by ${item.actor.name}`}
+      aria-label={t('activity.item.commentBy', 'Comment by {name}', { name: item.actor.name })}
       data-activity-comment={item.id}
       className={cn(
         'group/comment relative rounded-lg border bg-card px-3 pt-2.5 pb-3 shadow-xs',
@@ -356,9 +360,11 @@ export function CommentCard({
         {item.editedAt && !isPending && (
           <span
             className="text-xs text-muted-foreground"
-            title={`Edited ${formatDateTime(new Date(item.editedAt))}`}
+            title={t('activity.item.editedAt', 'Edited {time}', {
+              time: formatDateTime(new Date(item.editedAt)),
+            })}
           >
-            , edited
+            {`, ${t('activity.item.edited', 'edited')}`}
           </span>
         )}
         {item.visibility === 'client' && (
@@ -446,7 +452,13 @@ export function CommentCard({
                 <button
                   key={e}
                   type="button"
-                  aria-label={mine ? `Remove your ${e} reaction` : `React with ${e}`}
+                  aria-label={
+                    mine
+                      ? t('activity.item.removeReaction', 'Remove your {emoji} reaction', {
+                          emoji: e,
+                        })
+                      : t('activity.item.reactWith', 'React with {emoji}', { emoji: e })
+                  }
                   aria-pressed={!!mine}
                   onClick={() => onToggleReaction?.(e)}
                   className={cn(
@@ -534,19 +546,24 @@ export function CommentCard({
               onClick={() => setExpanded((v) => !v)}
               className="mt-1 text-xs font-medium text-primary hover:underline"
             >
-              {expanded ? 'Show less' : 'Show more'}
+              {expanded
+                ? t('activity.item.showLess', 'Show less')
+                : t('activity.item.showMore', 'Show more')}
             </button>
           )}
           {item.truncated && (
             <p className="mt-1 text-xs text-muted-foreground italic">
-              Preview; the comment is longer.
+              {t('activity.item.truncated', 'Preview; the comment is longer.')}
             </p>
           )}
         </div>
       )}
 
       {item.attachments && item.attachments.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-1.5 ps-8" aria-label="Attachments">
+        <ul
+          className="mt-2 flex flex-wrap gap-1.5 ps-8"
+          aria-label={t('activity.item.attachments', 'Attachments')}
+        >
           {item.attachments.map((a) => (
             <li key={a.id}>
               {/* The URL is data: SafeExternalLink (safeHref) or plain text. */}

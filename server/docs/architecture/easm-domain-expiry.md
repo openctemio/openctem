@@ -65,7 +65,7 @@ its time.
 
 The Exposures page, the attack surface overview, the posture grade (expiring:
 misconfiguration, expired: hijackable subdomains), the Changes page and the weekly
-digest (kind `domain_expiring`), and the [EASM alerts](easm.md).
+digest (kind `domain_expiring`), and the [EASM alerts](easm.md): one when it is found, one more at 7 days.
 
 ## Threat model
 
