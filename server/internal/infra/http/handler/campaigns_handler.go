@@ -54,11 +54,22 @@ type CampaignsHandler struct {
 	fix     *RemediationCampaignHandler // nil: no Fix kind
 	modules moduleReadable              // nil: every module readable
 	logger  *logger.Logger
+
+	// testNames and fixNames answer GET /campaigns/{id} (campaigns_resolve.go).
+	testNames testCampaignNames
+	fixNames  fixCampaignNames
 }
 
 // NewCampaignsHandler creates the campaigns list handler. modules may be nil.
 func NewCampaignsHandler(p *PentestHandler, f *RemediationCampaignHandler, modules moduleReadable, log *logger.Logger) *CampaignsHandler {
-	return &CampaignsHandler{pentest: p, fix: f, modules: modules, logger: log}
+	h := &CampaignsHandler{pentest: p, fix: f, modules: modules, logger: log}
+	if p != nil {
+		h.testNames = pentestCampaignNames{p.service}
+	}
+	if f != nil {
+		h.fixNames = fixCampaignNamesOf{f.service}
+	}
+	return h
 }
 
 // CampaignListItem is one campaign of any kind.
@@ -191,8 +202,8 @@ func (h *CampaignsHandler) allowedKinds(r *http.Request, tenantID string) map[ca
 	ctx := r.Context()
 	readable := func(module string) bool { return h.modules == nil || h.modules.IsReadable(ctx, tenantID, module) }
 	return map[campaign.Kind]bool{
-		campaign.KindTest: h.pentest != nil && middleware.HasPermission(ctx, permission.PentestCampaignsRead.String()) && readable(moduledom.ModulePentest),
-		campaign.KindFix:  h.fix != nil && middleware.HasPermission(ctx, permission.RemediationRead.String()) && readable(moduledom.ModuleRemediation),
+		campaign.KindTest: (h.pentest != nil || h.testNames != nil) && middleware.HasPermission(ctx, permission.PentestCampaignsRead.String()) && readable(moduledom.ModulePentest),
+		campaign.KindFix:  (h.fix != nil || h.fixNames != nil) && middleware.HasPermission(ctx, permission.RemediationRead.String()) && readable(moduledom.ModuleRemediation),
 	}
 }
 

@@ -44,7 +44,8 @@ const (
 	maxToolRows      = 8
 	maxCampaignRows  = 5
 	readyToCloseHref = "/findings/ready-to-close"
-	campaignsHref    = "/remediation/campaigns"
+	campaignsHref    = "/campaigns"
+	fixCampaignsHref = "/campaigns?kind=fix"
 )
 
 // closureQuality counts the window's fixes by a person and by the platform,
@@ -165,7 +166,7 @@ func (s *Service) campaignProgress(ctx context.Context, v *WidgetValue, scope da
 		})
 	}
 	v.Category = out
-	v.Drill = campaignsHref
+	v.Drill = fixCampaignsHref
 	return nil
 }
 
