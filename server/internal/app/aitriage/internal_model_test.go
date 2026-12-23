@@ -13,7 +13,7 @@ import (
 )
 
 // changedFactory answers that the model changed while the provider was built.
-type changedFactory struct{ fakeFactory }
+type changedFactory struct{}
 
 func (changedFactory) CreateProviderForTenant(string, tenant.AISettings) (llm.Provider, error) {
 	return nil, llm.ErrConnectionChanged
