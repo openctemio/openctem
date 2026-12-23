@@ -25,11 +25,15 @@ const ProviderAnthropicCompatible = "anthropic_compatible"
 // Responses API at an address the administrator enters, OpenAI's own included.
 const ProviderOpenAIResponses = "openai_responses"
 
+// ProviderGeminiCompatible is the kind for a server or gateway that speaks the
+// Google Gemini API (generateContent) at an address of one's own.
+const ProviderGeminiCompatible = "gemini_compatible"
+
 // Ways to sign in at an address of one's own. Any other value is the name of the
 // header that holds the key.
 const (
 	// SignInDefault is the way of the format: a bearer key for the OpenAI format,
-	// x-api-key for the Anthropic format.
+	// x-api-key for the Anthropic format, x-goog-api-key for the Gemini format.
 	SignInDefault = ""
 	SignInBearer  = "bearer"
 	SignInNone    = "none"
@@ -38,7 +42,7 @@ const (
 // OwnAddress reports a kind whose address the administrator enters.
 func OwnAddress(provider string) bool {
 	switch provider {
-	case ProviderOpenAICompatible, ProviderAnthropicCompatible, ProviderOpenAIResponses:
+	case ProviderOpenAICompatible, ProviderAnthropicCompatible, ProviderOpenAIResponses, ProviderGeminiCompatible:
 		return true
 	}
 	return false

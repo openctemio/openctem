@@ -296,9 +296,9 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                 id={`${id}-base-url`}
                 label={t('admin.ai.baseUrl', 'Base URL')}
                 hint={
-                  requestAddress(provider, baseUrl)
+                  requestAddress(provider, baseUrl, model)
                     ? t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
-                        address: requestAddress(provider, baseUrl),
+                        address: requestAddress(provider, baseUrl, model),
                       })
                     : t(
                         'admin.ai.baseUrlHelp',

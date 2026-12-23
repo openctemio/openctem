@@ -55,7 +55,7 @@ const ActionChanged = "platform.ai_provider_changed"
 
 // Providers the platform can use.
 var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible,
-	llm.ProviderOpenAIResponses}
+	llm.ProviderOpenAIResponses, llm.ProviderGeminiCompatible}
 
 // maxAllowedModels bounds the model allow-list.
 const maxAllowedModels = 50
@@ -76,6 +76,8 @@ var (
 	modelRE = regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9._:/@\-]{0,127}$`)
 	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
 )
+
+func validModel(m string) bool { return modelRE.MatchString(m) && llm.ModelStaysInPath(m) }
 
 // orgPolicy is the platform policy on organizations' own AI providers. A
 // missing value means allowed: security and privacy are never behind a grant, and
@@ -426,7 +428,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	if in.Provider != "" && !slices.Contains(Providers, in.Provider) {
 		return plan{}, fmt.Errorf("%w: the provider must be one of %s", ErrInvalid, strings.Join(Providers, ", "))
 	}
-	if in.Model != "" && !modelRE.MatchString(in.Model) {
+	if in.Model != "" && !validModel(in.Model) {
 		return plan{}, fmt.Errorf("%w: the model name has an unexpected shape", ErrInvalid)
 	}
 	models, err := cleanModels(in.AllowedModels)
@@ -655,7 +657,7 @@ func cleanModels(in []string) ([]string, error) {
 		if m == "" || slices.Contains(out, m) {
 			continue
 		}
-		if !modelRE.MatchString(m) {
+		if !validModel(m) {
 			return nil, fmt.Errorf("%w: an allowed model name has an unexpected shape", ErrInvalid)
 		}
 		out = append(out, m)

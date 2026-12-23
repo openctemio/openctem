@@ -19,6 +19,20 @@ describe('AI connection', () => {
         'https://gw.example.com/v1/responses'
       )
     }
+    for (const base of [
+      '',
+      '/v1beta',
+      '/v1beta/',
+      '/v1beta/models',
+      '/v1beta/models/x:generateContent',
+    ]) {
+      expect(
+        requestAddress('gemini_compatible', `https://gw.example.com${base}`, '@v/fast:1')
+      ).toBe('https://gw.example.com/v1beta/models/@v%2Ffast:1:generateContent')
+    }
+    expect(requestAddress('gemini_compatible', 'https://gw.example.com/g/v1')).toBe(
+      'https://gw.example.com/g/v1/models/…:generateContent'
+    )
     expect(requestAddress('openai_compatible', 'gw')).toBe('')
     expect(requestAddress('claude', 'https://gw.example.com')).toBe('')
   })

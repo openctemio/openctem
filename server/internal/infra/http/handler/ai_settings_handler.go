@@ -93,7 +93,7 @@ type UpdateAISettingsRequest struct {
 	// Source: platform, own or off.
 	Source *string `json:"source" validate:"omitempty,oneof=platform own off"`
 	// Provider of the own source: claude, openai, gemini, openai_compatible,
-	// anthropic_compatible or openai_responses.
+	// anthropic_compatible, openai_responses or gemini_compatible.
 	Provider *string `json:"provider" validate:"omitempty,max=32"`
 	// BaseURL of a server at an own address: public https only.
 	BaseURL *string `json:"base_url" validate:"omitempty,max=512"`
@@ -105,7 +105,8 @@ type UpdateAISettingsRequest struct {
 	// OpenAI-compatible server).
 	MaxParallel *int `json:"max_parallel" validate:"omitempty,min=0,max=100"`
 	// SignIn is where the key goes at an own address: "" for the way of the
-	// format (a bearer key, or x-api-key for the Anthropic format), "bearer",
+	// format (a bearer key; x-api-key for the Anthropic and x-goog-api-key for the
+	// Gemini format), "bearer",
 	// "none", or the name of a header.
 	SignIn *string `json:"sign_in" validate:"omitempty,max=64"`
 	// CallsPerMinute is 1 to 6000, for each API process; 0 takes the limit of

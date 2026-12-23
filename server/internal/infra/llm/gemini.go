@@ -1,10 +1,13 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,17 +17,45 @@ import (
 
 const (
 	// Gemini API endpoint format: https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
-	geminiAPIURLBase   = "https://generativelanguage.googleapis.com/v1beta/models/"
+	geminiAPIURLBase   = "https://generativelanguage.googleapis.com/v1beta"
 	defaultGeminiModel = config.DefaultGeminiModel
 )
 
 // GeminiProvider implements the Provider interface for Google's Gemini.
 type GeminiProvider struct {
+	name       string // "": gemini
+	base       string // "": Google's; else an address of one's own
+	signIn     string
 	apiKey     string
 	model      string
 	answers    time.Duration
 	httpClient *http.Client
 	maxRetries int
+	retryWait  time.Duration // 0: one second
+	shapes     *shapeMemory
+}
+
+var (
+	geminiModelPath = regexp.MustCompile(`/models(/[^/]*)?$`)
+	geminiVersion   = regexp.MustCompile(`/v[0-9]+[a-z0-9]*$`)
+)
+
+// NewGeminiCompatibleProvider creates a provider for a server that speaks the
+// Gemini API at an address of one's own.
+func NewGeminiCompatibleProvider(cfg OpenAICompatibleConfig) (*GeminiProvider, error) {
+	cfg.setDefaults()
+	own, err := newOwnAddress(cfg, func(base string) string {
+		base = geminiModelPath.ReplaceAllString(base, "")
+		if !geminiVersion.MatchString(base) {
+			base += "/v1beta"
+		}
+		return base
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &GeminiProvider{name: ProviderGeminiCompatible, base: own.endpoint, signIn: own.signIn, apiKey: cfg.APIKey,
+		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }
 
 // GeminiConfig holds configuration for Gemini provider.
@@ -66,7 +97,7 @@ func NewGeminiProvider(cfg GeminiConfig) (*GeminiProvider, error) {
 
 // Name returns the provider name.
 func (p *GeminiProvider) Name() string {
-	return "gemini"
+	return cmp.Or(p.name, "gemini")
 }
 
 // Model returns the model being used.
@@ -78,7 +109,7 @@ func (p *GeminiProvider) answerTime() time.Duration { return p.answers }
 
 // Validate checks if the configuration is valid.
 func (p *GeminiProvider) Validate() error {
-	if p.apiKey == "" {
+	if p.apiKey == "" && p.base == "" {
 		return fmt.Errorf("%w: API key is required", ErrProviderNotConfigured)
 	}
 	return nil
@@ -125,17 +156,34 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		body.GenerationConfig.ResponseMimeType = "application/json"
 	}
 
+	return p.shapes.fit(p.url(), req.JSONMode, false, func(s requestShape) (*CompletionResponse, error) {
+		if s.noTemperature {
+			body.GenerationConfig.Temperature = 0
+		}
+		if s.noFormat {
+			body.GenerationConfig.ResponseMimeType = ""
+		}
+		return p.send(ctx, body, req)
+	})
+}
+
+// url is where the model answers.
+func (p *GeminiProvider) url() string {
+	return cmp.Or(p.base, geminiAPIURLBase) + "/models/" + url.PathEscape(p.model) + ":generateContent"
+}
+
+func (p *GeminiProvider) send(ctx context.Context, body geminiRequest, req CompletionRequest) (*CompletionResponse, error) {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	// Build API URL with model. The API key goes in the x-goog-api-key header,
-	// never in the query string (URLs are logged by proxies/trace tooling).
-	apiURL := fmt.Sprintf("%s%s:generateContent", geminiAPIURLBase, p.model)
-
-	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries}
-	respBody, err := c.post(ctx, apiURL, http.Header{"X-Goog-Api-Key": {p.apiKey}}, jsonBody)
+	// The API key goes in a header, never in the query string (URLs are logged by
+	// proxies/trace tooling).
+	header := http.Header{}
+	keyHeader(header, p.signIn, "x-goog-api-key", p.apiKey)
+	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.base != ""}
+	respBody, err := c.post(ctx, p.url(), header, jsonBody)
 	if err != nil {
 		return spent(err, req), err
 	}
@@ -143,12 +191,12 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	// Parse response
 	var geminiResp geminiResponse
 	if err := json.Unmarshal(respBody, &geminiResp); err != nil {
-		return nil, fmt.Errorf("%w: gemini: not in its format", ErrInvalidResponse)
+		return nil, fmt.Errorf("%w: %s: not in the Gemini format", ErrInvalidResponse, p.Name())
 	}
 
 	// The tokens of a blocked question or answer are spent too. The total holds
 	// the model's thinking, which no other field of the answer does.
-	res := &CompletionResponse{Model: p.model}
+	res := &CompletionResponse{Model: cmp.Or(plainName(geminiResp.ModelVersion), p.model)}
 	if u := geminiResp.UsageMetadata; u != nil {
 		res.PromptTokens = u.PromptTokenCount
 		res.CompletionTokens = max(u.TotalTokenCount-u.PromptTokenCount, u.CandidatesTokenCount)
@@ -157,7 +205,8 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 	// Check for blocked content
 	if geminiResp.PromptFeedback != nil && geminiResp.PromptFeedback.BlockReason != "" {
-		return res, fmt.Errorf("%w: gemini: prompt blocked: %s", ErrRefused, geminiResp.PromptFeedback.BlockReason)
+		res.countTokens(req)
+		return res, fmt.Errorf("%w: %s: prompt blocked", ErrRefused, p.Name())
 	}
 
 	// Extract content from candidates
@@ -168,23 +217,25 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 	candidate := geminiResp.Candidates[0]
 
-	// Check finish reason
-	res.FinishReason, res.StopReason = candidate.FinishReason, candidate.FinishReason
-	switch candidate.FinishReason {
-	case "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII":
-		return res, fmt.Errorf("%w: gemini: %s", ErrRefused, candidate.FinishReason)
-	}
-
 	// Extract text from content parts
 	var contentBuilder strings.Builder
 	if candidate.Content != nil {
 		for _, part := range candidate.Content.Parts {
-			contentBuilder.WriteString(part.Text)
+			if !part.Thought {
+				contentBuilder.WriteString(part.Text)
+			}
 		}
 	}
 	res.Content = contentBuilder.String()
 	res.countTokens(req)
-	return res, nil
+
+	reason := plainName(candidate.FinishReason)
+	res.FinishReason, res.StopReason = reason, reason
+	switch reason {
+	case "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "ESCALATION":
+		return res, fmt.Errorf("%w: %s", ErrRefused, p.Name())
+	}
+	return res, ended(p.Name(), reason)
 }
 
 // Gemini API request/response structures
@@ -202,7 +253,8 @@ type geminiContent struct {
 }
 
 type geminiPart struct {
-	Text string `json:"text"`
+	Text    string `json:"text"`
+	Thought bool   `json:"thought,omitempty"`
 }
 
 type geminiGenerationConfig struct {
@@ -222,6 +274,7 @@ type geminiResponse struct {
 	Candidates     []geminiCandidate     `json:"candidates"`
 	PromptFeedback *geminiPromptFeedback `json:"promptFeedback,omitempty"`
 	UsageMetadata  *geminiUsageMetadata  `json:"usageMetadata,omitempty"`
+	ModelVersion   string                `json:"modelVersion,omitempty"`
 }
 
 type geminiCandidate struct {

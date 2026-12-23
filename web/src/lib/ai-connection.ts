@@ -2,7 +2,12 @@
 import { parallelText, validParallel } from './ai-parallel'
 
 /** A provider whose address the administrator enters. */
-const OWN_ADDRESS = ['openai_compatible', 'anthropic_compatible', 'openai_responses']
+const OWN_ADDRESS = [
+  'openai_compatible',
+  'anthropic_compatible',
+  'openai_responses',
+  'gemini_compatible',
+]
 export const isOwnAddress = (provider: string) => OWN_ADDRESS.includes(provider)
 
 /** Where the key goes at an own address; anything else is the name of a header. */
@@ -91,12 +96,19 @@ export const validDraft = (d: AIConnectionDraft) =>
   validSignIn(d.signIn)
 
 /** The address the server calls for what was entered, or '' when it is none. */
-export function requestAddress(provider: string, baseUrl: string): string {
-  const base = baseUrl.trim().replace(/\/+$/, '')
-  if (!isOwnAddress(provider) || !/^https?:\/\/[^/\s]+/i.test(base)) return ''
+export function requestAddress(provider: string, baseUrl: string, model = ''): string {
+  const [, root, rest] = /^(https?:\/\/[^/\s]+)(.*)$/i.exec(baseUrl.trim()) ?? []
+  if (!isOwnAddress(provider) || !root) return ''
+  const path = rest.replace(/\/+$/, '')
   if (provider === 'anthropic_compatible') {
-    return `${base.replace(/\/messages$/, '').replace(/\/v1$/, '')}/v1/messages`
+    return `${root}${path.replace(/\/messages$/, '').replace(/\/v1$/, '')}/v1/messages`
   }
-  if (provider === 'openai_responses') return `${base.replace(/\/responses$/, '')}/responses`
-  return `${base.replace(/\/chat\/completions$/, '')}/chat/completions`
+  if (provider === 'gemini_compatible') {
+    const at = path.replace(/\/models(\/[^/]*)?$/, '')
+    const version = /\/v\d+[a-z0-9]*$/.test(at) ? '' : '/v1beta'
+    const name = encodeURIComponent(model.trim()).replace(/%(40|3A)/g, decodeURIComponent)
+    return `${root}${at}${version}/models/${name || '…'}:generateContent`
+  }
+  if (provider === 'openai_responses') return `${root}${path.replace(/\/responses$/, '')}/responses`
+  return `${root}${path.replace(/\/chat\/completions$/, '')}/chat/completions`
 }

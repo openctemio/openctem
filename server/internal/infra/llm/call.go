@@ -186,6 +186,9 @@ func (c caller) classOf(status int, said serverSays) error {
 		if said.is([]string{"model_not_found"}) || strings.Contains(said.lower(), "invalid model") {
 			return ErrModelNotAvailable
 		}
+		if strings.Contains(said.lower(), "api key not valid") { // Google says so with a 400
+			return ErrAuthFailed
+		}
 		return ErrNotSupported
 	case http.StatusUnauthorized:
 		return ErrAuthFailed
@@ -285,6 +288,9 @@ const (
 	formatInText     = "text.format"
 )
 
+// formatNames are what texts call the JSON option in the other formats.
+var formatNames = []string{formatInText, "responsemimetype", "response_mime_type", "json mode"}
+
 // refusedParameter is the one of them the server does not take. A value that is
 // too high is another matter.
 func (s serverSays) refusedParameter() string {
@@ -302,13 +308,13 @@ func (s serverSays) refusedParameter() string {
 	if s.param != "" {
 		return ""
 	}
-	refuses := []string{"not support", "unsupported", "unknown", "unrecognized", "not permitted", "not allowed", "extra inputs"}
+	refuses := []string{"not support", "unsupported", "unknown", "unrecognized", "not permitted", "not allowed", "not enabled", "extra inputs"}
 	for _, p := range []string{paramTemperature, paramMaxTokens, paramFormat} {
 		if strings.Contains(s.lower(), p) && (s.has(refuses) || (p == paramFormat && s.has([]string{"must be"}))) {
 			return p
 		}
 	}
-	if strings.Contains(s.lower(), formatInText) && s.has(refuses) {
+	if s.has(formatNames) && s.has(refuses) {
 		return paramFormat
 	}
 	return ""

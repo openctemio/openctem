@@ -347,7 +347,7 @@ func (f *Factory) build(spec Spec) (Provider, error) {
 		if err != nil {
 			return nil, err
 		}
-		p.answers = answers
+		p.answers, p.shapes = answers, &f.shapes
 		return p, nil
 	case ProviderOpenAICompatible:
 		p, err := NewOpenAICompatibleProvider(own)
@@ -365,6 +365,13 @@ func (f *Factory) build(spec Spec) (Provider, error) {
 		return p, nil
 	case ProviderOpenAIResponses:
 		p, err := NewResponsesProvider(own)
+		if err != nil {
+			return nil, err
+		}
+		p.answers, p.shapes = answers, &f.shapes
+		return p, nil
+	case ProviderGeminiCompatible:
+		p, err := NewGeminiCompatibleProvider(own)
 		if err != nil {
 			return nil, err
 		}

@@ -51,7 +51,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "providers": {"type": "array", "maxItems": 8, "items": {"enum": ["claude", "openai", "gemini", "openai_compatible", "anthropic_compatible", "openai_responses"]}},
+        "providers": {"type": "array", "maxItems": 8, "items": {"enum": ["claude", "openai", "gemini", "openai_compatible", "anthropic_compatible", "openai_responses", "gemini_compatible"]}},
         "models": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 128}},
         "region": {"type": "string", "maxLength": 32}
       }

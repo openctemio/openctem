@@ -156,6 +156,7 @@
   "admin.ai.providerName.anthropic_compatible": "Máy chủ tương thích Anthropic",
   "admin.ai.providerName.claude": "Anthropic Claude",
   "admin.ai.providerName.gemini": "Google Gemini",
+  "admin.ai.providerName.gemini_compatible": "Máy chủ tương thích Gemini",
   "admin.ai.providerName.openai": "OpenAI",
   "admin.ai.providerName.openai_compatible": "Máy chủ tương thích OpenAI",
   "admin.ai.providerName.openai_responses": "Máy chủ OpenAI Responses",

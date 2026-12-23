@@ -80,6 +80,9 @@ func newOwnAddress(cfg OpenAICompatibleConfig, tail func(path string) string) (*
 	if cfg.Model == "" {
 		return nil, fmt.Errorf("%w: model is required", ErrProviderNotConfigured)
 	}
+	if !ModelStaysInPath(cfg.Model) {
+		return nil, fmt.Errorf("%w: not a model name", ErrInvalidProvider)
+	}
 	u, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && cfg.AllowPrivate)) || u.User != nil {
 		return nil, fmt.Errorf("%w: base URL is required (https)", ErrProviderNotConfigured)
@@ -100,7 +103,16 @@ func newOwnAddress(cfg OpenAICompatibleConfig, tail func(path string) string) (*
 	}
 	// A redirect could move the request (and the key) to another host.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &ownAddress{signIn: signIn, endpoint: tail(strings.TrimRight(u.String(), "/")), client: client}, nil
+	// Only the path is looked at: a host may be called like the end of a format.
+	root := u.Scheme + "://" + u.Host
+	path := strings.TrimRight(strings.TrimPrefix(u.String(), root), "/")
+	return &ownAddress{signIn: signIn, endpoint: root + tail(path), client: client}, nil
+}
+
+// ModelStaysInPath reports a model name with no part that climbs in a path. Some
+// formats have the model in the address.
+func ModelStaysInPath(model string) bool {
+	return !slices.ContainsFunc(strings.Split(model, "/"), func(part string) bool { return part == "." || part == ".." })
 }
 
 // NewAnthropicCompatibleProvider creates a provider for a server that speaks the

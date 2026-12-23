@@ -47,6 +47,9 @@ const (
 	// LLMProviderOpenAIResponses is any server speaking the OpenAI Responses
 	// API, at a base URL the organization sets (public only).
 	LLMProviderOpenAIResponses LLMProvider = "openai_responses"
+	// LLMProviderGeminiCompatible is any server speaking the Google Gemini API,
+	// at a base URL the organization sets (public only).
+	LLMProviderGeminiCompatible LLMProvider = "gemini_compatible"
 )
 
 // AISignInNone is the sign-in of a connection that needs no key
@@ -56,7 +59,8 @@ const AISignInNone = "none"
 // OwnAddress reports a provider whose address the administrator enters.
 func (p LLMProvider) OwnAddress() bool {
 	switch p {
-	case LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible, LLMProviderOpenAIResponses:
+	case LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible, LLMProviderOpenAIResponses,
+		LLMProviderGeminiCompatible:
 		return true
 	}
 	return false
@@ -66,7 +70,7 @@ func (p LLMProvider) OwnAddress() bool {
 func (p LLMProvider) IsValid() bool {
 	switch p {
 	case LLMProviderClaude, LLMProviderOpenAI, LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible,
-		LLMProviderOpenAIResponses, LLMProviderGemini:
+		LLMProviderOpenAIResponses, LLMProviderGemini, LLMProviderGeminiCompatible:
 		return true
 	}
 	return false

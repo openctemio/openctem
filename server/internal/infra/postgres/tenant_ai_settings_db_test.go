@@ -13,7 +13,7 @@ import (
 var storedProviders = []tenant.LLMProvider{
 	tenant.LLMProviderClaude, tenant.LLMProviderOpenAI, tenant.LLMProviderGemini,
 	tenant.LLMProviderOpenAICompatible, tenant.LLMProviderAnthropicCompatible,
-	tenant.LLMProviderOpenAIResponses,
+	tenant.LLMProviderOpenAIResponses, tenant.LLMProviderGeminiCompatible,
 }
 
 // The organization AI settings table: defaults without a row, a round trip,

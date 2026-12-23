@@ -156,6 +156,7 @@
   "admin.ai.providerName.anthropic_compatible": "Anthropic-compatible server",
   "admin.ai.providerName.claude": "Anthropic Claude",
   "admin.ai.providerName.gemini": "Google Gemini",
+  "admin.ai.providerName.gemini_compatible": "Gemini-compatible server",
   "admin.ai.providerName.openai": "OpenAI",
   "admin.ai.providerName.openai_compatible": "OpenAI-compatible server",
   "admin.ai.providerName.openai_responses": "OpenAI Responses server",

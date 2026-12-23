@@ -342,6 +342,7 @@
   "settings.ai.source.providerName.anthropic_compatible": "Máy chủ tương thích Anthropic",
   "settings.ai.source.providerName.claude": "Anthropic Claude",
   "settings.ai.source.providerName.gemini": "Google Gemini",
+  "settings.ai.source.providerName.gemini_compatible": "Máy chủ tương thích Gemini",
   "settings.ai.source.providerName.openai": "OpenAI",
   "settings.ai.source.providerName.openai_compatible": "Máy chủ tương thích OpenAI",
   "settings.ai.source.providerName.openai_responses": "Máy chủ OpenAI Responses",

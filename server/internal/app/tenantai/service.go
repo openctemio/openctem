@@ -51,7 +51,7 @@ const (
 
 // Providers an organization can bring.
 var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible,
-	llm.ProviderOpenAIResponses}
+	llm.ProviderOpenAIResponses, llm.ProviderGeminiCompatible}
 
 // Errors of the service.
 var (
@@ -66,6 +66,8 @@ var (
 	modelRE = regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9._:/@\-]{0,127}$`)
 	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
 )
+
+func validModel(m string) bool { return modelRE.MatchString(m) && llm.ModelStaysInPath(m) }
 
 // OrgPolicy is the platform policy on organizations' own providers.
 type OrgPolicy interface {
@@ -280,7 +282,7 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	}
 	if in.Model != nil {
 		m := strings.TrimSpace(*in.Model)
-		if m != "" && !modelRE.MatchString(m) {
+		if m != "" && !validModel(m) {
 			return View{}, fmt.Errorf("%w: the model name has an unexpected shape", ErrInvalid)
 		}
 		next.ModelOverride = m
@@ -521,7 +523,7 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 
 func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in Update) TestResult {
 	provider, baseURL, model := string(next.Provider), next.BaseURL, next.ModelOverride
-	if !next.Provider.IsValid() || (model != "" && !modelRE.MatchString(model)) {
+	if !next.Provider.IsValid() || (model != "" && !validModel(model)) {
 		return TestResult{Code: TestNotConfigured}
 	}
 	var key string

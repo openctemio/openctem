@@ -342,6 +342,7 @@
   "settings.ai.source.providerName.anthropic_compatible": "Anthropic-compatible server",
   "settings.ai.source.providerName.claude": "Anthropic Claude",
   "settings.ai.source.providerName.gemini": "Google Gemini",
+  "settings.ai.source.providerName.gemini_compatible": "Gemini-compatible server",
   "settings.ai.source.providerName.openai": "OpenAI",
   "settings.ai.source.providerName.openai_compatible": "OpenAI-compatible server",
   "settings.ai.source.providerName.openai_responses": "OpenAI Responses server",

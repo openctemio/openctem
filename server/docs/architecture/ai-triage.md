@@ -341,10 +341,14 @@ gateway or a model server ([requirements](../specs/ai-api-standards.md)):
 | `openai_compatible` | OpenAI chat completions | `<base>/chat/completions` | `Authorization: Bearer` |
 | `anthropic_compatible` | Anthropic Messages | `<base>/v1/messages` | `x-api-key` |
 | `openai_responses` | OpenAI Responses | `<base>/responses` | `Authorization: Bearer` |
+| `gemini_compatible` | Google Gemini | `<base>/v1beta/models/<model>:generateContent` | `x-goog-api-key` |
 
 The first covers Azure OpenAI's v1 endpoint, vLLM, Ollama, LM Studio, LiteLLM,
 OpenRouter and cloud gateways. For the second the address is the same with and
 without `/v1`. All need a model name; it may hold `@`, as gateways use it.
+
+For `gemini_compatible` an address that ends in another version, such as `/v1`, keeps
+it. The model is one escaped part of the path, so its name never reaches another route.
 
 `openai_responses` is for OpenAI itself (`https://api.openai.com/v1`) and the servers
 that speak its newer format. Every request says `store: false`, because the provider

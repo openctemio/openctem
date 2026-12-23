@@ -54,6 +54,10 @@ const PROVIDER_LABEL: Record<AIProviderKind, [key: string, fallback: string]> = 
     'Anthropic-compatible server',
   ],
   openai_responses: ['settings.ai.source.providerName.openai_responses', 'OpenAI Responses server'],
+  gemini_compatible: [
+    'settings.ai.source.providerName.gemini_compatible',
+    'Gemini-compatible server',
+  ],
 }
 
 const TEST_MESSAGE: Record<AITestCode, string> = {
@@ -237,7 +241,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         TEST_MESSAGE[tested.code] ?? TEST_MESSAGE.provider_error
       )
     : ''
-  const requestsGoTo = requestAddress(provider, baseUrl)
+  const requestsGoTo = requestAddress(provider, baseUrl, model)
 
   return (
     <Card id="ai-source">

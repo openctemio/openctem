@@ -77,6 +77,9 @@ var formats = map[string]struct{ kind, path, ok string }{
 	"responses": {ProviderOpenAIResponses, "/v1/responses",
 		`{"object":"response","status":"completed","error":null,"incomplete_details":null,"model":"m-1","output":[{"type":"reasoning","summary":[]},` +
 			`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello"}]}],"usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7}}`},
+	"gemini": {ProviderGeminiCompatible, "/v1/models/m-1:generateContent",
+		`{"candidates":[{"content":{"role":"model","parts":[{"text":"hello"}]},"finishReason":"STOP"}],"modelVersion":"m-1",` +
+			`"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2,"totalTokenCount":7}}`},
 }
 
 // connect builds the provider as the product does and puts the gateway behind it.
@@ -93,6 +96,8 @@ func connect(t *testing.T, f *Factory, s Spec, next ...answer) (Provider, *gatew
 	case *OpenAIProvider:
 		p.httpClient.Transport, p.retryWait = g, time.Millisecond
 	case *ResponsesProvider:
+		p.httpClient.Transport, p.retryWait = g, time.Millisecond
+	case *GeminiProvider:
 		p.httpClient.Transport, p.retryWait = g, time.Millisecond
 	default:
 		t.Fatalf("%T", p)
@@ -120,6 +125,9 @@ func TestGateway_KeyIsOnlyWhereTheAdministratorPutIt(t *testing.T) {
 		"responses default": {"responses", SignInDefault, map[string]string{"Authorization": "Bearer " + key}},
 		"responses header":  {"responses", "api-key", map[string]string{"Api-Key": key}},
 		"responses none":    {"responses", SignInNone, nil},
+		"gemini default":    {"gemini", SignInDefault, map[string]string{"X-Goog-Api-Key": key}},
+		"gemini bearer":     {"gemini", SignInBearer, map[string]string{"Authorization": "Bearer " + key}},
+		"gemini none":       {"gemini", SignInNone, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := formats[tc.format]
@@ -291,6 +299,7 @@ func TestGateway_UsageNotReportedIsNeverZero(t *testing.T) {
 		"openai":    `{"choices":[{"message":{"content":"a long enough answer"},"finish_reason":"stop"}]}`,
 		"anthropic": `{"content":[{"type":"text","text":"a long enough answer"}],"stop_reason":"end_turn"}`,
 		"responses": `{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"a long enough answer"}]}]}`,
+		"gemini":    `{"candidates":[{"content":{"parts":[{"text":"a long enough answer"}]},"finishReason":"STOP"}]}`,
 	} {
 		p, _ := connect(t, newFactory(), Spec{Provider: formats[format].kind, Model: "m", BaseURL: gatewayURL}, answer{status: 200, body: body})
 		res, err := p.Complete(t.Context(), question)
@@ -399,6 +408,7 @@ func TestGateway_TimeForAnAnswer(t *testing.T) {
 		120 * time.Second: {Provider: ProviderAnthropicCompatible, Model: "m", BaseURL: gatewayURL},
 		6 * time.Minute:   {Provider: ProviderOpenAICompatible, Model: "m", BaseURL: gatewayURL, AnswerTime: 6 * time.Minute},
 		20 * time.Second:  {Provider: "openai", APIKey: "k", AnswerTime: 20 * time.Second},
+		8 * time.Minute:   {Provider: ProviderGeminiCompatible, Model: "m", BaseURL: gatewayURL, AnswerTime: 8 * time.Minute},
 		7 * time.Minute:   {Provider: ProviderOpenAIResponses, Model: "m", BaseURL: gatewayURL, AnswerTime: 7 * time.Minute},
 	} {
 		p, err := newFactory().BuildPlatformProvider(s)
@@ -412,6 +422,8 @@ func TestGateway_TimeForAnAnswer(t *testing.T) {
 		case *OpenAIProvider:
 			c = p.httpClient
 		case *ResponsesProvider:
+			c = p.httpClient
+		case *GeminiProvider:
 			c = p.httpClient
 		}
 		if c.Timeout != want {

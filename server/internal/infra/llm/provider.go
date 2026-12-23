@@ -108,13 +108,14 @@ const (
 
 	ProviderTypeAnthropicCompatible ProviderType = ProviderAnthropicCompatible
 	ProviderTypeOpenAIResponses     ProviderType = ProviderOpenAIResponses
+	ProviderTypeGeminiCompatible    ProviderType = ProviderGeminiCompatible
 )
 
 // IsValid checks if the provider type is valid.
 func (p ProviderType) IsValid() bool {
 	switch p {
 	case ProviderTypeClaude, ProviderTypeOpenAI, ProviderTypeOpenAICompatible, ProviderTypeAnthropicCompatible,
-		ProviderTypeOpenAIResponses, ProviderTypeGemini:
+		ProviderTypeOpenAIResponses, ProviderTypeGemini, ProviderTypeGeminiCompatible:
 		return true
 	}
 	return false
