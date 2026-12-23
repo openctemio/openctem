@@ -322,7 +322,7 @@ export default function SIEMIntegrationPage() {
                   </Label>
                   <Input
                     id="siem-index"
-                    placeholder="main"
+                    placeholder="main" // i18n-ok: an index name, shown as a sample value
                     value={form.index}
                     onChange={(e) => setForm({ ...form, index: e.target.value })}
                   />

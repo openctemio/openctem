@@ -9,6 +9,7 @@
 
 import type { ActivityCommentItem, ActivityEventItem, ActivityFilter, ActivityItem } from '../types'
 import { formatDate } from '@/lib/app-locale'
+import { englishText, type Translate } from './translate'
 
 /** A run of this many consecutive events or more is folded into one row. */
 export const COLLAPSE_RUN_MIN = 3
@@ -154,23 +155,36 @@ export function buildFeedRows(items: readonly ActivityItem[], opts: BuildFeedOpt
 }
 
 /** "12 changes by System and 2 others". */
-export function collapsedLabel(count: number, actors: readonly string[]): string {
-  const who =
-    actors.length === 0
-      ? ''
-      : actors.length === 1
-        ? ` by ${actors[0]}`
-        : ` by ${actors[0]} and ${actors.length - 1} other${actors.length - 1 === 1 ? '' : 's'}`
-  return `${count} change${count === 1 ? '' : 's'}${who}`
+export function collapsedLabel(
+  count: number,
+  actors: readonly string[],
+  t: Translate = englishText
+): string {
+  const others = actors.length - 1
+  if (actors.length === 0)
+    return t('activity.collapsed.count', '{count, plural, one {# change} other {# changes}}', {
+      count,
+    })
+  if (actors.length === 1)
+    return t(
+      'activity.collapsed.by',
+      '{count, plural, one {# change} other {# changes}} by {actor}',
+      { count, actor: actors[0] }
+    )
+  return t(
+    'activity.collapsed.byMany',
+    '{count, plural, one {# change} other {# changes}} by {actor} and {others, plural, one {# other} other {# others}}',
+    { count, actor: actors[0], others }
+  )
 }
 
 /** "Today", "Yesterday", "May 10", or "May 10, 2025" for another year. */
-export function dayLabel(date: Date, now: Date = new Date(), _locale = 'en-US'): string {
-  if (Number.isNaN(date.getTime())) return 'Unknown date'
+export function dayLabel(date: Date, now: Date = new Date(), t: Translate = englishText): string {
+  if (Number.isNaN(date.getTime())) return t('activity.day.unknown', 'Unknown date')
   const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const diff = Math.round((startOf(now) - startOf(date)) / 86_400_000)
-  if (diff === 0) return 'Today'
-  if (diff === 1) return 'Yesterday'
+  if (diff === 0) return t('activity.day.today', 'Today')
+  if (diff === 1) return t('activity.day.yesterday', 'Yesterday')
   return formatDate(date, {
     month: 'short',
     day: 'numeric',

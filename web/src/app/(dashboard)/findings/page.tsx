@@ -883,7 +883,10 @@ function FindingsContent() {
   // The row menu offers a change only to someone the API lets make it (the
   // gates of POST /findings/{id}/assign and PATCH /findings/{id}/status).
   const canAssignOne = hasPermission(Permission.FindingsAssign)
-  const canChangeStatusOne = hasPermission(Permission.FindingsStatus)
+  const canChangeStatusOne =
+    hasPermission(Permission.FindingsStatus) || hasPermission(Permission.FindingsFixApply)
+  // Triage mode decides findings: a fixer has nothing to decide there.
+  const canTriageFindings = hasPermission(Permission.FindingsStatus)
 
   // Statuses hidden from default dashboard view (pentest WIP, not ready for visibility)
   const HIDDEN_STATUSES = useMemo(() => [...FINDINGS_LIST_HIDDEN_STATUSES], [])
@@ -2409,10 +2412,10 @@ function FindingsContent() {
   }
   // The key handler is installed once and calls the latest openTriage.
   const openTriageRef = useRef(openTriage)
-  const canTriageRef = useRef(canChangeStatusOne)
+  const canTriageRef = useRef(canTriageFindings)
   useEffect(() => {
     openTriageRef.current = openTriage
-    canTriageRef.current = canChangeStatusOne && !listForbidden
+    canTriageRef.current = canTriageFindings && !listForbidden
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -3342,7 +3345,7 @@ function FindingsContent() {
             {/* The one primary action of the page: deciding, for someone who may
               change a finding's status. With nothing to triage it stays, as a
               secondary button that opens the same view. */}
-            {canChangeStatusOne && !listForbidden && !noTeam && (
+            {canTriageFindings && !listForbidden && !noTeam && (
               <Button
                 size="sm"
                 // Primary until the count says there is nothing to triage, so the

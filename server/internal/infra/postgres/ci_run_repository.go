@@ -1652,7 +1652,7 @@ func (r *CIRunRepository) PromoteSecretFindings(ctx context.Context, tenantID, a
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.db.WriteRows(ctx, `
 		UPDATE findings f
 		SET branch_only = FALSE,
 		    sla_deadline = f.sla_deadline + (NOW() - COALESCE(f.first_detected_at, f.created_at)),

@@ -393,6 +393,7 @@ va_host_checks
 validation_evidence
 verified_domains
 vex_statements
+via_labels
 vuln_match_queue
 vulnerabilities
 web_alert_fingerprints
