@@ -464,6 +464,9 @@ const (
 	// ActionIntegrationSyncRequested records a connector sync queued for an
 	// integration's sensor (RFC-047), by a person or by the schedule.
 	ActionIntegrationSyncRequested Action = "integration.sync_requested"
+	// ActionIntegrationScopePulled records that a connector read what its
+	// source is set to scan and it changed (counts only).
+	ActionIntegrationScopePulled Action = "integration.scope_pulled"
 
 	// Sensor results without a command (RFC-040 §5.3).
 	// ActionSensorResultsQuarantined records an unsolicited report held for
@@ -831,6 +834,9 @@ const (
 	// ActionRemediationCampaignMigrated: written once per campaign by the
 	// migration that turned what a campaign tracked into its tasks.
 	ActionRemediationCampaignMigrated Action = "remediation_campaign.migrated"
+	// ActionRemediationCampaignEpicDone: the campaign's Jira epic reached a
+	// done status; the metadata says whether a fix was claimed for its tasks.
+	ActionRemediationCampaignEpicDone Action = "remediation_campaign.epic_done"
 
 	// Scan config actions
 	ActionScanConfigCreated   Action = "scan_config.created"
@@ -1029,6 +1035,7 @@ func (a Action) IsValid() bool {
 		ActionSensorEnrollmentTokenCreated, ActionSensorEnrollmentTokenRevoked, ActionSensorEnrolled, ActionSensorEnrollmentRefused,
 		ActionSensorGrantChanged, ActionSensorClaimRefusedGrant, ActionSensorCredentialRefused, ActionSensorPushRefusedGrant,
 		ActionIntegrationSyncRequested,
+		ActionIntegrationScopePulled,
 		ActionScanZoneCreated, ActionScanZoneUpdated, ActionScanZoneDeleted,
 		ActionScanZoneSensorAssigned, ActionScanZoneSensorUnassigned,
 		ActionProxyPoolCreated, ActionProxyPoolUpdated, ActionProxyPoolDeleted, ActionProxyPoolEndpointsChanged,
@@ -1110,6 +1117,7 @@ func (a Action) IsValid() bool {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged,
 		ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
+		ActionRemediationCampaignEpicDone,
 		ActionMCPToolCalled, ActionMCPPromptGotten, ActionAssistantToolCalled,
 		ActionAuditChainRebaselined, ActionAuditLogExported:
 		return true
@@ -1196,7 +1204,7 @@ func (a Action) Category() string {
 		return "content_rule"
 	case ActionSensorNetworkPathChanged:
 		return "sensor"
-	case ActionIntegrationSyncRequested:
+	case ActionIntegrationSyncRequested, ActionIntegrationScopePulled:
 		return "integration"
 	case ActionAPIKeyCreated, ActionAPIKeyRevoked, ActionAPIKeyDeleted:
 		return "api_key"
@@ -1247,7 +1255,8 @@ func (a Action) Category() string {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged:
 		return "pentest_campaign"
 	case ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
-		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated:
+		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
+		ActionRemediationCampaignEpicDone:
 		return "remediation_campaign"
 	case ActionMCPToolCalled, ActionMCPPromptGotten:
 		return "mcp"

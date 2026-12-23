@@ -43,8 +43,18 @@ var systemRoles = []SystemRole{
 	},
 	{
 		ID: "00000000-0000-0000-0000-000000000004", Slug: "viewer", Name: "Viewer",
-		Description: "Read-only access inside their data scope. Every new member starts here.",
+		Description: "Read-only access inside their data scope. New members start here unless another role is chosen.",
 		Permissions: RolePermissions[tenant.RoleViewer],
+	},
+	{
+		ID: "00000000-0000-0000-0000-000000000011", Slug: "fixer", Name: "Fixer",
+		Description: "Fixes the findings of their team and those assigned to them: starts a fix, marks it applied, comments and asks security for a decision. Never closes, verifies or re-scores.",
+		Permissions: RolePermissions[tenant.RoleFixer],
+	},
+	{
+		ID: "00000000-0000-0000-0000-000000000012", Slug: "fix_lead", Name: "Fix lead",
+		Description: "A fixer who also assigns findings and plans remediation tasks inside their data scope.",
+		Permissions: RolePermissions[tenant.RoleFixLead],
 	},
 }
 
