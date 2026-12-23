@@ -13,8 +13,8 @@ leaving a group in the directory takes back what the group gave, and nothing els
 
 - **R1.** A person who leaves the group that gives exactly their current role, and is in no other role group, becomes
   viewer. Leaving means: removed from the group, or the group is deleted or renamed to a name without a role.
-- **R2.** A role that a different group still gives stays, at the highest of them. A role the left group does not give
-  (given by hand) stays, except as in R5.
+- **R2.** A role that a different group still gives stays, at the highest of them. A role given by hand stays
+  unless it is the same as the one the left group gives: nobody can tell the two apart. R5 is the exception.
 - **R3.** An owner is never changed, so an organization never loses its last owner.
 - **R4.** The upgrade changes nobody. The rule acts only when a group changes.
 - **R5.** Administrators are lowered only when the owner configured an admin mapping, as today. Leaving the mapped admin
@@ -27,7 +27,8 @@ leaving a group in the directory takes back what the group gave, and nothing els
 1. **Leaves the group** (R1, R6): given Analysts gives member and a person is member through it, when the directory
    removes them, then they are viewer and the audit entry says Analysts, member, viewer.
 2. **Still in another role group** (R2): then the role stays.
-3. **Role given by hand** (R2): given a member in Engineering (gives no role), when they leave it, then still member.
+3. **Role given by hand** (R2): given a member in Engineering (gives no role), when they leave it, then still
+   member. Given the same role by hand and by a group, when they leave the group, then viewer.
 4. **Owner** (R3): given the only owner is in a mapped group, when they leave it, then still owner.
 5. **Upgrade** (R4): given a member who left the group last month, when the version is installed, then still member.
 6. **Administrator** (R5): leaves the mapped admin group, then viewer; without an owner-configured mapping, unchanged.

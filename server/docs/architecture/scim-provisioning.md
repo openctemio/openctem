@@ -202,7 +202,8 @@ whose membership drives a user's **tenant role**:
   `owner` is **never** assignable via SCIM, and the owner is never re-roled.
 - Group membership is **authoritative** within those rules: adding a user to an
   owner-mapped admin group promotes them; removing them from the last
-  role group that gave their role reverts to `viewer`; a role given by hand stays. Every add/remove/replace/delete reconciles
+  role group that gave their role reverts to `viewer`; a role given by hand
+  stays unless it is the same as the one the group gives. Every add/remove/replace/delete reconciles
   affected users' roles through `TenantService.UpdateMemberRole` (full audit +
   permission-cache invalidation).
 - PATCH supports both **Okta** (member value-arrays) and **Azure AD**
