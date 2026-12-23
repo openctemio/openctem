@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchRoutePermission } from '../route-permissions'
 import { sidebarData } from '../sidebar-data'
+import { Module } from '../modules.generated'
 import { Permission } from '@/lib/permissions'
 import type { NavCollapsible, NavItem } from '@/components/types'
 
@@ -97,6 +98,21 @@ describe('sidebar entries ask for the permission their route enforces', () => {
         `"${leaf.title}" is shown for ${JSON.stringify(leaf.permission)} but ${leaf.url} ` +
           `requires ${guard.permission}.`
       ).toContain(guard.permission)
+    })
+  }
+})
+
+describe('Ticketing and its field mappings open for the same people', () => {
+  // Removing the "Ticket field mapping" sidebar item must change no access:
+  // the route guard, not the item, decides, and it has one rule for both.
+  for (const path of [
+    '/settings/integrations/ticketing',
+    '/settings/integrations/ticketing/mappings/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
+  ]) {
+    it(`${path} asks for integrations:read and the integrations module`, () => {
+      const guard = matchRoutePermission(path)
+      expect(guard?.permission).toBe(Permission.IntegrationsRead)
+      expect(guard?.module).toBe(Module.Integrations)
     })
   }
 })

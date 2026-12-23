@@ -52,9 +52,9 @@ const MaxPendingPerGroup = 25
 
 // MaxAcceptedRepositories and MaxAcceptedPerGroup bound the projects
 // recorded as accepted automatically per configuration and per top-level
-// group. Past either a new project is still admitted, but not recorded (so
-// not bound to its project id, not listed and not added to scope); the
-// outcome says which bound was reached and the server logs it.
+// group. Past either a new project waits for an administrator like one under
+// a configuration that holds new projects. A project whose jobs ran before
+// goes on.
 const (
 	MaxAcceptedRepositories = 2000
 	MaxAcceptedPerGroup     = 500
@@ -136,6 +136,10 @@ type Acceptance struct {
 	// Outcome is SightingAccepted, SightingKnown, SightingBlocked,
 	// SightingIDMismatch, SightingGroupFull or SightingListFull.
 	Outcome string
+	// RanBefore, with SightingGroupFull or SightingListFull: a pipeline of the
+	// configuration already ran with this project id, so the project is not
+	// new.
+	RanBefore bool
 	// ProjectID is the project id the accepted row is bound to: the id of
 	// its first sighting. Empty when nothing was recorded.
 	ProjectID string

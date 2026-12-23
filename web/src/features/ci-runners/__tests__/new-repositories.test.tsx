@@ -70,6 +70,23 @@ describe('CINewRepositories', () => {
     expect(screen.getByTestId('ci-new-repos-approved')).toHaveTextContent('acme, other/api')
   })
 
+  it('says why a project waits although new ones are accepted', () => {
+    const [group] = listed.pending
+    state = { data: { ...listed, new_repositories: 'accept', pending: [group] } }
+    const { rerender } = render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    const reason = 'Waits for you: as many projects as allowed were accepted automatically'
+    expect(screen.queryByText(reason)).not.toBeInTheDocument()
+    state = {
+      data: {
+        ...listed,
+        new_repositories: 'accept',
+        pending: [{ ...group, full: false, accepted_full: true }],
+      },
+    }
+    rerender(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    expect(within(screen.getByTestId('ci-new-repos-group')).getByText(reason)).toBeInTheDocument()
+  })
+
   it('asks before approving one project, with its full path and refused jobs', async () => {
     const changed = vi.fn()
     render(<CINewRepositories config={config} canWrite onChanged={changed} />)

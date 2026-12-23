@@ -95,7 +95,7 @@ creates (it stays stored, untouched).
 | Route | Gate | Notes |
 |---|---|---|
 | `GET /api/v1/integrations/ticket-routes` | `integrations:read` | the table with `revision` (0: never saved) and `imported` |
-| `PUT /api/v1/integrations/ticket-routes` | `integrations:manage` | the whole table and the `revision` it was edited from; 409 when it changed; validated and checked against the tracker; audited |
+| `PUT /api/v1/integrations/ticket-routes` | `integrations:manage` + sensitive step-up (an API key is refused) | the whole table and the `revision` it was edited from; 409 when it changed; validated and checked against the tracker; audited |
 | `GET /api/v1/findings/{id}/ticket-route` | `findings:read` + data scope | where the finding's issue would go, the matched route and position, the facts it was matched on, a refusal (`never`, `destination_removed`) |
 | `POST /api/v1/findings/{id}/ticket-route/test` | `findings:read` + `integrations:manage` + data scope | the same with draft routes (validated, not stored) |
 

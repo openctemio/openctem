@@ -377,6 +377,19 @@ describe('a session with no organization selected (the sign-in callback left onl
     )
   })
 
+  // Leaving an invitation before an organization was chosen: "/" has none to
+  // open, so the picker comes first.
+  it('an organization page with only the picker list opens the picker', () => {
+    const go = (pathname: string, more: Record<string, string>) =>
+      decideAuth({ pathname, search: '', cookie: jar({ ...signedIn, ...more }) })
+    const list = { app_pending_tenants: '[{"id":"t1"},{"id":"t2"}]' }
+    expect(go('/', list)).toMatchObject({ type: 'redirect', location: '/select-tenant' })
+    expect(go('/findings', list)).toMatchObject({ type: 'redirect', location: '/select-tenant' })
+    for (const open of ['/select-tenant', '/invitations', '/account/organizations'])
+      expect(go(open, list), open).toEqual({ type: 'allow' })
+    expect(go('/findings', { ...list, app_tenant: '{"id":"t1"}' })).toEqual({ type: 'allow' })
+  })
+
   it('an access token without a refresh token is left to the API (the landing needs one)', () => {
     expect(
       decideAuth({ pathname: '/findings', search: '', cookie: jar({ auth_token: JWT }) })
