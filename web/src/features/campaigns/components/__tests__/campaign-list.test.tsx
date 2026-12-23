@@ -148,7 +148,7 @@ describe('Campaigns page', () => {
     const cell = link.closest('td')!
     expect(cell.textContent).toBe('Payments web app, Q1 pentest')
     fireEvent.click(link)
-    expect(state.push).toHaveBeenCalledWith('/pentest/campaigns/c1')
+    expect(state.push).toHaveBeenCalledWith('/campaigns/c1')
     state.push.mockReset()
     fireEvent.click(link, { ctrlKey: true })
     expect(state.push).not.toHaveBeenCalled()
