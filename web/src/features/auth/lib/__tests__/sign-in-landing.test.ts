@@ -109,6 +109,11 @@ describe('landingHref', () => {
     expect(landingHref({ kind: 'account' }, '/account/security/')).toBe('/account/security/')
     expect(landingHref({ kind: 'account' }, '/invitations/x')).toBe('/account/organizations')
   })
+  it('an invited person in several organizations goes to the invitation, not to the picker', () => {
+    expect(landingHref({ kind: 'choose' }, '/invitations')).toBe('/invitations')
+    expect(landingHref({ kind: 'choose' }, '/findings')).toBe('/select-tenant')
+    expect(landingHref({ kind: 'choose' }, '//evil.example/invitations')).toBe('/select-tenant')
+  })
   it('refused by its one organization: the account space names the reason and the organization', () => {
     expect(
       landingHref({ kind: 'account', refusal: { code: 'SSO_REQUIRED', slug: 'acme' } }, '/')

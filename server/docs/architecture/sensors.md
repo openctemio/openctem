@@ -171,8 +171,8 @@ claim predicate and claim semantics stay in one place.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `pending_jobs` | int | Commands this sensor could claim right now, capped at 100. Exactly what the poll would offer: pinned to the sensor or unpinned, pending, not expired, not scheduled for later, zone claim predicate (`zoneClaimPredicate`, incl. the tool match), capability gate. When none of those is ready and the sensor reported a free slot, it also counts the run-step tasks its next claim would split because only a few of their hosts are busy (`HostSplitReady`: the first two host-split candidates, the same plan the claim applies, nothing written), so an idle sensor starts their free targets within a heartbeat instead of on its safety poll. `> 0` ⇒ poll now. Not computed for platform sensors (no tenant poll). |
-| `next_heartbeat_seconds` | int | Advised interval. 5 s while work is waiting or while a command the sensor claimed was canceled within the last lease period (so it hears `cancel_command_ids` within seconds), 30 s idle, the maximum interval when the doorbell query itself took ≥ 250 ms (platform under load). Clamped to `[SENSOR_HEARTBEAT_MIN_INTERVAL, SENSOR_HEARTBEAT_MAX_INTERVAL]` and never more than the derived maximum `min(offline distance / 2, SENSOR_COMMAND_LEASE / 3)` (45 s with the defaults: half the ladder's 90 s floor, or of `WORKER_HEARTBEAT_TIMEOUT` when shorter, RFC-035 D2; and a third of the lease, so a sensor holding a command renews its lease at least twice before it runs out, RFC-074). The heartbeat stores the advice as the sensor's deadline ("Fleet health"), so a sensor that follows it is never marked offline. |
+| `pending_jobs` | int | Commands this sensor could claim right now, capped at 100. Exactly what the poll would offer: pinned to the sensor or unpinned, pending, not expired, not scheduled for later, zone claim predicate (`zoneClaimPredicate`, incl. the tool match), capability gate. When none of those is ready and the sensor reported a free slot, it also counts the run-step tasks its next claim would split because only a few of their hosts are busy (`HostSplitReady`: the first two host-split candidates, the same plan the claim applies, nothing written), so an idle sensor starts their free targets within a heartbeat instead of on its safety poll. `> 0` ⇒ poll now. For a shared sensor it is the shared jobs of every organization its next shared poll would offer (the shared poll's own query, `SharedPendingWorkForSensor`), capped at 10. |
+| `next_heartbeat_seconds` | int | Advised interval. 5 s while work is waiting or while a command the sensor claimed was canceled within the last lease period (so it hears `cancel_command_ids` within seconds), 30 s idle, the maximum interval when the doorbell query itself took ≥ 250 ms (platform under load), except when the query did not get to the end of the queue and the sensor has free slots: then 30 s, so that the next heartbeat reads on. Clamped to `[SENSOR_HEARTBEAT_MIN_INTERVAL, SENSOR_HEARTBEAT_MAX_INTERVAL]` and never more than the derived maximum `min(offline distance / 2, SENSOR_COMMAND_LEASE / 3)` (45 s with the defaults: half the ladder's 90 s floor, or of `WORKER_HEARTBEAT_TIMEOUT` when shorter, RFC-035 D2; and a third of the lease, so a sensor holding a command renews its lease at least twice before it runs out, RFC-074). The heartbeat stores the advice as the sensor's deadline ("Fleet health"), so a sensor that follows it is never marked offline. |
 | `actions` | []string | Typed directives from a closed set: `pause`, `resume`, `drain`, `rotate_key`, `update`. Rung today: `pause` (sensor disabled by an admin), `rotate_key` (the presented key expires within `SENSOR_KEY_RENEW_BEFORE`, default half of `SENSOR_KEY_TTL`). `resume`, `drain`, `update` are reserved. There is no free-form or shell verb (RFC-023 §10.4 R-4); a sensor ignores a value it does not know. |
 | `config_version` | string | 16 hex chars, opaque. A digest of what the platform governs about the sensor: capabilities, tools, max concurrent jobs, execution mode, operator config, the presented key's expiry and the assigned scan zones with each zone's last change. Heartbeat metrics and `last_seen_at` are not part of it (both rewrite `sensors.updated_at` on every heartbeat, which is why `updated_at` cannot be the source). |
 | `content_version` | string | Opaque, at most 128 characters: the ETag of the sensor's content desired set (`GET /api/v2/sensor/content/desired`). An organization sensor's set is its active packs plus the platform's stable packs; a shared sensor's is the platform's stable packs only. It changes when a pack is promoted, revoked or added to the set and only then, so a sensor refreshes its content at once instead of waiting for its schedule. Absent when the platform serves no content or the sensor is paused. Over the gRPC binding the hint is not carried yet; those sensors refresh on their schedule. |
@@ -232,7 +232,8 @@ every poll reads.
 `SENSOR_HEARTBEAT_INTERVAL` (30s), `SENSOR_HEARTBEAT_BUSY_INTERVAL` (5s),
 `SENSOR_HEARTBEAT_MIN_INTERVAL` (5s), `SENSOR_HEARTBEAT_MAX_INTERVAL` (5m, can
 only lower the derived maximum below), `SENSOR_HEARTBEAT_SLOW_QUERY` (250ms; a
-slower doorbell query advises the maximum interval),
+slower doorbell query advises the maximum interval, unless it did not get to
+the end of the queue and the sensor has free slots),
 `SENSOR_KEY_RENEW_BEFORE` (default half of `SENSOR_KEY_TTL`, or 24h).
 `SENSOR_KEY_TTL` defaults to 90 days (RFC-032 Phase 0; `0` turns expiry
 off): a renewed key expires after it, so `rotate_key` rings 45 days before.
@@ -418,6 +419,7 @@ computed on read (`pkg/domain/sensor/fleet_health.go`, `AssessHealth`).
 | `degraded` | online and at least one health reason |
 | `idle` | a one-shot (CI, `standalone`/`runner`) sensor between runs: it connects only while it runs, so no heartbeat is normal |
 | `offline` | convicted by the health controller (`health = 'offline'`), or past the offline step and silent longer than `WORKER_HEARTBEAT_TIMEOUT` |
+| `stale` with `work_refused: true` (shown as Refused) | it heartbeats, but the platform refuses its other requests (its heartbeat says `fallback_reason: identity_refused`; stored as `health = 'error'`): takes no work. Every heartbeat decides it again, so the first one that no longer says so makes it online |
 | `late` | past its deadline + grace; still takes work |
 | `stale` | well past its deadline; takes no new work. Also a sensor past the offline step that the controller has not convicted yet (it holds convictions while the platform is slow) |
 
@@ -2227,7 +2229,10 @@ work it cannot run do not count). From each it reads its first round (five
 jobs) in class and age order straight from the index, the gates running only
 on the rows read; an organization with a full first round reads further whole
 rounds only when the poll still has room after the first round. The order is
-the same as ranking every job. The read runs with JIT off: its estimated cost
+the same as ranking every job. Jobs the sensor cannot run count too: a poll
+gates at most an organization's share of 5,000 jobs per priority value, and
+sweeps the jobs behind that share ([job-dispatch.md](job-dispatch.md), "Fair
+order"), so a job behind many such jobs is still reached. The read runs with JIT off: its estimated cost
 passes the JIT threshold while it reads a few thousand index rows at most.
 
 **Withheld candidates.** The checks after the query (grant, local policy,

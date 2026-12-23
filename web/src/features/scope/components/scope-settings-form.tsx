@@ -156,6 +156,7 @@ export function settingsToInput(s: ApiScopeSettings): UpdateScopeSettingsInput {
     ...addressAutoAddOf(s),
     ...autoCoverageOf(s),
     ...infoCoverageOf(s),
+    ...pathDiscoveryOf(s),
     ci_scope_requires_proof: s.ci_scope_requires_proof ?? false,
     hold_provider_entries: (s as { hold_provider_entries?: boolean }).hold_provider_entries ?? true,
     max_range_prefix: s.max_range_prefix || 16,
@@ -166,6 +167,12 @@ export function settingsToInput(s: ApiScopeSettings): UpdateScopeSettingsInput {
 function autoCoverageOf(s: ApiScopeSettings): { auto_coverage?: boolean } {
   const v = (s as { auto_coverage?: boolean | null }).auto_coverage
   return typeof v === 'boolean' ? { auto_coverage: v } : {}
+}
+
+/** Whether path discovery runs, when the API reports it. */
+function pathDiscoveryOf(s: ApiScopeSettings): { path_discovery?: boolean } {
+  const v = (s as { path_discovery?: boolean }).path_discovery
+  return typeof v === 'boolean' ? { path_discovery: v } : {}
 }
 
 /** The info pass setting (on and its interval in days), when the API has it. */
@@ -269,6 +276,7 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
       'Confirming an asset adds it to scope'
     ),
     auto_coverage: t('scope.settings.autoCoverage', 'Automatic coverage'),
+    path_discovery: t('scope.settings.pathDiscovery', 'Path discovery'),
     info_coverage: t('scope.settings.infoCoverage', 'Info checks'),
     info_coverage_days: t('scope.settings.infoCoverageDays', 'Info checks interval'),
     unclassified_scans: t('scope.settings.unclassifiedLabel', 'Scan unclassified assets'),
@@ -386,6 +394,22 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
         }
         checked={form.auto_coverage ?? autoCoverageEffective(saved) ?? false}
         onCheckedChange={(v) => setForm({ ...form, auto_coverage: v })}
+        disabled={disabled}
+      />
+    )
+  }
+  if (form.path_discovery !== undefined) {
+    advancedRows.push(
+      <SettingsSwitchRow
+        key="pathdiscovery"
+        id={`${id}-pathdiscovery`}
+        label={LABEL.path_discovery as string}
+        hint={t(
+          'scope.settings.pathDiscoveryHint',
+          'Searches web services for hidden paths and files; off pauses it.'
+        )}
+        checked={form.path_discovery}
+        onCheckedChange={(v) => setForm({ ...form, path_discovery: v })}
         disabled={disabled}
       />
     )

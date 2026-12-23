@@ -1,14 +1,14 @@
 /**
  * The proof typed in the confirm dialog of a sign-in method change (link,
  * unlink, confirming a pending link): the authenticator code, else the
- * password. The API refuses a recovery code and any change without a proof
+ * password. The API refuses a backup code and any change without a proof
  * (API docs: architecture/social-login-linking.md).
  */
 
 import type { StepUpProofInput } from '@/components/security'
 import type { LinkProof } from '@/features/auth/actions/social-auth-actions'
 
-/** The request body form of what the dialog collected; null for a recovery code. */
+/** The request body form of what the dialog collected; null for a backup code. */
 export function linkProofFrom(input: StepUpProofInput): LinkProof | null {
   switch (input.kind) {
     case 'totp':

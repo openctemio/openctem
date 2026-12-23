@@ -326,6 +326,20 @@ export function describeApiError(err: unknown, t: Translate, fallback?: string):
   return { message: generic }
 }
 
+const NO_REASON = '\u0000no-reason'
+
+/**
+ * The reason a failure gives on its own (a code worded by the console, a safe
+ * server sentence, a network problem), or undefined when all there is would be
+ * the generic "Could not ... Try again". An error block with a Retry button
+ * shows this under its title and shows nothing else: the button says "try
+ * again".
+ */
+export function errorReason(err: unknown, t: Translate): string | undefined {
+  const d = describeApiError(err, t, NO_REASON)
+  return d.message === NO_REASON ? undefined : d.message
+}
+
 /** The description as one line, with the reference when there is one. */
 export function errorText(d: ErrorDescription, t: Translate): string {
   return d.reference

@@ -230,37 +230,50 @@ func (r *IntegrationRepository) Update(ctx context.Context, i *integration.Integ
 //
 // An integration that owns tracker issue links (ticket_links, any state) is
 // not deleted: the links would go with it (the foreign key cascades) and with
-// them every issue key, last status and tracker assignee. The check and the
-// delete are one statement, so a link made meanwhile cannot slip through
-// the guard; the caller gets an *integration.TicketLinksError instead.
+// them every issue key, last status and tracker assignee; the caller gets an
+// *integration.TicketLinksError instead.
+//
+// The row is locked first (FOR UPDATE), then the links are counted, then the
+// row is deleted, in one transaction. A new link takes a key-share lock on
+// the integration row through its foreign key, so it waits for the lock and,
+// once the delete commits, fails; a link committed before the lock is
+// counted. One statement alone would not do: its snapshot cannot see a link
+// committed while it runs, and the cascade would remove that link.
 func (r *IntegrationRepository) Delete(ctx context.Context, tenantID, id integration.ID) error {
-	const query = `
-		WITH linked AS (
-			SELECT count(*)::int AS n FROM ticket_links
-			WHERE tenant_id = $2 AND integration_id = $1
-		), del AS (
-			DELETE FROM integrations
-			WHERE id = $1 AND tenant_id = $2 AND (SELECT n FROM linked) = 0
-			RETURNING id
-		)
-		SELECT (SELECT n FROM linked), (SELECT count(*)::int FROM del),
-		       EXISTS (SELECT 1 FROM integrations WHERE id = $1 AND tenant_id = $2)`
-
-	var links, deleted int
-	var exists bool
-	if err := r.db.QueryRowContext(ctx, query, id.String(), tenantID.String()).Scan(&links, &deleted, &exists); err != nil {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
 		return fmt.Errorf("delete integration: %w", err)
 	}
-	if deleted == 1 {
-		return nil
-	}
-	if !exists {
+	defer func() { _ = tx.Rollback() }()
+
+	var locked string
+	err = tx.QueryRowContext(ctx,
+		`SELECT id FROM integrations WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+		id.String(), tenantID.String()).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
 		return integration.ErrIntegrationNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("delete integration: %w", err)
+	}
+	var links int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT count(*)::int FROM ticket_links WHERE tenant_id = $2 AND integration_id = $1`,
+		id.String(), tenantID.String()).Scan(&links); err != nil {
+		return fmt.Errorf("delete integration: %w", err)
 	}
 	if links > 0 {
 		return &integration.TicketLinksError{Links: links}
 	}
-	return fmt.Errorf("delete integration: %w", integration.ErrIntegrationNotFound)
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM integrations WHERE id = $1 AND tenant_id = $2`,
+		id.String(), tenantID.String()); err != nil {
+		return fmt.Errorf("delete integration: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("delete integration: %w", err)
+	}
+	return nil
 }
 
 // List lists integrations with filtering and pagination.

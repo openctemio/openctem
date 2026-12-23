@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -32,10 +33,15 @@ type MappingConfig struct {
 	// with custom workflows override via config.ticketing.status_outbound.
 	StatusOutbound map[string]string
 
-	// SyncEnabled is the per-integration master switch for OUTBOUND status sync.
-	// Defaults to false so connecting a ticketing integration never silently
-	// starts writing back to Jira until the operator opts in.
-	SyncEnabled bool
+	// Switches say what the connection writes to its existing tickets, set by
+	// the resolver from their own store (not read from the ticketing config).
+	// All off until a person turns them on, so connecting a tracker never
+	// starts writing back by itself.
+	Switches ticketsync.Settings
+	// SwitchesErr: the switches could not be read. A write to an existing
+	// ticket returns it and is retried; creating a ticket and inbound changes
+	// do not depend on them.
+	SwitchesErr error
 
 	// DefaultPriority is returned when a severity has no explicit mapping.
 	DefaultPriority string
@@ -154,7 +160,6 @@ func DefaultMappingConfig() MappingConfig {
 			"fix_applied": "Done",
 			"resolved":    "Done",
 		},
-		SyncEnabled:     false,
 		DefaultPriority: "Medium",
 		IssueTypes:      map[string]IssueTypeChoice{},
 	}
@@ -238,6 +243,23 @@ func ValidateTicketingConfig(config map[string]any) error {
 	return nil
 }
 
+// CheckSyncSwitchMoved refuses a config that would change the earlier
+// sync_enabled setting: the switches of a connection are stored on their own
+// and that key is no longer read, so accepting it would do nothing without a
+// word. A config that carries the stored value unchanged is fine.
+func CheckSyncSwitchMoved(before, after map[string]any) error {
+	read := func(config map[string]any) (on, ok bool) {
+		section, _ := config["ticketing"].(map[string]any)
+		on, ok = section["sync_enabled"].(bool)
+		return on, ok
+	}
+	want, named := read(after)
+	if was, _ := read(before); !named || want == was {
+		return nil
+	}
+	return fmt.Errorf("%w: ticketing.sync_enabled is no longer used: set ticket_follows_finding and check_result_comments with PUT /api/v1/integrations/{id}/ticket-sync", shared.ErrValidation)
+}
+
 // ParseMappingConfig builds a MappingConfig from an integration's JSONB config.
 // It starts from DefaultMappingConfig and overlays any overrides found under
 // config["ticketing"], so partial configs only change what they specify.
@@ -309,10 +331,6 @@ func ParseMappingConfig(config map[string]any) MappingConfig {
 			}
 			m.StatusOutbound[strings.ToLower(strings.TrimSpace(findingStatus))] = t
 		}
-	}
-
-	if v, ok := section["sync_enabled"].(bool); ok {
-		m.SyncEnabled = v
 	}
 
 	if raw, ok := section["routing"].([]any); ok {

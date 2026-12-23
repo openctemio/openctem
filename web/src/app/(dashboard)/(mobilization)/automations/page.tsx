@@ -186,7 +186,7 @@ function WorkflowRunDialog({
       toast.error(
         getErrorMessage(
           err,
-          t('automations.toast.triggerFailed', 'Failed to trigger workflow "{name}"', {
+          t('automations.toast.triggerFailed', 'Could not trigger workflow "{name}"', {
             name: workflow.name,
           })
         )
@@ -331,7 +331,7 @@ export default function WorkflowsPage() {
     } catch (err) {
       console.error('Failed to save workflow:', err)
       toast.error(
-        getErrorMessage(err, t('automations.toast.saveFailed', 'Failed to save workflow'))
+        getErrorMessage(err, t('automations.toast.saveFailed', 'Could not save workflow'))
       )
     } finally {
       setIsSaving(false)
@@ -340,7 +340,7 @@ export default function WorkflowsPage() {
 
   const handleSaveNewWorkflow = async () => {
     if (!saveWorkflowName.trim()) {
-      toast.error(t('automations.toast.enterName', 'Please enter a workflow name'))
+      toast.error(t('automations.toast.enterName', 'Enter a workflow name'))
       return
     }
 
@@ -374,7 +374,7 @@ export default function WorkflowsPage() {
     } catch (err) {
       console.error('Failed to create workflow:', err)
       toast.error(
-        getErrorMessage(err, t('automations.toast.createFailed', 'Failed to create workflow'))
+        getErrorMessage(err, t('automations.toast.createFailed', 'Could not create workflow'))
       )
     } finally {
       setIsSaving(false)
@@ -412,7 +412,7 @@ export default function WorkflowsPage() {
       await invalidateWorkflowsCache()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('automations.toast.duplicateFailed', 'Failed to duplicate workflow'))
+        getErrorMessage(err, t('automations.toast.duplicateFailed', 'Could not duplicate workflow'))
       )
     }
   }
@@ -429,7 +429,7 @@ export default function WorkflowsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('automations.toast.deleteFailed', 'Failed to delete workflow: {name}', {
+          t('automations.toast.deleteFailed', 'Could not delete workflow: {name}', {
             name: workflow.name,
           })
         )
@@ -445,7 +445,7 @@ export default function WorkflowsPage() {
         body: JSON.stringify({ is_active: enabled }),
       })
       if (!response.ok) {
-        throw new Error(t('automations.toast.updateFailed', 'Failed to update workflow'))
+        throw new Error(t('automations.toast.updateFailed', 'Could not update workflow'))
       }
       toast.success(
         enabled
@@ -460,10 +460,10 @@ export default function WorkflowsPage() {
         getErrorMessage(
           err,
           enabled
-            ? t('automations.toast.activateFailed', 'Failed to activate workflow: {name}', {
+            ? t('automations.toast.activateFailed', 'Could not activate workflow: {name}', {
                 name: workflow.name,
               })
-            : t('automations.toast.deactivateFailed', 'Failed to deactivate workflow: {name}', {
+            : t('automations.toast.deactivateFailed', 'Could not deactivate workflow: {name}', {
                 name: workflow.name,
               })
         )
@@ -505,7 +505,7 @@ export default function WorkflowsPage() {
 
   const handleCreateWorkflow = async () => {
     if (!newWorkflowName.trim()) {
-      setCreateNameError(t('automations.toast.enterName', 'Please enter a workflow name'))
+      setCreateNameError(t('automations.toast.enterName', 'Enter a workflow name'))
       document.getElementById('workflow-name')?.focus()
       return
     }
@@ -543,7 +543,7 @@ export default function WorkflowsPage() {
       setNewWorkflowDescription('')
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('automations.toast.createFailed', 'Failed to create workflow'))
+        getErrorMessage(err, t('automations.toast.createFailed', 'Could not create workflow'))
       )
     }
   }

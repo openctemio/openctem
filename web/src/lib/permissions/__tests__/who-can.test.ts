@@ -11,6 +11,26 @@ describe('who holds a permission', () => {
     expect(rolesGranting('made:up')).toEqual([])
   })
 
+  it('counts the fixer roles: a read they lack is not "every built-in role"', () => {
+    expect(heldByKey(rolesGranting(Permission.FindingsRead))).toBe('common.access.heldBy.all')
+    expect(heldByKey(rolesGranting(Permission.MembersRead))).toBe(
+      'common.access.heldBy.owner-admin-member-viewer'
+    )
+    expect(rolesGranting(Permission.FindingsRequest)).toEqual([
+      'owner',
+      'admin',
+      'member',
+      'fix_lead',
+      'fixer',
+    ])
+    expect(rolesGranting(Permission.FindingsAssign)).toEqual([
+      'owner',
+      'admin',
+      'member',
+      'fix_lead',
+    ])
+  })
+
   it('all-of needs every permission, any-of needs one', () => {
     expect(rolesGrantingAll([Permission.AuditRead, Permission.DashboardRead])).toEqual([
       'owner',

@@ -118,6 +118,7 @@ var consoleSettings = []consoleSetting{
 	{key: "email.smtp", group: GroupEmail, page: "/system/email"},
 	{key: "email.tenant_relay", group: GroupEmail, page: "/system/email", defaultEnv: "ORG_EMAIL_RELAY_MODE"},
 	{key: "credentials.leaked_secret_storage", group: GroupInstance, page: "/system/leaked-credentials"},
+	{key: "security.second_approval", group: GroupConsole, page: "/security/approvals"},
 	{key: "auth.mfa", group: GroupSignIn, page: "/system/two-factor", defaultEnv: "AUTH_MFA_FLOOR"},
 	{key: "legal", group: GroupInstance, page: "/system/legal"},
 	{key: "scan_approval_policy", group: GroupScanning, page: "/system/scan-approval"},

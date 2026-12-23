@@ -26,6 +26,9 @@ const buttonVariants = cva(
           'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
         outline:
           'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50',
+        // An irreversible action that is offered, not pushed: the outline box with a red label.
+        'destructive-outline':
+          'border border-destructive/50 bg-background text-destructive shadow-xs hover:bg-destructive/10 focus-visible:ring-destructive/20 dark:bg-input/30 dark:border-destructive/50 dark:hover:bg-destructive/15',
         secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
         // An on/off button (`aria-pressed`): the outline box in both states,
         // filled while pressed. The border stays, so pressing it never

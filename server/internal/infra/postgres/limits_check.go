@@ -30,6 +30,26 @@ func (p *limitChecks) checkLimit(ctx context.Context, tenantID shared.ID, key li
 	return p.limits.Check(ctx, tenantID, key, delta)
 }
 
+// limitOr returns the organization's value of key, or def when none is set
+// (or no checker that reads values is wired). A read error is returned:
+// callers refuse.
+func (p *limitChecks) limitOr(ctx context.Context, tenantID shared.ID, key limits.Key, def int) (int, error) {
+	r, ok := p.limits.(interface {
+		Limit(ctx context.Context, tenantID shared.ID, key limits.Key) (int, error)
+	})
+	if !ok {
+		return def, nil
+	}
+	v, err := r.Limit(ctx, tenantID, key)
+	if err != nil {
+		return 0, &limits.ErrLimitReached{Key: key, Unavailable: true}
+	}
+	if v == limits.Unlimited {
+		return def, nil
+	}
+	return v, nil
+}
+
 // headroom returns how many more of key may be added: limits.Unlimited when
 // no limit applies (or no checker is wired).
 func (p *limitChecks) headroom(ctx context.Context, tenantID shared.ID, key limits.Key) (int, error) {

@@ -100,8 +100,8 @@ export function DedupReviewQueue() {
       } catch {
         const failed =
           action === 'approve'
-            ? t('assets.dedup.approveFailed', 'Failed to approve review')
-            : t('assets.dedup.rejectFailed', 'Failed to reject review')
+            ? t('assets.dedup.approveFailed', 'Could not approve review')
+            : t('assets.dedup.rejectFailed', 'Could not reject review')
         toast.error(failed)
         announce(failed)
       } finally {

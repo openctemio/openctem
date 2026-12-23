@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cveOf, paletteQuery, paletteSearchUrls, searchPalette } from '../palette-search'
+import { settingsNavItems } from '@/config/settings-nav'
+import { searchSettings, type SearchableItem } from '@/config/settings-search'
 import { requestedForm, openFormHref } from '@/lib/open-form'
 
 const all = { findings: true, assets: true, tasks: true }
@@ -76,5 +78,37 @@ describe('open-a-form links', () => {
     expect(requestedForm('?new=import')).toBe('import')
     expect(requestedForm('?new=delete-everything')).toBeNull()
     expect(requestedForm('')).toBeNull()
+  })
+})
+
+describe('settings search finds Ticketing for field mapping', () => {
+  const items: SearchableItem[] = settingsNavItems.map((i) => ({
+    id: i.id,
+    title: i.title,
+    url: i.url,
+    keywords: i.keywords,
+    icon: i.icon,
+    label: i.title,
+    desc: i.description,
+    groupLabel: '',
+    groupTitle: '',
+    searchAnchors: (i.anchors ?? []).map((a) => ({
+      id: a.id,
+      title: a.title,
+      label: a.title,
+      keywords: a.keywords,
+    })),
+  }))
+
+  for (const query of ['field mapping', 'workflow']) {
+    it(`"${query}" offers the Ticketing page once and no mapping list`, () => {
+      const pages = searchSettings(items, query).filter((r) => !r.anchorId)
+      expect(pages.map((r) => r.href)).toEqual(['/settings/integrations/ticketing'])
+    })
+  }
+
+  it('"field mapping" also offers the Field mapping anchor of Ticketing', () => {
+    const anchors = searchSettings(items, 'field mapping').filter((r) => r.anchorId)
+    expect(anchors.map((r) => r.href)).toEqual(['/settings/integrations/ticketing#field-mapping'])
   })
 })

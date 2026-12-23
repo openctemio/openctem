@@ -496,6 +496,13 @@ func TestMemberLifecycle_OffboardAndEraseRemoveWatches(t *testing.T) {
 	}
 	watch(uid)
 	watch(peer)
+	// Assistant conversations are the person's alone and go with them.
+	for _, u := range []string{uid, peer} {
+		if _, err := f.db.ExecContext(ctx, `INSERT INTO ai_assistant_conversations (id, tenant_id, user_id, title, expires_at)
+			VALUES ($1, $2, $3, 'q', now() + interval '1 day')`, shared.NewID().String(), tid, u); err != nil {
+			t.Fatalf("conversation: %v", err)
+		}
+	}
 	res, err := f.svc.OffboardMember(ctx, f.mshipID.String(), tenant.OffboardMemberInput{
 		SchedulesTo: peer, FindingsTo: peer, AssetsTo: peer,
 	}, f.ownerCtx())
@@ -510,6 +517,11 @@ func TestMemberLifecycle_OffboardAndEraseRemoveWatches(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM work_item_subscriptions WHERE tenant_id = $1 AND user_id = $2`, tid, peer); n != 1 {
 		t.Errorf("another member's watch changed: %d rows", n)
+	}
+	for u, want := range map[string]int{uid: 0, peer: 1} {
+		if n := f.count(t, `SELECT COUNT(*) FROM ai_assistant_conversations WHERE tenant_id = $1 AND user_id = $2`, tid, u); n != want {
+			t.Errorf("assistant conversations left = %d, want %d", n, want)
+		}
 	}
 	// A row that appeared after the offboarding goes with the erasure.
 	watch(uid)

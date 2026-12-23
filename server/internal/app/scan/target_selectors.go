@@ -75,6 +75,8 @@ const (
 	// RunContextKeySelectorRoots holds the apexes of the run's wildcard
 	// selectors, so a subdomain discovery step gets the apex alone.
 	RunContextKeySelectorRoots = "selector_roots"
+	// RunContextKeySelection holds the RunSelection of a scan with a rule.
+	RunContextKeySelection = "asset_selection"
 )
 
 // CodeSelectorUnavailable refuses a run whose selectors cannot be read.

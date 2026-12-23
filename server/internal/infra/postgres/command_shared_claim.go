@@ -125,18 +125,50 @@ func (r *CommandRepository) GetSharedPendingForSensor(ctx context.Context, senso
 	return r.GetSharedPendingForSensorExcluding(ctx, sensorID, capabilities, limit, nil)
 }
 
+// SharedPendingWorkForSensor is how many shared jobs the shared sensor
+// could claim now, at most limit: the shared poll's own query
+// (sharedPendingQuery over sharedClaimWhere) reading only the ids, so the
+// heartbeat doorbell costs one poll and agrees with what the next poll
+// offers. Only the count leaves this function.
+func (r *CommandRepository) SharedPendingWorkForSensor(ctx context.Context, sensorID shared.ID, capabilities []string, limit int) (int, error) {
+	if limit <= 0 {
+		limit = 1
+	}
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return 0, fmt.Errorf("failed to count shared jobs: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
+		return 0, fmt.Errorf("failed to count shared jobs: %w", err)
+	}
+	var n int
+	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM (`+
+		sharedPendingQuery(`SELECT commands.id FROM commands`, sharedClaimWhere)+`) shared_pending`,
+		sensorID.String(), pq.Array(capabilities), limit).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count shared jobs: %w", err)
+	}
+	return n, nil
+}
+
 // sharedTenantWindow bounds the organizations one shared poll ranks: the
 // first this many, in the order of sharedOrgOrder, that have a job the sensor
 // may claim now. With sharedTenantBurst jobs per organization per round it
-// fills the same fairCandidateWindow as before.
+// fills fairCandidateWindow.
 const sharedTenantWindow = fairCandidateWindow / sharedTenantBurst
 
-// sharedPriorities are the values of commands.priority (chk_command_priority)
-// plus NULL. A poll reads each organization's oldest pending shared jobs per
+// fairCandidateWindow bounds the jobs one shared poll ranks for fairness.
+const fairCandidateWindow = 1000
+
+// sharedPriorities are the values of commands.priority (chk_command_priority);
+// NULL is read beside them. A poll reads each organization's oldest pending shared jobs per
 // value through idx_commands_shared_pending: within one value, an older job
 // never has a later class (aging only lifts), so the first n jobs of the
 // organization in class and age order are among the first n of each value.
-var sharedPriorities = []string{"critical", "high", "normal", "low", ""}
+var sharedPriorities = []command.CommandPriority{
+	command.CommandPriorityCritical, command.CommandPriorityHigh, command.CommandPriorityNormal, command.CommandPriorityLow,
+}
 
 // sharedInFlightSQL counts the shared jobs in flight (acknowledged or
 // running) of the organization in col, through idx_commands_shared_inflight,
@@ -156,32 +188,69 @@ func perRowGateSQL(where string) string {
 	return "(CASE WHEN " + where + " THEN TRUE ELSE FALSE END)"
 }
 
-// sharedOrgFirstJobsSQL is the first limitSQL jobs matching where of the
+// sharedReadBudget is how many pending shared jobs of one priority value one
+// poll reads and gates at the head of the queues, shared equally by the
+// organizations with pending shared jobs (never fewer than a round each). Jobs
+// behind an organization's share are reached by the sweep, as for an
+// organization's own queue (command_claim_sweep.go).
+const sharedReadBudget = 5000
+
+// sharedRead is the bounded read behind the shared poll, over the jobs
+// matching where ($1 sensor, $2 capabilities, $3 limit).
+type sharedRead struct {
+	where string
+	// skip is a further condition (" AND ...") on the jobs read: a job it
+	// leaves out does not count against the organization's share.
+	skip string
+	// rows is how many jobs the sweep scans, from the state in the
+	// arguments after $3 (sweepState.args); 0: no sweep, no such arguments.
+	rows int
+	// pass is how many jobs the sweep offers at most.
+	pass int
+	// kept: the state in the arguments holds commands to look at.
+	kept bool
+	// sweepOnly leaves the heads out: they were just read and offered nothing.
+	sweepOnly bool
+}
+
+// orgFirstJobsSQL is the first limitSQL jobs the read finds of the
 // organization in col, in class and age order, as (c_id, c_at, c_cls): the
 // oldest of each priority value, then ordered. Each value's jobs are read in
 // idx_commands_shared_pending order and the gates run on that stream, so a
 // deep queue costs only the rows up to the first limitSQL that pass
-// (perRowGateSQL).
-func sharedOrgFirstJobsSQL(col, where, limitSQL string) string {
-	parts := make([]string, 0, len(sharedPriorities))
-	for _, p := range sharedPriorities {
-		prio := "commands.priority IS NULL"
-		if p != "" {
-			prio = "commands.priority = '" + p + "'"
-		}
-		parts = append(parts, `(SELECT commands.id AS c_id, commands.created_at AS c_at, `+claimClassSQL+` AS c_cls
-				FROM commands
-				WHERE commands.tenant_id = `+col+` AND `+prio+`
-				  AND commands.is_platform_job = TRUE AND commands.status = 'pending'
-				  AND `+perRowGateSQL(where)+`
+// (perRowGateSQL), and at most the organization's share.
+func (q sharedRead) orgFirstJobsSQL(col, limitSQL string) string {
+	read := func(cond string) string {
+		return `(SELECT commands.id AS c_id, commands.created_at AS c_at, ` + claimClassSQL + ` AS c_cls
+				FROM (SELECT commands.* FROM commands
+				      WHERE commands.tenant_id = ` + col + ` AND ` + cond + `
+				        AND commands.is_platform_job = TRUE AND commands.status = 'pending'` + q.skip + `
+				      ORDER BY commands.created_at, commands.id
+				      LIMIT GREATEST(` + limitSQL + `, (SELECT n FROM shared_share))) commands
+				WHERE ` + perRowGateSQL(q.where) + `
 				ORDER BY commands.created_at, commands.id
-				LIMIT `+limitSQL+`)`)
+				LIMIT ` + limitSQL + `)`
 	}
-	return `SELECT b.c_id, b.c_at, b.c_cls FROM (
-				` + strings.Join(parts, "\n				UNION ALL\n				") + `
+	// One lateral over the priority values, not one copy of the gates per
+	// value: planning the copies cost more than reading.
+	return `SELECT b.c_cls, b.c_at, b.c_id FROM (
+				(SELECT j.c_id, j.c_at, j.c_cls
+				 FROM (VALUES ` + sharedPriorityValues() + `) r(priority)
+				 CROSS JOIN LATERAL ` + read("commands.priority = r.priority") + ` j)
+				UNION ALL
+				` + read("commands.priority IS NULL") + `
 			) b
 			ORDER BY b.c_cls, b.c_at, b.c_id
 			LIMIT ` + limitSQL
+}
+
+// sharedPriorityValues is sharedPriorities as the rows of a VALUES list.
+func sharedPriorityValues() string {
+	rows := make([]string, 0, len(sharedPriorities))
+	for _, p := range sharedPriorities {
+		rows = append(rows, "('"+string(p)+"')")
+	}
+	return strings.Join(rows, ", ")
 }
 
 // GetSharedPendingForSensorExcluding is GetSharedPendingForSensor without
@@ -200,42 +269,56 @@ func sharedOrgFirstJobsSQL(col, where, limitSQL string) string {
 // idx_commands_shared_pending, orders them (a pending verification job
 // first, then fewest in flight), keeps the first sharedTenantWindow that have
 // a job this sensor may claim, and reads at most limit jobs of each through
-// the same index. Gates run only on the rows it reads.
+// the same index. Gates run only on the rows it reads, at most the
+// organization's share of sharedReadBudget per priority value; jobs behind
+// that share are reached by the sweep.
 func (r *CommandRepository) GetSharedPendingForSensorExcluding(ctx context.Context, sensorID shared.ID, capabilities []string, limit int, exclude []shared.ID) ([]*command.Command, error) {
 	if limit <= 0 {
 		limit = 1
 	}
-	where := sharedClaimWhere
-	args := []any{sensorID.String(), pq.Array(capabilities), limit}
+	read := sharedRead{where: sharedClaimWhere, pass: limit}
 	if len(exclude) > 0 {
-		where += " AND commands.id <> ALL($4::uuid[])"
-		args = append(args, pq.Array(commandIDStrings(exclude)))
+		read.skip = " AND commands.id <> ALL($8::uuid[])"
 	}
-	// A poll reads a few hundred rows at most, but its estimated cost (many
-	// correlated gates) passes the JIT threshold, and compiling it costs far
-	// more than running it: JIT is off for this one read-only transaction.
-	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get shared jobs: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
-		return nil, fmt.Errorf("failed to get shared jobs: %w", err)
-	}
-	rows, err := tx.QueryContext(ctx, sharedPendingQuery(r.selectQuery(), where), args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get shared jobs: %w", err)
-	}
-	defer rows.Close()
 	var out []*command.Command
-	for rows.Next() {
-		c, err := r.scanCommandFromRows(rows)
-		if err != nil {
-			return nil, err
+	_, err := r.sweeps.run(claimWalker{sensor: sensorID}, pollSweepTime, func(from sweepState, rows int, heads bool) (sweepEnd, error) {
+		var end sweepEnd
+		read.rows, read.sweepOnly, read.kept = rows, !heads, len(from.kept) > 0
+		args := append([]any{sensorID.String(), pq.Array(capabilities), limit}, from.args()...)
+		if len(exclude) > 0 {
+			args = append(args, pq.Array(commandIDStrings(exclude)))
 		}
-		out = append(out, c)
-	}
-	if err := rows.Err(); err != nil {
+		err := r.readClaims(ctx, func(tx *sql.Tx) error {
+			var ids []string
+			var err error
+			if end, err = scanSweep(tx.QueryRowContext(ctx, read.ctes()+`
+				SELECT ARRAY(`+sharedOrderSQL(`SELECT commands.id::text FROM commands`)+`), `+sweepEndSQL, args...), pq.Array(&ids)); err != nil {
+				return err
+			}
+			end.found = len(ids)
+			if len(ids) == 0 {
+				return nil
+			}
+			rows, err := tx.QueryContext(ctx, r.selectQuery()+`
+				JOIN unnest($1::uuid[]) WITH ORDINALITY AS o(o_id, o_ord) ON o.o_id = commands.id
+				WHERE commands.is_platform_job = TRUE AND commands.status = 'pending'
+				ORDER BY o.o_ord`, pq.Array(ids))
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				c, err := r.scanCommandFromRows(rows)
+				if err != nil {
+					return err
+				}
+				out = append(out, c)
+			}
+			return rows.Err()
+		})
+		return end, err
+	})
+	if err != nil {
 		return nil, fmt.Errorf("failed to get shared jobs: %w", err)
 	}
 	return out, nil
@@ -243,14 +326,41 @@ func (r *CommandRepository) GetSharedPendingForSensorExcluding(ctx context.Conte
 
 // sharedPendingQuery is the shared poll over the jobs matching where ($1
 // sensor, $2 capabilities, $3 limit), in the shared dispatch order
-// (GetSharedPendingForSensorExcluding). selectSQL is the repository's column
-// list FROM commands.
+// (GetSharedPendingForSensorExcluding), from the oldest jobs of every
+// organization. selectSQL is the repository's column list FROM commands.
 func sharedPendingQuery(selectSQL, where string) string {
+	return sharedRead{where: where}.ctes() + `
+		` + sharedOrderSQL(selectSQL)
+}
+
+// sharedOrderSQL lists the jobs of the read (sharedRead.ctes) in the shared
+// dispatch order.
+func sharedOrderSQL(selectSQL string) string {
+	return selectSQL + `
+		JOIN cand ON cand.c_id = commands.id
+		ORDER BY cand.c_round, cand.c_jump DESC, cand.c_load, cand.c_cls, commands.queue_priority DESC,
+		         COALESCE(commands.queued_at, commands.created_at), commands.id
+		LIMIT $3`
+}
+
+// ctes is the WITH clause of the read; cand holds the jobs to offer.
+func (q sharedRead) ctes() string {
 	// An organization with a full first round reads whole rounds up to the
 	// rows the poll still lacks after the first round (more.extra), so the
 	// last round it offers is complete and the order inside a round holds.
 	burst := fmt.Sprint(sharedTenantBurst)
 	deepLimit := "(" + burst + " * ((" + burst + " + (SELECT extra FROM more) + " + burst + " - 1) / " + burst + "))"
+	window := sharedTenantWindow
+	if q.sweepOnly {
+		window = 0
+	}
+	swept, sweep := "", ""
+	if q.rows > 0 {
+		swept, sweep = `
+			UNION
+			SELECT s.c_tenant, ordered.o_load, s.c_id, s.c_at, s.c_cls
+			FROM sweep_jobs s JOIN ordered ON ordered.o_tenant = s.c_tenant`, q.sweepCTEs()+`, `
+	}
 	return `
 		WITH RECURSIVE orgs AS (
 			(SELECT p.tenant_id FROM commands p
@@ -271,18 +381,20 @@ func sharedPendingQuery(selectSQL, where string) string {
 			) o
 			ORDER BY o.o_crit DESC, o.o_load, o.o_tenant
 			OFFSET 0
-		), picked AS (
-			SELECT ordered.o_tenant, ordered.o_load FROM ordered
-			WHERE EXISTS (SELECT 1 FROM commands
-			              WHERE commands.tenant_id = ordered.o_tenant
-			                AND commands.is_platform_job = TRUE AND commands.status = 'pending'
-			                AND ` + perRowGateSQL(where) + `)
-			LIMIT ` + fmt.Sprint(sharedTenantWindow) + `
+		), shared_share AS MATERIALIZED (
+			SELECT GREATEST(` + burst + `, ` + fmt.Sprint(sharedReadBudget) + ` / GREATEST(count(*), 1)) AS n FROM ordered
+		), picked AS MATERIALIZED (
+			SELECT ordered.o_tenant, ordered.o_load, j.ids, j.ats, j.classes
+			FROM ordered CROSS JOIN LATERAL (
+				SELECT array_agg(f.c_id) AS ids, array_agg(f.c_at) AS ats, array_agg(f.c_cls) AS classes FROM (
+					` + q.orgFirstJobsSQL("ordered.o_tenant", burst) + `
+				) f
+			) j
+			WHERE j.ids IS NOT NULL
+			LIMIT ` + fmt.Sprint(window) + `
 		), first AS MATERIALIZED (
 			SELECT picked.o_tenant AS c_tenant, picked.o_load AS c_load, j.c_id, j.c_at, j.c_cls
-			FROM picked CROSS JOIN LATERAL (
-				` + sharedOrgFirstJobsSQL("picked.o_tenant", where, fmt.Sprint(sharedTenantBurst)) + `
-			) j
+			FROM picked CROSS JOIN LATERAL unnest(picked.ids, picked.ats, picked.classes) AS j(c_id, c_at, c_cls)
 		), more AS (
 			SELECT GREATEST(0, $3 - count(*)) AS extra FROM first
 		), deep AS (
@@ -290,14 +402,14 @@ func sharedPendingQuery(selectSQL, where string) string {
 			WHERE (SELECT extra FROM more) > 0
 			GROUP BY c_tenant, c_load
 			HAVING count(*) = ` + fmt.Sprint(sharedTenantBurst) + `
-		), elig AS (
+		), ` + sweep + `elig AS (
 			SELECT c_tenant, c_load, c_id, c_at, c_cls FROM first
 			WHERE c_tenant NOT IN (SELECT c_tenant FROM deep)
 			UNION ALL
 			SELECT deep.c_tenant, deep.c_load, j.c_id, j.c_at, j.c_cls
 			FROM deep CROSS JOIN LATERAL (
-				` + sharedOrgFirstJobsSQL("deep.c_tenant", where, deepLimit) + `
-			) j
+				` + q.orgFirstJobsSQL("deep.c_tenant", deepLimit) + `
+			) j` + swept + `
 		), ranked AS (
 			SELECT c_id, c_cls, c_at, c_load,
 			       ROW_NUMBER() OVER (PARTITION BY c_tenant ORDER BY c_cls, c_at, c_id) - 1 AS c_rn
@@ -308,12 +420,54 @@ func sharedPendingQuery(selectSQL, where string) string {
 			FROM ranked
 			ORDER BY c_round, c_cls, c_at, c_id
 			LIMIT ` + fmt.Sprint(fairCandidateWindow) + `
-		)
-		` + selectSQL + `
-		JOIN cand ON cand.c_id = commands.id
-		ORDER BY cand.c_round, cand.c_jump DESC, cand.c_load, cand.c_cls, commands.queue_priority DESC,
-		         COALESCE(commands.queued_at, commands.created_at), commands.id
-		LIMIT $3`
+		)`
+}
+
+// sweepCTEs is the sweep behind the organizations' shares. Its line holds
+// every priority value of an organization with more jobs than the share. It
+// runs when an organization of the line offers less than a round.
+//
+// The line holds the four priority values and not NULL: no write path leaves
+// commands.priority empty (the column defaults to 'normal', NewCommand sets
+// 'normal' for an empty value, and the follow-up, hold and split inserts copy
+// the command's own value). A row set to NULL by hand is still read by the head
+// read of orgFirstJobsSQL; only behind the share it waits for the queue ahead
+// of it to drain.
+func (q sharedRead) sweepCTEs() string {
+	return `past_share AS MATERIALIZED (
+			SELECT (o.o_tenant::text || '/' || p.priority) COLLATE "C" AS stream, o.o_tenant, p.priority,
+			       h.created_at AS b_at, h.id AS b_id,
+			       (SELECT count(*) FROM first WHERE first.c_tenant = o.o_tenant) < ` + fmt.Sprint(sharedTenantBurst) + ` AS short
+			FROM ordered o
+			CROSS JOIN (VALUES ` + sharedPriorityValues() + `) p(priority)
+			CROSS JOIN LATERAL (
+				SELECT commands.created_at, commands.id FROM commands
+				WHERE commands.tenant_id = o.o_tenant AND commands.priority = p.priority
+				  AND commands.is_platform_job = TRUE AND commands.status = 'pending'` + q.skip + `
+				ORDER BY commands.created_at, commands.id
+				LIMIT 1 OFFSET (SELECT n - 1 FROM shared_share)) h
+		), blocked AS MATERIALIZED (
+			SELECT * FROM past_share WHERE (SELECT bool_or(short) FROM past_share)
+		), busy_hosts AS MATERIALIZED (
+			SELECT DISTINCT hk.tenant_id, c.k
+			FROM commands hk CROSS JOIN LATERAL unnest(hk.host_keys) AS held(k)
+			CROSS JOIN LATERAL (` + heldConflictsSQL + `) c
+			WHERE hk.tenant_id IN (SELECT o_tenant FROM blocked)
+			  AND hk.status IN ('acknowledged', 'running') AND hk.host_keys IS NOT NULL
+			  AND (hk.settled_host_keys IS NULL OR held.k <> ALL(hk.settled_host_keys))
+		), ` + claimSweep{
+		rows: `commands.tenant_id = b.o_tenant AND commands.priority = b.priority
+				  AND commands.is_platform_job = TRUE AND commands.status = 'pending'`,
+		skip: q.skip,
+		maybe: cheapGateSQL("$1", "$2", "(commands.tenant_id, k) IN (SELECT busy_hosts.tenant_id, busy_hosts.k FROM busy_hosts)") +
+			" AND " + sharedSensorGateSQL,
+		gate:    q.where,
+		columns: `commands.tenant_id AS c_tenant, commands.id AS c_id, commands.created_at AS c_at, ` + claimClassSQL + ` AS c_cls`,
+		names:   "c_tenant, c_id, c_at, c_cls",
+		none:    `NULL::uuid AS c_tenant, NULL::uuid AS c_id, NULL::timestamptz AS c_at, NULL::int AS c_cls`,
+		kept:    q.kept,
+		from:    "commands", scan: q.rows, pass: q.pass, firstArg: 4,
+	}.ctes()
 }
 
 // ClaimManyShared acknowledges for the shared sensor those of ids that it

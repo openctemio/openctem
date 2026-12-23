@@ -125,7 +125,7 @@
   "riskScore.settings.impact.tip": "Configure how vulnerability findings and CTEM threat exposure factors contribute to the overall risk score.",
   "riskScore.settings.impact.title": "Finding and CTEM impact",
   "riskScore.settings.level.none": "None",
-  "riskScore.settings.loadError": "Failed to load scoring settings",
+  "riskScore.settings.loadError": "Could not load scoring settings",
   "riskScore.settings.loadErrorFallback": "The scoring settings request failed.",
   "riskScore.settings.minLabel": "{level} (min)",
   "riskScore.settings.multiplier.tip": "Final score is multiplied by this factor based on asset exposure. A multiplier of 1.0 means no change, >1.0 amplifies risk, <1.0 reduces risk.",

@@ -24,6 +24,13 @@ const (
 	// ActionAIMaskingPreviewed records an administrator previewing the masked
 	// context the AI would get for one finding.
 	ActionAIMaskingPreviewed Action = "ai_settings.masking_previewed"
+	// ActionAIRealDataAllowed records an administrator letting the
+	// organization's own AI model get unmasked data at one address;
+	// ActionAIRealSecretsAllowed the second choice, secret values too.
+	ActionAIRealDataAllowed    Action = "ai_settings.real_data_allowed"
+	ActionAIRealSecretsAllowed Action = "ai_settings.real_secrets_allowed"
+	// ActionAIRealDataStopped records either choice being turned off.
+	ActionAIRealDataStopped Action = "ai_settings.real_data_stopped"
 )
 
 var _ = registerActions("ai_settings", map[Action]Severity{
@@ -32,6 +39,9 @@ var _ = registerActions("ai_settings", map[Action]Severity{
 	ActionAISettingsOptInMigrated: SeverityHigh,
 	ActionAIMaskingUpdated:        SeverityHigh,
 	ActionAIMaskingPreviewed:      SeverityLow,
+	ActionAIRealDataAllowed:       SeverityCritical,
+	ActionAIRealSecretsAllowed:    SeverityCritical,
+	ActionAIRealDataStopped:       SeverityMedium,
 	ActionAIAutoTriageUpdated:     SeverityMedium,
 })
 

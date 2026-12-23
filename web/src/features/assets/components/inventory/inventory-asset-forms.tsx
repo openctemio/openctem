@@ -111,7 +111,7 @@ export function useInventoryAssetForms(
           toast.error(
             getErrorMessage(
               err,
-              t('assets.formsHost.addFailed', 'Failed to add the {type}', {
+              t('assets.formsHost.addFailed', 'Could not add the {type}', {
                 type: inSentence(typeLabel(t, createView, locale)),
               })
             )
@@ -155,7 +155,7 @@ export function useInventoryAssetForms(
         const problem = nameProblemFromError(err)
         if (problem) return { fieldErrors: { name: nameProblemText(t, problem) } }
         toast.error(
-          getErrorMessage(err, t('assets.formsHost.updateFailed', 'Failed to update the asset'))
+          getErrorMessage(err, t('assets.formsHost.updateFailed', 'Could not update the asset'))
         )
         return false
       } finally {

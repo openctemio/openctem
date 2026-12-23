@@ -292,9 +292,20 @@ type coalescingStore interface {
 	CreateCoalesced(ctx context.Context, n *notificationdom.Notification) (bool, error)
 }
 
+// listMergingStore keeps a list across the notices of one person and
+// resource (postgres.NotificationRepository).
+type listMergingStore interface {
+	CreateListMerged(ctx context.Context, n *notificationdom.Notification, merge notificationdom.ListMerge) error
+}
+
 // store saves the notification, folding it into the person's unread notice of
 // the same type and resource when the caller asked for it and the store can.
 func (s *NotificationService) store(ctx context.Context, n *notificationdom.Notification) error {
+	if n.ListMerge() != nil {
+		if c, ok := s.repo.(listMergingStore); ok {
+			return c.CreateListMerged(ctx, n, n.ListMerge())
+		}
+	}
 	if n.Coalesce() {
 		if c, ok := s.repo.(coalescingStore); ok {
 			_, err := c.CreateCoalesced(ctx, n)

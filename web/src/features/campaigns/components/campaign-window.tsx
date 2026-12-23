@@ -14,10 +14,15 @@ import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { cn } from '@/lib/utils'
 import type { CampaignListItem } from '../api/campaigns-api'
 
-function short(iso: string): string {
+/** The year is dropped only for a date in this year of a window inside one year. */
+function short(iso: string, withYear = false): string {
   const d = new Date(iso)
-  const sameYear = d.getFullYear() === new Date().getFullYear()
-  return formatDate(d, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })
+  const thisYear = d.getFullYear() === new Date().getFullYear()
+  return formatDate(d, {
+    day: 'numeric',
+    month: 'short',
+    ...(thisYear && !withYear ? {} : { year: 'numeric' }),
+  })
 }
 
 const OPEN_STAGES = new Set(['plan', 'work', 'report', 'verify', 'on_hold'])
@@ -42,9 +47,16 @@ export function CampaignWindow({
   if (!start && !end) return <EmptyCell title={t('campaigns.window.none', 'No dates set')} />
   const late = isPastEnd(campaign)
   let text: string
-  if (start && end)
-    text = t('campaigns.window.range', '{start} to {end}', { start: short(start), end: short(end) })
-  else if (end)
+  // An end before its start reads as a mistake: say so, with both years shown.
+  const reversed = !!start && !!end && Date.parse(end) < Date.parse(start)
+  if (start && end) {
+    // A window across two years shows both, else "Dec 20 to Jan 10" reads backwards.
+    const years = new Date(start).getFullYear() !== new Date(end).getFullYear()
+    text = t('campaigns.window.range', '{start} to {end}', {
+      start: short(start, years),
+      end: short(end, years),
+    })
+  } else if (end)
     text =
       campaign.kind === 'fix'
         ? t('campaigns.window.due', 'Due {date}', { date: short(end) })
@@ -54,9 +66,12 @@ export function CampaignWindow({
     <span
       data-slot="campaign-window"
       data-late={late || undefined}
+      data-reversed={reversed || undefined}
+      title={reversed ? t('campaigns.window.reversedTitle', 'Ends before it starts') : undefined}
       className={cn('whitespace-nowrap', late && 'font-medium text-destructive', className)}
     >
       {text}
+      {reversed && <> {t('campaigns.window.reversed', '(check dates)')}</>}
       {late && <> {t('campaigns.window.late', '(late)')}</>}
     </span>
   )

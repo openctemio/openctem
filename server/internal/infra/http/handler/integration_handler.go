@@ -748,6 +748,7 @@ func (h *IntegrationHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Credentials:     req.Credentials,
 		Config:          req.Config,
 		SCMOrganization: req.SCMOrganization,
+		ActorID:         userID,
 	}
 
 	intg, err := h.service.CreateIntegration(r.Context(), input)
@@ -869,6 +870,7 @@ func (h *IntegrationHandler) Update(w http.ResponseWriter, r *http.Request) {
 		BaseURL:         req.BaseURL,
 		Config:          req.Config,
 		SCMOrganization: req.SCMOrganization,
+		ActorID:         middleware.GetUserID(r.Context()),
 	}
 
 	var before any
@@ -1528,6 +1530,7 @@ func (h *IntegrationHandler) CreateNotification(w http.ResponseWriter, r *http.R
 		UrgentAtOnce:       req.UrgentAtOnce,
 		Metadata:           req.Metadata,
 		CanEnableOrgMail:   canEnableOrgMail(r),
+		ActorID:            middleware.GetUserID(r.Context()),
 	}
 
 	intg, err := h.service.CreateNotificationIntegration(r.Context(), input)
@@ -1620,6 +1623,7 @@ func (h *IntegrationHandler) UpdateNotification(w http.ResponseWriter, r *http.R
 		UrgentAtOnce:       req.UrgentAtOnce,
 		Metadata:           req.Metadata,
 		CanEnableOrgMail:   canEnableOrgMail(r),
+		ActorID:            middleware.GetUserID(r.Context()),
 	}
 
 	var beforeNotif any

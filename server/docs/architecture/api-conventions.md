@@ -277,8 +277,11 @@ neither tagged `max=` nor passed through `requestIDs`.
   ```
 
   and increments `deprecated_route_requests_total{plane,route,client}`.
-- Incoming `Idempotency-Key` handling on mutating routes is **Planned**; do not
-  rely on it.
+- Incoming `Idempotency-Key` handling is per route, not general: the finding
+  import, CI result uploads, `POST /scans/{id}/trigger` and `POST /scans/quick`
+  honour it (`scan-lifecycle.md`); on other mutating routes it is **Planned**.
+  A repeat of a run start re-checks the caller's current permission (the route
+  gate) and data scope before the stored answer is returned.
 - **Mark the operation `deprecated: true` in the spec.**
 - **Classify the audience first.**
   - *Web-only* routes are every route that is not a `GET`, because API keys

@@ -197,4 +197,5 @@ Delivered in this order, one pull request each (server and web may be split).
 | R2, R4 | `TestSSOTest_Refusals`, `TestSSOTest_ProviderRefused`, `TestSSOTest_OtherBrowser`, `TestSSOTest_StatesDoNotMix`, `TestSSOTest_StartRulesAndToken` |
 | R5 | `TestSSOTest_StoredSecret`, `TestSSOTest_OnlyRequesterInOrganization` |
 | R6 | `TestSSOTest_RecordsHoldNoClearSecret`, `handler` `TestSSOTestHandler_*` |
-| R7 to R20 | with their pull requests |
+| R7, R8, R20 | `internal/app/auth` `TestEntraDirectory_*`; `handler` `TestSSODirectoryHandler`; console `entra-directory-field.test.tsx` |
+| R9 to R19 | with their pull requests |

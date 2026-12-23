@@ -7,7 +7,7 @@
 /**
  * User's role in a tenant
  */
-export type TenantRole = 'owner' | 'admin' | 'member' | 'viewer'
+export type TenantRole = 'owner' | 'admin' | 'member' | 'fix_lead' | 'fixer' | 'viewer'
 
 /**
  * Role permission helpers
@@ -36,9 +36,11 @@ export const RolePermissions = {
    */
   priority: (role: TenantRole): number => {
     const priorities: Record<TenantRole, number> = {
-      owner: 4,
-      admin: 3,
-      member: 2,
+      owner: 6,
+      admin: 5,
+      member: 4,
+      fix_lead: 3,
+      fixer: 2,
       viewer: 1,
     }
     return priorities[role] || 0
@@ -48,7 +50,7 @@ export const RolePermissions = {
    */
   canAssignRole: (role: TenantRole, target: TenantRole): boolean => {
     if (role === 'owner') return target !== 'owner'
-    if (role === 'admin') return target === 'member' || target === 'viewer'
+    if (role === 'admin') return target !== 'owner' && target !== 'admin'
     return false
   },
 } as const
@@ -89,6 +91,8 @@ export const RoleLabels: Record<TenantRole, string> = {
   owner: 'Owner',
   admin: 'Admin',
   member: 'Member',
+  fix_lead: 'Fix lead',
+  fixer: 'Fixer',
   viewer: 'Viewer',
 }
 
@@ -96,5 +100,7 @@ export const RoleColors: Record<TenantRole, string> = {
   owner: 'text-purple-600 bg-purple-100',
   admin: 'text-blue-600 bg-blue-100',
   member: 'text-green-600 bg-green-100',
+  fix_lead: 'text-muted-foreground bg-muted',
+  fixer: 'text-muted-foreground bg-muted',
   viewer: 'text-gray-600 bg-gray-100',
 }
