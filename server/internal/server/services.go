@@ -1051,6 +1051,9 @@ type Services struct {
 	AITriage *aitriage.AITriageService
 	// AIRequesterRights: may a person still have an AI triage of a finding.
 	AIRequesterRights aitriage.RequesterRights
+	// AIQueueWorker runs what waits in the AI work queue on this replica.
+	AIQueueWorker *aitriage.QueueWorker
+	aiQueue       *postgres.AIWorkQueue
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -2241,6 +2244,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
 		llmFactory.SetPlaces(places)
+		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
+		llmFactory.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -3445,6 +3450,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
 	if s.AITriage != nil {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
+		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
+		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
 	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
@@ -4616,7 +4623,7 @@ func NewJobClient(cfg *config.Config, log *logger.Logger) (*jobs.Client, error) 
 // their tasks are enqueued whether or not SMTP is on, and SMTP_ENABLED
 // defaults to false. Returning early here (as this used to)
 // left those queues with no consumer in a default deployment.
-func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageService *aitriage.AITriageService, log *logger.Logger) (*jobs.Worker, error) {
+func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiQueue *aitriage.QueueWorker, log *logger.Logger) (*jobs.Worker, error) {
 	redisAddr := fmt.Sprintf("%s:%d", cfg.Redis.Host, cfg.Redis.Port)
 	redisTLS, err := redis.TLSConfig(&cfg.Redis)
 	if err != nil {
@@ -4633,8 +4640,9 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 
 	// Build worker options
 	var opts []jobs.WorkerOption
-	if aiTriageService != nil {
-		opts = append(opts, jobs.WithAITriageProcessor(aiTriageService))
+	if aiQueue != nil {
+		// Tasks from before the queue: each puts its row into the queue.
+		opts = append(opts, jobs.WithAITriageProcessor(aiQueue))
 	}
 
 	worker, err := jobs.NewWorker(workerCfg, emailService, log, opts...)

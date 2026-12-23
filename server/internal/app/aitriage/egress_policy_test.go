@@ -3,6 +3,7 @@ package aitriage
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -75,6 +76,7 @@ func (f *fakeAISettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings
 	out := d
 	out.Mode, out.Provider, out.BaseURL, out.ModelOverride, out.APIKey = f.s.Mode, f.s.Provider, f.s.BaseURL, f.s.ModelOverride, f.s.APIKey
 	out.EnabledAt, out.EnabledBy = f.s.EnabledAt, f.s.EnabledBy
+	out.AutoTriageEnabled, out.AutoTriageSeverities = f.s.AutoTriageEnabled, f.s.AutoTriageSeverities
 	return out, nil
 }
 
@@ -87,10 +89,13 @@ func (f *fakeAISettings) Save(_ context.Context, _ shared.ID, s tenant.AISetting
 
 type fakeFindings struct {
 	vulnerability.FindingRepository
+	mu   *sync.Mutex // the harness adds findings while workers read
 	byID map[shared.ID]*vulnerability.Finding
 }
 
 func (f fakeFindings) GetByID(_ context.Context, tenantID, id shared.ID) (*vulnerability.Finding, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	v, ok := f.byID[id]
 	if !ok || v.TenantID() != tenantID {
 		return nil, shared.ErrNotFound
@@ -99,6 +104,8 @@ func (f fakeFindings) GetByID(_ context.Context, tenantID, id shared.ID) (*vulne
 }
 
 func (f fakeFindings) ExistsByIDs(_ context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	out := map[shared.ID]bool{}
 	for _, id := range ids {
 		if v, ok := f.byID[id]; ok && v.TenantID() == tenantID {
@@ -115,6 +122,9 @@ type fakeTriageRepo struct {
 	created int
 	// settings are the tenant settings the slot query joins in.
 	settings func() map[string]any
+	// shared, when set, guards the rows with others: a reader gets a copy, as
+	// from a database.
+	shared *sync.Mutex
 	// updateErr, when set, is what Update returns (nothing is saved).
 	updateErr error
 }
@@ -132,27 +142,21 @@ func (f *fakeTriageRepo) Create(_ context.Context, r *aitriagedom.TriageResult) 
 }
 
 func (f *fakeTriageRepo) Update(_ context.Context, r *aitriagedom.TriageResult) error {
+	if f.shared != nil {
+		f.shared.Lock()
+		defer f.shared.Unlock()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.updateErr != nil {
 		return f.updateErr
 	}
+	if row := f.rows[r.ID()]; row != nil && f.shared != nil {
+		*row = *r
+		return nil
+	}
 	f.rows[r.ID()] = r
 	return nil
-}
-
-func (f *fakeTriageRepo) HasPendingOrProcessing(context.Context, shared.ID, shared.ID) (bool, error) {
-	return false, nil
-}
-
-func (f *fakeTriageRepo) GetTriageContext(_ context.Context, tenantID, id shared.ID) (*aitriagedom.TriageContext, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	r, ok := f.rows[id]
-	if !ok || r.TenantID() != tenantID {
-		return nil, shared.ErrNotFound
-	}
-	return &aitriagedom.TriageContext{Result: r}, nil
 }
 
 func (f *fakeTriageRepo) AcquireTriageSlot(_ context.Context, tenantID, id shared.ID) (*aitriagedom.TriageContext, error) {
@@ -172,11 +176,50 @@ func (f *fakeTriageRepo) AcquireTriageSlot(_ context.Context, tenantID, id share
 	return &aitriagedom.TriageContext{Result: r, TenantSettings: settings}, nil
 }
 
-type fakeEnqueuer struct{ n int }
+func (f *fakeTriageRepo) GetTriageContext(_ context.Context, tenantID, id shared.ID) (*aitriagedom.TriageContext, error) {
+	if f.shared != nil {
+		f.shared.Lock()
+		defer f.shared.Unlock()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[id]
+	if !ok || r.TenantID() != tenantID {
+		return nil, shared.ErrNotFound
+	}
+	if f.shared != nil {
+		row := *r
+		r = &row
+	}
+	return &aitriagedom.TriageContext{Result: r}, nil
+}
 
-func (f *fakeEnqueuer) EnqueueAITriage(context.Context, string, string, string, time.Duration) error {
-	f.n++
-	return nil
+func (f *fakeTriageRepo) GetByID(_ context.Context, tenantID, id shared.ID) (*aitriagedom.TriageResult, error) {
+	c, err := f.GetTriageContext(context.Background(), tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	return c.Result, nil
+}
+
+func (f *fakeTriageRepo) ListByFindingID(_ context.Context, tenantID, findingID shared.ID, _, _ int) (out []*aitriagedom.TriageResult, _ int, _ error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.rows {
+		if r.TenantID() == tenantID && r.FindingID() == findingID {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b *aitriagedom.TriageResult) int { return b.CreatedAt().Compare(a.CreatedAt()) })
+	return out, len(out), nil
+}
+
+func (f *fakeTriageRepo) GetByFindingID(ctx context.Context, tenantID, findingID shared.ID) (*aitriagedom.TriageResult, error) {
+	rows, _, _ := f.ListByFindingID(ctx, tenantID, findingID, 1, 0)
+	if len(rows) == 0 {
+		return nil, shared.ErrNotFound
+	}
+	return rows[0], nil
 }
 
 type fakeCampaignRepo struct {
@@ -205,10 +248,12 @@ type egressHarness struct {
 	ai       *fakeAISettings
 	llm      *fakeLLM
 	triage   *fakeTriageRepo
-	enqueuer *fakeEnqueuer
+	queue    *memQueue
 	tenantID shared.ID
 	findings map[shared.ID]*vulnerability.Finding
 	camps    map[shared.ID]*pentestdom.Campaign
+
+	findingsMu sync.Mutex
 }
 
 const validTriageJSON = `{"severity_assessment":"high","severity_justification":"j","risk_score":50,
@@ -224,19 +269,19 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	h := &egressHarness{
 		llm:      &fakeLLM{resp: validTriageJSON},
 		triage:   newFakeTriageRepo(),
-		enqueuer: &fakeEnqueuer{},
 		tenantID: tn.ID(),
 		findings: map[shared.ID]*vulnerability.Finding{},
 		camps:    map[shared.ID]*pentestdom.Campaign{},
 	}
-	h.svc = NewAITriageService(h.triage, fakeFindings{byID: h.findings}, fakeTenants{t: tn}, nil,
+	h.svc = NewAITriageService(h.triage, fakeFindings{mu: &h.findingsMu, byID: h.findings}, fakeTenants{t: tn}, nil,
 		nil, config.AITriageConfig{AnthropicAPIKey: "test-only", MaxTokens: 100}, logger.NewNop())
 	h.svc.SetAISettingsRepository(ai)
 	h.ai = ai
 	h.triage.settings = tn.Settings
 	h.tenant = tn
 	h.svc.llmFactory = fakeFactory{p: h.llm}
-	h.svc.SetJobEnqueuer(h.enqueuer)
+	h.queue = &memQueue{turns: aitriagedom.NewTurns(0), store: h.triage}
+	h.svc.SetQueue(h.queue, func() {})
 	h.svc.SetEgressPolicy(aipolicy.New(fakeOrgPolicy{}, fakeCampaignRepo{byID: h.camps}))
 	return h
 }
@@ -260,6 +305,8 @@ func (h *egressHarness) finding(t *testing.T, src vulnerability.FindingSource, c
 		id := c.ID()
 		f.SetPentestCampaignID(&id)
 	}
+	h.findingsMu.Lock()
+	defer h.findingsMu.Unlock()
 	h.findings[f.ID()] = f
 	return f
 }
@@ -312,7 +359,7 @@ func TestAITriage_EgressPolicy_EveryEntryPath(t *testing.T) {
 			require.NoError(t, h.svc.EnqueueAutoTriage(ctx, h.tenantID, f.ID()))
 
 			require.Zero(t, h.triage.created, "no triage row may be created for a restricted finding")
-			require.Zero(t, h.enqueuer.n, "no job may be queued for a restricted finding")
+			require.Empty(t, h.queue.runs, "nothing may be queued for a restricted finding")
 
 			// Worker: a row queued earlier is failed before the call.
 			row := h.pendingRow(t, f)

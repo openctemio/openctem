@@ -47,6 +47,8 @@ const (
 	RunErrAnswerCut = "answer_cut"
 	// RunErrBusy: no place at the model came free, or it was away.
 	RunErrBusy = "provider_busy"
+	// RunErrPaused: an administrator paused the AI work.
+	RunErrPaused = "ai_paused"
 	// The provider does not have the model: the organization's or the platform's.
 	RunErrModel         = "model_not_available"
 	RunErrPlatformModel = "platform_model_not_available"
@@ -426,6 +428,8 @@ func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.C
 func noAnswer(resp *llm.CompletionResponse, err error, mode tenant.AIMode) string {
 	var wait *llm.WaitError
 	switch {
+	case errors.As(err, &wait) && wait.Paused:
+		return RunErrPaused
 	case errors.As(err, &wait):
 		return RunErrBusy
 	case errors.Is(err, llm.ErrModelNotAvailable) && mode == tenant.AIModeBYOK:
