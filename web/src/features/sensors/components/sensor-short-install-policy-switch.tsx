@@ -14,7 +14,7 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 const ID = 'tenant-sensor-short-install'
 
 /**
- * "Offer the one-line install command". On (default): Add sensor shows one
+ * "One-line install command". On (default): Add sensor shows one
  * line that pipes a script to a shell on the host. Off: it shows every step.
  * Turning it off narrows (sensors:grant:narrow); turning it on again widens
  * (sensors:grant:widen, with a recent sign-in). The API checks the same.

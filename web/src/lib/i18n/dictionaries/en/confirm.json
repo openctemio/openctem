@@ -617,7 +617,7 @@
   "confirm.sensorKeyBind.desc": "A sensor with an API key can replace it with a signing key it makes itself, with no administrator re-pairing it. You will be asked to verify it's you.",
   "confirm.sensorKeyBind.title": "Stop requiring approval of sensor keys?",
   "confirm.sensorShortInstall.btn": "Offer it",
-  "confirm.sensorShortInstall.desc": "Its output runs on the host with the Docker rights of the person who runs it. You will be asked to verify it's you.",
+  "confirm.sensorShortInstall.desc": "Its output runs on the host with the Docker rights of the person who runs it.",
   "confirm.sensorShortInstall.title": "Offer the one-line install command?",
   "confirm.serviceAccount.deleteImpact": "Its roles, team memberships and {keys, plural, =0 {API keys} one {# API key} other {# API keys}} are removed at once, and every integration using its keys stops working. This cannot be undone.",
   "confirm.serviceAccount.deleteKeyDesc": "The integration using this key loses access at once. This cannot be undone.",
