@@ -58,10 +58,10 @@ func TestIntegrationDestinationNotice_RecipientsRealDB(t *testing.T) {
 	_ = scimTestOwner(t, sqlDB, tenantID, "member")
 	_ = scimTestOwner(t, sqlDB, tenantID, "viewer")
 	_ = scimTestOwner(t, sqlDB, other, "admin")
-	if _, err := sqlDB.Exec(`UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, suspended.String()); err != nil {
+	if _, err := sqlDB.ExecContext(t.Context(), `UPDATE tenant_members SET status = 'suspended' WHERE user_id = $1`, suspended.String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqlDB.Exec(`UPDATE users SET status = 'suspended' WHERE id = $1`, disabled.String()); err != nil {
+	if _, err := sqlDB.ExecContext(t.Context(), `UPDATE users SET status = 'suspended' WHERE id = $1`, disabled.String()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -106,8 +106,8 @@ func newDestDBFixture(t *testing.T, name string) *destFixture {
 	log := logger.NewNop()
 	tenantID := createTestTenant(t, sqlDB, name)
 	t.Cleanup(func() {
-		_, _ = sqlDB.Exec(`DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE tenant_id = $1)`, tenantID.String())
-		_, _ = sqlDB.Exec(`DELETE FROM notifications WHERE tenant_id = $1`, tenantID.String())
+		_, _ = sqlDB.ExecContext(context.Background(), `DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE tenant_id = $1)`, tenantID.String())
+		_, _ = sqlDB.ExecContext(context.Background(), `DELETE FROM notifications WHERE tenant_id = $1`, tenantID.String())
 		cleanupTestData(sqlDB, tenantID)
 	})
 	f := &destFixture{t: t, sqlDB: sqlDB, tenantID: tenantID,
@@ -126,7 +126,7 @@ type storedDestNotice struct {
 // notices are the stored destination notices of recipient about actor's changes.
 func (f *destFixture) notices(recipient, actor shared.ID) []storedDestNotice {
 	f.t.Helper()
-	rows, err := f.sqlDB.Query(`SELECT id, COALESCE(message_code,''), COALESCE(message_params::text,''), body, coalesced_count
+	rows, err := f.sqlDB.QueryContext(f.t.Context(), `SELECT id, COALESCE(message_code,''), COALESCE(message_params::text,''), body, coalesced_count
 		FROM notifications WHERE tenant_id = $1 AND audience = 'user' AND audience_id = $2
 		  AND resource_type = 'integration_destination_change' AND resource_id = $3 ORDER BY created_at`,
 		f.tenantID.String(), recipient.String(), actor.String())
@@ -200,7 +200,7 @@ func TestIntegrationDestinationNotice_ReadOrOldNoticeIsNotExtended(t *testing.T)
 	f.change(ann, "i1", "Alerts", "a.example.com")
 	first := f.notices(f.owner, ann)[0]
 
-	if _, err := f.sqlDB.Exec(`INSERT INTO notification_reads (notification_id, user_id) VALUES ($1, $2)`, first.id, f.owner.String()); err != nil {
+	if _, err := f.sqlDB.ExecContext(t.Context(), `INSERT INTO notification_reads (notification_id, user_id) VALUES ($1, $2)`, first.id, f.owner.String()); err != nil {
 		t.Fatal(err)
 	}
 	f.change(ann, "i2", "SIEM", "b.example.com")
@@ -213,7 +213,7 @@ func TestIntegrationDestinationNotice_ReadOrOldNoticeIsNotExtended(t *testing.T)
 	}
 
 	// Outside the window a new notice starts.
-	if _, err := f.sqlDB.Exec(`UPDATE notifications SET created_at = NOW() - interval '11 minutes' WHERE tenant_id = $1`, f.tenantID.String()); err != nil {
+	if _, err := f.sqlDB.ExecContext(t.Context(), `UPDATE notifications SET created_at = NOW() - interval '11 minutes' WHERE tenant_id = $1`, f.tenantID.String()); err != nil {
 		t.Fatal(err)
 	}
 	f.change(ann, "i3", "Tickets", "c.example.com")

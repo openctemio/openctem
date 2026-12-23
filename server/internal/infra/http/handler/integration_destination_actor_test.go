@@ -56,7 +56,7 @@ func TestIntegrationUpdate_ActingUserReachesTheNotice(t *testing.T) {
 
 	put := func(body string) {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodPut, "/api/v1/integrations/"+intg.ID().String(), strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/v1/integrations/"+intg.ID().String(), strings.NewReader(body))
 		r.SetPathValue("id", intg.ID().String())
 		ctx := context.WithValue(r.Context(), middleware.TenantIDKey, intg.TenantID().String())
 		r = r.WithContext(context.WithValue(ctx, middleware.UserIDKey, "user-42"))
