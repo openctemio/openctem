@@ -11,6 +11,7 @@
  * Design: research/418.
  */
 
+import { SelectionCount } from '@/features/assets/components/selection'
 import { AlertTriangle, CheckCircle2, CircleSlash, Clock, ShieldCheck } from 'lucide-react'
 import {
   stepFix,
@@ -67,6 +68,7 @@ export function ScanSummaryContent({
 }: ScanSummaryFacts) {
   const { t } = useTranslation()
   const groups = data.targets.assetGroupIds.length
+  const rule = data.targets.selection ?? null
   const jobs = estimateJobs(directCount, data.maxConcurrent)
   const scheduleRequest =
     !data.schedule.runImmediately &&
@@ -125,7 +127,9 @@ export function ScanSummaryContent({
         <DetailField full label={t('scans.summaryPanel.targets')}>
           <span className="block" data-testid="summary-targets">
             {directCount === 0 && groups === 0
-              ? t('scans.summaryPanel.noTargets')
+              ? rule
+                ? null
+                : t('scans.summaryPanel.noTargets')
               : groups > 0
                 ? t('scans.summaryPanel.targetsAndGroups', undefined, {
                     count: directCount,
@@ -133,6 +137,7 @@ export function ScanSummaryContent({
                   })
                 : t('scans.summaryPanel.targetsCount', undefined, { count: directCount })}
           </span>
+          {rule && <SelectionCount selection={rule} />}
           {directCount > 0 && (
             <span className="block text-xs text-muted-foreground">
               {checking
@@ -152,9 +157,9 @@ export function ScanSummaryContent({
           )}
         </DetailField>
         <DetailField full label={t('scans.summaryPanel.jobs')}>
-          {directCount === 0 && groups === 0
+          {directCount === 0 && groups === 0 && !rule
             ? t('scans.summaryPanel.jobsNone')
-            : groups > 0
+            : groups > 0 || rule
               ? t('scans.summaryPanel.jobsWithGroups', undefined, {
                   count: jobs,
                   per: data.maxConcurrent || 10,
@@ -250,9 +255,11 @@ export function summaryLine(
 ): string {
   const groups = facts.data.targets.assetGroupIds.length
   const targets =
-    groups > 0
-      ? t('scans.summaryPanel.targetsAndGroups', undefined, { count: facts.directCount, groups })
-      : t('scans.summaryPanel.targetsCount', undefined, { count: facts.directCount })
+    facts.data.targets.selection && facts.directCount === 0 && groups === 0
+      ? t('scans.selection.label')
+      : groups > 0
+        ? t('scans.summaryPanel.targetsAndGroups', undefined, { count: facts.directCount, groups })
+        : t('scans.summaryPanel.targetsCount', undefined, { count: facts.directCount })
   return [
     targets,
     scheduleSummary(facts.data, t),

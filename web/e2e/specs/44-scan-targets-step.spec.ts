@@ -168,7 +168,7 @@ test(
 
     // From scope lists the organization's in-scope entries (the seed has one).
     await dialog.getByTestId('from-scope').click()
-    const sheet = page.getByRole('dialog', { name: /add assets, groups or scope entries/i })
+    const sheet = page.getByRole('dialog', { name: /^add targets$/i })
     const entry = sheet.getByRole('checkbox', { name: 'e2e-web.example.com' })
     await expect(entry).toBeVisible({ timeout: 15_000 })
     await entry.check()

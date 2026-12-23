@@ -4,6 +4,7 @@
  * Type definitions for scan management
  */
 
+import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
 import type {
   RuleSources,
   ScanIntensity,
@@ -152,6 +153,8 @@ export interface ScanTargets {
   assetNames: Record<string, string>
   /** Asset group names by id, for the selection chips. */
   assetGroupNames?: Record<string, string>
+  /** A rule that chooses assets, resolved again at every run; null = none. */
+  selection?: AssetSelectionDocument | null
   customTargets: string[] // domains, IPs
   /**
    * How far typed domains reach (research/48 §6.7): the names themselves, plus

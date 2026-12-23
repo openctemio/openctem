@@ -46,6 +46,12 @@ export interface MultiSelectProps {
   selectedLabel?: (count: number) => string
   disabled?: boolean
   loading?: boolean
+  /** Told what is typed: the caller then searches and gives the options that match. */
+  onSearch?: (text: string) => void
+  /** Offers what is typed as a value of its own; null when it is not one. */
+  customValue?: (text: string) => string | null
+  /** The row that adds a typed value. */
+  customLabel?: (value: string) => string
   className?: string
   'aria-describedby'?: string
 }
@@ -63,10 +69,16 @@ export function MultiSelect({
   selectedLabel = (n) => `${n} selected`,
   disabled,
   loading,
+  onSearch,
+  customValue,
+  customLabel = (v) => `Add "${v}"`,
   className,
   'aria-describedby': describedBy,
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false)
+  const [search, setSearch] = React.useState('')
+  const typed = search.trim() ? (customValue?.(search.trim()) ?? null) : null
+  const offered = typed !== null && !options.some((o) => o.value === typed) ? typed : null
   const labels = React.useMemo(() => new Map(options.map((o) => [o.value, o.label])), [options])
   const picked = React.useMemo(() => new Set(value), [value])
   const toggle = (v: string) =>
@@ -98,10 +110,29 @@ export function MultiSelect({
               itemValue.toLowerCase().includes(search.toLowerCase()) ? 1 : 0
             }
           >
-            <CommandInput placeholder={searchPlaceholder} />
+            <CommandInput
+              placeholder={searchPlaceholder}
+              value={search}
+              onValueChange={(text) => {
+                setSearch(text)
+                onSearch?.(text)
+              }}
+            />
             <CommandList>
-              <CommandEmpty>{loading ? '…' : emptyText}</CommandEmpty>
+              {offered === null && <CommandEmpty>{loading ? '…' : emptyText}</CommandEmpty>}
               <CommandGroup>
+                {offered !== null && !picked.has(offered) && (
+                  <CommandItem
+                    value={`${offered} ${search}`}
+                    onSelect={() => {
+                      toggle(offered)
+                      setSearch('')
+                      onSearch?.('')
+                    }}
+                  >
+                    <span className="truncate">{customLabel(offered)}</span>
+                  </CommandItem>
+                )}
                 {options.map((o) => (
                   <CommandItem
                     key={o.value}

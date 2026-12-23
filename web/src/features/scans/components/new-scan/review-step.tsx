@@ -29,6 +29,7 @@ import { WorkflowPreviewBody } from './workflow-preview'
 import { ReadinessLine, RefusalGroups } from './refusal-groups'
 import { ZoneSensorsReadiness } from '@/features/sensors/components/sensor-readiness'
 import { formatNumber } from '@/lib/app-locale'
+import { SelectionLine } from '@/features/assets/components/selection'
 
 interface ReviewStepProps {
   data: NewScanFormData
@@ -184,6 +185,8 @@ export function ReviewStep({
   const results = review.scope.results ?? []
   const allowed = results.filter((r) => r.allowed).length
   const refused = review.refused
+  // The rule is the only target: its assets are known when the scan runs.
+  const ruleOnly = !!tgt.selection && review.targets.length === 0 && tgt.assetGroupIds.length === 0
 
   const removeTargets = (list: string[]) => {
     const bad = new Set(list.map((r) => r.toLowerCase()))
@@ -218,6 +221,7 @@ export function ReviewStep({
         undefined,
         { count: tgt.assetGroupIds.length }
       ),
+    !!tgt.selection && review.targets.length > 0 && t('scans.review.partRule'),
   ].filter(Boolean)
 
   return (
@@ -243,15 +247,20 @@ export function ReviewStep({
         </Row>
         <Row title={t('scans.review.rowTargets')} step="targets" onEdit={onEdit}>
           <span className="font-medium">
-            {t(
-              review.targets.length === 1
-                ? 'scans.summary.targetsOne'
-                : 'scans.summary.targetsMany',
-              undefined,
-              { count: formatNumber(review.targets.length) }
-            )}
+            {review.targets.length === 0 && tgt.selection
+              ? t('scans.selection.label')
+              : t(
+                  review.targets.length === 1
+                    ? 'scans.summary.targetsOne'
+                    : 'scans.summary.targetsMany',
+                  undefined,
+                  { count: formatNumber(review.targets.length) }
+                )}
           </span>
           {parts.length > 0 && <span className="text-muted-foreground">, {parts.join(', ')}</span>}
+          {tgt.selection && (
+            <SelectionLine selection={tgt.selection} className="mt-1" data-testid="review-rule" />
+          )}
           {review.scope.available && review.targets.length > 0 && (
             <span className="mt-1 flex items-center gap-1 text-xs">
               {review.scope.isLoading && results.length === 0 ? (
@@ -373,13 +382,14 @@ export function ReviewStep({
         </section>
       )}
 
-      {canReadZones && (
+      {canReadZones && (!ruleOnly || zones.length > 0) && (
         <div className="rounded-lg border">
           <ScanRoutingSection
             zones={zones}
             value={data.scanZoneId}
             onChange={(scanZoneId) => onChange({ scanZoneId })}
             request={zoneRequest}
+            foundAtRun={ruleOnly}
             removable={(target) => typedSet.has(target.toLowerCase())}
             refusalsListed={refused.length > 0}
             onRemove={(targets) => {
