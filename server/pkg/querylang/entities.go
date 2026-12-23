@@ -188,7 +188,7 @@ var Assets = MustEntity(EntityDef{
 		{Leaf: &filterspec.Leaf{Field: "program_only", Op: filterspec.OpEq, Values: []any{false}},
 			Why: "bug-bounty program assets are left out"},
 		{Leaf: &filterspec.Leaf{Field: scope.OutOfScopeFilter, Op: filterspec.OpEq, Values: []any{scope.OutOfScopeExclude}},
-			Why: "out-of-scope assets are left out", Default: true},
+			Why: "assets that are not ours, retired or archived are left out", Default: true},
 	},
 })
 
