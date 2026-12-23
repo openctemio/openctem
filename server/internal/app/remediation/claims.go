@@ -139,8 +139,10 @@ func (s *TaskService) recordClaimMoves(ctx context.Context, actx auditapp.AuditC
 	for _, src := range order {
 		moves := bySource[src]
 		n, targets, archived := 0, make([]string, 0, len(moves)), false
+		var left []shared.ID
 		for _, m := range moves {
 			n += len(m.FindingIDs)
+			left = append(left, m.FindingIDs...)
 			targets = append(targets, m.ToTaskID.String())
 			archived = archived || m.SourceArchived
 		}
@@ -152,7 +154,7 @@ func (s *TaskService) recordClaimMoves(ctx context.Context, actx auditapp.AuditC
 		for _, m := range moves {
 			to := m.ToTaskID
 			s.notifyMove(ctx, remediationdom.TaskMoveEvent{TenantID: tenantID, Kind: remediationdom.MoveKindMove, FromTaskID: m.FromTaskID,
-				FromTitle: m.FromTitle, ToTaskID: &to, ToTitle: m.ToTitle, Findings: len(m.FindingIDs),
+				FromTitle: m.FromTitle, ToTaskID: &to, ToTitle: m.ToTitle, Findings: len(m.FindingIDs), LeftIDs: left,
 				SourceArchived: m.SourceArchived, ActorID: actor})
 		}
 	}
