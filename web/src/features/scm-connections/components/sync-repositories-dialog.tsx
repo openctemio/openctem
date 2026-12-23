@@ -222,9 +222,7 @@ export function SyncRepositoriesDialog({
 
   const handleImport = useCallback(async () => {
     if (selectedRepos.size === 0) {
-      toast.error(
-        t('scmConnections.sync.selectOne', 'Select at least one repository to import')
-      )
+      toast.error(t('scmConnections.sync.selectOne', 'Select at least one repository to import'))
       return
     }
 

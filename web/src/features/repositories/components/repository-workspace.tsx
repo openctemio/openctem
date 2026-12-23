@@ -2181,10 +2181,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           </h2>
           <p className="text-muted-foreground mb-4">
             {repoError.message ||
-              t(
-                'assets.repository.error.loadFailed',
-                'Could not load repository data. Try again.'
-              )}
+              t('assets.repository.error.loadFailed', 'Could not load repository data. Try again.')}
           </p>
           <div className="flex gap-2 justify-center">
             <Button variant="outline" onClick={() => mutateRepo()}>

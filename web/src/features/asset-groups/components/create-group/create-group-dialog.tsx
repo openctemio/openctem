@@ -83,9 +83,7 @@ export function CreateGroupDialog({
         // Validate new assets have names
         const invalidAssets = formData.newAssets.filter((asset) => !asset.name.trim())
         if (invalidAssets.length > 0) {
-          toast.error(
-            t('assetGroups.create.assetNamesRequired', 'Enter names for all new assets')
-          )
+          toast.error(t('assetGroups.create.assetNamesRequired', 'Enter names for all new assets'))
           return false
         }
         if (invalidDomains(formData.rule).length > 0) {
