@@ -122,6 +122,7 @@ type IdPCreatePayload struct {
 	ClientSecretSet  bool     `json:"client_secret_set"`
 	IssuerURL        string   `json:"issuer_url,omitempty"`
 	TenantIdentifier string   `json:"tenant_identifier,omitempty"`
+	DirectoryDomain  string   `json:"directory_domain,omitempty"`
 	Scopes           []string `json:"scopes,omitempty"`
 	AllowedDomains   []string `json:"allowed_domains,omitempty"`
 	AutoProvision    bool     `json:"auto_provision"`
@@ -136,6 +137,7 @@ type IdPUpdatePayload struct {
 	ClientSecretChanged bool     `json:"client_secret_changed"`
 	IssuerURL           *string  `json:"issuer_url,omitempty"`
 	TenantIdentifier    *string  `json:"tenant_identifier,omitempty"`
+	DirectoryDomain     *string  `json:"directory_domain,omitempty"`
 	Scopes              []string `json:"scopes,omitempty"`
 	AllowedDomains      []string `json:"allowed_domains,omitempty"`
 	AutoProvision       *bool    `json:"auto_provision,omitempty"`
@@ -212,7 +214,7 @@ func (s *SSOChangeService) SubmitCreateProvider(ctx context.Context, in CreatePr
 	}
 	payload := IdPCreatePayload{
 		Provider: in.Provider, DisplayName: in.DisplayName, ClientID: in.ClientID,
-		ClientSecretSet: in.ClientSecret != "", IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier,
+		ClientSecretSet: in.ClientSecret != "", IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier, DirectoryDomain: in.DirectoryDomain,
 		Scopes: in.Scopes, AllowedDomains: in.AllowedDomains, AutoProvision: in.AutoProvision, DefaultRole: in.DefaultRole,
 	}
 	return s.store(ctx, tenantID, ssochange.KindIdPCreate, "", payload, secret, by)
@@ -250,7 +252,7 @@ func (s *SSOChangeService) SubmitUpdateProvider(ctx context.Context, in UpdatePr
 	}
 	payload := IdPUpdatePayload{
 		DisplayName: in.DisplayName, ClientID: in.ClientID, ClientSecretChanged: secret != "",
-		IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier, Scopes: in.Scopes,
+		IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier, DirectoryDomain: in.DirectoryDomain, Scopes: in.Scopes,
 		AllowedDomains: in.AllowedDomains, AutoProvision: in.AutoProvision, DefaultRole: in.DefaultRole,
 		IsActive:       in.IsActive,
 		TargetProvider: string(target.Provider()), TargetName: target.DisplayName(),
@@ -596,7 +598,7 @@ func (s *SSOChangeService) liveWrite(ctx context.Context, c *ssochange.Change) (
 		ip, err := s.sso.BuildProvider(CreateProviderInput{
 			TenantID: c.TenantID.String(), Provider: p.Provider, DisplayName: p.DisplayName,
 			ClientID: p.ClientID, ClientSecret: secret, IssuerURL: p.IssuerURL,
-			TenantIdentifier: p.TenantIdentifier, Scopes: p.Scopes, AllowedDomains: p.AllowedDomains,
+			TenantIdentifier: p.TenantIdentifier, DirectoryDomain: p.DirectoryDomain, Scopes: p.Scopes, AllowedDomains: p.AllowedDomains,
 			AutoProvision: p.AutoProvision, DefaultRole: p.DefaultRole,
 		})
 		if err != nil {
@@ -610,7 +612,7 @@ func (s *SSOChangeService) liveWrite(ctx context.Context, c *ssochange.Change) (
 		}
 		in := UpdateProviderInput{
 			ID: c.TargetID, TenantID: c.TenantID.String(), DisplayName: p.DisplayName,
-			ClientID: p.ClientID, IssuerURL: p.IssuerURL, TenantIdentifier: p.TenantIdentifier,
+			ClientID: p.ClientID, IssuerURL: p.IssuerURL, TenantIdentifier: p.TenantIdentifier, DirectoryDomain: p.DirectoryDomain,
 			Scopes: p.Scopes, AllowedDomains: p.AllowedDomains, AutoProvision: p.AutoProvision,
 			DefaultRole: p.DefaultRole, IsActive: p.IsActive,
 		}
