@@ -1,8 +1,7 @@
 /**
- * The list header stability gate on Findings, Assets and Scans (the rules and
- * their steps: e2e/helpers/list-toolbar-stability.ts). The other lists are in
- * 35-list-toolbar-stability-other-lists, so the two halves run in different
- * CI shards.
+ * The list header stability gate on Findings (the rules and their steps:
+ * e2e/helpers/list-toolbar-stability.ts). Assets and Scans are in 62b and the other
+ * lists in 35, 35b and 35c, so they run in different CI shards.
  */
 import { test } from '../fixtures/authenticated-page'
 import {
@@ -23,14 +22,4 @@ test.describe('Findings list header', { tag: ['@findings'] }, () => {
   quickViewPinNeverCoversTheCount()
   oneOverflowMenu()
   benchmarksNeverMoveTheHeader()
-})
-test.describe('Assets list header', { tag: ['@assets'] }, () => {
-  headerHoldsStill('/assets')
-  pagingHoldsStill('/assets')
-  saysItsCountOnce('/assets')
-})
-test.describe('Scans list header', { tag: ['@scans'] }, () => {
-  headerHoldsStill('/scans')
-  pagingHoldsStill('/scans')
-  saysItsCountOnce('/scans')
 })

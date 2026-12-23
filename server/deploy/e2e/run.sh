@@ -16,6 +16,9 @@
 #   host B  that command, as pasted; approve through the API (lookup, pick
 #           the fingerprint the host printed, step-up code), trust
 #   scan    a Web scan of a synthetic HTTP server on host B's network
+#   kit     the recovery kit the installer wrote: every key on host A is
+#           deleted and restored from it (recovery.sh); then the administrator
+#           signs in with the same authenticator and the sensor comes back
 #
 # and asserts: install < 5 min, sensor online < 3 min, the run completed or
 # partial with only the expected skip reasons, at least one asset. Timings go
@@ -163,7 +166,18 @@ admin_email="admin-$rnd@example.com"
 # The console port is published on loopback by default; the test reaches it
 # from this machine, so it is published on host A's address (--set works with
 # every release's installer).
-install_args="--yes --host $ipA --admin-email $admin_email --backup-admin-email breakglass-$rnd@example.com --no-sensor --credentials-file /root/first-admin.txt --set OPENCTEM_ADMIN_BIND=$ipA"
+# The images of v0.32.0 to v0.35.1 have no recovery-kit command, so a branch
+# tested with them cannot test the kit. Every later release must pass.
+kit="/root/recovery-kit.age" kit_pass="/root/recovery-passphrase.txt" kit_args=""
+if [[ "$(printf '%s\n' v0.35.1 "$version" | sort -V | tail -n 1)" == "$version" && "$version" != v0.35.1 ]]; then
+	docker exec "$A" bash -c "umask 077 && openssl rand -base64 24 >$kit_pass"
+	docker cp "$here/recovery.sh" "$A:/root/recovery.sh"
+	kit_args=" --recovery-kit-out $kit --recovery-passphrase-file $kit_pass"
+else
+	log "the images of $version cannot write a recovery kit: it is not tested"
+	kit=""
+fi
+install_args="--yes --host $ipA --admin-email $admin_email --backup-admin-email breakglass-$rnd@example.com --no-sensor --credentials-file /root/first-admin.txt --set OPENCTEM_ADMIN_BIND=$ipA$kit_args"
 python3 "$here/firstday.py" install-script --block "$snip/install/one-command.sh" \
 	--mode "$mode" ${base:+--base-url "$base"} --install-args "$install_args" >"$work/install.sh"
 docker cp "$work/install.sh" "$A:/root/docs-install.sh"
@@ -200,6 +214,7 @@ GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" python3 "$here/firstday.py" run \
 	--credentials "$work/first-admin.txt" --admin-email "$admin_email" \
 	--host-b "$B" --target "http://$ipB:8080" --scope "$ipB/32" \
 	--snippets "$snip" --strict-snippets "$([[ "$mode" == release || "${E2E_STRICT_SNIPPETS:-}" == 1 ]] && echo 1 || echo 0)" \
+	--host-a "$A" --bundle "$bundle" --kit "$kit" --kit-passphrase "$kit_pass" \
 	--online-limit "$ONLINE_LIMIT" --state "$work/run.json"
 rc=$?
 set -e

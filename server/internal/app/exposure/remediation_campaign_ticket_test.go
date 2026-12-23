@@ -9,6 +9,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
 )
 
 type fakeTicketRepo struct {
@@ -219,7 +220,7 @@ func TestHandleEpicStatusChange_DoneClaimsTasksFixedNeverCompletes(t *testing.T)
 	tasks.live = []shared.ID{t1, t2}
 	tasks.refusals = map[shared.ID][]string{t2: {"f-1: not your finding"}}
 
-	refusals, handled, err := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-7", "Done", "acct-1")
+	refusals, _, handled, err := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-7", "Done", ticketmap.StatusEvent{AuthorID: "acct-1"})
 	if err != nil || !handled || len(refusals) != 1 || refusals[0] != "f-1: not your finding" {
 		t.Fatalf("Done: refusals=%v handled=%v err=%v", refusals, handled, err)
 	}
@@ -233,18 +234,18 @@ func TestHandleEpicStatusChange_DoneClaimsTasksFixedNeverCompletes(t *testing.T)
 		t.Fatalf("campaign status = %s, want still active", c.Status())
 	}
 	tasks.claimed = nil
-	if _, handled, _ := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-7", "In Progress", ""); !handled || len(tasks.claimed) != 0 {
+	if _, _, handled, _ := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-7", "In Progress", ticketmap.StatusEvent{}); !handled || len(tasks.claimed) != 0 {
 		t.Fatalf("In Progress on the epic: handled=%v claimed=%v", handled, tasks.claimed)
 	}
 	// The same key on another Jira site (another integration) is not this
 	// campaign's epic; nor is a delivery that names no site.
 	for _, site := range []string{"https://y.atlassian.net", ""} {
-		if _, handled, _ := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), site, "SEC-7", "Done", ""); handled || len(tasks.claimed) != 0 {
+		if _, _, handled, _ := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), site, "SEC-7", "Done", ticketmap.StatusEvent{}); handled || len(tasks.claimed) != 0 {
 			t.Fatalf("site %q: handled=%v claimed=%v, want the epic of x.atlassian.net untouched", site, handled, tasks.claimed)
 		}
 	}
 	other := newTicketSvc(c, &fakeTicketRepo{}, nil)
-	if _, handled, _ := other.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-8", "Done", ""); handled {
+	if _, _, handled, _ := other.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-8", "Done", ticketmap.StatusEvent{}); handled {
 		t.Fatal("an issue that is no campaign's epic was handled")
 	}
 }
@@ -261,8 +262,79 @@ func TestHandleEpicStatusChange_FailureCommentIsFixed(t *testing.T) {
 	tk := shared.NewID()
 	tasks.live = []shared.ID{tk}
 	tasks.claimErr = errors.New("pq: relation internal_secret_table does not exist")
-	refusals, handled, err := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-9", "Done", "")
+	refusals, _, handled, err := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://x.atlassian.net", "SEC-9", "Done", ticketmap.StatusEvent{})
 	if !handled || err != nil || len(refusals) != 1 || refusals[0] != tk.String()+": "+campaignEpicClaimFailed {
 		t.Fatalf("refusals=%q handled=%v err=%v, want the fixed message", refusals, handled, err)
+	}
+}
+
+// Only an epic closed as fixed claims a fix. An epic canceled in Jira (a
+// resolution such as Won't Do, Canceled or Declined, or a bare "Closed")
+// claims nothing for the campaign's tasks: a note says so and the event is
+// audited, so nothing is lost.
+func TestHandleEpicStatusChange_OnlyAFixedEpicClaims(t *testing.T) {
+	cases := []struct {
+		name, status, resolution string
+		claims                   bool
+	}{
+		{"done, fixed", "Done", "Done", true},
+		{"done, no resolution", "Done", "", true},
+		{"resolved as fixed", "Resolved", "Fixed", true},
+		{"done, won't do", "Done", "Won't Do", false},
+		{"done, canceled", "Done", "Canceled", false},
+		{"done, declined", "Done", "Declined", false},
+		{"done, duplicate", "Done", "Duplicate", false},
+		{"closed, no resolution", "Closed", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newCampaign(t)
+			link, err := remediation.NewCampaignTicket(c.TenantID(), c.ID(), "jira", "SEC-7", "https://jira.example.com/browse/SEC-7")
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := newTicketSvc(c, &fakeTicketRepo{existing: link}, nil)
+			audit := &recordingAudit{}
+			svc.SetAuditLogger(audit)
+			tasks := svc.tasks.(*fakeTasks)
+			tasks.live = []shared.ID{shared.NewID(), shared.NewID()}
+
+			ev := ticketmap.StatusEvent{StatusID: "10", Category: ticketmap.CategoryDone, Resolution: tc.resolution, AuthorID: "acct-1"}
+			_, note, handled, err := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://jira.example.com", "SEC-7", tc.status, ev)
+			if err != nil || !handled {
+				t.Fatalf("handled=%v err=%v", handled, err)
+			}
+			if got := len(tasks.claimed) > 0; got != tc.claims {
+				t.Fatalf("claimed=%v, want claims=%v", tasks.claimed, tc.claims)
+			}
+			if (note != "") == tc.claims {
+				t.Fatalf("note=%q with claims=%v", note, tc.claims)
+			}
+			want := "no_fix_claim"
+			if tc.claims {
+				want = "fix_claimed"
+			}
+			if len(audit.events) != 1 || audit.events[0].Metadata["outcome"] != want ||
+				audit.events[0].Metadata["resolution"] != tc.resolution || audit.events[0].Metadata["issue_key"] != "SEC-7" {
+				t.Fatalf("audit = %+v, want one epic_done event with outcome %s", audit.events, want)
+			}
+		})
+	}
+}
+
+// A done-category status whose name the old list does not know ("Fixed")
+// still claims when it means fixed.
+func TestHandleEpicStatusChange_DoneCategoryByName(t *testing.T) {
+	c := newCampaign(t)
+	link, err := remediation.NewCampaignTicket(c.TenantID(), c.ID(), "jira", "SEC-7", "https://jira.example.com/browse/SEC-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := newTicketSvc(c, &fakeTicketRepo{existing: link}, nil)
+	tasks := svc.tasks.(*fakeTasks)
+	tasks.live = []shared.ID{shared.NewID()}
+	ev := ticketmap.StatusEvent{Category: ticketmap.CategoryDone}
+	if _, _, handled, _ := svc.HandleEpicStatusChange(context.Background(), c.TenantID(), "https://jira.example.com", "SEC-7", "Fixed", ev); !handled || len(tasks.claimed) != 1 {
+		t.Fatalf("handled=%v claimed=%v", handled, tasks.claimed)
 	}
 }

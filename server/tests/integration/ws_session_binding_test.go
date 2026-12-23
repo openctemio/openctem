@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/internal/infra/websocket"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -62,7 +63,7 @@ func newWSBindingFixture(t *testing.T) *wsBindingFixture {
 		MaxRetries: 1, MinRetryDelay: 10 * time.Millisecond, MaxRetryDelay: 50 * time.Millisecond,
 	}, log)
 	if err != nil {
-		t.Skipf("redis not available: %v", err)
+		testdb.Skipf(t, "redis not available: %v", err)
 	}
 	t.Cleanup(func() { _ = rc.Close() })
 

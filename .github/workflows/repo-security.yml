@@ -353,6 +353,9 @@ jobs:
       # Which merge-queue groups reuse a tree that already passed.
       - name: Tree reuse self-test
         run: bash .github/scripts/tree-verified.test.sh
+      # Which label runs the browser suite again; no required check starts on one.
+      - name: Label and required check self-test
+        run: bash .github/scripts/e2e-label.test.sh
       # Which Go packages the fast tier tests for a pull request.
       - name: Affected packages self-test
         run: bash .github/scripts/go-affected.test.sh
@@ -386,6 +389,18 @@ jobs:
         run: |
           python3 .github/scripts/quarantine_test.py
           python3 .github/scripts/quarantine.py check
+
+      # Tests that may skip in CI: every line has a reason, and the list only
+      # gets shorter (server/docs/specs/skipped-tests.md).
+      - name: Skipped tests
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 .github/scripts/check_test_skips_test.py
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            python3 .github/scripts/check_test_skips.py --shorter FETCH_HEAD
+          fi
 
       - name: Security gate unit tests
         run: python3 .github/scripts/security_gate_test.py

@@ -60,6 +60,12 @@ const (
 	// industrial protocol, ...; docs/architecture/service-kinds.md). A kind
 	// guessed from the port never raises one.
 	EventTypeRiskyServiceExposed EventType = "risky_service_exposed"
+	// EventTypeDomainExpiring: the registration of one of the organization's
+	// domains ends soon, or its date has passed without proof that it ended
+	// (docs/architecture/easm-domain-expiry.md).
+	EventTypeDomainExpiring EventType = "domain_expiring"
+	// EventTypeDomainExpired: the registry shows that the registration ended.
+	EventTypeDomainExpired EventType = "domain_expired"
 
 	// Identity exposures (CTEM Discovery "exposure ≠ vulnerability" — the
 	// identity attack surface). Emitted by the EntraID/IdP identity-exposure
@@ -110,6 +116,8 @@ func AllEventTypes() []EventType {
 		EventTypeMCPServerExposed,
 		EventTypeMailServerBlocklisted,
 		EventTypeRiskyServiceExposed,
+		EventTypeDomainExpiring,
+		EventTypeDomainExpired,
 		EventTypeCustom,
 	}
 }
@@ -146,7 +154,7 @@ func (t EventType) IsPositiveExposure() bool {
 		EventTypeDanglingCNAME, EventTypeDanglingNS, EventTypeEmailSecurityWeak,
 		EventTypeSubdomainTakeover, EventTypeLookalikeDomain, EventTypeThirdPartyScriptAdded,
 		EventTypeWebInterfaceExposed, EventTypeMCPServerExposed, EventTypeMailServerBlocklisted,
-		EventTypeRiskyServiceExposed:
+		EventTypeRiskyServiceExposed, EventTypeDomainExpiring, EventTypeDomainExpired:
 		return true
 	default:
 		return false

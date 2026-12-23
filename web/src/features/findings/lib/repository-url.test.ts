@@ -43,6 +43,20 @@ describe('buildRepositoryCodeUrl', () => {
     ).toBe('https://github.com/owner/repo/blob/main/src/app.ts#L42')
   })
 
+  it('links to the tag a finding was seen on, not to the scope it is stored on', () => {
+    const link = (repositoryUrl: string) =>
+      buildRepositoryCodeUrl({
+        repositoryUrl,
+        filePath: 'a.ts',
+        startLine: 1,
+        branch: 'tag:v1.2.0',
+      })
+    expect(link('https://github.com/owner/repo')).toBe(
+      'https://github.com/owner/repo/blob/v1.2.0/a.ts#L1'
+    )
+    expect(link('https://dev.azure.com/org/project/_git/repo')).toContain('version=GTv1.2.0')
+  })
+
   it('works from an SSH clone URL (previously returned null)', () => {
     expect(
       buildRepositoryCodeUrl({
