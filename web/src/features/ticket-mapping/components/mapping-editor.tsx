@@ -68,6 +68,7 @@ import type {
 import { FieldMapper, MappingSettingsBar } from './field-mapper'
 import { NeedsYouChecklist } from './needs-you-checklist'
 import { mappingStatusText } from '../lib/mapping-status'
+import { TicketsDoNotFollowNote } from '@/features/integrations/components/ticket-changes-dialog'
 import { WorkflowMapper } from './workflow-mapper'
 import { MappingPreview } from './mapping-preview'
 import { MappingHistory } from './mapping-history'
@@ -749,7 +750,10 @@ export function MappingEditor({ id }: { id: string }) {
                 />
               )}
             </TabsContent>
-            <TabsContent value="status" className="min-w-0">
+            <TabsContent value="status" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+              {canManage && profile.object_kind === 'finding' && (
+                <TicketsDoNotFollowNote integrationId={profile.integration_id} />
+              )}
               <WorkflowMapper
                 profileId={id}
                 kind={profile.object_kind}

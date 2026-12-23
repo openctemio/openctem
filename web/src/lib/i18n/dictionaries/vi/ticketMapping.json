@@ -227,7 +227,6 @@
   "ticketMapping.regression.new_issue": "Mở một phiếu mới có liên kết",
   "ticketMapping.regression.reopen": "Mở lại phiếu",
   "ticketMapping.settings.commentsIn": "Nhập bình luận Jira vào dòng thời gian",
-  "ticketMapping.settings.commentsOut": "Đăng kết quả xác minh thành bình luận",
   "ticketMapping.settings.dataLevel": "Dữ liệu gửi đi",
   "ticketMapping.settings.redaction": "Bí mật luôn bị loại bỏ sau khi dựng nội dung.",
   "ticketMapping.severity.error": "Lỗi",

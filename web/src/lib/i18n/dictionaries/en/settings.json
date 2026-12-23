@@ -1428,7 +1428,6 @@
   "settings.ticketing.defaultsDescription": "Override how {product} fills new tickets. Leave blank to use the defaults.",
   "settings.ticketing.emailHint": "The email of the Atlassian account that owns the API token.",
   "settings.ticketing.inboundHint": "Only for custom Jira statuses: stock names (To Do, In Progress, Done) already map.",
-  "settings.ticketing.syncDescription": "When a finding's status changes in {product}, move the linked Jira issue to match. Jira-side status changes already sync back automatically.",
   "settings.trust.allowApiKeys": "Allow API keys",
   "settings.trust.allowApiKeysHint": "Their people may create API keys in this organization.",
   "settings.trust.approve.attest": "Our identity provider requires a second factor for everyone.",

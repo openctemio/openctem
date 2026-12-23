@@ -95,7 +95,7 @@ func (h *TicketMappingHandler) GetTicketRoutes(w http.ResponseWriter, r *http.Re
 // PutTicketRoutes handles PUT /api/v1/integrations/ticket-routes.
 //
 //	@Summary		Save the ticket routes of the organization
-//	@Description	Replaces the whole ordered table. Each destination must be a connected Jira integration of the organization whose project (and issue type, when set) exists. 409 when the table changed since it was loaded. Audited with before and after.
+//	@Description	Replaces the whole ordered table. Each destination must be a connected Jira integration of the organization whose project (and issue type, when set) exists. 409 when the table changed since it was loaded. Audited with before and after. A sensitive action: 403 STEP_UP_REQUIRED (Confirm your identity to continue) when the organization asks for a recent sign-in and the session has none; 403 STEP_UP_UNAVAILABLE (This action needs a signed-in user session that can re-authenticate) for an API key, always.
 //	@Tags			Integrations
 //	@Accept			json
 //	@Produce		json
@@ -103,6 +103,7 @@ func (h *TicketMappingHandler) GetTicketRoutes(w http.ResponseWriter, r *http.Re
 //	@Param			body	body		TicketRoutesRequest	true	"Routes"
 //	@Success		200	{object}	jira.Table
 //	@Failure		400	{object}	apierror.Error
+//	@Failure		403	{object}	apierror.Error
 //	@Failure		409	{object}	apierror.Error
 //	@Router			/integrations/ticket-routes [put]
 func (h *TicketMappingHandler) PutTicketRoutes(w http.ResponseWriter, r *http.Request) {
