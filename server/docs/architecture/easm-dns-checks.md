@@ -21,7 +21,16 @@ window are not asked again):
 | Dangling DNS | active `domain` and `subdomain` assets | a CNAME whose target does not exist; a delegation whose name servers do not exist | `dangling_cname`, `dangling_ns` |
 | Email posture | active `domain` assets that are registrable domains (subdomains inherit the organisation's DMARC policy), plus root-domain seeds (discovery on) and verified domains that no domain asset covers, checked by name (22c B3; state in `easm_dns_name_state`, migration 001017; the exposure is linked to no asset until a domain asset exists, whose first check clears it) | SPF, DMARC, MTA-STS and TLS-RPT gaps | `email_security_weak` |
 
-Code: `internal/app/easmdns` (checks, service), `pkg/dnsprobe` (DNS client),
+**Answers first, rules second.** A run takes the due names of one domain (at most
+50) and collects every answer the check needs (`Collector`; what is asked is fixed by
+`contract/dnsposture`). The rules then read those answers and ask nothing themselves, so they
+judge the same whatever way the answers came. A question that is not among the answers decides
+nothing: it is never read as "no record". One collection ends after 80 seconds; a name it did not
+reach is not marked as checked and goes first in the next run. A wildcard record is checked through
+a made-up name below it (`openctem-wildcard-check`).
+Spec: [DNS posture on the server](../specs/easm-dns-posture-server.md).
+
+Code: `internal/app/easmdns` (collection, checks, service), `pkg/dnsprobe` (DNS client),
 `internal/infra/postgres/easm_dns_repository.go`, migration 000325.
 
 **Attribution and scope.** The checks run the platform's own resolver, so
@@ -184,27 +193,33 @@ lame delegation looks like through a recursive resolver), the check
    stopping at the registrable domain, so public-suffix (TLD) servers are
    never asked;
 2. asks up to 3 addresses of the parent's name servers for the name's `NS`
-   **without recursion** (`dnsprobe.QueryServer`, RD=0) and reads the referral
+   **without recursion** (RD=0) and reads the referral
    from the authority section (an authoritative answer means the name is not
    delegated: nothing concluded);
-3. asks each delegated name server (at most 8) for the name's `SOA` without
+3. asks each delegated name server (at most 8, 4 addresses each) for the name's `SOA` without
    recursion; a server that does not answer authoritatively is lame, one that
    does not exist is missing.
 
 All servers lame or missing: `dangling_ns` medium with `lame_name_servers` in
 the details; some: low; none: nothing concluded (`unknown`, the SERVFAIL has
 another cause, e.g. DNSSEC). **Safety:** every server address comes from DNS
-data, so `QueryServer` accepts only a public IP literal under the platform's
-SSRF policy (`httpsec.IsIPBlocked`: loopback, RFC 1918, link-local/metadata,
-CGNAT … refused before anything is sent), always port 53, through the same
-rate limiter and 3 s bound. A delegated server reachable only at a refused
+data. The collection refuses every private or reserved address
+(`contract/addrscope`), also in a range the operator opened for other uses, and the
+client checks the address again under the platform's SSRF policy
+(`httpsec.IsIPBlocked`) before anything is sent, always to port 53, through the
+same rate limiter and time bound. A delegated server reachable only at a refused
 address is not judged at all, so a private name server is never called lame.
+When that leaves nothing to judge (also when the parent zone's own servers are
+private, as in a split zone), the outcome is `private_name_server`: the asset's
+Coverage says "Not checked", names the server (never its address), and an open
+exposure stays open.
 
 ## Scale and politeness
 
 - One rate limiter for all tenants (`EASM_DNS_QPS`, default 20 queries/s),
-  3 s per query, UDP with TCP retry on truncation, at most 64 answer records
-  read per response.
+  one question at most twice and 5 s in all, UDP with TCP retry on truncation,
+  at most 64 records per response. Five questions in a row without an answer end a
+  collection.
 - Per tenant and check: names checked longest ago first, at most
   `EASM_DNS_MAX_NAMES_PER_RUN` (500) per run, a 30-minute budget, a name
   checked within 5/6 of the interval is not due (restarts do not re-check),

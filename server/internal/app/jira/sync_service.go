@@ -159,6 +159,21 @@ type MappingResolver interface {
 // ErrValidation so the HTTP layer maps it to a 400 rather than a 500.
 var ErrNoTicketingIntegration = fmt.Errorf("%w: no connected Jira integration configured for this tenant", shared.ErrValidation)
 
+// ConnectionWaitingError: the connection cannot be used now, because Jira did
+// not answer its last test. It is tested again by itself, so work for it waits
+// instead of being dropped. It is an ErrNoTicketingIntegration too.
+type ConnectionWaitingError struct{ IntegrationID shared.ID }
+
+func (e *ConnectionWaitingError) Error() string {
+	return "Jira did not answer when the connection was tested; it is tested again by itself"
+}
+
+// Unwrap makes it an ErrNoTicketingIntegration.
+func (e *ConnectionWaitingError) Unwrap() error { return ErrNoTicketingIntegration }
+
+// Waiting tells a job that the work is not lost and not to be given up.
+func (e *ConnectionWaitingError) Waiting() bool { return true }
+
 // CreateIssueInput contains fields for creating a Jira issue.
 type CreateIssueInput struct {
 	ProjectKey  string
@@ -448,6 +463,9 @@ func (s *SyncService) SyncFindingStatus(ctx context.Context, tenantID, findingID
 	}
 	mapping, err := s.mappingFor(ctx, tenantID, integrationID)
 	if err != nil {
+		if waiting := (*ConnectionWaitingError)(nil); errors.As(err, &waiting) {
+			return err // the job tries again
+		}
 		if errors.Is(err, ErrNoTicketingIntegration) {
 			return nil // tenant has no Jira integration — nothing to sync
 		}
@@ -647,6 +665,8 @@ type CreateTicketInput struct {
 	// routesApplied: the organization's saved route table was consulted
 	// (the integration's own routing then no longer applies).
 	routesApplied bool
+	// projectRouted: the route table chose ProjectKey, the caller named none.
+	projectRouted bool
 	// IssueTypeID is the id of IssueType in its project (a route's, or the
 	// request's); it wins over the name.
 	IssueTypeID string `json:"issue_type_id,omitempty"`
@@ -933,16 +953,32 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		}
 	}
 
-	// Map finding severity to Jira priority via the tenant's mapping (defaults
-	// reproduce the original critical→Highest … low→Low table).
-	priority := mapping.PriorityForSeverity(string(finding.Severity()))
+	// Priority of the new ticket: the finding's priority class on the default
+	// table, else the tenant's severity table (its defaults are the original
+	// critical→Highest … low→Low).
+	priority := mapping.PriorityForFinding(string(finding.Severity()), findingClass(finding))
 
 	// A previous attempt may have created the issue and lost the response
 	// or failed to record it: adopt that issue instead of creating another.
+	//
+	// The target project is the one in use now. When the caller named none (the
+	// route or the default decided it), a ticket this integration made for the
+	// finding in another project that is still configured is adopted too: the
+	// default project may have changed since, and a second ticket would leave
+	// the finding with two. A project named by the caller is a deliberate
+	// choice, so only that project counts; a project no longer configured is
+	// not one the platform acts on.
+	//
+	// A ticket in the target project wins, and the configured projects are read
+	// only when a marked ticket is somewhere else.
 	marker := markerFor(jiraClient, MarkerKindFinding, findingID)
-	result, err := s.findMarked(ctx, jiraClient, marker, func(key string) bool {
-		return strings.EqualFold(ticketlink.ProjectOf(key), projectKey)
-	})
+	var others func() (map[string]bool, error)
+	if strings.TrimSpace(input.ProjectKey) == "" || input.projectRouted {
+		others = func() (map[string]bool, error) {
+			return s.allowedProjectsOf(ctx, tenantID, integrationID, mapping)
+		}
+	}
+	result, err := s.findMarked(ctx, jiraClient, marker, projectKey, others)
 	if err != nil {
 		return nil, err
 	}

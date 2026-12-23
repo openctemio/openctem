@@ -311,6 +311,7 @@ scim_groups
 scim_tokens
 scm_app_installations
 scm_gitlab_connections
+scope_effect_state
 scope_exclusions
 scope_name_exceptions
 scope_provider_keeps

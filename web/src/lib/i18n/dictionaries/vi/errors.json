@@ -101,6 +101,7 @@
   "errors.UNPROCESSABLE_ENTITY": "Một số giá trị không hợp lệ.",
   "errors.UPSTREAM_ERROR": "Một dịch vụ liên quan không phản hồi đúng. Thử lại sau.",
   "errors.VALIDATION_FAILED": "Một số giá trị không hợp lệ.",
+  "errors.VIA_LABELS_UNAVAILABLE": "Không tải được thông tin ai đã thực hiện các thay đổi này nên chưa hiển thị. Hãy thử lại.",
   "errors.auth.ACCOUNT_CANNOT_JOIN_ORGANIZATION": "Tài khoản này không thể là thành viên của một tổ chức.",
   "errors.auth.ACCOUNT_LINK_REQUIRED": "Đã có tài khoản với email này. Hãy đăng nhập bằng mật khẩu, rồi liên kết cách đăng nhập này tại Tài khoản > Bảo mật.",
   "errors.auth.ACCOUNT_LOCKED": "Tài khoản bị khóa do nhập sai quá nhiều lần. Hãy thử lại sau hoặc đặt lại mật khẩu.",

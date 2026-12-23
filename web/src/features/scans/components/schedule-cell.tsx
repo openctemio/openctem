@@ -10,6 +10,7 @@ import { enTranslate, type Translate } from '../lib/translate'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { hasSchedule, scheduleOn } from '../lib/scan-status'
 import { ScheduleOnConfirm } from './schedule-on-confirm'
+import { EmptySelectionNote } from './selection-notes'
 import { ScheduleMissedNote } from './schedule-missed-note'
 
 /** "in 2 days", "in 3 hours", "Soon", "Overdue"; null without a date. */
@@ -145,6 +146,7 @@ export function ScheduleCell({
           </span>
           <span className="min-w-0 shrink-[1000] truncate empty:hidden [&>span]:flex-nowrap [&>span]:text-xs">
             <ScheduleMissedNote config={config} showRunNow={false} />
+            <EmptySelectionNote config={config} />
           </span>
         </div>
       ) : (
@@ -152,6 +154,7 @@ export function ScheduleCell({
           <span className="text-sm">{scheduleTypeName(t, config.schedule_type)}</span>
           <span className="flex items-center gap-1 text-xs text-muted-foreground">{state}</span>
           <ScheduleMissedNote config={config} showRunNow={false} />
+          <EmptySelectionNote config={config} />
         </div>
       )}
     </div>

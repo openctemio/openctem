@@ -6,6 +6,7 @@
  * schedule preview under the schedule rows.
  */
 
+import { ScanSelectionFacts } from '../selection-notes'
 import { useState } from 'react'
 import { Tag } from 'lucide-react'
 
@@ -138,7 +139,7 @@ export function ScanConfigurationTab({ config }: { config: ScanConfig }) {
         </PropertyList>
       </DetailSectionBlock>
 
-      {(groupIds.length > 0 || targets.length > 0) && (
+      {(groupIds.length > 0 || targets.length > 0 || config.asset_selection) && (
         <DetailSectionBlock title={t('scanDetail.cfg.assetGroupsTitle')}>
           <PropertyList label={t('scanDetail.cfg.assetGroupsTitle')}>
             <PropertyGroup className="[&_dl]:grid-cols-1">
@@ -156,6 +157,11 @@ export function ScanConfigurationTab({ config }: { config: ScanConfig }) {
                       <AssetGroupName key={id} id={id} />
                     ))}
                   </span>
+                </PropertyRow>
+              )}
+              {config.asset_selection && (
+                <PropertyRow top label={t('scans.selection.label')}>
+                  <ScanSelectionFacts config={config} />
                 </PropertyRow>
               )}
               {targets.length > 0 && (

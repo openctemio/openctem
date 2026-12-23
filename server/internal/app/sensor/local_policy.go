@@ -26,6 +26,10 @@ type localPolicyWriter interface {
 // refused (postgres.CommandRepository.ForgetRefusalsOf).
 type RefusalForgetter interface {
 	ForgetRefusalsOf(ctx context.Context, tenantID, sensorID shared.ID, policyKey string) (int64, error)
+	// ForgetPrivateRefusalsOf does it only for commands the sensor refused
+	// because its host did not allow private networks, and for no other
+	// reason.
+	ForgetPrivateRefusalsOf(ctx context.Context, tenantID, sensorID shared.ID) (int64, error)
 }
 
 // SetRefusalForgetter makes a change of a sensor's reported local policy
@@ -36,16 +40,24 @@ func (s *SensorService) SetRefusalForgetter(f RefusalForgetter) { s.refusalForge
 
 // localPolicyChanged is called with a sensor's stored row and its new
 // report: when the policy changed (state, digest or kill switch), the
-// sensor may claim again what it refused. Tenant sensors only. Best effort.
+// sensor may claim again what it refused; when only its host now allows
+// private networks, just the jobs it refused for that. Refusing private
+// networks lifts nothing. Tenant sensors only. Best effort.
 func (s *SensorService) localPolicyChanged(ctx context.Context, a *sensordom.Sensor, next *sensordom.LocalPolicyReport) {
 	if s.refusalForgetter == nil || a == nil || a.TenantID == nil || next == nil {
 		return
 	}
 	prev := a.LocalPolicy
-	if prev != nil && prev.State == next.State && prev.Digest == next.Digest && prev.KillSwitch == next.KillSwitch {
+	var n int64
+	var err error
+	switch {
+	case prev == nil || prev.State != next.State || prev.Digest != next.Digest || prev.KillSwitch != next.KillSwitch:
+		n, err = s.refusalForgetter.ForgetRefusalsOf(ctx, *a.TenantID, a.ID, commanddom.PolicyKey(next.Digest, next.State))
+	case next.PrivateAllowed() && !prev.PrivateAllowed():
+		n, err = s.refusalForgetter.ForgetPrivateRefusalsOf(ctx, *a.TenantID, a.ID)
+	default:
 		return
 	}
-	n, err := s.refusalForgetter.ForgetRefusalsOf(ctx, *a.TenantID, a.ID, commanddom.PolicyKey(next.Digest, next.State))
 	if err != nil {
 		s.logger.Warn("failed to offer refused commands again after a local policy change", "sensor_id", a.ID.String(), "error", err)
 		return
@@ -64,7 +76,7 @@ func (s *SensorService) storeManifestLocalPolicy(ctx context.Context, a *sensord
 	if !ok || lp == nil {
 		return
 	}
-	next := *lp
+	next := *sensordom.MergeLocalPolicyReport(a.LocalPolicy, lp)
 	if a.LocalPolicy != nil {
 		next.KillSwitch = a.LocalPolicy.KillSwitch
 		if reflect.DeepEqual(*a.LocalPolicy, next) {

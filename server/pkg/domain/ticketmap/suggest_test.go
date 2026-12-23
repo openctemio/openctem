@@ -73,7 +73,7 @@ func TestSuggest_ShapedScreen(t *testing.T) {
 		"customfield_107": "finding.fix_guidance",
 		"customfield_108": "finding.cve_ids",
 		"customfield_111": "finding.url",
-		"priority":        "finding.severity",
+		"priority":        "finding.priority_class",
 	}
 	for id, want := range attr {
 		s := suggestionOf(states, id)
@@ -92,7 +92,7 @@ func TestSuggest_ShapedScreen(t *testing.T) {
 		t.Errorf("severity: %+v", sev)
 	}
 	pri := suggestionOf(states, "priority").Row.Transform.Map
-	for k, v := range map[string]string{"critical": "Highest", "high": "High", "medium": "Medium", "low": "Low", "info": "Lowest"} {
+	for k, v := range map[string]string{"P0": "Highest", "P1": "High", "P2": "Medium", "P3": "Low"} {
 		if pri[k] != v {
 			t.Errorf("priority %s: want %s, got %s", k, v, pri[k])
 		}

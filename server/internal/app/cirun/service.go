@@ -336,6 +336,9 @@ type ExchangeOutput struct {
 	// Exchanges is how many times the job's OIDC token has been exchanged,
 	// this one included (more than 1: a re-exchange for the same run).
 	Exchanges int
+	// FailOnOutage tells the job to fail when the platform stops answering
+	// (cirun.GatePolicy.FailsOnOutage of the run's repository).
+	FailOnOutage bool
 }
 
 // Exchange verifies a CI job's OIDC token against the tenant's trust
@@ -540,7 +543,21 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 		// audience proves nothing about this organization.
 		s.scopeSeen(ctx, tenantID, cfg, claims, out)
 	}
-	return out, nil
+	return s.withOutageSetting(ctx, out), nil
+}
+
+// withOutageSetting adds what the gate policy of the run's repository says
+// about an outage.
+func (s *Service) withOutageSetting(ctx context.Context, out *ExchangeOutput) *ExchangeOutput {
+	policy, _, err := s.ResolvePolicy(ctx, out.Run.TenantID, out.Run.RepositoryAssetID)
+	if err != nil {
+		// The run exists: the job goes on as if the setting were off.
+		s.log.Warn("ci exchange: gate policy not read, the job passes on an outage", "run_id", out.Run.ID.String(),
+			"error", logger.SanitizeError(err))
+		return out
+	}
+	out.FailOnOutage = policy.FailsOnOutage()
+	return out
 }
 
 // RefuseRepositoryBinding refuses a job whose repository name is already

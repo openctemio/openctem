@@ -240,3 +240,34 @@ func TestUpdateHeartbeat_LateIsNotAReconnect(t *testing.T) {
 		}
 	}
 }
+
+// A sensor whose work is refused (health error) heartbeats like any other.
+// When it falls silent it goes straight to offline, with its notification:
+// late would let it take work again.
+func TestSensorHealthLadder_RefusedSensorGoesOnlyToOffline(t *testing.T) {
+	repo, a, t0 := ladderFixture(t)
+	a.Health = sensor.SensorHealthError
+	notifier := &recordingEnqueuer{}
+	ctrl := controller.NewSensorHealthController(repo, nil, &controller.SensorHealthControllerConfig{Logger: logger.NewNop()})
+	ctrl.SetNotifier(notifier)
+	for _, s := range []struct {
+		after time.Duration
+		want  sensor.SensorHealth
+	}{
+		{30 * time.Second, sensor.SensorHealthError},
+		{41 * time.Second, sensor.SensorHealthError},
+		{101 * time.Second, sensor.SensorHealthError},
+		{121 * time.Second, sensor.SensorHealthOffline},
+	} {
+		repo.livenessNow = t0.Add(s.after)
+		if _, err := ctrl.Reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if a.Health != s.want {
+			t.Fatalf("at +%s health = %q, want %q", s.after, a.Health, s.want)
+		}
+	}
+	if len(notifier.calls) != 1 {
+		t.Errorf("%d offline notifications, want 1", len(notifier.calls))
+	}
+}

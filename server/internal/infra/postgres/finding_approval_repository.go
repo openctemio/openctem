@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 
 	"fmt"
 	"time"
@@ -123,6 +124,14 @@ func approvalListWhere(tenantID shared.ID, filter vulnerability.ApprovalFilter, 
 		args = append(args, filter.PentestViewerID.String())
 		where += ` AND a.finding_id IN (SELECT f.id FROM findings f WHERE f.tenant_id = $1 AND (f.source <> 'pentest' OR ` +
 			campaignaccess.FindingVisibleSQL("f", "$1", fmt.Sprintf("$%d", len(args))) + `))`
+	}
+	if filter.Via != "" {
+		if filter.PentestViewerID != nil {
+			where += ` AND NOT EXISTS (SELECT 1 FROM findings cf WHERE cf.id = a.finding_id AND cf.tenant_id = $1 AND ` +
+				campaignaccess.ClientFindingSQL("cf", "$1", fmt.Sprintf("$%d", len(args))) + `)`
+		}
+		args = append(args, filter.Via)
+		where += " AND " + vialabel.MatchSQL("a.via_id", "$1", fmt.Sprintf("$%d", len(args)))
 	}
 	return where, args
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 )
 
 // ScanApprovalRepository implements scangov.Repository.
@@ -319,6 +320,10 @@ func (r *ScanApprovalRepository) List(ctx context.Context, f scangov.ListFilter)
 	if f.ScanID != nil {
 		args = append(args, f.ScanID.String())
 		where = append(where, fmt.Sprintf("r.scan_id = $%d", len(args)))
+	}
+	if f.Via != "" {
+		args = append(args, f.Via)
+		where = append(where, vialabel.MatchSQL("r.via_id", "$1", fmt.Sprintf("$%d", len(args))))
 	}
 	cond := strings.Join(where, " AND ")
 	var total int

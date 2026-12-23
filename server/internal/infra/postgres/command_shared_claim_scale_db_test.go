@@ -86,10 +86,18 @@ func seedSharedJobs(ctx context.Context, t testing.TB, db *sql.DB, tenants []sha
 // over every loop) and the index names it used.
 func sharedPollRowsRead(ctx context.Context, t testing.TB, db *sql.DB, repo *CommandRepository, sensor shared.ID, limit int) (float64, map[string]bool) {
 	t.Helper()
+	return commandRowsRead(ctx, t, db, sharedPendingQuery(repo.selectQuery(), sharedClaimWhere),
+		sensor.String(), pq.Array([]string(nil)), limit)
+}
+
+// commandRowsRead runs query under EXPLAIN ANALYZE and returns the rows it
+// read from commands (returned plus filtered out, over every loop) and the
+// index names it used on it.
+func commandRowsRead(ctx context.Context, t testing.TB, db *sql.DB, query string, args ...any) (float64, map[string]bool) {
+	t.Helper()
 	var raw []byte
-	if err := db.QueryRowContext(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) `+sharedPendingQuery(repo.selectQuery(), sharedClaimWhere),
-		sensor.String(), pq.Array([]string(nil)), limit).Scan(&raw); err != nil {
-		t.Fatalf("explain shared poll: %v", err)
+	if err := db.QueryRowContext(ctx, `EXPLAIN (ANALYZE, FORMAT JSON) `+query, args...).Scan(&raw); err != nil {
+		t.Fatalf("explain: %v", err)
 	}
 	var plans []struct {
 		Plan map[string]any `json:"Plan"`

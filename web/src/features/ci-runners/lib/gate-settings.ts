@@ -24,6 +24,7 @@ export const GATE_FIELDS = [
   'baseline_on_first_run',
   'baseline_grace_days',
   'baseline_secrets_block',
+  'fail_on_outage',
 ] as const
 export type GateField = (typeof GATE_FIELDS)[number]
 
@@ -44,6 +45,7 @@ export const GATE_FIELD_LABEL: Record<GateField, string> = {
   baseline_on_first_run: 'Baseline on first run',
   baseline_grace_days: 'Baseline grace (days)',
   baseline_secrets_block: 'Secrets in the baseline block',
+  fail_on_outage: 'Fail the job when the platform cannot be reached',
 }
 
 /** Layers a value can come from; translated as scans.ci.gateSource.<source>. */
@@ -77,6 +79,7 @@ const BOOLEAN_STRICT_WHEN: Partial<Record<GateField, boolean>> = {
   fixable_only: false,
   baseline_on_first_run: false,
   baseline_secrets_block: true,
+  fail_on_outage: true,
 }
 
 export function isBooleanField(f: GateField): boolean {
@@ -209,6 +212,7 @@ export function policyBody(p: CIGatePolicy): CIGatePolicyRequest {
     baseline_on_first_run: p.baseline_on_first_run,
     baseline_grace_days: p.baseline_grace_days ?? undefined,
     baseline_secrets_block: p.baseline_secrets_block,
+    fail_on_outage: p.fail_on_outage,
     fields: [...(p.fields ?? [])],
     reason: p.reason || undefined,
     expires_at: p.expires_at || undefined,

@@ -19,6 +19,7 @@ import (
 type memStore struct {
 	targets  []Target
 	states   map[string]string // asset|kind -> outcome
+	errs     map[string]string // asset|kind -> last error
 	exposure map[string]*exposuredom.ExposureEvent
 	state    map[string]string // fingerprint -> active/resolved/auto-resolved/accepted
 	locked   bool
@@ -67,7 +68,7 @@ func (m *memStore) SetDanglingTag(_ context.Context, _, assetID shared.ID, on bo
 }
 
 func newMemStore(targets ...Target) *memStore {
-	return &memStore{targets: targets, states: map[string]string{}, exposure: map[string]*exposuredom.ExposureEvent{}, state: map[string]string{},
+	return &memStore{targets: targets, states: map[string]string{}, errs: map[string]string{}, exposure: map[string]*exposuredom.ExposureEvent{}, state: map[string]string{},
 		trouble: map[string][]CertTrouble{}, rootOwned: map[string]bool{}, addrs: map[string]AddressFact{}, tags: map[shared.ID]bool{}}
 }
 
@@ -75,8 +76,8 @@ func (m *memStore) DueTargets(context.Context, shared.ID, string, time.Time, int
 	return m.targets, nil
 }
 
-func (m *memStore) SaveState(_ context.Context, _, assetID shared.ID, kind, outcome, _ string, _ time.Time) error {
-	m.states[assetID.String()+"|"+kind] = outcome
+func (m *memStore) SaveState(_ context.Context, _, assetID shared.ID, kind, outcome, lastErr string, _ time.Time) error {
+	m.states[assetID.String()+"|"+kind], m.errs[assetID.String()+"|"+kind] = outcome, lastErr
 	return nil
 }
 
@@ -132,7 +133,7 @@ func serviceWith(t *testing.T, zone map[string]dnstest.Entry, store *memStore) (
 	}
 	t.Cleanup(srv.Close)
 	c, _ := dnsprobe.New(dnsprobe.Config{Server: srv.Addr, QPS: 1000})
-	return NewService(c, store, store, logger.NewNop()), srv
+	return NewService(Direct{DNS: c}, store, store, logger.NewNop()), srv
 }
 
 // The life of a dangling record: found → fixed (auto-resolved) → broken again
@@ -200,7 +201,8 @@ func TestMonitorTenant_Lifecycle(t *testing.T) {
 
 func TestMonitorTenant_LockedAndBudget(t *testing.T) {
 	tenant := shared.NewID()
-	store := newMemStore(Target{AssetID: shared.NewID(), Name: "a.example.com"}, Target{AssetID: shared.NewID(), Name: "b.example.com"})
+	// Two domains: the time budget is read before each domain.
+	store := newMemStore(Target{AssetID: shared.NewID(), Name: "a.example.com"}, Target{AssetID: shared.NewID(), Name: "b.example.net"})
 	store.locked = true
 	svc, srv := serviceWith(t, map[string]dnstest.Entry{}, store)
 	if res, _ := svc.MonitorTenant(context.Background(), tenant); res.Checked != 0 || len(srv.Queries()) != 0 {

@@ -165,9 +165,9 @@ func loosenedMessage(before, after tenantdom.SecuritySettings, who any) *notific
 		items = append(items, notificationdom.Msg("settings.security.change."+p.code))
 	}
 	if len(items) == 0 {
-		return notificationdom.Msg(code+"_plain", "who", who)
+		return notificationdom.Msg(code+"_plain", paramWho, who)
 	}
-	return notificationdom.Msg(code, "who", who, "what", notificationdom.Lines("settings.security.changes", items))
+	return notificationdom.Msg(code, paramWho, who, "what", notificationdom.Lines("settings.security.changes", items))
 }
 
 // addsEntries reports whether after contains a value that before does not.
