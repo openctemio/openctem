@@ -89,3 +89,40 @@ func TestDoorbell_JitterBounded(t *testing.T) {
 		}
 	}
 }
+
+// Which interval a check that found nothing advises: only one that looked at
+// every waiting command, or a sensor without a free slot, backs off when it
+// was slow.
+func TestDoorbell_NothingFoundInterval(t *testing.T) {
+	const idle, longest = 30, 45
+	cases := []struct {
+		name string
+		work sensordom.PendingWork
+		req  DoorbellRequest
+		slow bool
+		want int
+	}{
+		{"complete, fast", sensordom.PendingWork{}, DoorbellRequest{}, false, idle},
+		{"complete, slow", sensordom.PendingWork{}, DoorbellRequest{}, true, longest},
+		{"incomplete, fast", sensordom.PendingWork{Incomplete: true}, DoorbellRequest{}, false, idle},
+		{"incomplete, slow", sensordom.PendingWork{Incomplete: true}, DoorbellRequest{}, true, idle},
+		{"incomplete, slow, streaming", sensordom.PendingWork{Incomplete: true}, DoorbellRequest{Streaming: true}, true, idle},
+		{"incomplete, slow, no free slots", sensordom.PendingWork{Incomplete: true}, DoorbellRequest{NoFreeSlots: true}, true, longest},
+		{"incomplete, slow, canceled", sensordom.PendingWork{Incomplete: true, RecentlyCanceled: 1}, DoorbellRequest{}, true, 5},
+	}
+	for _, c := range cases {
+		cfg := DefaultDoorbellConfig()
+		src := &fakeWork{work: c.work}
+		if c.slow {
+			cfg.SlowQuery, src.delay = time.Millisecond, 5*time.Millisecond
+		} else {
+			cfg.SlowQuery = time.Minute
+		}
+		c.req.Aware, c.req.Identity = true, SensorIdentity{Sensor: testSensor()}
+		// Offline mark 90 s, lease 3 min: the longest interval is 45 s.
+		h := NewDoorbell(src, cfg.Normalized(90*time.Second, 3*time.Minute), logger.NewNop()).Ring(context.Background(), c.req)
+		if h.NextHeartbeatSeconds != c.want || h.PendingJobs != 0 {
+			t.Errorf("%s: next %d s with %d pending, want %d s and none reported", c.name, h.NextHeartbeatSeconds, h.PendingJobs, c.want)
+		}
+	}
+}

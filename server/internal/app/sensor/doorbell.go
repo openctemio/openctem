@@ -44,7 +44,9 @@ type DoorbellConfig struct {
 	MinInterval time.Duration
 	MaxInterval time.Duration
 	// SlowQuery is the doorbell query latency that counts as "under load":
-	// the doorbell then advises MaxInterval, the longest safe interval.
+	// the doorbell then advises MaxInterval, the longest safe interval,
+	// unless the read did not get to the end of the queue and the sensor
+	// has free slots.
 	SlowQuery time.Duration
 	// QueryTimeout caps the doorbell query; on timeout the heartbeat
 	// succeeds without hints.
@@ -353,6 +355,13 @@ func (d *Doorbell) Ring(ctx context.Context, req DoorbellRequest) sensordom.Hear
 			// running it, or work is waiting that it has room for and no
 			// stream would wake it for: ring again soon.
 			interval = d.seconds(d.cfg.BusyInterval)
+		case work.Incomplete && !req.NoFreeSlots:
+			// Nothing found yet, but not every command was looked at: a
+			// job for a free slot may be next. The read goes on where it
+			// stopped, so the sensor keeps the idle interval however long
+			// the read took. Not the busy one: that would turn a fleet
+			// facing a blocked queue into a poll storm.
+			interval = idle
 		case elapsed >= d.cfg.SlowQuery:
 			// The platform is under load: back off as far as is safe.
 			interval = d.seconds(d.cfg.MaxInterval)
