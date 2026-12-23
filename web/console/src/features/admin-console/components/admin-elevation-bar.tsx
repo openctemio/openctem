@@ -135,13 +135,14 @@ export function AdminElevationBar({
             size="sm"
             variant="outline"
             iconOnlyBelow="md"
-            // The icon is hidden from 768 px: the padding of a text button there.
-            className="md:has-[>svg]:px-2.5"
             title={t('admin.elevation.end', 'End elevation')}
             disabled={busy}
             onClick={() => void end()}
           >
-            <ShieldOff className="size-4 md:hidden" aria-hidden />
+            {/* In a span, so the button keeps a text button's padding from 768 px. */}
+            <span className="md:hidden">
+              <ShieldOff aria-hidden />
+            </span>
             <span className="sr-only md:not-sr-only">
               {t('admin.elevation.end', 'End elevation')}
             </span>
