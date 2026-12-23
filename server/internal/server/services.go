@@ -163,6 +163,7 @@ import (
 	vexapp "github.com/openctemio/openctem/server/internal/app/vex"
 	"github.com/openctemio/openctem/server/internal/app/vulnmatch"
 	wordlistapp "github.com/openctemio/openctem/server/internal/app/wordlist"
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
 	"github.com/openctemio/openctem/server/internal/infra/bountysource"
@@ -830,6 +831,9 @@ type Services struct {
 	DefectDojoSync *defectdojo.SyncService
 	Outbox         *outbox.Service
 	Notification   *integration.NotificationService
+	// WorkMail e-mails people about their own work (nil without a database).
+	WorkMail      *workmail.Service
+	workMailStore *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor *sensorapp.SensorService
@@ -1045,6 +1049,8 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AIRequesterRights: may a person still have an AI triage of a finding.
+	AIRequesterRights aitriage.RequesterRights
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -1463,7 +1469,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Out of scope for good closes the findings, back in scope reopens
 	// them (research/320); every exclusion change kicks a pass.
 	s.ScopeEffects = scope.NewEffects(postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	s.ScopeEffects.SetHiding(cfg.Scope.HideOutOfScope)
 	s.Scope.SetEffects(s.ScopeEffects)
+	s.Asset.SetScopeKick(s.ScopeEffects.Kick) // archiving hides, unarchiving shows
 	s.AssetLiveness = livenessapp.NewService(postgres.NewAssetLivenessRepository(&postgres.DB{DB: deps.DB}), s.Tenant, s.Audit, log)
 	if s.AssetCoverage != nil {
 		s.AssetCoverage.WithLiveness(s.AssetLiveness)
@@ -2193,6 +2201,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationTask.SetExceptionRequester(s.Vulnerability)
 	// Watchers of findings and tasks (RFC-120): the item services own the read
 	// rules, so a watcher can never see more than a member could open.
+	s.workMailStore = repos.WorkMail
 	s.Participation = participation.NewService(repos.WorkItemSubscription, repos.AccessControl, log)
 	s.Participation.SetItemAccess(participationdom.ItemFinding, s.Vulnerability.ParticipationAccess())
 	s.Participation.SetItemAccess(participationdom.ItemTask, s.RemediationTask.ParticipationAccess())
@@ -2247,7 +2256,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		)
 		s.AITriage.SetAuditService(s.Audit)
 		s.AITriage.SetDataScope(s.DataScope)
-		s.AITriage.SetAISettingsRepository(repos.TenantAISettings)
+		// Whoever sends finding data reads the settings with the platform's
+		// mark of its model as internal.
+		var aiSettings tenant.AISettingsRepository = repos.TenantAISettings
+		if s.PlatformAI != nil {
+			aiSettings = tenantai.WithInternalModel(repos.TenantAISettings, s.PlatformAI, log)
+		}
+		s.AITriage.SetAISettingsRepository(aiSettings)
 		var orgPolicy tenantai.OrgPolicy // nil: own providers allowed
 		if s.PlatformAI != nil {
 			s.AITriage.SetPlatformAISource(s.PlatformAI)
@@ -2272,7 +2287,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-context-masking.md).
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
-		s.AIMasking.SetConnections(repos.TenantAISettings, repos.TenantAISettings)
+		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)
 		}
@@ -2301,7 +2316,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// through the analyze contract and masking, acting as an AI agent
 		// through the finding commands.
 		s.AIExecutor = aianalysis.NewBuiltinExecutor(repos.Finding, finding.AIAgentCommands{Findings: s.Vulnerability},
-			repos.TenantAISettings, llmFactory, s.AIMasking,
+			aiSettings, llmFactory, s.AIMasking,
 			aibundle.NewBuilder(aiEgress), s.AIMaskMaps, aianalysis.ExecutorConfig{
 				MaxTokens: cfg.AITriage.MaxTokens, Temperature: cfg.AITriage.Temperature,
 			}, log)
@@ -2504,6 +2519,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Without it a Jira integration never leaves "pending", and jiraResolver
 	// only uses connected integrations — ticket creation would stay inert.
 	s.Integration.SetTicketingConnectionTester(jiraResolver)
+	s.Integration.SetConnectionRetryStore(repos.Integration)
 	// Changes of linked tickets: webhook messages and reading share one
 	// store; a new webhook secret turns the connection's switch on.
 	if repos.JiraChanges != nil && repos.TicketingSyncSettings != nil {
@@ -3425,6 +3441,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.DataScope,
 		workflowPrincipalContext,
 	)
+
+	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	if s.AITriage != nil {
+		s.AITriage.SetRequesterRights(s.AIRequesterRights)
+	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
 	// canonical one (idempotent, a no-op once repaired).
@@ -4394,6 +4415,15 @@ func (s *Services) InitEmailServices(cfg *config.Config, log *logger.Logger) err
 	s.Email.SetBranding(email.Branding{FooterText: cfg.Brand.EmailFooter, PoweredBy: cfg.Brand.ShowPoweredBy()})
 	if !s.Email.IsConfigured() {
 		log.Info("platform e-mail not configured yet: set it in the admin console (Settings > E-mail)")
+	}
+	// E-mail about people's own work: assignments, decisions, verdicts on a
+	// fix, regressions. Who may open an item is asked again when it is sent.
+	if s.workMailStore != nil && s.Participation != nil {
+		s.WorkMail = workmail.NewService(s.workMailStore, s.Participation, s.Email, log)
+		s.Vulnerability.SetWorkMail(s.WorkMail)
+		if s.RemediationTask != nil {
+			s.RemediationTask.SetWorkMail(s.WorkMail)
+		}
 	}
 	return s.guardPublicSignupMail(cfg, log)
 }

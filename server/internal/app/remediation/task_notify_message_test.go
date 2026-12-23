@@ -7,7 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/participation"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -77,4 +79,28 @@ func TestSafeReasonSegment(t *testing.T) {
 	assert.Equal(t, "other", safeReasonSegment("Bad Reason"))
 	assert.Equal(t, "other", safeReasonSegment(""))
 	assert.Equal(t, "owner_lost_access", safeReasonSegment("owner_lost_access"))
+}
+
+type captureMail struct{ got []workmail.Event }
+
+func (c *captureMail) Tell(_ context.Context, ev workmail.Event) { c.got = append(c.got, ev) }
+
+// The new owner of a task, a person or a team, is e-mailed; a move of
+// findings between tasks is not news they must act on.
+func TestTaskNewOwner_WorkMail(t *testing.T) {
+	tenant, user, team, actor := shared.NewID(), shared.NewID(), shared.NewID(), shared.NewID()
+	task := &remediationdom.Task{ID: shared.NewID(), TenantID: tenant, Title: "Patch A", AssigneeUserID: &user}
+	cn, mail := &captureNotifier{}, &captureMail{}
+	s := &TaskService{repo: &claimRepo{tasks: map[shared.ID]*remediationdom.Task{task.ID: task}}, notifier: cn, workMail: mail, logger: logger.NewNop()}
+	s.notifyNewOwner(context.Background(), task, &user, &team, &actor)
+	require.Len(t, mail.got, 1)
+	ev := mail.got[0]
+	assert.Equal(t, workmail.KindAssigned, ev.Kind)
+	assert.Equal(t, participation.ItemTask, ev.Item)
+	assert.Equal(t, []shared.ID{task.ID}, ev.ItemIDs)
+	assert.Equal(t, []shared.ID{user}, ev.UserIDs)
+	assert.Equal(t, &team, ev.GroupID)
+	assert.Equal(t, &actor, ev.ActorID)
+	s.notifyMoveOwners(context.Background(), remediationdom.TaskMoveEvent{TenantID: tenant, FromTaskID: task.ID, Findings: 1, ActorID: &actor})
+	assert.Len(t, mail.got, 1)
 }

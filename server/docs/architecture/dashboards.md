@@ -249,7 +249,7 @@ widget has `widget_type` `metric` or `note` and a `config` of this form
   | `certificates.expiry` | category: certificates expired, or expiring within 7, 8-30 and 31-90 days | none | `assets` |
   | `surface.posture` | posture: grade A to F, score, the six category deductions, the next grade and how many fix-plan steps reach it; building until the first computation, not measured with no surface asset; module `attack_surface`, `assets:read` on a personal read; opens `/attack-surface/posture` | none | `easm_posture_assets`, see [easm-posture.md](easm-posture.md) |
   | `exceptions.expiring` | category: accepted findings whose acceptance ends within 7, 8-30 days or later | none | `findings` |
-  | `intel.emerging_threats` | category: open emerging-threat alerts affecting the scope, by level (immediate, digest, listed); module `threat_intel` | none | `threat_alerts` + `threat_alert_assets`, see "Emerging threats" |
+  | `intel.emerging_threats` | category: open emerging-threat alerts affecting the scope, by level (immediate, digest, listed) and `unsure` (no known version); module `threat_intel` | none | `threat_alerts` + `threat_alert_assets`, see "Emerging threats" |
 
 - **Shapes and visualizations.** scalar: stat, progress; ratio: progress,
   stat; duration: stat; category: bar, column, table, donut, stat; time
@@ -781,12 +781,13 @@ we act on now". It is computed into the snapshot like every widget. Code:
   the read's data scope (`threat_alert_assets`, `filterspec.ScopeSQL`). A
   personal read uses the owner's data scope, so a scoped member counts only
   the alerts the list shows them; an organization read counts every alert.
-- **Rows.** `immediate`, `digest`, `listed` (in this order, ordinal): the
-  open alerts (new, acknowledged, remediating) of each level. A row opens
-  `/emerging-threats?level=<level>&state=open`, whose total equals the row;
-  an empty row has no link. The list page reads and writes its filters
-  (`level`, `state`, `tier`, `exposure`, `search`, `page`, `per_page`) in the
-  URL with the list API's names (`web/src/features/emerging-threats/url-filters.ts`).
+- **Rows.** `immediate`, `digest`, `listed`, `unsure` (in this order,
+  ordinal): the open alerts with a confirmed or likely host in scope, by level,
+  then the open alerts whose hosts in scope all have an unknown version. A row
+  opens `/emerging-threats?view=affected&level=<level>` or `?view=unsure`,
+  whose total equals the row; an empty row has no link. The list page reads and
+  writes its filters (`view`, `level`, `state`, `exposure`, `search`, `page`,
+  `per_page`) in the URL with the list API's names (`web/src/features/emerging-threats/url-filters.ts`).
 - **Not measured** `no_threat_alerts`: no alert in any state has ever
   affected an asset in the scope, so "no open alert" is not shown as an
   all-clear. Alerts seen but none open is a real empty figure. The decision

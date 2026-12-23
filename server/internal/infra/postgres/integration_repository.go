@@ -588,6 +588,63 @@ func (r *IntegrationRepository) ListDueForSync(ctx context.Context, provider int
 	return result, nil
 }
 
+// ListConnectionRetries returns the Jira connections of every organization
+// whose next test is due: not usable, but with a time for another test, which
+// only a test without an answer sets.
+func (r *IntegrationRepository) ListConnectionRetries(ctx context.Context, now time.Time, limit int) ([]*integration.Integration, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, tenant_id, name, description, category, provider,
+			   status, status_message, status_code, auth_type, base_url, credentials_encrypted,
+			   last_sync_at, next_sync_at, sync_interval_minutes, sync_error,
+			   config, metadata, stats, created_at, updated_at, created_by
+		FROM integrations
+		WHERE provider = 'jira' AND status IN ('pending', 'error') AND next_sync_at <= $1
+		  AND `+organizationActiveSQL("integrations.tenant_id")+`
+		ORDER BY next_sync_at
+		LIMIT $2`, now.UTC(), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list connection retries: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*integration.Integration
+	for rows.Next() {
+		i, err := r.scanIntegrationRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list connection retries: %w", err)
+	}
+	return out, nil
+}
+
+// RecordConnectionCheck stores the outcome of a connection test that ran in
+// the background, and nothing else of the row. It stores nothing (false) when
+// the row no longer holds the claim of this test: a new login was saved (the
+// account may be in the config alone) or another replica took the test over.
+func (r *IntegrationRepository) RecordConnectionCheck(ctx context.Context, i *integration.Integration, claimed time.Time, retries int) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE integrations SET status = $3, status_code = $4, status_message = $5, sync_error = $6,
+			last_sync_at = $7, next_sync_at = $8, updated_at = now(),
+			metadata = CASE WHEN $9::int = 0 THEN metadata - 'connection_retries'
+				ELSE COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('connection_retries', $9::int) END
+		WHERE tenant_id = $1 AND id = $2 AND status IN ('pending', 'error')
+		  AND next_sync_at = $12::timestamptz
+		  AND COALESCE(credentials_encrypted, '') = $10 AND COALESCE(base_url, '') = $11`,
+		i.TenantID().String(), i.ID().String(), i.Status().String(), i.StatusCode(), i.StatusMessage(), i.SyncError(),
+		i.LastSyncAt(), i.NextSyncAt(), retries, i.CredentialsEncrypted(), i.BaseURL(), claimed.UTC())
+	if err != nil {
+		return false, fmt.Errorf("record connection check: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("record connection check: %w", err)
+	}
+	return n == 1, nil
+}
+
 // ClaimSyncDue moves an integration's next_sync_at from expected (the value
 // the caller read; nil = NULL) to next, only if it still holds expected.
 // It reports whether this caller won: two API replicas reading the same due

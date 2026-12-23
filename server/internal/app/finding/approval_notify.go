@@ -23,6 +23,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/notifymsg"
 
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -671,6 +672,7 @@ func (s *VulnerabilityService) notifyRequesterDecided(ctx context.Context, tenan
 		return
 	}
 	finding := s.noticeTitleMax(ctx, f, noticeTitleRunes)
+	s.mailAbout(ctx, tenantID, workmail.KindRequestDecided, notificationdom.TypeFindingApproval, f.Severity(), requester, &actor, findingID)
 	s.sendDecisionNotice(ctx, tenantID, findingID, requester,
 		fmt.Sprintf("Your %s request was %s", subject, outcome), finding.text(), "/findings/"+findingID.String(),
 		notificationdom.Msg("finding.approval.decided", "subject", approvalSubject(subject), "outcome", decisionOutcomeMsg(outcome), "finding", finding.value()))
@@ -694,11 +696,16 @@ func (s *VulnerabilityService) notifyBatchRequesterDecided(ctx context.Context, 
 	if s.approvalInApp == nil || b == nil || b.RequestedBy.IsZero() || b.RequestedBy == actor || len(members) == 0 {
 		return
 	}
+	severity := make(map[shared.ID]vulnerability.Severity, len(members))
 	for _, m := range members {
 		f, err := s.findingRepo.GetByID(ctx, tenantID, m.FindingID)
 		if err != nil || !s.requesterMayHear(ctx, tenantID, f, b.RequestedBy) {
 			return
 		}
+		severity[m.FindingID] = f.Severity()
+	}
+	for _, m := range members {
+		s.mailAbout(ctx, tenantID, workmail.KindRequestDecided, notificationdom.TypeFindingApproval, severity[m.FindingID], b.RequestedBy, &actor, m.FindingID)
 	}
 	title, body, msg := batchDecidedNotice(b.RequestedStatus, members, outcome)
 	s.sendDecisionNotice(ctx, tenantID, members[0].FindingID, b.RequestedBy, title, body, "/findings/approvals", msg)

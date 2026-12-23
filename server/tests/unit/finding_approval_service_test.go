@@ -887,7 +887,7 @@ func TestFindingApprovalService_ListApprovals_Success(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	result, err := svc.ListApprovals(context.Background(), tenantID.String(), "pending", 1, 10)
+	result, err := svc.ListApprovals(context.Background(), tenantID.String(), "pending", "", 1, 10)
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), result.Total, "should only see approvals for the target tenant")
@@ -903,7 +903,7 @@ func TestFindingApprovalService_ListApprovals_EmptyResult(t *testing.T) {
 	approvalRepo := newMockApprovalRepository()
 	svc := newApprovalTestService(findingRepo, approvalRepo)
 
-	result, err := svc.ListApprovals(context.Background(), tenantID.String(), "pending", 1, 10)
+	result, err := svc.ListApprovals(context.Background(), tenantID.String(), "pending", "", 1, 10)
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), result.Total)
@@ -915,7 +915,7 @@ func TestFindingApprovalService_ListApprovals_InvalidTenantID(t *testing.T) {
 	approvalRepo := newMockApprovalRepository()
 	svc := newApprovalTestService(findingRepo, approvalRepo)
 
-	_, err := svc.ListApprovals(context.Background(), "not-a-uuid", "", 1, 10)
+	_, err := svc.ListApprovals(context.Background(), "not-a-uuid", "", "", 1, 10)
 
 	assert.Error(t, err)
 	assert.True(t, errors.Is(err, shared.ErrValidation))
@@ -944,7 +944,7 @@ func TestFindingApprovalService_ListApprovals_StatusFilterAndCounts(t *testing.T
 	// One request was rejected (the reject path itself is tested elsewhere).
 	approvalRepo.approvals[ids[0]].Status = vulnerability.ApprovalStatusRejected
 
-	rejected, err := svc.ListApprovals(context.Background(), tenantID.String(), "rejected", 1, 10)
+	rejected, err := svc.ListApprovals(context.Background(), tenantID.String(), "rejected", "", 1, 10)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), rejected.Total)
 	require.Len(t, rejected.Data, 1)
@@ -952,14 +952,14 @@ func TestFindingApprovalService_ListApprovals_StatusFilterAndCounts(t *testing.T
 	assert.Equal(t, int64(2), rejected.StatusCounts[vulnerability.ApprovalStatusPending])
 	assert.Equal(t, int64(1), rejected.StatusCounts[vulnerability.ApprovalStatusRejected])
 
-	all, err := svc.ListApprovals(context.Background(), tenantID.String(), "", 1, 10)
+	all, err := svc.ListApprovals(context.Background(), tenantID.String(), "", "", 1, 10)
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), all.Total, "no status filter lists every status")
 }
 
 func TestFindingApprovalService_ListApprovals_InvalidStatus(t *testing.T) {
 	svc := newApprovalTestService(newMockFindingRepository(), newMockApprovalRepository())
-	_, err := svc.ListApprovals(context.Background(), shared.NewID().String(), "done';--", 1, 10)
+	_, err := svc.ListApprovals(context.Background(), shared.NewID().String(), "done';--", "", 1, 10)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, shared.ErrValidation))
 }
@@ -1010,7 +1010,7 @@ func TestFindingApprovalService_ApprovalRepoNotConfigured(t *testing.T) {
 	})
 
 	t.Run("ListApprovals", func(t *testing.T) {
-		_, err := svc.ListApprovals(context.Background(), shared.NewID().String(), "", 1, 10)
+		_, err := svc.ListApprovals(context.Background(), shared.NewID().String(), "", "", 1, 10)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "approval workflow not configured")
 	})

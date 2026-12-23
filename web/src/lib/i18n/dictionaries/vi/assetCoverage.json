@@ -1,5 +1,6 @@
 {
   "assetCoverage.capability.capture.screenshot": "Chụp ảnh màn hình",
+  "assetCoverage.capability.check.dns_posture": "Tra cứu cấu hình DNS",
   "assetCoverage.capability.check.takeover": "Kiểm tra chiếm quyền tên miền",
   "assetCoverage.capability.container.image": "Quét image container",
   "assetCoverage.capability.crawl.web": "Thu thập trang web",

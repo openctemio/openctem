@@ -325,6 +325,8 @@ assets.is_internet_accessible
 assets.last_exposure_level
 assets.last_synced_at
 assets.lifecycle_paused_until
+assets.out_of_scope_kind
+assets.out_of_scope_since
 assets.owner_ref
 assets.parent_id
 assets.phi_data_exposed
@@ -1854,6 +1856,9 @@ scim_tokens.last_used_at
 scm_app_installations.created_by
 scm_gitlab_connections.created_by
 scm_gitlab_connections.token_expires_at
+scope_effect_state.applied_at
+scope_effect_state.failed_at
+scope_effect_state.requested_at
 scope_exclusions.approved_at
 scope_exclusions.approved_by
 scope_exclusions.created_at
@@ -2477,6 +2482,10 @@ web_watches.last_fetched_at
 web_watches.last_run_id
 web_watches.last_status
 web_watches.parent_id
+work_email_queue.done_at
+work_email_settings.enabled_at
+work_email_settings.notice_done_at
+work_email_settings.updated_by
 work_item_subscriptions.added_by
 work_item_subscriptions.finding_id
 work_item_subscriptions.task_id

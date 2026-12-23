@@ -181,11 +181,11 @@ is solved when a person writes the rule in the form, sees how many assets match,
 ## Interface
 
 - New scan and Edit scan, Targets: a button "By tag or filter" beside "From inventory". It opens the shared
-  selection editor: "Assets" and "Except", chips, "Add". Fields in the menu: Tag (any or all), Type, Criticality, Exposure,
-  Environment, Owner, Business unit, Technology, Domain, Address range. On a phone it is a bottom sheet.
+  selection editor: "Assets" and "Except", one row per field, "Add". Fields in the menu: Tag (any or all), Type, Criticality, Exposure,
+  Environment, Owner, Business unit, Technology, Domain, Address range. It is a tab of the same sheet the other sources open in.
 - Text: "124 assets match", "6 out of scope, left out", "See list", "Checked again at every run", "No assets match now". When
   a rule reads a tag: "Imports can add assets to this selection". An empty rule: "Matched nothing since (date)". When
-  the editor is not the owner: "Runs use what (owner's name) can see".
+  the editor is not the owner: "Only assets that (owner's name) may see are scanned".
 - The target list shows the rule as one entry. The scan page shows the rule; the run page shows rule and numbers.
 - API: `asset_selection` on `POST /scans` and `PUT /scans/{id}` (omitted: unchanged, `null`: removed), on `GET /scans/{id}`,
   export and import, `POST /scans/workflow-preview` and `POST /scans/approval-preview`; `selection` on `GET /scan-runs/{id}`;
@@ -232,4 +232,4 @@ is solved when a person writes the rule in the form, sees how many assets match,
 | R16 | `routes`: `TestSelectionPreview_InsideDataScope`, `TestSelectionPreview_NeedsAssetsRead`, `TestSelectionPreview_ScopeNumbers`, `TestSelectionPreview_SharesHeavyReadCap`; `postgres`: `TestSelectionCounts_MatchTheScopeStatus` |
 | R2, R16 (on a scan) | `server`: `TestScanSelection_Refusals_DB` |
 | R18 | `server`: `TestScanSelection_ExportImport_DB`, `TestScanSelection_WorkflowPreview_DB`, `TestScanSelection_WhoMayEdit_DB` (clone) |
-| R17 (the form) | to write, with the console |
+| R17 (the form), scenario 19 | web: `asset-selection.test.ts`, `asset-selection-editor.test.tsx`, `scan-form-selection.test.ts`, `selection-notes.test.tsx`; browser: `77-scan-by-tag-or-filter.spec.ts` (1440 and 390 px, English and Vietnamese) |

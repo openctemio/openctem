@@ -1,5 +1,6 @@
 'use client'
 
+import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import useSWR from 'swr'
@@ -17,7 +18,10 @@ import { ExcludedTargetsList } from '../excluded-targets-list'
 type S = components['schemas']
 export type WorkflowPreview =
   S['github_com_openctemio_openctem_api_internal_app_scan.WorkflowPreview']
-export type WorkflowPreviewRequest = S['internal_infra_http_handler.WorkflowPreviewRequest']
+export type WorkflowPreviewRequest = Omit<
+  S['internal_infra_http_handler.WorkflowPreviewRequest'],
+  'asset_selection'
+> & { asset_selection?: AssetSelectionDocument }
 
 const STATUS_KEYS: Record<string, string> = {
   ready: 'scans.wfPreview.ready',
@@ -114,7 +118,9 @@ export function useWorkflowPreview(request: WorkflowPreviewRequest, enabled = tr
   const ready =
     enabled &&
     !!debounced.scan_workflow_id &&
-    ((debounced.targets?.length ?? 0) > 0 || (debounced.asset_group_ids?.length ?? 0) > 0)
+    ((debounced.targets?.length ?? 0) > 0 ||
+      (debounced.asset_group_ids?.length ?? 0) > 0 ||
+      !!debounced.asset_selection)
   const { data, error, isLoading } = useSWR(
     ready ? ['workflow-preview', JSON.stringify(debounced)] : null,
     () => post<WorkflowPreview>(scanEndpoints.workflowPreview(), debounced),

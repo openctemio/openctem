@@ -80,4 +80,6 @@ no action of an AI agent exists without the same label: which agent, and for who
 | R6 | `internal/infra/postgres`: `TestViaLabel_UnlabelableWriteIsRefused`, `TestViaLabel_NoQueryWritesOutsideATransaction`, `TestViaLabel_NoWriteGoesAroundTheLabel`, `TestViaLabel_GuardFollowsTheSchema` |
 | R7 | `internal/app/findingimport`: `TestWithUploadLabel`; `internal/app/ingest`: `TestIngestAuditLogKeepsTheLabel` |
 | R1 (audit) | `internal/app/audit`: `TestDBChain_LabeledEntriesVerify` |
-| R9, R10, R11 | with the pull requests that show the label |
+| R9 | `internal/infra/http/handler`: `TestVia_EveryLabeledRecordShowsIt`, `TestAttachVias`, `TestListActivities_ShowsTheLabel`, `TestScanApproval_NamesWhoAsked`, `TestSeverityRequest_NamesWhoAsked` |
+| R10 | `internal/infra/postgres`: `TestViaFilter_EveryList`, `TestViaLabelReader_Contributors`; `internal/infra/http/handler`: `TestFindingExport_NamesTheContributors` |
+| R11 | `internal/infra/postgres`: `TestViaLabelReader_HidesTheLabelFromACampaignClient`, `TestViaFilter_TellsACampaignClientNothing` |

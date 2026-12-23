@@ -283,6 +283,26 @@ resolver (private program routing).
 | `POST /api/v1/emerging-threats/{id}/response` | `findings:vulnerabilities:read` and `findings:remediation:write` | the same; the campaign and task services apply the caller's scope as for a manual create |
 | `GET, PUT /api/v1/organization/settings/emerging-threats` | administrator | organization settings, audited |
 
+**Views.** Every figure and list reads one relation
+(`postgres/threat_alert_view.go`): what the viewer sees of each alert.
+`view=affected` is the open alerts with a confirmed or likely host in scope,
+`view=unsure` the open alerts whose hosts in scope all have an unknown version,
+`view=closed` the resolved and not affected ones (newest first). An alert is in
+exactly one. `summary` counts the three (`affected`, `unsure`, `closed`)
+whatever view is asked for; its other figures count within the open view asked
+for, so each tile equals the list it opens. A `state` outside the view answers
+400. Without `view` the list answers every alert of the `state` filter.
+
+**Limited data scope.** When some of an alert's assets are outside the viewer's
+scope, its level, score, score parts, tier, product and title are computed from
+the visible ones with the planner's rule and the organization's thresholds.
+`TestEmergingThreatUrgencyInScope_DB` compares the SQL with
+`threatalert.Score` and `LevelFor`: change them together. The detail, the
+filters, the search and the mail digest follow the same relation.
+
+Each row says since when the organization knows (`created_at`) and, once
+closed, when and why (`closed_at`, `state_reason`).
+
 List filters: `level`, `state` (open by default), `tier`, `exposure=internet`,
 `kev=true` (known exploited), `search` (CVE id or title). Each row carries the
 score breakdown (`ets_breakdown`). The score and its parts never disagree:
@@ -292,10 +312,7 @@ confidence, rounded, at most 100, equal to the stored total and score;
 with a score but no parts; the console then says the parts were not recorded
 instead of showing parts of 0 beside the score, and the recommended action
 takes its exploitation points from the vulnerability. The summary counts the open alerts by
-level, `new` (not triaged yet), `kev` and `internet_facing`. The stored
-`title` names the first product over every asset of the organization, so the
-console shows `product` instead: a member with a data scope never reads the
-product of an asset outside it.
+level, `new` (not triaged yet), `kev` and `internet_facing`.
 
 Routes are behind the `threat_intel` module; the planner skips organizations
 with the module off or alerts disabled. Remediation work from an alert is

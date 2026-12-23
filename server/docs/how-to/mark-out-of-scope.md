@@ -188,7 +188,20 @@ does not refuse them by itself.
   dialog's check (`POST /scope/check`) say whether a target may be scanned,
   and why not.
 
-## 7. Troubleshooting
+## 7. For operators: switch the stored state off
+
+The platform stores whether an asset is out of scope, with its findings and exposures
+([how it works](../architecture/out-of-scope.md)). Lists, figures and deadlines do not use this yet.
+`SCOPE_HIDE_OUT_OF_SCOPE` turns it off for the whole installation:
+
+1. Set `SCOPE_HIDE_OUT_OF_SCOPE=false` for the API and restart it.
+2. The next background runs clear the state. Nothing was deleted.
+3. Remove the variable and restart to store it again.
+
+Scanning does not change either way, and findings closed as out of scope stay closed. A background run that fails
+shows as a failed `scope-effects` run in the controller metrics; the state keeps its last value until the next good run.
+
+## 8. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|

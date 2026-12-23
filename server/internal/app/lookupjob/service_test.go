@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openctemio/contract/ctlookup"
+	"github.com/openctemio/contract/dnsposture"
 
 	"github.com/openctemio/openctem/server/pkg/domain/lookupjob"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
@@ -23,6 +24,7 @@ type memRepo struct {
 	mu       sync.Mutex
 	jobs     map[shared.ID]*lookupjob.Job
 	eligible bool
+	most     int // the most limited jobs that were in flight at once
 }
 
 func newMemRepo() *memRepo { return &memRepo{jobs: map[shared.ID]*lookupjob.Job{}, eligible: true} }
@@ -33,6 +35,24 @@ func (r *memRepo) Create(_ context.Context, j *lookupjob.Job) error {
 	c := *j
 	r.jobs[j.ID] = &c
 	return nil
+}
+
+func (r *memRepo) CreateBelow(_ context.Context, j *lookupjob.Job, limit int) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, x := range r.jobs {
+		if x.Capability == j.Capability && !x.Terminal() && x.ExpiresAt.After(j.CreatedAt) {
+			n++
+		}
+	}
+	if n >= limit {
+		return false, nil
+	}
+	c := *j
+	r.jobs[j.ID] = &c
+	r.most = max(r.most, n+1)
+	return true, nil
 }
 
 func (r *memRepo) Claim(_ context.Context, sensorID shared.ID, caps []string, now time.Time) (*lookupjob.Job, error) {
@@ -257,5 +277,113 @@ func TestDoneOnlyByTheClaimingSensorOnce(t *testing.T) {
 	}
 	if err := svc.Done(ctx, a, "not-an-id", res); !errors.Is(err, lookupjob.ErrClosed) {
 		t.Fatalf("bad id: %v", err)
+	}
+}
+
+// DNS posture jobs: at most two wait or run at once, and the organizations
+// take turns. One with many domains does not keep the others waiting.
+func TestAskTakesTurns(t *testing.T) {
+	repo := newMemRepo()
+	svc := newSvc(repo, &fakeSigner{})
+	svc.cfg.Timeout = 20 * time.Second
+	big, small := shared.NewID(), shared.NewID()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var mu sync.Mutex
+	var order []shared.ID
+	sn := platformSensor(dnsposture.Capability)
+	go func() { // one sensor, one job at a time
+		for ctx.Err() == nil {
+			n, _, _ := svc.Next(ctx, sn)
+			if n == nil {
+				time.Sleep(time.Millisecond)
+				continue
+			}
+			id, _ := shared.IDFromString(n.ID)
+			repo.mu.Lock()
+			tenant := repo.jobs[id].TenantID
+			repo.mu.Unlock()
+			mu.Lock()
+			order = append(order, tenant)
+			mu.Unlock()
+			time.Sleep(10 * time.Millisecond)
+			_ = svc.Done(ctx, sn, n.ID, Result{Output: json.RawMessage(`{}`)})
+		}
+	}()
+	ask := func(tenant shared.ID, domain string) error {
+		_, err := svc.Ask(ctx, tenant, dnsposture.Capability, domain, dnsposture.Input{Domain: domain})
+		return err
+	}
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := ask(big, "example.com"); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	for start := time.Now(); ; { // the queue of the big organization is full
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("no job was handed out")
+		}
+		mu.Lock()
+		n := len(order)
+		mu.Unlock()
+		if n >= 3 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	mu.Lock()
+	before := len(order)
+	mu.Unlock()
+	if err := ask(small, "example.net"); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	at := slices.Index(order, small)
+	mu.Unlock()
+	if at < 0 || at > before+4 {
+		t.Errorf("the small organization was served after %d more jobs, want at most 4", at-before)
+	}
+	wg.Wait()
+	if repo.most > 2 {
+		t.Errorf("%d jobs at once, want at most 2", repo.most)
+	}
+	if repo.count() != 0 {
+		t.Error("answered jobs were kept")
+	}
+	// Certificate lookups have no such limit.
+	if _, limited := DefaultLimits[ctlookup.Capability]; limited {
+		t.Error("certificate lookups are limited")
+	}
+}
+
+// An asker that gives up leaves the line, so the next one gets its turn.
+func TestAskGivesUpItsTurn(t *testing.T) {
+	repo := newMemRepo()
+	svc := newSvc(repo, &fakeSigner{})
+	svc.cfg.Timeout = 300 * time.Millisecond
+	ctx := context.Background()
+	for range 2 { // two jobs nobody claims
+		go func() {
+			_, _ = svc.Ask(ctx, shared.NewID(), dnsposture.Capability, "example.com", dnsposture.Input{Domain: "example.com"})
+		}()
+	}
+	for start := time.Now(); repo.count() < 2; {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("no job was created")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	short, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	if _, err := svc.Ask(short, shared.NewID(), dnsposture.Capability, "example.net", dnsposture.Input{Domain: "example.net"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("gave up with %v", err)
+	}
+	if _, err := svc.Ask(ctx, shared.NewID(), dnsposture.Capability, "example.org", dnsposture.Input{Domain: "example.org"}); !errors.Is(err, ErrTimeout) {
+		t.Fatalf("the next asker: %v, want its own timeout after the first two ended", err)
 	}
 }

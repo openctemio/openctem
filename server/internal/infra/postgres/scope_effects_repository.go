@@ -106,19 +106,22 @@ func assetScopeCauseSQL(a string) string {
 		scopeClosingExclusionsSQL(a)+`), '{}')`)
 }
 
-// TenantsWithScopeEffects lists the tenants that may have findings to close
-// or reopen: a closing exclusion or a "not ours" decision exists, or a
-// finding is closed as out of scope.
+// TenantsWithScopeEffects lists the tenants a pass may have something to do
+// for: an exclusion in effect, a "not ours" decision or an archived asset
+// puts assets out of scope; a flagged asset, finding or exposure, or a
+// finding closed as out of scope, may have to come back.
 func (r *ScopeEffectsRepository) TenantsWithScopeEffects(ctx context.Context) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT tenant_id::text FROM scope_exclusions
-		WHERE kind IN ('not_ours', 'retired') AND status = 'active' AND expires_at IS NULL
-		  AND updated_at >= `+scopeEffectsCutoverSQL+`
-		UNION
-		SELECT tenant_id::text FROM asset_attributions WHERE state = 'rejected'
-		  AND COALESCE(decided_at, updated_at) >= `+scopeEffectsCutoverSQL+`
-		UNION
-		SELECT tenant_id::text FROM findings WHERE closure_reason = 'out_of_scope' AND status = 'resolved'`)
+		SELECT t.id::text FROM tenants t
+		WHERE EXISTS (SELECT 1 FROM scope_exclusions x WHERE x.tenant_id = t.id AND x.status = 'active')
+		   OR EXISTS (SELECT 1 FROM asset_attributions x WHERE x.tenant_id = t.id AND x.state = 'rejected')
+		   OR EXISTS (SELECT 1 FROM assets x WHERE x.tenant_id = t.id AND x.status = 'archived')
+		   OR EXISTS (SELECT 1 FROM assets x WHERE x.tenant_id = t.id AND x.out_of_scope_kind IS NOT NULL)
+		   OR EXISTS (SELECT 1 FROM findings x WHERE x.tenant_id = t.id AND x.asset_out_of_scope)
+		   OR EXISTS (SELECT 1 FROM exposure_events x WHERE x.tenant_id = t.id AND x.asset_out_of_scope)
+		   OR EXISTS (SELECT 1 FROM findings x WHERE x.tenant_id = t.id AND x.status = 'resolved'
+		              AND x.closure_reason = 'out_of_scope')
+		ORDER BY t.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list tenants with scope effects: %w", err)
 	}
@@ -175,16 +178,11 @@ func auditScopeMoves(ctx context.Context, tx *sql.Tx, tenantID shared.ID, trigge
 			vulnerability.FindingRiskTier(vulnerability.Severity(m.severity), m.priorityClass, m.kev) == vulnerability.RiskTierCritical {
 			level = audit.SeverityHigh
 		}
-		excl := make([]map[string]string, 0, len(m.exclusions))
-		for _, e := range m.exclusions {
-			id, kind, _ := strings.Cut(e, ":")
-			excl = append(excl, map[string]string{"id": id, auditKeyKind: kind})
-		}
 		meta := map[string]any{
 			auditKeyOldStatus: m.from, auditKeyNewStatus: m.to, auditKeySeverity: m.severity,
-			"actor": scopeEffectsActor, auditKeyActorKind: string(vulnerability.ActorTypeSystem),
+			auditKeyActor: scopeEffectsActor, auditKeyActorKind: string(vulnerability.ActorTypeSystem),
 			auditKeySource: scopeEffectsSource, auditKeyTrigger: trigger,
-			"exclusions": excl, "not_ours_decision": m.notOurs,
+			"exclusions": scopeCauses(m.exclusions), "not_ours_decision": m.notOurs,
 		}
 		if next == vulnerability.FindingStatusResolved {
 			meta["closure_reason"] = string(vulnerability.ClosureReasonOutOfScope)
@@ -196,6 +194,16 @@ func auditScopeMoves(ctx context.Context, tx *sql.Tx, tenantID shared.ID, trigge
 		}
 	}
 	return nil
+}
+
+// scopeCauses turns "id:kind" exclusion texts into audit metadata.
+func scopeCauses(exclusions []string) []map[string]string {
+	out := make([]map[string]string, 0, len(exclusions))
+	for _, e := range exclusions {
+		id, kind, _ := strings.Cut(e, ":")
+		out = append(out, map[string]string{"id": id, auditKeyKind: kind})
+	}
+	return out
 }
 
 // queueScopeTicketSync queues, in tx, the outbound ticket status push of
