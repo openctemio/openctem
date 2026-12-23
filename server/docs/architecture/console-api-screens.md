@@ -559,6 +559,7 @@ Planned pages that do not exist today start inside the budget.
 | Integrations overview, Source control, Scanners, Ticketing | All integrations by category, "Needs attention" | GET /api/v1/integrations | first view | working | integrations:read | shipped |
 |  | Source control connections, repo sync list | GET /api/v1/integrations/scm, GET /api/v1/integrations/{id}/repositories | first view / on open | working | integrations:read | shipped |
 |  | Ticketing connection detail | GET /api/v1/integrations/{id}, `/ticket-create-policy`, `/{id}/jira/projects`, `/{id}/jira/issue-types`, `/jira/metadata` | on open | working | integrations:read | shipped |
+|  | Changes from Jira (switch and state) | GET and PUT /api/v1/integrations/{id}/ticket-sync | first view | working | integrations:manage | shipped |
 |  | Inbound webhook (secret) | GET /api/v1/integrations/{id}/jira-webhook, `/github-webhook` | on open | working | integrations:manage | shipped |
 |  | Field mappings list and editor | GET /api/v1/integrations/ticket-mappings (+`/catalog`), `/{mapping_id}`, `/versions`, `/diff` | first view / tab open | working | integrations:read | shipped |
 |  | Import mappings | GET /api/v1/import-mappings, `/templates` | first view | working | (none in grep) | shipped |

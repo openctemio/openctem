@@ -33,11 +33,17 @@ func (e *RateLimitedError) Error() string {
 	return fmt.Sprintf("jira rate limit: retry after %s", e.RetryAfter)
 }
 
+// maxRetryAfter bounds a wait time the tracker asks for.
+const maxRetryAfter = 24 * time.Hour
+
+// retryAfter reads the wait time: seconds or a date.
 func retryAfter(h http.Header) time.Duration {
-	if s := h.Get("Retry-After"); s != "" {
-		if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && n >= 0 && n <= 3600 {
-			return time.Duration(n) * time.Second
-		}
+	v := strings.TrimSpace(h.Get("Retry-After"))
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+		return time.Duration(min(n, int64(maxRetryAfter/time.Second))) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		return min(max(time.Until(at), 0), maxRetryAfter)
 	}
 	return 30 * time.Second
 }
