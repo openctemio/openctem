@@ -14,8 +14,8 @@ func TestReclassify_ListOpenByAssetAfter(t *testing.T) {
 	ctx := context.Background()
 	tid, other := fx.newTenant(t), fx.newTenant(t)
 	aid := fx.newLargeAsset(t, tid, "walk", 25, "{P0,P3}")
-	fx.newLargeAsset(t, tid, "walk-neighbour", 5, "{P0,P3}")
-	if _, err := fx.db.Exec(`UPDATE findings SET status = 'resolved', resolved_at = now()
+	fx.newLargeAsset(t, tid, "walk-other", 5, "{P0,P3}")
+	if _, err := fx.db.ExecContext(ctx, `UPDATE findings SET status = 'resolved', resolved_at = now()
 		WHERE asset_id = $1 AND fingerprint IN ('walk-1', 'walk-13')`, aid.String()); err != nil {
 		t.Fatal(err)
 	}

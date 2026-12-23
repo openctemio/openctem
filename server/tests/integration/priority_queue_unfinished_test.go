@@ -23,7 +23,7 @@ type queueRow struct {
 func (fx scoringFixture) queueRow(t *testing.T, aid shared.ID) queueRow {
 	t.Helper()
 	var r queueRow
-	if err := fx.db.QueryRow(`SELECT reason, scoring_change_id, enqueued_at FROM finding_priority_queue WHERE asset_id = $1`,
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT reason, scoring_change_id, enqueued_at FROM finding_priority_queue WHERE asset_id = $1`,
 		aid.String()).Scan(&r.reason, &r.change, &r.at); err != nil {
 		t.Fatalf("asset %s is not queued: %v", aid, err)
 	}
@@ -116,7 +116,7 @@ func TestPriorityQueue_ProcessDiesInTheMiddle(t *testing.T) {
 	fx.newFinding(t, evented, moved, vulnerability.SeverityLow, "died-low-2")
 	fx.drain(t, stale, moved)
 	fx.addRule(t, ruled, "low", "P1")
-	if _, err := fx.db.Exec(`UPDATE assets SET criticality = 'critical' WHERE id = $1`, moved.String()); err != nil {
+	if _, err := fx.db.ExecContext(ctx, `UPDATE assets SET criticality = 'critical' WHERE id = $1`, moved.String()); err != nil {
 		t.Fatal(err)
 	}
 	change := fx.queueRow(t, stale).change
@@ -142,7 +142,7 @@ func TestPriorityQueue_ProcessDiesInTheMiddle(t *testing.T) {
 	if c := fx.row(t, ruled, staleID).class; c != "P1" {
 		t.Fatalf("class after the restart = %s, want P1", c)
 	}
-	_, _ = fx.db.Exec(`DELETE FROM finding_priority_queue WHERE tenant_id = ANY($1::uuid[])`, "{"+ruled.String()+","+evented.String()+"}")
+	_, _ = fx.db.ExecContext(ctx, `DELETE FROM finding_priority_queue WHERE tenant_id = ANY($1::uuid[])`, "{"+ruled.String()+","+evented.String()+"}")
 }
 
 // newLargeAsset adds an asset with n open findings, written by one statement
@@ -150,7 +150,7 @@ func TestPriorityQueue_ProcessDiesInTheMiddle(t *testing.T) {
 func (fx scoringFixture) newLargeAsset(t *testing.T, tid shared.ID, name string, n int, classes string) shared.ID {
 	t.Helper()
 	aid := fx.newAsset(t, tid, "github.com/acme/"+name)
-	if _, err := fx.db.Exec(`INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, priority_class)
+	if _, err := fx.db.ExecContext(context.Background(), `INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, priority_class)
 		SELECT $1, $2, 'sast', 'semgrep', 'large', (ARRAY['low', 'critical'])[1 + g % 2], $4 || g, 'new', ($5::text[])[1 + g % 2]
 		FROM generate_series(1, $3::int) g`, tid.String(), aid.String(), n, name+"-", classes); err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestPriorityQueue_EveryFindingOfALargeAssetIsComputed(t *testing.T) {
 	aid := fx.newLargeAsset(t, tid, "large", n, "{P0,P3}") // each finding has the other's class
 	fx.pass(t, fx.recl, tid, aid)
 	var stale, wrong int
-	if err := fx.db.QueryRow(`SELECT count(*) FILTER (WHERE priority_version IS DISTINCT FROM $2),
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT count(*) FILTER (WHERE priority_version IS DISTINCT FROM $2),
 			count(*) FILTER (WHERE priority_class <> CASE severity WHEN 'critical' THEN 'P0' ELSE 'P3' END)
 		FROM findings WHERE asset_id = $1`, aid.String(), fx.version(t, tid)).Scan(&stale, &wrong); err != nil {
 		t.Fatal(err)
@@ -230,7 +230,7 @@ func TestPriorityQueue_FindingClosedBetweenPages(t *testing.T) {
 	recl.SetWriter(fx.scoring)
 	fx.pass(t, recl, tid, aid)
 	var open, stale int
-	if err := fx.db.QueryRow(`SELECT count(*), count(*) FILTER (WHERE priority_version IS DISTINCT FROM $2)
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT count(*), count(*) FILTER (WHERE priority_version IS DISTINCT FROM $2)
 		FROM findings WHERE asset_id = $1 AND status = 'new'`, aid.String(), fx.version(t, tid)).Scan(&open, &stale); err != nil {
 		t.Fatal(err)
 	}
