@@ -492,7 +492,6 @@
   "assets.findings.emptyHint": "Tài sản này chưa có phát hiện bảo mật nào.",
   "assets.findings.firstSeen": "Thấy lần đầu {date}",
   "assets.findings.loadFailed": "Không tải được phát hiện",
-  "assets.findings.loadFailedHint": "Không lấy được các phát hiện của tài sản này; thử lại sau.",
   "assets.findings.remediation": "Khắc phục:",
   "assets.findings.status.accepted": "Đã chấp nhận",
   "assets.findings.status.false_positive": "Dương tính giả",

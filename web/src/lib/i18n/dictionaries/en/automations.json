@@ -96,7 +96,6 @@
   "automations.error.loadTitle": "Could not load workflows",
   "automations.error.retry": "Retry",
   "automations.error.runs": "workflow runs",
-  "automations.error.tryAgain": "Try again.",
   "automations.error.workflows": "workflows",
   "automations.executions.emptyDescription": "Run a workflow to see its execution history here.",
   "automations.executions.emptyTitle": "No executions yet",

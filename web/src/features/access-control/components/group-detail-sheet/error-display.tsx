@@ -31,7 +31,7 @@ export function ErrorDisplay({ error: errorDetails, onClose, onRetry }: ErrorDis
         'You do not have permission to view the details of this group.'
       )
     if (status && status >= 500)
-      return t('org.groupError.server', 'A server-side error occurred. Try again later.')
+      return t('org.groupError.server', 'The server had a problem. Try again later.')
     return t(
       'org.groupError.load',
       'Could not load group details. Check your connection and try again.'

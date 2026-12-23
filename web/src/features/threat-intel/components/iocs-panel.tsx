@@ -66,6 +66,7 @@ import {
 } from '@/components/ui/select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { errorReason } from '@/lib/api/error-message'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import {
@@ -288,7 +289,7 @@ export function IOCsPanel() {
           <AlertCircle />
           <AlertTitle>{t('threatIntel.iocs.loadFailed', 'Could not load indicators')}</AlertTitle>
           <AlertDescription>
-            <p>{getErrorMessage(error, t('threatIntel.iocs.tryAgain', 'Try again.'))}</p>
+            {errorReason(error, t) ? <p>{errorReason(error, t)}</p> : null}
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
               <RefreshCw className="h-4 w-4" />
               {t('threatIntel.iocs.retry', 'Retry')}

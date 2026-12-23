@@ -492,7 +492,6 @@
   "assets.findings.emptyHint": "This asset has no security findings.",
   "assets.findings.firstSeen": "First seen {date}",
   "assets.findings.loadFailed": "Could not load findings",
-  "assets.findings.loadFailedHint": "Could not fetch findings for this asset; try again later.",
   "assets.findings.remediation": "Remediation:",
   "assets.findings.status.accepted": "Accepted",
   "assets.findings.status.false_positive": "False positive",

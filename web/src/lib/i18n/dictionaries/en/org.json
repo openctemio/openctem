@@ -328,7 +328,7 @@
   "org.groupError.loadTitle": "Could not load group",
   "org.groupError.notFound": "This group may have been deleted or does not exist in the system.",
   "org.groupError.notFoundTitle": "Group not found",
-  "org.groupError.server": "A server-side error occurred. Try again later.",
+  "org.groupError.server": "The server had a problem. Try again later.",
   "org.groupError.serverTitle": "Server error",
   "org.id": "Organization ID",
   "org.invitations.external": "Outside",
