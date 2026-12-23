@@ -274,7 +274,7 @@
   "settings.ai.masking.real.on": "Đã bật gửi dữ liệu thật",
   "settings.ai.masking.real.overrides": "Đang gửi dữ liệu thật cho mô hình của tổ chức. Các công tắc bên dưới không áp dụng cho mô hình này.",
   "settings.ai.masking.real.secrets": "Gửi cả giá trị bí mật",
-  "settings.ai.masking.real.secretsDesc": "Mật khẩu, khóa và token tìm thấy trong phát hiện cũng được gửi. Nền tảng xóa chúng khỏi mọi câu trả lời.",
+  "settings.ai.masking.real.secretsDesc": "Mật khẩu, khóa và token cũng được gửi; nền tảng xóa chúng khỏi mọi câu trả lời.",
   "settings.ai.masking.real.secretsOn": "Đã bật gửi giá trị bí mật",
   "settings.ai.masking.real.title": "Mô hình AI của tổ chức",
   "settings.ai.masking.removeTerm": "Xóa {term}",
