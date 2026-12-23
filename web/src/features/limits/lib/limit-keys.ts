@@ -11,6 +11,7 @@ export const LIMIT_KEYS = [
   'ci_trusts',
   'sso_connections',
   'invites_per_day',
+  'open_invitations',
   'platform_scans_per_day',
   'platform_scans_concurrent',
   'findings',
@@ -43,6 +44,7 @@ export const LIMIT_KEY_LABEL: Record<LimitKey, string> = {
   ci_trusts: 'CI trust configurations',
   sso_connections: 'Single sign-on connections',
   invites_per_day: 'Invitations a day',
+  open_invitations: 'Open invitations',
   platform_scans_per_day: 'Platform scans a day',
   platform_scans_concurrent: 'Concurrent platform scans',
   findings: 'Findings',
@@ -61,14 +63,34 @@ export function isLimitKey(k: string | undefined): k is LimitKey {
   return !!k && (LIMIT_KEYS as readonly string[]).includes(k)
 }
 
-/** "500", or `unlimited` for -1 (or a missing limit). */
-export function formatLimit(limit: number | undefined, unlimited: string): string {
-  return limit === undefined || limit === UNLIMITED ? unlimited : String(limit)
+/**
+ * Limits that apply also when none is set: the server uses this number then,
+ * so such a limit is never unlimited (api tenant.MaxOpenInvitations).
+ */
+const DEFAULT_LIMITS: Partial<Record<LimitKey, number>> = { open_invitations: 500 }
+
+/** The number that applies to `key` when no limit is set, if there is one. */
+export function defaultLimit(key: string | undefined): number | undefined {
+  return isLimitKey(key) ? DEFAULT_LIMITS[key] : undefined
+}
+
+/** How a limit reads: "20", "500 (default)" when none is set, or "Unlimited". */
+export function limitText(
+  key: string | undefined,
+  limit: number | undefined,
+  t: (key: string, fallback?: string, vars?: Record<string, string | number>) => string
+): string {
+  if (limit !== undefined && limit !== UNLIMITED) return String(limit)
+  const standard = defaultLimit(key)
+  return standard === undefined
+    ? t('limits.unlimited', 'Unlimited')
+    : t('limits.default', '{value} (default)', { value: standard })
 }
 
 /** Share of the limit used, 0..100; null when unlimited or the limit is 0. */
-export function usagePercent(used: number, limit: number | undefined): number | null {
-  if (limit === undefined || limit === UNLIMITED || limit <= 0) return null
+export function usagePercent(used: number, set: number | undefined, key?: string): number | null {
+  const limit = set === undefined || set === UNLIMITED ? defaultLimit(key) : set
+  if (limit === undefined || limit <= 0) return null
   return Math.min(100, Math.round((used / limit) * 100))
 }
 
