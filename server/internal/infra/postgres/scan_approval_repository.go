@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 )
 
 // ScanApprovalRepository implements scangov.Repository.
@@ -320,6 +321,10 @@ func (r *ScanApprovalRepository) List(ctx context.Context, f scangov.ListFilter)
 		args = append(args, f.ScanID.String())
 		where = append(where, fmt.Sprintf("r.scan_id = $%d", len(args)))
 	}
+	if f.Via != "" {
+		args = append(args, f.Via)
+		where = append(where, vialabel.MatchSQL("r.via_id", "$1", fmt.Sprintf("$%d", len(args))))
+	}
 	cond := strings.Join(where, " AND ")
 	var total int
 	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM scan_approval_requests r WHERE `+cond, args...).Scan(&total); err != nil {
@@ -476,6 +481,13 @@ func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID 
 		return f, fmt.Errorf("read target asset facts: %w", err)
 	}
 	f.Tags = tags
+	err = r.setMaxCriticality(ctx, tenantID, ids, crits, &f)
+	return f, err
+}
+
+// setMaxCriticality sets the highest effective criticality of the assets with
+// these ids and own criticalities.
+func (r *ScanApprovalRepository) setMaxCriticality(ctx context.Context, tenantID shared.ID, ids, crits []string, f *scangov.AssetFacts) error {
 	own := make(map[shared.ID]asset.Criticality, len(ids))
 	for i, s := range ids {
 		id, perr := shared.IDFromString(s)
@@ -486,14 +498,44 @@ func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID 
 	}
 	eff, err := NewBusinessContextLookupRepo(r.db.DB).EffectiveCriticalities(ctx, tenantID, own)
 	if err != nil {
-		return f, fmt.Errorf("read target asset effective criticality: %w", err)
+		return fmt.Errorf("read target asset effective criticality: %w", err)
 	}
 	rank := 0
 	for _, c := range eff {
 		rank = max(rank, scangov.CriticalityRank(string(c)))
 	}
 	f.MaxCriticality = [...]string{"none", "low", "medium", "high", "critical"}[min(max(rank, 0), 4)]
-	return f, nil
+	return nil
+}
+
+// SelectedAssetFacts reads what the approval rules ask about the tenant's
+// assets with these ids: the ones a scan's rule matched. Expanded is how many
+// of them there are.
+func (r *ScanApprovalRepository) SelectedAssetFacts(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (scangov.AssetFacts, error) {
+	var (
+		f     scangov.AssetFacts
+		tags  pq.StringArray
+		ids   pq.StringArray
+		crits pq.StringArray
+	)
+	err := r.db.QueryRowContext(ctx, `
+		WITH a AS (
+			SELECT id, tags, criticality, is_crown_jewel FROM assets
+			WHERE tenant_id = $1 AND deleted_at IS NULL AND id = ANY($2::uuid[])
+		)
+		SELECT count(*),
+		       COALESCE((SELECT array_agg(t) FROM (SELECT DISTINCT t FROM a, unnest(a.tags) t LIMIT $3) x), '{}'),
+		       COALESCE(array_agg(id::text), '{}'),
+		       COALESCE(array_agg(lower(COALESCE(criticality, ''))), '{}'),
+		       COALESCE(bool_or(is_crown_jewel), false)
+		FROM a`, tenantID.String(), pq.Array(coverageIDStrings(assetIDs)), maxFactTags,
+	).Scan(&f.Expanded, &tags, &ids, &crits, &f.CrownJewel)
+	if err != nil {
+		return f, fmt.Errorf("read selected asset facts: %w", err)
+	}
+	f.Tags = tags
+	err = r.setMaxCriticality(ctx, tenantID, ids, crits, &f)
+	return f, err
 }
 
 // GroupRuleDigests returns, for each of the tenant's listed groups that has a

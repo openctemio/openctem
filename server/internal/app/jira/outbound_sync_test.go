@@ -35,7 +35,7 @@ func (c *recordingClient) AddComment(_ context.Context, _, body string) error {
 
 func enabledMapping() MappingConfig {
 	m := DefaultMappingConfig()
-	m.SyncEnabled = true
+	m.Switches.TicketFollowsFinding, m.Switches.TicketFollowsUnmapped, m.Switches.CheckResultComments = true, true, true
 	return m
 }
 
@@ -71,7 +71,7 @@ func TestSyncFindingStatusToTicket_DisabledIsNoop(t *testing.T) {
 	repo := &stubFindingRepo{finding: findingInProgress(t, "https://x.atlassian.net/browse/SEC-1")}
 	s := newSync(repo, c)
 
-	m := DefaultMappingConfig() // SyncEnabled defaults to false
+	m := DefaultMappingConfig() // every switch defaults to off
 	if err := s.SyncFindingStatusToTicket(context.Background(), shared.NewID(), shared.NewID(), m); err != nil {
 		t.Fatalf("err: %v", err)
 	}

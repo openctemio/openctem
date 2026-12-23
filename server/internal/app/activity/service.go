@@ -13,6 +13,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -605,6 +606,8 @@ type ListActivitiesInput struct {
 	// ClientView: the caller is a pentest campaign client (see
 	// vulnerability.FindingActivityFilter.ClientView).
 	ClientView bool
+	// Via: any (any AI agent) or the id of a label (that agent or key).
+	Via string `validate:"omitempty,max=36"`
 }
 
 // ListActivities retrieves activities for a finding with pagination.
@@ -630,6 +633,9 @@ func (s *FindingActivityService) ListActivities(ctx context.Context, input ListA
 	}
 
 	filter.ClientView = input.ClientView
+	if filter.Via, err = vialabel.ParseFilter(input.Via); err != nil {
+		return pagination.Result[*vulnerability.FindingActivity]{}, err
+	}
 	page := pagination.New(input.Page, input.PageSize)
 
 	// Security: Pass tenantID to ensure tenant isolation at repository level

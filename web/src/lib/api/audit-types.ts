@@ -183,6 +183,8 @@ export type AuditAction =
   | 'scope_exclusion.approved'
   | 'scope_exclusion.rejected'
   | 'scope_exclusion.effects_applied'
+  | 'asset.out_of_scope'
+  | 'asset.back_in_scope'
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
   | 'exposure.disposition_requested'
@@ -343,6 +345,9 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
+  'ai_settings.real_data_stopped': 'AI model masked again',
+  'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',
   'business_service.asset_linked': 'Asset linked to business service',
   'business_service.asset_unlinked': 'Asset unlinked from business service',
   'business_service.updated': 'Business service changed',

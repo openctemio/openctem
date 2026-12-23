@@ -908,7 +908,8 @@ func (r *AITriageRepository) AcquireTriageSlot(ctx context.Context, tenantID, re
 	}, nil
 }
 
-// FindStuckJobs finds triage jobs that have been in pending/processing state for too long.
+// FindStuckJobs finds triage jobs that started and did not end for too long.
+// A job that waits is not stuck, however long the queue is.
 // Used by recovery job to mark them as failed.
 // stuckDuration: how long a job must be stuck before being considered for recovery.
 func (r *AITriageRepository) FindStuckJobs(ctx context.Context, stuckDuration time.Duration, limit int) ([]*aitriage.TriageResult, error) {
@@ -924,11 +925,7 @@ func (r *AITriageRepository) FindStuckJobs(ctx context.Context, stuckDuration ti
 			related_cves, related_cwes, raw_response, analysis_summary,
 			metadata, created_at, updated_at
 		FROM ai_triage_results
-		WHERE status IN ('pending', 'processing')
-		  AND (
-		    (status = 'pending' AND requested_at < NOW() - $1::interval)
-		    OR (status = 'processing' AND started_at < NOW() - $1::interval)
-		  )
+		WHERE status = 'processing' AND started_at < NOW() - $1::interval
 		ORDER BY requested_at ASC
 		LIMIT $2
 	`
@@ -939,6 +936,37 @@ func (r *AITriageRepository) FindStuckJobs(ctx context.Context, stuckDuration ti
 	rows, err := r.db.QueryContext(ctx, query, intervalStr, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find stuck jobs: %w", err)
+	}
+	defer rows.Close()
+
+	return r.scanMany(rows)
+}
+
+// FindExpiredWaiting finds jobs requested longer ago than maxWait that still wait.
+func (r *AITriageRepository) FindExpiredWaiting(ctx context.Context, maxWait time.Duration, limit int) ([]*aitriage.TriageResult, error) {
+	query := `
+		SELECT
+			id, tenant_id, finding_id,
+			triage_type, requested_by, requested_at,
+			status, started_at, completed_at, error_message,
+			llm_provider, llm_model, prompt_tokens, completion_tokens,
+			severity_assessment, severity_justification, risk_score,
+			exploitability, exploitability_details, business_impact,
+			priority_rank, remediation_steps, false_positive_likelihood, false_positive_reason,
+			related_cves, related_cwes, raw_response, analysis_summary,
+			metadata, created_at, updated_at
+		FROM ai_triage_results
+		WHERE status = 'pending' AND requested_at < NOW() - $1::interval
+		ORDER BY requested_at ASC
+		LIMIT $2
+	`
+
+	// Convert duration to PostgreSQL interval string
+	intervalStr := fmt.Sprintf("%d seconds", int(maxWait.Seconds()))
+
+	rows, err := r.db.QueryContext(ctx, query, intervalStr, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to find expired waiting jobs: %w", err)
 	}
 	defer rows.Close()
 

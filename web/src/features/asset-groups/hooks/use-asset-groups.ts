@@ -427,7 +427,7 @@ export function useCreateAssetGroup(): MutationResult<CreateAssetGroupInput> {
         toast.error(
           getErrorMessage(
             error,
-            t('assetGroups.toast.createFailed', 'Failed to create asset group')
+            t('assetGroups.toast.createFailed', 'Could not create asset group')
           )
         )
         throw error
@@ -475,7 +475,7 @@ export function useUpdateAssetGroup(groupId: string): MutationResult<UpdateAsset
         toast.error(
           getErrorMessage(
             error,
-            t('assetGroups.toast.updateFailed', 'Failed to update asset group')
+            t('assetGroups.toast.updateFailed', 'Could not update asset group')
           )
         )
         throw error
@@ -511,7 +511,7 @@ export function useDeleteAssetGroup(groupId: string): MutationResult {
         toast.error(
           getErrorMessage(
             error,
-            t('assetGroups.toast.deleteFailed', 'Failed to delete asset group')
+            t('assetGroups.toast.deleteFailed', 'Could not delete asset group')
           )
         )
         throw error
@@ -555,7 +555,7 @@ export function useRemoveAssetsFromGroup(groupId: string): MutationResult<string
         toast.error(
           getErrorMessage(
             error,
-            t('assetGroups.toast.assetsRemoveFailed', 'Failed to remove assets')
+            t('assetGroups.toast.assetsRemoveFailed', 'Could not remove assets')
           )
         )
         throw error
@@ -603,7 +603,7 @@ export function useAddAssetsToGroup(groupId: string): MutationResult<string[]> {
         )
       } catch (error) {
         toast.error(
-          getErrorMessage(error, t('assetGroups.toast.assetsAddFailed', 'Failed to add assets'))
+          getErrorMessage(error, t('assetGroups.toast.assetsAddFailed', 'Could not add assets'))
         )
         throw error
       }
@@ -659,7 +659,7 @@ export function useBulkAssetGroupOperations() {
         toast.error(
           getErrorMessage(
             error,
-            t('assetGroups.toast.groupsUpdateFailed', 'Failed to update groups')
+            t('assetGroups.toast.groupsUpdateFailed', 'Could not update groups')
           )
         )
         throw error
@@ -692,7 +692,7 @@ export function useBulkAssetGroupOperations() {
         toast.error(
           getErrorMessage(
             error,
-            t('assetGroups.toast.groupsDeleteFailed', 'Failed to delete groups')
+            t('assetGroups.toast.groupsDeleteFailed', 'Could not delete groups')
           )
         )
         throw error

@@ -103,6 +103,7 @@ export const FINDINGS_EXPORT_COLUMN_LABELS: Readonly<Record<string, string>> = {
   resolved_at: 'Resolved',
   created_at: 'Created',
   updated_at: 'Updated',
+  via: 'AI agents',
 }
 
 /** One CSV cell: quoted when it holds a comma, a quote or a line break. */

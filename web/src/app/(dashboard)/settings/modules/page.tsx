@@ -74,16 +74,29 @@ interface ModuleDependencyErrorDetails {
  * supporting groups. Each folds one or more registry categories; a category
  * not listed lands in "Other", so no module is ever dropped.
  */
-const GROUPS: { key: string; label: string; categories: string[] }[] = [
-  { key: 'scoping', label: 'Scoping', categories: ['scoping'] },
-  { key: 'discovery', label: 'Discovery', categories: ['discovery'] },
-  { key: 'prioritization', label: 'Prioritization', categories: ['prioritization'] },
-  { key: 'validation', label: 'Validation', categories: ['validation'] },
-  { key: 'mobilization', label: 'Mobilization', categories: ['mobilization'] },
-  { key: 'insights', label: 'Reporting and compliance', categories: ['insights', 'compliance'] },
-  { key: 'operations', label: 'Operations and data', categories: ['operations', 'data'] },
-  { key: 'settings', label: 'Scanning', categories: ['settings', 'platform'] },
+const GROUPS: { key: string; categories: string[] }[] = [
+  { key: 'scoping', categories: ['scoping'] },
+  { key: 'discovery', categories: ['discovery'] },
+  { key: 'prioritization', categories: ['prioritization'] },
+  { key: 'validation', categories: ['validation'] },
+  { key: 'mobilization', categories: ['mobilization'] },
+  { key: 'insights', categories: ['insights', 'compliance'] },
+  { key: 'operations', categories: ['operations', 'data'] },
+  { key: 'settings', categories: ['settings', 'platform'] },
 ]
+
+/** English text of settings.modules.phase.<key>, the fallback of the catalog lookup. */
+const PHASE_FALLBACK: Record<string, string> = {
+  scoping: 'Scoping',
+  discovery: 'Discovery',
+  prioritization: 'Prioritization',
+  validation: 'Validation',
+  mobilization: 'Mobilization',
+  insights: 'Reporting and compliance',
+  operations: 'Operations and data',
+  settings: 'Scanning',
+  other: 'Other',
+}
 
 type StateFilter = 'on' | 'off' | 'unavailable'
 const STATE_FILTERS: StateFilter[] = ['on', 'off', 'unavailable']
@@ -260,14 +273,14 @@ export default function ModuleManagementPage() {
     for (const g of GROUPS) for (const c of g.categories) catToGroup[c] = g.key
     const byKey: Record<string, TenantModule[]> = {}
     for (const m of featureModules) (byKey[catToGroup[m.category] ?? 'other'] ||= []).push(m)
-    const order = [...GROUPS, { key: 'other', label: 'Other', categories: [] }]
+    const order = [...GROUPS, { key: 'other', categories: [] }]
     return order
       .filter((g) => byKey[g.key]?.length)
       .map((g) => {
         const all = byKey[g.key]
         return {
           key: g.key,
-          label: t(`settings.modules.phase.${g.key}`, g.label),
+          label: t(`settings.modules.phase.${g.key}`, PHASE_FALLBACK[g.key]),
           total: all.length,
           on: all.filter((m) => effective(m.id)).length,
           shown: all.filter((m) => matchesQuery(m) && (!stateFilter || stateOf(m) === stateFilter)),

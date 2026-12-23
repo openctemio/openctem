@@ -134,7 +134,9 @@ func TestOrganizationDeletionGrace_DB(t *testing.T) {
 // A cancel that races the purge worker never leaves an organization that was
 // canceled and deleted anyway: the purge claims the row first (status
 // purging), and a cancel either wins before the claim (nothing is purged) or
-// is refused with ErrPurgeStarted.
+// is refused. When the purge was over before the cancel looked, the refusal is
+// that of an organization that does not exist: ErrNotOwner (no membership left)
+// or, a moment later, ErrNotFound (no name left).
 func TestCancelRacingPurge_DB(t *testing.T) {
 	dbURL := testdb.URL()
 	if dbURL == "" {
@@ -208,6 +210,8 @@ func TestCancelRacingPurge_DB(t *testing.T) {
 		case cancelErr == nil:
 			canceled++
 		case errors.Is(cancelErr, orgdeletion.ErrPurgeStarted):
+			purged++
+		case left == 0 && (errors.Is(cancelErr, orgdeletion.ErrNotOwner) || errors.Is(cancelErr, shared.ErrNotFound)):
 			purged++
 		default:
 			t.Fatalf("round %d: cancel: %v", i, cancelErr)

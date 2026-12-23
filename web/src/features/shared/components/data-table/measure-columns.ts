@@ -99,6 +99,7 @@ export function copyDisplay(el: HTMLElement): string {
  * chip is never cut by an ellipsis"); the chip ends in its own ellipsis only
  * when the frame has no room left at all.
  */
+// i18n-ok: a CSS selector
 const CHIP_TEXT = '[data-slot=status-lozenge], [data-slot=badge]'
 
 function padding(cs: CSSStyleDeclaration): number {

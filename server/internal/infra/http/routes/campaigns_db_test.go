@@ -58,10 +58,11 @@ func TestCampaignsList_DB(t *testing.T) {
 	}
 	tenantA, tenantB := shared.NewID().String(), shared.NewID().String()
 	member, client, other := shared.NewID().String(), shared.NewID().String(), shared.NewID().String()
+	removed, foreign := shared.NewID().String(), shared.NewID().String()
 	for _, tid := range []string{tenantA, tenantB} {
 		exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'cl', $2)`, tid, "cl-"+tid)
 	}
-	for _, u := range []string{member, client, other} {
+	for _, u := range []string{member, client, other, removed, foreign} {
 		exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'cl')`, u, u+"@cl.test")
 	}
 	t.Cleanup(func() {
@@ -72,7 +73,8 @@ func TestCampaignsList_DB(t *testing.T) {
 			_, _ = db.ExecContext(bg, `DELETE FROM remediation_campaigns WHERE tenant_id = $1`, tid)
 			_, _ = db.ExecContext(bg, `DELETE FROM tenants WHERE id = $1`, tid)
 		}
-		for _, u := range []string{member, client, other} {
+		for _, u := range []string{member, client, other, removed, foreign} {
+			_, _ = db.ExecContext(bg, `DELETE FROM tenant_members WHERE user_id = $1`, u)
 			_, _ = db.ExecContext(bg, `DELETE FROM users WHERE id = $1`, u)
 		}
 	})
@@ -110,6 +112,18 @@ func TestCampaignsList_DB(t *testing.T) {
 	addMember("t-client", member, "tester")
 	addMember("t-client", client, "client")
 
+	// Fix owners: a current member is named; one who left and one of another
+	// organization are never named.
+	exec(`UPDATE users SET name = 'Lena Lead' WHERE id = $1`, member)
+	exec(`UPDATE users SET name = 'Gone Person' WHERE id = $1`, removed)
+	exec(`UPDATE users SET name = 'Foreign Person' WHERE id = $1`, foreign)
+	exec(`INSERT INTO tenant_members (user_id, tenant_id, role, status) VALUES ($1, $2, 'member', 'active')`, member, tenantA)
+	exec(`INSERT INTO tenant_members (user_id, tenant_id, role, status) VALUES ($1, $2, 'member', 'offboarded')`, removed, tenantA)
+	exec(`INSERT INTO tenant_members (user_id, tenant_id, role, status) VALUES ($1, $2, 'member', 'active')`, foreign, tenantB)
+	exec(`UPDATE remediation_campaigns SET assigned_to = $1 WHERE id = $2`, member, ids["f-active"])
+	exec(`UPDATE remediation_campaigns SET assigned_to = $1 WHERE id = $2`, removed, ids["f-emergency"])
+	exec(`UPDATE remediation_campaigns SET assigned_to = $1 WHERE id = $2`, foreign, ids["f-done"])
+
 	pg := &postgres.DB{DB: db}
 	members := postgres.NewPentestCampaignMemberRepository(pg)
 	psvc := compliance.NewPentestService(
@@ -120,6 +134,7 @@ func TestCampaignsList_DB(t *testing.T) {
 	psvc.SetCampaignMemberRepository(members)
 	ph := handler.NewPentestHandler(psvc, nil, validator.New(), logger.NewNop())
 	fh := handler.NewRemediationCampaignHandler(exposure.NewRemediationCampaignService(postgres.NewRemediationCampaignRepository(pg), logger.NewNop()), logger.NewNop())
+	fh.SetMemberNamer(postgres.NewScopeActorRepository(pg))
 
 	auth := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +162,7 @@ func TestCampaignsList_DB(t *testing.T) {
 			Kind, ID, Type, Name, Stage string
 			MyRole                      string   `json:"my_role"`
 			Progress                    *float64 `json:"progress"`
+			LeadName                    string   `json:"lead_name"`
 		} `json:"data"`
 		Total int      `json:"total"`
 		Kinds []string `json:"kinds"`
@@ -200,6 +216,12 @@ func TestCampaignsList_DB(t *testing.T) {
 		if d.Name == "t-mine" && (d.MyRole != "lead" || d.Stage != "work" || d.Type != "pentest") {
 			t.Errorf("t-mine item: %+v", d)
 		}
+		if d.Name == "f-active" && d.LeadName != "Lena Lead" {
+			t.Errorf("f-active lead name = %q", d.LeadName)
+		}
+		if d.Name == "f-emergency" && d.LeadName != "" {
+			t.Errorf("a member who left was named: %q", d.LeadName)
+		}
 		if d.Name == "f-emergency" && (d.Kind != "fix" || d.Stage != "plan" || d.Type != "emergency") {
 			t.Errorf("f-emergency item: %+v", d)
 		}
@@ -208,6 +230,11 @@ func TestCampaignsList_DB(t *testing.T) {
 	// Closed stages: the archived Test campaign and the completed Fix one.
 	_, p = list(tenantA, member, both, false, "?stage=closed")
 	want("closed", p, "f-done", "t-archived")
+	for _, d := range p.Data {
+		if d.Name == "f-done" && d.LeadName != "" {
+			t.Errorf("an owner of another organization was named: %q", d.LeadName)
+		}
+	}
 
 	// An administrator sees every Test campaign of the organization.
 	_, p = list(tenantA, other, both, true, "?kind=test")

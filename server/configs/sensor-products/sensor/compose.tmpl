@@ -83,6 +83,9 @@ services:
 {{- if .PairingCode}}
       SENSOR_PAIRING_CODE: {{yamlQuote .PairingCode}}
 {{- end}}
+{{- if .Join}}
+      SENSOR_JOIN: {{yamlQuote .Join}}
+{{- end}}
 {{- if .JobSigningRoot}}
       SENSOR_JOB_SIGNING_ROOT: {{yamlQuote .JobSigningRoot}}
 {{- end}}

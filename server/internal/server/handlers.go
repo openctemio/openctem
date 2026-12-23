@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
+	"github.com/openctemio/openctem/server/internal/app/exposure"
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
@@ -84,12 +85,14 @@ import (
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/notices"
 	"github.com/openctemio/openctem/server/pkg/oidc"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
+	"github.com/openctemio/openctem/server/pkg/sensorsig"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -176,6 +179,12 @@ func WireAssetLifecycleWorker(w *assetapp.AssetLifecycleWorker) {
 	if lastTenantHandler != nil {
 		lastTenantHandler.SetAssetLifecycleWorker(w)
 	}
+}
+
+// withRunLabels names the AI agent or API key behind a run.
+func withRunLabels(h *handler.ScanWorkflowHandler, labels vialabel.Reader) *handler.ScanWorkflowHandler {
+	h.SetViaLabels(labels)
+	return h
 }
 
 // withRunLog serves the run page's run log and the "was this us?" lookup.
@@ -276,6 +285,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// request and decision e-mails the administrators like a roster change.
 	adminApprovals := adminapproval.NewService(postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB)), repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
+	if svc.PrivateDestinations != nil {
+		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
+	}
 	adminApprovals.SetTenantNamer(adminapproval.TenantNamerFunc(func(ctx context.Context, id shared.ID) (string, error) {
 		o, err := repos.AdminOrg.GetOrganization(ctx, id)
 		if err != nil {
@@ -335,6 +347,24 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		sensor.ScopeByStatus{Repo: repos.ScopeTarget}))
 	if svc.JobSigner != nil {
 		sensorHandler.SetJobSigningRoot(svc.JobSigner.RootKeyID)
+	}
+	if svc.SensorPairing != nil {
+		// The join value of the install commands: the session's organization
+		// and this platform's pairing key.
+		sensorHandler.SetJoinSource(handler.JoinSource{
+			PlatformKey: sensorsig.Thumbprint(svc.SensorPairing.PlatformPublicKey()),
+			Slug: func(ctx context.Context, tenantID string) (string, error) {
+				id, err := shared.IDFromString(tenantID)
+				if err != nil {
+					return "", err
+				}
+				t, err := repos.Tenant.GetByID(ctx, id)
+				if err != nil {
+					return "", err
+				}
+				return t.Slug(), nil
+			},
+		})
 	}
 	commandHandler.SetScanRunService(svc.ScanRun)
 	commandHandler.SetAuditService(svc.Audit)
@@ -461,6 +491,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Vulnerability handler with user and asset services for enrichment
 	vulnHandler := handler.NewVulnerabilityHandler(svc.Vulnerability, v, log)
 	vulnHandler.SetUserService(svc.User)
+	vulnHandler.SetViaLabels(repos.ViaLabel)
 	vulnHandler.SetAssetService(svc.Asset)
 	vulnHandler.SetAuditService(svc.Audit)
 	if svc.Tenant != nil {
@@ -614,6 +645,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var assistantH *handler.AssistantHandler
 	if svc.AssistantConversations != nil {
 		assistantH = handler.NewAssistantHandler(svc.AssistantConversations, log)
+		if svc.Assistant != nil {
+			assistantH.SetAnswers(svc.Assistant, mcpHandler)
+		}
 	}
 	var aiMasking *handler.AIMaskingHandler
 	if svc.AIMasking != nil {
@@ -653,7 +687,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		mcpOAuthHandler = handler.NewMCPOAuthHandler(mcpOAuth, log)
 		mcpConnections = handler.NewMCPConnectionsHandler(mcpOAuth, log)
 		mcpClients = handler.NewMCPClientsHandler(mcpOAuth, log)
-		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth, log)
+		mcpAuth = middleware.MCPCredentialAuth(apiKeyAuth.Handler, mcpOAuth,
+			middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		mcpHandler.SetResourceMetadataURL(mcpDiscovery.Endpoints.ResourceMetadata)
 		// Write tools run only after the person confirms the action in the
 		// web UI (RFC-062 §10).
@@ -754,13 +789,18 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Vulnerabilities & Exposures
 		Vulnerability:    vulnHandler,
 		RemediationGroup: handler.NewRemediationGroupHandler(svc.RemediationGroup),
-		FindingActivity:  handler.NewFindingActivityHandler(svc.FindingActivity, svc.Vulnerability, log),
-		FindingActions:   findingActionsHandler,
+		FindingActivity: func() *handler.FindingActivityHandler {
+			h := handler.NewFindingActivityHandler(svc.FindingActivity, svc.Vulnerability, log)
+			h.SetViaLabels(repos.ViaLabel)
+			return h
+		}(),
+		FindingActions: findingActionsHandler,
 		FindingRetest: func() *handler.FindingRetestHandler {
 			h := handler.NewFindingRetestHandler(svc.Retest, log)
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}
+			h.SetViaLabels(repos.ViaLabel)
 			return h
 		}(),
 		FindingRetestCheck: handler.NewFindingRetestCheckHandler(svc.RetestCheck, log),
@@ -858,11 +898,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Tool:         handler.NewToolHandler(svc.Tool, v, log),
 		ToolCategory: handler.NewToolCategoryHandler(svc.ToolCategory, v, log),
 		Capability:   handler.NewCapabilityHandler(svc.Capability, v, log),
-		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope),
+		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetViaLabels(repos.ViaLabel).SetIdempotencyStore(repos.IdempotencyKey),
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
-		ScanWorkflow: withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs),
+		ScanWorkflow: withRunLabels(withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs), repos.ViaLabel),
 
 		// Workflows
 		Workflow: handler.NewWorkflowHandler(svc.Workflow, v, log),
@@ -894,10 +934,14 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		ThreatActor: handler.NewThreatActorHandler(svc.ThreatActor, v, log),
 
 		// Remediation Campaigns
-		RemediationCampaign: handler.NewRemediationCampaignHandler(svc.RemediationCampaign, log),
-		RemediationTask:     handler.NewRemediationTaskHandler(svc.RemediationTask, log),
-		Participation:       handler.NewParticipationHandler(svc.Participation, log),
-		RemediationSuggest:  handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
+		RemediationCampaign: newRemediationCampaignHandler(svc.RemediationCampaign, deps.DB, log),
+		RemediationTask: func() *handler.RemediationTaskHandler {
+			h := handler.NewRemediationTaskHandler(svc.RemediationTask, log)
+			h.SetViaLabels(repos.ViaLabel)
+			return h
+		}(),
+		Participation:      handler.NewParticipationHandler(svc.Participation, log),
+		RemediationSuggest: handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
 
 		// Business Units
 		BusinessUnit: handler.NewBusinessUnitHandler(svc.BusinessUnit, log),
@@ -977,7 +1021,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminApproval:             handler.NewAdminApprovalHandler(adminApprovals, log),
 		AdminPlatformRole: handler.NewAdminPlatformRoleHandler(platformrole.NewService(
 			postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB)), repos.Admin,
-			platformRoleRoster{adminConsoleSvc}, log), log),
+			platformRoleRoster{adminConsoleSvc}, log), log).WithApprovals(adminApprovals).WithSecondApprovalSetting(svc.SecondApproval),
 		AdminAuditChain: handler.NewAdminAuditChainHandler(svc.Audit, adminConsoleSvc, repos.AdminAuditLog, repos.AdminOrg, log).WithApprovals(adminApprovals),
 		AdminAuthMiddleware: middleware.NewAdminAuthMiddleware(adminConsoleSvc, log).WithElevation(cfg.AdminElevationRequired).
 			WithPlatformRoles(postgres.NewPlatformRoleRepository(adminDBOf(repos, deps.DB))),
@@ -1270,6 +1314,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if handlers.Scan != nil {
 			approvals := handler.NewScanApprovalHandler(svc.ScanGovernance, log)
 			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
+			approvals.SetViaLabels(repos.ViaLabel)
 			handlers.Scan.SetApprovals(approvals)
 		}
 	}
@@ -2379,13 +2424,16 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 			return triage.GetAIConfig(ctx, tenantID.String())
 		}
 	}
+	if h.Assistant.Answering() {
+		boot.Assistant = h.Assistant.StatusOf
+	}
 	if h.SLA != nil && svc.SLA != nil {
 		boot.SLA = h.SLA.BootstrapPart
 	}
 	if svc.Vulnerability != nil {
 		vulns := svc.Vulnerability
 		boot.PendingApprovalCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
-			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), 1, 1)
+			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), "", 1, 1)
 			if err != nil {
 				return 0, err
 			}
@@ -2677,5 +2725,13 @@ func newWorkEmailSettingsHandler(svc *Services, log *logger.Logger) *handler.Wor
 	}
 	h := handler.NewWorkEmailSettingsHandler(svc.WorkMail, log)
 	h.SetAuditService(svc.Audit)
+	return h
+}
+
+// newRemediationCampaignHandler wires the owner-name lookup the Campaigns list
+// uses (current members of the caller's organization only).
+func newRemediationCampaignHandler(svc *exposure.RemediationCampaignService, db *postgres.DB, log *logger.Logger) *handler.RemediationCampaignHandler {
+	h := handler.NewRemediationCampaignHandler(svc, log)
+	h.SetMemberNamer(postgres.NewScopeActorRepository(db))
 	return h
 }

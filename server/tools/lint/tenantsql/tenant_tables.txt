@@ -311,6 +311,7 @@ scim_groups
 scim_tokens
 scm_app_installations
 scm_gitlab_connections
+scope_effect_state
 scope_exclusions
 scope_name_exceptions
 scope_provider_keeps
@@ -393,6 +394,7 @@ va_host_checks
 validation_evidence
 verified_domains
 vex_statements
+via_labels
 vuln_match_queue
 vulnerabilities
 web_alert_fingerprints

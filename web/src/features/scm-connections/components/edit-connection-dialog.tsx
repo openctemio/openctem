@@ -180,7 +180,7 @@ export function EditConnectionDialog({
       onSuccess?.()
     } catch (error) {
       toast.error(
-        getErrorMessage(error, t('scmConnections.edit.updateFailed', 'Failed to update connection'))
+        getErrorMessage(error, t('scmConnections.edit.updateFailed', 'Could not update connection'))
       )
     }
   }

@@ -125,6 +125,7 @@ type Notification struct {
 	reason           string
 	count            int // events this notice stands for (1 unless coalesced)
 	coalesce         bool
+	listMerge        ListMerge
 	message          *Message // code + values of title and body; nil on older rows
 }
 
@@ -152,7 +153,19 @@ type NotificationParams struct {
 	// type and resource sent within CoalesceWindow, instead of adding a row.
 	// Only for an audience of one user.
 	Coalesce bool
+	// ListMerge, for an audience of one user with a ResourceID, folds the
+	// notice into the person's unread notice of the same type and resource
+	// sent within CoalesceWindow by merging the two messages (a list of
+	// entries) instead of replacing the older one; otherwise the notice is
+	// stored as it is. It must be a pure function: the store may call it
+	// while it holds a lock.
+	ListMerge ListMerge
 }
+
+// ListMerge merges the message of a new notice (incoming) into the stored
+// one (existing) and returns the merged message with its English title and
+// body.
+type ListMerge func(existing, incoming *Message) (merged *Message, title, body string, err error)
 
 // Reasons a person gets a notification about a work item (RFC-120).
 const (
@@ -192,6 +205,7 @@ func NewNotification(params NotificationParams) *Notification {
 		reason:           params.Reason,
 		count:            1,
 		coalesce:         params.Coalesce && params.Audience == AudienceUser,
+		listMerge:        listMergeFor(params),
 		message:          params.Message,
 	}
 }
@@ -263,6 +277,24 @@ func (n *Notification) Message() *Message { return n.message }
 
 // SetMessage sets the message read from persistence.
 func (n *Notification) SetMessage(m *Message) { n.message = m }
+
+// listMergeFor keeps ListMerge only where it can apply: one person and a
+// resource to key on.
+func listMergeFor(p NotificationParams) ListMerge {
+	if p.Audience != AudienceUser || p.AudienceID == nil || p.ResourceID == nil {
+		return nil
+	}
+	return p.ListMerge
+}
+
+// ListMerge is the merge function of a notice that keeps a list (nil: none).
+func (n *Notification) ListMerge() ListMerge { return n.listMerge }
+
+// ApplyMerge sets the text of the stored notice the new one was merged into,
+// so the live push shows what the person sees.
+func (n *Notification) ApplyMerge(title, body string, m *Message) {
+	n.title, n.body, n.message = title, body, m
+}
 
 // Coalesce reports whether the notice is folded into an unread one.
 func (n *Notification) Coalesce() bool { return n.coalesce }

@@ -91,10 +91,10 @@ describe('ResponsivePopover', () => {
     expect(sheet.className).toContain('calc(var(--modal-vvh,100dvh)_-_0.5rem)')
     const field = screen.getByPlaceholderText('Search fields…')
     await waitFor(() => expect(field).toHaveFocus())
-    // A search keyboard, and 16px text so iOS does not zoom.
+    // A search keyboard, and the 14px body size (iOS alone gets 16px, from globals.css).
     expect(field).toHaveAttribute('inputmode', 'search')
     expect(field).toHaveAttribute('enterkeyhint', 'search')
-    expect(field).toHaveClass('text-base', 'md:text-body')
+    expect(field).toHaveClass('text-body')
     const body = screen.getByTestId('responsive-popover-body')
     expect(body.className).toContain('[&_[data-slot=command-input-wrapper]]:sticky')
     expect(body.className).toContain('[&_[data-slot=command-list]]:max-h-none')

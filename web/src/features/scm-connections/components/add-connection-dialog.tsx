@@ -174,7 +174,7 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
       setTestError(
         error instanceof Error
           ? error.message
-          : t('scmConnections.add.testError', 'Failed to test connection')
+          : t('scmConnections.add.testError', 'Could not test connection')
       )
     }
   }
@@ -218,7 +218,7 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
       toast.error(
         error instanceof Error
           ? error.message
-          : t('scmConnections.add.createFailed', 'Failed to create connection')
+          : t('scmConnections.add.createFailed', 'Could not create connection')
       )
     }
   }

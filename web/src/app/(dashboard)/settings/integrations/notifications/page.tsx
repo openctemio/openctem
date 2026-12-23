@@ -146,7 +146,7 @@ export default function NotificationIntegrationsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('notificationChannels.toast.refreshFailed', 'Failed to refresh integrations')
+          t('notificationChannels.toast.refreshFailed', 'Could not refresh integrations')
         )
       )
     } finally {
@@ -196,7 +196,7 @@ export default function NotificationIntegrationsPage() {
         toast.error(
           getErrorMessage(
             err,
-            t('notificationChannels.toast.testError', 'Failed to send test notification')
+            t('notificationChannels.toast.testError', 'Could not send test notification')
           )
         )
       } finally {
@@ -223,7 +223,7 @@ export default function NotificationIntegrationsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('notificationChannels.toast.deleteFailed', 'Failed to delete integration')
+          t('notificationChannels.toast.deleteFailed', 'Could not delete integration')
         )
       )
     } finally {

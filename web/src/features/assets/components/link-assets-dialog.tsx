@@ -140,7 +140,7 @@ export function LinkAssetsDialog({
       }
       onOpenChange(false)
     } catch (error) {
-      toast.error(getErrorMessage(error, t('assets.link.failed', 'Failed to link assets')))
+      toast.error(getErrorMessage(error, t('assets.link.failed', 'Could not link assets')))
     } finally {
       setIsSubmitting(false)
     }

@@ -61,11 +61,11 @@ type Caller struct {
 	IsAdmin bool   `json:"is_admin,omitempty"`
 	IsOwner bool   `json:"is_owner,omitempty"`
 	APIKey  bool   `json:"api_key,omitempty"`
-	// APIKeyID is the key the upload was sent with (empty for a person's
+	// KeyRef is the id of the key the upload was sent with (empty for a person's
 	// session); the worker re-reads it when the upload is imported.
-	APIKeyID string `json:"api_key_id,omitempty"`
-	// APIKeyName is the key's name, for the import's audit record.
-	APIKeyName string `json:"api_key_name,omitempty"`
+	KeyRef string `json:"api_key_id,omitempty"`
+	// KeyLabel is the key's name, for the import's audit record.
+	KeyLabel string `json:"api_key_name,omitempty"`
 	// ImportOnly: the key is an import-only key; ImportGroupID is its
 	// asset group limit ("" none). The worker re-reads both from the key.
 	ImportOnly    bool   `json:"import_only,omitempty"`
@@ -143,7 +143,7 @@ func (s *Service) currentCaller(ctx context.Context, tenantID shared.ID, env *En
 	}
 	env.Caller.IsOwner = env.Caller.IsOwner && m.IsOwner()
 	env.Caller.IsAdmin = env.Caller.IsAdmin && (m.IsOwner() || m.IsAdmin())
-	if env.CanApprove && s.perms != nil && env.Caller.APIKeyID == "" {
+	if env.CanApprove && s.perms != nil && env.Caller.KeyRef == "" {
 		// A person's own session: administrators approve, others need the
 		// permission now.
 		if !(m.IsOwner() || m.IsAdmin()) {
@@ -154,7 +154,7 @@ func (s *Service) currentCaller(ctx context.Context, tenantID shared.ID, env *En
 			env.CanApprove = ok
 		}
 	}
-	if env.CoverageVerify && s.perms != nil && env.Caller.APIKeyID == "" && !m.IsOwner() && !m.IsAdmin() {
+	if env.CoverageVerify && s.perms != nil && env.Caller.KeyRef == "" && !m.IsOwner() && !m.IsAdmin() {
 		// Closing as fixed is a verification: the right must still hold
 		// when the upload is applied.
 		ok, err := s.perms.HasPermission(ctx, tenantID.String(), uid.String(), permission.FindingsVerify.String())
@@ -172,10 +172,10 @@ func (s *Service) currentCaller(ctx context.Context, tenantID shared.ID, env *En
 // A key owned by a person is further narrowed by that person's membership
 // (currentCaller).
 func (s *Service) currentKey(ctx context.Context, tenantID shared.ID, env *Envelope) error {
-	if s.keys == nil || env.Caller.APIKeyID == "" {
+	if s.keys == nil || env.Caller.KeyRef == "" {
 		return nil
 	}
-	kid, err := shared.IDFromString(env.Caller.APIKeyID)
+	kid, err := shared.IDFromString(env.Caller.KeyRef)
 	if err != nil {
 		return fmt.Errorf("%w: invalid api key", shared.ErrNotFound)
 	}
@@ -190,7 +190,7 @@ func (s *Service) currentKey(ctx context.Context, tenantID shared.ID, env *Envel
 		return fmt.Errorf("%w: the api key is no longer valid", shared.ErrNotFound)
 	}
 	// The key's access and limits now, never what the envelope says.
-	env.Caller.APIKeyName = key.Name()
+	env.Caller.KeyLabel = key.Name()
 	env.Caller.ImportOnly = key.ImportOnly()
 	env.Caller.ImportGroupID = ""
 	if g := key.ImportAssetGroupID(); key.ImportOnly() && g != nil {
@@ -433,6 +433,7 @@ func (s *Service) ProcessImportJob(ctx context.Context, job *ingestjob.Job) ([]b
 	} else if err != nil {
 		return nil, err
 	}
+	ctx = withUploadLabel(ctx, tenantID, env.Caller)
 	actor, coverage, err := s.resolveScope(ctx, tenantID, env.Caller)
 	if errors.Is(err, shared.ErrNotFound) {
 		return nil, ingestjob.Permanent(ImportErrorUploaderGone, err)
@@ -574,7 +575,7 @@ func (e Envelope) request(tenantID, receiptID shared.ID, actor, coverage ingest.
 	req := Request{
 		TenantID: tenantID, Actor: actor, CanApprove: e.CanApprove, SessionID: e.SessionID,
 		ReceiptID: receiptID, CoverageScope: coverage,
-		APIKeyID: e.Caller.APIKeyID, APIKeyName: e.Caller.APIKeyName,
+		APIKeyID: e.Caller.KeyRef, APIKeyName: e.Caller.KeyLabel,
 	}
 	if e.Caller.UserID != "" {
 		if uid, err := shared.IDFromString(e.Caller.UserID); err == nil {

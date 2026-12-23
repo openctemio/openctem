@@ -1,0 +1,45 @@
+package scope
+
+// Out of scope as a stored state (RFC-054 §23). An asset is out of scope
+// when an exclusion in effect matches it (any kind, temporary included), the
+// organization marked it not its own, or it is archived. The state hides the
+// asset and its findings from the default views and figures; it never
+// authorizes a scan and never widens what a member may read.
+
+// OutOfScopeKind is why an asset is out of scope (assets.out_of_scope_kind).
+type OutOfScopeKind string
+
+// Out-of-scope kinds, the most final reason first: an asset with several
+// reasons takes the first.
+const (
+	OutOfScopeNotOurs   OutOfScopeKind = "not_ours"
+	OutOfScopeRetired   OutOfScopeKind = "retired"
+	OutOfScopeDoNotScan OutOfScopeKind = "do_not_scan"
+	OutOfScopeArchived  OutOfScopeKind = "archived"
+)
+
+// EffectState is how far an organization's out-of-scope changes are applied.
+type EffectState struct {
+	// Applying: the last change is not fully applied yet.
+	Applying bool
+	// Failing: the last pass failed; the flags keep their last values and the
+	// next pass tries again.
+	Failing bool
+}
+
+// FlagMoves is what one flag batch changed.
+type FlagMoves struct {
+	Out     int // assets that went out of scope
+	Back    int // assets back in scope
+	Changed int // assets still out of scope, for another reason
+}
+
+// Total is how many assets the batch moved.
+func (m FlagMoves) Total() int { return m.Out + m.Back + m.Changed }
+
+// Add adds another batch.
+func (m *FlagMoves) Add(o FlagMoves) {
+	m.Out += o.Out
+	m.Back += o.Back
+	m.Changed += o.Changed
+}

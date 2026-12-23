@@ -50,6 +50,12 @@ must_fail 'raw text size in a migrated dir' '<span className="text-sm">x</span>'
 must_fail 'responsive raw size in a migrated dir' '<span className="md:text-base">x</span>' components/layout/a.tsx
 must_fail 'console migrated dir' '<span className="text-xs">x</span>' ../console/src/features/admin-console/components/a.tsx
 must_pass 'role in a migrated dir' '<span className="text-dense text-muted-foreground">x</span>' components/layout/a.tsx
+must_fail 'text-lg outside the kit' '<h3 className="text-lg font-semibold">x</h3>'
+must_fail 'responsive text-xl outside the kit' '<p className="sm:text-xl">x</p>'
+must_fail 'text-base outside the kit' '<span className="text-base">x</span>'
+must_fail 'text-2xl outside the kit' '<span className="text-2xl tabular-nums">x</span>'
+must_pass 'text-lg with a reason' '<span className="text-lg"> {/* design-ok: emoji glyph */}' 
+must_pass 'type roles above body' '<h3 className="text-section sm:text-dialog">x</h3>'
 must_pass 'raw size outside the migrated dirs' '<span className="text-sm">x</span>'
 must_pass 'kit file sets its own heights' 'size: { default: "h-control px-3" },' components/ui/button.tsx
 must_pass 'width on a Button' '<Button className="w-full">x</Button>'

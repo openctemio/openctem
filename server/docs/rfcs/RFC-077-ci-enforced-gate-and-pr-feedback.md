@@ -138,7 +138,10 @@ On a default-branch run, the platform looks up the pull request that
 produced the head commit (through the installation, when present). A merged
 pull request whose head commit has no passing verdict of a non-fork run
 raises `ci.ungated_merge` (once per commit), with the pull request link.
-Without an installation the alert is not raised.
+On GitLab the group connection names the commit's merged merge requests, and a
+passing verdict on the request's head commit counts as well, because most merge
+request pipelines do not name their request. Without an installation or a
+connection, or when the code host cannot say, the alert is not raised.
 
 ## 5. Diff-aware runs
 
@@ -191,7 +194,7 @@ append-only `ci_run_verdicts`, `tenants.ci_reopen_on_decision`,
 | A | First verdict wins; base-branch baseline; secrets on pull requests (G-4, G-5, G-9) | Implemented |
 | B | Owner id pins and `workflow_refs` rule (G-10) | Implemented |
 | C | SCM app installations, check, summary comment (G-1..G-3) | Implemented; inline review comments open |
-| D | Ungated-merge alert | Implemented for GitHub; GitLab open |
+| D | Ungated-merge alert | Implemented for GitHub and GitLab |
 | E | Diff-aware runs in `openctem-ci` (G-6) | Implemented for sast; secrets and dependencies open |
 | F | Policy modes and `.openctem.yml` (G-7, G-8) | Implemented |
 | G | Verdict revisions and re-judge on decision (section 9) | P0.1 implemented (revisions, commit re-judge, hooks, circuit breaker, check re-run, settings); P0.2 open (check run per revision, GitLab gate-job retry, approval mode, merge request note) |

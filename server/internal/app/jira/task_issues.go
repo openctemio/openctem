@@ -145,7 +145,7 @@ func (s *SyncService) CreateTaskIssue(ctx context.Context, in CreateTaskIssueInp
 	// or failed to record the link: adopt that issue (in a configured
 	// project) instead of creating a second one.
 	marker := markerFor(client, MarkerKindTask, in.TaskID)
-	res, err := s.findMarked(ctx, client, marker, func(key string) bool { return allowed[ticketlink.ProjectOf(key)] })
+	res, err := s.findMarked(ctx, client, marker, project, func() (map[string]bool, error) { return allowed, nil })
 	if err != nil {
 		return nil, err
 	}

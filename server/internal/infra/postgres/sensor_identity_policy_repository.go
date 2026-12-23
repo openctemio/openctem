@@ -11,7 +11,8 @@ import (
 )
 
 // SensorIdentityPolicyRepository reads and writes
-// tenants.sensor_bearer_keys_allowed (RFC-052 D-4).
+// tenants.sensor_bearer_keys_allowed (RFC-052 D-4),
+// sensor_key_bind_requires_approval and sensor_short_install_off.
 type SensorIdentityPolicyRepository struct {
 	db *DB
 }
@@ -69,6 +70,32 @@ func (r *SensorIdentityPolicyRepository) SetKeyBindRequiresApproval(ctx context.
 		WHERE id = $1 AND sensor_key_bind_requires_approval IS DISTINCT FROM $2`, tenantID.String(), required)
 	if err != nil {
 		return false, fmt.Errorf("write sensor key bind policy: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// ShortInstallAllowed reports whether the tenant is offered the one-line
+// install command.
+func (r *SensorIdentityPolicyRepository) ShortInstallAllowed(ctx context.Context, tenantID shared.ID) (bool, error) {
+	var off bool
+	err := r.db.QueryRowContext(ctx, `SELECT sensor_short_install_off FROM tenants WHERE id = $1`, tenantID.String()).Scan(&off)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, shared.ErrNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("read sensor install policy: %w", err)
+	}
+	return !off, nil
+}
+
+// SetShortInstallAllowed changes the install policy; changed is false when
+// it already had that value.
+func (r *SensorIdentityPolicyRepository) SetShortInstallAllowed(ctx context.Context, tenantID shared.ID, allowed bool) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `UPDATE tenants SET sensor_short_install_off = $2, updated_at = NOW()
+		WHERE id = $1 AND sensor_short_install_off IS DISTINCT FROM $2`, tenantID.String(), !allowed)
+	if err != nil {
+		return false, fmt.Errorf("write sensor install policy: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil

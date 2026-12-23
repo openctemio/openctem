@@ -5,6 +5,7 @@ import {
   readRecentPages,
   recordRecentPage,
 } from '../recent-pages'
+import { settingsNavItems } from '@/config/settings-nav'
 import { clearRecentQueries } from '@/features/query/lib/recent'
 
 beforeEach(() => {
@@ -56,5 +57,17 @@ describe('recent pages', () => {
       '/assets',
       '/scans',
     ])
+  })
+})
+
+describe('the old Ticket field mapping list in recent pages', () => {
+  it('is not offered once the navigation no longer lists it', () => {
+    const index = new Map(settingsNavItems.map((i) => [i.url, { label: i.title }] as const))
+    const picked = pickRecentPages(
+      ['/settings/integrations/ticketing/mappings', '/settings/integrations/ticketing'],
+      index,
+      '/findings'
+    )
+    expect(picked.map((p) => p.url)).toEqual(['/settings/integrations/ticketing'])
   })
 })

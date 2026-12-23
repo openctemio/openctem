@@ -109,7 +109,7 @@
       "max": 3
     },
     "/settings/integrations/ticketing/mappings/[id]": {
-      "from": "/settings/integrations/ticketing/mappings",
+      "from": "/settings/integrations/ticketing",
       "max": 6
     },
     "/settings/pentest/templates/[id]/edit": {

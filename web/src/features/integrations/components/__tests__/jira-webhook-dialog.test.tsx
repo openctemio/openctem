@@ -49,7 +49,7 @@ describe('JiraWebhookDialog', () => {
     render(<JiraWebhookDialog integration={integration} open onOpenChange={() => {}} />)
     expect(screen.getByTestId('jira-builtin-map-note').textContent).toMatch(/only claims a fix/)
     expect(screen.getByRole('link', { name: /Create a ticket mapping/ }).getAttribute('href')).toBe(
-      '/settings/integrations/ticketing/mappings'
+      '/settings/integrations/ticketing#field-mapping'
     )
   })
 

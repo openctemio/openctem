@@ -71,7 +71,7 @@ describe('MfaStep enroll', () => {
       target: { value: '123456' },
     })
     fireEvent.click(screen.getByRole('button', { name: /Turn on and continue/ }))
-    fireEvent.click(await screen.findByLabelText('I have saved my recovery codes'))
+    fireEvent.click(await screen.findByLabelText('I have saved my backup codes'))
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   }
 

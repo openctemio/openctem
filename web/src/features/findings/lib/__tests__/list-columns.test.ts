@@ -1,24 +1,75 @@
 import { describe, expect, it } from 'vitest'
 import {
+  FINDINGS_DROP_ORDER,
   OPTIONAL_COLUMNS,
   columnsToSave,
   defaultColumns,
   normalizeColumns,
   parseColumnsParam,
+  readSavedColumns,
   sameColumns,
   serializeColumns,
+  titleTarget,
   visibilityOf,
   visibleFrom,
 } from '../list-columns'
 
 describe('default columns', () => {
-  it('shows asset, severity, status and due beside the locked columns, in every view', () => {
-    expect(defaultColumns()).toEqual(['asset', 'severity', 'status', 'slaStatus'])
+  it('shows severity, status, due and why beside the locked columns, in every view', () => {
+    expect(defaultColumns()).toEqual(['severity', 'status', 'slaStatus', 'why'])
   })
 
-  it('the scanner and the first-seen date start hidden', () => {
-    expect(defaultColumns()).not.toContain('source')
-    expect(defaultColumns()).not.toContain('createdAt')
+  it('the asset, signals, scanner and first-seen date start hidden', () => {
+    for (const c of ['asset', 'signals', 'source', 'createdAt'])
+      expect(defaultColumns()).not.toContain(c)
+  })
+
+  it('signals and why can be chosen like any other column', () => {
+    expect(OPTIONAL_COLUMNS).toContain('signals')
+    expect(OPTIONAL_COLUMNS).toContain('why')
+  })
+})
+
+describe('a choice saved before signals could be hidden', () => {
+  it('still shows signals and does not gain why', () => {
+    expect(parseColumnsParam('asset,severity,status')).toEqual([
+      'asset',
+      'severity',
+      'signals',
+      'status',
+    ])
+  })
+
+  it('an empty old choice still shows signals', () => {
+    expect(parseColumnsParam('')).toEqual(['signals'])
+  })
+
+  it('a new choice that hides signals keeps it hidden', () => {
+    const saved = serializeColumns(['severity', 'why'])
+    expect(saved.split(',')).toContain('hideSignals')
+    expect(parseColumnsParam(saved)).toEqual(['severity', 'why'])
+  })
+
+  it('a new choice that shows signals keeps it shown', () => {
+    expect(parseColumnsParam(serializeColumns(['signals', 'why']))).toEqual(['signals', 'why'])
+  })
+
+  it('a saved view reads the same way as the URL', () => {
+    expect(readSavedColumns(['title', 'priorityClass', 'asset', 'status'])).toEqual([
+      'asset',
+      'signals',
+      'status',
+    ])
+    expect(readSavedColumns(columnsToSave(['status']))).toEqual(['status'])
+  })
+})
+
+describe('narrow frame', () => {
+  it('drops signals, then why, then due, then severity', () => {
+    const order = Object.entries(FINDINGS_DROP_ORDER)
+      .sort((a, b) => a[1] - b[1])
+      .map(([id]) => id)
+    expect(order).toEqual(['signals', 'why', 'slaStatus', 'severity'])
   })
 })
 
@@ -32,9 +83,9 @@ describe('normalizeColumns / parseColumnsParam', () => {
 
   it('reads the URL param; absent is undefined; empty is "none"', () => {
     expect(parseColumnsParam(null)).toBeUndefined()
-    expect(parseColumnsParam('status,severity')).toEqual(['severity', 'status'])
-    expect(parseColumnsParam('')).toEqual([])
-    expect(parseColumnsParam('title,<script>')).toEqual([])
+    expect(parseColumnsParam('status,severity,hideSignals')).toEqual(['severity', 'status'])
+    expect(parseColumnsParam('hideSignals')).toEqual([])
+    expect(parseColumnsParam('title,<script>,hideSignals')).toEqual([])
   })
 
   it('round-trips', () => {
@@ -59,12 +110,9 @@ describe('visibility', () => {
   })
 
   it('reads it back; a column absent from the map counts as shown', () => {
-    expect(visibleFrom({ severity: false, asset: true, source: false })).toEqual([
-      'asset',
-      'status',
-      'slaStatus',
-      'createdAt',
-    ])
+    expect(
+      visibleFrom({ severity: false, asset: true, source: false, signals: false, why: false })
+    ).toEqual(['asset', 'status', 'slaStatus', 'createdAt'])
   })
 
   it('round-trips', () => {
@@ -80,12 +128,36 @@ describe('columnsToSave', () => {
       'priorityClass',
       'asset',
       'status',
+      'hideSignals',
     ])
-    expect(columnsToSave([])).toEqual(['title', 'priorityClass'])
+    expect(columnsToSave(['signals'])).toEqual(['title', 'priorityClass', 'signals'])
+    expect(columnsToSave([])).toEqual(['title', 'priorityClass', 'hideSignals'])
   })
 
   it('every saved id is a legal column name for the API', () => {
     for (const id of columnsToSave([...OPTIONAL_COLUMNS]))
       expect(id).toMatch(/^[A-Za-z0-9_]{1,64}$/)
+  })
+})
+
+describe('the line under the title', () => {
+  const location = {
+    asset: 'git.example.com/acme/api',
+    detail: 'src/db/query.go:42',
+    full: 'git.example.com/acme/api, src/db/query.go:42',
+  }
+
+  it('names the asset, then the place in it, when the Asset column is hidden', () => {
+    expect(titleTarget(location, ['severity', 'status'])).toBe(
+      'git.example.com/acme/api, src/db/query.go:42'
+    )
+  })
+
+  it('is not repeated when the Asset column is shown', () => {
+    expect(titleTarget(location, ['asset', 'status'])).toBe('')
+  })
+
+  it('is empty when the finding has no location', () => {
+    expect(titleTarget(undefined, [])).toBe('')
   })
 })

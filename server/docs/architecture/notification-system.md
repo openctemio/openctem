@@ -460,6 +460,11 @@ and before every send:
   refused), a username and password are required, and TLS (465) or STARTTLS (587, 2525) is required.
   Plain-text login is never attempted.
 
+Sign-in uses PLAIN when the server offers it after TLS, else LOGIN. On every install the user name and
+password are sent only over TLS (except to a relay on the same machine). When the server offers neither
+method, "Send a test email" sets `INTEGRATION_EMAIL_SIGN_IN_METHOD` with the methods it does offer (known
+names only); without TLS it sets `INTEGRATION_EMAIL_SIGN_IN_NO_TLS`.
+
 A channel that was saved before the rule and no longer passes stops sending: its status becomes
 `INTEGRATION_EMAIL_RELAY_POLICY` ("Sending is stopped until you edit it and test again"), shown on the
 integration, and every active owner of the organization gets an in-app notice and an e-mail through the
@@ -682,6 +687,48 @@ The test delivery that follows an update therefore only ever uses credentials
 entered for the destination it goes to. Webhook, Slack and Teams channels
 keep the destination itself as the secret, and Telegram sends its token only to
 the Telegram API. Destination changes are audited at high severity.
+
+### Destination change notice
+
+When an integration that sends an organization's data out is added, or its
+destination changes, every other active owner and administrator of the
+organization gets an in-app notice (type `system_alert`, high severity, link
+to Settings > Integrations). This covers notification channels (Slack, Teams,
+Telegram, e-mail, generic webhook), event forwarding (Splunk HEC) and
+ticketing integrations.
+
+- **What counts.** Another webhook URL (on the same host too), another Splunk
+  `hec_url`, another Telegram chat, another e-mail relay host or recipient
+  list, another ticketing base URL host. A name, severity, template or
+  channel-label edit sends nothing.
+- **What it says.** Who, which integration, and the new host only (for a
+  channel without a host, such as a chat, that the destination changed). The
+  service decides after the save succeeded, from the old and the new value;
+  the old value is read, compared as a digest and dropped inside that
+  function. A Slack, Teams or generic webhook URL is itself the secret, so
+  the host is extracted on the server and the URL, path, query, token, chat id
+  and recipient addresses never reach the notice, the message values or the
+  logs (`pkg/safetext.PlainHost` shows a plain host name or nothing).
+- **Delivery.** In-app to each person (`TenantService.NotifyIntegrationDestination`),
+  never through the organization's own channels, so a broken or redirected
+  channel cannot hide the notice. The person who made the change is not told;
+  neither are members, suspended or disabled administrators or other
+  organizations. It is best effort: a failure is logged and never fails the
+  save. No e-mail is sent. Message codes: `integration.destination.changed`,
+  `.added` and their `_nohost` forms (`serverText` catalog).
+- **One notice per person who changed things.** Changes by the same person
+  within ten minutes (`notification.CoalesceWindow`) are one notice for each
+  recipient: it lists each integration with its last host (the same integration
+  again keeps one line with the last host; one added and then changed stays
+  "added"). At most 20 are listed, then it says how many more there are, and
+  none is dropped without being counted. A notice the recipient has read, or one
+  older than the window, is never extended; another person's change is its own
+  notice. It is keyed by recipient, type and the acting person's id and merged
+  in the database (`NotificationRepository.CreateListMerged`: one transaction
+  under an advisory lock, so changes at the same moment on two API replicas
+  cannot lose an entry or create two notices), so it needs no timer and
+  survives a restart. The list is the notice's `lines` message value.
+- No permission or step-up rule changes; the change is audited as before.
 
 ### Credentials Encryption
 

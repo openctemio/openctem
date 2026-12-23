@@ -224,6 +224,12 @@ func (r *R) List(where string) error {
 	return nil
 }
 
+
+// A row wrapper that only passes its destinations on is judged at its callers.
+type wrapped struct{ row *sql.Row }
+
+func (w wrapped) Scan(dest ...any) error { return w.row.Scan(dest...) }
+
 func (r *R) Spread(extra ...any) error {
 	dest := append([]any{new(string)}, extra...)
 	return r.db.QueryRow("SELECT name FROM tools").Scan(dest...)

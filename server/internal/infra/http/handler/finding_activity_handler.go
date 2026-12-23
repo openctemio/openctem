@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -21,7 +22,11 @@ type FindingActivityHandler struct {
 	activityService      *activity.FindingActivityService
 	vulnerabilityService *finding.VulnerabilityService
 	logger               *logger.Logger
+	labels               vialabel.Reader
 }
+
+// SetViaLabels wires the labels of entries AI agents and API keys wrote.
+func (h *FindingActivityHandler) SetViaLabels(r vialabel.Reader) { h.labels = r }
 
 // NewFindingActivityHandler creates a new finding activity handler.
 func NewFindingActivityHandler(
@@ -48,7 +53,9 @@ type FindingActivityResponse struct {
 	Changes        map[string]interface{} `json:"changes"`
 	Source         string                 `json:"source,omitempty"`
 	SourceMetadata map[string]interface{} `json:"source_metadata,omitempty"`
-	CreatedAt      time.Time              `json:"created_at"`
+	// Via is the AI agent or API key that wrote the entry; absent for a person.
+	Via       *ViaResponse `json:"via,omitempty"`
+	CreatedAt time.Time    `json:"created_at"`
 }
 
 // toFindingActivityResponse converts a domain activity to API response.
@@ -99,6 +106,8 @@ func clientSafeActivity(a FindingActivityResponse) FindingActivityResponse {
 	}
 	a.Changes = changes
 	a.SourceMetadata = nil
+	// Which agents the team uses is the team's.
+	a.Via = nil
 	return a
 }
 
@@ -152,6 +161,7 @@ func (h *FindingActivityHandler) ListActivities(w http.ResponseWriter, r *http.R
 		Page:          page,
 		PageSize:      pageSize,
 		ClientView:    access.ClientOnly,
+		Via:           r.URL.Query().Get("via"),
 	}
 
 	result, err := h.activityService.ListActivities(r.Context(), input)
@@ -169,8 +179,20 @@ func (h *FindingActivityHandler) ListActivities(w http.ResponseWriter, r *http.R
 		apierror.InternalServerError("An unexpected error occurred").WriteJSON(w)
 		return
 	}
+	ids := make([]shared.ID, len(result.Data))
+	for i, a := range result.Data {
+		ids[i] = a.ID()
+	}
+	vias, err := viasOf(r.Context(), h.labels, tenantID, vialabel.RecordFindingActivity, ids)
+	if err != nil {
+		writeLabelsUnavailable(w, h.logger, err)
+		return
+	}
 	for i, a := range result.Data {
 		data[i] = hideDeletedCommentText(toFindingActivityResponse(a), deleted)
+		if data[i].Via = vias[a.ID()]; data[i].Via == nil {
+			data[i].Via = legacyActivityVia(a)
+		}
 		if access.ClientOnly {
 			data[i] = clientSafeActivity(data[i])
 		}

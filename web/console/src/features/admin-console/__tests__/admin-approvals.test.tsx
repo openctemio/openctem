@@ -10,7 +10,7 @@ import {
 } from '../api/use-admin-approvals'
 import { AdminApprovalPrompt } from '../components/admin-approval-prompt'
 import { ElevationRequestContext } from '../components/elevation-request'
-import { APPROVAL_ACTIONS, approvalTargetLabel } from '../lib/approvals'
+import { APPROVAL_ACTIONS, OPTIONAL_APPROVAL_ACTIONS, approvalTargetLabel } from '../lib/approvals'
 import type { AdminApproval, AdminApprovalList, AdminIdentity } from '../types'
 import {
   AdminApiError,
@@ -20,7 +20,10 @@ import {
 } from '@console/lib/admin-api/client'
 import ApprovalsPage from '@console/app/(console)/security/approvals/page'
 
-const mocks = vi.hoisted(() => ({ admin: { current: null as AdminIdentity | null } }))
+const mocks = vi.hoisted(() => ({
+  admin: { current: null as AdminIdentity | null },
+  second: { current: undefined as unknown },
+}))
 
 vi.mock('../components/admin-console-shell', () => ({
   useAdmin: () => mocks.admin.current,
@@ -32,6 +35,10 @@ vi.mock('../api/use-admin-approvals', () => ({
   rejectAdminApproval: vi.fn(),
   cancelAdminApproval: vi.fn(),
   requestAdminApproval: vi.fn(),
+}))
+vi.mock('../api/use-platform-settings', () => ({
+  useSecondApproval: () => ({ data: mocks.second.current, mutate: vi.fn() }),
+  saveSecondApproval: vi.fn(),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('next/navigation', () => ({ usePathname: () => '/security/approvals' }))
@@ -120,6 +127,29 @@ describe('Approvals page', () => {
     expect(acts).toHaveLength(APPROVAL_ACTIONS.length)
     expect(acts).toContain("Reset a user's two-factor authentication")
     expect(acts).toContain('Delete an organization now')
+  })
+
+  it('lists private networks and platform roles only while the optional approval is on', () => {
+    mockList({})
+    mocks.second.current = {
+      enabled: false,
+      source: 'default',
+      can_enable: true,
+      version: 0,
+    }
+    const { unmount } = renderPage('super_admin')
+    expect(screen.queryByText(/Open private network ranges/)).toBeNull()
+    expect(screen.queryByText('Give an administrator a platform role')).toBeNull()
+    unmount()
+    mocks.second.current = { enabled: true, source: 'console', can_enable: true, version: 1 }
+    renderPage('super_admin')
+    const acts = within(screen.getByTestId('approval-acts'))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+    expect(acts).toHaveLength(APPROVAL_ACTIONS.length + OPTIONAL_APPROVAL_ACTIONS.length)
+    expect(acts).toContain('Open private network ranges to every organization')
+    expect(acts).toContain('Give an administrator a platform role')
+    mocks.second.current = undefined
   })
 
   it('explains how to turn approvals on when no other platform owner can approve', () => {
