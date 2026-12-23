@@ -110,7 +110,7 @@ func answerOf(a dnsposture.Answer) (dnsprobe.Answer, error) {
 }
 
 func recordsOf(in []dnsposture.Record) []dnsprobe.Record {
-	var out []dnsprobe.Record
+	out := make([]dnsprobe.Record, 0, len(in))
 	for _, r := range in {
 		rec := dnsprobe.Record{Name: r.Name, Value: r.Data}
 		switch r.Type {

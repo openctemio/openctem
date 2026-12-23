@@ -199,8 +199,8 @@ func rawPresentation(t dnsmessage.Type, d []byte) (string, error) {
 		return fmt.Sprintf("%d %d %d %s", binary.BigEndian.Uint16(d), d[2], d[3], base64.StdEncoding.EncodeToString(d[4:])), nil
 	case t == typeCAA && len(d) > 2 && len(d) >= 2+int(d[1]):
 		tag, value := d[2:2+int(d[1])], d[2+int(d[1]):]
-		return fmt.Sprintf(`%d %s "%s"`, d[0], contract.EscapeText(strings.ToLower(string(tag))),
-			strings.ReplaceAll(contract.EscapeText(string(value)), `"`, `\"`)), nil
+		text := strings.ReplaceAll(contract.EscapeText(string(value)), `"`, `\"`)
+		return fmt.Sprintf("%d %s ", d[0], contract.EscapeText(strings.ToLower(string(tag)))) + `"` + text + `"`, nil
 	case t == typeRRSIG && len(d) > 18:
 		signer, rest, err := wireName(d[18:])
 		if err != nil {
