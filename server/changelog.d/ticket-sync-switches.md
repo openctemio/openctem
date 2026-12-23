@@ -6,7 +6,7 @@
 
 ### Changed: the switches of a Jira connection do what they say
 
-- New action **Changes to Jira** on a connection, with two switches. **Finding moves, ticket follows** moves tickets with their findings; off now stops every move, also in projects with a published field mapping. **Post check results as comments** posts retest and scan results. They replace "Bidirectional status sync" in Configure and the comment switch of the field mapping, which had no effect.
+- New action **Changes to Jira** on a connection, with two switches. **Finding moves, ticket follows** moves tickets with their findings; off now stops every move, also in projects with a published field mapping. **Check results as comments** posts retest and scan results. They replace "Bidirectional status sync" in Configure and the comment switch of the field mapping, which had no effect.
 - `GET` and `PUT /api/v1/integrations/{id}/ticket-sync` gain `ticket_follows_finding`, `ticket_follows_unmapped` and `check_result_comments`.
 - **Upgrade note:** the upgrade starts and stops nothing. Migration `ticketing_sync_outbound_switches` stores, for each Jira connection, what it does today: tickets of a published field mapping move even where "Bidirectional status sync" was off, so the new switch shows on there. Look at Changes to Jira on each connection and turn off what you do not want.
 - A field mapping published for the first time no longer moves tickets while the connection's switch is off; the mapping's Status tab says so.

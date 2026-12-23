@@ -64,7 +64,7 @@ switches are off until you turn them on, and count for every project of the conn
 - **Finding moves, ticket follows:** a ticket moves with its finding, as the field mapping
   of its project says, or by the status names above without one. Off stops every move and
   its comment.
-- **Post check results as comments:** a retest or a scan that finds it fixed, or sees it
+- **Check results as comments:** a retest or a scan that finds it fixed, or sees it
   again. A finding closed because its asset left the scope gets a comment only with both on.
 
 A connection from before may move tickets only in projects with a field mapping. The dialog
