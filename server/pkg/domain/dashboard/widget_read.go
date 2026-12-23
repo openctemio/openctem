@@ -238,7 +238,7 @@ type TicketNoiseCounts struct {
 // every alert in any state; the others count the open alerts (new,
 // acknowledged, remediating) by level, as the alert list's summary does.
 type EmergingThreatCounts struct {
-	Seen, Open, Immediate, Digest, Listed int64
+	Seen, Immediate, Digest, Listed, Unsure int64
 }
 
 // NewAssetRow is one asset type's additions: in the window and in the

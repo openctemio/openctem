@@ -2,9 +2,12 @@ package scan
 
 import (
 	"context"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
+	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
+	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 	"github.com/openctemio/openctem/server/pkg/domain/tool"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -47,4 +50,31 @@ func (s *Service) ResolveScanTargetsForTest(ctx context.Context, sc *scan.Scan) 
 func (s *Service) WithToolRepoForTest(repo tool.Repository) *Service {
 	s.toolRepo = repo
 	return s
+}
+
+// StartForTest starts one scheduled run (Service.TriggerScan in production).
+type StartForTest func(context.Context, TriggerScanExecInput) (*scanrun.Run, error)
+
+// NewSchedulerForTest builds a scheduler whose starts are done by start. Its
+// service only records blocked runs and outcomes.
+func NewSchedulerForTest(store scan.ScheduleStore, scans scan.Repository, runs scanrun.RunRepository, workers int, drain time.Duration, start StartForTest) *ScanScheduler {
+	svc := &Service{scanRepo: scans, runRepo: runs, logger: logger.NewNop()}
+	s := NewScanScheduler(store, svc, ScanSchedulerConfig{Workers: workers}, logger.NewNop())
+	s.start, s.drain = start, drain
+	return s
+}
+
+// PollForTest is one tick: every due occurrence is claimed and settled.
+func (s *ScanScheduler) PollForTest() {
+	if s.ticker == nil {
+		s.ticker = time.NewTicker(time.Hour)
+	}
+	s.tick()
+	s.drainDue()
+	s.starts.Wait()
+}
+
+// RefuseForTest records a refused scheduled start the way TriggerScan does.
+func (s *ScanScheduler) RefuseForTest(ctx context.Context, in TriggerScanExecInput, sc *scan.Scan, cause error) {
+	s.scanService.recordBlockedRun(ctx, sc, in, scanworkflow.TriggerTypeSchedule, cause)
 }

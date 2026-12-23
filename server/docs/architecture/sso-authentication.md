@@ -286,6 +286,17 @@ directory. The console looks it up again when the provider is opened and says so
 when it now names another directory; the stored GUID never changes by itself. A
 server without outbound access still takes the GUID.
 
+## Client secret expiry
+
+An OIDC provider ends a client secret on a day only it knows, so the
+administrator enters that day with the secret (`client_secret_expires_on`,
+optional). The `sso-secret-expiry` controller (every 6 h, one replica) tells the
+owners of an organization with an active provider at 30, 7 and 1 days before and
+once the day is over, in the app and by e-mail, once per level: the level sent
+is kept in `client_secret_notice_days` and is reset when the secret or the day
+changes. A new secret without a day clears the old day. The day never blocks a
+sign-in. Code: `internal/app/auth/sso_secret_expiry.go`.
+
 ## Changing an identity provider's issuer
 
 The client secret is sent to the issuer's token endpoint at every sign-in, so

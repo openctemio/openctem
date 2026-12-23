@@ -142,6 +142,8 @@ type Repositories struct {
 	Outbox                     *postgres.OutboxRepository
 	OutboxEvent                *postgres.OutboxEventRepository
 	Notification               *postgres.NotificationRepository
+	// WorkMail queues e-mail about people's own work.
+	WorkMail *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor       *postgres.SensorRepository
@@ -564,6 +566,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		Outbox:       postgres.NewOutboxRepository(db),
 		OutboxEvent:  postgres.NewOutboxEventRepository(db),
 		Notification: postgres.NewNotificationRepository(db),
+		WorkMail:     postgres.NewWorkMailRepository(db),
 
 		// Sensors & Commands
 		Sensor:                 postgres.NewSensorRepository(db),

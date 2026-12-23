@@ -1835,6 +1835,8 @@ scans.scan_workflow_id
 scans.scan_zone_id
 scans.scanner_config
 scans.scanner_name
+scans.schedule_claim_for
+scans.schedule_claim_until
 scans.schedule_cron
 scans.schedule_day
 scans.schedule_rrule
@@ -2157,6 +2159,8 @@ tenant_feature_denies.expires_at
 tenant_feature_denies.set_by
 tenant_identity_providers.allowed_domains
 tenant_identity_providers.auto_provision
+tenant_identity_providers.client_secret_expires_on
+tenant_identity_providers.client_secret_notice_days
 tenant_identity_providers.created_at
 tenant_identity_providers.created_by
 tenant_identity_providers.default_role
@@ -2211,6 +2215,7 @@ tenant_trusts.home_tenant_id
 tenant_trusts.requested_by
 tenant_wordlists.created_by
 tenant_wordlists.updated_by
+tenants.active_since
 tenants.ci_builtin_enforce
 tenants.created_by
 tenants.deletion_due_at
@@ -2482,6 +2487,10 @@ web_watches.last_fetched_at
 web_watches.last_run_id
 web_watches.last_status
 web_watches.parent_id
+work_email_queue.done_at
+work_email_settings.enabled_at
+work_email_settings.notice_done_at
+work_email_settings.updated_by
 work_item_subscriptions.added_by
 work_item_subscriptions.finding_id
 work_item_subscriptions.task_id

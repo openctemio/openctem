@@ -86,6 +86,10 @@ budget, sends one request twice, sends `/me/bootstrap` other than once, or asks 
 `/me/bootstrap` carries. Raising a budget needs a reviewer to agree that the new request cannot come
 from the bootstrap, the cache, an event or the page's view.
 
+A notice can be pushed to the open page while it loads. The bell then reads its count again, which is
+right and is not the page's request: the test leaves out one such read per notice that reached the
+page, only after the notice (`web/e2e/helpers/live-notices.ts`).
+
 ## Read limit
 
 The per-user limit for authenticated `GET` requests (`RATE_LIMIT_READ_PER_MIN`, 120 a minute) is a

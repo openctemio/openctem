@@ -11,6 +11,7 @@ func TestSingleRunControllersAreExclusive(t *testing.T) {
 		&DefectDojoSyncController{},
 		&SCMSyncController{},
 		&SAMLCertExpiryController{},
+		&SSOSecretExpiryController{},
 		&ScopePendingController{},
 	} {
 		ex, ok := c.(Exclusive)
