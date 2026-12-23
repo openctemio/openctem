@@ -1,5 +1,7 @@
 package tenant
 
+import "slices"
+
 // Role represents a user's role within a tenant.
 type Role string
 
@@ -8,12 +10,17 @@ const (
 	RoleAdmin  Role = "admin"
 	RoleMember Role = "member"
 	RoleViewer Role = "viewer"
+	// RoleFixer fixes what is assigned to them or their team and sends
+	// signals (fix applied, requests); RoleFixLead also assigns and plans
+	// tasks. Neither decides anything about a finding.
+	RoleFixer   Role = "fixer"
+	RoleFixLead Role = "fix_lead"
 )
 
 // IsValid checks if the role is valid.
 func (r Role) IsValid() bool {
 	switch r {
-	case RoleOwner, RoleAdmin, RoleMember, RoleViewer:
+	case RoleOwner, RoleAdmin, RoleMember, RoleViewer, RoleFixer, RoleFixLead:
 		return true
 	}
 	return false
@@ -58,10 +65,14 @@ func (r Role) CanManageBilling() bool {
 func (r Role) Priority() int {
 	switch r {
 	case RoleOwner:
-		return 4
+		return 6
 	case RoleAdmin:
-		return 3
+		return 5
 	case RoleMember:
+		return 4
+	case RoleFixLead:
+		return 3
+	case RoleFixer:
 		return 2
 	case RoleViewer:
 		return 1
@@ -77,19 +88,27 @@ func (r Role) CanAssignRole(target Role) bool {
 	if r == RoleOwner {
 		return target != RoleOwner
 	}
-	// Admins can assign member and viewer
+	// Admins can assign any role below their own
 	if r == RoleAdmin {
-		return target == RoleMember || target == RoleViewer
+		return target == RoleMember || target == RoleViewer || target == RoleFixer || target == RoleFixLead
 	}
 	return false
 }
 
 // InvitableRoles returns the roles that can be assigned when inviting.
 // Note: Owner role cannot be assigned via invitation.
-var InvitableRoles = []Role{RoleAdmin, RoleMember, RoleViewer}
+var InvitableRoles = []Role{RoleAdmin, RoleMember, RoleFixLead, RoleFixer, RoleViewer}
 
 // ParseRole parses a string to a Role.
 func ParseRole(s string) (Role, bool) {
 	r := Role(s)
 	return r, r.IsValid()
 }
+
+// JITRoles are the roles just-in-time provisioning (SSO, a verified domain, a
+// join request) may give someone nobody reviewed: never an administrator, and
+// not the fix lead, who assigns work to others.
+var JITRoles = []Role{RoleViewer, RoleFixer, RoleMember}
+
+// IsJITRole reports whether role is one of JITRoles.
+func IsJITRole(role string) bool { return slices.Contains(JITRoles, Role(role)) }

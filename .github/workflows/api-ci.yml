@@ -789,11 +789,12 @@ jobs:
           bash ../.github/scripts/go-shard-run.sh "$SHARD" "$TOTAL" test.json \
             "${flags[@]}" -timeout 30m -coverprofile=coverage.out -covermode=atomic
 
-      # A test that skips itself on a failed ping (t.Skipf) would otherwise let
-      # this job go green without running its DB checks.
-      - name: No DB-backed test was skipped
+      # A test that skips itself would otherwise let this job go green without
+      # its checks (server/docs/specs/skipped-tests.md).
+      - name: No test was skipped
         if: ${{ !cancelled() }}
-        run: bash ../.github/scripts/check-db-test-skips.sh test.json
+        working-directory: .
+        run: python3 .github/scripts/check_test_skips.py server/test.json
 
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -1063,7 +1064,7 @@ jobs:
         run: |
           set +e
           go test -count=1 -json -timeout 10m \
-            -run '^(TestTenantTablesMatchSchema|TestNullableColumnsMatchSchema|TestDeleteTenantAndUser_EverySchemaTable|TestDeleteFKPolicy|TestNoDuplicateIndexes_DB|TestFindingMergeCoversEveryFindingReference|TestAssetMergeCoversEveryAssetReference)$' \
+            -run '^(TestTenantTablesMatchSchema|TestNullableColumnsMatchSchema|TestDeleteTenantAndUser_EverySchemaTable|TestDeleteFKPolicy|TestNoDuplicateIndexes_DB|TestBatchTriggersDoNotJoinTheirRows_DB|TestFindingMergeCoversEveryFindingReference|TestAssetMergeCoversEveryAssetReference)$' \
             ./tools/lint/tenantsql/ ./tools/lint/nullscan/ ./internal/infra/postgres/ ./tests/integration/ > schema.json
           rc=$?
           set -e
@@ -1080,10 +1081,11 @@ jobs:
           echo "schema-wide tests passed: $ran"
           if [ "$ran" -lt 6 ]; then echo "::error::expected 6 schema-wide tests to pass, got $ran"; exit 1; fi
 
-      # A test that skips itself on a failed ping would otherwise go green.
-      - name: No DB-backed test was skipped
+      # A test that skips itself would otherwise go green.
+      - name: No test was skipped
         if: ${{ !cancelled() }}
-        run: bash ../.github/scripts/check-db-test-skips.sh schema.json
+        working-directory: .
+        run: python3 .github/scripts/check_test_skips.py server/schema.json
 
       - name: Fail fast
         if: failure()
@@ -1236,10 +1238,11 @@ jobs:
           echo "DB tests passed or skipped: $ran"
           if [ "$ran" -eq 0 ]; then echo "::error::the selection ran no test"; exit 1; fi
 
-      # A test that skips itself on a failed ping would otherwise go green.
-      - name: No DB-backed test was skipped
+      # A test that skips itself would otherwise go green.
+      - name: No test was skipped
         if: ${{ !cancelled() }}
-        run: bash ../.github/scripts/check-db-test-skips.sh dbtests.json
+        working-directory: .
+        run: python3 .github/scripts/check_test_skips.py server/dbtests.json
 
       - name: Fail fast
         if: failure()

@@ -54,6 +54,8 @@ type aiScriptedModel struct {
 	reply  string
 	// during runs while the model "thinks" (a person's concurrent edit).
 	during func()
+	stop   string
+	err    error
 }
 
 func (m *aiScriptedModel) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
@@ -63,7 +65,7 @@ func (m *aiScriptedModel) Complete(_ context.Context, req llm.CompletionRequest)
 	if m.during != nil {
 		m.during()
 	}
-	return &llm.CompletionResponse{Content: m.reply, PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120}, nil
+	return &llm.CompletionResponse{Content: m.reply, StopReason: m.stop, PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120}, m.err
 }
 func (m *aiScriptedModel) Name() string    { return "scripted" }
 func (m *aiScriptedModel) Model() string   { return "scripted-1" }
@@ -336,6 +338,40 @@ func TestAIExecutor_TriageAIAgentActsWithinItsPreset_DB(t *testing.T) {
 	}
 }
 
+// An answer that was cut off or refused does nothing, also when its text reads
+// as whole: the run says why and keeps what it cost.
+func TestAIExecutor_AnUnfinishedAnswerDoesNothing_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	h.model.reply = `{"suggestions":[{"kind":"severity","payload":{"severity":"high","reason":"Internet facing."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"}]}]}`
+	for code, set := range map[string]func(){
+		aianalysis.RunErrAnswerCut:     func() { h.model.stop, h.model.err = "max_tokens", nil },
+		aianalysis.RunErrRefused:       func() { h.model.stop, h.model.err = "refusal", llm.ErrRefused },
+		aianalysis.RunErrPlatformModel: func() { h.model.stop, h.model.err = "", llm.ErrModelNotAvailable },
+	} {
+		set()
+		f := h.findingFor(a, "medium")
+		_, _ = h.analyze(a, f, "triage.v1")
+		var status, got, model, sev string
+		var tokens int
+		if err := h.db.QueryRowContext(context.Background(), `SELECT r.status, r.error_code, r.model, COALESCE(r.tokens_out, 0), f.severity FROM ai_runs r JOIN findings f ON f.id = r.subject_id WHERE r.subject_id = $1`, f).
+			Scan(&status, &got, &model, &tokens, &sev); err != nil {
+			t.Fatal(err)
+		}
+		if status != string(aidom.RunFailed) || got != code || model != "scripted-1" || tokens != 20 || sev != "medium" {
+			t.Errorf("%s: run %s/%s model %s tokens %d, severity %s", code, status, got, model, tokens, sev)
+		}
+		var acted int
+		if err := h.db.QueryRowContext(context.Background(), `SELECT (SELECT count(*) FROM finding_status_approvals WHERE finding_id = $1) + (SELECT count(*) FROM finding_activities WHERE finding_id = $1 AND actor_type = 'ai')`, f).Scan(&acted); err != nil {
+			t.Fatal(err)
+		}
+		if acted != 0 {
+			t.Errorf("%s: %d changes from an answer that is none", code, acted)
+		}
+	}
+}
+
 func TestAIExecutor_UnsafeOutputOnlyComments_DB(t *testing.T) {
 	h := newAIExecHarness(t)
 	h.autoApplyTriage()
@@ -550,5 +586,46 @@ func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
 	}
 	if strings.Contains(row, secret) {
 		t.Fatalf("the run row holds the secret: %s", row)
+	}
+}
+
+// docs/specs/ai-explain-finding.md, R4: a change the AI agent backs with text
+// the finding does not hold waits for a person; with the finding's own text it
+// applies.
+func TestAIExecutor_InventedQuoteHoldsTheChange_DB(t *testing.T) {
+	h := newAIExecHarness(t)
+	h.autoApplyTriage()
+	a := h.aiAgent("triage")
+	verdict := func(ref, quote string) (*aianalysis.RunDetail, string) {
+		t.Helper()
+		f := h.findingFor(a, "medium")
+		h.model.reply = `{"suggestions":[
+ {"kind":"verdict","payload":{"verdict":"true_positive","reason":"Old TLS is on."},"confidence":0.95,"evidence":[{"ref":"` + ref + `","quote":"` + quote + `"}]}
+]}`
+		d, err := h.analyze(a, f, "triage.v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Actions) != 1 {
+			t.Fatalf("actions = %+v, want one", d.Actions)
+		}
+		var status string
+		if err := h.db.QueryRowContext(context.Background(), `SELECT status FROM findings WHERE id = $1`, f).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return d, status
+	}
+
+	for _, c := range []struct{ name, ref, quote string }{
+		{"invented", "bundle:finding.description", "accepts SSLv3"},
+		{"from another field", "bundle:finding.title", "accepts TLS 1.0"},
+	} {
+		d, status := verdict(c.ref, c.quote)
+		if got := d.Actions[0]; got.Outcome != aianalysis.ActionCommented || got.Reason != aidom.ReviewQuoteNotFound || status != "new" {
+			t.Errorf("%s quote: action %+v, status %s; want a comment with quote_not_found and status new", c.name, got, status)
+		}
+	}
+	if d, status := verdict("bundle:finding.description", "accepts TLS 1.0"); d.Actions[0].Outcome != aianalysis.ActionApplied || status != "confirmed" {
+		t.Errorf("true quote: action %+v, status %s; want applied and confirmed", d.Actions[0], status)
 	}
 }

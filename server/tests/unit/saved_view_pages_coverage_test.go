@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/savedview"
 )
 
@@ -58,7 +59,7 @@ func webPageRoutes(t *testing.T, appDir, prefix string) []string {
 func TestSavedViewPages_EveryListRouteHasAKeyOrAnExclusion(t *testing.T) {
 	web := filepath.Join(repoRoot(t), "..", "web")
 	if _, err := os.Stat(filepath.Join(web, "src", "app")); err != nil {
-		t.Skipf("the web console is not in this checkout: %v", err)
+		testneed.Skipf(t, "the web console is not in this checkout: %v", err)
 	}
 	// Route groups such as (dashboard) and (account) add no URL segment, so
 	// every group of the web app is walked.

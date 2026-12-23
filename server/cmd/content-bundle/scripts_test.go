@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 // signingScript runs scripts/signing/<name> in a temp dir with a prebuilt
@@ -55,7 +57,7 @@ func keySetVersion(t *testing.T, path string) float64 {
 // rotate-keyset.sh re-signs with the next version.
 func TestSigningScripts(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("no bash")
+		testneed.Skipf(t, "no bash")
 	}
 	bin := filepath.Join(t.TempDir(), "content-bundle")
 	build := exec.Command("go", "build", "-o", bin, ".") // #nosec G204 -- fixed arguments

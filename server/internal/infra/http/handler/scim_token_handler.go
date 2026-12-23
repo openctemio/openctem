@@ -91,7 +91,7 @@ func (h *SCIMTokenHandler) SetGroupMappings(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if errors.Is(err, shared.ErrValidation) {
-			apierror.BadRequest("role must be admin, member, or viewer").WriteJSON(w)
+			apierror.BadRequest("role must be admin, member, fix_lead, fixer or viewer").WriteJSON(w)
 			return
 		}
 		h.logger.Error("set scim group mappings failed", "error", err)

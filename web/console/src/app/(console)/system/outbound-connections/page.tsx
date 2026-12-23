@@ -25,7 +25,7 @@ export default function OutboundConnectionsSettingsPage() {
       title={t('admin.outbound.pageTitle', 'Outbound connections')}
       description={t(
         'admin.outbound.pageDescription',
-        'How the platform reaches code hosts, AI providers, Jira, webhooks and feeds.'
+        'How this server reaches outside services, and through which proxy.'
       )}
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
       error={error}

@@ -445,20 +445,30 @@ func validateSAMLTestTrust(rec samlTestRecord) error {
 }
 
 func (s *SAMLService) putJSON(ctx context.Context, key string, v any, ttl time.Duration) error {
+	return putTestJSON(ctx, s.tests, key, v, ttl)
+}
+
+func (s *SAMLService) takeJSON(ctx context.Context, key string, v any) (bool, error) {
+	return takeTestJSON(ctx, s.tests, key, v)
+}
+
+// putTestJSON stores a test record (SAML and OIDC tests).
+func putTestJSON(ctx context.Context, store SAMLTestStore, key string, v any, ttl time.Duration) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	if err := s.tests.Set(ctx, key, string(b), ttl); err != nil {
-		return fmt.Errorf("saml test store: %w", err)
+	if err := store.Set(ctx, key, string(b), ttl); err != nil {
+		return fmt.Errorf("sign-in test store: %w", err)
 	}
 	return nil
 }
 
-func (s *SAMLService) takeJSON(ctx context.Context, key string, v any) (bool, error) {
-	raw, ok, err := s.tests.GetDel(ctx, key)
+// takeTestJSON reads a test record once.
+func takeTestJSON(ctx context.Context, store SAMLTestStore, key string, v any) (bool, error) {
+	raw, ok, err := store.GetDel(ctx, key)
 	if err != nil {
-		return false, fmt.Errorf("saml test store: %w", err)
+		return false, fmt.Errorf("sign-in test store: %w", err)
 	}
 	if !ok {
 		return false, nil
