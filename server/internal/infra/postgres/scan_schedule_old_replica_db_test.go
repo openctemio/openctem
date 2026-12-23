@@ -11,7 +11,8 @@ import (
 
 // During an upgrade an old replica moves next_run_at itself (a plain
 // compare-and-set, as before the claim) beside a new replica that claims the
-// same occurrence. Whatever the order, the unique key lets one run start.
+// same occurrence. Whatever the order, the unique key lets one run start
+// (plain inserts, so the key is the only guard).
 func TestScheduleClaim_OldReplicaMovingNextRunBesideAClaimStartsOneRun(t *testing.T) {
 	for _, claimFirst := range []bool{true, false} {
 		ctx := context.Background()
@@ -43,8 +44,8 @@ func TestScheduleClaim_OldReplicaMovingNextRunBesideAClaimStartsOneRun(t *testin
 			claimTenant(ctx, t, repo, tenantID, time.Now())
 		}
 
-		first := runs.CreateRunIfUnderLimit(ctx, newOccurrenceRun(t, tenantID, scanID, &due), 10, 100)
-		second := runs.CreateRunIfUnderLimit(ctx, newOccurrenceRun(t, tenantID, scanID, &due), 10, 100)
+		first := runs.Create(ctx, newOccurrenceRun(t, tenantID, scanID, &due))
+		second := runs.Create(ctx, newOccurrenceRun(t, tenantID, scanID, &due))
 		if first != nil || !errors.Is(second, scanrun.ErrOccurrenceAlreadyRun) {
 			t.Fatalf("claimFirst=%v: starts = %v, %v; want one run and ErrOccurrenceAlreadyRun", claimFirst, first, second)
 		}
