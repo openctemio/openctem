@@ -152,6 +152,8 @@ describe('Platform AI provider', () => {
     base_url: '',
     allow_private: false,
     allowed_models: [],
+    max_parallel: 0,
+    parallel: 5,
     allow_org_provider: true,
     org_policy_version: 0,
     key_set: false,
@@ -167,6 +169,24 @@ describe('Platform AI provider', () => {
     await userEvent.type(screen.getByLabelText('Model'), 'claude-sonnet-4')
     await userEvent.type(screen.getByLabelText('API key'), 'sk-test-key-123456')
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+  })
+
+  it('takes a whole number from 1 to 100 as requests at the same time, or none', async () => {
+    render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
+    const field = screen.getByLabelText('Requests at the same time')
+    const save = () => screen.getByRole('button', { name: 'Save changes' })
+    for (const [value, valid] of [
+      ['8', true],
+      ['0', false],
+      ['101', false],
+      ['2.5', false],
+      ['100', true],
+    ] as const) {
+      await userEvent.clear(field)
+      await userEvent.type(field, value)
+      if (valid) expect(save(), value).toBeEnabled()
+      else expect(save(), value).toBeDisabled()
+    }
   })
 
   it('an OpenAI-compatible server needs a base URL and no key; the private toggle is shown only for it', async () => {

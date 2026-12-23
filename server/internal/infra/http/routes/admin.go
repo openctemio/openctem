@@ -727,6 +727,8 @@ func registerAdminRoutes(
 				// readable only by the administrator who started it.
 				r.POST("/{tenantId}/sso/identity-provider-tests", h.SSO.StartTest, with(read, audit("organization.idp_test"))...)
 				r.GET("/{tenantId}/sso/identity-provider-tests/{test_id}", h.SSO.TestResult, read...)
+				// The Entra ID directory of a domain, from a public document.
+				r.POST("/{tenantId}/sso/entra-directory", h.SSO.LookupDirectory, with(read, audit("organization.idp_directory_lookup"))...)
 			}
 			// The organization's audit hash-chain: classify (any admin) and
 			// rebaseline (super_admin). The rebaseline handler also demands a

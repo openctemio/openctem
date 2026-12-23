@@ -145,6 +145,10 @@ type SensorTemplateData struct {
 	// signs the job signer's key set; the snippets pass it as
 	// SENSOR_JOB_SIGNING_ROOT. Empty: none configured.
 	JobSigningRoot string
+	// Join (AuthPair without a code only) is the organization's join value
+	// (JoinValue); the snippets pass it as SENSOR_JOIN. Empty: the release
+	// they install does not read one.
+	Join string
 	// HostAllowedRanges (pairing installs for internal networks only) is
 	// the comma-separated SENSOR_ALLOWED_RANGES pin the snippets set: the
 	// host then refuses every target outside these private networks. Empty:

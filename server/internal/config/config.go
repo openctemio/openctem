@@ -1453,8 +1453,11 @@ type AITriageConfig struct {
 	// allowance: a bucket per organization in front of the shared one, so
 	// one organization cannot starve the others. 0 turns it off.
 	RateLimitTenantRPM int
-	TimeoutSeconds     int // Timeout for AI API calls
-	MaxTokens          int // Max tokens per request
+	// PlatformMaxParallel is how many calls the environment's platform provider
+	// gets at the same time (0: the default of its kind).
+	PlatformMaxParallel int
+	TimeoutSeconds      int // Timeout for AI API calls
+	MaxTokens           int // Max tokens per request
 
 	// LLM Parameters
 	Temperature float64 // Temperature for LLM (0.0-1.0, lower = more deterministic)
@@ -1936,7 +1939,8 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 			GeminiAPIKey:                getEnv("GEMINI_API_KEY", ""),
 			RateLimitRPM:                getEnvInt("AI_RATE_LIMIT_RPM", 60),
 			RateLimitTenantRPM:          getEnvInt("AI_RATE_LIMIT_TENANT_RPM", 20),
-			TimeoutSeconds:              getEnvInt("AI_TIMEOUT_SECONDS", 30),
+			PlatformMaxParallel:         getEnvInt("AI_PLATFORM_MAX_PARALLEL", 0),
+			TimeoutSeconds:              getEnvInt("AI_TIMEOUT_SECONDS", 60),
 			MaxTokens:                   getEnvInt("AI_MAX_TOKENS", 4096),
 			Temperature:                 getEnvFloat("AI_TEMPERATURE", 0.1),
 			DefaultAutoTriageEnabled:    getEnvBool("AI_AUTO_TRIAGE_DEFAULT_ENABLED", false),

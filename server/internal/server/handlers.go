@@ -91,6 +91,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/notices"
 	"github.com/openctemio/openctem/server/pkg/oidc"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
+	"github.com/openctemio/openctem/server/pkg/sensorsig"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -339,6 +340,24 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		sensor.ScopeByStatus{Repo: repos.ScopeTarget}))
 	if svc.JobSigner != nil {
 		sensorHandler.SetJobSigningRoot(svc.JobSigner.RootKeyID)
+	}
+	if svc.SensorPairing != nil {
+		// The join value of the install commands: the session's organization
+		// and this platform's pairing key.
+		sensorHandler.SetJoinSource(handler.JoinSource{
+			PlatformKey: sensorsig.Thumbprint(svc.SensorPairing.PlatformPublicKey()),
+			Slug: func(ctx context.Context, tenantID string) (string, error) {
+				id, err := shared.IDFromString(tenantID)
+				if err != nil {
+					return "", err
+				}
+				t, err := repos.Tenant.GetByID(ctx, id)
+				if err != nil {
+					return "", err
+				}
+				return t.Slug(), nil
+			},
+		})
 	}
 	commandHandler.SetScanRunService(svc.ScanRun)
 	commandHandler.SetAuditService(svc.Audit)
