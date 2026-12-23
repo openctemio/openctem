@@ -1,5 +1,6 @@
 {
   "findings.activity.actor.integration": "Tích hợp",
+  "findings.activity.actor.platform": "{product}",
   "findings.activity.actor.scanner": "Công cụ quét",
   "findings.activity.actor.someone": "Một người dùng",
   "findings.activity.actor.system": "Hệ thống",
@@ -33,6 +34,10 @@
   "findings.activity.event.statusChanged": "đã đổi trạng thái {from} → {to}",
   "findings.activity.event.statusChangedBare": "đã đổi trạng thái",
   "findings.activity.event.statusSet": "đã đặt trạng thái {to}",
+  "findings.activity.event.trackerLaterMove": "Không được tính: sau đó {name} đã chuyển phiếu sang {status} lúc {time}.",
+  "findings.activity.event.trackerLaterMoveAt": "Không được tính: lần chuyển sau đó lúc {time} được tính thay.",
+  "findings.activity.event.trackerLaterMoveBy": "Không được tính: sau đó {name} đã chuyển phiếu lúc {time}.",
+  "findings.activity.event.trackerMovedAt": "Chuyển trong trình theo dõi lúc {time}.",
   "findings.activity.event.trackerStatusFromTo": "đã chuyển {tracker} {key} từ {from} sang {to}",
   "findings.activity.event.trackerStatusTo": "đã chuyển {tracker} {key} sang {to}",
   "findings.activity.event.unassigned": "đã bỏ người được giao",

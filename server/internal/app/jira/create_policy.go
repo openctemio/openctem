@@ -58,18 +58,19 @@ func NewPolicyGate(sync *SyncService, repo ticketpolicy.Repository, integrations
 	return &PolicyGate{sync: sync, repo: repo, integrations: integrations, logger: log, statusSlots: make(chan struct{}, 4)}
 }
 
-// ErrNotTicketingIntegration: the integration is not a Jira integration of
-// the organization (answered as not found).
+// ErrNotTicketingIntegration: the integration is not a Jira or GitHub
+// integration of the organization (answered as not found).
 var ErrNotTicketingIntegration = fmt.Errorf("%w: ticketing integration not found", shared.ErrNotFound)
 
 // ticketingIntegration checks the integration is one of the tenant's Jira
-// integrations.
+// integrations, or a GitHub integration (its policy gates the automatic
+// GitHub issue path).
 func (g *PolicyGate) ticketingIntegration(ctx context.Context, tenantID, integrationID shared.ID) error {
 	if g.integrations == nil {
 		return ErrNotTicketingIntegration
 	}
 	intg, err := g.integrations.GetByTenantAndID(ctx, tenantID, integrationID)
-	if err != nil || intg == nil || intg.TenantID() != tenantID || intg.Provider() != integration.ProviderJira {
+	if err != nil || intg == nil || intg.TenantID() != tenantID || (intg.Provider() != integration.ProviderJira && intg.Provider() != integration.ProviderGitHub) {
 		return ErrNotTicketingIntegration
 	}
 	return nil

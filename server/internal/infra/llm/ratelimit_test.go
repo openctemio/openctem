@@ -184,7 +184,7 @@ func TestFactory_AppliesRateLimit(t *testing.T) {
 	t.Run("limit set", func(t *testing.T) {
 		cfg := base
 		cfg.RateLimitRPM = 60
-		f := NewFactory(cfg)
+		f := devFactory(cfg)
 
 		p, err := f.CreateProvider(tenant.AISettings{Mode: tenant.AIModePlatform})
 		if err != nil {
@@ -199,7 +199,7 @@ func TestFactory_AppliesRateLimit(t *testing.T) {
 	t.Run("limit disabled", func(t *testing.T) {
 		cfg := base
 		cfg.RateLimitRPM = 0
-		f := NewFactory(cfg)
+		f := devFactory(cfg)
 
 		p, err := f.CreateProvider(tenant.AISettings{Mode: tenant.AIModePlatform})
 		if err != nil {
@@ -216,7 +216,7 @@ func TestFactory_AppliesRateLimit(t *testing.T) {
 // whole allowance. An organization with its own key has only its own bucket.
 func TestFactory_PlatformTenantShare(t *testing.T) {
 	t.Parallel()
-	f := NewFactory(config.AITriageConfig{
+	f := devFactory(config.AITriageConfig{
 		PlatformProvider: "claude", AnthropicAPIKey: "sk-ant-test", TimeoutSeconds: 30,
 		RateLimitRPM: 60, RateLimitTenantRPM: 2,
 	})
@@ -262,12 +262,12 @@ func TestFactory_PlatformTenantShare(t *testing.T) {
 	}
 
 	// A share above the platform allowance is capped at it; 0 turns it off.
-	capped := NewFactory(config.AITriageConfig{PlatformProvider: "claude", AnthropicAPIKey: "k", RateLimitRPM: 5, RateLimitTenantRPM: 50})
+	capped := devFactory(config.AITriageConfig{PlatformProvider: "claude", AnthropicAPIKey: "k", RateLimitRPM: 5, RateLimitTenantRPM: 50})
 	p, _ := capped.CreateProviderForTenant("t", platform)
 	if p.(*rateLimitedProvider).rpm != 5 {
 		t.Fatalf("share above the platform allowance not capped: %d", p.(*rateLimitedProvider).rpm)
 	}
-	off := NewFactory(config.AITriageConfig{PlatformProvider: "claude", AnthropicAPIKey: "k", RateLimitRPM: 60})
+	off := devFactory(config.AITriageConfig{PlatformProvider: "claude", AnthropicAPIKey: "k", RateLimitRPM: 60})
 	p, _ = off.CreateProviderForTenant("t", platform)
 	if _, nested := p.(*rateLimitedProvider).Provider.(*rateLimitedProvider); nested {
 		t.Fatal("RateLimitTenantRPM=0 must not add a share bucket")

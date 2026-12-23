@@ -452,7 +452,7 @@ var Registry = []Definition{
 		Core:       true,
 		UserFacing: true,
 		Permission: "integrations:read",
-		Jobs:       []string{"SCMSyncController", "DefectDojoSyncController", "TenableSCSyncController", "EdgeSyncController", "TicketHoldReleaseController", "TicketIssueCheckController"},
+		Jobs:       []string{"SCMSyncController", "DefectDojoSyncController", "TenableSCSyncController", "EdgeSyncController", "TicketHoldReleaseController", "TicketIssueCheckController", "JiraChangeReadController"},
 	},
 	{
 		ID: ModuleSensors, Slug: "sensors", Name: "Sensors",

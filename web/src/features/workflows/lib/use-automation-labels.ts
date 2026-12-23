@@ -71,6 +71,10 @@ const SKIP_REASON: Record<string, [string, string]> = {
     'automations.skip.statusNotAllowed',
     'refused: status target not allowed',
   ],
+  'held:below_threshold': ['automations.skip.heldBelowPolicy', 'below the create policy'],
+  'held:daily_cap': ['automations.skip.heldDailyCap', 'over the daily issue limit'],
+  'held:finding_held': ['automations.skip.heldFinding', 'waiting for verification'],
+  'held:waiting_status': ['automations.skip.heldWaitingStatus', 'waiting for its status'],
 }
 
 const VALIDATION: Record<string, [string, string]> = {

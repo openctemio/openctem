@@ -59,6 +59,7 @@ import { Can } from '@/lib/permissions'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { RoutingRulesDialog } from '@/features/integrations/components/routing-rules-dialog'
+import { JiraChangesSection } from '@/features/integrations/components/jira-changes-line'
 import { JiraWebhookDialog } from '@/features/integrations/components/jira-webhook-dialog'
 import { TicketCreatePolicyDialog } from '@/features/integrations/components/ticket-create-policy-dialog'
 import { mergeShownMapping } from '@/features/integrations/lib/ticketing-mapping'
@@ -1490,6 +1491,12 @@ export default function TicketingIntegrationPage() {
             />
           )}
         </IntegrationList>
+
+        <Can route="PUT /api/v1/integrations/{id}/ticket-sync">
+          <JiraChangesSection
+            integrations={connections.filter((c) => disconnectedAt(c) === null)}
+          />
+        </Can>
 
         <ConnectJiraDialog
           open={dialogOpen}

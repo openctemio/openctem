@@ -913,16 +913,38 @@ func (e *WorkflowExecutor) recordLiveTicket(ctx context.Context, execCtx *Execut
 	if project, ok := node.Config.ActionConfig["project_key"].(string); ok {
 		d.Target = project
 	}
-	switch {
+	switch held := heldTicketReason(out); {
 	case err != nil:
 		d.Status, d.Error = automationdom.DeliveryFailed, err.Error()
-	case out["held"] == true:
+	case held != "":
 		d.Status = automationdom.DeliveryHeld
-		d.Payload["held_reason"], _ = out["held_reason"].(string)
+		d.Payload["held_reason"] = held
+		t := automationdom.StepTrace{In: 1}
+		t.Skip(automationdom.SkipHeld(held), 1)
+		execCtx.setTrace(node.NodeKey, t)
 	default:
 		d.ExternalRef, _ = out["ticket_key"].(string)
 	}
 	e.recordDelivery(ctx, execCtx, node, d)
+}
+
+// heldTicketReason is why a create_ticket step filed nothing: the create
+// policy held the finding back, or the finding waits for verification.
+// Empty when it was filed.
+func heldTicketReason(out map[string]any) string {
+	key := ""
+	switch {
+	case out["held"] == true:
+		key = "held_reason"
+	case out["skipped"] == true:
+		key = "reason"
+	default:
+		return ""
+	}
+	if r, _ := out[key].(string); r != "" {
+		return r
+	}
+	return "unknown"
 }
 
 // recordDelivery stores d for the step (best effort: a lost record never
