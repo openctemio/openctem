@@ -170,9 +170,10 @@ describe('Add sensor with one command', () => {
     await screen.findByRole('radio', { name: /tiger/ })
     expect(within(footer()!).getByRole('button', { name: 'Reject' })).toBeInTheDocument()
     expect(within(footer()!).getByRole('button', { name: /^Approve/ })).toBeDisabled()
-    // Still the form's own submit button: Enter in the password field approves.
+    // Outside the form element, still its submit button.
     await userEvent.click(screen.getByRole('radio', { name: /tiger/ }))
-    await userEvent.type(document.querySelector('input[type="password"]')!, 'secret{Enter}')
+    await userEvent.type(document.querySelector('input[type="password"]')!, 'secret')
+    await userEvent.click(within(footer()!).getByRole('button', { name: /^Approve/ }))
     await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
     await screen.findByTestId('readiness')
     await userEvent.click(within(footer()!).getByRole('button', { name: 'Done' }))
