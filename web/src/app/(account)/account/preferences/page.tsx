@@ -29,7 +29,7 @@ type Theme = 'light' | 'dark' | 'system'
 
 const THEMES: ReadonlyArray<{ value: Theme; fallback: string; swatch: string }> = [
   { value: 'light', fallback: 'Light', swatch: 'bg-white' },
-  { value: 'dark', fallback: 'Dark', swatch: 'bg-slate-900' },
+  { value: 'dark', fallback: 'Dark', swatch: 'bg-slate-900' }, // palette-ok: a preview of the dark theme, so it must not follow the current theme
   {
     value: 'system',
     fallback: 'System',

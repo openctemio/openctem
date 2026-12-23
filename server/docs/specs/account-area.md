@@ -55,9 +55,9 @@ from another.
 - **R10.** The pages stay reachable without an organization and when an
   organization's sign-in rule is not met.
 - **R11.** Same tokens, control heights, focus ring and touch sizes as the rest of
-  the console. English and Vietnamese. One name for the feature: "two-factor
-  authentication" (Vietnamese "xác thực hai lớp"), and the codes are "backup
-codes" ("mã dự phòng") in every text of the area, buttons and dialogs too.
+  the console. Texts exist in English and Vietnamese. One name for the feature:
+  "two-factor authentication", and the codes are "backup codes" in every text of
+  the area, buttons and dialogs too.
 
 ## Acceptance scenarios
 
