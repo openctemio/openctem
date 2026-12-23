@@ -851,12 +851,16 @@ func (h *AdminPlatformSettingsHandler) TestAlertWebhook(w http.ResponseWriter, r
 
 // PlatformAIResponse is the platform AI provider without its key.
 type PlatformAIResponse struct {
-	Enabled             bool     `json:"enabled"`
-	Provider            string   `json:"provider"`
-	Model               string   `json:"model"`
-	BaseURL             string   `json:"base_url"`
-	AllowPrivate        bool     `json:"allow_private"`
-	AllowedModels       []string `json:"allowed_models"`
+	Enabled       bool     `json:"enabled"`
+	Provider      string   `json:"provider"`
+	Model         string   `json:"model"`
+	BaseURL       string   `json:"base_url"`
+	AllowPrivate  bool     `json:"allow_private"`
+	AllowedModels []string `json:"allowed_models"`
+	// MaxParallel is how many requests the provider gets at the same time, over
+	// every organization (0: not chosen); Parallel is the number that applies.
+	MaxParallel         int      `json:"max_parallel"`
+	Parallel            int      `json:"parallel"`
 	KeySet              bool     `json:"key_set"`
 	LockedByEnvironment bool     `json:"locked_by_environment"`
 	Providers           []string `json:"providers"`
@@ -895,6 +899,10 @@ type UpdatePlatformAIRequest struct {
 	AllowPrivate bool `json:"allow_private"`
 	// AllowedModels limits the models usable on the platform provider (empty: any).
 	AllowedModels []string `json:"allowed_models"`
+	// MaxParallel is how many requests the provider gets at the same time, 1 to
+	// 100; 0 takes the default of its kind (5, or 2 for an OpenAI-compatible
+	// server).
+	MaxParallel int `json:"max_parallel"`
 	// APIKey: omit to keep the stored key, "" to remove it.
 	APIKey  *string `json:"api_key,omitempty"`
 	Reason  string  `json:"reason"`
@@ -911,7 +919,7 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 		models = []string{}
 	}
 	return PlatformAIResponse{Enabled: s.Enabled, Provider: s.Provider, Model: s.Model, BaseURL: s.BaseURL,
-		AllowPrivate: s.AllowPrivate, AllowedModels: models, AllowOrgProvider: allow, OrgPolicyVersion: policyVersion, KeySet: s.KeySet,
+		AllowPrivate: s.AllowPrivate, AllowedModels: models, MaxParallel: s.MaxParallel, Parallel: s.Parallel, AllowOrgProvider: allow, OrgPolicyVersion: policyVersion, KeySet: s.KeySet,
 		LockedByEnvironment: s.LockedByEnvironment, Providers: platformai.Providers, Version: s.Version,
 		SettingChange: h.change(ctx, s.UpdatedAt, s.UpdatedBy)}
 }
@@ -956,7 +964,7 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 		return
 	}
 	in := platformai.Input{Enabled: req.Enabled, Provider: req.Provider, Model: req.Model,
-		APIKey: req.APIKey, Reason: req.Reason, BaseURL: req.BaseURL, AllowPrivate: req.AllowPrivate, AllowedModels: req.AllowedModels}
+		APIKey: req.APIKey, Reason: req.Reason, BaseURL: req.BaseURL, AllowPrivate: req.AllowPrivate, AllowedModels: req.AllowedModels, MaxParallel: req.MaxParallel}
 	// SECURITY: a destination that receives every organization's findings
 	// (provider, server address, private-network switch or API key) is set by
 	// one administrator and approved by another. Turning off, removing the

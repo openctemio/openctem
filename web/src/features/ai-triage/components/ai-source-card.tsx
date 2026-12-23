@@ -58,6 +58,15 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
     'The provider does not have this model, or the key may not use it. Enter another model.',
 }
 
+const MAX_PARALLEL = 100
+
+/** 0 is "not chosen": the field is empty and shows the default. */
+const numberText = (n: number | undefined) => (n ? String(n) : '')
+const validParallel = (v: string) => {
+  const n = Number(v.trim())
+  return v.trim() === '' || (Number.isInteger(n) && n >= 1 && n <= MAX_PARALLEL)
+}
+
 export interface AISourceCardProps {
   settings: AISettings
   canEdit: boolean
@@ -79,6 +88,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const [provider, setProvider] = useState<AIProviderKind | ''>(settings.provider)
   const [baseUrl, setBaseUrl] = useState(settings.base_url)
   const [model, setModel] = useState(settings.model)
+  const [parallel, setParallel] = useState(numberText(settings.max_parallel))
   const [key, setKey] = useState('')
   const [removeKey, setRemoveKey] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -91,6 +101,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setProvider(settings.provider)
     setBaseUrl(settings.base_url)
     setModel(settings.model)
+    setParallel(numberText(settings.max_parallel))
     setKey('')
     setRemoveKey(false)
     setTestCode(undefined)
@@ -109,11 +120,15 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     (own &&
       (provider !== settings.provider ||
         model.trim() !== settings.model ||
+        parallel.trim() !== numberText(settings.max_parallel) ||
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||
         removeKey))
   const incomplete =
-    own && (provider === '' || (compat ? baseUrl.trim() === '' || model.trim() === '' : !hasKey))
+    own &&
+    (provider === '' ||
+      (compat ? baseUrl.trim() === '' || model.trim() === '' : !hasKey) ||
+      !validParallel(parallel))
 
   const values = (): AISettingsPatch => {
     const v: AISettingsPatch = { source }
@@ -121,6 +136,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     v.provider = provider
     v.base_url = compat ? baseUrl.trim() : ''
     v.model = model.trim()
+    v.max_parallel = Number(parallel.trim())
     if (key.trim() !== '') v.api_key = key.trim()
     else if (removeKey) v.api_key = ''
     return v
@@ -282,6 +298,30 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                     : t('settings.ai.source.modelDefault', 'Leave empty for the default')
                 }
               />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-parallel`}>
+                {t('settings.ai.source.parallel', 'Requests at the same time')}
+              </Label>
+              <Input
+                id={`${id}-parallel`}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_PARALLEL}
+                value={parallel}
+                onChange={(e) => setParallel(e.target.value)}
+                disabled={!canEdit || saving}
+                placeholder={String(compat ? 2 : 5)}
+                aria-invalid={!validParallel(parallel)}
+                aria-describedby={`${id}-parallel-help`}
+              />
+              <p id={`${id}-parallel-help`} className="text-sm text-muted-foreground">
+                {t(
+                  'settings.ai.source.parallelHelp',
+                  'How many questions the model can answer at once, 1 to 100. Others wait.'
+                )}
+              </p>
             </div>
             {compat && (
               <div className="grid gap-1.5 sm:col-span-2">

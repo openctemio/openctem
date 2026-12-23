@@ -2215,6 +2215,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		// How many calls each model connection gets at the same time, over every
+		// API replica.
+		var places llm.PlaceStore = llm.NewMemoryPlaces()
+		if deps.RedisClient != nil {
+			places = redis.NewAIPlaces(deps.RedisClient)
+		}
+		llmFactory.SetPlaces(places)
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -4550,6 +4557,7 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 		RedisDB:       cfg.Redis.DB,
 		RedisTLS:      redisTLS,
 		Concurrency:   5,
+		AIConcurrency: 20,
 	}
 
 	// Build worker options

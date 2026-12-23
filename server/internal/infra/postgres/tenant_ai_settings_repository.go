@@ -61,7 +61,7 @@ func modeToSource(m tenant.AIMode) string {
 func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID, defaults tenant.AISettings) (tenant.AISettings, error) {
 	const q = `
 		SELECT source, provider, base_url, model, key_enc, key_last4, key_updated_at, key_updated_by::text,
-		       enabled_at, enabled_by, policy, updated_at, updated_by::text
+		       enabled_at, enabled_by, policy, max_parallel, updated_at, updated_by::text
 		  FROM tenant_ai_settings WHERE tenant_id = $1`
 	var (
 		source, provider, baseURL, model, last4, enabledBy string
@@ -69,9 +69,10 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		keyAt, enabledAt                                   sql.NullTime
 		updAt                                              time.Time
 		policyRaw                                          []byte
+		parallel                                           sql.NullInt64
 	)
 	err := r.db.QueryRowContext(ctx, q, tenantID.String()).Scan(&source, &provider, &baseURL, &model, &keyEnc, &last4,
-		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &updAt, &updBy)
+		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &updAt, &updBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return defaults, nil
 	}
@@ -92,6 +93,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		out.EnabledAt = &t
 	}
 	out.EnabledBy = enabledBy
+	out.MaxParallel = int(parallel.Int64)
 	u := updAt.UTC()
 	out.UpdatedAt, out.UpdatedBy = &u, updBy.String
 	var pol aiPolicyJSON
@@ -125,20 +127,20 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 	if expected == nil {
 		const ins = `
 		INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, key_enc, key_last4,
-		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid)
+		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by, max_parallel)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, 0))
 		ON CONFLICT (tenant_id) DO NOTHING`
 		res, err = r.db.ExecContext(ctx, ins, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
-			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy)
+			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, s.MaxParallel)
 	} else {
 		const upd = `
 		UPDATE tenant_ai_settings SET
 		       source = $2, provider = $3, base_url = $4, model = $5, key_enc = $6, key_last4 = $7,
 		       key_updated_at = $8, key_updated_by = NULLIF($9, '')::uuid, enabled_at = $10, enabled_by = $11,
-		       updated_by = NULLIF($12, '')::uuid, updated_at = now()
+		       updated_by = NULLIF($12, '')::uuid, updated_at = now(), max_parallel = NULLIF($14, 0)
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
-			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC())
+			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel)
 	}
 	if err != nil {
 		return fmt.Errorf("save AI settings: %w", err)

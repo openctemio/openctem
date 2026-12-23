@@ -308,6 +308,8 @@
   "settings.ai.source.ownBlocked": "Nền tảng không còn cho phép nhà cung cấp riêng: phân loại AI của tổ chức bạn đang tạm dừng. Hãy chuyển sang AI của nền tảng hoặc Tắt.",
   "settings.ai.source.ownDesc": "Dùng tài khoản của bạn với một nhà cung cấp AI hoặc máy chủ do bạn vận hành. Nội dung phát hiện được gửi đến nhà cung cấp đó; nền tảng không bao giờ thấy khóa của bạn.",
   "settings.ai.source.ownNotAllowed": "Quản trị viên nền tảng đã tắt nhà cung cấp riêng cho hệ thống này.",
+  "settings.ai.source.parallel": "Số yêu cầu cùng lúc",
+  "settings.ai.source.parallelHelp": "Mô hình trả lời được bao nhiêu câu cùng lúc, từ 1 đến 100. Yêu cầu khác sẽ chờ.",
   "settings.ai.source.platform": "AI của nền tảng",
   "settings.ai.source.platformDesc": "Dùng nhà cung cấp AI do quản trị viên nền tảng thiết lập. Tính vào hạn mức hằng tháng của bạn.",
   "settings.ai.source.provider": "Nhà cung cấp",

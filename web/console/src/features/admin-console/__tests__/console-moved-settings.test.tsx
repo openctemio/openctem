@@ -152,6 +152,8 @@ describe('Platform AI provider', () => {
     base_url: '',
     allow_private: false,
     allowed_models: [],
+    max_parallel: 0,
+    parallel: 5,
     allow_org_provider: true,
     org_policy_version: 0,
     key_set: false,

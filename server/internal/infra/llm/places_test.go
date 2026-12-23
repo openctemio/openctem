@@ -1,0 +1,204 @@
+package llm_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/openctemio/openctem/server/internal/infra/llm"
+	"github.com/openctemio/openctem/server/internal/infra/llm/placestest"
+)
+
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *clock) pass(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+func newClock() *clock { return &clock{t: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)} }
+
+func TestMemoryPlaces(t *testing.T) {
+	c := newClock()
+	placestest.Run(t, llm.MemoryPlacesAt(c.now), c.pass)
+}
+
+// After the hold one call tries; if it fails the next hold is twice as long, up
+// to a limit, and an answer opens the connection again for everybody.
+func TestPlaces_TheHoldGrowsAndEnds(t *testing.T) {
+	ctx, c := context.Background(), newClock()
+	s := llm.MemoryPlacesAt(c.now)
+	want := llm.HoldMin
+	for range 10 {
+		c.pass(time.Second)
+		hold, _ := s.Down(ctx, "x", 0)
+		if hold != want {
+			t.Fatalf("held for %s, want %s", hold, want)
+		}
+		want = min(2*want, llm.HoldMax)
+		c.pass(hold)
+		if after, _, _ := s.Enter(ctx, "x", "probe", 5, false, llm.PlaceTTL); after > 0 {
+			t.Fatal("nobody tries after the hold")
+		}
+		if after, _, _ := s.Enter(ctx, "x", "second", 5, true, llm.PlaceTTL); after <= 0 {
+			t.Fatal("two calls try at once")
+		}
+		_ = s.Leave(ctx, "x", "probe")
+	}
+	c.pass(time.Second)
+	_ = s.Up(ctx, "x", 0)
+	for _, tk := range []string{"a", "b", "c"} {
+		if after, _, _ := s.Enter(ctx, "x", tk, 5, true, llm.PlaceTTL); after > 0 {
+			t.Error("still held after an answer")
+		}
+	}
+}
+
+func TestPlacesFor(t *testing.T) {
+	for _, tc := range []struct {
+		chosen   int
+		provider string
+		want     int
+	}{{0, "claude", 5}, {0, "openai", 5}, {0, "openai_compatible", 2}, {8, "openai_compatible", 8}, {1, "claude", 1}, {5000, "claude", 100}} {
+		if got := llm.PlacesFor(tc.chosen, tc.provider); got != tc.want {
+			t.Errorf("%+v: %d", tc, got)
+		}
+	}
+}
+
+// busyModel answers after a while and counts the calls it has at once.
+type busyModel struct {
+	now, most, calls atomic.Int64
+	takes            time.Duration
+	err              error
+}
+
+func (*busyModel) Name() string    { return "busy" }
+func (*busyModel) Model() string   { return "busy-1" }
+func (*busyModel) Validate() error { return nil }
+func (m *busyModel) Complete(ctx context.Context, _ llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	n := m.now.Add(1)
+	defer m.now.Add(-1)
+	for {
+		top := m.most.Load()
+		if n <= top || m.most.CompareAndSwap(top, n) {
+			break
+		}
+	}
+	m.calls.Add(1)
+	time.Sleep(m.takes)
+	return &llm.CompletionResponse{Content: "{}"}, m.err
+}
+
+// Two replicas share the store: together they never pass the places, a person
+// waits for one, and work nobody watches is told to come back.
+func TestPlaced_NeverMoreCallsThanPlaces(t *testing.T) {
+	model, store := &busyModel{takes: 5 * time.Millisecond}, llm.NewMemoryPlaces()
+	replicas := []llm.Provider{llm.WithPlaces(model, store, "own:1", 2), llm.WithPlaces(model, store, "own:1", 2)}
+	var wg sync.WaitGroup
+	var answered atomic.Int64
+	for i := range 6 {
+		wg.Go(func() {
+			if _, err := replicas[i%2].Complete(context.Background(), llm.CompletionRequest{}); err == nil {
+				answered.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if model.most.Load() > 2 || answered.Load() != 6 {
+		t.Errorf("%d at once, %d answered", model.most.Load(), answered.Load())
+	}
+
+	model.takes = 200 * time.Millisecond
+	for _, r := range replicas {
+		wg.Go(func() { _, _ = r.Complete(llm.Background(context.Background(), 0), llm.CompletionRequest{}) })
+	}
+	time.Sleep(50 * time.Millisecond)
+	before, began := model.calls.Load(), time.Now()
+	_, err := replicas[1].Complete(llm.Background(context.Background(), 0), llm.CompletionRequest{})
+	var wait *llm.WaitError
+	if !errors.As(err, &wait) || wait.After <= 0 || time.Since(began) > 100*time.Millisecond || model.calls.Load() != before {
+		t.Errorf("a third background call on two places: %v after %s", err, time.Since(began))
+	}
+	wg.Wait()
+}
+
+// A provider that is away holds the connection; an answer it did give, and a
+// caller that left, do not.
+func TestPlaced_OnlyAnOutageHolds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		held bool
+	}{
+		"away":       {llm.ErrUnavailable, true},
+		"overloaded": {llm.ErrRateLimited, true},
+		"answered":   {nil, false},
+		"declined":   {llm.ErrRefused, false},
+		"too slow":   {llm.ErrTimeout, false},
+		"gone":       {llm.ErrContextCanceled, false},
+	} {
+		model := &busyModel{err: tc.err}
+		p := llm.WithPlaces(model, llm.NewMemoryPlaces(), "c", 5)
+		_, err := p.Complete(context.Background(), llm.CompletionRequest{})
+		var wait *llm.WaitError
+		if errors.As(err, &wait) != tc.held || (tc.err != nil && !errors.Is(err, tc.err)) {
+			t.Errorf("%s: %v", name, err)
+		}
+		_, _ = p.Complete(context.Background(), llm.CompletionRequest{})
+		if again := model.calls.Load() == 2; again == tc.held {
+			t.Errorf("%s: asked again %v", name, again)
+		}
+	}
+}
+
+// A reserved place is the one the call uses, and goes back once.
+func TestReserve(t *testing.T) {
+	model := &busyModel{}
+	p := llm.WithPlaces(model, llm.NewMemoryPlaces(), "c", 1)
+	ctx, leave, err := llm.Reserve(llm.Background(context.Background(), 0), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Complete(ctx, llm.CompletionRequest{}); err != nil {
+		t.Errorf("the reserved place is not used: %v", err)
+	}
+	if _, _, err := llm.Reserve(llm.Background(context.Background(), 0), p); err == nil {
+		t.Error("the place was given back by the call")
+	}
+	leave()
+	leave()
+	if _, leave, err = llm.Reserve(llm.Background(context.Background(), 0), p); err != nil {
+		t.Error("the place did not come back")
+	}
+	leave()
+}
+
+// An organization past its own minute limit does not stop the others that share
+// the connection.
+func TestPlaced_OwnMinuteLimitHoldsNobody(t *testing.T) {
+	model, store := &busyModel{}, llm.NewMemoryPlaces()
+	ctx := context.Background()
+	limited := llm.WithPlaces(llm.Limited(model), store, "platform", 5)
+	if _, err := limited.Complete(ctx, llm.CompletionRequest{}); !errors.Is(err, llm.ErrRateLimited) {
+		t.Fatal(err)
+	}
+	if _, err := limited.Complete(llm.Background(ctx, 0), llm.CompletionRequest{}); err == nil {
+		t.Fatal("a background call passed the limit")
+	}
+	if _, err := llm.WithPlaces(model, store, "platform", 5).Complete(ctx, llm.CompletionRequest{}); err != nil {
+		t.Errorf("another organization is held: %v", err)
+	}
+}

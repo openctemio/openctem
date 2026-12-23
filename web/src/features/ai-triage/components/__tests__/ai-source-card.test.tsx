@@ -100,6 +100,31 @@ describe('AI source', () => {
     expect(onSaved).toHaveBeenCalled()
   })
 
+  it('takes the number of requests at the same time, empty for the default', async () => {
+    update.mockResolvedValue(base)
+    const own: AISettings = {
+      ...base,
+      source: 'own',
+      provider: 'openai_compatible',
+      base_url: 'https://llm.example.com/v1',
+      model: 'llama3',
+      max_parallel: 4,
+    }
+    render(<AISourceCard settings={own} canEdit onSaved={vi.fn()} />)
+    const field = screen.getByLabelText('Requests at the same time')
+    expect(field).toHaveValue(4)
+    expect(field).toHaveAttribute('placeholder', '2')
+    const save = screen.getByRole('button', { name: /Save changes/ })
+    await userEvent.clear(field)
+    await userEvent.type(field, '0')
+    expect(save).toBeDisabled()
+    await userEvent.clear(field)
+    await userEvent.click(save)
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ max_parallel: 0 }))
+    )
+  })
+
   it('sends a typed key once and does not keep it in the form after saving', async () => {
     update.mockResolvedValue({
       ...base,

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -190,6 +191,9 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *Compl
 
 		resp, lastErr = p.httpClient.Do(httpReq)
 		if lastErr != nil {
+			if lastErr = transportError(ctx, lastErr); !errors.Is(lastErr, ErrUnavailable) {
+				break // a second try would only add to what the provider has to do
+			}
 			continue
 		}
 
@@ -203,7 +207,7 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *Compl
 		// Check for server errors (5xx) - retry these
 		if resp.StatusCode >= 500 {
 			resp.Body.Close()
-			lastErr = fmt.Errorf("server error: status %d", resp.StatusCode)
+			lastErr = serverError(resp.StatusCode)
 			continue
 		}
 

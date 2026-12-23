@@ -33,6 +33,8 @@ export interface AISettings {
   provider: AIProviderKind | ''
   base_url: string
   model: string
+  /** Requests the own provider gets at the same time; 0: not chosen. */
+  max_parallel?: number
   key: AIKeyInfo
   /** The platform policy: organizations may use their own provider. */
   own_provider_allowed: boolean
@@ -48,6 +50,8 @@ export interface AISettingsPatch {
   provider?: AIProviderKind | ''
   base_url?: string
   model?: string
+  /** 0: the default of the provider. */
+  max_parallel?: number
   api_key?: string
 }
 

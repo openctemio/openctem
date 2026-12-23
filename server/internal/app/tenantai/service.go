@@ -113,6 +113,8 @@ type View struct {
 	Model     string
 	KeySet    bool
 	KeyLast4  string
+	// MaxParallel is the chosen number (0: none), Parallel the one that applies.
+	MaxParallel, Parallel int
 	// KeyUpdatedAt / KeyUpdatedBy: when and by whom the key was set.
 	KeyUpdatedAt *time.Time
 	KeyUpdatedBy string
@@ -131,6 +133,9 @@ type Update struct {
 	BaseURL  *string
 	Model    *string
 	APIKey   *string
+	// MaxParallel is how many calls the own provider gets at the same time
+	// (0: the default of its kind).
+	MaxParallel *int
 }
 
 // stamp is the current time at the precision the database keeps.
@@ -157,6 +162,7 @@ func (s *Service) view(ctx context.Context, a tenant.AISettings) View {
 		Source: source(a.Mode), Provider: string(a.Provider), BaseURL: a.BaseURL, Model: a.ModelOverride,
 		KeySet: a.APIKey != "", KeyLast4: a.KeyLast4, KeyUpdatedAt: a.KeyUpdatedAt, KeyUpdatedBy: a.KeyUpdatedBy,
 		UpdatedAt: a.UpdatedAt, UpdatedBy: a.UpdatedBy, OwnProviderAllowed: s.ownAllowed(ctx),
+		MaxParallel: a.MaxParallel, Parallel: llm.PlacesFor(a.MaxParallel, string(a.Provider)),
 	}
 }
 
@@ -228,6 +234,12 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		}
 		next.ModelOverride = m
 	}
+	if in.MaxParallel != nil {
+		if *in.MaxParallel < 0 || *in.MaxParallel > llm.MaxPlaces {
+			return View{}, fmt.Errorf("%w: requests at the same time must be from 1 to %d", ErrInvalid, llm.MaxPlaces)
+		}
+		next.MaxParallel = *in.MaxParallel
+	}
 	if next.Provider != tenant.LLMProviderOpenAICompatible {
 		next.BaseURL = ""
 	}
@@ -279,14 +291,14 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	}
 
 	if changed := cur.OptedIn() != next.OptedIn() || cur.Mode != next.Mode || cur.Provider != next.Provider ||
-		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || keyChanged; changed {
+		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel || keyChanged; changed {
 		actx.TenantID = tenantID
 		event := auditapp.NewSuccessEvent(audit.ActionAISettingsUpdated, audit.ResourceTypeTenant, tenantID).
 			WithChanges(auditapp.DiffChanges(
 				map[string]any{"enabled": cur.OptedIn(), "source": source(cur.Mode), "provider": string(cur.Provider),
-					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != ""},
+					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel},
 				map[string]any{"enabled": next.OptedIn(), "source": source(next.Mode), "provider": string(next.Provider),
-										"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != ""})).
+										"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel})).
 			WithMetadata("key_changed", keyChanged). // never the key
 			WithMessage(auditMessage(cur, next, keyChanged)).
 			WithSeverity(audit.SeverityCritical)

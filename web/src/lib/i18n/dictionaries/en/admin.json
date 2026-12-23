@@ -124,6 +124,8 @@
   "admin.ai.keyOptional": "Optional for this provider: a server inside your network may not need a key.",
   "admin.ai.model": "Model",
   "admin.ai.pageDescription": "The AI provider organizations use when they do not bring their own key.",
+  "admin.ai.parallel": "Requests at the same time",
+  "admin.ai.parallelHelp": "How many questions the model can answer at once, for all organizations together. 1 to 100. Others wait.",
   "admin.ai.policyAllow": "Allow organizations to use their own provider",
   "admin.ai.policyAllowHelp": "Off: every organization on its own provider stops at its next call. It never falls back to the platform key.",
   "admin.ai.policyConfirmButton": "Change policy",

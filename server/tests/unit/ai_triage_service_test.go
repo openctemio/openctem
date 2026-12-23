@@ -147,6 +147,10 @@ func (m *mockAITriageRepo) FindStuckJobs(_ context.Context, _ time.Duration, _ i
 	return m.findStuckResult, nil
 }
 
+func (m *mockAITriageRepo) FindExpiredWaiting(_ context.Context, _ time.Duration, _ int) ([]*aitriage.TriageResult, error) {
+	return nil, nil
+}
+
 func (m *mockAITriageRepo) MarkStuckAsFailed(_ context.Context, _, _ shared.ID, _ string) (bool, error) {
 	if m.markStuckErr != nil {
 		return false, m.markStuckErr

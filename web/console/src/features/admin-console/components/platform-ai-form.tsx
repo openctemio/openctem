@@ -52,6 +52,9 @@ export interface PlatformAIFormProps {
  * "platform" AI mode use. Off by default; organizations can always bring
  * their own key. The key is write-only.
  */
+/** 0 is "not chosen": the field is empty and shows the default. */
+const numberText = (n: number | undefined) => (n ? String(n) : '')
+
 export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -62,6 +65,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [model, setModel] = useState(settings.model)
   const [baseUrl, setBaseUrl] = useState(settings.base_url)
   const [allowPrivate, setAllowPrivate] = useState(settings.allow_private)
+  const [parallel, setParallel] = useState(numberText(settings.max_parallel))
   const [allowedModels, setAllowedModels] = useState(settings.allowed_models.join(', '))
   const [key, setKey] = useState('')
   const [clearKey, setClearKey] = useState(false)
@@ -82,6 +86,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setBaseUrl(settings.base_url)
     setAllowPrivate(settings.allow_private)
     setAllowedModels(settings.allowed_models.join(', '))
+    setParallel(numberText(settings.max_parallel))
     setAllowOrg(settings.allow_org_provider)
     setKey('')
     setClearKey(false)
@@ -101,6 +106,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     model.trim() !== settings.model ||
     (compat && (baseUrl.trim() !== settings.base_url || allowPrivate !== settings.allow_private)) ||
     models.join(',') !== settings.allowed_models.join(',') ||
+    parallel.trim() !== numberText(settings.max_parallel) ||
     key !== '' ||
     clearKey
   const incomplete =
@@ -127,6 +133,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
         base_url: compat ? baseUrl.trim() : '',
         allow_private: compat && allowPrivate,
         allowed_models: models,
+        max_parallel: Number(parallel.trim()),
         api_key: secretPatch(key, clearKey),
         reason,
         version: settings.version,
@@ -279,6 +286,28 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                 )}
               </SettingsField>
             )}
+            <SettingsField
+              id={`${id}-parallel`}
+              label={t('admin.ai.parallel', 'Requests at the same time')}
+              hint={t(
+                'admin.ai.parallelHelp',
+                'How many questions the model can answer at once, for all organizations together. 1 to 100. Others wait.'
+              )}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  value={parallel}
+                  onChange={(e) => setParallel(e.target.value)}
+                  disabled={!editable}
+                  placeholder={String(compat ? 2 : 5)}
+                />
+              )}
+            </SettingsField>
             <SettingsField
               id={`${id}-allowed-models`}
               label={t('admin.ai.allowedModels', 'Allowed models')}

@@ -21,11 +21,16 @@ import (
 const (
 	// TypeAITriage is the task type for AI triage processing.
 	TypeAITriage = "ai:triage"
+	// aiTriageQueue has a worker pool of its own.
+	aiTriageQueue = "ai_triage"
 
 	// aiTriageMaxRetry is how often the queue retries a transient failure.
 	aiTriageMaxRetry = 3
+	// aiTriageTaskRetry is what the queue itself allows: an attempt that waited
+	// must never be the last one, so the handler counts the failures.
+	aiTriageTaskRetry = 1 << 20
 	// aiTriageTaskTimeout bounds one attempt.
-	aiTriageTaskTimeout = 4 * time.Minute
+	aiTriageTaskTimeout = 6 * time.Minute
 )
 
 // =============================================================================
@@ -51,12 +56,11 @@ func NewAITriageTask(payload AITriagePayload, delay time.Duration) (*asynq.Task,
 	}
 
 	opts := []asynq.Option{
-		asynq.MaxRetry(aiTriageMaxRetry),
-		// Longer than one provider call with its own retries (three tries of
-		// AI_TIMEOUT_SECONDS plus backoff), so the queue does not cancel an
-		// attempt the provider client is still retrying.
+		asynq.MaxRetry(aiTriageTaskRetry),
+		// Longer than one provider call with its own second try, so the queue does
+		// not cancel an attempt that still runs.
 		asynq.Timeout(aiTriageTaskTimeout),
-		asynq.Queue("ai_triage"),
+		asynq.Queue(aiTriageQueue),
 	}
 
 	if delay > 0 {
@@ -103,7 +107,7 @@ func (h *AITriageTaskHandler) HandleTriage(ctx context.Context, t *asynq.Task) e
 		return fmt.Errorf("unmarshal payload: %w", err)
 	}
 
-	h.log.Info("processing AI triage task",
+	h.log.Debug("AI triage task",
 		"result_id", payload.ResultID,
 		"finding_id", payload.FindingID,
 	)
@@ -130,9 +134,12 @@ func (h *AITriageTaskHandler) HandleTriage(ctx context.Context, t *asynq.Task) e
 	// Process triage. The service retries transient failures through the
 	// queue while attempts are left, and fails the row on the last one.
 	retried, _ := asynq.GetRetryCount(ctx)
-	maxRetry, ok := asynq.GetMaxRetry(ctx)
-	ctx = aitriagedom.WithRetriesLeft(ctx, ok && retried < maxRetry)
+	_, queued := asynq.GetMaxRetry(ctx)
+	ctx = aitriagedom.WithRetried(aitriagedom.WithRetriesLeft(ctx, queued && retried < aiTriageMaxRetry), retried)
 	if err := h.processor.ProcessTriage(ctx, resultID, tenantID, findingID); err != nil {
+		if waits(err) {
+			return err
+		}
 		h.log.Error("failed to process AI triage",
 			"error", err,
 			"result_id", payload.ResultID,
@@ -151,6 +158,22 @@ func (h *AITriageTaskHandler) HandleTriage(ctx context.Context, t *asynq.Task) e
 	)
 
 	return nil
+}
+
+// waits reports an attempt that found no free place at the model.
+func waits(err error) bool {
+	var w *aitriagedom.WaitsError
+	return errors.As(err, &w)
+}
+
+// aiTriageRetryDelay is when an attempt runs again: a waiting one when the model
+// said, a failed one later each time.
+func aiTriageRetryDelay(n int, err error, t *asynq.Task) time.Duration {
+	var w *aitriagedom.WaitsError
+	if errors.As(err, &w) {
+		return w.Again()
+	}
+	return asynq.DefaultRetryDelayFunc(n, err, t)
 }
 
 // RegisterHandlers registers AI triage task handlers with the asynq server mux.
