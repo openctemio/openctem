@@ -6,16 +6,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
-	redisinfra "github.com/openctemio/openctem/server/internal/infra/redis"
-	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // The CI token exchange used to share one strict budget per address, so on
@@ -158,28 +154,10 @@ func TestCIExchangeRateLimit_HandlerGetsTheWholeBody(t *testing.T) {
 	}
 }
 
-// Real Redis, when TEST_REDIS_ADDR (host:port) is set: two replicas share
+// Real Redis (REDIS_HOST and REDIS_PORT; CI sets them): two replicas share
 // both budgets.
-//
-//	TEST_REDIS_ADDR=127.0.0.1:6390 go test ./internal/infra/http/middleware/ -run RealRedis
 func TestCIExchangeRateLimit_RealRedisSharesBudgets(t *testing.T) {
-	addr := os.Getenv("TEST_REDIS_ADDR")
-	if addr == "" {
-		t.Skip("TEST_REDIS_ADDR not set")
-	}
-	host, portStr, err := net.SplitHostPort(addr)
-	if err != nil {
-		t.Fatalf("TEST_REDIS_ADDR: %v", err)
-	}
-	port, _ := strconv.Atoi(portStr)
-	client, err := redisinfra.New(&config.RedisConfig{
-		Host: host, Port: port, PoolSize: 4,
-		DialTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second,
-	}, logger.NewNop())
-	if err != nil {
-		t.Fatalf("redis: %v", err)
-	}
-	t.Cleanup(func() { _ = client.Close() })
+	client := realRedis(t)
 	backend := middleware.NewRedisAuthRateLimitBackend(client, nil)
 
 	// Unique addresses per run: the bucket names are fixed.

@@ -29,7 +29,11 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { isPendingChange, useUpdateDomainJIT } from '../api/use-verified-domains'
 import type { DomainJITRole, VerifiedDomain } from '../types/verified-domain.types'
 
-const ROLE_LABEL: Record<DomainJITRole, string> = { viewer: 'Viewer', member: 'Member' }
+const ROLE_LABEL: Record<DomainJITRole, string> = {
+  viewer: 'Viewer',
+  fixer: 'Fixer',
+  member: 'Member',
+}
 
 type Translate = (key: string, fallback: string, vars?: Record<string, string | number>) => string
 const english: Translate = (_key, fallback, vars) =>
@@ -163,6 +167,7 @@ export function DomainJITDialog({
                   <SelectItem value="viewer">
                     {t('admin.domainJitDialog.viewer', 'Viewer')}
                   </SelectItem>
+                  <SelectItem value="fixer">{t('admin.domainJitDialog.fixer', 'Fixer')}</SelectItem>
                   <SelectItem value="member">
                     {t('admin.domainJitDialog.member', 'Member')}
                   </SelectItem>

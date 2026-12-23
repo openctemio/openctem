@@ -9,6 +9,8 @@
 //     asset the tenant made itself, which has no attribution record) goes
 //     out immediately, as new_exposure, unless the tenant's hourly budget of
 //     immediate alerts is spent;
+//   - an expiring domain or certificate is announced once more when it
+//     becomes high (DueSoon);
 //   - everything else (low and info, unverified assets, monitor-only assets,
 //     exposures not linked to an asset, and immediate alerts over the
 //     budget) goes into the tenant's daily digest, labeled.
@@ -40,6 +42,8 @@ const (
 	// ReasonReappeared: an active exposure that was not seen for longer than
 	// the tenant's alert fingerprint lifetime was seen again.
 	ReasonReappeared Reason = "reappeared"
+	// ReasonDueSoon: an open expiry exposure announced earlier became high.
+	ReasonDueSoon Reason = "due_soon"
 )
 
 // Attribution labels carried in the payload.
@@ -146,4 +150,16 @@ func NextDigestAt(now time.Time) time.Time {
 		due = due.Add(24 * time.Hour)
 	}
 	return due
+}
+
+// DueSoon reports whether a severity step of an open exposure is worth a
+// second announcement: an expiring domain or certificate that became high, a
+// week before its date. Thirty days before is early enough to be forgotten.
+// No other type gets one.
+func DueSoon(eventType, before, after string) bool {
+	switch eventType {
+	case "domain_expiring", "certificate_expiring":
+		return SeverityRank(before) < SeverityRank("high") && SeverityRank(after) >= SeverityRank("high")
+	}
+	return false
 }

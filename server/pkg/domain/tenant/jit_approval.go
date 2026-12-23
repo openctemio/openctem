@@ -37,17 +37,7 @@ func (m *Membership) AwaitsApproval() bool {
 }
 
 // PrivilegeRank orders membership roles for privilege-increase checks:
-// viewer < member < admin < owner.
+// viewer < fixer < fix lead < member < admin < owner.
 func PrivilegeRank(r Role) int {
-	switch r {
-	case RoleViewer:
-		return 1
-	case RoleMember:
-		return 2
-	case RoleAdmin:
-		return 3
-	case RoleOwner:
-		return 4
-	}
-	return 0
+	return r.Priority()
 }

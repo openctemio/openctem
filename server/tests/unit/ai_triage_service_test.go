@@ -1446,9 +1446,9 @@ func TestAITriage_GetAIConfig_BYOKMode_DefaultModels(t *testing.T) {
 		provider      string
 		expectedModel string
 	}{
-		{"claude", "claude-sonnet-4-20250514"},
-		{"openai", "gpt-4o"},
-		{"gemini", "gemini-2.0-flash"},
+		{"claude", config.DefaultClaudeModel},
+		{"openai", config.DefaultOpenAIModel},
+		{"gemini", config.DefaultGeminiModel},
 	}
 
 	for _, p := range providers {

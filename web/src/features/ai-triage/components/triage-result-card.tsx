@@ -91,7 +91,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
               {t('findings.aiTriage.card.failedTitle', 'Triage failed')}
             </h3>
             <p className="text-sm text-muted-foreground mb-4">
-              {triageFailureMessage(t, result.errorCode)}
+              {triageFailureMessage(t, result.errorCode, result.llmModel)}
             </p>
             <TriageStatusBadge status={result.status} />
           </div>

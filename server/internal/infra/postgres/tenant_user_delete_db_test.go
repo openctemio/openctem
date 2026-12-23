@@ -357,6 +357,13 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"ai_mask_maps": func(*schemaSeeder) map[string]any {
 		return map[string]any{"created_at": "2026-01-01T00:00:00Z", "expires_at": "2026-01-02T00:00:00Z"}
 	},
+	// Only a transaction that carries a label may write one (the via_labels
+	// migration): the rows seeded after this one are labeled with it.
+	"via_labels": func(s *schemaSeeder) map[string]any {
+		id := shared.NewID().String()
+		mustExecTx(s.t, s.tx, `SELECT set_config('openctem.via_label', $1, true)`, id)
+		return map[string]any{"id": id, "kind": "connected", "name": "FK Delete assistant", "person_id": s.userID}
+	},
 	"ai_agent_owners": func(s *schemaSeeder) map[string]any {
 		return map[string]any{"user_id": s.userID, "group_id": nil}
 	},
@@ -481,6 +488,10 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"scan_run_log_hosts": func(s *schemaSeeder) map[string]any { return map[string]any{"host": s.uniq() + ".example"} },
 	// target_version has a range CHECK.
 	"finding_rekey_runs": func(*schemaSeeder) map[string]any { return map[string]any{"target_version": "2"} },
+	// A move goes to a named status (chk_jira_own_moves_target).
+	"jira_own_moves": func(*schemaSeeder) map[string]any {
+		return map[string]any{"to_status": "Done"}
+	},
 	// Ticket links: an issue key (CHECK) and exactly one object (the finding).
 	"ticket_links": func(*schemaSeeder) map[string]any {
 		return map[string]any{"external_key": "SEC-1", "campaign_id": nil, "task_id": nil, "role": "own", "state": "active", "source": "person", "provider": "jira"}
@@ -1169,6 +1180,7 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, s.userID); err != nil {
 			t.Fatalf("DELETE FROM users: %v", err)
 		}
+		checkDeferredConstraints(t, tx)
 		checked := 0
 		for _, f := range userFKs {
 			if f.target != "users" || f.delType != "n" {
@@ -1217,6 +1229,7 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tenants WHERE id = $1`, s.tenantID); err != nil {
 			t.Fatalf("DELETE FROM tenants: %v", err)
 		}
+		checkDeferredConstraints(t, tx)
 		names := make([]string, 0, len(s.tables))
 		for name := range s.tables {
 			names = append(names, name)
@@ -1238,6 +1251,15 @@ func TestDeleteTenantAndUser_EverySchemaTable(t *testing.T) {
 			}
 		}
 	})
+}
+
+// checkDeferredConstraints runs the checks a commit would run: the test rolls
+// back, so a deferred foreign key would otherwise never be checked.
+func checkDeferredConstraints(t *testing.T, tx *sql.Tx) {
+	t.Helper()
+	if _, err := tx.ExecContext(context.Background(), `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+		t.Fatalf("a constraint checked at commit fails: %v", err)
+	}
 }
 
 func hasUserCascade(fks []refFK, table string) bool {

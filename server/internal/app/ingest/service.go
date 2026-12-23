@@ -63,7 +63,9 @@ func normalizeDiscoverySource(s string) string {
 // Supported input formats: CTIS (native), SARIF (via SDK converter), Recon (via SDK converter).
 type Service struct {
 	// vaStore: network scanner evidence (va_evidence.go).
-	vaStore            VAEvidenceStore
+	vaStore VAEvidenceStore
+	// scopeStage: the configured scope of connectors (source_scope.go).
+	scopeStage         SourceScopeStage
 	assetProcessor     *AssetProcessor
 	findingProcessor   *FindingProcessor
 	componentProcessor *ComponentProcessor
@@ -789,6 +791,8 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// findings (info_matches.go).
 	s.routeInfoMatches(ctx, tenantID, report, assetMap, output, binding, factsMap, scope)
 
+	s.stageSourceScope(ctx, tenantID, report, scope)
+
 	// The host checks of a network scanner, whether or not the report also
 	// lists findings (va_evidence.go).
 	s.findingProcessor.recordVAHostChecks(ctx, tenantID, report, scope)
@@ -1270,10 +1274,11 @@ func (s *Service) createIngestAuditLog(ctx context.Context, agt *sensor.Sensor, 
 	// Concurrency: LogEvent takes the shared AuditService.chainMu before
 	// reading prev_hash and appending, so concurrent ingests for the same
 	// tenant are serialized exactly like synchronous request-path audit
-	// events. Detached from the request context — the audit must outlive
-	// the request — but capped so a stalled DB cannot pin the goroutine.
+	// events. Detached from the request's deadline — the audit must outlive
+	// the request, and keeps its values (the label of an API key) — but
+	// capped so a stalled DB cannot pin the goroutine.
 	safego.Go(s.logger, "ingest:audit-log", func() {
-		auditCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 
 		if err := s.writeIngestAuditLog(auditCtx, actx, event); err != nil {

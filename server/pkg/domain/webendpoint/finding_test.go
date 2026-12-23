@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 func TestObserveFinding_ThePathAFindingProves(t *testing.T) {
@@ -93,7 +95,7 @@ func TestAlertCandidates_NoneForAFindingsEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	if obs.CatalogKey == "" {
-		t.Skip("the catalog has no entry for /.git/config")
+		testneed.Skipf(t, "the catalog has no entry for /.git/config")
 	}
 	if c := AlertCandidates([]Observation{obs}, nil, map[string]string{obs.TemplateHash: "id"}); len(c) != 0 {
 		t.Fatalf("alerts %v, want none: the finding is announced itself", c)

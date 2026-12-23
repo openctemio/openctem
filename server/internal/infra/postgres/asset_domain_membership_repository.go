@@ -102,12 +102,17 @@ func (r *AssetDomainMembershipRepository) ProcessQueue(ctx context.Context, limi
 // claimDomainQueue removes up to limit due queued assets (a deferred one
 // waits until its time), oldest first, grouped by tenant in claim order.
 func claimDomainQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string][]string, []string, error) {
+	// Only from organizations nobody is deleting (organization_delete_lock.go).
+	tenants, err := shareDueOrganizations(ctx, tx, assetDomainQueue, limit)
+	if err != nil || len(tenants) == 0 {
+		return nil, nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `
 		DELETE FROM asset_domain_queue q
-		USING (SELECT asset_id FROM asset_domain_queue WHERE enqueued_at <= now()
+		USING (SELECT asset_id FROM asset_domain_queue WHERE enqueued_at <= now() AND tenant_id = ANY($2::uuid[])
 		       ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
 		WHERE q.asset_id = due.asset_id
-		RETURNING q.tenant_id::text, q.asset_id::text`, limit)
+		RETURNING q.tenant_id::text, q.asset_id::text`, limit, pq.Array(tenants))
 	if err != nil {
 		return nil, nil, fmt.Errorf("claim asset domain queue: %w", err)
 	}
@@ -133,7 +138,7 @@ func claimDomainQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string][]
 // DeferHead moves the oldest due queued asset delay into the future (see
 // AssetPortRepository.DeferHead).
 func (r *AssetDomainMembershipRepository) DeferHead(ctx context.Context, delay time.Duration) (tenantID, assetID string, ok bool, err error) {
-	return deferQueueHead(ctx, r.db.DB, "asset_domain_queue", delay)
+	return deferQueueHead(ctx, r.db.DB, assetDomainQueue, delay)
 }
 
 // QueueDepth is the number of queued assets.

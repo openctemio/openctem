@@ -432,3 +432,44 @@ func TestRouteService_ExplainDraft(t *testing.T) {
 		t.Fatalf("invalid draft: err = %v", err)
 	}
 }
+
+// A type asked for by its id alone is kept: neither the organization's route,
+// a rule of the connection nor the connection's own type replaces it.
+func TestCreateTicket_IssueTypeIDAloneIsKept(t *testing.T) {
+	route := toRoute("pci", ticketroute.Conditions{Tag: []string{"pci"}}, shared.ID{}, "PCI")
+	route.Destination.IssueType, route.Destination.IssueTypeID = "Security Bug", "10077"
+	rule := RoutingRule{ProjectKey: "PCI", IssueType: "Security Bug"}
+	for _, c := range []struct {
+		name    string
+		arrange func(*routeHarness)
+		in      CreateTicketInput
+	}{
+		{"organization's route", func(h *routeHarness) {
+			r := route
+			r.Destination.IntegrationID = &h.b.intg
+			h.routes.set = saved(r)
+		}, CreateTicketInput{}},
+		{"rule of the connection", func(h *routeHarness) {
+			m := DefaultMappingConfig()
+			m.Routing = []RoutingRule{rule}
+			h.svc.SetMappingResolver(fixedMapping(m))
+		}, CreateTicketInput{}},
+		{"type of the connection", func(*routeHarness) {}, CreateTicketInput{ProjectKey: "SEC"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newRouteHarness(t, "pci")
+			c.arrange(h)
+			c.in.IssueTypeID = "10099"
+			if _, err := h.create(c.in); err != nil {
+				t.Fatal(err)
+			}
+			got := h.a.lastInput
+			if h.b.calls > 0 {
+				got = h.b.lastInput
+			}
+			if h.a.calls+h.b.calls != 1 || got.IssueTypeID != "10099" || got.IssueType != "" {
+				t.Fatalf("created with type %q (%q), want the id 10099 alone", got.IssueTypeID, got.IssueType)
+			}
+		})
+	}
+}
