@@ -670,6 +670,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewSAMLCertExpiryController(
 			svc.SAML, 6*time.Hour, log.With("controller", "saml-cert-expiry")))
 	}
+	// Client secrets of OIDC identity providers: the same notices.
+	if svc.SSO != nil {
+		w.ControllerManager.Register(controller.NewSSOSecretExpiryController(
+			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry")))
+	}
 
 	// External members' access end dates (RFC-058): an expired membership is
 	// suspended within a minute.

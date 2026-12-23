@@ -170,6 +170,11 @@ type SSOService struct {
 	// needs (sso_link.go).
 	link ssoLinkDeps
 
+	// secretExpiry tells owners about expiring client secrets
+	// (sso_secret_expiry.go).
+	secretExpiry      ownerExpiryNotifier
+	secretExpiryStore identityproviderdom.SecretExpiryStore
+
 	// stateStore holds the single-use SSO state records (nil: in-process).
 	stateStore   PKCEVerifierStore
 	memStateOnce sync.Once
@@ -2199,11 +2204,13 @@ type CreateProviderInput struct {
 	// DirectoryDomain is the domain the Entra directory was found by,
 	// already checked (CheckDirectoryDomain). Empty: the GUID was entered.
 	DirectoryDomain string
-	Scopes          []string
-	AllowedDomains  []string
-	AutoProvision   bool
-	DefaultRole     string
-	CreatedBy       string
+	// ClientSecretExpiresOn is a day (2006-01-02) or empty.
+	ClientSecretExpiresOn string
+	Scopes                []string
+	AllowedDomains        []string
+	AutoProvision         bool
+	DefaultRole           string
+	CreatedBy             string
 }
 
 // validateDefaultRole checks that the default role is one just-in-time
@@ -2392,6 +2399,11 @@ func (s *SSOService) BuildProvider(input CreateProviderInput) (*identityprovider
 		return nil, err
 	}
 
+	secretExpiresOn, err := parseSecretExpiry(input.ClientSecretExpiresOn)
+	if err != nil {
+		return nil, err
+	}
+
 	// Encrypt client secret
 	encryptedSecret, err := s.encryptor.EncryptString(input.ClientSecret)
 	if err != nil {
@@ -2422,6 +2434,7 @@ func (s *SSOService) BuildProvider(input CreateProviderInput) (*identityprovider
 	if len(input.AllowedDomains) > 0 {
 		ip.SetAllowedDomains(input.AllowedDomains)
 	}
+	ip.SetClientSecretExpiresOn(secretExpiresOn)
 	ip.SetAutoProvision(input.AutoProvision)
 	if input.DefaultRole != "" {
 		ip.SetDefaultRole(input.DefaultRole)
@@ -2444,11 +2457,14 @@ type UpdateProviderInput struct {
 	// DirectoryDomain: see CreateProviderInput. Nil with another
 	// TenantIdentifier clears it.
 	DirectoryDomain *string
-	Scopes          []string
-	AllowedDomains  []string
-	AutoProvision   *bool
-	DefaultRole     *string
-	IsActive        *bool
+	// ClientSecretExpiresOn is a day (2006-01-02), empty to clear it. Nil with
+	// a new client secret clears it too: the old day was the old secret's.
+	ClientSecretExpiresOn *string
+	Scopes                []string
+	AllowedDomains        []string
+	AutoProvision         *bool
+	DefaultRole           *string
+	IsActive              *bool
 }
 
 // UpdateProvider updates an identity provider configuration.
@@ -2527,12 +2543,22 @@ func (s *SSOService) BuildProviderUpdate(ctx context.Context, input UpdateProvid
 	if input.ClientID != nil {
 		ip.SetClientID(*input.ClientID)
 	}
-	if input.ClientSecret != nil {
+	// An empty secret field keeps the stored one.
+	if input.ClientSecret != nil && *input.ClientSecret != "" {
 		encryptedSecret, encErr := s.encryptor.EncryptString(*input.ClientSecret)
 		if encErr != nil {
 			return nil, fmt.Errorf("encrypt client secret: %w", encErr)
 		}
 		ip.SetClientSecretEncrypted(encryptedSecret)
+	}
+	if input.ClientSecretExpiresOn != nil {
+		day, derr := parseSecretExpiry(*input.ClientSecretExpiresOn)
+		if derr != nil {
+			return nil, derr
+		}
+		ip.SetClientSecretExpiresOn(day)
+	} else if input.ClientSecret != nil && *input.ClientSecret != "" {
+		ip.SetClientSecretExpiresOn(nil)
 	}
 	if input.IssuerURL != nil {
 		ip.SetIssuerURL(*input.IssuerURL)

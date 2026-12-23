@@ -413,6 +413,9 @@ func run() int {
 		if services.SAML != nil {
 			services.SAML.SetCertExpiryMailer(services.Email)
 		}
+		if services.SSO != nil {
+			services.SSO.SetSecretExpiryMailer(services.Email)
+		}
 	}
 
 	// Wire SMTP availability checker into auth service for smart email verification.
