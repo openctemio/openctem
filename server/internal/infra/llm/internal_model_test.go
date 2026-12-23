@@ -29,17 +29,6 @@ func (s *internalSource) InternalPlatform(_ context.Context, mark string) (Spec,
 	return s.spec, nil
 }
 
-// countingProvider answers every call.
-type countingProvider struct{ calls int }
-
-func (c *countingProvider) Name() string    { return "stand-in" }
-func (c *countingProvider) Model() string   { return "m" }
-func (c *countingProvider) Validate() error { return nil }
-func (c *countingProvider) Complete(context.Context, CompletionRequest) (*CompletionResponse, error) {
-	c.calls++
-	return &CompletionResponse{Content: "{}"}, nil
-}
-
 const internalModelURL = "http://10.0.0.5:11434/v1"
 
 // docs/specs/ai-internal-platform-model.md, R5, scenario 14: every call of an
@@ -52,16 +41,16 @@ func TestInternalModel_CheckedBeforeEveryCall(t *testing.T) {
 		_, err := p.Complete(context.Background(), CompletionRequest{UserPrompt: "web01.example.com"})
 		return err
 	}
-	if err := ask(); err != nil || inner.calls != 1 {
-		t.Fatalf("marked: %v, %d calls", err, inner.calls)
+	if err := ask(); err != nil || inner.count() != 1 {
+		t.Fatalf("marked: %v, %d calls", err, inner.count())
 	}
 	src.mark = "m2"
-	if err := ask(); !errors.Is(err, ErrConnectionChanged) || inner.calls != 1 {
-		t.Errorf("the mark ended: %v, %d calls; want no second call", err, inner.calls)
+	if err := ask(); !errors.Is(err, ErrConnectionChanged) || inner.count() != 1 {
+		t.Errorf("the mark ended: %v, %d calls; want no second call", err, inner.count())
 	}
 	src.mark, src.spec.BaseURL = "m1", "http://10.0.0.6:11434/v1"
-	if err := ask(); !errors.Is(err, ErrConnectionChanged) || inner.calls != 1 {
-		t.Errorf("another address: %v, %d calls; want no second call", err, inner.calls)
+	if err := ask(); !errors.Is(err, ErrConnectionChanged) || inner.count() != 1 {
+		t.Errorf("another address: %v, %d calls; want no second call", err, inner.count())
 	}
 }
 

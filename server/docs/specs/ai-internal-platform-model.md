@@ -40,7 +40,8 @@ model is internal, and each organization can then decide to send it real data.
 - **R7.** A mark or a choice that cannot be read means masked. AI workers stay
   masked. The assistant never sends a secret.
 - **R8.** Marking and removing are critical audit rows and are told to every
-  administrator, with the address and the reason. An organization whose choice
+  administrator, with the reason and the host of the address, never its path (it
+  can hold a credential). An organization whose choice
   ended this way reads it in its own setting: "Real data is off: the platform's
   model changed on {date}." It is shown from the stored choice, which no longer names the
   current mark, so no organization is written to. Its own audit log keeps when

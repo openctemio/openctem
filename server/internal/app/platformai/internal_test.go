@@ -15,7 +15,10 @@ import (
 // The platform's model marked as internal
 // (docs/specs/ai-internal-platform-model.md).
 
-const internalURL = "http://10.0.0.5:11434/v1"
+const (
+	internalURL    = "http://10.0.0.5:11434/v1"
+	internalOrigin = "http://10.0.0.5:11434"
+)
 
 func ownServer() Input {
 	return Input{Enabled: true, Provider: llm.ProviderOpenAICompatible, Model: "llama3", BaseURL: internalURL, AllowPrivate: true, Reason: "own server"}
@@ -188,7 +191,11 @@ func TestMarkInternal_OffOnRemoveAndAudit(t *testing.T) {
 		t.Errorf("removing wrote %d audit rows and %d notices, want one each", len(audit.Entries)-audits, n.Count()-notices)
 	}
 	all := audit.JSON(t)
-	for _, want := range []string{ActionInternalMarked, ActionInternalRemoved, internalURL, "runs in our data centre", "moved to a provider", "Example IT"} {
+	// Host and reason, never the path of the address: it can hold a credential.
+	if told := n.All(); !strings.Contains(told, internalOrigin) || strings.Contains(told, internalURL) || !strings.Contains(told, "moved to a provider") {
+		t.Errorf("notices = %s", told)
+	}
+	for _, want := range []string{ActionInternalMarked, ActionInternalRemoved, internalOrigin, "runs in our data centre", "moved to a provider", "Example IT"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the audit log does not hold %q", want)
 		}

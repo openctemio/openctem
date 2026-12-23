@@ -3,6 +3,7 @@ package platformai
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -63,6 +64,16 @@ func (m *internalMark) view() *InternalMark {
 	return &InternalMark{RunBy: m.RunBy, MarkedAt: m.MarkedAt, MarkedBy: &by}
 }
 
+// origin is the scheme and host of an address, for a notice: its path can hold
+// a credential, so the audit log keeps no more either.
+func origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "address hidden"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 func (st stored) mayBeInternal() bool {
 	return st.Provider == llm.ProviderOpenAICompatible && st.BaseURL != ""
 }
@@ -106,7 +117,7 @@ func (s *Service) MarkInternal(ctx context.Context, actor *admin.AdminUser, in I
 			return consolesetting.Change{}, fmt.Errorf("%w: name who runs the model, in at most %d characters", ErrInvalid, maxRunBy)
 		}
 		st.Internal = &internalMark{ID: uuid.NewString(), RunBy: runBy, MarkedAt: s.now().UTC(), MarkedBy: actor.ID()}
-		return consolesetting.Change{Action: ActionInternalMarked, Title: "Internal AI model (on, " + st.BaseURL + ")", Method: "PUT",
+		return consolesetting.Change{Action: ActionInternalMarked, Title: "Internal AI model (on, " + origin(st.BaseURL) + ")", Method: "PUT",
 			Details: map[string]any{"base_url": st.BaseURL, "run_by": runBy}}, nil
 	})
 }
@@ -119,7 +130,7 @@ func (s *Service) UnmarkInternal(ctx context.Context, actor *admin.AdminUser, re
 		}
 		details := map[string]any{"base_url": st.BaseURL, "run_by": st.Internal.RunBy}
 		st.endMark(s.now())
-		return consolesetting.Change{Action: ActionInternalRemoved, Title: "Internal AI model (off, " + st.BaseURL + ")", Method: "DELETE", Details: details}, nil
+		return consolesetting.Change{Action: ActionInternalRemoved, Title: "Internal AI model (off, " + origin(st.BaseURL) + ")", Method: "DELETE", Details: details}, nil
 	})
 }
 
