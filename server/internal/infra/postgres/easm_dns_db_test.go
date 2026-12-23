@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/easmdns"
+	"github.com/openctemio/openctem/server/pkg/domain/coverage"
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -325,5 +326,36 @@ func TestEASMDNSRepository_UnconfirmedNamesOnlyInScope(t *testing.T) {
 	}
 	if len(due) != len(want) {
 		t.Fatalf("due = %+v, want exactly the %d eligible names", due, len(want))
+	}
+}
+
+// A check that could not ask a private name server is not covered, and the
+// asset's coverage says why until a check succeeds.
+func TestEASMDNSRepository_PrivateNameServerReason_DB(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	r := NewEASMDNSRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	asset := seedNamedAsset(ctx, t, r, tenant, "dev.example.com", "subdomain", "active")
+	read := func() (state, reason, outcome, lastErr string) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT state, reason, last_outcome, last_error FROM asset_coverage
+			WHERE tenant_id = $1 AND asset_id = $2 AND capability = 'dns.dangling'`, tenant.String(), asset.String()).Scan(&state, &reason, &outcome, &lastErr); err != nil {
+			t.Fatal(err)
+		}
+		return state, reason, outcome, lastErr
+	}
+	now := time.Now().UTC()
+	if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, easmdns.OutcomePrivateServer, "ns1.example.com (10.0.0.2)", now); err != nil {
+		t.Fatal(err)
+	}
+	if state, reason, outcome, lastErr := read(); state != "failed" || reason != "private_name_server" || !coverage.IsPlatformSide(outcome) || lastErr != "ns1.example.com (10.0.0.2)" {
+		t.Fatalf("%s %s %s %s", state, reason, outcome, lastErr)
+	}
+	if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, easmdns.OutcomeOK, "", now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if state, reason, _, lastErr := read(); state != "covered" || reason != "" || lastErr != "" {
+		t.Fatalf("after a good check: %s %q %q", state, reason, lastErr)
 	}
 }

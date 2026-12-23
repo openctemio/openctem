@@ -96,8 +96,11 @@ func TestCollectedAnswersJudgeTheSame(t *testing.T) {
 		private.recursive[key("b.provider.net", dnsprobe.TypeA)] = aRec("b.provider.net", "169.254.169.254")
 		mixed := world(nil, map[string]authReply{})
 		mixed.recursive[key("a.provider.net", dnsprobe.TypeA)] = aRec("a.provider.net", "10.0.0.53")
+		parent := world(map[string]authReply{}, nil)
+		parent.recursive[key("ns1.example.com", dnsprobe.TypeA)] = aRec("ns1.example.com", "10.0.0.2")
 		for name, s := range map[string]*scriptedDNS{
-			"nobody serves": world(map[string]authReply{}, nil), "one serves": world(soaOK, map[string]authReply{}), "both serve": world(soaOK, soaOK),
+			"private parent": parent,
+			"nobody serves":  world(map[string]authReply{}, nil), "one serves": world(soaOK, map[string]authReply{}), "both serve": world(soaOK, soaOK),
 			"private servers": private, "one private server": mixed,
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -309,6 +312,35 @@ func TestNothingAskedNothingDecided(t *testing.T) {
 	res, err := svc.MonitorTenant(context.Background(), shared.NewID())
 	if err != nil || res.Checked != 4 || res.Unknown != 4 || len(f.asked) != 1 || len(store.exposure) != 0 {
 		t.Fatalf("%+v %v asked %v", res, err, f.asked)
+	}
+}
+
+// A lame delegation found earlier whose name servers have private addresses
+// now is not checked any more, and says so: the exposure stays open, it does
+// not disappear as if it were fixed.
+func TestPrivateNameServerKeepsTheExposure(t *testing.T) {
+	name := Target{AssetID: shared.NewID(), Name: "dev.example.com"}
+	store := newMemStore(name)
+	dns := world(map[string]authReply{}, map[string]authReply{})
+	svc := NewService(Direct{DNS: scriptedAsker{dns}}, store, store, logger.NewNop())
+	ctx, tenant := context.Background(), shared.NewID()
+	if res, err := svc.MonitorTenant(ctx, tenant); err != nil || res.Found != 1 {
+		t.Fatalf("first run %+v %v", res, err)
+	}
+	dns.recursive[key("a.provider.net", dnsprobe.TypeA)] = aRec("a.provider.net", "10.0.0.53")
+	dns.recursive[key("b.provider.net", dnsprobe.TypeA)] = aRec("b.provider.net", "10.0.0.54")
+	res, err := svc.MonitorTenant(ctx, tenant)
+	if err != nil || res.Unknown != 1 || res.Resolved != 0 || res.Found != 0 {
+		t.Fatalf("second run %+v %v", res, err)
+	}
+	for fp := range store.exposure {
+		if store.state[fp] != "active" {
+			t.Errorf("exposure is %s", store.state[fp])
+		}
+	}
+	k := name.AssetID.String() + "|dangling"
+	if store.states[k] != OutcomePrivateServer || !strings.Contains(store.errs[k], "a.provider.net (10.0.0.53)") {
+		t.Fatalf("outcome %q error %q", store.states[k], store.errs[k])
 	}
 }
 

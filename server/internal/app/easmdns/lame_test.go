@@ -128,13 +128,24 @@ func TestCheckDangling_LamePrivateServerNotJudged(t *testing.T) {
 	s.recursive[key("a.provider.net", dnsprobe.TypeA)] = aRec("a.provider.net", "10.0.0.53")
 	s.recursive[key("b.provider.net", dnsprobe.TypeA)] = aRec("b.provider.net", "169.254.169.254")
 	d, _ := checkDangling(context.Background(), s, "dev.example.com")
-	if d.Outcome != OutcomeUnknown {
-		t.Fatalf("private name servers judged: %+v", d)
+	if d.Outcome != OutcomePrivateServer || !strings.Contains(d.Reason, "a.provider.net (10.0.0.53)") || !strings.Contains(d.Reason, "b.provider.net (169.254.169.254)") {
+		t.Fatalf("private name servers judged, or no reason given: %+v", d)
 	}
 	for _, q := range s.asked {
 		if strings.HasPrefix(q, "10.") || strings.HasPrefix(q, "169.254.") {
 			t.Fatalf("a private address was queried: %v", s.asked)
 		}
+	}
+}
+
+// A split zone: the name servers of the parent zone are private, so nobody can
+// be asked where the name is delegated to. That is said too.
+func TestCheckDangling_LamePrivateParent(t *testing.T) {
+	s := world(map[string]authReply{}, nil)
+	s.recursive[key("ns1.example.com", dnsprobe.TypeA)] = aRec("ns1.example.com", "10.0.0.2")
+	d, _ := checkDangling(context.Background(), s, "dev.example.com")
+	if d.Outcome != OutcomePrivateServer || !strings.Contains(d.Reason, "ns1.example.com (10.0.0.2)") {
+		t.Fatalf("%+v", d)
 	}
 }
 

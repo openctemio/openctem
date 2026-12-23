@@ -23,6 +23,9 @@ const (
 	OutcomeDanglingCNAME = "dangling_cname"
 	OutcomeDanglingNS    = "dangling_ns"
 	OutcomeUnknown       = "unknown" // the resolver failed (SERVFAIL, timeout): nothing concluded
+	// OutcomePrivateServer: the delegation could not be judged because a name
+	// server has a private address, which is never asked. Nothing concluded.
+	OutcomePrivateServer = "private_name_server"
 )
 
 // Dangling is what the check found for one name. Zero value: nothing wrong.
