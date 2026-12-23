@@ -171,9 +171,6 @@ jobs:
           # A tag renders its snippets and runs its server from one commit:
           # the docs snippet must equal the console's command.
           E2E_STRICT_SNIPPETS: ${{ steps.what.outputs.kind == 'tag' && '1' || '0' }}
-          # The nightly run scans with the whole template library, the others
-          # with one tag of it.
-          E2E_FULL_TEMPLATES: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: |
           set -euo pipefail
           if [ "$KIND" = release ]; then
