@@ -18,7 +18,10 @@ type WorkflowPreviewRequest struct {
 	ScanWorkflowID string   `json:"scan_workflow_id" validate:"required,uuid"`
 	Targets        []string `json:"targets" validate:"max=1000,dive,max=500"`
 	AssetGroupIDs  []string `json:"asset_group_ids" validate:"max=20,dive,uuid"`
-	ScanZoneID     string   `json:"scan_zone_id" validate:"omitempty,uuid"`
+	// AssetSelection is a rule that chooses assets, as on POST /scans; it is
+	// resolved as the caller and needs assets:read.
+	AssetSelection json.RawMessage `json:"asset_selection" swaggertype:"object"`
+	ScanZoneID     string          `json:"scan_zone_id" validate:"omitempty,uuid"`
 	// Depth is the scan's depth (passive, standard or deep; default
 	// standard): skipped steps and the params each step runs with.
 	Depth string `json:"depth" validate:"omitempty,oneof=passive standard deep"`
@@ -46,12 +49,16 @@ func (h *ScanHandler) PreviewWorkflow(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid workflow preview request").WriteJSON(w)
 		return
 	}
+	if !mayUseSelection(w, r, req.AssetSelection) {
+		return
+	}
 	out, err := h.service.PreviewWorkflow(r.Context(), scansvc.WorkflowPreviewInput{
 		TenantID:       middleware.GetTenantID(r.Context()),
 		UserID:         middleware.GetUserID(r.Context()),
 		ScanWorkflowID: req.ScanWorkflowID,
 		Targets:        req.Targets,
 		AssetGroupIDs:  req.AssetGroupIDs,
+		AssetSelection: req.AssetSelection,
 		ScanZoneID:     req.ScanZoneID,
 		Depth:          req.Depth,
 	})

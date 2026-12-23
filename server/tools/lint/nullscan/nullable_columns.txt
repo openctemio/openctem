@@ -1813,6 +1813,8 @@ scanner_templates.version
 scans.archived_at
 scans.asset_group_id
 scans.asset_group_ids
+scans.asset_selection
+scans.asset_selection_empty_since
 scans.created_by
 scans.description
 scans.failed_runs
@@ -2142,6 +2144,7 @@ tenant_ai_settings.enabled_at
 tenant_ai_settings.key_enc
 tenant_ai_settings.key_updated_at
 tenant_ai_settings.key_updated_by
+tenant_ai_settings.max_parallel
 tenant_ai_settings.updated_by
 tenant_content_rules.created_by
 tenant_content_rules.updated_by

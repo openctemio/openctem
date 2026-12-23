@@ -59,13 +59,14 @@ export default async function SignIn({ searchParams }: LoginPageProps) {
     if (hasTenant) {
       // User has selected a team - redirect to dashboard or specified URL
       redirect(redirectTo)
-    } else if (hasPendingTenants) {
-      // User has multiple teams but hasn't selected one - redirect to select-tenant
-      redirect('/select-tenant')
     } else if (isInvitationReturnTo(redirectTo)) {
       // Special case: invitation links — let them through with current auth
       // so the invitation acceptance flow can issue a fresh tenant cookie.
+      // Before the picker: it would lose the way back to the invitation.
       redirect(redirectTo)
+    } else if (hasPendingTenants) {
+      // User has multiple teams but hasn't selected one - redirect to select-tenant
+      redirect('/select-tenant')
     }
 
     // WARNING: Dangling auth state: refresh_token exists but no tenant cookie and

@@ -629,6 +629,9 @@ export type AdminApprovalAction =
   | 'organization.purge'
   | 'user.reset_mfa'
   | 'admin.promote_super_admin'
+  | 'private_networks.open'
+  | 'platform_role.assign'
+  | 'second_approval.off'
 
 export type AdminApprovalStatus =
   'pending' | 'approved' | 'rejected' | 'canceled' | 'expired' | 'used'
@@ -982,6 +985,19 @@ export interface ConfigurationItem {
 export interface SettingChange {
   changed_at?: string
   changed_by?: string
+}
+
+/**
+ * Security > Approvals: whether opening private network ranges and giving a
+ * platform role also need another platform owner (GET/PUT /admin/settings/second-approval).
+ */
+export interface SecondApprovalSettings extends SettingChange {
+  enabled: boolean
+  /** console or default (off) */
+  source: string
+  /** another platform owner can approve, so it can be turned on */
+  can_enable: boolean
+  version: number
 }
 
 /** The platform layer of the scan identification markers. */

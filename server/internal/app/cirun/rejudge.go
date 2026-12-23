@@ -81,6 +81,9 @@ func (s *Service) SetRejudgeQueue(q *RejudgeQueue) { s.rejudgeQueue = q }
 // metaRepository names the repository in an alert's metadata.
 const metaRepository = "repository"
 
+// metaCommitSHA names the commit in an alert's metadata.
+const metaCommitSHA = "commit_sha"
+
 // Re-judge causes (the payload of a ci_rejudge durable job).
 const (
 	RejudgeCauseFinding         = "finding"

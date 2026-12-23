@@ -114,6 +114,7 @@ export const PLACEMENT_FIX: Record<string, FixTarget | null> = {
   intensity: 'workflows',
   active_scanning_not_entitled: null,
   policy_unavailable: 'sensors',
+  signer_rate_limited: null,
   private_needs_local_policy: 'sensors',
   opt_in_disabled: 'sensors',
   local_policy_refuses: 'sensors',

@@ -92,6 +92,12 @@ describe('orgSwitchLanding', () => {
     expect(orgSwitchLanding('/findings/approvals')).toBe('/findings/approvals')
   })
 
+  it('a mapping of Ticketing lands on Ticketing, its list is no page any more', () => {
+    expect(orgSwitchLanding(`/settings/integrations/ticketing/mappings/${OLD_ORG_ID}?x=1`)).toBe(
+      '/settings/integrations/ticketing'
+    )
+  })
+
   it('drops a dynamic segment that is not an id (a slug, a CVE)', () => {
     expect(orgSwitchLanding('/vulnerabilities/CVE-2024-3094')).toBe('/vulnerabilities')
     expect(orgSwitchLanding('/settings/integrations/import-mappings/main-mapping')).toBe(

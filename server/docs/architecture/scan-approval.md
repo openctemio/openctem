@@ -55,6 +55,13 @@ asset raised by its unit or service cannot escape a rule on high-criticality
 assets. Deleted assets are not targets. A lookup error fails the evaluation
 (the run is not started).
 
+A scan that chooses its targets by tag or filter
+([asset-selection.md](asset-selection.md)) is approved with that rule and the
+owner it is resolved as: changing either needs a new approval, another set of
+matches does not. The conditions (tags, criticality, number of targets) read
+the same resolved list the run sends. Scans without a rule keep the
+definition they were approved with.
+
 Conditions inside a rule are AND'ed, rules are OR'ed. Every matched rule
 is listed; the matched rule with the most approvals decides the approvers;
 evidence requirements add up; the shortest validity wins; Strict raises

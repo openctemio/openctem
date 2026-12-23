@@ -385,6 +385,9 @@ Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md
 | Change where platform AI sends data | platform AI is saved turned on with a provider, server address, private-network switch or API key that differs from the last one applied while on (so a first enable, a key swap and enabling a destination changed while off all ask); the target is the provider, server address, private switch and a keyed fingerprint of the key, never the key. Model and allowed-model changes and turning it off never ask; removing the key of a platform that stays on does, because the server is then called without the credential; a backend that cannot fingerprint the key refuses the save |
 | Change the mail server platform e-mail is sent through | platform e-mail is saved turned on with a host, port, connection security or SMTP username that differs from the last one applied while on (so a first relay, a new host or port, a TLS downgrade and a different login ask); the target is host, port, security and username, never the password. Password rotation on the same login, sender changes, the test send and turning e-mail off never ask |
 | Let an organization scan a government or military name | on a hosted service (`MANAGED_SERVICE`) only: a scope name exception is granted or extended; the target is the organization, the name, whether names under it are included and the expiry day (RFC-154) |
+| Open private network ranges | only while the optional second approval is on (off by default): the private network destinations are saved with a range that opens at least one address that is closed now; ranges inside the open ones, one or several together, open nothing and never ask. The target is the ranges the change opens, and the approver sees which part of each is open already. Closing or narrowing a range and editing a note never ask |
+| Give an administrator a platform role | only while the optional second approval is on (`platform_role.assign`; the target is the administrator and the role). A role that allows strictly less than the administrator's roles allow now, and taking a role away, never ask |
+| Turn off the optional second approval | always when it is on or cannot be read (`second_approval.off`, target `off`) |
 | Turn off the government and military name block | on a hosted service only: the blocked target names policy is saved with the rule off while it was on; target `off` |
 | Reset another administrator's console second factor | always (their next sign-in enrolls a new factor) |
 | Open sign-up | the stored sign-up policy opens wider than before |
@@ -402,6 +405,18 @@ How it works for the administrators:
 3. A repeats the action within 24 hours of asking. The approval is bound to
    A, the action and its exact target (the e-mail address, administrator or
    organization), and works once.
+
+**Optional second approval of private networks and platform roles.** Opening a
+private network range and giving a platform role need a second owner only
+while an installation setting is on (Security > Approvals, "Also ask for
+private networks and platform roles"; `GET` and `PUT
+/api/v1/admin/settings/second-approval`, a platform owner with a fresh code and
+a reason). It is off after an install and after an upgrade, and the approvals
+above are not affected. Turning it on is refused (409) while no other platform
+owner can approve; turning it off is itself a protected act, and with one
+owner left the single-owner rule above applies. A setting that cannot be read
+counts as on. Whatever the setting, the other administrators are told the
+ranges added or removed, or the person and role, and the reason.
 
 The roster actions (role or active-state change, new administrator, reset of
 the console second factor, break-glass test, identity-provider unbind) take an

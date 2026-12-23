@@ -312,6 +312,9 @@ type GatePolicyInput struct {
 	BaselineOnFirstRun   *bool
 	BaselineSecretsBlock *bool
 	BaselineGraceDays    *int
+	// FailOnOutage, when set: a job fails when the platform cannot be
+	// reached after it signed in.
+	FailOnOutage *bool
 	// Fields, when set, replaces the fields the policy sets (the others are
 	// inherited). Nil on create: every field.
 	Fields *[]string
@@ -505,6 +508,9 @@ func applyPolicyInput(p *cirun.GatePolicy, in GatePolicyInput) {
 		p.BaselineSecretsBlock = *in.BaselineSecretsBlock
 	}
 	p.BaselineGraceDays = in.BaselineGraceDays
+	if in.FailOnOutage != nil {
+		p.FailOnOutage = *in.FailOnOutage
+	}
 	if in.Fields != nil {
 		p.Fields = slices.Clone(*in.Fields)
 	}
@@ -688,7 +694,8 @@ func policySnapshot(p *cirun.GatePolicy) map[string]any {
 		"epss_threshold": p.EPSSThreshold, "modes": p.Modes, "allow_repo_policy": p.AllowRepoPolicy,
 		"fixable_only": p.FixableOnly, "fields": p.Fields, "locked_fields": p.LockedFields, "reason": p.Reason,
 		"expires_at": p.ExpiresAt, "baseline_on_first_run": p.BaselineOnFirstRun,
-		"baseline_grace_days": p.BaselineGraceDays, "baseline_secrets_block": p.BaselineSecretsBlock}
+		"baseline_grace_days": p.BaselineGraceDays, "baseline_secrets_block": p.BaselineSecretsBlock,
+		"fail_on_outage": p.FailOnOutage}
 }
 
 // ---------------------------------------------------------------- overrides --
@@ -792,6 +799,7 @@ var loosenedLabels = map[string]string{
 	"baseline_on_first_run":  "the first run sets a baseline",
 	"baseline_grace_days":    "how long a baseline is kept",
 	"baseline_secrets_block": "secrets in the baseline no longer block",
+	"fail_on_outage":         "a job passes when OpenCTEM cannot be reached",
 	"allow_repo_policy":      "the repository's own policy file may apply",
 	"modes":                  "what each check does",
 	"locked_fields":          "locked settings",

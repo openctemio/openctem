@@ -135,4 +135,17 @@ describe('EmailSettingsForm', () => {
       expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/certificate is not trusted/))
     )
   })
+
+  it.each([
+    [{ reason: 'auth_method_unsupported', methods: 'NTLM, XOAUTH2' }, /offers only NTLM, XOAUTH2/],
+    [{ reason: 'auth_not_offered' }, /does not offer sign-in/],
+    [{ reason: 'auth_needs_tls' }, /were not sent, because the connection is not encrypted/],
+  ])('says why it could not sign in: %o', async (details, text) => {
+    vi.mocked(sendTestEmail).mockRejectedValue(
+      new AdminApiError('x', 502, 'EMAIL_TEST_FAILED', details)
+    )
+    render(<EmailSettingsForm settings={stored} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Send test' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(text)))
+  })
 })

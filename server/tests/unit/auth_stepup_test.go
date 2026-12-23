@@ -73,3 +73,19 @@ func TestStepUp(t *testing.T) {
 		}
 	})
 }
+
+// A proof given for an action that carries its own (a sensor pairing
+// approval) also opens the session's window; a refused one opens nothing.
+func TestVerifySessionStepUp_OpensTheWindowOnlyForAnAcceptedProof(t *testing.T) {
+	ctx := context.Background()
+	h, sess := newLinkProofHarness(t)
+	uid, sid := h.seedUser(t, "p@example.com").String(), sess.signIn()
+	for name, proof := range map[string]authapp.StepUpProof{"no proof": {}, "wrong password": {Password: "wrong-password"}} {
+		if opened, err := h.svc.VerifySessionStepUp(ctx, uid, sid, proof); err == nil || opened || sess.marks != 0 {
+			t.Fatalf("%s: %v, window opened %d times", name, err, sess.marks)
+		}
+	}
+	if opened, err := h.svc.VerifySessionStepUp(ctx, uid, sid, authapp.StepUpProof{Password: mfaTestPassword}); err != nil || !opened || sess.marks != 1 {
+		t.Fatalf("right password: %v, window opened %d times, want 1", err, sess.marks)
+	}
+}

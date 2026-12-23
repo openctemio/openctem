@@ -13,6 +13,8 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -44,6 +46,10 @@ func (r *ScanRepository) Create(ctx context.Context, s *scan.Scan) error {
 		if skipped, err = json.Marshal(s.SkippedTargets); err != nil {
 			return fmt.Errorf("failed to marshal skipped_targets: %w", err)
 		}
+	}
+	selection, err := selectionColumn(s.AssetSelection)
+	if err != nil {
+		return err
 	}
 	stepParams := []byte("{}")
 	if len(s.StepParams) > 0 {
@@ -108,10 +114,10 @@ func (r *ScanRepository) Create(ctx context.Context, s *scan.Scan) error {
 			last_run_id, last_run_at, last_run_status,
 			total_runs, successful_runs, failed_runs,
 			created_by, created_at, updated_at, scan_zone_id, ad_hoc, schedule_rrule, schedule_run_at, target_options, intensity, skipped_targets,
-			rule_sources, managed_by, managed_key, depth, step_params
+			rule_sources, managed_by, managed_key, depth, step_params, asset_selection
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, NULLIF($38, ''), $39, $40, $41, $42,
-			NULLIF($43, ''), NULLIF($44, ''), NULLIF($45, ''), $46, $47)
+			NULLIF($43, ''), NULLIF($44, ''), NULLIF($45, ''), $46, $47, $48)
 	`
 
 	_, err = r.db.ExecContext(ctx, query,
@@ -162,6 +168,7 @@ func (r *ScanRepository) Create(ctx context.Context, s *scan.Scan) error {
 		s.ManagedKey,
 		string(s.EffectiveDepth()),
 		stepParams,
+		selection,
 	)
 
 	if err != nil {
@@ -295,6 +302,10 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 			return fmt.Errorf("failed to marshal skipped_targets: %w", err)
 		}
 	}
+	selection, err := selectionColumn(s.AssetSelection)
+	if err != nil {
+		return err
+	}
 	stepParams := []byte("{}")
 	if len(s.StepParams) > 0 {
 		var merr error
@@ -319,7 +330,11 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		    -- unreadable mark, survive any other change to the scan.
 		    step_params = CASE WHEN $38 THEN step_params ELSE $37 END,
 		    target_options = CASE WHEN $39 THEN target_options ELSE $32 END,
-		    skipped_targets = CASE WHEN $40 THEN skipped_targets ELSE $34 END
+		    skipped_targets = CASE WHEN $40 THEN skipped_targets ELSE $34 END,
+		    asset_selection = CASE WHEN $42 THEN asset_selection ELSE $41 END,
+		    -- "Matched nothing since" is about one rule: another one starts over.
+		    asset_selection_empty_since = CASE WHEN $42 OR asset_selection IS NOT DISTINCT FROM $41::jsonb
+		                                       THEN asset_selection_empty_since END
 		WHERE id = $1 AND tenant_id = $27
 	`
 
@@ -364,6 +379,8 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		s.SettingUnreadable("step_params"),     // $38
 		s.SettingUnreadable("target_options"),  // $39
 		s.SettingUnreadable("skipped_targets"), // $40
+		selection,                              // $41
+		s.SettingUnreadable("asset_selection"), // $42
 	)
 
 	if err != nil {
@@ -777,7 +794,7 @@ func (r *ScanRepository) selectQuery() string {
 		       created_by, created_at, updated_at, scan_zone_id, ad_hoc, partial_runs,
 		       COALESCE(schedule_rrule, ''), blocked_runs, schedule_run_at, target_options, intensity, skipped_targets,
 		       COALESCE(rule_sources, ''), COALESCE(managed_by, ''), COALESCE(managed_key, ''), depth, step_params,
-		       last_missed_at, COALESCE(last_missed_reason, '')
+		       last_missed_at, COALESCE(last_missed_reason, ''), asset_selection, asset_selection_empty_since
 		FROM scans
 	`
 }
@@ -819,6 +836,7 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		targetOptions       []byte
 		skippedTargets      []byte
 		stepParams          []byte
+		selection           []byte
 		managedBy           string
 	)
 
@@ -874,6 +892,8 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		&stepParams,
 		&s.LastMissedAt,
 		&s.LastMissedReason,
+		&selection,
+		&s.AssetSelectionEmptySince,
 	)
 	if err != nil {
 		return nil, err
@@ -966,6 +986,17 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		if err := json.Unmarshal(f.raw, f.dst); err != nil {
 			reflect.ValueOf(f.dst).Elem().SetZero()
 			s.MarkSettingUnreadable(f.name)
+		}
+	}
+
+	// A rule is untrusted input once more when it is read: one this release
+	// does not accept is never "no rule".
+	if len(selection) > 0 {
+		sel, err := assetlist.ParseSelection(selection, assetselection.PurposeScan)
+		if err != nil {
+			s.MarkSettingUnreadable("asset_selection")
+		} else {
+			s.AssetSelection = sel
 		}
 	}
 
@@ -1078,4 +1109,16 @@ func nullableIDString(id *shared.ID) *string {
 	}
 	v := id.String()
 	return &v
+}
+
+// selectionColumn is the stored form of a scan's rule (nil: none).
+func selectionColumn(sel *assetselection.Selection) (any, error) {
+	if sel == nil {
+		return nil, nil
+	}
+	raw, err := sel.JSON()
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal asset_selection: %w", err)
+	}
+	return string(raw), nil
 }

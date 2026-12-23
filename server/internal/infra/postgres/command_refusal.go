@@ -119,6 +119,39 @@ func (r *CommandRepository) ForgetRefusalsOf(ctx context.Context, tenantID, sens
 	return n, nil
 }
 
+// ForgetPrivateRefusalsOf lets a sensor of the tenant claim again the
+// pending commands it refused only because its host did not allow private
+// networks (rule targets.allow_private), after its host allowed them. A
+// command it also refused for another reason keeps its exclusion. The
+// refusals stay recorded and count toward command.MaxRefusals, so a switch
+// that flips cannot hand the same job back for ever.
+func (r *CommandRepository) ForgetPrivateRefusalsOf(ctx context.Context, tenantID, sensorID shared.ID) (int64, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE commands
+		SET refused_by = array_remove(refused_by, $2::uuid)
+		WHERE tenant_id = $1 AND status = 'pending'
+		  AND refused_by @> ARRAY[$2::uuid]
+		  AND EXISTS (
+		        SELECT 1 FROM jsonb_array_elements(COALESCE(refusals, '[]'::jsonb)) rf
+		        WHERE rf->>'sensor_id' = $2::text)
+		  AND NOT EXISTS (
+		        SELECT 1 FROM jsonb_array_elements(COALESCE(refusals, '[]'::jsonb)) rf
+		        WHERE rf->>'sensor_id' = $2::text
+		          AND (rf->>'layer', rf->>'rule') IS DISTINCT FROM ($3::text, $4::text))`,
+		tenantID.String(), sensorID.String(), sensor.RefusalLayerLocal, sensor.RuleTargetsAllowPrivate)
+	if err != nil {
+		return 0, fmt.Errorf("forget sensor private-network refusals: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("failed to read rows affected: %w", err)
+	}
+	if n > 0 {
+		r.changedTenant(tenantID)
+	}
+	return n, nil
+}
+
 // AppendRefusal records a refusal on a failed command of the tenant.
 func (r *CommandRepository) AppendRefusal(ctx context.Context, tenantID, commandID shared.ID, rec command.RefusalRecord) error {
 	recJSON, err := json.Marshal(rec)

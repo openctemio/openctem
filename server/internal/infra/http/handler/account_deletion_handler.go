@@ -8,7 +8,6 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/accountdeletion"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
-	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -120,10 +119,8 @@ func (h *TenantHandler) LeaveOrganization(w http.ResponseWriter, r *http.Request
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, tenantapp.ErrSoleOwnerCannotLeave):
-		apierror.Conflict("You are the only owner. Transfer ownership or delete the organization first.").WriteJSON(w)
-	case errors.Is(err, tenantapp.ErrLeaveNeedsReassignment):
-		apierror.Conflict("You still own work in this organization. Ask an administrator to offboard you.").WriteJSON(w)
+	case leaveRefusal(err) != nil:
+		leaveRefusal(err).WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Membership not found").WriteJSON(w)
 	default:

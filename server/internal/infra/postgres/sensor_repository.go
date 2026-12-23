@@ -222,12 +222,19 @@ func (r *SensorRepository) List(ctx context.Context, filter sensor.Filter, page 
 	return pagination.NewResult(sensors, total, page), nil
 }
 
-// Update writes a sensor's mutable fields from a. It deliberately does NOT
-// write the key columns (api_key_hash, api_key_prefix, key_expires_at): those
-// change only through Create, UpdateAPIKey and UpdateKeyExpiry. Writing them
-// here from a copy read at the start of an admin request (rename, activate,
-// disable, revoke) let that request put back a key an admin had just
-// regenerated, or clear the expiry that retires a superseded key.
+// Update writes what an administrator may change about a sensor, and nothing
+// else: its callers read the sensor first, so every other column would be
+// written back as it was before. It never writes
+//   - the key columns (api_key_hash, api_key_prefix, key_expires_at), which
+//     change only through Create, UpdateAPIKey and UpdateKeyExpiry: an admin
+//     request put back a key that had just been regenerated, or cleared the
+//     expiry that retires a superseded key;
+//   - what the sensor reports or the platform counts (health, last seen,
+//     version, host, load, totals), which heartbeats, the health ladder and
+//     IncrementStats own.
+//
+// Disabling or revoking a sensor takes it offline: it can no longer sign in,
+// so no heartbeat can arrive.
 func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 	metadata, err := json.Marshal(a.Metadata)
 	if err != nil {
@@ -244,60 +251,30 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
-	query := `
+	result, err := r.db.ExecContext(ctx, `
 		UPDATE sensors
 		SET name = $2, type = $3, description = $4, capabilities = $5,
-		    execution_mode = $6, status = $7, health = $8, status_message = $9,
-		    metadata = $10, labels = $11, config = $12,
-		    version = $13, hostname = $14, ip_address = $15,
-		    cpu_percent = $16, memory_percent = $17, max_concurrent_jobs = $18, current_jobs = $19, region = $20,
-		    disk_read_mbps = $21, disk_write_mbps = $22, network_rx_mbps = $23, network_tx_mbps = $24,
-		    load_score = $25, metrics_updated_at = $26,
-		    last_seen_at = $27, last_error_at = $28, total_findings = $29, total_scans = $30, error_count = $31,
-		    updated_at = $32
-		WHERE id = $1
-	`
-
-	var ipAddr sql.NullString
-	if a.IPAddress != nil {
-		ipAddr = sql.NullString{String: a.IPAddress.String(), Valid: true}
-	}
-
-	result, err := r.db.ExecContext(ctx, query,
+		    execution_mode = $6, max_concurrent_jobs = $7,
+		    status = $8, status_message = $9,
+		    health = CASE WHEN $10 THEN 'offline' ELSE health END,
+		    metadata = $11, labels = $12, config = $13,
+		    updated_at = $14
+		WHERE id = $1`,
 		a.ID.String(),
 		a.Name,
 		string(a.Type),
 		a.Description,
 		pq.Array(a.Capabilities),
 		string(a.ExecutionMode),
+		a.MaxConcurrentJobs,
 		string(a.Status),
-		string(a.Health),
 		a.StatusMessage,
+		a.Status == sensor.SensorStatusDisabled || a.Status == sensor.SensorStatusRevoked,
 		metadata,
 		labels,
 		config,
-		nullString(a.Version),
-		nullString(a.Hostname),
-		ipAddr,
-		a.CPUPercent,
-		a.MemoryPercent,
-		a.MaxConcurrentJobs,
-		a.CurrentJobs,
-		nullString(a.Region),
-		a.DiskReadMBPS,
-		a.DiskWriteMBPS,
-		a.NetworkRxMBPS,
-		a.NetworkTxMBPS,
-		a.LoadScore,
-		nullTime(a.MetricsUpdatedAt),
-		nullTime(a.LastSeenAt),
-		nullTime(a.LastErrorAt),
-		a.TotalFindings,
-		a.TotalScans,
-		a.ErrorCount,
 		a.UpdatedAt,
 	)
-
 	if err != nil {
 		return fmt.Errorf("failed to update sensor: %w", err)
 	}

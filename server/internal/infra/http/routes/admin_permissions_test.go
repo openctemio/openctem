@@ -132,6 +132,7 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"PUT /api/v1/admin/settings/email-relay/":                                admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/leaked-secret-storage/":                      admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/private-destinations/":                       admin.AdminRoleSuperAdmin,
+	"PUT /api/v1/admin/settings/second-approval/":                            admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/private-destinations/test":                  admin.AdminRoleSuperAdmin,
 	"PUT /api/v1/admin/settings/outbound-connections/":                       admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/outbound-connections/test":                  admin.AdminRoleSuperAdmin,

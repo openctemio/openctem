@@ -492,3 +492,28 @@ describe('nav label equals page title (owner decision D7)', () => {
     )
   })
 })
+
+describe('Ticketing owns field mapping', () => {
+  it('has one Ticketing item and no separate Ticket field mapping item', () => {
+    const ids = settingsNavItems.map((i) => i.id)
+    expect(ids).toContain('ticketing')
+    expect(ids).not.toContain('ticket-field-mapping')
+    expect(settingsNavItems.filter((i) => i.title === 'Ticket field mapping')).toEqual([])
+    expect(settingsNavItems.filter((i) => i.url.includes('/ticketing/mappings'))).toEqual([])
+  })
+
+  it('finds Ticketing by field mapping, fields, workflow and status', () => {
+    const item = settingsNavItems.find((i) => i.id === 'ticketing')!
+    for (const word of ['field mapping', 'fields', 'workflow', 'status']) {
+      const labels = { title: item.title, description: '', group: '' }
+      expect(matchesSettingsQuery(item, word, labels), `"${word}" does not find Ticketing`).toBe(
+        true
+      )
+    }
+  })
+
+  it('has a Field mapping anchor that scrolls to the list', () => {
+    const item = settingsNavItems.find((i) => i.id === 'ticketing')!
+    expect(item.anchors?.map((a) => a.id)).toContain('field-mapping')
+  })
+})

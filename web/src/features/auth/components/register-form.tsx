@@ -184,7 +184,7 @@ export function RegisterForm({
         // Invited: sign in and land back on the invitation to accept it.
         router.push(
           invitationToken && returnTo
-            ? `/login?returnTo=${encodeURIComponent(returnTo)}&email=${encodeURIComponent(data.email)}`
+            ? `/login?returnTo=${encodeURIComponent(returnTo)}&email=${encodeURIComponent(data.email)}&registered=1`
             : redirectTo
         )
       } else if (isSignupNotAvailable(result.code)) {

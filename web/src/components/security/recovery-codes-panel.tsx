@@ -14,7 +14,7 @@ interface RecoveryCodesPanelProps {
 }
 
 /**
- * Shows freshly issued two-factor recovery codes once, with copy and download.
+ * Shows freshly issued two-factor backup codes once, with copy and download.
  * The server keeps only hashes, so this is the only time they can be read.
  */
 export function RecoveryCodesPanel({ codes, accountLabel }: RecoveryCodesPanelProps) {
@@ -23,10 +23,10 @@ export function RecoveryCodesPanel({ codes, accountLabel }: RecoveryCodesPanelPr
 
   const text = [
     accountLabel
-      ? t('auth.mfa.recoveryFileTitleFor', '{product} two-factor recovery codes for {account}', {
+      ? t('auth.mfa.recoveryFileTitleFor', '{product} two-factor backup codes for {account}', {
           account: accountLabel,
         })
-      : t('auth.mfa.recoveryFileTitle', '{product} two-factor recovery codes'),
+      : t('auth.mfa.recoveryFileTitle', '{product} two-factor backup codes'),
     t('auth.mfa.recoveryFileGenerated', 'Generated {time}', { time: new Date().toISOString() }),
     t('auth.mfa.recoveryFileNote', 'Each code works once. Keep them somewhere safe.'),
     '',
@@ -38,7 +38,7 @@ export function RecoveryCodesPanel({ codes, accountLabel }: RecoveryCodesPanelPr
     try {
       await navigator.clipboard.writeText(codes.join('\n'))
       setCopied(true)
-      toast.success(t('auth.mfa.recoveryCopied', 'Recovery codes copied'))
+      toast.success(t('auth.mfa.recoveryCopied', 'Backup codes copied'))
       setTimeout(() => setCopied(false), 2000)
     } catch {
       toast.error(
@@ -60,7 +60,7 @@ export function RecoveryCodesPanel({ codes, accountLabel }: RecoveryCodesPanelPr
   return (
     <div className="space-y-3">
       <ul
-        aria-label={t('auth.mfa.recoveryCodesLabel', 'Recovery codes')}
+        aria-label={t('auth.mfa.recoveryCodesLabel', 'Backup codes')}
         className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-md border bg-muted/40 p-4"
       >
         {codes.map((c) => (
