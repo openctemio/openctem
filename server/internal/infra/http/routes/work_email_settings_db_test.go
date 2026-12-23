@@ -69,6 +69,14 @@ func TestWorkEmailSettings_DB(t *testing.T) {
 		return n
 	}
 
+	// What the bootstrap tells who may decide follows the setting.
+	due := func(org shared.ID, want bool) {
+		t.Helper()
+		if got, err := svc.NoticeDue(context.Background(), org); err != nil || got != want {
+			t.Errorf("notice due %v (%v), want %v", got, err, want)
+		}
+	}
+	due(h.tenant, true)
 	caller = who{h.memberA, false, []string{"settings:read", "settings:write"}}
 	for _, m := range []string{http.MethodGet, http.MethodPut} {
 		if code, body := do(m, `{"enabled":true}`); code != http.StatusForbidden || rows(h.tenant) != 0 {
@@ -85,6 +93,8 @@ func TestWorkEmailSettings_DB(t *testing.T) {
 	if code, body := do(http.MethodPut, `{"dismiss_notice":true}`); code != http.StatusOK || !strings.Contains(body, `"enabled":false`) || !strings.Contains(body, `"notice":false`) {
 		t.Errorf("dismissed: %d %s", code, body)
 	}
+	due(h.tenant, false)
+	due(other, true)
 	if code, body := do(http.MethodPut, `{"enabled":true}`); code != http.StatusOK || !strings.Contains(body, `"enabled":true`) || !strings.Contains(body, `"since"`) {
 		t.Errorf("turned on: %d %s", code, body)
 	}

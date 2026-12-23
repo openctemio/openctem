@@ -159,7 +159,7 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 | R4, R7, R9, R11 | `internal/app/workmail` `TestRun_LeavesOut`, `TestRun_BellOffStillMails`, `TestRun_FailedCheckIsMadeAgain`, `TestRun_Prunes`; `internal/infra/postgres` `TestWorkMail_Recipient_DB`, `TestWorkMail_LeaveOut_DB`, `TestWorkMail_NoLongerTheirs_DB`; `internal/app/participation` `TestCanOpen_AnErrorIsNotANo`; `internal/infra/http/routes` `TestWorkEmailPreference_DB` |
 | R5 | `internal/infra/postgres` `TestWorkMail_QueueAndHold_DB`, `TestWorkMail_Limits_DB`, `TestWorkMail_TwoWorkers_DB`, `TestWorkMail_ReleaseAndReturn_DB` |
 | R8 | `internal/app/workmail` `TestTell_NeverTheActor` |
-| R10 | `internal/infra/http/routes` `TestWorkEmailSettings_DB`; `web/src/features/work-email/__tests__/work-email.test.tsx` |
+| R10 | `internal/infra/http/routes` `TestWorkEmailSettings_DB`, `TestBootstrap_WorkEmailNotice_DB`; `internal/infra/http/handler` `TestBootstrap_WorkEmailNotice`; `web/src/features/work-email/__tests__/work-email.test.tsx` |
 | R12, R15 | `internal/infra/postgres` `TestWorkMail_Due_DB`, `TestWorkMail_DueSoonReadsTheDeadlineIndex_DB`; `internal/infra/controller` `TestSLAEscalation_QueuesOverdueMailOnce_DB` |
 | R13 | `internal/app/workmail` `TestRun_SendsNothing`, `TestRun_FailedSendIsTriedAgain`, `TestRun_ARefusingServerDoesNotHoldUpOthers`, `TestRun_ARefusedMailboxIsNotTheServer`; `pkg/email` `TestSend_RecipientRefusedOrServerFailed`; `internal/infra/postgres` `TestWorkMail_NoServerDoesNotHoldUpOthers_DB`; `internal/app/auth` `TestWorkMail_OwnRelayIsNeverReplaced`, `TestWorkMailError_KindAndNoAddress` |
 | R14 | `internal/infra/http/routes` `TestBell_AssigneeWithoutTheAsset_DB` |

@@ -377,6 +377,8 @@ everything else is **Planned**. The decision numbers are RFC-041 §11 D1–D16.
 - **Shared reads come with the session bootstrap.** `GET /me/bootstrap` carries
   what every page needs and the caller may see: profile, memberships,
   permissions, modules, badge counts, pins, `support_access` (`team:read`),
+  `work_email_notice` (administrators with `settings:write`; whether the notice
+  is due, not the setting),
   `ai_config` (`findings:read`, `ai_triage:read` and the `ai_triage` module on)
   and `sla` (`assets:read`; the organization's windows and whether any asset
   has a policy of its own). Each part uses the gate of the endpoint it

@@ -26,7 +26,9 @@ that need a sign-in. The language is the person's.
   wait for the next run.
 
 New organizations start on. An organization from before the upgrade starts off and its administrators
-see one notice with a button; only what happens after turning it on is emailed.
+see one notice with a button; only what happens after turning it on is emailed. The notice is on every
+page, so `GET /me/bootstrap` says whether it is due (`work_email_notice`), to those who may decide and
+without the setting itself. Only the notification settings page asks for the setting.
 
 ## Limits
 
@@ -73,4 +75,5 @@ event, no text and no addresses.
 | --- | --- |
 | `GET /api/v1/organization/settings/work-email` | administrators with `settings:read` |
 | `PUT /api/v1/organization/settings/work-email` (`enabled` or `dismiss_notice`) | administrators with `settings:write` |
+| `GET /api/v1/me/bootstrap` (`work_email_notice`) | administrators with `settings:write`; left out for others |
 | `PUT /api/v1/notifications/preferences` (`work_email`) | each person, their own |

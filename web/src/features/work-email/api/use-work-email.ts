@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 
 import { useBootstrapPending } from '@/context/bootstrap-provider'
+import { WORK_EMAIL_NOTICE_KEY } from '@/context/bootstrap-session'
 import { useTranslation } from '@/context/i18n-provider'
 import { get, put } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -21,22 +22,19 @@ interface WorkEmailSettings {
   notice: boolean
 }
 
-/** The setting, and how to change it; nothing is read for people who may not. */
-export function useWorkEmail() {
+/** Changes the setting; the notice and the switch both follow the answer. */
+function useSaveWorkEmail() {
   const { t } = useTranslation()
-  const { can, isAtLeast } = usePermissions()
-  const pending = useBootstrapPending()
-  const allowed = isAtLeast('admin') && can(Permission.SettingsWrite)
-  const { data, mutate } = useSWR<WorkEmailSettings>(
-    !pending && allowed ? URL : null,
-    () => get<WorkEmailSettings>(URL),
-    { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false }
-  )
+  const { mutate } = useSWRConfig()
   const [saving, setSaving] = useState(false)
   const save = async (body: { enabled: boolean } | { dismiss_notice: true }) => {
     setSaving(true)
     try {
-      await mutate(await put<WorkEmailSettings>(URL, body), { revalidate: false })
+      const saved = await put<WorkEmailSettings>(URL, body)
+      await Promise.all([
+        mutate(URL, saved, { revalidate: false }),
+        mutate(WORK_EMAIL_NOTICE_KEY, saved.notice, { revalidate: false }),
+      ])
       if ('enabled' in body) {
         toast.success(t(body.enabled ? 'workEmail.turnedOn' : 'workEmail.turnedOff'))
       }
@@ -46,5 +44,30 @@ export function useWorkEmail() {
       setSaving(false)
     }
   }
-  return { data, saving, save }
+  return { saving, save }
+}
+
+/**
+ * Whether this person still has to decide. Cache only: the session bootstrap
+ * says so to those who may decide, and no page sends a request for it.
+ */
+export function useWorkEmailNotice() {
+  const { data: due = false } = useSWR<boolean>(WORK_EMAIL_NOTICE_KEY, null, {
+    revalidateOnFocus: false,
+    revalidateIfStale: false,
+  })
+  return { due, ...useSaveWorkEmail() }
+}
+
+/** The setting, for its own page; nothing is read for people who may not change it. */
+export function useWorkEmail() {
+  const { can, isAtLeast } = usePermissions()
+  const pending = useBootstrapPending()
+  const allowed = isAtLeast('admin') && can(Permission.SettingsWrite)
+  const { data } = useSWR<WorkEmailSettings>(
+    !pending && allowed ? URL : null,
+    () => get<WorkEmailSettings>(URL),
+    { revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false }
+  )
+  return { data, ...useSaveWorkEmail() }
 }

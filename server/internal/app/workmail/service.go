@@ -224,6 +224,13 @@ func (s *Service) ReadSettings(ctx context.Context, tenantID shared.ID) (Setting
 	return s.store.ReadSettings(ctx, tenantID)
 }
 
+// NoticeDue reports whether the organization's administrators still have to
+// decide: one lookup by primary key.
+func (s *Service) NoticeDue(ctx context.Context, tenantID shared.ID) (bool, error) {
+	set, err := s.store.ReadSettings(ctx, tenantID)
+	return set.Notice, err
+}
+
 // Switch turns work e-mail on or off for the organization.
 func (s *Service) Switch(ctx context.Context, tenantID shared.ID, on bool, by shared.ID) (bool, error) {
 	return s.store.Switch(ctx, tenantID, on, by)

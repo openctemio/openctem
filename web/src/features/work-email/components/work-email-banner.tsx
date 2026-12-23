@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 
-import { useWorkEmail } from '../api/use-work-email'
+import { useWorkEmailNotice } from '../api/use-work-email'
 
 /**
  * One notice for administrators after the upgrade, until one of them decides
@@ -16,8 +16,8 @@ import { useWorkEmail } from '../api/use-work-email'
  */
 export function WorkEmailBanner({ className }: { className?: string }) {
   const { t } = useTranslation()
-  const { data, saving, save } = useWorkEmail()
-  if (!data?.notice) return null
+  const { due, saving, save } = useWorkEmailNotice()
+  if (!due) return null
   return (
     <Alert
       data-testid="work-email-banner"
