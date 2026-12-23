@@ -260,6 +260,8 @@
   "serverText.member.privileges_gained.body": "{member}: {what}.",
   "serverText.member.privileges_gained.title": "Một thành viên được thêm quyền",
   "serverText.member.role.admin": "quản trị viên",
+  "serverText.member.role.fix_lead": "trưởng nhóm xử lý",
+  "serverText.member.role.fixer": "người xử lý",
   "serverText.member.role.member": "thành viên",
   "serverText.member.role.other": "vai trò khác",
   "serverText.member.role.owner": "chủ sở hữu",

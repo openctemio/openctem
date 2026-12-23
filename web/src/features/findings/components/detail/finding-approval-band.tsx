@@ -272,7 +272,9 @@ export function FindingApprovalBand({
           approval={a}
           currentUserId={currentUserId}
           canApprove={hasPermission(Permission.FindingsApprove)}
-          canWrite={hasPermission(Permission.FindingsWrite)}
+          canWrite={
+            hasPermission(Permission.FindingsWrite) || hasPermission(Permission.FindingsRequest)
+          }
           onChanged={() => void mutate()}
           decision={decision}
         />

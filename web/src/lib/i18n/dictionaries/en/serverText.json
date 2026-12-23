@@ -260,6 +260,8 @@
   "serverText.member.privileges_gained.body": "{member}: {what}.",
   "serverText.member.privileges_gained.title": "A member gained privileges",
   "serverText.member.role.admin": "admin",
+  "serverText.member.role.fix_lead": "fix lead",
+  "serverText.member.role.fixer": "fixer",
   "serverText.member.role.member": "member",
   "serverText.member.role.other": "another role",
   "serverText.member.role.owner": "owner",

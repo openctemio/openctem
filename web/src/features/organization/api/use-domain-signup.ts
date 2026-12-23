@@ -11,7 +11,7 @@ import { fetcher, fetcherWithOptions } from '@/lib/api/client'
 import { tenantEndpoints } from '@/lib/api/endpoints'
 
 export type JoinPolicy = 'off' | 'approval' | 'auto'
-export type JoinRole = 'viewer' | 'member'
+export type JoinRole = 'viewer' | 'fixer' | 'member'
 
 export interface DomainSignupPolicy {
   id: string
