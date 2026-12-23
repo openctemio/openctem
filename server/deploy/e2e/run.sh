@@ -52,6 +52,10 @@ mode="" dist="" version="" out="" snippets="" keep=""
 HOST_IMAGE="${E2E_HOST_IMAGE:-ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391}" # ubuntu:24.04
 INSTALL_LIMIT="${E2E_INSTALL_LIMIT:-300}" # seconds
 ONLINE_LIMIT="${E2E_ONLINE_LIMIT:-180}"   # seconds
+# The nightly run scans with the whole template library, every other run with one
+# tag of it. Decided here: a scheduled run takes its workflow file from the
+# default branch and this script from develop.
+[[ "${GITHUB_EVENT_NAME:-}" == schedule ]] && E2E_FULL_TEMPLATES=1
 
 log() { printf '%s e2e: %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { log "FAIL: $*"; exit 1; }
@@ -215,6 +219,7 @@ GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" python3 "$here/firstday.py" run \
 	--host-b "$B" --target "http://$ipB:8080" --scope "$ipB/32" \
 	--snippets "$snip" --strict-snippets "$([[ "$mode" == release || "${E2E_STRICT_SNIPPETS:-}" == 1 ]] && echo 1 || echo 0)" \
 	--host-a "$A" --bundle "$bundle" --kit "$kit" --kit-passphrase "$kit_pass" \
+	${E2E_FULL_TEMPLATES:+--full-templates} \
 	--online-limit "$ONLINE_LIMIT" --state "$work/run.json"
 rc=$?
 set -e

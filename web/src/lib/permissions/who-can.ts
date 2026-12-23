@@ -10,7 +10,14 @@
 import { Role, RolePermissions, type RoleString } from './constants'
 
 /** Most to least privileged, the order the roles are named in. */
-const ORDER: RoleString[] = [Role.Owner, Role.Admin, Role.Member, Role.Viewer]
+const ORDER: RoleString[] = [
+  Role.Owner,
+  Role.Admin,
+  Role.Member,
+  Role.FixLead,
+  Role.Fixer,
+  Role.Viewer,
+]
 
 /** Built-in roles that hold `permission`, owner first. */
 export function rolesGranting(permission: string): RoleString[] {
@@ -34,7 +41,7 @@ export function rolesGrantingAll(permissions: string[], anyOf = false): RoleStri
 /**
  * The i18n key of the sentence naming who holds a permission among the
  * built-in roles: `common.access.heldBy.<roles joined by "-">`, one key per
- * combination that occurs (owner; owner-admin; owner-admin-member; all), or
+ * combination that occurs (owner; owner-admin; owner-admin-member; with fix_lead, with fix_lead-fixer, with viewer; all), or
  * `none` when only a custom role can grant it.
  */
 export function heldByKey(roles: RoleString[]): string {

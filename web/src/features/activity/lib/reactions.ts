@@ -4,6 +4,7 @@
  */
 
 import type { ActivityReaction } from '../types'
+import { englishText, type Translate } from './translate'
 
 /** The quick reactions in a comment's action bar: triage acknowledgements. */
 export const QUICK_REACTIONS = ['👍', '👀', '✅', '🎉'] as const
@@ -69,24 +70,50 @@ function othersOf(r: ActivityReaction, viewer?: ReactionViewer) {
 }
 
 /** "You, Jamie and 3 others reacted with 👀". */
-export function reactionTooltip(r: ActivityReaction, viewer?: ReactionViewer): string {
+export function reactionTooltip(
+  r: ActivityReaction,
+  viewer?: ReactionViewer,
+  t: Translate = englishText
+): string {
   const names = othersOf(r, viewer).map((u) => u.name)
-  if (r.reactedByMe) names.unshift('You')
+  if (r.reactedByMe) names.unshift(t('activity.reaction.you', 'You'))
   const shown = names.slice(0, 3)
   const rest = Math.max(0, r.count - shown.length)
   let who: string
-  if (shown.length === 0) who = `${r.count} ${r.count === 1 ? 'person' : 'people'}`
+  if (shown.length === 0)
+    who = t('activity.reaction.people', '{count, plural, one {# person} other {# people}}', {
+      count: r.count,
+    })
   else if (rest === 0)
-    who = shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`
-  else who = `${shown.join(', ')} and ${rest} other${rest === 1 ? '' : 's'}`
-  return `${who} reacted with ${r.emoji}`
+    who =
+      shown.length === 1
+        ? shown[0]
+        : t('activity.reaction.and', '{names} and {last}', {
+            names: shown.slice(0, -1).join(', '),
+            last: shown.at(-1) ?? '',
+          })
+  else
+    who = t(
+      'activity.reaction.andOthers',
+      '{names} and {rest, plural, one {# other} other {# others}}',
+      { names: shown.join(', '), rest }
+    )
+  return t('activity.reaction.reactedWith', '{who} reacted with {emoji}', { who, emoji: r.emoji })
 }
 
 /** The pill's accessible name: "👀 3 reactions, including you, toggle". */
-export function reactionAriaLabel(r: ActivityReaction): string {
-  return `${r.emoji} ${r.count} reaction${r.count === 1 ? '' : 's'}${
-    r.reactedByMe ? ', including you' : ''
-  }, toggle`
+export function reactionAriaLabel(r: ActivityReaction, t: Translate = englishText): string {
+  return r.reactedByMe
+    ? t(
+        'activity.reaction.ariaMine',
+        '{emoji} {count, plural, one {# reaction} other {# reactions}}, including you, toggle',
+        { emoji: r.emoji, count: r.count }
+      )
+    : t(
+        'activity.reaction.aria',
+        '{emoji} {count, plural, one {# reaction} other {# reactions}}, toggle',
+        { emoji: r.emoji, count: r.count }
+      )
 }
 
 // ---------------------------------------------------------------------------
