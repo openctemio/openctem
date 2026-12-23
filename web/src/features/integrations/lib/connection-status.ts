@@ -86,6 +86,9 @@ export function disconnectedAt(
 /** The status code of a connected tracker whose account lacks a right in the default project. */
 export const MISSING_RIGHTS_CODE = 'INTEGRATION_MISSING_RIGHTS'
 
+/** The login is good, but the tracker did not say which rights the account has. */
+export const RIGHTS_NOT_CHECKED_CODE = 'INTEGRATION_RIGHTS_NOT_CHECKED'
+
 /** The rights the server names (comma separated in status_message), as words. */
 const RIGHT_KEYS = ['see_project', 'create_issues', 'add_comments', 'move_issues']
 
@@ -155,6 +158,8 @@ export function connectionNote(
       tone: 'muted',
     }
   }
+  if (i.status === 'connected' && i.status_code === RIGHTS_NOT_CHECKED_CODE)
+    return { text: t('ticketingIntegration.warning.rightsNotChecked'), tone: 'warning' }
   const warn = missingRightsNote(i, t)
   if (warn) return { text: warn, tone: 'warning' }
   if (i.status !== 'error' && !i.sync_error) return null

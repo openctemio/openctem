@@ -269,8 +269,8 @@ func (r *IntegrationClientResolver) TestTicketingConnection(ctx context.Context,
 		return appjira.ConnectionTestResult{}, err
 	}
 	// Logged in. With a default project, check the rights the tickets need
-	// there. A missing right is a warning, never a failure; a check that
-	// cannot be made leaves no verdict either way.
+	// there. A missing right is a warning, never a failure; so is a check
+	// that could not be made.
 	project := appjira.ParseMappingConfig(intg.Config()).DefaultProjectKey
 	if project == "" {
 		return appjira.ConnectionTestResult{}, nil
@@ -280,7 +280,7 @@ func (r *IntegrationClientResolver) TestTicketingConnection(ctx context.Context,
 		r.logger.Warn("jira project rights could not be checked",
 			"integration_id", intg.ID().String(), "tenant_id", intg.TenantID().String(),
 			"error", logger.SanitizeValue(cerr.Error()))
-		return appjira.ConnectionTestResult{}, nil
+		return appjira.ConnectionTestResult{RightsNotChecked: true}, nil
 	}
 	return appjira.ConnectionTestResult{MissingRights: missing}, nil
 }

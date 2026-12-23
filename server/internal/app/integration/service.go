@@ -629,7 +629,7 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	if err := requireCredentialsForHostChange(intg, input.BaseURL, input.Credentials); err != nil {
 		return nil, err
 	}
-	configBefore := intg.Config()
+	configBefore, addressBefore := intg.Config(), intg.BaseURL()
 
 	// Apply updates to integration
 	if input.Name != nil {
@@ -716,6 +716,13 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		}
 	}
 
+	// What the last test proved is about the old login. This is saved before
+	// the new test, so a test that never ends leaves no old proof.
+	if intg.Category() == integrationdom.CategoryTicketing &&
+		(input.Credentials != nil || intg.BaseURL() != addressBefore || accountOf(intg.Config()) != accountOf(configBefore)) {
+		intg.EndProof()
+	}
+
 	// Chosen issue types are checked against the tracker as they will be
 	// saved (new site and credentials included).
 	if err := s.checkIssueTypes(ctx, intg, configBefore); err != nil {
@@ -754,6 +761,13 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	}
 
 	return integrationdom.NewIntegrationWithSCM(intg, scmExt), nil
+}
+
+// accountOf is the account a connection stored outside its credentials logs
+// in with ("" when the credentials name it).
+func accountOf(config map[string]any) string {
+	email, _ := config["email"].(string)
+	return strings.TrimSpace(email)
 }
 
 // DeleteIntegration deletes an integration.
@@ -1936,6 +1950,8 @@ func (s *IntegrationService) testTicketingIntegration(ctx context.Context, intg 
 		s.recordFailure(intg, err)
 	case len(res.MissingRights) > 0:
 		intg.SetConnectedWithWarning(integrationdom.StatusCodeMissingRights, strings.Join(res.MissingRights, ","))
+	case res.RightsNotChecked:
+		intg.SetConnectedWithWarning(integrationdom.StatusCodeRightsNotChecked, "")
 	default:
 		intg.SetConnected()
 	}

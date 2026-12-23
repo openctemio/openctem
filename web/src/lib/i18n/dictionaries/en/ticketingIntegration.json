@@ -171,5 +171,6 @@
   "ticketingIntegration.token.saving": "Saving and testing…",
   "ticketingIntegration.token.title": "API token for {name}",
   "ticketingIntegration.unsupportedNote": "This provider has no client yet, so this connection does nothing.",
-  "ticketingIntegration.warning.missingRights": "Connected, but the account cannot {rights} in the default project."
+  "ticketingIntegration.warning.missingRights": "Connected, but the account cannot {rights} in the default project.",
+  "ticketingIntegration.warning.rightsNotChecked": "The rights in the default project were not checked. Test again."
 }

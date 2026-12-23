@@ -47,11 +47,14 @@ What the test proves:
   right does not turn the connection off: it stays **Connected** with a
   warning that names the missing right. Without a default project there is
   nothing to check and no warning; pick the project under **Configure** before
-  tickets are created.
+  tickets are created. When Jira does not answer about the rights, the
+  connection says that they were not checked.
 - **When it runs.** On Connect, on **Test connection**, and after saving a new
   address, token or settings of a ticketing connection (a connection that is
-  turned off is not tested). A connection saved before this check shows its
-  true state at its next test. There is no scheduled re-test: a token that
+  turned off is not tested). A new address, account or token first ends what the
+  last test proved: until the new test ends, the connection counts as not
+  tested. A connection saved before this check shows its true state at its next
+  test, so test each one once after the upgrade. There is no scheduled re-test: a token that
   expires later shows as an error at the next test or the next ticket action.
 
 ## 3. Configure mapping & sync

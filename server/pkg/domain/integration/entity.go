@@ -454,6 +454,19 @@ func (i *Integration) SetConnected() {
 	i.updatedAt = now
 }
 
+// EndProof forgets the last connection test: the address, the account or the
+// token changed, so what it proved is about another login. The connection is
+// not tested until its next test; a disabled one stays disabled.
+func (i *Integration) EndProof() {
+	i.lastSyncAt = nil
+	i.updatedAt = time.Now()
+	if i.status == StatusDisabled {
+		return
+	}
+	i.status = StatusPending
+	i.statusMessage, i.statusCode, i.syncError = "", "", ""
+}
+
 // SetConnectedWithWarning records a successful connection that carries a
 // warning (a code and its details): the status is connected, as after
 // SetConnected, and the next clean test clears the warning.
@@ -590,3 +603,8 @@ func (i *Integration) UpdateLastSync() {
 // connected; the message lists the missing rights as comma-separated tokens
 // (see_project, create_issues, add_comments, move_issues).
 const StatusCodeMissingRights = "INTEGRATION_MISSING_RIGHTS"
+
+// StatusCodeRightsNotChecked is the status code of a connected tracker that
+// accepted the login but did not say which rights the account has in the
+// default project.
+const StatusCodeRightsNotChecked = "INTEGRATION_RIGHTS_NOT_CHECKED"

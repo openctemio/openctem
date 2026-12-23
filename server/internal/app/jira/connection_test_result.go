@@ -15,4 +15,7 @@ const (
 // missing, or when no default project is set.
 type ConnectionTestResult struct {
 	MissingRights []string
+	// RightsNotChecked: the login is good, but Jira did not say which rights
+	// the account has.
+	RightsNotChecked bool
 }

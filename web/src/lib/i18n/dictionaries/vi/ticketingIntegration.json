@@ -171,5 +171,6 @@
   "ticketingIntegration.token.saving": "Đang lưu và kiểm tra…",
   "ticketingIntegration.token.title": "API token cho {name}",
   "ticketingIntegration.unsupportedNote": "Nhà cung cấp này chưa được hỗ trợ, nên kết nối này không làm gì.",
-  "ticketingIntegration.warning.missingRights": "Đã kết nối, nhưng tài khoản không có quyền {rights} trong dự án mặc định."
+  "ticketingIntegration.warning.missingRights": "Đã kết nối, nhưng tài khoản không có quyền {rights} trong dự án mặc định.",
+  "ticketingIntegration.warning.rightsNotChecked": "Chưa kiểm tra được quyền trong dự án mặc định. Hãy kiểm tra lại."
 }
