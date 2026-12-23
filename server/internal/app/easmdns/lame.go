@@ -144,10 +144,10 @@ func referral(ctx context.Context, q Querier, aq AuthQuerier, name string, paren
 					out = append(out, r.Value)
 				}
 			}
+			sort.Strings(out)
 			if len(out) > maxChildServers {
 				out = out[:maxChildServers]
 			}
-			sort.Strings(out)
 			return out
 		}
 	}
@@ -176,10 +176,16 @@ func addressesOf(ctx context.Context, q Querier, host string) (ips []string, nx 
 // authoritatively for name. checked is false when no address could be asked
 // (none resolved, or the SSRF policy refused every one): then nothing is
 // concluded about the server, so a private name server is never called lame.
+// Neither is one with an address whose answer is not known.
 func answersFor(ctx context.Context, aq AuthQuerier, ips []string, name string) (answered, checked bool) {
+	unknown := false
 	for _, ip := range ips {
 		a, err := aq.QueryServer(ctx, ip, name, dnsprobe.TypeSOA)
 		if errors.Is(err, dnsprobe.ErrServerNotAllowed) {
+			continue
+		}
+		if errors.Is(err, errNotCollected) {
+			unknown = true
 			continue
 		}
 		checked = true
@@ -187,5 +193,5 @@ func answersFor(ctx context.Context, aq AuthQuerier, ips []string, name string) 
 			return true, true
 		}
 	}
-	return false, checked
+	return false, checked && !unknown
 }

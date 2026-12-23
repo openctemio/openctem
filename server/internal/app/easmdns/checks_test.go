@@ -63,8 +63,9 @@ func TestFingerprints_Load(t *testing.T) {
 	}
 }
 
-func TestCheckDangling(t *testing.T) {
-	q := fakeDNS(t, map[string]dnstest.Entry{
+// danglingZone holds the names of TestCheckDangling.
+func danglingZone() map[string]dnstest.Entry {
+	return map[string]dnstest.Entry{
 		// CNAME to a takeoverable provider whose name is gone.
 		"shop.acme.example.com": {CNAME: "acme-shop.azurewebsites.net"},
 		// CNAME to a registrable domain nobody owns any more.
@@ -83,7 +84,11 @@ func TestCheckDangling(t *testing.T) {
 		"ops.acme.example.com": {NS: []string{"ns1.example.com"}},
 		// Resolver failure.
 		"flaky.acme.example.com": {RCode: dnsmessage.RCodeServerFailure},
-	})
+	}
+}
+
+func TestCheckDangling(t *testing.T) {
+	q := fakeDNS(t, danglingZone())
 	ctx := context.Background()
 	cases := []struct {
 		name    string
@@ -139,8 +144,8 @@ func issues(p EmailPosture) map[string]exposuredom.Severity {
 	return m
 }
 
-// Golden fixtures: correct domains are not flagged; each gap is.
-func TestCheckEmail(t *testing.T) {
+// emailZone holds the domains of TestCheckEmail.
+func emailZone() map[string]dnstest.Entry {
 	spfInc := func(n int) [][]string {
 		var parts []string
 		for i := 0; i < n; i++ {
@@ -184,7 +189,12 @@ func TestCheckEmail(t *testing.T) {
 	for i := 0; i < 11; i++ {
 		zone["_s"+string(rune('a'+i))+".mail.example.net"] = dnstest.Entry{TXT: [][]string{{"v=spf1 ip4:192.0.2.0/24 -all"}}}
 	}
-	q := fakeDNS(t, zone)
+	return zone
+}
+
+// Golden fixtures: correct domains are not flagged; each gap is.
+func TestCheckEmail(t *testing.T) {
+	q := fakeDNS(t, emailZone())
 	ctx := context.Background()
 
 	for _, d := range []string{"good.com", "parked.com"} {

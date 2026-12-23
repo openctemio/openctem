@@ -169,9 +169,9 @@ func (r recursiveOnly) Query(ctx context.Context, name string, t dnsprobe.Type) 
 
 // A lame delegation becomes a dangling_ns exposure naming the lame servers.
 func TestCheckDanglingTarget_LameEvent(t *testing.T) {
-	svc := &Service{dns: world(map[string]authReply{}, map[string]authReply{})}
+	svc := &Service{}
 	tenant, asset := shared.NewID(), shared.NewID()
-	outcome, found, clear, err := svc.checkDanglingTarget(context.Background(), tenant, Target{AssetID: asset, Name: "dev.example.com"})
+	outcome, found, clear, err := svc.checkDanglingTarget(context.Background(), world(map[string]authReply{}, map[string]authReply{}), tenant, Target{AssetID: asset, Name: "dev.example.com"})
 	// A delegation finding clears the name's dangling_cname and any confirmed
 	// subdomain_takeover (a CNAME and a delegation cannot share a name).
 	if err != nil || outcome != OutcomeDanglingNS || len(found) != 1 || len(clear) != 2 {

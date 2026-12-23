@@ -2,6 +2,7 @@ package easmdns
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
@@ -184,8 +185,13 @@ func danglingNS(ctx context.Context, q Querier, name string) (Dangling, error) {
 	}
 	sort.Strings(servers)
 	var missing []string
+	unknown := false
 	for _, s := range servers {
 		a, err := q.Query(ctx, s, dnsprobe.TypeA)
+		if errors.Is(err, errNotCollected) { // more servers than a collection looks at
+			unknown = true
+			continue
+		}
 		if err != nil {
 			return Dangling{Outcome: OutcomeUnknown}, err
 		}
@@ -193,7 +199,10 @@ func danglingNS(ctx context.Context, q Querier, name string) (Dangling, error) {
 			missing = append(missing, s)
 		}
 	}
-	if len(missing) == 0 {
+	switch {
+	case len(missing) == 0 && unknown:
+		return Dangling{Outcome: OutcomeUnknown, Reason: "not every name server was looked at"}, nil
+	case len(missing) == 0:
 		return Dangling{Outcome: OutcomeOK}, nil
 	}
 	d := Dangling{Outcome: OutcomeDanglingNS, Missing: missing, Total: len(servers),
