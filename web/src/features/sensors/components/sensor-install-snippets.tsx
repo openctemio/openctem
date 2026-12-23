@@ -155,10 +155,19 @@ export function Snippet({ text, label, file }: { text: string; label: string; fi
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   return (
-    <div className="min-w-0 rounded-lg border bg-muted/50">
-      {/* The actions sit on their own bar, so the text below has the box's
-          whole width and wraps inside it instead of running past its edge. */}
-      <div className="flex justify-end gap-1.5 border-b p-2">
+    <div className="flex min-w-0 flex-col rounded-lg border bg-muted/50 sm:flex-row sm:items-start">
+      {/* Focusable, so a keyboard can scroll a long snippet. */}
+      <CodeBlock
+        tabIndex={0}
+        className="max-h-96 rounded-lg p-4 leading-relaxed sm:flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        data-format={label}
+        role="region"
+        aria-label={label}
+      >
+        {text}
+      </CodeBlock>
+      {/* Beside the text, below it on a phone. */}
+      <div className="flex shrink-0 gap-1.5 p-2 pt-0 sm:pt-2">
         {file && (
           <Button
             type="button"
@@ -185,16 +194,6 @@ export function Snippet({ text, label, file }: { text: string; label: string; fi
           {copied ? t('sensors.snippets.copied') : t('sensors.snippets.copy')}
         </Button>
       </div>
-      {/* Focusable, so a keyboard can scroll a long snippet. */}
-      <CodeBlock
-        tabIndex={0}
-        className="max-h-96 rounded-b-lg p-4 leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        data-format={label}
-        role="region"
-        aria-label={label}
-      >
-        {text}
-      </CodeBlock>
     </div>
   )
 }

@@ -149,9 +149,12 @@ describe('EnterCodePanel', () => {
     // the one the host shows out of three.
     expect(await screen.findAllByRole('radio')).toHaveLength(3)
     expect(screen.queryByTestId('pairing-fingerprint')).not.toBeInTheDocument()
-    expect(screen.getByTestId('pairing-scope-note')).toHaveTextContent(/organization's scope/i)
+    // What helps to recognise the machine is in sight, the rest one click away.
     expect(screen.getByText('dmz-01')).toBeInTheDocument()
     expect(screen.getByText('203.0.113.7 (public internet)')).toBeInTheDocument()
+    expect(screen.queryByText('SHA256:abc')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByTestId('pairing-scope-note')).toHaveTextContent(/organization's scope/i)
     expect(screen.getByText('198.51.100.20')).toBeInTheDocument()
     expect(screen.getByText('3 min ago')).toBeInTheDocument()
     expect(screen.getByText('SHA256:abc')).toBeInTheDocument()
@@ -313,7 +316,11 @@ describe('EnterCodePanel', () => {
     expect(await screen.findByTestId('pairing-organization')).toHaveTextContent(
       'The sensor joins Acme'
     )
-    expect(screen.getByTestId('pairing-phishing-warning')).toBeInTheDocument()
+    // Without a click, and after the question.
+    const warning = screen.getByTestId('pairing-phishing-warning')
+    expect(warning).toHaveTextContent(/never approve a link or code someone sent you/i)
+    const question = screen.getByTestId('pairing-fingerprint-picker')
+    expect(question.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('refuses to approve once the page shows another organization than the review', async () => {

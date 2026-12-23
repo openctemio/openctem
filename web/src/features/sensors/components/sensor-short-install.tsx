@@ -12,10 +12,8 @@
  */
 
 import { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { OptionCards } from '@/components/ui/option-cards'
 import { useTranslation } from '@/context/i18n-provider'
 import type { SensorPairingView } from '@/lib/api/sensor-pairing-hooks'
@@ -23,6 +21,7 @@ import type { Sensor } from '@/lib/api/sensor-types'
 import { cn } from '@/lib/utils'
 
 import { ONBOARDING_PLATFORMS, type OnboardingPlatform } from '../lib/onboarding'
+import { Fold } from './sensor-fold'
 import { InstallResult } from './sensor-install-result'
 import { Snippet, type SensorTemplates } from './sensor-install-snippets'
 import { EnterCodePanel } from './sensor-pairing-steps'
@@ -128,17 +127,5 @@ export function SensorShortInstall({
         />
       </section>
     </div>
-  )
-}
-
-function Fold({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Collapsible className="rounded-lg border">
-      <CollapsibleTrigger className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm font-medium">
-        {title}
-        <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="space-y-3 border-t p-3 text-sm">{children}</CollapsibleContent>
-    </Collapsible>
   )
 }

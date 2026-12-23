@@ -35,12 +35,10 @@ export function InstallResult({
   const online = !!sensor?.last_seen_at
   return (
     <>
-      <SensorReadinessChecklist sensorId={sensorId} />
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+      <SensorReadinessChecklist sensorId={sensorId} justApproved />
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <span aria-live="polite">
-          {online
-            ? t('sensors.onboard.online', undefined, { name: sensor?.name ?? '' })
-            : t('sensors.onboard.approvedWaiting')}
+          {online && t('sensors.onboard.online', undefined, { name: sensor?.name ?? '' })}
         </span>
         <div className="flex gap-2">
           {online && sensor && onOpenSensor && (

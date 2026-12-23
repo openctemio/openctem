@@ -24,7 +24,7 @@
  */
 
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Building2, Check, ChevronDown, Loader2, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Loader2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { TOTP_CODE_LENGTH, VerificationCodeInput } from '@/components/security'
@@ -82,6 +82,7 @@ import {
   stepUpMethodOf,
   validIntegrationName,
 } from '../lib/pairing'
+import { Fold } from './sensor-fold'
 import { HintedCheckbox, parseRangeList } from './sensor-install-purpose'
 import { ToggleChip } from './toggle-chip'
 
@@ -258,11 +259,10 @@ function useApprovalOrganization(view: SensorPairingView) {
   return { id, name, mismatch }
 }
 
-function OrganizationBanner({ view }: { view: SensorPairingView }) {
+function OrganizationMismatch({ view }: { view: SensorPairingView }) {
   const { t } = useTranslation()
   const org = useApprovalOrganization(view)
-  if (!org.id) return null
-  if (org.mismatch) {
+  if (org.id && org.mismatch) {
     return (
       <Alert variant="destructive" data-testid="pairing-org-mismatch">
         <AlertTriangle className="h-4 w-4" />
@@ -271,14 +271,24 @@ function OrganizationBanner({ view }: { view: SensorPairingView }) {
       </Alert>
     )
   }
+  return null
+}
+
+/** Under the question, always in sight: whom it joins, and whose sensor to approve. */
+function ReviewNotes({ view }: { view: SensorPairingView }) {
+  const { t } = useTranslation()
+  const org = useApprovalOrganization(view)
   return (
-    <Alert role="note" data-testid="pairing-organization">
-      <Building2 className="h-4 w-4" />
-      <AlertTitle>
-        {t('sensors.pair.org.title', undefined, { name: org.name || org.id })}
-      </AlertTitle>
-      <AlertDescription>{t('sensors.pair.org.body')}</AlertDescription>
-    </Alert>
+    <div className="space-y-1 text-sm">
+      {org.id && !org.mismatch && (
+        <p data-testid="pairing-organization">
+          {t('sensors.pair.org.title', undefined, { name: org.name || org.id })}
+        </p>
+      )}
+      {view.mode === 'forward' && (
+        <p data-testid="pairing-phishing-warning">{t('sensors.pair.phish.line')}</p>
+      )}
+    </div>
   )
 }
 
@@ -427,8 +437,7 @@ export function PairingReview({
 
   return (
     <div className="space-y-4">
-      <OrganizationBanner view={view} />
-      {view.mode === 'forward' && <PhishingWarning />}
+      <OrganizationMismatch view={view} />
       {view.min_sensor_version && (
         <Alert variant="destructive" data-testid="pairing-old-version">
           <AlertTriangle className="h-4 w-4" />
@@ -455,6 +464,7 @@ export function PairingReview({
       {ready && choices.length > 0 && (
         <FingerprintPicker choices={choices} value={pick} onChange={setPick} />
       )}
+      <ReviewNotes view={view} />
 
       {!view.sas && (
         <div className="flex items-center justify-between gap-2 rounded-lg border p-4 text-sm">
@@ -471,45 +481,55 @@ export function PairingReview({
         items={[
           { key: 'hostname', label: t('sensors.pair.fact.hostname'), value: facts.hostname },
           {
-            key: 'system',
-            label: t('sensors.pair.fact.system'),
-            value: [facts.os, facts.arch].filter(Boolean).join(' / '),
-          },
-          { key: 'product', label: t('sensors.pair.fact.product'), value: facts.product },
-          { key: 'version', label: t('sensors.pair.fact.version'), value: facts.sensor_version },
-          { key: 'sdk', label: t('sensors.pair.fact.sdkVersion'), value: facts.sdk_version },
-          {
             key: 'from',
             label: t('sensors.pair.fact.requestedFrom'),
             value: sourceLabel(view, t),
           },
-          {
-            key: 'approver',
-            label: t('sensors.pair.fact.yourAddress'),
-            value: view.approver_ip,
-          },
-          {
-            key: 'requested',
-            label: t('sensors.pair.fact.requested'),
-            value: view.created_at ? formatRequestAge(view.created_at, now, t) : undefined,
-          },
-          {
-            key: 'key',
-            label: t('sensors.pair.fact.keyFingerprint'),
-            value: view.key_fingerprint,
-            token: true,
-          },
-          {
-            key: 'expires',
-            label: t('sensors.pair.fact.expiresIn'),
-            value: left > 0 ? formatCountdown(left) : t('sensors.pair.fact.expired'),
-          },
         ].filter((i) => !!i.value)}
       />
-      <p className="text-xs text-muted-foreground">{t('sensors.pair.factsNote')}</p>
-      <p className="text-sm text-muted-foreground" data-testid="pairing-scope-note">
-        {t('sensors.pair.scopeNote')}
-      </p>
+      <Fold title={t('sensors.pair.details')}>
+        <KeyValueList
+          items={[
+            {
+              key: 'system',
+              label: t('sensors.pair.fact.system'),
+              value: [facts.os, facts.arch].filter(Boolean).join(' / '),
+            },
+            { key: 'product', label: t('sensors.pair.fact.product'), value: facts.product },
+            {
+              key: 'version',
+              label: t('sensors.pair.fact.version'),
+              value: facts.sensor_version,
+            },
+            { key: 'sdk', label: t('sensors.pair.fact.sdkVersion'), value: facts.sdk_version },
+            {
+              key: 'approver',
+              label: t('sensors.pair.fact.yourAddress'),
+              value: view.approver_ip,
+            },
+            {
+              key: 'requested',
+              label: t('sensors.pair.fact.requested'),
+              value: view.created_at ? formatRequestAge(view.created_at, now, t) : undefined,
+            },
+            {
+              key: 'key',
+              label: t('sensors.pair.fact.keyFingerprint'),
+              value: view.key_fingerprint,
+              token: true,
+            },
+            {
+              key: 'expires',
+              label: t('sensors.pair.fact.expiresIn'),
+              value: left > 0 ? formatCountdown(left) : t('sensors.pair.fact.expired'),
+            },
+          ].filter((i) => !!i.value)}
+        />
+        <p className="text-xs text-muted-foreground">{t('sensors.pair.factsNote')}</p>
+        <p className="text-xs text-muted-foreground" data-testid="pairing-scope-note">
+          {t('sensors.pair.scopeNote')}
+        </p>
+      </Fold>
 
       {ready ? (
         <ApprovalForm

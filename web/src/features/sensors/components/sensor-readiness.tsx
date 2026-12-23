@@ -3,7 +3,7 @@
 /**
  * "What still stops this sensor from scanning": one checklist (research/466
  * D10), shown on the sensor sheet, at the end of Add sensor and in New scan.
- * The items come from GET /sensors/{id}/readiness in the order to fix them;
+ * The items come from GET /sensors/{id}/readiness;
  * each blocked item offers the one action that clears it, or says who may
  * take it. Every action goes through the gate it belongs to (the grant, the
  * scope service, the Zones page, the host): the checklist only points.
@@ -79,6 +79,8 @@ export interface SensorReadinessChecklistProps {
   sensorName?: string
   /** Hide the items that are fine or do not apply (New scan). */
   blockersOnly?: boolean
+  /** The install is running (Add sensor): no hint to run it. */
+  justApproved?: boolean
   className?: string
 }
 
@@ -86,6 +88,7 @@ export function SensorReadinessChecklist({
   sensorId,
   sensorName,
   blockersOnly,
+  justApproved,
   className,
 }: SensorReadinessChecklistProps) {
   const { t } = useTranslation()
@@ -99,8 +102,13 @@ export function SensorReadinessChecklist({
       </p>
     )
   }
-  const items = data.items.filter(
-    (it) => it.state !== 'not_applicable' && (!blockersOnly || it.state !== 'ok')
+  // Before its first report nobody knows what the host needs: one line, and
+  // only what this person can do now.
+  const connecting = data.items.some((it) => it.key === 'online' && it.state === 'waiting')
+  const items = data.items.filter((it) =>
+    connecting
+      ? it.state === 'blocked' && !!it.fix?.allowed
+      : it.state !== 'not_applicable' && (!blockersOnly || it.state !== 'ok')
   )
   const title = sensorName
     ? t('sensors.readiness.titleFor', undefined, { name: sensorName })
@@ -114,15 +122,25 @@ export function SensorReadinessChecklist({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="text-sm font-semibold">{title}</h4>
-        <span
-          className={cn('text-xs', data.ready ? 'text-success' : 'text-muted-foreground')}
-          aria-live="polite"
-        >
-          {data.ready ? t('sensors.readiness.ready') : t('sensors.readiness.notReady')}
+        <span className="text-xs text-success" aria-live="polite">
+          {data.ready && t('sensors.readiness.ready')}
         </span>
       </div>
+      {connecting && (
+        <div className="space-y-1 text-sm" role="status" data-testid="readiness-connecting">
+          <p className="flex items-center gap-2">
+            <Clock className="h-4 w-4 shrink-0 text-info" aria-hidden />
+            {t('sensors.readiness.connecting')}
+          </p>
+          {!justApproved && (
+            <p className="ps-6 text-xs text-muted-foreground">
+              {t('sensors.readiness.fix.show_install')}
+            </p>
+          )}
+        </div>
+      )}
       {items.length > 0 && (
-        <ol className="divide-y rounded-lg border">
+        <ul className="divide-y rounded-lg border">
           {items.map((it) => (
             <ReadinessRow
               key={it.key}
@@ -131,7 +149,7 @@ export function SensorReadinessChecklist({
               onChanged={() => void mutate()}
             />
           ))}
-        </ol>
+        </ul>
       )}
     </section>
   )
