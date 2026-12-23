@@ -484,6 +484,9 @@ func TestSCIMGroups_LeavingGroupAuditNamesGroup_RealDB(t *testing.T) {
 			}
 			out = append(out, r)
 		}
+		if serr := rs.Err(); serr != nil {
+			t.Fatal(serr)
+		}
 		return out
 	}
 
