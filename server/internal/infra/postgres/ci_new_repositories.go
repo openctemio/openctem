@@ -299,8 +299,13 @@ func acceptedFull(ctx context.Context, tx *sql.Tx, tenantID, configID string, sg
 	if sg.ProjectID == "" {
 		return out, nil
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_pipelines
-		WHERE trust_config_id = $2 AND tenant_id = $1 AND external_repo_id = $3)`, tenantID, configID, sg.ProjectID).Scan(&out.RanBefore); err != nil {
+	// The provider and the issuer are the configuration's: with them the
+	// lookup is one probe of uq_ci_pipelines_identity, on every token request
+	// of a project past the bounds.
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_trust_configs c
+		JOIN ci_pipelines p ON p.tenant_id = c.tenant_id AND p.provider = c.provider AND p.issuer = c.issuer
+		WHERE c.tenant_id = $1 AND c.id = $2 AND p.trust_config_id = c.id AND p.external_repo_id = $3)`,
+		tenantID, configID, sg.ProjectID).Scan(&out.RanBefore); err != nil {
 		return cirun.Acceptance{}, fmt.Errorf("check pipelines of ci repository: %w", err)
 	}
 	return out, nil
