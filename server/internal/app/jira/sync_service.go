@@ -933,8 +933,9 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		}
 	}
 
-	// Priority of the new ticket: the priority class on the default table, else the tenant mapping (defaults
-	// reproduce the original critical→Highest … low→Low table).
+	// Priority of the new ticket: the finding's priority class on the default
+	// table, else the tenant's severity table (its defaults are the original
+	// critical→Highest … low→Low).
 	priority := mapping.PriorityForFinding(string(finding.Severity()), findingClass(finding))
 
 	// A previous attempt may have created the issue and lost the response

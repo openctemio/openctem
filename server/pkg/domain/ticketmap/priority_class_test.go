@@ -45,6 +45,8 @@ func TestSuggest_PriorityFieldReadsThePriorityClass(t *testing.T) {
 			map[string]string{"P0": "Highest", "P1": "Highest", "P2": "Highest", "P3": "Lowest"}},
 		{"vietnamese", []string{"Rất cao", "Cao", "Trung bình", "Thấp"},
 			map[string]string{"P0": "Rất cao", "P1": "Cao", "P2": "Trung bình", "P3": "Thấp"}},
+		{"old jira list: Blocker is P0, Major serves P1 and P2, Minor is P3", []string{"Blocker", "Critical", "Major", "Minor", "Trivial"},
+			map[string]string{"P0": "Blocker", "P1": "Major", "P2": "Major", "P3": "Minor"}},
 		{"options named P0 to P3 match themselves", []string{"P0", "P1", "P2", "P3"},
 			map[string]string{"P0": "P0", "P1": "P1", "P2": "P2", "P3": "P3"}},
 		{"a class name wins over the word lists", []string{"P1 Medium", "P2 High", "P0", "P3"},
@@ -177,5 +179,36 @@ func TestValidate_NotesWhenSeveralClassesShareOneOption(t *testing.T) {
 		if i.Code == "priority_classes_share_option" {
 			t.Errorf("no sharing, no note: %+v", i)
 		}
+	}
+}
+
+// The choice does not depend on the order Jira lists the options in: inside a
+// class the word that comes first in the list wins.
+func TestSuggest_PriorityMapIsIndependentOfOptionOrder(t *testing.T) {
+	for _, options := range [][]string{
+		{"Highest", "High", "Medium", "Low", "Lowest"},
+		{"Lowest", "Low", "Medium", "High", "Highest"},
+		{"Critical", "Highest", "High", "Medium", "Low", "Lowest"},
+		{"Lowest", "Low", "Medium", "High", "Highest", "Critical"},
+		{"Thấp", "Rất thấp", "Trung bình", "Cao", "Rất cao"},
+		{"Rất thấp", "Thấp", "Trung bình", "Cao", "Rất cao"},
+	} {
+		got := priorityRow(t, priorityMeta(options...)).Transform.Map
+		if strings.Contains(options[0], "ấp") {
+			if got["P3"] != "Thấp" || got["P0"] != "Rất cao" {
+				t.Errorf("%v: %v", options, got)
+			}
+			continue
+		}
+		if got["P3"] != "Low" || got["P0"] != "Highest" {
+			t.Errorf("%v: P3 %q, P0 %q (want Low and Highest)", options, got["P3"], got["P0"])
+		}
+	}
+}
+
+func TestClassesSharingOption_NamesClassesWithoutWords(t *testing.T) {
+	got := classesSharingOption(map[string]string{"P0": "Highest", "P1": "Major", "P2": "Major", "P3": "Minor"})
+	if got != "P1, P2: Major" {
+		t.Errorf("got %q, want %q", got, "P1, P2: Major")
 	}
 }

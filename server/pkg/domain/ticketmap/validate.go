@@ -620,7 +620,7 @@ func classesSharingOption(m map[string]string) string {
 	var parts []string
 	for _, c := range []string{"P0", "P1", "P2", "P3"} {
 		if v := m[c]; v != "" && len(by[v]) > 1 && by[v][0] == c {
-			parts = append(parts, strings.Join(by[v], " and ")+": "+v)
+			parts = append(parts, strings.Join(by[v], ", ")+": "+v)
 		}
 	}
 	return strings.Join(parts, "; ")

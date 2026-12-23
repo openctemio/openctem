@@ -268,17 +268,18 @@ func buildValueMap(a Attribute, options []AllowedValue) (Transform, bool) {
 const attrPriorityClass = "finding.priority_class"
 
 // classWords are the words people use for the four priority classes, most
-// urgent first.
+// urgent class first. Inside a class the word that comes first wins, whatever
+// order the tracker lists its options in.
 //
 //nolint:gochecknoglobals // static table
 var classWords = []struct {
 	class string
 	words []string
 }{
-	{"P0", []string{"highest", "critical", "blocker", "urgent", "emergency", "very high", "khan cap", "rat cao", "cuc ky nghiem trong"}},
+	{"P0", []string{"highest", "blocker", "critical", "urgent", "emergency", "very high", "khan cap", "rat cao", "cuc ky nghiem trong"}},
 	{"P1", []string{"high", "major", "cao"}},
 	{"P2", []string{"medium", "moderate", "normal", "trung binh", "vua"}},
-	{"P3", []string{"lowest", "low", "minor", "trivial", "very low", "thap", "rat thap"}},
+	{"P3", []string{"low", "lowest", "minor", "trivial", "very low", "thap", "rat thap"}},
 }
 
 // classValueMap matches a project's options to the four priority classes. An
@@ -286,46 +287,49 @@ var classWords = []struct {
 // with no option of its own takes the option of the next more urgent class, or
 // of the next less urgent one when none is above it; the row carries no
 // Otherwise value, so a finding with no class is sent without the field and
-// the tracker applies its own default.
+// the tracker applies its own default. The result does not depend on the order
+// of the options.
 func classValueMap(options []AllowedValue) (Transform, bool) {
-	m := map[string]string{}
-	set := func(class, name string) {
-		if _, taken := m[class]; !taken {
-			m[class] = name
+	type pick struct {
+		name string
+		rank int // 0 = named for its class, else 1 + the word's place in its list
+		long int // length of the option's name, the shorter one wins a tie
+	}
+	best := map[string]pick{}
+	offer := func(class string, p pick) {
+		cur, ok := best[class]
+		if !ok || p.rank < cur.rank || (p.rank == cur.rank && (p.long < cur.long || (p.long == cur.long && p.name < cur.name))) {
+			best[class] = p
 		}
 	}
-	for _, o := range options { // an option named for its class
-		for _, w := range strings.Fields(normalizeWords(o.Name)) {
+	for _, o := range options {
+		name := normalizeWords(o.Name)
+		named := false
+		for _, w := range strings.Fields(name) { // an option named for its class
 			if len(w) == 2 && w[0] == 'p' && w[1] >= '0' && w[1] <= '3' {
-				set(strings.ToUpper(w), o.Name)
+				offer(strings.ToUpper(w), pick{o.Name, 0, len(name)})
+				named = true
 				break
 			}
 		}
-	}
-	named := map[string]bool{}
-	for _, o := range options {
-		for _, v := range m {
-			if v == o.Name {
-				named[o.Name] = true
-			}
-		}
-	}
-	for _, o := range options { // the rest by their words
-		if named[o.Name] {
+		if named {
 			continue
 		}
-		name := normalizeWords(o.Name)
-		best, bestLen := "", 0
+		class, rank, bestLen := "", 0, 0
 		for _, c := range classWords {
-			for _, w := range c.words {
-				if len(w) > bestLen && matchesPhrase(name, w) {
-					best, bestLen = c.class, len(w)
+			for i, w := range c.words {
+				if matchesPhrase(name, w) && (len(w) > bestLen || (len(w) == bestLen && c.class == class && 1+i < rank)) {
+					class, rank, bestLen = c.class, 1+i, len(w)
 				}
 			}
 		}
-		if best != "" {
-			set(best, o.Name)
+		if class != "" {
+			offer(class, pick{o.Name, rank, len(name)})
 		}
+	}
+	m := map[string]string{}
+	for c, p := range best {
+		m[c] = p.name
 	}
 	if len(m) == 0 {
 		return Transform{}, false
