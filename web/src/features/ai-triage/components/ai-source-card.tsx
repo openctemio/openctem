@@ -136,7 +136,9 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     v.provider = provider
     v.base_url = compat ? baseUrl.trim() : ''
     v.model = model.trim()
-    v.max_parallel = Number(parallel.trim())
+    if (parallel.trim() !== numberText(settings.max_parallel)) {
+      v.max_parallel = Number(parallel.trim())
+    }
     if (key.trim() !== '') v.api_key = key.trim()
     else if (removeKey) v.api_key = ''
     return v
