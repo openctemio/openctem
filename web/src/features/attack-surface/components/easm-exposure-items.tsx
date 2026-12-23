@@ -572,10 +572,7 @@ export function EASMExposureItems() {
   // How many the list leaves out: the same filters, out of scope only.
   const scopeView = filters.outOfScope ?? 'exclude'
   const leavesOut = scopeView === 'exclude' && !filters.assetId && !asksForHiddenAssets(filters)
-  const hiddenStats = useExposureItemStats(
-    { ...filters, outOfScope: 'only' },
-    leavesOut
-  )
+  const hiddenStats = useExposureItemStats({ ...filters, outOfScope: 'only' }, leavesOut)
   const outOfScopeHidden = leavesOut ? hiddenStats.data?.total : undefined
   const [exporting, setExporting] = useState(false)
   const [action, setAction] = useState<{
