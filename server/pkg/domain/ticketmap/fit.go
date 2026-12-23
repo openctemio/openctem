@@ -93,7 +93,7 @@ var hints = []hint{
 	{[]string{"cve"}, []targetShape{shapeLabels, shapeText}, "finding.cve_ids"},
 	{[]string{"cwe"}, []targetShape{shapeLabels, shapeText}, "finding.cwe_ids"},
 	{[]string{"severity", "muc do", "muc do nghiem trong"}, []targetShape{shapeOption, shapeText}, "finding.severity"},
-	{[]string{"priority", "uu tien", "muc uu tien", "do uu tien"}, []targetShape{shapeOption}, "finding.severity"},
+	{[]string{"priority", "uu tien", "muc uu tien", "do uu tien"}, []targetShape{shapeOption}, attrPriorityClass},
 	{[]string{"location", "location finding", "path", "url", "endpoint", "vi tri", "duong dan"}, []targetShape{shapeText}, "finding.location"},
 	{[]string{"source", "nguon", "tool", "scanner", "cong cu"}, []targetShape{shapeOption}, "finding.source"},
 	{[]string{"source", "nguon"}, []targetShape{shapeText}, "finding.source"},
@@ -217,6 +217,9 @@ func enumWords(a Attribute) map[string][]string {
 // to the row's default: the option of the nearest level, or an "Other"
 // option; Validate warns about them (value_map_default).
 func buildValueMap(a Attribute, options []AllowedValue) (Transform, bool) {
+	if a.Path == attrPriorityClass {
+		return classValueMap(options)
+	}
 	words := enumWords(a)
 	inEnum := map[string]bool{"_other": true}
 	for _, e := range a.Enum {
@@ -258,6 +261,99 @@ func buildValueMap(a Attribute, options []AllowedValue) (Transform, bool) {
 		}
 	}
 	return tr, true
+}
+
+// attrPriorityClass is the attribute Jira's Priority reads: how soon to act
+// (P0 to P3), not how bad the weakness is (severity).
+const attrPriorityClass = "finding.priority_class"
+
+// classWords are the words people use for the four priority classes, most
+// urgent first.
+//
+//nolint:gochecknoglobals // static table
+var classWords = []struct {
+	class string
+	words []string
+}{
+	{"P0", []string{"highest", "critical", "blocker", "urgent", "emergency", "very high", "khan cap", "rat cao", "cuc ky nghiem trong"}},
+	{"P1", []string{"high", "major", "cao"}},
+	{"P2", []string{"medium", "moderate", "normal", "trung binh", "vua"}},
+	{"P3", []string{"lowest", "low", "minor", "trivial", "very low", "thap", "rat thap"}},
+}
+
+// classValueMap matches a project's options to the four priority classes. An
+// option named P0 to P3 is that class and wins over the word lists. A class
+// with no option of its own takes the option of the next more urgent class, or
+// of the next less urgent one when none is above it; the row carries no
+// Otherwise value, so a finding with no class is sent without the field and
+// the tracker applies its own default.
+func classValueMap(options []AllowedValue) (Transform, bool) {
+	m := map[string]string{}
+	set := func(class, name string) {
+		if _, taken := m[class]; !taken {
+			m[class] = name
+		}
+	}
+	for _, o := range options { // an option named for its class
+		for _, w := range strings.Fields(normalizeWords(o.Name)) {
+			if len(w) == 2 && w[0] == 'p' && w[1] >= '0' && w[1] <= '3' {
+				set(strings.ToUpper(w), o.Name)
+				break
+			}
+		}
+	}
+	named := map[string]bool{}
+	for _, o := range options {
+		for _, v := range m {
+			if v == o.Name {
+				named[o.Name] = true
+			}
+		}
+	}
+	for _, o := range options { // the rest by their words
+		if named[o.Name] {
+			continue
+		}
+		name := normalizeWords(o.Name)
+		best, bestLen := "", 0
+		for _, c := range classWords {
+			for _, w := range c.words {
+				if len(w) > bestLen && matchesPhrase(name, w) {
+					best, bestLen = c.class, len(w)
+				}
+			}
+		}
+		if best != "" {
+			set(best, o.Name)
+		}
+	}
+	if len(m) == 0 {
+		return Transform{}, false
+	}
+	order := []string{"P0", "P1", "P2", "P3"}
+	for i, c := range order {
+		if _, ok := m[c]; ok {
+			continue
+		}
+		for j := i - 1; j >= 0; j-- {
+			if v, ok := m[order[j]]; ok {
+				m[c] = v
+				break
+			}
+		}
+	}
+	for i := len(order) - 1; i >= 0; i-- { // none above: the next less urgent
+		if _, ok := m[order[i]]; ok {
+			continue
+		}
+		for j := i + 1; j < len(order); j++ {
+			if v, ok := m[order[j]]; ok {
+				m[order[i]] = v
+				break
+			}
+		}
+	}
+	return Transform{Kind: TransformValueMap, Map: m}, true
 }
 
 // bestValue returns the enum value whose words match the option name best

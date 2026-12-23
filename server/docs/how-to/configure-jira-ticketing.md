@@ -47,7 +47,14 @@ Open **Configure** on the connected card:
   fields needs a ticket field mapping).
 - **Ticket defaults & mapping:** default priority and a **Severity → Jira
   priority** grid (defaults: critical→Highest, high→High, medium→Medium,
-  low→Low, info→Lowest).
+  low→Low, info→Lowest). While the grid is on its defaults, a new ticket
+  without a field mapping takes its Priority from the finding's priority
+  class instead (P0→Highest, P1→High, P2→Medium, P3→Low) and uses the grid
+  for a finding with no class; a grid you edited is used as it is. A field
+  mapping set up with Suggest or a preset also fills Priority from the
+  priority class; a finding with no class yet is sent without Priority, so
+  Jira applies the project's own default. Priority is written when the
+  ticket is created.
 - **Outbound status names:** for a custom Jira workflow in projects without a field
   mapping (defaults: new/confirmed→To Do, in_progress→In Progress,
   fix_applied/resolved→Done).

@@ -45,10 +45,14 @@ func DescriptionTemplate(kind ObjectKind) string {
 	return findingDescriptionTemplate
 }
 
-func severityPriorityMap() Transform {
+// classPriorityMap is the preset's Priority table: the priority class says how
+// soon to act, which is what Jira's Priority means. It has no Otherwise value:
+// a finding with no class yet is sent without the field and the tracker
+// applies its own default.
+func classPriorityMap() Transform {
 	return Transform{Kind: TransformValueMap, Map: map[string]string{
-		"critical": "Highest", "high": "High", "medium": "Medium", "low": "Low", "info": "Lowest",
-	}, Default: "Medium"}
+		"P0": "Highest", "P1": "High", "P2": "Medium", "P3": "Low",
+	}}
 }
 
 // Presets returns the preset library for an object kind. Status maps are
@@ -74,12 +78,12 @@ func Presets(kind ObjectKind) []Preset {
 		}
 	}
 	return []Preset{
-		{ID: "security_bug", ObjectKind: ObjectFinding, Description: "Security bug in a software project: severity as priority, CVEs as labels, SLA as due date.",
+		{ID: "security_bug", ObjectKind: ObjectFinding, Description: "Security bug in a software project: priority class as priority, CVEs as labels, SLA as due date.",
 			Spec: Spec{Minimization: MinSummary, CommentsOut: true, Fields: []Row{
 				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "[{{ finding.severity | upper }}] {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "description", Source: Source{Kind: SourceTemplate, Template: findingDescriptionTemplate},
 					Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncAlways},
-				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "finding.severity"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: severityPriorityMap()},
+				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: attrPriorityClass}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: classPriorityMap()},
 				{ID: "labels", Source: Source{Kind: SourceAttr, Attr: "finding.cve_ids"}, Target: Target{FieldID: "labels", Name: "Labels", Schema: schemaLabels}, Direction: DirOut, Sync: SyncAlways, Transform: Transform{Kind: TransformList}},
 				{ID: "duedate", Source: Source{Kind: SourceAttr, Attr: "finding.sla_deadline"}, Target: Target{FieldID: "duedate", Name: "Due date", Schema: schemaDue}, Direction: DirBoth, Sync: SyncAlways, Winner: WinnerOpenCTEM, Transform: Transform{Kind: TransformDate}},
 				{ID: "assignee", Source: Source{Kind: SourceAttr, Attr: "finding.assignee"}, Target: Target{FieldID: "assignee", Name: "Assignee", Schema: schemaAssignee}, Direction: DirBoth, Sync: SyncCreate, Winner: WinnerTracker, Transform: Transform{Kind: TransformUser}},
@@ -89,7 +93,7 @@ func Presets(kind ObjectKind) []Preset {
 				{ID: "summary", Source: Source{Kind: SourceTemplate, Template: "Security exposure: {{ finding.display_title | truncate:230 }}"}, Target: Target{FieldID: "summary", Name: summaryName, Schema: schemaString}, Direction: DirOut, Sync: SyncCreate},
 				{ID: "description", Source: Source{Kind: SourceTemplate, Template: "Severity: {{ finding.severity }} ({{ finding.priority_class | default:\"unprioritized\" }})\nKnown exploited: {{ finding.is_kev }}\nAsset: {{ finding.asset_name | default:\"-\" }}\nDetails: {{ finding.url }}"},
 					Target: Target{FieldID: "description", Name: "Description", Schema: schemaDesc}, Direction: DirOut, Sync: SyncCreate},
-				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: "finding.severity"}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: severityPriorityMap()},
+				{ID: "priority", Source: Source{Kind: SourceAttr, Attr: attrPriorityClass}, Target: Target{FieldID: "priority", Name: "Priority", Schema: schemaPriority}, Direction: DirOut, Sync: SyncAlways, Transform: classPriorityMap()},
 			}}},
 		{ID: "minimal", ObjectKind: ObjectFinding, Description: "Title, severity and a link back only.",
 			Spec: Spec{Minimization: MinTitleOnly, Fields: []Row{

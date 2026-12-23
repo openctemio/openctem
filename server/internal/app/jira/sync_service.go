@@ -933,9 +933,9 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		}
 	}
 
-	// Map finding severity to Jira priority via the tenant's mapping (defaults
+	// Priority of the new ticket: the priority class on the default table, else the tenant mapping (defaults
 	// reproduce the original critical→Highest … low→Low table).
-	priority := mapping.PriorityForSeverity(string(finding.Severity()))
+	priority := mapping.PriorityForFinding(string(finding.Severity()), findingClass(finding))
 
 	// A previous attempt may have created the issue and lost the response
 	// or failed to record it: adopt that issue instead of creating another.

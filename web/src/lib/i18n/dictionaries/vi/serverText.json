@@ -696,6 +696,7 @@
   "serverText.ticketmap.note_no_account_unassigned": "Người dùng chưa có tài khoản Jira: để trống người được giao.",
   "serverText.ticketmap.note_no_assignee_fallback": "Chưa có người được giao: dùng tài khoản dự phòng.",
   "serverText.ticketmap.note_value_not_allowed": "Giá trị \"{value}\" không được phép: bỏ qua trường này.",
+  "serverText.ticketmap.priority_classes_share_option": "\"{name}\" gửi nhiều mức ưu tiên thành cùng một lựa chọn: {values}.",
   "serverText.ticketmap.required_minimized": "Trường bắt buộc \"{name}\" không có dữ liệu: {attr} vượt mức dữ liệu \"{level}\".",
   "serverText.ticketmap.required_unmapped": "Trường bắt buộc \"{name}\" chưa được ánh xạ.",
   "serverText.ticketmap.resolution_never_set": "Không bước chuyển nào tới trạng thái hoàn tất đặt kết quả xử lý: phiếu đã đóng vẫn ở trạng thái chưa giải quyết trong Jira.",
