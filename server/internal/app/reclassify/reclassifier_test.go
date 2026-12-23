@@ -13,25 +13,23 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/softwarematch"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
-	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // --- fakes ---
 
 type fakeFindingRepo struct {
-	vulnerability.FindingRepository // embed; only List/Update used
-	findings                        []*vulnerability.Finding
-	updated                         []shared.ID
-	lastFilter                      vulnerability.FindingFilter
-	updateErr                       error
+	findings              []*vulnerability.Finding
+	updated               []shared.ID
+	lastTenant, lastAsset shared.ID
+	updateErr             error
 }
 
-func (r *fakeFindingRepo) List(_ context.Context, f vulnerability.FindingFilter, _ vulnerability.FindingListOptions, p pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	r.lastFilter = f
-	if p.Page > 1 {
-		return pagination.Result[*vulnerability.Finding]{}, nil
+func (r *fakeFindingRepo) ListOpenByAssetAfter(_ context.Context, tenantID, assetID, after shared.ID, _ int) ([]*vulnerability.Finding, error) {
+	if !after.IsZero() {
+		return nil, nil
 	}
-	return pagination.Result[*vulnerability.Finding]{Data: r.findings}, nil
+	r.lastTenant, r.lastAsset = tenantID, assetID
+	return r.findings, nil
 }
 
 func (r *fakeFindingRepo) Update(_ context.Context, f *vulnerability.Finding) error {
@@ -128,6 +126,17 @@ func (q *fakeQueue) RecordImpact(ctx context.Context, tid shared.ID, change int6
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	for i := range q.impacts { // one row per tenant and change, like the table
+		if s := &q.impacts[i]; s.TenantID == tid && s.ChangeID == change {
+			s.Checked += im.Checked
+			s.Changed += im.Changed
+			s.Raised += im.Raised
+			s.RaisedToP0 += im.RaisedToP0
+			s.Lowered += im.Lowered
+			s.DeadlinesTightened += im.DeadlinesTightened
+			return nil
+		}
+	}
 	q.impacts = append(q.impacts, scoring.ChangeSummary{TenantID: tid, ChangeID: change, ChangeImpact: im})
 	return nil
 }
@@ -177,18 +186,14 @@ func newAsset(t *testing.T) *asset.Asset {
 
 func TestReclassify_ListsOnlyOpenFindings(t *testing.T) {
 	assetID := shared.NewID()
+	tenantID := shared.NewID()
 	repo := &fakeFindingRepo{}
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
-	if _, _, err := r.reclassifyAsset(context.Background(), shared.NewID(), assetID); err != nil {
+	if _, _, err := r.reclassifyAsset(context.Background(), tenantID, assetID); err != nil {
 		t.Fatal(err)
 	}
-	if len(repo.lastFilter.Statuses) == 0 {
-		t.Fatal("the list must be limited to open statuses")
-	}
-	for _, st := range repo.lastFilter.Statuses {
-		if !vulnerability.IsOpenStatus(st) {
-			t.Fatalf("closed status %q in the filter", st)
-		}
+	if repo.lastTenant != tenantID || repo.lastAsset != assetID {
+		t.Fatalf("read asset %s of tenant %s, want %s of %s", repo.lastAsset, repo.lastTenant, assetID, tenantID)
 	}
 }
 
@@ -211,7 +216,7 @@ func TestReclassify_ClosedFindingStaysFrozen(t *testing.T) {
 	r.SetSLARecomputer(sla)
 	r.SetQueue(q, fakeVersions{v: 7})
 
-	if _, err := r.ReclassifyAssets(context.Background(), shared.NewID(), []shared.ID{assetID}); err != nil {
+	if _, err := r.reclassifyAndStamp(context.Background(), shared.NewID(), assetID, 7); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range append(append(cls.seen, sla.applied...), repo.updated...) {
@@ -262,7 +267,7 @@ func TestReclassify_UnchangedIsNotRewrittenButStamped(t *testing.T) {
 	r := NewReclassifier(repo, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
 	r.SetQueue(q, fakeVersions{v: 3})
 
-	im, err := r.ReclassifyAssets(context.Background(), shared.NewID(), []shared.ID{assetID})
+	im, err := r.reclassifyAndStamp(context.Background(), shared.NewID(), assetID, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,11 +358,11 @@ type perAssetRepo struct {
 	byAsset map[shared.ID][]*vulnerability.Finding
 }
 
-func (r *perAssetRepo) List(_ context.Context, f vulnerability.FindingFilter, _ vulnerability.FindingListOptions, p pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	if p.Page > 1 || f.AssetID == nil {
-		return pagination.Result[*vulnerability.Finding]{}, nil
+func (r *perAssetRepo) ListOpenByAssetAfter(_ context.Context, _, assetID, after shared.ID, _ int) ([]*vulnerability.Finding, error) {
+	if !after.IsZero() {
+		return nil, nil
 	}
-	return pagination.Result[*vulnerability.Finding]{Data: r.byAsset[*f.AssetID]}, nil
+	return r.byAsset[assetID], nil
 }
 
 // classAtSLA records the class each finding had when the SLA step ran.

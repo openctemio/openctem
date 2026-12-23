@@ -11,7 +11,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
-	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // pagedRepo serves each asset its findings in pages; before runs ahead of
@@ -23,22 +22,23 @@ type pagedRepo struct {
 	before  func(asset shared.ID, page int) error
 }
 
-func (r *pagedRepo) List(ctx context.Context, f vulnerability.FindingFilter, _ vulnerability.FindingListOptions, p pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
-	var none pagination.Result[*vulnerability.Finding]
-	if p.Page == 1 {
-		r.reads = append(r.reads, *f.AssetID)
+func (r *pagedRepo) ListOpenByAssetAfter(ctx context.Context, _, assetID, after shared.ID, limit int) ([]*vulnerability.Finding, error) {
+	all := r.byAsset[assetID]
+	from := 0
+	if after.IsZero() {
+		r.reads = append(r.reads, assetID)
+	} else {
+		from = 1 + slices.IndexFunc(all, func(f *vulnerability.Finding) bool { return f.ID() == after })
 	}
 	if r.before != nil {
-		if err := r.before(*f.AssetID, p.Page); err != nil {
-			return none, err
+		if err := r.before(assetID, 1+from/limit); err != nil {
+			return nil, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return none, err
+		return nil, err
 	}
-	all := r.byAsset[*f.AssetID]
-	from := min((p.Page-1)*p.PerPage, len(all))
-	return pagination.Result[*vulnerability.Finding]{Data: all[from:min(from+p.PerPage, len(all))]}, nil
+	return all[from:min(from+limit, len(all))], nil
 }
 
 type unfinishedFixture struct {

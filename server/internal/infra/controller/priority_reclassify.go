@@ -98,6 +98,16 @@ func (c *FindingPriorityController) Name() string { return "finding-priority" }
 // Interval returns how often the queue is drained.
 func (c *FindingPriorityController) Interval() time.Duration { return c.interval }
 
+// findingPriorityRunLimit bounds one run. Assets are started only within the
+// budget (7.5 s of a 10 s tick); the rest is for the asset started last.
+const findingPriorityRunLimit = time.Minute
+
+// ReconcileTimeout is longer than the interval: with the interval as the
+// limit, an asset that takes longer than one tick was cut off on every run.
+func (c *FindingPriorityController) ReconcileTimeout() time.Duration {
+	return max(findingPriorityRunLimit, c.interval)
+}
+
 // Reconcile drains due rows until the queue is empty or the budget is spent.
 func (c *FindingPriorityController) Reconcile(ctx context.Context) (int, error) {
 	deadline := time.Now().Add(c.budget)
