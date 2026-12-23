@@ -89,6 +89,9 @@ could not be applied yet, and the list is read again when it is done. They ask `
 N is the list's own request with `out_of_scope=only`, so it is counted inside the caller's tenant, data scope and
 campaign membership: hiding never tells a member about a finding they may not see.
 
+**Polling clients** must send `out_of_scope=include`: a default poll by `updated_at` misses a finding that arrived while
+its asset was hidden ([MCP server](mcp-server.md#polling-for-changes)).
+
 **Fixed means a fix.** The Fixed state (`state=fixed`, `by_state.fixed`) leaves out findings that went away without
 one (`ClosureReason.IsObsolete`: out of scope, asset or source gone, reclassified). They stay in Closed and All.
 
