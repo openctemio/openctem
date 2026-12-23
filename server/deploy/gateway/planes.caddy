@@ -20,8 +20,9 @@
 
 	# Plane auth: straight to the API.
 	#   /api/v1/auth/saml: SAML metadata, login redirect and the IdP's form POST to the ACS
+	#   /api/v1/auth/sso-test: identity provider sign-in test: the console's form POST from its own origin, and the provider's answer
 	#   /api/v1/auth/backchannel-logout: OIDC back-channel logout, called by the IdP
-	@plane_auth path /api/v1/auth/saml /api/v1/auth/saml/* /api/v1/auth/backchannel-logout /api/v1/auth/backchannel-logout/*
+	@plane_auth path /api/v1/auth/saml /api/v1/auth/saml/* /api/v1/auth/sso-test /api/v1/auth/sso-test/* /api/v1/auth/backchannel-logout /api/v1/auth/backchannel-logout/*
 	handle @plane_auth {
 		import to_api
 	}

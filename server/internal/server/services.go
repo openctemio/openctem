@@ -1014,7 +1014,8 @@ type Services struct {
 	// TicketPolicy is the per-integration ticket create policy in front of
 	// the automatic and manual finding → issue paths (nil without its
 	// repository).
-	TicketPolicy *jira.PolicyGate
+	TicketPolicy  *jira.PolicyGate
+	TicketOptions *jira.OptionsService
 	// TicketRoutes is the organization's ticket route table (nil without
 	// its repository).
 	TicketRoutes *jira.RouteService
@@ -2402,6 +2403,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// whether that destination has a published profile.
 		jiraResolver.SetProfileCoverage(s.TicketMapping.HasPublishedProfile)
 	}
+	// The options of a finding's ticket use the same destination, policy and
+	// mappings as its create.
+	var ticketMappings jira.TicketMappings
+	if s.TicketMapping != nil {
+		ticketMappings = s.TicketMapping
+	}
+	s.TicketOptions = jira.NewOptionsService(s.JiraSync, repos.Integration, s.TicketPolicy, ticketMappings)
 	// Create refusals naming fields are shown per kind on the ticketing page.
 	s.JiraSync.SetIssueTypeHealth(infrajira.IssueTypeHealthStore{Repo: repos.Integration})
 	// Wire campaign→Jira-epic: the campaign service owns idempotency + link
@@ -4207,6 +4215,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if redisClient != nil {
 		s.SAML.SetReplayStore(redisClient)
 		s.SAML.SetTestStore(samlTestRedisStore{c: redisClient})
+		s.SSO.SetTestStore(samlTestRedisStore{c: redisClient})
 	} else {
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}

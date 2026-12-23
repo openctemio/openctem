@@ -88,6 +88,23 @@ Nobody picks a version by hand.
   databases of those releases still exist. A release tag that is missing and
   not in this list fails CI.
 
+### Statement triggers
+
+A trigger `FOR EACH STATEMENT` with `OLD TABLE` and `NEW TABLE` never joins the
+two (`JOIN old_rows o ON o.id = n.id`). The database keeps the plan of the
+trigger's query per connection, made for the first statement that connection
+ran: after an update of one row, an update of 5,000 rows compares 25 million
+pairs. Read both sides once instead
+(`TestBatchTriggersDoNotJoinTheirRows_DB` fails on such a join):
+
+- which rows changed: `SELECT id, a, b FROM new_rows EXCEPT SELECT id, a, b FROM
+  old_rows`, and the other way round when the old values matter too;
+- the old value beside the new one: `UNION ALL` of both sides with a flag, and
+  `lag(a) OVER (PARTITION BY id ORDER BY is_new)`.
+
+Measure a new trigger with a one-row statement and then a large one on the same
+connection.
+
 ### Indexes
 
 Every index is maintained on every write to its table, so no table may carry

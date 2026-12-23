@@ -276,6 +276,10 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/version-check/enabled":                                platformauthz.SettingsGeneralWrite,
 	"GET /api/v1/admin/openapi.yaml":                                         platformauthz.ConsoleRead,
 	"GET /api/v1/admin/docs":                                                 platformauthz.ConsoleRead,
+
+	// Identity provider sign-in test and set-up.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          platformauthz.TenantsSSOWrite,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": platformauthz.TenantsSSOWrite,
 }
 
 // consolePermRouter registers console routes with their permission guard.

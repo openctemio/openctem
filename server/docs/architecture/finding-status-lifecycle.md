@@ -504,11 +504,11 @@ The engine decides:
 | Target | Rule | Mode | Needs |
 |---|---|---|---|
 | any | an edge of `ValidStatusTransitions`; a pentest finding belongs to the pentest module | | |
-| `false_positive`, `accepted` | `findings:write`; four-eyes approval | `request` | `closure_reason`, a note unless decided alone on a finding that is not serious (see "When a note is required"), and the acceptance end |
+| `false_positive`, `accepted` | `findings:write` or `findings:request`; four-eyes approval | `request` | `closure_reason`, a note unless decided alone on a finding that is not serious (see "When a note is required"), and the acceptance end |
 | `duplicate` | `findings:triage`; the canonical picker (`/duplicates`, `CheckMarkDuplicate`; never carries a decision across findings) | `duplicate_picker` | `duplicate_of` |
 | `resolved` | `findings:verify`, from every status | `direct` | a note unless the checklist is complete |
 | `fix_applied` | `findings:fix_apply`, a person, whose finding it is (assignee, assigned group, asset owner) | `direct` | a note |
-| others | `findings:status`; a `findings:verify` holder may reject a fix (`fix_applied` → `in_progress`) | `direct` | |
+| others | `findings:status`; whoever may claim the fix (`findings:fix_apply`, a person, whose finding it is) may also start it (`confirmed` → `in_progress`); a `findings:verify` holder may reject a fix (`fix_applied` → `in_progress`) | `direct` | |
 
 Actors:
 - **person**: a signed-in user.

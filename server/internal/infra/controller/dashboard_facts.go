@@ -373,6 +373,9 @@ func (c *DashboardFactReconcileController) advance(ctx context.Context, p dashbo
 	steps := 0
 	for ctx.Err() == nil && c.now().Before(deadline) {
 		s, err := c.store.RunStep(ctx, p.TenantID, c.batch)
+		if errors.Is(err, dashboardfact.ErrOrganizationDeleting) {
+			return steps, nil // gone soon; if the deletion fails the run resumes
+		}
 		if err != nil {
 			return steps, err
 		}

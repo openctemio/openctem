@@ -503,6 +503,7 @@
   "auditLog.action.remediation_action.auto_join_changed": "Remediation action auto join changed",
   "auditLog.action.remediation_campaign.created": "Remediation campaign created",
   "auditLog.action.remediation_campaign.deleted": "Remediation campaign deleted",
+  "auditLog.action.remediation_campaign.epic_done": "Campaign epic marked done",
   "auditLog.action.remediation_campaign.migrated": "Remediation campaign migrated",
   "auditLog.action.remediation_campaign.status_changed": "Remediation campaign status changed",
   "auditLog.action.remediation_campaign.updated": "Remediation campaign updated",
