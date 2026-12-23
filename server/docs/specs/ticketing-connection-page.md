@@ -121,6 +121,29 @@ Where each line comes from:
 | Last ticket | the newest link the platform created on the connection |
 | Last problem | the stored create refusal of each kind, and the creates held after a failure |
 
+## The page
+
+The header has the name, the site, the state, **Check now** and the same menu as the row in the list. The name in
+the list opens the page. Below: the lines (R1), then the projects (R8). The buttons on the lines:
+
+| Line | Button | When |
+|---|---|---|
+| Login | Update API token | the login was refused, or the token is missing or unreadable |
+| Rights | Choose project | there is no default project |
+| Finding moves, ticket follows | Change | it is off |
+| Ticket moves, finding follows | Turn on, after the same question as in the list | it is off |
+| | Set up webhook | the site cannot be read |
+| | Choose project | no project is set |
+| Last ticket | none; the ticket itself is a link | |
+| Last problem | Open mapping | a field was refused and one mapping made the ticket |
+
+- A line without a button says what to do in its sentence: a missing right is given in Jira.
+- Check now is in the header only, so that it is always at the same place. It is not shown for a connection
+  that is disconnected.
+- The check by itself (R10) runs once per opened page, for a login that is old or was never checked. When Jira
+  did not answer the last test, the platform already tries again by itself and the page does not.
+- An issue type that is stored as a number is left out: it is Jira's id, not its name.
+
 ## Out of scope
 
 - The end date of the token, and a mapping draft made from a connection's earlier settings: two following
@@ -130,4 +153,9 @@ Where each line comes from:
 
 ## Tests
 
-Filled in with the code.
+| Scenario | Test |
+|---|---|
+| 1 to 6, 9, 10 | `TestDescribeConnection`, `ticketing_status_db_test.go`, `ticketing_status_test.go` |
+| 1 to 7, 8, 11 on the page | `ticketing-connection-page.test.tsx` |
+| R6 | `ticketing-state.test.tsx` |
+| 12 | pictures at 390 px |
