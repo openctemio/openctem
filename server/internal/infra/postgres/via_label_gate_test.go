@@ -19,6 +19,7 @@ import (
 func TestViaLabel_NoWriteGoesAroundTheLabel(t *testing.T) {
 	inner := regexp.MustCompile(`\bdb\.DB\b`)
 	allowed := []string{
+		"withStatementTimeout(ctx, r.db.DB,", // hands the label over itself
 		"execWithTimeout(ctx, r.db.DB,", "queryRowWithTimeout(ctx, r.db.DB,", "withFactBound(ctx, r.db.DB,",
 		"beginRead(ctx, r.db.DB,", "beginRead(ctx, db.DB,", "beginReadSnapshot(ctx, r.db.DB,",
 		"deferQueueHead(ctx, r.db.DB,",
