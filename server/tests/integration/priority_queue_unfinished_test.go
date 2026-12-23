@@ -2,12 +2,16 @@ package integration
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/reclassify"
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type queueRow struct {
@@ -139,4 +143,98 @@ func TestPriorityQueue_ProcessDiesInTheMiddle(t *testing.T) {
 		t.Fatalf("class after the restart = %s, want P1", c)
 	}
 	_, _ = fx.db.Exec(`DELETE FROM finding_priority_queue WHERE tenant_id = ANY($1::uuid[])`, "{"+ruled.String()+","+evented.String()+"}")
+}
+
+// newLargeAsset adds an asset with n open findings, written by one statement
+// (one created_at), with the classes of the array in turn.
+func (fx scoringFixture) newLargeAsset(t *testing.T, tid shared.ID, name string, n int, classes string) shared.ID {
+	t.Helper()
+	aid := fx.newAsset(t, tid, "github.com/acme/"+name)
+	if _, err := fx.db.Exec(`INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, priority_class)
+		SELECT $1, $2, 'sast', 'semgrep', 'large', (ARRAY['low', 'critical'])[1 + g % 2], $4 || g, 'new', ($5::text[])[1 + g % 2]
+		FROM generate_series(1, $3::int) g`, tid.String(), aid.String(), n, name+"-", classes); err != nil {
+		t.Fatal(err)
+	}
+	return aid
+}
+
+// pass queues the asset and runs the worker once.
+func (fx scoringFixture) pass(t *testing.T, r *reclassify.Reclassifier, tid, aid shared.ID) scoring.QueueResult {
+	t.Helper()
+	fx.claimOwn(t, tid)
+	if err := fx.scoring.EnqueueAssets(context.Background(), tid, []shared.ID{aid}, scoring.ReasonNewFinding); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.ProcessQueue(context.Background(), 500, 500, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// An asset with more findings than a page holds: every open finding is
+// computed. The pass changes classes, so pages ordered by class let findings
+// slip from a page not read yet to one already read.
+func TestPriorityQueue_EveryFindingOfALargeAssetIsComputed(t *testing.T) {
+	fx := newScoringFixture(t)
+	tid := fx.newTenant(t)
+	fx.addRule(t, tid, "critical", "P0")
+	fx.addRule(t, tid, "low", "P3")
+	const n = 1300
+	aid := fx.newLargeAsset(t, tid, "large", n, "{P0,P3}") // each finding has the other's class
+	fx.pass(t, fx.recl, tid, aid)
+	var stale, wrong int
+	if err := fx.db.QueryRow(`SELECT count(*) FILTER (WHERE priority_version IS DISTINCT FROM $2),
+			count(*) FILTER (WHERE priority_class <> CASE severity WHEN 'critical' THEN 'P0' ELSE 'P3' END)
+		FROM findings WHERE asset_id = $1`, aid.String(), fx.version(t, tid)).Scan(&stale, &wrong); err != nil {
+		t.Fatal(err)
+	}
+	if stale != 0 || wrong != 0 {
+		t.Errorf("after one pass %d of %d findings are not computed, %d have the old class", stale, n, wrong)
+	}
+	if res := fx.pass(t, fx.recl, tid, aid); res.Changed != 0 || res.Checked != n {
+		t.Errorf("a second pass checked %d and changed %d findings, want %d and 0", res.Checked, res.Changed, n)
+	}
+}
+
+// closingClassifier closes the first finding of the first page it sees, as a
+// person would while the pass runs.
+type closingClassifier struct {
+	reclassify.PriorityClassifier
+	db     *sql.DB
+	closed shared.ID
+}
+
+func (c *closingClassifier) EnrichAndClassifyBatch(ctx context.Context, tid shared.ID, fs []*vulnerability.Finding, as map[shared.ID]*asset.Asset) error {
+	if c.closed.IsZero() {
+		c.closed = fs[0].ID()
+		if _, err := c.db.ExecContext(ctx, `UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`, c.closed.String()); err != nil {
+			return err
+		}
+	}
+	return c.PriorityClassifier.EnrichAndClassifyBatch(ctx, tid, fs, as)
+}
+
+// A finding closed between two pages leaves the result set; no other finding
+// may move into its place on a page already read.
+func TestPriorityQueue_FindingClosedBetweenPages(t *testing.T) {
+	fx := newScoringFixture(t)
+	tid := fx.newTenant(t)
+	fx.addRule(t, tid, "critical", "P0")
+	fx.addRule(t, tid, "low", "P3")
+	const n = 1300
+	aid := fx.newLargeAsset(t, tid, "closed-meanwhile", n, "{P3,P0}") // classes are right: only the closing moves rows
+	cls := &closingClassifier{PriorityClassifier: fx.cls, db: fx.db}
+	recl := reclassify.NewReclassifier(fx.findings, fx.assets, cls, logger.NewNop())
+	recl.SetQueue(fx.scoring, fx.scoring)
+	recl.SetWriter(fx.scoring)
+	fx.pass(t, recl, tid, aid)
+	var open, stale int
+	if err := fx.db.QueryRow(`SELECT count(*), count(*) FILTER (WHERE priority_version IS DISTINCT FROM $2)
+		FROM findings WHERE asset_id = $1 AND status = 'new'`, aid.String(), fx.version(t, tid)).Scan(&open, &stale); err != nil {
+		t.Fatal(err)
+	}
+	if open != n-1 || stale != 0 {
+		t.Fatalf("%d of the %d findings still open are not computed, want 0 of %d", stale, open, n-1)
+	}
 }
