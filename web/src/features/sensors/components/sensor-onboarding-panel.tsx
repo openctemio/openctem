@@ -5,7 +5,8 @@
  * docs/architecture/sensor-pairing.md, "Onboarding"; research/280, 356).
  * Shown in the Add sensor dialog and inline on the empty Sensors page.
  *
- * One path:
+ * With a sensor release that reads a join value: SensorShortInstall. Else one
+ * path with a code made here:
  * 0. What it scans: internet-facing targets, internal networks or both. An
  *    internal sensor's command carries SENSOR_ALLOW_PRIVATE_TARGETS=1 (the
  *    host owner's consent, visible in the command); an internet-only one
@@ -61,11 +62,11 @@ import {
   pairingErrorMessage,
   secondsUntil,
 } from '../lib/pairing'
-import { FIRST_HEARTBEAT_POLL_MS } from './sensor-install-flow'
+import { InstallResult } from './sensor-install-result'
 import { Snippet, type SensorTemplates } from './sensor-install-snippets'
 import { PlatformCAPanel } from './platform-ca-panel'
 import { PairingReview } from './sensor-pairing-steps'
-import { SensorReadinessChecklist } from './sensor-readiness'
+import { SensorShortInstall } from './sensor-short-install'
 import {
   DEFAULT_INSTALL_PURPOSE,
   InstallPurposeStep,
@@ -96,7 +97,20 @@ export interface SensorOnboardingPanelProps {
   className?: string
 }
 
-export function SensorOnboardingPanel({
+/**
+ * Add sensor: one command and the code the host shows, when the sensor
+ * release the platform installs supports it; else the flow below, whose
+ * command carries a code this page makes.
+ */
+export function SensorOnboardingPanel(props: SensorOnboardingPanelProps) {
+  // No code in this read, so opening the dialog creates nothing.
+  const { data, isLoading } = useSensorInstallTemplates<SensorTemplates>(null)
+  if (isLoading) return <Skeleton className={cn('h-40 w-full', props.className)} />
+  if (data?.join) return <SensorShortInstall templates={data} {...props} />
+  return <SensorCodeInstall {...props} />
+}
+
+function SensorCodeInstall({
   canInstallWithKey,
   onInstallWithKey,
   onOpenSensor,
@@ -259,15 +273,6 @@ export function InstallCommands({
 // One install session: the command's code, the wait, the approval
 // ---------------------------------------------------------------------------
 
-/**
- * Poll the approved sensor until its first heartbeat. Module scope: SWR
- * restarts its timer whenever `refreshInterval` changes identity, and this
- * panel re-renders every second (the code's countdown).
- */
-function sensorSeenInterval(s?: Sensor): number {
-  return s?.last_seen_at ? 0 : FIRST_HEARTBEAT_POLL_MS
-}
-
 function InstallSession({
   platform,
   intent,
@@ -301,7 +306,8 @@ function InstallSession({
   const view = polled ?? created
   const now = useNow(1000)
   const sensorId = approved?.sensor_id ?? null
-  const { data: sensor } = useSensor(sensorId, { refreshInterval: sensorSeenInterval })
+  // InstallResult polls it until its first heartbeat; this reads the same cache.
+  const { data: sensor } = useSensor(sensorId)
   const stage = onboardingStage(view, {
     approvedSensorId: sensorId,
     sensorSeen: !!sensor?.last_seen_at,
@@ -431,29 +437,7 @@ function InstallSession({
       )}
 
       {(stage === 'approved' || stage === 'online') && sensorId && (
-        <SensorReadinessChecklist sensorId={sensorId} />
-      )}
-
-      {(stage === 'approved' || stage === 'online') && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-          <span aria-live="polite">
-            {stage === 'online'
-              ? t('sensors.onboard.online', undefined, { name: sensor?.name ?? '' })
-              : t('sensors.onboard.approvedWaiting')}
-          </span>
-          <div className="flex gap-2">
-            {stage === 'online' && sensor && onOpenSensor && (
-              <Button variant="outline" size="sm" onClick={() => onOpenSensor(sensor)}>
-                {t('sensors.onboard.openSensor')}
-              </Button>
-            )}
-            {onDone && (
-              <Button size="sm" onClick={onDone}>
-                {t('sensors.pair.done')}
-              </Button>
-            )}
-          </div>
-        </div>
+        <InstallResult sensorId={sensorId} onOpenSensor={onOpenSensor} onDone={onDone} />
       )}
     </div>
   )

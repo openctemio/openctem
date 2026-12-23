@@ -76,6 +76,7 @@ import {
 import { agoShort, exactTime } from '../lib/format'
 import { GRANT_PROFILES, pairingErrorMessage } from '../lib/pairing'
 import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
+import { SensorDialogBody } from './sensor-dialog-body'
 import { PairingReview } from './sensor-pairing-steps'
 import { Snippet } from './sensor-install-snippets'
 import { ToggleChip } from './toggle-chip'
@@ -579,7 +580,7 @@ function PendingApprovals() {
             <DialogTitle>{t('sensors.tokens.pending.reviewTitle')}</DialogTitle>
             <DialogDescription>{t('sensors.tokens.pending.reviewBody')}</DialogDescription>
           </DialogHeader>
-          <DialogBody className="py-4">
+          <SensorDialogBody className="py-4">
             {reviewing && (
               <PairingReview
                 view={reviewing}
@@ -593,7 +594,7 @@ function PendingApprovals() {
                 }}
               />
             )}
-          </DialogBody>
+          </SensorDialogBody>
         </DialogContent>
       </Dialog>
     </Card>
