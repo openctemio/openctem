@@ -195,7 +195,8 @@ func (h *AuditHandler) handleServiceError(w http.ResponseWriter, err error) {
 // and its export.
 var auditFilterParams = []string{
 	"actor_id", "action", "resource_type", "resource_id", "result", "severity",
-	"request_id", "since", "until", "search", "exclude_system", "via",
+	"request_id", "since", "until", "search", "exclude_system",
+	"via",
 }
 
 // parseAuditFilters reads the filter parameters shared by the list and the
