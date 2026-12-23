@@ -1,7 +1,8 @@
 package ingest
 
-// Decisions on code findings and results without code
-// (docs/architecture/deduplication.md, "Decisions and results without code").
+// Decisions on code findings and results without code, and on secrets known by
+// their mask (docs/architecture/deduplication.md, "Decisions and results
+// without code").
 //
 // A finding whose reports carried no code is keyed on its line. When a later
 // report carries the code the finding is re-keyed on it, and the line stays a
@@ -9,6 +10,10 @@ package ingest
 // decision made by a person never moves to code it was not made on, and never
 // comes back from the code to the line: the result becomes a finding of its
 // own, open, with a timeline entry that names the decided one.
+//
+// A secret is the same: two secrets can have one mask, so a decision made on a
+// mask never moves to a keyed hash of the value, and one made on a hash is not
+// taken over by a mask.
 
 import (
 	"context"
@@ -23,10 +28,11 @@ import (
 // postgres finding repository). Optional, like fingerprintAliasResolver.
 type decidedKeyReader interface {
 	fingerprintAliasResolver
-	// DecidedCode returns, for each fingerprint that is the current key of a
-	// decided code finding, the hash of the code the finding is keyed on, ""
-	// for one keyed on its line.
-	DecidedCode(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]string, error)
+	// DecidedEvidence returns, for each fingerprint that is the current key of
+	// a decided code or secret finding, what the finding is keyed on: the hash
+	// of its code or the keyed hash of the secret, "" for one keyed on its
+	// line or its mask.
+	DecidedEvidence(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]string, error)
 }
 
 // separateFindingLinker writes the timeline entries of a separate finding.
@@ -39,17 +45,18 @@ type lineCandidate struct {
 	identity *vulnerability.IdentityKey
 }
 
-// code is the hash of the code the result is keyed on, "" when it has none.
-func (c lineCandidate) code() string { return c.identity.Field("snippet") }
-
-func (c lineCandidate) sast() bool {
-	return c.identity != nil && c.identity.Kind == vulnerability.IdentityKindSAST
+// ruled reports whether the rule applies to the result: code and secrets.
+func (c lineCandidate) ruled() bool {
+	return c.identity != nil && (c.identity.Kind == vulnerability.IdentityKindSAST || c.identity.Kind == vulnerability.IdentityKindSecret)
 }
 
-// lineKeyed reports whether the result is keyed on its line: a code result
-// sent without its code.
-func (c lineCandidate) lineKeyed() bool {
-	return c.sast() && c.code() == "" && c.identity.Field("line") != ""
+// evidence is the hash of the code, or the keyed hash of the secret, the
+// result is keyed on. "" for one keyed on its line or its mask.
+func (c lineCandidate) evidence() string {
+	if c.identity.Kind == vulnerability.IdentityKindSecret {
+		return c.identity.Field("secret")
+	}
+	return c.identity.Field("snippet")
 }
 
 // lineRule decides, for one batch, which results must become (or stay)
@@ -57,9 +64,11 @@ func (c lineCandidate) lineKeyed() bool {
 // finding:
 //   - a result without code whose line is a former key of a decided finding
 //     that is keyed on its code: the code may have moved, and something else
-//     may stand on the line now;
+//     may stand on the line now (the same for a mask, and a decided finding
+//     keyed on the hash of the secret);
 //   - a result with code on the line of a decided finding stored without code:
-//     nobody can tell whether the decision was made on this code; and
+//     nobody can tell whether the decision was made on this code (the same for
+//     the hash of a secret and a finding decided on its mask); and
 //   - a result with other code than the decided finding: the oldest keys name
 //     the line and not the code, so one can lead to it.
 //
@@ -84,11 +93,11 @@ type heldKey struct {
 	current string
 }
 
-// newLineRule returns nil when the batch has no code result or the repository
-// cannot read decisions (tests, mocks); a nil rule refuses nothing.
+// newLineRule returns nil when the batch has no code or secret result or the
+// repository cannot read decisions (tests, mocks); a nil rule refuses nothing.
 func newLineRule(p *FindingProcessor, tenantID shared.ID, items []lineCandidate) *lineRule {
 	reader, ok := p.repo.(decidedKeyReader)
-	if !ok || !slices.ContainsFunc(items, lineCandidate.sast) {
+	if !ok || !slices.ContainsFunc(items, lineCandidate.ruled) {
 		return nil
 	}
 	return &lineRule{reader: reader, tenantID: tenantID, items: items, decided: map[int]string{}}
@@ -107,7 +116,7 @@ func (r *lineRule) refuse(ctx context.Context, held []heldKey) map[heldKey]bool 
 	if r == nil || r.err != nil {
 		return nil
 	}
-	held = slices.DeleteFunc(held, func(h heldKey) bool { return !r.items[h.item].sast() })
+	held = slices.DeleteFunc(held, func(h heldKey) bool { return !r.items[h.item].ruled() })
 	if len(held) == 0 {
 		return nil
 	}
@@ -115,14 +124,14 @@ func (r *lineRule) refuse(ctx context.Context, held []heldKey) map[heldKey]bool 
 	for i, h := range held {
 		keys[i] = h.current
 	}
-	decided, err := r.reader.DecidedCode(ctx, r.tenantID, keys)
+	decided, err := r.reader.DecidedEvidence(ctx, r.tenantID, keys)
 	if err != nil {
 		r.err = err
 		return nil
 	}
 	out := map[heldKey]bool{}
 	for _, h := range held {
-		if code, ok := decided[h.current]; !ok || r.items[h.item].code() == code {
+		if on, ok := decided[h.current]; !ok || r.items[h.item].evidence() == on {
 			continue
 		}
 		out[h] = true
@@ -132,14 +141,15 @@ func (r *lineRule) refuse(ctx context.Context, held []heldKey) map[heldKey]bool 
 }
 
 // dropAliases removes from aliases (former key to current key) those a result
-// without code must not follow. keyOf is the key of an item.
+// without code, or with a mask only, must not follow. keyOf is the key of an
+// item.
 func (r *lineRule) dropAliases(ctx context.Context, aliases map[string]string, keyOf func(item int) string) {
 	if r == nil || len(aliases) == 0 {
 		return
 	}
 	var held []heldKey
 	for i, it := range r.items {
-		if current, ok := aliases[keyOf(i)]; ok && it.lineKeyed() {
+		if current, ok := aliases[keyOf(i)]; ok && it.ruled() && it.evidence() == "" {
 			held = append(held, heldKey{item: i, current: current})
 		}
 	}
@@ -179,9 +189,10 @@ func (p *FindingProcessor) linkSeparateFindings(ctx context.Context, tenantID sh
 }
 
 // withoutDecidedLineKeys removes, from former keys resolved to their finding's
-// current key, those of a decided finding keyed on its code. Ingest does not
-// let a result without code reach that finding, so its former keys must not be
-// reported as known: the sender would leave the result out.
+// current key, those of a decided finding keyed on its code or on the hash of a
+// secret. Ingest does not let a result without it reach that finding, so its
+// former keys must not be reported as known: the sender would leave the result
+// out.
 func (p *FindingProcessor) withoutDecidedLineKeys(ctx context.Context, tenantID shared.ID, aliases map[string]string) error {
 	reader, ok := p.repo.(decidedKeyReader)
 	if !ok || len(aliases) == 0 {
@@ -191,7 +202,7 @@ func (p *FindingProcessor) withoutDecidedLineKeys(ctx context.Context, tenantID 
 	for _, fp := range aliases {
 		current = append(current, fp)
 	}
-	decided, err := reader.DecidedCode(ctx, tenantID, current)
+	decided, err := reader.DecidedEvidence(ctx, tenantID, current)
 	if err != nil {
 		return fmt.Errorf("check decided findings: %w", err)
 	}

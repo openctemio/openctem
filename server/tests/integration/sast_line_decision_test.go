@@ -497,11 +497,11 @@ type flakyDecisions struct {
 	fails atomic.Int32
 }
 
-func (f *flakyDecisions) DecidedCode(ctx context.Context, tenantID shared.ID, fps []string) (map[string]string, error) {
+func (f *flakyDecisions) DecidedEvidence(ctx context.Context, tenantID shared.ID, fps []string) (map[string]string, error) {
 	if f.fails.Add(-1) >= 0 {
 		return nil, errors.New("connection failure")
 	}
-	return f.FindingRepository.DecidedCode(ctx, tenantID, fps)
+	return f.FindingRepository.DecidedEvidence(ctx, tenantID, fps)
 }
 
 func TestLineDecision_FailedLookupStoresNothingAndRunsAgain(t *testing.T) {

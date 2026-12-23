@@ -21,11 +21,11 @@ func TestLineDecision_StaysInsideTheOrganization(t *testing.T) {
 	}
 	other := s.newTenant("semgrep")
 	repo := postgres.NewFindingRepository(&postgres.DB{DB: s.db})
-	own, err := repo.DecidedCode(context.Background(), s.tn.tenant, []string{fp})
+	own, err := repo.DecidedEvidence(context.Background(), s.tn.tenant, []string{fp})
 	if code, ok := own[fp]; err != nil || !ok || code != "" {
 		t.Fatalf("own = %+v, %v", own, err)
 	}
-	got, err := repo.DecidedCode(context.Background(), other.tenant, []string{fp})
+	got, err := repo.DecidedEvidence(context.Background(), other.tenant, []string{fp})
 	if err != nil || len(got) != 0 {
 		t.Fatalf("another organization reads %+v, %v", got, err)
 	}

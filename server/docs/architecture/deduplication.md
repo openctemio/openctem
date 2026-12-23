@@ -332,6 +332,12 @@ positive, accepted, duplicate) never moves to code it was not made on
 - **The fingerprint check** a sensor asks before sending does not report a
   former key of a decided, code-keyed finding as known, so the result is sent.
 
+**Secrets** follow the same rule. A mask is not the secret, and two secrets of
+one file can have the same mask. A decision made on a finding known by its mask
+never moves to a result with the keyed hash of the value, and a result with the
+mask only does not reach a decided finding keyed on a hash. Each opens a linked
+finding, once. The timeline and the log never show the mask or the hash.
+
 An undecided finding is re-keyed and found through its aliases as before. The
 new and the decided finding each get a `linked` timeline entry naming the
 other. No stored key changes. The decisions are read only when a stored

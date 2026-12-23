@@ -1,6 +1,6 @@
 package postgres
 
-// Decisions on code findings and the lines they were made on
+// Decisions on code and secret findings and what they were made on
 // (docs/architecture/deduplication.md, "Decisions and results without code").
 // Every statement is scoped by tenant_id.
 
@@ -14,36 +14,37 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-// DecidedCode returns, for each of the current keys that is a decided code
-// finding of the tenant, the hash of the code that finding is keyed on, "" for
-// one keyed on its line. Served by the (tenant_id, fingerprint) unique index. A
-// stored identity that lists no fields counts as not keyed on its code.
-func (r *FindingRepository) DecidedCode(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]string, error) {
+// DecidedEvidence returns, for each of the current keys that is a decided code
+// or secret finding of the tenant, the hash of the code or the keyed hash of
+// the secret that finding is keyed on, "" for one keyed on its line or its
+// mask. Served by the (tenant_id, fingerprint) unique index. A stored identity
+// that lists no fields counts as keyed on neither.
+func (r *FindingRepository) DecidedEvidence(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(fingerprints) == 0 || tenantID.IsZero() {
 		return out, nil
 	}
 	//nolint:gosec // G202: fixed SQL from code constants; values are placeholders
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT f.fingerprint, COALESCE(jsonb_path_query_first(f.identity_key, '$.fields[*] ? (@.n == "snippet").v') #>> '{}', '')
+		SELECT f.fingerprint, COALESCE(jsonb_path_query_first(f.identity_key, '$.fields[*] ? (@.n == "snippet" || @.n == "secret").v') #>> '{}', '')
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.fingerprint = ANY($2::text[])
-		  AND f.identity_key->>'kind' = '`+vulnerability.IdentityKindSAST+`'
+		  AND f.identity_key->>'kind' IN ('`+vulnerability.IdentityKindSAST+`', '`+vulnerability.IdentityKindSecret+`')
 		  AND `+vulnerability.DispositionedStatusSQL("f.status"),
 		tenantID.String(), pq.Array(fingerprints))
 	if err != nil {
-		return nil, fmt.Errorf("read decided code findings: %w", err)
+		return nil, fmt.Errorf("read decided findings: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var fp, code string
-		if err := rows.Scan(&fp, &code); err != nil {
-			return nil, fmt.Errorf("scan decided code finding: %w", err)
+		var fp, on string
+		if err := rows.Scan(&fp, &on); err != nil {
+			return nil, fmt.Errorf("scan decided finding: %w", err)
 		}
-		out[fp] = code
+		out[fp] = on
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read decided code findings: %w", err)
+		return nil, fmt.Errorf("read decided findings: %w", err)
 	}
 	return out, nil
 }
