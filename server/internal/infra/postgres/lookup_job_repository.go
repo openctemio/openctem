@@ -60,7 +60,7 @@ func (r *LookupJobRepository) CreateBelow(ctx context.Context, j *lookupjob.Job,
 		INSERT INTO sensor_lookup_jobs (id, tenant_id, capability, tool, target, input, status, created_at, expires_at)
 		SELECT $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::jsonb, 'open', $7::timestamptz, $8::timestamptz
 		WHERE (SELECT count(*) FROM sensor_lookup_jobs
-		       WHERE capability = $3::text AND status IN ('open', 'claimed') AND expires_at > $7::timestamptz) < $9::bigint`,
+		       WHERE capability = $3::text AND status NOT IN ('done', 'failed', 'refused') AND expires_at > $7::timestamptz) < $9::bigint`,
 		j.ID.String(), j.TenantID.String(), j.Capability, j.Tool, j.Target, []byte(j.Input), j.CreatedAt, j.ExpiresAt, limit)
 	if err != nil {
 		return false, fmt.Errorf("create lookup job: %w", err)
