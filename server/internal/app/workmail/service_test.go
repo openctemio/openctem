@@ -71,8 +71,17 @@ func (f *fakeStore) Take(_ context.Context, p Person, _ time.Time) (shared.ID, [
 	f.taken = true
 	return shared.NewID(), f.entries, true, nil
 }
-func (f *fakeStore) Release(context.Context, Person, shared.ID) error { f.released++; return nil }
-func (f *fakeStore) Return(_ context.Context, _ Person, _ shared.ID, ids []shared.ID, _ int) error {
+func (f *fakeStore) Release(ctx context.Context, _ Person, _ shared.ID) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	f.released++
+	return nil
+}
+func (f *fakeStore) Return(ctx context.Context, _ Person, _ shared.ID, ids []shared.ID, _ int) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	f.returned = append(f.returned, ids...)
 	return nil
 }
@@ -312,6 +321,47 @@ func TestRun_FailedCheckIsMadeAgain(t *testing.T) {
 			change(s, st)
 			if n := run(t, s); n != 0 || len(m.sent) != 0 || !slices.Equal(st.returned, []shared.ID{e[0].ID, e[1].ID}) || st.released != 0 {
 				t.Errorf("sent %d, given back %v, ended %d, want nothing sent and both given back", n, st.returned, st.released)
+			}
+		})
+	}
+}
+
+type openFunc func() (bool, error)
+
+func (f openFunc) CanOpen(context.Context, shared.ID, participation.Item, shared.ID) (bool, error) {
+	return f()
+}
+
+// stopping is a mail server connection cut by the stop of the server.
+type stopping struct {
+	fakeMailer
+	stop func()
+}
+
+func (m *stopping) SendWorkMail(ctx context.Context, _ Mail) error { m.stop(); return ctx.Err() }
+
+// The server stops (every deploy) in the middle of an e-mail: the entries
+// wait again and the reservation is gone, though the run is cancelled.
+func TestRun_AStopInTheMiddleLosesNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		change             func(ctx context.Context, s *Service, stop func())
+		returned, released int
+	}{
+		"while an item is checked": {func(ctx context.Context, s *Service, stop func()) {
+			s.opener = openFunc(func() (bool, error) { stop(); return false, ctx.Err() })
+		}, 2, 0},
+		"while it is sent": {func(_ context.Context, s *Service, stop func()) { s.mailer = &stopping{stop: stop} }, 2, 0},
+		"when nothing is left to say": {func(_ context.Context, s *Service, stop func()) {
+			s.opener = openFunc(func() (bool, error) { stop(); return false, nil })
+		}, 0, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, st, _ := fixture(entries(2, KindAssigned))
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			c.change(ctx, s, stop)
+			if n, _ := s.Run(ctx, 10); n != 0 || len(st.returned) != c.returned || st.released != c.released {
+				t.Errorf("sent %d, given back %d, ended %d, want 0, %d, %d", n, len(st.returned), st.released, c.returned, c.released)
 			}
 		})
 	}

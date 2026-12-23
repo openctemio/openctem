@@ -62,6 +62,8 @@ const (
 	// in one run (connection, sign-in, sender) before the run goes on without
 	// it. A refused mailbox is no failure of the server.
 	maxFailures = 3
+	// undoTimeout bounds giving entries back, also after the run was cancelled.
+	undoTimeout = 5 * time.Second
 	// keepDone is how long a handled row stays.
 	keepDone = 7 * 24 * time.Hour
 	// dueEvery is how often the deadlines are read.
@@ -327,7 +329,9 @@ func (s *Service) sendTo(ctx context.Context, p Person) (bool, error) {
 		return false, err
 	}
 	if len(keep) == 0 {
-		return false, s.store.Release(ctx, p, send)
+		undo, cancel := undoContext(ctx)
+		defer cancel()
+		return false, s.store.Release(undo, p, send)
 	}
 	if err := s.mailer.SendWorkMail(ctx, compose(p, to, keep)); err != nil {
 		s.giveBack(ctx, p, send, keep)
@@ -339,7 +343,16 @@ func (s *Service) sendTo(ctx context.Context, p Person) (bool, error) {
 	return true, nil
 }
 
+// undoContext is for giving back what Take reserved. It outlives the run: when
+// the server stops in the middle of an e-mail, the run is cancelled, and the
+// entries must wait again all the same.
+func undoContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
+}
+
 func (s *Service) giveBack(ctx context.Context, p Person, send shared.ID, entries []Entry) {
+	ctx, cancel := undoContext(ctx)
+	defer cancel()
 	ids := make([]shared.ID, len(entries))
 	for i, e := range entries {
 		ids[i] = e.ID

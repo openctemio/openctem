@@ -56,7 +56,9 @@ in 24 hours from one organization. An event that waited 72 hours is deleted. An 
    and its places go to others; a refused mailbox is not a failure of the server.
    So an organization without a working mail server never holds up another.
 6. It takes a person's turn with a row in `work_email_sends` under a lock, so several workers never
-   send twice, checks each item and sends.
+   send twice, checks each item and sends. When a check or the send fails, also because the server is
+   stopping, the entries wait again and the row goes. Only a process that is killed between taking the
+   turn and sending loses that one email: we prefer none to two.
 7. Rows are deleted 7 days after they are done, or after 72 hours when they still wait.
 
 ## Data

@@ -140,7 +140,7 @@ type Repositories struct {
 	Outbox                     *postgres.OutboxRepository
 	OutboxEvent                *postgres.OutboxEventRepository
 	Notification               *postgres.NotificationRepository
-	// WorkMail queues e-mail about people\'s own work.
+	// WorkMail queues e-mail about people's own work.
 	WorkMail *postgres.WorkMailRepository
 
 	// Sensors & Commands

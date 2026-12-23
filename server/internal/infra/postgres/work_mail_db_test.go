@@ -541,3 +541,60 @@ func TestWorkMail_NoServerDoesNotHoldUpOthers_DB(t *testing.T) {
 		t.Errorf("%d still wait, %d of them for more than 3 days, want the 200 newer ones", waiting, old)
 	}
 }
+
+// stopsAt cancels the run while an item is checked or while it is sent.
+type stopsAt struct {
+	oneServer
+	stop         func()
+	check, sends bool
+}
+
+func (x *stopsAt) CanOpen(ctx context.Context, _ shared.ID, _ participation.Item, _ shared.ID) (bool, error) {
+	if x.check {
+		x.stop()
+		return false, ctx.Err()
+	}
+	return true, nil
+}
+
+func (x *stopsAt) SendWorkMail(ctx context.Context, m workmail.Mail) error {
+	if x.sends {
+		x.stop()
+		return ctx.Err()
+	}
+	return x.oneServer.SendWorkMail(ctx, m)
+}
+
+// Scenario 13 when the server stops in the middle of an e-mail: the entries
+// wait again, the reservation is gone, and the next run sends it at once.
+func TestWorkMail_StopInTheMiddle_DB(t *testing.T) {
+	for _, at := range []string{"check", "send"} {
+		t.Run(at, func(t *testing.T) {
+			f := newWMFixture(t)
+			f.exec(`UPDATE findings SET assigned_to = $2 WHERE tenant_id = $1`, f.org.String(), f.lan.String())
+			f.exec(`UPDATE work_email_settings SET enabled_at = now() - interval '1 day' WHERE tenant_id = $1`, f.org.String())
+			f.tell(workmail.KindAssigned, []shared.ID{f.lan}, nil, nil, f.finding, f.finding2)
+			f.exec(`UPDATE work_email_queue SET created_at = now() - interval '10 minutes' WHERE tenant_id = $1`, f.org.String())
+
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			x := &stopsAt{oneServer: oneServer{has: f.org}, stop: stop, check: at == "check", sends: at == "send"}
+			if n, _ := workmail.NewService(f.repo, x, x, nil).Run(ctx, 10); n != 0 || ctx.Err() == nil {
+				t.Fatalf("sent %d, stopped %v, want a run that stops in the middle", n, ctx.Err() != nil)
+			}
+			var waiting, reserved int
+			if err := f.repo.db.QueryRowContext(context.Background(), `SELECT
+				(SELECT count(*) FROM work_email_queue WHERE tenant_id = $1 AND done_at IS NULL),
+				(SELECT count(*) FROM work_email_sends WHERE tenant_id = $1)`, f.org.String()).Scan(&waiting, &reserved); err != nil {
+				t.Fatal(err)
+			}
+			if waiting != 2 || reserved != 0 {
+				t.Fatalf("%d entries wait, %d reservations, want 2 and none", waiting, reserved)
+			}
+			x.check, x.sends = false, false
+			if n, err := workmail.NewService(f.repo, x, x, nil).Run(context.Background(), 10); err != nil || n != 1 || len(x.sent) != 1 || x.sent[0].Total != 2 {
+				t.Errorf("the next run sent %d (%v): %+v, want one e-mail about both", n, err, x.sent)
+			}
+		})
+	}
+}
