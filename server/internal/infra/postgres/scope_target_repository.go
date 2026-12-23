@@ -650,7 +650,7 @@ func (r *ScopeTargetRepository) CountByStatus(ctx context.Context, filter scope.
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT COALESCE(status, 'inactive'), COUNT(*) FROM scope_targets
 		WHERE tenant_id = $1
-		  AND (cardinality($2::uuid[]) = 0 OR program_id IS NULL OR NOT (program_id = ANY($2::uuid[])))
+		  AND (COALESCE(cardinality($2::uuid[]), 0) = 0 OR program_id IS NULL OR NOT (program_id = ANY($2::uuid[])))
 		GROUP BY 1`, *filter.TenantID, pq.StringArray(filter.ExcludeProgramIDs))
 	if err != nil {
 		return nil, fmt.Errorf("failed to count scope targets by status: %w", err)
