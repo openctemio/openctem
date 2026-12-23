@@ -13,6 +13,7 @@ import useSWR, { type SWRConfiguration } from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, put, del } from '@/lib/api/client'
 import { handleApiError } from '@/lib/api/error-handler'
+import { readAllPages } from '@/lib/read-all-pages'
 import { useTenant } from '@/context/tenant-provider'
 import { useTenantModules } from './use-tenant-modules'
 import type {
@@ -179,6 +180,32 @@ export function useIntegrationsApi(filters?: IntegrationListFilters, config?: SW
     ...defaultConfig,
     ...config,
   })
+}
+
+/**
+ * Every integration of a filter, all pages read (a list of connections is
+ * never cut at the first page). Same shape as `useIntegrationsApi`, with
+ * `data.data` holding all rows.
+ */
+export function useAllIntegrationsApi(
+  filters: Omit<IntegrationListFilters, 'page' | 'per_page'>,
+  config?: SWRConfiguration
+) {
+  const { currentTenant } = useTenant()
+  const key = currentTenant ? `${buildIntegrationsEndpoint(filters)}#all` : null
+  return useSWR<IntegrationListResponse>(
+    key,
+    async () => {
+      const rows = await readAllPages(async (page, perPage) => {
+        const res = await get<IntegrationListResponse>(
+          buildIntegrationsEndpoint({ ...filters, page, per_page: perPage })
+        )
+        return { data: res.data ?? [], total: res.total ?? 0 }
+      })
+      return { data: rows, total: rows.length, page: 1, per_page: rows.length, total_pages: 1 }
+    },
+    { ...defaultConfig, ...config }
+  )
 }
 
 /**
