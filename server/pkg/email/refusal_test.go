@@ -92,6 +92,10 @@ func TestSend_RecipientRefusedOrServerFailed(t *testing.T) {
 			if got := errors.Is(err, ErrRecipientRefused); got != c.recipient {
 				t.Errorf("about the recipient: %v, want %v (%v)", got, c.recipient, err)
 			}
+			// What an administrator is told about a failed test mail is as before.
+			if want := map[string]string{"RCPT": ReasonRelayDenied, "MAIL": ReasonSenderRejected}[c.command]; want != "" && ClassifySendError(err) != want {
+				t.Errorf("reason %q, want %q", ClassifySendError(err), want)
+			}
 		})
 	}
 	// Once the server took the message it is sent, however the session ends:

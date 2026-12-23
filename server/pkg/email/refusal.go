@@ -12,6 +12,13 @@ import (
 // concerns the server, the sign-in or the sender, so every recipient.
 var ErrRecipientRefused = errors.New("email: the mail server refused the recipient")
 
+// recipientError marks the error of a send as ErrRecipientRefused. Its text
+// and cause stay as they are (ClassifySendError reads them).
+type recipientError struct{ err error }
+
+func (e *recipientError) Error() string   { return e.err.Error() }
+func (e *recipientError) Unwrap() []error { return []error{ErrRecipientRefused, e.err} }
+
 // enhancedCode is the class.subject.detail status some servers put before
 // their text (RFC 3463).
 var enhancedCode = regexp.MustCompile(`^[45]\.(\d{1,3})\.(\d{1,3})\b`)

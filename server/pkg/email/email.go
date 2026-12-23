@@ -237,10 +237,11 @@ func (s *SMTPSender) sendSMTP(ctx context.Context, to []string, content []byte) 
 	// Set recipients
 	for _, recipient := range to {
 		if err := client.Rcpt(recipient); err != nil {
+			failed := fmt.Errorf("failed to set recipient %s: %w", recipient, err)
 			if recipientRefused(err, true) {
-				return fmt.Errorf("%w: %w", ErrRecipientRefused, err)
+				return &recipientError{failed}
 			}
-			return fmt.Errorf("failed to set recipient %s: %w", recipient, err)
+			return failed
 		}
 	}
 
@@ -255,10 +256,11 @@ func (s *SMTPSender) sendSMTP(ctx context.Context, to []string, content []byte) 
 	}
 
 	if err := writer.Close(); err != nil {
+		failed := fmt.Errorf("failed to close writer: %w", err)
 		if len(to) == 1 && recipientRefused(err, false) {
-			return fmt.Errorf("%w: %w", ErrRecipientRefused, err)
+			return &recipientError{failed}
 		}
-		return fmt.Errorf("failed to close writer: %w", err)
+		return failed
 	}
 
 	// The server took the message: it is sent, also when the goodbye fails.
