@@ -83,6 +83,12 @@ type LocalPolicyReport struct {
 	// report it (an SDK before it). Routing only narrows on it: a sensor
 	// that reports false gets no job with a private target.
 	AllowPrivate *bool `json:"allow_private,omitempty"`
+	// AllowPrivateFile: the sensor sees the host's
+	// /etc/openctem/allow-private, so the host's owner allows private
+	// targets by creating it. False for an older sensor and where the host's
+	// directory is not mounted (Compose, Kubernetes): the environment
+	// setting is the way there. Display only.
+	AllowPrivateFile bool `json:"allow_private_file,omitempty"`
 	// Summary is the shape of an enforced policy (never the ranges).
 	Summary *LocalPolicySummary `json:"summary,omitempty"`
 	// Warnings are the sensor's operator warnings.
@@ -140,7 +146,7 @@ func SanitizeLocalPolicyReport(r *LocalPolicyReport) *LocalPolicyReport {
 	if state != LocalPolicyEnforced && state != LocalPolicyAbsent {
 		return nil
 	}
-	out := &LocalPolicyReport{State: state, Required: r.Required, KillSwitch: r.KillSwitch}
+	out := &LocalPolicyReport{State: state, Required: r.Required, KillSwitch: r.KillSwitch, AllowPrivateFile: r.AllowPrivateFile}
 	if r.AllowPrivate != nil {
 		v := *r.AllowPrivate
 		out.AllowPrivate = &v
@@ -301,6 +307,12 @@ const LocalPolicyFileHint = "the network owner lists what it may scan in sensors
 // Enforced reports whether the sensor enforces a local policy.
 func (r *LocalPolicyReport) Enforced() bool {
 	return r != nil && r.State == LocalPolicyEnforced
+}
+
+// PrivateAllowed reports whether the sensor said its host admits private
+// targets now.
+func (r *LocalPolicyReport) PrivateAllowed() bool {
+	return r != nil && r.AllowPrivate != nil && *r.AllowPrivate
 }
 
 // MergeLocalPolicyReport combines a new report with the stored one: a slim

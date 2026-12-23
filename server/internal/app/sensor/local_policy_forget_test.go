@@ -10,7 +10,13 @@ import (
 )
 
 type recordingForgetter struct {
-	calls []shared.ID
+	calls   []shared.ID
+	private []shared.ID
+}
+
+func (f *recordingForgetter) ForgetPrivateRefusalsOf(_ context.Context, tenantID, _ shared.ID) (int64, error) {
+	f.private = append(f.private, tenantID)
+	return 1, nil
 }
 
 func (f *recordingForgetter) ForgetRefusalsOf(_ context.Context, tenantID, _ shared.ID, _ string) (int64, error) {
@@ -50,6 +56,35 @@ func TestLocalPolicyChanged(t *testing.T) {
 			if got != tenant {
 				t.Errorf("%s: forgot in tenant %s, want the sensor's own", name, got)
 			}
+		}
+	}
+}
+
+// The host's private-network switch lifts only the refusals made for it,
+// and only when it opens.
+func TestLocalPolicyChanged_PrivateNetworks(t *testing.T) {
+	tenant := shared.NewID()
+	yes, no := true, false
+	report := func(allow *bool) *sensordom.LocalPolicyReport {
+		return &sensordom.LocalPolicyReport{State: sensordom.LocalPolicyAbsent, AllowPrivate: allow}
+	}
+	for name, tc := range map[string]struct {
+		tenantID   *shared.ID
+		prev, next *bool
+		want       int
+	}{
+		"opened":              {&tenant, &no, &yes, 1},
+		"first reported open": {&tenant, nil, &yes, 1},
+		"closed":              {&tenant, &yes, &no, 0},
+		"still open":          {&tenant, &yes, &yes, 0},
+		"still closed":        {&tenant, &no, &no, 0},
+		"platform sensor":     {nil, &no, &yes, 0},
+	} {
+		f := &recordingForgetter{}
+		s := &SensorService{refusalForgetter: f, logger: logger.NewNop()}
+		s.localPolicyChanged(context.Background(), &sensordom.Sensor{ID: shared.NewID(), TenantID: tc.tenantID, LocalPolicy: report(tc.prev)}, report(tc.next))
+		if len(f.private) != tc.want || len(f.calls) != 0 {
+			t.Errorf("%s: %d private and %d general calls, want %d and 0", name, len(f.private), len(f.calls), tc.want)
 		}
 	}
 }

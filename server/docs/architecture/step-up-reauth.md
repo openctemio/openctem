@@ -343,7 +343,9 @@ action behind `requireStepUp()` on its routes; so are
 
 Sensor pairing approval (`POST /api/v1/sensor-pairings/{id}/approve`, RFC-052)
 checks a step-up proof inside the request body with the same
-`VerifyStepUp`. Changing a sensor's grant (`PUT /api/v1/sensors/{id}/grant`)
+`VerifyStepUp`. An accepted code or password also opens the session's window
+(`VerifySessionStepUp`), as `POST /auth/step-up` does with the same proof, so
+allowing active scanning right after the approval does not ask again. Changing a sensor's grant (`PUT /api/v1/sensors/{id}/grant`)
 asks for step-up only when the change widens the grant or promotes the
 sensor: the grant service knows that, so the check runs there
 (`handler.StepUpWideningApprover`, the sensitive tier, like applying a

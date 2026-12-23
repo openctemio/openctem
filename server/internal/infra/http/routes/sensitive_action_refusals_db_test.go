@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -77,7 +78,7 @@ func newSensitiveHarness(t *testing.T) *sensitiveHarness {
 		tenantSvc.SetLifecycleRepository(postgres.NewMemberLifecycleRepository(db))
 		hs.Tenant = handler.NewTenantHandler(tenantSvc, v, log)
 
-		sensorSvc := sensorapp.NewSensorService(postgres.NewSensorRepository(db), nil, log)
+		sensorSvc := sensorapp.NewSensorService(postgres.NewSensorRepository(db), auditapp.NewAuditService(postgres.NewAuditRepository(db), log), log)
 		sensorSvc.SetIdentityPolicyRepository(postgres.NewSensorIdentityPolicyRepository(db))
 		sensorSvc.SetStepUpGate(gate)
 		hs.Sensor = handler.NewSensorHandler(sensorSvc, v, log)
@@ -425,5 +426,51 @@ func TestSensitiveActionRefusals_CredentialReveal_DB(t *testing.T) {
 	}
 	if n := reveals(); n != 1 {
 		t.Fatalf("reveal audit events = %d, want 1", n)
+	}
+}
+
+// The one-line install command is an organization's choice: withholding it
+// is one click for who may narrow, offering it again needs the widening
+// permission and a recent re-authentication, and no other organization is
+// touched.
+func TestSensitiveActionRefusals_ShortInstallPolicy_DB(t *testing.T) {
+	h := newSensitiveHarness(t)
+	o, other := h.org(), h.org()
+	allowed := func(tid string) bool {
+		var off bool
+		if err := h.db.QueryRow(`SELECT sensor_short_install_off FROM tenants WHERE id = $1`, tid).Scan(&off); err != nil {
+			t.Fatal(err)
+		}
+		return !off
+	}
+	const path = "/api/v1/sensors/identity-policy"
+	const offer, withhold = `{"short_install_allowed":true}`, `{"short_install_allowed":false}`
+	owner := h.session(o.tid, o.owner, "owner")
+	if code, body := h.call(http.MethodGet, path, "", owner); code != http.StatusOK || !strings.Contains(body, `"short_install_allowed":true`) {
+		t.Fatalf("default: %d %s", code, body)
+	}
+	*h.fresh = false
+	if code, body := h.call(http.MethodPut, path, withhold, owner); code != http.StatusOK || allowed(o.tid) || !strings.Contains(body, `"short_install_allowed":false`) {
+		t.Fatalf("withhold: %d %s", code, body)
+	}
+	if !allowed(other.tid) {
+		t.Fatal("another organization lost its install command")
+	}
+	for _, tc := range h.refusals(o, true)[:3] {
+		*h.fresh = tc.fresh
+		if code, body := h.call(http.MethodPut, path, offer, tc.bearer); code != tc.want || (tc.code != "" && !strings.Contains(body, tc.code)) {
+			t.Errorf("offer as %s: got %d %s, want %d %s", tc.name, code, body, tc.want, tc.code)
+		}
+		if allowed(o.tid) {
+			t.Fatalf("offer as %s: the refused request changed the policy", tc.name)
+		}
+	}
+	*h.fresh = true
+	if code, body := h.call(http.MethodPut, path, offer, owner); code != http.StatusOK || !allowed(o.tid) {
+		t.Fatalf("offer inside the window: %d %s", code, body)
+	}
+	var n int
+	if err := h.db.QueryRow(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND metadata ? 'short_install_allowed'`, o.tid).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("%d audit entries (%v), want 2: one per change", n, err)
 	}
 }

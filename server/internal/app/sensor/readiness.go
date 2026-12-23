@@ -216,6 +216,9 @@ const sandboxCheckID = "runtime.sandbox_network"
 // privateHostLine and killSwitchHostLine are what the host owner runs.
 const (
 	privateHostLine = "SENSOR_ALLOW_PRIVATE_TARGETS=1"
+	// privateHostCommand does the same for a sensor that sees the host's
+	// consent file (allow_private_file), without a restart.
+	privateHostCommand = "sudo touch /etc/openctem/allow-private"
 	// The stop file's path is the sensor's setting (SENSOR_KILL_SWITCH_FILE)
 	// and is not reported to the platform, so the text names no path.
 	killSwitchHostLine = "remove the STOP file the sensor reads at SENSOR_KILL_SWITCH_FILE"
@@ -245,6 +248,9 @@ func BuildReadiness(in ReadinessInput, has func(string) bool) Readiness {
 		scopeItem(in, ranges, fx),
 		sandboxItem(in),
 	}}
+	if sen.LastSeenAt == nil {
+		waitForFirstReport(out.Items)
+	}
 	out.Ready = true
 	for _, it := range out.Items {
 		// The sandbox only limits jobs that need confinement; an unknown
@@ -257,6 +263,19 @@ func BuildReadiness(in ReadinessInput, has func(string) bool) Readiness {
 		}
 	}
 	return out
+}
+
+// waitForFirstReport makes what only the sensor can say wait for its first
+// report: until then nobody knows whether the host needs a change.
+func waitForFirstReport(items []ReadinessItem) {
+	for i, it := range items {
+		switch it.Key {
+		case ReadyPrivate, ReadyKill, ReadySandbox:
+			if it.State == ReadyStateUnknown {
+				items[i] = ReadinessItem{Key: it.Key, State: ReadyStateWaiting}
+			}
+		}
+	}
 }
 
 // sensorZones are the zones the sensor is assigned to and their private
@@ -309,6 +328,9 @@ func trustedItem(g *sensordom.Grant, fx readinessFixer) ReadinessItem {
 // one that reports neither is unknown.
 func privateItem(lp *sensordom.LocalPolicyReport, needed bool) ReadinessItem {
 	hostFix := &ReadinessFix{Action: FixEnablePrivate, Allowed: true, HostLine: privateHostLine}
+	if lp != nil && lp.AllowPrivateFile {
+		hostFix.HostLine = privateHostCommand
+	}
 	switch {
 	case !needed:
 		return ReadinessItem{Key: ReadyPrivate, State: ReadyStateNotApplicable}
