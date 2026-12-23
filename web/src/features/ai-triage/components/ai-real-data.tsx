@@ -127,12 +127,12 @@ export function AIRealData({
           connection.real_data
             ? t(
                 'settings.ai.masking.real.dataDesc',
-                'Names, addresses, people and code go to {address} as they are.',
+                'Names, addresses, people and code go unmasked to {address}.',
                 { address }
               )
             : t(
                 'settings.ai.masking.real.dataOffDesc',
-                'Masked now; when on, names, addresses, people and code go to {address} as they are.',
+                'Masked now; when on, names, addresses, people and code go unmasked to {address}.',
                 { address }
               )
         )}
