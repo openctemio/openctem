@@ -325,7 +325,12 @@ export function EmergingThreatsList() {
         id: 'affected',
         header: t('emergingThreats.col.affected'),
         // A phone card shows what to do and where first.
-        meta: { cardFigure: true },
+        meta: {
+          cardFigure: true,
+          minWidth: 330,
+          sizeReason:
+            'hosts, the less certain ones and both marks on one line, measured in Vietnamese',
+        },
         cell: ({ row }) => (
           <AffectedCell
             confirmed={row.original.confirmed_hosts}
