@@ -12,6 +12,7 @@ internal/app/finding/transitions.go:readResolveEvidence	a decision on a named fi
 internal/app/finding/verification_checklist.go:VerificationChecklistService.findingStatusInScope	a decision on a named finding; its asset's scope does not change it
 internal/app/ingest/service.go:Service.Ingest	what one report or asset record holds
 internal/app/rekey/rekey.go:collectLeakedSecrets	keeps records: matches or changes findings by key, shows and counts none
+internal/app/tenantai/real_data.go:MaskingService.allow	not a query: the words of an audit entry
 internal/infra/controller/risk_snapshot.go:RiskSnapshotController.Reconcile	pending: dashboards and reports
 internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery	pending: service deadlines
 internal/infra/controller/sla_escalation.go:warningSelectUpdateQuery	pending: service deadlines
@@ -73,7 +74,8 @@ internal/infra/postgres/credential_fingerprint_rekey.go:selectCredentialFingerpr
 internal/infra/postgres/credential_fingerprint_rekey.go:selectCredentialFingerprintsTenant	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/credential_secret_backfill.go:selectPlaintextSecrets	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/ctem_cycle_metrics_repository.go:CTEMCycleMetricsRepository.Compute	pending: dashboards and reports
-internal/infra/postgres/cve_exposure_list_repository.go:cveListScopedCTE	the caller compiles the filter with vulnerability.WithFindingDefaults
+internal/infra/postgres/ctem_cycle_metrics_repository.go:cycleScope.finding	narrows rows the cycle query already picked to the cycle's own assets
+internal/infra/postgres/cve_exposure_list_repository.go:cveListStatement	the caller compiles the filter with vulnerability.WithFindingDefaults
 internal/infra/postgres/cve_exposure_repository.go:scopedFindingsCTE	pending: exposures and related objects
 internal/infra/postgres/dashboard_ctem_repository.go:DashboardWidgetRepository.HasFindings	pending: dashboards and reports
 internal/infra/postgres/dashboard_ctem_repository.go:DashboardWidgetRepository.Validation	pending: dashboards and reports
@@ -109,6 +111,9 @@ internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingIDsI
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingIDsOwnedViaTask	the scope effects and previews themselves
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingPentestAccess	the scope effects and previews themselves
 internal/infra/postgres/definition_repository.go:FindingDefinitionRepository.ReplaceForFinding	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.OpenExposures	the open records of domains a check is about, so it can close them
+internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.Registrations	the open records of domains a check is about, so it can close them
+internal/infra/postgres/easm_alert_repository.go:EASMAlerter.AnnounceDueSoonInTx	pending: notifications and alerts
 internal/infra/postgres/easm_alert_repository.go:EASMAlerter.load	pending: notifications and alerts
 internal/infra/postgres/easm_change_repository.go:changeUnion	pending: exposures and related objects
 internal/infra/postgres/easm_dns_repository.go:EASMDNSRepository.HostCertificateTrouble	pending: exposures and related objects
@@ -151,6 +156,7 @@ internal/infra/postgres/finding_approval_repository.go:FindingApprovalRepository
 internal/infra/postgres/finding_approval_repository.go:approvalListWhere	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:approvalQueueCond	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:approvalWhere	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_approval_repository.go:findingIsPentestTx	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_approval_repository.go:recheckSinglePerson	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_branch_only.go:FindingRepository.BranchOnlyIDs	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_branch_only.go:FindingRepository.PromoteBranchOnlyByFingerprints	keeps records: matches or changes findings by key, shows and counts none
@@ -453,5 +459,3 @@ pkg/domain/asset/entity.go:Asset.CalculateRiskScore	not a read of findings of it
 pkg/domain/assetlist/fields.go:openFindingCountSQL	pending: work queues, scores and asset counts
 pkg/domain/assetlist/fields.go:openFindingsSQL	pending: work queues, scores and asset counts
 pkg/querylang/pgsql/match.go:RenderMatch	not a read of findings of its own
-internal/infra/postgres/ctem_cycle_metrics_repository.go:cycleScope.finding	narrows rows the cycle query already picked to the cycle's own assets
-internal/infra/postgres/finding_approval_repository.go:findingIsPentestTx	a decision on a named finding; its asset's scope does not change it
