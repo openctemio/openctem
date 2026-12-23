@@ -3136,7 +3136,7 @@
   "scans.targets.tabAssets": "Assets",
   "scans.targets.tabGroups": "Groups",
   "scans.targets.tabPaste": "Paste",
-  "scans.targets.tabRule": "By rule",
+  "scans.targets.tabRule": "By tag",
   "scans.targets.tabScope": "Scope",
   "scans.targetsStep.byRule": "By tag or filter",
   "scans.targetsStep.editRule": "Edit the selection",

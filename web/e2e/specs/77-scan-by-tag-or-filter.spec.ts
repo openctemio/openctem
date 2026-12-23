@@ -71,6 +71,8 @@ for (const [width, locale] of [
       await wizard.getByTestId('by-rule').click()
       const editor = page.getByTestId('selection-editor')
       await expect(editor).toBeVisible()
+      // The sheet slides in: the picture is taken once it stands still.
+      await page.waitForTimeout(600)
       await shot(page, info, `${locale}-1-empty`)
       await editor.getByRole('button', { name: t.add }).click()
       await page.getByRole('menuitem', { name: t.tag }).click()
