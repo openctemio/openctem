@@ -228,12 +228,17 @@ func TestBuildReadiness_PrivateHostLine(t *testing.T) {
 func TestBuildReadiness_HostItemsWaitForTheFirstReport(t *testing.T) {
 	s := readySensor()
 	s.LastSeenAt, s.Health = nil, sensordom.SensorHealthUnknown
-	r := BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustNew), ZonesKnown: true, ScopeKnown: true}, nil)
+	r := BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustNew), ZonesKnown: true, ScopeKnown: true, SeesHostInfo: true}, nil)
 	got := items(r)
 	for _, k := range []string{ReadyPrivate, ReadyKill, ReadySandbox} {
 		if got[k].State != ReadyStateWaiting || got[k].Fix != nil {
 			t.Errorf("%s = %s, fix %+v; want waiting without a fix", k, got[k].State, got[k].Fix)
 		}
+	}
+	// Who may not see the host's setup is not told that it is awaited.
+	v := items(BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustNew), ZonesKnown: true, ScopeKnown: true}, nil))
+	if v[ReadySandbox].State != ReadyStateUnknown || v[ReadyPrivate].State != ReadyStateWaiting {
+		t.Errorf("a viewer: sandbox %s, private %s; want unknown, waiting", v[ReadySandbox].State, v[ReadyPrivate].State)
 	}
 	if r.Ready {
 		t.Error("ready before the first heartbeat")

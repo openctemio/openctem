@@ -177,6 +177,7 @@ func (s *ReadinessService) Readiness(ctx context.Context, tenantID, sensorID str
 			}
 		}
 	}
+	in.SeesHostInfo = caller.SeesHostInfo
 	if caller.SeesHostInfo {
 		if v, err := s.sensors.ConfigReport(ctx, tenantID, sensorID); err == nil {
 			in.ConfigChecks = make([]sensordom.ConfigCheck, 0, len(v.Checks))
@@ -201,6 +202,9 @@ type ReadinessInput struct {
 	ScopeKnown   bool
 	ConfigChecks []sensordom.ConfigCheck
 	ConfigKnown  bool
+	// SeesHostInfo: the caller may see the host's setup; the sandbox item
+	// stays unknown to anybody else.
+	SeesHostInfo bool
 }
 
 // scansInternal reports whether the sensor's grant may scan private
@@ -249,7 +253,7 @@ func BuildReadiness(in ReadinessInput, has func(string) bool) Readiness {
 		sandboxItem(in),
 	}}
 	if sen.LastSeenAt == nil {
-		waitForFirstReport(out.Items)
+		waitForFirstReport(out.Items, in.SeesHostInfo)
 	}
 	out.Ready = true
 	for _, it := range out.Items {
@@ -267,8 +271,11 @@ func BuildReadiness(in ReadinessInput, has func(string) bool) Readiness {
 
 // waitForFirstReport makes what only the sensor can say wait for its first
 // report: until then nobody knows whether the host needs a change.
-func waitForFirstReport(items []ReadinessItem) {
+func waitForFirstReport(items []ReadinessItem, seesHost bool) {
 	for i, it := range items {
+		if it.Key == ReadySandbox && !seesHost {
+			continue
+		}
 		switch it.Key {
 		case ReadyPrivate, ReadyKill, ReadySandbox:
 			if it.State == ReadyStateUnknown {
