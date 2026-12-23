@@ -1,8 +1,8 @@
 # Out of scope means out of sight, never lost
 
 - Status: Agreed
-- Delivered so far: the stored state, the findings list, dashboards, the inventory and asset figures. Exposures,
-  approval queues and deadlines follow.
+- Delivered so far: the stored state, the findings list, dashboards, the inventory, asset figures and exposures.
+  Approval queues and deadlines follow.
 - Design: [RFC-054 §23](../rfcs/RFC-054-scope-model.md)
 
 ## Problem
