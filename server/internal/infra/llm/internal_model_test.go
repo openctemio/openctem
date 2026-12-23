@@ -3,6 +3,10 @@ package llm
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -84,5 +88,63 @@ func TestFactory_InternalModelChangedWhileARequestRuns(t *testing.T) {
 	set.Internal.Mark = "m1"
 	if _, err := f.CreateProviderForTenant("t1", set); !errors.Is(err, ErrConnectionChanged) {
 		t.Errorf("environment provider with a mark: %v, want a refusal", err)
+	}
+}
+
+// A server that may get real data answers with a redirect that repeats the
+// request, prompt included, at another host (307, 308): it is not followed, for
+// the platform's model and for an organization's own alike.
+func TestRealDataNeverFollowsARedirect(t *testing.T) {
+	const prompt = "web01.example.com"
+	f := NewFactory(config.AITriageConfig{TimeoutSeconds: 5})
+	for name, spec := range map[string]Spec{
+		"platform's internal model": {Provider: ProviderOpenAICompatible, Model: "m", BaseURL: internalModelURL, AllowPrivate: true},
+		"organization's own model":  {Provider: ProviderOpenAICompatible, Model: "m", BaseURL: "https://llm.example.com/v1"},
+	} {
+		for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+			t.Run(name+" "+strconv.Itoa(status), func(t *testing.T) {
+				moved := ""
+				other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+					b, _ := io.ReadAll(r.Body)
+					moved += r.Method + " " + string(b)
+				}))
+				defer other.Close()
+				asked := 0
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					asked++
+					http.Redirect(w, r, other.URL, status)
+				}))
+				defer srv.Close()
+
+				built, err := f.build(spec)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p, ok := built.(*OpenAIProvider)
+				if !ok {
+					t.Fatalf("provider is %T", built)
+				}
+				// The rule itself: whatever the target, the redirect is the answer.
+				// (The guarded client's own rule would refuse the test server
+				// below for its address, which would hide a missing one.)
+				req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://other.example.com/v1", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := p.httpClient.CheckRedirect(req, []*http.Request{req}); !errors.Is(got, http.ErrUseLastResponse) {
+					t.Fatalf("redirect rule = %v, want never to follow", got)
+				}
+				// And with that rule on a real exchange.
+				c := srv.Client()
+				c.CheckRedirect = p.httpClient.CheckRedirect
+				p.httpClient, p.endpoint = c, srv.URL
+				if _, err := p.Complete(context.Background(), CompletionRequest{UserPrompt: prompt}); err == nil {
+					t.Error("a redirect counted as an answer")
+				}
+				if moved != "" || asked != 1 {
+					t.Errorf("asked %d times, the other host got %q; want one request and nothing there", asked, moved)
+				}
+			})
+		}
 	}
 }

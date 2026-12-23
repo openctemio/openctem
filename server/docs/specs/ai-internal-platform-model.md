@@ -33,7 +33,8 @@ model is internal, and each organization can then decide to send it real data.
 - **R5.** A request with real data reaches only the address whose mark was checked
   for that request. When the address or the mark changed in between, the request
   is not sent. The assistant and Explain check again before every call to
-  the model; an answer that is being written ends.
+  the model; an answer that is being written ends. A redirect of that server
+  is never followed, to whatever host.
 - **R6.** Organizations see who runs the model and never its address. The
   console says how many organizations the installation has, because each of them
   can then choose to send its data there.
@@ -121,7 +122,7 @@ marked with the confirmation of R2.
 | R1, R2 | `internal/app/platformai`: `TestMarkInternal_Refusals`; `TestAIInternalModel_ConsoleRoutes_DB` |
 | R3, R4, R6, R8 | `internal/infra/http/routes`: `TestAIInternalModel_OrganizationsChoose_DB` (two organizations) |
 | R4 | `TestMarkInternal_EndsWithTheAddress`, `TestMarkInternal_OffOnRemoveAndAudit`, `TestAIMaskingPolicy_InternalPlatformModel` |
-| R5 | `TestInternalPlatform_OnlyForTheMarkInForce`; `internal/infra/llm`: `TestInternalModel_CheckedBeforeEveryCall`, `TestFactory_InternalModelChangedWhileARequestRuns` |
+| R5 | `TestInternalPlatform_OnlyForTheMarkInForce`; `internal/infra/llm`: `TestInternalModel_CheckedBeforeEveryCall`, `TestFactory_InternalModelChangedWhileARequestRuns`, `TestRealDataNeverFollowsARedirect` |
 | R5, scenario 14 | the assistant and Explain, each with its own test, whichever lands second |
 | R7 | `internal/app/tenantai`: `TestWithInternalModel_UnreadableMeansMasked` |
 | R8 | `TestMarkInternal_OffOnRemoveAndAudit` |
