@@ -75,6 +75,11 @@ func ticketSummary(f *vulnerability.Finding, assetName string) string {
 	return safetext.SingleLine(safetext.RedactSecrets(fmt.Sprintf("[%s] %s", f.Severity(), ticketing.OutboundDisplayTitle(f, assetName))), safetext.MaxTitleRunes)
 }
 
+// findingLabels are the labels of a built-in ticket.
+func findingLabels(f *vulnerability.Finding) []string {
+	return []string{"openctem", "security", string(f.Severity())}
+}
+
 // withMobilizationBrief appends the CTEM Mobilization brief (definition of done
 // + acceptable fixes) to a ticket body when the finding carries one. The brief
 // is written by people with write access, so it is treated like any other
@@ -260,10 +265,12 @@ type SyncService struct {
 type CampaignEpicSink interface {
 	// HandleEpicStatusChange reacts to the linked epic of a campaign moving
 	// in Jira. It returns the refusals to comment back on the epic (one line
-	// per finding the rules kept where it is), and handled=false when the
-	// issue is not a campaign epic. site is the base URL of the integration
-	// the delivery came from: only an epic on that site matches.
-	HandleEpicStatusChange(ctx context.Context, tenantID shared.ID, site, issueKey, jiraStatus, jiraAccount string) (refusals []string, handled bool, err error)
+	// per finding the rules kept where it is), a note to post on the epic
+	// (empty for none), and handled=false when the issue is not a campaign
+	// epic. site is the base URL of the integration the delivery came from:
+	// only an epic on that site matches. ev carries the status id, category,
+	// resolution and the Jira account that made the change.
+	HandleEpicStatusChange(ctx context.Context, tenantID shared.ID, site, issueKey, jiraStatus string, ev ticketmap.StatusEvent) (refusals []string, note string, handled bool, err error)
 }
 
 // InboundRefusal is one finding an inbound ticket change did not move, with
@@ -640,8 +647,9 @@ type CreateTicketInput struct {
 	// routesApplied: the organization's saved route table was consulted
 	// (the integration's own routing then no longer applies).
 	routesApplied bool
-	// issueTypeID is the route's id of IssueType in its project.
-	issueTypeID string
+	// IssueTypeID is the id of IssueType in its project (a route's, or the
+	// request's); it wins over the name.
+	IssueTypeID string `json:"issue_type_id,omitempty"`
 }
 
 // jiraBrowseKeyRe extracts a Jira issue key from a browse URL,
@@ -797,34 +805,29 @@ func (s *SyncService) commentOutOfScope(ctx context.Context, tenantID, findingID
 	return true, nil
 }
 
-// CreateTicketFromFinding auto-creates a Jira ticket from a finding and links it.
-func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateTicketInput) (*TicketInfo, error) {
-	tenantID, err := shared.IDFromString(input.TenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
-	}
-	findingID, err := shared.IDFromString(input.FindingID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid finding ID", shared.ErrValidation)
-	}
+// ticketDestination is where a finding's create goes.
+type ticketDestination struct {
+	client        Client
+	mapping       MappingConfig
+	integrationID shared.ID
+	projectKey    string
+	issueType     IssueTypeRef
+}
 
-	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
-	if err != nil {
-		return nil, fmt.Errorf("get finding: %w", err)
-	}
-	if err := s.egress.Check(ctx, tenantID, input.Route, finding); err != nil {
-		return nil, err
-	}
+// resolveDestination decides where a finding's ticket goes: the request, else
+// the organization's routes, else the integration's own routing and default
+// project. It asks no tracker, so the options shown before a create use it too.
+func (s *SyncService) resolveDestination(ctx context.Context, tenantID shared.ID, finding *vulnerability.Finding, input *CreateTicketInput) (dst ticketDestination, err error) {
 	// The organization's ticket routes pick the integration, project and
 	// issue type when the request leaves them open.
-	if err := s.applyRoute(ctx, tenantID, finding, &input); err != nil {
-		return nil, err
+	if err := s.applyRoute(ctx, tenantID, finding, input); err != nil {
+		return dst, err
 	}
 
 	var integrationID shared.ID
 	if v := strings.TrimSpace(input.IntegrationID); v != "" {
 		if integrationID, err = shared.IDFromString(v); err != nil {
-			return nil, fmt.Errorf("%w: invalid integration ID", shared.ErrValidation)
+			return dst, fmt.Errorf("%w: invalid integration ID", shared.ErrValidation)
 		}
 	}
 
@@ -832,7 +835,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 	// destination project, issue type and severity→priority mapping.
 	jiraClient, err := s.clientFor(ctx, tenantID, integrationID)
 	if err != nil {
-		return nil, err
+		return dst, err
 	}
 	if ii, ok := jiraClient.(IssueIdentifier); ok {
 		integrationID = ii.IntegrationID()
@@ -861,8 +864,45 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		projectKey = mapping.DefaultProjectKey
 	}
 	if projectKey == "" {
-		return nil, fmt.Errorf("%w: project_key is required (no routing match and no default project configured)", shared.ErrValidation)
+		return dst, fmt.Errorf("%w: project_key is required (no routing match and no default project configured)", shared.ErrValidation)
 	}
+
+	// Issue type: explicit request (a name or an id alone) wins, else the matched route's override,
+	// else the integration's finding type (by id in its default project).
+	issueType := IssueTypeRef{Name: strings.TrimSpace(input.IssueType), ID: input.IssueTypeID}
+	if issueType == (IssueTypeRef{}) {
+		issueType.Name = routeIssueType
+	}
+	if issueType == (IssueTypeRef{}) {
+		issueType = mapping.IssueTypeFor(IssueKindFinding, projectKey)
+	}
+
+	return ticketDestination{client: jiraClient, mapping: mapping, integrationID: integrationID, projectKey: projectKey, issueType: issueType}, nil
+}
+
+// CreateTicketFromFinding auto-creates a Jira ticket from a finding and links it.
+func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateTicketInput) (*TicketInfo, error) {
+	tenantID, err := shared.IDFromString(input.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+	}
+	findingID, err := shared.IDFromString(input.FindingID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid finding ID", shared.ErrValidation)
+	}
+
+	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, fmt.Errorf("get finding: %w", err)
+	}
+	if err := s.egress.Check(ctx, tenantID, input.Route, finding); err != nil {
+		return nil, err
+	}
+	dst, err := s.resolveDestination(ctx, tenantID, finding, &input)
+	if err != nil {
+		return nil, err
+	}
+	jiraClient, mapping, integrationID, projectKey, issueType := dst.client, dst.mapping, dst.integrationID, dst.projectKey, dst.issueType
 
 	// Idempotency: if this finding already has a ticket in the target project,
 	// return it instead of creating a duplicate. Without this, a re-scan,
@@ -897,16 +937,6 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 	// reproduce the original critical→Highest … low→Low table).
 	priority := mapping.PriorityForSeverity(string(finding.Severity()))
 
-	// Issue type: explicit request wins, else the matched route's override,
-	// else the integration's finding type (by id in its default project).
-	issueType := IssueTypeRef{Name: strings.TrimSpace(input.IssueType), ID: input.issueTypeID}
-	if issueType.Name == "" {
-		issueType.Name = routeIssueType
-	}
-	if issueType.Name == "" {
-		issueType = mapping.IssueTypeFor(IssueKindFinding, projectKey)
-	}
-
 	// A previous attempt may have created the issue and lost the response
 	// or failed to record it: adopt that issue instead of creating another.
 	marker := markerFor(jiraClient, MarkerKindFinding, findingID)
@@ -931,7 +961,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 			IssueType:   issueType.Name,
 			IssueTypeID: issueType.ID,
 			Priority:    priority,
-			Labels:      []string{"openctem", "security", string(finding.Severity())},
+			Labels:      findingLabels(finding),
 			ParentKey:   strings.TrimSpace(input.ParentKey),
 			Marker:      marker,
 		})
@@ -1215,13 +1245,16 @@ func (s *SyncService) HandleJiraWebhook(ctx context.Context, tenantID, integrati
 	// of the campaign's findings; it never completes the campaign). Only an
 	// epic on this integration's site matches.
 	if s.campaignSink != nil {
-		refusals, handled, cerr := s.campaignSink.HandleEpicStatusChange(ctx, tenantID, mapping.SiteURL, payload.Issue.Key, newJiraStatus, payload.User.ID())
+		refusals, note, handled, cerr := s.campaignSink.HandleEpicStatusChange(ctx, tenantID, mapping.SiteURL, payload.Issue.Key, newJiraStatus, statusEvent(payload))
 		if cerr != nil {
 			s.logger.Warn("jira webhook: inbound campaign epic sync failed",
 				"issue_key", logger.SanitizeValue(payload.Issue.Key), "error", cerr)
 		}
 		if handled {
 			s.commentRefusals(ctx, in, payload.Issue.Key, newJiraStatus, refusals)
+			if note != "" {
+				s.commentOnce(ctx, in, payload.Issue.Key, newJiraStatus, note)
+			}
 			return nil
 		}
 	}

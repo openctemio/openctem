@@ -26,6 +26,15 @@ OpenCTEM links findings to external tickets and keeps status in sync **both ways
   project picker is fed by `GET /api/v1/integrations/jira/projects` (the default
   connection); the settings dialogs of a connection use
   `GET /api/v1/integrations/{id}/jira/projects`.
+  The Create ticket dialog reads `GET /api/v1/findings/{id}/ticket-options`
+  first ([spec](../specs/ticket-options.md)): the destination the rules choose,
+  the other projects tickets go to, the tickets the finding has, and the fields
+  the chosen destination would receive. It needs `findings:write`, sits behind
+  the finding's data scope, asks no tracker, and names only projects tickets go
+  to already. It resolves the destination and renders the mapping with the code
+  of the create (`resolveDestination`, `RenderOutbound`), so what is shown is
+  what is sent. A mapping that only logs shows the full text, because the create
+  then sends the built-in ticket. The outbound gate refuses in both places.
 - **Link / unlink** an existing ticket to a finding. Linking is limited to
   the projects the organization configured for ticketing (default project,
   routing rules, mapping profiles); the issue's current project is checked
@@ -725,9 +734,15 @@ An inbound change goes through the finding service, never a direct row write
 - **Refusals are commented back** on the issue: one comment listing each finding
   the rules kept where it is (a closed finding, a pentest finding, ...) with the
   reason, not repeated for the same issue, status and reasons within an hour.
-- **A campaign's epic**: Done marks the campaign's findings fixed through the
-  campaign resolve; it never completes the campaign. The epic is matched by
-  its key at its browse URL on the delivering integration's site.
+- **A campaign's epic**: a done status marks the campaign's findings fixed
+  through the campaign resolve only when the epic was closed as fixed: its
+  resolution (else, with no resolution, its status name) clearly means fixed
+  (`ticketmap.DoneMeaning`). An epic closed as Won't Do, Canceled, Declined,
+  Duplicate or a bare "Closed" claims nothing: OpenCTEM posts a note on the
+  epic and the event is audited either way (`remediation_campaign.epic_done`,
+  with the issue, status id, resolution, Jira account and outcome). It never
+  completes the campaign. The epic is matched by its key at its browse URL on
+  the delivering integration's site.
 
 > Inbound never auto-applies `false_positive`/`accepted` (they require approval),
 > and a Jira status that means fixed maps to `fix_applied` (not `resolved`, which

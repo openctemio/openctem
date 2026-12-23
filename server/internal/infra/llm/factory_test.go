@@ -6,8 +6,24 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
+
+// devFactory is a factory as in development without an encryption key.
+func devFactory(cfg config.AITriageConfig) *Factory {
+	return NewFactoryWithEncryption(cfg, crypto.NewNoOpEncryptor())
+}
+
+// Without an encryptor an organization's own key is refused, not used as if
+// it had been stored in clear.
+func TestFactory_NoEncryptorRefusesOrganizationKeys(t *testing.T) {
+	for name, f := range map[string]*Factory{"plain": NewFactory(config.AITriageConfig{}), "nil encryptor": NewFactoryWithEncryption(config.AITriageConfig{}, nil)} {
+		if _, err := f.CreateProvider(tenant.AISettings{Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderClaude, APIKey: "stored-in-clear"}); err == nil {
+			t.Errorf("%s: a key was accepted without an encryptor", name)
+		}
+	}
+}
 
 func TestFactory_CreateProvider(t *testing.T) {
 	tests := []struct {
@@ -133,7 +149,7 @@ func TestFactory_CreateProvider(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			factory := NewFactory(tt.platformConfig)
+			factory := devFactory(tt.platformConfig)
 
 			provider, err := factory.CreateProvider(tt.aiSettings)
 
@@ -190,14 +206,14 @@ func TestFactory_IsPlatformEnabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			factory := NewFactory(tt.platformConfig)
+			factory := devFactory(tt.platformConfig)
 			assert.Equal(t, tt.want, factory.IsPlatformEnabled())
 		})
 	}
 }
 
 func TestFactory_CreateProvider_WithModelOverride(t *testing.T) {
-	factory := NewFactory(config.AITriageConfig{})
+	factory := devFactory(config.AITriageConfig{})
 
 	t.Run("BYOK claude with model override", func(t *testing.T) {
 		provider, err := factory.CreateProvider(tenant.AISettings{

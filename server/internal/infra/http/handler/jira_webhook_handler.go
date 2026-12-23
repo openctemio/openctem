@@ -55,6 +55,8 @@ type JiraWebhookHandler struct {
 	// policy is the ticket create policy (nil: none, every create goes
 	// through).
 	policy *jira.PolicyGate
+	// options answers what a create would do (nil: not served).
+	options *jira.OptionsService
 }
 
 // NewJiraWebhookHandler creates a new JiraWebhookHandler.
@@ -106,6 +108,8 @@ type CreateTicketRequest struct {
 	// Jira fields.
 	ProjectKey string `json:"project_key,omitempty" validate:"omitempty,max=255"`
 	IssueType  string `json:"issue_type,omitempty" validate:"omitempty,max=255"`
+	// IssueTypeID is the type's id in the project; it wins over the name.
+	IssueTypeID string `json:"issue_type_id,omitempty" validate:"omitempty,numeric,max=20"`
 	// IntegrationID names one of the organization's Jira integrations; empty
 	// means the default (the first connected one).
 	IntegrationID string `json:"integration_id,omitempty" validate:"omitempty,uuid"`
@@ -145,6 +149,7 @@ func (h *JiraWebhookHandler) CreateTicket(w http.ResponseWriter, r *http.Request
 		FindingID:     findingID,
 		ProjectKey:    req.ProjectKey,
 		IssueType:     req.IssueType,
+		IssueTypeID:   req.IssueTypeID,
 		IntegrationID: req.IntegrationID,
 	}
 	var (

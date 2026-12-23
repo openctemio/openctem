@@ -189,6 +189,8 @@ type Repositories struct {
 	// Scan coverage rotation (RFC-007)
 	ScanCoverage *postgres.ScanCoverageRepository
 	VAEvidence   *postgres.VAEvidenceRepository
+	// ConnectorScope: what a connector's source is set to scan.
+	ConnectorScope *postgres.ConnectorScopeRepository
 
 	// Scan zones (RFC-023)
 	ScanZone *postgres.ScanZoneRepository
@@ -586,8 +588,9 @@ func newRepositories(db *postgres.DB) *Repositories {
 		IngestReport:           postgres.NewIngestReportRepository(db),
 
 		// Scan coverage rotation (RFC-007)
-		ScanCoverage: postgres.NewScanCoverageRepository(db),
-		VAEvidence:   postgres.NewVAEvidenceRepository(db),
+		ScanCoverage:   postgres.NewScanCoverageRepository(db),
+		VAEvidence:     postgres.NewVAEvidenceRepository(db),
+		ConnectorScope: postgres.NewConnectorScopeRepository(db),
 
 		// Scan zones (RFC-023)
 		ScanZone:            postgres.NewScanZoneRepository(db),

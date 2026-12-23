@@ -224,7 +224,20 @@ func TestCrossOrg_Matrix_Untraced(t *testing.T) {
 	policy := xoOne(func(h *xoStack) string { return h.seedScanWindowPolicy(h.tenantA) })
 	override := xoOne(func(h *xoStack) string { return h.seedScanWindowOverride(h.tenantA) })
 	connector := func(h *xoStack) []string { return []string{h.seedConnector(h.tenantA), h.assetA()} }
+	scopeObject := func(h *xoStack) []string {
+		c := h.seedConnector(h.tenantA)
+		return []string{c, h.seedSourceScopeObject(h.tenantA, c)}
+	}
 	cases := []xoCase{
+		{name: "connector configured scope", method: "GET", path: "/api/v1/integrations/$1/scope-objects", setup: scopeObject},
+		{name: "connector configured scope object", method: "GET", path: "/api/v1/integrations/$1/scope-objects/$2", setup: scopeObject},
+		// B's own connector, A's object.
+		{name: "configured scope object of another organization", method: "GET", path: "/api/v1/integrations/$1/scope-objects/$2",
+			setup: func(h *xoStack) []string {
+				c := h.seedConnector(h.tenantA)
+				return []string{h.seedConnector(h.tenantB), h.seedSourceScopeObject(h.tenantA, c)}
+			},
+			controlSetup: scopeObject, foreign: []int{2}},
 		{name: "lead get", method: "GET", path: "/api/v1/exploration/leads/$1", setup: lead},
 		{name: "lead dismiss", method: "POST", path: "/api/v1/exploration/leads/reject", body: `{"ids":["$1"],"reason":"xo"}`, setup: lead},
 		{name: "lead approve", method: "POST", path: "/api/v1/exploration/leads/approve", body: `{"ids":["$1"]}`, setup: waiting},

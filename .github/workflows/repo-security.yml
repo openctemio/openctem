@@ -353,6 +353,9 @@ jobs:
       # Which merge-queue groups reuse a tree that already passed.
       - name: Tree reuse self-test
         run: bash .github/scripts/tree-verified.test.sh
+      # Which label runs the browser suite again; no required check starts on one.
+      - name: Label and required check self-test
+        run: bash .github/scripts/e2e-label.test.sh
       # Which Go packages the fast tier tests for a pull request.
       - name: Affected packages self-test
         run: bash .github/scripts/go-affected.test.sh

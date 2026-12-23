@@ -165,6 +165,8 @@ func (s RunStatus) IsLive() bool {
 const (
 	ReviewUnresolvedEvidence = "unresolved_evidence"
 	ReviewNoEvidence         = "no_evidence"
+	// ReviewQuoteNotFound: a quote is not in the field it names.
+	ReviewQuoteNotFound      = "quote_not_found"
 	ReviewInjectionSuspected = "injection_suspected"
 	ReviewUnknownPlaceholder = "unknown_placeholder"
 	ReviewValidatorCoerced   = "validator_coerced"

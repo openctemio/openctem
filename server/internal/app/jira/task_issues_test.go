@@ -21,6 +21,9 @@ type taskStore struct {
 	tasks   map[shared.ID]*remediation.Task
 	members map[shared.ID][]shared.ID
 	denied  bool // TaskForChange refuses (a member outside the caller's scope)
+
+	memberErr map[shared.ID]error // EgressMemberIDs of the task fails
+	narrowed  bool                // members were read for a viewer who may not see all
 }
 
 func (s *taskStore) TaskForChange(_ context.Context, _, id shared.ID) (*remediation.Task, error) {
@@ -39,7 +42,13 @@ func (s *taskStore) GetTask(_ context.Context, _, id shared.ID) (*remediation.Ta
 func (s *taskStore) OpenMemberIDs(_ context.Context, _, id shared.ID, _ int) ([]shared.ID, error) {
 	return s.members[id], nil
 }
-func (s *taskStore) EgressMemberIDs(_ context.Context, _, id shared.ID) ([]shared.ID, error) {
+func (s *taskStore) EgressMemberIDs(ctx context.Context, _, id shared.ID) ([]shared.ID, error) {
+	if v, ok := shared.FindingViewerOf(ctx); ok && !v.Admin {
+		s.narrowed = true
+	}
+	if err := s.memberErr[id]; err != nil {
+		return nil, err
+	}
 	return s.members[id], nil
 }
 
