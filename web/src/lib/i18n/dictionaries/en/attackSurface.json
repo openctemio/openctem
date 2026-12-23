@@ -375,6 +375,7 @@
   "attackSurface.exposures.filter.primary": "Primary assets",
   "attackSurface.exposures.filter.status": "Status",
   "attackSurface.exposures.metric.total": "Exposures",
+  "attackSurface.exposures.monitoring.watched": "Monitored or do not scan",
   "attackSurface.exposures.noAccess.description": "You don't have permission to view exposures. Ask your administrator for access.",
   "attackSurface.exposures.noAccess.title": "Access denied",
   "attackSurface.exposures.noAsset": "No asset",

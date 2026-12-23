@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { exposureItemParams, exposureItemStatsUrl, filtersFromParams } from '../exposure-items'
+import {
+  DEFAULT_MONITORING_PARAM,
+  exposureItemParams,
+  exposureItemStatsUrl,
+  filtersFromParams,
+} from '../exposure-items'
 
 const from = (out_of_scope: string) =>
   filtersFromParams({
@@ -23,5 +28,15 @@ describe('exposures of assets out of scope', () => {
     const url = exposureItemStatsUrl({ ...from(''), outOfScope: 'only' })
     expect(url).toContain('state=active')
     expect(url).toContain('out_of_scope=only')
+  })
+
+  it('are out of the default view, which keeps assets that only must not be scanned', () => {
+    const f = { ...from(''), monitoring: DEFAULT_MONITORING_PARAM } as const
+    const p = exposureItemParams(f)
+    expect(p.get('asset_monitoring_state')).toBe('monitored,out_of_scope')
+    expect(p.get('out_of_scope')).toBe('exclude')
+    const shown = exposureItemParams({ ...f, outOfScope: 'only' })
+    expect(shown.get('asset_monitoring_state')).toBe('monitored,out_of_scope,irrelevant,inactive')
+    expect(shown.get('out_of_scope')).toBe('only')
   })
 })

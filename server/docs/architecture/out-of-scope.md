@@ -100,7 +100,7 @@ everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
 | `GET /assets/stats` | `out_of_scope`, `exclude` by default, so a count equals the list it opens |
 | Asset figures of dashboards, the executive summary, program and cycle metrics, new daily risk snapshots, the attack surface overview, its score and attack paths | hidden assets left out. A stored day is never recomputed, so a trend may step on the day of the upgrade |
 | `GET /exposures`, `/exposures/stats`, `GET /attack-surface/exposures` with `/stats` and `/assets`; the attack surface page's open exposures, top risks and changes | `out_of_scope=exclude` by default (`exposure.WithItemDefaults`, `ExposureRepository.buildWhereClause`); one asset's own list always shows them |
-| Exposure items page | the same, when the monitoring filter does not leave them out already |
+| Exposure items page | the same; the split comes with `/stats`. The default view holds monitored assets and those that only must not be scanned |
 | `GET /assets/overview`, `/facets`, `/technologies` | hidden assets left out |
 | Query language, `assets` | a default filter, as for `findings` |
 | Inventory page | the same; the reason, or "Do not scan", stands beside the name; with a search on, "1 match is out of scope" |

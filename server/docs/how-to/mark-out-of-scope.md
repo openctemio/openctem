@@ -193,8 +193,8 @@ does not refuse them by itself.
 The platform stores whether an asset is out of scope, with its findings and exposures
 ([how it works](../architecture/out-of-scope.md)). Assets that are not yours, retired or archived, their findings and
 their exposures are left out of the inventory, the findings and exposure lists, exports, dashboards and attack paths.
-Approval queues, other work queues, alerts and deadlines do not use this yet. `SCOPE_HIDE_OUT_OF_SCOPE` turns it off for
-the whole installation:
+Approval queues, other work queues, alerts and deadlines do not use this yet. Rows of an asset that only must not be
+scanned stay, labeled "Do not scan". `SCOPE_HIDE_OUT_OF_SCOPE` turns it off for the whole installation:
 
 1. Set `SCOPE_HIDE_OUT_OF_SCOPE=false` for the API and restart it.
 2. The next background runs clear the state, so hidden findings are back. Nothing was deleted. The "Do not scan" label stays.

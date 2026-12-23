@@ -238,7 +238,6 @@ view as a table with headings.
   (`asset_id`, `name`, `asset_type`, `is_target`, `targets` with itself included, `score`). When there is no chain, also
   `summary.internet_facing_assets` and `summary.assets_with_serious_findings`; with slice 6
   `steps[].handled`.
-  `hops[].not_scanned` and `summary.entry_points_not_scanned` come with the change that keeps such assets on a path.
 - `GET /api/v1/attack-surface/attack-paths/{id}` stays and feeds `?target=`.
 - An older server does not send the new fields. The page then shows the list and the picture without places, and says nothing
   false.

@@ -47,7 +47,7 @@ var webChangeHighKeys, webChangeCriticalKeys = webendpoint.KeysBySeverity()
 // attributed inventory (not discovered without a claim, not waiting for
 // review, not rejected).
 func changeAssetFilter(ctx context.Context, alias string) string {
-	return fmt.Sprintf(` AND %[1]s.deleted_at IS NULL AND %[1]s.out_of_scope_kind IS NULL AND (%[1]s.asset_type = ANY($4) OR %[1]s.exposure = 'public')`, alias) +
+	return fmt.Sprintf(` AND %[1]s.deleted_at IS NULL AND NOT out_of_scope_hides(%[1]s.out_of_scope_kind) AND (%[1]s.asset_type = ANY($4) OR %[1]s.exposure = 'public')`, alias) +
 		MetricsInventorySQL(ctx, alias+".id")
 }
 

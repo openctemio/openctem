@@ -10,7 +10,9 @@ package routes
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,5 +153,78 @@ func TestExposureItems_DataScopeAndTenant_DB(t *testing.T) {
 	}
 	if st, _ := h.do(h.owner, true, http.MethodGet, list+"?asset_monitoring_state=bogus", nil); st != http.StatusBadRequest {
 		t.Errorf("bad enum = %d, want 400", st)
+	}
+}
+
+// Exposures of assets that are not ours, retired or archived are left out
+// unless the filter asks for them, and the split by reason stays inside the
+// caller's data scope. An asset that only must not be scanned keeps its
+// exposures in the list, and the row says so.
+func TestExposureItemsLeaveHiddenOut_DB(t *testing.T) {
+	h := newDSHarness(t)
+	h.seedExposureItems()
+	const list = "/api/v1/attack-surface/exposures"
+	hide := func(asset shared.ID, kind string) {
+		h.exec(`UPDATE assets SET out_of_scope_kind = $2, out_of_scope_since = now() WHERE id = $1`, asset.String(), kind)
+		h.exec(`UPDATE exposure_events x SET asset_out_of_scope = out_of_scope_hides(a.out_of_scope_kind) FROM assets a WHERE a.id = x.asset_id AND a.id = $1`, asset.String())
+	}
+	hide(h.assetA, "do_not_scan")
+	hide(h.assetB, "retired")
+	old := shared.NewID()
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, status, out_of_scope_kind, out_of_scope_since) VALUES ($1, $2, 'old.example.com', 'host', 'archived', 'archived', now())`,
+		old.String(), h.tenant.String())
+	h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+		h.memberA.String(), h.tenant.String(), old.String())
+	h.exec(`INSERT INTO exposure_events (tenant_id, asset_id, event_type, title, fingerprint, source, severity, state)
+		VALUES ($1, $2::uuid, 'port_open', 'old port', 'old-' || $2::text, 'ds', 'low', 'active')`, h.tenant.String(), old.String())
+
+	kinds := map[string]string{dsMarkerAssetA: "do_not_scan", dsMarkerAssetB: "retired", "old.example.com": "archived", "": ""}
+	for _, c := range []struct {
+		name, query, reasons string
+		user                 shared.ID
+		admin                bool
+		assets               string
+	}{
+		{"member, hidden ones", "?out_of_scope=only", `map[archived:1]`, h.memberA, false, "old.example.com"},
+		{"member, default", "", `map[]`, h.memberA, false, dsMarkerAssetA},
+		{"owner, hidden ones", "?out_of_scope=only", `map[archived:1 retired:1]`, h.owner, true, dsMarkerAssetB + ",old.example.com"},
+		{"owner, default", "", `map[]`, h.owner, true, "," + dsMarkerAssetA},
+		{"owner, the page's default", "?out_of_scope=exclude&asset_monitoring_state=monitored,out_of_scope", `map[]`, h.owner, true, dsMarkerAssetA},
+		{"owner, the page's hidden ones", "?out_of_scope=only&asset_monitoring_state=monitored,out_of_scope,irrelevant,inactive",
+			`map[archived:1 retired:1]`, h.owner, true, dsMarkerAssetB + ",old.example.com"},
+	} {
+		status, body := h.do(c.user, c.admin, http.MethodGet, list+c.query, nil)
+		var rows struct {
+			Data []struct {
+				Asset string `json:"asset_name"`
+				Kind  string `json:"asset_out_of_scope_kind"`
+				Out   bool   `json:"asset_out_of_scope"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(body), &rows); err != nil || status != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.name, status, body)
+		}
+		var got []string
+		for _, r := range rows.Data {
+			got = append(got, r.Asset)
+			if r.Kind != kinds[r.Asset] || r.Out != strings.Contains(c.query, "only") {
+				t.Errorf("%s: the row on %q says %q, hidden %v", c.name, r.Asset, r.Kind, r.Out)
+			}
+		}
+		slices.Sort(got)
+		if strings.Join(got, ",") != c.assets {
+			t.Errorf("%s: exposures on %q, want %q", c.name, strings.Join(got, ","), c.assets)
+		}
+		status, body = h.do(c.user, c.admin, http.MethodGet, list+"/stats"+c.query, nil)
+		var stats struct {
+			Total   int              `json:"total"`
+			Reasons map[string]int64 `json:"out_of_scope_reasons"`
+		}
+		if err := json.Unmarshal([]byte(body), &stats); err != nil || status != http.StatusOK {
+			t.Fatalf("%s stats: %d %s", c.name, status, body)
+		}
+		if stats.Total != len(rows.Data) || fmt.Sprint(stats.Reasons) != c.reasons {
+			t.Errorf("%s: %d counted, by reason %v; want %d, %s", c.name, stats.Total, stats.Reasons, len(rows.Data), c.reasons)
+		}
 	}
 }

@@ -99,7 +99,7 @@ func (r *ExposureRepository) ListItems(ctx context.Context, w *filterspec.Where,
 	//nolint:gosec // G201: compiled filter (checked above) and constants
 	q := fmt.Sprintf(`SELECT %s, COALESCE(a.name, ''), COALESCE(a.asset_type, ''),
 		CASE WHEN a.id IS NULL THEN false ELSE %s END,
-		CASE WHEN a.id IS NULL THEN '' ELSE %s END
+		CASE WHEN a.id IS NULL THEN '' ELSE %s END, COALESCE(a.out_of_scope_kind, ''), e.asset_out_of_scope
 		%s WHERE %s ORDER BY %s LIMIT %d OFFSET %d`,
 		exposureItemColumns, asset.PrimarySQL("a"), assetMonitoringStateSQL("a", "p.scanned"),
 		from, w.SQL, w.OrderBy, page.Limit(), page.Offset())
@@ -112,7 +112,7 @@ func (r *ExposureRepository) ListItems(ctx context.Context, w *filterspec.Where,
 	for rows.Next() {
 		it := &exposure.Item{}
 		ev, err := r.doScan(func(dest ...any) error {
-			return scanNullAsZero(rows, append(dest, &it.AssetName, &it.AssetType, &it.Primary, &it.MonitoringState)...)
+			return scanNullAsZero(rows, append(dest, &it.AssetName, &it.AssetType, &it.Primary, &it.MonitoringState, &it.OutOfScopeKind, &it.OutOfScope)...)
 		})
 		if err != nil {
 			return empty, fmt.Errorf("scan exposure item: %w", err)
@@ -130,7 +130,7 @@ func (r *ExposureRepository) ListItems(ctx context.Context, w *filterspec.Where,
 }
 
 // ItemStats counts the exposures of a compiled filter by severity, display
-// category and state: the same WHERE as the list.
+// category, state and the reason that hides them: the same WHERE as the list.
 func (r *ExposureRepository) ItemStats(ctx context.Context, w *filterspec.Where, scanned bool) (*exposure.ItemStats, error) {
 	if err := checkExposureItemWhere(w); err != nil {
 		return nil, err
@@ -140,24 +140,27 @@ func (r *ExposureRepository) ItemStats(ctx context.Context, w *filterspec.Where,
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	q := "SELECT e.severity, e.event_type, e.state, count(*)" + exposureItemsFromFor(w) + //nolint:gosec // G202: compiled filter
-		" WHERE " + w.SQL + " GROUP BY 1, 2, 3"
+	q := "SELECT e.severity, e.event_type, e.state, CASE WHEN out_of_scope_hides(a.out_of_scope_kind) THEN a.out_of_scope_kind ELSE '' END, count(*)" + exposureItemsFromFor(w) + //nolint:gosec // G202: compiled filter
+		" WHERE " + w.SQL + " GROUP BY 1, 2, 3, 4"
 	rows, err := tx.QueryContext(ctx, q, exposureItemArgs(w, scanned)...)
 	if err != nil {
 		return nil, fmt.Errorf("exposure item stats: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	st := &exposure.ItemStats{BySeverity: map[string]int64{}, ByCategory: map[string]int64{}, ByState: map[string]int64{}}
+	st := &exposure.ItemStats{BySeverity: map[string]int64{}, ByCategory: map[string]int64{}, ByState: map[string]int64{}, ByOutOfScopeReason: map[string]int64{}}
 	for rows.Next() {
-		var sev, typ, state string
+		var sev, typ, state, hiddenBy string
 		var n int64
-		if err := rows.Scan(&sev, &typ, &state, &n); err != nil {
+		if err := rows.Scan(&sev, &typ, &state, &hiddenBy, &n); err != nil {
 			return nil, fmt.Errorf("scan exposure item stats: %w", err)
 		}
 		st.Total += n
 		st.BySeverity[sev] += n
 		st.ByCategory[string(exposure.EventType(typ).Category())] += n
 		st.ByState[state] += n
+		if hiddenBy != "" {
+			st.ByOutOfScopeReason[hiddenBy] += n
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("exposure item stats: %w", err)
@@ -198,7 +201,7 @@ func (r *ExposureRepository) ItemsByAsset(ctx context.Context, w *filterspec.Whe
 		%s WHERE %s GROUP BY a.id, a.tenant_id
 		ORDER BY top_rank DESC NULLS LAST, total DESC, a.id LIMIT %d OFFSET %d)
 	SELECT g.id, g.name, g.asset_type, g.total, g.critical, g.high, g.medium, g.low, g.info, g.top_rank,
-	       g.first_seen, g.last_seen, %s, %s
+	       g.first_seen, g.last_seen, %s, %s, COALESCE(a.out_of_scope_kind, ''), out_of_scope_hides(a.out_of_scope_kind)
 	FROM g JOIN assets a ON a.tenant_id = g.tenant_id AND a.id = g.id
 	ORDER BY g.top_rank DESC NULLS LAST, g.total DESC, g.id`,
 		exposure.SeverityRankSQL, from, where, page.Limit(), page.Offset(),
@@ -218,7 +221,7 @@ func (r *ExposureRepository) ItemsByAsset(ctx context.Context, w *filterspec.Whe
 			firstSeen, lastSeen        time.Time
 		)
 		if err := rows.Scan(&g.AssetID, &g.AssetName, &g.AssetType, &g.Total, &crit, &high, &med, &low, &info, &rank,
-			&firstSeen, &lastSeen, &g.Primary, &g.MonitoringState); err != nil {
+			&firstSeen, &lastSeen, &g.Primary, &g.MonitoringState, &g.OutOfScopeKind, &g.OutOfScope); err != nil {
 			return empty, fmt.Errorf("scan exposure item asset: %w", err)
 		}
 		g.FirstSeenAt, g.LastSeenAt = firstSeen, lastSeen

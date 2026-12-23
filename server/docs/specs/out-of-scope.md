@@ -255,7 +255,8 @@ organization's own and its findings are real work, so they stay, with a label.
 | R7, R9 | `TestDashboardFacts_OutOfScope_DB`, `widgets`: `TestOutOfScopeLine` |
 | R8 | to write |
 | R10 | `TestFindingsFixedLeavesObsoleteOut`, `TestDashboardFactLens_ObsoleteMatchesGo_DB` |
-| R11 to R17 | to write, each with its pull request |
+| R11, exposures | `routes`: `TestExposureItemsLeaveHiddenOut_DB`; web: `exposure-items-out-of-scope.test.ts`, `easm-exposure-items.test.tsx` |
+| the rest of R11 to R17 | to write, each with its pull request |
 | R19 | `TestScopeFlagsSwitchOff` |
 | R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx`, `asset-name-cell.test.tsx` |
 | R18 | `TestFindingReadsDeclareOutOfScope`, `TestAssetReadsDeclareOutOfScope` |

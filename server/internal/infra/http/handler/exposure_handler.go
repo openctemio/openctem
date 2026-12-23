@@ -456,7 +456,7 @@ func (h *ExposureHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // @Param        state       query     []string false "Filter by states (active, in_progress, resolved, accepted, false_positive)"
 // @Param        category    query     []string false "Filter by display categories (exposed_ports, web_interfaces, exposed_apis, ai_services, web_application, ssl_tls, certificates, hijackable_subdomains, email_security, cloud_storage, code_repositories, credentials_data, dns, lookalike_domains, identity, other)"
 // @Param        search      query     string  false  "Search term"
-// @Param        out_of_scope  query     string  false  "Exposures of out-of-scope assets: exclude (default), only or include"  Enums(exclude, only, include)
+// @Param        out_of_scope  query     string  false  "Exposures of assets that are not ours, retired or archived: exclude (default), only or include"  Enums(exclude, only, include)
 // @Param        page        query     int     false  "Page number" default(1)
 // @Param        per_page    query     int     false  "Items per page" default(20)
 // @Success      200  {object}  ListResponse[ExposureResponse]

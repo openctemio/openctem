@@ -120,12 +120,12 @@ beforeEach(() => {
 const calls = () => api.get.mock.calls.map(([u]) => decodeURIComponent(String(u)))
 
 describe('EASMExposureItems', () => {
-  it('asks for open exposures on monitored assets by default, most severe first', async () => {
+  it('asks for open exposures on watched assets by default, most severe first', async () => {
     wrap(<EASMExposureItems />)
     expect(await screen.findByText('Open port 6379')).toBeInTheDocument()
     const list = calls().find((u) => u.startsWith('/api/v1/attack-surface/exposures?'))
     expect(list).toContain('state=active,in_progress')
-    expect(list).toContain('asset_monitoring_state=monitored')
+    expect(list).toContain('asset_monitoring_state=monitored,out_of_scope&out_of_scope=exclude')
     expect(list).toContain('sort=-severity')
     expect(screen.getAllByText('Port 6379 (Redis) is open to the internet').length).toBe(2)
     expect(screen.getAllByText('Primary asset').length).toBeGreaterThan(0)
@@ -134,6 +134,27 @@ describe('EASMExposureItems', () => {
       'href',
       `/assets/${ASSET}`
     )
+  })
+
+  it('says on the row that the asset must not be scanned', async () => {
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('/stats')
+          ? { total: 1, by_severity: {}, by_category: {}, by_state: {} }
+          : {
+              data: [
+                item({
+                  asset_monitoring_state: 'out_of_scope',
+                  asset_out_of_scope_kind: 'do_not_scan',
+                }),
+              ],
+              total: 1,
+            }
+      )
+    )
+    wrap(<EASMExposureItems />)
+    expect((await screen.findAllByText('Do not scan')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Out of scope')).toBeNull()
   })
 
   it('toggles severity and type filters from the summaries', async () => {

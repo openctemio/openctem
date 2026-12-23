@@ -375,6 +375,7 @@
   "attackSurface.exposures.filter.primary": "Tài sản chính",
   "attackSurface.exposures.filter.status": "Trạng thái",
   "attackSurface.exposures.metric.total": "Điểm phơi nhiễm",
+  "attackSurface.exposures.monitoring.watched": "Được giám sát hoặc không được quét",
   "attackSurface.exposures.noAccess.description": "Bạn không có quyền xem điểm phơi nhiễm. Hãy liên hệ quản trị viên để được cấp quyền.",
   "attackSurface.exposures.noAccess.title": "Không có quyền truy cập",
   "attackSurface.exposures.noAsset": "Không có tài sản",

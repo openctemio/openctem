@@ -33,6 +33,10 @@ type Item struct {
 	AssetName       string
 	AssetType       string
 	MonitoringState string
+	// OutOfScopeKind is why the asset is out of scope (a scope.OutOfScopeKind,
+	// empty in scope); OutOfScope says that it hides the exposure.
+	OutOfScopeKind string
+	OutOfScope     bool
 	// Primary: the asset is one of the organization's root domains
 	// (asset.PrimarySQL).
 	Primary bool
@@ -44,6 +48,8 @@ type ItemStats struct {
 	BySeverity map[string]int64
 	ByCategory map[string]int64
 	ByState    map[string]int64
+	// ByOutOfScopeReason counts the hidden ones of the set per reason.
+	ByOutOfScopeReason map[string]int64
 }
 
 // AssetGroup is one asset of a filtered set with the counts of its
@@ -53,6 +59,8 @@ type AssetGroup struct {
 	AssetName       string
 	AssetType       string
 	MonitoringState string
+	OutOfScopeKind  string
+	OutOfScope      bool
 	Primary         bool
 	Total           int64
 	BySeverity      map[string]int64
@@ -153,7 +161,7 @@ var ItemFields = filterspec.MustRegistry(filterspec.Registry{
 	filterspec.Field{Name: "asset_monitoring_state", Type: filterspec.TypeEnum, Enum: monitoringStates(), Ops: itemInNotIn,
 		SQL: MonitoringStateSQL, Nullable: true},
 	filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: itemBoolEq, SQL: "e.id",
-		Doc:           "exposures of out-of-scope assets (exclude by default)",
+		Doc:           "exposures of assets that are not ours, retired or archived (exclude by default)",
 		EnumTemplates: scope.OutOfScopeFilterSQL("e.asset_out_of_scope")},
 	filterspec.Field{Name: "primary", Type: filterspec.TypeBool, Ops: itemBoolEq, SQL: "a.id",
 		BoolTemplate: "(a.id IS NOT NULL AND " + asset.PrimarySQL("a") + ")"},

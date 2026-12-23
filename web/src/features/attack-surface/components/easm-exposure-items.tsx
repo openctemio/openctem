@@ -3,7 +3,8 @@
 /**
  * Attack surface > Exposure items: every exposure of the external surface as
  * one table, with the counts by severity and by type above it. By default
- * the open exposures (active and in progress) of monitored assets; a
+ * the open exposures (active and in progress) of monitored assets, those
+ * that only must not be scanned included; a
  * group-by-asset view; the severity cell changes the severity (reason
  * required, audited) and the row menu moves the status through the typed
  * exposure commands. Rows come from the data-scoped read-layer endpoint;
@@ -48,6 +49,7 @@ import {
   type MetricStripItem,
 } from '@/features/shared'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import {
@@ -162,11 +164,15 @@ function AssetCell({
   name,
   primary,
   monitoring,
+  outOfScope,
+  outOfScopeKind,
 }: {
   id?: string
   name?: string
   primary: boolean
   monitoring?: string
+  outOfScope?: boolean
+  outOfScopeKind?: string
 }) {
   const { t } = useTranslation()
   if (!id || !name) {
@@ -189,7 +195,11 @@ function AssetCell({
           {name}
         </Link>
       </span>
-      <MonitoringStateChip state={monitoring} />
+      {outOfScopeKind ? (
+        <OutOfScopeBadge hidden={outOfScope} kind={outOfScopeKind} />
+      ) : (
+        <MonitoringStateChip state={monitoring} />
+      )}
     </div>
   )
 }
@@ -240,6 +250,8 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
               name={row.original.asset_name}
               primary={row.original.asset_primary}
               monitoring={row.original.asset_monitoring_state}
+              outOfScope={row.original.asset_out_of_scope}
+              outOfScopeKind={row.original.asset_out_of_scope_kind}
             />
           </div>
         ),
@@ -398,6 +410,8 @@ function useAssetColumns(): ColumnDef<ExposureAssetGroupRow>[] {
               name={row.original.asset_name}
               primary={row.original.asset_primary}
               monitoring={row.original.asset_monitoring_state}
+              outOfScope={row.original.asset_out_of_scope}
+              outOfScopeKind={row.original.asset_out_of_scope_kind}
             />
           </div>
         ),
@@ -669,10 +683,13 @@ export function EASMExposureItems() {
     { value: DEFAULT_STATE_PARAM, label: t('attackSurface.exposures.state.open', 'Open') },
     ...ITEM_STATES.map((v) => ({ value: v, label: labels.state(v) })),
   ]
-  const monitoringOptions = MONITORING_STATES.map((m) => ({
-    value: m,
-    label: labels.monitoring(m),
-  }))
+  const monitoringOptions = [
+    {
+      value: DEFAULT_MONITORING_PARAM,
+      label: t('attackSurface.exposures.monitoring.watched', 'Monitored or do not scan'),
+    },
+    ...MONITORING_STATES.map((m) => ({ value: m as string, label: labels.monitoring(m) })),
+  ]
 
   const removeLabel = (filter: string) =>
     t('attackSurface.exposures.chip.remove', 'Remove filter {filter}', { filter })
@@ -772,6 +789,7 @@ export function EASMExposureItems() {
           <OutOfScopeChip
             view={scopeView}
             hiddenCount={outOfScopeHidden}
+            reasons={hiddenStats.data?.out_of_scope_reasons}
             searching={Boolean(searchTerm)}
             onChange={(v) => setFilter('out_of_scope', v === 'exclude' ? '' : v)}
           />
