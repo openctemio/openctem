@@ -8,13 +8,14 @@
 export type CheckState =
   'preparing' | 'ready' | 'in_line' | 'trial' | 'review' | 'running' | 'done' | 'stopped'
 
-/** Why a check stands still. `budget` goes on by itself. */
+/** Why a check stands still. `model_away` and `budget` go on by themselves. */
 export type HeldReason =
   | 'person'
   | 'budget'
   | 'limit'
   | 'answers_fail'
   | 'provider'
+  | 'model_away'
   | 'not_allowed'
   | 'no_access'
   | 'connection_changed'

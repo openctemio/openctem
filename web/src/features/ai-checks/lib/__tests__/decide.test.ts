@@ -72,7 +72,11 @@ describe('runnableKinds', () => {
   })
 
   it('takes the good ones; one with too little only when the person chose it; a bad one never', () => {
-    const kinds = [kind('dast', 'good', 5120), kind('va', 'bad', 4764), kind('iac', 'too_little', 20)]
+    const kinds = [
+      kind('dast', 'good', 5120),
+      kind('va', 'bad', 4764),
+      kind('iac', 'too_little', 20),
+    ]
     expect(runnableKinds(kinds, [])).toEqual({ kinds: ['dast'], findings: 5120 })
     expect(runnableKinds(kinds, ['iac', 'va'])).toEqual({ kinds: ['dast', 'iac'], findings: 5140 })
   })

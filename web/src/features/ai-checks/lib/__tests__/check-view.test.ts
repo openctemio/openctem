@@ -64,10 +64,10 @@ describe('checkNotice', () => {
     expect(checkNotice(check())).toBeNull()
   })
 
-  it('a wait that ends by itself offers nothing to press', () => {
-    // The month's budget comes back by itself: no action, whatever the server allows.
-    expect(checkNotice(held('budget', ['continue', 'stop']))).toMatchObject({
-      reason: 'budget',
+  it.each(['budget', 'model_away'] as const)('%s ends by itself: nothing to press', (reason) => {
+    // Whatever the server allows.
+    expect(checkNotice(held(reason, ['continue', 'stop']))).toMatchObject({
+      reason,
       waits: true,
       action: null,
     })
@@ -101,7 +101,9 @@ describe('checkNotice', () => {
   })
 
   it('slow is not a stop, and leads to the finished work', () => {
-    const n = checkNotice(check({ slow: { reason: 'too_many_waiting', since: '2026-12-24T02:03:00Z' } }))
+    const n = checkNotice(
+      check({ slow: { reason: 'too_many_waiting', since: '2026-12-24T02:03:00Z' } })
+    )
     expect(n).toMatchObject({ reason: 'too_many_waiting', waits: true, action: 'review' })
   })
 
