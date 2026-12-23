@@ -290,8 +290,9 @@ func TestCIAllProjects_AllowGate(t *testing.T) {
 	}
 }
 
-// Past the bound of accepted projects per group, a new project is still
-// admitted but not recorded.
+// Past the bound of accepted projects per group, a new project waits for an
+// administrator, who sees why; a project whose jobs already ran before goes on,
+// and so does every accepted one.
 func TestCIAllProjects_AcceptedBoundPerGroup(t *testing.T) {
 	r := newCIRig(t)
 	ctx := context.Background()
@@ -303,11 +304,62 @@ func TestCIAllProjects_AcceptedBoundPerGroup(t *testing.T) {
 			t.Fatalf("accept %d: %+v %v", i, acc, err)
 		}
 	}
-	if code, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "spam/one-more", "5000", "66", "x")); code != http.StatusCreated {
-		t.Fatalf("past the bound: %d %v", code, out)
+	pending := func(project string) (group string, full bool) {
+		t.Helper()
+		list, err := r.svc.ListNewRepositories(ctx, r.tenant, cfg.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range list.Rows {
+			if row.Name == project && row.State == cirun.NewRepoPending {
+				return row.Group, containsString(list.AcceptedFullGroups, row.Group)
+			}
+		}
+		return "", false
 	}
-	if ok, _ := r.repo.RepositoryAccepted(ctx, r.tenant, cfg.ID, "spam/one-more"); ok {
-		t.Fatal("recorded past the bound")
+	for range 2 {
+		code, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "spam/one-more", "5000", "66", shared.NewID().String()))
+		if code != http.StatusUnauthorized || out["code"] != "CI_TOKEN_REPOSITORY_PENDING_APPROVAL" {
+			t.Fatalf("past the bound: %d %v", code, out)
+		}
+	}
+	if group, full := pending("spam/one-more"); group != "spam" || !full {
+		t.Fatalf("not listed with its reason: %q %v", group, full)
+	}
+	if code, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "spam/p001", "1001", "66", "known")); code != http.StatusCreated {
+		t.Fatalf("accepted project: %d %v", code, out)
+	}
+	if code, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "acme/api", "7", "42", "other-group")); code != http.StatusCreated {
+		t.Fatalf("a group with room: %d %v", code, out)
+	}
+
+	// A project admitted before without a row (its pipeline is known) goes on,
+	// under the project id it ran with and no other.
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO ci_pipelines (id, tenant_id, provider, issuer, external_repo_id, workflow_path, repository_asset_id, trust_config_id)
+		SELECT gen_random_uuid(), tenant_id, provider, issuer, '6000', workflow_path, repository_asset_id, trust_config_id FROM ci_pipelines WHERE tenant_id = $1 LIMIT 1`,
+		r.tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "spam/ran-before", "6000", "66", "ran")); code != http.StatusCreated {
+		t.Fatalf("a project that ran before: %d %v", code, out)
+	}
+	if code, _ := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "spam/ran-before-too", "6001", "66", "ran2")); code != http.StatusUnauthorized {
+		t.Fatalf("another project id: %d", code)
+	}
+
+	// Approved by hand: admitted, whatever the bound. And when there is room
+	// again, a waiting project is accepted as any new one.
+	if err := r.decide(r.tenant, cfg.ID, cirun.DecisionApprove, cirun.NewRepositoryItem{Kind: cirun.NewRepoProject, Name: "spam/one-more"}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "spam/one-more", "5000", "66", "approved")); code != http.StatusCreated {
+		t.Fatalf("approved: %d %v", code, out)
+	}
+	if err := r.decide(r.tenant, cfg.ID, cirun.DecisionBlock, cirun.NewRepositoryItem{Kind: cirun.NewRepoProject, Name: "spam/p000"}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "spam/ran-before-too", "6001", "66", "room")); code != http.StatusCreated {
+		t.Fatalf("room again: %d %v", code, out)
 	}
 }
 
