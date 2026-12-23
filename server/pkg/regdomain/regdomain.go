@@ -28,5 +28,11 @@ func Of(name string) string {
 	}
 }
 
-// AtRegistry is not written yet.
-func AtRegistry(name string) bool { return Of(name) == name && name != "" }
+// AtRegistry reports whether name, in lower case without a trailing dot, is a
+// domain somebody registered at a public registry. Unlike Of it knows no
+// internal zones: a last label no registry has never counts.
+func AtRegistry(name string) bool {
+	_, last, _ := strings.Cut(name, ".")
+	suffix, icann := publicsuffix.PublicSuffix(last)
+	return icann && suffix == last && Of(name) == name
+}

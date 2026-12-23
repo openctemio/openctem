@@ -60,8 +60,9 @@ lookup job (`check.dns_posture@1`, the mechanism of
 [certificate lookups](certificate-transparency-monitoring.md)):
 
 - the job names one organization and one registered domain. The job signer refuses a public suffix, a
-  name below a registered domain, an address and an internal name; the sensor asks only about names at
-  or below the domain;
+  name below a registered domain, an address and every name that is not registered at a public registry
+  (`corp.lan`); the sensor asks only about names at or below the domain. Such internal names are not
+  checked on this way, and the check says so;
 - only a platform-owned sensor serves it. The platform learns the capability from the sensor's
   heartbeat, since it refuses such a sensor's manifest and config report;
 - the answer is replayed against what was asked: other answers are dropped, a broken one is an error;

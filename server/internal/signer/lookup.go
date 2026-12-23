@@ -15,9 +15,10 @@ package signer
 //     catalog knows as passive (tier 0), so the ledger asks no approval
 //     tier of it;
 //   - exactly one target, a canonical root domain name; for DNS posture one
-//     that is registered at a registry, so the platform cannot have a sensor
-//     look up names under a public suffix. The sensor asks about names at or
-//     below the target only;
+//     that is registered at a public registry. So the platform cannot have a
+//     sensor look up names under a public suffix, nor names of an internal
+//     zone: a shared sensor asks the resolver of the installation's operator.
+//     The sensor asks about names at or below the target only;
 //   - no templates, content, zone or limits.
 
 import (
@@ -59,8 +60,8 @@ func checkLookupShape(st *jobsign.Statement) *refusal {
 	}
 	if st.Tool == dnsposture.Tool {
 		in, err := dnsposture.CheckInput(dnsposture.Input{Domain: st.Targets[0], Sets: []dnsposture.Set{dnsposture.SetEmail}})
-		if err != nil || in.Domain != st.Targets[0] || regdomain.Of(in.Domain) != in.Domain {
-			return refuse(http.StatusBadRequest, ReasonLookupShape, "a DNS posture target is a registered domain, not a public suffix or a name below one")
+		if err != nil || in.Domain != st.Targets[0] || !regdomain.AtRegistry(in.Domain) {
+			return refuse(http.StatusBadRequest, ReasonLookupShape, "a DNS posture target is a domain registered at a public registry")
 		}
 	}
 	return nil
