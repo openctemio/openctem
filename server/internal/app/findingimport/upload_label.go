@@ -12,12 +12,12 @@ import (
 // (docs/architecture/via-label.md). An upload from a person's session has
 // none.
 func withUploadLabel(ctx context.Context, tenantID shared.ID, c Caller) context.Context {
-	if c.APIKeyID == "" {
+	if c.KeyRef == "" {
 		return ctx
 	}
 	var owner *shared.ID
 	if id, err := shared.IDFromString(c.UserID); err == nil && !id.IsZero() {
 		owner = &id
 	}
-	return vialabel.With(ctx, vialabel.APIKey(tenantID, owner, c.APIKeyID, c.APIKeyName))
+	return vialabel.With(ctx, vialabel.APIKey(tenantID, owner, c.KeyRef, c.KeyLabel))
 }

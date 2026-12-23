@@ -312,6 +312,8 @@ type ListFilter struct {
 	TenantID shared.ID
 	Statuses []Status
 	ScanID   *shared.ID
-	Limit    int
-	Offset   int
+	// Via is a parsed via filter (vialabel.ParseFilter).
+	Via    string
+	Limit  int
+	Offset int
 }
