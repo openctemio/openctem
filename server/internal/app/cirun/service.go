@@ -345,22 +345,6 @@ type ExchangeOutput struct {
 // configurations and, when one admits it, creates a run on the repository
 // asset and returns its upload token. Every refusal is ErrExchangeRefused.
 func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutput, error) {
-	out, err := s.exchangeToken(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	policy, _, err := s.ResolvePolicy(ctx, out.Run.TenantID, out.Run.RepositoryAssetID)
-	if err != nil {
-		// The run exists: the job goes on as if the setting were off.
-		s.log.Warn("ci exchange: gate policy not read, the job passes on an outage", "run_id", out.Run.ID.String(),
-			"error", logger.SanitizeError(err))
-		return out, nil
-	}
-	out.FailOnOutage = policy.FailsOnOutage()
-	return out, nil
-}
-
-func (s *Service) exchangeToken(ctx context.Context, in ExchangeInput) (*ExchangeOutput, error) {
 	s.purgeReplay(ctx)
 	tenantID, err := shared.IDFromString(strings.TrimSpace(in.TenantID))
 	if err != nil || tenantID.IsZero() {
@@ -559,7 +543,21 @@ func (s *Service) exchangeToken(ctx context.Context, in ExchangeInput) (*Exchang
 		// audience proves nothing about this organization.
 		s.scopeSeen(ctx, tenantID, cfg, claims, out)
 	}
-	return out, nil
+	return s.withOutageSetting(ctx, out), nil
+}
+
+// withOutageSetting adds what the gate policy of the run's repository says
+// about an outage.
+func (s *Service) withOutageSetting(ctx context.Context, out *ExchangeOutput) *ExchangeOutput {
+	policy, _, err := s.ResolvePolicy(ctx, out.Run.TenantID, out.Run.RepositoryAssetID)
+	if err != nil {
+		// The run exists: the job goes on as if the setting were off.
+		s.log.Warn("ci exchange: gate policy not read, the job passes on an outage", "run_id", out.Run.ID.String(),
+			"error", logger.SanitizeError(err))
+		return out
+	}
+	out.FailOnOutage = policy.FailsOnOutage()
+	return out
 }
 
 // RefuseRepositoryBinding refuses a job whose repository name is already
