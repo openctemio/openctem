@@ -1792,6 +1792,8 @@ scanner_templates.version
 scans.archived_at
 scans.asset_group_id
 scans.asset_group_ids
+scans.asset_selection
+scans.asset_selection_empty_since
 scans.created_by
 scans.description
 scans.failed_runs
