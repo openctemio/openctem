@@ -349,6 +349,12 @@ func (r *MemberLifecycleRepository) Offboard(ctx context.Context, m *tenant.Memb
 		WHERE tenant_id = $1 AND user_id = $2`, tid, uid, now, actorArg); err != nil {
 		return nil, fmt.Errorf("tombstone membership: %w", err)
 	}
+	// What the person asked the assistant is theirs alone and quotes the
+	// organization's data: nobody can open it any more, so it goes too.
+	if _, err = tx.ExecContext(ctx, `
+		DELETE FROM ai_assistant_conversations WHERE tenant_id = $1 AND user_id = $2`, tid, uid); err != nil {
+		return nil, fmt.Errorf("delete assistant conversations: %w", err)
+	}
 	if _, err = tx.ExecContext(ctx, `SELECT refresh_access_for_user($1, $2)`, tid, uid); err != nil {
 		return nil, fmt.Errorf("drop scope: %w", err)
 	}

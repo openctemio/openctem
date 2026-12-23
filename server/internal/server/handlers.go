@@ -614,6 +614,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	var assistantH *handler.AssistantHandler
 	if svc.AssistantConversations != nil {
 		assistantH = handler.NewAssistantHandler(svc.AssistantConversations, log)
+		if svc.Assistant != nil {
+			assistantH.SetAnswers(svc.Assistant, mcpHandler)
+		}
 	}
 	var aiMasking *handler.AIMaskingHandler
 	if svc.AIMasking != nil {
@@ -2374,6 +2377,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		boot.AIConfig = func(ctx context.Context, tenantID shared.ID) (any, error) {
 			return triage.GetAIConfig(ctx, tenantID.String())
 		}
+	}
+	if h.Assistant.Answering() {
+		boot.Assistant = h.Assistant.StatusOf
 	}
 	if h.SLA != nil && svc.SLA != nil {
 		boot.SLA = h.SLA.BootstrapPart
