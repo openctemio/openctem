@@ -317,23 +317,26 @@ func (r *LocalPolicyReport) PrivateAllowed() bool {
 
 // MergeLocalPolicyReport combines a new report with the stored one: a slim
 // heartbeat carries the state, digest and kill switch only, so the stored
-// summary and warnings of the same policy (same state and digest) are kept.
+// summary and warnings of the same policy (same state and digest) are kept,
+// and so is what it said about private networks when next does not say.
 func MergeLocalPolicyReport(stored, next *LocalPolicyReport) *LocalPolicyReport {
 	if next == nil {
 		return stored
 	}
-	if stored == nil || next.Summary != nil || next.State != stored.State || next.Digest != stored.Digest {
+	if stored == nil || next.State != stored.State || next.Digest != stored.Digest {
 		return next
 	}
 	merged := *next
 	if merged.Summary == nil {
 		merged.Summary = stored.Summary
-	}
-	if merged.Warnings == nil {
-		merged.Warnings = stored.Warnings
+		if merged.Warnings == nil {
+			merged.Warnings = stored.Warnings
+		}
 	}
 	if merged.AllowPrivate == nil {
-		merged.AllowPrivate = stored.AllowPrivate
+		// Says nothing about private networks, so nothing about the host's
+		// file either.
+		merged.AllowPrivate, merged.AllowPrivateFile = stored.AllowPrivate, stored.AllowPrivateFile
 	}
 	return &merged
 }

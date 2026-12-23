@@ -61,13 +61,14 @@ type SensorHandler struct {
 	grants *sensorgrant.Service
 	// readiness serves GET /sensors/{id}/readiness; nil: 503.
 	readiness *sensorapp.ReadinessService
+	// joinSource gives the install commands their join value; nil: none.
+	joinSource JoinSource
 	// jobRoot returns the job-signing root id the onboarding snippets pass
 	// as SENSOR_JOB_SIGNING_ROOT; nil: none.
-	joinSource JoinSource
-	jobRoot    func(ctx context.Context) string
-	now        func() time.Time
-	validator  *validator.Validator
-	logger     *logger.Logger
+	jobRoot   func(ctx context.Context) string
+	now       func() time.Time
+	validator *validator.Validator
+	logger    *logger.Logger
 }
 
 // ZoneLister lists a tenant's scan zones with their assigned sensors.

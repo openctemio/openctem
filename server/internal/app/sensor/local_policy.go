@@ -76,7 +76,7 @@ func (s *SensorService) storeManifestLocalPolicy(ctx context.Context, a *sensord
 	if !ok || lp == nil {
 		return
 	}
-	next := *lp
+	next := *sensordom.MergeLocalPolicyReport(a.LocalPolicy, lp)
 	if a.LocalPolicy != nil {
 		next.KillSwitch = a.LocalPolicy.KillSwitch
 		if reflect.DeepEqual(*a.LocalPolicy, next) {

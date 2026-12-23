@@ -88,3 +88,36 @@ func TestLocalPolicyChanged_PrivateNetworks(t *testing.T) {
 		}
 	}
 }
+
+// A report that says nothing about private networks (a slim heartbeat of
+// another SDK, a manifest) takes nothing back: the stored answers stay, so the
+// next full report is not "the host allows them now" once more and does not
+// hand refused jobs back until they run out of attempts.
+func TestLocalPolicyChanged_ReportsThatSayNothingAboutPrivateNetworks(t *testing.T) {
+	tenant := shared.NewID()
+	yes, no := true, false
+	digest := "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	for name, state := range map[string]sensordom.LocalPolicyReport{
+		"no local policy": {State: sensordom.LocalPolicyAbsent},
+		"a local policy":  {State: sensordom.LocalPolicyEnforced, Digest: digest},
+	} {
+		full, silent, withSummary, closed := state, state, state, state
+		full.AllowPrivate, full.AllowPrivateFile = &yes, true
+		withSummary.Summary = &sensordom.LocalPolicySummary{}
+		closed.AllowPrivate, closed.AllowPrivateFile = &no, true
+		f := &recordingForgetter{}
+		s := &SensorService{refusalForgetter: f, logger: logger.NewNop()}
+		a := &sensordom.Sensor{ID: shared.NewID(), TenantID: &tenant, LocalPolicy: &closed}
+		for i, step := range []sensordom.LocalPolicyReport{full, silent, full, withSummary, full, silent, silent, full} {
+			next := sensordom.MergeLocalPolicyReport(a.LocalPolicy, sensordom.SanitizeLocalPolicyReport(&step))
+			s.localPolicyChanged(t.Context(), a, next)
+			a.LocalPolicy = next
+			if !next.PrivateAllowed() || !next.AllowPrivateFile {
+				t.Errorf("%s, report %d: allow_private %t, allow_private_file %t; want both kept", name, i, next.PrivateAllowed(), next.AllowPrivateFile)
+			}
+		}
+		if len(f.private) != 1 || len(f.calls) != 0 {
+			t.Errorf("%s: refused jobs handed back %d times (and %d times in general), want once", name, len(f.private), len(f.calls))
+		}
+	}
+}
