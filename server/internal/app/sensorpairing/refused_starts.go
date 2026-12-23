@@ -31,6 +31,9 @@ const (
 	otherKeys = ""
 )
 
+// metaKeyFingerprint is the audit field that names a sensor key.
+const metaKeyFingerprint = "key_fingerprint"
+
 // refusedStart is one line of the audit: who was refused with which token.
 type refusedStart struct {
 	tokenID   shared.ID
@@ -130,7 +133,7 @@ func (s *Service) writeRefusedStart(ctx context.Context, r refusedStart) {
 	if r.thumbprint == otherKeys {
 		who, meta["other_keys"] = "Sensors with other keys", true
 	} else {
-		meta["key_fingerprint"] = pairing.KeyFingerprint(r.thumbprint)
+		meta[metaKeyFingerprint] = pairing.KeyFingerprint(r.thumbprint)
 	}
 	msg := fmt.Sprintf("%s: refused enrollment with token %q (%s)", who, r.tokenName, r.reason)
 	if r.further > 0 {

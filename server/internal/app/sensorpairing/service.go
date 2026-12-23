@@ -399,7 +399,7 @@ func (s *Service) Start(ctx context.Context, in StartInput) (*pairing.StartRespo
 			// target on the code it creates; a sensor never turns an
 			// ordinary code into a re-pair of another sensor.
 			s.log.Warn("sensor pairing: a start with a code named a sensor to re-pair; ignored",
-				"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint))
+				metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint))
 			p.RepairSensorID = nil
 		}
 		if userCode, err = s.startWithCode(ctx, p, code, org, now); err != nil {
@@ -502,7 +502,7 @@ func (s *Service) bindOrganization(ctx context.Context, p *sensordom.Pairing, or
 		}
 		if p.OrgHintTenantID == nil {
 			s.log.Info("sensor pairing: a start named an organization the installation does not have; its code matches no organization",
-				"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "source_ip", ipString(p))
+				metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint), "source_ip", ipString(p))
 		}
 	case codeOwner != nil:
 		p.OrgHintTenantID = codeOwner
@@ -550,14 +550,14 @@ func (s *Service) auditCodeRefused(ctx context.Context, p *sensordom.Pairing, ha
 	}
 	if !found {
 		s.log.Info("sensor pairing: a start carried a code no organization made; paired under a new code",
-			"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "source_ip", ipString(p))
+			metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint), "source_ip", ipString(p))
 		return
 	}
 	s.logAudit(ctx, auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: actorSensor, ActorIP: ipString(p)},
 		auditapp.NewFailureEvent(auditdom.ActionSensorPairingCodeRefused, auditdom.ResourceTypeSensor, expID.String(), nil).
 			WithMessage("A sensor started pairing with a pairing code of this organization that no longer pairs (expired, used, canceled or held by another sensor); the code was not used").
 			WithSeverity(auditdom.SeverityMedium).
-			WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)).
+			WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).
 			WithMetadata("source_ip", ipString(p)).
 			WithMetadata("new_pairing_id", p.ID.String()))
 }
@@ -577,7 +577,7 @@ func (s *Service) releaseKey(ctx context.Context, p *sensordom.Pairing, code str
 	}
 	if registered {
 		s.log.Info("sensor pairing refused: key already registered",
-			"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "source_ip", ipString(p))
+			metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint), "source_ip", ipString(p))
 		return ErrKeyRegistered
 	}
 	keep := ""
@@ -590,7 +590,7 @@ func (s *Service) releaseKey(ctx context.Context, p *sensordom.Pairing, code str
 	}
 	for _, old := range closed {
 		s.log.Info("sensor pairing superseded by a new start of the same key", "pairing_id", old.ID.String(),
-			"new_pairing_id", p.ID.String(), "key_fingerprint", pairing.KeyFingerprint(p.Thumbprint))
+			"new_pairing_id", p.ID.String(), metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint))
 		if old.TenantID == nil {
 			continue // a default-mode request nobody claimed: no organization to tell
 		}
@@ -606,7 +606,7 @@ func (s *Service) auditSuperseded(ctx context.Context, tenantID, old shared.ID, 
 		auditapp.NewSuccessEvent(auditdom.ActionSensorPairingSuperseded, auditdom.ResourceTypeSensor, old.String()).
 			WithMessage("A sensor started pairing again with the same key; its earlier request, never approved, was closed").
 			WithSeverity(auditdom.SeverityLow).
-			WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)).
+			WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).
 			WithMetadata("source_ip", ipString(p)).
 			WithMetadata("new_pairing_id", p.ID.String()))
 }
@@ -808,7 +808,7 @@ func tenantString(p *sensordom.Pairing) string {
 }
 
 func (s *Service) onCompleted(ctx context.Context, p *sensordom.Pairing) {
-	details := map[string]any{"key_fingerprint": pairing.KeyFingerprint(p.Thumbprint), "sas": p.SAS, "pairing_id": p.ID.String()}
+	details := map[string]any{metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint), "sas": p.SAS, "pairing_id": p.ID.String()}
 	if p.SourceIP != nil {
 		details["source_ip"] = p.SourceIP.String()
 	}
@@ -931,7 +931,7 @@ type RefusalView struct {
 
 func refusalView(r *sensordom.PairingRefusal) *RefusalView {
 	v := &RefusalView{Reason: r.Reason, At: r.At}
-	v.KeyFingerprint, _ = r.Details["key_fingerprint"].(string)
+	v.KeyFingerprint, _ = r.Details[metaKeyFingerprint].(string)
 	v.SourceIP, _ = r.Details["source_ip"].(string)
 	if f, ok := r.Details["clock_offset_seconds"].(float64); ok {
 		n := int64(f)
@@ -1108,13 +1108,13 @@ func (s *Service) claimRefused(ctx context.Context, actor Actor, p *sensordom.Pa
 		return
 	}
 	s.log.Warn("sensor pairing: an organization entered the code of a request for another organization",
-		"pairing_id", p.ID.String(), "key_fingerprint", pairing.KeyFingerprint(p.Thumbprint))
+		"pairing_id", p.ID.String(), metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint))
 	s.logAudit(ctx, auditapp.AuditContext{TenantID: p.OrgHintTenantID.String(), ActorEmail: actorSensor, ActorIP: ipString(p)},
 		auditapp.NewFailureEvent(auditdom.ActionSensorPairingApproved, auditdom.ResourceTypeSensor, p.ID.String(), ErrOrganizationMismatch).
 			WithMessage("An administrator of another organization entered the pairing code of a sensor waiting to join this organization; it was refused").
 			WithSeverity(auditdom.SeverityHigh).
 			WithMetadata("reason", "org_hint_mismatch").
-			WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)))
+			WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)))
 }
 
 // ExpectInput is a reverse-mode request.
@@ -1447,7 +1447,7 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 		WithMetadata("pairing_id", p.ID.String()).WithMetadata("sas", p.SAS).
 		// The approval's proof opened the session's re-authentication window.
 		WithMetadata("step_up_window_opened", stepUpWindow).
-		WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)).
+		WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).
 		WithMetadata("source_ip", from).WithMetadata("host_facts", p.HostFacts).
 		WithMetadata("grant_profile", profile).WithMetadata("revoked_keys", res.RevokedKeys)
 	s.logAudit(ctx, s.auditContext(actor), ev)
@@ -1461,7 +1461,7 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 	}
 	s.notifyAdminsMsg(ctx, actor.TenantID,
 		notificationdom.Msg(code, "sensor", name, "by", actor.Email, "from", fromParam, "sas", p.SAS,
-			"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "profile", sensorProfileMessage(profile)),
+			metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint), "profile", sensorProfileMessage(profile)),
 		"Sensor "+verb+": "+name,
 		pairedNoticeBody(name, verb, actor.Email, ipString(p), p.SAS, pairing.KeyFingerprint(p.Thumbprint), profile), "high")
 	if res.Repair {
@@ -1475,7 +1475,7 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 // fails; whatever the old holder sends later fails the lease fence.
 func (s *Service) onRepaired(ctx context.Context, actor Actor, res *sensordom.PairingApprovalResult, name string) {
 	p := res.Pairing
-	details := map[string]any{"pairing_id": p.ID.String(), "key_fingerprint": pairing.KeyFingerprint(p.Thumbprint),
+	details := map[string]any{"pairing_id": p.ID.String(), metaKeyFingerprint: pairing.KeyFingerprint(p.Thumbprint),
 		"revoked_keys": res.RevokedKeys, "repair_reason": p.RepairReason}
 	var requeued, failed int
 	if s.releaser != nil {
@@ -1519,7 +1519,7 @@ func (s *Service) Deny(ctx context.Context, actor Actor, id shared.ID, code stri
 	}
 	s.logAudit(ctx, s.auditContext(actor), auditapp.NewSuccessEvent(auditdom.ActionSensorPairingDenied, auditdom.ResourceTypeSensor, p.ID.String()).
 		WithMessage("Denied a sensor pairing request; fingerprint "+p.SAS).WithSeverity(auditdom.SeverityMedium).
-		WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)).WithMetadata("source_ip", from))
+		WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).WithMetadata("source_ip", from))
 	return nil
 }
 
@@ -1650,7 +1650,7 @@ func (s *Service) RecordRefusal(ctx context.Context, r Refusal) {
 		return
 	}
 	thumb := sensorsig.Thumbprint(r.PublicKey)
-	details := map[string]any{"key_fingerprint": pairing.KeyFingerprint(thumb)}
+	details := map[string]any{metaKeyFingerprint: pairing.KeyFingerprint(thumb)}
 	if r.SourceIP != nil {
 		details["source_ip"] = r.SourceIP.String()
 	}
