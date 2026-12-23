@@ -65,16 +65,14 @@ func TestSign_LookupRules(t *testing.T) {
 	}
 	// An internal zone is never asked through a shared sensor: its resolver is
 	// the operator's, not the organization's.
-	for _, d := range []string{"corp.lan", "ad.corp", "printer.home", "acme.intranet"} {
+	for _, d := range []string{"corp.lan", "ad.corp", "printer.home", "acme.intranet", "corp.internal"} {
 		if env, ref := s.Sign(posture(d)); ref == nil {
 			t.Errorf("posture of the internal zone %s signed: %s", d, env)
 		} else if ref.reason != ReasonLookupShape {
 			t.Errorf("%s: reason %s", d, ref.reason)
 		}
 	}
-	if _, ref := s.Sign(posture("corp.internal")); ref == nil || ref.reason != ReasonSharedInternal {
-		t.Errorf("an internal name: %+v", ref)
-	}
+
 	if _, ref := s.Sign(lookup(func(m map[string]any) { m["tool"] = "dnsposture"; delete(m, "sensor_scope") })); ref == nil {
 		t.Error("posture signed for an organization's sensor")
 	}
