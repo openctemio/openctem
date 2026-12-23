@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { FieldError } from '@/features/shared/components/forms/field-error'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { adminFetch } from '@console/lib/admin-api/client'
 import { isEntraDirectoryId } from '../lib/entra-directory'
@@ -49,6 +50,7 @@ export function EntraDirectoryField({
   onChange: (value: EntraDirectoryValue) => void
 }) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const id = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -88,7 +90,7 @@ export function EntraDirectoryField({
           onChange({ directory: e.target.value, domain: '' })
         }}
         onBlur={() => void leave()}
-        placeholder="example.com"
+        placeholder={example('example.com')}
         aria-invalid={!!error}
         aria-describedby={error ? `${id}-error` : `${id}-hint`}
         disabled={busy}
