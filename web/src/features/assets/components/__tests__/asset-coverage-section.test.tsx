@@ -121,7 +121,7 @@ describe('AssetCoverageSection', () => {
           reason: 'private_name_server',
           gap: false,
           last_outcome: 'private_name_server',
-          last_error: 'ns1.example.com (10.0.0.2)',
+          last_error: 'ns1.example.com',
           platform_side: true,
         },
       ],
@@ -129,7 +129,7 @@ describe('AssetCoverageSection', () => {
     wrap(<AssetCoverageSection assetId="a1" />)
     expect(await screen.findByText('Not checked')).toBeInTheDocument()
     expect(screen.getByText(/a private address, which is never asked/)).toBeInTheDocument()
-    expect(screen.getByText('ns1.example.com (10.0.0.2)')).toBeInTheDocument()
+    expect(screen.getByText('ns1.example.com')).toBeInTheDocument()
   })
 
   it('says a silent target is unreachable from your sensors, naming your own zone when sent', async () => {

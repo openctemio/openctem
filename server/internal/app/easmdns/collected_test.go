@@ -341,8 +341,38 @@ func TestPrivateNameServerKeepsTheExposure(t *testing.T) {
 		}
 	}
 	k := name.AssetID.String() + "|dangling"
-	if store.states[k] != OutcomePrivateServer || !strings.Contains(store.errs[k], "a.provider.net (10.0.0.53)") {
+	if store.states[k] != OutcomePrivateServer || store.errs[k] != "a.provider.net, b.provider.net" {
 		t.Fatalf("outcome %q error %q", store.states[k], store.errs[k])
+	}
+}
+
+// A name server is named, its private address is not: a zone whose delegation
+// points at an internal host leaves no address in anything the check stores.
+func TestPrivateNameServerIsNamedWithoutItsAddress(t *testing.T) {
+	name := Target{AssetID: shared.NewID(), Name: "dev.example.com"}
+	private := []string{"10.0.0.53", "172.16.4.9", "192.168.1.53", "100.64.0.7", "169.254.169.254", "127.0.0.1"}
+	for _, ip := range private {
+		for what, dns := range map[string]*scriptedDNS{"own servers": world(map[string]authReply{}, map[string]authReply{}), "parent's servers": world(map[string]authReply{}, nil)} {
+			if what == "own servers" {
+				dns.recursive[key("a.provider.net", dnsprobe.TypeA)] = aRec("a.provider.net", ip)
+				dns.recursive[key("b.provider.net", dnsprobe.TypeA)] = aRec("b.provider.net", ip)
+			} else {
+				dns.recursive[key("ns1.example.com", dnsprobe.TypeA)] = aRec("ns1.example.com", ip)
+			}
+			store := newMemStore(name)
+			if _, err := NewService(Direct{DNS: scriptedAsker{dns}}, store, store, logger.NewNop()).MonitorTenant(context.Background(), shared.NewID()); err != nil {
+				t.Fatal(err)
+			}
+			k := name.AssetID.String() + "|dangling"
+			if store.states[k] != OutcomePrivateServer || store.errs[k] == "" || strings.Contains(store.errs[k], ip) {
+				t.Errorf("%s at %s: outcome %q, stored %q", what, ip, store.states[k], store.errs[k])
+			}
+			for _, e := range store.exposure {
+				if strings.Contains(fmt.Sprint(e.Title(), e.Description(), e.Details()), ip) {
+					t.Errorf("%s at %s: in exposure %v", what, ip, e.Details())
+				}
+			}
+		}
 	}
 }
 

@@ -128,7 +128,7 @@ func TestCheckDangling_LamePrivateServerNotJudged(t *testing.T) {
 	s.recursive[key("a.provider.net", dnsprobe.TypeA)] = aRec("a.provider.net", "10.0.0.53")
 	s.recursive[key("b.provider.net", dnsprobe.TypeA)] = aRec("b.provider.net", "169.254.169.254")
 	d, _ := checkDangling(context.Background(), s, "dev.example.com")
-	if d.Outcome != OutcomePrivateServer || !strings.Contains(d.Reason, "a.provider.net (10.0.0.53)") || !strings.Contains(d.Reason, "b.provider.net (169.254.169.254)") {
+	if d.Outcome != OutcomePrivateServer || d.Reason != "a.provider.net, b.provider.net" {
 		t.Fatalf("private name servers judged, or no reason given: %+v", d)
 	}
 	for _, q := range s.asked {
@@ -144,7 +144,7 @@ func TestCheckDangling_LamePrivateParent(t *testing.T) {
 	s := world(map[string]authReply{}, nil)
 	s.recursive[key("ns1.example.com", dnsprobe.TypeA)] = aRec("ns1.example.com", "10.0.0.2")
 	d, _ := checkDangling(context.Background(), s, "dev.example.com")
-	if d.Outcome != OutcomePrivateServer || !strings.Contains(d.Reason, "ns1.example.com (10.0.0.2)") {
+	if d.Outcome != OutcomePrivateServer || d.Reason != "ns1.example.com" {
 		t.Fatalf("%+v", d)
 	}
 }

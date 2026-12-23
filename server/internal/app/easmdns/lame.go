@@ -19,6 +19,7 @@ package easmdns
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 
@@ -61,8 +62,8 @@ func checkLame(ctx context.Context, q Querier, aq AuthQuerier, name string) (Dan
 			continue
 		}
 		answered, checked, refused := answersFor(ctx, aq, ips, name)
-		if !checked && refused != "" {
-			private = append(private, ns+" ("+refused+")")
+		if !checked && refused {
+			private = append(private, ns)
 		}
 		if !checked {
 			continue // no address could be asked: no conclusion about this server
@@ -91,7 +92,7 @@ func checkLame(ctx context.Context, q Querier, aq AuthQuerier, name string) (Dan
 }
 
 // notAsked is the result when nothing could be judged: the name servers with
-// a private address, if that is why.
+// a private address, if that is why. The address itself is not repeated.
 func notAsked(private []string) (Dangling, bool) {
 	if len(private) == 0 {
 		return Dangling{}, false
@@ -133,7 +134,7 @@ func findParentZone(ctx context.Context, q Querier, name string) (string, []stri
 // referral asks the parent zone's servers (non-recursive) for name's NS and
 // returns the delegated name servers from the authority section. A server
 // that answers authoritatively for name itself means name is not delegated.
-// private are the servers that were not asked, "host (address)".
+// private are the servers that were not asked because of their address.
 func referral(ctx context.Context, q Querier, aq AuthQuerier, name string, parentNS []string) (children, private []string) {
 	asked := 0
 	for _, ns := range parentNS {
@@ -144,8 +145,8 @@ func referral(ctx context.Context, q Querier, aq AuthQuerier, name string, paren
 			}
 			asked++
 			a, err := aq.QueryServer(ctx, ip, name, dnsprobe.TypeNS)
-			if errors.Is(err, dnsprobe.ErrServerNotAllowed) {
-				private = append(private, ns+" ("+ip+")")
+			if errors.Is(err, dnsprobe.ErrServerNotAllowed) && !slices.Contains(private, ns) {
+				private = append(private, ns)
 			}
 			if err != nil || a.RCode != dnsprobe.RCodeSuccess {
 				continue
@@ -193,16 +194,14 @@ func addressesOf(ctx context.Context, q Querier, host string) (ips []string, nx 
 // authoritatively for name. checked is false when no address could be asked
 // (none resolved, or the SSRF policy refused every one): then nothing is
 // concluded about the server, so a private name server is never called lame.
-// Neither is one with an address whose answer is not known. refused is the
-// first address that was not asked because it is private.
-func answersFor(ctx context.Context, aq AuthQuerier, ips []string, name string) (answered, checked bool, refused string) {
+// Neither is one with an address whose answer is not known. refused: an
+// address was not asked because it is private.
+func answersFor(ctx context.Context, aq AuthQuerier, ips []string, name string) (answered, checked, refused bool) {
 	unknown := false
 	for _, ip := range ips {
 		a, err := aq.QueryServer(ctx, ip, name, dnsprobe.TypeSOA)
 		if errors.Is(err, dnsprobe.ErrServerNotAllowed) {
-			if refused == "" {
-				refused = ip
-			}
+			refused = true
 			continue
 		}
 		if errors.Is(err, errNotCollected) {
