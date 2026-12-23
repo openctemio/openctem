@@ -421,7 +421,9 @@ export function useFindingValidationEvidenceApi(
  */
 export interface CreateFindingTicketInput {
   provider?: string
+  integration_id?: string
   project_key?: string
+  issue_type_id?: string
   issue_type?: string
   /** Create even though the finding is below the integration's create policy (audited). */
   confirm_below_threshold?: boolean
