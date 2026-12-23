@@ -4,6 +4,7 @@
 # to leave them out; the number of pending lines only falls.
 cmd/seed/main.go:printSummary	the seed command prints how many rows each table has
 internal/app/asset/lifecycle_worker.go:AssetLifecycleWorker.countCandidates	pending: work queues and suggestions
+internal/app/assetselection/service.go:compile	a rule that chooses scan targets: its preview counts the matches out of scope apart, and no run scans them
 internal/infra/controller/risk_snapshot.go:RiskSnapshotController.Reconcile	pending: asset figures of dashboards, cycles and snapshots
 internal/infra/postgres/asset_canonical.go:AssetCanonicalRepository.Merge	locks the two assets it merges and checks that both are still there
 internal/infra/postgres/asset_coverage_repository.go:AssetCoverageRepository.reconcileBatch	walks active assets in id order to queue their checks; what may be scanned is decided at dispatch
@@ -19,10 +20,11 @@ internal/infra/postgres/asset_repository.go:AssetRepository.Count	pending: attac
 internal/infra/postgres/asset_repository.go:AssetRepository.GetAssetTypeBreakdown	pending: attack surface figures and paths
 internal/infra/postgres/asset_repository.go:AssetRepository.List	pending: attack surface figures and paths
 internal/infra/postgres/asset_repository.go:AssetRepository.ListAllNodes	pending: attack surface figures and paths
-internal/infra/postgres/asset_repository.go:AssetRepository.checkNewAssets	counts the names of a batch that no stored asset has, for the asset limit; a hidden asset is not new
 internal/infra/postgres/asset_repository.go:AssetRepository.countedTags	returns tag names, most used first, for filters and for editing any asset; shows no number
 internal/infra/postgres/asset_repository.go:AssetRepository.selectQuery	pending: attack surface figures and paths
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.EnqueueAllForPlatform	queues every asset for a new risk model, so a hidden one has a current score when it is back
+internal/infra/postgres/asset_selection.go:AssetRepository.SelectionMembers	a rule that chooses scan targets: the scope check of the run refuses those out of scope and records it
+internal/infra/postgres/asset_selection.go:buildSelectionCountsSQL	a rule that chooses scan targets: its preview counts the matches out of scope apart
 internal/infra/postgres/asset_soft_delete.go:AssetRepository.Delete	locks one asset and refuses to delete it while it has findings, hidden ones too
 internal/infra/postgres/asset_state_history_repository.go:AssetStateHistoryRepository.List	lists recorded changes; an asset that went out of scope keeps its history
 internal/infra/postgres/code_scan_repository.go:CodeScanRepository.ListRepositories	pending: scan coverage and repository lists
