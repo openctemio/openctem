@@ -17,21 +17,33 @@ import (
 // The membership role matters beyond display: a trigger on tenant_members
 // copies it into user_roles as the matching system role. So it must never
 // exceed what the granted roles imply. Only the system member/admin roles
-// imply write access; anything else (viewer, custom roles) maps to viewer, the
+// imply write access and the fixer roles imply themselves; anything else (viewer, custom roles) maps to viewer, the
 // least-privileged membership. The system admin RBAC role keeps a 'member'
 // membership: team administration (owner/admin membership) is a separate,
 // explicit promotion and is not granted through an invitation.
 func MembershipRoleForRoleIDs(roleIDs []string) tenantdom.Role {
+	best := tenantdom.RoleViewer
 	for _, raw := range roleIDs {
 		id, err := roledom.ParseID(raw)
 		if err != nil {
 			continue
 		}
-		if id == roledom.MemberRoleID || id == roledom.AdminRoleID {
+		var r tenantdom.Role
+		switch id {
+		case roledom.MemberRoleID, roledom.AdminRoleID:
 			return tenantdom.RoleMember
+		case roledom.FixLeadRoleID:
+			r = tenantdom.RoleFixLead
+		case roledom.FixerRoleID:
+			r = tenantdom.RoleFixer
+		default:
+			continue
+		}
+		if r.Priority() > best.Priority() {
+			best = r
 		}
 	}
-	return tenantdom.RoleViewer
+	return best
 }
 
 // ValidateGrantableRoleIDs checks a role set granted by an invitation or by an

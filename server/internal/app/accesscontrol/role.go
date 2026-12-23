@@ -822,12 +822,12 @@ type AssignRoleInput struct {
 }
 
 // ErrSystemRoleViaRoles is returned when the Roles API is asked to grant or
-// take away one of the four system roles. The team role (owner, admin, member,
-// viewer) is the membership's role: it changes only through the member's role
+// take away one of the system roles. The team role (owner, admin, member,
+// fix lead, fixer, viewer) is the membership's role: it changes only through the member's role
 // (PATCH /api/v1/tenants/{tenant}/members/{id}) and ownership transfer, so the
 // membership label and the role set can never disagree. The owner role is
 // never granted by a role assignment at all.
-var ErrSystemRoleViaRoles = fmt.Errorf("%w: the owner, admin, member and viewer roles are the member's team role; change it on the Members page (PATCH /api/v1/tenants/{tenant}/members/{id}), and use Transfer ownership to hand over ownership", shared.ErrValidation)
+var ErrSystemRoleViaRoles = fmt.Errorf("%w: the owner, admin, member, fix lead, fixer and viewer roles are the member's team role; change it on the Members page (PATCH /api/v1/tenants/{tenant}/members/{id}), and use Transfer ownership to hand over ownership", shared.ErrValidation)
 
 // refuseSystemRole rejects a system role id on the Roles API paths.
 func refuseSystemRole(id roledom.ID) error {

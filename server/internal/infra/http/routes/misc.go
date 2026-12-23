@@ -407,6 +407,8 @@ func registerIntegrationRoutes(
 		// Integration actions
 		r.POST("/{id}/test", h.Test, middleware.Require(permission.IntegrationsManage))
 		r.POST("/{id}/sync", h.Sync, middleware.Require(permission.IntegrationsManage))
+		r.GET("/{id}/scope-objects", h.ListSourceScope, middleware.Require(permission.IntegrationsRead))
+		r.GET("/{id}/scope-objects/{object_id}", h.GetSourceScopeObject, middleware.Require(permission.IntegrationsRead))
 		r.POST("/{id}/coverage/reactivate", h.ResumeCoverageRotation, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		// Scan chosen assets now with a Tenable.sc connector: a scan run, so
 		// scans:write and the scans module, like starting any scan.
@@ -469,6 +471,11 @@ func registerIntegrationRoutes(
 		// List repositories from SCM integration
 		r.GET("/{id}/repositories", h.ListRepositories, middleware.Require(permission.IntegrationsRead))
 
+		// The projects of one Jira connection, for the dialogs that edit it.
+		if jiraHandler != nil {
+			r.GET("/{id}/jira/projects", jiraHandler.ListConnectionJiraProjects, middleware.Require(permission.IntegrationsRead))
+		}
+
 		// Jira field and workflow metadata for the mapping editor.
 		if ticketMapping != nil {
 			r.GET("/{id}/jira/issue-types", ticketMapping.IssueTypes, middleware.Require(permission.IntegrationsRead))
@@ -483,6 +490,13 @@ func registerIntegrationRoutes(
 			r.GET("/{id}/ticket-create-policy", ticketMapping.GetCreatePolicy, manage)
 			r.PUT("/{id}/ticket-create-policy", ticketMapping.PutCreatePolicy, manage)
 			r.POST("/{id}/ticket-create-policy/preview", ticketMapping.PreviewCreatePolicy, manage)
+		}
+		// Whether findings follow their tickets on this connection, and how
+		// changes arrive from Jira. Turning it on lets ticket moves change
+		// findings, so saving needs a recent sign-in.
+		if ticketMapping.HasTicketSync() {
+			r.GET("/{id}/ticket-sync", ticketMapping.GetTicketSync, middleware.Require(permission.IntegrationsManage))
+			r.PUT("/{id}/ticket-sync", ticketMapping.PutTicketSync, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		}
 	}, tenantMiddlewares...)
 }

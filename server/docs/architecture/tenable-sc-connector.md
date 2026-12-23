@@ -424,8 +424,9 @@ the check ran and did not find it (`pkg/domain/vaevidence`,
   (`plugin:port/proto`) with whether that list is complete. Only a report
   bound to a connector command of the same tool is read; lists are capped
   (5,000 entries; a capped list is incomplete) and a time more than an hour
-  ahead is refused. A connector release that sends no host checks closes
-  nothing. A check is recorded whether or not its report also lists findings
+  ahead is refused. The platform asks for them when the connector
+  supports them ([Configured scope](#configured-scope), `features`). A
+  connector release that sends no host checks closes nothing. A check is recorded whether or not its report also lists findings
   (a host whose every finding is fixed reports none), and it is kept only as
   evidence, never as an attribute of the asset.
 - **Machine identity**: each sighting remembers its machine (host UUID,
@@ -462,6 +463,48 @@ the check ran and did not find it (`pkg/domain/vaevidence`,
   connector's report is from the tenant's own sensor key; findings from a
   person (pentest, manual, bug bounty, red team), secrets and branch
   findings are never closed this way.
+
+## Configured scope
+
+What Tenable.sc is set to scan: the scan definitions that import into a
+repository the connector may read, and the asset lists, repositories and
+scan zones they use. It is read only and descriptive: it authorizes no scan,
+and it is no proof that an address was scanned.
+
+- **Asked for only when supported.** A connector names the optional job parts
+  it supports in its sync result (`features`: `host_checks`, `scope`, kept in
+  `tenable_sync.features`). Released connectors refuse a job with a part they
+  do not know, so the next sync and scan ask only for named ones. When a
+  connector refuses one it named before (it was replaced by an older
+  release), the features are forgotten and the following job asks for none.
+- **Transport.** Parts of a scope arrive as report extension
+  `io.openctem/source_scope` (`v`, `part`, `parts`, `objects`, `gaps`). Only a
+  report bound to a `connector_sync` of the same tool is read; every value is
+  checked again and capped (`pkg/domain/sourcescope`).
+- **All or nothing.** Ingest only stages the parts under the command
+  (`connector_scope_parts`). When the sync settles,
+  `tenablesc.Service.applySourceScope` applies them in one transaction if
+  every part is there. Otherwise the last scope stays and
+  `tenable_sync.scope.problem` says why: `incomplete`, `unreadable`, `failed`,
+  or `off` (the connector's owner set `read_scope: false`).
+- **Absent is not always gone.** An object that is no longer listed gets
+  `gone_at` only when its kind was read completely; it keeps its entries and
+  is never deleted. An object read incompletely keeps the entries known
+  before.
+- **What the key cannot see** is in `tenable_sync.scope`: `gaps` per kind
+  (`forbidden`, `failed`, `truncated`), `other_scans` (scans into
+  repositories the connector may not read, a count) and `extra_repositories`
+  (repositories the key reads beyond the listed ones: use a Tenable.sc user
+  whose group sees only yours).
+- **Storage.** `connector_scope_objects` holds the entries as the source spells
+  them (an address, a CIDR block or `first-last`), never expanded to
+  addresses.
+- **API** (`integrations:read`): `GET /api/v1/integrations/{id}/scope-objects`
+  (kind, search, pages; the first entries of each object and the state) and
+  `GET /api/v1/integrations/{id}/scope-objects/{object_id}` (every entry).
+  Another organization's integration or object is not found.
+- **Audit**: `integration.scope_pulled` with counts, when a read changed
+  something.
 
 ## Scan now and rescan after a fix
 

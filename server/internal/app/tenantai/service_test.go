@@ -282,12 +282,13 @@ func TestTestConnectionNeverSendsStoredKeyToAnotherEndpoint(t *testing.T) {
 
 func TestTestConnectionErrorCodes(t *testing.T) {
 	for want, err := range map[string]error{
-		TestAuthFailed:     errors.New("openai API error: status 401"),
-		TestRateLimited:    llm.ErrRateLimited,
-		TestTimeout:        context.DeadlineExceeded,
-		TestUnreachable:    errors.New("server error: status 503"),
-		TestBlockedAddress: errors.New(`dial: ssrf guard: host "x" resolves to blocked address 10.0.0.1`),
-		TestProviderError:  llm.ErrInvalidResponse,
+		TestAuthFailed:        errors.New("openai API error: status 401"),
+		TestRateLimited:       llm.ErrRateLimited,
+		TestTimeout:           context.DeadlineExceeded,
+		TestUnreachable:       errors.New("server error: status 503"),
+		TestBlockedAddress:    errors.New(`dial: ssrf guard: host "x" resolves to blocked address 10.0.0.1`),
+		TestProviderError:     llm.ErrInvalidResponse,
+		TestModelNotAvailable: llm.ErrModelNotAvailable,
 	} {
 		h := newHarness(t, true)
 		h.b.p.err = err

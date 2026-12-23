@@ -1089,6 +1089,7 @@
   "scans.ci.tab.gate": "Cổng kiểm soát",
   "scans.ci.tab.pipelines": "Pipeline",
   "scans.ci.tabsLabel": "Các mục CI/CD",
+  "scans.ci.tag": "Thẻ",
   "scans.ci.theDefaultBranch": "nhánh mặc định",
   "scans.ci.theRun": "lần chạy",
   "scans.ci.title": "Tích hợp CI/CD",

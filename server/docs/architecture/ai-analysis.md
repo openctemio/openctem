@@ -61,6 +61,12 @@ true-positive verdict confirms a `new` finding with `findings:status`. A
 row-version change since the agent read the finding turns the change into a
 comment (`finding_changed`).
 
+**Quote check.** A quote in the evidence must be in the field it names, word for
+word, in the masked value the model was given (`aibundle.Bundle.FindQuote`). One
+that is not holds the change as a comment (`quote_not_found`). A reference
+without a quote is still accepted. The result of an AI worker is checked for its
+references only: the platform does not keep the bundle it sent.
+
 ## Identity
 
 - An AI agent is a **service account** (`users.kind = 'service'`) plus one row in `ai_agents`.

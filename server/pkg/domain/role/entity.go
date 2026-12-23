@@ -53,10 +53,12 @@ func MustParseID(s string) ID {
 
 // System role IDs (fixed UUIDs for system roles).
 var (
-	OwnerRoleID  = MustParseID("00000000-0000-0000-0000-000000000001")
-	AdminRoleID  = MustParseID("00000000-0000-0000-0000-000000000002")
-	MemberRoleID = MustParseID("00000000-0000-0000-0000-000000000003")
-	ViewerRoleID = MustParseID("00000000-0000-0000-0000-000000000004")
+	OwnerRoleID   = MustParseID("00000000-0000-0000-0000-000000000001")
+	AdminRoleID   = MustParseID("00000000-0000-0000-0000-000000000002")
+	MemberRoleID  = MustParseID("00000000-0000-0000-0000-000000000003")
+	ViewerRoleID  = MustParseID("00000000-0000-0000-0000-000000000004")
+	FixerRoleID   = MustParseID("00000000-0000-0000-0000-000000000011")
+	FixLeadRoleID = MustParseID("00000000-0000-0000-0000-000000000012")
 )
 
 // Role represents a role entity that defines a set of permissions.

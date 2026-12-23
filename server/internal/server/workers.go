@@ -994,6 +994,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		))
 	}
 
+	// Domain registrations that end soon or have ended: hourly, from stored data.
+	w.ControllerManager.Register(controller.NewDomainExpiryController(
+		svc.DomainExpiry, repos.Tenant, svc.Module, log))
+
 	// Passive lookalike-domain checks (RFC-083): hourly, bounded batches.
 	if svc.EASMLookalikes != nil {
 		w.ControllerManager.Register(controller.NewEASMLookalikeController(svc.EASMLookalikes, svc.Module, 0))
@@ -1223,6 +1227,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewTicketIssueCheckController(
 			repos.TicketLink, svc.JiraSync, time.Hour, log.With("controller", "ticket-issue-check"),
 		))
+		// Changes of linked tickets, asked from Jira.
+		if repos.JiraChanges != nil {
+			w.ControllerManager.Register(controller.NewJiraChangeReadController(
+				repos.JiraChanges, svc.JiraSync, svc.OrganizationGate, log.With("controller", "jira-change-reads"),
+			))
+		}
 	}
 	// Remediation suggestions: propose groups and tasks from the remediation
 	// keys (never create them) and send the daily digest.

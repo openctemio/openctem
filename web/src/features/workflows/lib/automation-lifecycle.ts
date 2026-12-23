@@ -130,6 +130,11 @@ export function skippedEntries(skipped: Record<string, number> | undefined): [st
     .sort((a, b) => b[1] - a[1])
 }
 
+/** True when a ticket step filed nothing because the finding is held ("held:daily_cap"). */
+export function isHeldStep(skipped: Record<string, number> | undefined): boolean {
+  return skippedEntries(skipped).some(([reason]) => reason.startsWith('held:'))
+}
+
 /** The validate problems a failed publish carries (400 WORKFLOW_INVALID). */
 export function problemsFromError(
   err: unknown

@@ -13,9 +13,9 @@
     "auditline": 15,
     "clauses": 2,
     "failedTo": 6,
-    "length": 159,
+    "length": 154,
     "restates": 18,
-    "sentences": 161,
+    "sentences": 154,
     "threedots": 4,
     "verifyline": 2,
     "viLength": 1
@@ -107,6 +107,9 @@
   "businessContext": {
     "sentences": 1,
     "threedots": 3
+  },
+  "campaigns": {
+    "length": 1
   },
   "common": {
     "length": 4,
@@ -404,7 +407,7 @@
     "auditline": 3,
     "clauses": 4,
     "failedTo": 46,
-    "length": 108,
+    "length": 109,
     "please": 6,
     "restates": 4,
     "sentences": 98,

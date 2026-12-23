@@ -432,13 +432,41 @@ func (m *mockEncryptor) DecryptString(encoded string) (string, error) {
 // Helper: create IntegrationService for tests
 // =============================================================================
 
+// testEncryptor is a real cipher for tests that do not look at encryption: the
+// service refuses every secret without one.
+func testEncryptor() crypto.Encryptor {
+	c, err := crypto.NewCipher([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		panic(err)
+	}
+	return c
+}
+
+// sealed is a stored credential, as testEncryptor writes it.
+func sealed(t *testing.T, plain string) string {
+	t.Helper()
+	enc, err := testEncryptor().EncryptString(plain)
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	return enc
+}
+
+// orTestEncryptor is e, or testEncryptor when a test passes none.
+func orTestEncryptor(e crypto.Encryptor) crypto.Encryptor {
+	if e == nil {
+		return testEncryptor()
+	}
+	return e
+}
+
 func newTestIntegrationService(
 	repo *mockIntegrationRepo,
 	scmRepo *mockSCMExtRepo,
 	encryptor crypto.Encryptor,
 ) *integrationapp.IntegrationService {
 	log := logger.NewNop()
-	svc := integrationapp.NewIntegrationService(repo, scmRepo, encryptor, log)
+	svc := integrationapp.NewIntegrationService(repo, scmRepo, orTestEncryptor(encryptor), log)
 	return svc
 }
 
@@ -449,7 +477,7 @@ func newTestIntegrationServiceWithNotification(
 	encryptor crypto.Encryptor,
 ) *integrationapp.IntegrationService {
 	log := logger.NewNop()
-	svc := integrationapp.NewIntegrationService(repo, scmRepo, encryptor, log)
+	svc := integrationapp.NewIntegrationService(repo, scmRepo, orTestEncryptor(encryptor), log)
 	svc.SetNotificationExtensionRepository(notifRepo)
 	return svc
 }
@@ -1376,6 +1404,9 @@ func TestUpdateIntegration_Tenable_ConfigModeSwitch(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("direct->sensor with cleared credentials should be allowed: %v", err)
 	}
+	if stored := repo.integrations[created.ID()].CredentialsEncrypted(); stored != "" {
+		t.Fatalf("cleared credentials are still stored: %q", stored)
+	}
 
 	// Engine change persists.
 	if _, err := svc.UpdateIntegration(context.Background(), id, tenantID, integrationapp.UpdateIntegrationInput{
@@ -1521,24 +1552,19 @@ func TestCreateIntegration_EncryptionFailure(t *testing.T) {
 	}
 }
 
-func TestCreateIntegration_NilEncryptor_UsesNoOp(t *testing.T) {
+// Without an encryptor a credential is refused, never stored in clear.
+func TestCreateIntegration_NilEncryptor_Refuses(t *testing.T) {
 	repo := newMockIntegrationRepo()
-	scmRepo := newMockSCMExtRepo()
-	// Pass nil encryptor - service should use NoOp
-	svc := newTestIntegrationService(repo, scmRepo, nil)
+	svc := integrationapp.NewIntegrationService(repo, newMockSCMExtRepo(), nil, logger.NewNop())
 
-	tenantID := shared.NewID().String()
-	input := validCreateInput(tenantID)
+	input := validCreateInput(shared.NewID().String())
 	input.Credentials = "plaintext-key"
 
-	result, err := svc.CreateIntegration(context.Background(), input)
-	if err != nil {
-		t.Fatalf("expected no error with nil encryptor, got %v", err)
+	if _, err := svc.CreateIntegration(context.Background(), input); !errors.Is(err, crypto.ErrNoEncryptor) {
+		t.Fatalf("create without an encryptor = %v, want ErrNoEncryptor", err)
 	}
-
-	// With NoOp encryptor, credentials are stored as-is
-	if result.CredentialsEncrypted() != "plaintext-key" {
-		t.Errorf("expected plaintext with NoOp encryptor, got %q", result.CredentialsEncrypted())
+	if n := len(repo.integrations); n != 0 {
+		t.Errorf("%d integrations stored, want none", n)
 	}
 }
 
@@ -1595,7 +1621,7 @@ func TestCheckTestRateLimit_FirstRequest_Allowed(t *testing.T) {
 	id := shared.NewID()
 	// Seed a notification integration in the repo
 	intg := integration.NewIntegration(id, tenantID, "test-slack", integration.CategoryNotification, integration.ProviderSlack, integration.AuthTypeToken)
-	intg.SetCredentials("https://hooks.slack.com/test")
+	intg.SetCredentials(sealed(t, "https://hooks.slack.com/test"))
 	repo.integrations[id] = intg
 
 	// TestNotificationIntegration will call checkTestRateLimit internally.
@@ -1623,7 +1649,7 @@ func TestCheckTestRateLimit_RapidRequests_RateLimited(t *testing.T) {
 	tenantID := shared.NewID()
 	id := shared.NewID()
 	intg := integration.NewIntegration(id, tenantID, "test-slack", integration.CategoryNotification, integration.ProviderSlack, integration.AuthTypeToken)
-	intg.SetCredentials("https://hooks.slack.com/test")
+	intg.SetCredentials(sealed(t, "https://hooks.slack.com/test"))
 	repo.integrations[id] = intg
 
 	// First call
@@ -1653,12 +1679,12 @@ func TestCheckTestRateLimit_DifferentIntegrations_IndependentLimits(t *testing.T
 	// Create two different integrations
 	id1 := shared.NewID()
 	intg1 := integration.NewIntegration(id1, tenantID, "slack-1", integration.CategoryNotification, integration.ProviderSlack, integration.AuthTypeToken)
-	intg1.SetCredentials("https://hooks.slack.com/test1")
+	intg1.SetCredentials(sealed(t, "https://hooks.slack.com/test1"))
 	repo.integrations[id1] = intg1
 
 	id2 := shared.NewID()
 	intg2 := integration.NewIntegration(id2, tenantID, "slack-2", integration.CategoryNotification, integration.ProviderSlack, integration.AuthTypeToken)
-	intg2.SetCredentials("https://hooks.slack.com/test2")
+	intg2.SetCredentials(sealed(t, "https://hooks.slack.com/test2"))
 	repo.integrations[id2] = intg2
 
 	// Call test on integration 1

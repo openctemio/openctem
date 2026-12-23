@@ -8,6 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/internal/versions"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -56,7 +57,7 @@ func TestTemplates_EveryCatalogProductInstalls(t *testing.T) {
 func TestTemplates_ConnectorTenable(t *testing.T) {
 	p, ok := versions.LookupProduct("openctemio-connector-tenable")
 	if !ok {
-		t.Skip("connector-tenable is not in the catalog")
+		testneed.Skipf(t, "connector-tenable is not in the catalog")
 	}
 	data := fullData(t)
 	data.Image, data.Install, data.ReleaseIdentity = p.ImageRef(), p.Install, p.ReleaseIdentity
@@ -178,7 +179,7 @@ func TestTemplates_DigestPinnedImage(t *testing.T) {
 	versions.SetLearned(map[string]versions.Learned{"connector-tenable": {Version: "v9.8.7", Digest: digest}})
 	p, ok := versions.LookupProduct("openctemio-connector-tenable")
 	if !ok {
-		t.Skip("connector-tenable is not in the catalog")
+		testneed.Skipf(t, "connector-tenable is not in the catalog")
 	}
 	data := fullData(t)
 	data.Image, data.Install, data.ReleaseIdentity = p.ImageRef(), p.Install, p.ReleaseIdentity

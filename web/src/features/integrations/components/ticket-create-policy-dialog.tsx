@@ -58,7 +58,8 @@ export function TicketCreatePolicyDialog({
   open,
   onOpenChange,
 }: {
-  integration: Integration
+  /** A Jira integration, or a GitHub connection (its automatic issues). */
+  integration: Pick<Integration, 'id' | 'name'>
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {

@@ -25,6 +25,10 @@ func TestMembershipRoleForRoleIDs(t *testing.T) {
 		{"member role is member", []string{roledom.MemberRoleID.String()}, tenantdom.RoleMember},
 		{"admin rbac role stays member (team admin is granted separately)", []string{roledom.AdminRoleID.String()}, tenantdom.RoleMember},
 		{"viewer plus member is member", []string{roledom.ViewerRoleID.String(), roledom.MemberRoleID.String()}, tenantdom.RoleMember},
+		{"fixer is fixer, not viewer", []string{roledom.FixerRoleID.String()}, tenantdom.RoleFixer},
+		{"fixer plus custom is fixer", []string{custom, roledom.FixerRoleID.String()}, tenantdom.RoleFixer},
+		{"fix lead over fixer", []string{roledom.FixLeadRoleID.String(), roledom.FixerRoleID.String()}, tenantdom.RoleFixLead},
+		{"member over fix lead", []string{roledom.FixLeadRoleID.String(), roledom.MemberRoleID.String()}, tenantdom.RoleMember},
 		{"case insensitive uuid", []string{"00000000-0000-0000-0000-000000000003"}, tenantdom.RoleMember},
 		{"empty is viewer", nil, tenantdom.RoleViewer},
 	}

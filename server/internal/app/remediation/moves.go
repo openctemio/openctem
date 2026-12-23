@@ -156,7 +156,7 @@ func (s *TaskService) Move(ctx context.Context, in MoveInput, actx auditapp.Audi
 	}
 	s.logAudit(ctx, actx, ev)
 	mv := remediationdom.TaskMoveEvent{TenantID: in.TenantID, Kind: remediationdom.MoveKindMove, FromTaskID: src.ID, FromTitle: src.Title,
-		Findings: len(res.Moved), SourceArchived: res.SourceArchived, ActorID: in.ActorID}
+		Findings: len(res.Moved), LeftIDs: res.Moved, SourceArchived: res.SourceArchived, ActorID: in.ActorID}
 	if dst == nil {
 		mv.Kind = remediationdom.MoveKindDetach
 	} else {
@@ -247,7 +247,7 @@ func (s *TaskService) Split(ctx context.Context, in SplitInput, actx auditapp.Au
 		WithMetadata("new_task_id", childID.String()).WithMetadata("findings", len(res.Moved)))
 	s.auditOwnerAccess(ctx, actx, childID, title, ownerGap, owner.UserID, owner.GroupID)
 	s.notifyMove(ctx, remediationdom.TaskMoveEvent{TenantID: in.TenantID, Kind: remediationdom.MoveKindSplit, FromTaskID: src.ID,
-		FromTitle: src.Title, ToTaskID: &childID, ToTitle: title, Findings: len(res.Moved), ActorID: in.ActorID})
+		FromTitle: src.Title, ToTaskID: &childID, ToTitle: title, Findings: len(res.Moved), LeftIDs: res.Moved, ActorID: in.ActorID})
 	return out, nil
 }
 
