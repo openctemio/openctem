@@ -130,7 +130,7 @@ the build, and so does a registered key missing from the table below.
 | `settings.integrations.scm` | `/settings/integrations/scm` | `integrations:read` |
 | `settings.integrations.siem` | `/settings/integrations/siem` | `integrations:read` |
 | `settings.integrations.ticketing` | `/settings/integrations/ticketing` | `integrations:read` |
-| `settings.integrations.ticketing.mappings` | `/settings/integrations/ticketing/mappings` | `integrations:read` (key reserved: the page is now Ticketing, which redirects from this address) |
+| `settings.integrations.ticketing.mappings` | `/settings/integrations/ticketing/mappings` | `integrations:read` |
 | `settings.members` | `/settings/members` | `team:members:read` |
 | `settings.pentest.checklists` | `/settings/pentest/checklists` | `validation:read` |
 | `settings.pentest.templates` | `/settings/pentest/templates` | `validation:read` |
