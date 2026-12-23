@@ -335,6 +335,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | `platform.tenants.read` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.sso.write` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests` | `platform.tenants.sso.write` |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/identity-providers` | `platform.tenants.read` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/identity-providers` | `platform.tenants.sso.write` |
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.sso.write` |

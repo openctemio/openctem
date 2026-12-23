@@ -17,13 +17,13 @@ import (
 // deferQueueHeadSQL is the statement per queue: the table is fixed here,
 // never caller text.
 var deferQueueHeadSQL = map[string]string{
-	"asset_port_queue": `
+	assetPortQueue: `
 		UPDATE asset_port_queue q SET enqueued_at = now() + make_interval(secs => $1)
 		FROM (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now()
 		      ORDER BY enqueued_at LIMIT 1 FOR UPDATE SKIP LOCKED) h
 		WHERE q.asset_id = h.asset_id
 		RETURNING q.tenant_id::text, q.asset_id::text`,
-	"asset_domain_queue": `
+	assetDomainQueue: `
 		UPDATE asset_domain_queue q SET enqueued_at = now() + make_interval(secs => $1)
 		FROM (SELECT asset_id FROM asset_domain_queue WHERE enqueued_at <= now()
 		      ORDER BY enqueued_at LIMIT 1 FOR UPDATE SKIP LOCKED) h

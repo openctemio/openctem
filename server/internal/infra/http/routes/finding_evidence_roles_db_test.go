@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -255,6 +256,10 @@ func TestEvidenceRoles_PentestFindingFollowsCampaignGate(t *testing.T) {
 	var _ handler.PentestEvidenceGate = fakePentestGate{}
 }
 
+// bothArraysRE is the finding ids and the tenant ids aggregated side by side
+// in one select list, in the same (unstated) order.
+var bothArraysRE = regexp.MustCompile(`SELECT\s+coalesce\(array_agg\((?:\w+\.)?finding_id\), '\{\}'\),\s*coalesce\(array_agg\((?:\w+\.)?tenant_id\), '\{\}'\)\s+INTO`)
+
 // One statement that changes evidence of findings in two tenants bumps each
 // finding once and no other: the trigger pairs finding and tenant ids from a
 // single aggregate, never from two separately ordered ones.
@@ -285,8 +290,9 @@ func TestEvidenceRoles_OneStatementTwoTenantsPairsFindingAndTenant(t *testing.T)
 		if err := h.db.QueryRow(`SELECT pg_get_functiondef(to_regproc($1))`, fn).Scan(&def); err != nil {
 			t.Fatal(err)
 		}
-		if n := strings.Count(def, "array_agg("); n != 2 || strings.Count(def, "SELECT") != 1 {
-			t.Errorf("%s: want both arrays from one SELECT, got %d array_agg over %d SELECTs", fn, n, strings.Count(def, "SELECT"))
+		// Two aggregates in one select list: nothing but a comma between them.
+		if n := strings.Count(def, "array_agg("); n != 2 || !bothArraysRE.MatchString(def) {
+			t.Errorf("%s: want both arrays from one SELECT, got %d array_agg:\n%s", fn, n, def)
 		}
 	}
 }
