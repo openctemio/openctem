@@ -107,6 +107,7 @@ func TestSensorUpdate_WritesOnlyWhatAnAdministratorMayChange(t *testing.T) {
 	before := row()
 	fillSensor(a)
 	a.Type, a.ExecutionMode, a.Status = sensor.SensorTypeCollector, sensor.ExecutionModeStandalone, sensor.SensorStatusDisabled
+	a.Health = sensor.SensorHealthError // a value the table takes, so that the comparison below decides
 	if before["type"] == string(a.Type) || before["execution_mode"] == string(a.ExecutionMode) {
 		t.Fatalf("the seeded sensor already has the type or mode of the edit: %v, %v", before["type"], before["execution_mode"])
 	}
