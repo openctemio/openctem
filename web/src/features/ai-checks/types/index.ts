@@ -134,7 +134,7 @@ export interface AICheck {
 export interface NoFalsePositive {
   kind: string
   /** evidence_off and data_level are AI settings; the other two no setting changes. */
-  reason: 'evidence_off' | 'data_level' | 'not_recorded' | 'never'
+  reason: 'evidence_off' | 'data_level' | 'not_recorded' | 'never' | 'value_hidden'
   findings: number
   of: number
 }

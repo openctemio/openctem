@@ -328,6 +328,18 @@ describe('what the AI cannot call a false positive', () => {
     expect(within(note).queryByRole('link')).toBeNull()
   })
 
+  // Those are not asked at all, so "Real" is no possible answer either.
+  it('a hidden password, key or token: a person looks, and no setting is named', async () => {
+    page(ready([none('code', 'value_hidden', 10_000)]))
+    const note = await screen.findByTestId('ai-check-no-false-positive')
+    expect(note).toHaveTextContent('The AI cannot call 10,000 findings a false positive')
+    expect(note).toHaveTextContent(
+      'Source code, all 10,000: the value is hidden, so the AI cannot tell an example from a live one.'
+    )
+    expect(note).not.toHaveTextContent('Real')
+    expect(within(note).queryByRole('link')).toBeNull()
+  })
+
   it('who may change the settings gets the way there', async () => {
     page(ready([none('code', 'data_level', 9_200)]))
     const note = await screen.findByTestId('ai-check-no-false-positive')
@@ -487,6 +499,17 @@ describe('one list of what is decided one by one', () => {
       )
     ).toBeInTheDocument()
     expect(screen.getByText('Missing: the request')).toBeInTheDocument()
+  })
+
+  it('says why the AI did not judge a hidden password, key or token', async () => {
+    page([f('a', 'g1')], {
+      [`${base}/answers/a`]: { verdict: 'cannot_tell', why: 'value_hidden', reasons: [] },
+    })
+    expect(
+      await screen.findByText(
+        'The value is hidden, so the AI cannot tell an example from a live one.'
+      )
+    ).toBeInTheDocument()
   })
 
   it('goes on and back by keyboard, across groups', async () => {
