@@ -3147,6 +3147,7 @@
   "admin.systemAiApplicationsPage.noAiApplicationsYet": "No AI applications yet",
   "admin.systemAiApplicationsPage.noMatch": "No AI application matches this search",
   "admin.systemAiApplicationsPage.organizations": "{count, plural, one {# organization} other {# organizations}}",
+  "admin.systemAiApplicationsPage.rowActions": "Actions for {name}",
   "admin.systemAiApplicationsPage.search": "Search host or name…",
   "admin.systemAiApplicationsPage.searchLabel": "Search AI applications",
   "admin.systemAiApplicationsPage.unblock": "Unblock",

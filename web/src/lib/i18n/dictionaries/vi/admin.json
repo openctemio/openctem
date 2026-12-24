@@ -3147,6 +3147,7 @@
   "admin.systemAiApplicationsPage.noAiApplicationsYet": "Chưa có ứng dụng AI nào",
   "admin.systemAiApplicationsPage.noMatch": "Không có ứng dụng AI nào khớp với tìm kiếm này",
   "admin.systemAiApplicationsPage.organizations": "{count, plural, other {# tổ chức}}",
+  "admin.systemAiApplicationsPage.rowActions": "Thao tác với {name}",
   "admin.systemAiApplicationsPage.search": "Tìm theo máy chủ hoặc tên…",
   "admin.systemAiApplicationsPage.searchLabel": "Tìm ứng dụng AI",
   "admin.systemAiApplicationsPage.unblock": "Bỏ chặn",
