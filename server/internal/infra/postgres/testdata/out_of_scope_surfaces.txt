@@ -51,6 +51,7 @@ internal/infra/postgres/branch_repository.go:branchPresenceCTE	reads findings so
 internal/infra/postgres/business_unit_repository.go:BusinessUnitRepository.RecalculateCounts	pending: work queues, scores and asset counts
 internal/infra/postgres/business_unit_repository.go:BusinessUnitRepository.ScopedStats	pending: work queues, scores and asset counts
 internal/infra/postgres/ci_gate_baseline_repository.go:CIRunRepository.SetGateBaseline	pending: outputs: gate, exports, software and compliance
+internal/infra/postgres/ci_run_order.go:seenInOlderCommitQuery	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/ci_run_repository.go:CIRunRepository.FindingsByFingerprints	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_repository.go:CIRunRepository.RunFindings	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/ci_run_revision_repository.go:CIRunRepository.RejudgeCommits	pending: outputs: gate, exports, software and compliance
@@ -258,7 +259,7 @@ internal/infra/postgres/finding_repository.go:FindingRepository.PentestFindingsN
 internal/infra/postgres/finding_repository.go:FindingRepository.StoredFindingStates	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.UpsertBranchOccurrences	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.newFingerprints	keeps records: matches or changes findings by key, shows and counts none
-internal/infra/postgres/finding_repository.go:autoReopenQuery	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_repository.go:autoReopenSQL	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:buildFindingPageQuery	shared reader: the page and stats queries carry the caller's compiled filter; the older FindingFilter reads take ids or a campaign
 internal/infra/postgres/finding_repository.go:findingStatsSelect	shared reader: the page and stats queries carry the caller's compiled filter; the older FindingFilter reads take ids or a campaign
 internal/infra/postgres/finding_repository.go:openIDsByAssetAfterSQL	recomputes the priority of every open finding of a queued asset, hidden or not; shows and counts none

@@ -981,6 +981,7 @@ func (p *FindingProcessor) processBatch(
 		reportCommit = report.Metadata.Branch.CommitSHA
 	}
 	occurrences := make([]vulnerability.BranchOccurrenceUpsert, 0, len(validFindings))
+	ciRun, _ := ciRunOf(ctx)
 	for _, fm := range validFindings {
 		if fm.branchID == nil {
 			continue
@@ -994,6 +995,7 @@ func (p *FindingProcessor) processBatch(
 			BranchID:    *fm.branchID,
 			ScanID:      reportIDOf(ctx),
 			CommitSHA:   commit,
+			CIRunID:     ciRun.id,
 		})
 	}
 	if len(occurrences) > 0 {
@@ -2338,7 +2340,9 @@ func (p *FindingProcessor) getOrCreateBranch(ctx context.Context, repositoryID s
 	// Try to find existing branch by name
 	existingBranch, err := p.branchRepo.GetByName(ctx, repositoryID, branchInfo.Name)
 	if err == nil && existingBranch != nil {
-		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() {
+		// An older pipeline that reports late does not bring its commit back.
+		run, _ := ciRunOf(ctx)
+		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() && !run.older {
 			existingBranch.UpdateLastCommit(branchInfo.CommitSHA, "", "", "", time.Now().UTC())
 			if err := p.branchRepo.Update(ctx, existingBranch); err != nil {
 				p.logger.Warn("failed to update branch",
