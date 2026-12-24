@@ -46,7 +46,8 @@ func TestBranchScans(t *testing.T) {
 	f.exec(ctx, t, `UPDATE repository_branches SET last_scanned_at = NOW() WHERE id = $1`, f.feature.String())
 	f.exec(ctx, t, `UPDATE repository_branches SET last_commit_sha = repeat('b', 40) WHERE id = $1`, f.release.String())
 
-	got, err := repo.BranchScans(ctx, f.tenant, f.repo)
+	names := []string{"main", "rel", "feature/x", "release/1"}
+	got, err := repo.BranchScans(ctx, f.tenant, f.repo, names)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestBranchScans(t *testing.T) {
 		}
 	}
 	// Another organization that names the repository reads none of it.
-	if other, err := repo.BranchScans(ctx, shared.NewID(), f.repo); err != nil || len(other) != 0 {
+	if other, err := repo.BranchScans(ctx, shared.NewID(), f.repo, names); err != nil || len(other) != 0 {
 		t.Errorf("another organization read %d branches, %v", len(other), err)
 	}
 }

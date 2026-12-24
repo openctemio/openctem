@@ -18,8 +18,9 @@ const maxBranchScanRuns = 5000
 
 // BranchScans returns the last run that reported on each branch of the
 // tenant's repository, by the branch its findings are recorded on
-// (cirun.Run.ReportBranch). Two queries, whatever the number of branches.
-func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryID shared.ID) (map[string]*cirun.BranchScan, error) {
+// (cirun.Run.ReportBranch). names are the branches the caller
+// shows: only of them it asks whether something other than CI scanned them.
+func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryID shared.ID, names []string) (map[string]*cirun.BranchScan, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH recent AS (
 			SELECT id, provider, event, ref, branch, pull_request, fork, created_at FROM ci_runs
@@ -71,19 +72,24 @@ func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryI
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read the last runs of the branches: %w", err)
 	}
-	return out, r.addScannedOutsideCI(ctx, tenantID, repositoryID, out)
+	return out, r.addScannedOutsideCI(ctx, tenantID, repositoryID, names, out)
 }
 
-// addScannedOutsideCI adds the branches that were scanned, but by no CI run
+// addScannedOutsideCI adds the named branches that were scanned, but by no CI run
 // read above, so that nobody reads "never scanned" about them.
-func (r *CIRunRepository) addScannedOutsideCI(ctx context.Context, tenantID, repositoryID shared.ID, out map[string]*cirun.BranchScan) error {
-	known := make([]string, 0, len(out))
-	for name := range out {
-		known = append(known, name)
+func (r *CIRunRepository) addScannedOutsideCI(ctx context.Context, tenantID, repositoryID shared.ID, names []string, out map[string]*cirun.BranchScan) error {
+	var ask []string
+	for _, name := range names {
+		if out[name] == nil {
+			ask = append(ask, name)
+		}
+	}
+	if len(ask) == 0 {
+		return nil
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT b.name FROM repository_branches b JOIN assets a ON a.id = b.repository_id
-		WHERE a.tenant_id = $1 AND b.repository_id = $2 AND b.name <> ALL($3) AND `+branchScannedSQL("b", "a.tenant_id"),
-		tenantID.String(), repositoryID.String(), pq.Array(known))
+		WHERE a.tenant_id = $1 AND b.repository_id = $2 AND b.name = ANY($3) AND `+branchScannedSQL("b", "a.tenant_id"),
+		tenantID.String(), repositoryID.String(), pq.Array(ask))
 	if err != nil {
 		return fmt.Errorf("read the branches scanned outside CI: %w", err)
 	}
