@@ -40,3 +40,69 @@ func TestFactory_Speed(t *testing.T) {
 		}
 	}
 }
+
+// Scenarios 1, 7 and 8 of docs/specs/ai-speed-adjusts-itself.md: a default a minute
+// holds nobody's queue back at a server of one's own, and is still each
+// organization's fair share of everything else.
+func TestFactory_MinuteLimitOfTheQueue(t *testing.T) {
+	queue := context.WithValue(Background(t.Context(), 0), placeKey{}, "platform")
+	other := Background(t.Context(), 0)
+	defaults := config.AITriageConfig{RateLimitRPM: 60, RateLimitTenantRPM: 20}
+	set, tenantSet := defaults, defaults
+	set.RateLimitSet, tenantSet.RateLimitTenantSet = true, true
+	for name, c := range map[string]struct {
+		cfg  config.AITriageConfig
+		conn Connection
+		want int // calls of the queue in one minute, of 100
+	}{
+		"own server":                 {defaults, Connection{Spec: localSpec()}, 100},
+		"hosted":                     {defaults, Connection{Spec: Spec{Provider: "claude"}}, 20},
+		"own server, a chosen share": {defaults, Connection{Spec: localSpec(), TenantPerMinute: 30}, 30},
+		"own server, a chosen whole": {defaults, Connection{Spec: localSpec(), PerMinute: 40}, 40},
+		"own server, environment":    {set, Connection{Spec: localSpec()}, 60},
+		"own server, its share":      {tenantSet, Connection{Spec: localSpec()}, 20},
+	} {
+		f := NewFactory(c.cfg)
+		calls := func(ctx context.Context, tenantID string) (n int) {
+			p, err := f.tenantShare(f.rateLimited(&countingProvider{}, nil, "platform", c.conn.PerMinute, c.conn.Provider))(tenantID, c.conn)
+			for range 100 {
+				if err == nil {
+					_, err = p.Complete(ctx, question)
+				}
+				if err != nil {
+					return n
+				}
+				n++
+			}
+			return n
+		}
+		if got := calls(queue, "a"); got != c.want {
+			t.Errorf("%s: %d calls of the queue, want %d", name, got, c.want)
+		}
+		if name != "own server" {
+			continue
+		}
+		if got := calls(other, "a"); got != 20 {
+			t.Errorf("%s: %d other calls of one organization, want its share", name, got)
+		}
+		if got := calls(other, "b"); got != 20 {
+			t.Errorf("%s: %d calls of the next organization, want its share", name, got)
+		}
+	}
+}
+
+// What the factory builds finds its number only when nobody chose one.
+func TestFactory_FindsPlaces(t *testing.T) {
+	for chosen, want := range map[int]int{0: Found(DefaultOwnServerPlaces), 7: 7} {
+		f := NewFactory(config.AITriageConfig{RateLimitRPM: 60, RateLimitTenantRPM: 20})
+		f.SetPlaces(NewMemoryPlaces())
+		f.SetPlatformSource(connSource{Connection{Spec: localSpec(), Parallel: chosen}})
+		p, err := f.CreateProviderForTenant("a", tenant.AISettings{Mode: tenant.AIModePlatform})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := p.(*placedProvider).places; got != want {
+			t.Errorf("chosen %d: %d, want %d", chosen, got, want)
+		}
+	}
+}

@@ -4,6 +4,7 @@ package placestest
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"testing"
 	"time"
 
@@ -39,6 +40,7 @@ func Run(t *testing.T, s llm.PlaceStore, pass func(time.Duration)) {
 	t.Run("who gets a place", func(t *testing.T) { rig{t, s, pass}.whoGetsAPlace() })
 	t.Run("how a place ends", func(t *testing.T) { rig{t, s, pass}.howAPlaceEnds() })
 	t.Run("fewer places for a slow model", func(t *testing.T) { rig{t, s, pass}.adapts() })
+	t.Run("more places where they help", func(t *testing.T) { rig{t, s, pass}.finds() })
 }
 
 // More places than the model can answer: halved until it keeps up, one back
@@ -221,6 +223,137 @@ func (r rig) howAPlaceEnds() {
 		c = name()
 		if hold, err = s.Down(ctx, c, 0, 24*time.Hour); err != nil || hold != llm.HoldMax {
 			t.Errorf("a day: %s %v", hold, err)
+		}
+	})
+}
+
+// Busy is a connection that finds its number, with work that waits (Found(2)).
+type Busy struct {
+	T    *testing.T
+	S    llm.PlaceStore
+	Pass func(time.Duration)
+	Conn string
+}
+
+// Now is how many places it gets.
+func (b Busy) Now() int {
+	b.T.Helper()
+	_, n, err := b.S.Used(context.Background(), b.Conn, llm.Found(2))
+	if err != nil {
+		b.T.Fatal(err)
+	}
+	return n
+}
+
+// Wait takes every place and asks for one more.
+func (b Busy) Wait() {
+	b.T.Helper()
+	ctx := context.Background()
+	for i := range llm.MaxFoundPlaces + 1 {
+		token := fmt.Sprint("w", i)
+		after, _, err := b.S.Enter(ctx, b.Conn, token, llm.Found(2), false, time.Minute)
+		if err != nil {
+			b.T.Fatal(err)
+		}
+		defer func() { _ = b.S.Leave(ctx, b.Conn, token) }()
+		if after > 0 {
+			return
+		}
+	}
+	b.T.Fatal("there is always a place")
+}
+
+// Answers lets n answers come, one every d.
+func (b Busy) Answers(n int, d time.Duration) {
+	b.T.Helper()
+	for range n {
+		b.Pass(d)
+		if err := b.S.Adapt(context.Background(), b.Conn, llm.Found(2), true, 0); err != nil {
+			b.T.Fatal(err)
+		}
+	}
+}
+
+// Round is work that waits and enough answers for one decision.
+func (b Busy) Round(d time.Duration) int {
+	b.T.Helper()
+	b.Wait()
+	b.Answers(b.Now()+llm.AnswersForOneMore+1, d)
+	return b.Now()
+}
+
+func (r rig) finds() {
+	const each = 120 * time.Millisecond // of one call; more at once make answers come faster
+	start := func(t *testing.T) Busy { t.Helper(); return Busy{T: t, S: r.s, Pass: r.pass, Conn: name()} }
+	grown := func(t *testing.T, steps ...int) Busy {
+		t.Helper()
+		b, n := start(t), 2
+		for _, want := range steps {
+			if got := b.Round(each / time.Duration(llm.BackgroundPlaces(n))); got != want {
+				t.Fatalf("%d after %d, want %d", got, n, want)
+			}
+			n = want
+		}
+		return b
+	}
+	r.t.Run("a model that does more at once", func(t *testing.T) {
+		b := grown(t, 4, 6, 10, 16, 16)
+		// A number somebody enters now counts, whatever was found.
+		if _, n, err := b.S.Used(context.Background(), b.Conn, 3); err != nil || n != 3 {
+			t.Errorf("chosen 3: %d (%v)", n, err)
+		}
+		if _, n, err := b.S.Used(context.Background(), b.Conn, 30); err != nil || n != 30 {
+			t.Errorf("chosen 30: %d (%v)", n, err)
+		}
+	})
+	r.t.Run("a model that does not", func(t *testing.T) {
+		b := grown(t, 4)
+		if got := b.Round(each / 2); got != 2 {
+			t.Errorf("%d kept without a gain", got)
+		}
+		if got := b.Round(each / 2); got != 2 {
+			t.Errorf("%d tried again at once", got)
+		}
+	})
+	r.t.Run("without work that waits", func(t *testing.T) {
+		b := start(t)
+		if b.Answers(100, 0); b.Now() != 2 {
+			t.Errorf("%d", b.Now())
+		}
+	})
+	r.t.Run("too late", func(t *testing.T) {
+		b := grown(t, 4, 6, 10)
+		r.must(b.S.Adapt(context.Background(), b.Conn, llm.Found(2), false, 0))
+		if b.Now() != 5 {
+			t.Errorf("%d after a late answer", b.Now())
+		}
+		if got := b.Round(each / 4); got != 5 {
+			t.Errorf("%d: more is tried right after a late answer", got)
+		}
+	})
+	r.t.Run("one stays free for people", func(t *testing.T) {
+		b := grown(t, 4)
+		for i, want := range []bool{true, true, true, false} {
+			if in, _ := r.enter(b.Conn, fmt.Sprint("b", i), llm.Found(2), false); in != want {
+				t.Errorf("queue call %d: %v", i, in)
+			}
+		}
+		if in, _ := r.enter(b.Conn, "p", llm.Found(2), true); !in {
+			t.Error("no place for a person")
+		}
+	})
+	r.t.Run("a chosen number is never passed", func(t *testing.T) {
+		c := name()
+		for range 50 {
+			for _, token := range []string{"1", "2", "3", "4"} {
+				if in, _ := r.enter(c, token, 3, true); in == (token == "4") {
+					t.Fatalf("place %s: %v", token, in)
+				}
+			}
+			r.must(r.s.Adapt(context.Background(), c, 3, true, 0))
+			for _, token := range []string{"1", "2", "3"} {
+				r.must(r.s.Leave(context.Background(), c, token))
+			}
 		}
 	})
 }

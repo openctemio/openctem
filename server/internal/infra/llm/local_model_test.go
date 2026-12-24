@@ -259,10 +259,10 @@ func TestFactory_Limits(t *testing.T) {
 		conn Connection
 		want Limits
 	}{
-		"own, nothing chosen":      {own, Connection{}, Limits{PerMinute: 60, Places: 2, OwnServer: true}},
-		"own, places":              {half, Connection{}, Limits{PerMinute: 60, Places: 8, OwnServer: true, PlacesChosen: true}},
+		"own, nothing chosen":      {own, Connection{}, Limits{PerMinute: 60, Places: 2, OwnServer: true, QueueFree: true}},
+		"own, places":              {half, Connection{}, Limits{PerMinute: 60, Places: 8, OwnServer: true, QueueFree: true, PlacesChosen: true}},
 		"own, both":                {all, Connection{}, Limits{PerMinute: 300, Places: 8, OwnServer: true, PlacesChosen: true, MinuteChosen: true}},
-		"platform, nothing chosen": {platform, Connection{Spec: localSpec()}, Limits{PerMinute: 20, Places: 2, OwnServer: true, Platform: true}},
+		"platform, nothing chosen": {platform, Connection{Spec: localSpec()}, Limits{PerMinute: 20, Places: 2, OwnServer: true, QueueFree: true, Platform: true}},
 		"platform, only the whole": {platform, Connection{Spec: localSpec(), PerMinute: 300}, Limits{PerMinute: 20, Places: 2, OwnServer: true, Platform: true}},
 		"platform, both": {platform, Connection{Spec: localSpec(), TenantPerMinute: 50, Parallel: 6},
 			Limits{PerMinute: 50, Places: 6, OwnServer: true, Platform: true, PlacesChosen: true, MinuteChosen: true}},

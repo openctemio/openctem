@@ -251,3 +251,43 @@ func TestPlaced_APersonIsToldInTime(t *testing.T) {
 		})
 	}
 }
+
+// More is tried again after a while, later after a late answer; what a day-long run
+// finds never passes the ceiling.
+func TestFound_TriesAgainLater(t *testing.T) {
+	c := newClock()
+	b := placestest.Busy{T: t, S: llm.MemoryPlacesAt(c.now), Pass: c.pass, Conn: "c"}
+	if b.Round(100*time.Millisecond) != 4 || b.Round(100*time.Millisecond) != 2 {
+		t.Fatalf("%d places, want a try that does not help", b.Now())
+	}
+	c.pass(llm.RestAfterNoGain - 5*time.Minute)
+	if got := b.Round(100 * time.Millisecond); got != 2 {
+		t.Errorf("%d: too early", got)
+	}
+	c.pass(10 * time.Minute)
+	if got := b.Round(100 * time.Millisecond); got != 4 {
+		t.Errorf("%d: never tried again", got)
+	}
+	c.pass(time.Second)
+	_ = b.S.Adapt(t.Context(), "c", llm.Found(2), false, 0)
+	c.pass(time.Hour)
+	if got := b.Round(100 * time.Millisecond); got != 2 {
+		t.Errorf("%d an hour after a late answer", got)
+	}
+	c.pass(time.Hour)
+	if got := b.Round(100 * time.Millisecond); got != 4 {
+		t.Errorf("%d two hours after it", got)
+	}
+}
+
+// The start counts for what is planned; a chosen number is no start.
+func TestPlaceRange(t *testing.T) {
+	for places, want := range map[int][2]int{llm.Found(2): {2, 16}, llm.Found(5): {5, 16}, 3: {3, 3}, 100: {100, 100}} {
+		if start, most := llm.PlaceRange(places); start != want[0] || most != want[1] {
+			t.Errorf("%d: %d to %d", places, start, most)
+		}
+	}
+	if got := llm.PlacesOf(llm.WithPlaces(&busyModel{}, llm.NewMemoryPlaces(), "c", llm.Found(5))); got != 4 {
+		t.Errorf("%d", got)
+	}
+}

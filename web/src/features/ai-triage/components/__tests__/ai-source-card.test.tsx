@@ -124,7 +124,7 @@ describe('AI source', () => {
     await openAdvanced()
     const field = screen.getByLabelText('Requests at the same time')
     expect(field).toHaveValue(4)
-    expect(field).toHaveAttribute('placeholder', '2')
+    expect(field).toHaveAttribute('placeholder', 'Automatic')
     await userEvent.clear(field)
     await userEvent.type(field, '0')
     expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
