@@ -1,8 +1,10 @@
 package aitriage
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -47,6 +49,10 @@ type QueueWorker struct {
 	svc   *AITriageService
 	queue aitriagedom.Queue
 	log   *logger.Logger
+
+	// last is the connection a run was started on last; only drain uses it. It
+	// is a name, so the turn goes on when that connection has no work any more.
+	last string
 
 	slots chan struct{}
 	wake  chan struct{}
@@ -148,16 +154,28 @@ func (w *QueueWorker) takeUp(ctx context.Context, c aitriagedom.ClaimedRun) erro
 	return w.queue.Assign(ctx, c.Tenant, c.Run, connection)
 }
 
-// drain starts runs while there are places and work.
+// drain starts runs while there are places and work. Connections take turns: one
+// run each in a round, from the one after the connection served last. One that
+// cannot start a run is out until the next look, so a round without a start is
+// the last one.
 func (w *QueueWorker) drain(ctx context.Context) {
 	connections, err := w.queue.Connections(ctx)
 	if err != nil {
 		w.log.Error("queue not read", "error", err)
 		return
 	}
-	for _, c := range connections {
-		for ctx.Err() == nil && w.startOne(ctx, c) {
-		}
+	slices.SortFunc(connections, func(a, b aitriagedom.QueuedConnection) int { return cmp.Compare(a.Connection, b.Connection) })
+	if i := slices.IndexFunc(connections, func(c aitriagedom.QueuedConnection) bool { return c.Connection > w.last }); i > 0 {
+		connections = slices.Concat(connections[i:], connections[:i])
+	}
+	for len(connections) > 0 {
+		connections = slices.DeleteFunc(connections, func(c aitriagedom.QueuedConnection) bool {
+			if ctx.Err() != nil || !w.startOne(ctx, c) {
+				return true
+			}
+			w.last = c.Connection
+			return false
+		})
 	}
 }
 

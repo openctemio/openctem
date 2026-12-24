@@ -178,7 +178,7 @@ owner may not run.
 
 Each step records a trace on `automation_run_steps`: `in_count` (subjects
 that reached it), `out_count` (acted on, or would act on) and `skipped`, per
-reason (`condition_false`, `branch_not_taken`, `no_change`, `no_subject`,
+reason (`condition_false`, `branch_not_taken`, `both_answers`, `no_change`, `no_subject`,
 `refused:not_authorized`, and for a ticket step that filed nothing
 `held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
 `held:finding_held` (the finding waits for verification)). The run view shows
@@ -202,6 +202,56 @@ length): never a body, headers or a secret.
 - **Retention.** Simulate runs are kept 30 days, live runs and their
   deliveries 180 days; the `automation-run-retention` controller (every 6
   hours, one replica) deletes older finished runs in batches.
+
+### Which steps run
+
+One rule (`stepReached`, `internal/app/automation/steps_reached.go`) decides
+for a live run, a simulate run and the preview:
+
+1. Nothing comes from a skipped step.
+2. A step with exits gives exactly one answer. A condition has two exits, Yes
+   and No; a step may have more. Its lines at the exit it took are taken, its
+   other lines are not.
+3. Look at every step before X that ran. If one has exits and none of its
+   lines to X was taken, X is skipped, also when another step leads to X.
+4. Of the steps that are left, one is enough. X runs once, after every step
+   before it has finished.
+5. A failed step gives no answer, and what follows it does not run.
+
+What this means, for a condition C with the steps A and B:
+
+| Graph | Expected |
+|---|---|
+| C Yes to A, A to X | C says No: A and X are skipped |
+| C Yes to D (a second condition), D Yes to X | X runs only when both say Yes; when C says No, D is not asked |
+| C Yes to A, C No to B, A to X, B to X | X runs once, after A when C says Yes and after B when it says No |
+| C Yes to A, A to D (a second condition), D No to X, C No to B, B to X | C says No: D is not asked, and X runs after B, whatever D would have said. C says Yes: X runs after D, when D says No |
+| C Yes to X, D Yes to X | X runs only when both say Yes |
+| C Yes to X, C No to X | X never runs, because one of the two lines always says no. The step is skipped with the reason `both_answers`, and the preview says "never run: Yes and No of one condition both lead here". Draw a step that should always run before the condition |
+| A to X, B to X, A fails, B completes | X is skipped and the run ends failed |
+
+**What changed.** Before this rule a live run looked only at the conditions
+directly before a step, and asked a condition although the way to it was not
+taken. The preview wanted every line to a step taken, so it left out each step
+where two ways meet. A run differed from the drawing in both directions:
+
+- Most affected automations did more than drawn: a step further behind a
+  condition ran although the condition did not hold. They do less now.
+- An automation that joins two conditions, as in the fourth row, could do less
+  than drawn: a condition that should not have been asked held X back. X runs
+  now.
+
+A condition that was not asked decides nothing, in either direction. In a
+model of both rules with 20,000 random graphs, 3,167 did less and 218 did
+more, all 218 for this one cause. `TestStepsReached_PreviewSimulateAndLiveAgree`
+keeps a bounded comparison with fixed seeds and fails when a step runs more
+for any other reason.
+
+A skipped step records the reason `branch_not_taken`, or `both_answers` for
+the case above. A run that goes on after a pause reads what ran, what was
+skipped and what a condition said from the stored steps, so the same rule
+holds, and the changes it made before the pause still count towards its cap.
+A preview does nothing, so no step fails in it.
 
 ### Preview and validate
 
