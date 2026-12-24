@@ -153,6 +153,44 @@ class Helpers(unittest.TestCase):
         secret = base64.b32encode(b"12345678901234567890").decode()  # the RFC key
         self.assertEqual(firstday.totp(secret, 59), "287082")
 
+    def test_the_tunnel_keeps_the_name(self):
+        # A server that is not TLS is enough: the connection goes to the
+        # tunnel's address, whatever the URL's name resolves to.
+        import socket
+        import ssl
+        import threading
+        import urllib.error
+        import urllib.request
+        srv = socket.create_server(("127.0.0.1", 0))
+        hello = []
+
+        def serve():
+            c, _ = srv.accept()
+            hello.append(c.recv(4096))
+            c.close()
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        opener = urllib.request.build_opener(
+            firstday.https_handler(ssl.create_default_context(), "127.0.0.1:%d" % srv.getsockname()[1]))
+        with self.assertRaises((urllib.error.URLError, OSError)):
+            opener.open("https://console.example.test:8443/login", timeout=5)
+        t.join(5)
+        srv.close()
+        self.assertIn(b"console.example.test", hello[0])  # the TLS name of the URL
+
+    def test_one_line_command(self):
+        ok = ("docker run --rm ghcr.io/openctemio/sensor:v0.45.0@sha256:" + "a" * 64 +
+              " install https://192.0.2.10 --join acme.AbC | sh")
+        self.assertEqual(firstday.ONE_LINE.match(ok).groups(), ("v0.45.0", "https://192.0.2.10"))
+        for bad in (ok.replace("@sha256:" + "a" * 64, ""), ok.replace(" | sh", ""), ok.replace("https:", "http:"), ""):
+            self.assertIsNone(firstday.ONE_LINE.match(bad))
+        self.assertEqual(firstday.CODE_RE.search("  Code:        K7QM-4ZTD").group(1), "K7QM-4ZTD")
+
+    def test_pick_fingerprint(self):
+        view = {"fingerprint_choices": ["1 a b c", "512 tiger violet anchor", "7 d e f"]}
+        self.assertEqual(firstday.pick_fingerprint(view, "512 Tiger  violet-anchor"), "512 tiger violet anchor")
+        self.assertEqual(firstday.pick_fingerprint(view, "9 x y z"), "")
+
     def test_credentials_file(self):
         # bootstrap-admin -print-secrets, as install.sh --credentials-file writes it.
         text = ("=== Administrator created ===\n  ID:       1\n  Name:     admin-1\n"

@@ -8,7 +8,7 @@ command, a first scan. A release whose documented first day fails is not publish
 
 `server/deploy/e2e/run.sh` (called by `.github/workflows/docs-path-e2e.yml`):
 
-1. Two throwaway "hosts": fresh Ubuntu 24.04 containers on a private network of their own, each
+1. Three throwaway "hosts": fresh Ubuntu 24.04 containers on a private network of their own, each
    running its **own** Docker daemon (Docker-in-Docker, `server/deploy/e2e/host-prep.sh`: Docker
    Engine and Compose from the Ubuntu archive, as the docs require). The containers are privileged
    for their nested daemon only; no Docker socket is mounted anywhere, and the stack never uses the
@@ -16,7 +16,10 @@ command, a first scan. A release whose documented first day fails is not publish
 2. **Host A, install**: the one-command install block of the docs snippets
    (`install/one-command.sh`, rendered by `server/cmd/render-snippets`, see
    [docs-snippets.md](docs-snippets.md)), with only the unattended flags appended to `./install.sh`
-   (`--yes --host --admin-email --backup-admin-email --no-sensor --credentials-file`). The first
+   (`--yes --host --admin-email --backup-admin-email --no-sensor --credentials-file`). The console
+   port stays on host A's loopback, as installed. The test opens it the way the installer's summary
+   says, `https://localhost:8443` through a forward to that port (`forward.py`, for the SSH tunnel);
+   its own address answers there too, and another host name gets 421. The first
    platform administrator comes from the installer's `bootstrap-admin` step through
    `--credentials-file`, as automation does today (a first-run setup link will replace it; the hook
    is `first_admin()` in `firstday.py`).
@@ -33,7 +36,11 @@ command, a first scan. A release whose documented first day fails is not publish
    vulnerability templates are limited to one tag, so the scan takes minutes less; the
    nightly run (`E2E_FULL_TEMPLATES=1`) scans with the whole library. The report has the seconds of
    each step.
-6. **The recovery kit** (`server/deploy/e2e/recovery.sh`): the installer wrote it
+6. **Host C, the one-line command**: the `docker run … | sh` command of Add sensor, pasted on a
+   host without the sensor, once with Docker's classic image store and once with the containerd
+   store: the code it shows is looked up and approved, and the sensor comes online. A sensor release
+   listed in `ONE_LINE_CLASSIC_GAP` may miss its image on the classic store (a warning).
+7. **The recovery kit** (`server/deploy/e2e/recovery.sh`): the installer wrote it
    (`--recovery-kit-out`). The drill passes; then `.env`, `backup-secrets/` and every volume but
    the database are deleted on host A and restored from the kit as
    [the guide](../deployment/recovery-kit.md#restore-on-a-new-host) shows. The administrator signs in
@@ -82,8 +89,8 @@ VERSION=v0.31.2 OUT_DIR=/tmp/dist bash .github/scripts/release/build-dist.sh com
 bash server/deploy/e2e/run.sh --mode local --dist /tmp/dist --version v0.31.2 --out /tmp/first-day.json
 ```
 
-Needs Docker (privileged containers), python3, about 6 GB of disk for the two hosts' images and
-9 GB of memory. Everything it creates carries the label `openctem-e2e=<id>` and is removed at the
+Needs Docker (privileged containers), python3, about 9 GB of disk for the three hosts' images and
+12 GB of memory. Everything it creates carries the label `openctem-e2e=<id>` and is removed at the
 end (`--keep` leaves the hosts for debugging; `run.sh --cleanup <id>` removes them).
 
 ## Security
