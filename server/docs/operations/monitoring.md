@@ -546,7 +546,10 @@ a shared cause (an integration down, a recent change).
 The audit log hash chain has a new break: an audit entry was changed or
 removed outside the API. **Treat it as a security incident**: keep the
 database as is (snapshot), find who had database access, compare with the
-latest backup. The admin console shows the break.
+latest backup. The admin console shows the break. With more than 300 known
+breaks the administrators are told only when their number grows: one repaired
+and one new break within the same hour give no message, only the server log line
+(`alert=audit_chain_break`).
 
 ### SignerOutOfLedger
 
@@ -814,8 +817,11 @@ restarts). A message that neither accepted is sent again at the next check.
 Without e-mail and webhook the WARN log line (`alert=system_service`,
 `system_storage`, `system_backup`, `system_backup_run`, `system_cert`,
 `system_unreadable`) and the metrics are the alert. While the database is down
-the watcher cannot run: use the host monitor of the installation kit or your own
-check of `/ready` for that case.
+the platform can tell nobody, because the settings, the administrators' addresses
+and the lease of the watcher are in it: that case belongs to a monitor outside
+the platform, the host monitor of the installation kit or your own check of
+`/ready`. After the server clock ran ahead and was set back, times stored
+meanwhile do not count: a standing warning is sent once more.
 
 | Check | Warning | Critical |
 |---|---|---|
