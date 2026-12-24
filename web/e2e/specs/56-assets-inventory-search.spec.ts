@@ -79,6 +79,10 @@ test.describe('Asset inventory search', { tag: ['@assets'] }, () => {
     await page.goto('/assets?owned_by=me&search=example')
     await expect(title).toHaveText('All assets', { timeout: 20_000 })
     await expect(modified).toHaveCount(1)
+    // A lens keeps naming the list; the starter view on top is a change of it.
+    await page.goto('/assets?lens=external_surface&owned_by=me')
+    await expect(title).not.toHaveText('Mine', { timeout: 20_000 })
+    await expect(modified).toHaveCount(1)
     // Vietnamese, on a phone.
     await page.context().addCookies([{ name: 'locale', value: 'vi', url: baseURL! }])
     await page.setViewportSize({ width: 390, height: 844 })
