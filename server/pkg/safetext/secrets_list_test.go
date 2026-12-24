@@ -2,6 +2,7 @@ package safetext
 
 import (
 	"encoding/json"
+	"math/rand/v2"
 	"os"
 	"strings"
 	"testing"
@@ -101,6 +102,8 @@ func TestSecrets_LongText(t *testing.T) {
 		"cookie lines":       "Cookie: sid=abcdefgh; Path=/\n",
 		"open quotes":        `Cookie: a="b; `,
 		"mixed quotes":       `"cookie: a='b;c="d`,
+		"escaped quotes":     `'cookie: a='\`,
+		"escaped passwords":  `password="abcd \`,
 		"commas":             "cookie: a=b,c,d,",
 		"semicolons":         "cookie: ;;;;a;",
 		"open password":      `password="a b `,
@@ -118,5 +121,40 @@ func TestSecrets_LongText(t *testing.T) {
 				t.Errorf("took %s", took)
 			}
 		})
+	}
+}
+
+// Pieces in any order: no panic, spans in order and on character borders, and
+// the two functions agree.
+func TestSecrets_AnyOrderOfPieces(t *testing.T) {
+	pieces := []string{
+		"Cookie: ", "Set-Cookie:", "cookie", ":", "=", ";", ",", " ", "\n", "\r\n", `\r\n`, `"`, "'", `\"`, "`", "[", "]", "\\",
+		"a=", "sid=abcdef77", "Path=/", "; Path=/x", "Expires=Wed, 21 Oct 2026 07:28:00 GMT", "Secure", "HttpOnly", "Domain=a.example",
+		"password", "token: ", "secret=", "hunter77", "two words", "\u200b", "\u00ad", "é", "日本", "\xff", "> ", "(", ").", RedactionPlaceholder,
+		"Authorization: Bearer ", "AKIAABCDEFGHIJKLMNOP", "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----",
+	}
+	rnd := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // repeatable test input
+	for range 60000 {
+		var in strings.Builder
+		for range 1 + rnd.IntN(12) {
+			in.WriteString(pieces[rnd.IntN(len(pieces))])
+		}
+		text := in.String()
+		var b strings.Builder
+		pos := 0
+		for _, s := range FindSecrets(text) {
+			if s.Start < pos || s.End <= s.Start || s.End > len(text) || s.Kind == "" {
+				t.Fatalf("%q: span %+v after %d", text, s, pos)
+			}
+			if !utf8.RuneStart(text[s.Start]) || s.End < len(text) && !utf8.RuneStart(text[s.End]) {
+				t.Fatalf("%q: span %+v cuts a character", text, s)
+			}
+			b.WriteString(text[pos:s.Start] + RedactionPlaceholder)
+			pos = s.End
+		}
+		b.WriteString(text[pos:])
+		if out := RedactSecrets(text); out != b.String() {
+			t.Fatalf("%q: the two functions differ: %q, %q", text, out, b.String())
+		}
 	}
 }
