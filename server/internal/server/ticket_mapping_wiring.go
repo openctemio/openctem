@@ -2,10 +2,10 @@ package server
 
 import (
 	"context"
-	"errors"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	appticketmap "github.com/openctemio/openctem/server/internal/app/ticketmap"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -72,41 +72,14 @@ func (o ticketMappingObjects) TaskMembers(ctx context.Context, tenantID, id shar
 }
 
 // TaskTextMembers reads every finding of the task as the outbound gate does:
-// all pages, not narrowed to the person asking.
+// all pages, not narrowed to the person asking, and all of them or an error.
 func (o ticketMappingObjects) TaskTextMembers(ctx context.Context, tenantID, id shared.ID) ([]*vulnerability.Finding, error) {
 	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
 	ids, err := taskIssueReader{repo: o.taskRepo}.EgressMemberIDs(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
-	return taskTextFindings(ctx, o.findings, tenantID, ids)
-}
-
-// findingsByIDs is the finding read taskTextFindings needs.
-type findingsByIDs interface {
-	GetByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error)
-}
-
-// errTaskTextNotChecked: a finding behind a task's text could not be loaded.
-var errTaskTextNotChecked = errors.New("the findings of the task could not all be checked; its text is not sent")
-
-// taskTextFindings loads the findings a task's text is checked against. It
-// fails closed: a finding that cannot be loaded may be the one that restricts
-// the text, so a shorter answer is an error. A task without findings has none.
-func taskTextFindings(ctx context.Context, r findingsByIDs, tenantID shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error) {
-	const batch = 500
-	out := make([]*vulnerability.Finding, 0, len(ids))
-	for start := 0; start < len(ids); start += batch {
-		fs, err := r.GetByIDs(ctx, tenantID, ids[start:min(start+batch, len(ids))])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, fs...)
-	}
-	if len(out) != len(ids) {
-		return nil, errTaskTextNotChecked
-	}
-	return out, nil
+	return ticketing.LoadFindings(ctx, o.findings, tenantID, ids)
 }
 
 // ticketMappingScope adapts the data-scope enforcer to the mapping service.
