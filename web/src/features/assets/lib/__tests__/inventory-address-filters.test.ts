@@ -98,7 +98,9 @@ const read = (f: InventoryFilters) => toSearchFilters(withTab(f))
 function parsedKeys(): string[] {
   const src = readFileSync(join(__dirname, '..', 'inventory-url.ts'), 'utf8')
   const keys = new Set<string>()
-  for (const block of src.matchAll(/const (?:ARRAY|BOOL|STRING)_PARAMS = \{([\s\S]*?)\} as const/g)) {
+  for (const block of src.matchAll(
+    /const (?:ARRAY|BOOL|STRING)_PARAMS = \{([\s\S]*?)\} as const/g
+  )) {
     for (const m of block[1].matchAll(/^\s*(\w+):\s*'/gm)) keys.add(m[1])
   }
   const body = src.slice(src.indexOf('export function parseInventoryFilters'))
