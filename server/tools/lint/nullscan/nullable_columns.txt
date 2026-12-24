@@ -379,6 +379,8 @@ assets.discovery_tool
 assets.environment
 assets.exposure_changed_at
 assets.external_id
+assets.hidden_kept_at
+assets.hidden_since
 assets.impact_availability
 assets.impact_confidentiality
 assets.impact_integrity

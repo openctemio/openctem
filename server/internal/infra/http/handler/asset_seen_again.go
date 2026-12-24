@@ -9,6 +9,9 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 )
 
+// fieldAssetIDs names a list of assets in requests and in audit metadata.
+const fieldAssetIDs = "asset_ids"
+
 // AssetKeepHiddenRequest names the assets that stay archived or retired.
 type AssetKeepHiddenRequest struct {
 	AssetIDs []string `json:"asset_ids" validate:"required,min=1,max=100,dive,uuid"`
@@ -53,7 +56,7 @@ func (h *AssetHandler) KeepHidden(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(res.Kept) > 0 {
 		h.auditAsset(r, auditdom.ActionAssetKeptHidden, "", "", "Assets seen again stay hidden",
-			map[string]any{"asset_ids": res.Kept, "updated": len(res.Kept), "failed": res.Failed})
+			map[string]any{fieldAssetIDs: res.Kept, "updated": len(res.Kept), "failed": res.Failed})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

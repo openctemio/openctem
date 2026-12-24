@@ -9,7 +9,7 @@ import (
 )
 
 // A hidden asset that a source reports again is alive: it and its findings
-// come back into view, labelled, while the person's archive or exclusion stays
+// come back into view, labeled, while the person's archive or exclusion stays
 // as it is until a person answers. Requires DATABASE_URL.
 func TestScopeFlags_SeenAgain(t *testing.T) {
 	db := openSensorDB(t)
