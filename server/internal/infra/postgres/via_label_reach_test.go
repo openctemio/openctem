@@ -426,7 +426,7 @@ func columns() string       { return "INSERT INTO findings (id) " }
 
 func (r *R) read()        { r.db.QueryContext(ctx, "SELECT id FROM findings") }
 func (r *R) transaction() { tx.QueryContext(ctx, columns()) }
-func (r *R) labelled()    { r.db.WriteRows(ctx, columns()) }
+func (r *R) labeled()     { r.db.WriteRows(ctx, columns()) }
 `
 	if err := os.WriteFile(filepath.Join(dir, "sample.go"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
