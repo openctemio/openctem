@@ -32,7 +32,7 @@ export function ProgressScreen({
   const without = (
     <Link
       href={`/ai-work/${encodeURIComponent(check.id)}/unanswered`}
-      className="text-sm underline"
+      className="block text-sm underline"
     >
       {t('aiWork.progress.showThem', 'Show those without an answer')}
     </Link>
@@ -90,10 +90,7 @@ export function ProgressScreen({
             { unsure: n(unsure), failed: n(counts.failed) }
           )}
         >
-          <span className="flex items-center gap-3">
-            {n(unsure + counts.failed)}
-            {counts.failed > 0 && without}
-          </span>
+          {n(unsure + counts.failed)}
         </FactRow>
         {reasons.length > 0 && (
           <FactRow
@@ -102,13 +99,11 @@ export function ProgressScreen({
               .map(([reason, count]) => `${n(count)} ${leftOutLabel(t, reason)}`)
               .join(', ')}
           >
-            <span className="flex items-center gap-3">
-              {n(counts.left_out)}
-              {counts.failed === 0 && without}
-            </span>
+            {n(counts.left_out)}
           </FactRow>
         )}
       </Facts>
+      {counts.failed + counts.left_out > 0 && without}
       <FirstPart rows={check.looked_at ?? []} />
       <p className="text-muted-foreground text-sm">
         {t(
