@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/openctemio/ctis/v2/fingerprint"
 	"github.com/openctemio/ctis/v2/severity"
@@ -1317,7 +1318,7 @@ func adoptGuardOf(assetID shared.ID, f *ctis.Finding, report *ctis.Report) vulne
 		g.Tool = report.Tool.Name
 	}
 	if f.Location != nil {
-		g.Path = f.Location.Path
+		g.Path = vulnerability.StoredPath(f.Location.Path)
 	}
 	return g
 }
@@ -1582,7 +1583,7 @@ func (p *FindingProcessor) setFindingLocationFields(f *vulnerability.Finding, ct
 	// Set location
 	if ctisFinding.Location != nil && ctisFinding.Location.Path != "" {
 		f.SetLocation(
-			ctisFinding.Location.Path,
+			vulnerability.StoredPath(ctisFinding.Location.Path),
 			ctisFinding.Location.StartLine,
 			ctisFinding.Location.EndLine,
 			ctisFinding.Location.StartColumn,
@@ -1633,7 +1634,9 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 			score := *s.Value
 			cvssScore = &score
 		}
-		cvssVector = s.Vector
+		if utf8.RuneCountInString(s.Vector) <= maxCVSSVectorLen {
+			cvssVector = s.Vector // a cut vector is a wrong one; scores[] keeps it
+		}
 	}
 
 	// Collect CWE IDs
@@ -1658,10 +1661,10 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 	// framework owasp_asvs).
 	if c := ctisFinding.Compliance; c != nil && c.Framework == ctis.ComplianceFramework("owasp_asvs") {
 		if c.ControlID != "" {
-			f.SetASVSControlID(c.ControlID)
+			f.SetASVSControlID(vulnerability.ShortenHashed(c.ControlID, maxASVSControlIDLen))
 		}
 		if c.ControlName != "" {
-			f.SetASVSSection(c.ControlName)
+			f.SetASVSSection((&textCapper{}).str(c.ControlName, maxASVSSectionLen))
 		}
 	}
 

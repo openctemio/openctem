@@ -150,6 +150,32 @@ keeps its version-1 key. The sensor's own fingerprint is kept as the sighting
 key `partial_fingerprints["sensor/fingerprint"]` and is never the identity
 (D1).
 
+### Long values
+
+A value longer than the platform stores never loses the finding
+(`internal/app/ingest/long_values.go`, `pkg/domain/vulnerability/long_text.go`):
+
+- **An address** (URL or file path) is stored whole up to 16 KB. Over that, the
+  column holds the first 16 KB, a visible mark and the SHA-256 of the complete
+  address; the hash is in the source data, too
+  (`complete.location.path.sha256`). The key is made from the complete address
+  at ingest. Former keys are matched against the stored form, which holds the
+  hash. An asset merge moves the stored key and never reads the address. The
+  re-key job leaves a finding with a shortened address alone, because its key
+  cannot be made without the complete one: the next sighting re-keys it.
+- **A rule id** (255 characters), a correlation id (100), a tool name (100), a
+  branch (255) and a resource name (500) are shortened with a mark and a hash
+  of the complete value at the end, so two long names stay two. A rule id is
+  shortened before anything is keyed; a resource name is keyed whole, and the
+  re-key job leaves one that fills its column alone.
+- **A link** to the source's viewer (2,000) is left empty: a shortened link is a
+  broken one. A CVSS vector over 255 characters is left out of its column and
+  stays in the list of scores.
+- The complete rule id, correlation id, resource name and link are in the
+  finding's source data, up to 4,096 characters each.
+
+The receipt counts these findings (`address_shortened`, `value_shortened`).
+
 ### Recipe versions and the re-key
 
 - **On server start** the API re-keys stored findings to the current version
