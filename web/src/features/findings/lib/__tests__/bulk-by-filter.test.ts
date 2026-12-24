@@ -112,14 +112,21 @@ describe('operationAsBulkResult', () => {
         skipped: 1,
         failed: 1,
         items: [
-          { id: 'f1', outcome: 'skipped', reason: 'no longer matches the filter, or is outside what you can see' },
+          {
+            id: 'f1',
+            outcome: 'skipped',
+            reason: 'no longer matches the filter, or is outside what you can see',
+          },
           { id: 'f2', outcome: 'failed', reason: 'not allowed' },
         ],
       })
     ).toEqual({
       updated: 3,
       failed: 2,
-      errors: ['f1: no longer matches the filter, or is outside what you can see', 'f2: not allowed'],
+      errors: [
+        'f1: no longer matches the filter, or is outside what you can see',
+        'f2: not allowed',
+      ],
     })
   })
 })
