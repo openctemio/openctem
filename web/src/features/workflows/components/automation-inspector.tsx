@@ -338,7 +338,9 @@ function AssignUserField({
   const known = userId ? members.find((m) => m.user_id === userId) : undefined
   const label = t('automations.inspector.assignee', 'Assign to')
   // A person who left the organization is a former member, never an id.
-  const unknownName = isLoading ? t('common.loading', 'Loading…') : t('actor.former', 'Former member')
+  const unknownName = isLoading
+    ? t('common.loading', 'Loading…')
+    : t('actor.former', 'Former member')
   return (
     <div className="space-y-1.5">
       <Label htmlFor="automation-assignee">{label}</Label>

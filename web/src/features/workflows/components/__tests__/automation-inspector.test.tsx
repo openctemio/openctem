@@ -432,8 +432,14 @@ describe('inspector parsers', () => {
   })
 
   it('shows the values of the step you select, not the previous one', () => {
-    const a = node('action', { action_type: 'create_ticket', action_config: { project_key: 'AAA' } })
-    const b = { ...node('action', { action_type: 'create_ticket', action_config: { project_key: 'BBB' } }), id: 'other-step' }
+    const a = node('action', {
+      action_type: 'create_ticket',
+      action_config: { project_key: 'AAA' },
+    })
+    const b = {
+      ...node('action', { action_type: 'create_ticket', action_config: { project_key: 'BBB' } }),
+      id: 'other-step',
+    }
     const { rerender } = render(
       <AutomationInspector node={a} catalog={stepCatalog} onChange={() => {}} onDelete={() => {}} />
     )
