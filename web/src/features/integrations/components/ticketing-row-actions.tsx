@@ -151,7 +151,7 @@ export function ConfigureTicketingDialog({
       // only the ticketing keys we own changed (preserve maps, routing, etc.).
       const existingConfig = (integration.config as Record<string, unknown>) ?? {}
       const existingTicketing = (existingConfig.ticketing as Record<string, unknown>) ?? {}
-      // The inbound editor shows every existing key, so it is authoritative —
+      // The inbound editor shows every existing key, so it is authoritative:
       // build the full map from the rows (drop blanks).
       const inMap = Object.fromEntries(
         statusInbound
@@ -243,7 +243,7 @@ export function ConfigureTicketingDialog({
                   <SelectContent>
                     {projects.map((p) => (
                       <SelectItem key={p.id} value={p.key}>
-                        {p.key} — {p.name}
+                        {`${p.key}: ${p.name}`}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -263,7 +263,7 @@ export function ConfigureTicketingDialog({
                 <p className="text-muted-foreground text-xs">
                   {t(
                     'ticketingIntegration.configure.projectsListFailed',
-                    "Couldn't list projects from Jira — enter the project key manually."
+                    'Could not list the Jira projects. Enter the project key yourself.'
                   )}
                 </p>
               )}
@@ -373,7 +373,7 @@ export function ConfigureTicketingDialog({
                 <p className="text-muted-foreground text-xs italic">
                   {t(
                     'ticketingIntegration.configure.noCustomMappings',
-                    'No custom mappings — stock defaults apply.'
+                    'No custom mappings. The defaults apply.'
                   )}
                 </p>
               )}
@@ -812,7 +812,7 @@ export function TicketingRowActions({ integration }: { integration: Integration 
 
       {/* Mount-on-open so each dialog re-seeds its useState from the freshly
           revalidated `integration` prop every time it opens (otherwise the
-          always-mounted form keeps stale values after a save) — and so the two
+          always-mounted form keeps stale values after a save), and so the two
           dialogs never build their config payload from a stale prop. */}
       {integration.provider === 'jira' && tokenOpen && (
         <UpdateJiraTokenDialog
