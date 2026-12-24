@@ -2972,6 +2972,7 @@
   "admin.ssoSetupGuide.title": "Set up at the identity provider",
   "admin.ssoSetupGuide.titleEntra": "Set up in Microsoft Entra ID",
   "admin.stepUp.codeOptional": "Or leave it empty to confirm with your security key or passkey.",
+  "admin.stepUp.everyTime": "It is asked every time for this action.",
   "admin.stepUp.remember": "One confirmation covers the next five minutes of such actions.",
   "admin.stepUp.title": "Confirm it is you",
   "admin.stepUp.why": "This action changes who can sign in or what they may do.",

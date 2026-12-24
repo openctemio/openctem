@@ -77,10 +77,14 @@ export function AdminStepUpPrompt() {
         'admin.stepUp.why',
         'This action changes who can sign in or what they may do.'
       )}
-      rememberNote={t(
-        'admin.stepUp.remember',
-        'One confirmation covers the next five minutes of such actions.'
-      )}
+      rememberNote={
+        request?.everyTime
+          ? t('admin.stepUp.everyTime', 'It is asked every time for this action.')
+          : t(
+              'admin.stepUp.remember',
+              'One confirmation covers the next five minutes of such actions.'
+            )
+      }
       loading={!request?.keyOnly && !request?.problem && !factorsKnown}
       problem={request?.problem ?? null}
       passkey={

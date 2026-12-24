@@ -110,7 +110,9 @@ whose viewing is audited. Every list view writes an admin audit row
 When it is false the sign-in pages say so instead of promising an email, and
 the console offers these super admin actions on a user's page, each with a
 reason, a fresh step-up (a new code or a security-key confirmation spent by
-that action, never the five-minute step-up window) and an admin audit row:
+that action, never the five-minute step-up window; the refusal carries
+`details.every_time`, and the dialog then does not promise five minutes) and an
+admin audit row:
 
 | Action | Route | Rules |
 |---|---|---|

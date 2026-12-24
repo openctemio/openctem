@@ -63,6 +63,8 @@ export interface AdminStepUpRequest {
    * security key, and gives up at once when the administrator has none.
    */
   formCode: boolean
+  /** The action asks each time: a confirmation covers it and nothing else. */
+  everyTime?: true
   /** The API's refusal of the previous code, if any. */
   problem?: string
 }
@@ -245,18 +247,21 @@ function stepUpRequest(
   codeOwner: 'none' | 'caller' | 'dialog'
 ): AdminStepUpRequest | null {
   if (!(err instanceof AdminApiError)) return null
+  const everyTime =
+    (err.details as { every_time?: unknown } | undefined)?.every_time === true || undefined
   if (err.code === ADMIN_STEP_UP_REQUIRED) {
     if (codeOwner === 'caller') return null
     return {
       keyOnly: false,
       formCode: false,
+      everyTime,
       problem: codeOwner === 'dialog' ? err.message : undefined,
     }
   }
   if (err.code === WEBAUTHN_REQUIRED && err.status === 403)
-    return { keyOnly: true, formCode: false }
+    return { keyOnly: true, formCode: false, everyTime }
   if (err.code === ADMIN_FORM_STEP_UP_REQUIRED && err.status === 401 && codeOwner === 'none')
-    return { keyOnly: true, formCode: true }
+    return { keyOnly: true, formCode: true, everyTime }
   return null
 }
 

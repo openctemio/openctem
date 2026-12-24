@@ -2972,6 +2972,7 @@
   "admin.ssoSetupGuide.title": "Thiết lập tại nhà cung cấp danh tính",
   "admin.ssoSetupGuide.titleEntra": "Thiết lập trong Microsoft Entra ID",
   "admin.stepUp.codeOptional": "Hoặc để trống để xác nhận bằng khóa bảo mật hoặc khóa truy cập.",
+  "admin.stepUp.everyTime": "Hành động này lần nào cũng phải xác nhận.",
   "admin.stepUp.remember": "Một lần xác nhận có hiệu lực cho các thao tác như vậy trong năm phút tiếp theo.",
   "admin.stepUp.title": "Xác nhận đó là bạn",
   "admin.stepUp.why": "Thao tác này thay đổi ai có thể đăng nhập hoặc họ được phép làm gì.",

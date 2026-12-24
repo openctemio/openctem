@@ -84,6 +84,13 @@ func RequireAdminFreshStepUpOpensWindow(c AdminStepUpConfirmer, purpose string) 
 	return requireStepUp(c, purpose, stepUpFreshOpensWindow)
 }
 
+// AdminStepUpDetails tells the console what its dialog may promise.
+type AdminStepUpDetails struct {
+	// EveryTime: the action asks each time and its confirmation covers no
+	// other action. Absent when the session's step-up window applies.
+	EveryTime bool `json:"every_time"`
+}
+
 type stepUpMode int
 
 const (
@@ -113,22 +120,28 @@ func requireStepUp(c AdminStepUpConfirmer, purpose string, mode stepUpMode) func
 			case stepUpFreshOpensWindow:
 				ctx = admin.WithFreshStepUpOpensWindow(ctx)
 			}
+			deny := func(e *apierror.Error) {
+				if mode == stepUpFresh {
+					e = e.WithDetails(AdminStepUpDetails{EveryTime: true})
+				}
+				e.WriteJSON(w)
+			}
 			err := c.ConfirmProtected(ctx, actor, GetAdminSession(r.Context()), code, purpose, client)
 			switch {
 			case err == nil:
 				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), adminSteppedUpKey, true)))
 			case errors.Is(err, admin.ErrStepUpRequired):
-				apierror.New(http.StatusUnauthorized, CodeAdminStepUpRequired,
-					"Confirm this action with a fresh code from your authenticator").WriteJSON(w)
+				deny(apierror.New(http.StatusUnauthorized, CodeAdminStepUpRequired,
+					"Confirm this action with a fresh code from your authenticator"))
 			case errors.Is(err, admin.ErrStepUpUnavailable):
 				apierror.New(http.StatusForbidden, CodeAdminStepUpUnavailable,
 					"Enroll the console authenticator (sign in with your password and TOTP) to confirm this action").WriteJSON(w)
 			case errors.Is(err, admin.ErrWebAuthnRequired):
-				apierror.New(http.StatusForbidden, CodeAdminStepUpWebAuthn,
-					"Confirm this action with your security key or passkey").WriteJSON(w)
+				deny(apierror.New(http.StatusForbidden, CodeAdminStepUpWebAuthn,
+					"Confirm this action with your security key or passkey"))
 			case errors.Is(err, admin.ErrInvalidMFACode):
-				apierror.New(http.StatusUnauthorized, CodeAdminStepUpRequired,
-					"Invalid or already used code; wait for your authenticator to show a new one").WriteJSON(w)
+				deny(apierror.New(http.StatusUnauthorized, CodeAdminStepUpRequired,
+					"Invalid or already used code; wait for your authenticator to show a new one"))
 			default:
 				// The confirmer logs the cause; the caller learns nothing more.
 				apierror.InternalServerError("could not verify the code").WriteJSON(w)
