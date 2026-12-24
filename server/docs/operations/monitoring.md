@@ -636,6 +636,7 @@ carries only fixed values, never a message, address, id or user detail:
 | `error_class` | `Error`, `TypeError`, `ReferenceError`, `SyntaxError`, `RangeError`, `ChunkLoadError`, `NetworkError` (a request that could not reach the server), `other`, or `none` |
 | `route` | the page's route template, such as `/findings/[id]` (never the address); `unknown` when the report did not have that shape, `none` when absent (a page built before the field) |
 | `web_version` | the web build, such as `v0.33.0`, or `dev`; `unknown` or `none` likewise |
+| `origin` | what caught it: `page` (a section's error screen, the menu stayed), `app` (the root error screen replaced the whole console), `event` (an uncaught error), `promise` (an unhandled rejection), `other`, or `none` when absent |
 
 Group them by `route` and `web_version` (for example
 `docker logs <api> 2>&1 | grep 'web client error reported'`): several
