@@ -1392,25 +1392,29 @@ func (r *CIRunRepository) RequestRepoExceptions(ctx context.Context, tenantID, a
 			desc = "Requested by the repository's scanner ignore file: " + e.Reason
 		}
 		id := shared.NewID().String()
-		res, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
+		details, err := json.Marshal(map[string]string{"requested_by_actor": actor, "source": nonEmptyOr(e.Source, "repo_file"), "repository": repository})
+		if err != nil {
+			return created, fmt.Errorf("exception request details: %w", err)
+		}
+		// One statement: a rule is never stored without the first row of its
+		// own trail.
+		res, err := r.db.ExecContext(ctx, `WITH rule AS (
+			INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
 				name, description, suppression_type, status, expires_at, requested_by_actor, reason_code)
 			SELECT $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid, $6::varchar, $7::text, 'accepted_risk', 'pending', $8::timestamptz, $9::varchar,
 			       'risk_accepted'
 			WHERE NOT EXISTS (SELECT 1 FROM suppression_rules
 				WHERE tenant_id = $2::uuid AND asset_id = $5::uuid AND rule_id IS NOT DISTINCT FROM $3::varchar
-				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))`,
-			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester)
+				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))
+			RETURNING id)
+			INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
+			SELECT id, 'created', $10::jsonb FROM rule`,
+			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester, string(details))
 		if err != nil {
-			return created, err
+			return created, fmt.Errorf("request exception: %w", err)
 		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			continue
-		}
-		created++
-		details, _ := json.Marshal(map[string]string{"requested_by_actor": actor, "source": nonEmptyOr(e.Source, "repo_file"), "repository": repository})
-		if _, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
-			VALUES ($1, 'created', $2::jsonb)`, id, string(details)); err != nil {
-			return created, fmt.Errorf("audit exception request: %w", err)
+		if n, _ := res.RowsAffected(); n == 1 {
+			created++
 		}
 	}
 	return created, nil
