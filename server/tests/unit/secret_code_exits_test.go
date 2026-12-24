@@ -24,6 +24,7 @@ var findingCodeReaders = map[string]string{
 	"internal/app/aibundle/bundle.go":                      "TestBuild_SecretFindingNeverSendsSnippet",
 	"internal/app/aitriage/service.go":                     "TestTriagePrompt_NoSnippetForASecretFinding",
 	"internal/app/aisecond/second.go":                      "second_test.go",
+	"internal/app/tenantai/masking.go":                     "TestBundleInput_NoNamesOfASecretFinding",
 }
 
 func TestSecretFinding_CodeNeverLeaves(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 type fakeOwnNames struct {
@@ -63,6 +64,40 @@ func TestBundleInput_NamesInCode(t *testing.T) {
 			}
 			if tc.names != nil && (tc.names.tenant != tA || !slices.Contains(tc.names.asked, "globex.com")) {
 				t.Errorf("asked %v for %s", tc.names.asked, tc.names.tenant)
+			}
+		})
+	}
+}
+
+// SECURITY (secret-finding-lines R15): nothing of a secret finding's code is
+// looked up or handed on as a name.
+func TestBundleInput_NoNamesOfASecretFinding(t *testing.T) {
+	for name, tc := range map[string]struct {
+		source vulnerability.FindingSource
+		kind   vulnerability.FindingType
+		looks  int
+	}{
+		"by type":   {vulnerability.FindingSourceSAST, vulnerability.FindingTypeSecret, 0},
+		"by source": {vulnerability.FindingSourceSecret, vulnerability.FindingTypeVulnerability, 0},
+		"no secret": {vulnerability.FindingSourceSAST, vulnerability.FindingTypeVulnerability, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, tA, _, _, _ := maskingFixture(t)
+			names := &fakeOwnNames{own: []string{"globex.com"}, known: true}
+			s.SetOwnNames(names)
+			f, err := vulnerability.NewFinding(tA, shared.NewID(), tc.source, "tool", vulnerability.SeverityHigh, "m")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.SetFindingType(tc.kind)
+			f.SetSnippet("import com.globex.app")
+			f.SetLocation("a.py", 1, 2, 0, 0)
+			in, err := s.BundleInput(context.Background(), tA, f, aipolicy.ClassRestricted, tenant.AIConnection{}, make([]byte, aimask.KeySize))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if names.lookups != tc.looks || (len(in.CheckedNames) > 0) != (tc.looks > 0) {
+				t.Errorf("%d lookups, asked %v, handed on %v", names.lookups, names.asked, in.CheckedNames)
 			}
 		})
 	}
