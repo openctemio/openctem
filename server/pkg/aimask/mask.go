@@ -141,7 +141,7 @@ func (m *Masker) MaskText(text string) string {
 	}
 	s := &spanSet{taken: make([]bool, len(text))}
 
-	secrets := safetext.FindSecrets(text)
+	secrets, domains := findSecrets(text)
 	// 1. Token-shaped input: escaped first, so it can never pass as ours.
 	//    A candidate inside a secret is left to the secret: claiming it
 	//    would block the secret span, so the rest of the secret would reach
@@ -156,29 +156,25 @@ func (m *Masker) MaskText(text string) string {
 	// 2. Private key blocks are large; claim them before a URL inside one.
 	for _, sp := range secrets {
 		if sp.Kind == kindPrivateKey {
-			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, text[sp.Start:sp.End]) })
+			m.addSecret(text, s, sp)
 		}
 	}
 	// 3. URLs: the host, id-like path segments and query values, with
 	//    secret query values as SECRET tokens.
 	for _, ix := range urlRE.FindAllStringIndex(text, -1) {
 		a, b := ix[0], trimURLEnd(text, ix[0], ix[1])
-		if s.free(a, b) {
+		if s.free(a, b) && !startsInSecret(secrets, a) {
 			if repl, ok := m.maskURL(text[a:b]); ok {
 				s.add(a, b, func() string { return repl })
 			}
 		}
 	}
-	// 4. The other secrets.
-	sort.SliceStable(secrets, func(i, j int) bool { return secrets[i].Start < secrets[j].Start })
-	for _, sp := range secrets {
-		if sp.Kind != kindPrivateKey && s.free(sp.Start, sp.End) && !inRemoved(text, sp.Start, sp.End) {
-			if sp.Kind == "cookie" {
-				m.addCookies(text, s, sp.Start, sp.End)
-				continue
-			}
-			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, text[sp.Start:sp.End]) })
-		}
+	// 4. The other secrets, and the domains of cookies.
+	for _, f := range secrets {
+		m.addSecret(text, s, f)
+	}
+	for _, d := range domains {
+		m.addCookieDomain(text, s, d[0], d[1])
 	}
 	// 5. Seeded values, longest first, exact (case-insensitive, word bounded).
 	m.addSeeds(text, s)
@@ -204,9 +200,22 @@ func (m *Masker) MaskText(text string) string {
 }
 
 // overlapsSecret reports whether text[a:b] overlaps a detected secret.
-func overlapsSecret(secrets []safetext.SecretSpan, a, b int) bool {
+func overlapsSecret(secrets []foundSecret, a, b int) bool {
 	for _, sp := range secrets {
 		if a < sp.End && sp.Start < b {
+			return true
+		}
+	}
+	return false
+}
+
+// startsInSecret reports whether a secret begins at text[a] or before it and
+// goes on behind it. A link inside a secret, or one that is the secret, is left
+// to the secret: claiming it would block the secret span, and the rest of the
+// secret would reach the model.
+func startsInSecret(secrets []foundSecret, a int) bool {
+	for _, sp := range secrets {
+		if sp.Start <= a && a < sp.End {
 			return true
 		}
 	}
@@ -531,7 +540,9 @@ func (m *Masker) maskURL(raw string) (string, bool) {
 	b.WriteString("://")
 	if u.User != nil {
 		if name := u.User.Username(); name != "" {
-			if m.enabled(ClassUser) {
+			if kind := secretKind(name); kind != "" {
+				b.WriteString(m.secretToken(kind, name))
+			} else if m.enabled(ClassUser) {
 				b.WriteString(m.token(ClassUser, string(ClassUser), name))
 			} else {
 				b.WriteString(name)
@@ -564,7 +575,9 @@ func (m *Masker) maskURL(raw string) (string, bool) {
 	if path != "" {
 		segs := strings.Split(path, "/")
 		for i, seg := range segs {
-			if seg != "" && m.enabled(ClassID) && idLike(seg) {
+			if kind := secretKind(seg); kind != "" {
+				segs[i] = m.secretToken(kind, seg)
+			} else if seg != "" && m.enabled(ClassID) && idLike(seg) {
 				segs[i] = m.token(ClassID, string(ClassID), seg)
 			}
 		}
@@ -578,11 +591,23 @@ func (m *Masker) maskURL(raw string) (string, bool) {
 		b.WriteString("#")
 		if strings.Contains(frag, "=") {
 			b.WriteString(m.maskQuery(frag))
+		} else if kind := secretKind(frag); kind != "" {
+			b.WriteString(m.secretToken(kind, frag))
 		} else {
 			b.WriteString(frag)
 		}
 	}
 	return b.String(), true
+}
+
+// secretKind is the kind of the first secret the finder sees in a part of a
+// link, "" for none. A link is replaced as one, so the rule for secrets has to
+// look into its parts.
+func secretKind(part string) string {
+	if found := safetext.FindSecrets(part); len(found) > 0 {
+		return found[0].Kind
+	}
+	return ""
 }
 
 func (m *Masker) maskQuery(q string) string {
@@ -594,6 +619,10 @@ func (m *Masker) maskQuery(q string) string {
 		}
 		if secretQueryKeys[strings.ToLower(k)] {
 			parts[i] = k + "=" + m.secretToken("url_"+strings.ToLower(k), v)
+			continue
+		}
+		if kind := secretKind(p); kind != "" {
+			parts[i] = k + "=" + m.secretToken(kind, v)
 			continue
 		}
 		if m.enabled(ClassParam) {
