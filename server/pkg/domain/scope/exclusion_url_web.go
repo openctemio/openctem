@@ -136,6 +136,46 @@ func (e *Exclusion) coversSite(s WebSite, v siteValues) bool {
 	return r.deny == "/" && (r.url.scheme == "*" || r.url.scheme == s.Scheme) && r.url.portOn(s.Scheme) == s.Port && r.onHost(v.host)
 }
 
+// SiteExclusions are the URL exclusions that cover a whole site.
+func SiteExclusions(exclusions []*Exclusion) []*Exclusion {
+	var out []*Exclusion
+	for _, e := range exclusions {
+		if e != nil && e.exclusionType == ExclusionTypeURL && e.urlRule().deny == "/" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// WholeSiteHost is the host of a URL pattern that covers a whole site, as the
+// exclusion type and pattern that name it. ok is false for any other pattern
+// and for a host with a "*" inside.
+func WholeSiteHost(pattern string) (typ ExclusionType, host string, ok bool) {
+	r := newURLRule(pattern)
+	host = strings.TrimSuffix(r.url.host, ".")
+	if r.deny != "/" || host == "" {
+		return "", "", false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ExclusionTypeIPAddress, host, true
+	}
+	if strings.Contains(strings.TrimPrefix(host, "*."), "*") {
+		return "", "", false
+	}
+	return ExclusionTypeDomain, host, true
+}
+
+// PartOfHost is the first of sites (SiteExclusions) that covers a site of host,
+// on any scheme and port, nil when none does.
+func PartOfHost(sites []*Exclusion, host WebHost) *Exclusion {
+	for _, e := range sites {
+		if e.urlRule().onHost(host) {
+			return e
+		}
+	}
+	return nil
+}
+
 // NamesNoPath reports whether a URL exclusion covers the site only because
 // nothing in it says where its path starts ("/*.pdf"), not because it names the
 // site.

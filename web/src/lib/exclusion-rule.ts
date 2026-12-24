@@ -19,6 +19,8 @@ export interface ExclusionRuleRef {
   /** The rule holds another name of the asset: `known_as`. */
   other_name?: 'former' | 'merged' | 'recorded'
   known_as?: string
+  /** The rule covers another site of the host, and the tool cannot be kept out of it. */
+  other_site?: boolean
 }
 
 type T = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
@@ -26,6 +28,7 @@ type T = (key: string, fallback?: string, vars?: Record<string, string | number>
 /** Why the rule leaves the target out, or '' when the rule names the target itself. */
 export function exclusionReason(t: T, rule: ExclusionRuleRef): string {
   if (rule.path_unreadable) return t('scans.excluded.unreadable')
+  if (rule.other_site) return t('scans.excluded.otherSite')
   if (rule.other_name && rule.known_as && rule.pattern)
     return t(`scans.excluded.name.${rule.other_name}`, undefined, {
       name: rule.known_as,

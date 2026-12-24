@@ -651,6 +651,9 @@ type RunExcludedTarget struct {
 	// (RemovedAddresses of them).
 	Cut              bool   `json:"cut,omitempty"`
 	RemovedAddresses uint64 `json:"removed_addresses,omitempty"`
+	// WebOnly: only the web tools of the workflow leave the target out; it is
+	// not in excluded_targets.
+	WebOnly bool `json:"web_only,omitempty"`
 }
 
 // RunExclusionRule is one matching exclusion.
@@ -669,6 +672,10 @@ type RunExclusionRule struct {
 	// the asset gets OtherName alone, without id, pattern and names.
 	OtherName scopedom.OtherNameKind `json:"other_name,omitempty"`
 	KnownAs   string                 `json:"known_as,omitempty"`
+	// OtherSite: the exclusion covers another site of the target's host, which
+	// the tool cannot be kept out of. A reader who may not see exclusions gets
+	// it without id and pattern.
+	OtherSite bool `json:"other_site,omitempty"`
 }
 
 // RunUncoveredTarget is a target the run did not scan.

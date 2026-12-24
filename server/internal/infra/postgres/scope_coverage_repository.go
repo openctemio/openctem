@@ -262,7 +262,61 @@ func (r *ScopeCoverageRepository) ExclusionMatches(ctx context.Context, tenantID
 	if err := r.otherNameMatches(ctx, tenantID, ds, kinds, patterns, out); err != nil {
 		return nil, err
 	}
+	if err := r.siteHostMatches(ctx, tenantID, ds, kinds, patterns, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// siteHostMatches fills, for each URL that covers a whole site, the assets on
+// its host that the URL does not match itself, within the data scope. Nothing
+// runs without such an item.
+func (r *ScopeCoverageRepository) siteHostMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, kinds, patterns []string, out []scopeapp.ExclusionMatch) error {
+	var types, hosts, urls []string
+	var at []int64
+	for i, k := range kinds {
+		if k != string(scopedom.ExclusionTypeURL) {
+			continue
+		}
+		if typ, host, ok := scopedom.WholeSiteHost(patterns[i]); ok {
+			out[i].WholeSite = true
+			types, hosts, urls, at = append(types, string(typ)), append(hosts, host), append(urls, patterns[i]), append(at, int64(i+1))
+		}
+	}
+	if len(at) == 0 {
+		return nil
+	}
+	args := []any{tenantID.String(), pq.Array(types), pq.Array(hosts), pq.Array(urls), pq.Array(at)}
+	sc, args := scopeClause("a.id", ds, args)
+	//nolint:gosec // G202: the match and scope clauses are fixed SQL with numbered placeholders
+	rows, err := r.db.QueryContext(ctx, `
+		WITH items AS (
+			SELECT * FROM unnest($2::text[], $3::text[], $4::text[], $5::bigint[]) AS i(kind, host, url, ord)
+		), inv AS (
+			SELECT a.name, lower(a.name) AS lname, hh.host,
+				CASE WHEN pg_input_is_valid(hh.host, 'inet') THEN hh.host::inet END AS ip
+			FROM assets a CROSS JOIN LATERAL (SELECT `+assetHostSQL("a")+` AS host) hh
+			WHERE a.tenant_id = $1 AND a.deleted_at IS NULL`+sc+`
+		)
+		SELECT items.ord, count(*), COALESCE((array_agg(inv.name ORDER BY inv.name))[1:`+fmt.Sprint(maxExclusionSample)+`], '{}')
+		FROM items JOIN inv ON `+scopePatternMatchSQL("items.kind", "items.host", "inv.host", "inv.ip", "inv.lname")+`
+		WHERE NOT COALESCE(`+scopePatternMatchSQL("'url'", "items.url", "inv.host", "inv.ip", "inv.lname")+`, false)
+		GROUP BY items.ord`, args...)
+	if err != nil {
+		return fmt.Errorf("preview assets on the host of an excluded site: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ord, n int
+		var sample []string
+		if err := rows.Scan(&ord, &n, pq.Array(&sample)); err != nil {
+			return err
+		}
+		if ord >= 1 && ord <= len(out) {
+			out[ord-1].SiteTargets, out[ord-1].SiteTargetSample = n, sample
+		}
+	}
+	return rows.Err()
 }
 
 // otherNameMatches fills, for each exclusion of a name or a repository, the

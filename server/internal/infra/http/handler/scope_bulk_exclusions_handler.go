@@ -157,6 +157,12 @@ type ScopeExclusionPreviewItem struct {
 	// They are not in Matched. OtherNamesSample lists up to ten.
 	OtherNames       int      `json:"other_names"`
 	OtherNamesSample []string `json:"other_names_sample"`
+	// WholeSite is set for a URL that covers a whole site. Web tools then leave
+	// out everything on its host: SiteTargets is how many more of the caller's
+	// visible assets that is (not in Matched), SiteTargetsSample up to ten.
+	WholeSite         bool     `json:"whole_site,omitempty"`
+	SiteTargets       int      `json:"site_targets"`
+	SiteTargetsSample []string `json:"site_targets_sample"`
 	// Edge is set when the pattern is a provider's shared front end (an
 	// address, or a range wholly inside a published CDN, edge, hosting or
 	// shared cloud range): only the address is excluded, and names served
@@ -175,7 +181,7 @@ type PreviewScopeExclusionsResponse struct {
 
 // PreviewBulkExclusions handles POST /api/v1/scope/exclusions/bulk/preview
 // @Summary      Preview marking assets out of scope
-// @Description  For each candidate exclusion, how many of the caller's visible inventory assets it would match (data scope applies) and up to ten of their names, or why it would be refused. For an address, range or CIDR it also counts the names that resolve to a dedicated address inside it (they are excluded too), for a name the assets that had it before (they are left out too), or marks a provider's shared front end, whose names stay in scans. Nothing is written.
+// @Description  For each candidate exclusion, how many of the caller's visible inventory assets it would match (data scope applies) and up to ten of their names, or why it would be refused. For an address, range or CIDR it also counts the names that resolve to a dedicated address inside it (they are excluded too), for a name the assets that had it before (they are left out too), for a URL of a whole site the other assets on its host (web tools leave them out too), or marks a provider's shared front end, whose names stay in scans. Nothing is written.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
@@ -224,6 +230,10 @@ func previewItem(p scope.ExclusionPreview) ScopeExclusionPreviewItem {
 	item.OtherNames, item.OtherNamesSample = p.Match.OtherNames, p.Match.OtherNameSample
 	if item.OtherNamesSample == nil {
 		item.OtherNamesSample = []string{}
+	}
+	item.WholeSite, item.SiteTargets, item.SiteTargetsSample = p.Match.WholeSite, p.Match.SiteTargets, p.Match.SiteTargetSample
+	if item.SiteTargetsSample == nil {
+		item.SiteTargetsSample = []string{}
 	}
 	if p.Edge != nil {
 		item.Edge = &EdgeLabel{Class: string(p.Edge.Class), Provider: p.Edge.Provider, Address: strings.TrimSpace(p.Item.Pattern)}

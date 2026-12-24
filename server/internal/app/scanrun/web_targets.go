@@ -10,6 +10,7 @@ import (
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
 	"github.com/openctemio/openctem/server/internal/app/scope"
+	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
@@ -18,7 +19,7 @@ import (
 
 // WebTargetFilter leaves excluded sites out of a target list (*scan.Service).
 type WebTargetFilter interface {
-	FilterWebTargets(ctx context.Context, tenantID shared.ID, targets []string) (*scope.WebTargets, error)
+	FilterWebTargets(ctx context.Context, tenantID shared.ID, tool string, targets []string) (*scope.WebTargets, error)
 }
 
 func opensSites(resolved scanapp.StepTool) bool {
@@ -32,16 +33,30 @@ func (s *Service) dropExcludedSites(ctx context.Context, run *scanrun.Run, stepK
 	if !ok || !opensSites(resolved) {
 		return st, nil
 	}
-	wt, err := f.FilterWebTargets(ctx, run.TenantID, chunkTargets(st, run.Context))
+	wt, err := f.FilterWebTargets(ctx, run.TenantID, resolved.Name, chunkTargets(st, run.Context))
 	if err != nil {
 		return nil, fmt.Errorf("step %s: %w", stepKey, err)
 	}
+	var noRedirect []string
+	if stage.RedirectSetting(resolved.Name) != "" {
+		noRedirect = wt.PathHosts
+	}
 	if len(wt.LeftOut) == 0 {
-		return st, nil
+		if len(noRedirect) == 0 {
+			return st, nil
+		}
+		out := &scanapp.StepTargets{Targets: wt.Targets, NoRedirect: noRedirect}
+		if st != nil {
+			out.Refused, out.Reason = st.Refused, st.Reason
+		}
+		return out, nil
 	}
 	// An exclusion that leaves out more than it names comes first.
 	first := wt.LeftOut[max(0, slices.IndexFunc(wt.LeftOut, func(l scope.WebLeftOut) bool { return l.Hint != "" }))]
 	reason := fmt.Sprintf("%d excluded site(s) left out, for example %s by the exclusion %q", len(wt.LeftOut), first.Site, first.Rule.Pattern)
+	if first.Rule.OtherSite {
+		reason = fmt.Sprintf("%d site(s) left out, for example %s: %s", len(wt.LeftOut), first.Site, first.Rule.ResolvedText())
+	}
 	if first.Hint != "" {
 		reason = fmt.Sprintf("%d excluded site(s) left out, for example %s: %s", len(wt.LeftOut), first.Site, first.Hint)
 	}
@@ -50,7 +65,7 @@ func (s *Service) dropExcludedSites(ctx context.Context, run *scanrun.Run, stepK
 	if len(wt.Targets) == 0 {
 		return nil, &noInputsError{summary: reason}
 	}
-	out := &scanapp.StepTargets{Targets: wt.Targets, Refused: len(wt.LeftOut), Reason: reason}
+	out := &scanapp.StepTargets{Targets: wt.Targets, Refused: len(wt.LeftOut), Reason: reason, NoRedirect: noRedirect}
 	if st != nil {
 		out.Refused += st.Refused
 		if st.Reason != "" {
@@ -60,8 +75,29 @@ func (s *Service) dropExcludedSites(ctx context.Context, run *scanrun.Run, stepK
 	return out, nil
 }
 
-// refuseExcludedSites moves the planned candidates that are a whole excluded
-// site to the refused ones.
+// splitNoRedirect is st in the parts that get their own jobs: first the targets
+// whose redirects the tool may follow, then the others.
+func splitNoRedirect(st *scanapp.StepTargets) []*scanapp.StepTargets {
+	if st == nil || len(st.NoRedirect) == 0 || len(st.NoRedirect) == len(st.Targets) {
+		return []*scanapp.StepTargets{st}
+	}
+	in := make(map[string]bool, len(st.NoRedirect))
+	for _, t := range st.NoRedirect {
+		in[t] = true
+	}
+	rest := *st
+	rest.NoRedirect = nil
+	rest.Targets = slices.DeleteFunc(slices.Clone(st.Targets), func(t string) bool { return in[t] })
+	held := *st
+	held.Targets = st.NoRedirect
+	if len(rest.Targets) == 0 {
+		return []*scanapp.StepTargets{&held}
+	}
+	return []*scanapp.StepTargets{&rest, &held}
+}
+
+// refuseExcludedSites moves the planned candidates that are a site the stage's
+// tools are not given to the refused ones.
 func (s *Service) refuseExcludedSites(ctx context.Context, tenantID shared.ID, st stage.Stage, planned, refused []hopCandidate) ([]hopCandidate, []hopCandidate, error) {
 	f, ok := s.targetGate.(WebTargetFilter)
 	if !ok || len(planned) == 0 || !stage.OpensSites(st.Key) {
@@ -71,7 +107,12 @@ func (s *Service) refuseExcludedSites(ctx context.Context, tenantID shared.ID, s
 	for i, c := range planned {
 		keys[i] = c.key
 	}
-	wt, err := f.FilterWebTargets(ctx, tenantID, keys)
+	tool := ""
+	if st.Key == stage.EnumerateWebPaths {
+		// Another tool of this stage is checked at its dispatch.
+		tool = command.DiscoveryTool
+	}
+	wt, err := f.FilterWebTargets(ctx, tenantID, tool, keys)
 	if err != nil {
 		return nil, nil, fmt.Errorf("gate derived targets: %w", err)
 	}

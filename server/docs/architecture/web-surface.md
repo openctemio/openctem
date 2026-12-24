@@ -151,10 +151,16 @@ with step-up. It is enforced in three places:
   The confinement rule for nuclei is the same as for a path rule. A refusal
   names the exclusion.
 - An exclusion of a whole site (`https://app.example.com/*`, `https://app.example.com`,
-  or a pattern with nothing before its first `*`, such as `/*.pdf`) takes that
-  scheme and port out of the target list of the tools that open sites. Without a
-  port it is 80 or 443. A host of which one scheme is excluded is sent as the URL
-  of the other, other ports stay, and a port scan keeps the host.
+  or a pattern with nothing before its first `*`, such as `/*.pdf`) leaves that
+  scheme and port out of the targets of the tools that open sites (HTTP probe,
+  screenshot, web content, crawl, path discovery, templates, web application
+  scan). Without a port it is 80 or 443. Path discovery keeps to the site it is
+  given, so it still gets the other sites of the host. The other tools in the
+  list cannot be kept to one site of a host, so they are not given the host at
+  all. A port scan keeps the host.
+- An HTTP probe takes no deny path. When a path of a target's host is excluded, by
+  a URL or a path exclusion, its job says `follow_redirects: false`. The other
+  hosts of a workflow step get jobs of their own and follow redirects.
 - An endpoint under a URL exclusion is stored `in_scope = false` with
   `exclusion_id`, like one under a path rule.
 
@@ -166,9 +172,11 @@ The sensor compares deny paths as text: a path is denied when it starts with one
 and `*` stands only for one whole segment. `/*.pdf` has no form there, so it
 leaves the site out; the run names the exclusion and what to write instead.
 
-Known limit: a job does not carry the excluded scheme and port of a host. To keep
-every tool away from a host, exclude the host by its name. An exclusion of one URL
-is for keeping the rest of the site in scans.
+The create guard (`scope.WebJobGuard`) refuses a job of any of these tools that
+names a site it must not be given, and sets `follow_redirects` whatever the
+caller sent. The run lists the targets with the exclusion (`other_site`;
+`web_only` for a workflow, whose other steps keep the target). Someone who may
+not see exclusions reads only that part of the host is excluded.
 
 `GET /web-endpoints/stats` counts `excluded_untested`, so "0 findings" on an
 origin with excluded paths is not read as "safe".

@@ -164,6 +164,12 @@ type ExclusionMatch struct {
 	// OtherNameSample lists up to ten of their present names.
 	OtherNames      int
 	OtherNameSample []string
+	// WholeSite: a URL pattern that covers a whole site. Web tools then leave
+	// out every asset of its host (WebTargets): SiteTargets of them besides
+	// Matched, SiteTargetSample up to ten.
+	WholeSite        bool
+	SiteTargets      int
+	SiteTargetSample []string
 }
 
 // ExclusionMatchCounter counts the matches of patterns in the database

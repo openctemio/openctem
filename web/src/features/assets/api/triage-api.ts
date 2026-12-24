@@ -8,7 +8,7 @@
 import { post } from '@/lib/api/client'
 
 export interface ExclusionItem {
-  exclusion_type: 'domain' | 'subdomain' | 'ip_address' | 'ip_range' | 'cidr'
+  exclusion_type: 'domain' | 'subdomain' | 'ip_address' | 'ip_range' | 'cidr' | 'url'
   pattern: string
 }
 
@@ -28,6 +28,10 @@ export interface ExclusionPreviewItem extends ExclusionItem {
   /** Name or repository: more assets it leaves out, renamed from it, merged with it or recording it. Not in `matched`. */
   other_names?: number
   other_names_sample?: string[]
+  /** A URL of a whole site: web tools leave out everything on its host, `site_targets` more assets than `matched`. */
+  whole_site?: boolean
+  site_targets?: number
+  site_targets_sample?: string[]
   /** A provider's shared front end: only the address is excluded and names served through it keep being scanned. */
   edge?: { class: string; provider: string; address?: string }
   names_unaffected?: boolean

@@ -334,7 +334,8 @@ func readsExclusions(ctx context.Context) bool {
 }
 
 // hideOtherNames leaves the general reason of the targets that an exclusion of
-// another name of the asset left out, for a reader who may not see exclusions.
+// another name of the asset, or of another site of the host, left out, for a
+// reader who may not see exclusions.
 // Targets the reader may not see are taken out as a whole (filterNames).
 func (r *RunResponse) hideOtherNames(ctx context.Context) {
 	if r == nil || r.Dispatch == nil || readsExclusions(ctx) {
@@ -343,8 +344,8 @@ func (r *RunResponse) hideOtherNames(ctx context.Context) {
 	for i := range r.Dispatch.Excluded {
 		rules := r.Dispatch.Excluded[i].Rules
 		for j := range rules {
-			if rules[j].OtherName != "" {
-				rules[j] = RunExclusionRule{Kind: rules[j].Kind, OtherName: rules[j].OtherName}
+			if rules[j].OtherName != "" || rules[j].OtherSite {
+				rules[j] = RunExclusionRule{Kind: rules[j].Kind, OtherName: rules[j].OtherName, OtherSite: rules[j].OtherSite}
 			}
 		}
 	}
@@ -353,7 +354,7 @@ func (r *RunResponse) hideOtherNames(ctx context.Context) {
 // hideOtherNames is the same for a preview. A target there can be one the
 // reader typed: the names are only for a reader who may see the asset.
 func (n *ReaderNames) hideOtherNames(ctx context.Context, tenant string, items []scanapp.ExcludedTarget) error {
-	byOther := func(r scopedom.RuleRef) bool { return r.OtherName != "" }
+	byOther := scopedom.RuleRef.HidesNames
 	var targets []string
 	for _, e := range items {
 		if slices.ContainsFunc(e.Rules, byOther) {

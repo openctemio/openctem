@@ -195,7 +195,8 @@ func (s *Service) discoveryScope(ctx context.Context, tenantID shared.ID, target
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
 	}
-	if err := refuseExcludedSites(exclusions, targets); err != nil {
+	// The guard checks a tool that does not keep to its site (web_job.go).
+	if err := refuseExcludedSites(siteRules{exclusions: exclusions}, targets); err != nil {
 		return nil, err
 	}
 	hosts := make([]string, 0, len(targets))
@@ -251,7 +252,7 @@ func (s *Service) BuildWebScope(ctx context.Context, tenantID shared.ID, targets
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
 	}
-	if err := refuseExcludedSites(exclusions, targets); err != nil {
+	if err := refuseExcludedSites(siteRulesFor("", exclusions), targets); err != nil {
 		return nil, err
 	}
 	hosts := make([]string, 0, len(targets))

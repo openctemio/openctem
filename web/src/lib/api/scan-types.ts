@@ -553,6 +553,8 @@ export interface RunDispatch {
     rules?: ExclusionRuleRef[]
     cut?: boolean
     removed_addresses?: number
+    /** Only the web tools of the workflow leave it out; not in `excluded_targets`. */
+    web_only?: boolean
   }[]
 }
 

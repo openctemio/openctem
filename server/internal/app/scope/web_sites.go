@@ -15,6 +15,7 @@ import (
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stage"
 )
 
 // WebTargets is a target list for a tool that opens web sites.
@@ -27,6 +28,8 @@ type WebTargets struct {
 	// Shared are the path and URL exclusions whose path is denied to a whole
 	// job although they name only some of the targets.
 	Shared []WebSharedDeny
+	// PathHosts are the Targets whose host has an excluded path.
+	PathHosts []string
 }
 
 // WebLeftOut is a site a list does not hold. Target is as given; Whole says
@@ -47,18 +50,22 @@ type WebSharedDeny struct {
 	Rule scopedom.RuleRef
 }
 
-// WebTargets applies the tenant's URL exclusions of whole sites to targets.
-// Only the scheme and port of the exclusion are left out: other ports of the
-// host stay. A failed lookup is an error: the caller does not dispatch.
-func (s *Service) WebTargets(ctx context.Context, tenantID shared.ID, targets []string) (*WebTargets, error) {
+// WebTargets applies the tenant's URL exclusions of whole sites to the targets
+// of tool ("" for the web tools of a workflow). A tool that keeps to the site it
+// was given loses only the scheme and port of the exclusion; any other tool is
+// not given the host at all. A failed lookup is an error: the caller does not
+// dispatch.
+func (s *Service) WebTargets(ctx context.Context, tenantID shared.ID, tool string, targets []string) (*WebTargets, error) {
 	exclusions, err := s.effectiveExclusions(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
 	}
 	out := &WebTargets{Targets: make([]string, 0, len(targets))}
 	hosts := make([]scopedom.WebHost, 0, len(targets))
+	hostTargets := make([]string, 0, len(targets))
+	rules := siteRulesFor(tool, exclusions)
 	for _, t := range targets {
-		kept, left := webTarget(exclusions, t)
+		kept, left := rules.webTarget(t)
 		out.LeftOut = append(out.LeftOut, left...)
 		if kept == "" {
 			continue
@@ -66,20 +73,28 @@ func (s *Service) WebTargets(ctx context.Context, tenantID shared.ID, targets []
 		out.Targets = append(out.Targets, kept)
 		if h := hostOfTarget(kept); h != "" {
 			hosts = append(hosts, scopedom.ParseWebHost(h))
+			hostTargets = append(hostTargets, kept)
 		}
 	}
 	now := time.Now()
+	hasPath := make([]bool, len(hosts))
 	for _, e := range exclusions {
 		named := 0
 		path := ""
-		for _, h := range hosts {
+		for i, h := range hosts {
 			if p, ok := denyPathOn(e, h, now); ok {
 				path = p
 				named++
+				hasPath[i] = true
 			}
 		}
 		if named > 0 && named < len(hosts) {
 			out.Shared = append(out.Shared, WebSharedDeny{Path: path, Rule: exclusionRef(e)})
+		}
+	}
+	for i, t := range hostTargets {
+		if hasPath[i] {
+			out.PathHosts = append(out.PathHosts, t)
 		}
 	}
 	return out, nil
@@ -95,7 +110,42 @@ func denyPathOn(e *scopedom.Exclusion, host scopedom.WebHost, now time.Time) (st
 	return e.WebDenyPathOn(host)
 }
 
+// siteRules are the exclusions a tool's targets are compared with.
+type siteRules struct {
+	exclusions []*scopedom.Exclusion
+	// sites are those of a whole site, for a tool that may ask another site of
+	// the host it was given; nil for a tool that keeps to its site.
+	sites []*scopedom.Exclusion
+}
+
+func siteRulesFor(tool string, exclusions []*scopedom.Exclusion) siteRules {
+	r := siteRules{exclusions: exclusions}
+	if !stage.KeepsToSite(tool) {
+		r.sites = scopedom.SiteExclusions(exclusions)
+	}
+	return r
+}
+
 // webTarget is t without its excluded sites ("" when none is left).
+func (r siteRules) webTarget(t string) (kept string, left []WebLeftOut) {
+	kept, left = webTarget(r.exclusions, t)
+	if kept == "" || len(r.sites) == 0 {
+		return kept, left
+	}
+	open := scopedom.WebSites(kept)
+	if len(open) == 0 {
+		return kept, left
+	}
+	by := scopedom.PartOfHost(r.sites, scopedom.ParseWebHost(open[0].Host))
+	if by == nil {
+		return kept, left
+	}
+	ref := exclusionRef(by)
+	ref.OtherSite = true
+	return "", []WebLeftOut{{Target: t, Site: open[0].String(), Whole: true, Rule: ref}}
+}
+
+// webTarget is t without the sites that are excluded themselves.
 func webTarget(exclusions []*scopedom.Exclusion, t string) (kept string, left []WebLeftOut) {
 	sites := scopedom.WebSites(t)
 	var open []scopedom.WebSite
@@ -140,9 +190,14 @@ func exclusionRef(e *scopedom.Exclusion) scopedom.RuleRef {
 
 // refuseExcludedSites refuses a web job that still names an excluded site: the
 // planners leave those out (WebTargets), and a web scope cannot say it.
-func refuseExcludedSites(exclusions []*scopedom.Exclusion, targets []string) error {
+func refuseExcludedSites(rules siteRules, targets []string) error {
 	for _, t := range targets {
-		if _, left := webTarget(exclusions, t); len(left) > 0 {
+		if _, left := rules.webTarget(t); len(left) > 0 {
+			if left[0].Rule.OtherSite {
+				// Who reads a refusal is not known here.
+				return shared.NewDomainError(scanrundom.FailureTargetRefused,
+					fmt.Sprintf("%s is left out: %s", left[0].Site, left[0].Rule.ResolvedText()), shared.ErrValidation)
+			}
 			text := fmt.Sprintf("%s is out of scope by the exclusion %q; remove it from the targets or change the exclusion", left[0].Site, left[0].Rule.Pattern)
 			if left[0].Hint != "" {
 				text = fmt.Sprintf("%s is left out: %s", left[0].Site, left[0].Hint)
@@ -151,6 +206,31 @@ func refuseExcludedSites(exclusions []*scopedom.Exclusion, targets []string) err
 		}
 	}
 	return nil
+}
+
+// CheckSiteJob refuses a job of a tool that opens sites without a web scope when
+// it names a site the tool must not be given, and says whether a target's host
+// has an excluded path. A failed lookup is an error.
+func (s *Service) CheckSiteJob(ctx context.Context, tenantID shared.ID, tool string, targets []string) (pathExcluded bool, err error) {
+	exclusions, err := s.effectiveExclusions(ctx, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("list active scope exclusions: %w", err)
+	}
+	if err := refuseExcludedSites(siteRulesFor(tool, exclusions), targets); err != nil {
+		return false, err
+	}
+	now := time.Now()
+	for _, t := range targets {
+		h := hostOfTarget(t)
+		if h == "" {
+			continue
+		}
+		host := scopedom.ParseWebHost(h)
+		if slices.ContainsFunc(exclusions, func(e *scopedom.Exclusion) bool { _, ok := denyPathOn(e, host, now); return ok }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // denyURL adds the path of a URL exclusion on one of hosts.

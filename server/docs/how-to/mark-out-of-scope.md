@@ -91,13 +91,22 @@ A URL entry covers one scheme and port; `*://` covers http and https.
   only them. Path exclusions read a URL the same way.
 - A URL whose path cannot be read (`https://app.example.com/%zz`) is left out when
   its host has a URL exclusion. The run and the scope check say so.
+- Excluding one site of a host (`https://app.example.com`, one port, or one scheme)
+  leaves the whole host out of crawls, HTTP probes, screenshots, template and web
+  application scans, because these tools cannot be kept to one site of a host.
+  Path discovery still runs on its other sites, and port scans on the host. The dialog says how many
+  more targets this is before you save.
+- Excluding one path keeps the host in scans. An HTTP probe then follows no
+  redirects on that host, and the run says so. For a site that only redirects to
+  another port, the probe shows the redirect and not the page behind it.
+- Limit: an HTTP probe also loads the icon a start page points to, and a
+  screenshot loads what the page itself loads, also from an excluded path.
 - An exclusion of one URL does not cover every way a tool or a server may reach
   that site. When no tool may touch it, exclude the host by its name.
 
 In a URL, write the start of the path before a `*`: `https://app.example.com/files/*`.
-A job can only name a path with a fixed start, so
-`https://app.example.com/*.pdf` leaves the whole site out for that scheme and
-port. The run names the exclusion and says what to write instead.
+Web tools can only keep out of a path with a fixed start, so
+`https://app.example.com/*.pdf` counts as the whole site. The run names the exclusion and says what to write instead.
 
 A Domain exclusion covers the name, and `host:port` and URLs on it. It also
 leaves out the addresses the inventory records for the name: as a bare address,
