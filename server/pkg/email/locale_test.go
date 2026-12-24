@@ -170,6 +170,29 @@ func TestValuesAreNotReExpanded(t *testing.T) {
 	}
 }
 
+// The queue writes the mail a moment after the link was made: the period it
+// names is the one the link was given, not one unit less.
+func TestFormatDuration_AMomentLater(t *testing.T) {
+	const day = 24 * time.Hour
+	for d, want := range map[time.Duration]string{
+		7*day - time.Millisecond:     "7 days",
+		7*day - 20*time.Minute:       "7 days",
+		7*day - 2*time.Hour:          "6 days",
+		6*day + 12*time.Hour:         "6 days",
+		2*day - time.Second:          "2 days",
+		day - time.Second:            "24 hours",
+		20 * time.Hour:               "20 hours",
+		2*time.Hour - time.Second:    "2 hours",
+		90 * time.Minute:             "1 hour",
+		time.Hour - time.Second:      "1 hour",
+		15*time.Minute - time.Second: "15 minutes",
+	} {
+		if got := FormatDuration(LocaleEN, d); got != want {
+			t.Errorf("%s = %q, want %q", d, got, want)
+		}
+	}
+}
+
 func TestFormatHelpersPerLocale(t *testing.T) {
 	if got := FormatDuration(LocaleVI, 48*time.Hour); got != "2 ngày" {
 		t.Errorf("vi days = %q", got)
