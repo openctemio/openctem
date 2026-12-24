@@ -181,6 +181,14 @@ func TestScopeFlags_SeenAgainEvidence(t *testing.T) {
 			mustExec(t, db, `INSERT INTO asset_liveness (tenant_id, asset_id, `+col+`) VALUES ($1, $2, now())`, tenant.String(), id)
 		}
 	}
+	// Listed today, last seen by the scanner itself so long ago.
+	connected := func(ago time.Duration) func(string) {
+		return func(id string) {
+			x.reported(id, "task", "tenable_sc", 0)
+			mustExec(t, db, `INSERT INTO va_finding_keys (tenant_id, tool_name, fingerprint, source_last_seen)
+				SELECT tenant_id, 'tenable_sc', fingerprint, $2 FROM findings WHERE asset_id = $1`, id, time.Now().Add(-ago))
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		do   func(string)
@@ -189,7 +197,17 @@ func TestScopeFlags_SeenAgainEvidence(t *testing.T) {
 		{"scan", record("scan", "nuclei"), true},
 		{"task", record("task", "nuclei"), true},
 		{"sensor", record("sensor", "trivy"), true},
-		{"upload", record("upload", "Nessus"), true},
+		{"upload", func(id string) {
+			mustExec(t, db, `UPDATE assets SET last_seen = now() WHERE id = $1`, id)
+			x.reported(id, "upload", "Nessus", time.Hour)
+		}, true},
+		{"old-upload", func(id string) {
+			mustExec(t, db, `UPDATE assets SET last_seen = now() - interval '30 days' WHERE id = $1`, id)
+			x.reported(id, "upload", "Nessus", 0)
+		}, false},
+		{"connected", connected(time.Hour), true},
+		{"connected-listing", connected(30 * 24 * time.Hour), false},
+		{"connected-undated", record("task", "tenable_sc"), false},
 		{"ci", record("ci", "semgrep"), true},
 		{"connector", record("connector", "defectdojo"), false},
 		{"platform", record("platform", "version-match"), false},

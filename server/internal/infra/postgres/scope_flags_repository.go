@@ -49,21 +49,30 @@ var scopeFlagExclusionsSQL = `SELECT se.id, se.kind, se.exclusion_type, ` + asse
 // taken away still report it.
 const scopeSeenAgainAfter = "interval '1 day'"
 
-// scopeInUseSQL is whether something shows that the asset has been in use
-// since since: a scan or an imported file reported a finding on it, a web,
+// scopeInUseSQL is whether something shows that the asset (its id and its
+// last_seen) has been in use since since: a scan or an imported file
+// reported a finding on it, a connected scanner saw a finding itself, a web,
 // certificate or port scan or a coverage check got an answer, or a CI run
-// scanned it. Each time is when the source saw it, not when it was received.
+// scanned it.
 //
-// assets.last_seen is no such evidence: passive sources, code host lists and
-// inventories move it for years after a machine is gone. For the same reason
-// a finding of a tool that only looks names up does not count, nor does the
-// connector channel, whose records carry the time of the sync.
-func scopeInUseSQL(tenant, asset, since string) string {
+// last_seen alone is no such evidence: passive sources, code host lists and
+// inventories move it for years after a machine is gone. It only holds an
+// imported file to its scan date, because the file's source record may carry
+// the time of the import. For the same reason a connected scanner counts by
+// when it saw the finding (va_finding_keys), never by its record, and the
+// connector channel, whose records carry the time of the sync, not at all.
+func scopeInUseSQL(tenant, asset, lastSeen, since string) string {
+	connected := stage.ToolsOf(stage.NetworkVAConnector)
+	list := func(tools []string) string { return `('` + strings.Join(tools, "', '") + `')` }
 	return `(EXISTS (SELECT 1 FROM findings f
 			JOIN finding_source_records sr ON sr.tenant_id = f.tenant_id AND sr.finding_id = f.id
 			WHERE f.tenant_id = ` + tenant + ` AND f.asset_id = ` + asset + ` AND sr.last_seen_at > ` + since + `
 			  AND sr.channel IN ('scan', 'task', 'sensor', 'upload', 'ci')
-			  AND lower(sr.tool) NOT IN ('` + strings.Join(stage.LookupTools(), "', '") + `'))
+			  AND (sr.channel <> 'upload' OR ` + lastSeen + ` > ` + since + `)
+			  AND lower(sr.tool) NOT IN ` + list(append(stage.LookupTools(), connected...)) + `)
+		OR EXISTS (SELECT 1 FROM findings f
+			JOIN va_finding_keys vk ON vk.tenant_id = f.tenant_id AND vk.fingerprint = f.fingerprint AND vk.tool_name IN ` + list(connected) + `
+			WHERE f.tenant_id = ` + tenant + ` AND f.asset_id = ` + asset + ` AND vk.source_last_seen > ` + since + `)
 		OR EXISTS (SELECT 1 FROM asset_attribute_freshness fr
 			WHERE fr.tenant_id = ` + tenant + ` AND fr.asset_id = ` + asset + ` AND fr.class IN ('http', 'tls', 'ports') AND fr.observed_at > ` + since + `)
 		OR EXISTS (SELECT 1 FROM asset_liveness lv
@@ -100,7 +109,7 @@ var scopeFlagWantSQL = `
 	host AS MATERIALIZED (
 		SELECT h.*, CASE WHEN pg_input_is_valid(h.host, 'inet') THEN h.host::inet END AS ip
 		FROM (SELECT a.id, a.name, a.status, a.out_of_scope_kind,
-			a.hidden_kept_at, COALESCE(a.hidden_since, a.out_of_scope_since) + ` + scopeSeenAgainAfter + ` AS gone_by, ` + assetlist.HostSQL("a") + ` AS host
+			a.last_seen, a.hidden_kept_at, COALESCE(a.hidden_since, a.out_of_scope_since) + ` + scopeSeenAgainAfter + ` AS gone_by, ` + assetlist.HostSQL("a") + ` AS host
 		      FROM assets a WHERE a.tenant_id = $1 AND a.deleted_at IS NULL OFFSET 0) h),
 	other AS MATERIALIZED (SELECT * FROM excl
 		WHERE exclusion_type NOT IN ('domain', 'subdomain', 'email_domain', 'ip_address', 'cidr', 'ip_range')),
@@ -125,7 +134,7 @@ var scopeFlagWantSQL = `
 	hides AS (
 		SELECT h.id, d.kind,
 			h.hidden_kept_at IS NULL AND COALESCE(d.kind = ` + scopeKindBaseSQL("h.out_of_scope_kind") + `, false)
-			AND (h.out_of_scope_kind = d.kind || '_seen' OR ` + scopeInUseSQL("$1", "h.id", "h.gone_by") + `) AND NOT (d.kind = 'archived' AND EXISTS (
+			AND (h.out_of_scope_kind = d.kind || '_seen' OR ` + scopeInUseSQL("$1", "h.id", "h.last_seen", "h.gone_by") + `) AND NOT (d.kind = 'archived' AND EXISTS (
 				SELECT 1 FROM provider_address_move_items mi
 				WHERE mi.tenant_id = $1 AND mi.asset_id = h.id AND mi.action = 'archive' AND mi.outcome = 'applied')) AS seen
 		FROM host h LEFT JOIN cause c ON c.asset_id = h.id

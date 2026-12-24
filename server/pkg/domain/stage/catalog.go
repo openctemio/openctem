@@ -722,6 +722,19 @@ func LookupTools() []string {
 	return out
 }
 
+// ToolsOf returns the tools that implement the stage, in catalog order.
+func ToolsOf(k Key) []string {
+	var out []string
+	for _, s := range catalog {
+		if s.Key == k {
+			for _, impl := range s.Implementations {
+				out = append(out, normalizeTool(impl.Tool))
+			}
+		}
+	}
+	return out
+}
+
 // OutputTypes is the union of the asset types a tool's stages produce, sorted
 // (what tools.output_types records for a platform tool). Nil for a tool the
 // catalog does not know.

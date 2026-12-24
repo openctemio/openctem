@@ -59,8 +59,8 @@ asked, the question stays when the evidence is cleaned up. `scopeInUseSQL` is th
 | Source | Moves `last_seen` | Proof of use | Read from |
 |---|---|---|---|
 | Scan, sensor report or CI report with a finding | yes | yes | `finding_source_records.last_seen_at` |
-| Imported file with a finding | yes | yes, at the scan's date | same |
-| Vulnerability scanner connected through a sensor | yes | yes, at the date the scanner last saw the finding | same |
+| Imported file with a finding | yes | yes, at the scan's date | same, and `assets.last_seen`, which carries the file's date |
+| Vulnerability scanner connected through a sensor | yes | yes, at the date the scanner last saw the finding | `va_finding_keys.source_last_seen` |
 | Web, certificate or port scan that got an answer | yes | yes | `asset_attribute_freshness` (`http`, `tls`, `ports`) |
 | Coverage check that got an answer | no | yes | `asset_liveness.last_alive_at` |
 | CI run on the repository, also without findings | with its report | yes | `ci_runs.created_at` |
@@ -68,6 +68,10 @@ asked, the question stays when the evidence is cleaned up. `scopeInUseSQL` is th
 | Code host's repository list, inventory, program targets | yes | no | |
 | Sync of another platform (channel `connector`) | yes | no: it carries the time of the sync | |
 | A person's edit, the platform's own version matching | no | no | |
+
+Two limits follow. An asset known only through a sync of another platform stays hidden, because the sync does not say
+when the other platform saw it. A repository that a sensor scans outside CI without any finding stays hidden, because
+nothing records that scan as use.
 
 **Do not scan is normal work.** The rows stay in every list and figure, labeled "Do not scan" (`asset.out_of_scope_kind`),
 deadlines run, and findings are assigned, announced, reported and ticketed. Nothing scans the asset, so a run never closes

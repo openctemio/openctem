@@ -23,6 +23,7 @@ import (
 func TestSeenAgain_EvidenceOfUse(t *testing.T) {
 	r := newV2RigWith(t, ingest.DefaultBlindingGuard(), func(svc *ingest.Service, db *postgres.DB) {
 		svc.SetAssetsObservedCallback(assetfreshness.NewRecorder(postgres.NewAssetFreshnessRepository(db), logger.NewNop()).AssetsObserved)
+		svc.SetVAEvidenceStore(postgres.NewVAEvidenceRepository(db))
 	})
 	ctx := context.Background()
 	tn := r.newTenant("subfinder", "dnsx", "httpx", "inventory", "tenable_sc")
