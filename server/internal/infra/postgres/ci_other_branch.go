@@ -30,7 +30,7 @@ func (r *CIRunRepository) OtherBranchScans(ctx context.Context, tenantID shared.
 		FROM assets a
 		LEFT JOIN repository_branches d ON d.repository_id = a.id AND d.id = `+defaultBranchIDSQL("a.id")+`
 		CROSS JOIN LATERAL (SELECT cr.branch, cr.created_at FROM ci_runs cr
-			WHERE cr.tenant_id = a.tenant_id AND cr.repository_asset_id = a.id AND `+branchScanRunSQL("cr")+`
+			WHERE cr.tenant_id = a.tenant_id AND cr.repository_asset_id = a.id AND `+branchReportSQL("cr")+`
 				AND NOT cr.is_default_branch AND cr.branch IS DISTINCT FROM d.name
 			ORDER BY cr.created_at DESC LIMIT 1) l
 		WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(idStrings(repositoryIDs)))

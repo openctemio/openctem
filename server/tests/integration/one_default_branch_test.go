@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -82,11 +83,15 @@ func (r *defaultRig) push(t *testing.T, name string, f ...ctis.Finding) (string,
 func (r *defaultRig) start(t *testing.T, name string) (string, string) {
 	t.Helper()
 	r.run++
+	ref := "refs/heads/" + name
+	if strings.HasPrefix(name, "refs/") {
+		ref = name
+	}
 	code, ex := r.exchangeWith(r.tenant, r.idp.sign(t, map[string]any{
 		"iss": cirun.GitHubIssuer, "aud": r.cfg.Audience, "sub": "repo:acme/api:ref:refs/heads/main",
 		"repository": "acme/api", "repository_id": "4242", "repository_owner": "acme", "repository_owner_id": "77",
 		"actor": "dev", "run_attempt": "1", "workflow_ref": "acme/api/.github/workflows/scan.yml@refs/heads/main",
-	}, map[string]any{"jti": shared.NewID().String(), "ref": "refs/heads/" + name, "event_name": "push",
+	}, map[string]any{"jti": shared.NewID().String(), "ref": ref, "event_name": "push",
 		"sha": fmt.Sprintf("%040d", r.run), "run_id": fmt.Sprint(900 + r.run)}), nil)
 	if code != http.StatusCreated {
 		t.Fatalf("exchange: %d %v", code, ex)
@@ -367,5 +372,41 @@ func TestOneDefault_APersonsChoiceStays(t *testing.T) {
 	b, err := postgres.NewBranchRepository(r.db).GetDefaultBranch(context.Background(), r.repo)
 	if err != nil || b.DefaultSource() != branch.DefaultSourceAdmin {
 		t.Fatalf("%v %v", b, err)
+	}
+}
+
+// A repository import names the default branch and its last commit. That is
+// no scan: the verdict says that there was nothing to compare with and which
+// branch was scanned, until the default branch is scanned, also when that
+// scan finds nothing.
+func TestOneDefault_AnImportedBranchWasNeverScanned(t *testing.T) {
+	f := odFinding("go.i", 1)
+	r := newDefaultRig(t, "develop", "", f)
+	r.exec(t, `INSERT INTO repository_branches (repository_id, name, branch_type, is_default, default_source, last_commit_sha, last_commit_at)
+		VALUES ($1, 'main', 'main', true, 'provider', 'abc1234', NOW())`, r.repo.String())
+	_, _, v := r.push(t, "develop", f)
+	if text := fmt.Sprint(v["reasons"]); !hasReason(v, cirun.ReasonNoBaseline) || !strings.Contains(text, `"main" was never scanned; develop was scanned on`) {
+		t.Errorf("the verdict does not say that main was never scanned: %s", text)
+	}
+	r.push(t, "main")
+	if _, _, v = r.push(t, "develop", f); hasReason(v, cirun.ReasonNoBaseline) || newCount(v) != 1 {
+		t.Errorf("main was scanned and had no finding: %v", v)
+	}
+}
+
+// A tag's run closes nothing whatever the default branch is, so its verdict
+// does not speak of it, and a tag is never named as the branch scanned last.
+func TestOneDefault_ATagsRun(t *testing.T) {
+	f := odFinding("go.t", 1)
+	r := newDefaultRig(t, "develop", "", f)
+	if _, _, v := r.push(t, "develop", f); !hasReason(v, cirun.ReasonClosingOff) {
+		t.Fatalf("setup: %v", v)
+	}
+	if _, _, v := r.push(t, "refs/tags/v1.2.0", f); hasReason(v, cirun.ReasonClosingOff) {
+		t.Errorf("a tag's verdict says that its run closes no finding: %v", v)
+	}
+	name, _, err := postgres.NewBranchRepository(r.db).LastScannedBranch(context.Background(), r.tenant, r.repo, "main")
+	if err != nil || name != "develop" {
+		t.Errorf("scanned last: %q (%v), want develop", name, err)
 	}
 }
