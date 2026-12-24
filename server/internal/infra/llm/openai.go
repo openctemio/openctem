@@ -117,7 +117,7 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	}
 
 	messages = append(messages, openAIMessage{
-		Role:    "user",
+		Role:    roleUser,
 		Content: req.UserPrompt,
 	})
 
@@ -211,7 +211,8 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 	if !readable {
 		return res, fmt.Errorf("%w: %s: the answer is not text", ErrInvalidResponse, p.Name())
 	}
-	return res, res.finish(p.Name(), req)
+	err = res.finish(p.Name(), req)
+	return res, err
 }
 
 // OpenAI API request/response structures
@@ -257,7 +258,7 @@ func (m openAIReply) text() (text string, thinking []json.RawMessage, ok bool) {
 	var b strings.Builder
 	for _, p := range parts {
 		switch p.Type {
-		case "text":
+		case partText:
 			b.WriteString(p.Text)
 		case "thinking":
 			thinking = append(thinking, p.Thinking)

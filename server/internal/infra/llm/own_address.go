@@ -174,7 +174,7 @@ func newOwnAddress(provider string, cfg OpenAICompatibleConfig, tail func(path s
 		return nil, fmt.Errorf("%w: not a model name", ErrInvalidProvider)
 	}
 	u, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && cfg.AllowPrivate)) || u.User != nil {
+	if err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !cfg.AllowPrivate)) || u.User != nil {
 		return nil, fmt.Errorf("%w: base URL is required (https)", ErrProviderNotConfigured)
 	}
 	signIn, err := ValidateSignIn(cfg.SignIn)
@@ -233,6 +233,22 @@ type requestShape struct {
 	tight bool
 }
 
+// without leaves a refused parameter out, or gives it its other name. False when
+// that was done before or cannot be done.
+func (s *requestShape) without(param string, jsonMode, chat bool) bool {
+	switch {
+	case param == paramTemperature && !s.noTemperature:
+		s.noTemperature = true
+	case param == paramMaxTokens && chat && !s.completionTokens:
+		s.completionTokens = true
+	case param == paramFormat && jsonMode && !s.noFormat:
+		s.noFormat = true
+	default:
+		return false
+	}
+	return true
+}
+
 // maxShapes bounds the memory: organizations choose addresses.
 const maxShapes = 1000
 
@@ -279,14 +295,7 @@ func (m *shapeMemory) fit(ctx context.Context, key string, req CompletionRequest
 		var r *refusedCall
 		errors.As(err, &r)
 		switch {
-		case r != nil && r.param == paramTemperature && !shape.noTemperature:
-			shape.noTemperature = true
-			continue
-		case r != nil && r.param == paramMaxTokens && chat && !shape.completionTokens:
-			shape.completionTokens = true
-			continue
-		case r != nil && r.param == paramFormat && req.JSONMode && !shape.noFormat:
-			shape.noFormat = true
+		case r != nil && shape.without(r.param, req.JSONMode, chat):
 			continue
 		case errors.Is(err, ErrInputTooLarge) && shape.thinks && !shape.tight && cut == nil:
 			shape.tight = true

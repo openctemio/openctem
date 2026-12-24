@@ -58,7 +58,7 @@ func (p *ResponsesProvider) Complete(ctx context.Context, req CompletionRequest)
 	if req.SystemPrompt != "" {
 		body.Input = append(body.Input, responsesInput{Role: "system", Content: req.SystemPrompt})
 	}
-	body.Input = append(body.Input, responsesInput{Role: "user", Content: req.UserPrompt})
+	body.Input = append(body.Input, responsesInput{Role: roleUser, Content: req.UserPrompt})
 
 	return p.shapes.fit(ctx, p.extra.shapeKey(p.endpoint, p.model), req, false, func(s requestShape) (*CompletionResponse, error) {
 		body.Temperature, body.Text = 0, nil
@@ -114,7 +114,8 @@ func (p *ResponsesProvider) send(ctx context.Context, body responsesRequest, req
 	case r.Output == nil:
 		return res, fmt.Errorf("%w: %s: no output", ErrInvalidResponse, p.Name())
 	}
-	return res, res.finish(p.Name(), req)
+	err = res.finish(p.Name(), req)
+	return res, err
 }
 
 type responsesRequest struct {

@@ -56,7 +56,7 @@ func TestResponses_OnlyAWholeAnswerCounts(t *testing.T) {
 		"another reason":       {`{"status":"incomplete","incomplete_details":{"reason":"brand_new"},` + text + `,` + usage + `}`, ErrInvalidResponse, false},
 		"no reason":            {`{"status":"incomplete",` + text + `,` + usage + `}`, ErrInvalidResponse, false},
 		"queued":               {`{"status":"queued","output":[],` + usage + `}`, ErrInvalidResponse, false},
-		"cancelled":            {`{"status":"cancelled",` + text + `,` + usage + `}`, ErrInvalidResponse, false},
+		"cancelled":            {`{"status":"cancelled",` + text + `,` + usage + `}`, ErrInvalidResponse, false}, //nolint:misspell // the word of the API
 		"failed, nothing said": {`{"status":"failed","output":[],` + usage + `}`, ErrUnavailable, false},
 		"refused":              {`{"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"no"}]}],` + usage + `}`, ErrRefused, false},
 		"no output":            {`{"status":"completed",` + usage + `}`, ErrInvalidResponse, false},

@@ -103,7 +103,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		MaxTokens: maxTokens + thinkingTokens,
 		Messages: []claudeMessage{
 			{
-				Role:    "user",
+				Role:    roleUser,
 				Content: req.UserPrompt,
 			},
 		},
@@ -133,7 +133,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	// Extract content
 	var contentBuilder strings.Builder
 	for _, block := range claudeResp.Content {
-		if block.Type == "text" {
+		if block.Type == partText {
 			contentBuilder.WriteString(block.Text)
 		}
 	}
@@ -152,7 +152,8 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	if len(claudeResp.Content) == 0 && claudeResp.StopReason == "" {
 		return res, fmt.Errorf("%w: %s: no answer in the response", ErrInvalidResponse, p.Name())
 	}
-	return res, res.finish(p.Name(), req)
+	err = res.finish(p.Name(), req)
+	return res, err
 }
 
 // Claude API request/response structures

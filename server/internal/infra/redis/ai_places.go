@@ -215,8 +215,9 @@ func (s *AIPlaces) Adapt(ctx context.Context, conn string, places int, good bool
 		ok = "1"
 	}
 	if start, most := llm.PlaceRange(places); places < 0 {
-		args := []any{start, ok, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds(), llm.DemandFor.Milliseconds(),
-			llm.RestAfterNoGain.Milliseconds(), llm.RestAfterCut.Milliseconds(), llm.PlacesWithOneFree, most}
+		args := make([]any, 0, 10+len(llm.PlaceSteps))
+		args = append(args, start, ok, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds(), llm.DemandFor.Milliseconds(),
+			llm.RestAfterNoGain.Milliseconds(), llm.RestAfterCut.Milliseconds(), llm.PlacesWithOneFree, most)
 		for _, s := range llm.PlaceSteps {
 			args = append(args, s)
 		}

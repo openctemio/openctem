@@ -250,13 +250,19 @@ func (b Busy) Now() int {
 func (b Busy) Wait() {
 	b.T.Helper()
 	ctx := context.Background()
+	var taken []string
+	defer func() {
+		for _, token := range taken {
+			_ = b.S.Leave(ctx, b.Conn, token)
+		}
+	}()
 	for i := range llm.MaxFoundPlaces + 1 {
 		token := fmt.Sprint("w", i)
 		after, _, err := b.S.Enter(ctx, b.Conn, token, llm.Found(2), false, time.Minute)
 		if err != nil {
 			b.T.Fatal(err)
 		}
-		defer func() { _ = b.S.Leave(ctx, b.Conn, token) }()
+		taken = append(taken, token)
 		if after > 0 {
 			return
 		}

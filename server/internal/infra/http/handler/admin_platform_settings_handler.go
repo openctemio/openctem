@@ -1151,6 +1151,13 @@ func (h *AdminPlatformSettingsHandler) UnmarkPlatformAIInternal(w http.ResponseW
 	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
 }
 
+// failedAITest is what a failed test of the platform's AI connection still learned.
+type failedAITest struct {
+	Problem string   `json:"problem"`
+	Models  []string `json:"models"`
+	Format  string   `json:"format"`
+}
+
 // TestPlatformAIResponse is a connection that works, and what the test found out.
 type TestPlatformAIResponse struct {
 	// JSONRefused: the server does not take the JSON option; it works without.
@@ -1211,7 +1218,7 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		// The provider's error can quote the request; it goes to the log only.
 		h.logger.Warn("platform AI connection test failed", "error", logger.SanitizeError(err))
 		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[failed.Problem]).
-			WithDetails(map[string]any{"problem": failed.Problem, "models": nonNil(failed.Models), "format": failed.Format}).WriteJSON(w)
+			WithDetails(failedAITest{Problem: failed.Problem, Models: nonNil(failed.Models), Format: failed.Format}).WriteJSON(w)
 	case err != nil: // values a save refuses too
 		apierror.WriteServiceError(w, h.logger, err, "")
 	default:

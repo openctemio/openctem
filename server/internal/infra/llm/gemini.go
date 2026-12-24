@@ -130,7 +130,7 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 	role := "" // Google's own address does without
 	if p.base != "" {
-		role = "user"
+		role = roleUser
 	}
 	// Build the request body
 	body := geminiRequest{
@@ -237,7 +237,8 @@ func (p *GeminiProvider) send(ctx context.Context, body geminiRequest, req Compl
 	case "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "ESCALATION":
 		return res, fmt.Errorf("%w: %s", ErrRefused, p.Name())
 	}
-	return res, res.finish(p.Name(), req)
+	err = res.finish(p.Name(), req)
+	return res, err
 }
 
 // Gemini API request/response structures

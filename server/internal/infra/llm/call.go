@@ -306,6 +306,12 @@ const (
 	formatInText     = "text.format"
 )
 
+// Words the formats share.
+const (
+	roleUser = "user"
+	partText = "text"
+)
+
 // formatNames are what texts call the JSON option in the other formats.
 var formatNames = []string{formatInText, "responsemimetype", "response_mime_type", "json mode"}
 
@@ -320,7 +326,7 @@ func (s serverSays) refusedParameter() string {
 			return p
 		}
 	}
-	if s.param == "text" || strings.HasPrefix(s.param, formatInText) {
+	if s.param == partText || strings.HasPrefix(s.param, formatInText) {
 		return paramFormat // its place in the Responses format
 	}
 	if s.param != "" {
