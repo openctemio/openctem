@@ -68,7 +68,7 @@ func (s *SyncService) findingsOnIssue(ctx context.Context, tenantID, integration
 		urls[ticketlink.BrowseURL(mapping.SiteURL, issueKey)] = true
 	}
 	for _, u := range f.WorkItemURIs() {
-		if m := jiraBrowseKeyRe.FindStringSubmatch(u); m != nil && strings.EqualFold(m[1], issueKey) {
+		if m := jiraBrowseKeyRe.FindStringSubmatch(u); len(m) > 1 && strings.EqualFold(m[1], issueKey) {
 			urls[u] = true
 		}
 	}
