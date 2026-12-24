@@ -80,10 +80,8 @@ export function AICheckPage({ id }: { id: string }) {
         setRemade(false)
         return started
       } catch (err) {
-        if (!(err instanceof ApiClientError) || err.statusCode !== 409) throw err
-        // Somebody else may have started it meanwhile: then the refusal is shown as it is.
+        if (!(err instanceof ApiClientError) || err.code !== 'AI_CHECK_SETTINGS_CHANGED') throw err
         const now = await get<AICheck>(aiCheckUrl(id))
-        if (now.state !== 'ready' && now.state !== 'preparing') throw err
         setRemade(true)
         return now
       }
