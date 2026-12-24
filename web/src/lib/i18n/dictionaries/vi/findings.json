@@ -2044,6 +2044,7 @@
   "findings.receipts.outcome.out_of_contract": "Giữ lại để xem xét, ngoài phạm vi đầu ra của công cụ",
   "findings.receipts.outcome.quarantined": "Giữ trong khu cách ly kết quả",
   "findings.receipts.outcome.reserved_tool": "Bị từ chối, tên công cụ dành riêng",
+  "findings.receipts.outcome.source_fixed_not_allowed": "Nguồn báo đã khắc phục nhưng không được quyền đóng phát hiện",
   "findings.receipts.outcome.source_mitigated": "Đã được khắc phục tại nguồn",
   "findings.receipts.outcome.source_retired": "Bị từ chối, nguồn đã ngừng",
   "findings.receipts.outcome.split": "Thêm ra khi tách phát hiện có nhiều CVE",

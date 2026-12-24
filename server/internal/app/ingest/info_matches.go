@@ -95,7 +95,7 @@ func splitInfoMatches(report *ctis.Report, assetMap map[string]shared.ID, output
 	for i := range report.Findings {
 		f := &report.Findings[i]
 		assetID, ok := assetMap[f.AssetRef]
-		if f.Severity != ctis.SeverityInfo || !ok || assetID.IsZero() ||
+		if f.Severity != ctis.SeverityInfo || isReportedFixed(f) || !ok || assetID.IsZero() ||
 			output.ExcludedAssetRefs[f.AssetRef] || output.OverCapAssetRefs[f.AssetRef] || output.OutOfScopeAssetRefs[f.AssetRef] {
 			keep = append(keep, *f)
 			continue

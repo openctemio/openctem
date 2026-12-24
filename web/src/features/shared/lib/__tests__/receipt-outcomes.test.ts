@@ -56,4 +56,16 @@ describe('unaccountedFindings', () => {
     })
     expect(rows).toContainEqual(['Refused, the source was stopped', 5])
   })
+
+  it('names what a source reported as fixed without being allowed to close it', () => {
+    const rows = receivedBreakdown(t, {
+      received: 3,
+      new: 0,
+      suppressed: 0,
+      not_stored: 0,
+      outcomes: { source_fixed_not_allowed: 3 },
+      unaccounted: 0,
+    })
+    expect(rows).toContainEqual(['Reported fixed, source may not close findings', 3])
+  })
 })

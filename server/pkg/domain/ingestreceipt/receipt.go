@@ -392,6 +392,9 @@ const (
 	// OutcomeSourceMitigated: the source reported it mitigated; it resolves
 	// a finding instead of sighting one.
 	OutcomeSourceMitigated = "source_mitigated"
+	// OutcomeSourceFixedNotAllowed: the source reported it fixed and may not
+	// close findings. It is no sighting and changes nothing.
+	OutcomeSourceFixedNotAllowed = "source_fixed_not_allowed"
 	// OutcomeUnresolvedRef: the finding named no asset of its document
 	// (malformed; refused before ingest).
 	OutcomeUnresolvedRef = "unresolved_ref"
@@ -420,7 +423,7 @@ const (
 
 // AllOutcomes lists the outcome codes, in display order.
 func AllOutcomes() []string {
-	return []string{OutcomeMerged, OutcomeExposure, OutcomeSourceMitigated, OutcomeUnresolvedRef,
+	return []string{OutcomeMerged, OutcomeExposure, OutcomeSourceMitigated, OutcomeSourceFixedNotAllowed, OutcomeUnresolvedRef,
 		OutcomeOutOfContract, OutcomeReservedTool, OutcomeCompliancePassed, OutcomeComplianceState, OutcomeQuarantined, OutcomeSourceRetired, OutcomeSplit}
 }
 

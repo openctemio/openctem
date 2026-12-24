@@ -591,6 +591,12 @@ func (p *FindingProcessor) processBatch(
 			output.addOutcome(ingestreceipt.OutcomeSourceMitigated, 1)
 			continue
 		}
+		// Any other source that says it is fixed: not a sighting either. No
+		// setting lets such a source close its findings yet, so it is counted.
+		if isReportedFixed(&fm.finding) {
+			output.addOutcome(ingestreceipt.OutcomeSourceFixedNotAllowed, 1)
+			continue
+		}
 		// Every compliance result is the state of its control
 		// (compliance_checks.go). A pass, a not-applicable and an error are
 		// no finding and no sighting of the failure of the same check

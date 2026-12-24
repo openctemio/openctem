@@ -134,7 +134,7 @@ func templateMetadata(raw string) map[string]string {
 // factInfoMatch reports whether f is a template scanner's info match the
 // mapping routes (report tool checked by the caller).
 func factInfoMatch(f *ctis.Finding) bool {
-	return f.Severity == ctis.SeverityInfo && f.AssetRef != ""
+	return f.Severity == ctis.SeverityInfo && f.AssetRef != "" && !isReportedFixed(f)
 }
 
 // applyInfoFacts returns the report with the facts of its template info

@@ -13,6 +13,7 @@ export const RECEIPT_OUTCOME_CODES = [
   'merged',
   'exposure',
   'source_mitigated',
+  'source_fixed_not_allowed',
   'unresolved_ref',
   'out_of_contract',
   'reserved_tool',
@@ -33,6 +34,11 @@ export function receiptOutcomeLabel(t: T, code: ReceiptOutcomeCode): string {
       return t('findings.receipts.outcome.exposure', 'Filed as exposures')
     case 'source_mitigated':
       return t('findings.receipts.outcome.source_mitigated', 'Mitigated at the source')
+    case 'source_fixed_not_allowed':
+      return t(
+        'findings.receipts.outcome.source_fixed_not_allowed',
+        'Reported fixed, source may not close findings'
+      )
     case 'unresolved_ref':
       return t('findings.receipts.outcome.unresolved_ref', 'Named no asset, refused')
     case 'out_of_contract':
