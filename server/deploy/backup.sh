@@ -49,7 +49,7 @@ umask 077
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$here"
 dc() { docker compose "$@"; }
-project="$(dc config --format json | sed -n 's/^ *"name": *"\([^"]*\)".*/\1/p' | head -1)"
+project="$(dc config --format json | sed -n 's/^ *"name": *"\([^"]*\)".*/\1/p' | sed -n 1p)"
 project="${project:-openctem}"
 
 env_get() { # value of a .env variable (no expansion; empty when absent)
@@ -68,7 +68,7 @@ done
 
 BACKUP_DIR="${BACKUP_DIR:-${here}/backups}"
 KEEP="${KEEP:-14}"
-HELPER_IMAGE="${HELPER_IMAGE:-$(dc config --images postgres 2>/dev/null | head -1)}"
+HELPER_IMAGE="${HELPER_IMAGE:-$(dc config --images postgres 2>/dev/null | sed -n 1p)}"
 HELPER_IMAGE="${HELPER_IMAGE:-postgres:17}"
 
 admin_sql() { dc exec -T postgres psql -U "$db_super" -d postgres -v ON_ERROR_STOP=1 -qX "$@"; }
@@ -205,7 +205,7 @@ do_verify() {
 		log "verify OK: ${tables} tables restored, every row count equals the running database"
 	else
 		log "verify OK: ${tables} tables restored; row counts that differ from the running database (changes since the backup):"
-		{ diff "${BACKUP_DIR}/.verify-live" "${BACKUP_DIR}/.verify-restored" || true; } | sed -n 's/^[<>] /  /p' | head -40
+		{ diff "${BACKUP_DIR}/.verify-live" "${BACKUP_DIR}/.verify-restored" || true; } | sed -n 's/^[<>] /  /p' | sed -n 1,40p
 	fi
 	for v in api-data gateway-data signer-keys signer-state; do
 		if ! have_file "${dir}/${v}.tar.gz"; then

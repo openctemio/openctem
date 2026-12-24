@@ -619,7 +619,7 @@ host_checks() {
 		fi
 	done
 
-	running="$(docker ps -q --filter "label=com.docker.compose.project=$project" 2>/dev/null | head -n 1)"
+	running="$(docker ps -q --filter "label=com.docker.compose.project=$project" 2>/dev/null | sed -n 1p)"
 	if [[ -z "$running" ]]; then
 		port_in_use "$https_port" && problem "port $https_port is in use on this host: free it, or install on another port with --set GATEWAY_HTTPS_PORT=<port> --set OPENCTEM_PUBLIC_URL=https://$host:<port>"
 		if [[ "$admin_site" == port ]]; then
@@ -685,7 +685,8 @@ if [[ -z "$reuse" ]]; then
 	for kv in ${sets[@]+"${sets[@]}"}; do args+=(--set "$kv"); done
 	# setup.sh prints no secret; only its first paragraph matters here.
 	out="$(bash "$here/setup.sh" "${args[@]}")" || exit 1
-	printf '%s\n' "$out" | sed '/^$/q' | sed '/^$/d'
+	# (sed reads to the end: a reader that stops early ends the script, pipefail.)
+	printf '%s\n' "$out" | sed '/^$/,$d'
 	version="$(env_get "$env_file" OPENCTEM_VERSION)"
 	rk_ensure_cipher_pass
 else
@@ -769,7 +770,7 @@ trap 'rm -f "$up_log"' EXIT
 # shellcheck disable=SC2016 # $1 is expanded by the inner shell
 if ! timeout "$timeout" bash -c 'cd "$1" && docker compose up -d --remove-orphans' _ "$here" >"$up_log" 2>&1; then
 	tail -n 20 "$up_log" >&2
-	failed="$(dc ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 == "exited" && $3 != 0 {print $1; exit}')"
+	failed="$(dc ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 == "exited" && $3 != 0 && !n++ {print $1}')"
 	die "the stack did not start${failed:+: $failed failed}. See why:
     cd $here && docker compose logs --tail=100 ${failed:-api}"
 fi
@@ -780,7 +781,7 @@ while :; do
 	health="$(dc ps --format '{{.Service}} {{.Health}}' gateway 2>/dev/null | awk '{print $2}')"
 	[[ "$health" == healthy ]] && break
 	if ((SECONDS >= deadline)); then
-		bad="$(dc ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$2 != "" && $2 != "healthy" {print $1; exit}')"
+		bad="$(dc ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$2 != "" && $2 != "healthy" && !n++ {print $1}')"
 		die "not healthy after ${timeout}s. See why:
     cd $here && docker compose ps && docker compose logs --tail=100 ${bad:-gateway}"
 	fi
