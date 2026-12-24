@@ -71,8 +71,29 @@ describe('VulnPhoneCard colour', () => {
 
   it('keeps EPSS and assets as quiet text', () => {
     card()
-    expect(screen.getByText('EPSS 31.0%')).toBeInTheDocument()
+    expect(screen.getByText('EPSS 31%')).toBeInTheDocument()
     expect(screen.getByText('3 assets')).toBeInTheDocument()
+  })
+})
+
+describe('VulnPhoneCard row rhythm', () => {
+  it('shows EPSS without a decimal so the row stays on one line at 390', () => {
+    card({ epss_score: 0.3141 })
+    expect(screen.getByText('EPSS 31%')).toBeInTheDocument()
+  })
+
+  it('aligns the severity part and the plain facts on one centre line', () => {
+    const { container } = card()
+    const line = container.querySelector('[data-slot="meta-line"]')
+    expect(line?.className).toContain('items-center')
+    expect(line?.className).not.toContain('items-baseline')
+  })
+
+  it('writes "No signal" in the secondary text size, like the rest of the card', () => {
+    const { container } = card({ kev: false })
+    const slot = container.querySelector('[data-slot="vuln-card-signals"]')
+    expect(slot?.textContent).toBe('No signal')
+    expect(slot?.className).toContain('text-meta')
   })
 })
 

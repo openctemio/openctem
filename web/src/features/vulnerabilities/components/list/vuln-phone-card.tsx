@@ -79,8 +79,11 @@ export function VulnPhoneCard({
             {title}
           </p>
         )}
-        <SignalsCell item={item} />
+        <div data-slot="vuln-card-signals" className="text-meta">
+          <SignalsCell item={item} />
+        </div>
         <MetaLine
+          className="items-center"
           items={[
             <span key="sev" className="inline-flex items-center gap-1.5">
               <SeverityBadge severity={item.severity} />
@@ -90,7 +93,7 @@ export function VulnPhoneCard({
             </span>,
             <span key="epss" className="tabular-nums">
               {t('vulnPage.list.mobile.epss', 'EPSS {value}', {
-                value: formatEpssScore(item.epss_score, 1, '—'),
+                value: formatEpssScore(item.epss_score, 0, '—'),
               })}
             </span>,
             <span key="assets" className="tabular-nums">

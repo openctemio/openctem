@@ -83,6 +83,7 @@ export function ExposurePhoneCard({
           {summary ? t('exposures.card.typeSummary', '{type}: {summary}', { type, summary }) : type}
         </p>
         <MetaLine
+          className="items-center"
           items={[
             <ExposureSeverityCell key="sev" exposure={exposure} inline />,
             exposure.source ? (

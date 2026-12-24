@@ -61,6 +61,7 @@ export function ComponentPhoneCard({
           </p>
         )}
         <MetaLine
+          className="items-center"
           items={[
             <span key="versions" className="tabular-nums">
               {t(
