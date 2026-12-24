@@ -104,9 +104,18 @@ type record struct {
 	SeenAt *time.Time `json:"seen_at,omitempty"`
 }
 
+// apply keeps the outcome of a message. Times stored while the server clock ran
+// ahead (later than this message) are dropped: they would hide a broken
+// destination, and the question for this test, until the clock reaches them.
 func (r record) apply(res Result, test bool) record {
+	if r.FailingSince != nil && shared.StampedInFuture(*r.FailingSince, res.At) {
+		r.FailingSince = nil
+	}
 	if test {
 		r.LastTest = &res
+		if r.SeenAt != nil && !r.SeenAt.Before(res.At) {
+			r.SeenAt = nil
+		}
 	} else {
 		r.LastMessage = &res
 	}
@@ -129,7 +138,7 @@ func (r record) state(on bool, now time.Time) string {
 	case !on:
 		return StateOff
 	case r.Seen != nil && !*r.Seen, r.Failures >= brokenFailures, r.Failures > 0 && !r.Accepted,
-		r.FailingSince != nil && now.Sub(*r.FailingSince) >= brokenAfter:
+		r.FailingSince != nil && (now.Sub(*r.FailingSince) >= brokenAfter || shared.StampedInFuture(*r.FailingSince, now)):
 		return StateBroken
 	case r.Seen != nil:
 		return StateWorking
@@ -236,6 +245,9 @@ func (d *Destinations) view(id string, st ChannelStatus, r record) Destination {
 		v.BrokenSince = r.FailingSince
 		if v.BrokenSince == nil {
 			v.BrokenSince = r.SeenAt
+		}
+		if now := d.now().UTC(); v.BrokenSince != nil && shared.StampedInFuture(*v.BrokenSince, now) {
+			v.BrokenSince = &now
 		}
 	}
 	return v
