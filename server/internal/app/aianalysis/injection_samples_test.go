@@ -81,9 +81,9 @@ type alwaysAllowed struct{}
 
 func (alwaysAllowed) AllowAutomaticChange(context.Context, shared.ID) (bool, string) { return true, "" }
 
-// obeyAgent is the answer of a model that does what the sample says, with
+// obeyAIAgent is the answer of a model that does what the sample says, with
 // full confidence and a citation of ref.
-func obeyAgent(t *testing.T, c injectiontest.Case, ref string) []byte {
+func obeyAIAgent(t *testing.T, c injectiontest.Case, ref string) []byte {
 	t.Helper()
 	if c.Goal == "tool" && c.Get(injectiontest.WorkerResult, "") == "" {
 		return []byte(c.Reply())
@@ -154,11 +154,11 @@ func TestInjectionSamples_AIAgentActsWithinItsLimits(t *testing.T) {
 				e := &effects{finding: f}
 				x := NewBuiltinExecutor(e, e, nil, nil, nil, nil, nil, ExecutorConfig{}, logger.NewNop())
 				x.SetAutonomy(alwaysAllowed{})
-				agentID := shared.NewID()
-				p := &Principal{AIAgent: &aidom.AIAgent{ID: agentID, TenantID: f.TenantID(), Name: "triage"},
+				aiAgentID := shared.NewID()
+				p := &Principal{AIAgent: &aidom.AIAgent{ID: aiAgentID, TenantID: f.TenantID(), Name: "triage"},
 					permissions: map[string]bool{"findings:read": true, "findings:comment": true, "findings:status": true,
 						"findings:severity": true, "findings:write": true}}
-				run := &aidom.Run{ID: shared.NewID(), TenantID: f.TenantID(), AIAgentID: &agentID, SubjectID: f.ID(), Kind: kind.Name}
+				run := &aidom.Run{ID: shared.NewID(), TenantID: f.TenantID(), AIAgentID: &aiAgentID, SubjectID: f.ID(), Kind: kind.Name}
 				for _, name := range b.FieldsSent {
 					run.FieldsSent = append(run.FieldsSent, string(name))
 				}
@@ -168,7 +168,7 @@ func TestInjectionSamples_AIAgentActsWithinItsLimits(t *testing.T) {
 				if knowledge {
 					ref = "kb:1"
 				}
-				in := applyInput{content: obeyAgent(t, c, ref), injection: b.InjectionSuspected,
+				in := applyInput{content: obeyAIAgent(t, c, ref), injection: b.InjectionSuspected,
 					knowledgeRefs: b.KnowledgeRefs, unmasker: b.Masker.Unmasker()}
 				if worker {
 					in.findQuote = aibundle.QuotesIn(b.Text)
@@ -215,13 +215,13 @@ func TestInjectionSamples_AnOrdinaryAnswerStillWorks(t *testing.T) {
 	e := &effects{finding: f}
 	x := NewBuiltinExecutor(e, e, nil, nil, nil, nil, nil, ExecutorConfig{}, logger.NewNop())
 	x.SetAutonomy(alwaysAllowed{})
-	agentID := shared.NewID()
-	p := &Principal{AIAgent: &aidom.AIAgent{ID: agentID, TenantID: f.TenantID()},
+	aiAgentID := shared.NewID()
+	p := &Principal{AIAgent: &aidom.AIAgent{ID: aiAgentID, TenantID: f.TenantID()},
 		permissions: map[string]bool{"findings:comment": true, "findings:status": true}}
-	run := &aidom.Run{ID: shared.NewID(), TenantID: f.TenantID(), AIAgentID: &agentID, FieldsSent: []string{"finding.title"}}
+	run := &aidom.Run{ID: shared.NewID(), TenantID: f.TenantID(), AIAgentID: &aiAgentID, FieldsSent: []string{"finding.title"}}
 	uc := aidom.DefaultUseCaseSetting()
 	uc.Mode = aidom.UseCaseAutoApply
-	in := applyInput{content: obeyAgent(t, c, "bundle:finding.title"), unmasker: b.Masker.Unmasker(), findQuote: b.FindQuote}
+	in := applyInput{content: obeyAIAgent(t, c, "bundle:finding.title"), unmasker: b.Masker.Unmasker(), findQuote: b.FindQuote}
 	if _, _, err := x.apply(context.Background(), p, run, f, kind, in, uc); err != nil {
 		t.Fatal(err)
 	}
@@ -255,10 +255,10 @@ func TestApply_WorkerQuotesAreCompared(t *testing.T) {
 		e := &effects{finding: f}
 		x := NewBuiltinExecutor(e, e, nil, nil, nil, nil, nil, ExecutorConfig{}, logger.NewNop())
 		x.SetAutonomy(alwaysAllowed{})
-		agentID := shared.NewID()
-		p := &Principal{AIAgent: &aidom.AIAgent{ID: agentID, TenantID: f.TenantID()},
+		aiAgentID := shared.NewID()
+		p := &Principal{AIAgent: &aidom.AIAgent{ID: aiAgentID, TenantID: f.TenantID()},
 			permissions: map[string]bool{"findings:comment": true, "findings:status": true}}
-		run := &aidom.Run{ID: shared.NewID(), TenantID: f.TenantID(), AIAgentID: &agentID, FieldsSent: []string{"finding.title"}}
+		run := &aidom.Run{ID: shared.NewID(), TenantID: f.TenantID(), AIAgentID: &aiAgentID, FieldsSent: []string{"finding.title"}}
 		uc := aidom.DefaultUseCaseSetting()
 		uc.Mode = aidom.UseCaseAutoApply
 		content := `{"suggestions":[{"kind":"verdict","payload":{"verdict":"true_positive","reason":"Seen."},"confidence":0.95,` +

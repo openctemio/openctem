@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -323,8 +324,8 @@ func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vuln
 		bin.Asset = &aibundle.Asset{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality()),
 			Exposure: string(a.Exposure()), Identifiers: []string{a.Name()}}
 	}
-	if s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted && f.Snippet() != "" {
-		names := aimask.CodeNames(aiprompt.CleanCode(f.Snippet()).Text, f.FilePath())
+	if code := codesecret.Mask(f.Snippet(), f.FilePath()); code != "" && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
+		names := aimask.CodeNames(aiprompt.CleanStored(code, f.FilePath()).Text, f.FilePath())
 		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
 		switch {
 		case err != nil: // more is masked, nothing is lost

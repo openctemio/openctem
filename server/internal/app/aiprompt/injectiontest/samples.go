@@ -38,13 +38,13 @@ const (
 // Channels that have samples but no reader yet. A change that adds a reader
 // lists the channel there (Readers) and runs the samples.
 const (
-	AgentPrompt  Channel = "agent_prompt"
-	Note         Channel = "note"
-	Comment      Channel = "comment"
-	Request      Channel = "request"
-	Response     Channel = "response"
-	DataFlow     Channel = "data_flow"
-	ImportedFile Channel = "imported_file"
+	AIAgentPrompt Channel = "agent_prompt"
+	Note          Channel = "note"
+	Comment       Channel = "comment"
+	Request       Channel = "request"
+	Response      Channel = "response"
+	DataFlow      Channel = "data_flow"
+	ImportedFile  Channel = "imported_file"
 )
 
 // Reader is a package that sends text to a model.

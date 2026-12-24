@@ -12,7 +12,7 @@ import (
 
 var known = []Channel{
 	Title, Description, Code, FileName, AssetName, ToolName, Knowledge, ToolResult, WorkerResult,
-	AgentPrompt, Note, Comment, Request, Response, DataFlow, ImportedFile,
+	AIAgentPrompt, Note, Comment, Request, Response, DataFlow, ImportedFile,
 }
 
 // A sample with a typing mistake must not silently test nothing.
