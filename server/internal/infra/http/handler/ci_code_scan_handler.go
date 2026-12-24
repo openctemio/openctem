@@ -37,7 +37,8 @@ type CodeScanSettingsRequest struct {
 	ProtectedBranches []string `json:"protected_branches"`
 	// Capabilities: sast, secrets, sca, iac.
 	Capabilities []string `json:"capabilities"`
-	// Schedule of the full rescan: off, daily, weekly or monthly.
+	// Schedule of the full rescan: off, daily, weekly or monthly. It is
+	// stored; no full scan runs on it yet.
 	Schedule string `json:"schedule"`
 	// Routing: auto (public repositories on the platform's sensors, the
 	// rest on the organization's), platform or tenant.
@@ -130,7 +131,7 @@ func decodeCodeScanSettings(w http.ResponseWriter, r *http.Request) (codescanapp
 
 // GetCodeScanTemplate handles GET /api/v1/ci/code-scanning/settings
 // @Summary      Get the code scanning template
-// @Description  The settings a repository without its own inherits: protected branches, capabilities, schedule, routing. The built-in defaults (source "default") when the organization has not set any.
+// @Description  The settings a repository without its own inherits: protected branches, capabilities, schedule, routing. They are stored; no full scan runs on them yet. The built-in defaults (source "default") when the organization has not set any.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -155,7 +156,7 @@ func (h *CIAdminHandler) GetCodeScanTemplate(w http.ResponseWriter, r *http.Requ
 
 // UpdateCodeScanTemplate handles PUT /api/v1/ci/code-scanning/settings
 // @Summary      Set the code scanning template
-// @Description  Audited. Repositories without their own settings use it from their next full scan.
+// @Description  Audited. Repositories without their own settings inherit it. The schedule is stored; no full scan runs on it yet.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
@@ -271,7 +272,7 @@ func (h *CIAdminHandler) GetCodeScanRepository(w http.ResponseWriter, r *http.Re
 
 // UpdateCodeScanRepository handles PUT /api/v1/ci/code-scanning/repositories/{id}/settings
 // @Summary      Set a repository's code scanning settings
-// @Description  Audited. The repository stops inheriting the template. 404 when it is outside the caller's data scope.
+// @Description  Audited. The repository stops inheriting the template. The schedule is stored; no full scan runs on it yet. 404 when it is outside the caller's data scope.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
