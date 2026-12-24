@@ -52,6 +52,7 @@ import {
   createScopeTargetsBulk,
   invalidateScopeCache,
   useScopeEntryImpact,
+  useScopeReach,
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeTarget, ScopeTier } from '../api/scope-api.types'
@@ -91,6 +92,13 @@ import { ScopeBulkResult } from './scope-bulk-result'
 import { ScopeDurationField } from './scope-duration-field'
 import { ScopeListPreview } from './scope-list-preview'
 import { ScopeExistingNotice } from './scope-existing-notice'
+import {
+  ScopeSensorField,
+  ScopeSensorTooWide,
+  useResetSensorChoice,
+  useScopeSensorChoice,
+  useScopeSensorToast,
+} from './scope-sensor-field'
 import {
   detectScopeKind,
   REQUESTABLE_TARGET_TYPES,
@@ -365,6 +373,12 @@ export function ScopeEntryDialog({
     applyName(name.trim() ? `${name.trim()}\n${text}` : text)
   }
   const impact = useScopeEntryImpact(type, pattern, open && !multi && !!one)
+  // A private range also needs a sensor: asked here, once for a whole list.
+  const singleItem = useMemo(() => [{ target_type: type, pattern }], [type, pattern])
+  const reach = useScopeReach(multi ? listItems : singleItem, open && (multi || !!one))
+  const sensor = useScopeSensorChoice(open && reach.missing)
+  const sensorToast = useScopeSensorToast()
+  useResetSensorChoice(open, sensor.setValue)
 
   const validate = (): string | null => {
     if (multi) {
@@ -395,6 +409,8 @@ export function ScopeEntryDialog({
         ? t('scope.error.INTRUSIVE_NEEDS_EXPIRY')
         : t('scope.error.ONE_OFF_DISABLED')
     if (needsReason && !reason.trim()) return t('scope.error.REASON_REQUIRED')
+    if (sensor.unanswered)
+      return t('scope.sensor.errPickOrLater', 'Choose the sensor that reaches it, or Choose later.')
     return null
   }
 
@@ -415,6 +431,7 @@ export function ScopeEntryDialog({
             reason: reason.trim() || undefined,
             max_tier: tier,
             ...(expiring ? { expires_in_days: expiryDays } : {}),
+            ...(sensor.sensorId ? { sensor_id: sensor.sensorId } : {}),
           },
           createScopeTargetsBulk
         )
@@ -438,6 +455,7 @@ export function ScopeEntryDialog({
         ...(letterId
           ? { authorization_source: 'authorization_letter' as const, letter_id: letterId }
           : {}),
+        ...(sensor.sensorId ? { sensor_id: sensor.sensorId } : {}),
       })
       await invalidateScopeCache()
       if (entry?.status === 'active') {
@@ -475,6 +493,7 @@ export function ScopeEntryDialog({
       // Overlap warnings ("a superset of api.example.com") ride on the entry.
       for (const w of (entry as { warnings?: string[] } | undefined)?.warnings ?? [])
         toast.warning(w)
+      sensorToast(entry?.sensor)
       if (entry) onCreated?.(entry)
       onOpenChange(false)
     } catch (err) {
@@ -721,6 +740,9 @@ export function ScopeEntryDialog({
                   </RadioGroup>
                 </fieldset>
               )}
+
+              {reach.missing && <ScopeSensorField choice={sensor} />}
+              {reach.tooWide && <ScopeSensorTooWide />}
 
               {!tierCeilings && (
                 <p className="text-xs text-muted-foreground">

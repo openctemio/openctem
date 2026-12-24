@@ -97,6 +97,8 @@ export interface CreateScopeTargetInput {
    */
   authorization_source?: 'ownership' | 'authorization_letter'
   letter_id?: string
+  /** The sensor for a private range that none reaches yet (sensors:zones:write). */
+  sensor_id?: string
 }
 
 /** One entry of POST /scope/targets/bulk. */
@@ -108,6 +110,8 @@ export interface BulkScopeTargetItemInput {
 /** Input of POST /scope/targets/bulk: 1..200 entries, permanent unless expires_in_days is set. */
 export interface BulkCreateScopeTargetsInput {
   items: BulkScopeTargetItemInput[]
+  /** The sensor for the private ranges that none reaches yet (sensors:zones:write). */
+  sensor_id?: string
   reason?: string
   /** refusal_fix when the entries fix the targets a scan refused. */
   origin?: 'refusal_fix'
@@ -410,3 +414,5 @@ export type ApiBulkScopeTargetPreview =
 
 export type ApiScopeProviderCounts =
   Schemas['internal_infra_http_handler.ScopeProviderCountsResponse']
+
+export type ApiScopeReach = Schemas['internal_infra_http_handler.ScopeReachResponse']

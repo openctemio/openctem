@@ -17,6 +17,8 @@ import { handleApiError } from '@/lib/api/error-handler'
 import { useTenant } from '@/context/tenant-provider'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import type {
+  ApiScopeReach,
+  BulkScopeTargetItemInput,
   ScopeT2MaxDuration,
   ApiScopeTarget,
   ApiScopeTargetListResponse,
@@ -530,6 +532,13 @@ export function createScopeTargetsBulk(input: BulkCreateScopeTargetsInput) {
   return post<ApiBulkScopeTargetsResponse>(`${BASE_URL}/targets/bulk`, input)
 }
 
+/** POST /scope/targets/{id}/sensor (sensors:zones:write): the sensor of a private range. */
+export function chooseScopeSensor(id: string, sensorId: string) {
+  return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/sensor`, {
+    sensor_id: sensorId,
+  })
+}
+
 /** POST /scope/targets/{id}/approve (scope:approve, step-up). */
 export function approveScopeTarget(id: string) {
   return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/approve`, {})
@@ -880,4 +889,52 @@ export function useScopeEntryImpact(targetType: string, pattern: string, enabled
     { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 60_000 }
   )
   return { assetsEntering: key ? data?.assets_entering : undefined, isLoading: !!key && isLoading }
+}
+
+/** Kinds that can be a private address or range. */
+const ADDRESS_KINDS = ['ip_address', 'ip_range', 'cidr']
+/** The endpoint's limit per request. */
+const REACH_BATCH = 200
+
+/**
+ * Which values about to be added are private ranges that no sensor reaches
+ * (missing), or that no scan zone can hold in one piece (tooWide). Asked once
+ * typing settles, and only when a value is an address or a range.
+ */
+export function useScopeReach(items: BulkScopeTargetItemInput[], enabled: boolean) {
+  const { currentTenant } = useTenant()
+  const wanted = enabled
+    ? JSON.stringify(
+        items
+          .filter((i) => i.pattern && ADDRESS_KINDS.includes(i.target_type))
+          .map((i) => ({ target_type: i.target_type, pattern: i.pattern }))
+      )
+    : '[]'
+  const [settled, setSettled] = useState('[]')
+  useEffect(() => {
+    if (wanted === '[]') {
+      setSettled('[]')
+      return
+    }
+    const id = window.setTimeout(() => setSettled(wanted), ENTRY_IMPACT_DELAY_MS)
+    return () => window.clearTimeout(id)
+  }, [wanted])
+  const { data } = useSWR(
+    currentTenant && settled !== '[]' && settled === wanted
+      ? `${BASE_URL}/targets/reach#${settled}`
+      : null,
+    async () => {
+      const list = JSON.parse(settled) as BulkScopeTargetItemInput[]
+      const states: string[] = []
+      for (let i = 0; i < list.length; i += REACH_BATCH) {
+        const res = await post<ApiScopeReach>(`${BASE_URL}/targets/reach`, {
+          items: list.slice(i, i + REACH_BATCH),
+        })
+        states.push(...(res?.sensor ?? []))
+      }
+      return states
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 5_000 }
+  )
+  return { missing: !!data?.includes('missing'), tooWide: !!data?.includes('too_wide') }
 }

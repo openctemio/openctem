@@ -18,6 +18,8 @@ export interface ScopeRowCardProps {
   status: React.ReactNode
   /** What it covers or does, one muted line. */
   summary?: React.ReactNode
+  /** Something to act on, under the summary. */
+  note?: React.ReactNode
   /** Plain facts, one line that wraps between facts, never inside one. */
   facts: React.ReactNode[]
   /** The row menu, the same one the table row has. */
@@ -30,6 +32,7 @@ export function ScopeRowCard({
   pattern,
   status,
   summary,
+  note,
   facts,
   actions,
   selection,
@@ -60,6 +63,7 @@ export function ScopeRowCard({
           </div>
         </div>
         {summary && <p className="truncate text-xs text-muted-foreground">{summary}</p>}
+        {note}
         {facts.length > 0 && (
           <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
             {facts.map((f, i) => (
