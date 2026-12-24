@@ -64,17 +64,6 @@ const maxQuoted = 4096
 // token too, so a second pass leaves masked text as it is.
 var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|negotiate|ntlm)?\s*|bearer\s+)(\[REDACTED\]|[A-Za-z0-9\-._~+/]{8,}=*)`)
 
-// urlPasswordRE matches a URL with credentials, scheme://[user]:password@host.
-// The user may be empty (redis://:secret@host). The password is everything up
-// to the last "@" before the next slash, white space, quote or angle bracket,
-// so a password with "@", "[" or "]" in it is masked whole. The scheme, the
-// user and the "@" stay; the password goes.
-//
-// Limits: a password with a "/" in it is not recognized (the URL ends at the
-// slash) and stays readable. A URL with a port and no credentials, and a user
-// without a password, do not match.
-var urlPasswordRE = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@'"<>]*:)[^\s/'"<>]+@`)
-
 // SecretSpan is one secret value FindSecrets found: text[Start:End] is the
 // value (a header name or assignment key around it is not part of the span),
 // Kind a stable type name ("private_key", "aws_access_key", "jwt", ...).
@@ -155,22 +144,10 @@ func find(text string) []SecretSpan {
 	// The cookie reader knows where the value of a cookie named "token" ends;
 	// an assignment would take the ";" behind it too.
 	out = append(out, notStartingIn(findAssigned(text), cookies)...)
-	for _, m := range urlPasswordRE.FindAllStringSubmatchIndex(text, -1) {
-		if m[3] < m[1]-1 {
-			out = append(out, SecretSpan{Start: m[3], End: m[1] - 1, Kind: "url_password"})
-		}
-	}
 	for i, re := range secretShapes {
 		add(re, shapeKinds[i], 0)
 	}
-	// Text already masked is not a secret: masked text reports nothing.
-	kept := out[:0]
-	for _, s := range out {
-		if text[s.Start:s.End] != RedactionPlaceholder {
-			kept = append(kept, s)
-		}
-	}
-	return kept
+	return out
 }
 
 // findAssigned finds the values of keys that name a secret. A quoted value
