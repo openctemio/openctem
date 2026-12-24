@@ -35,7 +35,7 @@ func TestOAuthLogin_EmailStaysOnAProvedDomain(t *testing.T) {
 	}{
 		{name: "to a free address", from: "a@corp.com", to: "a@gmail.com", want: "a@corp.com"},
 		{name: "to a domain of another organization", from: "a@corp.com", to: "a@other.example", want: "a@corp.com"},
-		{name: "holder cannot be read", from: "a@free.example", to: "b@free.example", want: "a@free.example", err: errors.New("db")},
+		{name: "holder cannot be read", from: "a@free.example", to: "a@new.example", want: "a@free.example", err: errors.New("db")},
 		{name: "within the organization's domains", from: "a@corp.com", to: "b@corp.example", want: "b@corp.example"},
 		{name: "from a domain nobody proved", from: "a@gmail.com", to: "b@gmail.com", want: "b@gmail.com"},
 	} {
