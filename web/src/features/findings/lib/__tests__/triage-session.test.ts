@@ -57,7 +57,7 @@ describe('triageQuery', () => {
     expect(triageQuery('page=2')).toBe(TRIAGE_DEFAULT_QUERY)
   })
 
-  it('the default queue is the server\'s Needs triage view', async () => {
+  it("the default queue is the server's Needs triage view", async () => {
     const fs = await import('node:fs')
     const path = await import('node:path')
     const go = fs.readFileSync(
@@ -70,7 +70,7 @@ describe('triageQuery', () => {
     const informational = /ExcludeInformationalParam = "([^"]+)"/.exec(go)?.[1]
     const view = /\{QuickViewNeedsTriage, "([^"]+)" \+ ExcludeInformationalParam\}/.exec(go)?.[1]
     expect(`${view}${informational}`).toBe(TRIAGE_DEFAULT_QUERY)
-    expect(triageHref('')).toBe('/findings/triage?status=new')
+    expect(triageHref('')).toBe('/findings/triage?status=new&informational=false')
   })
 })
 

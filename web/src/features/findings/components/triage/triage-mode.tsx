@@ -933,7 +933,9 @@ export function TriageMode() {
             if (!open) setTaskOpen(false)
           }}
           findings={[{ id: shown.id, title: current?.title ?? shown.id }]}
-          onDone={() => record(shown.id, 'tasked', { id: shown.id, outcome: 'tasked', final: true })}
+          onDone={() =>
+            record(shown.id, 'tasked', { id: shown.id, outcome: 'tasked', final: true })
+          }
         />
       )}
       {session && (

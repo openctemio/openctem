@@ -128,7 +128,10 @@ describe('raisedByCrownJewel', () => {
   it.each([
     ['In CISA KEV (known exploited) on crown jewel asset', true],
     ['Exploited in the wild (CISA SSVC) on crown jewel asset', true],
-    ["In CISA KEV (known exploited) on crown jewel asset \u00b7 lowered one level to P1 (was P0): compensating control, 40% reduction", true],
+    [
+      'In CISA KEV (known exploited) on crown jewel asset \u00b7 lowered one level to P1 (was P0): compensating control, 40% reduction',
+      true,
+    ],
     ['In CISA KEV (known exploited) and reachable (from 3 entry points)', false],
     ['critical severity, reachable', false],
     ["custom rule 'on crown jewel asset'", false],

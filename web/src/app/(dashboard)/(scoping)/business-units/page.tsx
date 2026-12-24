@@ -735,7 +735,9 @@ export default function BusinessUnitsPage() {
           >
             <SelectTrigger
               id="criticality"
-              aria-describedby={formData.criticality === 'critical' ? 'criticality-note' : undefined}
+              aria-describedby={
+                formData.criticality === 'critical' ? 'criticality-note' : undefined
+              }
             >
               <SelectValue />
             </SelectTrigger>

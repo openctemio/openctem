@@ -192,7 +192,8 @@ export function prioritySources(reason: string | null | undefined): PrioritySour
 }
 
 /** The base sentences in which a crown jewel is what made the finding P0. */
-const CROWN_JEWEL_RE = /^(?:In CISA KEV \(known exploited\)|Exploited in the wild \(.+\)) on crown jewel asset$/
+const CROWN_JEWEL_RE =
+  /^(?:In CISA KEV \(known exploited\)|Exploited in the wild \(.+\)) on crown jewel asset$/
 
 /**
  * Whether the asset being a crown jewel decided the class. A finding on a crown

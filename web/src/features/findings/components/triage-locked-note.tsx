@@ -11,10 +11,7 @@ export function TriageLockedNote({ className }: { className?: string }) {
       className={cn('text-xs text-muted-foreground', className)}
       data-slot="finding-triage-locked"
     >
-      {t(
-        'findings.properties.lockedHint',
-        'Set in its campaign or by the person who reported it'
-      )}
+      {t('findings.properties.lockedHint', 'Set in its campaign or by the person who reported it')}
     </span>
   )
 }
