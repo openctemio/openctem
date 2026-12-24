@@ -448,7 +448,7 @@ if [[ -n "$interactive" ]]; then
 	if [[ -z "$sensor" ]]; then
 		d=Y
 		is_ipv4 "$host" && d=n
-		case "$(ask "Run the bundled sensor (a separate container that scans for this install)? Y/n" "$d")" in
+		case "$(ask "Run the bundled sensor (a separate container that fetches the vulnerability feed; it does not scan yet)? Y/n" "$d")" in
 		y | Y | yes) sensor=yes ;; *) sensor=no ;;
 		esac
 	fi
@@ -951,9 +951,10 @@ terminal | file)
 	;;
 esac
 if [[ "$sensor" == yes ]]; then
-	say "Bundled sensor: $sensor_state. It takes jobs once a super administrator turns on shared"
-	say "  sensors (Console > System > Platform scanning).$([[ "$sensor_state" == enrolled ]] || printf ' Logs: cd %s && docker compose logs sensor' "$here")"
+	say "Bundled sensor: $sensor_state. It is there to fetch the vulnerability feed; it does not scan yet.$([[ "$sensor_state" == enrolled ]] || printf ' Logs: cd %s && docker compose logs sensor' "$here")"
 fi
+say "To scan, add a sensor to your organization: in the app, Discovery > Sensors > Add sensor. It shows"
+say "  one command for a Docker host in the network you want to scan (this server works too)."
 if [[ "$tconn" == yes ]]; then
 	say "Tenable.sc connector (\"This platform\" in the Tenable.sc integration dialog): $tconn_state."
 fi

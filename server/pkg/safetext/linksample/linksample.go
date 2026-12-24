@@ -47,6 +47,11 @@ func Texts() map[string]string {
 		"query, known by its shape":     kept + " " + link + "?a=" + shaped + "&b=2",
 		"path, known by its shape":      kept + " https://portal.example.com/" + shaped + "/x",
 		"fragment":                      kept + " " + link + "#access_token=" + secret,
+		"link with a password":          kept + " https://user:" + secret + "@portal.example.com/x",
+		"link with only a password":     kept + " redis://:" + secret + "@portal.example.com:6379/0",
+		"password with a colon":         kept + " https://user:" + secret + ":" + second + "@portal.example.com/x",
+		"password, slashes escaped":     kept + ` {"url": "https:\/\/user:` + secret + `@portal.example.com\/x"}`,
+		"password beside other links":   kept + " " + link + " https://user:" + secret + "@portal.example.com:8443/a@b " + other,
 		"two links with a query":        kept + " " + link + "?token=" + secret + " " + other + "&token=" + second,
 	}
 }

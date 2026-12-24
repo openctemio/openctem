@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // CIRunRepository stores CI trust configurations, runs, gate policies and
@@ -836,17 +837,29 @@ func (r *CIRunRepository) RunCoverageGaps(ctx context.Context, tenantID, runID s
 }
 
 // runFindingColumns are the columns scanRunFindings reads, from findings f.
-const runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
+var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
 			f.severity, f.status, COALESCE(f.finding_type, ''), COALESCE(f.source, ''), COALESCE(f.tool_name, ''),
 			COALESCE(f.file_path, ''), COALESCE(f.start_line, 0),
 			COALESCE(f.is_in_kev, FALSE), f.epss_score,
-			COALESCE((f.remediation->>'fix_available')::boolean, FALSE),
+			` + vulnerability.FindingFixKnownSQL("f") + `,
 			EXISTS (SELECT 1 FROM finding_suppressions s
 				JOIN suppression_rules sr ON sr.id = s.suppression_rule_id AND sr.tenant_id = f.tenant_id
 				WHERE s.finding_id = f.id AND sr.status = 'approved'
 				  AND (sr.expires_at IS NULL OR sr.expires_at > NOW())),
 			f.acceptance_expires_at, f.first_detected_at, f.last_reopened_at,
-			NULL::boolean, COALESCE(f.secret_type, ''), COALESCE(f.type_details->'secret'->>'fingerprint', '')`
+			NULL::boolean, COALESCE(f.secret_type, ''), COALESCE(f.type_details->'secret'->>'fingerprint', ''),
+			COALESCE(p.name, ''), COALESCE(sv.raw, ''), COALESCE(p.purl_type, ''),
+			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(vu.fixed_versions, '{}'),
+			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END`
+
+// runFindingJoins joins what runFindingColumns reads besides f: the
+// vulnerable package (a shared catalog row or the tenant's own, never
+// another tenant's) and the shared CVE entry.
+const runFindingJoins = `
+		LEFT JOIN software_versions sv ON sv.id = f.component_id AND (sv.tenant_id IS NULL OR sv.tenant_id = f.tenant_id)
+		LEFT JOIN software_products p ON p.id = sv.product_id AND p.purl_type IS NOT NULL
+			AND (p.tenant_id IS NULL OR p.tenant_id = f.tenant_id)
+		LEFT JOIN vulnerabilities vu ON vu.id = f.vulnerability_id`
 
 // RunFindings returns the findings on the run's asset that the run recorded.
 //
@@ -857,7 +870,7 @@ const runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(
 func (r *CIRunRepository) RunFindings(ctx context.Context, tenantID, runID, assetID shared.ID) ([]cirun.RunFinding, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+runFindingColumns+`
 		FROM ci_run_findings rf
-		JOIN findings f ON f.tenant_id = rf.tenant_id AND f.fingerprint = rf.fingerprint
+		JOIN findings f ON f.tenant_id = rf.tenant_id AND f.fingerprint = rf.fingerprint`+runFindingJoins+`
 		WHERE rf.tenant_id = $1 AND rf.run_id = $2 AND f.asset_id = $3
 		ORDER BY f.severity, f.id
 		LIMIT 100000`, tenantID.String(), runID.String(), assetID.String())
@@ -877,7 +890,7 @@ func (r *CIRunRepository) FindingsByFingerprints(ctx context.Context, tenantID, 
 		fingerprints = fingerprints[:cirun.MaxRunFindings]
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT `+runFindingColumns+`
-		FROM findings f
+		FROM findings f`+runFindingJoins+`
 		WHERE f.tenant_id = $1 AND f.asset_id = $2 AND f.fingerprint = ANY($3)`,
 		tenantID.String(), assetID.String(), pq.Array(fingerprints))
 	if err != nil {
@@ -900,11 +913,22 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 			epss                       sql.NullFloat64
 			accExp, firstDet, reopened sql.NullTime
 			secretValid                sql.NullBool
+			ownFixed                   []byte
+			catalogFixed               []string
+			advice                     string
 		)
 		if err := rows.Scan(&id, &f.Fingerprint, &f.Title, &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
-			&secretValid, &f.SecretType, &f.SecretFingerprint); err != nil {
+			&secretValid, &f.SecretType, &f.SecretFingerprint,
+			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice); err != nil {
 			return nil, err
+		}
+		var own []string
+		_ = json.Unmarshal(ownFixed, &own) // not a string list: no scanner copy
+		f.FixedVersions = vulnerability.KnownFixes(f.Package, f.PackageVersion, own, catalogFixed, advice)
+		if f.Package != "" && f.IsVulnerability() {
+			// The versions are known and can be compared: they decide.
+			f.FixAvailable = len(f.FixedVersions) > 0
 		}
 		f.ID, _ = shared.IDFromString(id)
 		if epss.Valid {
