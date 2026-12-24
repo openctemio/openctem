@@ -27,12 +27,14 @@ same people as before.
   is delivered, canceled or closed.
 - **R5.** An open campaign after its end date says so above the stages, with the
   date. The end date itself is not late. A delivered, closed or canceled campaign
-  is never late. The list, the page and the Timeline card use one rule.
+  is never late. The list, the page and the Timeline card use one rule. The
+  date is a calendar day and reads the same in every time zone.
 - **R6.** The list says "Not shown to you" only to a campaign client, whose
   progress is held back. A Test campaign without findings says "No findings yet".
 - **R7.** The Findings tab reaches every finding. Search and filters run over the
   whole campaign, not over the first 100 rows, and the table gives the full count.
-  The reader keeps the choice of 25, 50 or 100 rows a page.
+  The reader keeps the choice of 25, 50 or 100 rows a page. A page never passes
+  for the whole list, and a selection ends when the filter or the page changes.
 
 ## Acceptance scenarios
 
@@ -67,6 +69,7 @@ same people as before.
    - Given a campaign whose end date was two days ago, is today, or was last month
      on a canceled or delivered campaign
    - Then only the first one says "Past the end date".
+   - And a reader west of UTC sees the same day as everyone else.
 9. **Progress in the list** (R6)
    - Given a campaign without findings, read by its lead and by its client
    - Then the lead reads "No findings yet" and the client "Not shown to you".
@@ -77,6 +80,10 @@ same people as before.
     - Then the request carries the page or the filter, and the table gives the
       full count. A new filter starts at the first page.
     - And the table opens at 25 rows and offers 50 and 100.
+    - When the list shrinks to 100 or fewer while a later page is open, then the
+      table still gives the real count. A page that no longer exists gives way to
+      the last one that does.
+    - When findings are selected and the filter changes, then nothing is selected.
 
 ## Permissions and isolation
 
