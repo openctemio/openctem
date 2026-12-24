@@ -73,7 +73,9 @@ A status change on a finding with a linked GitHub issue queues a
 GitHub issue URL in its `work_item_uris`, asks the outbound gate on the
 status-sync route (refused: skipped and logged), and sends
 `PATCH /repos/{owner}/{repo}/issues/{number}` with `state: closed` when the
-finding is closed and `state: open` otherwise. Unlike Jira there is no opt-in
+finding is closed and `state: open` otherwise. A closed finding closes the
+issue only when every other finding on it is closed too; until then the issue
+is left as it is ([spec](../specs/shared-ticket.md)). Unlike Jira there is no opt-in
 switch and no read of the current state first: every status change of a
 linked finding is pushed. The credential is the first connected GitHub
 integration of the tenant. Failures retry on the durable-job backoff (30 s

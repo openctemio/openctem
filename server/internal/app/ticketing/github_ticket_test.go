@@ -30,6 +30,10 @@ func (f *fakeFindingRepo) GetByID(_ context.Context, _, _ shared.ID) (*vulnerabi
 	return f.finding, nil
 }
 
+func (f *fakeFindingRepo) ListIDsByWorkItemURI(context.Context, shared.ID, string, int) ([]shared.ID, error) {
+	return []shared.ID{f.finding.ID()}, nil
+}
+
 func (f *fakeFindingRepo) UpdateWorkItemURIs(_ context.Context, _, _ shared.ID, uris []string) error {
 	f.updateCalls++
 	f.updated = uris

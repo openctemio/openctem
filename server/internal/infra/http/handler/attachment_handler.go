@@ -407,7 +407,7 @@ func (h *AttachmentHandler) Download(w http.ResponseWriter, r *http.Request) {
 	if isImageMIME(contentType) && att.ScanStatus() != attachment.ScanInfected {
 		disposition = "inline"
 	}
-	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": filename}))
+	w.Header().Set("Content-Disposition", contentDisposition(disposition, filename))
 	// Cache for 1 hour (attachments are immutable once uploaded)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	if att.ScanStatus() == attachment.ScanInfected {
@@ -761,4 +761,10 @@ func tenantStorageConfigFromRequest(req attachment.StorageConfig, existing *atta
 		}
 	}
 	return req, nil
+}
+
+// contentDisposition is the Content-Disposition header of a file whose name a
+// person chose: quotes, line breaks and letters outside ASCII are escaped.
+func contentDisposition(kind, filename string) string {
+	return mime.FormatMediaType(kind, map[string]string{"filename": filename})
 }
