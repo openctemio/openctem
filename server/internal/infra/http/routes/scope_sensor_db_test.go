@@ -333,6 +333,62 @@ func TestScopeSensor_Approval_DB(t *testing.T) {
 	}
 }
 
+// A sensor choice left behind by a refused or turned off entry is never
+// applied, also when the same network is asked for again.
+func TestScopeSensor_StaleChoiceNeverApplied_DB(t *testing.T) {
+	h := newReachHarness(t)
+	*h.mode = scangov.ModeStrict
+	s := h.sensor(h.org)
+	approver := h.member(h.org, "admin")
+	do := func(u policyUser, id, act string) handler.ScopeTargetResponse {
+		t.Helper()
+		return h.call(u, http.MethodPost, scopeTargetsPath+"/"+id+"/"+act, "", http.StatusOK)
+	}
+	left := func(id string) int {
+		return h.count(`SELECT count(*) FROM scope_sensor_choices WHERE tenant_id = $1 AND target_id = $2`, h.org, id)
+	}
+	// leave puts the choice back, as if it had been left behind.
+	leave := func(id string) {
+		t.Helper()
+		h.exec(`INSERT INTO scope_sensor_choices (tenant_id, target_id, sensor_id, chosen_by) VALUES ($1, $2, $3, $4)`, h.org, id, s, h.owner.id)
+	}
+
+	// Refused: the entry cannot be approved, and asking again answers that it
+	// exists, so the network needs a new entry after this one is deleted.
+	first := h.add(h.owner, "10.1.0.0/16", s)
+	expectSensor(t, "waiting", first, "pending", scopereach.OnApproval)
+	do(approver, first.ID, "reject")
+	if left(first.ID) != 0 {
+		t.Fatal("the choice of a refused entry is kept")
+	}
+	leave(first.ID)
+	h.expect(approver, http.MethodPost, scopeTargetsPath+"/"+first.ID+"/approve", "", http.StatusConflict)
+	h.expect(h.owner, http.MethodPost, scopeTargetsPath, `{"target_type":"cidr","pattern":"10.1.0.0/16"}`, http.StatusConflict)
+	h.expect(h.owner, http.MethodDelete, scopeTargetsPath+"/"+first.ID, "", http.StatusNoContent)
+	again := h.add(h.owner, "10.1.0.0/16", "")
+	expectSensor(t, "asked again", again, "pending", scopereach.Missing)
+	expectSensor(t, "approved without a choice", do(approver, again.ID, "approve"), "active", scopereach.Missing)
+	h.expectZones()
+
+	// The same entry comes back to wait: refused or waiting, turned off, then
+	// turned on again.
+	for cidr, refuse := range map[string]bool{"10.2.0.0/16": true, "10.3.0.0/16": false} {
+		e := h.add(h.owner, cidr, s)
+		if refuse {
+			do(approver, e.ID, "reject")
+			leave(e.ID)
+		}
+		do(h.owner, e.ID, "deactivate")
+		if left(e.ID) != 0 {
+			t.Fatalf("%s: the choice of an entry that is turned off is kept", cidr)
+		}
+		leave(e.ID)
+		expectSensor(t, cidr+" turned on again", do(h.owner, e.ID, "activate"), "pending", scopereach.Missing)
+		expectSensor(t, cidr+" approved", do(approver, e.ID, "approve"), "active", scopereach.Missing)
+	}
+	h.expectZones()
+}
+
 // Scenario 7: the right, or the sensor, is gone at approval.
 func TestScopeSensor_RightLost_DB(t *testing.T) {
 	h := newReachHarness(t)

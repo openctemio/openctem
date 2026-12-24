@@ -23,7 +23,8 @@ adds the range also chooses the sensor, in the same dialog.
   and no other zone changes. A smaller zone inside the new range keeps its addresses, because the narrowest zone wins.
 - **R5.** When the entry waits for approval, the choice waits with it. The approver sees it, and it is applied when the last
   approval puts the entry into effect, by the same rule as R4 on the zones of that moment. If a zone with a sensor holds the
-  range by then, nothing is left to do. Rejecting the entry drops the choice.
+  range by then, nothing is left to do. Rejecting the entry or turning it off drops the
+  choice in the same transaction, so an entry that waits again later starts without one.
 - **R6.** Choosing needs the right to manage scan zones. Without it the line is information: "An administrator still has to
   choose the sensor". At approval the right of the person who chose is checked again, and so is the sensor. If either is gone,
   the entry takes effect without the zone part.
@@ -44,7 +45,8 @@ adds the range also chooses the sensor, in the same dialog.
 5. **Zone without a sensor** (R1, R4): given an empty zone 10.0.0.0/8, when 10.1.0.0/16 is added, then the line shows and the
    sensor joins that zone.
 6. **Approval** (R5): given entries need approval, when the entry is added with a sensor, then no zone changes; the approver
-   sees the sensor; after the last approval the zone is there; after a rejection it is not.
+   sees the sensor; after the last approval the zone is there; after a rejection it is not, also when the same
+   network is asked for again.
 7. **Right lost** (R6): given the person who chose may no longer manage zones, when the entry is approved, then the entry is in
    effect, no zone changes, and the hint shows.
 8. **Member without the right** (R6): given a person who may add scope only, then no sensor name is shown, and a request that

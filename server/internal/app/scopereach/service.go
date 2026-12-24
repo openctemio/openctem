@@ -62,7 +62,9 @@ type Zones interface {
 	Reach(ctx context.Context, tenantID, sensorID shared.ID, ranges []netip.Prefix, approvedBy string, actx auditapp.AuditContext) (*scanzone.Reach, error)
 }
 
-// Choices keeps the choices of waiting entries.
+// Choices keeps the choices of waiting entries. An entry that is rejected or
+// turned off loses its choice in the transaction that saves the entry
+// (ScopeTargetRepository), so a later round of approval starts without one.
 type Choices interface {
 	Keep(ctx context.Context, tenantID shared.ID, targetIDs []shared.ID, sensorID, by shared.ID) error
 	Take(ctx context.Context, tenantID, targetID shared.ID) (*Choice, error)
@@ -257,10 +259,4 @@ func (s *Service) Approved(ctx context.Context, t *scopedom.Target, actx auditap
 		return err
 	}
 	return nil
-}
-
-// Rejected drops the choice of a rejected entry.
-func (s *Service) Rejected(ctx context.Context, t *scopedom.Target) error {
-	_, err := s.choices.Take(ctx, t.TenantID(), t.ID())
-	return err
 }

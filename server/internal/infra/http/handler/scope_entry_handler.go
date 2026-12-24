@@ -107,7 +107,6 @@ func (h *ScopeHandler) RejectTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.auditTarget(r, audit.ActionScopeTargetRejected, targetID, before, target)
-	h.sensorRejected(r, target)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(h.targetOut(r, target))
 }

@@ -31,7 +31,6 @@ type ScopeReach interface {
 	Allowed(ctx context.Context, tenantID, sensorID shared.ID, mayManageZones bool) error
 	Choose(ctx context.Context, tenantID, sensorID shared.ID, entries []*scopedom.Target, actx auditapp.AuditContext) (map[string]scopereach.State, error)
 	Approved(ctx context.Context, t *scopedom.Target, actx auditapp.AuditContext) error
-	Rejected(ctx context.Context, t *scopedom.Target) error
 }
 
 // SetReach wires the sensor of private ranges; without it no entry carries
@@ -141,16 +140,6 @@ func (h *ScopeHandler) sensorApproved(r *http.Request, t *scopedom.Target) {
 	}
 	if err := h.reach.Approved(r.Context(), t, buildScanZoneAuditContext(r)); err != nil {
 		h.logger.Error("scope: the chosen sensor was not applied at approval", "entry", t.ID().String(), "error", logger.SanitizeError(err))
-	}
-}
-
-// sensorRejected drops the waiting choice of a rejected entry.
-func (h *ScopeHandler) sensorRejected(r *http.Request, t *scopedom.Target) {
-	if h.reach == nil {
-		return
-	}
-	if err := h.reach.Rejected(r.Context(), t); err != nil {
-		h.logger.Warn("scope: drop the chosen sensor of a rejected entry", "entry", t.ID().String(), "error", logger.SanitizeError(err))
 	}
 }
 
