@@ -100,6 +100,24 @@ for mode in internal acme files http; do
 	done
 done
 
+# Deployment kits and the Helm chart run TLS mode http with a copy of these
+# files only. One more file here stops their gateway ("File to import not
+# found") until every copy list has it.
+echo "== TLS mode http needs no other file than the ones the kits copy"
+kit_files="Caddyfile planes.caddy entrypoint.sh servers.common modes/http.global modes/http.site modes/http.admin sensors/off.wrappers admin/off.site admin/off.tenant admin/on.site admin/on.tenant"
+for site in port host off; do
+	# shellcheck disable=SC2016
+	if out="$(docker run --rm -e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_ADMIN_SITE="$site" \
+		-e OPENCTEM_ADMIN_HOST=admin.example.test -e KIT_FILES="$kit_files" -v "$cfg:/src:ro" --entrypoint sh "$image" -ec '
+			mkdir -p /tmp/kit/modes /tmp/kit/sensors /tmp/kit/admin
+			for f in $KIT_FILES; do cp "/src/$f" "/tmp/kit/$f"; done
+			sh /tmp/kit/entrypoint.sh caddy validate --config /tmp/kit/Caddyfile --adapter caddyfile' 2>&1)"; then
+		ok "console site $site"
+	else
+		bad "console site $site: $(tail -n 1 <<<"$out")"
+	fi
+done
+
 echo "== Entrypoint refuses unsafe or incomplete settings"
 refuses() {
 	local what="$1"
