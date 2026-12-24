@@ -289,7 +289,9 @@ command about a finding (an `analyze` job, found through its run's `command_id`;
 reach command; a `validate` job) is listed **without its payload and result** unless the caller holds
 `findings:read` and the finding is in their data scope and pentest campaigns, and its logs
 (`GET /api/v1/commands/{id}/logs`) answer 404. An `analyze` job whose run cannot be found, or whose subject is not a finding, is shown to
-nobody (fail closed). Commands about no finding are unchanged.
+nobody (fail closed). A command about a pentest finding the caller may not see (not on its campaign's
+team, or a client before it is published) is not listed and not counted. Commands about no finding are
+unchanged.
 
 **Every worker run ends.** `Service.EndStaleWorkerRuns`, run every minute by the `ai-worker-run-sweep`
 controller (index `idx_ai_runs_worker_live`; a job of the core `findings` module, so it runs whether `ai_triage` is on or off), ends live worker runs that can no longer get a result:

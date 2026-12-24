@@ -2,8 +2,9 @@ package routes
 
 // The tasks and runs about a finding (an AI analysis job, a retest, a
 // validation) are read by whoever may open the finding: the run by id, the
-// logs, a command's payload and result. The routes run as registered, with the
-// real services, enforcer and repositories.
+// logs, a command's payload and result, and the lists, their totals and the
+// lookup. The routes run as registered, with the real services, enforcer and
+// repositories.
 
 import (
 	"context"
@@ -34,6 +35,7 @@ import (
 type findingTasks struct {
 	name           string
 	commands, runs []string
+	host           string // the host its retest's check contacted
 	readers        []shared.ID
 }
 
@@ -71,7 +73,31 @@ func TestFindingTasks_FollowThePentestCampaign_DB(t *testing.T) {
 		h.seedFindingTasks("no campaign", h.noCampaign, h.admin),
 		h.seedFindingTasks("ordinary", h.genericFinding, h.lead, h.client, h.outsider, h.admin),
 	}
+	// A command and a run about no finding: always listed.
+	plainCommand, plainRun := shared.NewID().String(), shared.NewID().String()
+	h.exec(`INSERT INTO commands (id, tenant_id, type, payload, status) VALUES ($1, $2, 'scan', '{"scanner":"httpx"}', 'completed')`, plainCommand, h.tenant.String())
+	h.exec(`INSERT INTO scan_runs (id, tenant_id, kind, trigger_type, status) VALUES ($1, $2, 'scan', 'manual', 'completed')`, plainRun, h.tenant.String())
+
 	get := h.findingTaskRoutes()
+	list := func(who string, user shared.ID, path string) ([]string, int64) {
+		t.Helper()
+		code, body := get(user, path)
+		var page struct {
+			Data []struct {
+				ID string `json:"id"`
+			} `json:"data"`
+			Total int64 `json:"total"`
+		}
+		if err := json.Unmarshal([]byte(body), &page); code != http.StatusOK || err != nil {
+			t.Fatalf("%s lists %s: %d %v %s", who, path, code, err, body)
+		}
+		ids := make([]string, len(page.Data))
+		for i, d := range page.Data {
+			ids[i] = d.ID
+		}
+		slices.Sort(ids)
+		return ids, page.Total
+	}
 	for who, user := range people {
 		t.Run(who, func(t *testing.T) {
 			code, body := get(user, "/api/v1/commands?per_page=100")
@@ -89,11 +115,13 @@ func TestFindingTasks_FollowThePentestCampaign_DB(t *testing.T) {
 			for _, c := range page.Data {
 				content[c.ID] = string(c.Payload) + string(c.Result)
 			}
+			wantCommands, wantRuns := []string{plainCommand}, []string{plainRun}
 			for _, f := range seen {
 				reads := slices.Contains(f.readers, user)
 				want := http.StatusNotFound
 				if reads {
 					want = http.StatusOK
+					wantCommands, wantRuns = append(wantCommands, f.commands...), append(wantRuns, f.runs...)
 				}
 				for _, id := range f.commands {
 					if code, body := get(user, "/api/v1/commands/"+id+"/logs"); code != want || strings.Contains(body, "LOG-MARKER") != reads {
@@ -111,6 +139,29 @@ func TestFindingTasks_FollowThePentestCampaign_DB(t *testing.T) {
 						}
 					}
 				}
+				code, body := get(user, "/api/v1/scan-runs/lookup?q="+f.host)
+				if code != http.StatusOK || strings.Contains(body, f.commands[0]) != reads {
+					t.Errorf("%s: lookup of its host: %d %s, want its task shown = %v", f.name, code, body, reads)
+				}
+				// Never "no" when a task was left out, and the answer says so.
+				if wantLimited := user != h.admin; strings.Contains(body, `"limited":true`) != wantLimited || strings.Contains(body, `"answer":"no"`) {
+					t.Errorf("%s: lookup %s, want limited = %v and never no", f.name, body, wantLimited)
+				}
+			}
+			slices.Sort(wantCommands)
+			slices.Sort(wantRuns)
+			if ids, total := list(who, user, "/api/v1/commands?per_page=100"); !slices.Equal(ids, wantCommands) || total != int64(len(wantCommands)) {
+				t.Errorf("commands: %v (total %d), want %v", ids, total, wantCommands)
+			}
+			if ids, total := list(who, user, "/api/v1/scan-runs/?per_page=100"); !slices.Equal(ids, wantRuns) || total != int64(len(wantRuns)) {
+				t.Errorf("runs: %v (total %d), want %v", ids, total, wantRuns)
+			}
+			// The total of a short page and of a filter counts the same rows.
+			if _, total := list(who, user, "/api/v1/commands?per_page=1&status=completed"); total != int64(len(wantCommands)) {
+				t.Errorf("commands, one a page: total %d, want %d", total, len(wantCommands))
+			}
+			if _, total := list(who, user, "/api/v1/scan-runs/?per_page=1&kind=retest,validation"); total != int64(len(wantRuns)-1) {
+				t.Errorf("runs about findings: total %d, want %d", total, len(wantRuns)-1)
 			}
 		})
 	}
@@ -118,7 +169,8 @@ func TestFindingTasks_FollowThePentestCampaign_DB(t *testing.T) {
 
 // seedFindingTasks stores, about one finding: a retest with its check and
 // reach commands, a validate job and an AI analysis job, each with a log
-// line, and a retest and a validation run.
+// line, and a retest and a validation run. commands[0] is the retest's
+// check, which contacted host.
 func (h *campaignHarness) seedFindingTasks(name string, finding shared.ID, readers ...shared.ID) findingTasks {
 	h.t.Helper()
 	tid := h.tenant.String()
@@ -144,8 +196,13 @@ func (h *campaignHarness) seedFindingTasks(name string, finding shared.ID, reade
 		shared.NewID().String(), tid, finding.String(), check, reach)
 	h.exec(`INSERT INTO ai_runs (tenant_id, use_case, kind, subject_type, subject_id, executor, status, command_id)
 		VALUES ($1, 'triage', 'triage.v1', 'finding', $2, 'tenant_worker', 'failed', $3)`, tid, finding.String(), analyze)
+	host := "h" + finding.String()[24:] + ".example.com"
+	h.exec(`INSERT INTO scan_run_logs (tenant_id, command_id, about_finding, tool, egress_via, hosts_total, completed_at)
+		VALUES ($1, $2, TRUE, 'nuclei', 'direct', 1, now() - interval '1 hour')`, tid, check)
+	h.exec(`INSERT INTO scan_run_log_hosts (tenant_id, command_id, host, requests, first_at, last_at)
+		VALUES ($1, $2, $3, 1, now() - interval '2 hours', now() - interval '1 hour')`, tid, check, host)
 	return findingTasks{name: name, commands: []string{check, reach, validate, analyze}, runs: []string{run("retest"), run("validation")},
-		readers: readers}
+		host: host, readers: readers}
 }
 
 // findingTaskRoutes mounts the command and scan run routes for the harness's

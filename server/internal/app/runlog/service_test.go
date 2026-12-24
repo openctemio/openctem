@@ -20,6 +20,10 @@ type fakeRepo struct {
 	covQ  runlog.CoverageQuery
 }
 
+func (f *fakeRepo) HidesTasks(context.Context, shared.ID, runlog.Query) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeRepo) Coverage(_ context.Context, _ shared.ID, q runlog.CoverageQuery) ([]runlog.ToolCoverage, error) {
 	f.covQ = q
 	return f.cov, nil

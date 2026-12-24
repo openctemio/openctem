@@ -76,8 +76,8 @@ func (s *VulnerabilityService) SetApprovalNotifier(dir FindingApproverDirectory,
 }
 
 // eligibleApprovers are the members who may decide the request: they hold
-// the approve permission, are not its requester, and the finding is in their
-// data scope.
+// the approve permission, are not its requester, and may see the finding
+// (their data scope and its pentest campaign).
 func (s *VulnerabilityService) eligibleApprovers(ctx context.Context, a *vulnerability.Approval) ([]FindingApprover, error) {
 	if s.approverDir == nil {
 		return nil, nil
@@ -103,9 +103,13 @@ func (s *VulnerabilityService) eligibleApprovers(ctx context.Context, a *vulnera
 			continue
 		}
 		if s.dataScope != nil {
-			if err := s.dataScope.AssertFindingForUser(ctx, a.TenantID, uid, a.FindingID); err != nil {
+			err := s.dataScope.AssertFindingCampaignForUser(ctx, a.TenantID, uid, a.FindingID)
+			if err == nil {
+				err = s.dataScope.AssertFindingForUser(ctx, a.TenantID, uid, a.FindingID)
+			}
+			if err != nil {
 				if !errors.Is(err, shared.ErrNotFound) {
-					s.logger.Warn("finding approvers: data scope", "error", logger.SanitizeError(err))
+					s.logger.Warn("finding approvers: access", "error", logger.SanitizeError(err))
 				}
 				continue
 			}
@@ -543,7 +547,8 @@ func (s *VulnerabilityService) NotifyVEXRequests(ctx context.Context, tenantID s
 	}
 }
 
-// findingsVisibleTo keeps the findings in the user's data scope. Without a
+// findingsVisibleTo keeps the findings the user may see: in their data scope,
+// and a pentest finding only by its campaign. Without a
 // data-scope enforcer none is visible (fail closed): a notice must never
 // name a finding nobody checked the recipient may see.
 func (s *VulnerabilityService) findingsVisibleTo(ctx context.Context, tenantID, userID shared.ID, ids []shared.ID) []shared.ID {
@@ -560,9 +565,14 @@ func (s *VulnerabilityService) findingsVisibleTo(ctx context.Context, tenantID, 
 		s.logger.Warn("vex notice: data scope", "error", logger.SanitizeError(err))
 		return nil
 	}
+	member, err := s.dataScope.FilterFindingCampaignsForUser(ctx, tenantID, userID, ids)
+	if err != nil {
+		s.logger.Warn("approver notice: campaigns", "error", logger.SanitizeError(err))
+		return nil
+	}
 	out := make([]shared.ID, 0, len(ids))
 	for _, id := range ids {
-		if in(id) {
+		if in(id) && member(id) {
 			out = append(out, id)
 		}
 	}

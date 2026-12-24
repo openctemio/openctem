@@ -181,6 +181,9 @@ type LookupInput struct {
 	Subject             string
 	From, To            time.Time
 	IncludeFindingTasks bool
+	// CampaignReader is the person whose pentest campaigns limit the tasks
+	// about findings; nil when none do.
+	CampaignReader *shared.ID
 }
 
 // DefaultLookupWindow is the window when the caller gives none.
@@ -206,14 +209,14 @@ type LookupResult struct {
 	// Tasks that contact targets and ran in the window; Unrecorded and
 	// UnknownSource as in runlog.ToolCoverage.
 	Tasks, Unrecorded, UnknownSource int
-	// Limited: tasks about findings are left out for this caller.
+	// Limited: tasks about findings the caller may not see are left out.
 	Limited bool
 }
 
 // Lookup answers whether the organization's tasks sent requests to one host
 // or address, or left from that address, in a window.
 func (s *Service) Lookup(ctx context.Context, tenantID shared.ID, in LookupInput) (LookupResult, error) {
-	q := runlog.Query{IncludeFindingTasks: in.IncludeFindingTasks, Limit: runlog.MaxLookupRows}
+	q := runlog.Query{IncludeFindingTasks: in.IncludeFindingTasks, CampaignReader: in.CampaignReader, Limit: runlog.MaxLookupRows}
 	subject := strings.TrimSpace(in.Subject)
 	if a, err := netip.ParseAddr(strings.Trim(subject, "[]")); err == nil && a.Zone() == "" {
 		q.Addr = a.Unmap()
@@ -241,9 +244,15 @@ func (s *Service) Lookup(ctx context.Context, tenantID shared.ID, in LookupInput
 	if err != nil {
 		return LookupResult{}, fmt.Errorf("run log lookup: %w", err)
 	}
+	limited := !in.IncludeFindingTasks
+	if !limited && in.CampaignReader != nil {
+		if limited, err = s.repo.HidesTasks(ctx, tenantID, q); err != nil {
+			return LookupResult{}, fmt.Errorf("run log lookup: %w", err)
+		}
+	}
 	sum := contacting(cov)
 	res := LookupResult{Matches: out, From: q.From, To: q.To, Tasks: sum.Tasks, Unrecorded: sum.Unrecorded,
-		UnknownSource: sum.UnknownSource, Limited: !in.IncludeFindingTasks}
+		UnknownSource: sum.UnknownSource, Limited: limited}
 	switch {
 	case len(out) > 0:
 		res.Answer = AnswerYes

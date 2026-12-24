@@ -32,7 +32,7 @@ type runReader interface {
 // SetRunReader replaces the run lookup the access check uses (tests).
 func (h *ScanWorkflowHandler) SetRunReader(r runReader) { h.runLookup = r }
 
-// SetFindingScope wires the data-scope check runs about a finding need.
+// SetFindingScope wires the check runs about a finding need.
 func (h *ScanWorkflowHandler) SetFindingScope(s runFindingScope) { h.findingScope = s }
 
 // runVisible reports whether the caller may see run.
@@ -93,6 +93,15 @@ func (h *ScanWorkflowHandler) listHidesFindingRuns(ctx context.Context, tenantID
 	}
 	scope, err := h.findingScope.Resolve(ctx, tenantID)
 	return err != nil || scope != nil
+}
+
+// runCampaignReader is the person whose pentest campaigns limit the runs and
+// tasks about findings a list shows; nil when none do.
+func (h *ScanWorkflowHandler) runCampaignReader(ctx context.Context) *shared.ID {
+	if h.findingScope == nil {
+		return nil
+	}
+	return h.findingScope.CampaignReader(ctx)
 }
 
 // isFindingRun reports whether runs of kind are about a finding (and so

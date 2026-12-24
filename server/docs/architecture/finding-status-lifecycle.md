@@ -751,7 +751,9 @@ instead).
   notifies the members who may decide it, in-app (`finding_approval`) and by
   email: owners, admins and roles holding `findings:approve`
   (`ScopeActorRepository.FindingApprovers`), filtered to those whose data scope
-  holds the finding (`datascope.AssertFindingForUser`), never the requester
+  holds the finding (`datascope.AssertFindingForUser`) and, for a pentest
+  finding, who may see it by its campaign
+  (`datascope.AssertFindingCampaignForUser`), never the requester
   (`internal/app/finding/approval_notify.go`). The email carries the finding
   title, requested status and dates, never the justification; the link opens
   the inbox, sign-in required. `POST /api/v1/approvals/{id}/remind`
@@ -858,7 +860,8 @@ instead).
   approver, at most once per 23 hours and organization
   (`finding_approval_digest_sent`), one in-app notice
   (`finding_approval_digest`) and one email: the requests they may decide
-  (never their own, the finding in their data scope), how many expire within
+  (never their own, the finding in their data scope, a pentest finding only by
+  its campaign), how many expire within
   two days, and up to five titles they can see
   (`internal/app/finding/approval_digest.go`). Muting the digest type in the
   notification preferences opts out of both.

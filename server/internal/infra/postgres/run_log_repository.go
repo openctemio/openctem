@@ -299,9 +299,9 @@ func (r *RunLogRepository) Lookup(ctx context.Context, tenantID shared.ID, q run
 		 WHERE h.tenant_id = $1
 		   AND (h.host = $2 OR ($3::inet IS NOT NULL AND h.addrs @> ARRAY[$3::inet]))
 		   AND h.last_at >= $4 AND h.first_at <= $5
-		   AND ($6 OR NOT l.about_finding)
+		   AND ($6 OR NOT l.about_finding)`+hiddenRunLogTasksSQL(q, 8)+`
 		 ORDER BY h.last_at DESC, h.command_id
-		 LIMIT $7`, tenantID.String(), target, addr, q.From, q.To, q.IncludeFindingTasks, limit)
+		 LIMIT $7`, campaignReaderArg(q, tenantID.String(), target, addr, q.From, q.To, q.IncludeFindingTasks, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("run log lookup by target: %w", err)
 	}
@@ -325,13 +325,49 @@ func (r *RunLogRepository) Lookup(ctx context.Context, tenantID shared.ID, q run
 		        OR (cardinality(l.endpoint_ids) > 0 AND l.endpoint_ids && ARRAY(
 		            SELECT x.endpoint_id FROM proxy_endpoint_exits x WHERE x.tenant_id = $1 AND x.address = $2::inet)))
 		   AND l.completed_at >= $3 AND COALESCE(l.started_at, l.completed_at) <= $4
-		   AND ($5 OR NOT l.about_finding)
+		   AND ($5 OR NOT l.about_finding)`+hiddenRunLogTasksSQL(q, 7)+`
 		 ORDER BY l.completed_at DESC, l.command_id
-		 LIMIT $6`, tenantID.String(), addr, q.From, q.To, q.IncludeFindingTasks, limit)
+		 LIMIT $6`, campaignReaderArg(q, tenantID.String(), addr, q.From, q.To, q.IncludeFindingTasks, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("run log lookup by source: %w", err)
 	}
 	return appendMatches(out, rows, runlog.MatchSource)
+}
+
+// hiddenRunLogTasksSQL leaves out the tasks about a pentest finding
+// q.CampaignReader (bound at placeholder n, campaignReaderArg) may not see;
+// empty when nobody's campaigns limit the lookup. The tenant is $1.
+func hiddenRunLogTasksSQL(q runlog.Query, n int) string {
+	if q.CampaignReader == nil {
+		return ""
+	}
+	return fmt.Sprintf(" AND NOT (l.about_finding AND l.command_id IN (%s))", hiddenFindingCommandsSQL("$1::uuid", fmt.Sprintf("$%d::uuid", n)))
+}
+
+// campaignReaderArg appends the reader hiddenRunLogTasksSQL binds, if any.
+func campaignReaderArg(q runlog.Query, args ...any) []any {
+	if q.CampaignReader != nil {
+		args = append(args, q.CampaignReader.String())
+	}
+	return args
+}
+
+// HidesTasks reports whether q.CampaignReader leaves out a task of the window.
+func (r *RunLogRepository) HidesTasks(ctx context.Context, tenantID shared.ID, q runlog.Query) (bool, error) {
+	if q.CampaignReader == nil {
+		return false, nil
+	}
+	var hides bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM scan_run_logs l
+		 WHERE l.tenant_id = $1::uuid AND l.about_finding
+		   AND l.completed_at >= $2 AND COALESCE(l.started_at, l.completed_at) <= $3
+		   AND l.command_id IN (`+hiddenFindingCommandsSQL("$1::uuid", "$4::uuid")+`))`,
+		tenantID.String(), q.From, q.To, q.CampaignReader.String()).Scan(&hides)
+	if err != nil {
+		return false, fmt.Errorf("run log hidden tasks: %w", err)
+	}
+	return hides, nil
 }
 
 func appendMatches(out []runlog.Match, rows *sql.Rows, kind string) ([]runlog.Match, error) {

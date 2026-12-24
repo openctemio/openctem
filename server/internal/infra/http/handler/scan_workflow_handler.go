@@ -1495,7 +1495,8 @@ func (h *ScanWorkflowHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 		hideFindingRuns = true
 	}
 
-	result, err := h.service.ListRunsBySpec(r.Context(), tenantID, spec, r.URL.Query().Get("include_system") == queryParamTrue, hideFindingRuns)
+	result, err := h.service.ListRunsBySpec(r.Context(), tenantID, spec, r.URL.Query().Get("include_system") == queryParamTrue, hideFindingRuns,
+		h.runCampaignReader(r.Context()))
 	if err != nil {
 		if _, isFilter := filterspec.AsError(err); isFilter {
 			route.WriteError(w, err)

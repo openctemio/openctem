@@ -87,7 +87,10 @@ type Query struct {
 	To   time.Time
 	// IncludeFindingTasks: the caller may read tasks about findings.
 	IncludeFindingTasks bool
-	Limit               int
+	// CampaignReader, when set, leaves out the tasks about a pentest finding
+	// this person may not see.
+	CampaignReader *shared.ID
+	Limit          int
 }
 
 // Match is one task that matches a lookup.
@@ -136,6 +139,9 @@ type Repository interface {
 	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (RunPage, error)
 	// Lookup finds the tasks that match q, newest first.
 	Lookup(ctx context.Context, tenantID shared.ID, q Query) ([]Match, error)
+	// HidesTasks reports whether q.CampaignReader leaves out a task of q's
+	// window, whatever its host or address.
+	HidesTasks(ctx context.Context, tenantID shared.ID, q Query) (bool, error)
 	// Coverage counts tasks by tool, and those without a full run log.
 	Coverage(ctx context.Context, tenantID shared.ID, q CoverageQuery) ([]ToolCoverage, error)
 }
