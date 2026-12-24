@@ -106,9 +106,12 @@ describe('AI source', () => {
     expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled()
   })
 
-  it('says what happens to the key', () => {
+  it('says what happens to the key, at its field', async () => {
     render(<AISourceCard settings={base} canEdit onSaved={vi.fn()} />)
-    expect(screen.getByText(/stores your key encrypted/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: /Own provider/ }))
+    expect(screen.getByLabelText('API key')).toHaveAccessibleDescription(
+      'Stored encrypted, used only for this provider and never shown again.'
+    )
     expect(screen.queryByText(/never sees your key/)).toBeNull()
   })
 

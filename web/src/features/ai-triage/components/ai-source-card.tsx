@@ -267,7 +267,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       desc: settings.own_provider_allowed
         ? t(
             'settings.ai.source.ownDesc',
-            'Use your own account with an AI provider or a server you run. Finding content goes to that provider. The platform stores your key encrypted, uses it only for that provider and never shows it again.'
+            'Use your own AI account or a server you run; finding content goes to that provider.'
           )
         : t(
             'settings.ai.source.ownNotAllowed',
@@ -473,7 +473,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                       )
                     : t(
                         'settings.ai.source.keyHelp',
-                        'Write-only: encrypted on the server and never shown again.'
+                        'Stored encrypted, used only for this provider and never shown again.'
                       )}
               </p>
               {settings.key.set && canEdit && !targetChanged && (
