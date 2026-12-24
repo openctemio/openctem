@@ -268,6 +268,7 @@
   "settings.ai.masking.preview.unavailable": "Máy chủ này không hỗ trợ xem trước.",
   "settings.ai.masking.preview.withheld": "Các trường giữ lại",
   "settings.ai.masking.real.allow": "Gửi",
+  "settings.ai.masking.real.changed": "Kết nối đã thay đổi. Hãy xem lại.",
   "settings.ai.masking.real.confirmData": "Gửi dữ liệu thật?",
   "settings.ai.masking.real.confirmDataDesc": "Tên máy, địa chỉ, tên người và mã nguồn thật trong phát hiện sẽ được gửi đến {address}.",
   "settings.ai.masking.real.confirmSecrets": "Gửi cả giá trị bí mật?",

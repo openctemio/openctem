@@ -45,6 +45,8 @@ export interface AIMaskingConnection {
   base_url?: string
   /** The model at an own address; real data is allowed for this one. */
   model?: string
+  /** Changes with every change of the AI settings; turning real data on sends it. */
+  version?: string
   /** Real data can be allowed: the organization's own model, or the platform's internal one. */
   may_have_real_data: boolean
   real_data: boolean
@@ -84,6 +86,7 @@ export interface AIMaskingPreview {
 export const AI_MASKING_URL = '/api/v1/organization/settings/ai/masking'
 export const AI_ERR_POLICY_RESTRICTED = 'AI_POLICY_RESTRICTED'
 export const AI_ERR_NOTHING_TO_SEND = 'AI_NOTHING_TO_SEND'
+export const AI_ERR_CONNECTION_CHANGED = 'AI_CONNECTION_CHANGED'
 
 /** Term length bounds the API enforces. */
 export const AI_TERM_MIN = 3
@@ -132,6 +135,7 @@ export const allowRealData = (choice: AIRealChoice, c: AIMaskingConnection) =>
     base_url: c.base_url,
     model: c.model,
     mark: c.mark,
+    version: c.version,
     under_our_control: true,
   })
 

@@ -32,6 +32,9 @@ type ConnectionView struct {
 	Provider string
 	BaseURL  string
 	Model    string // at an own address
+	// Version changes with every change of the organization's AI settings; who
+	// allows real data sends the one that was shown.
+	Version string
 	// MayHaveRealData: the connection can be allowed to get real data.
 	MayHaveRealData bool
 	tenant.AIRealData
@@ -55,6 +58,9 @@ type RealDataInput struct {
 	Model string
 	// Mark is the platform's mark shown to the person, for the platform's model.
 	Mark string
+	// Version is the ConnectionView.Version shown to the person. It covers what
+	// the request does not name: the sign-in, extra headers and authority.
+	Version string
 	// UnderOurControl: the person confirmed that the model runs under the
 	// organization's control and passes nothing on.
 	UnderOurControl bool
@@ -89,6 +95,14 @@ func (s *MaskingService) current(ctx context.Context, tenantID shared.ID) (tenan
 	return s.settings.Get(ctx, tenantID, tenant.AISettings{})
 }
 
+// connectionVersion names one state of the settings ("": never saved).
+func connectionVersion(s tenant.AISettings) string {
+	if s.UpdatedAt == nil {
+		return ""
+	}
+	return s.UpdatedAt.UTC().Format(time.RFC3339Nano)
+}
+
 // view is the policy with the connection in use.
 func (s *MaskingService) view(ctx context.Context, tenantID shared.ID, p tenant.AIMaskingPolicy) (MaskingView, error) {
 	set, err := s.current(ctx, tenantID)
@@ -97,7 +111,7 @@ func (s *MaskingService) view(ctx context.Context, tenantID shared.ID, p tenant.
 	}
 	c, internal := set.Connection(), set.Internal
 	v := maskingView(p)
-	v.Connection = ConnectionView{ID: string(c.ID), Provider: string(c.Provider), BaseURL: c.BaseURL, Model: c.Model,
+	v.Connection = ConnectionView{ID: string(c.ID), Provider: string(c.Provider), BaseURL: c.BaseURL, Model: c.Model, Version: connectionVersion(set),
 		MayHaveRealData: c.MayHaveRealData(), AIRealData: p.RealData(c), Mark: c.Mark}
 	if c.Mark != "" {
 		v.Connection.RunBy = internal.RunBy
@@ -149,6 +163,8 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	}
 	conn, internal := set.Connection(), set.Internal
 	switch {
+	case in.Version == "" || in.Version != connectionVersion(set):
+		return MaskingView{}, tenant.ErrAIConnectionChanged
 	case !conn.MayHaveRealData():
 		return MaskingView{}, ErrRealDataNotOffered
 	case string(conn.Provider) != in.Provider || conn.BaseURL != in.BaseURL || conn.Mark != in.Mark || (in.Model != "" && conn.Model != in.Model):

@@ -46,6 +46,8 @@ func NewAIMaskingHandler(store AIMaskingStore, v *validator.Validator, log *logg
 const (
 	aiErrPolicyRestrictedCode apierror.Code = "AI_POLICY_RESTRICTED"
 	aiErrNothingToSendCode    apierror.Code = "AI_NOTHING_TO_SEND"
+	// aiErrConnectionChangedCode: not the connection the person was shown.
+	aiErrConnectionChangedCode apierror.Code = "AI_CONNECTION_CHANGED"
 )
 
 // AIMaskingClassState is one class and whether it is masked in internal data.
@@ -83,6 +85,9 @@ type AIMaskingConnection struct {
 	BaseURL  string `json:"base_url,omitempty"`
 	// Model is the model at an own address; real data is allowed for this one.
 	Model string `json:"model,omitempty"`
+	// Version changes with every change of the AI settings. Turning real data
+	// or secret values on sends the version that was shown.
+	Version string `json:"version,omitempty"`
 	// MayHaveRealData: real data can be allowed for this connection.
 	MayHaveRealData bool `json:"may_have_real_data"`
 	// RealData: names, addresses and code are sent as they are.
@@ -109,6 +114,8 @@ type AllowAIRealDataRequest struct {
 	Mark     string `json:"mark" validate:"max=64"`
 	// Model is the model the person saw. Another one in use: 409.
 	Model string `json:"model" validate:"max=128"`
+	// Version is the connection's version the person saw. Another one, or none: 409.
+	Version string `json:"version" validate:"max=64"`
 	// UnderOurControl confirms that the model runs under the organization's
 	// control and passes nothing on.
 	UnderOurControl bool `json:"under_our_control"`
@@ -156,7 +163,7 @@ func toAIMaskingResponse(v tenantai.MaskingView) AIMaskingResponse {
 		out.Classes = append(out.Classes, AIMaskingClassState{Class: c.Class, Masked: c.Masked})
 	}
 	c := v.Connection
-	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, Model: c.Model, MayHaveRealData: c.MayHaveRealData,
+	out.Connection = AIMaskingConnection{ID: c.ID, Provider: c.Provider, BaseURL: c.BaseURL, Model: c.Model, Version: c.Version, MayHaveRealData: c.MayHaveRealData,
 		RealData: c.Allowed, RealSecrets: c.Secrets, RunBy: c.RunBy, Mark: c.Mark, EndedAt: c.EndedAt}
 	if c.Grant != nil {
 		out.Connection.UpdatedAt, out.Connection.UpdatedBy = c.Grant.UpdatedAt, c.Grant.UpdatedBy
@@ -186,7 +193,7 @@ func (h *AIMaskingHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, tenantai.ErrPreviewUnavailable):
 		apierror.ServiceUnavailable("The preview is not available on this server.").WriteJSON(w)
 	case errors.Is(err, tenant.ErrAIConnectionChanged):
-		apierror.Conflict("The AI connection changed. Reload the page and confirm again.").WriteJSON(w)
+		apierror.New(http.StatusConflict, aiErrConnectionChangedCode, "The connection has changed. Look at it again.").WriteJSON(w)
 	case errors.Is(err, tenantai.ErrRealDataFirst):
 		apierror.Conflict("Turn on real data first.").WriteJSON(w)
 	case errors.Is(err, tenantai.ErrRealDataUnavailable):
@@ -309,7 +316,7 @@ func (h *AIMaskingHandler) Preview(w http.ResponseWriter, r *http.Request) {
 
 // AllowRealData handles POST /api/v1/organization/settings/ai/masking/real-data
 // @Summary      Send real data to the organization's own AI model
-// @Description  Lets the organization's own OpenAI-compatible model get names, addresses, people and code from findings as they are; secret values stay masked. The body names the provider and address the person confirmed: when the saved ones differ, 409. The platform's model can get real data only while the platform administrator has marked it as internal; the body then names that mark instead. Never offered for a named hosted provider or AI workers. Changing the source, provider or address, or the end of the mark, ends it. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
+// @Description  Lets the organization's own OpenAI-compatible model get names, addresses, people and code from findings as they are; secret values stay masked. The body names the provider and address the person confirmed and the version of the connection that was shown: when the saved ones differ, or the version is missing, 409. The platform's model can get real data only while the platform administrator has marked it as internal; the body then names that mark instead. Never offered for a named hosted provider or AI workers. Changing the source, provider or address, or the end of the mark, ends it. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -351,7 +358,7 @@ func (h *AIMaskingHandler) allowReal(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	v, err := allow(r.Context(), tenantID,
-		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, Model: req.Model, Mark: req.Mark, UnderOurControl: req.UnderOurControl}, h.actx(r))
+		tenantai.RealDataInput{Provider: req.Provider, BaseURL: req.BaseURL, Model: req.Model, Mark: req.Mark, Version: req.Version, UnderOurControl: req.UnderOurControl}, h.actx(r))
 	if err != nil {
 		h.fail(w, err)
 		return

@@ -268,6 +268,7 @@
   "settings.ai.masking.preview.unavailable": "The preview is not available on this server.",
   "settings.ai.masking.preview.withheld": "Fields withheld",
   "settings.ai.masking.real.allow": "Send",
+  "settings.ai.masking.real.changed": "The connection has changed. Look at it again.",
   "settings.ai.masking.real.confirmData": "Send real data?",
   "settings.ai.masking.real.confirmDataDesc": "Real host names, addresses, people and code from findings go to {address}.",
   "settings.ai.masking.real.confirmSecrets": "Send secret values too?",
