@@ -18,7 +18,6 @@ internal/infra/postgres/asset_merge_plan.go:checkMergeTenant	checks that every a
 internal/infra/postgres/asset_repository.go:AssetRepository.Count	counts a filter; the overviews pass WithInScope, a list of named assets does not
 internal/infra/postgres/asset_repository.go:AssetRepository.List	lists a filter; the overviews pass WithInScope, a list of named assets does not
 internal/infra/postgres/asset_repository.go:AssetRepository.countedTags	returns tag names, most used first, for filters and for editing any asset; shows no number
-internal/infra/postgres/asset_repository.go:AssetRepository.selectQuery	the columns of one asset row, with its open findings; the caller's filter chooses the assets
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.EnqueueAllForPlatform	queues every asset for a new risk model, so a hidden one has a current score when it is back
 internal/infra/postgres/asset_selection.go:AssetRepository.SelectionMembers	a rule that chooses scan targets: the scope check of the run refuses those out of scope and records it
 internal/infra/postgres/asset_selection.go:buildSelectionCountsSQL	a rule that chooses scan targets: its preview counts the matches out of scope apart

@@ -37,7 +37,7 @@ internal/infra/postgres/asset_merge_findings.go:listMergedFindings	keeps records
 internal/infra/postgres/asset_merge_findings.go:mergeFindingInto	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_merge_findings.go:rekeyMergedFinding	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/asset_repository.go:AssetRepository.GetAggregateStats	pending: work queues, scores and asset counts
-internal/infra/postgres/asset_repository.go:AssetRepository.selectQuery	pending: work queues, scores and asset counts
+# Pending, not seen by the scan: AssetRepository.selectQuery reads the flag as a column, but its count of open findings still includes those of out-of-scope assets.
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.RefreshRollups	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.TopContributors	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_soft_delete.go:AssetRepository.Delete	keeps records: matches or changes findings by key, shows and counts none
