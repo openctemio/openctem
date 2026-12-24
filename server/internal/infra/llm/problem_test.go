@@ -84,6 +84,10 @@ func TestProblem_MissingVersion(t *testing.T) {
 		{ProviderOpenAICompatible, "https://gw.example.com/v1", ErrWrongAddress, ProblemWrongAddress},
 		{ProviderOpenAICompatible, "https://gw.example.com/api/v3/chat/completions", ErrWrongAddress, ProblemWrongAddress},
 		{ProviderOpenAICompatible, "https://gw.example.com/v1beta/openai", ErrNotAnAIAnswer, ProblemNotAnAIAnswer},
+		// DeepSeek has none, so nothing is missing there.
+		{ProviderOpenAICompatible, "https://api.deepseek.com", ErrWrongAddress, ProblemWrongAddress},
+		{ProviderOpenAICompatible, "https://API.deepseek.com/", ErrNotAnAIAnswer, ProblemNotAnAIAnswer},
+		{ProviderOpenAICompatible, "https://api.deepseek.com.example.com", ErrWrongAddress, ProblemMissingV1},
 		// These add the version themselves.
 		{ProviderAnthropicCompatible, "https://gw.example.com", ErrWrongAddress, ProblemWrongAddress},
 		{ProviderGeminiCompatible, "https://gw.example.com", ErrWrongAddress, ProblemWrongAddress},

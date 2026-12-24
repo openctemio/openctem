@@ -295,3 +295,30 @@ func TestLocalModel_AnswerInParts(t *testing.T) {
 		t.Errorf("a number as an answer: %v", err)
 	}
 }
+
+// Some gateways put the failure of the model behind them inside the choice.
+func TestGateway_ErrorInsideTheChoice(t *testing.T) {
+	for name, tc := range map[string]struct {
+		choice string
+		want   error
+	}{
+		"too many":        {`"error":{"code":429,"message":"` + secretText + `"}`, ErrRateLimited},
+		"away":            {`"error":{"code":502,"message":"` + secretText + `"},"finish_reason":"error"`, ErrUnavailable},
+		"no credit":       {`"error":{"code":"insufficient_quota"}`, ErrQuota},
+		"only a sentence": {`"error":"` + secretText + `","finish_reason":"stop"`, ErrUnavailable},
+	} {
+		body := `{"choices":[{"message":{"content":"{\"summary\":\"half\"}"},` + tc.choice + `}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}`
+		p, _ := connect(t, newFactory(), localSpec(), answer{status: 200, body: body})
+		res, err := p.Complete(t.Context(), question)
+		if !errors.Is(err, tc.want) || strings.Contains(err.Error(), secretText) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if res == nil || res.Content != "" || res.TotalTokens != 4 {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+	p, _ := connect(t, newFactory(), localSpec(), answer{status: 200, body: `{"choices":[{"message":{"content":"{}"},"error":null,"finish_reason":"stop"}]}`})
+	if _, err := p.Complete(t.Context(), question); err != nil {
+		t.Errorf("null is no error: %v", err)
+	}
+}

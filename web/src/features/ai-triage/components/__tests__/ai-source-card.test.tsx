@@ -359,4 +359,69 @@ describe('AI source', () => {
     expect(screen.queryByRole('button', { name: /Save changes/ })).not.toBeInTheDocument()
     expect(screen.getByLabelText('API key')).toBeDisabled()
   })
+
+  describe('ready-made providers', () => {
+    const choose = async (name: string) => {
+      await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+      await userEvent.click(await screen.findByRole('option', { name }))
+    }
+
+    it('fills in the format and the address, and needs the key again', async () => {
+      update.mockResolvedValue(gateway)
+      render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+      await choose('Groq')
+      expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
+      expect(
+        screen.getByText('Requests go to https://api.groq.com/openai/v1/chat/completions')
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await userEvent.type(screen.getByLabelText('API key'), 'gsk-fake-0123456789')
+      await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith({
+          source: 'own',
+          provider: 'openai_compatible',
+          base_url: 'https://api.groq.com/openai/v1',
+          model: 'llama3',
+          api_key: 'gsk-fake-0123456789',
+        })
+      )
+    })
+
+    it('shows the name of a saved one, and the address again for a server of one’s own', async () => {
+      render(
+        <AISourceCard
+          settings={{ ...gateway, base_url: 'https://api.mistral.ai/v1' }}
+          canEdit
+          onSaved={vi.fn()}
+        />
+      )
+      expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent('Mistral')
+      expect(screen.queryByText(/can expire/)).not.toBeInTheDocument()
+      await choose('OpenAI-compatible server')
+      expect(screen.getByLabelText('Base URL')).toHaveValue('https://api.mistral.ai/v1')
+    })
+
+    it('asks for the region only, and says that the key can expire', async () => {
+      render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+      await choose('Amazon Bedrock')
+      expect(screen.getByText(/Only an API key works for now, and it can expire/)).toBeVisible()
+      await userEvent.type(screen.getByLabelText('API key'), 'bedrock-fake-0123456789')
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await userEvent.type(screen.getByLabelText('AWS region'), 'x.example.com/')
+      expect(screen.getByText('Letters, digits and - only.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await userEvent.clear(screen.getByLabelText('AWS region'))
+      await userEvent.type(screen.getByLabelText('AWS region'), 'eu-west-1')
+      expect(screen.getByText(/bedrock-runtime\.eu-west-1\.amazonaws\.com/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled()
+    })
+
+    it('offers none whose format the server does not know', async () => {
+      render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+      await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+      expect(await screen.findByRole('option', { name: 'Azure OpenAI' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Vertex AI' })).not.toBeInTheDocument()
+    })
+  })
 })

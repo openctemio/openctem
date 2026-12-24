@@ -39,6 +39,9 @@ describe('AI connection', () => {
     expect(requestAddress('gemini_compatible', 'https://gw.example.com/g/v1')).toBe(
       'https://gw.example.com/g/v1/models/…:generateContent'
     )
+    expect(
+      requestAddress('gemini_compatible', 'https://gw.example.com/v1/publishers/google', 'm')
+    ).toBe('https://gw.example.com/v1/publishers/google/models/m:generateContent')
     expect(requestAddress('openai_compatible', 'gw')).toBe('')
     expect(requestAddress('claude', 'https://gw.example.com')).toBe('')
   })

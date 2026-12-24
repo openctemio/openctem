@@ -297,6 +297,37 @@ describe('Platform AI provider', () => {
     expect(savePlatformAI).not.toHaveBeenCalled()
   })
 
+  it('a ready-made provider takes nothing along from a private server', async () => {
+    const saved = {
+      ...ai,
+      providers: ['claude', 'openai_compatible'],
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'http://10.0.0.5:8000/v1',
+      allow_private: true,
+      sign_in: 'none',
+      ca_pem: 'PEM',
+      key_set: false,
+    }
+    vi.mocked(testPlatformAI).mockResolvedValue({ json_refused: false, usage_missing: false })
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Azure OpenAI' }))
+    await userEvent.type(screen.getByLabelText('Azure resource name'), 'team-1')
+    await userEvent.type(screen.getByLabelText('API key'), 'az-fake-0123456789')
+    expect(screen.getByRole('switch', { name: /Allow private addresses/ })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(testPlatformAI).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'openai_compatible',
+        base_url: 'https://team-1.openai.azure.com/openai/v1',
+        allow_private: false,
+        sign_in: 'api-key',
+        ca_pem: '',
+      })
+    )
+  })
+
   it("saves the policy on organizations' own providers with a reason", async () => {
     vi.mocked(saveOrgAIPolicy).mockResolvedValue({ allow_org_provider: false, version: 1 })
     render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
