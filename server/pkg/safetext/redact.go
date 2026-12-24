@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -212,4 +213,51 @@ func joinSpans(spans []SecretSpan) []SecretSpan {
 		}
 	}
 	return out
+}
+
+// maxCutWord is the longest word CutWhole steps back over.
+const maxCutWord = 300
+
+// CutWhole cuts text at most maxBytes long, and never through a secret or a
+// word: a part of a secret has no shape left that FindSecrets knows, so nothing
+// after the cut would remove it. Give it text well past maxBytes, or the secret
+// at the cut is not seen whole.
+func CutWhole(text string, maxBytes int) string {
+	short := TruncateBytes(text, maxBytes)
+	if len(short) == len(text) || len(short) == 0 {
+		return short
+	}
+	cut, spans := len(short), FindSecrets(text)
+	// A word's start can lie in a secret (a key block holds spaces), and a secret's
+	// start in a word. The cut only goes down, so this ends.
+	for last := -1; cut != last; {
+		last = cut
+		for _, sp := range spans {
+			if sp.Start < cut && cut < sp.End {
+				cut = sp.Start
+			}
+		}
+		cut = wordStart(text, cut)
+	}
+	return text[:cut]
+}
+
+// wordStart is the start of the word that text[:cut] would cut, or cut itself when
+// it cuts none, or one longer than maxCutWord.
+func wordStart(text string, cut int) int {
+	if next, _ := utf8.DecodeRuneInString(text[cut:]); unicode.IsSpace(next) {
+		return cut
+	}
+	at := cut
+	for at > 0 && cut-at < maxCutWord {
+		r, size := utf8.DecodeLastRuneInString(text[:at])
+		if unicode.IsSpace(r) {
+			return at
+		}
+		at -= size
+	}
+	if at == 0 {
+		return 0 // the whole text is a part of one word
+	}
+	return cut
 }
