@@ -2362,6 +2362,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-autonomy.md).
 		s.AIExecutor.SetAutonomy(s.TenantAI)
 		s.AITriage.SetUseCases(s.TenantAI)
+		s.AITriage.SetAutonomy(s.TenantAI)
 		if s.PlatformAI != nil {
 			s.AIExecutor.SetOwnProviderPolicy(s.PlatformAI.OrgProviderAllowed)
 		}
