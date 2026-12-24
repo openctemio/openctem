@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   logout: vi.fn(),
   profile: vi.fn(),
+  cancelDeletion: vi.fn(),
   ownership: vi.fn(),
 }))
 
@@ -32,6 +33,7 @@ vi.mock('@/features/auth/actions/local-auth-actions', () => ({
   onboardingAcceptAction: mocks.accept,
   selectTenantAction: mocks.select,
   localLogoutAction: mocks.logout,
+  cancelOrganizationDeletionAction: mocks.cancelDeletion,
 }))
 vi.mock('@/lib/api/user-tenant-hooks', () => ({
   useMyTenants: () => ({ data: mocks.tenants() }),
@@ -106,7 +108,7 @@ const INVITATIONS: OnboardingOptions['invitations'] = [
 
 async function renderHub(
   opts: OnboardingOptions,
-  notice?: { notice: 'sso_required'; org?: string }
+  notice?: { notice: 'sso_required' | 'organization_suspended'; org?: string }
 ) {
   mocks.options.mockResolvedValue({ success: true, options: opts })
   render(<OrganizationsHub needsSession={false} notice={notice} />)
@@ -376,6 +378,62 @@ describe('OrganizationsHub memberships', () => {
     )
     expect(mocks.logout).toHaveBeenCalledWith('/login?org=example')
     expect(screen.queryByRole('link', { name: 'Set up two-factor' })).not.toBeInTheDocument()
+  })
+})
+
+/**
+ * An owner who signs in through a provider or a social account lands here
+ * when the organization waits for its deletion: this is where they stop it.
+ */
+describe('an organization that waits for its deletion', () => {
+  const CLOSED = {
+    ...MEMBERSHIP,
+    role: 'owner' as const,
+    deletion_due_at: '2027-01-15T09:00:00Z',
+  }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.profile.mockReturnValue({ name: 'Alice', email: 'alice@acme.io' })
+    mocks.ownership.mockReturnValue([])
+    mocks.tenants.mockReturnValue([CLOSED])
+  })
+
+  it('says when it is deleted and offers its owner to cancel, not to open it', async () => {
+    mocks.cancelDeletion.mockResolvedValue({ success: true })
+    await renderHub(options())
+    expect(screen.getByTestId('account-memberships')).toHaveTextContent('Deleted on')
+    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel deletion' }))
+    expect(mocks.cancelDeletion).toHaveBeenCalledWith('t-1')
+  })
+
+  it('does not tell its owner to contact support', async () => {
+    await renderHub(options(), { notice: 'organization_suspended', org: 'example' })
+    expect(screen.queryByTestId('welcome-notice')).not.toBeInTheDocument()
+  })
+
+  it('an old session: the one step is a new sign-in', async () => {
+    mocks.cancelDeletion.mockResolvedValue({
+      success: false,
+      code: 'REAUTH_REQUIRED',
+      error: 'x',
+    })
+    await renderHub(options())
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel deletion' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in again' }))
+    expect(mocks.logout).toHaveBeenCalledWith('/login?org=example')
+  })
+
+  it('a second factor still missing: the one step is its set-up', async () => {
+    mocks.cancelDeletion.mockResolvedValue({
+      success: false,
+      code: 'MFA_ENROLLMENT_REQUIRED',
+      error: 'x',
+    })
+    await renderHub(options())
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel deletion' }))
+    expect(await screen.findByRole('link', { name: 'Set up two-factor' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel deletion' })).toBeInTheDocument()
   })
 })
 

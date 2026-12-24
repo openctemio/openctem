@@ -20,6 +20,9 @@ vi.mock('@/stores/auth-store', () => ({
   useAuthStore: (sel: (s: { clearAuth: () => void }) => unknown) => sel({ clearAuth: vi.fn() }),
 }))
 
+const navigate = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/session-navigation', () => ({ navigateAfterSessionChange: navigate }))
+
 import {
   BootstrapContext,
   BootstrapGate,
@@ -104,7 +107,18 @@ describe('a suspended organization', () => {
       </BootstrapContext.Provider>
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
+    // A sign-in through the organization's provider ends here: the account
+    // space takes over (it offers an owner to cancel a waiting deletion),
+    // once, so two answers that disagree never make a loop.
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/continue', { replace: true })
     unmount()
+    const again = render(
+      <BootstrapContext.Provider value={value(suspended)}>
+        <BootstrapGate>app</BootstrapGate>
+      </BootstrapContext.Provider>
+    )
+    expect(navigate).toHaveBeenCalledTimes(1)
+    again.unmount()
     render(
       <BootstrapContext.Provider value={value(new Error('down'))}>
         <BootstrapGate>app</BootstrapGate>

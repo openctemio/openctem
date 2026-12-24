@@ -20,7 +20,7 @@ import { prepareLanding } from '../sign-in-landing'
 const ORG = '0b1e2c3d-0000-4000-8000-000000000001'
 
 /** The API: an account token, one membership, and the organization's answer. */
-function api(exchange: { status: number; body: Record<string, unknown> }, admission?: string) {
+function api(exchange: { status: number; body: Record<string, unknown> }, admission?: string, row: Record<string, unknown> = {}) {
   return vi.fn(async (url: string) => {
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), {
@@ -30,7 +30,7 @@ function api(exchange: { status: number; body: Record<string, unknown> }, admiss
     if (url.endsWith('/auth/account-token'))
       return json(200, { access_token: 'acct', refresh_token: 'r2', expires_in: 900 })
     if (url.includes('/users/me/tenants'))
-      return json(200, [{ id: ORG, slug: 'acme', name: 'Acme', role: 'member', admission }])
+      return json(200, [{ id: ORG, slug: 'acme', name: 'Acme', role: 'member', admission, ...row }])
     if (url.endsWith('/auth/token')) return json(exchange.status, exchange.body)
     return json(404, {})
   })
@@ -85,6 +85,22 @@ describe('prepareLanding', () => {
     async (status) => {
       vi.stubGlobal('fetch', api({ status, body: { code: 'RATE_LIMIT_EXCEEDED' } }))
       await expect(prepareLanding()).resolves.toEqual({ kind: 'unavailable' })
+    }
+  )
+
+  // The organization waits for its deletion and this person owns it: the
+  // account space offers to cancel, whatever else the organization asks.
+  it.each(['ORGANIZATION_SUSPENDED', 'MFA_ENROLLMENT_REQUIRED', 'SSO_REQUIRED'])(
+    'an owner whose organization waits for deletion (%s): the account space, nothing opened',
+    async (admission) => {
+      const fetchMock = api({ status: 403, body: { code: admission } }, admission, {
+        role: 'owner',
+        deletion_due_at: '2027-01-01T00:00:00Z',
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      await expect(prepareLanding()).resolves.toEqual({ kind: 'account' })
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/auth/token'))).toBe(false)
+      expect(store.get(env.cookies.accountOnly)).toBe('1')
     }
   )
 
