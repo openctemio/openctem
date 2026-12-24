@@ -119,6 +119,7 @@ func TestFindingCode_ColumnReadersAreKnown(t *testing.T) {
 		"internal/infra/postgres/remediation_suggestion_repository.go": "fix_code; SuggestionService.Members masks it",
 		"internal/infra/postgres/finding_correlation_repository.go":    "takes the URL and method of a request, no code",
 		"internal/infra/postgres/finding_taint_source.go":              "compares hashes, hands no text out",
+		"internal/infra/postgres/finding_line_decisions.go":            "compares the hash in the identity key, hands no text out",
 		"internal/tools/findingsourcebackfill/main.go":                 "copies it inside the database",
 	}
 	seen := map[string]bool{}

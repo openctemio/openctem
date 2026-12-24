@@ -1375,6 +1375,7 @@
   "findings.identity.field.message": "message",
   "findings.identity.field.method": "HTTP method",
   "findings.identity.field.occurrence": "occurrence of the same code",
+  "findings.identity.field.parameter": "weak parameter",
   "findings.identity.field.params": "parameter names",
   "findings.identity.field.path": "file path",
   "findings.identity.field.policy": "policy",

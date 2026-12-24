@@ -174,6 +174,8 @@ export function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
     resolution: f.resolution,
     coverage: f.coverage,
     coverageCause: f.coverageCause,
+    health: f.health,
+    ownerConfirmation: f.ownerConfirmation,
     technologies: f.technologies,
     technologyCategories: f.technologyCategories,
     technologyVersion: f.technologyVersion,

@@ -17,7 +17,7 @@ import (
 
 // The SAST engine moves from semgrep to opengrep (research/132). Findings a
 // semgrep run stored must be the findings the first opengrep run reports:
-// same rows, triage kept, re-keyed to the version-2 identity, no duplicate
+// same rows, re-keyed to the version-2 identity, no duplicate
 // and nothing left behind to be auto-resolved. The fixtures are the CTIS the
 // ctis importer writes for the same tree and rules from each engine.
 
@@ -82,26 +82,38 @@ func TestSASTEngineChange_SemgrepFindingsCarryOverToOpengrep(t *testing.T) {
 
 	g.ingestAll(t, tn, "opengrep", fx.Opengrep)
 	after := g.rows(t, tn)
-	if len(after) != len(before) {
-		t.Fatalf("the engine change duplicated findings: %d became %d", len(before), len(after))
+	// The semgrep results carried no code, so nothing says the decision was made
+	// on the code opengrep reports: the decided finding stays as it is and the
+	// result is one new, open finding. Every other finding carries over.
+	if len(after) != len(before)+1 {
+		t.Fatalf("the engine change: %d findings became %d, want one more, for the decided one", len(before), len(after))
 	}
-	was := ids(before)
+	was, created := ids(before), 0
 	for _, r := range after {
-		if !was[r.id] {
-			t.Fatalf("finding %s is new: the opengrep result did not find the semgrep finding", r.id)
+		switch {
+		case r.id == triaged:
+			if r.status != "false_positive" {
+				t.Errorf("triage lost: status %q", r.status)
+			}
+			continue
+		case !was[r.id]:
+			created++
+		}
+		if r.status != "new" {
+			t.Errorf("finding %s has status %q, want new", r.id, r.status)
 		}
 		if r.version != vulnerability.IdentityVersion {
 			t.Errorf("finding %s keyed with version %d, want %d (re-keyed on the opengrep sighting)", r.id, r.version, vulnerability.IdentityVersion)
 		}
-		if r.id == triaged && r.status != "false_positive" {
-			t.Errorf("triage lost: status %q", r.status)
-		}
+	}
+	if created != 1 {
+		t.Errorf("%d new findings, want 1: an opengrep result did not find its semgrep finding", created)
 	}
 
 	// A second opengrep run maps to the same findings again.
 	g.ingestAll(t, tn, "opengrep", fx.Opengrep)
-	if again := g.rows(t, tn); len(again) != len(before) {
-		t.Fatalf("second opengrep run: %d findings, want %d", len(again), len(before))
+	if again := g.rows(t, tn); len(again) != len(after) {
+		t.Fatalf("second opengrep run: %d findings, want %d", len(again), len(after))
 	}
 }
 
