@@ -44,13 +44,15 @@ func TestAsking_SameForEveryQuestionOfARun(t *testing.T) {
 		}
 	}
 
-	// One of two places is taken; the other one is kept for people.
-	placed := llm.WithPlaces(answering{p}, llm.NewMemoryPlaces(), "c", 2)
-	_, leave, err := llm.Reserve(t.Context(), placed)
-	if err != nil {
-		t.Fatal(err)
+	// All places but the last are taken; that one is kept for people.
+	placed := llm.WithPlaces(answering{p}, llm.NewMemoryPlaces(), "c", llm.PlacesWithOneFree)
+	for range llm.PlacesWithOneFree - 1 {
+		_, leave, err := llm.Reserve(t.Context(), placed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer leave()
 	}
-	defer leave()
 	for trigger, free := range map[aidom.Trigger]bool{aidom.TriggerOnDemand: true, aidom.TriggerSchedule: false} {
 		short, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 		ctx, _ := e.asking(short, trigger, placed)
