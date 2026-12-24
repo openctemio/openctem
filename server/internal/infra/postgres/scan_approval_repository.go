@@ -44,21 +44,15 @@ const (
 const maxScanApprovers = 500
 
 // ScanApprovers lists the organization's active members who may approve
-// scans: owners, administrators and holders of scans:approve through a role.
+// scans: owners, administrators and holders of scans:approve through a role,
+// their own or a team's (effectiveHolderSQL).
 func (r *ScanApprovalRepository) ScanApprovers(ctx context.Context, tenantID shared.ID) ([]scangov.Approver, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT u.id::text, u.name, u.email, COALESCE(ver.role, '')
 		FROM tenant_members m
-		JOIN users u ON u.id = m.user_id AND u.status = 'active'
+		JOIN users u ON u.id = m.user_id
 		LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-		WHERE m.tenant_id = $1 AND m.status = 'active'
-		  AND (m.expires_at IS NULL OR m.expires_at > now())
-		  AND (ver.role IN ('owner', 'admin') OR EXISTS (
-		        SELECT 1 FROM user_roles ur
-		        JOIN role_permissions rp ON rp.role_id = ur.role_id
-		        JOIN permissions p ON p.id = rp.permission_id AND p.is_active = TRUE
-		        WHERE ur.tenant_id = m.tenant_id AND ur.user_id = m.user_id
-		          AND rp.permission_id = $2))
+		WHERE m.tenant_id = $1 AND `+effectiveHolderSQL("$2")+`
 		ORDER BY COALESCE(ver.role = 'owner', false) DESC, u.name, u.id
 		LIMIT $3`,
 		tenantID.String(), scanApprovalPermission, maxScanApprovers)
@@ -85,7 +79,7 @@ func (r *ScanApprovalRepository) ScanApprovers(ctx context.Context, tenantID sha
 
 // RequesterProfile answers what the requester conditions of the approval
 // rules read about a member of the tenant: the effective role and every
-// role id held there, the tenant's active groups they belong to, and
+// role id held there (directly or through a team), the tenant's active groups they belong to, and
 // whether they are one of the tenant's service accounts. Not a member:
 // an empty profile.
 func (r *ScanApprovalRepository) RequesterProfile(ctx context.Context, tenantID shared.ID, userID string) (scangov.Requester, error) {
@@ -99,8 +93,7 @@ func (r *ScanApprovalRepository) RequesterProfile(ctx context.Context, tenantID 
 	err = r.db.QueryRowContext(ctx, `
 		SELECT COALESCE(ver.role, ''),
 		       COALESCE(u.kind = 'service' AND u.service_tenant_id = m.tenant_id, false),
-		       COALESCE(ARRAY(SELECT ur.role_id::text FROM user_roles ur
-		                      WHERE ur.tenant_id = m.tenant_id AND ur.user_id = m.user_id ORDER BY 1), '{}'),
+		       COALESCE(`+effectiveRoleIDsSQL+`, '{}'),
 		       COALESCE(ARRAY(SELECT g.id::text FROM group_members gm JOIN groups g ON g.id = gm.group_id
 		                      WHERE g.tenant_id = m.tenant_id AND g.is_active AND gm.user_id = m.user_id ORDER BY 1 LIMIT 200), '{}')
 		FROM tenant_members m

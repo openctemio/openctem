@@ -921,20 +921,14 @@ func (r *ThreatAlertRepository) ClearDigest(ctx context.Context, tenantID shared
 // administrators or hold findings:vulnerabilities:read through a role.
 func (r *ThreatAlertRepository) DigestRecipients(ctx context.Context, tenantID shared.ID) ([]threatalert.Recipient, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.email, p.email_digest,
-			COALESCE(p.muted_types, '[]'::jsonb) ? 'emerging_threat_digest'
+		SELECT u.id, u.email, np.email_digest,
+			COALESCE(np.muted_types, '[]'::jsonb) ? 'emerging_threat_digest'
 		FROM tenant_members m
-		JOIN users u ON u.id = m.user_id AND u.status = 'active' AND u.kind = 'person'
-		JOIN notification_preferences p ON p.tenant_id = m.tenant_id AND p.user_id = m.user_id
+		JOIN users u ON u.id = m.user_id AND u.kind = 'person'
+		JOIN notification_preferences np ON np.tenant_id = m.tenant_id AND np.user_id = m.user_id
 		LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-		WHERE m.tenant_id = $1 AND m.status = 'active'
-		  AND (m.expires_at IS NULL OR m.expires_at > now())
-		  AND p.email_digest IN ('daily', 'weekly') AND u.email <> ''
-		  AND (ver.role IN ('owner', 'admin') OR EXISTS (
-		        SELECT 1 FROM user_roles ur
-		        JOIN role_permissions rp ON rp.role_id = ur.role_id
-		        JOIN permissions pe ON pe.id = rp.permission_id AND pe.is_active = TRUE
-		        WHERE ur.tenant_id = m.tenant_id AND ur.user_id = m.user_id AND rp.permission_id = 'findings:vulnerabilities:read'))
+		WHERE m.tenant_id = $1 AND np.email_digest IN ('daily', 'weekly') AND u.email <> ''
+		  AND `+effectiveHolderSQL("'findings:vulnerabilities:read'")+`
 		ORDER BY u.id LIMIT 1000`, tenantID.String())
 	if err != nil {
 		return nil, fmt.Errorf("digest recipients: %w", err)

@@ -113,6 +113,10 @@ membership routes write; a trigger copies it into `user_roles`.
   `PUT` replaces the user's custom roles and leaves their team role alone; an
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
+- **A role held through a team counts the same.** Who may approve or verify, which
+  approval rule matches a requester and who gets the threat digest are read from
+  `v_user_role_grants` (direct and through an active team), for active members
+  with an active account.
 - **The database backs it up.** A trigger on `user_roles` refuses a new or moved
   owner role row unless the person's membership label is `owner`. The label
   change is the way in and out, so a co-owner cannot be planted.
