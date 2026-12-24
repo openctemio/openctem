@@ -98,16 +98,22 @@ func branchReportSQL(alias string) string {
 
 // branchScannedSQL is true when branch row alias of the tenant was ever
 // scanned, told by what only a scan leaves. Its last commit does not count:
-// the code host names one for every branch it lists. A finding's branch is
-// always one of its own asset; naming the asset keeps the lookup from reading
-// every finding of the organization.
+// the code host names one for every branch it lists.
 func branchScannedSQL(alias, tenant string) string {
+	return fmt.Sprintf(`(%[3]s
+		OR EXISTS (SELECT 1 FROM ci_runs bsr WHERE bsr.tenant_id = %[2]s AND bsr.repository_asset_id = %[1]s.repository_id
+			AND bsr.branch = %[1]s.name AND `+branchReportSQL("bsr")+`))`, alias, tenant, branchScanTraceSQL(alias, tenant))
+}
+
+// branchScanTraceSQL is the part of branchScannedSQL that is read from the
+// branch and its findings. A list reads the CI runs once for all its branches
+// instead of once per branch. A finding's branch is always one of its own
+// asset; naming the asset keeps the lookup from reading every finding of the
+// organization.
+func branchScanTraceSQL(alias, tenant string) string {
 	return fmt.Sprintf(`(%[1]s.last_scanned_at IS NOT NULL OR %[1]s.last_full_scan_at IS NOT NULL
 		OR EXISTS (SELECT 1 FROM finding_branch_occurrences bso WHERE bso.tenant_id = %[2]s AND bso.branch_id = %[1]s.id)
-		OR EXISTS (SELECT 1 FROM findings bsf WHERE bsf.tenant_id = %[2]s AND bsf.asset_id = %[1]s.repository_id
-			AND bsf.branch_id = %[1]s.id)
-		OR EXISTS (SELECT 1 FROM ci_runs bsr WHERE bsr.tenant_id = %[2]s AND bsr.repository_asset_id = %[1]s.repository_id
-			AND bsr.branch = %[1]s.name AND `+branchReportSQL("bsr")+`))`, alias, tenant)
+		OR EXISTS (SELECT 1 FROM findings bsf WHERE bsf.tenant_id = %[2]s AND bsf.asset_id = %[1]s.repository_id AND bsf.branch_id = %[1]s.id))`, alias, tenant)
 }
 
 // BranchScanned tells whether the tenant's branch was ever scanned.

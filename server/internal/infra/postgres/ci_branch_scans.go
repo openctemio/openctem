@@ -76,7 +76,8 @@ func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryI
 }
 
 // addScannedOutsideCI adds the named branches that were scanned, but by no CI run
-// read above, so that nobody reads "never scanned" about them.
+// read above, so that nobody reads "never scanned" about them. The rule is
+// branchScannedSQL.
 func (r *CIRunRepository) addScannedOutsideCI(ctx context.Context, tenantID, repositoryID shared.ID, names []string, out map[string]*cirun.BranchScan) error {
 	var ask []string
 	for _, name := range names {
@@ -88,7 +89,9 @@ func (r *CIRunRepository) addScannedOutsideCI(ctx context.Context, tenantID, rep
 		return nil
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT b.name FROM repository_branches b JOIN assets a ON a.id = b.repository_id
-		WHERE a.tenant_id = $1 AND b.repository_id = $2 AND b.name = ANY($3) AND `+branchScannedSQL("b", "a.tenant_id"),
+		WHERE a.tenant_id = $1 AND b.repository_id = $2 AND b.name = ANY($3) AND (`+branchScanTraceSQL("b", "a.tenant_id")+`
+			OR b.name IN (SELECT cr.branch FROM ci_runs cr WHERE cr.tenant_id = $1 AND cr.repository_asset_id = $2
+				AND cr.branch = ANY($3) AND `+branchReportSQL("cr")+`))`,
 		tenantID.String(), repositoryID.String(), pq.Array(ask))
 	if err != nil {
 		return fmt.Errorf("read the branches scanned outside CI: %w", err)
