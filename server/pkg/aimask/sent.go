@@ -17,6 +17,9 @@ import (
 // kindPrivateKey is the redactor's name for a private key block.
 const kindPrivateKey = "private_key"
 
+// kindCookie is its name for the value of a cookie.
+const kindCookie = "cookie"
+
 // minLooseSecret is the length from which a secret is removed wherever it
 // stands; a shorter one only as a word of its own.
 const minLooseSecret = 6

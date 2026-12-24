@@ -27,6 +27,7 @@ var cookieAttributes = map[string]*regexp.Regexp{
 	"domain":   regexp.MustCompile(`^(?i:localhost|\.?[a-z0-9-]+(?:\.[a-z0-9-]+)+)`),
 	"max-age":  regexp.MustCompile(`^-?[0-9]{1,12}`),
 	"samesite": regexp.MustCompile(`^(?i:strict|lax|none)`),
+	"priority": regexp.MustCompile(`^(?i:low|medium|high)`),
 	"expires":  regexp.MustCompile(`^(?i:[a-z]{3,9},? [0-9]{1,2}[ -][a-z]{3}[ -][0-9]{2,4} [0-9:]{8}(?: gmt| utc)?|-1|0)`),
 }
 
@@ -46,12 +47,40 @@ type cookieReader struct {
 	found []SecretSpan
 }
 
+// CookieHeader is the value of a Cookie or Set-Cookie header, text[Start:End],
+// when its end is certain: the header is a line of its own or stands in quotes.
+type CookieHeader struct {
+	Start, End int
+	Set        bool // Set-Cookie
+}
+
+// CookieHeaders returns the cookie headers of text whose end is certain, for a
+// caller that also looks at the names and attributes FindSecrets leaves. The
+// positions are those of text, as in FindSecrets.
+func CookieHeaders(text string) []CookieHeader {
+	_, out := readCookieHeaders(text)
+	if strings.ContainsFunc(text, isHidden) {
+		seen, back := withoutHidden(text)
+		_, more := readCookieHeaders(seen)
+		for _, h := range more {
+			out = append(out, CookieHeader{Start: back.position(h.Start), End: back.position(h.End-1) + 1, Set: h.Set})
+		}
+	}
+	return out
+}
+
 // findCookies returns one span for each cookie value. The name of the header,
 // the names of the cookies and the attributes stay. The value of a header at
 // the start of a line, or of a quoted JSON member, is one span when it has no
 // name=value pair.
 func findCookies(text string) []SecretSpan {
+	spans, _ := readCookieHeaders(text)
+	return spans
+}
+
+func readCookieHeaders(text string) ([]SecretSpan, []CookieHeader) {
 	var out []SecretSpan
+	var headers []CookieHeader
 	heads := cookieHeadRE.FindAllStringSubmatchIndex(text, -1)
 	done := 0
 	for i, h := range heads {
@@ -63,28 +92,40 @@ func findCookies(text string) []SecretSpan {
 			limit = heads[i+1][2]
 		}
 		var spans []SecretSpan
-		spans, done = findCookieHeader(text, h, limit)
+		var values [][2]int
+		spans, values, done = findCookieHeader(text, h, limit)
 		out = append(out, spans...)
+		for _, v := range values {
+			if v[0] < v[1] {
+				headers = append(headers, CookieHeader{Start: v[0], End: v[1], Set: len("cookie") < h[3]-h[2]})
+			}
+		}
 	}
-	return out
+	return out, headers
 }
 
 // findCookieHeader reads the header h found by cookieHeadRE; next is the start
-// of the following one. It returns the end of what it read.
-func findCookieHeader(text string, h []int, next int) ([]SecretSpan, int) {
+// of the following one. It returns the header values with a certain end too, and
+// the end of what it read.
+func findCookieHeader(text string, h []int, next int) ([]SecretSpan, [][2]int, int) {
 	name, start := h[2], h[1]
 	if atLineStart(text, name) {
 		end := lineEnd(text, start, len(text))
-		return readCookieLine(text, start, end), end
+		from, to := cookieLine(text, start, end)
+		return wholeUnlessPairs(text, from, to), [][2]int{{from, to}}, end
 	}
 	if h[4] >= 0 {
-		if spans, end, ok := readCookieMember(text, start); ok {
-			return spans, end
+		if values, end := cookieMember(text, start); len(values) > 0 {
+			var spans []SecretSpan
+			for _, v := range values {
+				spans = append(spans, wholeUnlessPairs(text, v[0], v[1])...)
+			}
+			return spans, values, end
 		}
 	}
 	if q, ok := quoteBefore(text, name); ok && h[4] < 0 {
 		if end := closingQuote(text, start, lineEnd(text, start, min(len(text), start+maxQuoted)), q); end >= 0 {
-			return readCookies(text, start, end, true, false), end
+			return readCookies(text, start, end, true, false), [][2]int{{start, end}}, end
 		}
 	}
 	end := lineEnd(text, start, next)
@@ -97,11 +138,11 @@ func findCookieHeader(text string, h []int, next int) ([]SecretSpan, int) {
 	if list {
 		start++
 	}
-	return readCookies(text, start, end, false, list), end
+	return readCookies(text, start, end, false, list), nil, end
 }
 
-// readCookieLine reads a header that is a line of its own.
-func readCookieLine(text string, start, end int) []SecretSpan {
+// cookieLine returns the value of a header that is a line of its own.
+func cookieLine(text string, start, end int) (int, int) {
 	end = start + len(strings.TrimRight(text[start:end], " \t"))
 	if start < end && (text[start] == '"' || text[start] == '\'') {
 		if end-1 > start && text[end-1] == text[start] {
@@ -109,38 +150,36 @@ func readCookieLine(text string, start, end int) []SecretSpan {
 		}
 		start++
 	}
-	return wholeUnlessPairs(text, start, end)
+	return start, end
 }
 
-// readCookieMember reads the value of a quoted JSON member: a string or a list
-// of strings.
-func readCookieMember(text string, pos int) ([]SecretSpan, int, bool) {
+// cookieMember returns the values of a quoted JSON member, a string or a list
+// of strings, and the end of what it read.
+func cookieMember(text string, pos int) ([][2]int, int) {
 	list := pos < len(text) && text[pos] == '['
 	if list {
 		pos = skipAny(text, pos+1, len(text), " \t\r\n")
 	}
-	var out []SecretSpan
-	read := false
+	var out [][2]int
 	for {
 		q, size := quoteAt(text, pos)
 		if size == 0 {
-			return out, pos, read
+			return out, pos
 		}
-		read = true
 		pos += size
 		line := lineEnd(text, pos, len(text))
 		end := closingQuote(text, pos, line, q)
 		if end < 0 {
-			return append(out, wholeUnlessPairs(text, pos, line)...), line, true
+			return append(out, [2]int{pos, line}), line
 		}
-		out = append(out, wholeUnlessPairs(text, pos, end)...)
+		out = append(out, [2]int{pos, end})
 		pos = end + size
 		if !list {
-			return out, pos, true
+			return out, pos
 		}
 		after := skipAny(text, pos, len(text), " \t\r\n")
 		if after >= len(text) || text[after] != ',' {
-			return out, pos, true
+			return out, pos
 		}
 		pos = skipAny(text, after+1, len(text), " \t\r\n")
 	}
