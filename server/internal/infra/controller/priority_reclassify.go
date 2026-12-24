@@ -121,7 +121,12 @@ func (c *FindingPriorityController) Reconcile(ctx context.Context) (int, error) 
 		if err != nil {
 			lastErr = err
 		}
-		if res.Claimed < c.batch || time.Now().After(deadline) || ctx.Err() != nil {
+		// Fewer than one tenant's share: every tenant's due assets were
+		// claimed. A full batch is no sign of more work, because one tenant
+		// alone never fills it. A claim in which nothing succeeded waits for
+		// the next run.
+		if res.Claimed < min(c.perTenant, c.batch) || (err != nil && res.Checked == 0) ||
+			time.Now().After(deadline) || ctx.Err() != nil {
 			break
 		}
 	}

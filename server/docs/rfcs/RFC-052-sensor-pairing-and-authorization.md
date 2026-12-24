@@ -229,6 +229,7 @@ Signature: sig1=:<base64 Ed25519 signature>:
 | Verified starts without a code or token, per source address | 10 per hour (burst 3) |
 | Verified starts with a reverse-mode code or an enrollment token | 5 per hour (burst 3) per code or token, and 30 per hour (burst 10) per source address |
 | Open (unclaimed) codeless requests, per organization | 100 per organization, and 100 for requests bound to no organization; a start beyond its organization's cap answers `503` with `Retry-After`. There is no platform-wide start budget, so starts for one organization never stop another organization's sensors from pairing. Starts with a console code or a token are not counted |
+| Repeated starts with the same enrollment token and key | 10 while the first request is open; a repeat replaces the request and never moves its end |
 | Reveal / poll / confirm per pairing | 1 per second (burst 5) |
 | Lookups per administrator | 10 per minute; 20 failed lookups per hour lock lookups for that user for an hour |
 | Expiry | 10 minutes from start; an approved pairing must be confirmed within 10 minutes of approval |

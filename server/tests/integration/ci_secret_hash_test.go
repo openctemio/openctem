@@ -68,23 +68,40 @@ func TestCISecretHash_KeepsIdentityWithoutTheRawValue(t *testing.T) {
 		r.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
-	// The job now sends the keyed hash: the same finding, still a false positive.
+	// The job now sends the keyed hash. A mask does not say which secret was judged:
+	// the decision stays where it is and the result is one new, open finding.
 	id, tok, key2 := exchange("acme/api", "2")
 	if !hmac.Equal(key, key2) {
 		t.Fatal("the key changed between runs of one repository")
 	}
 	upload(id, tok, secret("AKIAAAAAAAAAAAAAWXYZ", key))
-	var status string
-	_ = r.db.QueryRowContext(ctx, `SELECT status FROM findings WHERE tenant_id = $1 AND finding_type = 'secret' AND status <> 'duplicate'`,
-		r.tenant.String()).Scan(&status)
-	if count() != 1 || status != "false_positive" {
-		t.Fatalf("after the hash: %d findings, status %q", count(), status)
+	statuses := func() string {
+		t.Helper()
+		var v string
+		if err := r.db.QueryRowContext(ctx, `SELECT string_agg(status, ', ' ORDER BY status) FROM findings
+			WHERE tenant_id = $1 AND finding_type = 'secret' AND status <> 'duplicate'`, r.tenant.String()).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if got := statuses(); got != "false_positive, new" {
+		t.Fatalf("after the hash: %s, want the decided finding and one open one", got)
+	}
+	// Decided again, now on the hash: it stays decided.
+	if _, err := r.db.ExecContext(ctx, `UPDATE findings SET status = 'false_positive' WHERE tenant_id = $1 AND finding_type = 'secret'`,
+		r.tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	id, tok, _ = exchange("acme/api", "5")
+	upload(id, tok, secret("AKIAAAAAAAAAAAAAWXYZ", key))
+	if got := statuses(); got != "false_positive, false_positive" {
+		t.Fatalf("the same secret after the second decision: %s", got)
 	}
 	// Another secret with the same mask is another finding.
 	id, tok, _ = exchange("acme/api", "3")
 	upload(id, tok, secret("AKIABBBBBBBBBBBBWXYZ", key))
-	if count() != 2 {
-		t.Fatalf("two secrets with one mask: %d findings, want 2", count())
+	if count() != 3 {
+		t.Fatalf("another secret with the same mask: %d findings, want 3", count())
 	}
 	// The raw value never reaches the platform.
 	var leaked int

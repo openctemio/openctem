@@ -369,14 +369,13 @@ func (s *Service) startEnrollment(ctx context.Context, token string, p *sensordo
 	}
 	if refusal != sensordom.EnrollmentOK {
 		s.log.Warn("sensor enrollment refused", "reason", string(refusal), "source_ip", p.SourceIP)
-		s.logAudit(ctx, auditapp.AuditContext{TenantID: t.TenantID.String(), ActorEmail: actorEnrollment, ActorIP: ipString(p)},
-			auditapp.NewFailureEvent(auditdom.ActionSensorEnrollmentRefused, auditdom.ResourceTypeSensor, t.ID.String(),
-				errors.New(string(refusal))).WithResourceName(t.Name).
-				WithMessage(fmt.Sprintf("A sensor was refused enrollment with token %q (%s)", t.Name, refusal)).
-				WithSeverity(auditdom.SeverityMedium).WithMetadata("reason", string(refusal)).
-				WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)).
-				WithMetadata("host_facts", auditHostFacts(p.HostFacts)))
+		s.auditRefusedStart(ctx, refusedStart{tokenID: t.ID, tokenName: t.Name, tenantID: t.TenantID}, refusal, p)
 		return ErrEnrollmentRefused
+	}
+	if p.Replaces != nil {
+		s.log.Info("sensor pairing: a repeated start replaced its open request", "pairing_id", p.Replaces.String(),
+			"new_pairing_id", p.ID.String(), metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint))
+		s.auditSuperseded(ctx, t.TenantID, *p.Replaces, p)
 	}
 	return nil
 }
@@ -447,13 +446,13 @@ func (s *Service) approveEnrollment(ctx context.Context, p *sensordom.Pairing) e
 	s.logAudit(ctx, auditapp.AuditContext{TenantID: t.TenantID.String(), ActorEmail: actorEnrollment, ActorIP: from},
 		auditapp.NewSuccessEvent(auditdom.ActionSensorEnrolled, auditdom.ResourceTypeSensor, res.SensorID.String()).
 			WithResourceName(name).WithMessage(msg).WithSeverity(auditdom.SeverityHigh).
-			WithMetadata("pairing_id", p.ID.String()).WithMetadata("enrollment_token_id", t.ID.String()).
+			WithMetadata(metaPairingID, p.ID.String()).WithMetadata("enrollment_token_id", t.ID.String()).
 			WithMetadata("enrollment_token", t.Name).WithMetadata("sas", res.Pairing.SAS).
-			WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)).
+			WithMetadata(metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint)).
 			WithMetadata("host_facts", auditHostFacts(p.HostFacts)).WithMetadata("grant_profile", profile))
 	s.notifyAdminsMsg(ctx, t.TenantID,
 		notificationdom.Msg("sensor.enrolled", "sensor", name, "token", t.Name, "from", enrollFromParam(from), "sas", res.Pairing.SAS,
-			"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "profile", sensorProfileMessage(profile)),
+			metaKeyFingerprint, pairing.KeyFingerprint(p.Thumbprint), "profile", sensorProfileMessage(profile)),
 		"Sensor enrolled: "+name,
 		enrolledNoticeBody(name, t.Name, from, res.Pairing.SAS, pairing.KeyFingerprint(p.Thumbprint), profile), "high")
 	return nil

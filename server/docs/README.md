@@ -32,6 +32,7 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 
 - [REST API overview](api/README.md) and [reference notes](api/endpoints.md) (the spec is served at `/openapi.yaml`; see the reference notes for who can read it in production)
 - [API conventions](architecture/api-conventions.md), [dashboard metrics](architecture/dashboard-metrics.md), [list query contract](architecture/list-query-contract.md), [saved views](architecture/saved-views.md), [findings bulk by filter](architecture/findings-bulk-by-filter.md), [findings triage mode](architecture/findings-triage-mode.md), [My Work](architecture/my-work.md), [operations](architecture/operations.md), [custom query language](architecture/query-language.md), [finding practices](architecture/finding-practices.md), [held findings](architecture/held-findings.md), [compliance checks](architecture/compliance-checks.md), [page views and request budgets](architecture/page-views.md), [console API: screens and their data](architecture/console-api-screens.md), [console API examples](architecture/console-api-examples.md)
+- [Work rights](architecture/work-rights.md): how work that outlives its request reads its author's rights again before each step
 - [Tenant API keys](architecture/api-keys.md), [MCP server](architecture/mcp-server.md), [attack paths](architecture/attack-paths.md), [MCP authorization (OAuth 2.1)](architecture/mcp-authorization.md), [error responses a person reads](architecture/error-responses.md)
 - [Credential import](api/credential-import.md), [suppressions](api/suppressions.md)
 
